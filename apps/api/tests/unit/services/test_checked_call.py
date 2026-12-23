@@ -4,17 +4,18 @@ from unittest.mock import AsyncMock, patch
 
 from pydantic import BaseModel, ValidationError
 import pytest
-from tests.factories import make_user_id
-from tests.helpers import captured_wide_event, last_await
 
 from app.agents.llm.exceptions import MalformedStructuredOutputError
-from app.services.briefing import checked_call, metrics
-from app.services.briefing.checked_call import (
+from app.services import checked_call
+from app.services.briefing import metrics
+from app.services.checked_call import (
     CheckedCall,
     Rejected,
     checked_structured_call,
     unreadable_problems,
 )
+from tests.factories import make_user_id
+from tests.helpers import captured_wide_event, last_await
 
 USER_ID = make_user_id()
 
@@ -33,6 +34,7 @@ def _call(attempts: int = 2) -> CheckedCall[_Answer, str]:
         return Rejected([f"{answer.word} is not good"], f"NOTE {answer.word}", answer)
 
     return CheckedCall(
+        area="brief",
         name="probe",
         schema=_Answer,
         label="probe",
@@ -117,7 +119,7 @@ class TestTheCheckedCall:
         assert result == "salvaged from worse"
         assert asked.await_count == 2
         assert event["brief_probe"]["salvaged"] is True
-        (salvaged,) = [e for e in event["warnings"] if e["msg"] == "briefing.checked_call_salvaged"]
+        (salvaged,) = [e for e in event["warnings"] if e["msg"] == "checked_call.salvaged"]
         assert salvaged["call"] == "probe"
         assert salvaged["problems"] == "worse is not good"
         assert "errors" not in event
@@ -140,7 +142,8 @@ class TestTheCheckedCall:
             await checked_structured_call(USER_ID, "PROMPT", _call())
 
         assert {
-            "msg": "briefing.checked_call_unreadable",
+            "msg": "checked_call.unreadable",
+            "area": "brief",
             "call": "probe",
             "problems": ["count: Field required"],
         } in event["warnings"]
@@ -155,7 +158,7 @@ class TestTheCheckedCall:
             result = await checked_structured_call(USER_ID, "PROMPT", _call(attempts=3))
 
         assert result == "salvaged from worst"
-        (salvaged,) = [e for e in event["warnings"] if e["msg"] == "briefing.checked_call_salvaged"]
+        (salvaged,) = [e for e in event["warnings"] if e["msg"] == "checked_call.salvaged"]
         assert salvaged["problems"] == "worst is not good"
         assert event["brief_probe"]["rejections"] == [
             "bad is not good",

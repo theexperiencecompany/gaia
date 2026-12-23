@@ -55,13 +55,13 @@ from app.models.scout_models import (
     ScoutSkipReason,
 )
 from app.services.briefing.calendar_read import CalendarGap
-from app.services.briefing.checked_call import CheckedCallExhausted
 from app.services.briefing.goals import StatedGoal
 from app.services.briefing.message import brief_message
 from app.services.briefing.pipeline import run_brief
 from app.services.briefing.quiet_note import QuietFacts
 from app.services.briefing.wind_down import ladder_state
 from app.services.briefing.work import TrackedWork
+from app.services.checked_call import CheckedCallExhausted
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.briefings import BriefingSent
 

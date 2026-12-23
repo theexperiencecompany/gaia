@@ -99,9 +99,9 @@ from app.models.scout_models import (
 )
 from app.models.short_link_models import RecordTarget, ShortLink
 from app.models.user_models import UserDocument
+from app.services import checked_call
 from app.services.briefing import (
     calendar_read,
-    checked_call,
     daily,
     delivery,
     pipeline,

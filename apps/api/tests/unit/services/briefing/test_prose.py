@@ -35,7 +35,8 @@ from app.models.brief_payload_models import (
 )
 from app.models.short_link_models import RecordTarget, ShortLink, ShortLinkTargetType
 from app.models.user_models import OnboardingSubdocument, UserDocument
-from app.services.briefing import checked_call, formats, prose
+from app.services import checked_call
+from app.services.briefing import formats, prose
 from app.services.briefing.artifacts import gather_artifacts
 from app.services.briefing.calendar_read import CalendarRead
 from app.services.briefing.candidates.tracked import gaia_work_candidates

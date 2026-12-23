@@ -2,7 +2,7 @@
 
 A composition that breaks its contract, or heads a group with words untrue of its items,
 is sent back with every problem named; past the last attempt the brief is not sent and the team
-is alerted (briefing.checked_call). An app group it leaves unsaid goes back once more as facts.
+is alerted (services.checked_call). An app group it leaves unsaid goes back once more as facts.
 """
 
 from collections.abc import Callable
@@ -27,7 +27,6 @@ from app.models.brief_composition_models import (
     ComposedLead,
     placed_items,
 )
-from app.services.briefing.checked_call import CheckedCall, Rejected, checked_structured_call
 from app.services.briefing.composition.checks import (
     WRITTEN_FIELDS,
     composition_problems,
@@ -49,6 +48,7 @@ from app.services.briefing.slots import (
     render_slots,
     series_figures,
 )
+from app.services.checked_call import CheckedCall, Rejected, checked_structured_call
 from app.services.hil.utils import untrusted_fence
 from shared.py.wide_events import log
 
@@ -161,6 +161,7 @@ async def compose_brief(user_id: str, pool: FactPool, spec: BriefKindSpec) -> Co
     ) -> CheckedCall[BriefComposition, Composed]:
         """Build the composition's checked call, keeping the model's last answer through keep when given."""
         return CheckedCall(
+            area="brief",
             name="composition",
             schema=BriefComposition,
             label=BRIEF_COMPOSITION_LABEL,

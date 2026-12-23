@@ -22,7 +22,8 @@ from app.db.repositories.briefings import briefing_repository
 from app.models.brief_document_models import BriefingModel
 from app.models.brief_payload_models import BriefingMood, QuietVoice, UnreadSource
 from app.models.user_models import UserDocument
-from app.services.briefing import checked_call, quiet_note
+from app.services import checked_call
+from app.services.briefing import quiet_note
 from app.services.briefing.calendar_read import CalendarGap
 from app.services.briefing.clock import UserClock, resolve_clock
 from app.services.briefing.errors import BriefingGenerationError

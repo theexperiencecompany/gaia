@@ -51,8 +51,8 @@ from app.models.brief_payload_models import (
 )
 from app.models.brief_slot_models import CountName
 from app.models.short_link_models import ShortLinkTargetType
+from app.services import checked_call
 from app.services.analytics_service import AIFeature
-from app.services.briefing import checked_call
 from app.services.briefing.goals import StatedGoal
 from app.services.briefing.pipeline import run_brief
 from app.services.briefing.work import TrackedWork

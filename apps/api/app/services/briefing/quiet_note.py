@@ -37,11 +37,11 @@ from app.models.brief_payload_models import (
 )
 from app.models.user_models import UserDocument
 from app.services.briefing.calendar_read import CalendarGap
-from app.services.briefing.checked_call import CheckedCall, Rejected, checked_structured_call
 from app.services.briefing.clock import UserClock, when_sent
 from app.services.briefing.errors import BriefingGenerationError
 from app.services.briefing.kinds import BriefKindSpec
 from app.services.briefing.unread import unnamed_unread
+from app.services.checked_call import CheckedCall, Rejected, checked_structured_call
 from app.services.hil.utils import untrusted_fence
 from app.utils.user_display import display_first_name
 
@@ -157,6 +157,7 @@ async def write_quiet_note(
         user.id,
         prompt,
         CheckedCall[QuietVoice, QuietVoice](
+            area="brief",
             name=_QUIET_CALL,
             schema=QuietVoice,
             label=BRIEF_QUIET_NOTE_LABEL,

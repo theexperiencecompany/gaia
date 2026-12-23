@@ -46,7 +46,6 @@ from app.services.briefing.candidates.pool import (
     GatheredCandidates,
     gather_candidates,
 )
-from app.services.briefing.checked_call import CheckedCallExhausted
 from app.services.briefing.clock import DayWindow, UserClock, resolve_clock
 from app.services.briefing.composition.compose import Composed, compose_brief
 from app.services.briefing.edition_draws import draw_edition
@@ -87,6 +86,7 @@ from app.services.briefing.sections import (
 from app.services.briefing.slots import SlotValues
 from app.services.briefing.standing import Standing, VoiceInputs
 from app.services.briefing.work import BriefReads, OwnTodos, TrackedWork, count_week, read_work
+from app.services.checked_call import CheckedCallExhausted
 from app.services.conversation.tell_queue import tell_user
 from app.services.mail.email_verdict import user_profile
 from app.utils.redis_lock import DistributedLock

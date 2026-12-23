@@ -2,7 +2,7 @@
 
 Code builds every fact; the agent writes only the voice. Prose whose slots break a fact is sent
 back with the problems named; when the last attempt still fails, the run fails and is tried
-again (briefing.pipeline): code never writes a brief of its own (briefing.checked_call).
+again (briefing.pipeline): code never writes a brief of its own (services.checked_call).
 """
 
 from collections.abc import Sequence
@@ -29,11 +29,6 @@ from app.models.brief_payload_models import BriefVoice
 from app.models.brief_slot_models import LinkSlot
 from app.models.short_link_models import RecordTarget, ShortLinkTargetType
 from app.models.user_models import UserDocument
-from app.services.briefing.checked_call import (
-    CheckedCall,
-    Rejected,
-    checked_structured_call,
-)
 from app.services.briefing.claims import claim_problems
 from app.services.briefing.clock import UserClock
 from app.services.briefing.facts import Facts
@@ -45,6 +40,11 @@ from app.services.briefing.slots import (
     slot_problems,
 )
 from app.services.briefing.unread import unnamed_unread
+from app.services.checked_call import (
+    CheckedCall,
+    Rejected,
+    checked_structured_call,
+)
 from app.services.links.service import attach_link
 from app.services.links.urls import build_url
 from app.utils.timezone import Timezone
@@ -261,6 +261,7 @@ async def written_brief(user_id: str, prompt: str, writing: Writing) -> Voiced:
         user_id,
         prompt,
         CheckedCall(
+            area="brief",
             name=_VOICE_CALL,
             schema=BriefVoice,
             label=BRIEF_VOICE_LABEL,

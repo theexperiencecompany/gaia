@@ -42,14 +42,14 @@ from app.models.brief_composition_models import (
 )
 from app.models.brief_item_models import GroupState, ItemState
 from app.models.brief_pool_models import DataSeries, GoalState, SeriesPoint, SeriesShape
-from app.services.briefing import checked_call
-from app.services.briefing.checked_call import CheckedCallExhausted
+from app.services import checked_call
 from app.services.briefing.composition import compose
 from app.services.briefing.composition.compose import compose_brief, pool_values
 from app.services.briefing.fact_pool.pool import FactPool, PoolContext
 from app.services.briefing.fact_pool.render import item_line
 from app.services.briefing.kinds import KIND_SPECS
 from app.services.briefing.sections import lay_out
+from app.services.checked_call import CheckedCallExhausted
 
 USER = make_user_id()
 DAILY = KIND_SPECS[BriefingKind.DAILY]
@@ -983,7 +983,12 @@ class TestWhatARejectionSays:
             _STRAY_PROBLEM,
         ]
         assert event["warnings"] == [
-            {"msg": "briefing.checked_call_rejected", "call": "composition", "problems": problems}
+            {
+                "msg": "checked_call.rejected",
+                "area": "brief",
+                "call": "composition",
+                "problems": problems,
+            }
         ]
         assert f"was sent back: {'; '.join(problems)}.\n" in _prompt(model, 1)
 

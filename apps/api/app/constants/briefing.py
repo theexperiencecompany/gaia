@@ -145,7 +145,7 @@ SECTION_NUMERALS: Final[tuple[str, ...]] = ("I", "II", "III", "IV", "V", "VI", "
 BRIEF_ITEM_TITLE_MAX_CHARS: Final[int] = 50
 BRIEF_ITEM_DETAIL_MAX_CHARS: Final[int] = 80
 #: Composition calls per brief: one more when the answer breaks the contract, then code
-#: salvages what holds of it (briefing.checked_call).
+#: salvages what holds of it (services/checked_call.py).
 MAX_COMPOSITION_ATTEMPTS: Final[int] = 2
 #: The composition call's metering label, and its heading check's.
 BRIEF_COMPOSITION_LABEL: Final[str] = "brief_composition"

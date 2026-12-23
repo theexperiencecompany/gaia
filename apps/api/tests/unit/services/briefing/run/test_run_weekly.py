@@ -59,7 +59,6 @@ from app.models.brief_slot_models import CountName
 from app.models.calendar_models import GoogleCalendarEventDateTime, GoogleCalendarEventResource
 from app.models.email_verdict_models import EmailVerdictDocument
 from app.models.short_link_models import ShortLinkTargetType
-from app.services.briefing.checked_call import CheckedCallExhausted
 from app.services.briefing.clock import resolve_clock
 from app.services.briefing.facts import WEEK_AHEAD
 from app.services.briefing.message import email_subject, notification_body
@@ -67,6 +66,7 @@ from app.services.briefing.pipeline import run_brief
 from app.services.briefing.prose import reader_block
 from app.services.briefing.wind_down import ladder_state
 from app.services.briefing.work import TrackedWork
+from app.services.checked_call import CheckedCallExhausted
 
 pytestmark = pytest.mark.usefixtures("fake_redis")
 
