@@ -196,6 +196,9 @@ class TestFailedStatement:
             await carries_on()
 
         assert isinstance(caught.value, UnitFailedError)
+        assert str(caught.value) == (
+            "a statement in this unit of work failed, so nothing it wrote was saved"
+        )
         assert isinstance(caught.value.__cause__, DBAPIError)
         assert ran == []
         assert await _committed_ids(pg_engine) == {"taken"}
@@ -274,6 +277,7 @@ class TestParallelStepsOfARolledBackUnit:
 
         assert await _committed_ids(pg_engine) == set()
         assert isinstance(outcome, UnitFailedError)
+        assert str(outcome) == "the unit of work this step belongs to was rolled back"
 
     async def test_the_step_that_failed_is_what_the_caller_sees_while_a_statement_is_in_flight(
         self, pg_engine: AsyncEngine
@@ -357,7 +361,9 @@ class TestParallelStepsOfARolledBackUnit:
 
         await leaks_itself()
 
-        with pytest.raises(UnitFailedError):
+        with pytest.raises(
+            UnitFailedError, match="^a statement reached a unit of work that had already ended$"
+        ):
             await held[0].execute(text("SELECT 1"))
 
 
@@ -480,6 +486,29 @@ class TestLazyConnection:
         await task
 
         assert await _committed_ids(pg_engine) == {"late"}
+
+    async def test_a_step_of_a_saved_unit_may_write_on_its_own_afterwards(
+        self, pg_engine: AsyncEngine
+    ) -> None:
+        first_write, saved = asyncio.Event(), asyncio.Event()
+
+        async def keeps_going() -> None:
+            await webhooks.create(_webhook("before"))
+            first_write.set()
+            await saved.wait()
+            await webhooks.create(_webhook("after"))
+
+        @unit_of_work
+        async def spawns() -> asyncio.Task[None]:
+            step = asyncio.create_task(keeps_going())
+            await first_write.wait()
+            return step
+
+        step = await spawns()
+        saved.set()
+        await step
+
+        assert await _committed_ids(pg_engine) == {"before", "after"}
 
 
 def _append(webhook_id: str, tag: str) -> TextClause:
