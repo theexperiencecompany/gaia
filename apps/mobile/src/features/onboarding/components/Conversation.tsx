@@ -1,75 +1,31 @@
-import {
-  createContext,
-  type ReactNode,
-  useCallback,
-  useContext,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { Keyboard, Pressable, StyleSheet, View } from "react-native";
-import Animated, { Keyframe, useAnimatedStyle } from "react-native-reanimated";
+import Animated, {
+  LayoutAnimationConfig,
+  useAnimatedRef,
+  useAnimatedStyle,
+} from "react-native-reanimated";
 import { ArrowDown02Icon } from "@/components/icons";
-import {
-  FloatingFooter,
-  FooterSpacer,
-  useFooterSpace,
-} from "@/ui/FloatingFooter";
+import { FloatingFooter, useFooterSpace } from "@/ui/FloatingFooter";
 import { useHeaderSpace } from "@/ui/FloatingHeader";
 import { GlassIconButton } from "@/ui/GlassIconButton";
 import { useRestingThread } from "../hooks/useRestingThread";
-import { EASE_OUT, SETTLE, useCue, useMotion } from "../motion";
-import { CanStartContext, ThreadContext } from "./ThreadRow";
+import { slides, useCue, useMotion } from "../motion";
+import { FooterContext, ThreadContext } from "../thread-context";
 
-/** The glass of the message box is never drawn if it starts out invisible, so it only slides. */
-const RISES = new Keyframe({
-  0: { transform: [{ translateY: 140 }] },
-  100: { transform: [{ translateY: 0 }], easing: SETTLE },
-});
-const SINKS = new Keyframe({
-  0: { transform: [{ translateY: 0 }] },
-  100: { transform: [{ translateY: 160 }], easing: EASE_OUT },
-});
+/** Far enough under its place for what floats to be out of sight. */
+const OUT_OF_SIGHT = 160;
+/** How long a preview's drag takes, before it lets go. */
+const DRAG_MS = 700;
 
 interface Footer {
-  /** A different one leaves as this one arrives. */
   id: string;
   content: ReactNode;
 }
 
-type SetFooter = (change: (current: Footer | null) => Footer | null) => void;
-
-export const OWN_WORDS_FOOTER = "own-words";
-
-const FooterContext = createContext<SetFooter>(() => undefined);
-
-/** What floats at the end of the conversation while this is part of it. */
-export function ConversationFooter({
-  id,
-  children,
-}: {
-  id: string;
-  children: ReactNode;
-}) {
-  const setFooter = useContext(FooterContext);
-  // Before the thread hears its rows changed, so it knows why.
-  useLayoutEffect(() => {
-    setFooter(() => ({ id, content: children }));
-  }, [id, children, setFooter]);
-  useLayoutEffect(
-    () => () => setFooter((current) => (current?.id === id ? null : current)),
-    [id, setFooter],
-  );
-  return null;
-}
-
 interface ConversationProps {
-  /** What was said before. */
-  history: ReactNode;
   /** Names what is being said now; a new one takes the view. */
   stepKey: string;
-  /** After the questions the thread reads as one, so the view may start anywhere in it. */
-  mayStartInHistory: boolean;
   reservedFooter: number;
   /** Lands a turn that is still arriving. */
   onTap: () => void;
@@ -78,44 +34,57 @@ interface ConversationProps {
 
 /** One thread from edge to edge: everything said, and what the person can say next. */
 export function Conversation({
-  history,
   stepKey,
-  mayStartInHistory,
   reservedFooter,
   onTap,
   children,
 }: ConversationProps) {
-  const [footer, setFooterState] = useState<Footer | null>(null);
-  const shown = useRef<Footer | null>(null);
-  const isWriting = useRef(false);
-  const setFooter = useCallback<SetFooter>((change) => {
-    shown.current = change(shown.current);
-    isWriting.current = shown.current?.id === OWN_WORDS_FOOTER;
-    setFooterState(shown.current);
-  }, []);
-  const { isStill, slowness } = useMotion();
+  const motion = useMotion();
   const headerSpace = useHeaderSpace();
   const space = useFooterSpace();
-  const thread = useRestingThread({
+  const scrollRef = useAnimatedRef<Animated.ScrollView>();
+  const { thread, mover, isReading } = useRestingThread({
+    scrollRef,
     stepKey,
     headerSpace,
     space,
     reservedFooter,
-    isWriting,
   });
-  const { tail, register, topOf, veilLine, scrollRef } = thread;
-  const tailStyle = useAnimatedStyle(() => ({ height: tail.get() }));
+  const { offset, reveal, floor, clearance } = mover;
+  const content = useRef<View>(null);
+  // The rows were added before this runs, and are only measured after it.
+  useLayoutEffect(() => thread.setContent(content.current), [thread]);
+  const [rowPlace] = useState(() => ({
+    addRow: thread.addRow,
+    offset,
+    reveal,
+  }));
+  const [footer, setFooter] = useState<Footer | null>(null);
+  const [footerPlace] = useState(() => ({
+    show: (id: string, content: ReactNode) => {
+      thread.float(id);
+      setFooter({ id, content });
+    },
+    hide: (id: string) => {
+      thread.unfloat(id);
+      setFooter((current) => (current?.id === id ? null : current));
+    },
+  }));
+  const threadStyle = useAnimatedStyle(() => ({ minHeight: floor.get() }));
+  const clearanceStyle = useAnimatedStyle(() => ({
+    height: clearance.get(),
+  }));
 
   useCue("drag", (by) => {
     thread.onDragStart();
     scrollRef.current?.scrollTo({ y: Number(by), animated: true });
-    setTimeout(thread.onDragEnd, 700);
+    setTimeout(thread.onDragEnd, DRAG_MS);
   });
   useCue("return", thread.returnToRest);
 
   return (
-    <FooterContext.Provider value={setFooter}>
-      <ThreadContext.Provider value={{ register, topOf, veilLine }}>
+    <FooterContext.Provider value={footerPlace}>
+      <ThreadContext.Provider value={rowPlace}>
         <Animated.ScrollView
           ref={scrollRef}
           testID="onboarding-thread"
@@ -124,8 +93,10 @@ export function Conversation({
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
           showsVerticalScrollIndicator={false}
-          scrollEventThrottle={16}
-          onLayout={thread.onViewport}
+          scrollEventThrottle={1}
+          onLayout={({ nativeEvent }) =>
+            thread.onViewport(nativeEvent.layout.height)
+          }
           onScrollBeginDrag={thread.onDragStart}
           onScrollEndDrag={({ nativeEvent: { velocity } }) => {
             if (Math.abs(velocity?.y ?? 0) < 0.1) thread.onDragEnd();
@@ -139,23 +110,20 @@ export function Conversation({
               onTap();
             }}
           >
-            <View
-              ref={thread.contentRef}
-              collapsable={false}
-              onLayout={thread.onContentResize}
-            >
-              <CanStartContext.Provider value={mayStartInHistory}>
-                {history}
-              </CanStartContext.Provider>
-              {children}
-            </View>
-            <Animated.View style={tailStyle} />
-            <FooterSpacer {...space} />
+            <Animated.View style={threadStyle}>
+              <View ref={content} collapsable={false} onLayout={thread.check}>
+                {/* What was there when they came is simply there. */}
+                <LayoutAnimationConfig skipEntering>
+                  {children}
+                </LayoutAnimationConfig>
+              </View>
+              <Animated.View style={clearanceStyle} />
+            </Animated.View>
           </Pressable>
         </Animated.ScrollView>
       </ThreadContext.Provider>
-      <FloatingFooter space={space} onResize={thread.onContentResize}>
-        {thread.isReading ? (
+      <FloatingFooter space={space} onResize={thread.onFooter}>
+        {isReading ? (
           <View style={styles.back} pointerEvents="box-none">
             <GlassIconButton
               icon={ArrowDown02Icon}
@@ -170,8 +138,8 @@ export function Conversation({
         {footer ? (
           <Animated.View
             key={footer.id}
-            entering={isStill ? undefined : RISES.duration(300 * slowness)}
-            exiting={isStill ? undefined : SINKS.duration(200 * slowness)}
+            entering={slides(motion, "in", OUT_OF_SIGHT)}
+            exiting={slides(motion, "out", OUT_OF_SIGHT)}
           >
             {footer.content}
           </Animated.View>

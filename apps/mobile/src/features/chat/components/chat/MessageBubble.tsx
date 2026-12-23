@@ -1,6 +1,6 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { Pressable, StyleSheet, type ViewStyle } from "react-native";
-import Animated, { LinearTransition } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 import Svg, { Path } from "react-native-svg";
 
 /** Web's iMessage bubble (base.css): the same fills, radius, padding and tail. */
@@ -21,8 +21,8 @@ interface MessageBubbleProps {
   /** Lists, tables and code have no width of their own, so their bubble takes all there is. */
   isWide?: boolean;
   onHold?: () => void;
-  /** Takes this long to grow around new contents, as dots become words. */
-  growsMs?: number;
+  /** How it grows around new contents, as dots become words. */
+  layout?: ComponentProps<typeof Animated.View>["layout"];
   children: ReactNode;
 }
 
@@ -31,14 +31,14 @@ export function MessageBubble({
   hasTail,
   isWide = false,
   onHold,
-  growsMs,
+  layout,
   children,
 }: MessageBubbleProps) {
   const fill = isMine ? MINE : THEIRS;
   const side: ViewStyle = isMine ? { right: -7 } : { left: -7 };
   return (
     <AnimatedPressable
-      layout={growsMs ? LinearTransition.duration(growsMs) : undefined}
+      layout={layout}
       onLongPress={onHold}
       accessibilityHint={onHold ? "Hold for actions" : undefined}
       style={[

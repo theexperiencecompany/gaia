@@ -189,6 +189,15 @@ export const ONBOARDING_PREVIEWS: readonly OnboardingPreview[] = [
     moves: [[14, "pick", "engineering"]],
   },
   {
+    id: "turned-round",
+    title: "Chosen, then back before the move is over",
+    draft: Q1,
+    moves: [
+      [3, "pick", "engineering"],
+      [3.2, "back"],
+    ],
+  },
+  {
     id: "continue",
     title: "Continue, slow: three picks sent",
     draft: picked("founder_team_updates", "inbox", "reminders"),

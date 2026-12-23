@@ -1,6 +1,7 @@
-import { Children, type ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { Children, type ReactNode, useEffect } from "react";
+import { Keyboard, Platform, StyleSheet, View } from "react-native";
 import Animated, {
+  KeyboardState,
   type SharedValue,
   useAnimatedKeyboard,
   useAnimatedStyle,
@@ -31,9 +32,25 @@ export function useFooterSpace(): FooterSpace {
   const rest = Math.max(useSafeAreaInsets().bottom, FOOTER_GAP_BELOW);
   const keyboard = useAnimatedKeyboard();
   const height = useSharedValue(0);
-  const lift = useDerivedValue(() =>
-    Math.max(0, keyboard.height.get() + FOOTER_GAP_BELOW - rest),
-  );
+  const announced = useSharedValue(0);
+  useEffect(() => {
+    if (Platform.OS !== "ios") return;
+    const listener = Keyboard.addListener(
+      "keyboardWillShow",
+      ({ endCoordinates }) => announced.set(endCoordinates.height),
+    );
+    return () => listener.remove();
+  }, [announced]);
+  const lift = useDerivedValue(() => {
+    const measured = keyboard.height.get();
+    // Once it is up, Reanimated measures one of the keyboard's views, which can be shorter than
+    // what iOS says it covers.
+    const covered =
+      keyboard.state.get() === KeyboardState.OPEN
+        ? Math.max(measured, announced.get())
+        : measured;
+    return Math.max(0, covered + FOOTER_GAP_BELOW - rest);
+  });
   return { height, lift, rest };
 }
 
@@ -48,7 +65,7 @@ export function FooterSpacer({ height, lift, rest }: FooterSpace) {
 interface FloatingFooterProps {
   space: FooterSpace;
   /** Told when what floats grows or shrinks. */
-  onResize?: () => void;
+  onResize?: (height: number) => void;
   children: ReactNode;
 }
 
@@ -78,7 +95,7 @@ export function FloatingFooter({
         pointerEvents="box-none"
         onLayout={({ nativeEvent }) => {
           height.set(nativeEvent.layout.height);
-          onResize?.();
+          onResize?.(nativeEvent.layout.height);
         }}
       >
         {children}

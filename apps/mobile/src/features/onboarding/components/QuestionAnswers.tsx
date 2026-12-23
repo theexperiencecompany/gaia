@@ -20,6 +20,7 @@ import {
   canSubmitNeeds,
   isAtNeedsCap,
 } from "@gaia/shared/onboarding/state/derive";
+import { questionRevealKey } from "@gaia/shared/onboarding/state/paceStore";
 import type {
   Action,
   OnboardingState,
@@ -35,41 +36,22 @@ import { Keyboard, Pressable, StyleSheet, Text, View } from "react-native";
 import { RaisedButton } from "@/components/card-kit/raised-button";
 import { Cancel01Icon } from "@/components/icons";
 import { haptics } from "@/ui/haptics";
-import { MessageBox, messageBoxButton, SendButton } from "@/ui/MessageBox";
+import { MessageBox, SendButton } from "@/ui/MessageBox";
+import { messageBoxButton } from "@/ui/message-box-button";
 import type { TextInputRef } from "@/ui/SearchField";
 import { colors, fonts } from "@/ui/theme";
-import { useCue, useMotion } from "../motion";
-import {
-  AnswerChips,
-  type AnswerOption,
-  BECOMES_MESSAGE_MS,
-} from "./AnswerChips";
-import { ConversationFooter, OWN_WORDS_FOOTER } from "./Conversation";
+import { usePaceDone } from "../hooks/usePaceDone";
+import { useCue } from "../motion";
+import { OWN_WORDS_FOOTER } from "../resting-thread";
+import type { Takeoff } from "./AnswerBubble";
+import { AnswerChips, type AnswerOption } from "./AnswerChips";
+import { ConversationFooter } from "./ConversationFooter";
 
 interface AnswersProps {
   state: OnboardingState;
   dispatch: Dispatch<Action>;
-}
-
-/** Let the chosen answer become the person's message, then send it. */
-function useChoosing(send: (value: string) => void) {
-  const { isStill, slowness } = useMotion();
-  const [chosen, setChosen] = useState<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const choose = (value: string) => {
-    if (chosen !== null) return;
-    if (isStill) {
-      send(value);
-      return;
-    }
-    setChosen(value);
-    timer.current = setTimeout(
-      () => send(value),
-      BECOMES_MESSAGE_MS * slowness,
-    );
-  };
-  return { chosen, choose };
+  /** An answer was tapped here, and is about to be their message. */
+  onTakeoff: (from?: Takeoff) => void;
 }
 
 interface OwnWordsProps {
@@ -114,12 +96,17 @@ function OwnWordsBox({
     const shown = Keyboard.addListener("keyboardDidShow", () => {
       wasUp = true;
     });
-    const hidden = Keyboard.addListener("keyboardDidHide", () => {
-      if (wasUp) whenPutAway();
-    });
+    // With the keyboard, not after it; Android only says when it has gone.
+    const hidden = (["keyboardWillHide", "keyboardDidHide"] as const).map(
+      (event) =>
+        Keyboard.addListener(event, () => {
+          if (wasUp) whenPutAway();
+          wasUp = false;
+        }),
+    );
     return () => {
       shown.remove();
-      hidden.remove();
+      for (const listener of hidden) listener.remove();
     };
   }, []);
 
@@ -183,7 +170,11 @@ function OwnWords(props: OwnWordsProps) {
 }
 
 /** Q1: one tap, or "Other" in their words. */
-function JobAnswers({ state: { draftChoice }, dispatch }: AnswersProps) {
+function JobAnswers({
+  state: { draftChoice },
+  dispatch,
+  onTakeoff,
+}: AnswersProps) {
   const isTyped =
     draftChoice !== null &&
     draftChoice !== OTHER_PROFESSION &&
@@ -191,8 +182,6 @@ function JobAnswers({ state: { draftChoice }, dispatch }: AnswersProps) {
   const [isWriting, setIsWriting] = useState(draftChoice === OTHER_PROFESSION);
   const send = (value: string) =>
     dispatch({ type: "answer", field: FIELD_NAMES.PROFESSION, value });
-  const { chosen, choose } = useChoosing(send);
-  useCue("pick", choose);
   useCue("write", () => setIsWriting(true));
   if (isWriting)
     return (
@@ -202,8 +191,8 @@ function JobAnswers({ state: { draftChoice }, dispatch }: AnswersProps) {
         maxLength={PROFESSION_MAX_LENGTH}
         initial={isTyped ? draftChoice : ""}
         onSend={(words) => {
+          onTakeoff();
           send(words);
-          Keyboard.dismiss();
         }}
         onLeave={() => setIsWriting(false)}
       />
@@ -220,17 +209,20 @@ function JobAnswers({ state: { draftChoice }, dispatch }: AnswersProps) {
       label="What do you do for work?"
       options={options}
       picked={new Set(picked ? [picked] : [])}
-      chosen={chosen}
-      onPick={(value) => {
-        if (value === OTHER_PROFESSION) setIsWriting(true);
-        else choose(value);
+      onPick={(value, from) => {
+        if (value === OTHER_PROFESSION) {
+          setIsWriting(true);
+          return;
+        }
+        onTakeoff(from);
+        send(value);
       }}
     />
   );
 }
 
 /** Q2: up to three, the two for their job first. */
-function NeedsAnswers({ state, dispatch }: AnswersProps) {
+function NeedsAnswers({ state, dispatch, onTakeoff }: AnswersProps) {
   const { selectedNeeds, otherNeed, otherNeedOpen } = state;
   const theirs = otherNeed.trim();
   const [isWriting, setIsWriting] = useState(otherNeedOpen && !theirs);
@@ -239,9 +231,10 @@ function NeedsAnswers({ state, dispatch }: AnswersProps) {
   const hasTheirs = theirs !== "";
   const picksLeft =
     NEEDS_MAX_SELECTION - selectedNeeds.length - (hasTheirs ? 1 : 0);
-  const { chosen: leaving, choose: leave } = useChoosing(() =>
-    dispatch({ type: "submitNeeds" }),
-  );
+  const submit = () => {
+    onTakeoff();
+    dispatch({ type: "submitNeeds" });
+  };
 
   const dropTheirs = () => {
     if (otherNeedOpen) dispatch({ type: "toggleOtherNeed" });
@@ -265,9 +258,8 @@ function NeedsAnswers({ state, dispatch }: AnswersProps) {
     else if (hasTheirs) dropTheirs();
     else setIsWriting(true);
   };
-  useCue("pick", pick);
   useCue("write", () => setIsWriting(true));
-  useCue("continue", () => leave("submit"));
+  useCue("continue", submit);
   return (
     <>
       <AnswerChips
@@ -279,7 +271,6 @@ function NeedsAnswers({ state, dispatch }: AnswersProps) {
         }
         picked={picked}
         blockedReason={isAtNeedsCap(state) ? "Three picked already" : undefined}
-        areLeaving={leaving !== null}
         onPick={pick}
       />
       {isWriting ? (
@@ -299,7 +290,7 @@ function NeedsAnswers({ state, dispatch }: AnswersProps) {
           }}
         />
       ) : null}
-      {!isWriting && leaving === null && canSubmitNeeds(state) ? (
+      {!isWriting && canSubmitNeeds(state) ? (
         <ConversationFooter id="continue">
           <View style={styles.continue}>
             {picksLeft === 0 ? (
@@ -310,7 +301,7 @@ function NeedsAnswers({ state, dispatch }: AnswersProps) {
               testID="onboarding-continue"
               label="Continue"
               detail={picksLeft > 0 ? needsHint(picksLeft) : undefined}
-              onPress={() => leave("submit")}
+              onPress={submit}
             />
           </View>
         </ConversationFooter>
@@ -320,30 +311,34 @@ function NeedsAnswers({ state, dispatch }: AnswersProps) {
 }
 
 /** Q3: one tap. */
-function SourceAnswers({ state: { draftChoice }, dispatch }: AnswersProps) {
-  const { chosen, choose } = useChoosing((value) =>
-    dispatch({ type: "answer", field: FIELD_NAMES.HEARD_FROM, value }),
-  );
-  useCue("pick", choose);
+function SourceAnswers({
+  state: { draftChoice },
+  dispatch,
+  onTakeoff,
+}: AnswersProps) {
   return (
     <AnswerChips
       label="Where did you hear about GAIA?"
       options={heardFromOptions}
       picked={new Set(draftChoice ? [draftChoice] : [])}
-      chosen={chosen}
-      onPick={choose}
+      onPick={(value, from) => {
+        onTakeoff(from);
+        dispatch({ type: "answer", field: FIELD_NAMES.HEARD_FROM, value });
+      }}
     />
   );
 }
 
 const ANSWERS = [JobAnswers, NeedsAnswers, SourceAnswers];
 
-/** The person's turn at the question being asked. */
-export function QuestionAnswers({ state, dispatch }: AnswersProps) {
-  const question = questions[state.questionIndex];
-  const Answers = ANSWERS[state.questionIndex];
-  if (!question || !Answers) return null;
-  return <Answers key={question.id} state={state} dispatch={dispatch} />;
+/** The person's turn at the question being asked, once GAIA has asked it. */
+export function QuestionAnswers(props: AnswersProps) {
+  const { questionIndex } = props.state;
+  const question = questions[questionIndex];
+  const Answers = ANSWERS[questionIndex];
+  const isAsked = usePaceDone(questionRevealKey(question?.id ?? ""));
+  if (!question || !Answers || !isAsked) return null;
+  return <Answers key={question.id} {...props} />;
 }
 
 const styles = StyleSheet.create({

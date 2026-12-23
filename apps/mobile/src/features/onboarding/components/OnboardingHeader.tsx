@@ -1,10 +1,10 @@
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, {
   interpolateColor,
   useAnimatedStyle,
   useSharedValue,
-  withTiming,
+  withSpring,
 } from "react-native-reanimated";
 import { MoreHorizontalIcon } from "@/components/icons";
 import { BackButton } from "@/ui/BackButton";
@@ -12,10 +12,10 @@ import { FloatingHeader } from "@/ui/FloatingHeader";
 import { GlassSurface } from "@/ui/glass";
 import { SystemMenu } from "@/ui/SystemMenu";
 import { colors } from "@/ui/theme";
-import { SETTLE, useMotion } from "../motion";
+import { useMotion } from "../motion";
 
 /** The three questions, the plan, the first chat. */
-export const STEPS = ["job", "needs", "source", "plan", "chat"] as const;
+const STEPS = ["job", "needs", "source", "plan", "chat"] as const;
 const SIDE = 44;
 const HEIGHT = 4;
 const WIDTH = { other: 22, current: 38 };
@@ -30,23 +30,18 @@ interface StepProps {
 
 /** Done is full; the one they are on is longer, lit, and fills as they answer; the rest wait. */
 function Step({ place, share }: StepProps) {
-  const { isStill, slowness } = useMotion();
+  const { travel } = useMotion();
   const lit = place === "toCome" ? 0 : 1;
   const width = place === "current" ? WIDTH.current : WIDTH.other;
   const filled = place === "done" ? 1 : place === "current" ? share : 0;
   const light = useSharedValue(lit);
   const length = useSharedValue(width);
   const fill = useSharedValue(filled);
-  useEffect(() => {
-    const move = (to: number) =>
-      withTiming(to, {
-        duration: isStill ? 0 : 420 * slowness,
-        easing: SETTLE,
-      });
-    light.set(move(lit));
-    length.set(move(width));
-    fill.set(move(filled));
-  }, [light, length, fill, lit, width, filled, isStill, slowness]);
+  useLayoutEffect(() => {
+    light.set(withSpring(lit, travel));
+    length.set(withSpring(width, travel));
+    fill.set(withSpring(filled, travel));
+  }, [light, length, fill, lit, width, filled, travel]);
   const track = useAnimatedStyle(() => ({
     width: length.get(),
     backgroundColor: interpolateColor(

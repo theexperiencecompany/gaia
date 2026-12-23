@@ -3,13 +3,11 @@ import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { useEffect } from "react";
 import { AccessibilityInfo, StyleSheet, Text, View } from "react-native";
-import Animated, {
-  FadeInDown,
-  useReducedMotion,
-} from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 import { RaisedButton } from "@/components/card-kit/raised-button";
 import { confirmSignOut } from "@/features/auth/confirm-sign-out";
 import { ThinkingDots } from "@/features/chat/components/chat/ThinkingRow";
+import { appears, useMotion } from "@/features/onboarding/motion";
 import { haptics } from "@/ui/haptics";
 import { colors, fonts } from "@/ui/theme";
 import { OfferSheet } from "./OfferSheet";
@@ -55,7 +53,7 @@ interface PurchaseProgressProps {
 /** What happened after the tap on Subscribe, until there is nothing left to say. */
 export function PurchaseProgress({ phase, onDone }: PurchaseProgressProps) {
   const router = useRouter();
-  const isStill = useReducedMotion();
+  const motion = useMotion();
   const { title, body } =
     phase.name === "other-account"
       ? {
@@ -93,7 +91,7 @@ export function PurchaseProgress({ phase, onDone }: PurchaseProgressProps) {
     >
       <Animated.View
         key={phase.name}
-        entering={isStill ? undefined : FadeInDown.duration(260)}
+        entering={appears(motion)}
         style={styles.answer}
       >
         <Image
