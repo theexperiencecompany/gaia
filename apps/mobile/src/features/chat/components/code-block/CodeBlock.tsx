@@ -1,9 +1,9 @@
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
-import { Button, Card } from "heroui-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, Text as RNText, ScrollView, View } from "react-native";
 import { AppIcon, Copy01Icon, Tick02Icon } from "@/components/icons";
+import { Button, Card } from "@/components/ui/native-kit";
 import { THEME } from "./syntax-theme";
 import { tokenizeLine } from "./tokenizer";
 

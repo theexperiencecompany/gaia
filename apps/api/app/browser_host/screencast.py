@@ -400,11 +400,12 @@ def _text(value: object) -> str | None:
 async def _start_screencast(
     mux: CdpMux, page_session: str, max_width: int, max_height: int
 ) -> None:
-    params: dict[str, Any] = {"format": _SCREENCAST_FORMAT}
-    if _SCREENCAST_FORMAT == "jpeg":
-        params["quality"] = _SCREENCAST_QUALITY
-    params["maxWidth"] = max_width
-    params["maxHeight"] = max_height
+    params: dict[str, Any] = {
+        "format": _SCREENCAST_FORMAT,
+        "quality": _SCREENCAST_QUALITY,
+        "maxWidth": max_width,
+        "maxHeight": max_height,
+    }
     await cdp_call(mux, "Page.startScreencast", params, session_id=page_session)
 
 

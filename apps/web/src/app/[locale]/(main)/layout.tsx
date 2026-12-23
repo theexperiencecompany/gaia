@@ -3,14 +3,12 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { MainLayoutShell } from "@/components/layouts/MainLayoutShell";
 
-/** The signed-in app: robots.txt keeps crawlers out, and a page reached anyway is never indexed. */
-export const dynamic = "force-dynamic";
-
-/** Signed-in app routes are per-user, so none of them belongs in a search index. */
+/** Signed-in app routes are per-user, so none belongs in a search index, on top of robots.txt keeping crawlers out. */
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+/** The signed-in app renders no per-user data on the server, so its pages prerender and a click never waits for one. */
 export default function MainLayout({ children }: { children: ReactNode }) {
   return <MainLayoutShell>{children}</MainLayoutShell>;
 }

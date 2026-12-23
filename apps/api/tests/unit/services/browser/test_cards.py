@@ -27,6 +27,7 @@ from app.services.browser.live import LiveBrowser
 from app.services.browser.secrets import RunSecrets
 from app.services.browser.sinks import CardSink
 from shared.py.conversation_wire import ToolDataEntry
+from tests.helpers import present
 from tests.unit.services.browser.conftest import FakeHostClient, live_browser
 
 _SECRET = "hunter22"  # nosec B105 -- a test value standing for a user's secret
@@ -54,7 +55,7 @@ class _Seams:
         found = []
         for entry in self.written:
             assert entry["tool_name"] == "browser_task_data"
-            assert datetime.fromisoformat(entry["timestamp"]).utcoffset() == timedelta(0)
+            assert datetime.fromisoformat(present(entry["timestamp"])).utcoffset() == timedelta(0)
             data = entry["data"]
             assert isinstance(data, dict)
             found.append(data)

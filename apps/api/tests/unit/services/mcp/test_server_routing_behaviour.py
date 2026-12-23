@@ -15,6 +15,7 @@ from mcp.types import (
     ListPromptsResult,
     ListResourcesResult,
     ListResourceTemplatesResult,
+    PaginatedRequestParams,
     ReadResourceResult,
     TextContent,
     TextResourceContents,
@@ -242,7 +243,7 @@ class TestSessionBackedOperations:
             got = await list_resources_on_server(client, SERVER_URL, "cur")
 
         assert got is expected
-        cs.list_resources.assert_awaited_once_with(cursor="cur")
+        cs.list_resources.assert_awaited_once_with(params=PaginatedRequestParams(cursor="cur"))
         assert client.ensure_connected_calls == ["int-1"]
 
     async def test_list_resource_templates_forwards_cursor(self):
@@ -256,7 +257,9 @@ class TestSessionBackedOperations:
             got = await list_resource_templates_on_server(client, SERVER_URL, "cur")
 
         assert got is expected
-        cs.list_resource_templates.assert_awaited_once_with(cursor="cur")
+        cs.list_resource_templates.assert_awaited_once_with(
+            params=PaginatedRequestParams(cursor="cur")
+        )
 
     async def test_read_resource_passes_a_parsed_url(self):
         cs = MagicMock()
@@ -282,7 +285,7 @@ class TestSessionBackedOperations:
             got = await list_prompts_on_server(client, SERVER_URL, "cur")
 
         assert got is expected
-        cs.list_prompts.assert_awaited_once_with(cursor="cur")
+        cs.list_prompts.assert_awaited_once_with(params=PaginatedRequestParams(cursor="cur"))
 
     async def test_unmatched_url_is_reported_with_the_url(self):
         client = FakeClient()

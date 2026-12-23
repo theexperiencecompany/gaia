@@ -13,6 +13,7 @@ from httpx import AsyncClient
 from app.models.image_models import ImageToTextResponse
 from shared.py.conversation_wire import ImageData
 from tests.conftest import FAKE_USER
+from tests.helpers import last_await
 
 API = "/api/v1"
 
@@ -84,9 +85,9 @@ class TestImageToText:
         )
         assert resp.status_code == 200
         assert resp.json() == {"response": "A cat on a sofa"}
-        assert mock_convert.await_args.args[0] == "what is this"
-        assert mock_convert.await_args.args[1].filename == "photo.png"
-        assert mock_convert.await_args.args[2]  # the caller's user id, for billing
+        assert last_await(mock_convert).args[0] == "what is this"
+        assert last_await(mock_convert).args[1].filename == "photo.png"
+        assert last_await(mock_convert).args[2]  # the caller's user id, for billing
 
     async def test_missing_file_is_rejected(self, client: AsyncClient):
         resp = await client.post(f"{API}/image/text", data={"message": "what is this"})

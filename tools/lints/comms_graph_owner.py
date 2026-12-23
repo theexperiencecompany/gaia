@@ -21,7 +21,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from _common import Violation, app_relative
+from _common import Violation, app_relative, parse_module
 
 RULE = "comms-graph-owner"
 WHY = "two writers on one conversation's comms thread fork it and drop messages from the model's memory"
@@ -62,7 +62,7 @@ def _is_owner(app_rel: str) -> bool:
 
 def _is_comms_member(node: ast.Attribute) -> bool:
     value = node.value
-    named = value.id if isinstance(value, ast.Name) else getattr(value, "attr", None)
+    named: object = value.id if isinstance(value, ast.Name) else getattr(value, "attr", None)
     return node.attr == COMMS_GRAPH_MEMBER and named == COMMS_GRAPH_SYMBOL
 
 
@@ -150,6 +150,6 @@ def check(files: list[Path]) -> list[Violation]:
             continue
         violations.extend(
             Violation(path=path, line=line, detail=detail, fix=_FIX)
-            for line, detail in _module_hits(ast.parse(path.read_text(encoding="utf-8")))
+            for line, detail in _module_hits(parse_module(path))
         )
     return violations

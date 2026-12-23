@@ -3,6 +3,7 @@
 import { EMAIL_CHANNEL_DESCRIPTION } from "@gaia/shared";
 import type { ChannelPlatform } from "@gaia/shared/types";
 import { Switch } from "@heroui/react";
+import { connectedAsLabel } from "@shared/settings";
 import Image from "next/image";
 import type { ReactNode } from "react";
 import { LoadError } from "@/components/shared/LoadError";
@@ -23,7 +24,6 @@ import { SettingsSection } from "@/features/settings/components/ui/SettingsSecti
 import { useChannelPreferences } from "@/features/settings/hooks/useChannelPreferences";
 import { useChatChannelSettings } from "@/features/settings/hooks/useChatChannelSettings";
 import { usePlatformLinks } from "@/features/settings/hooks/usePlatformLinks";
-import { connectedAsLabel } from "@/features/settings/utils/platformLinkLabels";
 
 export default function NotificationSettings() {
   const channels = useChannelPreferences();

@@ -16,6 +16,7 @@ own queue and never stalls the shared listener or other sessions.
 import asyncio
 import contextlib
 import json
+from typing import cast
 
 from app.constants.device_bridge import DEVICE_LISTENER_RESUBSCRIBE_SECONDS
 from app.constants.log_tags import LogTag
@@ -50,7 +51,7 @@ async def _dispatch(raw: str) -> None:
     """
     async with log_context("device_up_frame"):
         try:
-            frame: BridgeFrame = json.loads(raw)
+            frame: BridgeFrame = cast("BridgeFrame", json.loads(raw))
         except json.JSONDecodeError as e:
             log.warning(
                 f"{LogTag.API} Dropped malformed device up-frame",
@@ -88,7 +89,10 @@ async def _consume() -> None:
     try:
         while True:
             message: PubSubMessage | None
-            message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)
+            message = cast(
+                "PubSubMessage | None",
+                await pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0),
+            )
             if message is None or message.get("type") != "message":
                 continue
             raw = message["data"]

@@ -7,12 +7,6 @@
 export type { HandoffDecision as BrowserHandoffDecision } from "@shared/api/generated";
 export type {
   BrowserHandoffSnapshot,
-  BrowserHandoffStatus,
-  BrowserResultSnapshot,
-  BrowserSensitiveCategory,
-  BrowserSessionSnapshot,
-  BrowserSessionStatus,
-  BrowserStepSnapshot,
   BrowserTaskSnapshot,
 } from "@shared/conversation/browser-cards.types";
 

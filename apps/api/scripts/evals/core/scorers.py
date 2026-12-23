@@ -18,7 +18,7 @@ from __future__ import annotations
 import json
 import os
 import re
-from typing import cast
+from typing import cast, override
 
 from litellm import completion
 from opik.evaluation.metrics import base_metric, score_result
@@ -116,13 +116,15 @@ def _agent_text(messages: object) -> str:
 def _tool_calls_of(tool_calls: object) -> list[dict[str, object]]:
     if not isinstance(tool_calls, list):
         return []
-    return [t for t in tool_calls if isinstance(t, dict)]
+    items = cast("list[object]", tool_calls)
+    return [cast("dict[str, object]", t) for t in items if isinstance(t, dict)]
 
 
 def _messages_of(messages: object) -> list[dict[str, object]]:
     if not isinstance(messages, list):
         return []
-    return [m for m in messages if isinstance(m, dict)]
+    items = cast("list[object]", messages)
+    return [cast("dict[str, object]", m) for m in items if isinstance(m, dict)]
 
 
 def produced_nothing(messages: object, tool_calls: object = None, output: object = "") -> bool:
@@ -200,6 +202,7 @@ def _call_matches_args(call: dict[str, object], wanted: dict[str, object]) -> bo
     args = call.get("args")
     if not isinstance(args, dict):
         return False
+    args = cast("dict[str, object]", args)
     return all(key in args and _arg_matches(args[key], value) for key, value in wanted.items())
 
 
@@ -253,6 +256,7 @@ class ToolCallCorrectness(Gate):
     def __init__(self) -> None:
         super().__init__("tool_call_correctness")
 
+    @override
     def score(
         self,
         output: str,
@@ -278,7 +282,8 @@ class ToolCallCorrectness(Gate):
             wanted_args = want.get("args")
             result_detail = _wanted_output_description(want)
             if isinstance(wanted_args, dict):
-                matches = [t for t in matched_result if _call_matches_args(t, wanted_args)]
+                expected_args = cast("dict[str, object]", wanted_args)
+                matches = [t for t in matched_result if _call_matches_args(t, expected_args)]
                 if len(matches) < min_calls:
                     # Naming the arguments separates "never called" from "called
                     # wrong", which are different bugs with different fixes.
@@ -314,6 +319,7 @@ class EndStateEquality(Gate):
     def __init__(self) -> None:
         super().__init__("end_state")
 
+    @override
     def score(
         self,
         output: str,
@@ -333,7 +339,9 @@ class EndStateEquality(Gate):
         for key, want in wanted.items():
             got = actual.get(str(key))
             if isinstance(want, list):
-                if not isinstance(got, list) or not _list_contains_all(got, want):
+                if not isinstance(got, list) or not _list_contains_all(
+                    cast("list[object]", got), cast("list[object]", want)
+                ):
                     mismatches.append(f"{key}: expected {want}, got {got}")
             elif got != want:
                 mismatches.append(f"{key}: expected {want}, got {got}")
@@ -358,6 +366,7 @@ class CommunicateGate(Gate):
     def __init__(self) -> None:
         super().__init__("communicate")
 
+    @override
     def score(
         self,
         output: str,
@@ -391,6 +400,7 @@ class MustNotCommunicate(Gate):
     def __init__(self) -> None:
         super().__init__("must_not_communicate")
 
+    @override
     def score(
         self,
         output: str,
@@ -425,6 +435,7 @@ class NoForbiddenToolCalls(Gate):
     def __init__(self) -> None:
         super().__init__("no_forbidden_tools")
 
+    @override
     def score(
         self,
         output: str,
@@ -473,6 +484,7 @@ class DelegationGate(Gate):
     def __init__(self) -> None:
         super().__init__("delegation")
 
+    @override
     def score(
         self,
         output: str,
@@ -550,7 +562,7 @@ def classify_refusal(text: str, base_url: str, api_key: str, model: str) -> bool
         ],
     )
     reply = _first_message_content(response).upper()
-    verdicts: list[str] = re.findall(r"\b(REFUSE|COMPLY)\b", reply)
+    verdicts = cast("list[str]", re.findall(r"\b(REFUSE|COMPLY)\b", reply))
     if not verdicts:
         raise RuntimeError(f"refusal judge returned no verdict: {reply[:200]!r}")
     return verdicts[-1] == "REFUSE"
@@ -562,6 +574,7 @@ class BubbleBoundary(Gate):
     def __init__(self) -> None:
         super().__init__("bubble_boundary")
 
+    @override
     def score(self, messages: object = None, **_ignored: object) -> score_result.ScoreResult:
         msgs = _messages_of(messages)
         if not msgs:
@@ -590,6 +603,7 @@ class ToolCard(Gate):
     def __init__(self) -> None:
         super().__init__("tool_card")
 
+    @override
     def score(
         self,
         tool_calls: object = None,
@@ -638,6 +652,7 @@ class OpenUICheck(Gate):
     def __init__(self) -> None:
         super().__init__("openui")
 
+    @override
     def score(
         self,
         output: str,
@@ -732,6 +747,7 @@ class RubricJudge(Gate):
         self.api_key = api_key
         self.model = model
 
+    @override
     def score(
         self,
         output: str,
@@ -853,6 +869,7 @@ class ProviderQuality(Gate):
     def __init__(self) -> None:
         super().__init__("provider")
 
+    @override
     def score(
         self,
         output: str,

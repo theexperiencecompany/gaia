@@ -62,15 +62,10 @@ export const calendarApi = {
 
   // Fetch calendar preferences
   fetchCalendarPreferences: async (): Promise<string[]> => {
-    try {
-      const data = await api.get("/api/v1/calendar/preferences", {
-        silent: true,
-      });
-      return data.selectedCalendars;
-    } catch (error) {
-      console.error("Error fetching calendar preferences:", error);
-      return [];
-    }
+    const data = await api.get("/api/v1/calendar/preferences", {
+      silent: true,
+    });
+    return data.selectedCalendars;
   },
 
   // Update calendar preferences

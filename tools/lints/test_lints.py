@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from unittest.mock import MagicMock, patch
 
+from _common import parse_module
 import check_plr_complexity
 import comment_slop
 import comms_graph_owner
@@ -315,6 +316,16 @@ def test_unquoted_reserved_word_column_in_raw_sql_is_flagged(tmp_path: Path, sql
     violations = sql_reserved_words.check([path])
     assert len(violations) == 1
     assert "reserved-word column end" in violations[0].detail
+
+
+def test_a_reserved_word_column_named_by_keyword_is_flagged(tmp_path: Path) -> None:
+    src = (
+        "class Slot(Base):\n"
+        "    end_: Mapped[int] = mapped_column(Integer, name='end')\n"
+        "    __table_args__ = (CheckConstraint('end > 0', name='positive'),)\n"
+    )
+    path = _write(tmp_path, "app/db/tables/slots.py", src)
+    assert len(sql_reserved_words.check([path])) == 1
 
 
 @pytest.mark.parametrize(
@@ -1002,7 +1013,7 @@ def test_an_edited_base_is_rescanned_not_read_from_the_index_cache(tmp_path: Pat
 
     base.write_text("class CamelModel:\n    pass\n", encoding="utf-8")
     docstring_slop._app_index.cache_clear()  # a new run: only the on-disk cache survives
-    docstring_slop._parse.cache_clear()
+    parse_module.cache_clear()
 
     assert docstring_slop.check([model]) != [], "a stale cache entry kept the old base"
 
@@ -1227,9 +1238,7 @@ def test_three_consecutive_comment_lines_are_clean(tmp_path: Path) -> None:
 
 
 def test_pragmas_and_trailing_comments_do_not_count(tmp_path: Path) -> None:
-    src = (
-        "# noqa: E501\n# type: ignore\n# fmt: off\n# pragma: no cover\nX = 1  # why\nY = 2  # why\n"
-    )
+    src = "# noqa: E501\n# ty: ignore\n# fmt: off\n# pragma: no cover\nX = 1  # why\nY = 2  # why\n"
     assert _comment_codes(tmp_path, src) == []
 
 

@@ -2,13 +2,13 @@
 
 import { Input, Label, Link, Modal, TextField } from "@heroui/react";
 import { ArrowRight02Icon } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { FormError } from "@/components/shared/FormError";
 import { fieldVariants } from "@/components/shared/fieldVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { SecretInput } from "@/components/shared/SecretInput";
-import { toneVariants } from "@/components/shared/tone";
 import CopyButton from "@/components/ui/CopyButton";
 import { authApi, getLocalAuthError } from "@/features/auth/api/authApi";
 

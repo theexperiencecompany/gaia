@@ -12,7 +12,7 @@ notification. The repositories and engine are fakes (stateful where the
 invariant needs state); the task logic is the real module code.
 """
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -84,7 +84,7 @@ def _conversation(cid: str, content: str) -> StoredConversation:
 @contextmanager
 def _backend(
     user: UserDocument, conversations: list[StoredConversation], *, facts: int = 2
-) -> Iterator[_Backend]:
+) -> Generator[_Backend]:
     user_repo = _FakeUserRepository(user)
     convo_repo = MagicMock()
     convo_repo.recent_for_user = AsyncMock(return_value=conversations)

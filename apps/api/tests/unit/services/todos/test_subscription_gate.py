@@ -1,6 +1,6 @@
 """The user's edit to a run watch's gate, as edit_subscription_gate stores or refuses it."""
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from http import HTTPStatus
@@ -64,7 +64,7 @@ def _not_found(subscription_id: str) -> AppError:
 @contextmanager
 def _stored(
     todo: TodoDocument | None, written: TodoDocument | None = None, open_sub_todos: int = 0
-) -> Iterator[AsyncMock]:
+) -> Generator[AsyncMock]:
     """Serve todo, answer the gate write with written, and count open sub-todos for the owner only."""
 
     async def count(user_id: str, parent_ids: list[str]) -> dict[str, int]:

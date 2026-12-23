@@ -13,11 +13,13 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 from scripts.evals.core import baseline, runner
 from scripts.evals.core.cost import EvalCostTracker
 from scripts.evals.core.journal import RunJournal, RunMeta
+from scripts.evals.core.providers import EvalConfig
 from scripts.evals.core.types import Case, ProviderPrice
 
 
@@ -64,13 +66,11 @@ def _publish(tmp_path: Path, passed: int, failed: int) -> Path:
     opts = runner.RunOptions(suite="demo", no_finalize=True)
     tracker = EvalCostTracker({}, 1.0)
     return runner._publish_run(
-        journal,
-        _Suite(),
-        None,
-        opts,
+        runner._ActiveRun(
+            MagicMock(spec=EvalConfig), opts, _Suite(), journal, tracker, MagicMock()
+        ),
         [Case(id="p0", ticket="t", prompt="p")],
         {"opencode": ProviderPrice()},
-        tracker,
         journal.records(),
     )
 
@@ -108,13 +108,16 @@ def test_numbers_that_do_not_reconcile_block_the_report_entirely(tmp_path: Path)
     )
     with pytest.raises(SystemExit) as exit_info:
         runner._publish_run(
-            journal,
-            _Suite(),
-            None,
-            runner.RunOptions(suite="demo", no_finalize=True),
+            runner._ActiveRun(
+                MagicMock(spec=EvalConfig),
+                runner.RunOptions(suite="demo", no_finalize=True),
+                _Suite(),
+                journal,
+                EvalCostTracker({}, 1.0),
+                MagicMock(),
+            ),
             [],
             {},
-            EvalCostTracker({}, 1.0),
             journal.records(),
         )
     assert exit_info.value.code == 2

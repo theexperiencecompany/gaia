@@ -32,6 +32,7 @@ from app.constants.browser import (
     IrreversibleKind,
 )
 from shared.py.wide_events import log
+from tests.helpers import last_await
 
 pytestmark = pytest.mark.unit
 
@@ -111,7 +112,7 @@ def test_a_created_session_comes_back_as_websocket_urls_carrying_its_own_token(
         "live_ws": f"ws://bh:8930/live/s1?token={_LIVE_TOKEN}",
         "engine": "chromium",
     }
-    assert host.create_context.await_args.args == ({"cookies": [], "origins": []},)
+    assert last_await(host.create_context).args == ({"cookies": [], "origins": []},)
 
 
 def test_the_sandbox_reaches_the_cdp_route_at_its_own_address_and_the_live_view_stays_internal(
@@ -509,7 +510,7 @@ def test_a_socket_with_its_sessions_token_is_bridged(
     ):
         pass
 
-    host_arg, session_arg, socket_arg = bridge.await_args.args
+    host_arg, session_arg, socket_arg = last_await(bridge).args
     assert (host_arg, session_arg) == (host, session)
     assert socket_arg.url.path == path
     host.get.assert_called_with("s1")

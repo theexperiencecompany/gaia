@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping, Sequence
 import math
+from typing import cast
 
 from app.agents.prompts.brief_fact_prompts import (
     AMOUNT_CHANGED,
@@ -128,7 +129,9 @@ def _item_state(signal: Signal) -> ItemState:
 
 def _merge_key(signal: Signal) -> tuple[str, ...]:
     """Name one thing the same in every app: its link, else its title in plain lowercase words."""
-    return (signal.url,) if signal.url else tuple(TITLE_WORD.findall(signal.title.casefold()))
+    if signal.url:
+        return (signal.url,)
+    return tuple(cast("list[str]", TITLE_WORD.findall(signal.title.casefold())))
 
 
 def _merged(ranked: Sequence[RememberedSignal]) -> list[RememberedSignal]:

@@ -10,10 +10,11 @@ it, and at most CHROMIUM_MAX_CONCURRENT_RENDERS run at once.
 """
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 import time
+from typing import cast
 
 # A dead driver raises TargetClosedError, which playwright.async_api does not export.
 from playwright._impl._errors import TargetClosedError
@@ -51,8 +52,8 @@ class _Launch:
     def __post_init__(self) -> None:
         # The driver's death lands in this transport future, which Playwright reads only during
         # start(); unread, it is logged as "Future exception was never retrieved" once collected.
-        driver_error: asyncio.Future[None] = (
-            self.playwright._impl_obj._connection._transport.on_error_future
+        driver_error = cast(
+            "asyncio.Future[None]", self.playwright._impl_obj._connection._transport.on_error_future
         )
         driver_error.add_done_callback(self._on_driver_error)
 
@@ -151,7 +152,7 @@ class _RenderSlots:
         self.waiting = 0
 
     @asynccontextmanager
-    async def turn(self) -> AsyncIterator[None]:
+    async def turn(self) -> AsyncGenerator[None]:
         if self._slots.locked():
             self.waiting += 1
             try:
@@ -195,7 +196,7 @@ def renders_waiting() -> int:
 @asynccontextmanager
 async def chromium_page(
     viewport: ViewportSize, device_scale_factor: float | None = None
-) -> AsyncIterator[RenderPage]:
+) -> AsyncGenerator[RenderPage]:
     """Wait for a render turn, then open a page in a fresh context of the process's browser."""
     async with _slots.turn():
         launch, context = await _open_context(viewport, device_scale_factor)

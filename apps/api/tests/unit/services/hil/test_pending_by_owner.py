@@ -13,6 +13,7 @@ from app.constants.hil import HIL_APPROVAL_TIMEOUT_SECONDS
 from app.models.conversation_log_models import ConversationState, LiveWork
 from app.models.hil_models import ApprovalLedgerDocument
 from app.services.hil.pending import pending_approvals, pending_approvals_by_owner
+from tests.helpers import present
 
 from .conftest import CONVERSATION_ID, USER_ID
 
@@ -43,7 +44,7 @@ def _row(
         user_id=USER_ID,
         fingerprint=f"fp-{approval_id}",
         tool_name="GMAIL_SEND_EMAIL",
-        created_at=created_at,
+        created_at=present(created_at),
         owner_run_type="todo" if owner_id else None,
         owner_id=owner_id,
     )

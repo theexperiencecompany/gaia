@@ -325,14 +325,7 @@ function MorningBriefingCard() {
 export function DemoFinalCard({ type }: { type: FinalCardType }) {
   switch (type) {
     case "email":
-      return (
-        <EmailComposeCard
-          emailData={FOUNDER_EMAIL}
-          onSent={() => {
-            /* demo card: no real send flow */
-          }}
-        />
-      );
+      return <EmailComposeCard emailData={FOUNDER_EMAIL} />;
     case "workflow":
       return <WorkflowCard />;
     case "tools":

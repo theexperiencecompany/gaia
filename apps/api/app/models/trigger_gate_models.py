@@ -5,7 +5,7 @@ off and its text is kept, so turning it back on restores it.
 """
 
 from datetime import datetime
-from typing import Annotated, Literal, Self
+from typing import Annotated, Literal, Self, override
 
 from pydantic import (
     BaseModel,
@@ -108,13 +108,15 @@ TriggerGate = Annotated[AuthoredGate | SystemGate, Field(discriminator="kind")]
 class AuthoredGateView(AuthoredGate, ResponseModel):
     """An authored gate as the API returns it, with what the user reads about it."""
 
-    @computed_field  # type: ignore[prop-decorator]  # pydantic's computed_field over @property trips mypy's prop-decorator check
+    @computed_field
     @property
+    @override
     def display_condition(self) -> str:
         return super().display_condition
 
-    @computed_field  # type: ignore[prop-decorator]  # pydantic's computed_field over @property trips mypy's prop-decorator check
+    @computed_field
     @property
+    @override
     def enforced(self) -> bool:
         return super().enforced
 
@@ -122,13 +124,15 @@ class AuthoredGateView(AuthoredGate, ResponseModel):
 class SystemGateView(SystemGate, ResponseModel):
     """A system gate as the API returns it: its preset's wording, which the user cannot rewrite."""
 
-    @computed_field  # type: ignore[prop-decorator]  # pydantic's computed_field over @property trips mypy's prop-decorator check
+    @computed_field
     @property
+    @override
     def display_condition(self) -> str:
         return super().display_condition
 
-    @computed_field  # type: ignore[prop-decorator]  # pydantic's computed_field over @property trips mypy's prop-decorator check
+    @computed_field
     @property
+    @override
     def enforced(self) -> bool:
         return super().enforced
 

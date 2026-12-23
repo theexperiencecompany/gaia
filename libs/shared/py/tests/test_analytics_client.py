@@ -1,5 +1,6 @@
 """Only a catalog event owned by the caller's surface, for a typed identity, reaches PostHog."""
 
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -39,14 +40,19 @@ def test_a_platform_identity_is_platform_colon_id() -> None:
         PlatformIdentity("telegram", " ")
 
 
+#: Untyped on purpose: a caller the type checker does not see is what the runtime check is for.
+RAW_EVENT: Any = "voice:session_started"
+RAW_USER: Any = USER_ID
+
+
 def test_a_raw_event_name_cannot_be_captured() -> None:
     with pytest.raises(TypeError, match="catalog event model"):
-        check_capture(UserId(USER_ID), "voice:session_started", Surface.VOICE)  # type: ignore[arg-type]  # the wrong type is the point: capture must refuse it at runtime
+        check_capture(UserId(USER_ID), RAW_EVENT, Surface.VOICE)
 
 
 def test_a_raw_string_identity_cannot_be_captured() -> None:
     with pytest.raises(TypeError, match="UserId or PlatformIdentity"):
-        check_capture(USER_ID, VoiceSessionStarted(room="voice_1"), Surface.VOICE)  # type: ignore[arg-type]  # the wrong type is the point: capture must refuse it at runtime
+        check_capture(RAW_USER, VoiceSessionStarted(room="voice_1"), Surface.VOICE)
 
 
 def test_a_surface_cannot_emit_another_surfaces_event() -> None:
@@ -59,7 +65,7 @@ def test_voice_capture_refuses_a_raw_string_even_without_a_token() -> None:
     """The check runs before the no-token early return, so local dev catches misuse too."""
     analytics = PostHogAnalytics(project_token="")
     with pytest.raises(TypeError):
-        analytics.capture(UserId(USER_ID), "voice:session_started")  # type: ignore[arg-type]  # the wrong type is the point: capture must refuse it at runtime
+        analytics.capture(UserId(USER_ID), RAW_EVENT)
 
 
 def test_voice_capture_sends_the_event_name_identity_and_properties() -> None:

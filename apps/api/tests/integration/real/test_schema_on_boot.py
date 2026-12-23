@@ -107,7 +107,7 @@ async def test_the_app_role_boots_on_what_the_migration_role_built_and_cannot_ru
     role = f"app_{uuid4().hex[:12]}"
     async with await psycopg.AsyncConnection.connect(fresh_database, autocommit=True) as admin:
         await admin.execute(
-            f"CREATE ROLE {role} LOGIN PASSWORD 'app' IN ROLE pg_read_all_data, pg_write_all_data"
+            f"CREATE ROLE {role} LOGIN PASSWORD 'app' IN ROLE pg_read_all_data, pg_write_all_data".encode()
         )
     parts = urlsplit(fresh_database)
     app_url = urlunsplit(parts._replace(netloc=f"{role}:app@{parts.hostname}:{parts.port}"))
@@ -123,8 +123,8 @@ async def test_the_app_role_boots_on_what_the_migration_role_built_and_cannot_ru
                 await app.execute("CREATE TABLE app_may_not_build (id int)")
     finally:
         async with await psycopg.AsyncConnection.connect(fresh_database, autocommit=True) as admin:
-            await admin.execute(f"DROP OWNED BY {role}")
-            await admin.execute(f"DROP ROLE {role}")
+            await admin.execute(f"DROP OWNED BY {role}".encode())
+            await admin.execute(f"DROP ROLE {role}".encode())
 
 
 async def test_the_release_step_drops_core_documents_of_a_retired_type(

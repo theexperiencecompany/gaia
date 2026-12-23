@@ -49,6 +49,7 @@ from app.services.user_quiet_hours import set_quiet_hours
 from app.services.user_service import update_user_profile
 from app.services.user_timezone import set_user_timezone
 from app.utils.auth_utils import clear_session_cookie
+from app.utils.configured import configured
 from app.utils.errors import AppError
 from app.utils.local_auth_utils import LOCAL_SESSION_COOKIE
 from app.utils.timezone import is_valid_timezone
@@ -396,7 +397,9 @@ async def logout(
         session = with_shared_signing_keys(
             get_workos_client().user_management.load_sealed_session(
                 sealed_session=wos_session,
-                cookie_password=settings.WORKOS_COOKIE_PASSWORD,
+                cookie_password=configured(
+                    settings.WORKOS_COOKIE_PASSWORD, "WORKOS_COOKIE_PASSWORD"
+                ),
             )
         )
 

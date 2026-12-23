@@ -4,8 +4,8 @@
  * to watch or act on) the moment the run reports a terminal status.
  */
 
+import { browserCardPhase, foldBrowserTask } from "@shared/cards/browser-task";
 import { describe, expect, it } from "vitest";
-import { browserCardPhase, foldBrowserTask } from "@/features/browser/utils";
 import type { BrowserTaskSnapshot } from "@/types/features/browserTaskTypes";
 
 const running: BrowserTaskSnapshot = {

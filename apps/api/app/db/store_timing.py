@@ -11,8 +11,10 @@ its queries are not counted here; the agent_state step times them instead.
 """
 
 import time
+from typing import cast, override
 
 from redis.asyncio.client import Pipeline, Redis
+from redis.asyncio.connection import ConnectionPool
 from sqlalchemy import event
 from sqlalchemy.engine import Connection, ExceptionContext
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -64,6 +66,7 @@ class _TimedPipeline(Pipeline):
     A watched pipeline runs WATCH and its reads before MULTI immediately.
     """
 
+    @override
     async def immediate_execute_command(self, *args: object, **options: object) -> object:
         started = time.perf_counter()
         try:
@@ -71,10 +74,11 @@ class _TimedPipeline(Pipeline):
         finally:
             record_store_call(Store.REDIS, time.perf_counter() - started)
 
+    @override
     async def execute(self, raise_on_error: bool = True) -> list[object]:
         started = time.perf_counter()
         try:
-            results: list[object] = await super().execute(raise_on_error)
+            results = cast("list[object]", await super().execute(raise_on_error))
             return results
         finally:
             record_store_call(Store.REDIS, time.perf_counter() - started)
@@ -83,6 +87,7 @@ class _TimedPipeline(Pipeline):
 class TimedRedis(Redis):
     """Redis client that reports each command and each pipeline as one round trip."""
 
+    @override
     async def execute_command(self, *args: object, **options: object) -> object:
         started = time.perf_counter()
         try:
@@ -90,7 +95,11 @@ class TimedRedis(Redis):
         finally:
             record_store_call(Store.REDIS, time.perf_counter() - started)
 
+    @override
     def pipeline(self, transaction: bool = True, shard_hint: str | None = None) -> Pipeline:
         return _TimedPipeline(
-            self.connection_pool, self.response_callbacks, transaction, shard_hint
+            cast(ConnectionPool, self.connection_pool),
+            self.response_callbacks,
+            transaction,
+            shard_hint,
         )

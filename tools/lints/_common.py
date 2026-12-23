@@ -9,8 +9,10 @@ no third-party deps — so the checks stay fast and runnable on a bare CI runner
 
 from __future__ import annotations
 
+import ast
 from collections.abc import Sequence
 from dataclasses import dataclass
+from functools import cache
 import os
 from pathlib import Path
 import re
@@ -48,11 +50,17 @@ def iter_python_files(paths: list[Path], *, include_tests: bool = False) -> list
     return sorted(out)
 
 
+@cache
+def parse_module(path: Path) -> ast.Module:
+    """Parse a file once per process; every rule shares the tree, so none may mutate it."""
+    return ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+
+
 def find_repo_root(files: Sequence[Path]) -> Path | None:
     """Walk up from the first scanned file to the nearest ancestor whose pyproject.toml configures ruff.
 
     A pyproject.toml with no ``[tool.ruff]`` table (this repo's own
-    apps/api/pyproject.toml, which carries only uv/mypy/coverage config) is
+    apps/api/pyproject.toml, which carries only uv/coverage config) is
     not ruff's project root -- matches ruff's own discovery, which keeps
     walking up past a config file that does not configure it.
     """

@@ -12,8 +12,8 @@ router = APIRouter()
 
 
 @router.get("/link-preview", response_model=URLResponse)
-@limiter.limit(f"{LINK_PREVIEW_PER_MINUTE}/minute")
-@limiter.limit(f"{LINK_PREVIEW_PER_HOUR}/hour")
+@limiter.route(f"{LINK_PREVIEW_PER_MINUTE}/minute")
+@limiter.route(f"{LINK_PREVIEW_PER_HOUR}/hour")
 async def link_preview(
     request: Request,  # noqa: ARG001 -- slowapi requires request in the handler signature
     url: str = Query(description="An https link to an allowlisted host."),

@@ -82,7 +82,7 @@ class DeclaredKind:
 class KindOptions(TypedDict):
     """The mapped_column keyword arguments that declare a column's kind."""
 
-    info: dict[str, DeclaredKind]
+    info: dict[str, object]
     comment: str
 
 
@@ -120,7 +120,7 @@ def free_label(author: Author) -> KindOptions:
 class RecordedOptions(TypedDict):
     """The mapped_column keyword arguments that declare a recorded fact."""
 
-    info: dict[str, Reader]
+    info: dict[str, object]
     comment: str
 
 
@@ -135,7 +135,7 @@ def recorded_fact(reader: Reader) -> RecordedOptions:
 class CliOwnedOptions(TypedDict):
     """The mapped_column keyword arguments that declare a column the self-host CLI owns."""
 
-    info: dict[str, bool]
+    info: dict[str, object]
     comment: str
 
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { HandoffDecision } from "@shared/cards/HandoffPrompt";
 import Image from "next/image";
 import { useState } from "react";
 import { browserApi, liveSocketUrl } from "@/features/browser/api/browserApi";
@@ -15,7 +16,6 @@ import {
 } from "@/features/browser/hooks/useLiveBrowser";
 import useMediaQuery from "@/hooks/ui/useMediaQuery";
 import type { BrowserHandoffDecision } from "@/types/features/browserTaskTypes";
-import { HandoffDecision } from "../bubbles/bot/HandoffPrompt";
 import { LiveKeyboard } from "../bubbles/bot/LiveKeyboard";
 import { LiveScreen } from "../bubbles/bot/LiveScreen";
 

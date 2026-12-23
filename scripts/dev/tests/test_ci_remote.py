@@ -46,6 +46,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "ci" / "tests"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import ci_remote  # the path insert above must precede this import
 from github_fake import FakeGitHub, Reply, Request, serve
+from lib import ci_speed
 
 # A trimmed excerpt of the real job log for `mutation (shard 3/6 (19 modules))` — the bytes
 # `gh api .../jobs/103050508136/logs` returns, ISO prefixes and all. The last
@@ -220,6 +221,8 @@ class FakeGh:
         self.rules: dict[str, list[dict[str, Any]]] = {"master": MASTER_RULES}
         # The head's Actions runs: CI by default; the superseded-run and merge-gate tests set others.
         self.workflow_runs: list[dict[str, Any]] = [CI_RUN]
+        # The open ci-slower issues.
+        self.slower: list[dict[str, Any]] = []
 
     def respond(self, req: Request) -> Reply:
         path = req.path
@@ -242,6 +245,8 @@ class FakeGh:
         """Answer reads of the repository itself: its rulesets, default branch and branch heads."""
         if "/rules/branches/" in path:
             return Reply(body=self.rules.get(path.split("/rules/branches/", 1)[1], []))
+        if path == "/repos/o/r/issues":
+            return Reply(body=self.slower)
         if path == "/repos/o/r":
             return Reply(body={"default_branch": "master"})
         if not path.startswith("/repos/o/r/branches/"):
@@ -888,6 +893,38 @@ def test_compact_json_drops_passing_checks_and_keeps_the_red_findings(
     for dropped in ("checks", "sources", "stack"):
         assert dropped not in report, f"--compact kept {dropped}"
     assert report["pr"]["number"] == 7
+
+
+def test_a_step_that_got_slower_is_shown_with_what_landed_then(
+    wire, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The issue speed.py writes, read back: the agent whose PR did it sees its own title."""
+    runs = [
+        ci_speed.Run("https://ci/1", str(n), {"merge queue: lint / Run": seconds})
+        for n, seconds in enumerate([100.0] * 10 + [160.0] * 3)
+    ]
+    [slow] = ci_speed.slowdowns(ci_speed.QUEUE, runs, {})
+    fake = FakeGh(checks=[PASSED_CHECK])
+    fake.slower = [
+        {
+            "title": ci_speed.issue_title(slow.key),
+            "body": ci_speed.issue_body(slow, ["feat: heavier lint (#12)"]),
+            "html_url": "https://issues/7",
+        }
+    ]
+    wire(fake)
+
+    run_cli(monkeypatch, ["--json", "--compact", "--no-stack"])
+    assert json.loads(capsys.readouterr().out)["slower"] == [
+        {
+            "step": "merge queue: lint / Run",
+            "summary": "Usually 1 min 40 s, now 2 min 40 s, in each of the last 3 runs.",
+            "landed": ["feat: heavier lint (#12)"],
+            "url": "https://issues/7",
+        }
+    ]
+    run_cli(monkeypatch, ["--no-stack"])
+    assert "landed then: feat: heavier lint (#12)" in capsys.readouterr().out
 
 
 def test_compact_json_keeps_a_still_running_lanes_failing_verdict(
@@ -1886,6 +1923,21 @@ def test_a_watch_does_not_settle_until_every_required_check_has_reported(
     assert run_cli(monkeypatch, ["--watch", "--fail-fast", "--no-stack"]) == 0
     assert fake.check_polls == 3
     assert "gate: quality-gate passed" in capsys.readouterr().out
+
+
+def test_a_watch_settles_on_a_green_pr_the_merge_queue_has_not_taken(
+    wire, no_sleep: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression: watches of green PRs ran to their hour cap on gitea-mq, which reports once queued."""
+    fake = wire(SequencedGh([REQUIRED_GREEN]))
+    checks = fake.rules["master"][1]["parameters"]["required_status_checks"]
+    monkeypatch.setitem(
+        fake.rules["master"][1]["parameters"],
+        "required_status_checks",
+        [*checks, {"context": "gitea-mq", "integration_id": None}],
+    )
+    assert run_cli(monkeypatch, ["--watch", "--fail-fast", "--no-stack"]) == 0
+    assert fake.check_polls == 1
 
 
 def test_a_head_whose_lanes_finished_before_the_gate_exists_is_not_nothing_blocking(

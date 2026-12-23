@@ -152,7 +152,7 @@ class TestProcessFileRouting:
     """Verify that process_file routes to the correct sub-processor."""
 
     async def test_image_routes_to_process_image(self, processor: DocumentProcessor) -> None:
-        processor.process_image = AsyncMock(return_value="image desc")  # type: ignore[method-assign]  # instance method stubbed with unittest.mock
+        processor.process_image = AsyncMock(return_value="image desc")
         result = await processor.process_file(b"imgdata", "image/png", "photo.png")
         processor.process_image.assert_awaited_once_with(b"imgdata")
         assert result == "image desc"
@@ -161,17 +161,17 @@ class TestProcessFileRouting:
     async def test_various_image_types_route_to_process_image(
         self, processor: DocumentProcessor, content_type: str
     ) -> None:
-        processor.process_image = AsyncMock(return_value="ok")  # type: ignore[method-assign]  # instance method stubbed with unittest.mock
+        processor.process_image = AsyncMock(return_value="ok")
         await processor.process_file(b"data", content_type, "file.img")
         processor.process_image.assert_awaited_once()
 
     async def test_pdf_routes_to_process_doc(self, processor: DocumentProcessor) -> None:
-        processor.process_doc = AsyncMock(return_value=[])  # type: ignore[method-assign]  # instance method stubbed with unittest.mock
+        processor.process_doc = AsyncMock(return_value=[])
         await processor.process_file(b"pdfdata", "application/pdf", "doc.pdf")
         processor.process_doc.assert_awaited_once_with(b"pdfdata")
 
     async def test_text_routes_to_process_text(self, processor: DocumentProcessor) -> None:
-        processor.process_text = AsyncMock(  # type: ignore[method-assign]  # instance method stubbed with unittest.mock
+        processor.process_text = AsyncMock(
             return_value=DocumentSummaryModel(
                 data=DocumentPageModel(page_number=1, content="hello"),
                 summary="summary",
@@ -184,7 +184,7 @@ class TestProcessFileRouting:
     async def test_various_text_types_route_to_process_text(
         self, processor: DocumentProcessor, content_type: str
     ) -> None:
-        processor.process_text = AsyncMock(  # type: ignore[method-assign]  # instance method stubbed with unittest.mock
+        processor.process_text = AsyncMock(
             return_value=DocumentSummaryModel(
                 data=DocumentPageModel(page_number=1, content="c"),
                 summary="s",
@@ -211,13 +211,13 @@ class TestProcessFileRouting:
     async def test_office_and_csv_types_route_to_process_office_document(
         self, processor: DocumentProcessor, content_type: str, suffix: str
     ) -> None:
-        processor.process_office_document = AsyncMock(return_value=[])  # type: ignore[method-assign]  # instance method stubbed with unittest.mock
+        processor.process_office_document = AsyncMock(return_value=[])
         await processor.process_file(b"data", content_type, f"file{suffix}")
         processor.process_office_document.assert_awaited_once_with(b"data", suffix=suffix)
 
     async def test_json_routes_to_process_text(self, processor: DocumentProcessor) -> None:
         """JSON is text; it routes to process_text, not the office parser."""
-        processor.process_text = AsyncMock(  # type: ignore[method-assign]  # instance method stubbed with unittest.mock
+        processor.process_text = AsyncMock(
             return_value=DocumentSummaryModel(
                 data=DocumentPageModel(page_number=1, content='{"a": 1}'),
                 summary="summary",
@@ -233,7 +233,7 @@ class TestProcessFileRouting:
         assert "no content extraction" in result
 
     async def test_exception_returns_error_string(self, processor: DocumentProcessor) -> None:
-        processor.process_image = AsyncMock(side_effect=RuntimeError("boom"))  # type: ignore[method-assign]  # instance method stubbed with unittest.mock
+        processor.process_image = AsyncMock(side_effect=RuntimeError("boom"))
         result = await processor.process_file(b"img", "image/png", "bad.png")
         assert isinstance(result, str)
         assert "File processing failed" in result
@@ -326,7 +326,8 @@ class TestProcessDoc:
 
     async def test_text_based_pdf_uses_local_extraction(self, processor: DocumentProcessor) -> None:
         """Text-based PDFs are extracted locally via pdf_inspector, not LlamaParse."""
-        processor.parser = AsyncMock()
+        parser = AsyncMock()
+        processor.parser = parser
         processor.llm = _mock_llm(
             batch_return=[AIMessage(content="Summary 1"), AIMessage(content="Summary 2")]
         )
@@ -344,7 +345,7 @@ class TestProcessDoc:
             result = await processor.process_doc(b"pdf-bytes")
 
         mock_extract.assert_called_once()
-        processor.parser.aparse.assert_not_called()
+        parser.aparse.assert_not_called()
         assert len(result) == 2
         assert isinstance(result[0], DocumentSummaryModel)
         assert result[0].data.page_number == 1
@@ -490,7 +491,8 @@ class TestProcessOfficeDocument:
 
     async def test_docx_never_touches_llamaparse(self, processor: DocumentProcessor) -> None:
         """DOCX is extracted locally via anydoc, same as XLSX/PPTX/CSV."""
-        processor.parser = AsyncMock()
+        parser = AsyncMock()
+        processor.parser = parser
         processor.llm = _mock_llm(batch_return=[AIMessage(content="Sum")])
 
         with patch(
@@ -499,7 +501,7 @@ class TestProcessOfficeDocument:
         ):
             result = await processor.process_office_document(b"data", suffix=".docx")
 
-        processor.parser.aparse.assert_not_called()
+        parser.aparse.assert_not_called()
         assert len(result) == 1
         assert result[0].data.content == "flat content, no headings"
 

@@ -215,10 +215,13 @@ def normalize_message_breaks(text: str) -> str:
 
 
 def _cut_words(line: str, limit: int) -> list[str]:
-    """Cut a line longer than limit between words."""
+    """Cut a line longer than limit between words, and a word longer than limit where it must."""
     chunks: list[str] = []
     current = ""
-    for word in line.split():
+    pieces = [
+        word[start : start + limit] for word in line.split() for start in range(0, len(word), limit)
+    ]
+    for word in pieces:
         candidate = f"{current} {word}" if current else word
         if len(candidate) > limit and current:
             chunks.append(current)
@@ -234,7 +237,7 @@ def split_for_caption(text: str, *, limit: int) -> list[str]:
     """Cut text into a first caption plus follow-up messages, each within limit chars.
 
     Breaks fall between lines, so a bullet list stays one bullet per line; only a line longer
-    than limit is cut, between words. No part opens or closes on a blank line.
+    than limit is cut, between words if they fit. No part opens or closes on a blank line.
     """
     parts: list[str] = []
     current = ""

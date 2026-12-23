@@ -156,7 +156,7 @@ async def write_quiet_note(
     voice = await checked_structured_call(
         user.id,
         prompt,
-        CheckedCall(
+        CheckedCall[QuietVoice, QuietVoice](
             name=_QUIET_CALL,
             schema=QuietVoice,
             label=BRIEF_QUIET_NOTE_LABEL,

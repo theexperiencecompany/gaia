@@ -66,6 +66,19 @@ def test_a_mutant_child_takes_the_lowest_slot_no_other_child_holds(tmp_path: Pat
     assert "worker=gw2" in run.stdout
 
 
+def test_a_childs_worker_id_counts_up_from_the_id_its_lane_was_given(tmp_path: Path) -> None:
+    """Every lane's children were gw0 and gw1, so two lanes emptied each other's databases mid-test."""
+    slots = tmp_path / "slots"
+    slots.mkdir()
+    holder = _hold(slots, 0)
+    try:
+        run = _pytest(tmp_path, slots, MUTANT_UNDER_TEST=MUTANT, PYTEST_XDIST_WORKER="gw5")
+    finally:
+        holder.communicate("")
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert "worker=gw6" in run.stdout
+
+
 def test_a_mutant_child_with_every_slot_held_stops_instead_of_sharing(tmp_path: Path) -> None:
     slots = tmp_path / "slots"
     slots.mkdir()

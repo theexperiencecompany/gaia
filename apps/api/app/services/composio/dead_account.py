@@ -54,12 +54,11 @@ def is_dead_account_error(error: composio_client.NotFoundError) -> bool:
         error_body: _ComposioErrorBody = t.cast(_ComposioErrorBody, body)
         nested = error_body.get("error")
         raw_detail = nested if isinstance(nested, dict) else body
-        if isinstance(raw_detail, dict):
-            detail: _ComposioErrorDetail = t.cast(_ComposioErrorDetail, raw_detail)
-            code = detail.get("error_code", detail.get("code"))
-            if str(code) == _DEAD_ACCOUNT_ERROR_CODE:
+        detail: _ComposioErrorDetail = t.cast(_ComposioErrorDetail, raw_detail)
+        code = detail.get("error_code", detail.get("code"))
+        if str(code) == _DEAD_ACCOUNT_ERROR_CODE:
+            return True
+        for value in (detail.get("name"), detail.get("type"), detail.get("slug")):
+            if isinstance(value, str) and value.lower() in _DEAD_ACCOUNT_ERROR_NAMES:
                 return True
-            for value in (detail.get("name"), detail.get("type"), detail.get("slug")):
-                if isinstance(value, str) and value.lower() in _DEAD_ACCOUNT_ERROR_NAMES:
-                    return True
     return message_mentions_dead_account(str(error))

@@ -13,9 +13,9 @@ mode this module exists to prevent.
 
 from collections.abc import Mapping, Sequence
 from http import HTTPStatus
-from typing import Any
+from typing import Any, cast
 
-from fastapi.responses import UJSONResponse
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -85,12 +85,13 @@ class ErrorEnvelope(BaseModel):
         phrase = _STATUS_PHRASES.get(exc.status_code, _UNKNOWN_STATUS_PHRASE)
         # Starlette annotates `detail` as a string; FastAPI and every caller in
         # this repo put whatever they like there, so narrow from the truth.
-        detail: object = exc.detail
+        detail = cast("object", exc.detail)
         if isinstance(detail, Mapping):
             message = detail.get("message")
             if not isinstance(message, str):
                 message = phrase
-            return cls._from_context(detail, message)
+            # cast: detail is an arbitrary mapping, which _from_context reads defensively.
+            return cls._from_context(cast("Mapping[str, object]", detail), message)
         if isinstance(detail, Sequence) and not isinstance(detail, str | bytes):
             return cls._from_context({"errors": [_as_issue(item) for item in detail]}, phrase)
         return cls._from_context({}, str(detail))
@@ -139,19 +140,17 @@ def error_response(
     status_code: int,
     envelope: ErrorEnvelope,
     headers: Mapping[str, str] | None = None,
-) -> UJSONResponse:
+) -> JSONResponse:
     """Serialize an envelope as the body of a ``status_code`` response.
 
-    ``UJSONResponse`` is the app's ``default_response_class``, so success and
-    failure bodies go through one serializer and cannot drift. The dump is in
-    JSON mode: an error is free to carry a datetime or a UUID, and a non-JSON
+    The dump is in JSON mode: an error is free to carry a datetime or a UUID, and a non-JSON
     type must not turn the response into a bare plaintext 500.
 
     Unset optional fields are omitted; a key an error explicitly carries as
     null (the 402's ``checkout_url``) stays present, because clients match on
     the full key set.
     """
-    return UJSONResponse(
+    return JSONResponse(
         status_code=status_code,
         content=envelope.model_dump(mode="json", exclude_unset=True),
         headers=dict(headers) if headers else None,

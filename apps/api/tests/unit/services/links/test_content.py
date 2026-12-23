@@ -9,7 +9,7 @@ import io
 from pathlib import Path
 import random
 import struct
-from typing import Final
+from typing import Final, cast
 from unittest.mock import AsyncMock, call, patch
 import wave
 import zlib
@@ -557,7 +557,9 @@ def _noise() -> Image.Image:
 
 def _near(pixel: object, colour: tuple[int, int, int]) -> bool:
     assert isinstance(pixel, tuple)
-    return all(abs(a - b) <= 8 for a, b in zip(pixel, colour, strict=True))
+    return all(
+        abs(a - b) <= 8 for a, b in zip(cast("tuple[int, int, int]", pixel), colour, strict=True)
+    )
 
 
 class TestPreviewCard:
@@ -733,6 +735,13 @@ class TestContentTokens:
 
     @pytest.mark.parametrize("token", ["", "garbage", "9999999999.", "9999999999.forged"])
     def test_a_forged_token_opens_nothing(self, origin: None, token: str) -> None:
+        assert not token_valid(LINK, CID, token, NOW)
+
+    @pytest.mark.regression
+    @pytest.mark.parametrize(
+        "token", ["9999999999.forg\u00e9d", "\u00b2.forged", "9" * 5000 + ".x"]
+    )
+    def test_a_malformed_token_is_refused_not_raised(self, origin: None, token: str) -> None:
         assert not token_valid(LINK, CID, token, NOW)
 
     def test_extending_the_expiry_breaks_the_signature(self, origin: None) -> None:

@@ -114,7 +114,7 @@ class DeviceTokenClaims(TypedDict):
     """Claims carried by a device connect JWT.
 
     A TypedDict, not a model: the dependency and its consumers read these as
-    ``info["device_id"]``, so dict semantics are preserved while mypy checks the
+    ``info["device_id"]``, so dict semantics are preserved while ty checks the
     keys.
     """
 

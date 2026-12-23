@@ -8,7 +8,7 @@ content, not on "the agent was called".
 """
 
 import asyncio
-from collections.abc import Awaitable, Callable, Iterator, Sequence
+from collections.abc import Awaitable, Callable, Generator, Iterator, Sequence
 from contextlib import ExitStack, contextmanager
 from datetime import UTC, datetime
 import json
@@ -115,6 +115,7 @@ from app.workers.tasks.workflow_tasks import (
     execute_workflow_by_id,
 )
 from shared.py.conversation_wire import ReplyOutcome, ToolDataEntry
+from tests.helpers import last_await, present
 from tests.unit.services.conversation.log_helpers import EMPTY
 from tests.workflow_run_ledger import RunLedger
 
@@ -172,7 +173,7 @@ def _playbook(workflow: Workflow, *, stale: bool = False) -> PlaybookDocument:
     return PlaybookDocument(
         playbook_id="pb_1",
         workflow_id=workflow.id or "",
-        user_id=workflow.user_id,
+        user_id=present(workflow.user_id),
         workflow_hash=(
             "a-different-workflow" if stale else workflow_hash(workflow.prompt, workflow.steps)
         ),
@@ -342,30 +343,30 @@ class _Harness:
     def admission_token(self) -> str:
         """Return the token this fire took its conversation's admission key with."""
         self.acquire.assert_awaited_once()
-        return str(self.acquire.await_args.args[1])
+        return str(last_await(self.acquire).args[1])
 
     def summary(self) -> str:
         """Report what the execution record says this fire did."""
         if self.skipped_row.await_args:
             return str(self.skipped().summary)
-        return str(self.complete_execution.await_args.kwargs["summary"])
+        return str(last_await(self.complete_execution).kwargs["summary"])
 
     def skipped(self) -> WorkflowExecutionDocument:
         """Return the row recorded for a fire that never ran."""
         self.skipped_row.assert_awaited_once()
-        return self.skipped_row.await_args.args[0]
+        return last_await(self.skipped_row).args[0]
 
     def discard_record(self) -> PlaybookDiscard:
         """Report what this fire wrote onto the workflow about the shortcut it dropped."""
         self.update_workflow.assert_awaited_once()
-        update = self.update_workflow.await_args.args[2]
+        update = last_await(self.update_workflow).args[2]
         assert update.last_playbook_discard is not None
         return update.last_playbook_discard
 
     def delivered_text(self) -> str:
         """Return what the user reads in the conversation for this fire's replay."""
         self.add_messages.assert_awaited_once()
-        return str(self.add_messages.await_args.args[3])
+        return str(last_await(self.add_messages).args[3])
 
 
 async def _fire(harness: _Harness) -> str:
@@ -461,7 +462,7 @@ async def test_a_replay_is_recorded_on_its_run_with_the_playbook_it_replayed(
             playbook_reason=RunPathReason.WORKFLOW_HASH_MATCH,
         )
     ]
-    assert harness.complete_execution.await_args.kwargs.get("end_reason") is None
+    assert last_await(harness.complete_execution).kwargs.get("end_reason") is None
 
 
 async def test_a_run_with_no_playbook_is_recorded_as_the_agents(run_ledger: RunLedger) -> None:
@@ -486,7 +487,7 @@ async def test_a_run_the_agent_fails_is_closed_as_the_agents_error(run_ledger: R
     with pytest.raises(RuntimeError, match="^gmail exploded$"):
         await _fire(harness)
 
-    closed = harness.complete_execution.await_args.kwargs
+    closed = last_await(harness.complete_execution).kwargs
     assert (closed["status"], closed["end_reason"]) == ("failed", RunEndReason.AGENT_ERROR)
 
 
@@ -520,11 +521,11 @@ async def test_a_fire_carrying_a_wait_met_note_runs_on_the_agent_that_reads_it()
 
     harness.playbook_run.assert_not_awaited()
     harness.chat.assert_awaited_once()
-    ran_workflow, ran_user, context = harness.chat.await_args.args
+    ran_workflow, ran_user, context = last_await(harness.chat).args
     assert ran_workflow.id == workflow.id
     assert ran_user.user_id == USER_ID
     assert context["wait_met"] == "The user just connected Gmail."
-    assert harness.chat.await_args.kwargs == {
+    assert last_await(harness.chat).kwargs == {
         "execution_id": harness.execution.execution_id,
         "replayed": (),
         "close": AGENT_CLOSE,
@@ -697,7 +698,7 @@ async def test_a_replay_the_user_stopped_hands_nothing_over_and_records_nothing_
     harness.add_messages.assert_not_awaited()
     harness.platform_delivery.assert_not_awaited()
     assert harness.summary() == REPLAY_CANCELLED_SUMMARY
-    assert harness.complete_execution.await_args.kwargs["trace"] == stopped.trace
+    assert last_await(harness.complete_execution).kwargs["trace"] == stopped.trace
 
 
 def _stopped_replay() -> tuple[str, PlaybookRunResult]:
@@ -742,7 +743,7 @@ async def test_a_fallback_that_raises_still_records_the_replays_calls() -> None:
         await _fire(harness)
 
     harness.complete_execution.assert_awaited_once()
-    kwargs = harness.complete_execution.await_args.kwargs
+    kwargs = last_await(harness.complete_execution).kwargs
     assert kwargs["status"] == "failed"
     assert kwargs["error_message"] == "agent exploded"
     assert kwargs["conversation_id"] == "conv_1"
@@ -763,7 +764,7 @@ async def test_a_failed_outcome_write_after_a_replay_still_records_its_calls() -
     ):
         await _fire(harness)
 
-    kwargs = harness.complete_execution.await_args.kwargs
+    kwargs = last_await(harness.complete_execution).kwargs
     assert kwargs["status"] == "failed"
     assert kwargs["error_message"] == "database away"
     assert [call.tool_name for call in kwargs["trace"]] == ["list_events"]
@@ -913,7 +914,7 @@ class TestSuspectReplay:
 
         await _fire(harness)
 
-        kwargs = harness.complete_execution.await_args.kwargs
+        kwargs = last_await(harness.complete_execution).kwargs
         assert kwargs["status"] == "success"
         assert [call.tool_name for call in kwargs["trace"]] == [
             "list_events",
@@ -1221,7 +1222,7 @@ class TestStoppedReplayWideEvent:
 
         await _fire(harness)
 
-        trace = harness.complete_execution.await_args.kwargs["trace"]
+        trace = last_await(harness.complete_execution).kwargs["trace"]
 
         assert [call.tool_name for call in trace] == ["list_todos", "send_email"]
 
@@ -1258,7 +1259,7 @@ class TestReplayCompletionNotification:
         await _fire(harness)
 
         harness.platform_delivery.assert_awaited_once()
-        assert harness.platform_delivery.await_args.kwargs == {
+        assert last_await(harness.platform_delivery).kwargs == {
             "workflow_id": workflow.id,
             "workflow_title": workflow.title,
             "user_id": workflow.user_id,
@@ -1281,7 +1282,7 @@ class TestReplayCompletionNotification:
 
         harness.platform_delivery.assert_not_awaited()
         harness.brief_create.assert_awaited_once()
-        item = harness.brief_create.await_args.args[0]
+        item = last_await(harness.brief_create).args[0]
         assert (
             item.user_id,
             item.source,
@@ -1349,7 +1350,7 @@ class TestReplayCompletionNotification:
         result = await _fire(harness)
 
         assert "executed successfully" in result
-        assert harness.complete_execution.await_args.kwargs["status"] == "success"
+        assert last_await(harness.complete_execution).kwargs["status"] == "success"
 
 
 @pytest.mark.asyncio
@@ -1524,7 +1525,7 @@ class TestExecutionRecordSummary:
 
         await _fire(harness)
 
-        assert harness.complete_execution.await_args.kwargs["status"] == "success"
+        assert last_await(harness.complete_execution).kwargs["status"] == "success"
         assert harness.summary() == REPLAY_SUMMARY
 
     async def test_a_flagged_replay_says_so_with_the_reason(self) -> None:
@@ -1537,7 +1538,7 @@ class TestExecutionRecordSummary:
 
         await _fire(harness)
 
-        assert harness.complete_execution.await_args.kwargs["status"] == "success"
+        assert last_await(harness.complete_execution).kwargs["status"] == "success"
         assert harness.summary() == REPLAY_FLAGGED_SUMMARY.format(reason="list_events was empty")
 
     async def test_a_stopped_replay_says_the_agent_finished(self) -> None:
@@ -1572,7 +1573,7 @@ class TestOutcomeIsScopedToTheReplayedRevision:
 
         await _fire(harness)
 
-        assert harness.record_run_outcome.await_args.kwargs["revision"] == 4
+        assert last_await(harness.record_run_outcome).kwargs["revision"] == 4
 
     async def test_an_outcome_that_did_not_land_skips_the_streak_logic(self) -> None:
         """A suspect verdict on a body that was rewritten mid-replay must not delete the new body on the strength of the old one's streak."""
@@ -1619,7 +1620,7 @@ class _LockedReplayHarness(_Harness):
         self.cards = AsyncMock(return_value=[])
         self.notify = AsyncMock()
         self.get_user = AsyncMock(
-            return_value=AuthenticatedUser(user_id=workflow.user_id, timezone="UTC")
+            return_value=AuthenticatedUser(user_id=present(workflow.user_id), timezone="UTC")
         )
         self.replay_result: PlaybookRunResult | Exception = PlaybookRunResult(
             ok=True, text="Agenda sent.", trace=[RecordedCall(tool_name="list_events")]
@@ -1677,11 +1678,11 @@ class TestTheFireIsAdmittedToItsConversation:
         await _fire(harness)
 
         assert (
-            harness.acquire.await_args.args[0] == f"{WORKFLOW_FIRE_ADMISSION_PREFIX}{workflow.id}"
+            last_await(harness.acquire).args[0] == f"{WORKFLOW_FIRE_ADMISSION_PREFIX}{workflow.id}"
         )
         harness.release.assert_awaited_once_with(f"{WORKFLOW_FIRE_ADMISSION_PREFIX}{workflow.id}")
         assert harness.calls == ["acquire", "run", "release"]
-        assert harness.complete_execution.await_args.kwargs["status"] == "success"
+        assert last_await(harness.complete_execution).kwargs["status"] == "success"
 
     async def test_a_replay_that_raises_still_frees_the_lock(self) -> None:
         """A wedged lock would block every later fire of this workflow — replay and agent alike — until the TTL lapsed."""
@@ -1695,8 +1696,8 @@ class TestTheFireIsAdmittedToItsConversation:
 
         harness.release.assert_awaited_once_with(f"{WORKFLOW_FIRE_ADMISSION_PREFIX}{workflow.id}")
         assert harness.calls == ["acquire", "run", "release"]
-        assert harness.complete_execution.await_args.kwargs["status"] == "failed"
-        assert harness.complete_execution.await_args.kwargs["error_message"] == "tool exploded"
+        assert last_await(harness.complete_execution).kwargs["status"] == "failed"
+        assert last_await(harness.complete_execution).kwargs["error_message"] == "tool exploded"
 
     async def test_a_held_lock_stops_the_replay_before_any_step_runs(self) -> None:
         workflow = _workflow()
@@ -1824,8 +1825,8 @@ class TestAFreshPlaybookIsAuditedAgainstItsOwnRun:
         await _fire(harness)
 
         harness.record_run_outcome.assert_awaited_once()
-        assert harness.record_run_outcome.await_args.args[2].status is PlaybookRunStatus.SUSPECT
-        assert harness.record_run_outcome.await_args.kwargs["playbook_id"] == written.playbook_id
+        assert last_await(harness.record_run_outcome).args[2].status is PlaybookRunStatus.SUSPECT
+        assert last_await(harness.record_run_outcome).kwargs["playbook_id"] == written.playbook_id
 
     async def test_an_agent_run_that_wrote_nothing_records_no_outcome(self) -> None:
         workflow = _workflow()
@@ -1854,7 +1855,7 @@ class TestAFireCutOffByTheJobTimeoutIsRecorded:
             await _fire(harness)
 
         harness.complete_execution.assert_awaited_once()
-        kwargs = harness.complete_execution.await_args.kwargs
+        kwargs = last_await(harness.complete_execution).kwargs
         assert kwargs["status"] == "failed"
         assert "stopped after 30 minutes" in kwargs["error_message"]
 
@@ -1945,7 +1946,7 @@ class TestReviewFixes:
             await _fire(harness)
 
         harness.record_run_outcome.assert_awaited_once()
-        outcome = harness.record_run_outcome.await_args.args[2]
+        outcome = last_await(harness.record_run_outcome).args[2]
         assert outcome.status is PlaybookRunStatus.FAILED
         assert "stopped after" in outcome.reason
 
@@ -1974,7 +1975,7 @@ class TestOnlyTheRecordsSuspectCountsTowardDeletion:
 
         await _fire(harness)
 
-        assert harness.record_run_outcome.await_args.args[2].counts_toward_streak is True
+        assert last_await(harness.record_run_outcome).args[2].counts_toward_streak is True
 
     async def test_the_narrations_suspect_sends_the_fire_to_the_agent_but_does_not_count(
         self,
@@ -1988,7 +1989,7 @@ class TestOnlyTheRecordsSuspectCountsTowardDeletion:
 
         await _fire(harness)
 
-        assert harness.record_run_outcome.await_args.args[2].counts_toward_streak is False
+        assert last_await(harness.record_run_outcome).args[2].counts_toward_streak is False
         harness.chat.assert_awaited_once()
         harness.delete_revision.assert_not_awaited()
 
@@ -2565,7 +2566,7 @@ class TestTheReplayRunsAsTheWorkflowsOwnerInItsOwnConversation:
                     timezone=Timezone.parse("Asia/Kolkata").value,
                 ),
                 conversation_id="conv_1",
-                stream_id=harness.work_started.await_args.args[2],
+                stream_id=last_await(harness.work_started).args[2],
                 # The workflow's own words decide how the replay's result reads.
                 fire=ReplayFire(trigger=context, instructions="Mail me today's agenda"),
             )
@@ -2584,7 +2585,7 @@ class TestTheReplayRunsAsTheWorkflowsOwnerInItsOwnConversation:
 
         await _fire(harness)
 
-        replayed_as = harness.run_playbook.await_args.kwargs["user"]
+        replayed_as = last_await(harness.run_playbook).kwargs["user"]
         assert replayed_as.email == ""
         assert replayed_as.name == ""
 
@@ -2793,7 +2794,7 @@ class TestANarrationFailureIsADeliveredRunNotAFailedOne:
         await _fire(harness)
 
         assert harness.delivered_text() == result.text
-        assert harness.platform_delivery.await_args.kwargs["run"].text == result.text
+        assert last_await(harness.platform_delivery).kwargs["run"].text == result.text
 
     async def test_the_execution_record_says_the_summary_is_the_part_that_is_missing(
         self,
@@ -2845,7 +2846,7 @@ class TestADiscardedShortcutLeavesARecordOnTheWorkflow:
         # read back six months later says the wrong hour and cannot be compared
         # with anything else in the record.
         assert discard.at.tzinfo is UTC
-        assert harness.update_workflow.await_args.args[:2] == ("wf_1", USER_ID)
+        assert last_await(harness.update_workflow).args[:2] == ("wf_1", USER_ID)
 
     async def test_an_exhausted_heal_records_the_attempts_it_spent(self) -> None:
         workflow = _workflow()
@@ -2877,6 +2878,34 @@ class TestADiscardedShortcutLeavesARecordOnTheWorkflow:
         assert discard.details == {
             "suspect_streak": str(PLAYBOOK_SUSPECT_STREAK_LIMIT),
             "suspect_reason": "the mail body was empty",
+        }
+
+    async def test_a_replay_that_spends_the_last_heal_attempt_drops_the_shortcut(self) -> None:
+        workflow = _workflow()
+        harness = _Harness(workflow)
+        playbook = _playbook(workflow)
+        harness.get_for_workflow = AsyncMock(return_value=playbook)
+        harness.playbook_run = AsyncMock(return_value=_stopped_replay())
+        harness.record_run_outcome = AsyncMock(
+            return_value=playbook.model_copy(
+                update={
+                    "last_run_status": PlaybookRunStatus.FAILED,
+                    "heal_attempts": PLAYBOOK_HEAL_ATTEMPT_LIMIT,
+                }
+            )
+        )
+
+        await _fire(harness)
+
+        harness.delete_revision.assert_awaited_once_with(
+            "wf_1", USER_ID, playbook_id="pb_1", revision=0
+        )
+        assert last_await(harness.update_workflow).args[:2] == ("wf_1", USER_ID)
+        discard = harness.discard_record()
+        assert discard.reason == "heal_attempts_exhausted"
+        assert discard.details == {
+            "heal_attempts": str(PLAYBOOK_HEAL_ATTEMPT_LIMIT),
+            "failure": "Playbook stopped at step 2 (send_email): boom.",
         }
 
     async def test_a_record_that_fails_keeps_the_shortcut_and_never_fails_the_fire(self) -> None:
@@ -2929,9 +2958,9 @@ class TestAnAgentFireOverlapsToo:
         await _fire(harness)
 
         assert (
-            harness.acquire.await_args.args[0] == f"{WORKFLOW_FIRE_ADMISSION_PREFIX}{workflow.id}"
+            last_await(harness.acquire).args[0] == f"{WORKFLOW_FIRE_ADMISSION_PREFIX}{workflow.id}"
         )
-        assert harness.acquire.await_args.kwargs["nx"] is True
+        assert last_await(harness.acquire).kwargs["nx"] is True
         harness.chat.assert_not_awaited()
         harness.tiered_limit.assert_not_awaited()
         assert harness.skipped().status == "skipped"
@@ -3083,7 +3112,7 @@ def _logged_in(conversation: AsyncMock, append: AsyncMock) -> AsyncMock:
 
 
 @contextmanager
-def _step_seams(on_fire: Callable[..., Awaitable[object]]) -> Iterator[None]:
+def _step_seams(on_fire: Callable[..., Awaitable[object]]) -> Generator[None]:
     """Answer a fire without the step: on_fire stands in for the append, the outcome is a reply."""
     answered = EntryOutcome(
         settled=ReplySettled(
@@ -3123,15 +3152,15 @@ class TestQuietHoursOnTheRecord:
 
         await _fire_with_context(harness, {"quiet_hours": {"kind": "bypass", "reason": _MEETING}})
 
-        delivered = harness.platform_delivery.await_args.kwargs["run"].text
+        delivered = last_await(harness.platform_delivery).kwargs["run"].text
         assert delivered == (
             f"I'm interrupting your quiet hours because {_MEETING}.\n\nAgenda sent."
         )
-        assert harness.add_messages.await_args.args[3] == delivered
+        assert last_await(harness.add_messages).args[3] == delivered
         assert harness.summary() == f"Ran during quiet hours: {_MEETING}. {REPLAY_SUMMARY}"
         # Let through as urgent, so delivery does not hold it for the end of quiet hours.
         assert (
-            harness.platform_delivery.await_args.kwargs["run"].message_class
+            last_await(harness.platform_delivery).kwargs["run"].message_class
             is ProactiveMessageClass.URGENT
         )
 
@@ -3150,7 +3179,7 @@ class TestQuietHoursOnTheRecord:
 
         await _fire_with_context(harness, {"quiet_hours": {"kind": "hold"}})
 
-        assert harness.platform_delivery.await_args.kwargs["run"].text == "Agenda sent."
+        assert last_await(harness.platform_delivery).kwargs["run"].text == "Agenda sent."
 
 
 @pytest.mark.asyncio
@@ -3173,7 +3202,7 @@ class TestTheReplayIsLoggedAsOneUnitOfWork:
         return harness
 
     def _finished(self, harness: _LockedReplayHarness, outcome: WorkOutcome) -> None:
-        task_id = harness.work_started.await_args.args[2]
+        task_id = last_await(harness.work_started).args[2]
         assert harness.work_finished.await_args_list == [
             call(
                 "conv_1",
@@ -3187,17 +3216,17 @@ class TestTheReplayIsLoggedAsOneUnitOfWork:
     async def test_the_replay_takes_its_own_detached_exclusive_task(self) -> None:
         harness = await self._replay(PlaybookRunResult(ok=True, text="Agenda sent."))
 
-        assert harness.work_started.await_args.args[:2] == ("conv_1", USER_ID)
-        assert harness.work_started.await_args.kwargs == {"detached": True, "exclusive": True}
-        task_id = harness.work_started.await_args.args[2]
+        assert last_await(harness.work_started).args[:2] == ("conv_1", USER_ID)
+        assert last_await(harness.work_started).kwargs == {"detached": True, "exclusive": True}
+        task_id = last_await(harness.work_started).args[2]
         assert task_id.startswith(PLAYBOOK_REPLAY_STREAM_ID_PREFIX)
         assert UUID(task_id.removeprefix(PLAYBOOK_REPLAY_STREAM_ID_PREFIX)).version == 4
 
     async def test_the_replay_keeps_its_own_task_alive_in_its_conversation(self) -> None:
         harness = await self._replay(PlaybookRunResult(ok=True, text="Agenda sent."))
 
-        task_id = harness.work_started.await_args.args[2]
-        assert harness.alive.await_args.args == ("conv_1", f":{task_id}")
+        task_id = last_await(harness.work_started).args[2]
+        assert last_await(harness.alive).args == ("conv_1", f":{task_id}")
         harness.alive_task.cancel.assert_called_once_with()
 
     async def test_a_replay_the_log_refuses_fails_the_fire_naming_its_conversation(self) -> None:
@@ -3212,7 +3241,7 @@ class TestTheReplayIsLoggedAsOneUnitOfWork:
             await _fire(harness)
 
         harness.run_playbook.assert_not_awaited()
-        assert harness.complete_execution.await_args.kwargs["error_message"] == (
+        assert last_await(harness.complete_execution).kwargs["error_message"] == (
             "workflow wf_1's conversation refused the replay: other work runs there"
         )
 
@@ -3222,14 +3251,14 @@ class TestTheReplayIsLoggedAsOneUnitOfWork:
     ) -> None:
         harness = await self._replay(PlaybookRunResult(ok=True, text="Agenda sent."))
 
-        (_ports, conversation_id, user_id, fire) = harness.fire_logged.await_args.args
+        (_ports, conversation_id, user_id, fire) = last_await(harness.fire_logged).args
         assert (conversation_id, user_id) == ("conv_1", USER_ID)
         assert isinstance(fire, WorkflowFired)
         assert (fire.id, fire.replayed) == ("workflow:exec_1:replay", True)
         assert fire.run.workflow == build_selected_workflow_data(harness.workflow)
         assert fire.run.execution_id == "exec_1"
         # The replay's work is caused by that fire, so a Stop logged after it refuses the work.
-        cause = harness.work_started.await_args.args[3]
+        cause = last_await(harness.work_started).args[3]
         assert cause is harness.fire_logged.return_value.appended.logged
 
     async def test_a_fire_the_log_refuses_stops_the_replay_before_its_work(self) -> None:
@@ -3251,8 +3280,8 @@ class TestTheReplayIsLoggedAsOneUnitOfWork:
         harness = await self._replay(PlaybookRunResult(ok=True, text="Agenda sent.", trace=trace))
 
         self._finished(harness, WorkOutcome.DONE)
-        assert harness.cards.await_args.args[:2] == (trace, USER_ID)
-        assert harness.cards.await_args.args[2].workflow_id == "wf_1"
+        assert last_await(harness.cards).args[:2] == (trace, USER_ID)
+        assert last_await(harness.cards).args[2].workflow_id == "wf_1"
 
     async def test_a_stopped_replay_finishes_cancelled(self) -> None:
         harness = await self._replay(PlaybookRunResult(ok=False, text="", stopped=True))
@@ -3271,7 +3300,7 @@ class TestTheReplayIsLoggedAsOneUnitOfWork:
             await _fire(harness)
 
         self._finished(harness, WorkOutcome.FAILED)
-        assert harness.cards.await_args.args[0] == []
+        assert last_await(harness.cards).args[0] == []
 
 
 @pytest.mark.asyncio
@@ -3291,8 +3320,8 @@ class TestTheAdmissionNamesWhatHoldsTheConversation:
 
         await _fire(harness)
 
-        assert harness.acquire.await_args.kwargs == {"ex": WORKFLOW_FIRE_ADMISSION_TTL, "nx": True}
-        assert harness.log_state.await_args.args == ("conv_1", USER_ID)
+        assert last_await(harness.acquire).kwargs == {"ex": WORKFLOW_FIRE_ADMISSION_TTL, "nx": True}
+        assert last_await(harness.log_state).args == ("conv_1", USER_ID)
 
     async def test_a_fire_beaten_to_the_admission_names_that_fire(self) -> None:
         harness = _Harness(_workflow())
@@ -3362,7 +3391,7 @@ async def test_a_replay_never_checks_its_own_playbook_as_freshly_frozen(
 
     await _fire(harness)
 
-    assert distrust.await_args.kwargs == {"healing": True}
+    assert last_await(distrust).kwargs == {"healing": True}
 
 
 def _recorded_paths(run_ledger: RunLedger) -> list[tuple[RunMode, RunPathReason]]:

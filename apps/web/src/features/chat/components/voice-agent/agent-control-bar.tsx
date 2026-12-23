@@ -1,11 +1,12 @@
 "use client";
 
 import { ButtonGroup, Dropdown, Menu } from "@heroui/react";
-import { ArrowDown01Icon, Mic02Icon, MicOff02Icon } from "@icons";
+import { Mic02Icon, MicOff02Icon } from "@icons";
 import { useRoomContext } from "@livekit/components-react";
 import { Track } from "livekit-client";
 import * as React from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { ChevronDown } from "@/components/shared/icons";
 import { shapeVariants } from "@/components/shared/shape";
 import {
   type UseAgentControlBarProps,
@@ -151,7 +152,7 @@ export function AgentControlBar({
               tone="muted"
               className="h-12 w-9 transition-colors"
             >
-              <ArrowDown01Icon className="h-4 w-4" />
+              <ChevronDown className="h-4 w-4" />
             </GaiaButton>
             <Dropdown.Popover placement="top end">
               <Menu

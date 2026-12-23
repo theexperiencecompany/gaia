@@ -42,7 +42,7 @@ CredentialT_co = TypeVar("CredentialT_co", bound=RefreshCredentialRecord, covari
 class RefreshCredentialStore(Protocol[CredentialT_co]):
     """The finders a host's repository gives the rotation; hashes are SHA-256 hex, never tokens."""
 
-    async def get(self, credential_id: str) -> CredentialT_co | None: ...
+    async def get(self, credential_id: str, /) -> CredentialT_co | None: ...
 
     async def rotate(
         self, current_hash: str, new_hash: str, *, at: datetime

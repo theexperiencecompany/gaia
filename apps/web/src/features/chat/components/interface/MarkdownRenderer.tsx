@@ -1,26 +1,20 @@
 import "./markdown.css";
+import { MESSAGE_REMARK_PLUGINS } from "@shared/markdown/plugins";
 import Image from "next/image";
 import type React from "react";
 import { useMemo } from "react";
-import rehypeKatex from "rehype-katex";
-import remarkBreaks from "remark-breaks";
-import remarkGfm from "remark-gfm";
-import remarkMath from "remark-math";
-import remarkSmartypants from "remark-smartypants";
-import remarkSupersub from "remark-supersub";
 import {
   type AllowedTags,
   type AnimateOptions,
   type Components,
   defaultUrlTransform,
-  type PluginConfig,
   Streamdown,
   type UrlTransform,
 } from "streamdown";
 
 import { ChatCodeBlock } from "@/features/chat/components/code-block/ChatCodeBlock";
 import CustomAnchor from "@/features/chat/components/code-block/CustomAnchor";
-import { remarkBareListMarker } from "@/features/chat/utils/remarkBareListMarker";
+import { useMathPlugins } from "@/features/chat/hooks/useMathPlugins";
 import { cn } from "@/lib/utils";
 import { useImageDialog } from "@/stores/uiStore";
 
@@ -43,29 +37,6 @@ const ANIMATION: AnimateOptions = {
   // Custom stagger disabled — fall back to streamdown's 40ms default.
   // stagger: 80,
 };
-
-// Math uses streamdown's plugin slot so rehype-katex runs after sanitize/harden,
-// which would strip its trusted markup. Only `$$…$$` is math: a single `$` is
-// currency ("$347.53 … $8"), which remark-math's default renders as a formula.
-const PLUGINS: PluginConfig = {
-  math: {
-    name: "katex",
-    type: "math",
-    remarkPlugin: [remarkMath, { singleDollarTextMath: false }],
-    rehypePlugin: rehypeKatex,
-  },
-};
-
-// gfm is included explicitly: passing remarkPlugins replaces streamdown's default
-// set, so we restate it here alongside the GAIA flavors (line breaks, smart
-// punctuation, super/subscript).
-const REMARK_PLUGINS = [
-  remarkGfm,
-  remarkBreaks,
-  remarkSmartypants,
-  remarkSupersub,
-  remarkBareListMarker,
-];
 
 interface MarkdownImageProps {
   src?: string;
@@ -216,6 +187,9 @@ const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
   extraLinkProtocols,
   lightBackground,
 }) => {
+  // Math goes in streamdown's plugin slot so rehype-katex runs after sanitize/harden,
+  // which would strip its trusted markup.
+  const mathPlugins = useMathPlugins(content);
   const urlTransform = useMemo<UrlTransform>(() => {
     if (!extraLinkProtocols?.length) return defaultUrlTransform;
     return (url, key, node) =>
@@ -250,8 +224,8 @@ const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
     >
       <Streamdown
         components={mergedComponents}
-        remarkPlugins={REMARK_PLUGINS}
-        plugins={PLUGINS}
+        remarkPlugins={MESSAGE_REMARK_PLUGINS}
+        plugins={mathPlugins}
         allowedTags={ALLOWED_TAGS}
         urlTransform={urlTransform}
         isAnimating={isStreaming}

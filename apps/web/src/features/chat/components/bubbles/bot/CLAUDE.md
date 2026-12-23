@@ -1,6 +1,6 @@
 # Chat Bubbles (bot)
 
-Bot-side message rendering. This directory holds `ChatBubbleBot` (the outer chrome: avatar, actions, memory indicator), `TextBubble` (the renderer that decides what each message becomes), and every native GAIA tool card (`*Section.tsx` / `*Card.tsx`). The sibling `../user/` holds the user-side bubble; `../actions/` holds the hover action rows.
+Bot-side message rendering. This directory holds `ChatBubbleBot` (the outer chrome: avatar and actions), `TextBubble` (the renderer that decides what each message becomes) and the tool thread. The native GAIA tool cards are not here: each is one file in `libs/shared/ts/src/cards/`, drawn by the web and the phone alike. The sibling `../user/` holds the user-side bubble; `../actions/` holds the hover action rows.
 
 For design tokens and the card styling contract: `DESIGN.md` (repo root). For the OpenUI lifecycle (LLM-emitted generic components): `apps/web/src/config/openui/CLAUDE.md`. Do not duplicate either here.
 
@@ -10,17 +10,17 @@ For design tokens and the card styling contract: `DESIGN.md` (repo root). For th
 
 `TextBubble` renders, in order:
 
-1. **Tool cards** — `tool_data[]` entries are matched against `TOOL_RENDERERS` and rendered **outside** any bubble (see gotchas). `todo_progress` is special-cased before the map.
+1. **Tool cards** — `tool_data[]` entries are matched against `CARD_RENDERERS` (`libs/shared/ts/src/cards/renderers.tsx`) and rendered **outside** any bubble (see gotchas).
 2. **Text** — the reply text is split into parts, each part further split into markdown vs OpenUI segments.
 
 Two distinct paths produce visual blocks. Know which one applies:
 
 | Path | Source | Where registered | Renders |
 |---|---|---|---|
-| **TOOL_RENDERERS** | Structured `tool_data` streamed by a known GAIA tool | `TOOL_RENDERERS` map in `TextBubble.tsx`, keyed off `ToolName` | A native, hand-built React card |
+| **CARD_RENDERERS** | Structured `tool_data` streamed by a known GAIA tool | `CARD_RENDERERS` in `libs/shared/ts/src/cards/renderers.tsx`, keyed off the tool name | A native, hand-built card, the same on web and phone |
 | **OpenUI** | `:::openui` fences inside the LLM's text response | `config/openui/genericLibrary.tsx` (not here) | A generic component from the OpenUI library |
 
-A tool lives in exactly one path. If a tool has a `TOOL_RENDERERS` entry, the backend suppresses OpenUI for it. See `config/openui/CLAUDE.md` for that contract.
+A tool lives in exactly one path. If a tool has a `CARD_RENDERERS` entry, the backend suppresses OpenUI for it. See `config/openui/CLAUDE.md` for that contract.
 
 ## Text segmentation
 
@@ -34,16 +34,23 @@ The reply arrives as `bubbles`, split once by the server (`apps/api/app/utils/me
 ## Adding a native tool card
 
 1. **Backend** streams a `tool_data` entry with a new `tool_name`.
-2. Register the tool in `@/config/registries/toolRegistry.ts` (`TOOL_REGISTRY`) so `ToolName` / `ToolDataMap` know the payload type. Add it to `GROUPED_TOOL_CARDS` (`apps/api/app/constants/chat.py`) only if multiple calls of it should merge into one card (then your renderer receives an array).
-3. Build the card component in this directory (`MyThingSection.tsx`). It receives the typed `data` and an `index`; it returns the JSX. Props are the deserialized `tool_data.data` for that tool — type it from `toolRegistry`, never re-declare the shape.
-4. Add an entry to `TOOL_RENDERERS` in `TextBubble.tsx`: `my_tool_name: (data) => <MyThingSection ... />`. Do NOT set a `key` on the returned element — sibling identity is owned by the keyed `<React.Fragment>` wrapper at the call site (stable keys the server puts on the item's `timeline`, not from payload content).
+2. Give the tool its payload type in `libs/shared/ts/src/chat/types.ts` (from the generated API types, never re-declared), its entry in `TOOL_CARD_DEFINITIONS` (`tool-utils/tool-cards.ts`) and a fixture (`chat/fixtures.ts`). Add it to `GROUPED_TOOL_CARDS` (`apps/api/app/constants/chat.py`) only if multiple calls of it should merge into one card (then your renderer receives an array).
+3. Build the card once, in `libs/shared/ts/src/cards/MyThingCard.tsx`. It may import only React, `@icons`, relative shared files and the card kit, never `@/…`, HeroUI or an HTML tag:
+   - `@card-kit`: what it is drawn with (`Box`, `Text`, `Button`, `Chip`, …)
+   - `@card-kit/app`: what it may ask of the app it is in (its API calls, opening a page, toasts)
+   - `@card-kit/svg`: a mark of its own
 
-Styling: the dark-card pattern in `DESIGN.md` (outer `rounded-2xl bg-zinc-800 p-4`, inner `rounded-2xl bg-zinc-900 p-3`, no borders) is the **default**, not a hard rule. A card with a deliberately distinct presentation may diverge — e.g. `SendNotificationSection.tsx` mimics an OS notification banner. `RateLimitCard.tsx` is a good reference for the default look.
+   Both apps implement those three under `src/components/card-kit/`. A card never asks which app it is in: when the two must differ, the difference is a kit component or an app hook that both export under one name.
+4. Add an entry to `CARD_RENDERERS`: `my_tool_name: (data) => <MyThingCard ... />`. Do NOT set a `key` on the returned element — sibling identity is owned by the keyed `<React.Fragment>` wrapper at the call site (stable keys the server puts on the item's `timeline`, not from payload content).
+5. Look at it on both: `/dev/tool-gallery` on the web, `gaiamobile://dev/cards?tool=my_tool_name` in a development build of the phone app.
+
+Styling: the dark-card pattern in `DESIGN.md` (outer `rounded-2xl bg-zinc-800 p-4`, inner `rounded-2xl bg-zinc-900 p-3`, no borders) is the **default**, not a hard rule. A card with a deliberately distinct presentation may diverge — e.g. `SentNotificationCard.tsx` mimics an OS notification banner. `RateLimitCard.tsx` is a good reference for the default look.
 
 ## Gotchas
 
 - **Tool cards and OpenUI render outside the bubble, never inside.** `imessage-from-them` background is `#27272a` (zinc-800), the same as a card's outer container, so a card placed inside the bubble is invisible. The mixed-part branch in `TextBubble` exists solely to lift openui segments out of the bubble. Cards are always siblings of bubbles, not children.
-- **A renderer returning `null`** (unregistered tool, or `getTypedData` mismatch) silently renders nothing. If a card does not appear, confirm the `tool_name` is in both `TOOL_REGISTRY` and `TOOL_RENDERERS`.
+- **A tool with no entry in `CARD_RENDERERS`** silently renders nothing. If a card does not appear, look there first.
+- **Card classes are read twice.** The web compiles them as they are; the phone splits them into box and text styles (`cards/native-classes.ts`). A class that only means something to a browser (`sticky`, a CSS mask) does nothing on the phone, so do not let a card depend on one.
 - **`GROUPED_TOOL_CARDS` changes your data shape.** A grouped renderer gets `Data[]` (or `Data[][]` for already-batched payloads like `email_fetch_data`); flatten/dedup inside the renderer as the existing entries do.
 - **Cards must dedup their own merged input.** Grouped streams can repeat items (see the `Set`-based dedup in `search_results`, `integration_connection_required`, `rate_limit_data`).
 - **HeroUI for every primitive** (`Button`, `Chip`, `Separator`, `Tooltip`, `Spinner`), never raw HTML or icon-based spinners. **Icons only from `@icons`.** No Unicode glyphs (`→`, `•`, `×`) as UI — use icon components. These are house rules, not lint-caught.
@@ -52,6 +59,6 @@ Styling: the dark-card pattern in `DESIGN.md` (outer `rounded-2xl bg-zinc-800 p-
 
 | You have | Use |
 |---|---|
-| Structured data from a GAIA tool with a fixed shape | Native tool card (`TOOL_RENDERERS` + component here) |
+| Structured data from a GAIA tool with a fixed shape | Native tool card (`CARD_RENDERERS` + a shared card) |
 | Rich layout the LLM should assemble ad hoc from a fixed component vocabulary | OpenUI (`config/openui/`) |
 | Plain prose, lists, code, opinions | Nothing — let it flow through `MarkdownRenderer` as a normal bubble |

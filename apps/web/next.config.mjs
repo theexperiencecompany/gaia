@@ -118,6 +118,8 @@ const nextConfig = {
     // doesn't emit chunks named [externals]_node:foo_*.js — the colon is illegal
     // on NTFS and breaks `next build` on Windows during standalone tracing (breaks the Electron Windows installer). See vercel/next.js#86194.
     resolveAlias: {
+      "@card-kit": "./src/components/card-kit/index.tsx",
+      "@card-kit/*": "./src/components/card-kit/*",
       "@icons": "@theexperiencecompany/gaia-icons/solid-rounded",
       // Wake-word ORT stays out of the Worker's server chunk (10MiB limit); the browser keeps it.
       ...(useCloudflareImageLoader
@@ -164,8 +166,7 @@ const nextConfig = {
   },
   typescript: {
     // Next's own check spawns the tsc inside the typescript package, which is
-    // not the compiler this repo uses. The nx type-check target runs tsrs and
-    // next:build depends on it.
+    // not the compiler this repo uses. The build script runs tsrs first.
     ignoreBuildErrors: true,
   },
   experimental: {

@@ -14,6 +14,7 @@ from app.utils.user_preferences_utils import (
     format_writing_style_for_prompt,
     onboarding_preferences,
 )
+from tests.helpers import unchecked
 
 WRITING_STYLE_HEADER = "Learned Writing Style (match this tone and voice when composing the email):"
 
@@ -75,7 +76,7 @@ class TestFormatProfessionForDisplay:
 
     def test_none_returns_empty(self) -> None:
         # None is falsy, so the `if not profession` guard catches it
-        assert format_profession_for_display(None) == ""
+        assert format_profession_for_display(unchecked(None)) == ""
 
     def test_whitespace_only_returns_empty(self) -> None:
         # strip() produces "", which is then title-cased to "" (empty)

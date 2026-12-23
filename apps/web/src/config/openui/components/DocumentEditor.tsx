@@ -6,13 +6,14 @@ import {
   DropdownMenu,
   DropdownTrigger,
 } from "@heroui/react";
-import { ArrowDown01Icon, Copy01Icon, Tick01Icon } from "@icons";
+import { Copy01Icon, Tick01Icon } from "@icons";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
 import StarterKit from "@tiptap/starter-kit";
 import React from "react";
 import type { z } from "zod";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { ChevronDown } from "@/components/shared/icons";
 import { copyWithFeedback } from "@/lib/clipboard";
 import { ToolCard } from "../primitives/ToolCard";
 import type { textDocumentSchema } from "../promptSpecs";
@@ -219,8 +220,9 @@ export function TextDocumentView(props: z.infer<typeof textDocumentSchema>) {
                 tone={copied ? "default" : "muted"}
                 aria-label="Copy options"
               >
-                <ArrowDown01Icon
-                  size={12}
+                <ChevronDown
+                  width={12}
+                  height={12}
                   className={copied ? "text-emerald-400" : undefined}
                 />
               </GaiaButton>

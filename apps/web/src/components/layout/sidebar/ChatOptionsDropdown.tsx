@@ -2,7 +2,6 @@
 
 import { Dropdown, Input, Label, Modal, TextField } from "@heroui/react";
 import {
-  ArrowDown01Icon,
   Delete02Icon,
   MessageNotificationIcon,
   MoreVerticalIcon,
@@ -18,11 +17,9 @@ import {
 } from "react";
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { chatApi } from "@/features/chat/api/chatApi";
+import { ChevronDown } from "@/components/shared/icons";
 import { useConfirmation } from "@/hooks/useConfirmation";
-import { useDeleteConversation } from "@/hooks/useDeleteConversation";
-import { db } from "@/lib/db/chatDb";
-import { useChatStore } from "@/stores/chatStore";
+import { conversationActions } from "@/services/syncService";
 
 export default function ChatOptionsDropdown({
   buttonHovered,
@@ -41,7 +38,6 @@ export default function ChatOptionsDropdown({
   logo2?: boolean;
   btnChildren?: ReactNode;
 }) {
-  const deleteConversation = useDeleteConversation();
   const { confirm, confirmationProps } = useConfirmation();
   const [dangerStateHovered, setDangerStateHovered] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -49,44 +45,17 @@ export default function ChatOptionsDropdown({
   const router = useRouter();
 
   const handleStarToggle = async () => {
-    const newStarredValue = starred === undefined ? true : !starred;
-
     try {
-      // Make the API call first
-      await chatApi.toggleStarConversation(chatId, newStarredValue);
-
-      // Update IndexedDB atomically - event will update Zustand store
-      await db.updateConversationFields(chatId, {
-        starred: newStarredValue,
-      });
+      await conversationActions.setStarred(chatId, !starred);
     } catch (error) {
       console.error("Failed to update star", error);
     }
   };
 
   const handleReadToggle = async () => {
-    const newIsUnread = !isUnread;
-
-    // Optimistic update - update store immediately for instant UI feedback
-    useChatStore
-      .getState()
-      .updateConversation(chatId, { isUnread: newIsUnread });
-
     try {
-      // Also update IndexedDB for persistence
-      await db.updateConversationFields(chatId, { isUnread: newIsUnread });
-
-      // API call in background
-      if (newIsUnread) {
-        chatApi.markAsUnread(chatId).catch(console.error);
-      } else {
-        chatApi.markAsRead(chatId).catch(console.error);
-      }
+      await conversationActions.setUnread(chatId, !isUnread);
     } catch (error) {
-      // Revert on error
-      useChatStore
-        .getState()
-        .updateConversation(chatId, { isUnread: isUnread });
       console.error("Failed to toggle read status", error);
     }
   };
@@ -99,14 +68,7 @@ export default function ChatOptionsDropdown({
   const handleEdit = async () => {
     if (!newName) return;
     try {
-      await chatApi.renameConversation(chatId, newName);
-
-      // Update IndexedDB atomically - event will update Zustand store
-      await db.updateConversationFields(chatId, {
-        title: newName,
-        description: newName,
-      });
-
+      await conversationActions.rename(chatId, newName);
       closeEditModal();
     } catch (error) {
       console.error("Failed to update chat name", error);
@@ -127,11 +89,11 @@ export default function ChatOptionsDropdown({
 
     try {
       router.push("/c");
-      await deleteConversation(chatId);
+      await conversationActions.remove(chatId);
     } catch (error) {
       console.error("Failed to delete chat", error);
     }
-  }, [router, chatId, deleteConversation, confirm]);
+  }, [router, chatId, confirm]);
 
   const openEditModal = () => {
     setNewName(chatName); // Reset to current chat name when opening edit modal
@@ -151,7 +113,7 @@ export default function ChatOptionsDropdown({
         >
           {btnChildren}
           {logo2 ? (
-            <ArrowDown01Icon width={25} />
+            <ChevronDown width={25} />
           ) : (
             <MoreVerticalIcon
               className={

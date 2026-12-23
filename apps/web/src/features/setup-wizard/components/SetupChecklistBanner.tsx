@@ -9,10 +9,11 @@
 
 "use client";
 
-import { ArrowDown01Icon, Cancel01Icon, Wrench01Icon } from "@icons";
+import { Cancel01Icon, Wrench01Icon } from "@icons";
 import * as m from "motion/react-m";
 import { useEffect, useMemo, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { ChevronDown } from "@/components/shared/icons";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { useProviderCatalog } from "@/features/settings/hooks/useProviderCatalog";
@@ -133,8 +134,9 @@ export function SetupChecklistBanner({
                 onPress={() => setIsExpanded((open) => !open)}
               >
                 {isExpanded ? "Hide" : "Show"}
-                <ArrowDown01Icon
-                  size={14}
+                <ChevronDown
+                  width={14}
+                  height={14}
                   className={cn(
                     "transition-transform duration-200",
                     isExpanded && "rotate-180",

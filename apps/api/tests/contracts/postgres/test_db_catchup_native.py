@@ -15,6 +15,7 @@ from uuid import UUID, uuid4
 
 from gaia_db_migration.native_catchup import Diff, catch_up, diff
 import psycopg
+from psycopg import sql
 from psycopg.types.json import Jsonb
 import pytest
 from sqlalchemy.pool import NullPool
@@ -88,14 +89,18 @@ async def _admin(url: str) -> psycopg.AsyncConnection[tuple[object, ...]]:
 async def _recreate(url: str) -> None:
     async with await _admin(url) as admin:
         name = urlsplit(url).path.lstrip("/")
-        await admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
-        await admin.execute(f'CREATE DATABASE "{name}"')
+        await admin.execute(
+            sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name))
+        )
+        await admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
 
 
 async def _drop(url: str) -> None:
     async with await _admin(url) as admin:
         await admin.execute(
-            f'DROP DATABASE IF EXISTS "{urlsplit(url).path.lstrip("/")}" WITH (FORCE)'
+            sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(
+                sql.Identifier(urlsplit(url).path.lstrip("/"))
+            )
         )
 
 
@@ -186,8 +191,8 @@ def _episode(
 
 
 def test_the_checksum_diff_names_new_changed_and_deleted_keys_only() -> None:
-    mirror = {("a",): "1", ("b",): "2", ("c",): "3"}
-    source = {("a",): "1", ("b",): "9", ("d",): "4"}
+    mirror: dict[tuple[object, ...], str] = {("a",): "1", ("b",): "2", ("c",): "3"}
+    source: dict[tuple[object, ...], str] = {("a",): "1", ("b",): "9", ("d",): "4"}
 
     assert diff(source, mirror) == Diff(
         changed=frozenset({("b",), ("d",)}), deleted=frozenset({("c",)})
@@ -220,7 +225,7 @@ async def test_the_catch_up_moves_only_the_rows_that_changed(databases: Database
 
 
 async def test_checkpoint_rows_are_copied_as_they_are(databases: Databases) -> None:
-    rows = [
+    rows: list[tuple[str, dict[str, object]]] = [
         (INSERT_CHECKPOINT, {"thread": "t1", "id": "c1", "body": Jsonb({"v": 1})}),
         (INSERT_CHECKPOINT, {"thread": "t1", "id": "c2", "body": Jsonb({"v": 2})}),
     ]

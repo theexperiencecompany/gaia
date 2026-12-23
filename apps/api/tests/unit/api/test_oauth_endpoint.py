@@ -35,7 +35,7 @@ from app.services.oauth.metrics import (
 )
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import IntegrationConnected
-from tests.helpers import series_labels, session_set_cookies
+from tests.helpers import last_await, series_labels, session_set_cookies
 
 OAUTH_BASE = "/api/v1/oauth"
 FRONTEND = settings.FRONTEND_URL
@@ -231,6 +231,37 @@ class TestLoginWorkOSMobile:
         data = response.json()
         assert "url" in data
         mock_store.assert_awaited_once()
+
+    @pytest.mark.parametrize(
+        ("provider", "workos_provider"),
+        [("apple", "AppleOAuth"), ("google", "GoogleOAuth")],
+    )
+    @patch("app.api.v1.endpoints.oauth.get_workos_client")
+    @patch("app.api.v1.endpoints.oauth._store_mobile_redirect", new_callable=AsyncMock)
+    async def test_a_provider_button_opens_that_providers_own_page(
+        self,
+        mock_store: AsyncMock,
+        mock_workos: MagicMock,
+        client: AsyncClient,
+        provider: str,
+        workos_provider: str,
+    ):
+        authorize = mock_workos.return_value.user_management.get_authorization_url
+        authorize.return_value = "https://workos.example.com/provider"
+
+        response = await client.get(f"{OAUTH_BASE}/login/{provider}/mobile")
+
+        assert response.json() == {"url": "https://workos.example.com/provider"}
+        assert authorize.call_args.kwargs["provider"] == workos_provider
+        assert authorize.call_args.kwargs["state"] == last_await(mock_store).args[0]
+
+    @patch("app.api.v1.endpoints.oauth.get_workos_client")
+    async def test_an_unknown_provider_is_refused(
+        self, mock_workos: MagicMock, client: AsyncClient
+    ):
+        response = await client.get(f"{OAUTH_BASE}/login/github/mobile")
+        assert response.status_code == 422
+        mock_workos.return_value.user_management.get_authorization_url.assert_not_called()
 
 
 # ---------------------------------------------------------------------------
@@ -487,7 +518,7 @@ class TestWorkOSCallback:
         )
 
         assert response.status_code == 307
-        assert mock_store.await_args.kwargs["external_side_effects"] is False
+        assert last_await(mock_store).kwargs["external_side_effects"] is False
         mock_log.audit.assert_called_once_with(
             "impersonation started",
             actor="staff@heygaia.io",
@@ -538,7 +569,7 @@ class TestWorkOSCallback:
 
         await client.get(f"{OAUTH_BASE}/workos/callback?code=abc&state=xyz", follow_redirects=False)
 
-        assert mock_store.await_args.kwargs["auth_method"] == "GoogleOAuth"
+        assert last_await(mock_store).kwargs["auth_method"] == "GoogleOAuth"
 
     @patch("app.api.v1.endpoints.oauth.redis_cache")
     async def test_web_callback_no_code(self, mock_redis: MagicMock, client: AsyncClient):
@@ -857,10 +888,10 @@ class TestComposioCallback:
             response.headers["location"]
             == f"{FRONTEND}/integrations?oauth_success=true&integration=gmail&account_outcome=added"
         )
-        assert completed_connection.await_args.args == ("acc1",)
-        assert completed_connection.await_args.kwargs["expected_user_id"] == USER_ID
+        assert last_await(completed_connection).args == ("acc1",)
+        assert last_await(completed_connection).kwargs["expected_user_id"] == USER_ID
         assert isinstance(
-            completed_connection.await_args.kwargs["background_tasks"], BackgroundTasks
+            last_await(completed_connection).kwargs["background_tasks"], BackgroundTasks
         )
         route_log.set.assert_called_once_with(
             operation="composio_callback", oauth={"provider": "composio", "status": "success"}
@@ -1263,8 +1294,10 @@ class TestOAuthStateHelpers:
 
         token.assert_called_once_with(32)
         mock_redis.client.setex.assert_awaited_once()
-        assert mock_redis.client.setex.await_args.args[0] == (
-            "oauth_login_state:desktop:fixedstate"
+        assert mock_redis.client.setex.await_args.args == (
+            "oauth_login_state:desktop:fixedstate",
+            LOGIN_STATE_TTL,
+            "",
         )
         assert (
             mock_workos.return_value.user_management.get_authorization_url.call_args.kwargs["state"]
@@ -1357,3 +1390,63 @@ class TestOAuthStateHelpers:
             follow_redirects=False,
         )
         assert response.headers["location"] == ("gaia://auth/callback?token=sealed%2Ftoken%2Bx")
+
+    @patch("app.api.v1.endpoints.oauth.store_user_info", new_callable=AsyncMock)
+    @patch("app.api.v1.endpoints.oauth.get_workos_client")
+    async def test_the_desktop_app_gets_back_the_nonce_it_started_the_sign_in_with(
+        self,
+        mock_workos: MagicMock,
+        mock_store: AsyncMock,
+        client: AsyncClient,
+        fake_redis: object,
+    ):
+        """Without it the app cannot tell its own sign-in from a link any page can open."""
+        user_management = mock_workos.return_value.user_management
+        user_management.get_authorization_url.return_value = "https://workos.example.com/desktop"
+        user_management.authenticate_with_code.return_value = _mock_auth_response(
+            sealed_session="sealed"
+        )
+        mock_store.return_value = (USER_ID, False)
+
+        await client.get(
+            f"{OAUTH_BASE}/login/workos/desktop?nonce=n%26%201", follow_redirects=False
+        )
+        state = user_management.get_authorization_url.call_args.kwargs["state"]
+        response = await client.get(
+            f"{OAUTH_BASE}/workos/desktop/callback?code=abc&state={state}",
+            follow_redirects=False,
+        )
+
+        assert response.headers["location"] == "gaia://auth/callback?token=sealed&nonce=n%26%201"
+
+    async def test_an_oversized_desktop_nonce_is_refused(self, client: AsyncClient):
+        response = await client.get(f"{OAUTH_BASE}/login/workos/desktop?nonce={'n' * 65}")
+        assert response.status_code == 422
+
+
+@pytest.mark.parametrize("flow", ["mobile", "desktop", "web"])
+@pytest.mark.parametrize("password", ["cookie-secret", None])
+async def test_a_login_callback_seals_the_session_with_the_cookie_password_or_names_it(
+    flow: str, password: str | None, client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "WORKOS_COOKIE_PASSWORD", password)
+    path = "workos/callback" if flow == "web" else f"workos/{flow}/callback"
+    with (
+        patch("app.api.v1.endpoints.oauth.redis_cache") as redis,
+        patch("app.api.v1.endpoints.oauth.get_workos_client") as workos,
+        patch("app.api.v1.endpoints.oauth.store_user_info", new_callable=AsyncMock) as store,
+        patch("app.api.v1.endpoints.oauth.log") as log,
+    ):
+        redis.client = AsyncMock()
+        redis.client.getdel.return_value = "gaiamobile://auth/callback"
+        authenticate = workos.return_value.user_management.authenticate_with_code
+        authenticate.return_value = _mock_auth_response()
+        store.return_value = (USER_ID, False)
+        await client.get(f"{OAUTH_BASE}/{path}?code=abc&state=xyz", follow_redirects=False)
+
+    if password is None:
+        assert log.error.call_args.kwargs["error"] == "WORKOS_COOKIE_PASSWORD is not set"
+    else:
+        authenticate.assert_called_once_with(
+            code="abc", session={"seal_session": True, "cookie_password": password}
+        )

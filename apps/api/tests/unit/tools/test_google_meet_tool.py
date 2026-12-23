@@ -7,9 +7,12 @@ proxy's responses — the user profile passthrough, the meeting extraction
 paths. This is the module the mutation lane derived for this tool.
 """
 
+from collections.abc import Callable
 import datetime
-from unittest.mock import patch
+from typing import Any
+from unittest.mock import MagicMock, patch
 
+from composio import Composio
 import pytest
 import time_machine
 
@@ -48,10 +51,10 @@ _CALENDAR = {
 }
 
 
-def _capture_tool() -> callable:
+def _capture_tool() -> Callable[..., Any]:
     tools = {}
-    composio = type("Composio", (), {})()
-    composio.tools = type("Tools", (), {})()
+    composio = MagicMock(spec=Composio)
+    composio.tools = MagicMock()
 
     def custom_tool(**_kwargs):
         def decorator(fn):

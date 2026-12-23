@@ -1,10 +1,10 @@
 "use client";
 
 import { Chip } from "@heroui/react";
+import { toneVariants } from "@shared/cards/tone";
 import { useInView } from "motion/react";
 import * as m from "motion/react-m";
 import { useRef } from "react";
-import { toneVariants } from "@/components/shared/tone";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 
 const INTEGRATIONS = [

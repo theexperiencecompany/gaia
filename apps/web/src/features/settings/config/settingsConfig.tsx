@@ -15,12 +15,14 @@ import {
   NotificationIcon,
   PlugSocketIcon,
   PuzzleIcon,
+  SmartPhone01Icon,
   UserCircleIcon,
   UserGroupIcon,
   VoiceIdIcon,
   WhatsappIcon,
 } from "@icons";
 import type { InstanceRole } from "@shared/api/generated";
+import { faviconUrl } from "@shared/cards/favicon";
 import {
   BRIEFINGS_SETTINGS_PATH,
   POSTMARKS_SETTINGS_PATH,
@@ -34,7 +36,6 @@ import {
   LINKED_ACCOUNTS_SETTINGS_PATH,
   NOTIFICATIONS_SETTINGS_PATH,
 } from "@/features/settings/constants";
-import { faviconUrl } from "@/lib/favicon";
 
 /** The Providers & Tools entry's mark: the custom lane's gateway logo, before any catalog loads. */
 const PROVIDERS_MENU_ICON_URL = faviconUrl("opencode.ai", 128);
@@ -71,6 +72,12 @@ export const settingsPageItems: SettingsMenuItem[] = [
     label: "Linked Accounts",
     icon: Link04Icon,
     href: LINKED_ACCOUNTS_SETTINGS_PATH,
+  },
+  {
+    key: "mobile",
+    label: "Link mobile",
+    icon: SmartPhone01Icon,
+    href: "/settings/mobile",
   },
   {
     key: "providers",

@@ -433,7 +433,7 @@ def _link_version(link: ShortLink) -> str:
     return f"{link.slug}:{int(changed.timestamp() * 1000)}"
 
 
-def _signature(content_id: str, link: ShortLink, expires: int) -> str:
+def _signature(content_id: str, link: ShortLink, expires: str) -> str:
     key = settings.LINK_CONTENT_SIGNING_KEY
     if key is None:
         raise RuntimeError("LINK_CONTENT_SIGNING_KEY is unset; check active_link_content() first")
@@ -445,7 +445,7 @@ def _signature(content_id: str, link: ShortLink, expires: int) -> str:
 def issue_content_url(link: ShortLink, content_id: str, now: datetime) -> tuple[str, datetime]:
     """Sign a URL that loads content_id through link from its origin until the returned time."""
     expires_at = now + timedelta(seconds=CONTENT_TOKEN_TTL_SECONDS)
-    expires = int(expires_at.timestamp())
+    expires = str(int(expires_at.timestamp()))
     token = f"{expires}{_EXPIRY_SEPARATOR}{_signature(content_id, link, expires)}"
     return f"{content_origin_base(content_id)}?t={token}", expires_at
 
@@ -453,6 +453,7 @@ def issue_content_url(link: ShortLink, content_id: str, now: datetime) -> tuple[
 def token_valid(link: ShortLink, content_id: str, token: str, now: datetime) -> bool:
     """Whether token was signed for content_id through link as it is now, and has not expired."""
     expires_text, _, signature = token.partition(_EXPIRY_SEPARATOR)  # pragma: no mutate — one dot
-    if not expires_text.isdigit() or int(expires_text) <= now.timestamp():
+    expected = _signature(content_id, link, expires_text)
+    if not hmac.compare_digest(signature.encode(), expected.encode()):
         return False
-    return hmac.compare_digest(signature, _signature(content_id, link, int(expires_text)))
+    return int(expires_text) > now.timestamp()

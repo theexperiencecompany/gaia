@@ -14,6 +14,7 @@ from app.agents.memory.profile_extractor import (
     extract_username_with_llm,
     validate_username,
 )
+from tests.helpers import last_await
 
 # ---------------------------------------------------------------------------
 # validate_username
@@ -322,7 +323,7 @@ class TestExtractUsernameWithLLM:
 
         await extract_username_with_llm("github", emails, user_id="u1")
 
-        prompt = mock_ainvoke_structured.await_args.args[1]
+        prompt = last_await(mock_ainvoke_structured).args[1]
         assert "Subject: PR merged\n" in prompt
         assert "Subject: [No Subject]\n" in prompt
 
@@ -341,7 +342,7 @@ class TestExtractUsernameWithLLM:
 
         await extract_username_with_llm("github", [repeated, dict(repeated)], user_id="u1")
 
-        prompt = mock_ainvoke_structured.await_args.args[1]
+        prompt = last_await(mock_ainvoke_structured).args[1]
         assert prompt.count("Subject: PR merged") == 1
 
     @patch("app.agents.memory.profile_extractor._write_debug_json", new_callable=AsyncMock)

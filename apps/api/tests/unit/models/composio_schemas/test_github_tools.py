@@ -8,6 +8,7 @@ from app.models.composio_schemas.github_tools import (
     GitHubListRepositoriesInput,
     GitHubRepository,
 )
+from tests.helpers import unchecked
 
 
 class TestGitHubListRepositoriesInput:
@@ -46,12 +47,12 @@ class TestGitHubListRepositoriesInput:
     @pytest.mark.parametrize("sort", ["stars", "name", ""])
     def test_invalid_sort_literal(self, sort: str) -> None:
         with pytest.raises(ValidationError):
-            GitHubListRepositoriesInput(sort=sort)
+            unchecked(GitHubListRepositoriesInput)(sort=sort)
 
     @pytest.mark.parametrize("repo_type", ["starred", "forked", ""])
     def test_invalid_type_literal(self, repo_type: str) -> None:
         with pytest.raises(ValidationError):
-            GitHubListRepositoriesInput(type=repo_type)
+            unchecked(GitHubListRepositoriesInput)(type=repo_type)
 
     @pytest.mark.parametrize("visibility", ["internal", ""])
     def test_invalid_visibility_literal(self, visibility):
@@ -95,7 +96,7 @@ class TestGitHubRepository:
         assert m.default_branch == "develop"
 
     def test_extra_fields_ignored(self):
-        m = GitHubRepository(id=1, unknown_field="dropped")
+        m = unchecked(GitHubRepository)(id=1, unknown_field="dropped")
         assert not hasattr(m, "unknown_field")
 
     def test_valid_from_attributes(self):

@@ -6,7 +6,7 @@ economic guard does, what a dev override wins over, and what survives a
 serialization round trip.
 """
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Any
 from unittest.mock import AsyncMock, patch
@@ -45,6 +45,7 @@ from app.constants.providers import CredentialProviderName
 from app.models.payment_models import PlanType
 from app.services.payments.payment_service import payment_service
 from app.services.providers.provider_credentials_service import ProviderConfig, resolved_configs
+from tests.helpers import present
 
 
 def _custom_config(model: str | None) -> ProviderConfig:
@@ -73,7 +74,7 @@ def _plan(plan: PlanType) -> Any:
 
 
 @contextmanager
-def _distinct_reasoning_knobs() -> Iterator[None]:
+def _distinct_reasoning_knobs() -> Generator[None]:
     """Give the two reasoning knobs different values so which one a role is routed to is observable.
 
     PAID_COMMS_REASONING and AGENT_REASONING are both {"effort": "medium"}
@@ -322,7 +323,7 @@ class TestDevOverride:
 
         resolved, _ = await resolve_lane(USER, AgentRole.COMMS, dev_option=option)
 
-        assert resolved.provider_pin == OPENROUTER_PROVIDER_ROUTING[option.model]
+        assert resolved.provider_pin == OPENROUTER_PROVIDER_ROUTING[present(option.model)]
         assert resolved.max_input_tokens == DEFAULT_MAX_TOKENS
 
     @pytest.mark.usefixtures("stored_credentials")
@@ -585,7 +586,7 @@ class TestRebindOntoAFallbackLane:
 
 
 @contextmanager
-def _openai_configured(available: bool = True) -> Iterator[None]:
+def _openai_configured(available: bool = True) -> Generator[None]:
     """Switch the comms lane on or off: it exists only with an OpenAI key, and tests blank every key."""
     with patch.object(
         lane_module,

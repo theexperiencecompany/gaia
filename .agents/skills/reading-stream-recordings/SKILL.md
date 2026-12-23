@@ -55,9 +55,9 @@ Events that matter:
 
 `render` outcomes (`apps/web/.../TextBubble/useToolRenderAudit.ts`):
 
-- `rendered` — handed to a registered `TOOL_RENDERERS` card
+- `rendered` — handed to a registered `CARD_RENDERERS` card
 - `unified-thread` — `tool_calls_data` / `subagent_group`, folded into `UnifiedToolThread` by design
-- `no-renderer` — **no `TOOL_RENDERERS` entry; `renderTool` returned null and nothing appeared**
+- `no-renderer` — **no `CARD_RENDERERS` entry; `renderTool` returned null and nothing appeared**
 - `empty-data` — entry arrived with a null payload; `TextBubble` bails before rendering
 
 ## 4. Grep recipes
@@ -95,7 +95,7 @@ Symptom: "X should have shown up and didn't." Run these in order and stop at the
 |---|---|---|
 | 1 | `grep '"event":"frame"' $F \| grep <X>` — is X in a raw payload? | **(a) the backend never emitted it.** Go to the backend: `reading-gaia-logs`, and check the emit site. Do not touch the frontend. |
 | 2 | Is there a matching `"event":"event:<type>"` line right after that frame? | **(b) it arrived but did not parse/dispatch.** Look for a neighbouring `ERROR:malformed-frame`, or a schema mismatch in `libs/shared/ts/src/chat/streaming.ts`. |
-| 3 | For a `tool_data` frame: is there a `"layer":"render"` line for that tool name, with outcome `rendered`? | **(c) the renderer dropped it.** Outcome `no-renderer` → the `tool_name` is missing from `TOOL_RENDERERS`. Outcome `empty-data` → the payload was null. No `render` line at all → the entry never reached `TextBubble`; check the accumulator/store lines above it. |
+| 3 | For a `tool_data` frame: is there a `"layer":"render"` line for that tool name, with outcome `rendered`? | **(c) the renderer dropped it.** Outcome `no-renderer` → the `tool_name` is missing from `CARD_RENDERERS`. Outcome `empty-data` → the payload was null. No `render` line at all → the entry never reached `TextBubble`; check the accumulator/store lines above it. |
 | 4 | All three are `yes` | **(d) it rendered but you couldn't see it.** The log is done helping — go to the DOM. Query the page for the card (chrome-devtools MCP `take_snapshot` / `evaluate_script`) and check scroll position, `overflow`, and the bubble-vs-card nesting trap in `apps/web/src/features/chat/components/bubbles/bot/CLAUDE.md`. |
 
 ## 6. What this does NOT tell you

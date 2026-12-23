@@ -7,12 +7,12 @@ import {
   SidebarRight01Icon,
   SquareArrowUpRight02Icon,
 } from "@icons";
+import type { LiveSurface } from "@shared/cards/browser-task";
 import { useState } from "react";
 import { modalVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { useLiveBrowser } from "@/features/browser/hooks/useLiveBrowser";
-import type { LiveSurface } from "@/features/browser/types";
 import { LiveScreen } from "./LiveScreen";
 import { ShimmerText } from "./ShimmerText";
 

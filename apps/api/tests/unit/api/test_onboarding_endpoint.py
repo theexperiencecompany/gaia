@@ -35,6 +35,7 @@ from app.models.user_models import (
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.onboarding import OnboardingCompleted, OnboardingStep
 from shared.py.analytics.catalog.settings import SettingsPreferencesChanged
+from tests.helpers import last_await
 
 BASE_URL = "/api/v1/onboarding"
 ANALYTICS_PATCH = "app.api.v1.endpoints.onboarding.capture"
@@ -177,7 +178,7 @@ class TestCompleteOnboarding:
             "is_complete": True,
             "timezone": "UTC",
         }
-        user_id, submitted = mock_complete.await_args.args
+        user_id, submitted = last_await(mock_complete).args
         assert user_id == FAKE_USER_ID
         assert submitted.profession == "Developer"
         assert [need.value for need in submitted.needs] == ["inbox", "reminders"]
@@ -246,7 +247,7 @@ class TestOnboardingAnalytics:
             )
 
         assert response.status_code == 200
-        assert mock_complete.await_args.args[1].profession == "I'm a founder, designer & dad"
+        assert last_await(mock_complete).args[1].profession == "I'm a founder, designer & dad"
 
     async def test_complete_onboarding_accepts_profession_at_the_cap(self, client: AsyncClient):
         """The cap the web field's maxLength mirrors — 80, not the old 50."""
@@ -259,7 +260,7 @@ class TestOnboardingAnalytics:
             response = await client.post(BASE_URL, json={"profession": at_cap, "needs": ["inbox"]})
 
         assert response.status_code == 200
-        assert mock_complete.await_args.args[1].profession == at_cap
+        assert last_await(mock_complete).args[1].profession == at_cap
 
     async def test_complete_onboarding_profession_over_the_cap_returns_422(
         self, client: AsyncClient
@@ -282,7 +283,7 @@ class TestOnboardingAnalytics:
             )
 
         assert response.status_code == 200
-        submitted = mock_complete.await_args.args[1]
+        submitted = last_await(mock_complete).args[1]
         assert submitted.needs == []
         assert submitted.other_need == "chasing invoices"
 
@@ -452,7 +453,7 @@ class TestSaveAnswers:
             )
 
         assert response.status_code == 200
-        user_id, answers = save.await_args.args
+        user_id, answers = last_await(save).args
         assert user_id == FAKE_USER_ID
         assert [need.value for need in answers.needs] == ["inbox"]
         assert not any(
@@ -517,7 +518,7 @@ class TestUpdatePreferences:
         assert data["message"] == "Preferences updated successfully"
         mock_schedule_sync.assert_called_once_with(FAKE_USER_ID)
         assert mock_update.await_count == 1
-        written_for, written = mock_update.await_args.args
+        written_for, written = last_await(mock_update).args
         assert written_for == FAKE_USER_ID
         assert written.profession == "Engineer"
         log.set.assert_called_once_with(
@@ -582,7 +583,7 @@ class TestUpdatePreferences:
             )
 
         assert response.status_code == 200
-        sent = mock_update.await_args.args[1]
+        sent = last_await(mock_update).args[1]
         assert sent.other_need == "chasing invoices"
         assert "other_need" in sent.model_fields_set
 

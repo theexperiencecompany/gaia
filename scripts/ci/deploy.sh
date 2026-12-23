@@ -37,6 +37,10 @@
 #                               a fixed template per STATE.
 #   failing-checks <sha>        The check-runs that failed on <sha>, as the cause
 #                               lines a blocked message renders.
+#   keep-web-static DIR         Copy a web build's content-hashed files (DIR is its
+#                               .open-next/assets) to the bucket the worker reads
+#                               for tabs opened before a deploy. Runs before the
+#                               deploy, so no build is ever live without a copy.
 #   served-commit               Record the commit prod's /health serves before
 #                               a deploy (previous=, scopes the change list).
 #   verify-commit               Fail unless prod's /health (and each bot's,
@@ -735,19 +739,32 @@ await_commit() {
   ci_ok "deploy verify-commit: $url serves $want"
 }
 
+# await_image <url> <ref> — await_commit for the commit the image was built from.
+await_image() {
+  local sha
+  sha=$(image_commit "$2") || return 1
+  await_commit "$1" "$sha"
+}
+
 cmd_verify_commit() {
   : "${PROD_ORIGIN:?PROD_ORIGIN is required}"
   : "${GITHUB_OUTPUT:?GITHUB_OUTPUT is required}"
-  local apps_sha bots_sha repo
+  local apps_sha repo check checks=() failed=0
   apps_sha=$(image_commit "$GHCR_NAMESPACE/${APPS_IMAGE_REPOS[0]}:${APPS_IMAGE_TAG:-latest}")
-  await_commit "$PROD_ORIGIN/health" "$apps_sha"
+  # Side by side: each one is over 20 s of spaced reads.
+  await_commit "$PROD_ORIGIN/health" "$apps_sha" &
+  checks+=("$!")
   # Bots are only redeployed when their tag was passed (see the converge step).
   if [[ -n "${BOTS_IMAGE_TAG:-}" ]]; then
     for repo in "${BOTS_IMAGE_REPOS[@]}"; do
-      bots_sha=$(image_commit "$GHCR_NAMESPACE/$repo:$BOTS_IMAGE_TAG")
-      await_commit "$PROD_ORIGIN/bots/${repo#gaia-bot-}/health" "$bots_sha"
+      await_image "$PROD_ORIGIN/bots/${repo#gaia-bot-}/health" "$GHCR_NAMESPACE/$repo:$BOTS_IMAGE_TAG" &
+      checks+=("$!")
     done
   fi
+  for check in "${checks[@]}"; do
+    wait "$check" || failed=1
+  done
+  (( failed == 0 )) || ci_die "deploy verify-commit: prod is not serving the deployed images"
   echo "commit=$apps_sha" >> "$GITHUB_OUTPUT"
 }
 
@@ -827,6 +844,30 @@ cmd_freshness() {
   fi
   echo "stale=true" >> "$GITHUB_OUTPUT"
   echo "::notice title=${what} skipped, superseded::${GITHUB_SHA:0:8} is behind master tip ${tip:0:8}; the tip ships everything it carried."
+}
+
+# R2's S3 API takes a Cloudflare API token as a key pair: the token's id, and the SHA-256 of its value.
+# The deploy token is owned by the account, so only the account's verify endpoint knows it.
+cmd_keep_web_static() {
+  local assets="${1:?usage: deploy.sh keep-web-static ASSETS_DIR}"
+  : "${CLOUDFLARE_API_TOKEN:?CLOUDFLARE_API_TOKEN is required}"
+  : "${CLOUDFLARE_ACCOUNT_ID:?CLOUDFLARE_ACCOUNT_ID is required}"
+  : "${WEB_STATIC_BUCKET:?WEB_STATIC_BUCKET is required}"
+  local files token_id
+  files="$(find "$assets/_next/static" -type f | wc -l | tr -d ' ')"
+  if (( files == 0 )); then
+    echo "::error title=Web build files missing::$assets/_next/static holds no files; nothing was copied"
+    return 1
+  fi
+  token_id="$(curl -fsS -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+    "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/tokens/verify" | jq -er .result.id)"
+  AWS_ACCESS_KEY_ID="$token_id" \
+    AWS_SECRET_ACCESS_KEY="$(printf '%s' "$CLOUDFLARE_API_TOKEN" | sha256sum | cut -d' ' -f1)" \
+    AWS_DEFAULT_REGION=auto \
+    aws s3 cp --recursive --only-show-errors \
+    --endpoint-url "https://${CLOUDFLARE_ACCOUNT_ID}.r2.cloudflarestorage.com" \
+    "$assets/_next/static" "s3://${WEB_STATIC_BUCKET}/_next/static"
+  ci_ok "deploy keep-web-static: kept $files files of this build"
 }
 
 cmd_served_commit() {
@@ -947,6 +988,7 @@ main() {
     retag)  cmd_retag "$@" ;;
     notify) cmd_notify "$@" ;;
     failing-checks) cmd_failing_checks "$@" ;;
+    keep-web-static) cmd_keep_web_static "$@" ;;
     served-commit) cmd_served_commit "$@" ;;
     freshness) cmd_freshness "$@" ;;
     verify-commit) cmd_verify_commit "$@" ;;

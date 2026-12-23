@@ -2,9 +2,8 @@
 
 import { useEffect } from "react";
 
-import { chatApi } from "@/features/chat/api/chatApi";
 import { useReportFirstChatOpened } from "@/features/onboarding/hooks/useReportFirstChatOpened";
-import { db } from "@/lib/db/chatDb";
+import { conversationActions } from "@/services/syncService";
 import { useChatStore } from "@/stores/chatStore";
 import {
   useDiscoveredConversationId,
@@ -31,20 +30,9 @@ export const useActiveConversation = (convoIdParam: string): void => {
     if (voiceModeActive && !convoIdParam && storeDiscoveredId) {
       setActiveConversationId(storeDiscoveredId);
     } else {
-      setActiveConversationId(convoIdParam || null);
-    }
-
-    if (convoIdParam) {
-      const conversations = useChatStore.getState().conversations;
-      const conversation = conversations.find((c) => c.id === convoIdParam);
-      if (conversation?.isUnread) {
-        useChatStore
-          .getState()
-          .upsertConversations([{ ...conversation, isUnread: false }]);
-        db.updateConversationFields(convoIdParam, { isUnread: false });
-        chatApi.markAsRead(convoIdParam).catch(console.error);
-      }
-      // The freshness sync is useConversationSync's, mounted beside this hook.
+      conversationActions.open(convoIdParam || null).catch((error: unknown) => {
+        console.error("[chat] failed to mark as read:", error);
+      });
     }
 
     return () => {
@@ -55,7 +43,5 @@ export const useActiveConversation = (convoIdParam: string): void => {
     setActiveConversationId,
     voiceModeActive,
     storeDiscoveredId,
-    // NOTE: Not including conversations or upsertConversations in deps
-    // to avoid re-triggering when manually toggling read/unread status
   ]);
 };

@@ -12,8 +12,9 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import Any
+from typing import Any, cast
 
+from fastapi import WebSocket
 import pytest
 
 from app.constants.websocket import WEBSOCKET_BROADCAST_CHANNEL
@@ -39,8 +40,8 @@ def sockets(real_redis):
     """Two sockets for one user on this replica, torn off the singleton after."""
     a, b = RecordingSocket(), RecordingSocket()
     # RecordingSocket duck-types the only WebSocket method the manager calls
-    # (send_json); mypy can't see a fake as structurally sufficient here.
-    websocket_manager.connections[USER] = {a, b}  # type: ignore[dict-item]  # test double, not a real WebSocket
+    # (send_json); ty can't see a fake as structurally sufficient here.
+    websocket_manager.connections[USER] = {cast(WebSocket, a), cast(WebSocket, b)}
     yield a, b
     websocket_manager.connections.pop(USER, None)
 

@@ -182,6 +182,22 @@ class TestCastTypeArgument:
 
         assert result.stdout.strip() == "EQUIV", result.stdout + result.stderr
 
+    @pytest.mark.parametrize(
+        "imported",
+        ["from sqlalchemy import cast, func", "from sqlalchemy import (\n    cast,\n    func,\n)"],
+    )
+    def test_the_expression_of_a_sqlalchemy_cast_is_not_a_type(
+        self, workdir: Path, imported: str
+    ) -> None:
+        """SQLAlchemy's cast takes the expression first, so its mutant was graded equivalent."""
+        _write_mutants(workdir, "    return cast(total, Text)", "    return cast(None, Text)")
+        mutants = workdir / "mutants" / MODULE_REL
+        mutants.write_text(f"{imported}\n\n{mutants.read_text()}")
+
+        result = _classify(workdir)
+
+        assert result.stdout.strip() != "EQUIV", result.stdout + result.stderr
+
     def test_a_wrapped_cast_keeping_the_value_on_the_type_line_is_equivalent(
         self, workdir: Path
     ) -> None:

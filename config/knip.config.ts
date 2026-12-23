@@ -17,7 +17,6 @@ const config: KnipConfig = {
     "apps/web/src/config/openui/genericLibrary.tsx": ["exports", "types"],
 
     // Tool/message registries: keys consumed via dynamic iteration
-    "apps/web/src/config/registries/toolRegistry.ts": ["exports", "types"],
     "apps/web/src/config/registries/baseMessageRegistry.ts": [
       "exports",
       "types",
@@ -38,7 +37,6 @@ const config: KnipConfig = {
     // re-enablement. TODO(team): fold in with the calendar decision.
     "apps/web/src/stores/calendarStore.ts": ["exports", "types"],
     "apps/web/src/utils/calendar/**": ["exports", "types"],
-    "apps/web/src/utils/date/calendarDateUtils.ts": ["exports", "types"],
     "apps/web/src/types/features/calendarTypes.ts": ["exports", "types"],
 
     // Mirrors the backend ActionStyle contract (apps/api/.../notification_models.py): members
@@ -188,6 +186,8 @@ const config: KnipConfig = {
   // Binaries provided by monorepo root, mise, Nx, or pnpm scripts (not in each
   // package.json). Includes nx target names invoked as `nx run <target>`.
   ignoreBinaries: [
+    "eas", // apps/mobile update: installed by mise at the version eas.json requires
+    "tailscale", // apps/mobile start:dev: this computer's address for the phone
     // The e2e database helpers shell out to psql, which the CI test services
     // and a developer's Docker Postgres both provide.
     "psql",
@@ -268,6 +268,7 @@ const config: KnipConfig = {
         "e2e.explore.config.ts",
         "e2e.selfhost.config.ts",
         "e2e.worker.config.ts",
+        "e2e.mobile.config.ts",
         "tests/**/*.e2e.ts",
       ],
       ignoreDependencies: [
@@ -328,10 +329,14 @@ const config: KnipConfig = {
       ],
       project: ["src/**/*.{ts,tsx}", "!src/**/*.test.{ts,tsx}"],
 
-      // @icons is a path alias to the local icon barrel, not an npm package.
+      // Path aliases to the local icon barrel and card kit, not npm packages.
       paths: {
         "@icons": ["src/components/shared/icons.tsx"],
+        "@card-kit": ["src/components/card-kit/index.tsx"],
+        "@card-kit/*": ["src/components/card-kit/*"],
       },
+      // A Turbopack alias pattern in next.config.mjs, read as an import.
+      ignoreUnresolved: ["./src/components/card-kit/*"],
 
       // Shadcn/Radix primitives live here and are resolved dynamically; their
       // exports/deps (radix, etc.) are consumed only inside this directory.
@@ -419,6 +424,7 @@ const config: KnipConfig = {
         "metro-minify-terser",
         // Metro/Expo build config deps (used in metro.config.js / app.json).
         "@expo/metro-config",
+        "expo-dev-client",
         "expo-updates",
         // Expo plugins (consumed in app.json/app.config.js, not imported)
         "expo-auth-session",
@@ -499,7 +505,13 @@ const config: KnipConfig = {
     "libs/shared/ts": {
       entry: ["src/index.ts"],
       // Tests are not live references — see apps/bots note.
-      project: ["src/**/*.ts", "!src/**/*.test.ts", "!**/__tests__/**"],
+      project: ["src/**/*.{ts,tsx}", "!src/**/*.test.ts", "!**/__tests__/**"],
+      // The cards' two aliases are each app's own; web's stand for both here.
+      paths: {
+        "@icons": ["../../../apps/web/src/components/shared/icons.tsx"],
+        "@card-kit": ["../../../apps/web/src/components/card-kit/index.tsx"],
+        "@card-kit/*": ["../../../apps/web/src/components/card-kit/*"],
+      },
       includeEntryExports: false, // library exports consumed by other workspaces
       // Optional peer: zustand is a peerDependency consumed by importing apps.
       ignoreDependencies: ["zustand"],

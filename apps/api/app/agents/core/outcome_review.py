@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import NamedTuple, NotRequired, TypedDict
+from typing import NamedTuple
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolCall, ToolMessage
 from pydantic import BaseModel
@@ -36,22 +36,10 @@ from app.constants.llm import (
     COMPLETION_PROMISE_MARKERS,
     LOOP_GUARD_POINTER_KWARG,
 )
-from app.override.langgraph_bigtool.utils import State
+from app.override.langgraph_bigtool.utils import State, WorkRecord
 
-
-class WorkRecord(TypedDict):
-    """A successful work call a fold took out of the thread: the review counts it, a repeat reads it."""
-
-    #: The id of the request message the call worked toward.
-    request_id: str | None
-    call: ToolCall
-    #: Its result as the thread held it (a spilled result is its stub and file path).
-    result: str
-    #: The tool's structured artifact, when it returned one a repeat can reuse.
-    artifact: NotRequired[object | None]
-    #: Whether the original result carried inline media a text-only replay cannot restore.
-    has_media: NotRequired[bool]
-
+#: WorkRecord lives beside State, which holds it; callers still read it from here.
+__all__ = ["WorkRecord"]
 
 _HELD_BACK_STATUSES = frozenset({"pending", "denied"})
 

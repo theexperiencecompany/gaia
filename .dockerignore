@@ -5,7 +5,6 @@ __pycache__
 *.pyo
 *.egg-info
 .pytest_cache
-.mypy_cache
 .ruff_cache
 
 # Node
@@ -44,6 +43,8 @@ coverage
 **/*.pfx
 
 **/test-results
+selfhost-e2e
+.selfhost-e2e
 **/.turbo
 # Anchored AND nested: a bare `__pycache__` only matches at the context root, so
 # libs/shared/py/__pycache__/*.pyc (rewritten by every test lane, different
@@ -53,6 +54,5 @@ coverage
 **/__pycache__
 **/*.pyc
 **/.pytest_cache
-**/.mypy_cache
 **/.ruff_cache
 **/.venv

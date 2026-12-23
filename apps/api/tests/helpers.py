@@ -7,7 +7,7 @@ from collections.abc import (
     AsyncIterator,
     Awaitable,
     Callable,
-    Iterator,
+    Generator,
     Mapping,
     Sequence,
 )
@@ -26,17 +26,19 @@ import socket
 import sys
 import time
 from types import ModuleType, SimpleNamespace
-from typing import Any, ClassVar, TypedDict
-from unittest.mock import AsyncMock, MagicMock, patch
+from typing import Any, ClassVar, ParamSpec, TypedDict, TypeVar, cast
+from unittest.mock import AsyncMock, MagicMock, NonCallableMock, _Call, patch
 from urllib.parse import urlsplit, urlunsplit
 import zoneinfo
 
 from arq.connections import ArqRedis
 from arq.jobs import JobDef
 import asyncpg
+from composio.types import ToolExecutionResponse
 from cryptography.fernet import Fernet
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
+import fakeredis.aioredis
 import httpx
 from langchain.agents.middleware.types import ToolCallRequest
 from langchain.tools import ToolRuntime
@@ -45,11 +47,13 @@ from langchain_core.language_models.fake_chat_models import (
     FakeMessagesListChatModel,
 )
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, ToolCall
+from langgraph.graph import StateGraph
 from langgraph.store.base import SearchOp
 from loguru import logger as loguru_logger
 from prometheus_client import REGISTRY, CollectorRegistry
 from pydantic import Field, SecretStr
 from redis.asyncio.client import PubSub
+from redis.asyncio.connection import ConnectionPool
 import respx
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -109,12 +113,69 @@ UNKNOWN_USER_ID = "6a387b78347776fca38bbd99"
 SETTINGS_STUB = "x" * 64
 
 
+T = TypeVar("T")
+
+
 def required_settings_stubs(kind: DeploymentKind) -> dict[str, object]:
     """Return Settings kwargs for ENV=kind with every key its baseline profile requires stubbed."""
     stubs: dict[str, object] = {"ENV": kind}
     for name in required_keys(baseline_profile(kind)):
         stubs[name] = 0 if Settings.model_fields[name].annotation == int | None else SETTINGS_STUB
     return stubs
+
+
+def bare_envelope(data: dict[str, Any]) -> ToolExecutionResponse:
+    """Return a Composio envelope carrying only data: successful and error may be absent."""
+    return cast(ToolExecutionResponse, {"data": data})
+
+
+def unchecked(value: object) -> Any:
+    """Return value untyped, for a test that breaks a signature on purpose."""
+    return value
+
+
+def state_graph(schema: type[object], **schemas: type[object]) -> StateGraph[Any]:
+    """Build a StateGraph over a TypedDict schema."""
+    # ty cannot match a TypedDict to langgraph's StateLike bound, so the class is called untyped.
+    graph_class: Any = StateGraph
+    return graph_class(schema, **schemas)
+
+
+def arq_over(server: fakeredis.aioredis.FakeRedis) -> ArqRedis:
+    """Return a real ArqRedis on a fake server's pool."""
+    # redis-py types the pool as sync-or-async; an async client's pool is the async one.
+    return ArqRedis(pool_or_conn=cast(ConnectionPool, server.connection_pool))
+
+
+async def disconnect_pool(client: fakeredis.aioredis.FakeRedis) -> None:
+    """Disconnect an async client's connection pool."""
+    await cast(ConnectionPool, client.connection_pool).disconnect()
+
+
+def last_await(mock: AsyncMock) -> _Call:
+    """Return the mock's last awaited call, failing when it never was awaited."""
+    assert mock.await_args is not None, f"{mock} was never awaited"
+    return mock.await_args
+
+
+def last_call(mock: NonCallableMock) -> _Call:
+    """Return the mock's last call, failing when it never was called."""
+    assert mock.call_args is not None, f"{mock} was never called"
+    return mock.call_args
+
+
+def at(value: object, *path: object) -> Any:
+    """Walk nested JSON to the value at path; a missing step fails as the plain subscript would."""
+    current: Any = value
+    for step in path:
+        current = current[step]
+    return current
+
+
+def present(value: T | None) -> T:
+    """Return value, failing the test when it is None."""
+    assert value is not None
+    return value
 
 
 async def users_get(user_id: str) -> UserDocument | None:
@@ -307,7 +368,7 @@ async def ensure_migrated_database(url: str) -> None:
 
 
 @contextmanager
-def trigger_gate_seams(tz: Timezone, *, now: datetime | None = None) -> Iterator[SimpleNamespace]:
+def trigger_gate_seams(tz: Timezone, *, now: datetime | None = None) -> Generator[SimpleNamespace]:
     """Serve JEV at its Decisions URL and pin what decide_gate reads beside it: key, flag, PostHog, clock.
 
     Every gate kind is enforced, so a verdict is what the gate decided; a shadow test narrows it.
@@ -467,7 +528,7 @@ def reaction_answers(
 
 
 @contextmanager
-def local_timezone(tz_name: str) -> Iterator[None]:
+def local_timezone(tz_name: str) -> Generator[None]:
     """Run the body with the process local timezone set, restoring it afterwards.
 
     datetime.now reads the local zone and datetime.now(UTC) does not, so a test
@@ -702,11 +763,11 @@ def assert_tool_called(messages: list[BaseMessage], tool_name: str) -> None:
     assert tool_name in names, f"Tool '{tool_name}' not found in tool calls. Found: {names}"
 
 
-def extract_tool_calls(messages: list[BaseMessage]) -> list[dict[str, Any]]:
-    tool_calls: list[dict[str, Any]] = []
+def extract_tool_calls(messages: list[BaseMessage]) -> list[ToolCall]:
+    tool_calls: list[ToolCall] = []
     for msg in messages:
         if isinstance(msg, AIMessage) and msg.tool_calls:
-            tool_calls.extend(msg.tool_calls)  # type: ignore[arg-type]  # langchain tool_calls typed loosely upstream
+            tool_calls.extend(msg.tool_calls)
     return tool_calls
 
 
@@ -791,7 +852,7 @@ class AssertNumDbCalls:
         event.listen(self.engine, "before_cursor_execute", self._record)
         return self
 
-    def __exit__(self, *_exc: Any) -> None:
+    def __exit__(self, *_exc: object) -> None:
         from sqlalchemy import event
 
         event.remove(self.engine, "before_cursor_execute", self._record)
@@ -858,7 +919,7 @@ class WideEventRecorder:
 
 
 @contextmanager
-def emitted_log_records() -> Iterator[list[dict[str, Any]]]:
+def emitted_log_records() -> Generator[list[dict[str, Any]]]:
     """Collect every record the real loguru sink is handed, as the JSON sink serializes it."""
     records: list[dict[str, Any]] = []
     sink_id = loguru_logger.add(
@@ -871,7 +932,7 @@ def emitted_log_records() -> Iterator[list[dict[str, Any]]]:
 
 
 @asynccontextmanager
-async def captured_wide_event(operation: str = "test") -> AsyncIterator[dict[str, Any]]:
+async def captured_wide_event(operation: str = "test") -> AsyncGenerator[dict[str, Any]]:
     """Run a block inside a real wide-event boundary, exposing its live fields.
 
     log.warning/log.error append to the event's warnings/errors only inside
@@ -895,7 +956,7 @@ def series_labels(sample_name: str, registry: CollectorRegistry = REGISTRY) -> s
 @asynccontextmanager
 async def pg_advisory_lock(
     conninfo: str, lock_id: int = LANGGRAPH_SETUP_LOCK_ID
-) -> AsyncIterator[None]:
+) -> AsyncGenerator[None]:
     """Hold Postgres advisory lock lock_id for the block, across processes."""
     import psycopg
 
@@ -916,7 +977,7 @@ _ASGI_STARTUP_TIMEOUT_SECONDS = 5
 
 
 @asynccontextmanager
-async def serve_asgi(app: ASGIApp) -> AsyncIterator[str]:
+async def serve_asgi(app: ASGIApp) -> AsyncGenerator[str]:
     """Serve an ASGI app on a port the OS picks; yield its base URL.
 
     Binding port 0 leaves no window for another process to take a pre-picked
@@ -1037,8 +1098,8 @@ async def live_through(
     pending = sorted(arrivals)
     with time_machine.travel(pending[0], tick=False) as clock:
         for _ in range(4 * len(pending) + 8):
-            jobs = sorted(await queue.queued_jobs(), key=lambda job: job.score)
-            due = datetime.fromtimestamp(jobs[0].score / 1000, UTC) if jobs else None
+            jobs = sorted(await queue.queued_jobs(), key=lambda job: present(job.score))
+            due = datetime.fromtimestamp(present(jobs[0].score) / 1000, UTC) if jobs else None
             if pending and (due is None or pending[0] <= due):
                 clock.move_to(pending[0])
                 await arrive(pending.pop(0))
@@ -1065,7 +1126,7 @@ def tool_call_request(
             state=state or {},
             context=None,
             config={"configurable": configurable or {}},
-            stream_writer=None,
+            stream_writer=lambda _chunk: None,
             tool_call_id=tool_call["id"],
             store=None,
         ),
@@ -1328,3 +1389,25 @@ def searched_namespaces(store: MagicMock) -> list[tuple[str, ...]]:
 def value_error_match(message: str) -> str:
     """Return the pytest.raises match for a model validator whose ValueError says exactly message."""
     return rf"Value error, {re.escape(message)} \[type=value_error"
+
+
+_Asked = ParamSpec("_Asked")
+_Read = TypeVar("_Read")
+
+
+def overlapping(
+    read: Callable[_Asked, Awaitable[_Read]], callers: int = 2
+) -> Callable[_Asked, Awaitable[_Read]]:
+    """Wrap an async read so no caller gets its result until every caller has read.
+
+    This is the order a check-then-act race needs; asyncio.gather alone may run the callers one by one.
+    """
+    barrier = asyncio.Barrier(callers)
+
+    async def meet(*args: _Asked.args, **kwargs: _Asked.kwargs) -> _Read:
+        result = await read(*args, **kwargs)
+        async with asyncio.timeout(5):
+            await barrier.wait()
+        return result
+
+    return meet

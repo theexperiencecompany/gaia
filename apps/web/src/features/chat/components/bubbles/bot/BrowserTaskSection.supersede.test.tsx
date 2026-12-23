@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 
+import { BrowserTaskCard } from "@shared/cards/BrowserTaskCard";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { useBrowserPanel } from "@/features/browser/stores/browserPanelStore";
-import BrowserTaskSection from "@/features/chat/components/bubbles/bot/BrowserTaskSection";
 import type { BrowserTaskSnapshot } from "@/types/features/browserTaskTypes";
 
 vi.mock("@/features/browser/hooks/useLiveView", () => ({
@@ -19,11 +19,10 @@ vi.mock("@/components/layout/sidebar/RightSidebarPanel", () => ({
 vi.mock("../../browser/BrowserLivePanel", () => ({
   BrowserLivePanel: () => null,
 }));
-vi.mock("./HandoffPrompt", () => ({
+vi.mock("@shared/cards/HandoffPrompt", () => ({
   HandoffPrompt: () => <div>handoff-prompt</div>,
 }));
 vi.mock("./LivePreview", () => ({ LivePreview: () => null }));
-vi.mock("./RecapViewer", () => ({ RecapViewer: () => null }));
 
 const SESSION_ID = "sess-1";
 
@@ -58,8 +57,8 @@ describe("a browser waiting on the user, picked up by a later run", () => {
   it("shows the older card the newest status and drops its stale prompt", () => {
     render(
       <>
-        <BrowserTaskSection data={waitingRun} emittedAt={EARLIER} />
-        <BrowserTaskSection data={laterRun} emittedAt={LATER} />
+        <BrowserTaskCard data={waitingRun} emittedAt={EARLIER} />
+        <BrowserTaskCard data={laterRun} emittedAt={LATER} />
       </>,
     );
 
@@ -71,8 +70,8 @@ describe("a browser waiting on the user, picked up by a later run", () => {
   it("decides by emission time, not mount order, when the older card mounts last", () => {
     render(
       <>
-        <BrowserTaskSection data={laterRun} emittedAt={LATER} />
-        <BrowserTaskSection data={waitingRun} emittedAt={EARLIER} />
+        <BrowserTaskCard data={laterRun} emittedAt={LATER} />
+        <BrowserTaskCard data={waitingRun} emittedAt={EARLIER} />
       </>,
     );
 
@@ -85,8 +84,8 @@ describe("a browser waiting on the user, picked up by a later run", () => {
     useBrowserPanel.getState().open(SESSION_ID);
     render(
       <>
-        <BrowserTaskSection data={waitingRun} emittedAt={EARLIER} />
-        <BrowserTaskSection data={laterRun} emittedAt={LATER} />
+        <BrowserTaskCard data={waitingRun} emittedAt={EARLIER} />
+        <BrowserTaskCard data={laterRun} emittedAt={LATER} />
       </>,
     );
 
@@ -107,8 +106,8 @@ describe("a browser waiting on the user, picked up by a later run", () => {
     useBrowserPanel.getState().open("sess-0");
     render(
       <>
-        <BrowserTaskSection data={fellBack} emittedAt={EARLIER} />
-        <BrowserTaskSection data={laterRun} emittedAt={LATER} />
+        <BrowserTaskCard data={fellBack} emittedAt={EARLIER} />
+        <BrowserTaskCard data={laterRun} emittedAt={LATER} />
       </>,
     );
 
@@ -118,7 +117,7 @@ describe("a browser waiting on the user, picked up by a later run", () => {
   });
 
   it("keeps a lone waiting card waiting", () => {
-    render(<BrowserTaskSection data={waitingRun} emittedAt={EARLIER} />);
+    render(<BrowserTaskCard data={waitingRun} emittedAt={EARLIER} />);
 
     expect(screen.getByText("Action needed")).toBeTruthy();
     expect(screen.getByText("handoff-prompt")).toBeTruthy();

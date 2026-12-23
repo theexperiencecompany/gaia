@@ -15,10 +15,12 @@ Usage (from apps/api)::
 """
 
 import base64
+from collections.abc import Iterable
 import io
 import json
 from pathlib import Path
 import re
+from typing import cast
 
 from PIL import Image
 import resvg_py
@@ -59,7 +61,7 @@ def mask(image: Image.Image, white_mark: bool) -> Image.Image:
     out.putdata(
         [
             (0, 0, 0, a if white_mark or min(r, g, b) < WHITE_FLOOR else 0)
-            for r, g, b, a in image.getdata()
+            for r, g, b, a in cast("Iterable[tuple[int, int, int, int]]", image.getdata())
         ]
     )
     return out

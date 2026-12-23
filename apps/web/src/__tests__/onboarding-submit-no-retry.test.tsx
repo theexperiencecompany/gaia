@@ -45,17 +45,17 @@ vi.mock("@/i18n/navigation", () => ({
 }));
 
 import {
-  Chat,
-  ChatComposer,
-} from "@/features/onboarding/components/stages/Chat";
-import {
   FINISH_CTA_LABEL,
   FINISH_FAILED_MESSAGE,
   FINISH_RETRY_LABEL,
-} from "@/features/onboarding/constants/messages";
+} from "@shared/onboarding/copy";
+import { initialState } from "@shared/onboarding/state/initial";
+import type { OnboardingState } from "@shared/onboarding/state/types";
+import {
+  Chat,
+  ChatComposer,
+} from "@/features/onboarding/components/stages/Chat";
 import { useOnboardingSubmission } from "@/features/onboarding/hooks/useOnboardingSubmission";
-import { initialState } from "@/features/onboarding/state/initial";
-import type { OnboardingState } from "@/features/onboarding/state/types";
 
 function answeredState(): OnboardingState {
   return {

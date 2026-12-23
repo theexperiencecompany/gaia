@@ -1464,7 +1464,7 @@ async def test_a_run_that_opens_the_thread_keeps_its_request_when_the_clock_ends
         HumanMessage("[clock]", additional_kwargs={"time_context": True}, id="clock"),
     ]
 
-    result = await mw.afold(cast(AgentState[object], {"messages": history}), _config())
+    result = await mw.afold({"messages": history}, _config())
 
     assert result is not None
     summary, *removals = result["messages"]

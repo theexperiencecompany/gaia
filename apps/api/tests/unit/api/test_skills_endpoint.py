@@ -24,6 +24,7 @@ from app.utils.errors import AppError
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import SkillUninstalled
 from tests.conftest import FAKE_USER
+from tests.helpers import last_await
 
 if TYPE_CHECKING:
     from app.agents.skills.github_discovery import DiscoveredSkill
@@ -196,7 +197,7 @@ class TestInstallFromGitHub:
 
         assert response.status_code == 201
         # The installer emits skill:installed; the route's part is saying who acted.
-        assert mock_install.await_args.kwargs["author"] is SkillAuthor.USER
+        assert last_await(mock_install).kwargs["author"] is SkillAuthor.USER
 
     async def test_install_with_skill_name_auto_discovers(self, client: AsyncClient):
         mock_discovered = _make_discovered_skill(path="skills/my-skill")
@@ -340,8 +341,8 @@ class TestInstallInline:
             )
 
         assert response.status_code == 201
-        assert mock_install.await_args.args[0] == FAKE_USER.user_id
-        assert mock_install.await_args.kwargs["author"] is SkillAuthor.USER
+        assert last_await(mock_install).args[0] == FAKE_USER.user_id
+        assert last_await(mock_install).kwargs["author"] is SkillAuthor.USER
 
     async def test_create_inline_skill_missing_name_returns_422(self, client: AsyncClient):
         response = await client.post(

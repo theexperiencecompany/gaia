@@ -13,7 +13,7 @@ and idempotency keys as execute is.
 from __future__ import annotations
 
 import ast
-from collections.abc import Awaitable, Callable, Iterator
+from collections.abc import Awaitable, Callable, Generator, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 import json
@@ -67,6 +67,7 @@ from shared.py.analytics.context import (
 )
 from tests.connected_app_mcp import mcp_client_session, sandbox_scripting
 from tests.factories import make_tool_call
+from tests.helpers import last_await
 from tests.unit.services.hil.conftest import make_request, run_through_gate
 
 APP = Path(__file__).resolve().parents[4] / "app"
@@ -217,7 +218,7 @@ def _sandbox_token_settings(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @contextmanager
-def _seams(probe: Probe) -> Iterator[None]:
+def _seams(probe: Probe) -> Generator[None]:
     """Resolve the probe as the user's MCP tool through the real resolve_tool; stub the rest."""
     registry = MagicMock()
     registry.get_tool_meta.return_value = None
@@ -321,7 +322,7 @@ def _app_principal(allowed: AllowedEffect) -> ConnectedAppPrincipal:
 
 
 @contextmanager
-def _app_named(name: str) -> Iterator[None]:
+def _app_named(name: str) -> Generator[None]:
     app_client = MagicMock(client_metadata=MagicMock(client_name=name, redirect_uris=[]))
     with patch(
         "app.services.connected_apps.clients.get_client", AsyncMock(return_value=app_client)
@@ -523,7 +524,7 @@ async def test_a_run_code_scripts_call_waiting_on_approval_is_held_with_the_gaia
     assert write.calls == []
     [answer] = run.answers
     assert answer.error == pending.error
-    [asked] = verdict.await_args.args
+    [asked] = last_await(verdict).args
     assert asked.app == ConnectedApp(grant_id="grant-effect", name="Probe app")
 
 

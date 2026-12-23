@@ -10,6 +10,11 @@ dependencies = [
   "livekit>=1.0.12",
   "livekit-agents[turn-detector,silero,deepgram]~=1.2",
   "livekit-plugins-noise-cancellation~=0.2",
+  "livekit-plugins-deepgram~=1.2",
+  "livekit-plugins-silero~=1.2",
+  "livekit-plugins-turn-detector~=1.2",
+  "pydantic>=2.12.5",
+  "typing-extensions>=4.15.0",
   "livekit-plugins-elevenlabs~=1.2",
   "hf_transfer",
   "prometheus-client>=0.20.0",
@@ -18,7 +23,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-  "mypy>=1.16.1",
+  "ty==1.5.0",
   "pytest>=9.0.2",
   "ruff>=0.4.4",
 ]

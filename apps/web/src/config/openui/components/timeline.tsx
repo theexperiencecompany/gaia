@@ -1,10 +1,10 @@
 import { Link } from "@heroui/react";
 import { defineComponent } from "@openuidev/react-lang";
+import { toneVariants } from "@shared/cards/tone";
 import { FIXED_LOCALE, formatDate, formatTime } from "@shared/utils";
 import React from "react";
 import type { z } from "zod";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { toneVariants } from "@/components/shared/tone";
 import { sanitizeRedirectUrl } from "@/lib/url-safety";
 import { useSafeTriggerAction } from "../hooks/useSafeTriggerAction";
 import { ToolCard } from "../primitives/ToolCard";

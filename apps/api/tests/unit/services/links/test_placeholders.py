@@ -6,6 +6,7 @@ real Postgres is in tests/integration/real/test_links_real.py.
 
 import base64
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 import re
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -193,3 +194,24 @@ async def test_a_legacy_token_carries_no_padding_and_resolves_whole(path: str) -
         AsyncMock(return_value=[link]),
     ):
         assert await resolve_link_placeholders(OWNER, f"({token})") == f"({_url()})"
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    "dead", [{"suspended": True}, {"expires_at": datetime(2026, 1, 1, tzinfo=UTC)}]
+)
+async def test_a_link_that_no_longer_opens_reads_as_unavailable(
+    live: AsyncMock, dead: dict[str, object]
+) -> None:
+    link = ShortLink(slug="abcdefghijk", user_id=OWNER, target=FILE)
+    live.return_value = [link.model_copy(update=dead)]
+
+    assert await resolve_link_placeholders(OWNER, f"See {TOKEN}") == f"See {UNAVAILABLE_LINK}"
+
+
+async def test_a_link_that_expires_later_still_resolves(live: AsyncMock) -> None:
+    link = ShortLink(slug="abcdefghijk", user_id=OWNER, target=FILE)
+    later = datetime.now(UTC) + timedelta(days=1)
+    live.return_value = [link.model_copy(update={"expires_at": later})]
+
+    assert UNAVAILABLE_LINK not in await resolve_link_placeholders(OWNER, f"See {TOKEN}")

@@ -7,16 +7,17 @@ tests/integration/real/test_local_sandbox_docker.py.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import UTC, datetime
+from operator import attrgetter
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 import uuid
 
 from e2b import AsyncSandbox
 import pytest
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 from app.api.v1.middleware.tiered_rate_limiter import (
     CostBudgetExceededException,
@@ -62,7 +63,7 @@ def _fake_e2b_sandbox() -> MagicMock:
 @contextmanager
 def _hosted(
     limiter: _CreationLimiter, budget: AsyncMock | None = None
-) -> Iterator[tuple[AsyncMock, AsyncMock, MagicMock]]:
+) -> Generator[tuple[AsyncMock, AsyncMock, MagicMock]]:
     """Run in the hosted posture, where an E2B key resolves; yield (create, budget, repository)."""
     budget = budget or AsyncMock()
     create = AsyncMock(side_effect=lambda **_: _fake_e2b_sandbox())
@@ -90,7 +91,7 @@ async def test_each_acquire_creates_a_new_unmounted_sandbox_and_charges_one_crea
     assert budget.await_count == 2
     budget.assert_awaited_with(uid, lifecycle.SANDBOX_CREATION_FEATURE_KEY)
     assert create.await_count == 2
-    kwargs = create.await_args.kwargs
+    kwargs = last_await(create).kwargs
     assert (kwargs["template"], kwargs["timeout"]) == (TEMPLATE_ID, LIFETIME)
     assert kwargs["metadata"] == {"user_id": uid, "ephemeral": "true"}
     assert repository.mock_calls == []
@@ -175,7 +176,7 @@ async def test_the_sandbox_is_removed_when_the_work_in_it_raises() -> None:
             ) as sbx:
                 raise TimeoutError
 
-    sbx.kill.assert_awaited_once()
+    attrgetter("kill")(sbx).assert_awaited_once()  # the sandbox here is a mock
 
 
 async def test_a_failed_removal_is_logged_and_never_replaces_the_works_outcome() -> None:

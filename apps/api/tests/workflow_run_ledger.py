@@ -1,6 +1,6 @@
 """The stand-in for a workflow fire's ledger writes, shared by the worker suites that run a fire."""
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from unittest.mock import AsyncMock, patch
@@ -18,7 +18,7 @@ class RunLedger:
 
 
 @contextmanager
-def stubbed_run_ledger() -> Iterator[RunLedger]:
+def stubbed_run_ledger() -> Generator[RunLedger]:
     """Stand in for a fire's skip, run-path and delivery writes, which need Postgres."""
     # create=True: the regression lane runs these suites against a base without the writers.
     with (

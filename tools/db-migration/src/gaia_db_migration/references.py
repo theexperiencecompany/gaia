@@ -8,6 +8,7 @@ verifier expects null, and a document the transfer dropped is one the verifier e
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from typing import cast
 
 from app.db.tables.columns import OWNER
 from gaia_db_migration.source import RawDocument
@@ -134,7 +135,7 @@ def drop_dangling_items(document: RawDocument, reference: Reference, index: KeyI
         return
     key_path = ".".join(parts[depth:])
     kept = []
-    for item in items:
+    for item in cast("list[Mapping[str, object]]", items):
         key = get_path(item, key_path)
         if key is None or index.holds(reference.target, (str(key),)):
             kept.append(item)
@@ -151,4 +152,4 @@ def _replaced(node: Mapping[str, object], parts: list[str], value: object) -> di
         return {**node, head: value}
     if not isinstance(child, Mapping):
         raise TypeError(f"{head} holds no sub-document")
-    return {**node, head: _replaced(child, rest, value)}
+    return {**node, head: _replaced(cast("Mapping[str, object]", child), rest, value)}

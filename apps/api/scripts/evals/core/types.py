@@ -4,12 +4,21 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, override
+
+from opik.types import ErrorInfoDict
 
 #: The score at or above which a gate counts as satisfied. Shared here so the
 #: run loop and the falsifiability sweep can't drift onto two literals — a
 #: drift would make the sweep report a gate as proven while the run loop passes it.
 GATE_PASS_THRESHOLD = 0.5
+
+
+def required(value: str | None) -> str:
+    """Return the id or name Opik addresses a record by; its client types both as optional."""
+    if value is None:
+        raise RuntimeError("Opik returned a record without the id or name it is addressed by")
+    return value
 
 
 @dataclass
@@ -209,7 +218,7 @@ class CaseTrace:
         }
 
     @property
-    def error_info(self) -> dict[str, str] | None:
+    def error_info(self) -> ErrorInfoDict | None:
         """Return Opik's error envelope — for cases that ERRORED, never merely failed.
 
         Writing a failed case's "gate score below threshold" into the
@@ -311,6 +320,7 @@ class ProviderError(Exception):
     provider: str
     reason: str
 
+    @override
     def __str__(self) -> str:
         return f"provider {self.provider} failed: {self.reason}"
 
@@ -328,6 +338,7 @@ class InfraError(Exception):
     backend: str
     reason: str
 
+    @override
     def __str__(self) -> str:
         return f"{self.backend} unavailable: {self.reason}"
 

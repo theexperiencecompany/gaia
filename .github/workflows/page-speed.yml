@@ -1,0 +1,35 @@
+# Daily: are pages loading slower for real visitors than they did before? Reads the
+# load times posthog-js reports and posts to Slack only when the app or the website
+# got clearly slower (scripts/ci/lib/page_speed.py holds the thresholds).
+name: Page speed
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  page-speed:
+    name: Real visitors' page speed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: page-speed - compare the last days' load times with the weeks before
+        id: page-speed
+        shell: python3 scripts/ci/verdict.py check -- bash -e {0}
+        env:
+          POSTHOG_PERSONAL_API_KEY: ${{ secrets.POSTHOG_PERSONAL_API_KEY }}
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+        run: python3 scripts/ci/analytics.py page-speed
+      - name: Upload the verdict
+        if: always()
+        uses: ./.github/actions/upload-verdict
+        with:
+          status: ${{ job.status }}
+          name: page-speed

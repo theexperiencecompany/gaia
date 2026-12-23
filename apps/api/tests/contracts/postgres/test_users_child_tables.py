@@ -13,7 +13,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
-from tests.helpers import ensure_postgres_conversation
+from tests.helpers import ensure_postgres_conversation, present
 
 from app.constants.hil import PermissionScope
 from app.db.repositories.subscriptions import SubscriptionsRepository
@@ -65,7 +65,7 @@ class TestOnboardingSteps:
 
         await repo.reset_onboarding(user.id)
 
-        assert (await repo.get(user.id)).onboarding is None
+        assert (present(await repo.get(user.id))).onboarding is None
         assert await repo.record_onboarding_step(user.id, OnboardingStep.STARTED, REACHED)
 
 
@@ -78,8 +78,8 @@ class TestStandingPermissions:
 
         assert kept.id == first.id
         assert kept.grant == "just send it"
-        stored = (await repo.get(user.id)).hil_preferences
-        assert [(p.id, p.grant) for p in stored.standing_permissions] == [
+        stored = (present(await repo.get(user.id))).hil_preferences
+        assert [(p.id, p.grant) for p in present(stored).standing_permissions] == [
             (first.id, "just send it")
         ]
 
@@ -93,8 +93,8 @@ class TestStandingPermissions:
             )
         )
 
-        stored = (await repo.get(user.id)).hil_preferences
-        assert sorted(p.tool or "" for p in stored.standing_permissions) == [
+        stored = (present(await repo.get(user.id))).hil_preferences
+        assert sorted(p.tool or "" for p in present(stored).standing_permissions) == [
             f"tool-{n}" for n in range(5)
         ]
 
@@ -108,8 +108,8 @@ class TestStandingPermissions:
             )
         )
 
-        stored = (await repo.get(user.id)).hil_preferences
-        assert [p.tool for p in stored.standing_permissions] == ["send"]
+        stored = (present(await repo.get(user.id))).hil_preferences
+        assert [p.tool for p in present(stored).standing_permissions] == ["send"]
 
     async def test_concurrent_overrides_of_different_tools_both_land(self) -> None:
         user = await _user()
@@ -118,8 +118,8 @@ class TestStandingPermissions:
             *(repo.set_hil_tool_override(user.id, f"tool-{n}", n % 2 == 0) for n in range(5))
         )
 
-        stored = (await repo.get(user.id)).hil_preferences
-        assert stored.tool_overrides == {f"tool-{n}": n % 2 == 0 for n in range(5)}
+        stored = (present(await repo.get(user.id))).hil_preferences
+        assert present(stored).tool_overrides == {f"tool-{n}": n % 2 == 0 for n in range(5)}
 
     async def test_removal_returns_the_permission_once(self) -> None:
         user = await _user()
@@ -140,7 +140,7 @@ class TestNurtureAndLimitMarkers:
         await repo.record_nurture_step(user.id, "day_1", at=REACHED, status="sent")
         await repo.record_nurture_step(user.id, "day_1", at=REACHED, status="skipped")
 
-        state = (await repo.get(user.id)).nurture
+        state = present((present(await repo.get(user.id))).nurture)
         assert state.completed_steps == ["day_1"]
         assert [(entry.step, entry.at, entry.status) for entry in state.history] == [
             ("day_1", REACHED, "sent"),
@@ -157,7 +157,7 @@ class TestNurtureAndLimitMarkers:
             )
         )
 
-        state = (await repo.get(user.id)).nurture
+        state = present((present(await repo.get(user.id))).nurture)
         assert sorted(state.completed_steps) == [f"day_{n}" for n in range(5)]
         assert len(state.history) == 5
 

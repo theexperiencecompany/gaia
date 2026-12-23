@@ -9,11 +9,11 @@ import {
   useOverlayState,
 } from "@heroui/react";
 import { AlertCircleIcon, TaskAddIcon } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import { format } from "date-fns";
 import { useEffect, useMemo } from "react";
 import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { toneVariants } from "@/components/shared/tone";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { useTextProcessor } from "@/features/todo/hooks/useTextProcessor";
 import { useTodoData } from "@/features/todo/hooks/useTodoData";

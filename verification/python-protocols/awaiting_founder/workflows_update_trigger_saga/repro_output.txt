@@ -1,5 +1,0 @@
-calls: ['register new', "unregister ['old-trigger']", "unregister ['new-trigger']"]
-live Composio triggers after the failed edit: []
-row still lists composio_trigger_ids: ['old-trigger'] (the write failed)
-E       AssertionError: the old trigger was not restored: the workflow listens to nothing
-E       assert set() == {'old-trigger'}

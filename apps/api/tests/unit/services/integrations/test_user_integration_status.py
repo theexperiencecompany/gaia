@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from unittest.mock import AsyncMock, MagicMock, patch, sentinel
 
 import pytest
+from tests.helpers import last_await
 
 from app.constants.integrations import INTEGRATION_STATUS_UPDATE_EVENT, IntegrationStatus
 from app.constants.log_tags import LogTag
@@ -83,7 +84,7 @@ def _connection(
 @contextmanager
 def _connect_seams(
     get_pool: AsyncMock, enqueue: AsyncMock, *, report: AsyncMock | None = None
-) -> Iterator[AsyncMock]:
+) -> Generator[AsyncMock]:
     """Stub Redis, every hook's ARQ enqueue and the page push; the integration hooks run for real."""
     broadcast = AsyncMock()
     with (
@@ -203,7 +204,7 @@ class TestConnectTransition:
             await update_user_integration_status("user-1", "linear", IntegrationStatus.CONNECTED)
 
         mark_connected.assert_awaited_once_with("user-1", "linear")
-        (connection,) = publish.await_args.args
+        (connection,) = last_await(publish).args
         assert (connection.newly_connected, connection.reconnected) == (True, True)
 
     async def test_a_status_other_than_connected_never_claims_a_connect(self) -> None:

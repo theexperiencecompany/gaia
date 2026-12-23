@@ -6,9 +6,12 @@ markdown, provider exceptions — comes back as a ProfileCrawlResult with
 content=None and a named error, never a raise.
 """
 
+from contextlib import AbstractContextManager
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.agents.memory.profile_crawler import crawl_profile_url
+from tests.helpers import present
 
 MODULE = "app.agents.memory.profile_crawler"
 
@@ -16,7 +19,7 @@ URL = "https://github.com/gaia"
 PLATFORM = "github"
 
 
-def _patch_crawl(fake_crawler: object) -> MagicMock:
+def _patch_crawl(fake_crawler: object) -> AbstractContextManager[Any]:
     """Patch the two async context-manager seams used by a profile crawl."""
     crawler_cm = MagicMock()
     crawler_cm.__aenter__ = AsyncMock(return_value=fake_crawler)
@@ -57,7 +60,7 @@ class TestCrawlProfileUrl:
             result = await crawl_profile_url(URL, PLATFORM, semaphore)
 
         assert result.content is None
-        assert "Crawler returned None" in result.error
+        assert "Crawler returned None" in present(result.error)
 
     async def test_missing_markdown_attribute_is_an_error(self) -> None:
         crawler = MagicMock()
@@ -69,7 +72,7 @@ class TestCrawlProfileUrl:
             result = await crawl_profile_url(URL, PLATFORM, semaphore)
 
         assert result.content is None
-        assert "missing markdown attribute" in result.error
+        assert "missing markdown attribute" in present(result.error)
 
     async def test_empty_markdown_is_an_error(self) -> None:
         crawler = MagicMock()
@@ -80,7 +83,7 @@ class TestCrawlProfileUrl:
             result = await crawl_profile_url(URL, PLATFORM, semaphore)
 
         assert result.content is None
-        assert "No markdown content" in result.error
+        assert "No markdown content" in present(result.error)
 
     async def test_crawl_exception_is_captured_not_raised(self) -> None:
         crawler = MagicMock()
@@ -104,4 +107,4 @@ class TestCrawlProfileUrl:
             result = await crawl_profile_url(URL, PLATFORM, semaphore)
 
         assert result.content is None
-        assert result.error.startswith("RuntimeError:")
+        assert present(result.error).startswith("RuntimeError:")

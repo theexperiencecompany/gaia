@@ -12,7 +12,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable
 import json
-from typing import Any
+from typing import Any, cast
 
 from pydantic import ValidationError
 
@@ -183,7 +183,7 @@ class CdpGate:
 
     def next_dialog(self) -> asyncio.Future[OpenDialog]:
         """Resolve with the next JavaScript dialog the engine opens."""
-        waiter: asyncio.Future[OpenDialog] = asyncio.get_running_loop().create_future()
+        waiter = cast("asyncio.Future[OpenDialog]", asyncio.get_running_loop().create_future())
         self._dialog_waiters.append(waiter)
         return waiter
 

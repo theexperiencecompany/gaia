@@ -33,7 +33,7 @@ from shared.py.analytics import UserId
 from shared.py.analytics.catalog.bots import BotAudioTranscribed, BotSessionReset
 from shared.py.analytics.catalog.chat import ChatMessageRefused
 from shared.py.analytics.catalog.integrations import IntegrationDisconnected
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 from tests.integration_account_factories import make_integration_record
 
 BOT_BASE = "/api/v1/bot"
@@ -203,10 +203,10 @@ class TestStopSession:
         assert response.json()["work"]["executor_task_id"] == "t1"
         # The caller resolves like every bot route: the platform account's linked user.
         mock_get_user.assert_awaited_once_with("telegram", "u1")
-        platform, platform_user_id, channel_id, user = mock_stop.await_args.args
+        platform, platform_user_id, channel_id, user = last_await(mock_stop).args
         assert (platform, platform_user_id, channel_id) == ("telegram", "u1", "ch1")
         assert (user.user_id, user.auth_provider) == (USER_ID, "bot:telegram")
-        assert mock_stop.await_args.kwargs == {"is_dm": False}
+        assert last_await(mock_stop).kwargs == {"is_dm": False}
         mock_reset.assert_not_awaited()
         assert bot_log.set.call_args_list == [
             call(operation="stop_session", platform="telegram"),
@@ -284,7 +284,7 @@ class TestBotSendMessage:
             "owed_reactions": [],
         }
         mock_limit.assert_awaited_once_with("discord", "u1")
-        body, user = mock_submit.await_args.args
+        body, user = last_await(mock_submit).args
         assert (body.message, body.platform, body.platform_user_id) == ("hello", "discord", "u1")
         assert user.user_id == USER_ID
 

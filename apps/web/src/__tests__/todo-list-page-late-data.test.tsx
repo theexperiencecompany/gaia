@@ -30,7 +30,7 @@ vi.mock("@/components/layout/sidebar/right-variants/TodoSidebar", () => ({
   TodoSidebar: () => null,
 }));
 vi.mock("@/features/todo/components/TodoItem", () => ({
-  default: ({ todo }: { todo: Todo }) => <p>{todo.title}</p>,
+  TodoItem: ({ todo }: { todo: Todo }) => <p>{todo.title}</p>,
 }));
 
 import TodoListPage from "@/features/todo/components/TodoListPage";

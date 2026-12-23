@@ -1,5 +1,6 @@
 "use client";
 
+import { GoogleCalendarIcon } from "@shared/cards/brand-icons";
 import {
   CONNECT_ACTION_LABEL,
   integrationConnectionState,
@@ -7,8 +8,6 @@ import {
 import type React from "react";
 import { useMemo } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-
-import { GoogleCalendarIcon } from "@/components/shared/icons";
 import { CalendarGrid } from "@/features/calendar/components/CalendarGrid";
 import { DateStrip } from "@/features/calendar/components/DateStrip";
 import { useCalendarEvents } from "@/features/calendar/hooks/useCalendarEvents";

@@ -11,9 +11,11 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 from scripts.evals.core import runner as runner_mod
+from scripts.evals.core.cost import EvalCostTracker
 from scripts.evals.core.providers import EvalConfig, ProviderConfig
 from scripts.evals.core.runner import RunOptions, Suite, run_suite
 from scripts.evals.core.types import Case, CaseRun, InfraError, ProviderHealth
@@ -275,11 +277,18 @@ async def test_longmemeval_reports_infra_error_when_postgres_is_down(
     monkeypatch.setattr(postgresql, "get_postgresql_engine", _dead_engine)
 
     suite = suite_mod.LongMemEvalSuite(_config())
-    suite._backend_ready = True  # skip registration; the outage is what's under test
+    monkeypatch.setattr(
+        suite, "_backend_ready", True, raising=False
+    )  # skip registration; the outage is what's under test
     case = _cases()[0]
 
     with pytest.raises(InfraError) as excinfo:
-        await suite.transport(case, _config(), tracker=None, provider=None)
+        await suite.transport(
+            case,
+            _config(),
+            tracker=MagicMock(spec=EvalCostTracker),
+            provider=MagicMock(spec=ProviderConfig),
+        )
 
     assert "postgres" in str(excinfo.value).lower()
 

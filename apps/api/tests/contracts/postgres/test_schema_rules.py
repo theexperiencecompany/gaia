@@ -12,6 +12,7 @@ from urllib.parse import urlsplit, urlunsplit
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 import psycopg
+from psycopg import sql
 import pytest
 from scripts.schema_db import plpgsql_check, splinter, violations
 from sqlalchemy import Engine, create_engine
@@ -48,8 +49,10 @@ def planted() -> Iterator[psycopg.Connection[tuple[object, ...]]]:
     name = urlsplit(url).path.lstrip("/")
     admin_url = urlunsplit(urlsplit(url)._replace(path="/postgres"))
     with psycopg.connect(admin_url, autocommit=True) as admin:
-        admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
-        admin.execute(f'CREATE DATABASE "{name}"')
+        admin.execute(
+            sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name))
+        )
+        admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
     with psycopg.connect(url, autocommit=True) as conn:
         for statement in USERS:
             conn.execute(statement)
@@ -60,22 +63,26 @@ def _rule_violations(conn: psycopg.Connection[tuple[object, ...]]) -> list[str]:
     return [v for v in violations(conn) if not any(rule in v for rule in TRIGGER_RULES)]
 
 
-async def test_the_migrated_schema_breaks_no_rule() -> None:
-    url = worker_database_url("pgrepo")
+@pytest.fixture
+async def migrated_url() -> str:
+    """Return a database only the migrations wrote: the deploy tests add LangGraph's tables to pgrepo."""
+    url = worker_database_url("schemamigrated")
     await ensure_migrated_database(url)
-    engine = create_postgres_engine(url, poolclass=NullPool)
+    return url
+
+
+async def test_the_migrated_schema_breaks_no_rule(migrated_url: str) -> None:
+    engine = create_postgres_engine(migrated_url, poolclass=NullPool)
     async with engine.begin() as connection:
         await connection.run_sync(validate_constraints)
     await engine.dispose()
-    with psycopg.connect(_sync_url(url)) as conn:
+    with psycopg.connect(_sync_url(migrated_url)) as conn:
         assert violations(conn) == []
         assert splinter(conn) == []
 
 
-async def test_every_migrated_plpgsql_function_passes_plpgsql_check() -> None:
-    url = worker_database_url("pgrepo")
-    await ensure_migrated_database(url)
-    with psycopg.connect(_sync_url(url), autocommit=True) as conn:
+async def test_every_migrated_plpgsql_function_passes_plpgsql_check(migrated_url: str) -> None:
+    with psycopg.connect(_sync_url(migrated_url), autocommit=True) as conn:
         assert plpgsql_check(conn) == []
 
 
@@ -138,7 +145,7 @@ def test_a_table_breaking_no_rule_reports_nothing(
     planted: psycopg.Connection[tuple[object, ...]],
 ) -> None:
     for statement in OWNED:
-        planted.execute(statement)
+        planted.execute(statement.encode())
     assert _rule_violations(planted) == []
 
 
@@ -228,7 +235,7 @@ def test_each_rule_reports_its_planted_violation(
     expected: str,
 ) -> None:
     for statement in statements:
-        planted.execute(statement)
+        planted.execute(statement.encode())
     assert [v for v in _rule_violations(planted) if v.startswith(expected)] != [], _rule_violations(
         planted
     )

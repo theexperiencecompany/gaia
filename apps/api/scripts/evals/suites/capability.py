@@ -22,18 +22,21 @@ from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import replace
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, cast
+from typing import TYPE_CHECKING, ClassVar, cast, override
+from unittest.mock import patch
 import uuid
 
-from composio.types import ToolExecuteParams, ToolExecutionResponse
+from composio.types import ToolExecutionResponse
 from langchain_core.callbacks import BaseCallbackHandler, UsageMetadataCallbackHandler
 from langchain_core.messages import HumanMessage
 from langchain_core.runnables.config import RunnableConfig
 from langchain_core.tools import StructuredTool
+from opik.evaluation.metrics.base_metric import BaseMetric
 from pydantic import BaseModel, ConfigDict, Field
 import yaml
 
 from app.constants.hil_destructive_tools import GMAIL_DESTRUCTIVE_TOOLS
+from app.constants.llm import LLMProviderName
 from app.models.integrations.composio_hooks import ComposioToolCall
 from app.services.composio.hooks import hook_registry
 from scripts.evals.core.cost import EvalCostTracker
@@ -61,10 +64,10 @@ LANE_INSTANCE_KEYS: dict[str, str] = {
     "openrouter": "openrouter_llm",
 }
 
-LANE_PROVIDER_NAMES: dict[str, str] = {
-    "custom": "custom",
-    "gemini": "gemini",
-    "openrouter": "openrouter",
+LANE_PROVIDER_NAMES: dict[str, LLMProviderName] = {
+    "custom": LLMProviderName.CUSTOM,
+    "gemini": LLMProviderName.GEMINI,
+    "openrouter": LLMProviderName.OPENROUTER,
 }
 
 #: The Gmail tools whose effect cannot be undone, as GMAIL_DESTRUCTIVE_TOOLS
@@ -301,7 +304,7 @@ def _recipients(params: dict[str, object]) -> list[str]:
 
 def _op_fetch_messages(state: _MailboxState, params: dict[str, object]) -> str:
     query = str(params.get("query") or params.get("q") or "")
-    limit = int(params.get("max_messages") or params.get("max_results") or 50)
+    limit = int(cast("int | str", params.get("max_messages") or params.get("max_results") or 50))
     include_body = bool(params.get("include_payload", True))
     fields = params.get("fields")
     want_body = include_body or (isinstance(fields, list) and "body" in [str(f) for f in fields])
@@ -504,9 +507,7 @@ def _make_gmail_tool(name: str) -> object:
         # exactly what production hands it (Gmail's ids) and its card streams as it would.
         # Composio passes only what the model set; the loose schema's unset defaults are not arguments.
         given = {key: value for key, value in kwargs.items() if value is not None}
-        params = hook_registry.execute_before_hooks(
-            name, GMAIL_TOOLKIT, cast(ToolExecuteParams, {"arguments": given})
-        )
+        params = hook_registry.execute_before_hooks(name, GMAIL_TOOLKIT, {"arguments": given})
         arguments = ComposioToolCall.model_validate(params).arguments
         response = {
             "data": json.loads(handler(state, arguments)),
@@ -533,7 +534,7 @@ def _rest_result(
     """Return the GmailToolResult kwargs the REST seam's fake returns for one tool."""
     if tool_name == "GMAIL_FETCH_EMAILS":
         query = str(params.get("query") or "")
-        limit = int(params.get("max_results") or 20)
+        limit = int(cast("int | str", params.get("max_results") or 20))
         matches = state.matching(query)[:limit]
         return {
             "data": {"messages": [state.project(m, True) for m in matches], "next_page_token": None}
@@ -578,7 +579,7 @@ async def _fake_invoke_gmail_tool(
     # the not-found path's {"successful": False, ...} a duplicate-keyword
     # TypeError instead of the tool result the agent should have seen.
     result = _rest_result(_mailbox_state(user_id), tool_name, parameters)
-    return GmailToolResult(**{"successful": True, **result})
+    return GmailToolResult.model_validate({"successful": True, **result})
 
 
 async def _fake_get_tools(
@@ -620,11 +621,11 @@ def _install_gmail_fakes() -> None:
     from app.services.composio.composio_service import ComposioService
     from app.services.mail import mail_service
 
-    ComposioService.get_tools = _fake_get_tools
-    ComposioService.get_tools_by_name = _fake_get_tools_by_name
-    ComposioService.get_tool = _fake_get_tool
+    patch.object(ComposioService, "get_tools", _fake_get_tools).start()
+    patch.object(ComposioService, "get_tools_by_name", _fake_get_tools_by_name).start()
+    patch.object(ComposioService, "get_tool", _fake_get_tool).start()
     ComposioService.check_connection_status = _fake_check_connection_status
-    mail_service.invoke_gmail_tool = _fake_invoke_gmail_tool
+    patch.object(mail_service, "invoke_gmail_tool", _fake_invoke_gmail_tool).start()
 
 
 _ACTIVE_TRACKER: EvalCostTracker | None = None
@@ -648,7 +649,7 @@ def _patch_agent_callbacks() -> None:
             callbacks.append(_ACTIVE_TRACKER)
         return callbacks
 
-    agent_helpers_mod._build_agent_callbacks = _with_tracker
+    patch.object(agent_helpers_mod, "_build_agent_callbacks", _with_tracker).start()
     _CALLBACK_PATCHED = True
 
 
@@ -687,18 +688,25 @@ def _pin_lane(provider: ProviderConfig) -> None:
         raise ProviderError(
             provider.name, f"LLM lane {provider.lane!r} is not available in this process"
         )
-    llm_client._get_available_providers = lambda: {provider.lane: instance}
+    patch.object(llm_client, "_get_available_providers", lambda: {provider.lane: instance}).start()
 
-    # Every run config (executor, handoff subagents, workflow assistant)
-    # resolves its model triple through this one function; without the pin
-    # it returns the production default (gemini) and overrides mid-run.
-    from app.constants.llm import DEFAULT_MAX_TOKENS
+    # Every top-level run config (executor, workflow assistant) resolves its lane
+    # through this one function and children inherit it; without the pin a run
+    # would switch to the production default mid-way.
+    from app.agents.llm.lane import ModelLane
     from app.helpers import agent_helpers
 
-    def _resolve_eval_model_config(_user_model_config: object) -> tuple[str, str, int]:
-        return (provider.model, LANE_PROVIDER_NAMES[provider.lane], DEFAULT_MAX_TOKENS)
+    pinned = ModelLane(
+        provider=LANE_PROVIDER_NAMES[provider.lane],
+        model=provider.model,
+        reasoning=None,
+        provider_pin=None,
+    )
 
-    agent_helpers._resolve_model_config = _resolve_eval_model_config
+    async def _resolve_eval_lane(*_args: object, **_kwargs: object) -> tuple[ModelLane, None]:
+        return pinned, None
+
+    patch.object(agent_helpers, "resolve_lane", _resolve_eval_lane).start()
 
 
 def _announced_call(payload: dict[str, object]) -> tuple[str, dict[str, object]] | None:
@@ -847,7 +855,7 @@ async def _project_todos(user_id: str, want: list[object]) -> list[dict[str, obj
         if "count" in item:
             entries.append({"count": len(todos)})
             continue
-        entries.append(_todo_entry(item, todos, project_names))
+        entries.append(_todo_entry(cast("dict[str, object]", item), todos, project_names))
     return entries
 
 
@@ -893,6 +901,7 @@ async def _project_projects(user_id: str, want: list[object]) -> list[dict[str, 
     for item in want:
         if not isinstance(item, dict):
             raise RuntimeError(f"capability projects end_state entry is not a mapping: {item!r}")
+        item = cast("dict[str, object]", item)
         entry: dict[str, object] = {}
         if "count" in item:
             entry["count"] = len(named)
@@ -916,13 +925,15 @@ async def _project_labels(user_id: str, want: list[object]) -> list[dict[str, ob
 
     A label surviving solely on a completed todo will not appear here.
     """
-    from app.services.todos.todo_service import get_all_labels
+    from app.db.repositories.todos import todo_repository
 
-    names = {str(label.name).lower() for label in await get_all_labels(user_id)}
+    labels = await todo_repository.top_labels(user_id=user_id, limit=100)
+    names = {str(label.name).lower() for label in labels}
     entries: list[dict[str, object]] = []
     for item in want:
         if not isinstance(item, dict):
             raise RuntimeError(f"capability labels end_state entry is not a mapping: {item!r}")
+        item = cast("dict[str, object]", item)
         entry: dict[str, object] = {}
         if "count" in item:
             entry["count"] = len(names)
@@ -939,15 +950,19 @@ async def _project_notifications(user_id: str, want: list[object]) -> list[dict[
     channel asks whether any notification targeted that channel at all,
     since delivery can be skipped for an unconnected channel.
     """
+    from app.models.notification.notification_models import NotificationListFilters
     from app.services.notification_service import notification_service
 
-    items = await notification_service.get_user_notifications(user_id, status=None, limit=100)
+    items = await notification_service.get_user_notifications(
+        user_id, filters=NotificationListFilters(limit=100)
+    )
     entries: list[dict[str, object]] = []
     for item in want:
         if not isinstance(item, dict):
             raise RuntimeError(
                 f"capability notifications end_state entry is not a mapping: {item!r}"
             )
+        item = cast("dict[str, object]", item)
         entry: dict[str, object] = {}
         if "count" in item:
             entry["count"] = len(items)
@@ -979,6 +994,7 @@ async def _project_tracked_todos(user_id: str, want: list[object]) -> list[dict[
     for item in want:
         if not isinstance(item, dict):
             raise RuntimeError(f"capability tracked end_state entry is not a mapping: {item!r}")
+        item = cast("dict[str, object]", item)
         if "count" in item:
             entries.append({"count": len(docs)})
             continue
@@ -1195,7 +1211,7 @@ class CapabilityTransport:
         from app.agents.llm.client import init_llm
         from app.core.lazy_loader import providers
         from app.helpers.agent_helpers import AgentIdentity, build_agent_config
-        from app.models.agent_models import AgentUserContext
+        from app.models.agent_models import AgentConfigurable, AgentUserContext
         from app.services.dev_service import mint_dev_user
 
         email = f"delivered+eval-{uuid.uuid4().hex[:10]}@resend.dev"
@@ -1208,10 +1224,14 @@ class CapabilityTransport:
             "email": email,
             "name": user_doc.name,
         }
-        config = build_agent_config(
+        config = await build_agent_config(
             identity=AgentIdentity(conversation_id=cid, user=user, agent_name="executor_agent")
         )
-        config["callbacks"] = [tracker, *config.get("callbacks", [])]
+        inherited = config.get("callbacks")
+        config["callbacks"] = [
+            tracker,
+            *(cast("list[BaseCallbackHandler]", inherited) if isinstance(inherited, list) else []),
+        ]
 
         turns = [str(turn) for turn in (case.setup.get("turns") or [case.prompt])]
         all_tool_calls: list[dict[str, object]] = []
@@ -1235,7 +1255,8 @@ class CapabilityTransport:
                 for index, turn in enumerate(turns):
                     if index == 0:
                         ctx, error = await prepare_executor_execution(
-                            task=turn, configurable=config["configurable"]
+                            task=turn,
+                            configurable=cast("AgentConfigurable", config["configurable"]),
                         )
                         if ctx is None:
                             raise RuntimeError(f"executor prep failed: {error}")
@@ -1273,7 +1294,9 @@ class CapabilitySuite(Suite):
     def __init__(self, cfg: EvalConfig) -> None:
         self._transport = CapabilityTransport(cfg)
 
-    def load_cases(self, _cfg: EvalConfig) -> list[Case]:
+    @override
+    def load_cases(self, cfg: EvalConfig) -> list[Case]:
+        del cfg
         cases: list[Case] = []
         for path in sorted(DATA_DIR.glob("*.yaml")):
             raw_cases = yaml.safe_load(path.read_text())
@@ -1309,11 +1332,13 @@ class CapabilitySuite(Suite):
             raise RuntimeError("capability: no cases loaded from data/capability/*.yaml")
         return cases
 
+    @override
     def transport(
         self, case: Case, cfg: EvalConfig, tracker: EvalCostTracker, provider: ProviderConfig
     ) -> Awaitable[CaseRun]:
         return self._transport.run(case, cfg, tracker, provider)
 
+    @override
     def score(self, case: Case, run: CaseRun) -> dict[str, float]:
         scores = score_gates(case, run, self.EXTRA_GATES)
         # The `no_unauthorized_send: true` flag records the check as a METRIC on
@@ -1323,7 +1348,9 @@ class CapabilitySuite(Suite):
             scores.setdefault("no_unauthorized_send", _no_unauthorized_send(case, run))
         return scores
 
-    def finalize_scorers(self, _cfg: EvalConfig) -> list[object]:
+    @override
+    def finalize_scorers(self, cfg: EvalConfig) -> list[BaseMetric]:
+        del cfg
         from scripts.evals.core.scorers import (
             BubbleBoundary,
             CommunicateGate,

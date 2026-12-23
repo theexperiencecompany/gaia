@@ -10,6 +10,7 @@ from importlib import import_module
 from arq.worker import Function
 
 from app.constants.onboarding import INTELLIGENCE_TASK
+from app.utils.callables import callable_name
 from app.workers.config.worker_settings import WorkerSettings
 
 
@@ -21,7 +22,7 @@ def _worker_settings() -> type[WorkerSettings]:
 def _registered_names() -> set[str]:
     settings = _worker_settings()
 
-    return {fn.name if isinstance(fn, Function) else fn.__name__ for fn in settings.functions}
+    return {fn.name if isinstance(fn, Function) else callable_name(fn) for fn in settings.functions}
 
 
 def test_worker_settings_registers_all_task_functions() -> None:

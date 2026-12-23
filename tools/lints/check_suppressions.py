@@ -5,12 +5,12 @@ There is no baseline and no memory. Two stateless properties hold the line
 instead, each enforced where it is cheapest:
 
 1. HERE — a suppression may only exist inline, at the offending line, WITH a
-   written reason. ``# type: ignore[arg-type]  # langgraph ships no stubs``.
+   written reason. ``# ty: ignore[invalid-argument-type]  # langgraph ships no stubs``.
    The reason is reviewed in the diff, lives where the code lives, and dies
    with the code. A directive without one fails here, at that exact line.
 
 2. The compilers hunt staleness (not this script):
-     - mypy runs with ``warn_unused_ignores = true``  -> dead ``# type: ignore``
+     - ty runs ``unused-ignore-comment`` as an error   -> dead ``# ty: ignore``
      - ruff ships RUF100 (selected via the ``RUF`` family) -> dead ``# noqa``
      - biome ships ``suppressions/unused``            -> dead ``// biome-ignore``
    A suppression that no longer masks anything breaks the build on its own,
@@ -22,7 +22,8 @@ is review's job; presence is this script's.
 
 Scanned kinds:
     noqa           -- ``# noqa[: codes]``      in *.py   (tokenize: real comments)
-    type-ignore    -- ``# type: ignore[codes]`` in *.py  (never strings/docstrings)
+    ty-ignore      -- ``# ty: ignore[rules]``  in *.py   (never strings/docstrings)
+    type-ignore    -- ``# type: ignore``       always fails: ty reads only its own form
     biome-ignore   -- ``// biome-ignore <rule>: reason`` in ts/tsx/js/jsx/mjs/cjs
 
 The TS scanner has no stdlib parser: quote spans are blanked per line, then a
@@ -50,13 +51,14 @@ import shutil
 import subprocess
 import sys
 import tokenize
+from typing import cast
 
 from _common import Violation, report_rule
 
 RULE = "suppression-hygiene"
 WHY = (
     "an inline suppression without a written reason is debt nobody can judge — "
-    "state WHY at the line, and let mypy/RUF100/biome catch the ones that rot"
+    "state WHY at the line, and let ty/RUF100/biome catch the ones that rot"
 )
 DOC = "tools/lints/README.md#suppression-hygiene"
 
@@ -67,6 +69,7 @@ _TS_SUFFIXES = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".css"}
 _TRACKED_GLOBS = ("*.py", "*.ts", "*.tsx", "*.js", "*.jsx", "*.mjs", "*.cjs", "*.css")
 
 _NOQA_RE = re.compile(r"#\s*noqa\b")
+_TY_IGNORE_RE = re.compile(r"#\s*ty:\s*ignore\b")
 _TYPE_IGNORE_RE = re.compile(r"#\s*type:\s*ignore\b")
 _BIOME_IGNORE_ANY_RE = re.compile(r"/{1,2}\s*\**\s*biome-ignore\b")
 #: The category a biome-ignore names, up to its value "(...)" or the reason's colon.
@@ -76,13 +79,13 @@ _LINT_CATEGORY_SEGMENTS = 3
 
 #: Stripped off the front of a comment to leave the reason prose behind.
 _DIRECTIVE_PREFIXES = (
-    re.compile(r"^#\s*type:\s*ignore(?:\s*\[[^\]]*\])?\s*"),
+    re.compile(r"^#\s*ty:\s*ignore(?:\s*\[[^\]]*\])?\s*"),
     re.compile(r"^#\s*noqa(?::\s*[A-Z]+[0-9]+(?:,\s*[A-Z]+[0-9]+)*)?\s*"),
 )
 
 #: Whole-file kill switches — one comment disables a checker for every line
 #: in the file. They demand a reason like any other suppression.
-_FILE_LEVEL_RE = re.compile(r"^#\s*(?:mypy:\s*ignore-errors|(?:ruff|flake8):\s*noqa)\b")
+_FILE_LEVEL_RE = re.compile(r"^#\s*(?:ruff|flake8):\s*noqa\b")
 
 #: Suffixes that name another tool's directive, not a reason.
 _NON_REASON_SUFFIXES = (re.compile(r"^#\s*NOSONAR\b.*$"),)
@@ -134,11 +137,11 @@ def _reason_of(comment: str) -> str | None:
 
     Finds the directive anywhere in the comment (another tool's directive, e.g.
     ``# NOSONAR …``, may precede it on the same line), strips the directive
-    prefix (``# noqa: B006``, ``# type: ignore[arg-type]``) and any further
+    prefix (``# noqa: B006``, ``# ty: ignore[rule]``) and any further
     other-tool directives; what remains must be real prose.
     """
     m = re.search(
-        r"#\s*(?:noqa|type:\s*ignore|mypy:\s*ignore-errors|(?:ruff|flake8):\s*noqa)\b",
+        r"#\s*(?:noqa|ty:\s*ignore|(?:ruff|flake8):\s*noqa)\b",
         comment,
     )
     if not m:
@@ -180,6 +183,8 @@ def _scan_python_comments(path: Path) -> list[Hit]:
             kind = None
             if _FILE_LEVEL_RE.match(tok.string.strip()):
                 kind = "file-level"
+            elif _TY_IGNORE_RE.search(tok.string):
+                kind = "ty-ignore"
             elif _TYPE_IGNORE_RE.search(tok.string):
                 kind = "type-ignore"
             elif _NOQA_RE.search(tok.string):
@@ -253,7 +258,7 @@ def _biome_reason(comment: str) -> str | None:
     m = re.search(r"biome-ignore(?:-[a-z]+)?\s+\S+:?\s*(.*)$", comment)
     if not m:
         return None
-    return m.group(1).strip()
+    return cast("str", m.group(1)).strip()
 
 
 def _has_ts_reason(hit: Hit) -> bool:
@@ -266,7 +271,7 @@ def _is_blanket_biome_ignore(hit: Hit) -> bool:
     m = _BIOME_CATEGORY_RE.search(hit.text)
     if not m:
         return False
-    segments = m.group(1).split("/")
+    segments = cast("str", m.group(1)).split("/")
     return segments[0] == "lint" and len(segments) < _LINT_CATEGORY_SEGMENTS
 
 
@@ -304,6 +309,8 @@ def main(argv: list[str]) -> int:
         for hit in hits:
             if hit.kind == "biome-ignore":
                 problem = _ts_problem(hit)
+            elif hit.kind == "type-ignore":
+                problem = "ty does not read it; name the ty rule: ty: ignore[rule]"
             else:
                 problem = None if _has_reason(hit.text) else "without a reason"
             if problem is None:

@@ -5,7 +5,7 @@ Location the browser is sent to. The MCPClient and the OAuth flow functions
 are the seam; the oauth_callback service runs for real.
 """
 
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from contextlib import contextmanager, nullcontext
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -54,7 +54,7 @@ def _callback_seams(
     retry_url: str | None = None,
     exchange_error: Exception | None = None,
     real_owner_lookup: bool = False,
-) -> Iterator[dict[str, MagicMock]]:
+) -> Generator[dict[str, MagicMock]]:
     owner_lookup = (
         nullcontext()
         if real_owner_lookup

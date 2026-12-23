@@ -342,3 +342,12 @@ def test_the_gate_writes_which_lanes_failed_and_ignores_its_own_earlier_verdict(
     assert [f["message"] for f in doc["findings"]] == [
         "lint-node: FAIL — 1 of 11 tool(s) did not pass"
     ]
+
+
+def test_a_ty_error_is_read_at_its_line() -> None:
+    (found,) = output_findings.read(
+        "apps/api/app/x.py:9:5: error[invalid-return-type] Return type does not match: got `int`\nFound 1 diagnostic\n"
+    )
+
+    assert (found["file"], found["line"]) == ("apps/api/app/x.py", 9)
+    assert "invalid-return-type" in found["message"]

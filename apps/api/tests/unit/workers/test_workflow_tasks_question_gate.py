@@ -26,6 +26,7 @@ QUESTION = WaitDocument(
 def _workflow() -> MagicMock:
     wf = MagicMock()
     wf.user_id = USER_ID
+    wf.owner_id = USER_ID
     wf.steps = []
     wf.recurrence = "0 9 * * *"
     wf.due_at = None

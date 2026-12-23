@@ -16,7 +16,7 @@ import { TodoSidebar } from "@/components/layout/sidebar/right-variants/TodoSide
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import type { CardAction } from "@/features/chat/components/interface/BaseCardView";
 import BaseCardView from "@/features/chat/components/interface/BaseCardView";
-import TodoItem from "@/features/todo/components/TodoItem";
+import { TodoItem } from "@/features/todo/components/TodoItem";
 import { useTodoData } from "@/features/todo/hooks/useTodoData";
 import { changesListMembership } from "@/features/todo/utils/listMembership";
 import { useAppendToInput } from "@/stores/composerStore";

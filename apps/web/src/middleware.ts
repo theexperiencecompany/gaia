@@ -38,7 +38,8 @@ function isIndexableHost(host: string | null): boolean {
 // Paths next-intl must never rewrite. Checked in code, after the short-link host
 // check: the matcher cannot see the host, so excluding them there also dropped
 // every heygaia.link slug that happens to start with one of these words.
-const INTL_BYPASS_PATH = /^\/(api|connect|feed|_vercel|sitemap|ingest)(\/|$)/;
+const INTL_BYPASS_PATH =
+  /^\/(api|connect|connect-phone|feed|_vercel|sitemap|ingest)(\/|$)/;
 
 const intlMiddleware = createMiddleware(routing);
 
@@ -72,8 +73,8 @@ function localeResponse(request: NextRequest): NextResponse {
   // routing) but force default locale — no locale prefix in URL.
   const response = intlMiddlewareDefaultOnly(request);
   // These routes have an invariant locale, so next-intl's NEXT_LOCALE cookie here is inert.
-  // Dropping it lets Cloudflare edge-cache the ISR HTML (CF bypasses cache on any Set-Cookie),
-  // skipping the Worker's cold start; translated routes above keep the cookie since locale varies.
+  // Dropping it lets the edge cache hold the page (Workers Cache stores no response with a Set-Cookie);
+  // translated routes keep theirs, which worker/locale.mjs carries past the cache.
   response.headers.delete("set-cookie");
   return response;
 }
@@ -120,7 +121,7 @@ export default async function middleware(request: NextRequest) {
 
 export const config = {
   // Only build assets and files are skipped here; INTL_BYPASS_PATH covers the
-  // rest in code. `connect` and `feed` are route handlers outside [locale]; next-intl
+  // rest in code. `connect`, `connect-phone` and `feed` live outside [locale]; next-intl
   // must not rewrite them (feed.xml 301s to /feed, which must resolve).
   matcher: ["/((?!_next|.*\\..*).*)", "/"],
 };

@@ -142,6 +142,8 @@ jobs:
       bots_image: ${{ steps.affected.outputs.bots_image }}
       # A CLI release commit; only it builds the self-host bots' arm64 half.
       cli_release: ${{ steps.cli-release.outputs.required }}
+      # The immutable tag every backend image of this commit carries.
+      image_tag: ${{ steps.image-tag.outputs.tag }}
     steps:
       # Full history: nx-set-shas resolves NX_BASE to the pre-push master SHA,
       # which a shallow clone does not contain ("fatal: bad object").
@@ -171,6 +173,12 @@ jobs:
 
       - name: Setup Node.js + pnpm
         uses: ./.github/actions/setup-node-pnpm
+        with:
+          only-nx: "true"
+
+      - name: Name this commit's images
+        id: image-tag
+        run: bash scripts/ci/release.sh image-tag
 
       # Login so the affected check can query GHCR for missing images.
       - name: Log in to GHCR
@@ -187,7 +195,7 @@ jobs:
           RELEASE_IMAGES: ${{ inputs.release_images }}
         run: bash scripts/ci/release.sh cli-release-images
 
-      # Which images this push changes: the nx.json release groups (apps = api +
+      # Which images this push changes: the release groups (apps = api +
       # voice-agent, bots) with an affected docker:build task, and web's.
       - name: Ask nx which images this push changes
         id: nx
@@ -242,62 +250,31 @@ jobs:
           echo "postgres_image=$postgres_image" >> "$GITHUB_OUTPUT"
           echo "bots_image=$bots_image" >> "$GITHUB_OUTPUT"
 
-  docker-release:
+  # One runner per image, all at once. Each builds its project's docker:build target
+  # and pushes it straight to GHCR as :<image_tag>.
+  docker-apps:
     needs: [affected]
+    if: needs.affected.outputs.api_image == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [api, voice-agent]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
-      contents: write
+      contents: read
       packages: write
-      actions: read
-    outputs:
-      api_affected: ${{ needs.affected.outputs.api }}
-      bots_affected: ${{ needs.affected.outputs.bots }}
-      # True only when a push step for an affected scope actually succeeded —
-      # tracked separately from this job's overall .result because a later
-      # step (e.g. Discord command sync) can fail AFTER images already landed
-      # in GHCR, which would otherwise misreport a real publish as "nothing
-      # published" and hide drift instead of surfacing it.
-      images_published: ${{ steps.publish-status.outputs.published }}
-      # Immutable per-commit tags (nx production scheme YYMM.DD.<shortsha>)
-      # for this run's releases; empty when a group wasn't released. The
-      # deploy pins the Swarm stack to these instead of :latest.
-      apps_tag: ${{ steps.image-tags.outputs.apps_tag }}
-      bots_tag: ${{ steps.image-tags.outputs.bots_tag }}
-
-    steps:
-      # Prepare repository + tooling for nx release.
+    steps: &image-steps
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
-
-      - name: Restore Nx cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .nx/cache
-          key: nx-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml','nx.json','**/project.json') }}-${{ hashFiles('apps/**','libs/**') }}
-          restore-keys: |
-            nx-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml','nx.json','**/project.json') }}-
-
-      - name: Configure Git identity
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-
-      - name: Set Nx SHAs
-        uses: nrwl/nx-set-shas@e602fada7ad5987b0f7b1905e7a99ea1c661514c # v5.1.0
-        with:
-          main-branch-name: master
 
       - name: Setup Node.js + pnpm
         uses: ./.github/actions/setup-node-pnpm
+        with:
+          only-nx: "true"
 
-      - name: Sync Python dependencies (Nx cached)
-        run: pnpm exec nx sync api
-
-      # resolve-image-tags pushes the released tags to GHCR.
       - name: Log in to GHCR
         uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
         with:
@@ -307,87 +284,90 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          # Removing the builder takes 20-40 s, and the runner is thrown away after the job.
+          cleanup: false
 
-      - name: Determine version scheme
-        if: needs.affected.outputs.api_image == 'true' || needs.affected.outputs.bots_image == 'true'
-        id: version
-        run: |
-          if [ "${{ github.ref }}" = "refs/heads/master" ]; then
-            echo "scheme=production" >> $GITHUB_OUTPUT
-          else
-            echo "scheme=develop" >> $GITHUB_OUTPUT
-          fi
-
-      # Publish API image tags when API-related scope changed. GIT_COMMIT_SHA is
-      # the commit every docker:build stamps on its image: nx release commits
-      # "chore(release): publish" locally, so HEAD is no longer it for the next group.
-      - name: Release apps Docker images
-        id: release-apps
-        if: needs.affected.outputs.api_image == 'true'
+      - name: Build and push the image
         env:
+          IMAGE_TAG: ${{ needs.affected.outputs.image_tag }}
           GIT_COMMIT_SHA: ${{ github.sha }}
-        run: pnpm exec nx release --group=apps --dockerVersionScheme=${{ steps.version.outputs.scheme }} --yes --verbose
+          PROJECT: ${{ matrix.project }}
+        run: bash scripts/ci/release.sh image "$PROJECT"
 
-      # Publish bot image tags when bot scope changed.
-      - name: Release bots Docker images
-        id: release-bots
-        if: needs.affected.outputs.bots_image == 'true'
-        env:
-          GIT_COMMIT_SHA: ${{ github.sha }}
-        run: pnpm exec nx release --group=bots --dockerVersionScheme=${{ steps.version.outputs.scheme }} --yes --verbose
+  docker-bots:
+    needs: [affected]
+    if: needs.affected.outputs.bots_image == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [bot-discord, bot-slack, bot-telegram, bot-whatsapp, bot-imessage]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps: *image-steps
 
-      # Captured right after the push steps, before Discord command sync —
-      # that step can fail on an unrelated Discord API error and must never
-      # cause a real publish to be reported as "nothing published".
-      - name: Record image publish outcome
-        id: publish-status
-        if: always()
+  # What the image jobs shipped, as the outputs a deploy reads. Fails when an image did
+  # not build, so the deploy plan refuses; images_published still says what landed.
+  docker-release:
+    needs: [affected, docker-apps, docker-bots]
+    if: ${{ !cancelled() && needs.affected.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      api_affected: ${{ needs.affected.outputs.api }}
+      bots_affected: ${{ needs.affected.outputs.bots }}
+      images_published: ${{ steps.published.outputs.published }}
+      # Immutable per-commit tags; empty when a group wasn't released. The deploy
+      # pins the Swarm stack to these instead of :latest.
+      apps_tag: ${{ steps.published.outputs.apps_tag }}
+      bots_tag: ${{ steps.published.outputs.bots_tag }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Record what was published
+        id: published
         env:
+          IMAGE_TAG: ${{ needs.affected.outputs.image_tag }}
+          APPS_RESULT: ${{ needs.docker-apps.result }}
+          BOTS_RESULT: ${{ needs.docker-bots.result }}
           API_AFFECTED: ${{ needs.affected.outputs.api }}
           BOTS_AFFECTED: ${{ needs.affected.outputs.bots }}
-          API_RELEASE_OUTCOME: ${{ steps.release-apps.outcome }}
-          BOTS_RELEASE_OUTCOME: ${{ steps.release-bots.outcome }}
-        run: |
-          published=false
-          if [ "$API_AFFECTED" = "true" ] && [ "$API_RELEASE_OUTCOME" = "success" ]; then
-            published=true
-          fi
-          if [ "$BOTS_AFFECTED" = "true" ] && [ "$BOTS_RELEASE_OUTCOME" = "success" ]; then
-            published=true
-          fi
-          echo "published=$published" >> "$GITHUB_OUTPUT"
+        run: bash scripts/ci/release.sh published
 
-      # Resolve the immutable tags the release steps just pushed (read from the
-      # local image store, never recomputed) and guarantee they exist in GHCR,
-      # so the deploy can pin services to exactly this run's images. Placed
-      # after publish-status deliberately: this step can fail, and the publish
-      # outcome must already be recorded when it does — a resolve failure then
-      # fails the lane, blocks the deploy, and surfaces as an orphan alert
-      # rather than as a silent "nothing published".
-      - name: Resolve immutable image tags
-        id: image-tags
-        if: needs.affected.outputs.api_image == 'true' || needs.affected.outputs.bots_image == 'true'
-        env:
-          VERSION_SCHEME: ${{ steps.version.outputs.scheme }}
-          APPS_RELEASE_OUTCOME: ${{ steps.release-apps.outcome }}
-          BOTS_RELEASE_OUTCOME: ${{ steps.release-bots.outcome }}
-        run: bash scripts/ci/release.sh resolve-image-tags
+  # Its own job: a Discord API error says nothing about the images, and must not hold a deploy.
+  discord-commands:
+    needs: [affected, docker-bots]
+    if: needs.affected.outputs.bots == 'true' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      # Discord command sync is only meaningful for production bot deploys.
+      - name: Setup Node.js + pnpm
+        uses: ./.github/actions/setup-node-pnpm
+
       - name: Register Discord slash commands
-        if: needs.affected.outputs.bots == 'true' && github.ref == 'refs/heads/master'
         working-directory: apps/bots/discord
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_CLIENT_ID: ${{ secrets.DISCORD_CLIENT_ID }}
         run: pnpm deploy-commands
 
-      - name: Skip notification
-        if: needs.affected.outputs.api_image != 'true' && needs.affected.outputs.bots_image != 'true'
-        run: echo "No affected API/bot Docker projects, skipping build"
-
   # Self-hosters run the API image (gaia) on arm64 too.
-  # docker-release publishes the amd64 image through nx release; this builds
+  # docker-apps publishes the amd64 image; this builds
   # the arm64 half on a native arm runner (the Dockerfile compiles Rust, far
   # too slow under QEMU) and pushes it by digest, untagged.
   # Not master-only: a workflow_dispatch on a branch publishes the same
@@ -433,7 +413,7 @@ jobs:
           cache-from: type=registry,ref=ghcr.io/${{ github.repository_owner }}/gaia:buildcache-arm64
           cache-to: type=registry,ref=ghcr.io/${{ github.repository_owner }}/gaia:buildcache-arm64,mode=max,image-manifest=true,oci-mediatypes=true,compression=zstd
 
-  # Folds the arm64 image into the immutable release tag docker-release just
+  # Folds the arm64 image into the immutable release tag docker-apps just
   # pushed, so gaia:<apps_tag> — and the :latest that `deploy.sh retag` later
   # copies from it — is a linux/amd64 + linux/arm64 index. The same index is
   # also tagged :<commit sha>, the tag gaia-web carries too, so one
@@ -443,8 +423,8 @@ jobs:
   # even when the arm64 build failed, rather than skipping into an amd64-only
   # release tag.
   docker-api-manifest:
-    needs: [docker-release, docker-api-arm64]
-    if: ${{ !cancelled() && needs.docker-release.outputs.apps_tag != '' }}
+    needs: [affected, docker-apps, docker-api-arm64]
+    if: ${{ !cancelled() && needs.docker-apps.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -463,7 +443,7 @@ jobs:
       - name: Add arm64 to the API release tag
         env:
           IMAGE: ghcr.io/${{ github.repository_owner }}/gaia
-          APPS_TAG: ${{ needs.docker-release.outputs.apps_tag }}
+          APPS_TAG: ${{ needs.affected.outputs.image_tag }}
           COMMIT_SHA: ${{ github.sha }}
           ARM64_DIGEST: ${{ needs.docker-api-arm64.outputs.digest }}
         run: |
@@ -475,18 +455,17 @@ jobs:
           docker buildx imagetools create -t "$IMAGE:$APPS_TAG" -t "$IMAGE:$COMMIT_SHA" "$IMAGE:$APPS_TAG" "$IMAGE@$ARM64_DIGEST"
           docker buildx imagetools inspect "$IMAGE:$APPS_TAG"
 
-  # gaia-fortress on a dispatch (fortress-image.yml), awaited by deployment-plan.
-  # ci.yml's build phase skips it and calls fortress-image.yml itself, and its
-  # trigger-build needs that call.
+  # Production runs gaia-fortress at the apps tag, so a deploy waits for it. Built beside
+  # gaia, not after it: the tag is known before either exists.
   docker-api-fortress:
-    needs: [docker-release]
-    if: ${{ !cancelled() && inputs.phase != 'build' && needs.docker-release.outputs.apps_tag != '' }}
+    needs: [affected]
+    if: needs.affected.outputs.api_image == 'true'
     permissions:
       contents: read
       packages: write
     uses: ./.github/workflows/fortress-image.yml
     with:
-      apps_tag: ${{ needs.docker-release.outputs.apps_tag }}
+      apps_tag: ${{ needs.affected.outputs.image_tag }}
 
   # Self-hosters run the bots on arm64 too; production's bot images stay
   # amd64-only. Only a CLI release commit builds the arm64 half (native arm
@@ -529,8 +508,8 @@ jobs:
   # release's own bots tag (what production deploys) is left as it is. Fails
   # loud, rather than skipping, when the arm64 build did not succeed.
   docker-bots-manifest:
-    needs: [affected, docker-release, docker-bots-arm64]
-    if: ${{ !cancelled() && needs.affected.outputs.cli_release == 'true' && needs.docker-release.outputs.bots_tag != '' }}
+    needs: [affected, docker-bots, docker-bots-arm64]
+    if: ${{ !cancelled() && needs.affected.outputs.cli_release == 'true' && needs.docker-bots.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -554,7 +533,7 @@ jobs:
 
       - name: Tag the self-host bots :<sha> for amd64 + arm64
         env:
-          BOTS_TAG: ${{ needs.docker-release.outputs.bots_tag }}
+          BOTS_TAG: ${{ needs.affected.outputs.image_tag }}
           COMMIT_SHA: ${{ github.sha }}
           ARM64_DIGESTS: ${{ needs.docker-bots-arm64.outputs.digests }}
         run: bash scripts/ci/release.sh selfhost-bots-manifest

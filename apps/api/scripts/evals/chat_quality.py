@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# mypy: ignore-errors -- dev eval script; typing not maintained here
 """
 Read GAIA's chat quality on the messages an ordinary Pro user actually sends.
 
@@ -411,9 +410,9 @@ def print_report(graded: list[Graded]) -> None:
     print(f"{'scenario':<38} {'replies':>7} {'score':>7} {'sugg%':>6} {'?end%':>6} {'avgwd':>6}")
     for label in dict.fromkeys(row.scenario for row in graded):
         rows = [r for r in graded if r.scenario == label]
-        scored = [r for r in rows if r.verdict]
-        met = sum(sum(r.verdict.model_dump().values()) for r in scored)
-        total = len(scored) * len(keys)
+        verdicts = [r.verdict for r in rows if r.verdict]
+        met = sum(sum(v.model_dump().values()) for v in verdicts)
+        total = len(verdicts) * len(keys)
         sugg = 100.0 * sum(bool(SUGGEST_PATTERNS.search(r.turn.reply)) for r in rows) / len(rows)
         qend = 100.0 * sum(_ends_with_question(r.turn.reply) for r in rows) / len(rows)
         avgwd = sum(_words(r.turn.reply) for r in rows) / len(rows)
@@ -421,9 +420,9 @@ def print_report(graded: list[Graded]) -> None:
         print(f"{label[:37]:<38} {len(rows):>7} {pct:>7} {sugg:>5.0f}% {qend:>5.0f}% {avgwd:>6.0f}")
 
     print("\n======== totals per criterion")
-    scored = [r for r in graded if r.verdict]
+    scored = [(r, r.verdict) for r in graded if r.verdict]
     for key in keys:
-        met = sum(r.verdict.model_dump()[key] for r in scored)
+        met = sum(v.model_dump()[key] for _, v in scored)
         pct = 100.0 * met / len(scored) if scored else 0.0
         print(f"  {key:<16} {met:>3}/{len(scored):<3} {pct:5.1f}%")
 
@@ -434,10 +433,10 @@ def print_report(graded: list[Graded]) -> None:
         if count > 1:
             print(f"  {count}x {opener!r}")
 
-    worst = sorted(scored, key=lambda r: sum(r.verdict.model_dump().values()))[:WORST_REPLY_COUNT]
+    worst = sorted(scored, key=lambda pair: sum(pair[1].model_dump().values()))[:WORST_REPLY_COUNT]
     print(f"\n======== worst {len(worst)} replies (verbatim)")
-    for row in worst:
-        scores = row.verdict.model_dump()
+    for row, verdict in worst:
+        scores = verdict.model_dump()
         failed = ", ".join(k for k, v in scores.items() if not v) or "none"
         print(
             f"\n--- {row.scenario} | turn {row.turn_number} | score {sum(scores.values())}/{len(keys)}"

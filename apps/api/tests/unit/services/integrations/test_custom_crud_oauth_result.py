@@ -12,6 +12,7 @@ An internal failure (a bare ValueError, a KeyError) must stay ERROR-level.
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from tests.helpers import present
 
 from app.services.integrations.custom_crud import _build_oauth_result
 from app.services.mcp.mcp_errors import DCRRegistrationError
@@ -50,7 +51,7 @@ async def test_build_oauth_result_logs_dcr_rejection_as_warning_not_error() -> N
     assert kwargs["integration_id"] == INTEGRATION_ID
     assert kwargs["error_type"] == "DCRRegistrationError"
     # The callback redirect_uri and the post-auth redirect_path are passed through.
-    call_args, call_kwargs = build_url.await_args
+    call_args, call_kwargs = present(build_url.await_args)
     assert call_args == (mcp_client.token_store,)
     assert call_kwargs["redirect_path"] == "/integrations"
     assert call_kwargs["redirect_uri"].endswith("/api/v1/mcp/oauth/callback")

@@ -6,15 +6,19 @@
 #                  checkout as the CLI's install, so `gaia up` boots it. The
 #                  record goes in the lane's own CLI config dir (GAIA_CONFIG_DIR),
 #                  never the developer's ~/.gaia.
+#   prebuild       Start building the images from this checkout in the background, so
+#                  they build while the runner installs its tools. `up` builds the same
+#                  images and picks up every step that is done or still running.
 #   stub           Start the scripted LLM stub (tools/llm-stub) on this host's
 #                  private address. Writes base_url to $GITHUB_OUTPUT.
 #   up             Build the CLI from this checkout, run `gaia up --yes
 #                  --code-sandbox`, and wait until /health/ready answers 200.
+#                  Installs the e2e browser meanwhile.
 #                  Refuses a machine that already has a self-host install, and a
 #                  checkout that already has the settings files it writes.
 #   postgres <pause|unpause>
 #                  Freeze or thaw the stack's PostgreSQL container.
-#   journey        Install the e2e browser and drive the self-host journey
+#   journey        Drive the self-host journey
 #                  (tests/selfhost) against the stack `up` booted.
 #   logs           Write every stack container's logs, and the CLI's own logs
 #                  (the compose build output a failed image build names), into
@@ -66,16 +70,23 @@ cmd_prepare() {
   if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
     # The API (Rust + Python) and web (Next.js) image builds outgrow the stock
     # runner's free disk; these toolchains are never used by this lane.
-    ci_group "free runner disk"
-    sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+    # In the background: deleting them took 90 s, and the build fills the disk slower.
     df -h /
-    ci_endgroup
+    nohup sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL >/dev/null 2>&1 &
   fi
 
   # `gaia up` boots the recorded install; record this checkout so it never clones.
   mkdir -p "$GAIA_CONFIG_DIR"
   printf '{\n  "repoPath": "%s"\n}\n' "$REPO_ROOT" > "$GAIA_CONFIG_DIR/config.json"
   ci_ok "selfhost prepare: install recorded at $REPO_ROOT"
+}
+
+cmd_prebuild() {
+
+  mkdir -p "$GAIA_CONFIG_DIR/logs"
+  nohup docker compose -p gaia-prebuild -f "$REPO_ROOT/packages/cli/selfhost/docker-compose.build.yml" \
+    --progress plain build > "$GAIA_CONFIG_DIR/logs/prebuild.log" 2>&1 &
+  ci_ok "selfhost prebuild: building the images in the background"
 }
 
 cmd_stub() {
@@ -118,6 +129,9 @@ cmd_up() {
   pnpm --filter @heygaia/cli run build
   ci_endgroup
 
+  pnpm exec e2e-web install chromium &
+  local browser_install=$!
+
   local args=(up --yes --code-sandbox)
   if [[ -n "${IMAGE_TAG:-}" ]]; then
     # The shell environment outranks the compose env file in compose interpolation.
@@ -140,15 +154,13 @@ cmd_up() {
     ((SECONDS < deadline)) || ci_die "$web_url/health/ready answered $code for ${ready_timeout}s"
     sleep 5
   done
+  wait "$browser_install" || ci_die "selfhost up: the e2e browser did not install"
   ci_ok "selfhost up: $web_url ready"
 }
 
 cmd_journey() {
 
   : "${LLM_STUB_BASE_URL:?LLM_STUB_BASE_URL is required: the base_url stub printed}"
-  ci_group "install the e2e browser"
-  pnpm exec e2e-web install chromium
-  ci_endgroup
   GAIA_REPO_ROOT="$REPO_ROOT" SELFHOST_URL="${SELFHOST_URL:-http://localhost:3000}" \
     pnpm exec e2e run --config e2e.selfhost.config.ts
 }
@@ -247,7 +259,7 @@ cmd_logs() {
 }
 
 usage() {
-  sed -n '2,40p' "$0" >&2
+  sed -n '2,44p' "$0" >&2
 }
 
 main() {
@@ -255,6 +267,7 @@ main() {
   shift || true
   case "$sub" in
     prepare) cmd_prepare "$@" ;;
+    prebuild) cmd_prebuild "$@" ;;
     stub)    cmd_stub "$@" ;;
     up)      cmd_up "$@" ;;
     postgres) cmd_postgres "$@" ;;

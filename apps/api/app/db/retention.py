@@ -79,12 +79,19 @@ async def purge_expired(now: datetime) -> dict[str, int]:
     """Delete every row past its table's retention at now; return the count per table.
 
     Each rule is its own transaction, so a large first purge of one table never holds the
-    others' locks.
+    others' locks and one that fails stops no other; the failures are raised together at the end.
     """
     purged: dict[str, int] = {}
+    failures: list[Exception] = []
     for rule in RETENTIONS:
         name = rule.table.__tablename__
-        purged[name] = purged.get(name, 0) + await _purge(rule, now)
+        try:
+            purged[name] = purged.get(name, 0) + await _purge(rule, now)
+        except Exception as error:
+            error.add_note(f"while purging {name} by {rule.column}")
+            failures.append(error)
+    if failures:
+        raise ExceptionGroup(f"{len(failures)} retention rules failed", failures)
     return purged
 
 

@@ -1,11 +1,11 @@
 "use client";
 
 import { ButtonGroup, Dropdown } from "@heroui/react";
-import { ArrowDown01Icon } from "@icons";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import React from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { ChevronDown } from "@/components/shared/icons";
 import {
   getEventColor,
   isTooDark,
@@ -98,7 +98,7 @@ export default function CalendarEventAIActions({
       </GaiaButton>
       <Dropdown>
         <GaiaButton aria-label="More options" variant="accent-soft" isIconOnly>
-          <ArrowDown01Icon className="size-4" />
+          <ChevronDown className="size-4" />
         </GaiaButton>
         <Dropdown.Popover placement="bottom end">
           <Dropdown.Menu

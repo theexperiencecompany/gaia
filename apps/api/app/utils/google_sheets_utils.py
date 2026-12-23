@@ -8,6 +8,7 @@ This module provides helpers for Google Sheets and Drive API interactions:
 """
 
 import re
+from typing import cast
 
 from app.models.integrations.google_sheets import (
     GoogleSheetsColor,
@@ -50,11 +51,12 @@ def _parse_cell(cell: str) -> tuple[int | None, int | None]:
     match = _CELL_REF_RE.match(cell)
     if not match or not any(match.groups()):
         raise ValueError(f"Invalid A1 cell reference: '{cell}'")
-    col_str, row_str = match.groups()
+    col_str, row_str = cast("tuple[str | None, str | None]", match.groups())
     col = (
         None
         if col_str is None
-        else sum((ord(c) - ord("A") + 1) * (26**i) for i, c in enumerate(reversed(col_str))) - 1
+        else int(sum((ord(c) - ord("A") + 1) * (26**i) for i, c in enumerate(reversed(col_str))))
+        - 1
     )
     row = None if row_str is None else int(row_str) - 1
     return row, col

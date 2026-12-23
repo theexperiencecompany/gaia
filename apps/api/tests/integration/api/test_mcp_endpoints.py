@@ -22,7 +22,7 @@ from app.utils import local_auth_utils
 from app.utils.local_auth_utils import LOCAL_SESSION_COOKIE, issue_session_token
 from shared.py.ids import new_object_id
 from tests.conftest import FAKE_USER
-from tests.helpers import hostile_jwts
+from tests.helpers import hostile_jwts, last_await
 
 # ---------------------------------------------------------------------------
 # Shared payload builders
@@ -839,7 +839,7 @@ class TestMcpOAuthCallbackStateAuth:
             "http://frontend.test/integrations?id=test-integration&status=connected"
         )
         get_client.assert_awaited_once_with(user_id=_SESSION_USER_ID)
-        assert exchange.await_args.kwargs["state"] == state
+        assert last_await(exchange).kwargs["state"] == state
 
     @pytest.mark.usefixtures("fake_redis")
     async def test_the_owners_own_session_completes_it(

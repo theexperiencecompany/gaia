@@ -21,6 +21,9 @@
 #   tighten
 #           Open (or update) the PR that commits the baseline a full crawl tightened,
 #           when it did.
+#   edge-cache
+#           Read one page of each kind until Cloudflare answers it from its edge cache, and
+#           fail on a page it never does, or on a sign-in page it does.
 #   indexnow
 #           Submit to IndexNow the pages this deploy changed: the files changed
 #           since the last run whose production deploy succeeded and whose IndexNow
@@ -29,11 +32,12 @@
 #           arguments pass through (--dry-run prints the list, --previous <sha>
 #           overrides the lookup).
 #
-# Post-deploy alerting: seo-crawl.yml runs both behind the production deploy, so
+# Post-deploy alerting: seo-crawl.yml runs audit, squirrel and edge-cache behind the production deploy, so
 # a red run never blocks or rolls back the deploy. audit env: SMOKE_BASE_URL
 # (default https://heygaia.io), SMOKE_REPORT (optional JSON report path). For a local build whose pages name
 # production: SMOKE_SITE_URL=https://heygaia.io SMOKE_BASE_URL=http://localhost:3000,
 # SMOKE_PER_SITEMAP=N to sample.
+# edge-cache env: SMOKE_BASE_URL.
 # squirrel env: SMOKE_SITE_URL (default https://heygaia.io), SMOKE_SQUIRREL_BASELINE
 # (default the live site's), SMOKE_SQUIRREL_UPDATE=1 to rewrite the baseline instead of
 # checking it, GITHUB_OUTPUT (gets `alert`, the short message for deploy.sh notify, on a
@@ -91,6 +95,13 @@ cmd_audit() {
   ci_endgroup
   [ "$status" -eq 0 ] || ci_die "smoke-web: SEO audit of $base failed (findings above)"
   ci_ok "smoke-web: audit OK ($base clean)"
+}
+
+cmd_edge_cache() {
+  local base="${SMOKE_BASE_URL:-https://heygaia.io}"
+  python3 -I "$REPO_ROOT/scripts/ci/lib/edge_cache.py" --base "$base" "$@" \
+    || ci_die "smoke-web: $base is not served from the edge cache as it should be (above)"
+  ci_ok "smoke-web: edge-cache OK ($base answers from the edge)"
 }
 
 squirrel_platform() {
@@ -210,8 +221,9 @@ main() {
     audit) cmd_audit ;;
     squirrel) cmd_squirrel ;;
     tighten) cmd_tighten ;;
+    edge-cache) shift; cmd_edge_cache "$@" ;;
     indexnow) shift; cmd_indexnow "$@" ;;
-    *) echo "usage: $0 audit | squirrel | tighten | indexnow [--dry-run] [--previous <sha>]" >&2; exit 2 ;;
+    *) echo "usage: $0 audit | squirrel | tighten | edge-cache | indexnow [--dry-run] [--previous <sha>]" >&2; exit 2 ;;
   esac
 }
 

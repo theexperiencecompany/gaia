@@ -1,7 +1,7 @@
 from typing import cast
 
 from arq import cron
-from arq.typing import WorkerCoroutine, WorkerSettingsBase
+from arq.typing import WorkerSettingsBase
 import arq.worker
 from arq.worker import Worker, func
 
@@ -334,58 +334,58 @@ WorkerSettings.cron_jobs = [
         second=0,
     ),
     cron(
-        cast(WorkerCoroutine, _sweep_idle_sandboxes),
+        _sweep_idle_sandboxes,
         minute=0,  # Hourly
         second=0,
     ),
     # Keep-warm for AGENT_LAB users: saves the agents' home and renews the
     # sandbox before E2B's lifetime cap ends it (see SANDBOX_LAB_RENEW_WHEN_SECONDS_LEFT).
     cron(
-        cast(WorkerCoroutine, _refresh_lab_sandboxes),
+        _refresh_lab_sandboxes,
         minute={0, 10, 20, 30, 40, 50},
         second=0,
     ),
     # Hourly, off the top of the hour so it does not pile onto the other sweeps.
     # A registration abandoned mid-connect holds a shared-pool seat until this runs.
     cron(
-        cast(WorkerCoroutine, _sweep_abandoned_imessage_registrations),
+        _sweep_abandoned_imessage_registrations,
         minute=20,
         second=0,
     ),
     # Hourly: a grant is refreshed before its access token dies, not by the call that finds it dead.
     cron(
-        cast(WorkerCoroutine, _renew_mcp_grants),
+        _renew_mcp_grants,
         minute=35,
         second=0,
     ),
     cron(
-        cast(WorkerCoroutine, _prune_inactive_sessions),
+        _prune_inactive_sessions,
         hour=3,  # Daily at 03:00 UTC
         minute=0,
         second=0,
     ),
     cron(
-        cast(WorkerCoroutine, _prune_checkpoint_versions),
+        _prune_checkpoint_versions,
         hour=4,  # Daily at 04:30 UTC (low traffic, after session prune)
         minute=30,
         second=0,
     ),
-    cron(cast(WorkerCoroutine, _safety_net_check_orphaned_todos), minute={0, 30}, second=0),
+    cron(_safety_net_check_orphaned_todos, minute={0, 30}, second=0),
     # Recovery safety net: end subscriptions whose expiry job was lost or failed.
     cron(
-        cast(WorkerCoroutine, _safety_net_expire_trigger_subscriptions),
+        _safety_net_expire_trigger_subscriptions,
         minute={10, 40},
         second=0,
     ),
     cron(
-        cast(WorkerCoroutine, _maintenance_sweep_tracked_todos),
+        _maintenance_sweep_tracked_todos,
         hour={0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22},
         minute=15,
         second=0,
     ),
     # Recovery safety net: re-enqueue due scheduled tasks whose ARQ job was lost
     # (Redis eviction/flush). Idempotent via the deterministic _job_id.
-    cron(cast(WorkerCoroutine, _rescan_pending_scheduled_tasks), minute={0, 30}, second=0),
+    cron(_rescan_pending_scheduled_tasks, minute={0, 30}, second=0),
     # Seed long-term memory for active pre-launch users (capped per run; the
     # marker makes it resume and pick up returning users).
     cron(
@@ -397,7 +397,7 @@ WorkerSettings.cron_jobs = [
     # First-time badge-tier promotions (monotonic + idempotent, so a missed or
     # doubled run is harmless). After the day's rollups have settled.
     cron(
-        cast(WorkerCoroutine, _promote_usage_badges),
+        _promote_usage_badges,
         hour=5,  # Daily at 05:00 UTC
         minute=0,
         second=0,
@@ -406,7 +406,7 @@ WorkerSettings.cron_jobs = [
     # hiccup during signup) or whose job failed. Hourly, off the other sweeps'
     # minutes; idempotent via the per-user job id and the delivery stamps.
     cron(
-        cast(WorkerCoroutine, _sweep_undelivered_signup_emails),
+        _sweep_undelivered_signup_emails,
         minute=40,
         second=0,
     ),
@@ -414,7 +414,7 @@ WorkerSettings.cron_jobs = [
     # only a read-time filter: an expired fact stays in the folder tree, the
     # plan cap count, the workspace projection and the rendered agenda.
     cron(
-        cast(WorkerCoroutine, _sweep_expired_memories),
+        _sweep_expired_memories,
         hour=2,  # Daily at 02:00 UTC, before the session/checkpoint prunes
         minute=0,
         second=0,
@@ -422,25 +422,25 @@ WorkerSettings.cron_jobs = [
     # Vectors the pgvector write path missed (a failed embed, rows the previous release wrote
     # during a deploy). Hourly, off the other sweeps' minutes; idempotent.
     cron(
-        cast(WorkerCoroutine, _fill_missing_vectors),
+        _fill_missing_vectors,
         minute=50,
         second=0,
     ),
     # Briefs past their year of retention, each with its edition image (a retention
     # purge would strand the image). Daily, off the other 02:00 sweep's minute.
     cron(
-        cast(WorkerCoroutine, _sweep_expired_briefings),
+        _sweep_expired_briefings,
         hour=2,
         minute=45,
         second=0,
     ),
     # Rows past their table's retention (app/db/retention.py). Hourly,
     # so no table holds more than an hour past its retention.
-    cron(cast(WorkerCoroutine, _purge_expired_rows), minute=50, second=0),
+    cron(_purge_expired_rows, minute=50, second=0),
     # Tool outputs and thinking on cards past their 30 days, the cards kept. Daily, between
     # the 03:00 session prune and the 04:00 backfill.
     cron(
-        cast(WorkerCoroutine, _drop_expired_tool_outputs),
+        _drop_expired_tool_outputs,
         hour=3,
         minute=30,
         second=0,

@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 
 def mapping(value: object) -> dict[str, Any]:
     """Return value as a mapping, or fail naming what the document held instead."""
     assert isinstance(value, dict), f"expected a mapping, got {value!r:.200}"
-    return value
+    return cast("dict[str, Any]", value)
 
 
 def sequence(value: object) -> list[Any]:

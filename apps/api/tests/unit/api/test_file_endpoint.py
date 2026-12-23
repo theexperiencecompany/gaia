@@ -292,3 +292,19 @@ class TestDeleteFile:
         mock_delete.side_effect = Exception("Delete failed")
         response = await client.delete(f"{FILE_BASE}/file-001")
         assert response.status_code == 500
+
+
+@patch("app.api.v1.endpoints.file.FileService.upload", new_callable=AsyncMock)
+async def test_the_upload_hands_the_service_the_file_owner_and_length(
+    mock_upload: AsyncMock, client: AsyncClient
+) -> None:
+    mock_upload.return_value = _file_doc(file_id="file-006")
+
+    response = await client.post(
+        f"{FILE_BASE}/upload", files={"file": ("a.txt", BytesIO(b"a"), "text/plain")}
+    )
+
+    sent = mock_upload.call_args.kwargs
+    assert sent["file"].filename == "a.txt"
+    assert sent["user_id"] == FAKE_USER.user_id
+    assert sent["content_length"] == int(response.request.headers["content-length"])

@@ -61,7 +61,9 @@ def reaction_refusal(emoji: str, config: RunnableConfig) -> str | None:
     if emoji in OFFENSIVE_REACTION_EMOJI:
         return f"{emoji} is not a reaction GAIA uses. Pick another emoji, or reply in words."
     surface = ConversationSource.coerce(read_agent_configurable(config).conversation_source)
-    allowed = REACTION_PALETTE_BY_SURFACE.get(surface) if surface is not None else None
+    if surface is None:
+        return None
+    allowed = REACTION_PALETTE_BY_SURFACE.get(surface)
     if allowed is None or emoji.replace(EMOJI_PRESENTATION_SELECTOR, "") in allowed:
         return None
     return (

@@ -49,6 +49,7 @@ from app.services.composio.proxy_client import ProxyRequest
 from app.utils.concurrency import ContextThreadPoolExecutor
 from app.utils.errors import AppError
 from app.utils.timezone import Timezone
+from tests.helpers import present
 
 AUTH_CREDS: dict[str, Any] = {"user_id": "user_test_123"}
 GMAIL_TOOLS = "app.services.composio.custom_tools.gmail_tools"
@@ -467,8 +468,10 @@ class TestFetchInputsModelsSend:
     @pytest.mark.regression
     def test_the_desk_bucket_the_mail_prompt_names_is_a_field_a_fetch_may_ask_for(self):
         # Sentry GAIA-BACKEND-46R: Inbox desk runs listed "bucket" in fields and were refused.
-        request = FetchMessagesInput.model_validate({"fields": ["id", "subject", "bucket"]})
-        assert request.fields == ["id", "subject", "bucket"]
+        request = FetchMessagesInput.model_validate(
+            {"fields": ["id", "subject", "bucket", "hints"]}
+        )
+        assert request.fields == ["id", "subject", "bucket", "hints"]
 
     @pytest.mark.regression
     def test_an_unknown_field_is_dropped_not_refused(self):
@@ -791,7 +794,7 @@ class TestTheDesksSweep:
             if re.match(r".+/users/me/messages/?$", request.endpoint):
                 refs = [{"id": f"m{i}"} for i in range(size)]
                 return {"messages": refs, "resultSizeEstimate": size}
-            formats.append(request.query["format"])
+            formats.append(present(request.query)["format"])
             n = int(request.endpoint.rsplit("/m", 1)[1])
             headers = [
                 {"name": "From", "value": senders[n % len(senders)]},
@@ -875,7 +878,7 @@ class TestTheDesksSweep:
                 if estimate is not None:
                     page["resultSizeEstimate"] = estimate
                 return page
-            formats.append(request.query["format"])
+            formats.append(present(request.query)["format"])
             n = int(request.endpoint.rsplit("/m", 1)[1])
             return {
                 "id": f"m{n}",
@@ -1025,7 +1028,7 @@ class TestATodoRunsFetchIsBucketed:
 
         result = self._fetch(mock_proxy, bucketer)
 
-        (user_id, todo_id, views), _ = bucketer.await_args
+        (user_id, todo_id, views), _ = present(bucketer.await_args)
         assert (user_id, todo_id) == (AUTH_CREDS["user_id"], "desk-1")
         assert [v.id for v in views] == ["msg-1"]
         assert [m["bucket"] for m in result["messages"]] == ["act"]
@@ -1038,6 +1041,23 @@ class TestATodoRunsFetchIsBucketed:
         (message,) = result["messages"]
         assert set(message) == {"id", "subject", "bucket"}
         assert message["bucket"] == "fyi"
+
+    def test_a_fetched_message_carries_its_area_hints_through_the_tool_projection(
+        self, mock_proxy: MagicMock
+    ) -> None:
+        async def bucketed(
+            user_id: str, todo_id: str, views: list[GmailMessageView]
+        ) -> list[GmailMessageView]:
+            return [
+                view.model_copy(update={"hints": ["money:payment", "shipping:package"]})
+                for view in views
+            ]
+
+        result = self._fetch(mock_proxy, AsyncMock(side_effect=bucketed), fields=["id", "subject"])
+
+        (message,) = result["messages"]
+        assert message["hints"] == ["money:payment", "shipping:package"]
+        assert set(message) == {"id", "subject", "hints"}
 
     def test_a_count_only_sweep_is_never_bucketed(self, mock_proxy: MagicMock) -> None:
         bucketer = self._bucketing(DeskBucket.JUNK)
@@ -1402,7 +1422,7 @@ class TestTheThreadRead:
         def serve(request: ProxyRequest) -> dict[str, Any]:
             if re.match(r".+/users/me/messages/?$", request.endpoint):
                 return {"messages": [{"id": "msg-1", "threadId": "thread-1"}]}
-            thread_id = re.search(r"/threads/([^/]+)$", request.endpoint).group(1)
+            thread_id = present(re.search(r"/threads/([^/]+)$", request.endpoint)).group(1)
             payload = single(
                 ProxyRequest(user_id="u", toolkit="gmail", endpoint=request.endpoint, method="GET")
             )
@@ -1632,7 +1652,7 @@ class TestAMessageReadForMetadataStaysAMetadataRead:
 
         def _serve(request: ProxyRequest) -> dict[str, Any]:
             if "/users/me/messages/" in request.endpoint and (request.query or {}).get("format"):
-                formats.append(request.query["format"])
+                formats.append(present(request.query)["format"])
             return mailbox(request)
 
         mock_proxy.side_effect = _serve
@@ -1659,7 +1679,7 @@ class TestAMessageReadForMetadataStaysAMetadataRead:
 
         def _serve(request: ProxyRequest) -> dict[str, Any]:
             if "/users/me/messages/" in request.endpoint and (request.query or {}).get("format"):
-                formats.append(request.query["format"])
+                formats.append(present(request.query)["format"])
             return mailbox(request)
 
         mock_proxy.side_effect = _serve
@@ -1683,7 +1703,7 @@ class TestAMessageReadForMetadataStaysAMetadataRead:
 
         def _serve(request: ProxyRequest) -> dict[str, Any]:
             if "/users/me/messages/" in request.endpoint and (request.query or {}).get("format"):
-                formats.append(request.query["format"])
+                formats.append(present(request.query)["format"])
             return mailbox(request)
 
         mock_proxy.side_effect = _serve
@@ -1814,7 +1834,7 @@ class TestAPartialThreadRead:
         """Gmail's 404 on one thread of a batch drops that thread, never the batch."""
 
         def _serve(request: ProxyRequest) -> dict[str, Any]:
-            thread_id = re.search(r"/users/me/threads/([^/]+)$", request.endpoint).group(1)
+            thread_id = present(re.search(r"/users/me/threads/([^/]+)$", request.endpoint)).group(1)
             if thread_id == gone:
                 raise AppError(message="gmail API error (404)", status_code=404)
             return {"id": thread_id, "messages": [{"id": f"m-{thread_id}", "threadId": thread_id}]}

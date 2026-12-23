@@ -77,6 +77,7 @@ class SubscriptionEventKind(StrEnum):
     FAILED = "failed"
     ON_HOLD = "on_hold"
     PLAN_CHANGED = "plan_changed"
+    CANCEL_WITHDRAWN = "cancel_withdrawn"
 
 
 @dataclass(frozen=True)
@@ -142,6 +143,10 @@ def _active_state(data: DodoSubscriptionData) -> SubscriptionUpdate:
         desired.previous_billing_date = data.previous_billing_date
     if data.discount_id is not None:
         desired.discount_id = data.discount_id
+    if "cancel_at_next_billing_date" in data.model_fields_set:
+        # A renewal after a cancel was taken back is what tells us it no longer ends.
+        desired.cancel_at_next_billing_date = data.cancel_at_next_billing_date
+        desired.cancelled_at = data.cancelled_at
     return desired
 
 
@@ -179,6 +184,15 @@ def _plan_changed_state(data: DodoSubscriptionData) -> SubscriptionUpdate:
     )
 
 
+def _cancel_withdrawn_state(data: DodoSubscriptionData) -> SubscriptionUpdate:
+    """Build the update for a scheduled cancel taken back; the status never moved, so it stays out."""
+    return SubscriptionUpdate(
+        cancel_at_next_billing_date=False,
+        cancelled_at=None,
+        customer_id=data.customer.customer_id,
+    )
+
+
 # What each event kind says the row should now have.
 DESIRED_STATE: dict[SubscriptionEventKind, Callable[[DodoSubscriptionData], SubscriptionUpdate]] = {
     SubscriptionEventKind.ACTIVATED: _active_state,
@@ -188,6 +202,7 @@ DESIRED_STATE: dict[SubscriptionEventKind, Callable[[DodoSubscriptionData], Subs
     SubscriptionEventKind.FAILED: partial(_lapsed_state, SubscriptionStatus.FAILED),
     SubscriptionEventKind.ON_HOLD: partial(_lapsed_state, SubscriptionStatus.ON_HOLD),
     SubscriptionEventKind.PLAN_CHANGED: _plan_changed_state,
+    SubscriptionEventKind.CANCEL_WITHDRAWN: _cancel_withdrawn_state,
 }
 
 
@@ -279,6 +294,16 @@ def _capture_transition(
                     billing_interval=data.payment_frequency_interval,
                 ),
             )
+        case (
+            SubscriptionEventKind.ACTIVATED
+            | SubscriptionEventKind.CANCELLED
+            | SubscriptionEventKind.EXPIRED
+            | SubscriptionEventKind.FAILED
+            | SubscriptionEventKind.ON_HOLD
+            | SubscriptionEventKind.PLAN_CHANGED
+            | SubscriptionEventKind.CANCEL_WITHDRAWN
+        ):
+            pass
 
 
 def paid_person_properties(
@@ -485,7 +510,9 @@ async def apply_subscription_event(event: SubscriptionEvent) -> SubscriptionEven
             subscription_id=data.subscription_id,
             event_at=event.occurred_at.strftime(EVENT_TIME_FORMAT),
             # Guarded by ``_is_stale``: a row with no last event is never stale.
-            row_last_event_at=as_utc(row.last_event_at).strftime(EVENT_TIME_FORMAT),
+            row_last_event_at=as_utc(row.last_event_at).strftime(EVENT_TIME_FORMAT)
+            if row.last_event_at is not None
+            else None,
         )
         return SubscriptionEventResult(SubscriptionEventOutcome.STALE, row.user_id)
 

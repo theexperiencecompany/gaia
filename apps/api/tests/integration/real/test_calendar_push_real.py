@@ -47,7 +47,7 @@ async def test_an_update_reads_then_writes_and_pushes_once(google, broadcast_cha
         EventUpdateRequest(event_id="evt_1", summary="Retro"), USER
     )
 
-    assert [request.args[0].method for request in google.await_args_list] == ["GET", "PUT"]
+    assert [request.args[0].method for request in google.await_args_list] == ["GET", "PATCH"]
     assert await published_broadcasts(broadcast_channel, USER) == [
         {"user_id": USER, "message": {"type": CALENDAR_CHANGED_EVENT}}
     ]

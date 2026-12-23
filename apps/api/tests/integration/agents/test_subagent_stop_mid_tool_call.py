@@ -4,7 +4,7 @@ from typing import Any, cast
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
 from langgraph.checkpoint.memory import InMemorySaver
-from langgraph.graph import END, START, MessagesState, StateGraph
+from langgraph.graph import END, START, MessagesState
 import pytest
 
 from app.agents.core.interruption import INTERRUPTED_TOOL_RESULT
@@ -13,6 +13,7 @@ from app.agents.core.subagents.subagent_runner import (
     SubagentExecutionContext,
     execute_subagent_stream,
 )
+from tests.helpers import state_graph
 
 pytestmark = pytest.mark.integration
 
@@ -56,7 +57,7 @@ def _route(state: MessagesState) -> str:
 
 
 def _graph(model: _StrictProvider) -> Any:
-    builder = StateGraph(MessagesState)
+    builder = state_graph(MessagesState)
     builder.add_node("agent", model)
     builder.add_node("tools", _tools)
     builder.add_edge(START, "agent")

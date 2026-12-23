@@ -35,6 +35,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
@@ -148,6 +149,68 @@ def declared(section: dict[str, Any]) -> dict[str, str]:
     return {k: v for k, v in section.items() if not k.startswith("$")}
 
 
+@dataclass(frozen=True)
+class RuntimeKeys:
+    """The envelope keys one runtime must, may and must not stamp."""
+
+    runtime: str
+    required: dict[str, str]
+    optional: dict[str, str]
+    forbidden: dict[str, str]
+
+
+def _check_shared_keys(
+    event: dict[str, Any], where: str, shared: dict[str, Any], failures: Failures
+) -> None:
+    for key, spec in shared.items():
+        if key not in event:
+            failures.add("envelope", f"{where}: missing shared envelope key {key!r}")
+            continue
+        actual = json_type(event[key])
+        if actual != spec["type"]:
+            failures.add(
+                "envelope",
+                f"{where}: {key!r} is {actual}, contract says {spec['type']}",
+            )
+            continue
+        pattern = spec.get("pattern")
+        if pattern and not re.fullmatch(pattern, str(event[key])):
+            failures.add(
+                "envelope",
+                f"{where}: {key}={event[key]!r} does not match {pattern}",
+            )
+        allowed = spec.get("enum")
+        if allowed and event[key] not in allowed:
+            failures.add("envelope", f"{where}: {key}={event[key]!r} not in {allowed}")
+
+
+def _check_runtime_keys(
+    event: dict[str, Any], where: str, keys: RuntimeKeys, failures: Failures
+) -> None:
+    for key, expected in keys.required.items():
+        if key not in event:
+            failures.add("envelope", f"{where}: missing required {keys.runtime} key {key!r}")
+        elif json_type(event[key]) != expected:
+            failures.add(
+                "envelope",
+                f"{where}: {key!r} is {json_type(event[key])}, contract says {expected}",
+            )
+    for key, expected in keys.optional.items():
+        if key in event and json_type(event[key]) != expected:
+            failures.add(
+                "envelope",
+                f"{where}: {key!r} is {json_type(event[key])}, but the other runtime "
+                f"stamps it as {expected} — the shared key must keep one type",
+            )
+    for key in keys.forbidden:
+        if key in event:
+            failures.add(
+                "envelope",
+                f"{where}: carries {key!r}, which contract.json declares Python-only — "
+                f"declare it as shared if emitting it here is intended",
+            )
+
+
 def check_envelope(
     runtime: str, events: list[dict[str, Any]], contract: dict[str, Any], failures: Failures
 ) -> None:
@@ -163,55 +226,17 @@ def check_envelope(
     python_only = declared(envelope["python_only"])
     ts_envelope = declared(envelope["typescript_envelope"])
     # Required-on-this-runtime vs may-appear-and-must-then-match.
-    required = python_only if runtime == "python" else ts_envelope
-    optional = ts_envelope if runtime == "python" else {}
-    forbidden = {} if runtime == "python" else python_only
+    keys = RuntimeKeys(
+        runtime=runtime,
+        required=python_only if runtime == "python" else ts_envelope,
+        optional=ts_envelope if runtime == "python" else {},
+        forbidden={} if runtime == "python" else python_only,
+    )
 
     for event in events:
         where = f"{runtime} {event.get('message')!r}"
-        for key, spec in shared.items():
-            if key not in event:
-                failures.add("envelope", f"{where}: missing shared envelope key {key!r}")
-                continue
-            actual = json_type(event[key])
-            if actual != spec["type"]:
-                failures.add(
-                    "envelope",
-                    f"{where}: {key!r} is {actual}, contract says {spec['type']}",
-                )
-                continue
-            pattern = spec.get("pattern")
-            if pattern and not re.fullmatch(pattern, str(event[key])):
-                failures.add(
-                    "envelope",
-                    f"{where}: {key}={event[key]!r} does not match {pattern}",
-                )
-            allowed = spec.get("enum")
-            if allowed and event[key] not in allowed:
-                failures.add("envelope", f"{where}: {key}={event[key]!r} not in {allowed}")
-
-        for key, expected in required.items():
-            if key not in event:
-                failures.add("envelope", f"{where}: missing required {runtime} key {key!r}")
-            elif json_type(event[key]) != expected:
-                failures.add(
-                    "envelope",
-                    f"{where}: {key!r} is {json_type(event[key])}, contract says {expected}",
-                )
-        for key, expected in optional.items():
-            if key in event and json_type(event[key]) != expected:
-                failures.add(
-                    "envelope",
-                    f"{where}: {key!r} is {json_type(event[key])}, but the other runtime "
-                    f"stamps it as {expected} — the shared key must keep one type",
-                )
-        for key in forbidden:
-            if key in event:
-                failures.add(
-                    "envelope",
-                    f"{where}: carries {key!r}, which contract.json declares Python-only — "
-                    f"declare it as shared if emitting it here is intended",
-                )
+        _check_shared_keys(event, where, shared, failures)
+        _check_runtime_keys(event, where, keys, failures)
 
 
 def check_collision(
@@ -352,6 +377,67 @@ def diff_pair(label: str, py: dict[str, str], ts: dict[str, str], failures: Fail
             )
 
 
+def _check_scenario(
+    scenario: dict[str, Any],
+    captures: dict[str, list[dict[str, Any]]],
+    contract: dict[str, Any],
+    failures: Failures,
+) -> None:
+    """Diff the line each runtime emitted for one contract scenario."""
+    envelope = contract["envelope"]
+    # Keys contract.json declares asymmetric. check_envelope type-checks them
+    # per runtime; excluding them here keeps the pair diff about real drift.
+    asymmetric = set(declared(envelope["python_only"])) | set(
+        declared(envelope["typescript_envelope"])
+    )
+
+    if scenario["kind"] == "realtime":
+        py = find_by_message(captures["python"], scenario["message"])
+        ts = find_by_message(captures["typescript"], scenario["message"])
+    else:
+        py = find_boundary(captures["python"], contract, "python", scenario["outcome"])
+        ts = find_boundary(captures["typescript"], contract, "typescript", scenario["outcome"])
+
+    for runtime, event in (("python", py), ("typescript", ts)):
+        if event is None:
+            failures.add(
+                "scenario",
+                f"{runtime}: scenario {scenario['id']!r} produced no line — the emitter and "
+                f"contract.json disagree about what this runtime emits",
+            )
+    if py is None or ts is None:
+        return
+
+    label = f"scenario {scenario['id']}"
+    # The boundary event name differs by design (worker_task vs bot_event)
+    # and is declared per runtime in the contract, so it is not compared.
+    py_shape = shape(py, asymmetric | {"message"})
+    ts_shape = shape(ts, asymmetric | {"message"})
+    diff_pair(label, py_shape, ts_shape, failures)
+
+    if scenario.get("carries_exception") and scenario["kind"] == "realtime":
+        check_exception_fields("python", py, contract, failures)
+        check_exception_fields("typescript", ts, contract, failures)
+
+    if scenario["kind"] != "boundary":
+        return
+
+    check_boundary_fields("python", py, contract, failures)
+    check_boundary_fields("typescript", ts, contract, failures)
+    for key in contract["boundary"]["entry_arrays"]:
+        py_entries = entry_shapes(py, key)
+        ts_entries = entry_shapes(ts, key)
+        if len(py_entries) != len(ts_entries):
+            failures.add(
+                "cross-runtime",
+                f"{label}: {key}[] has {len(py_entries)} entries in Python and "
+                f"{len(ts_entries)} in TypeScript",
+            )
+            continue
+        for index, (py_entry, ts_entry) in enumerate(zip(py_entries, ts_entries, strict=True)):
+            diff_pair(f"{label} {key}[{index}]", py_entry, ts_entry, failures)
+
+
 def main() -> int:
     """Emit from both runtimes, validate each, and diff the two shapes."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -361,13 +447,6 @@ def main() -> int:
     args = parser.parse_args()
 
     contract = json.loads(CONTRACT_PATH.read_text(encoding="utf-8"))
-    envelope = contract["envelope"]
-    # Keys contract.json declares asymmetric. check_envelope type-checks them
-    # per runtime; excluding them here keeps the pair diff about real drift.
-    asymmetric = set(declared(envelope["python_only"])) | set(
-        declared(envelope["typescript_envelope"])
-    )
-
     probe = contract["resolution_probe"]
     captures = {
         "python": run_emitter("Python", PYTHON_EMITTER, probe["environment"]),
@@ -386,51 +465,7 @@ def main() -> int:
         check_resolution(runtime, events, probe, failures)
 
     for scenario in contract["scenarios"]:
-        if scenario["kind"] == "realtime":
-            py = find_by_message(captures["python"], scenario["message"])
-            ts = find_by_message(captures["typescript"], scenario["message"])
-        else:
-            py = find_boundary(captures["python"], contract, "python", scenario["outcome"])
-            ts = find_boundary(captures["typescript"], contract, "typescript", scenario["outcome"])
-
-        for runtime, event in (("python", py), ("typescript", ts)):
-            if event is None:
-                failures.add(
-                    "scenario",
-                    f"{runtime}: scenario {scenario['id']!r} produced no line — the emitter and "
-                    f"contract.json disagree about what this runtime emits",
-                )
-        if py is None or ts is None:
-            continue
-
-        label = f"scenario {scenario['id']}"
-        # The boundary event name differs by design (worker_task vs bot_event)
-        # and is declared per runtime in the contract, so it is not compared.
-        py_shape = shape(py, asymmetric | {"message"})
-        ts_shape = shape(ts, asymmetric | {"message"})
-        diff_pair(label, py_shape, ts_shape, failures)
-
-        if scenario.get("carries_exception") and scenario["kind"] == "realtime":
-            check_exception_fields("python", py, contract, failures)
-            check_exception_fields("typescript", ts, contract, failures)
-
-        if scenario["kind"] != "boundary":
-            continue
-
-        check_boundary_fields("python", py, contract, failures)
-        check_boundary_fields("typescript", ts, contract, failures)
-        for key in contract["boundary"]["entry_arrays"]:
-            py_entries = entry_shapes(py, key)
-            ts_entries = entry_shapes(ts, key)
-            if len(py_entries) != len(ts_entries):
-                failures.add(
-                    "cross-runtime",
-                    f"{label}: {key}[] has {len(py_entries)} entries in Python and "
-                    f"{len(ts_entries)} in TypeScript",
-                )
-                continue
-            for index, (py_entry, ts_entry) in enumerate(zip(py_entries, ts_entries, strict=True)):
-                diff_pair(f"{label} {key}[{index}]", py_entry, ts_entry, failures)
+        _check_scenario(scenario, captures, contract, failures)
 
     if failures:
         print(f"FAIL — {len(failures.items)} wide-event shape divergence(s):")

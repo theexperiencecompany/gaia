@@ -3,6 +3,7 @@
 import { Separator, Skeleton, Tabs, TextArea } from "@heroui/react";
 import { FileEmpty02Icon, PencilEdit02Icon } from "@icons";
 import type { MemoryDocType, MemoryDocument } from "@shared/api/generated";
+import { CORE_DOCUMENTS } from "@shared/cards/core-documents";
 import { formatDistanceToNow } from "date-fns";
 import { type ReactNode, useEffect, useState, useTransition } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
@@ -12,7 +13,6 @@ import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
 import { memoryApi } from "@/features/memory/api/memoryApi";
 import { MemoryEmptyState } from "@/features/memory/components/MemoryEmptyState";
-import { CORE_DOCUMENTS } from "@/features/memory/constants";
 import { toast } from "@/lib/toast";
 
 const MARKDOWN_COMPONENTS: Components = {

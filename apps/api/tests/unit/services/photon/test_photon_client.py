@@ -1,9 +1,10 @@
 """Tests for app/services/photon/photon_client.py."""
 
 from base64 import b64encode
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 import json
+from typing import cast
 from unittest.mock import patch
 
 import httpx
@@ -18,6 +19,7 @@ from app.services.photon.photon_client import (
     unregister_shared_user,
 )
 from app.utils.errors import AppError
+from tests.helpers import at
 
 # Spelled out rather than imported: importing the module's own constants would
 # compare a mutated value against itself, so a wrong string would still pass.
@@ -81,14 +83,16 @@ _RealAsyncClient = httpx.AsyncClient
 
 
 @contextmanager
-def _photon(handler: httpx.MockTransport) -> Iterator[list[dict[str, object]]]:
+def _photon(handler: httpx.MockTransport) -> Generator[list[dict[str, object]]]:
     """Patch settings + AsyncClient, yielding the kwargs each client was built with."""
     client_kwargs: list[dict[str, object]] = []
 
     def build(**kwargs: object) -> httpx.AsyncClient:
         client_kwargs.append(kwargs)
         return _RealAsyncClient(
-            transport=handler, base_url="https://spectrum.photon.codes", auth=kwargs.get("auth")
+            transport=handler,
+            base_url="https://spectrum.photon.codes",
+            auth=cast("tuple[str, str] | None", kwargs.get("auth")),
         )
 
     with (
@@ -258,7 +262,7 @@ class TestRegisterSharedUser:
         assert error.fix == RETRY_FIX
         assert error.status_code == 502
         assert error.why == photon_client._UPSTREAM_WHY
-        issues = repr(error.meta["upstream"]["validation_errors"])
+        issues = repr(at(error.meta, "upstream", "validation_errors"))
         assert "phoneNumber" in issues
         # include_url=False keeps pydantic's doc links out of the wide event.
         assert PYDANTIC_DOC_URL not in issues
@@ -418,7 +422,7 @@ class TestUnregisterSharedUser:
         assert error.fix == RETRY_FIX
         assert error.status_code == 502
         assert error.why == photon_client._UPSTREAM_WHY
-        issues = repr(error.meta["upstream"]["validation_errors"])
+        issues = repr(at(error.meta, "upstream", "validation_errors"))
         assert "phoneNumber" in issues
         assert PYDANTIC_DOC_URL not in issues
 

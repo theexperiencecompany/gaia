@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+from typing import cast
 
 import aio_pika
 from aio_pika import Message
@@ -19,11 +20,12 @@ from app.constants.outbound import (
     work_queue_arguments,
 )
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
+from app.utils.configured import configured
 from shared.py.wide_events import log
 
 
 class RabbitMQPublisher:
-    def __init__(self, amqp_url: str):
+    def __init__(self, amqp_url: str) -> None:
         self.amqp_url = amqp_url
         self.connection: AbstractRobustConnection | None = None
         self.channel: AbstractChannel | None = None
@@ -224,7 +226,7 @@ async def init_rabbitmq_publisher() -> RabbitMQPublisher:
     """
     log.debug(f"{LogTag.STARTUP} Initializing RabbitMQ publisher")
 
-    rabbitmq_url: str = settings.RABBITMQ_URL
+    rabbitmq_url = configured(settings.RABBITMQ_URL, "RABBITMQ_URL")
     publisher = RabbitMQPublisher(rabbitmq_url)
     await publisher.connect()
 
@@ -237,7 +239,9 @@ async def get_rabbitmq_publisher() -> RabbitMQPublisher:
     Raises:
         RuntimeError: If the publisher is not available.
     """
-    publisher_instance: RabbitMQPublisher | None = await providers.aget("rabbitmq_publisher")
+    publisher_instance = cast(
+        "RabbitMQPublisher | None", await providers.aget("rabbitmq_publisher")
+    )
     if publisher_instance is None:
         raise RuntimeError("RabbitMQ publisher not available")
     return publisher_instance

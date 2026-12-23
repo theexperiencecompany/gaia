@@ -49,9 +49,6 @@ vi.mock("@/components/ui/message-scroller", () => ({
 vi.mock("@/features/chat/components/image/GeneratedImageSheet", () => ({
   default: () => null,
 }));
-vi.mock("@/features/chat/components/memory/MemoryModal", () => ({
-  default: () => null,
-}));
 vi.mock("@/features/chat/components/bubbles/bot/SearchedImageDialog", () => ({
   default: () => null,
 }));

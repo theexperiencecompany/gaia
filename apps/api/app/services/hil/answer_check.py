@@ -13,16 +13,24 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 import re
-from typing import TYPE_CHECKING, Literal, get_args
+from typing import TYPE_CHECKING, Literal, cast, get_args
 
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.models.conversation_log_models import (
+    ApprovalDecided,
     ApprovalRequested,
+    BargeIn,
     Entry,
     Notice,
     Reply,
+    ReplySettled,
+    StopRequested,
+    TodoWoke,
     UserMessage,
+    WaitMet,
     WorkFinished,
+    WorkflowFired,
+    WorkStarted,
 )
 
 if TYPE_CHECKING:
@@ -31,7 +39,7 @@ if TYPE_CHECKING:
 
 #: Why the agent reads the user's words as this item's answer.
 Anchor = Literal["follows", "named", "reply_to"]
-_ANCHORS: tuple[Anchor, ...] = get_args(Anchor)
+_ANCHORS = cast("tuple[Anchor, ...]", get_args(Anchor))
 #: How far back the log is read for what GAIA last sent before the message.
 _LOOKBACK = 40
 #: The end of a refusal when no reason ties the message to the item.
@@ -227,6 +235,19 @@ def _last_sent(before: Sequence[Entry]) -> Entry | None:
                 return entry
             case Reply(text=text) if text.strip():
                 return entry
+            case (
+                StopRequested()
+                | BargeIn()
+                | WorkflowFired()
+                | TodoWoke()
+                | WorkStarted()
+                | ApprovalDecided()
+                | WorkFinished()
+                | Reply()
+                | ReplySettled()
+                | WaitMet()
+            ):
+                pass
     return None
 
 
@@ -246,6 +267,20 @@ def _is_items(item: OpenItem, entry: Entry | None, before: Sequence[Entry]) -> b
                 and asked in _plain(earlier.report)
                 for earlier in before
             )
+        case (
+            None
+            | UserMessage()
+            | StopRequested()
+            | BargeIn()
+            | WorkflowFired()
+            | TodoWoke()
+            | WorkStarted()
+            | ApprovalDecided()
+            | WorkFinished()
+            | ReplySettled()
+            | WaitMet()
+        ):
+            pass
     return False
 
 

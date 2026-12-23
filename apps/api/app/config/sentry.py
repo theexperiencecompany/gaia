@@ -20,6 +20,7 @@ from app.config.loggers import REQUEST_LOGGER_NAME
 from app.config.sentry_scrub import scrub_request
 from app.config.settings import settings
 from app.constants.log_tags import LogTag
+from app.utils.narrowing import is_json_object
 from shared.py.logging import (
     ARQ_LOGGER_DISPLAY_NAME,
     MCP_USE_LOGGER_DISPLAY_NAME,
@@ -88,7 +89,7 @@ _FINGERPRINT_MESSAGE_CHARS = 160
 def _scrub_pii(extra: Mapping[str, object]) -> dict[str, object]:
     """Drop direct identifiers from wide-event fields, including nested dicts (user.email)."""
     return {
-        key: _scrub_pii(value) if isinstance(value, dict) else value
+        key: _scrub_pii(value) if is_json_object(value) else value
         for key, value in extra.items()
         if key not in _PII_KEYS
     }
@@ -261,13 +262,13 @@ def _attribute_user(event: Event) -> None:
 
 def _before_send(event: Event, hint: Hint) -> Event | None:
     """Decide every event's fate: drop retried LLM attempts and handled tool errors, then scrub, group and attribute it."""
-    event = _drop_llm_attempt_errors(event, hint)
-    if event is None:
+    sent = _drop_llm_attempt_errors(event, hint)
+    if sent is None:
         return None
-    event = _drop_tool_errors_returned_to_model(event, hint)
-    if event is None:
+    unhandled = _drop_tool_errors_returned_to_model(sent, hint)
+    if unhandled is None:
         return None
-    event = scrub_request(event)
+    event = scrub_request(unhandled)
     try:
         _attribute_user(event)
         fingerprint = _stable_fingerprint(event)

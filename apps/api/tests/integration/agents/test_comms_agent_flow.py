@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.runnables import RunnableConfig
 import pytest
 
 from app.agents.core.graph_builder.build_graph import build_comms_graph
@@ -22,14 +23,14 @@ from app.models.integration_models import UserIntegrationCapabilities
 from app.models.integrations.weather import WeatherLocation, WeatherReport
 from app.models.memory_models import MemoryEntry
 from shared.py.ids import new_object_id
-from tests.helpers import create_fake_llm, create_fake_llm_with_tool_calls
+from tests.helpers import at, create_fake_llm, create_fake_llm_with_tool_calls
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
 
 
-def _thread_config() -> dict:
+def _thread_config() -> RunnableConfig:
     """Return a step-path run's identity; the HIL gate refuses a tool call without stream and conversation ids."""
     thread_id = str(uuid4())
     return {
@@ -384,7 +385,7 @@ class TestCommsAgentFlow:
                 # add_memory reads user_id from config["metadata"], not config["configurable"];
                 # both keys must be present since LangGraph itself requires "configurable".
                 user_id = str(uuid4())
-                config = {
+                config: RunnableConfig = {
                     "configurable": {"thread_id": str(uuid4()), "user_id": user_id},
                     "metadata": {"user_id": user_id},
                 }
@@ -448,6 +449,6 @@ class TestCommsAgentFlow:
 
         cards = [c for c in custom_chunks if isinstance(c, dict) and "weather_data" in c]
         assert len(cards) == 1
-        assert cards[0]["location"] == "Mumbai,IN"
-        assert cards[0]["weather_data"]["location"]["city"] == "Mumbai"
-        assert cards[0]["weather_data"]["main"]["temp"] == 29.5
+        assert at(cards, 0, "location") == "Mumbai,IN"
+        assert at(cards, 0, "weather_data", "location", "city") == "Mumbai"
+        assert at(cards, 0, "weather_data", "main", "temp") == 29.5

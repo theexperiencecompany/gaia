@@ -26,6 +26,7 @@ from botocore.config import Config
 from app.config.settings import settings
 from app.constants.log_tags import LogTag
 from app.services.browser.shot_store import SHOT_SUFFIX, store_step_screenshot
+from app.utils.configured import configured
 from shared.py.wide_events import log
 
 _UPLOAD_TIMEOUT_SECONDS = 15
@@ -45,6 +46,7 @@ def _r2_public_base() -> str | None:
         settings.CLOUDFLARE_ACCOUNT_ID
         and settings.R2_ACCESS_KEY_ID
         and settings.R2_SECRET_ACCESS_KEY
+        and settings.R2_BUCKET
         and base
     ):
         return None
@@ -72,7 +74,10 @@ def _r2_client() -> _S3Putter:
 def _put(image: bytes, key: str) -> None:
     # A frame stored under the wrong type is also *served* under it.
     _r2_client().put_object(
-        Bucket=settings.R2_BUCKET, Key=key, Body=image, ContentType=_CONTENT_TYPE
+        Bucket=configured(settings.R2_BUCKET, "R2_BUCKET"),
+        Key=key,
+        Body=image,
+        ContentType=_CONTENT_TYPE,
     )
 
 

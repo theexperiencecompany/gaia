@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.factories import run_outcome
-from tests.helpers import ensure_postgres_conversation
+from tests.helpers import ensure_postgres_conversation, present
 
 from app.constants.briefing import BRIEFING_RHYTHM_WORKFLOW_KEYS
 from app.constants.notifications import NotificationChannel
@@ -942,7 +942,7 @@ class TestTriggerLastEvent:
 
         after_recent, after_stale = await self._stamps(pg_engine, recent.id, stale.id)
         assert after_recent == before_recent
-        assert after_stale > before_stale
+        assert present(after_stale) > present(before_stale)
 
 
 class TestUniqueKeys:

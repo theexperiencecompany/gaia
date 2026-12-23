@@ -7,7 +7,7 @@ is the migrator's direct one: the app's URL may go through a transaction-mode po
 hands each transaction a different server session and so cannot hold a session lock.
 """
 
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 
 from sqlalchemy import func, select, text
@@ -19,7 +19,7 @@ from app.db.postgresql import create_postgres_engine
 
 
 @asynccontextmanager
-async def release_lock(on_wait: Callable[[], None]) -> AsyncIterator[None]:
+async def release_lock(on_wait: Callable[[], None]) -> AsyncGenerator[None]:
     """Hold the release lock for the block, calling on_wait first when another runner holds it."""
     # pragma: no mutate start — the dispose in the finally closes a pooled connection just as NullPool does
     engine = create_postgres_engine(

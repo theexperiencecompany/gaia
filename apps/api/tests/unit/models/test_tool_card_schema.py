@@ -176,7 +176,9 @@ def test_no_two_published_cards_share_a_mutable_part() -> None:
 
 def test_a_model_a_route_already_publishes_keeps_the_routes_rendering() -> None:
     board = {**deepcopy(_BOARD), "description": "The route's own rendering."}
-    board["properties"] = dict(reversed(board["properties"].items()))
+    properties = board["properties"]
+    assert isinstance(properties, dict)
+    board["properties"] = dict(reversed(properties.items()))
     board["required"] = ["shade", "pins"]
 
     schemas = _published_schemas(_document(Board=board))

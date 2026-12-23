@@ -18,6 +18,7 @@ from app.db.repositories.users import user_repository
 from app.schemas.usage import BadgeTier
 from app.services.usage_activity import _record_tier, get_activity
 from app.utils.timezone import Timezone
+from tests.helpers import last_await
 
 USER = "user-activity-1"
 TODAY = date(2026, 3, 4)
@@ -224,7 +225,7 @@ class TestGetActivity:
             monkeypatch.undo()
             time.tzset()
 
-        assert ranks.await_args.args[0] == date(2026, 2, 3)
+        assert last_await(ranks).args[0] == date(2026, 2, 3)
 
     async def test_an_empty_window_is_a_zero_filled_grid(self, rollups: AsyncMock) -> None:
         result = await get_activity(USER, 4, UTC_ZONE)

@@ -9,6 +9,7 @@ Arguments are interrogate's own: python3 tools/lints/docstring_coverage.py -c py
 from __future__ import annotations
 
 import ast
+from typing import override
 
 from interrogate import cli, visit
 
@@ -33,6 +34,7 @@ class WithDocCoverageVisitor(visit.CoverageVisitor):
     """interrogate's visitor, plus @with_doc as a docstring."""
 
     @staticmethod
+    @override
     def _has_doc(node: ast.AST) -> bool:
         return bool(_interrogate_has_doc(node)) or documented_by_decorator(node)
 
@@ -40,7 +42,7 @@ class WithDocCoverageVisitor(visit.CoverageVisitor):
 def main() -> None:
     """Swap in the @with_doc-aware visitor, then hand the command line to interrogate."""
     # interrogate.coverage builds its visitor through this module attribute on every file.
-    visit.CoverageVisitor = WithDocCoverageVisitor
+    vars(visit)["CoverageVisitor"] = WithDocCoverageVisitor
     cli.main(prog_name="interrogate")
 
 

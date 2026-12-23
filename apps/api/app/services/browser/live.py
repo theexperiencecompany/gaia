@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import defaultdict
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 import time
@@ -175,7 +175,7 @@ class LiveBrowser:
         await _save(self.owner.conversation_id, self.record)
 
     @asynccontextmanager
-    async def in_use(self) -> AsyncIterator[LiveBrowser]:
+    async def in_use(self) -> AsyncGenerator[LiveBrowser]:
         """Hold the browser for one tool call, saved afterwards unless that call released it."""
         async with self.lock:
             self.this_run()
@@ -302,7 +302,7 @@ async def _hold_back_unattended(owner: BrowserOwner, url: str | None) -> None:
 
 
 @asynccontextmanager
-async def _opening_for(user_id: str) -> AsyncIterator[None]:
+async def _opening_for(user_id: str) -> AsyncGenerator[None]:
     """Hold the user's opening lock, so their opens count room under the cap one at a time; refuse when it stays taken."""
     lock = DistributedLock(
         f"{BROWSER_OPENING_PREFIX}{user_id}",

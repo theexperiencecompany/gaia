@@ -34,7 +34,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from _common import Violation
+from _common import Violation, parse_module
 
 RULE = "wide-events-logging"
 WHY = (
@@ -189,7 +189,7 @@ def check(files: list[Path]) -> list[Violation]:
         posix = path.as_posix()
         if "/app/" not in posix:
             continue
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+        tree = parse_module(path)
         if not any(posix.endswith(suffix) for suffix in ALLOWLIST_SUFFIXES):
             for line, detail in _banned_import_lines(tree):
                 violations.append(

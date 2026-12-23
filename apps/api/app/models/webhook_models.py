@@ -83,6 +83,8 @@ class DodoWebhookEventType(str, Enum):
     SUBSCRIPTION_FAILED = "subscription.failed"
     SUBSCRIPTION_ON_HOLD = "subscription.on_hold"
     SUBSCRIPTION_PLAN_CHANGED = "subscription.plan_changed"
+    # A scheduled cancel was taken back before the period ended.
+    SUBSCRIPTION_REACTIVATED = "subscription.reactivated"
 
     # Events Dodo sends that GAIA acknowledges and ignores. Must parse here — an
     # event outside this enum fails validation as a processing error rather than

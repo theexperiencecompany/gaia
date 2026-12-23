@@ -34,7 +34,7 @@ Sort each failure into one bucket before touching code:
 | Failing tests | `test-python (unit-a)` | step 2 |
 | Mutation | survivors, or a module that "reached no verdict" | step 3 |
 | regression-proof | "cannot run on base", "ERRORED on base", "SKIPPED on base" | step 4 |
-| Lint / static | mypy, ruff, ratchets, package-hygiene | step 5 |
+| Lint / static | ty, ruff, ratchets, package-hygiene | step 5 |
 | Not ours | new advisory, stale runner cache, timing flake | prove it (step 6) |
 
 GitHub's API allows 5,000 calls an hour across all tools. Save output to files and
@@ -139,12 +139,11 @@ nohup python3 scripts/ci/mutation.py local app/x.py app/y.py > /tmp/mut.out 2>&1
 ## 6. Lint last, in small batches
 
 Only after the code stops moving. `plr-complexity` is a commit hook now, so a complexity
-violation stops at `git commit`; `mypy-tests` runs at pre-push. To run both without the
-rest: `mise run ratchets`. Otherwise run the exact CI lanes, a few at a time (13 lanes at
+violation stops at `git commit`, and so does a type error in the API. Run the exact CI lanes, a few at a time (13 lanes at
 once ran out of memory on a 16 GB machine):
 
 ```bash
-mise ci:local --only mypy,mypy-api,mypy-shared,mypy-voice-agent,ruff,custom-lints,lint-imports
+mise ci:local --only types-api,types-shared,types-voice-agent,types-tooling,ruff,custom-lints,lint-imports
 mise ci:local --only suppression-hygiene,ignore-whys,ignore-staleness,typed-boundaries,plr-complexity
 mise ci:local --only interrogate,xenon,file-size,observability-ratchet,wide-event-conformance,doc-comments
 mise ci:local --only package-hygiene,deps        # after any JS dependency change

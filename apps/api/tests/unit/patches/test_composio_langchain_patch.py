@@ -12,9 +12,10 @@ from __future__ import annotations
 import typing as t
 
 from composio.utils import shared
+import pytest
 
 # Importing the patch module applies the monkey-patch at import time.
-import app.patches.composio_langchain_patch as patch_module  # noqa: F401  # ratchet-allow -- import for the apply() side effect
+import app.patches.composio_langchain_patch as patch_module
 
 
 class TestAnyOfFlattening:
@@ -60,3 +61,18 @@ class TestPatchInstalled:
         assert shared.json_schema_to_pydantic_type.__name__ == (
             "patched_json_schema_to_pydantic_type"
         )
+
+
+def test_applying_the_patch_rebinds_the_converter_to_one_that_unions_any_of(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """apply() runs at import, so a test must call it for its body to be checked."""
+    # Recorded so the second wrapper apply() installs is undone.
+    monkeypatch.setattr(shared, "json_schema_to_pydantic_type", shared.json_schema_to_pydantic_type)
+
+    patch_module.apply()
+
+    result = shared.json_schema_to_pydantic_type(
+        {"anyOf": [{"type": "string"}, {"type": "number"}]}
+    )
+    assert t.get_args(result) == (str, float)

@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
-from collections.abc import AsyncIterator, Awaitable
+from collections.abc import AsyncGenerator, Awaitable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -30,7 +30,7 @@ from unittest.mock import AsyncMock, MagicMock, call, patch
 
 from e2b import AsyncSandbox, CommandExitException, NotFoundException, SandboxState
 import pytest
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await, present
 
 from app.api.v1.middleware.tiered_rate_limiter import RateLimitExceededException
 from app.config.settings import settings
@@ -334,7 +334,7 @@ async def test_a_fresh_sandbox_is_mounted_with_its_own_shard_credentials() -> No
     ):
         await lifecycle._create_fresh_sandbox("u1", 5, "gaia-coder")
     mount.assert_awaited_once()
-    mounted_sbx, env = mount.await_args.args
+    mounted_sbx, env = last_await(mount).args
     assert mounted_sbx is sbx
     assert env["JFS_META_URL"] == "postgres://db/jfs5"
     assert env["USER_ID"] == "u1"
@@ -506,7 +506,7 @@ async def test_a_wedged_mount_that_still_passes_mountpoint_is_remounted_with_cre
     with patch.object(lifecycle, "_run_mount_script", mount):
         await lifecycle._ensure_mounted(sbx, env)
     mount.assert_awaited_once()
-    assert mount.await_args.args[1] == env, "a remount without credentials mounts nothing"
+    assert last_await(mount).args[1] == env, "a remount without credentials mounts nothing"
 
 
 # --------------------------------------------------------------------------
@@ -1317,7 +1317,7 @@ async def test_a_replacement_tells_the_watching_todos_which_save_came_back() -> 
     previous = _doc("sbx-old", template_id="gaia-coder-8gb")
     previous.state = E2bSandboxState.DEAD
     _, report = await _acquire_lab(uid, sbx, previous)
-    user_id, kind, detail = report.await_args.args
+    user_id, kind, detail = last_await(report).args
     assert (user_id, kind) == (uid, SandboxEventKind.REPLACED)
     assert "2026-10-07T10:00:00Z" in detail
 
@@ -1345,7 +1345,7 @@ async def test_a_failed_agents_home_setup_still_records_the_sandbox_and_tells_th
         assert entry.sandbox is sbx
         assert get_sandbox_pool().get(uid) is entry
         assert repo.record_acquisition.await_args.args[0].sandbox_id == "sbx-new"
-        _user, kind, detail = report.await_args.args
+        _user, kind, detail = last_await(report).args
         assert kind == SandboxEventKind.REPLACED
         assert "setup timed out after 300s" in detail
     finally:
@@ -1431,7 +1431,7 @@ async def test_renewing_pauses_then_resumes_with_a_full_lifetime_and_swaps_the_h
     try:
         old.pause.assert_awaited_once()
         cls.connect.assert_awaited_once_with("sbx-1", timeout=LAB_LIFETIME, api_key="test-e2b-key")
-        assert get_sandbox_pool().get(uid).sandbox is resumed
+        assert present(get_sandbox_pool().get(uid)).sandbox is resumed
     finally:
         get_sandbox_pool().evict(uid)
 
@@ -1462,7 +1462,7 @@ async def test_cancelling_an_already_finished_pause_is_a_no_op() -> None:
 
 
 @asynccontextmanager
-async def _unlocked(_user_id: str) -> AsyncIterator[None]:
+async def _unlocked(_user_id: str) -> AsyncGenerator[None]:
     yield
 
 
@@ -1881,8 +1881,8 @@ async def test_a_renewed_sandbox_is_remounted_before_its_agents_save_again() -> 
         p.start()
     try:
         await lifecycle.renew_sandbox(uid)
-        assert ensure.await_args.args[0] is resumed
-        assert ensure.await_args.args[1]["USER_ID"] == uid
+        assert last_await(ensure).args[0] is resumed
+        assert last_await(ensure).args[1]["USER_ID"] == uid
     finally:
         # Only this test's patches: stopall would also stop the session-wide rate-limit fence.
         for p in reversed(patches):
@@ -1909,7 +1909,7 @@ async def test_a_renew_resumes_on_the_recorded_shard_and_restamps_the_users_reco
     renew_started = time.monotonic()
     try:
         await lifecycle.renew_sandbox(uid)
-        assert get_sandbox_pool().get(uid).timeout_refreshed_at >= renew_started
+        assert present(get_sandbox_pool().get(uid)).timeout_refreshed_at >= renew_started
         repo.get_for_user.assert_awaited_once_with(uid)
         assert ensure.await_args == call(resumed, lifecycle._mount_env(uid, 3))
         repo.touch_last_used.assert_awaited_once_with(uid, timestamp=NOW)

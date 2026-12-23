@@ -8,6 +8,7 @@ import pytest
 from app.config.arq_redis import arq_redis_settings
 from app.constants.db import ARQ_REDIS_CONNECT_TIMEOUT_SECONDS
 from app.utils.redis_utils import RedisPoolManager
+from tests.helpers import last_await
 
 # ---------------------------------------------------------------------------
 # Fixtures — reset the singleton between every test
@@ -67,7 +68,7 @@ class TestGetPool:
             await RedisPoolManager.get_pool()
 
         create_pool.assert_awaited_once_with(arq_redis_settings())
-        assert create_pool.await_args.args[0].conn_timeout == ARQ_REDIS_CONNECT_TIMEOUT_SECONDS
+        assert last_await(create_pool).args[0].conn_timeout == ARQ_REDIS_CONNECT_TIMEOUT_SECONDS
 
     async def test_returns_cached_pool_on_second_call(self) -> None:
         """If _pool is already set, get_pool returns it immediately."""

@@ -1,7 +1,7 @@
 import type { ToolCallsDataEntryData } from "@shared/api/generated";
+import { BashProgramTile } from "@shared/cards/thread/BashProgramTile";
+import { BASH_PROGRAM_ICONS } from "@shared/cards/thread/bash-programs";
 import type { JSX } from "react";
-import { BashProgramTile } from "@/features/chat/components/bubbles/bot/BashProgramTile";
-import { BASH_PROGRAM_ICONS } from "@/features/chat/components/bubbles/bot/bashPrograms";
 import { GalleryToolCalls } from "./GalleryToolCalls";
 
 const PROGRAMS = Object.keys(BASH_PROGRAM_ICONS);

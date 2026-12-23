@@ -699,7 +699,9 @@ def test_a_usage_snapshot_stored_with_feature_titles_still_moves() -> None:
 
 
 def test_metadata_becomes_details_by_its_key_set() -> None:
-    assert details_from_metadata({"todo_id": "t1"}, "todo")["kind"] == "todo"
+    todo = details_from_metadata({"todo_id": "t1"}, "todo")
+    assert todo is not None
+    assert todo["kind"] == "todo"
     assert details_from_metadata({"source": "memory_backfill"}, None) == {"kind": "memory_ready"}
     assert details_from_metadata({"nobody": "wrote this"}, None) is None
     assert details_from_metadata({}, None) is None

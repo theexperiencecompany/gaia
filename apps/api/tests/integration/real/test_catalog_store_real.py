@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 from app.db.tables.vectors import CatalogEmbedding
 from app.db.vector import catalog_store
 from app.db.vector.catalog_store import CatalogEmbedder, CatalogStore
+from tests.helpers import present
 
 pytestmark = pytest.mark.integration
 
@@ -121,7 +122,7 @@ async def test_a_search_ranks_the_namespace_by_cosine_similarity(
 
     assert [hit.key for hit in hits][0] == "send_email"
     assert hits[0].score == pytest.approx(1.0)
-    assert hits[0].score > hits[1].score
+    assert present(hits[0].score) > present(hits[1].score)
     assert hits[0].value == {"description": "send an email"}
     assert hits[0].namespace == (namespace,)
 

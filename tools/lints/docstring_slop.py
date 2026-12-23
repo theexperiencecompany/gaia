@@ -44,9 +44,9 @@ import json
 import os
 from pathlib import Path
 import re
-from typing import NamedTuple, TypedDict, TypeGuard
+from typing import NamedTuple, TypedDict, TypeGuard, cast
 
-from _common import Violation, find_repo_root, ruff_exempt_files
+from _common import Violation, find_repo_root, parse_module, ruff_exempt_files
 
 Documented = ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef
 
@@ -201,17 +201,11 @@ def _module_name(path: Path) -> str:
     return ".".join(parts[start:])
 
 
-@cache
-def _parse(path: Path) -> ast.Module:
-    """Parse a file once per run; the base resolver and the structured-output scan both read it."""
-    return ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-
-
 def _scan(path: Path) -> _Module:
     classes: dict[str, list[str]] = {}
     imports: dict[str, tuple[str, str]] = {}
     module_aliases: dict[str, str] = {}
-    for node in ast.walk(_parse(path)):
+    for node in ast.walk(parse_module(path)):
         if isinstance(node, ast.ClassDef):
             classes[node.name] = [_base_ref(base) for base in node.bases]
         elif isinstance(node, ast.ImportFrom) and node.module:
@@ -261,7 +255,11 @@ def _runtime_base_resolver(files: list[Path], app_root: Path) -> RuntimeBase:
         if qualifier:
             target_module = module_path(module, qualifier)
             source = modules.get(target_module) if target_module else None
-            return (target_module, name) if source and name in source.classes else None
+            return (
+                (target_module, name)
+                if target_module and source and name in source.classes
+                else None
+            )
         scanned = modules.get(module)
         if scanned and name in scanned.classes:
             return module, name
@@ -341,7 +339,9 @@ def _module_signals(tree: ast.AST) -> _ModuleSignals:
 
 def _app_structured_output_names(app_root: Path) -> frozenset[str]:
     """Return every class name passed to with_structured_output/bind_tools anywhere in the app."""
-    return frozenset().union(*(entry.structured_refs for entry in _app_index(app_root).values()))
+    return frozenset[str]().union(
+        *(entry.structured_refs for entry in _app_index(app_root).values())
+    )
 
 
 #: Entries written by another version of this rule are never reused.
@@ -378,14 +378,15 @@ def _read_index_cache(path: Path) -> dict[str, _CachedFile]:
 
 
 def _is_cached_file(entry: object) -> TypeGuard[_CachedFile]:
+    if not isinstance(entry, dict) or entry.keys() != _CachedFile.__annotations__.keys():
+        return False
+    fields = cast("dict[str, object]", entry)
     return (
-        isinstance(entry, dict)
-        and entry.keys() == _CachedFile.__annotations__.keys()
-        and isinstance(entry["stamp"], list)
-        and isinstance(entry["classes"], dict)
-        and isinstance(entry["imports"], dict)
-        and isinstance(entry["module_aliases"], dict)
-        and isinstance(entry["structured_refs"], list)
+        isinstance(fields["stamp"], list)
+        and isinstance(fields["classes"], dict)
+        and isinstance(fields["imports"], dict)
+        and isinstance(fields["module_aliases"], dict)
+        and isinstance(fields["structured_refs"], list)
     )
 
 
@@ -411,7 +412,7 @@ def _app_index(app_root: Path) -> dict[str, _AppFile]:
         key = path.relative_to(app_root).as_posix()
         stat = path.stat()
         stamp = [stat.st_mtime_ns, stat.st_size]
-        entry = stored.get(key)
+        entry: _CachedFile | None = stored.get(key)
         if entry is None or entry["stamp"] != stamp:
             scanned = _scan(path)
             entry = {
@@ -419,7 +420,9 @@ def _app_index(app_root: Path) -> dict[str, _AppFile]:
                 "classes": scanned.classes,
                 "imports": {name: list(source) for name, source in scanned.imports.items()},
                 "module_aliases": scanned.module_aliases,
-                "structured_refs": sorted(_module_signals(_parse(path)).structured_output_refs),
+                "structured_refs": sorted(
+                    _module_signals(parse_module(path)).structured_output_refs
+                ),
             }
         current[key] = entry
         module = _Module(
@@ -458,7 +461,11 @@ def _args_entries(doc: str) -> Iterator[tuple[str, str | None, str]]:
     for line in section.group(1).splitlines():
         entry = _ARGS_ENTRY.match(line)
         if entry:
-            yield entry.group(1).lstrip("*"), entry.group(2), entry.group(3)
+            yield (
+                cast("str", entry.group(1)).lstrip("*"),
+                cast("str | None", entry.group(2)),
+                cast("str", entry.group(3)),
+            )
 
 
 Finding = tuple[str, str, str]
@@ -577,7 +584,7 @@ def check(files: list[Path]) -> list[Violation]:
     # Each file is parsed and walked for its runtime signals once, then reused
     # for the node walk below — the base resolver still re-scans ``files``
     # itself (it also needs each class's bases/imports, not just its tree).
-    trees = {path: _parse(path) for path in files}
+    trees = {path: parse_module(path) for path in files}
     signals: dict[Path, _ModuleSignals] = {}
     documents: dict[Path, list[Documented]] = {}
     for path, tree in trees.items():

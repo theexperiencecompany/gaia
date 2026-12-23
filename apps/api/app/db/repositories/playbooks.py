@@ -15,6 +15,7 @@ from sqlalchemy import ColumnElement, case, update as sql_update
 from app.db.repositories.errors import RepositoryError
 from app.db.repositories.postgres_base import PostgresRepository
 from app.db.tables.automation import PlaybookRow
+from app.db.typed_sql import typed_sql
 from app.models.playbook_models import (
     PlaybookDocument,
     PlaybookRunOutcome,
@@ -46,13 +47,15 @@ def _heal_attempts_after_rewrite() -> ColumnElement[int]:
     A heal run's rewrite spends one attempt; a rewrite of a body never replayed keeps the count
     (it is the heal run's, not the body's); any other rewrite starts the count over.
     """
-    return case(
-        (PlaybookRow.last_run_status.in_(_HEALING), PlaybookRow.heal_attempts + 1),
-        (
-            PlaybookRow.last_run_status == PlaybookRunStatus.NOT_RUN.value,
-            PlaybookRow.heal_attempts,
-        ),
-        else_=0,
+    return typed_sql(
+        case(
+            (PlaybookRow.last_run_status.in_(_HEALING), PlaybookRow.heal_attempts + 1),
+            (
+                PlaybookRow.last_run_status == PlaybookRunStatus.NOT_RUN.value,
+                PlaybookRow.heal_attempts,
+            ),
+            else_=0,
+        )
     )
 
 
@@ -66,12 +69,14 @@ def _suspect_streak_after(outcome: PlaybookRunOutcome) -> ColumnElement[int] | i
         return 0
     if not grows_from_untrusted(outcome):
         return None
-    return case(
-        (
-            PlaybookRow.last_run_status != PlaybookRunStatus.SUSPECT.value,
-            PlaybookRow.suspect_streak + 1,
-        ),
-        else_=PlaybookRow.suspect_streak,
+    return typed_sql(
+        case(
+            (
+                PlaybookRow.last_run_status != PlaybookRunStatus.SUSPECT.value,
+                PlaybookRow.suspect_streak + 1,
+            ),
+            else_=PlaybookRow.suspect_streak,
+        )
     )
 
 
