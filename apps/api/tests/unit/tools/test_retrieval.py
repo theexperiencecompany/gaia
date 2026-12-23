@@ -1,5 +1,6 @@
 """Tests for app/agents/tools/core/retrieval.py — tool retrieval functions."""
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
 import json
 from types import SimpleNamespace
@@ -652,6 +653,8 @@ class TestRetrieveToolsDiscovery:
             "user_id": "u1",
             "namespaces_searched": ["general"],
             "tools_discovered": 1,
+            "tools_bound": 0,
+            "tools_proxied": 0,
             "catalog_hits": 2,
             "public_hits": 0,
             "per_namespace_hits": {"general": 2},
@@ -1231,6 +1234,109 @@ class TestDiscoveryResponseGuidance:
         assert body["new_integrations"] == [{"id": "linear"}]
 
 
+def _internal_tool(name: str, words: int) -> BaseTool:
+    def run(query: str) -> str:
+        return query
+
+    return StructuredTool.from_function(run, name=name, description="word " * words)
+
+
+#: Together the first two leave no room for the third, and the fourth still fits.
+_RANKED = {
+    "send_note": _internal_tool("send_note", 400),
+    "make_chart": _internal_tool("make_chart", 500),
+    "huge_tool": _internal_tool("huge_tool", 400),
+    "tiny_tool": _internal_tool("tiny_tool", 5),
+}
+
+
+@pytest.mark.unit
+class TestASearchLoadsItsBestMatches:
+    """Regression: every search needed a second call to load the tool it had just found."""
+
+    async def _load(
+        self, hits: Sequence[str], bindable: set[str], doc: str = "## GMAIL_X doc"
+    ) -> "retrieval._LoadedMatches":
+        registry = MagicMock()
+        registry.get_tool_meta.side_effect = lambda name: (
+            SimpleNamespace(tool=_RANKED[name]) if name in _RANKED else None
+        )
+        registry.get_category_of_tool.side_effect = lambda name: name
+        registry.get_category.side_effect = lambda name: SimpleNamespace(
+            require_integration=name.isupper()
+        )
+        with patch.object(
+            retrieval, "_render_proxied_docs", AsyncMock(return_value=[doc] if doc else [])
+        ):
+            return await retrieval._load_best_matches(
+                retrieval._RetrievalScope("u1", "general", True), registry, hits, bindable, set()
+            )
+
+    async def test_the_top_matches_load_in_rank_order_each_as_its_kind_is_used(self) -> None:
+        loaded = await self._load(["send_note", "GMAIL_X", "tiny_tool"], set(_RANKED))
+
+        assert loaded == (["send_note", "tiny_tool"], {"GMAIL_X": "## GMAIL_X doc"})
+
+    async def test_only_the_top_few_load(self) -> None:
+        loaded = await self._load(["GMAIL_X", "GMAIL_Y", "GMAIL_Z", "tiny_tool"], set(_RANKED))
+
+        assert (loaded.bound, list(loaded.docs)) == ([], ["GMAIL_X", "GMAIL_Y", "GMAIL_Z"])
+
+    async def test_a_match_with_no_room_left_is_passed_over_for_a_smaller_one(self) -> None:
+        with patch.object(retrieval, "SEARCH_LOADS_MAX_TOOLS", 4):
+            loaded = await self._load(list(_RANKED), set(_RANKED))
+
+        assert loaded.bound == ["send_note", "make_chart", "tiny_tool"]
+
+    async def test_the_cap_is_met_exactly(self) -> None:
+        full = "d" * retrieval.SEARCH_LOADS_MAX_CHARS
+
+        assert (await self._load(["GMAIL_X"], set(), full)).docs == {"GMAIL_X": full}
+        assert (await self._load(["GMAIL_X"], set(), full + "d")).docs == {}
+
+    @pytest.mark.parametrize(
+        ("hits", "bindable", "doc"),
+        [
+            pytest.param(["mcp_integration:x (X)"], set(), "doc", id="an app, not a tool"),
+            pytest.param(["tiny_tool"], set(), "doc", id="not this agent's to call"),
+            pytest.param(["GMAIL_X"], set(), "", id="its schema could not be read"),
+            pytest.param([], set(_RANKED), "doc", id="nothing found"),
+        ],
+    )
+    async def test_what_cannot_be_used_is_not_loaded(
+        self, hits: list[str], bindable: set[str], doc: str
+    ) -> None:
+        assert await self._load(hits, bindable, doc) == ([], {})
+
+    def test_the_answer_says_what_is_ready_and_carries_the_schemas(self) -> None:
+        registry = MagicMock()
+        registry.get_category_of_tool.return_value = "general"
+        registry.get_tool_meta.return_value = None
+        text = retrieval._render_discovery_response(
+            retrieval._RankedHits(
+                ["send_note", "GMAIL_X", "tiny_tool"],
+                3,
+                25,
+                retrieval._LoadedMatches(["send_note"], {"GMAIL_X": "## GMAIL_X doc"}),
+            ),
+            registry,
+            {},
+            "send a note",
+            (),
+            False,
+        )
+
+        payload, _, docs = text.rpartition("\n\n")
+        assert docs == "## GMAIL_X doc"
+        assert json.loads(payload)["next"] == (
+            "Loaded, call directly by name now: send_note. "
+            "Loaded, run via execute with the schemas below: GMAIL_X. "
+            "Load any other listed with retrieve_tools(exact_tool_names=[...]): internal tools "
+            "bind and are called by name, integration tools (ALLCAPS) return schemas to run via "
+            "execute and are never bound. Act on integrations yourself."
+        )
+
+
 @pytest.mark.unit
 class TestDiscoveryCallContract:
     async def test_discovery_scopes_user_context_and_caps_results_at_the_limit(self) -> None:
@@ -1681,7 +1787,12 @@ class TestMcpIntegrationPointers:
             ),
         )
         text = retrieval._render_discovery_response(
-            retrieval._RankedHits([hit["id"]], 1, 25), MagicMock(), {}, "invoices", (), False
+            retrieval._RankedHits([hit["id"]], 1, 25),
+            MagicMock(),
+            {},
+            "invoices",
+            (),
+            False,
         )
 
         body = json.loads(text)

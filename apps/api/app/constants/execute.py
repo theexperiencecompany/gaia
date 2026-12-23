@@ -132,3 +132,9 @@ DOC_CREATE_CLAIM_KEY_PREFIX = "execute:doc-create:"
 DOC_CREATE_CLAIM_TTL_SECONDS = 7 * 86_400
 # The Google Docs creates the guard covers.
 DOC_CREATE_TOOLS = frozenset({"GOOGLEDOCS_CREATE_DOCUMENT", "GOOGLEDOCS_CREATE_DOCUMENT_MARKDOWN"})
+
+# A search loads its best matches at once: the right tool ranked first in 12 of 13 live searches,
+# and a second call to load it costs more than carrying this much schema (characters, about 4 a
+# token) for the rest of a run.
+SEARCH_LOADS_MAX_TOOLS = 3
+SEARCH_LOADS_MAX_CHARS = 6_000
