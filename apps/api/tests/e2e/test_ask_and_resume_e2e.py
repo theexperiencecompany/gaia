@@ -99,7 +99,11 @@ def _aim_answer(stack: Stack, at: int, item_id: str) -> None:
 
 
 def _ask(question: str = QUESTION, **args: Any) -> Any:
-    return call("ask_user", {"question": question, "about": "Notion", **args}, call_id="tc_ask")
+    return call(
+        "ask_user",
+        {"so_far": "", "question": question, "about": "Notion", **args},
+        call_id="tc_ask",
+    )
 
 
 @contextmanager
