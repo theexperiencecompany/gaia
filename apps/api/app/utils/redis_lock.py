@@ -26,6 +26,9 @@ from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
 from shared.py.wide_events import log
 
+#: How soon a renewal Redis did not answer is asked for again.
+RENEW_RETRY_SECONDS = 1.0
+
 
 class DistributedLock:
     """A cross-replica mutex on a Redis key.
@@ -119,8 +122,10 @@ class DistributedLock:
     async def _renew_until_cap(self, lock: Lock) -> None:
         """Extend the lease while the holder is alive, until cancelled or capped."""
         deadline = asyncio.get_running_loop().time() + self._max_hold_seconds
+        wait = self._renew_seconds
         while True:
-            await asyncio.sleep(self._renew_seconds)
+            await asyncio.sleep(wait)
+            wait = self._renew_seconds
             if asyncio.get_running_loop().time() >= deadline:
                 # A live-but-wedged holder would otherwise renew forever. Stop, and
                 # let the lease expire so another replica can take over.
@@ -144,7 +149,8 @@ class DistributedLock:
                 return
             except RedisError as e:
                 # Redis did not answer, which says nothing about the lease: it is still ours
-                # until it runs out, so the next beat may yet save it.
+                # until it runs out. Asked again soon: a whole beat may be all it has left.
+                wait = min(RENEW_RETRY_SECONDS, self._renew_seconds)
                 log.warning(
                     f"{LogTag.LOCK} Could not renew the lease; trying again",
                     lock_key=self._key,

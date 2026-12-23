@@ -227,11 +227,23 @@ class TestRenewUntilCap:
         event = await self._run(lock_obj, mock_lock, times=[0, 1, 2, 10])
 
         assert mock_lock.extend.await_count == 2
+        # Sooner than a beat after the failure, then back to the beat.
+        assert [call.args for call in self._sleep_mock.await_args_list] == [(2,), (1.0,), (2,)]
         (warning,) = event["warnings"]
         assert warning["msg"] == f"{LogTag.LOCK} Could not renew the lease; trying again"
         assert warning["lock_key"] == "k"
         assert warning["error"] == "reset by peer"
         assert warning["error_type"] == "ConnectionError"
+
+    async def test_a_retry_never_waits_longer_than_a_beat(self):
+        lock_obj = DistributedLock(
+            "k", lease_seconds=1, acquire_timeout_seconds=1, renew_seconds=0.3, max_hold_seconds=10
+        )
+        mock_lock = MagicMock()
+        mock_lock.extend = AsyncMock(side_effect=RedisConnectionError("down"))
+        await self._run(lock_obj, mock_lock, times=[0, 1, 10])
+
+        assert [call.args for call in self._sleep_mock.await_args_list] == [(0.3,), (0.3,)]
 
     async def test_stops_and_logs_when_the_lease_is_no_longer_owned(self):
         lock_obj = DistributedLock(
