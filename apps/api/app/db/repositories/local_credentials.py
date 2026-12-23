@@ -52,6 +52,16 @@ class LocalCredentialsRepository(
         )
         return await self._one(statement)
 
+    async def rotate_password(
+        self, user_id: str, password_hash: str, *, from_version: int
+    ) -> LocalCredentialDocument | None:
+        """Store a new hash and bump the version; None when the credential moved on since from_version was read."""
+        return await self._apply_update(
+            user_id,
+            LocalCredentialUpdate(password_hash=password_hash, token_version=from_version + 1),
+            LocalCredentialRow.token_version == from_version,
+        )
+
     async def admin_exists(self) -> bool:
         """Fast-path pre-check for the bootstrap gate; try_create is the authoritative one."""
         return await self._exists(_ADMIN)
