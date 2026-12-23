@@ -251,9 +251,20 @@ jobs:
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: python3 scripts/ci/verdict.py reuse-plan --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch "$PR_BRANCH" --base "$PR_BASE" --head-sha "$PR_HEAD_SHA" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" --event "$GITHUB_EVENT_NAME"
 
+      # A second manual run of a branch starts only what failed or what the new commits reach.
+      - name: Skip the jobs this branch's earlier manual runs passed
+        id: passed-jobs
+        if: github.event_name == 'workflow_dispatch' && inputs.base != ''
+        # Through env, never inline: a branch name is whatever its author typed.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ steps.base.outputs.base_ref }}
+        run: python3 scripts/ci/verdict.py passed-jobs --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch "$GITHUB_REF_NAME" --base "$BASE" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT"
+
       - name: Ask nx which checks this change reaches
         id: affected
         env:
+          PASSED_JOBS: ${{ steps.passed-jobs.outputs.passed_jobs }}
           GAIA_PR_BASE: ${{ steps.base.outputs.base_ref }}
           # verified keeps only what a deploy ships and what only a master push publishes.
           CI_TIER: ${{ steps.tier.outputs.tier }}
