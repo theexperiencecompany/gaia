@@ -71,7 +71,7 @@ async def complete_composio_connection(
     *,
     expected_user_id: str,
     background_tasks: BackgroundTasks,
-    replaces_account_id: str = "",
+    replaces_account_id: str = "",  # pragma: no mutate — any id no account has means a new one
 ) -> ConnectionCompleted | ConnectionRejected:
     """Verify the connected account against the state token and record the connection."""
     connected_account = await _authorized_account(connected_account_id)

@@ -283,3 +283,16 @@ async def test_a_reconnect_signed_in_as_another_connected_account_leaves_just_th
     ]
     assert again.primary_changed is True
     assert record.primary_account_id == twin.account.id
+
+
+async def test_a_reconnect_that_lands_on_the_primary_leaves_it_primary(
+    make_user: MakeUser, identities: Identities, integration: OAuthIntegration, capture: MagicMock
+) -> None:
+    user_id = await make_user(new_object_id())
+    primary = await _connect(user_id, integration, "ca_one")
+    expired = await _connect(user_id, integration, "ca_nameless")
+    await _expire(user_id, "ca_nameless")
+
+    again = await _connect(user_id, integration, "ca_one_again", expired.account.id)
+
+    assert (again.account.id, again.primary_changed) == (primary.account.id, False)

@@ -36,7 +36,7 @@ from app.models.oauth_models import (
 )
 from app.models.user_models import AuthenticatedUser
 from app.services.mcp.mcp_token_store import oauth_browser_cookie
-from app.services.oauth.composio_callback import ConnectionRejected
+from app.services.oauth.composio_callback import ConnectionCompleted, ConnectionRejected
 from app.services.oauth.connect_finish import (
     HandedBack,
     finish_composio,
@@ -618,8 +618,8 @@ def _broken_path(redirect_path: str) -> str:
 
 async def _finish_composio_sign_in(
     state: OAuthStateData, browser: _ArrivingBrowser, background_tasks: BackgroundTasks
-) -> RedirectResponse:
-    """Record a sign-in the provider completed, once the browser it ended in may finish it."""
+) -> ConnectionCompleted | RedirectResponse:
+    """Record a sign-in the provider completed, or answer where a browser that may not finish it goes."""
     redirect_path = state["redirect_path"]
     try:
         if settings.CONNECT_STARTER_CHECK and redirect_path == MOBILE_CONNECT_RETURN_PATH:
@@ -649,19 +649,7 @@ async def _finish_composio_sign_in(
             redirect_path,
             "failed" if outcome.reason in ("config_missing", "not_authorized") else outcome.reason,
         )
-    log.audit(
-        "integration connected",
-        actor=outcome.user_id,
-        resource=outcome.integration_id,
-        provider=outcome.provider,
-    )
-    observe_oauth_callback(OAuthFlow.INTEGRATION, OAuthCallbackOutcome.OK)
-    separator = "?" if "?" not in redirect_path else "&"
-    return RedirectResponse(
-        url=f"{connect_return_url(settings.FRONTEND_URL, redirect_path)}{separator}"
-        f"oauth_success=true&integration={outcome.integration_id}"
-        f"&{ACCOUNT_OUTCOME_PARAM}={outcome.outcome}"
-    )
+    return outcome
 
 
 @router.get("/composio/callback", response_class=RedirectResponse)
@@ -718,4 +706,19 @@ async def composio_callback(
         return _composio_failure(redirect_path, "failed")
     state_data["connected_account_id"] = connected_account_id
 
-    return await _finish_composio_sign_in(state_data, browser, background_tasks)
+    outcome = await _finish_composio_sign_in(state_data, browser, background_tasks)
+    if isinstance(outcome, RedirectResponse):
+        return outcome
+    log.audit(
+        "integration connected",
+        actor=outcome.user_id,
+        resource=outcome.integration_id,
+        provider=outcome.provider,
+    )
+    observe_oauth_callback(OAuthFlow.INTEGRATION, OAuthCallbackOutcome.OK)
+    separator = "?" if "?" not in redirect_path else "&"
+    return RedirectResponse(
+        url=f"{connect_return_url(settings.FRONTEND_URL, redirect_path)}{separator}"
+        f"oauth_success=true&integration={outcome.integration_id}"
+        f"&{ACCOUNT_OUTCOME_PARAM}={outcome.outcome}"
+    )

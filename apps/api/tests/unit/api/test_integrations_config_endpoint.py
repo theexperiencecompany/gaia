@@ -327,6 +327,21 @@ class TestConnectIntegration:
             },
         )
 
+    async def test_a_browser_tab_is_the_web_and_names_no_account(self, client: AsyncClient) -> None:
+        resolved = _resolved("github", managed_by="composio", name="GitHub", provider="GITHUB")
+        with (
+            patch(f"{_MODULE}.IntegrationResolver.resolve", AsyncMock(return_value=resolved)),
+            patch(
+                f"{_SERVICE}.connect_composio_integration",
+                AsyncMock(return_value=_redirect("github", "GitHub")),
+            ) as connect,
+            patch(f"{_MODULE}.capture"),
+        ):
+            await client.post(f"{API}/connect/github", json={})
+
+        assert connect.await_args is not None
+        assert connect.await_args.kwargs["start"] == ConnectStart(entry=ConnectEntry.WEB)
+
     async def test_connect_composio_success(self, client: AsyncClient) -> None:
         resolved = _resolved("github", managed_by="composio", name="GitHub", provider="GITHUB")
         with (
@@ -782,13 +797,14 @@ class TestConnectLinkEndpoint:
                 f"{_MODULE}.initiate_integration_connection",
                 new_callable=AsyncMock,
                 return_value=result,
-            ),
+            ) as initiate,
         ):
             resp = await unauthed_client.post(
                 f"{API}/connect-link", data={"code": "somecode"}, follow_redirects=False
             )
         assert resp.status_code != 401
         assert resp.headers["location"] == "https://oauth.example/go"
+        assert initiate.call_args.kwargs["start"].replaces_account_id == ""
 
 
 class TestConnectLinkPreview:

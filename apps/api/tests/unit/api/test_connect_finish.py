@@ -4,7 +4,7 @@ from collections.abc import Iterator
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from fastapi import FastAPI
+from fastapi import BackgroundTasks, FastAPI
 from httpx import AsyncClient
 import pytest
 
@@ -97,11 +97,18 @@ async def test_the_person_who_started_finishes(
     signed_in: dict[str, AuthenticatedUser | None],
 ) -> None:
     signed_in["user"] = FAKE_USER
+    state = await _started(start=ConnectStart(replaces_account_id="acct_expired"))
 
-    location = await _arrive(client, await _started())
+    with patch("app.api.v1.endpoints.oauth.log.audit") as audited:
+        location = await _arrive(client, state)
 
     assert "oauth_success=true" in location
     recorded.assert_awaited_once()
+    assert recorded.await_args is not None
+    assert recorded.await_args.kwargs["replaces_account_id"] == "acct_expired"
+    audited.assert_called_once_with(
+        "integration connected", actor=STARTER, resource="gmail", provider="gmail"
+    )
 
 
 async def test_someone_signed_in_as_another_person_is_refused(
@@ -168,6 +175,7 @@ async def test_a_refusal_leaves_an_account_gaia_already_holds(
     location = await _arrive(unauthed_client, await _started())
 
     assert "oauth_error=not_started_here" in location
+    owed.record.assert_awaited_once_with(STARTER, "gmail")
     owed.add.assert_not_awaited()
 
 
@@ -220,6 +228,20 @@ async def test_with_the_check_off_everyone_finishes_and_it_is_noted(
     }
 
 
+async def test_with_the_check_off_a_phone_finishes_and_is_not_noted(
+    unauthed_client: AsyncClient,
+    recorded: AsyncMock,
+    signed_in: dict[str, AuthenticatedUser | None],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "CONNECT_STARTER_CHECK", False)
+    with patch("app.services.oauth.connect_finish.log.warning") as noted:
+        location = await _arrive(unauthed_client, await _started(MOBILE_CONNECT_RETURN_PATH))
+
+    assert location.startswith("gaiamobile://integrations/connected?oauth_success=true")
+    noted.assert_not_called()
+
+
 async def test_a_sign_in_that_was_never_authorized_is_not_recorded(
     client: AsyncClient,
     recorded: AsyncMock,
@@ -265,6 +287,8 @@ async def test_the_phone_app_finishes_what_it_started_once(
     first = await client.post(HANDBACK, json={"code": code})
     again = await client.post(HANDBACK, json={"code": code})
 
+    assert recorded.await_args is not None
+    assert isinstance(recorded.await_args.kwargs["background_tasks"], BackgroundTasks)
     assert (first.status_code, first.json()) == (200, {"integrationId": "gmail"})
     assert again.status_code == 400
     recorded.assert_awaited_once()
@@ -284,8 +308,15 @@ async def test_another_persons_phone_cannot_finish_it(
         lambda: stranger
     )  # unauthed_client restores it
 
-    response = await client.post(HANDBACK, json={"code": code})
+    with patch("app.services.oauth.connect_finish.log.warning") as noted:
+        response = await client.post(HANDBACK, json={"code": code})
 
     assert response.status_code == 400
     recorded.assert_not_awaited()
     owed.add.assert_awaited_once()
+    assert noted.call_args_list[0].kwargs == {
+        "connect_entry": "phone",
+        "integration_id": "gmail",
+        "signed_in": True,
+        "refused": True,
+    }

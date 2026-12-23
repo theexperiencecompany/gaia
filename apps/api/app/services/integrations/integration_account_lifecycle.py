@@ -162,7 +162,7 @@ async def record_connected_account(
     user_id: str,
     integration: OAuthIntegration,
     connected_account_id: str,
-    replaces_account_id: str = "",
+    replaces_account_id: str = "",  # pragma: no mutate — any id no account has means a new one
 ) -> AccountConnected | AccountLimitReached:
     """Add a freshly authorized account, or let it supersede the one it reconnects or shares an identity with.
 

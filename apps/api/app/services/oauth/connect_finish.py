@@ -40,7 +40,7 @@ from shared.py.wide_events import log
 
 
 def finished_by_starter(
-    starter_id: str, visitor: AuthenticatedUser | None, *, opened_link: bool
+    starter_id: str, visitor: AuthenticatedUser | None, *, opened_link: bool = False
 ) -> bool:
     """Whether the browser finishing a connection is its starter's: signed in as them, or the one their link was opened in."""
     return opened_link or (visitor is not None and visitor.user_id == starter_id)
@@ -64,8 +64,8 @@ async def starter_may_finish(
 
     With the check off everyone goes on, and only the log says who would not have.
     """
-    opened_link = bool(nonce and state["browser_proof"]) and hmac.compare_digest(
-        state["browser_proof"], browser_proof(nonce or "")
+    opened_link = nonce is not None and hmac.compare_digest(
+        state["browser_proof"], browser_proof(nonce)
     )
     if finished_by_starter(state["user_id"], visitor, opened_link=opened_link):
         return True
@@ -88,7 +88,7 @@ async def _discard(state: OAuthStateData) -> None:
     """Have Composio forget the account a refused sign-in opened; one GAIA already holds is left alone."""
     account_id = state["connected_account_id"]
     record = await get_account_record(state["user_id"], state["integration_id"])
-    if not account_id or (record is not None and record.find_provider_account(account_id)):
+    if record is not None and record.find_provider_account(account_id):
         return
     owed = Owed(payload=ProviderAccountRevoke(connected_account_id=account_id), key=account_id)
     await outbox_repository.add([owed], user_id=state["user_id"])
@@ -134,7 +134,9 @@ def _handback_key(code: str) -> str:
 
 async def hand_back(held: HandedBack) -> str:
     """Hold a finished sign-in and return the address that takes its one-time code to the app."""
-    code = secrets.token_urlsafe(32)
+    code = secrets.token_urlsafe(
+        32
+    )  # pragma: no mutate — 256 bits; more is as good, None is the same
     await redis_cache.client.setex(
         _handback_key(code), CONNECT_HANDBACK_TTL_SECONDS, held.model_dump_json()
     )
@@ -152,7 +154,7 @@ async def finish_handed_back(
     if stored is None:
         return None
     held = HandedBack.model_validate_json(stored)
-    if not finished_by_starter(held.user_id, visitor, opened_link=False):
+    if not finished_by_starter(held.user_id, visitor):
         note_unrecognised(
             entry="phone", integration_id=held.integration_id, signed_in=True, refused=True
         )

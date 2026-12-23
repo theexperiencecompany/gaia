@@ -202,7 +202,10 @@ class TestMCPOAuthCallbackFromAnotherBrowser:
     ) -> None:
         state = await MCPTokenStore(USER_ID).create_oauth_state("github", "verifier")
 
-        with _callback_seams(_mcp_client(), real_owner_lookup=True) as seams:
+        with (
+            _callback_seams(_mcp_client(), real_owner_lookup=True) as seams,
+            patch("app.services.oauth.connect_finish.log.warning") as noted,
+        ):
             resp = await unauthed_client.get(
                 CALLBACK_URL,
                 params={"state": f"{state}:github:/integrations", "code": "code1"},
@@ -213,6 +216,12 @@ class TestMCPOAuthCallbackFromAnotherBrowser:
             "http://frontend/integrations?id=github&status=failed&error=wrong_browser"
         )
         seams["exchange"].assert_not_awaited()
+        assert noted.call_args.kwargs == {
+            "connect_entry": "browser",
+            "integration_id": "github",
+            "signed_in": False,
+            "refused": True,
+        }
 
     @pytest.mark.usefixtures("fake_redis")
     async def test_a_browser_bound_to_another_state_is_refused(
@@ -265,6 +274,7 @@ class TestMCPOAuthCallbackFromAnotherBrowser:
         sent = complete.await_args.kwargs
         assert (sent["user_id"], sent["integration_id"]) == (USER_ID, "github")
         assert (sent["code"], sent["state_token"]) == ("code1", state)
+        assert sent["redirect_uri"].endswith("/api/v1/mcp/oauth/callback")
 
     @pytest.mark.usefixtures("fake_redis")
     async def test_a_browser_signed_in_as_someone_else_is_refused(

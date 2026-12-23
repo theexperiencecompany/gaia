@@ -346,7 +346,9 @@ async def connect_link_endpoint(request: Request, code: Annotated[str, Form()]) 
     if not resolved or not await can_user_access_integration(resolved, user_id):
         log.set(outcome="error")
         return _connect_link_error("could_not_start")
-    nonce = secrets.token_urlsafe(OAUTH_BROWSER_NONCE_BYTES)
+    nonce = secrets.token_urlsafe(
+        OAUTH_BROWSER_NONCE_BYTES
+    )  # pragma: no mutate — None is the same 32-byte default
     result = await initiate_integration_connection(
         user_id,
         resolved,

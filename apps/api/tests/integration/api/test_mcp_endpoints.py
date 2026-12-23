@@ -842,6 +842,22 @@ class TestMcpOAuthCallbackStateAuth:
         assert last_await(exchange).kwargs["state"] == state
 
     @pytest.mark.usefixtures("fake_redis")
+    async def test_the_browser_a_link_was_opened_in_completes_it_whoever_is_signed_in(
+        self, session_app: FastAPI, callback_seams: tuple[AsyncMock, AsyncMock]
+    ) -> None:
+        """Someone with two GAIA accounts opens one's connect link while signed in to the other."""
+        get_client, _ = callback_seams
+        owner = new_object_id()
+        state = await MCPTokenStore(owner).create_oauth_state("test-integration", "v")
+        nonce = await bind_oauth_state_to_browser(state)
+        session = await issue_session_token(_SESSION_USER_ID, _SESSION_TOKEN_VERSION)
+
+        response = await self._callback(session_app, state, session, nonce)
+
+        assert "status=connected" in response.headers["location"]
+        get_client.assert_awaited_once_with(user_id=owner)
+
+    @pytest.mark.usefixtures("fake_redis")
     async def test_the_owners_own_session_completes_it(
         self, session_app: FastAPI, callback_seams: tuple[AsyncMock, AsyncMock]
     ) -> None:
@@ -856,17 +872,15 @@ class TestMcpOAuthCallbackStateAuth:
         get_client.assert_awaited_once_with(user_id=_SESSION_USER_ID)
 
     @pytest.mark.usefixtures("fake_redis")
-    @pytest.mark.parametrize("bound", [False, True], ids=["unbound", "bound_to_the_state"])
     async def test_a_browser_signed_in_as_someone_else_is_refused(
-        self, session_app: FastAPI, callback_seams: tuple[AsyncMock, AsyncMock], bound: bool
+        self, session_app: FastAPI, callback_seams: tuple[AsyncMock, AsyncMock]
     ) -> None:
         """The phishing case: someone else's provider link, opened by a signed-in victim."""
         get_client, exchange = callback_seams
         state = await MCPTokenStore(new_object_id()).create_oauth_state("test-integration", "v")
-        nonce = await bind_oauth_state_to_browser(state) if bound else None
         session = await issue_session_token(_SESSION_USER_ID, _SESSION_TOKEN_VERSION)
 
-        response = await self._callback(session_app, state, session, nonce)
+        response = await self._callback(session_app, state, session)
 
         assert "error=wrong_browser" in response.headers["location"]
         get_client.assert_not_awaited()

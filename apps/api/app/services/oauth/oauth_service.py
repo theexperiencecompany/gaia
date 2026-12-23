@@ -321,7 +321,7 @@ async def handle_oauth_connection(
     integration_config: OAuthIntegration,
     background_tasks: BackgroundTasks,
     connected_account_id: str,
-    replaces_account_id: str = "",
+    replaces_account_id: str = "",  # pragma: no mutate — any id no account has means a new one
 ) -> AccountConnected | AccountLimitReached:
     """Record the account that just authorized, then run its connect side effects."""
     log.set(auth={"user_id": user_id, "provider": integration_config.id})
