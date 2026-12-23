@@ -835,12 +835,15 @@ class TestNotifyNextPlace:
         )
         orchestrator = NotificationOrchestrator(email_renderers={}, storage=storage)
         with (
-            patch(f"{ORCHESTRATOR}.resolve_proactive_target", AsyncMock(return_value=target)),
+            patch(
+                f"{ORCHESTRATOR}.resolve_proactive_target", AsyncMock(return_value=target)
+            ) as resolve,
             patch.object(orchestrator, "notify", AsyncMock()) as notify,
         ):
             await orchestrator.notify_next_place("n1", "u1")
 
         storage.get_notification.assert_awaited_once_with("n1", "u1")
+        resolve.assert_awaited_once_with("u1")
         channels = [
             [channel.channel_type for channel in call.args[0].channels]
             for call in notify.await_args_list
