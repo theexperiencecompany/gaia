@@ -149,15 +149,6 @@ def next_brief_lands(slots: Mapping[str, BriefSlot], now_local: datetime) -> str
     return f"{day} at {clock_time(at)}"
 
 
-def next_brief_at(slots: Mapping[str, BriefSlot], now_local: datetime) -> datetime | None:
-    """Return the instant the next brief of any kind lands, in now_local's zone; None when briefs are off."""
-    ahead = _next_brief_slot(slots, now_local)
-    if ahead is None:
-        return None
-    days, at = ahead
-    return datetime.combine((now_local + timedelta(days=days)).date(), at, tzinfo=now_local.tzinfo)
-
-
 def briefing_cron(key: str, user: UserDocument, schedule: BriefingSchedule) -> str:
     """Return the cron the schedule gives the user's briefing task under key, at their slot minute.
 

@@ -16,6 +16,7 @@ import ast
 from collections.abc import Awaitable, Callable, Generator, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 import json
 from pathlib import Path
 import re
@@ -40,6 +41,7 @@ from app.api.v1.endpoints.sandbox_execute import (
 from app.config.settings import settings
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.hil import HIL_STATUS_KWARG
+from app.constants.tasks import TaskAssignee
 from app.models.agent_config import AgentConfigurable
 from app.models.connected_app_models import ConnectedAppScope
 from app.models.execute_models import (
@@ -50,6 +52,8 @@ from app.models.execute_models import (
     DispatchErrorKind,
     ToolEffect,
 )
+from app.models.task_models import TaskDocument
+from app.models.user_models import UserDocument
 from app.services.connected_apps.access import ConnectedAppPrincipal
 from app.services.hil.connected_app import AppPending
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
@@ -58,6 +62,7 @@ from app.services.sandbox.execute_client import (
     agent_run_grant,
     mint_execute_env,
 )
+from app.services.tasks.jobs.shape import JobRun, JobWriteFailedError, Writer
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.context import (
     AnalyticsContext,
@@ -66,7 +71,7 @@ from shared.py.analytics.context import (
     worker_context,
 )
 from tests.connected_app_mcp import mcp_client_session, sandbox_scripting
-from tests.factories import make_tool_call
+from tests.factories import make_task_run, make_tool_call, make_user
 from tests.helpers import last_await
 from tests.unit.services.hil.conftest import make_request, run_through_gate
 
@@ -102,6 +107,9 @@ DISPATCH_CALLERS: dict[str, DispatchCaller] = {
         "an agent run's signed effect claim; an app's live grant scopes: ConnectedAppAccess.effect",
     ),
     "api/mcp_server.py": DispatchCaller("mcp", "the grant's scopes: ConnectedAppAccess.effect"),
+    "services/tasks/jobs/shape.py": DispatchCaller(
+        "job", "the task: TaskDocument.reads_only_from_apps"
+    ),
     "services/hil/ledger_decide.py": DispatchCaller(
         None,
         "READ_WRITE: it redeems a write the user approved, and a READ_ONLY space refuses "
@@ -389,6 +397,34 @@ async def _via_gate_then_execute(probe: Probe, allowed: AllowedEffect) -> Outcom
     return Outcome(ran=bool(probe.calls), refused_read_only=_execute_refused(result))
 
 
+async def _via_job(probe: Probe, allowed: AllowedEffect) -> Outcome:
+    """Write the probe as a fixed job does, for a task that may or may not change its apps."""
+    wake = JobRun(
+        task=TaskDocument(
+            id="6a86d47d4d42eebf6a5670b3",
+            user_id=USER_ID,
+            title="Probe",
+            assignee=TaskAssignee.GAIA,
+            reads_only_from_apps=allowed is AllowedEffect.READ_ONLY,
+        ),
+        run=make_task_run(),
+        events=[],
+        user=UserDocument.model_validate(make_user()),
+        now=datetime.now(UTC),
+    )
+    writer = Writer(wake, frozenset({probe.tool.name}))
+    refused = False
+    with (
+        _seams(probe),
+        patch("app.services.tasks.jobs.shape.call_policy", AsyncMock(return_value="allow")),
+    ):
+        try:
+            await writer.write(probe.tool.name, {"query": "q"}, account=None)
+        except JobWriteFailedError as failed:
+            refused = failed.kind is DispatchErrorKind.READ_ONLY
+    return Outcome(ran=bool(probe.calls), refused_read_only=refused)
+
+
 #: Every way a READ_ONLY caller reaches a tool today.
 PATHS: dict[str, Callable[[Probe, AllowedEffect], Awaitable[Outcome]]] = {
     "execute": _via_execute,
@@ -396,6 +432,7 @@ PATHS: dict[str, Callable[[Probe, AllowedEffect], Awaitable[Outcome]]] = {
     "mcp": _via_mcp,
     "gate": _via_gate,
     "gate+execute": _via_gate_then_execute,
+    "job": _via_job,
 }
 
 

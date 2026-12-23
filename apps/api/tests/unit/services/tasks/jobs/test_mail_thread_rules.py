@@ -44,6 +44,8 @@ def _nine(day: int) -> datetime:
         (WEDNESDAY - 2 * DAY, WEDNESDAY - 2 * DAY, _nine(7)),
         # Asked on a Saturday: Monday is the first day that counts.
         (WEDNESDAY + 3 * DAY, WEDNESDAY + 3 * DAY, _nine(13)),
+        # Due this very minute is over already.
+        (WEDNESDAY - 30 * DAY, _nine(7), _nine(8)),
         # Long overdue: the next business morning, never one that is over.
         (WEDNESDAY - 30 * DAY, WEDNESDAY, _nine(7)),
         (WEDNESDAY - 30 * DAY, WEDNESDAY + 2 * DAY, _nine(11)),
@@ -71,6 +73,8 @@ def test_an_unanswered_message_is_nudged_some_business_mornings_on(
         # Something to do is over the day after its deadline, near or far.
         (ThreadState.ACTION_NEEDED, date(2027, 1, 7), None, datetime(2027, 1, 9, tzinfo=ZONE)),
         (ThreadState.ACTION_NEEDED, date(2027, 2, 20), None, datetime(2027, 2, 22, tzinfo=ZONE)),
+        # Over this very minute: a deadline two days back at midnight.
+        (ThreadState.ACTION_NEEDED, date(2027, 1, 4), None, WEDNESDAY + THREAD_QUIET),
         # A deadline that is over holds nothing.
         (ThreadState.ACTION_NEEDED, date(2027, 1, 2), None, WEDNESDAY + THREAD_QUIET),
         # A reply stays owed for its week, and until its day when that is later.
@@ -82,6 +86,12 @@ def test_a_thread_is_let_go_when_its_state_says(
     state: ThreadState, act_by: date | None, nudge: datetime | None, closes: datetime
 ) -> None:
     assert closes_at(state, WEDNESDAY, ZONE, act_by=act_by, nudge=nudge) == closes
+
+
+def test_something_whose_day_ends_this_very_minute_gets_its_week() -> None:
+    midnight = datetime(2027, 1, 6, tzinfo=ZONE)
+    closes = closes_at(ThreadState.ACTION_NEEDED, midnight, ZONE, act_by=date(2027, 1, 4))
+    assert closes == midnight + THREAD_QUIET
 
 
 def test_a_nudge_that_is_past_still_leaves_a_week_from_now() -> None:
@@ -211,8 +221,25 @@ def test_a_draft_on_the_thread_is_nobodys_last_word() -> None:
 
 
 def test_a_thread_with_nobody_else_on_it_gets_no_reply() -> None:
-    with pytest.raises(ValueError, match="nobody on the thread"):
+    with pytest.raises(ValueError) as refused:
         addressed_to(_facts(_view("m1", "me@acme.dev")))
+    assert str(refused.value) == "nobody on the thread to write to"
+
+
+def test_the_users_other_addresses_are_never_written_to() -> None:
+    from_work = _view("m1", "Me <me@work.dev>", to="priya@lakeside.in", labels=["SENT"])
+    unsent = _view("d1", "Me <me@home.dev>", to="priya@lakeside.in", labels=["DRAFT"])
+    last = _view(
+        "m2", "priya@lakeside.in", to="me@acme.dev, me@work.dev", cc="me@home.dev, al@y.co"
+    )
+    reply = addressed_to(_facts(from_work, unsent, last))
+    assert (reply.to, reply.cc) == (("priya@lakeside.in",), ("al@y.co",))
+
+
+def test_a_message_gone_since_the_look_began_leaves_the_last_one_sent_to_answer() -> None:
+    facts = _facts(_view("m1", "priya@lakeside.in"), _view("d1", "me@acme.dev", labels=["DRAFT"]))
+    gone = HeadMessage(id="m9", at=WEDNESDAY, is_own=False, from_gaia=False)
+    assert addressed_to(replace(facts, newest=gone)).to == ("priya@lakeside.in",)
 
 
 def _decision(**said: object) -> MailDecision:
