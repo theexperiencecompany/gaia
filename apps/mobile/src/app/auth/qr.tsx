@@ -1,5 +1,6 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { BootScreen } from "@/components/BootScreen";
 import { completeQrLogin } from "@/features/auth/auth-store";
 import { AuthStatusScreen } from "@/features/auth/components/AuthStatusScreen";
 import { otherServerOf } from "@/features/auth/qr-payload";
@@ -22,7 +23,7 @@ function question(server: string | null, currentEmail: string | undefined) {
   if (server) {
     return {
       title: "Sign in to another server?",
-      message: `This code is for ${server}, not GAIA's own server. Whoever runs it can read everything you send, so only continue if it's yours or you trust them.${replaces}`,
+      message: `This code can sign you in to ${server}, which GAIA doesn't run. Whoever does can read everything you send, so only continue if it's yours or you trust them.${replaces}`,
     };
   }
   return {
@@ -31,27 +32,36 @@ function question(server: string | null, currentEmail: string | undefined) {
   };
 }
 
-/**
- * Landing route for a sign-in link: `gaiamobile://auth/qr?code=...&api=...`.
- * Any app, page or message can open one, so nothing is claimed until the person agrees.
- */
-export default function QrLoginScreen() {
+interface SignInQuestionProps {
+  code: string | undefined;
+  apiOrigin: string;
+}
+
+/** Asks about one link, then signs in with it. A newer link gets a question of its own. */
+function SignInQuestion({ code, apiOrigin }: SignInQuestionProps) {
   const router = useRouter();
-  const params = useLocalSearchParams<{ code?: string; api?: string }>();
-  const code = firstParam(params.code)?.trim();
-  const apiOrigin = firstParam(params.api)?.trim() || CLOUD_API_ORIGIN;
-  const session = useSessionStore((state) => state.session);
+  const currentEmail = useSessionStore((state) => state.session?.user.email);
   const [isWorking, setIsWorking] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const isShown = useRef(false);
   const error = code ? failure : NO_CODE;
-  const ask = question(otherServerOf(apiOrigin), session?.user.email);
+  const ask = question(otherServerOf(apiOrigin), currentEmail);
 
+  useEffect(() => {
+    isShown.current = true;
+    return () => {
+      isShown.current = false;
+    };
+  }, []);
+
+  // A slow answer to a link that has since been replaced must not move the newer one's screen.
   const signIn = async (oneTimeCode: string) => {
     setIsWorking(true);
     try {
       await completeQrLogin(apiOrigin, oneTimeCode);
-      router.replace("/");
+      if (isShown.current) router.replace("/");
     } catch (cause) {
+      if (!isShown.current) return;
       setFailure(
         cause instanceof Error
           ? cause.message
@@ -81,6 +91,26 @@ export default function QrLoginScreen() {
       }
       onBack={() => router.replace("/")}
       onConfirm={() => code && void signIn(code)}
+    />
+  );
+}
+
+/**
+ * Landing route for a sign-in link: `gaiamobile://auth/qr?code=...&api=...`.
+ * Any app, page or message can open one, so nothing is claimed until the person agrees.
+ */
+export default function QrLoginScreen() {
+  const params = useLocalSearchParams<{ code?: string; api?: string }>();
+  const isRestoring = useSessionStore((state) => state.status === "loading");
+  const code = firstParam(params.code)?.trim();
+  const apiOrigin = firstParam(params.api)?.trim() || CLOUD_API_ORIGIN;
+  // Until the saved session is back, the question can't name the account it replaces.
+  if (isRestoring) return <BootScreen />;
+  return (
+    <SignInQuestion
+      key={`${apiOrigin}:${code}`}
+      code={code}
+      apiOrigin={apiOrigin}
     />
   );
 }
