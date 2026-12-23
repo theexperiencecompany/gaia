@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useEffectEvent } from "react";
+import { useContext } from "react";
 import {
   Easing,
   type EntryExitAnimationFunction,
@@ -7,6 +7,7 @@ import {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
+import { RehearsalContext } from "./rehearsal";
 
 /** Anything that travels: quick to answer, no bounce, and it keeps its speed when sent elsewhere. */
 const TRAVEL = { mass: 1, stiffness: 260, damping: 33 };
@@ -15,38 +16,6 @@ const FADE_MS = 180;
 const FADE = Easing.bezier(0.23, 1, 0.32, 1);
 /** How far things rise into their place. */
 export const RISE = 10;
-
-/** What a preview can do by itself, as a finger would. */
-export type CueName =
-  | "pick"
-  | "continue"
-  | "write"
-  | "type"
-  | "hideKeyboard"
-  | "showKeyboard"
-  | "send"
-  | "back"
-  | "drag"
-  | "return";
-
-export type CueHandler = (value: string) => void;
-
-export interface Rehearsal {
-  /** How many times slower than real. */
-  slowness: number;
-  isStill: boolean;
-  /** Listens for a cue; answers how to stop. */
-  listen: (cue: CueName, handler: CueHandler) => () => void;
-}
-
-const REAL_LIFE: Rehearsal = {
-  slowness: 1,
-  isStill: false,
-  listen: () => () => undefined,
-};
-
-/** Real life, unless /dev/onboarding is playing one moment. */
-export const RehearsalContext = createContext<Rehearsal>(REAL_LIFE);
 
 export interface Motion {
   /** For waits that are not movement, such as GAIA typing. */
@@ -141,11 +110,4 @@ export function reshapes({
       },
     };
   };
-}
-
-/** Does in a preview what a finger does in real life, where no cue ever comes. */
-export function useCue(cue: CueName, handler: CueHandler): void {
-  const { listen } = useContext(RehearsalContext);
-  const handle = useEffectEvent(handler);
-  useEffect(() => listen(cue, (value) => handle(value)), [cue, listen]);
 }

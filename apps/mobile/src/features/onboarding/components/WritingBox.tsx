@@ -15,7 +15,8 @@ import { MessageBox, SendButton } from "@/ui/MessageBox";
 import { messageBoxButton } from "@/ui/message-box-button";
 import type { TextInputRef } from "@/ui/SearchField";
 import { colors, fonts } from "@/ui/theme";
-import { useCue, useMotion } from "../motion";
+import { useMotion } from "../motion";
+import { useCue } from "../rehearsal";
 import type { Writing } from "../thread-context";
 
 const COUNTER_WINDOW = 10;

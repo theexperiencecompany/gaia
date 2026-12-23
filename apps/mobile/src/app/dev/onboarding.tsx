@@ -18,7 +18,7 @@ import {
   type CueName,
   type Rehearsal,
   RehearsalContext,
-} from "@/features/onboarding/motion";
+} from "@/features/onboarding/rehearsal";
 import { colors, fonts } from "@/ui/theme";
 
 /** Lets the screen finish arriving before anything asks for the keyboard. */

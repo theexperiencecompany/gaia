@@ -31,7 +31,7 @@ import { RaisedButton } from "@/components/card-kit/raised-button";
 import { colors, fonts } from "@/ui/theme";
 import { useFooterPlace } from "../hooks/useFooterPlace";
 import { usePaceDone } from "../hooks/usePaceDone";
-import { useCue } from "../motion";
+import { useCue } from "../rehearsal";
 import type { Writing } from "../thread-context";
 import type { Takeoff } from "./AnswerBubble";
 import { AnswerChips, type AnswerOption } from "./AnswerChips";

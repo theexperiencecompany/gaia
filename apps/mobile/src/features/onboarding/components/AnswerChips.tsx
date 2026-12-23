@@ -16,7 +16,8 @@ import { SparklesIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { haptics } from "@/ui/haptics";
 import { fonts } from "@/ui/theme";
-import { appears, fadesOut, reshapes, useCue, useMotion } from "../motion";
+import { appears, fadesOut, reshapes, useMotion } from "../motion";
+import { useCue } from "../rehearsal";
 import type { Takeoff } from "./AnswerBubble";
 import { ThreadRow } from "./ThreadRow";
 
