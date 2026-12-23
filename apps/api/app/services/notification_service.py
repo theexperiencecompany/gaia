@@ -35,9 +35,11 @@ class NotificationService:
         """Tell the user something GAIA found on its own; the one entry point, idempotent on request.id."""
         return await self.orchestrator.notify(request)
 
-    async def notify_next_place(self, notification_id: str, user_id: str) -> None:
+    async def notify_next_place(
+        self, notification_id: str, user_id: str, *, skip_phone: bool = False
+    ) -> None:
         """Send news no phone took to where the user is reached now."""
-        await self.orchestrator.notify_next_place(notification_id, user_id)
+        await self.orchestrator.notify_next_place(notification_id, user_id, skip_phone=skip_phone)
 
     async def execute_action(
         self,

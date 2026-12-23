@@ -33,6 +33,7 @@ from app.models.notification.notification_models import (
 )
 from app.services.delivery.chat_channel import (
     InApp,
+    Phone,
     ProactiveTarget,
     resolve_proactive_target,
 )
@@ -238,18 +239,23 @@ class NotificationOrchestrator:
             ]
             return list(dict.fromkeys(named)), None
         target = await self._proactive_target(request.user_id)
+        if isinstance(target, Phone) and not self._can_send(target.channel, request):
+            target = await self._proactive_target(request.user_id, skip_phone=True)
         channels = [NotificationChannel.INAPP]
         if self._can_send(target.channel, request):
             channels.append(target.channel)
         return list(dict.fromkeys(channels)), target
 
-    async def notify_next_place(self, notification_id: str, user_id: str) -> None:
+    async def notify_next_place(
+        self, notification_id: str, user_id: str, *, skip_phone: bool = False
+    ) -> None:
         """Send a stored notification no phone took to where the user is reached now, once.
 
-        A phone still in reach has had its try, and the inbox holds it already.
+        A phone still in reach has had its try, unless skip_phone says none could be sent to.
+        The inbox holds it already.
         """
         record = await self.storage.get_notification(notification_id, user_id)
-        target = await self._proactive_target(user_id)
+        target = await self._proactive_target(user_id, skip_phone=skip_phone)
         if record is None or target.channel in (
             NotificationChannel.INAPP,
             NotificationChannel.MOBILE,
@@ -265,14 +271,14 @@ class NotificationOrchestrator:
         adapter = self.channel_adapters.get(channel_type)
         return adapter is not None and adapter.can_handle(request)
 
-    async def _proactive_target(self, user_id: str) -> ProactiveTarget:
+    async def _proactive_target(self, user_id: str, *, skip_phone: bool = False) -> ProactiveTarget:
         """Return where the user is reached; the inbox alone when that cannot be read.
 
         A stray chat-app message is not worth guessing a platform the user may
         have switched off, so a failed lookup degrades to the inbox, on the wide event.
         """
         try:
-            return await resolve_proactive_target(user_id)
+            return await resolve_proactive_target(user_id, skip_phone=skip_phone)
         except Exception as e:
             log.warning(
                 f"{LogTag.NOTIFICATION} Chat channel lookup failed, delivering in-app only",

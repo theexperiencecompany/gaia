@@ -28,7 +28,7 @@ from shared.py.wide_events import log
 async def send_push(ctx: ArqJobContext, message: PushMessage) -> str:
     """Send the push and queue the check of its receipts; loud when Expo stays away for every try.
 
-    With no phone left to take it, the news goes to the user's next place instead.
+    With no phone left to take it, or no way to reach one, the news goes to the user's next place instead.
     """
     notification_id, user_id = message.data.notification_id, message.data.user_id
     log.set(notification_id=notification_id, user={"id": user_id})
@@ -42,6 +42,7 @@ async def send_push(ctx: ArqJobContext, message: PushMessage) -> str:
             ) from error
         log.error(f"{LogTag.NOTIFICATION} push given up on", tries=job_try, error=str(error))
         log.fail(PUSH_FAILED_REASON)
+        await notification_service.notify_next_place(notification_id, user_id, skip_phone=True)
         return PUSH_FAILED_REASON
     if not tickets:
         await notification_service.notify_next_place(notification_id, user_id)
