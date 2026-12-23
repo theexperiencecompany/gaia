@@ -148,7 +148,7 @@ USER_CHAT_SOURCES: frozenset[ConversationSource] = (
 
 _ENTRY_SURFACES: dict[ConversationSource, EntrySurface] = {
     ConversationSource.WEB: EntrySurface.WEB,
-    ConversationSource.MOBILE: EntrySurface.WEB,
+    ConversationSource.MOBILE: EntrySurface.MOBILE,
     ConversationSource.DESKTOP: EntrySurface.DESKTOP,
     ConversationSource.VOICE: EntrySurface.VOICE,
     ConversationSource.MCP: EntrySurface.MCP,

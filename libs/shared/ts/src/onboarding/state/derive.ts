@@ -38,7 +38,7 @@ export function canSubmitNeeds(s: OnboardingState): boolean {
 }
 
 /**
- * The answers the account already gave, as a wizard draft — what a browser
+ * How far the account already got, as a wizard draft — what a browser
  * with no cache resumes from, instead of re-asking Q1/Q2 and overwriting them.
  *
  * `null` means the account has answered nothing (also the signal a local
@@ -65,6 +65,8 @@ export function draftFromServerPreferences(
     otherNeed,
     otherNeedOpen: otherNeed !== "",
     preferencesPersisted: true,
+    paidRevealAcked:
+      onboarding?.steps_reached?.includes("paid_reveal_seen") ?? false,
   };
 }
 
