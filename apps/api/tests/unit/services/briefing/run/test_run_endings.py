@@ -446,11 +446,13 @@ class TestHowARunEnds:
     ) -> None:
         world.chat = None
 
-        await run_brief(USER, BriefingKind.DAILY)
+        async with captured_wide_event() as event:
+            await run_brief(USER, BriefingKind.DAILY)
 
         world.notify.assert_awaited_once()
         world.post.assert_not_awaited()
         assert world.delivered_to() == ORCHESTRATED
+        assert event["briefing"]["channels"] == ORCHESTRATED
 
     async def test_an_unsent_email_is_reported_with_every_channels_status(
         self, world: World

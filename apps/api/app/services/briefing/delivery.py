@@ -70,7 +70,6 @@ from app.services.delivery.chat_channel import (
     ChatChannel,
     InApp,
     Phone,
-    ProactiveTarget,
     resolve_proactive_target,
 )
 from app.services.notification.channel_preferences import normalize_channel_preferences
@@ -181,7 +180,7 @@ async def _post_to_chat(user: UserDocument, channel: ChatChannel, brief: Briefin
 
 async def _send_to_place(
     user: UserDocument,
-    target: ProactiveTarget,
+    target: ChatChannel | Phone,
     brief: BriefingModel,
     plan: BriefDelivery,
     card: BriefCard | None,
@@ -202,8 +201,6 @@ async def _send_to_place(
                 sent.channel_type is target.channel and sent.reached_user
                 for sent in notified.record.channels
             )
-        case InApp():
-            return False
 
 
 @unit_of_work
@@ -263,7 +260,9 @@ async def deliver_brief(user: UserDocument, brief: BriefingModel) -> list[Delive
         await _record_steps(user.id, brief.id, done)
         done = []
         target = await resolve_proactive_target(user.id)
-        posted = await _send_to_place(user, target, brief, plan, card)
+        posted = not isinstance(target, InApp) and await _send_to_place(
+            user, target, brief, plan, card
+        )
         platform: list[DeliveryChannelType] = [target.channel] if posted else []
         done.append((DeliveryStep.CHAT, platform))
         reached += platform

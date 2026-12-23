@@ -76,7 +76,7 @@ WORKDIR /app/apps/web
 ARG NEXT_BUILD_MAX_OLD_SPACE_MB=3072
 ENV NODE_OPTIONS=--max-old-space-size=${NEXT_BUILD_MAX_OLD_SPACE_MB}
 # Not `pnpm build`: its type check is a CI check, and says nothing about this image.
-RUN pnpm run prebuild && pnpm exec next build
+RUN pnpm run build:bundle
 
 # ===================================
 # Stage 2: Runner

@@ -1124,13 +1124,23 @@ def test_a_check_that_opts_out_of_reuse_or_no_nx_task_decides_always_runs(
 
 
 # --- queue-verified -----------------------------------------------------------
-# A master push whose SHA a green merge_group run already checked skips the
-# lanes. Anything short of proof of that run means the full tier.
+# A master push whose SHA a queue run's gate already passed skips the lanes.
+# Anything short of proof of that gate means the full tier.
 
 MASTER_SHA = "a" * 40
 MASTER_TREE = "e" * 40
 QUEUE_RUNS = r"/actions/workflows/ci\.yml/runs$"
+QUEUE_JOBS = r"/actions/runs/\d+/jobs$"
 MASTER_COMMIT = rf"/git/commits/{MASTER_SHA}$"
+
+
+def _gate(conclusion: str | None) -> Reply:
+    """Reply with a queue run's jobs: its gate, and one job the gate does not wait for."""
+    jobs = [
+        {"name": "test-python (browser)", "conclusion": None},
+        {"name": "quality-gate", "conclusion": conclusion},
+    ]
+    return Reply(body={"jobs": jobs})
 
 
 def _queue_run(**overrides: Any) -> dict[str, Any]:
@@ -1167,9 +1177,26 @@ def test_a_sha_a_green_merge_group_run_checked_is_verified(
         "queue_run_url": f"https://github.com/{REPO}/actions/runs/41",
     }
     (asked,) = api.requests
-    assert {"head_sha": MASTER_SHA, "status": "success"}.items() <= asked.query.items()
+    assert asked.query["head_sha"] == MASTER_SHA
     # No event filter: a gitea-mq batch is a push run, and must be found too.
     assert "event" not in asked.query
+
+
+@pytest.mark.parametrize(
+    "run",
+    [
+        pytest.param({"status": "in_progress", "conclusion": None}, id="a-job-still-running"),
+        pytest.param({"conclusion": "failure"}, id="an-advisory-job-failed"),
+    ],
+)
+def test_a_queue_run_whose_gate_passed_is_verified_whatever_its_other_jobs_do(
+    run: dict[str, Any], api: FakeGitHub, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Run 51412384146: the queue merged with one browser job running, and master ran every check again."""
+    api.on("GET", QUEUE_JOBS, _gate("success"))
+    api.on("GET", QUEUE_RUNS, Reply(body={"workflow_runs": [_queue_run(**run)]}))
+
+    assert _verified(monkeypatch, tmp_path)["queue_run"] == "41"
 
 
 def test_a_sha_a_green_gitea_mq_batch_run_checked_is_verified(
@@ -1187,6 +1214,7 @@ def test_a_sha_a_green_gitea_mq_batch_run_checked_is_verified(
         pytest.param([], id="no-queue-run"),
         pytest.param([_queue_run(conclusion="failure")], id="failed-run"),
         pytest.param([_queue_run(conclusion="cancelled")], id="cancelled-run"),
+        pytest.param([_queue_run(status="in_progress", conclusion=None)], id="gate-not-passed-yet"),
         pytest.param([_queue_run(head_sha="b" * 40)], id="other-sha"),
         pytest.param([_queue_run(event="push")], id="not-a-merge-group"),
         pytest.param([_queue_run(event="push", head_branch="feat/x")], id="push-off-the-queue"),
@@ -1204,6 +1232,7 @@ def test_anything_but_a_green_queue_run_for_this_sha_is_the_full_tier(
 ) -> None:
     # The query parameters are a filter, not a guarantee: each run is re-checked.
     api.on("GET", QUEUE_RUNS, Reply(body={"workflow_runs": runs}))
+    api.on("GET", QUEUE_JOBS, _gate(None))
     api.on("GET", MASTER_COMMIT, Reply(body={"tree": {"sha": MASTER_TREE}}))
 
     assert _verified(monkeypatch, tmp_path) == {"queue_run": "", "queue_run_url": ""}
@@ -1238,6 +1267,15 @@ def test_a_squash_landing_whose_tree_a_green_batch_tested_is_verified(
     assert _verified(monkeypatch, tmp_path)["queue_run"] == "43"
 
 
+def test_a_squash_landing_is_verified_while_its_batch_still_runs_a_job_past_the_gate(
+    api: FakeGitHub, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _squash_landed(api, _batch_run(status="in_progress", conclusion=None))
+    api.on("GET", QUEUE_JOBS, _gate("success"))
+
+    assert _verified(monkeypatch, tmp_path)["queue_run"] == "43"
+
+
 @pytest.mark.parametrize(
     "run",
     [
@@ -1255,6 +1293,7 @@ def test_a_squash_landing_without_a_green_batch_of_its_tree_is_the_full_tier(
     run: dict[str, Any], api: FakeGitHub, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     _squash_landed(api, run)
+    api.on("GET", QUEUE_JOBS, _gate("failure"))
 
     assert _verified(monkeypatch, tmp_path) == {"queue_run": "", "queue_run_url": ""}
 
