@@ -65,6 +65,7 @@ from app.constants.agents import (
 )
 from app.constants.general import COMMS_AGENT_NAME, FINISH_TASK_NAME
 from app.constants.llm import (
+    FINISH_BESIDE_OTHER_CALLS,
     FINISH_GATE_REFUSAL,
     LANE_FIELD_ID,
     RECURSION_WRAPUP_MIN_STEPS,
@@ -804,20 +805,20 @@ def _owes_playbook_decision(state: State) -> bool:
     ) < MAX_PLAYBOOK_DECISION_NUDGES and playbook_decision_pending(state)
 
 
-def _after_finish_task(exit_node: str) -> Callable[[State], str]:
-    """Route out of the finish node: back to work when the gate refused, else a playbook nudge or the exit.
+def _after_finish_task(exit_node: str, *, nudges: bool) -> Callable[[State], str]:
+    """Route out of the finish node: back to work when it was refused, else a playbook nudge or the exit.
 
-    A playbook nudge has its own bound (MAX_PLAYBOOK_DECISION_NUDGES); the later
-    finish_task result is what the runner reports if the model finishes twice
-    without deciding.
+    Only a graph that gates its end nudges. The nudge has its own bound
+    (MAX_PLAYBOOK_DECISION_NUDGES); the later finish_task result is what the
+    runner reports if the model finishes twice without deciding.
     """
 
     def route(state: State) -> str:
         last = state["messages"][-1]
         if isinstance(last, ToolMessage) and last.status == "error":
-            log.info(f"{LogTag.AGENT} finish_task refused by the finish gate")
+            log.info(f"{LogTag.AGENT} finish_task refused")
             return "agent"
-        if _owes_playbook_decision(state):
+        if nudges and _owes_playbook_decision(state):
             log.info(f"{LogTag.AGENT} finish_task without a playbook decision; nudging once")
             return NUDGE_CONTINUE_NODE
         return exit_node
@@ -877,6 +878,9 @@ def _executable_calls(deps: _AgentDeps, state: State) -> list[ToolCall]:
     canonical_to_bound = canonical_tool_name_map(bound_names)
     runnable: list[ToolCall] = []
     for call in last_message.tool_calls:
+        # Each has a node of its own.
+        if call["name"] == FINISH_TASK_NAME:
+            continue
         if deps.retrieve_tools is not None and call["name"] == deps.retrieve_tools.name:
             continue
         if call["name"] not in bound_names:
@@ -934,12 +938,21 @@ def _should_continue(deps: _AgentDeps) -> Callable[..., str | Send | list[Send]]
             call for call in last_message.tool_calls if call.get("name") == FINISH_TASK_NAME
         ]
         if finish_calls:
-            return Send(
+            beside = len(finish_calls) < len(last_message.tool_calls)
+            problem = finish_gate(state) if gated else None
+            finish = Send(
                 FINISH_TASK_NAME,
-                FinishTaskInput(calls=finish_calls, refusal=finish_gate(state) if gated else None),
+                FinishTaskInput(
+                    calls=finish_calls, refusal=FINISH_BESIDE_OTHER_CALLS if beside else problem
+                ),
             )
+            if not beside:
+                return finish
+            destinations.append(finish)
 
         for call in last_message.tool_calls:
+            if call["name"] == FINISH_TASK_NAME:
+                continue
             if deps.retrieve_tools is not None and call["name"] == deps.retrieve_tools.name:
                 destinations.append(Send("select_tools", [call]))
                 continue
@@ -1033,14 +1046,12 @@ def _wire_edges(builder: StateGraph[State], deps: _AgentDeps) -> None:  # ty: ig
         )
     else:
         builder.add_edge("tools", "agent")
-    if deps.require_finish_to_end:
-        builder.add_conditional_edges(
-            FINISH_TASK_NAME,
-            _after_finish_task(exit_node),
-            path_map=["agent", NUDGE_CONTINUE_NODE, exit_node],
-        )
-    else:
-        builder.add_edge(FINISH_TASK_NAME, exit_node)
+    nudges = [NUDGE_CONTINUE_NODE] if deps.require_finish_to_end else []
+    builder.add_conditional_edges(
+        FINISH_TASK_NAME,
+        _after_finish_task(exit_node, nudges=deps.require_finish_to_end),
+        path_map=["agent", *nudges, exit_node],
+    )
     builder.add_edge(REJECT_UNBOUND_TOOLS_NODE, "agent")
     if retrieve_enabled:
         builder.add_edge("select_tools", "agent")

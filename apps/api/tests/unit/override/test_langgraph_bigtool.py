@@ -2702,6 +2702,16 @@ class TestToolNodeWiring:
         assert node is dynamic_node.return_value
 
 
+def _finish_path_map(builder: MagicMock) -> list[str]:
+    """Return where the one branch out of the finish node may go."""
+    (branch,) = [
+        call
+        for call in builder.add_conditional_edges.call_args_list
+        if call.args[0] == FINISH_TASK_NAME
+    ]
+    return branch.kwargs["path_map"]
+
+
 class TestWireEdgesPinning:
     def test_end_graph_hooks_node_is_registered_under_its_name_and_edge_label(self) -> None:
         hook = MagicMock(name="end_hook")
@@ -2720,7 +2730,7 @@ class TestWireEdgesPinning:
         edges = [c.args for c in builder.add_edge.call_args_list]
         assert ("end_graph_hooks", END) in edges
         # The finish task routes THROUGH the hooks node before ending.
-        assert (FINISH_TASK_NAME, "end_graph_hooks") in edges
+        assert _finish_path_map(builder) == ["agent", "end_graph_hooks"]
         path_map = builder.add_conditional_edges.call_args.kwargs["path_map"]
         assert "end_graph_hooks" in path_map
 
@@ -2731,13 +2741,7 @@ class TestWireEdgesPinning:
 
         _wire_edges(builder, deps)
 
-        finish_branches = [
-            call
-            for call in builder.add_conditional_edges.call_args_list
-            if call.args[0] == FINISH_TASK_NAME
-        ]
-        assert len(finish_branches) == 1
-        assert finish_branches[0].kwargs["path_map"] == ["agent", "nudge_continue", END]
+        assert _finish_path_map(builder) == ["agent", "nudge_continue", END]
 
     def test_the_finish_branch_exits_through_the_hooks_node_when_there_is_one(self) -> None:
         """The exit half of that path_map is the hooks node, not END, when end-graph hooks are configured — the run's last writes happen there."""
@@ -2748,27 +2752,16 @@ class TestWireEdgesPinning:
 
         _wire_edges(builder, deps)
 
-        finish_branches = [
-            call
-            for call in builder.add_conditional_edges.call_args_list
-            if call.args[0] == FINISH_TASK_NAME
-        ]
-        assert len(finish_branches) == 1
-        assert finish_branches[0].kwargs["path_map"] == [
-            "agent",
-            "nudge_continue",
-            "end_graph_hooks",
-        ]
+        assert _finish_path_map(builder) == ["agent", "nudge_continue", "end_graph_hooks"]
 
-    def test_without_hooks_the_finish_edge_goes_straight_to_end(self) -> None:
+    def test_without_hooks_an_accepted_finish_goes_straight_to_end(self) -> None:
         builder = MagicMock()
 
         _wire_edges(builder, _make_deps())
 
         registered = [c.args for c in builder.add_node.call_args_list]
         assert all(name != "end_graph_hooks" for name, *_r in registered)
-        edges = [c.args for c in builder.add_edge.call_args_list]
-        assert (FINISH_TASK_NAME, END) in edges
+        assert _finish_path_map(builder) == ["agent", END]
 
 
 def _ends_on_react(message: AIMessage, _config: RunnableConfig) -> str | None:

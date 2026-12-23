@@ -220,6 +220,12 @@ NO_PROGRESS_WRAPUP_NOTICE = (
 # finish_task and ask_user are how a run ends, not work it did: counting them would
 # let a run that only declared itself finished pass for one that did something.
 COMPLETION_NON_WORK_TOOLS = frozenset({"retrieve_tools", *RUN_ENDING_TOOLS})
+# Why a finish_task sharing its step is refused: the other calls run, so its result was
+# written before theirs were known.
+FINISH_BESIDE_OTHER_CALLS = (
+    "finish_task was called beside other calls, so its result cannot rest on theirs. They "
+    "ran: read what they returned, then call finish_task alone"
+)
 # What the executor is told when the finish gate refuses its stop; {problem} names why.
 # Never bounded by a count: a run that keeps trying is stopped by the loop guard's signals.
 FINISH_GATE_REFUSAL = (

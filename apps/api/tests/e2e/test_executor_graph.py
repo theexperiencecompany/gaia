@@ -290,30 +290,28 @@ class TestTermination:
         assert run.result_for(ASK_USER_TOOL_NAME) == "Which night works, Tuesday or Wednesday?"
         assert "unreachable" not in run.final_text()
 
-    async def test_finish_task_wins_over_other_calls_in_the_same_turn(self):
-        """Running the other calls would act after the answer was already given."""
+    async def test_calls_beside_a_finish_run_and_the_finish_waits_for_them(self):
+        """Regression: they were dropped unrun while the run reported done; no answer is taken before they ran."""
         async with executor_graph(
             [
                 [
-                    {
-                        "name": "plan_tasks",
-                        "args": {"tasks": [{"content": "late"}]},
-                        "id": "p1",
-                    },
-                    {
-                        "name": "finish_task",
-                        "args": {"result": "Done.", "outcome": "schedule"},
-                        "id": "f1",
-                    },
+                    call("plan_tasks", {"tasks": [{"content": "late"}]}, "p1"),
+                    call("finish_task", {"result": "Too soon.", "outcome": "schedule"}, "f1"),
                 ],
+                call(
+                    "update_tasks", {"updates": [{"content": "late", "status": "cancelled"}]}, "u1"
+                ),
+                call("finish_task", {"result": "Done.", "outcome": "schedule"}, "f2"),
                 "unreachable",
             ]
         ) as graph:
             run = await run_graph(graph, _WAKES_AGAIN)
 
-        assert run.results_from(FINISH_NODE) == ["Done."]
-        assert TOOLS_NODE not in run.nodes(), "work ran after the task was declared finished"
-        assert run.todos == []
+        refused, accepted = run.results_from(FINISH_NODE)
+        assert "called beside other calls" in refused
+        assert accepted == "Done."
+        assert run.ran("plan_tasks")
+        assert run.todos[0]["content"] == "late"
 
     async def test_a_plain_answer_with_no_work_is_sent_back_until_it_works_or_asks(self):
         # Zero tool calls on a delegated task is the "one lookup then assert a
