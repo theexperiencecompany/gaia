@@ -22,7 +22,6 @@ import warnings
 
 from _pytest.capture import CaptureManager
 from _pytest.reports import TestReport
-from _pytest.terminal import TerminalReporter
 from _pytest.tmpdir import TempPathFactory
 import pytest
 
@@ -61,34 +60,37 @@ class Broke:
     detail: str
 
 
+Message = Started | Reported | Finished | Broke
+
+
 @dataclass
 class _Worker:
     name: str
     pid: int
     running: str = "no test yet"
+    finished: int = 0
     broke: list[str] = field(default_factory=list)
 
 
-class _Reporter(TerminalReporter):
-    """A worker's terminal: every report goes to the parent, which prints it.
+class _Reporter:
+    """A worker's terminal reporter: every report goes to the parent, which prints it.
 
-    Still a real one, because plugins read it: rerunfailures its stats, and
-    pytest-timeout its writer, for a hung test's stacks.
+    Holds what plugins read off the real one: pytest-timeout its writer, for a hung
+    test's stacks, and rerunfailures its stats.
     """
 
     def __init__(self, config: pytest.Config, parent: Connection) -> None:
-        super().__init__(config)
+        self.config = config
         self.parent = parent
+        self.stats: dict[str, list[TestReport]] = {}
+        self._tw = config.get_terminal_writer()
 
     def pytest_runtest_logstart(self, nodeid: str, location: tuple[str, int | None, str]) -> None:
         self.parent.send(Started(nodeid, location))
 
-    def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
+    def pytest_runtest_logreport(self, report: TestReport) -> None:
         data = self.config.hook.pytest_report_to_serializable(config=self.config, report=report)
         self.parent.send(Reported(data))
-
-    def pytest_runtest_logfinish(self, nodeid: str) -> None:
-        """Print no progress: the parent does, for every worker."""
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -153,40 +155,48 @@ def _chunks(tests: int, workers: int) -> Iterator[tuple[int, int]]:
 
 def _collect_reports(session: pytest.Session, workers: dict[Connection, _Worker]) -> None:
     """Replay every worker's reports through this process's plugins until all workers end."""
-    hook = session.config.hook
-    finished = 0
-    lost: list[str] = []
-    while workers:
-        for ready in wait(list(workers)):
+    working = dict(workers)
+    while working:
+        for ready in wait(list(working)):
             connection = cast("Connection", ready)
-            worker = workers[connection]
             try:
                 message = connection.recv()
             except EOFError:
-                del workers[connection]
-                _, status = os.waitpid(worker.pid, 0)
-                if status:
-                    code = os.waitstatus_to_exitcode(status)
-                    lost.append(f"{worker.name} exited {code} running {worker.running}")
-                    lost += worker.broke
-                continue
-            match message:
-                case Started(nodeid, location):
-                    worker.running = nodeid
-                    hook.pytest_runtest_logstart(nodeid=nodeid, location=location)
-                case Reported(data):
-                    report = hook.pytest_report_from_serializable(config=session.config, data=data)
-                    hook.pytest_runtest_logreport(report=report)
-                case Finished():
-                    finished += 1
-                case Broke(detail):
-                    worker.broke.append(detail)
-    if finished != len(session.items):
-        lost.append(f"{len(session.items) - finished} test(s) never ran")
+                del working[connection]
+            else:
+                _replay(session, workers[connection], message)
+    lost = [line for worker in workers.values() for line in _death(worker)]
+    never_ran = len(session.items) - sum(worker.finished for worker in workers.values())
+    if never_ran:
+        lost.append(f"{never_ran} test(s) never ran")
     if lost:
         _fail(session, "\n".join(lost))
     if session.shouldfail:
         raise session.Failed(session.shouldfail)
+
+
+def _replay(session: pytest.Session, worker: _Worker, message: Message) -> None:
+    hook = session.config.hook
+    match message:
+        case Started(nodeid, location):
+            worker.running = nodeid
+            hook.pytest_runtest_logstart(nodeid=nodeid, location=location)
+        case Reported(data):
+            report = hook.pytest_report_from_serializable(config=session.config, data=data)
+            hook.pytest_runtest_logreport(report=report)
+        case Finished():
+            worker.finished += 1
+        case Broke(detail):
+            worker.broke.append(detail)
+
+
+def _death(worker: _Worker) -> list[str]:
+    """Say how an ended worker died; nothing when it left cleanly."""
+    _, status = os.waitpid(worker.pid, 0)
+    if not status:
+        return []
+    code = os.waitstatus_to_exitcode(status)
+    return [f"{worker.name} exited {code} running {worker.running}", *worker.broke]
 
 
 def _fail(session: pytest.Session, detail: str) -> NoReturn:
