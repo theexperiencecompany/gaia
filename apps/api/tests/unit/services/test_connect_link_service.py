@@ -289,14 +289,15 @@ class TestConnectPlaceholder:
         assert placeholder_ttls == {CONNECT_PLACEHOLDER_TTL_DAYS * 86_400}
         assert code_ttl == CONNECT_LINK_TTL_MINUTES * 60 == 3600
 
-    async def test_the_link_is_on_the_frontend_without_a_doubled_slash(
+    async def test_the_link_is_under_the_frontend_without_a_doubled_slash(
         self, fake_store: dict[str, object], monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(settings, "FRONTEND_URL", "https://heygaia.io/")
+        monkeypatch.setattr(settings, "FRONTEND_URL", "https://heygaia.io/appX/")
         placeholder_id = await connect_placeholder_id("user1", "firecrawl")
         assert placeholder_id is not None
 
         link = (await resolve_connect_placeholders("user1", [placeholder_id]))[placeholder_id]
 
         assert link is not None
-        assert re.fullmatch(r"https://heygaia\.io/connect/[A-Za-z0-9_-]+", link)
+        # 12 random bytes read as 16 URL-safe characters.
+        assert re.fullmatch(r"https://heygaia\.io/appX/connect/[A-Za-z0-9_-]{16}", link)

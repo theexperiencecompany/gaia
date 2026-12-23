@@ -109,7 +109,6 @@ async def _keep_placeholder(user_id: str, placeholder_id: str, kept: ConnectPlac
         _placeholder_key(user_id, placeholder_id),
         kept,
         ttl=CONNECT_PLACEHOLDER_TTL_DAYS * ONE_DAY_TTL,
-        model=ConnectPlaceholder,
     )
 
 
@@ -150,7 +149,7 @@ async def _live_link(user_id: str, placeholder_id: str) -> str | None:
     kept = await get_cache(_placeholder_key(user_id, placeholder_id), ConnectPlaceholder)
     if kept is None:
         return None
-    if kept.code is not None and await get_cache(_code_key(kept.code), ConnectLinkBinding):
+    if kept.code is not None and await get_cache(_code_key(kept.code)) is not None:
         return _code_url(kept.code)
     code = await _mint_code(kept.binding)
     if code is None:
