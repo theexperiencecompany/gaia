@@ -40,6 +40,8 @@ vi.mock("uniwind", () => ({
   withUniwind: <T>(component: T) => component,
 }));
 vi.mock("@/ui/glass", () => ({
+  liquidGlassAvailable: true,
+  withGlass: (isShown: boolean) => (isShown ? 1 : 0),
   GlassSurface: ({ children }: { children: unknown }) => children,
 }));
 vi.mock("@/ui/SystemMenu", () => ({ SystemMenu: () => null }));

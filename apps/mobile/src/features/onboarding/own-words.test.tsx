@@ -21,6 +21,15 @@ const Q2: OnboardingPreview = {
     questionIndex: 1,
   },
 };
+const Q3: OnboardingPreview = {
+  id: "source",
+  title: "",
+  draft: {
+    responses: { [FIELD_NAMES.PROFESSION]: "founder" },
+    questionIndex: 2,
+    selectedNeeds: ["inbox"],
+  },
+};
 
 function Onboarding({ preview }: { preview: OnboardingPreview }) {
   return <OnboardingFlow ports={useFakePorts(preview, () => undefined)} />;
@@ -100,6 +109,32 @@ describe("an answer in their own words", () => {
       expect(screen.queryByTestId(anAnswer)).toBeNull();
     },
   );
+
+  it.each([
+    ["question 1", Q1, "option-other", "What do you do?"],
+    [
+      "question 2",
+      Q2,
+      "option-something_else",
+      "What else should I take over?",
+    ],
+  ] as const)(
+    "shows the hint in the empty box on %s",
+    async (_name, preview, other, hint) => {
+      await ask(preview);
+      await tap(other);
+      expect(screen.queryByPlaceholderText(hint)).not.toBeNull();
+    },
+  );
+
+  it("shows question 2's hint when they come back to it from question 3", async () => {
+    await ask(Q3);
+    await tap("onboarding-back");
+    await tap("option-something_else");
+    expect(
+      screen.queryByPlaceholderText("What else should I take over?"),
+    ).not.toBeNull();
+  });
 
   it("brings the answers back when they put the keyboard away with nothing written", async () => {
     keyboard.comesWhenAsked = true;

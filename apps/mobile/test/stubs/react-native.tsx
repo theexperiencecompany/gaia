@@ -7,6 +7,7 @@ import {
   useEffectEvent,
   useLayoutEffect,
   useRef,
+  useState,
 } from "react";
 import { keyboard } from "./keyboard";
 
@@ -22,6 +23,7 @@ interface HostProps {
   disabled?: boolean;
   onPress?: () => void;
   onLayout?: (event: unknown) => void;
+  placeholder?: string;
   value?: string;
   onChangeText?: (text: string) => void;
   children?: ReactNode;
@@ -54,6 +56,9 @@ function Host({ tag, ...props }: HostProps & { tag: string }) {
     if (held.current !== holds) keyboard.dismiss();
     held.current = holds;
   }, [holds]);
+  // iOS measures the hint when the input is laid out, and a new hint asks for no new layout: one
+  // that was empty then keeps no height (RCTUITextView layoutSubviews and _updatePlaceholder).
+  const [hasRoomForHint] = useState(!!props.placeholder);
   const layOut = useEffectEvent(() =>
     onLayout?.({ nativeEvent: { layout: LAYOUT } }),
   );
@@ -76,6 +81,7 @@ function Host({ tag, ...props }: HostProps & { tag: string }) {
         : undefined,
       ...(tag === "textarea" && {
         value: props.value,
+        placeholder: hasRoomForHint ? props.placeholder : undefined,
         onFocus: keyboard.ask,
         onChange: (event: { target: { value: string } }) =>
           onChangeText?.(event.target.value),

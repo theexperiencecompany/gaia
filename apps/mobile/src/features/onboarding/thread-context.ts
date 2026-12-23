@@ -12,9 +12,6 @@ export const ThreadContext = createContext<Thread | null>(null);
 
 /** What the message box is open for. */
 export interface Writing {
-  label: string;
-  placeholder: string;
-  maxLength: number;
   initial?: string;
   onSend: (words: string) => void;
   /** Closed without sending. */

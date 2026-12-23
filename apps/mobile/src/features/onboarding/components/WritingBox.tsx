@@ -7,21 +7,25 @@ import {
   useState,
 } from "react";
 import { Keyboard, Pressable, StyleSheet, Text, View } from "react-native";
-import { useSharedValue, withTiming } from "react-native-reanimated";
+import { useSharedValue } from "react-native-reanimated";
 import { Cancel01Icon } from "@/components/icons";
 import { FloatingFooter, type FooterSpace } from "@/ui/FloatingFooter";
+import { withGlass } from "@/ui/glass";
 import { haptics } from "@/ui/haptics";
 import { MessageBox, SendButton } from "@/ui/MessageBox";
 import { messageBoxButton } from "@/ui/message-box-button";
 import type { TextInputRef } from "@/ui/SearchField";
 import { colors, fonts } from "@/ui/theme";
 import { useMotion } from "../motion";
+import type { OwnWordsPrompt } from "../own-words-prompt";
 import { useCue } from "../rehearsal";
 import type { Writing } from "../thread-context";
 
 const COUNTER_WINDOW = 10;
 
 interface WritingBoxProps {
+  /** Known before it opens: iOS gives a hint that arrives later no room. */
+  prompt: OwnWordsPrompt;
   /** Null while it is closed. */
   writing: Writing | null;
   inputRef: RefObject<TextInputRef | null>;
@@ -39,6 +43,7 @@ interface WritingBoxProps {
  * so opening it mounts nothing, and where it stands is the keyboard's business alone.
  */
 export function WritingBox({
+  prompt: { label, placeholder, maxLength },
   writing,
   inputRef,
   space,
@@ -47,27 +52,25 @@ export function WritingBox({
   wasPutAway,
   children,
 }: WritingBoxProps) {
-  const { fade, isStill } = useMotion();
+  const {
+    fade: { duration },
+    isStill,
+  } = useMotion();
   const isOpen = writing !== null;
-  const [last, setLast] = useState(writing);
   const [words, setWords] = useState("");
-  // Closing keeps what it said until it has faded; opening starts afresh.
-  if (writing !== null && writing !== last) {
-    setLast(writing);
-  }
+  // Closing keeps what is written until it has faded; opening starts afresh.
   const [wasOpen, setWasOpen] = useState(false);
   if (isOpen !== wasOpen) {
     setWasOpen(isOpen);
     if (writing) setWords(writing.initial ?? "");
   }
-  const { label, placeholder, maxLength = 0 } = writing ?? last ?? {};
   const isEmpty = !words.trim();
   const left = maxLength - words.length;
 
   const shown = useSharedValue(0);
   useLayoutEffect(() => {
-    shown.set(withTiming(isOpen ? 1 : 0, fade));
-  }, [isOpen, shown, fade]);
+    shown.set(withGlass(isOpen, duration));
+  }, [isOpen, shown, duration]);
   useLayoutEffect(() => {
     if (!isOpen) return;
     // Opened by a tap, it has the keyboard already; opened by coming back to it, not yet.
@@ -117,7 +120,7 @@ export function WritingBox({
           value={words}
           onChangeText={setWords}
           placeholder={placeholder}
-          maxLength={maxLength || undefined}
+          maxLength={maxLength}
           returnKeyType="send"
           submitBehavior="submit"
           onSubmitEditing={send}
@@ -125,7 +128,7 @@ export function WritingBox({
           glassStyle={{
             style: isOpen ? "regular" : "none",
             animate: !isStill,
-            animationDuration: fade.duration / 1000,
+            animationDuration: duration / 1000,
           }}
           controls={
             <>

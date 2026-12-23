@@ -8,10 +8,8 @@ import {
   needOptionsFor,
   needsHint,
   OTHER_NEED,
-  OTHER_NEED_MAX_LENGTH,
   OTHER_NEED_OPTION,
   OTHER_PROFESSION,
-  PROFESSION_MAX_LENGTH,
   professionOptions,
   questions,
   ROLE_PHRASES,
@@ -47,10 +45,10 @@ interface AnswersProps {
 /** Opens the message box while this is here. Its words go to `onSend`. */
 function OwnWords(writing: Writing) {
   const { write, stopWriting } = useFooterPlace();
-  const { label, placeholder, maxLength, initial, onSend, onLeave } = writing;
+  const { initial, onSend, onLeave } = writing;
   useLayoutEffect(
-    () => write({ label, placeholder, maxLength, initial, onSend, onLeave }),
-    [write, label, placeholder, maxLength, initial, onSend, onLeave],
+    () => write({ initial, onSend, onLeave }),
+    [write, initial, onSend, onLeave],
   );
   useLayoutEffect(() => stopWriting, [stopWriting]);
   return null;
@@ -78,9 +76,6 @@ function JobAnswers({
   if (isWriting)
     return (
       <OwnWords
-        label="Your job, in your words"
-        placeholder="What do you do?"
-        maxLength={PROFESSION_MAX_LENGTH}
         initial={isTyped ? draftChoice : ""}
         onSend={(words) => {
           onTakeoff();
@@ -180,9 +175,6 @@ function NeedsAnswers({ state, dispatch, onTakeoff }: AnswersProps) {
       />
       {isWriting ? (
         <OwnWords
-          label="Something else, in your words"
-          placeholder="What else should I take over?"
-          maxLength={OTHER_NEED_MAX_LENGTH}
           onSend={(words) => {
             if (!otherNeedOpen) dispatch({ type: "toggleOtherNeed" });
             dispatch({ type: "setOtherNeed", value: words });

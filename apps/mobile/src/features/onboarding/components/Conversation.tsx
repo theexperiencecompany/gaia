@@ -13,6 +13,7 @@ import { GlassIconButton } from "@/ui/GlassIconButton";
 import type { TextInputRef } from "@/ui/SearchField";
 import { useRestingThread } from "../hooks/useRestingThread";
 import { appears, fadesOut, useMotion } from "../motion";
+import type { OwnWordsPrompt } from "../own-words-prompt";
 import { useCue } from "../rehearsal";
 import { OWN_WORDS_FOOTER } from "../resting-thread";
 import { FooterContext, ThreadContext, type Writing } from "../thread-context";
@@ -29,6 +30,8 @@ interface Footer {
 interface ConversationProps {
   /** Names what is being said now; a new one takes the view. */
   stepKey: string;
+  /** What the message box asks for when it is opened. */
+  prompt: OwnWordsPrompt;
   reservedFooter: number;
   /** Lands a turn that is still arriving. */
   onTap: () => void;
@@ -38,6 +41,7 @@ interface ConversationProps {
 /** One thread from edge to edge: everything said, and what the person can say next. */
 export function Conversation({
   stepKey,
+  prompt,
   reservedFooter,
   onTap,
   children,
@@ -167,6 +171,7 @@ export function Conversation({
         ) : null}
       </FloatingFooter>
       <WritingBox
+        prompt={prompt}
         writing={writing}
         inputRef={input}
         space={space}

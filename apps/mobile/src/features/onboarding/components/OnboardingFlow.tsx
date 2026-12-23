@@ -27,6 +27,7 @@ import { haptics } from "@/ui/haptics";
 import { colors } from "@/ui/theme";
 import { useOnboardingFlow } from "../hooks/useOnboardingFlow";
 import type { OnboardingPorts } from "../onboarding-ports";
+import { ownWordsPromptAt } from "../own-words-prompt";
 import { useCue } from "../rehearsal";
 import { AnswerBubble, type Takeoff } from "./AnswerBubble";
 import { type Asking, ClosingTurn, useAsking } from "./ClosingTurn";
@@ -255,6 +256,7 @@ export function OnboardingFlow({ ports }: { ports: OnboardingPorts }) {
           <View style={styles.column}>
             <Conversation
               stepKey={stepKey}
+              prompt={ownWordsPromptAt(state.questionIndex)}
               reservedFooter={
                 isAsking && state.questionIndex === 1 ? CONTINUE_HEIGHT : 0
               }

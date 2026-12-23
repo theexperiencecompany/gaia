@@ -11,7 +11,11 @@ import Animated, {
   useAnimatedStyle,
 } from "react-native-reanimated";
 import { ArrowUp02Icon } from "@/components/icons";
-import { GlassSurface, type GlassSurfaceProps } from "./glass";
+import {
+  GlassSurface,
+  type GlassSurfaceProps,
+  liquidGlassAvailable,
+} from "./glass";
 import { haptics } from "./haptics";
 import { messageBoxButton } from "./message-box-button";
 import { colors, fonts } from "./theme";
@@ -72,7 +76,7 @@ interface MessageBoxProps
   /** The row under the words. */
   controls: ReactNode;
   glassStyle?: GlassSurfaceProps["glassStyle"];
-  /** How visible what is on the glass is; the glass itself goes by its style. */
+  /** How visible the box is. Liquid Glass itself goes by its style, everything else by this. */
   shown?: SharedValue<number>;
 }
 
@@ -85,27 +89,29 @@ export function MessageBox({
   shown,
   ...input
 }: MessageBoxProps) {
-  const onGlass = useAnimatedStyle(() => ({ opacity: shown?.get() ?? 1 }));
+  const fade = useAnimatedStyle(() => ({ opacity: shown?.get() ?? 1 }));
   return (
-    <GlassSurface
-      style={styles.glass}
-      glassStyle={glassStyle}
-      fallbackColor="rgba(39,39,42,0.9)"
-    >
-      <Animated.View style={onGlass}>
-        {above}
-        <TextInput
-          {...input}
-          ref={inputRef}
-          placeholderTextColor={colors.textMuted}
-          multiline
-          selectionColor={colors.accent}
-          cursorColor={colors.accent}
-          style={styles.input}
-        />
-        <View style={styles.controls}>{controls}</View>
-      </Animated.View>
-    </GlassSurface>
+    <Animated.View style={liquidGlassAvailable ? undefined : fade}>
+      <GlassSurface
+        style={styles.glass}
+        glassStyle={glassStyle}
+        fallbackColor="rgba(39,39,42,0.9)"
+      >
+        <Animated.View style={liquidGlassAvailable ? fade : undefined}>
+          {above}
+          <TextInput
+            {...input}
+            ref={inputRef}
+            placeholderTextColor={colors.textMuted}
+            multiline
+            selectionColor={colors.accent}
+            cursorColor={colors.accent}
+            style={styles.input}
+          />
+          <View style={styles.controls}>{controls}</View>
+        </Animated.View>
+      </GlassSurface>
+    </Animated.View>
   );
 }
 
