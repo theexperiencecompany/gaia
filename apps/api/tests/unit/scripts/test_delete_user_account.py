@@ -17,6 +17,7 @@ import fakeredis
 import pytest
 
 from app.config.settings import settings
+from app.models.payment_models import SubscriptionDocument
 from app.models.platform_models import PlatformLinkEntry
 from app.models.short_link_models import LinkSnapshot, RenderMode
 from app.models.user_models import UserDocument
@@ -33,6 +34,7 @@ from app.scripts.delete_user_account import (
     _remove_resend_contact,
     _revoke_external_access,
     _run,
+    _stop_billing,
     _verify_removal,
 )
 
@@ -714,6 +716,7 @@ async def _run_build_footprint(
     composio_items: list[Any] | None = None,
     workos_users: list[Any] | None = None,
     pg_counts: dict[str, int] | None = None,
+    subscriptions: list[SubscriptionDocument] | None = None,
 ) -> tuple[Any, dict[str, Any]]:
     """Call _build_footprint under the standard client patches.
 
@@ -778,6 +781,11 @@ async def _run_build_footprint(
             new_callable=AsyncMock,
             return_value=["k-1"],
         ) as mock_edition_keys,
+        patch(
+            "app.scripts.delete_user_account.subscription_repository.list_for_user",
+            new_callable=AsyncMock,
+            return_value=subscriptions or [],
+        ) as mock_subscriptions,
     ):
         d = await _build_footprint(args, user, uid)
 
@@ -796,6 +804,7 @@ async def _run_build_footprint(
         "pinned_snapshots": mock_pinned_snapshots,
         "conversation_ids": mock_conversation_ids,
         "edition_keys": mock_edition_keys,
+        "subscriptions": mock_subscriptions,
     }
     return d, mocks
 
@@ -1067,3 +1076,65 @@ class TestRunExecuteMode:
         assert "=== deleting ===" in out.splitlines()
         assert "mode: EXECUTE" in out
         assert f"user: user@example.com  uid={UID}  name=U" in out
+
+
+def _subscription(status: str, **seller_id: str) -> SubscriptionDocument:
+    return SubscriptionDocument.model_validate({"user_id": UID, "status": status, **seller_id})
+
+
+_APPLE_WARNING = (
+    "  WARNING: Apple keeps charging until the buyer cancels with Apple; tell them first"
+)
+
+
+@pytest.mark.unit
+class TestBillingBeforeDeletion:
+    """Whoever deletes an account sees what it still pays, and Dodo stops charging first."""
+
+    async def test_what_a_seller_can_still_charge_is_listed_with_apples_warning(
+        self, capsys: Any
+    ) -> None:
+        _, mocks = await _run_build_footprint(
+            _user_doc(),
+            subscriptions=[
+                _subscription("on_hold", dodo_subscription_id="sub_1"),
+                _subscription("expired", dodo_subscription_id="sub_0"),
+                _subscription("active", apple_original_transaction_id="2000000001"),
+            ],
+        )
+
+        mocks["subscriptions"].assert_awaited_once_with(UID)
+        out = capsys.readouterr().out.splitlines()
+        assert "billing: [('dodo', 'sub_1', 'on_hold'), ('apple', '2000000001', 'active')]" in out
+        assert _APPLE_WARNING in out
+
+    async def test_a_web_buyer_brings_no_apple_warning_and_someone_unpaid_prints_none(
+        self, capsys: Any
+    ) -> None:
+        await _run_build_footprint(
+            _user_doc(), subscriptions=[_subscription("active", dodo_subscription_id="sub_1")]
+        )
+        assert _APPLE_WARNING not in capsys.readouterr().out
+
+        await _run_build_footprint(_user_doc())
+        assert "billing: none" in capsys.readouterr().out.splitlines()
+
+    async def test_dodo_is_ended_for_this_user_and_reported(self, capsys: Any) -> None:
+        with patch(
+            "app.scripts.delete_user_account.cancel_all_for_deletion", AsyncMock(return_value=2)
+        ) as cancel:
+            await _stop_billing(UID)
+
+        cancel.assert_awaited_once_with(UID)
+        out = capsys.readouterr().out
+        assert "dodo" in out and "ended 2 subscription(s)" in out
+
+    async def test_nothing_is_deleted_while_dodo_could_still_charge(self) -> None:
+        with (
+            patch(
+                "app.scripts.delete_user_account.cancel_all_for_deletion",
+                AsyncMock(side_effect=RuntimeError("refused")),
+            ),
+            pytest.raises(SystemExit, match="nothing deleted, Dodo could still charge this user"),
+        ):
+            await _stop_billing(UID)

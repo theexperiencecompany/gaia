@@ -142,7 +142,10 @@ class TestNothingElseIsBelieved:
         profile = baseline_profile(DeploymentKind.PRODUCTION)
         with (
             patch.object(type(signed_data.settings), "deployment", profile),
-            pytest.raises(AppleSignatureError, match="refuses"),
+            pytest.raises(
+                AppleSignatureError,
+                match="^signed for an app or environment this deployment refuses$",
+            ),
         ):
             read_purchase(apple.sign(transaction(**claims)), DURING)
 
@@ -161,7 +164,9 @@ class TestNothingElseIsBelieved:
     def test_a_deployment_with_no_app_id_accepts_nothing(self, apple: FakeApple) -> None:
         with (
             patch.object(signed_data.settings, "APPLE_APP_ID", None),
-            pytest.raises(AppleSignatureError, match="not set up"),
+            pytest.raises(
+                AppleSignatureError, match="^Apple purchases are not set up on this deployment$"
+            ),
         ):
             read_purchase(apple.sign(transaction()), DURING)
 
@@ -171,7 +176,10 @@ class TestNothingElseIsBelieved:
 
     @pytest.mark.parametrize("junk", ["", "not.a.token", "a.b.c"])
     def test_junk_is_refused_not_a_crash(self, junk: str) -> None:
-        with trusted_apple(), pytest.raises(AppleSignatureError, match="not a signed payload"):
+        with (
+            trusted_apple(),
+            pytest.raises(AppleSignatureError, match="^verification failed: VERIFICATION_FAILURE$"),
+        ):
             read_purchase(junk, DURING)
 
     def test_a_revoked_signing_certificate_is_refused(self, apple: FakeApple) -> None:
@@ -183,7 +191,9 @@ class TestNothingElseIsBelieved:
         self, apple: FakeApple
     ) -> None:
         apple.is_reachable = False
-        with pytest.raises(AppleVerificationUnavailable):
+        with pytest.raises(
+            AppleVerificationUnavailable, match="^Apple's certificate check did not answer$"
+        ):
             read_purchase(apple.sign(transaction()), DURING)
         with pytest.raises(AppleVerificationUnavailable):
             read_notification(notice(apple, "DID_RENEW"))
@@ -266,6 +276,18 @@ class TestANotification:
         inner = FakeApple().sign(transaction())
         with pytest.raises(AppleSignatureError):
             read_notification(notice(apple, "DID_RENEW", signedTransactionInfo=inner))
+
+    @pytest.mark.parametrize("field", ["notificationType", "notificationUUID"])
+    def test_one_without_its_name_or_id_is_refused_by_name(
+        self, apple: FakeApple, field: str
+    ) -> None:
+        body = jwt.decode(notice(apple, "DID_RENEW"), options={"verify_signature": False})
+        with pytest.raises(ValueError, match=f"no {field}$"):
+            read_notification(apple.sign({**body, field: None}))
+
+    def test_a_grace_period_without_its_end_is_refused_by_name(self, apple: FakeApple) -> None:
+        with pytest.raises(ValueError, match="no gracePeriodExpiresDate$"):
+            read_notification(notice(apple, "DID_FAIL_TO_RENEW", 4))
 
 
 class TestTheAccountToken:

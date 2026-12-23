@@ -46,9 +46,9 @@ def captured() -> Iterator[MagicMock]:
         patch("app.services.payments.subscription_events.track_subscription_event") as track,
         patch("app.services.payments.subscription_events.identify_user"),
         patch("app.services.payments.subscription_events.invalidate_plan_cache", AsyncMock()),
-        patch.object(purchases, "invalidate_plan_cache", AsyncMock()),
+        patch.object(purchases, "invalidate_plan_cache", AsyncMock()) as dropped,
     ):
-        capture.tracked = track
+        capture.tracked, capture.dropped = track, dropped
         yield capture
 
 
@@ -264,7 +264,7 @@ async def test_someone_already_paying_on_the_web_is_not_sent_to_apple(
     with pytest.raises(HTTPException) as refused:
         await purchases.prepare_purchase(user_id, PlanDuration.YEARLY)
 
-    assert refused.value.status_code == 409
+    assert (refused.value.status_code, refused.value.detail) == (409, "Active subscription exists")
 
 
 async def test_the_status_says_who_charges_how_much_and_that_two_do(
@@ -311,7 +311,114 @@ async def test_nothing_apple_is_answered_where_pro_is_not_sold_through_it(
         ):
             with pytest.raises(HTTPException) as answer:
                 await refused
-            assert answer.value.status_code == 404
+            assert (answer.value.status_code, answer.value.detail) == (
+                404,
+                "Pro is not sold in the app here",
+            )
+
+
+LEDGER = (
+    "SELECT event_type, status, message, subscription_id, user_id, payment_id, amount_minor, currency,"
+    " occurred_at FROM processed_webhooks ORDER BY occurred_at"
+)
+
+
+async def test_the_ledger_keeps_what_each_notification_was_about_and_money_only_when_paid(
+    pg_engine: AsyncEngine, make_user: MakeUser, apple: FakeApple
+) -> None:
+    user_id = await make_user(new_object_id())
+
+    await _notify(apple, user_id, "SUBSCRIBED", 1)
+    await _notify(
+        apple, user_id, "DID_CHANGE_RENEWAL_STATUS", 2, renewal=renewal_info(autoRenewStatus=0)
+    )
+
+    about = ("2000000001", user_id)
+    assert await _rows(pg_engine, LEDGER) == [
+        (
+            "SUBSCRIBED",
+            "processed",
+            "Subscription activated",
+            *about,
+            "2000000009",
+            3399,
+            "USD",
+            NOW + timedelta(minutes=1),
+        ),
+        (
+            "DID_CHANGE_RENEWAL_STATUS",
+            "processed",
+            "Subscription cancelled",
+            *about,
+            None,
+            None,
+            None,
+            NOW + timedelta(minutes=2),
+        ),
+    ]
+
+
+async def test_what_is_about_no_purchase_gaia_sold_is_acknowledged_and_changes_nothing(
+    pg_engine: AsyncEngine, make_user: MakeUser, apple: FakeApple
+) -> None:
+    user_id = await make_user(new_object_id())
+    await _notify(apple, user_id, "SUBSCRIBED", 1, inAppOwnershipType="FAMILY_SHARED")
+    await _notify(apple, user_id, "SUBSCRIBED", 2, appAccountToken=None)
+    test_ping = notice(
+        apple, "TEST", uuid="ping", signedTransactionInfo=None, signedRenewalInfo=None
+    )
+    await purchases.process_notification(test_ping)
+
+    told = await _rows(
+        pg_engine, "SELECT status, message FROM processed_webhooks ORDER BY message, webhook_id"
+    )
+    assert told == [
+        ("ignored", "No GAIA account behind this purchase"),
+        ("ignored", "Not about a purchase GAIA sells"),
+        ("ignored", "Not about a purchase GAIA sells"),
+    ]
+    assert await _rows(pg_engine, "SELECT id FROM subscriptions") == []
+
+
+async def test_the_answer_to_apple_names_the_subscription_and_refreshes_its_owners_workspace(
+    make_user: MakeUser, apple: FakeApple
+) -> None:
+    user_id = await make_user(new_object_id())
+    signed = notice(apple, "SUBSCRIBED", 1, signedTransactionInfo=apple.sign(_bought(user_id, 1)))
+
+    with patch("app.services.payments.webhook_delivery.schedule_account_sync") as sync:
+        answer = await purchases.process_notification(signed)
+
+    assert (answer.event_type, answer.status, answer.message, answer.subscription_id) == (
+        "SUBSCRIBED",
+        WebhookProcessingStatus.PROCESSED,
+        "Subscription activated",
+        "2000000001",
+    )
+    sync.assert_called_once_with(user_id)
+
+
+async def test_a_phone_is_told_its_expired_purchase_is_not_active_and_ends_nothing(
+    pg_engine: AsyncEngine, make_user: MakeUser, apple: FakeApple, captured: MagicMock
+) -> None:
+    user_id = await make_user(new_object_id())
+    past = _bought(
+        user_id, purchaseDate=ms(NOW - timedelta(days=60)), expiresDate=ms(NOW - timedelta(days=30))
+    )
+
+    recorded = await purchases.record_purchase(user_id, apple.sign(past))
+
+    assert recorded.outcome is ApplePurchaseOutcome.NOT_ACTIVE
+    assert await _rows(pg_engine, "SELECT id FROM subscriptions") == []
+    captured.dropped.assert_not_awaited()
+
+
+async def test_a_confirmed_purchase_drops_the_plan_the_buyer_was_read_as(
+    make_user: MakeUser, apple: FakeApple, captured: MagicMock
+) -> None:
+    user_id = await make_user(new_object_id())
+    await purchases.record_purchase(user_id, apple.sign(_bought(user_id)))
+    captured.dropped.assert_awaited_once_with(user_id)
 
 
 NEXT_ENDS = ms(ENDS + timedelta(days=30))

@@ -33,7 +33,7 @@ async def end_dodo_subscription(subscription: SubscriptionDocument) -> None:
     if remote.status in CHARGEABLE_STATUSES:
         raise RuntimeError(f"Dodo still has {subscription.seller_id} as {remote.status}")
     ended = DodoSubscriptionData.model_validate(
-        {**remote.model_dump(mode="json"), "cancel_at_next_billing_date": False}
+        {**remote.model_dump(), "cancel_at_next_billing_date": False}
     )
     await apply_subscription_event(
         SubscriptionEvent(

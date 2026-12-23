@@ -20,9 +20,8 @@ they were written (outbox.py claim_due, one drainer per claim):
   switch_off   lapsable_workflows, then WorkflowService.deactivate_workflow for each
   switch_on    reactivate_workflows_for_restored_subscription: the same, for those a lapse switched off
   settle       outbox_repository.complete
-A crash is a process dying where it is: a report's transaction rolls back, and a drainer's effect is
-claimed again once its lease ends. Reports are numbered as they are written. Not modelled: reports of one subscription arriving out of order
-(payments_subscription_order), a report dying while it waits (it has written nothing), and an effect given up on after its last attempt.
+A crash is the drainer dying where it is: its effect is claimed again once its lease ends. Reports are numbered as they are written. Not modelled: reports of one subscription arriving out of order
+(payments_subscription_order), a report dying (its transaction rolls back whole, which that model covers), and an effect given up on after its last attempt.
 """
 
 from typing import Literal
@@ -102,7 +101,7 @@ def claim(change: Change) -> None:
         return
     # An uncommitted row is invisible to the claim, so it holds nobody back.
     for earlier in (1, 2, 3):
-        if earlier < change and phase[earlier] not in ("written", "done", "lost"):
+        if earlier < change and phase[earlier] not in ("written", "done"):
             return
     phase[change] = "look" if effect[change] == "pause" else "switch_on"
 
@@ -137,22 +136,18 @@ def settle(change: Change) -> None:
 
 def crash(change: Change) -> None:
     global crashes_left
-    if phase[change] in ("none", "owed", "done", "lost") or crashes_left == 0:
+    if phase[change] in ("none", "written", "owed", "done") or crashes_left == 0:
         return
     crashes_left -= 1
-    if phase[change] == "written":
-        phase[change] = "lost"
-        _hand_over()
-    else:
-        phase[change] = "owed"
+    phase[change] = "owed"
 
 
 def _worked_off() -> bool:
     return (
         seeded
-        and phase[1] in ("none", "done", "lost")
-        and phase[2] in ("none", "done", "lost")
-        and phase[3] in ("none", "done", "lost")
+        and phase[1] in ("none", "done")
+        and phase[2] in ("none", "done")
+        and phase[3] in ("none", "done")
     )
 
 
