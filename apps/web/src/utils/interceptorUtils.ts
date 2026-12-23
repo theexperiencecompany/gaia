@@ -10,6 +10,7 @@ import {
   showRateLimitToast,
   showTokenLimitToast,
 } from "@/components/shared/RateLimitToast";
+import { isBackgroundRequest } from "@/lib/api/client";
 import { API_ERROR_CODES, isMaintenanceResponse } from "@/lib/api/errorCodes";
 import { toast } from "@/lib/toast";
 import { useLoginModalStore } from "@/stores/loginModalStore";
@@ -52,6 +53,12 @@ export const processAxiosError = (
 
   if (isMaintenanceResponse(status, toErrorEnvelope(data)?.code)) {
     useMaintenanceStore.getState().activate();
+    error.handled = true;
+    return;
+  }
+
+  // Signing in and paying still matter whoever asked; any other refusal answers a question the user never put.
+  if (status !== 401 && status !== 402 && isBackgroundRequest(error.config)) {
     error.handled = true;
     return;
   }
