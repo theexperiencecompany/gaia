@@ -29,7 +29,8 @@
     "android": {
       "package": "io.heygaia.gaiamobile",
       "adaptiveIcon": {
-        "foregroundImage": "./assets/icons/gaialogo-mark.png",
+        "foregroundImage": "./assets/icons/android-foreground.png",
+        "monochromeImage": "./assets/icons/android-monochrome.png",
         "backgroundColor": "#111111"
       }
     },
