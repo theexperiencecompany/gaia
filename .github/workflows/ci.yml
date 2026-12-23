@@ -181,6 +181,13 @@ jobs:
           MUTATION_HISTORY_DIR: ${{ runner.temp }}/mutation-history
         run: python3 scripts/ci/mutation.py history
 
+      - name: Install nx
+        id: nx
+        background: true
+        uses: ./.github/actions/setup-node-pnpm
+        with:
+          only-nx: "true"
+
       - name: Resolve the base every lane diffs against
         id: base
         env:
@@ -204,9 +211,8 @@ jobs:
         id: slices
         run: bash scripts/ci/pytest.sh slices >> "$GITHUB_OUTPUT"
 
-      - uses: ./.github/actions/setup-node-pnpm
-        with:
-          only-nx: "true"
+      - name: Wait for nx
+        wait: nx
 
       # After the install: it asks nx whether anything a check reads changed since its last pass.
       - name: Reuse checks whose inputs did not change since their last pass
@@ -229,21 +235,24 @@ jobs:
           TASK_FILES_PATH: ${{ runner.temp }}/task-files.json
         run: bash scripts/ci/changes.sh affected
       # Each task's changed files, for changes.sh files --task (the task-files composite).
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Upload each task's changed files
+        id: task-files
+        background: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: task-files
           path: ${{ runner.temp }}/task-files.json
           retention-days: 1
           if-no-files-found: error
 
+      - name: Wait for the mutation history
+        wait: mutation-history
       # Last, so everything above is decided even when this fails: it is ALSO
       # the step that fails loudly when changed app code has no test file
       # anywhere, and every lane below runs under `!cancelled()` on the outputs
       # already written. Diff-based, so a master push or dispatch plans nothing;
       # a merge group plans its batch's diff (changes.sh files reads GAIA_PR_BASE,
       # the queue's target branch). test-mutation's nx events: merge_group and dispatch.
-      - name: Wait for the mutation history
-        wait: mutation-history
       - name: Plan the mutation shards (one per changed module)
         id: plan
         if: contains(fromJSON(steps.affected.outputs.jobs), 'test-mutation')
@@ -255,28 +264,29 @@ jobs:
           MUTATION_PLAN_OUT: ${{ runner.temp }}/mutation-plan.json
         run: python3 scripts/ci/mutation.py plan
 
-      # Each shard's modules, read by label: a split module's groups outgrew the 1 MB of job outputs.
-      - name: Upload the mutation plan
-        if: steps.plan.outcome == 'success'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: mutation-plan
-          path: ${{ runner.temp }}/mutation-plan.json
-          retention-days: 30
-          if-no-files-found: error
-          overwrite: true
-
-      # The proofs the plan reused, re-published so they stay in the next plan's history window.
-      - name: Upload the mutation proofs this plan reused
-        if: always() && steps.plan.outcome == 'success'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: mutation-durations-reused
-          path: ${{ runner.temp }}/carried.proofs.json
-          retention-days: 14
-          if-no-files-found: ignore
-          overwrite: true
-
+      - parallel:
+          # Each shard's modules, read by label: a split module's groups outgrew the 1 MB of job outputs.
+          - name: Upload the mutation plan
+            if: steps.plan.outcome == 'success'
+            uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+            with:
+              name: mutation-plan
+              path: ${{ runner.temp }}/mutation-plan.json
+              retention-days: 30
+              if-no-files-found: error
+              overwrite: true
+          # The proofs the plan reused, re-published so they stay in the next plan's history window.
+          - name: Upload the mutation proofs this plan reused
+            if: always() && steps.plan.outcome == 'success'
+            uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+            with:
+              name: mutation-durations-reused
+              path: ${{ runner.temp }}/carried.proofs.json
+              retention-days: 14
+              if-no-files-found: ignore
+              overwrite: true
+      - name: Wait for the changed files' upload
+        wait: task-files
       - name: Upload the verdict
         if: always()
         uses: ./.github/actions/upload-verdict
