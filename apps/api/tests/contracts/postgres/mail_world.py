@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import base64
-from collections.abc import Callable, Generator
+from collections.abc import Awaitable, Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from itertools import count
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 from app.agents.tools.execute.dispatch import ToolExecutionResult
 from app.constants.mail_threads import (
@@ -42,8 +42,10 @@ _NOTHING_MORE = MailDecision(
 
 
 def decision(**said: object) -> MailDecision:
-    """Return what the model says about a thread that needs a reply, changed as given."""
-    return MailDecision.model_validate({**_NOTHING_MORE.model_dump(), **said})
+    """Return what the model says of a thread, changed as given; one that owes a reply gets a draft."""
+    owes_a_draft = said.keys().isdisjoint({"state", "draft", "question"})
+    drafted = {"draft": DraftChange.WRITE, "draft_text": "Here it is."} if owes_a_draft else {}
+    return MailDecision.model_validate({**_NOTHING_MORE.model_dump(), **drafted, **said})
 
 
 @dataclass
@@ -55,7 +57,10 @@ class Mailbox:
     #: What the model answers next; the last one stands.
     says: list[MailDecision | Exception] = field(default_factory=list)
     prompts: list[str] = field(default_factory=list)
-    #: Called after a write lands, before the job hears of it.
+    #: The tools the user wants to be asked before.
+    asks_before: set[str] = field(default_factory=set)
+    #: Called while the model thinks, and after a write lands before the job hears of it.
+    while_it_thinks: Callable[[], Awaitable[None]] | None = None
     after_write: Callable[[], None] | None = None
     _ids: count[int] = field(default_factory=lambda: count(1))
 
@@ -131,8 +136,13 @@ class Mailbox:
             self.after_write()
         return ToolExecutionResult(ok=True, resolved_name=tool_name, output=output)
 
+    async def _policy(self, _user_id: str, tool: str, *_: object) -> str:
+        return "ask" if tool in self.asks_before else "allow"
+
     async def _answer(self, _schema: type, prompt: str, **_: object) -> MailDecision:
         self.prompts.append(prompt)
+        if self.while_it_thinks is not None:
+            await self.while_it_thinks()
         said = self.says.pop(0) if len(self.says) > 1 else self.says[0]
         if isinstance(said, Exception):
             raise said
@@ -144,7 +154,7 @@ class Mailbox:
         with (
             patch.object(thread_reader, "proxy_request", self._read),
             patch.object(shape, "dispatch_tool", self._write),
-            patch.object(shape, "resolve_tool", AsyncMock(return_value=None)),
+            patch.object(shape, "call_policy", self._policy),
             patch.object(checked_call, "ainvoke_structured", self._answer),
         ):
             yield

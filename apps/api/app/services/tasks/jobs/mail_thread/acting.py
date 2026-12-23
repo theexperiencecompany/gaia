@@ -1,10 +1,11 @@
 """Carrying out what was decided about a followed thread, and planning its next look."""
 
 from dataclasses import dataclass
+from datetime import datetime
 
 from app.agents.prompts.mail_thread_prompts import MAIL_THREAD_LEFT_OVER
 from app.constants.task_work import TaskCompleter, WaitingOn
-from app.constants.tasks import TaskDelivery, TriggerStatus
+from app.constants.tasks import TaskDelivery
 from app.constants.waits import WaiterKind
 from app.db.repositories.outbox import outbox_repository
 from app.db.repositories.task_events import task_event_repository
@@ -149,7 +150,7 @@ async def _leave_to_agent(task: TaskDocument, wake: JobRun, look: _Look) -> None
 async def _owe_the_news(task: TaskDocument, wake: JobRun, look: _Look, asked: str) -> None:
     """Owe the user the look's message, with the question it asked them as its last line."""
     message = "\n\n".join(part for part in (look.decision.message.strip(), asked) if part)
-    about = look.facts.newest.id if look.facts.is_news else wake.run.id
+    about = look.facts.newest.id if look.facts.is_news else wake.occasion
     await outbox_repository.add(
         [
             Owed(
@@ -171,26 +172,14 @@ async def _owe_the_news(task: TaskDocument, wake: JobRun, look: _Look, asked: st
 @unit_of_work
 async def _plan(task: TaskDocument, wake: JobRun, look: _Look) -> None:
     """Say what the thread waits for, when it is looked at again and when it is let go."""
-    facts, decision, now = look.facts, look.decision, wake.now
-    is_waiting = decision.state is ThreadState.WAITING_FOR_REPLY and facts.newest.is_own
-    was_nudged = look.nudged_for == facts.newest.id
-    triggers = (await task_trigger_repository.for_tasks(task.user_id, [task.id])).get(task.id, [])
-    planned = gaias_check(triggers)
-    nudge = None
-    if not is_waiting or was_nudged:
-        await stop_looking(task, triggers)
-    elif facts.is_news or planned is None or planned.status is TriggerStatus.ENDED:
-        nudge = nudge_at(facts.newest.at, now, wake.zone)
-        await look_at(task, nudge, triggers)
-    else:
-        # A follow-up time the user asked for stands until the thread moves.
-        nudge = planned.next_fire_at
+    decision = look.decision
     due = None if decision.state in _NOTHING_OWED else decision.act_by
+    nudge = await _next_look(task, wake, look)
     update = TaskUpdate(
         flags=[FLAGS[decision.state]] if decision.state in FLAGS else [],
         waiting_on=WaitingOn.EVENT,
         waiting_for=decision.waiting_for.strip() or None,
-        expires_at=closes_at(decision.state, now, wake.zone, act_by=due, nudge=nudge),
+        expires_at=closes_at(decision.state, wake.now, wake.zone, act_by=due, nudge=nudge),
     )
     if due != task.due_on:
         update = TaskUpdate(
@@ -200,3 +189,22 @@ async def _plan(task: TaskDocument, wake: JobRun, look: _Look) -> None:
             due_timezone=wake.zone_name if due is not None else None,
         )
     await task_repository.update(task.id, user_id=task.user_id, update=update)
+
+
+@unit_of_work
+async def _next_look(task: TaskDocument, wake: JobRun, look: _Look) -> datetime | None:
+    """Plan the one nudge an unanswered message of the user's gets, else no look; return when it is."""
+    newest = look.facts.newest
+    triggers = (await task_trigger_repository.for_tasks(task.user_id, [task.id])).get(task.id, [])
+    planned = gaias_check(triggers)
+    planned_at = planned.next_fire_at if planned is not None else None
+    is_waiting = look.decision.state is ThreadState.WAITING_FOR_REPLY and newest.is_own
+    if not is_waiting or look.nudged_for == newest.id:
+        await stop_looking(task, triggers)
+        return None
+    if planned_at is not None and not look.facts.is_news:
+        # A follow-up time the user asked for stands until the thread moves.
+        return planned_at
+    nudge = nudge_at(newest.at, wake.now, wake.zone)
+    await look_at(task, nudge, triggers)
+    return nudge

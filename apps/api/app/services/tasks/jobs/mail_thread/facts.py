@@ -86,8 +86,7 @@ async def gather(wake: JobRun) -> MailFacts | Nothing:
     nudge_due = _is_nudge_due(wake, head.newest, kept)
     answers = _answers(wake)
     was_asked_for = wake.run.cause is RunCause.MANUAL or (
-        # The one look the mail code plans is a nudge; any other was wanted by somebody.
-        wake.run.cause is RunCause.SCHEDULE and kept is not None and not (is_news or nudge_due)
+        _is_a_look_of_somebodys(wake, head.newest, kept) and not (is_news or nudge_due)
     )
     if not (is_news or nudge_due or answers or was_asked_for or kept is None):
         return Nothing(QUIET)
@@ -144,6 +143,14 @@ def _is_nudge_due(wake: JobRun, newest: HeadMessage, kept: MailThread | None) ->
     if wake.run.cause is not RunCause.SCHEDULE or not newest.is_own or kept is None:
         return False
     return kept.last_message_id == newest.id and kept.nudged_for != newest.id
+
+
+def _is_a_look_of_somebodys(wake: JobRun, newest: HeadMessage, kept: MailThread | None) -> bool:
+    """Whether the user, or GAIA in a chat with them, planned the look: the mail code itself only plans a nudge."""
+    if wake.run.cause is not RunCause.SCHEDULE or kept is None:
+        return False
+    # A nudge that broke off once it was written is tried again with nothing left to do.
+    return not (wake.run.retry_of_id is not None and kept.nudged_for == newest.id)
 
 
 def _answers(wake: JobRun) -> tuple[str, ...]:

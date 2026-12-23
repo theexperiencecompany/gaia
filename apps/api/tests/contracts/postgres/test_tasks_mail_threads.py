@@ -39,6 +39,7 @@ from app.models.task_models import (
     TaskEventDocument,
     TaskExtras,
     TaskRunDocument,
+    TaskTriggerDocument,
     TaskUpdate,
 )
 from app.models.wait_models import WaitDocument
@@ -121,8 +122,8 @@ async def _follow(
     return task.id
 
 
-async def _hear(db: AsyncEngine, task_id: str, message: str) -> None:
-    """Tell the task of a message, as Gmail's event does."""
+async def _listen(db: AsyncEngine, task_id: str) -> TaskTriggerDocument:
+    """Give a thread's task its listener, as following the thread does."""
     async with db.begin() as connection:
         await connection.execute(
             text(
@@ -134,6 +135,12 @@ async def _hear(db: AsyncEngine, task_id: str, message: str) -> None:
         )
     trigger = await task_trigger_repository.get(f"mail-{task_id}", user_id=ME)
     assert trigger is not None
+    return trigger
+
+
+async def _hear(db: AsyncEngine, task_id: str, message: str) -> None:
+    """Tell the task of a message, as Gmail's event does."""
+    trigger = await _listen(db, task_id)
     await receive(trigger, message, {"thread_id": THREAD}, datetime.now(UTC), Pace(is_urgent=True))
 
 
@@ -355,6 +362,43 @@ async def test_a_draft_the_user_edited_is_never_touched_again(
     assert (await _kept(task)).draft is None
 
 
+async def test_a_draft_the_user_edits_while_the_model_thinks_stays_theirs(
+    db: AsyncEngine, gmail: Mailbox
+) -> None:
+    task = await _follow()
+    gmail.says = [decision(draft="write", draft_text="First.")]
+    await _hear(db, task, gmail.receive(THREAD, NOW - HOUR))
+    await _run(task)
+
+    async def _edit() -> None:
+        gmail.edit_draft(THREAD)
+
+    gmail.while_it_thinks = _edit
+    gmail.says = [decision(draft="write", draft_text="Second.")]
+    await _hear(db, task, gmail.receive(THREAD, NOW, body="And the price?"))
+    assert (await _run(task)).status == "success"
+    assert gmail.tools_used == [CREATE]
+
+
+async def test_mail_found_at_dawn_while_a_look_goes_on_is_looked_at_next(
+    db: AsyncEngine, gmail: Mailbox
+) -> None:
+    task = await _follow()
+    late: list[str] = []
+
+    async def _sweep() -> None:
+        gmail.while_it_thinks = None
+        late.append(gmail.receive(THREAD, NOW, body="One more thing"))
+        assert await sweep.read_missed_mail(_dawn()) == 1
+
+    gmail.while_it_thinks = _sweep
+    gmail.says = [decision()]
+    await _hear(db, task, gmail.receive(THREAD, NOW - HOUR))
+    await _run(task)
+    await _run(task)
+    assert (await _kept(task)).last_message_id == late[0]
+
+
 async def test_a_new_ask_changes_the_draft_in_place(db: AsyncEngine, gmail: Mailbox) -> None:
     task = await _follow()
     gmail.says = [decision(draft="write", draft_text="First.")]
@@ -488,6 +532,21 @@ async def test_work_beyond_the_mail_goes_to_the_agent_once_a_message(
     assert waiting == []
 
 
+async def test_a_draft_tool_the_user_wants_asked_about_is_left_to_the_agents_gate(
+    db: AsyncEngine, gmail: Mailbox
+) -> None:
+    gmail.asks_before = {CREATE}
+    task = await _follow()
+    gmail.says = [decision(draft="write", draft_text="Thursday works.")]
+    await _hear(db, task, gmail.receive(THREAD, NOW))
+    assert (await _run(task)).status == "success"
+    (left,) = await task_event_repository.due_answers(datetime.now(UTC), limit=5)
+    brief = TaskAnswer.model_validate(left.payload)
+    assert brief.is_left_over
+    assert 'Save this reply to priya@lakeside.in as a Gmail draft:\n"Thursday works."' in brief.note
+    assert gmail.writes == []
+
+
 async def _run_by_hand(task_id: str) -> None:
     run = await run_now(ME, task_id, datetime.now(UTC))
     await carry_out(run.id, do_the_work)
@@ -553,9 +612,10 @@ async def test_a_thread_with_nothing_to_follow_is_let_go(
     assert gmail.prompts == []
 
 
-def _dawn(day: datetime = NOW) -> datetime:
-    """Return five past the sweep's hour on the user's clock."""
-    return day.astimezone(ZONE).replace(hour=5, minute=10, second=0).astimezone(UTC)
+def _dawn() -> datetime:
+    """Return the last time the sweep's hour came on the user's clock."""
+    today = NOW.astimezone(ZONE).replace(hour=5, minute=10, second=0)
+    return (today if today <= NOW else today - DAY).astimezone(UTC)
 
 
 async def test_mail_no_event_told_of_is_found_at_dawn_and_read_once(
@@ -563,6 +623,7 @@ async def test_mail_no_event_told_of_is_found_at_dawn_and_read_once(
 ) -> None:
     first = gmail.receive(THREAD, NOW - 2 * DAY)
     task = await _follow(TaskFlag.NEEDS_REPLY, read_up_to=first)
+    await _listen(db, task)
     dawn = _dawn()
     assert await sweep.read_missed_mail(dawn) == 0
     missed = gmail.receive(THREAD, NOW - HOUR)
@@ -571,9 +632,8 @@ async def test_mail_no_event_told_of_is_found_at_dawn_and_read_once(
     # Its event comes after all, beside the sweep's look.
     await _hear(db, task, missed)
     gmail.says = [decision()]
-    at = max(dawn, datetime.now(UTC)) + MINUTE
-    await _run(task, at)
-    if await start_due(at):
+    await _run(task)
+    if await start_due(datetime.now(UTC)):
         live = await task_run_repository.live(task)
         assert live is not None
         await carry_out(live.id, do_the_work)
@@ -603,6 +663,7 @@ async def test_threads_from_before_close_exactly_when_the_rule_says(
 ) -> None:
     gmail.receive(THREAD, NOW - days_quiet * DAY)
     task = await _follow(*flags)
+    await _listen(db, task)
     if due_in is not None:
         due: date = (NOW + due_in * DAY).astimezone(ZONE).date()
         await task_repository.update(
@@ -611,7 +672,8 @@ async def test_threads_from_before_close_exactly_when_the_rule_says(
     dawn = _dawn()
     assert await sweep.read_missed_mail(dawn) == 1
     assert ((await _task(task)).completed_at is not None) is closes
-    assert (await _planned(task) is not None) is not closes
+    # One that stays is read once by the new code, which then knows where it stands.
+    assert await task_event_repository.is_anything_waiting(task) is not closes
 
 
 async def test_an_open_thread_closes_on_its_last_day_whoever_owes_a_reply(

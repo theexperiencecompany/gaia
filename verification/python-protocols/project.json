@@ -24,6 +24,7 @@
         "{workspaceRoot}/apps/api/pyproject.toml",
         "{workspaceRoot}/apps/api/tests/offline_env.py",
         "{workspaceRoot}/apps/api/tests/helpers.py",
+        "{workspaceRoot}/apps/api/tests/contracts/postgres/mail_world.py",
         "{workspaceRoot}/libs/shared/py/**/*.py",
         {
           "externalDependencies": []

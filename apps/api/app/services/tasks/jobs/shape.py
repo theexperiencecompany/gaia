@@ -49,6 +49,12 @@ class JobRun:
         return self.user.timezone or Timezone.utc().value
 
     @property
+    def occasion(self) -> str:
+        """Name what the run is for the same way when it is tried again."""
+        planned = self.run.scheduled_for
+        return planned.isoformat() if planned else self.run.retry_of_id or self.run.id
+
+    @property
     def trigger_type(self) -> TriggerType:
         """Return what started it, as deliveries are counted."""
         if self.run.cause is RunCause.MANUAL:

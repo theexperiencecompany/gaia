@@ -9,19 +9,20 @@ from functools import partial
 
 from app.constants.mail_threads import MAIL_SWEEP_HOUR
 from app.constants.task_work import TaskCompleter
+from app.constants.triggers import GMAIL_THREAD_MAIL_TRIGGER_NAMES
 from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.repositories.tasks import task_repository
-from app.db.unit_of_work import unit_of_work
 from app.models.mail_thread_models import ThreadState
 from app.models.task_models import TaskDocument
 from app.services.mail.thread_reader import HeadMessage, read_head
+from app.services.tasks.engine.arriving import Pace, receive
 from app.services.tasks.engine.closing import close_if_open
-from app.services.tasks.engine.next_look import look_at
 from app.services.tasks.engine.one_by_one import one_by_one
 from app.services.tasks.jobs.mail_thread.facts import thread_of
 from app.services.tasks.jobs.mail_thread.states import state_of_flags
 from app.services.tasks.jobs.mail_thread.timing import closes_at, nudge_at
 from app.utils.timezone import Timezone
+from shared.py.wide_events import log
 
 
 async def read_missed_mail(now: datetime) -> int:
@@ -37,7 +38,7 @@ async def read_missed_mail(now: datetime) -> int:
 
 
 async def _read_one(task: TaskDocument, now: datetime, *, zone: tzinfo) -> bool:
-    """Have a thread with unread mail looked at; close one that is gone, GAIA's own, or long quiet."""
+    """Have a thread with unread mail read; close one that is gone, GAIA's own, or long quiet."""
     head = await read_head(task.user_id, thread_of(task), task.external_ref_account)
     if head is None or head.newest is None or head.is_only_gaias:
         return await close_if_open(task, TaskCompleter.SYSTEM, now)
@@ -46,7 +47,7 @@ async def _read_one(task: TaskDocument, now: datetime, *, zone: tzinfo) -> bool:
         return False
     if kept is None and _went_quiet(task, head.newest, zone, now):
         return await close_if_open(task, TaskCompleter.SYSTEM, now)
-    return await _look_now(task, now)
+    return await _have_it_read(task, head.newest, now)
 
 
 def _went_quiet(task: TaskDocument, newest: HeadMessage, zone: tzinfo, now: datetime) -> bool:
@@ -57,11 +58,16 @@ def _went_quiet(task: TaskDocument, newest: HeadMessage, zone: tzinfo, now: date
     return closes_at(state, newest.at, zone, act_by=task.due_on, nudge=nudge) <= now
 
 
-@unit_of_work
-async def _look_now(seen: TaskDocument, now: datetime) -> bool:
-    task = await task_repository.lock(seen.id, user_id=seen.user_id)
-    if task is None or not task.is_live:
-        return False
+async def _have_it_read(task: TaskDocument, newest: HeadMessage, now: datetime) -> bool:
+    """Tell the task of a message as its event would have; one its runs keep failing on comes back each day."""
     triggers = (await task_trigger_repository.for_tasks(task.user_id, [task.id])).get(task.id, [])
-    await look_at(task, now, triggers)
-    return True
+    listener = next(
+        (t for t in triggers if t.trigger_name in GMAIL_THREAD_MAIL_TRIGGER_NAMES), None
+    )
+    if listener is None:
+        log.error("mail_threads.no_listener", task_id=task.id)
+        return False
+    found = {"thread_id": thread_of(task), "message_id": newest.id}
+    return await receive(
+        listener, f"dawn:{newest.id}:{now.date()}", found, now, Pace(is_urgent=True)
+    )

@@ -76,7 +76,7 @@
   status: 'covered-by:apps/api/tests/contracts/postgres/test_tasks_simulation.py'
 
 - id: 'tasks.every_event_read_once'
-  rule: 'Every email or event a task hears is read by exactly one successful run.'
+  rule: 'Every email or event a task hears is read by exactly one successful run, and mail on a followed thread that no event told of is found the next morning.'
   source: 'apps/api/tests/contracts/postgres/test_tasks_simulation.py'
   code: 'apps/api/app/services/tasks/engine/arriving.py'
   kind: sequence/concurrency
@@ -130,7 +130,7 @@
   status: 'covered-by:apps/api/tests/contracts/postgres/test_tasks_simulation.py'
 
 - id: 'tasks.never_forgotten'
-  rule: 'A task GAIA has open always has something that will look at it again.'
+  rule: 'A task GAIA has open always has something that will look at it again, or a last day that closes it.'
   source: 'apps/api/tests/contracts/postgres/test_tasks_chaos.py'
   code: 'apps/api/app/services/tasks/engine/next_look.py'
   kind: data-lifecycle
@@ -146,3 +146,21 @@
   tool: tla-py real-code
   harm: 'high - one user sees or starts another''s work'
   status: 'covered-by:apps/api/tests/contracts/postgres/test_tasks_robustness.py'
+
+- id: 'tasks.mail_dealt_with_once'
+  rule: 'Each message on a followed mail thread is dealt with by one look, however often it is heard, and the user is told of it at most once.'
+  source: 'verification/python-protocols/mail_thread_look/model.py'
+  code: 'apps/api/app/services/tasks/jobs/mail_thread/facts.py'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - the user is told the same news twice, or never'
+  status: 'covered-by:verification/python-protocols/mail_thread_look/model.py'
+
+- id: 'tasks.the_users_draft_stays'
+  rule: 'A reply draft the user wrote or edited is never changed or deleted, and GAIA never saves a second one beside it.'
+  source: 'verification/python-protocols/mail_thread_look/model.py'
+  code: 'apps/api/app/services/tasks/jobs/mail_thread/drafts.py'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - words the user chose are lost, or two versions of one reply wait in Gmail'
+  status: 'covered-by:verification/python-protocols/mail_thread_look/model.py'

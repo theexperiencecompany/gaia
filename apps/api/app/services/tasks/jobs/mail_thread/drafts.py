@@ -12,10 +12,12 @@ from app.constants.mail_threads import (
 )
 from app.models.composio_schemas.gmail import GmailMessageView
 from app.models.mail_thread_models import DraftChange, MailDecision, SavedDraft, ThreadState
+from app.models.task_models import TaskDocument
 from app.services.composio.custom_tools.gmail_constants import GMAIL_DRAFT_LABEL, GMAIL_SENT_LABEL
 from app.services.mail.own_mail import mailbox
+from app.services.mail.thread_reader import read_head
 from app.services.tasks.jobs.mail_thread.facts import MailFacts
-from app.services.tasks.jobs.mail_thread.standing import DraftStanding
+from app.services.tasks.jobs.mail_thread.standing import DraftStanding, draft_standing
 from app.services.tasks.jobs.shape import NeedsApprovalError, Writer
 
 
@@ -59,24 +61,25 @@ async def change_draft(
 ) -> DraftResult:
     """Bring the thread's draft in line with the decision, touching only what is still GAIA's."""
     ours = facts.kept.draft if facts.kept is not None else None
-    if writer.wake.task.reads_only_from_apps:
-        return DraftResult(None)
-    if facts.standing is DraftStanding.THEIRS:
+    if facts.standing not in (DraftStanding.OURS, DraftStanding.TURNED_DOWN):
         # Once edited it is theirs for good.
-        return DraftResult(None)
-    if facts.standing is DraftStanding.TURNED_DOWN:
+        ours = None
+    writes = decision.draft is DraftChange.WRITE
+    removes = ours is not None and (
+        decision.draft is DraftChange.REMOVE or _is_answered(ours, decision, facts)
+    )
+    is_gaias_to_change = facts.standing in (DraftStanding.NONE, DraftStanding.OURS)
+    if not is_gaias_to_change or writer.wake.task.reads_only_from_apps:
         return DraftResult(ours)
-    account = writer.wake.task.external_ref_account
-    if facts.standing is DraftStanding.OURS and ours is not None:
-        if decision.draft is DraftChange.WRITE:
-            return await _write(facts, decision, writer, thread_id=thread_id, replaces=ours)
-        if decision.draft is DraftChange.REMOVE or _is_answered(ours, decision, facts):
-            return await _remove(ours, writer, account)
-        # It still fits, so it now answers the newest message.
-        return DraftResult(ours.model_copy(update={"draft_for": facts.newest.id}))
-    if decision.draft is DraftChange.WRITE:
-        return await _write(facts, decision, writer, thread_id=thread_id, replaces=None)
-    return DraftResult(None)
+    if not (writes or removes):
+        # One that still fits now answers the newest message.
+        return DraftResult(ours and ours.model_copy(update={"draft_for": facts.newest.id}))
+    if not await _stands_as_read(facts, writer.wake.task, thread_id):
+        # The user touched it while the model thought: what they did stays.
+        return DraftResult(ours)
+    if writes:
+        return await _write(facts, decision, writer, thread_id=thread_id, replaces=ours)
+    return DraftResult(None) if ours is None else await _remove(ours, writer)
 
 
 def _is_answered(ours: SavedDraft, decision: MailDecision, facts: MailFacts) -> bool:
@@ -87,9 +90,22 @@ def _is_answered(ours: SavedDraft, decision: MailDecision, facts: MailFacts) -> 
     return decision.state is ThreadState.DONE
 
 
-async def _remove(ours: SavedDraft, writer: Writer, account: str | None) -> DraftResult:
+async def _stands_as_read(facts: MailFacts, task: TaskDocument, thread_id: str) -> bool:
+    """Whether the thread's draft is still as it was when the look began.
+
+    Gmail cannot change a draft only if it is untouched, so it is asked right before.
+    """
+    head = await read_head(task.user_id, thread_id, task.external_ref_account)
+    return head is not None and draft_standing(facts.kept, head) is facts.standing
+
+
+async def _remove(ours: SavedDraft, writer: Writer) -> DraftResult:
     try:
-        await writer.write(GMAIL_DELETE_DRAFT_TOOL, {"draft_id": ours.draft_id}, account=account)
+        await writer.write(
+            GMAIL_DELETE_DRAFT_TOOL,
+            {"draft_id": ours.draft_id},
+            account=writer.wake.task.external_ref_account,
+        )
     except NeedsApprovalError:
         return DraftResult(
             ours,
