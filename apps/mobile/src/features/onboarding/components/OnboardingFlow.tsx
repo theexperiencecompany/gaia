@@ -2,38 +2,35 @@ import {
   ANSWERS_SAVE_FAILED_MESSAGE,
   ANSWERS_SAVING_LABEL,
   FINISH_RETRY_LABEL,
+  PLAN_CHECK_FAILED_MESSAGE,
 } from "@gaia/shared/onboarding/copy";
 import { questions } from "@gaia/shared/onboarding/questions";
 import { getMessages } from "@gaia/shared/onboarding/state/messages";
-import {
-  questionRevealKey,
-  selectPaceDone,
-  usePaceStore,
-} from "@gaia/shared/onboarding/state/paceStore";
-import { type ReactNode, useEffect, useRef } from "react";
+import { questionRevealKey } from "@gaia/shared/onboarding/state/paceStore";
+import { type ReactNode, useEffect } from "react";
 import {
   ActivityIndicator,
   BackHandler,
   Keyboard,
   KeyboardAvoidingView,
-  Pressable,
-  ScrollView,
   StyleSheet,
   View,
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { PaymentStep } from "@/features/billing/PaymentStep";
 import { UserBubble } from "@/features/chat/components/chat/UserBubble";
 import { haptics } from "@/ui/haptics";
 import { colors } from "@/ui/theme";
 import { useOnboardingFlow } from "../hooks/useOnboardingFlow";
 import type { OnboardingPorts } from "../onboarding-ports";
-import { FinishTray, finishTurn, PlanTray, planTurn } from "./ClosingSteps";
+import { FinishTray, finishTurn } from "./FinishTray";
 import { OnboardingButton } from "./OnboardingButton";
 import { OnboardingIntro } from "./OnboardingIntro";
 import { OnboardingTopBar } from "./OnboardingTopBar";
 import { PacedTurn } from "./PacedTurn";
 import { QuestionTray } from "./QuestionTray";
+import { StepBody } from "./StepBody";
 import { Tray } from "./Tray";
 
 /** iPad reads better in a column than across the glass. */
@@ -112,17 +109,16 @@ function questionStep(flow: Flow, firstName: string | undefined): Step {
   };
 }
 
-function planStep({
-  plan,
-  onSignOut,
-  onContactSupport,
-}: OnboardingPorts): Step {
-  const lines = planTurn(plan);
-  const revealKey = `plan-${plan.state}`;
+/** Until the plan is known, neither the plan step nor the chat is right. */
+function planCheckStep({ plan }: OnboardingPorts): Step {
+  const hasFailed = plan.state === "failed";
   return {
-    revealKey,
-    thread: lines ? (
-      <PacedTurn key={revealKey} lines={lines} revealKey={revealKey} />
+    revealKey: "plan-check-failed",
+    thread: hasFailed ? (
+      <PacedTurn
+        lines={[PLAN_CHECK_FAILED_MESSAGE]}
+        revealKey="plan-check-failed"
+      />
     ) : (
       <ActivityIndicator
         accessibilityLabel="Checking your plan"
@@ -130,11 +126,16 @@ function planStep({
         style={styles.saving}
       />
     ),
-    tray: lines ? (
-      <PlanTray
-        plan={plan}
-        onSignOut={onSignOut}
-        onContactSupport={onContactSupport}
+    tray: hasFailed ? (
+      <Tray
+        footer={
+          <OnboardingButton
+            testID="onboarding-check-plan"
+            label={FINISH_RETRY_LABEL}
+            isBusy={plan.isChecking}
+            onPress={plan.check}
+          />
+        }
       />
     ) : null,
   };
@@ -158,7 +159,7 @@ function finishStep({ submission }: Flow): Step {
 }
 
 function stepOf(flow: Flow, ports: OnboardingPorts): Step {
-  if (flow.stage === "payment") return planStep(ports);
+  if (flow.stage === "payment") return planCheckStep(ports);
   if (flow.stage === "chat") return finishStep(flow);
   return questionStep(flow, ports.firstName);
 }
@@ -169,8 +170,6 @@ export function OnboardingFlow({ ports }: { ports: OnboardingPorts }) {
   const flow = useOnboardingFlow(ports);
   const { state, stage, dispatch, answersSave, submission } = flow;
   const step = stepOf(flow, ports);
-  const hasLanded = usePaceStore(selectPaceDone(step.revealKey));
-  const scroll = useRef<ScrollView>(null);
 
   const hasFailed =
     answersSave.status === "error" || submission.status === "error";
@@ -228,27 +227,17 @@ export function OnboardingFlow({ ports }: { ports: OnboardingPorts }) {
             onBack={canGoBack ? goBack : undefined}
             onSignOut={ports.onSignOut}
           />
-          <ScrollView
-            ref={scroll}
-            style={styles.thread}
-            contentContainerStyle={styles.threadContent}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-            onContentSizeChange={() => scroll.current?.scrollToEnd()}
-            onLayout={() => scroll.current?.scrollToEnd({ animated: false })}
-          >
-            <Pressable
-              accessible={false}
-              style={styles.turns}
-              onPress={() => {
-                Keyboard.dismiss();
-                usePaceStore.getState().markDone(step.revealKey);
-              }}
-            >
+          {stage === "payment" && ports.plan.state === "none" ? (
+            <PaymentStep
+              plan={ports.plan}
+              onSignOut={ports.onSignOut}
+              onContactSupport={ports.onContactSupport}
+            />
+          ) : (
+            <StepBody revealKey={step.revealKey} tray={step.tray}>
               {step.thread}
-            </Pressable>
-          </ScrollView>
-          {hasLanded ? step.tray : null}
+            </StepBody>
+          )}
         </KeyboardAvoidingView>
       </View>
     </GestureDetector>
@@ -263,8 +252,5 @@ const styles = StyleSheet.create({
     maxWidth: MAX_WIDTH,
     alignSelf: "center",
   },
-  thread: { flex: 1 },
-  threadContent: { flexGrow: 1 },
-  turns: { flexGrow: 1, gap: 12, paddingVertical: 16 },
   saving: { alignSelf: "flex-start", marginLeft: 24 },
 });

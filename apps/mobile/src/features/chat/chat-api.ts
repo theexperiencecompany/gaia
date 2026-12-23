@@ -38,6 +38,13 @@ const fetchConversations = (page: number, limit: number) =>
     `/conversations?page=${page}&limit=${limit}`,
   );
 
+/** Whether the account has any chat at all. */
+export const hasChatsQuery = {
+  queryKey: ["conversations", "any"],
+  queryFn: async () =>
+    (await fetchConversations(1, 1)).conversations.length > 0,
+};
+
 /** The rows newer than each item's last_updated, and the ids the server no longer has. */
 const fetchChanged = (conversations: ConversationSyncItem[]) =>
   api.post<BatchSyncResponse>("/conversations/batch-sync", { conversations });
