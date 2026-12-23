@@ -162,7 +162,6 @@ class TestTransaction:
 class TestFailedStatement:
     """Postgres answers a COMMIT after a failed statement with a silent rollback."""
 
-    @pytest.mark.regression
     async def test_a_unit_that_caught_a_failed_statement_raises_and_runs_no_effect(
         self, pg_engine: AsyncEngine
     ) -> None:
@@ -233,7 +232,6 @@ class TestFailedStatement:
 
 
 class TestParallelStepsOfARolledBackUnit:
-    @pytest.mark.regression
     async def test_a_step_still_running_saves_nothing_after_the_rollback(
         self, pg_engine: AsyncEngine
     ) -> None:
@@ -264,7 +262,6 @@ class TestParallelStepsOfARolledBackUnit:
         assert await _committed_ids(pg_engine) == set()
         assert isinstance(outcome, UnitFailedError)
 
-    @pytest.mark.regression
     async def test_the_step_that_failed_is_what_the_caller_sees_while_a_statement_is_in_flight(
         self, pg_engine: AsyncEngine
     ) -> None:
