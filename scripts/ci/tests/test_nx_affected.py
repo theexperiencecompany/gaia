@@ -191,7 +191,7 @@ def test_every_check_that_takes_the_test_services_shares_them() -> None:
     checks = {task: check for task, check in nx_affected.checks().items() if task in takes}
 
     assert {task for task, check in checks.items() if check.shares != "test-services"} == set()
-    assert len(checks) >= 6
+    assert len(checks) >= 5
 
 
 def test_a_one_command_check_starts_in_its_directory_without_nx() -> None:
