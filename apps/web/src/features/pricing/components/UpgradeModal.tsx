@@ -4,11 +4,8 @@ import { Modal } from "@heroui/react";
 import { Tag01Icon } from "@icons";
 import { modalVariants } from "@/components/shared/controlVariants";
 import { useUpgradeModal } from "../hooks/useUpgradeModal";
-import {
-  UpgradeModalOffer,
-  UpgradeModalPaymentFailed,
-  UpgradeModalPlanPicker,
-} from "./UpgradeModalModes";
+import { UpgradeModalOffer, UpgradeModalPlanPicker } from "./UpgradeModalModes";
+import { UpgradeModalPaymentFailed } from "./UpgradeModalPaymentFailed";
 
 interface DiscountBannerProps {
   discountCode: string | null | undefined;

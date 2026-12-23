@@ -3,7 +3,6 @@
 import { Chip, ModalBody, Tabs } from "@heroui/react";
 import type { ReactNode } from "react";
 import { chipVariants } from "@/components/shared/controlVariants";
-import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { RaisedButton } from "@/components/ui/raised-button";
 import type { Plan } from "../api/pricingApi";
@@ -13,6 +12,7 @@ import {
   isCheckoutSettled,
 } from "../stores/checkoutOverlayStore";
 import { CheckoutConfirming } from "./CheckoutConfirming";
+import { LogOutLink } from "./LogOutLink";
 import { PlanFeature } from "./PlanFeature";
 import { PricingCards } from "./PricingCards";
 
@@ -81,53 +81,6 @@ export function UpgradeModalPlanPicker({
         </Tabs>
       </div>
     </div>
-  );
-}
-
-/** The wall's quiet way out of the account. */
-function LogOutLink({ onLogout }: { onLogout: () => void }) {
-  return (
-    <GaiaButton
-      variant="text"
-      size="sm"
-      tone="faint"
-      hoverTone="dim"
-      inset="none"
-      className="text-xs data-[hover=true]:underline"
-      onPress={() => onLogout()}
-    >
-      Log out
-    </GaiaButton>
-  );
-}
-
-interface UpgradeModalPaymentFailedProps {
-  copy: PaywallCopy;
-  onFix: () => void;
-  onLogout: () => void;
-}
-
-/** The wall for a subscription on hold: it sells nothing, since a second one would bill them twice. */
-export function UpgradeModalPaymentFailed({
-  copy,
-  onFix,
-  onLogout,
-}: UpgradeModalPaymentFailedProps) {
-  return (
-    <ModalBody>
-      <div className="mb-2 flex flex-col items-center gap-1.5 text-center">
-        <h2 className="font-serif text-4xl font-normal tracking-tight">
-          {copy.heading}
-        </h2>
-        <p className="text-sm font-light text-zinc-400">{copy.body}</p>
-      </div>
-      <RaisedButton className="w-full" color="#00bbff" onClick={onFix}>
-        {copy.subscribeCta}
-      </RaisedButton>
-      <div className="mx-auto mt-1">
-        <LogOutLink onLogout={onLogout} />
-      </div>
-    </ModalBody>
   );
 }
 

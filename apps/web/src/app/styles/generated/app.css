@@ -881,6 +881,7 @@
 @source "../../../features/pricing/components/CheckoutConfirming.tsx";
 @source "../../../features/pricing/components/CheckoutFailed.tsx";
 @source "../../../features/pricing/components/EnterpriseCard.tsx";
+@source "../../../features/pricing/components/LogOutLink.tsx";
 @source "../../../features/pricing/components/PlanFeature.tsx";
 @source "../../../features/pricing/components/PostPaymentReceipt.tsx";
 @source "../../../features/pricing/components/PricingCard.tsx";
@@ -893,6 +894,7 @@
 @source "../../../features/pricing/components/ReceiptPrinter.tsx";
 @source "../../../features/pricing/components/UpgradeModal.tsx";
 @source "../../../features/pricing/components/UpgradeModalModes.tsx";
+@source "../../../features/pricing/components/UpgradeModalPaymentFailed.tsx";
 @source "../../../features/pricing/hooks/useAnnualSavings.ts";
 @source "../../../features/pricing/hooks/useCheckoutResume.ts";
 @source "../../../features/pricing/hooks/useClearPaywallWhenPaid.ts";
