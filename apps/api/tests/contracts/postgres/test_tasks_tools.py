@@ -22,7 +22,7 @@ from app.agents.tools.task_tools import create_task, get_task, list_tasks, start
 from app.db.repositories.task_triggers import task_trigger_repository
 from app.services.tasks import threads
 
-AS_ME = RunnableConfig(configurable={"user_id": ME})
+AS_ME = RunnableConfig(configurable={"user_id": ME, "conversation_id": "6812f0b3c9a14e2b7d5a9c01"})
 
 
 @pytest.fixture(autouse=True)

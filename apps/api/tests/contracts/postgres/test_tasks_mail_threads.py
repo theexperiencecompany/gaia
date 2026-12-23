@@ -1008,7 +1008,7 @@ async def test_each_answer_and_each_message_may_leave_the_agent_work_of_its_own(
     _, opened, rest = first.note.split("\n", 2)[2].partition("<<")
     assert opened and "Can you send the floor plan?" in rest
     async with db.begin() as connection:
-        await connection.execute(text("UPDATE task_events SET handled_at = now()"))
+        await connection.execute(text("UPDATE task_events SET handled_at = now(), payload = NULL"))
 
     question = await open_question_of(ME, WaiterKind.TASK, task)
     assert question is not None
