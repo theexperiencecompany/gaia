@@ -65,7 +65,7 @@ def test_a_services_shard_skips_node_and_the_embedding_models(
     composite = _step(shard_steps, "uses", "./.github/actions/setup-python-test-env")
 
     assert composite.get("with", {}).get("node") == "false"
-    assert composite.get("with", {}).get("restore-models") == "false"
+    assert composite.get("with", {}).get("models", "false") == "false"
 
 
 def test_a_unit_shard_still_gets_a_python_environment(

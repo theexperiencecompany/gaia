@@ -673,12 +673,6 @@ jobs:
       # Negated: `cond && '' || x` is always x, since '' is falsy in an expression.
       NO_POST: ${{ !(contains(fromJSON('["pull_request", "merge_group", "push"]'), github.event_name) && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))) && '--no-post' || '' }}
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
-      NEXT_PUBLIC_API_BASE_URL: https://api.heygaia.io/api/v1/
-      NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
-      NEXT_PUBLIC_DISCORD_CLIENT_ID: ${{ vars.NEXT_PUBLIC_DISCORD_CLIENT_ID }}
-      NEXT_PUBLIC_SLACK_CLIENT_ID: ${{ vars.NEXT_PUBLIC_SLACK_CLIENT_ID }}
-    # Baked into the web build: links, the Turnstile widget and analytics markup.
-    # The bot client ids are public (every install link carries them) and are repo variables.
     timeout-minutes: 40
     permissions:
       contents: read
@@ -690,7 +684,6 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/task-files
       - uses: ./.github/actions/setup-node-pnpm
-      - uses: ./.github/actions/restore-nextjs-cache
       # Every check detect picked for this job, through nx (tools/ci/project.json and
       # the code projects' targets); a failed check's status is posted as it fails.
       - name: Run this job's checks through nx
@@ -698,8 +691,6 @@ jobs:
         env:
           JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           RESULTS_FILE: ${{ runner.temp }}/ci-results.json
-          # web:build prerenders against the production API: count it against the web server's ceiling, not one runner address's.
-          INTERNAL_API_TOKEN: ${{ secrets.INTERNAL_API_TOKEN }}
         run: python3 scripts/ci/runner.py run-job ts-build-test
       # Every failure run-job did not post (a step's check, a lost post), a verdict
       # per failed check, the record reuse-plan reads, then the job's verdict.
@@ -786,9 +777,7 @@ jobs:
   # bundle deploy-web ships from this same run.
   web-build:
     needs: [detect]
-    # On a PR it follows ci:web-bundle's job (label-gated: it runs once the PR ships);
-    # elsewhere an affected web:build is enough.
-    if: ${{ !cancelled() && (contains(fromJSON(needs.detect.outputs.jobs), 'web-build') || (github.event_name != 'pull_request' && contains(fromJSON(needs.detect.outputs.tasks), 'web:build'))) }}
+    if: ${{ !cancelled() && contains(fromJSON(needs.detect.outputs.jobs), 'web-build') }}
     uses: ./.github/workflows/web-build.yml
     permissions:
       contents: read
@@ -1336,12 +1325,6 @@ jobs:
           uv run --frozen --package gaia --group dev coverage combine
           uv run --frozen --package gaia --group dev coverage report --fail-under="$FAIL_UNDER" | tail -n 5
           echo "coverage gate: fail-under=$FAIL_UNDER (whole-suite runs only — PR lanes do not trace coverage)" >> "$GITHUB_STEP_SUMMARY"
-          uv run --frozen --package gaia --group dev coverage xml -o coverage.xml
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: coverage-xml
-          path: apps/api/coverage.xml
-          retention-days: 7
       - name: Upload the verdict
         if: always()
         uses: ./.github/actions/upload-verdict
