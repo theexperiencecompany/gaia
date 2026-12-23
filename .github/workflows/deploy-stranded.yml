@@ -25,12 +25,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # A run a newer merge superseded is cancelled too, and that merge ships its changes.
-      - name: Is the cancelled run's commit still master's tip
-        id: freshness
-        run: GITHUB_SHA="$RUN_SHA" bash scripts/ci/deploy.sh freshness
+      # Most cancelled runs were superseded by a merge that ships their changes, and some
+      # deployed everything and lost only a side job.
+      - name: Is the cancelled run's commit the newest one, and not shipped
+        id: check
+        run: bash scripts/ci/changes.sh stranded "$RUN_SHA"
       - name: Notify - the newest merge is not deployed
-        if: steps.freshness.outputs.stale == 'false'
+        if: steps.check.outputs.stranded == 'true'
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
           SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}

@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[3]
 WORKFLOW = ROOT / ".github" / "workflows" / "deploy-stranded.yml"
 CANCELLED = "a" * 40
 NEWER = "b" * 40
+OLDER = "c" * 40
 
 
 def _job() -> dict[str, object]:
@@ -42,27 +43,32 @@ def _bash(line: object, env: dict[str, str]) -> str:
     return proc.stdout
 
 
-@pytest.mark.parametrize(("tip", "stale"), [(CANCELLED, "false"), (NEWER, "true")])
-def test_only_a_cancelled_run_nothing_superseded_alerts(
-    tmp_path: Path, tip: str, stale: str
+@pytest.mark.parametrize(
+    ("tip", "shipped", "stranded"),
+    [
+        pytest.param(CANCELLED, OLDER, "true", id="newest and not deployed"),
+        pytest.param(NEWER, OLDER, "false", id="a newer merge ships it"),
+        pytest.param(CANCELLED, CANCELLED, "false", id="only a side job was cancelled"),
+    ],
+)
+def test_only_a_merge_nothing_will_deploy_alerts(
+    tmp_path: Path, tip: str, shipped: str, stranded: str
 ) -> None:
     gh = tmp_path / "gh"
-    gh.write_text(f"#!/bin/sh\necho {tip}\n")
+    gh.write_text(f'#!/bin/sh\ncase "$2" in */tags/*) echo {shipped} ;; *) echo {tip} ;; esac\n')
     gh.chmod(0o755)
     out = tmp_path / "out"
     _bash(
-        _step("deploy.sh freshness")["run"],
+        _step("changes.sh stranded")["run"],
         {
             "PATH": f"{tmp_path}:{os.environ['PATH']}",
             "RUN_SHA": CANCELLED,
-            # What Actions sets for workflow_run: the tip, not the cancelled run's commit.
-            "GITHUB_SHA": tip,
             "GITHUB_OUTPUT": str(out),
             "GITHUB_REPOSITORY": "o/r",
         },
     )
-    assert f"stale={stale}" in out.read_text().splitlines()
-    assert _step("deploy.sh notify")["if"] == "steps.freshness.outputs.stale == 'false'"
+    assert out.read_text() == f"stranded={stranded}\n"
+    assert _step("deploy.sh notify")["if"] == "steps.check.outputs.stranded == 'true'"
 
 
 def test_the_message_renders_with_the_cancelled_runs_link() -> None:
