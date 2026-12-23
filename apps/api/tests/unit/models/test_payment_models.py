@@ -8,6 +8,7 @@ from app.models.payment_models import (
     CreateCheckoutSessionRequest,
     CreateSubscriptionRequest,
     PlanDuration,
+    SubscriptionDocument,
     VerifyPaymentRequest,
 )
 from tests.helpers import unchecked
@@ -93,3 +94,16 @@ class TestVerifyPaymentRequest:
         assert [(error["loc"], error["type"]) for error in exc_info.value.errors()] == [
             (("user_id",), "extra_forbidden")
         ]
+
+
+@pytest.mark.parametrize(
+    "sellers",
+    [{}, {"dodo_subscription_id": "sub_1", "apple_original_transaction_id": "2000000001"}],
+    ids=["neither", "both"],
+)
+def test_a_subscription_names_exactly_one_seller(sellers: dict[str, str]) -> None:
+    with pytest.raises(ValidationError) as refused:
+        SubscriptionDocument.model_validate({"user_id": "u", "status": "active", **sellers})
+
+    [error] = refused.value.errors()
+    assert error["msg"] == ("Value error, a subscription is sold by exactly one of Dodo and Apple")
