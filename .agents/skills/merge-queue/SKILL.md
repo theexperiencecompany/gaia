@@ -23,7 +23,7 @@ description: >
 | Sandbox | `theexperiencecompany/gaia-mq-sandbox`, with its own App and a queue on `gaia-home-server`: where every queue change is tested |
 
 Settings that matter: `GITEA_MQ_BATCH_MAX=5`, `GITEA_MQ_BATCH_JOIN_WINDOW=1m` (late join),
-`GITEA_MQ_BATCH_PARALLEL=2` (the next batch tests on top of the running one),
+`GITEA_MQ_BATCH_PARALLEL=1` (one batch at a time: two at once took 14 and 19 min, one alone 7),
 `GITEA_MQ_FAIL_FAST=true` (the first failed job ends the batch), `GITEA_MQ_REQUEUE_ON_PUSH=true`
 (a push keeps the label), `GITEA_MQ_LABEL_PREFIX=none` (no status labels),
 `GITEA_MQ_CHECK_TIMEOUT=75m`, `GITEA_MQ_SKIP_QUEUE_IF_UP_TO_DATE=false` (never land on the
@@ -41,7 +41,7 @@ The image tag is in `/opt/gitea-mq/docker-compose.yml`.
    CI runs on that push. ci.yml treats it as a merge-queue run: `CI_EVENT=merge_group`,
    `QUEUE_BASE_REF=master` (one definition at the top of ci.yml). A stack is a batch of its own,
    tested as one diff, so stacking doesn't shorten mutation (`shipping` skill, "Stacks").
-   While N tests, batch N+1 is built on N's tip; if N fails, N+1 is rebuilt.
+   The next batch is built when N ends.
 4. Just before landing, every PR's threads and required checks are read again.
 5. Green: gitea-mq squash-merges each PR through GitHub, in queue order, pinned to the head
    it tested, then checks master's tree equals the tested tree. A PR GitHub refuses is

@@ -42,7 +42,9 @@ class TestWrapToolMetadata:
     def test_a_shapeless_output_schema_sets_no_output_parameters(self) -> None:
         # The factory default has empty properties — a Returns section saying
         # "an object" documents nothing and must not render.
-        wrapped = LangchainProvider().wrap_tool(make_composio_tool(), _noop_execute)
+        wrapped = LangchainProvider().wrap_tool(
+            make_composio_tool(slug="GMAIL_STAR_EMAIL"), _noop_execute
+        )
         assert wrapped.metadata == {COMPOSIO_TAGS_METADATA_KEY: []}
 
     @pytest.mark.usefixtures("no_observed_tool_shapes")
