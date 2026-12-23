@@ -14,7 +14,7 @@ lane without grepping the workflow first.
 | Where and how hard a job runs | `runner.py` | `cancel-superseded`, `rescope`, `parallel`, `run-job` |
 | The service containers a suite talks to | `test-services.sh` | `up`, `prepare`, `down`, `exec`, `ports` |
 | The real browsers a lane drives | `browser.sh` | `locate`, `install-chromium`, `install-playwright-chromium` |
-| Running the Python suite | `pytest.sh` | `slices`, `slice`, `flake-gate`, `regression-proof` |
+| Running the Python suite | `pytest.sh` | `timings` and `slices` (the plan, `lib/test_slices.py`), `slice`, `flake-gate`, `regression-proof` |
 | Is the suite strong enough | `mutation.py` | `matrix`, `plan`, `shard`, `module`, `local`, `replay` |
 | Which tests a diff can reach | `test_impact.py` | `record`, `select`, `fetch`, `selection-path`, `retry-scope` |
 | What this PR changed | `changes.sh` | `base`, `base-rev`, `files`, `py-source`, `affected` |
@@ -77,7 +77,8 @@ the founder has approved the growth in so many words.
 `lib/` holds what the entrypoints share or delegate to: `output_findings.py`
 (what a tool printed, read back as findings at file:line — pytest, vitest,
 Playwright, ty, tsc, ruff, biome, the lints, workflow annotations — behind
-`verdict.py check` and `collect`), `github.py` (the one
+`verdict.py check` and `collect`), `test_slices.py` (the slice definitions and
+each run's packing of the pooled ones), `github.py` (the one
 GitHub REST client `runner.py`, `verdict.py` and `test_impact.py` call the API
 through — retries, timeouts, and a raised `GitHubError` instead of an empty
 answer; a caller with a safe fallback catches it at the call site), `log.sh` (the log
