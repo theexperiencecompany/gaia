@@ -185,6 +185,11 @@ cmd_base_rev() {
   _base_rev "$base"
 }
 
+# As a module, so it can import its neighbours in lib/.
+_nx_affected() {
+  PYTHONPATH="$(cd "$(dirname "$0")" && pwd)" python3 -m lib.nx_affected "$@"
+}
+
 cmd_files() {
 
   FULL_SENTINEL="__FULL__"
@@ -289,7 +294,7 @@ cmd_files() {
   if [[ -n "$task" ]]; then
     local scoped
     # No --head: off CI nx then counts the working tree, like the diff below.
-    scoped="$(python3 "$(dirname "$0")/lib/nx_affected.py" --files-for "$task" \
+    scoped="$(_nx_affected --files-for "$task" \
       --base "$(git merge-base "$REV" HEAD)")"
     if [[ "$scoped" == "$FULL_SENTINEL" ]]; then
       printf '%s\n' "$FULL_SENTINEL"
@@ -418,14 +423,14 @@ cmd_affected() {
   [[ "$event" == workflow_dispatch && -n "${GAIA_PR_BASE:-}" ]] && event=merge_group
   case "$event" in
     workflow_dispatch)
-      python3 "$(dirname "$0")/lib/nx_affected.py" --all
+      _nx_affected --all
       ;;
     pull_request | merge_group)
       base="$(git merge-base "$(cmd_base_rev)" HEAD)"
-      python3 "$(dirname "$0")/lib/nx_affected.py" --base "$base" --head HEAD
+      _nx_affected --base "$base" --head HEAD
       ;;
     *)
-      python3 "$(dirname "$0")/lib/nx_affected.py" \
+      _nx_affected \
         --base "${NX_BASE:?NX_BASE is required (nrwl/nx-set-shas)}" --head "${NX_HEAD:-HEAD}"
       ;;
   esac
