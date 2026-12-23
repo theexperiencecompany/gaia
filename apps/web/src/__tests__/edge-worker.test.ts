@@ -242,13 +242,22 @@ describe("what a cached page depends on", () => {
     expect(headers.get("x-app-cookie")).toBe("session=secret");
   });
 
-  it("gives the language cookie only to a visitor without it", async () => {
-    const first = await get("/compare/notion");
-    const again = await get("/compare/notion", { cookie: "NEXT_LOCALE=en" });
+  it.each([
+    ["a visit", {}],
+    ["a hard refresh", { "cache-control": "no-cache" }],
+  ])(
+    "gives the language cookie only to a visitor without it, on %s",
+    async (_what, headers) => {
+      const first = await get("/compare/notion", headers);
+      const again = await get("/compare/notion", {
+        ...headers,
+        cookie: "NEXT_LOCALE=en",
+      });
 
-    expect(first.headers.get("set-cookie")).toMatch(/^NEXT_LOCALE=en;/);
-    expect(again.headers.has("set-cookie")).toBe(false);
-  });
+      expect(first.headers.get("set-cookie")).toMatch(/^NEXT_LOCALE=en;/);
+      expect(again.headers.has("set-cookie")).toBe(false);
+    },
+  );
 });
 
 // The local runtime has no Workers Cache, so these pin the key a copy is stored under.

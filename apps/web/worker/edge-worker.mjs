@@ -53,6 +53,12 @@ function forEdgeCache(response) {
   return stashLocaleCookie(shared);
 }
 
+/** The page as the running build renders it, for a visitor who asked past the cache. */
+async function renderNewest(request, props, env, ctx, route) {
+  const page = await renderPage(withLocaleProps(request, props), env, ctx, route);
+  return stashLocaleCookie(new Response(page.body, page));
+}
+
 export class CachedPages extends WorkerEntrypoint {
   async fetch(request) {
     const route = edgeRoute(new URL(request.url).pathname);
@@ -99,7 +105,7 @@ export default {
         ...deployProps(request, cacheable, BUILD_ID),
       };
       const response = wantsNewest(request)
-        ? await renderPage(page, env, ctx, cacheable)
+        ? await renderNewest(page, props, env, ctx, cacheable)
         : await ctx.exports.CachedPages({ props }).fetch(page);
       return withScriptNonce(applyLocaleCookie(request, response), env);
     }
