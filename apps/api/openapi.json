@@ -21229,6 +21229,71 @@
         "title": "PersonalizationWritingStyle",
         "type": "object"
       },
+      "PhoneIdentity": {
+        "description": "What a phone says about itself, which Settings lists it by.",
+        "properties": {
+          "device_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Device Id",
+            "type": "string"
+          },
+          "device_model": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Model"
+          },
+          "device_name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Device Name",
+            "type": "string"
+          },
+          "os_version": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Os Version"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/PlatformType"
+          }
+        },
+        "required": [
+          "device_id",
+          "device_name",
+          "platform"
+        ],
+        "title": "PhoneIdentity",
+        "type": "object"
+      },
+      "PhoneLinkResponse": {
+        "description": "The token the phone signs in with from now on.",
+        "properties": {
+          "token": {
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "PhoneLinkResponse",
+        "type": "object"
+      },
       "PinMessageResponse": {
         "description": "Acknowledgement echoing a message's new pinned state.",
         "properties": {
@@ -23106,7 +23171,7 @@
         "type": "object"
       },
       "QrClaimRequest": {
-        "description": "The scanned code and the phone's own identity, which Settings lists as linked.",
+        "description": "The scanned code and the phone that scanned it.",
         "properties": {
           "code": {
             "maxLength": 256,
@@ -23155,10 +23220,10 @@
           }
         },
         "required": [
-          "code",
           "device_id",
           "device_name",
-          "platform"
+          "platform",
+          "code"
         ],
         "title": "QrClaimRequest",
         "type": "object"
@@ -48479,6 +48544,69 @@
           }
         },
         "summary": "Unlink Mobile Device",
+        "tags": [
+          "Mobile Auth",
+          "Mobile Auth"
+        ]
+      }
+    },
+    "/api/v1/mobile-auth/link": {
+      "post": {
+        "description": "Link the phone an Apple or Google sign-in was made on and return the token it signs in with.",
+        "operationId": "mobile_auth_link_signed_in_phone",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneIdentity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneLinkResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Link Signed In Phone",
         "tags": [
           "Mobile Auth",
           "Mobile Auth"

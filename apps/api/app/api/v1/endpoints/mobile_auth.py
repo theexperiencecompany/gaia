@@ -1,8 +1,9 @@
-"""QR sign-in for the mobile app.
+"""Signing in on a phone: however it is done, the phone ends up with a token of its own.
 
-The web shows a QR holding a single-use code that lives two minutes in Redis. The phone
-claims it once and gets its own bearer token, tied to its mobile_devices row, so unlinking
-the phone on the web signs it out.
+A phone's token is tied to its mobile_devices row, so the web lists the phone and unlinking
+it there signs it out. It gets one by claiming the QR code the web shows, which holds a
+single-use code that lives two minutes in Redis, or by trading in the session an Apple or
+Google sign-in gave it.
 """
 
 from __future__ import annotations
@@ -44,15 +45,26 @@ class QrCreateResponse(BaseModel):
     expires_in: int
 
 
-class QrClaimRequest(BaseModel):
-    """The scanned code and the phone's own identity, which Settings lists as linked."""
+class PhoneIdentity(BaseModel):
+    """What a phone says about itself, which Settings lists it by."""
 
-    code: str = Field(min_length=1, max_length=256)
     device_id: str = Field(min_length=1, max_length=128)
     device_name: str = Field(min_length=1, max_length=128)
     device_model: str | None = Field(default=None, max_length=128)
     platform: PlatformType
     os_version: str | None = Field(default=None, max_length=32)
+
+
+class QrClaimRequest(PhoneIdentity):
+    """The scanned code and the phone that scanned it."""
+
+    code: str = Field(min_length=1, max_length=256)
+
+
+class PhoneLinkResponse(BaseModel):
+    """The token the phone signs in with from now on."""
+
+    token: str
 
 
 class QrUser(BaseModel):
@@ -117,19 +129,38 @@ async def claim_qr_login(payload: QrClaimRequest) -> QrClaimResponse:
         )
     user = QrUser.model_validate_json(raw)
     log.set(user={"id": user.user_id})
+    token = await _link_phone(user.user_id, payload)
+    log.audit("phone linked", actor=user.user_id, mode="qr")
+    return QrClaimResponse(token=token, user=user)
+
+
+@router.post("/link")
+async def link_signed_in_phone(
+    phone: PhoneIdentity,
+    user: AuthenticatedUser = Depends(get_current_user),
+) -> PhoneLinkResponse:
+    """Link the phone an Apple or Google sign-in was made on and return the token it signs in with."""
+    log.set(operation="mobile_phone_link", user={"id": user.user_id})
+    token = await _link_phone(user.user_id, phone)
+    log.audit("phone linked", actor=user.user_id, mode="provider")
+    return PhoneLinkResponse(token=token)
+
+
+async def _link_phone(user_id: str, phone: PhoneIdentity) -> str:
+    """Record the phone as the user's and return its new token; only the token's hash is kept."""
     token = new_mobile_device_token()
     await mobile_devices_repository.record_link(
         MobileDeviceLink(
-            user_id=user.user_id,
-            device_id=payload.device_id,
-            name=payload.device_name,
-            model=payload.device_model,
-            platform=payload.platform,
-            os_version=payload.os_version,
+            user_id=user_id,
+            device_id=phone.device_id,
+            name=phone.device_name,
+            model=phone.device_model,
+            platform=phone.platform,
+            os_version=phone.os_version,
             token_hash=hash_mobile_device_token(token),
         )
     )
-    return QrClaimResponse(token=token, user=user)
+    return token
 
 
 @router.get("/devices", response_model=QrDevicesResponse)
