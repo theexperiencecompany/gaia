@@ -33,6 +33,7 @@ from app.models.calendar_models import GoogleCalendarPerson
 from app.models.meeting_models import MeetingBrief
 from app.models.task_models import TaskAnswer
 from app.services.checked_call import CheckedCall, Rejected, checked_structured_call
+from app.services.composio.custom_tools.gmail_constants import GMAIL_FORMAT_FULL
 from app.services.hil.utils import untrusted_fence
 from app.services.integrations.user_integrations import get_connected_integration_ids
 from app.services.mail.mailbox_reader import find_messages, read_messages
@@ -120,7 +121,7 @@ async def _mail_with(wake: JobRun, people: Sequence[GoogleCalendarPerson]) -> st
     return "\n\n".join(
         f"[{message.time}] {message.sender} to {message.to}: {message.subject}\n"
         f"{clip_text(message.body or message.snippet, MEETING_MAIL_MAX_CHARS)}"
-        for message in await read_messages(user_id, None, found, with_words=True)
+        for message in await read_messages(user_id, None, found, GMAIL_FORMAT_FULL)
     )
 
 

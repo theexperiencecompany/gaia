@@ -66,6 +66,13 @@ from app.models.task_models import (
 from shared.py.ids import new_object_id
 
 _NEWEST_FIRST = [("created_at", DESCENDING), ("id", DESCENDING)]
+#: A live task about a mail thread, in the words of the open-ref index too, so that answers it.
+_FOLLOWS_MAIL = and_(
+    TaskRow.external_ref_source == ExternalRefSource.GMAIL_THREAD.value,
+    TaskRow.external_ref_id.is_not(None),
+    TaskRow.completed_at.is_(None),
+    TaskRow.is_live.is_(True),
+)
 #: What the user is shown as a task. The briefs are not, nor one GAIA set up and had to switch off
 #: before it ever ran.
 IS_SHOWN = and_(
@@ -613,27 +620,12 @@ class TaskRepository(UserScopedPostgresRepository[TaskDocument, TaskUpdate]):
 
     async def followed_threads(self, user_id: str) -> list[TaskDocument]:
         """Return the user's live tasks about a mail thread."""
-        return await self._find(
-            TaskRow.user_id == user_id,
-            TaskRow.external_ref_source == ExternalRefSource.GMAIL_THREAD.value,
-            TaskRow.completed_at.is_(None),
-            TaskRow.is_live.is_(True),
-            sort=_NEWEST_FIRST,
-        )
+        return await self._find(TaskRow.user_id == user_id, _FOLLOWS_MAIL)
 
     async def followers_of_mail(self) -> dict[str, str | None]:
         """Return every user with a followed mail thread, and the time zone they live in."""
         rows = await self._rows(
-            select(TaskRow.user_id, UserRow.timezone)
-            .join(UserRow, UserRow.id == TaskRow.user_id)
-            .where(
-                TaskRow.external_ref_source == ExternalRefSource.GMAIL_THREAD.value,
-                TaskRow.external_ref_id.is_not(None),
-                TaskRow.completed_at.is_(None),
-                TaskRow.is_live.is_(True),
-            )
-            .distinct()
-            .order_by(TaskRow.user_id)
+            select(TaskRow.user_id, UserRow.timezone).join(UserRow).where(_FOLLOWS_MAIL).distinct()
         )
         return {str(row[_TASK.user_id]): row[_USER.timezone] for row in rows}
 

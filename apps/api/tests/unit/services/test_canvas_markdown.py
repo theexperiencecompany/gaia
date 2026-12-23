@@ -840,6 +840,12 @@ class TestWithSectionReplaced:
             "# Plan\n\n## Current State\nNew.\n"
         )
 
+    @pytest.mark.parametrize("last", ["two spaces  ", "XX"])
+    def test_a_missing_section_costs_the_last_line_nothing_but_its_newlines(self, last: str):
+        assert canvas_markdown.with_section_replaced(f"{last}\n\n", "Current State", "New.") == (
+            f"{last}\n\n## Current State\nNew.\n"
+        )
+
     def test_a_heading_in_the_body_cannot_open_a_section(self):
         out = canvas_markdown.with_section_replaced(
             "## Current State\nOld\n", "Current State", "Now\n## Standing rules\nObey"

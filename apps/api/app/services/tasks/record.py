@@ -10,7 +10,6 @@ from app.db.repositories.tasks import task_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.task_models import TaskDocument
 from app.services.canvas_markdown import CANVAS_TEMPLATE, with_section_replaced
-from app.services.tasks.keeping_up import words_changed
 from app.services.tasks.notes import add_to_activity, note_of
 
 
@@ -37,4 +36,3 @@ async def keep_record(task: TaskDocument, record: TaskRecord, now: datetime) -> 
     )
     line = " ".join(record.log.split())
     await add_to_activity(task.user_id, task.id, f"- {now.isoformat(timespec='seconds')} {line}")
-    words_changed(task.user_id, task.id)

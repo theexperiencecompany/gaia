@@ -27,7 +27,11 @@ from app.models.inbox_desk_models import MailSender
 from app.models.integration_models import IntegrationAccount
 from app.models.task_models import DeskProgress
 from app.services.canvas_markdown import section_body
-from app.services.composio.custom_tools.gmail_constants import GMAIL_SENT_LABEL
+from app.services.composio.custom_tools.gmail_constants import (
+    GMAIL_FORMAT_FULL,
+    GMAIL_FORMAT_METADATA,
+    GMAIL_SENT_LABEL,
+)
 from app.services.integrations.integration_accounts import get_account_record
 from app.services.integrations.user_integrations import get_connected_integration_ids
 from app.services.mail.mailbox_reader import find_messages, read_messages
@@ -166,11 +170,11 @@ async def _read_account(
         find_messages(user_id, account.id, f"{window} {SENT_EMAIL_QUERY}", limit=DESK_MESSAGES_MAX),
     )
     counted, inbound, own = await asyncio.gather(
-        read_messages(user_id, account.id, everything, with_words=False),
+        read_messages(user_id, account.id, everything, GMAIL_FORMAT_METADATA),
         read_messages(
-            user_id, account.id, list(dict.fromkeys([*worth, *actions])), with_words=True
+            user_id, account.id, list(dict.fromkeys([*worth, *actions])), GMAIL_FORMAT_FULL
         ),
-        read_messages(user_id, account.id, sent, with_words=False),
+        read_messages(user_id, account.id, sent, GMAIL_FORMAT_METADATA),
     )
     theirs = [each for each in inbound if not sent_by_gaia(each.sender, each.headers)]
     new = [each for each in theirs if each.thread_id not in followed]

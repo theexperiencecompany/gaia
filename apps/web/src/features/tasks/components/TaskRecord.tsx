@@ -2,7 +2,6 @@
 
 import { Spinner } from "@heroui/react";
 import { AlertCircleIcon, NextIcon, Tick02Icon } from "@icons";
-import type { TaskNote } from "@shared/api/generated";
 import { type ReactNode, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import MarkdownRenderer from "@/features/chat/components/interface/MarkdownRenderer";
@@ -44,31 +43,9 @@ function shortWhen(at: string): string {
   return day === "Today" ? at.slice(comma + 2) : day;
 }
 
-/** GAIA's files a person reads; its activity log repeats the runs above. */
-const NOTE_TITLES: Partial<Record<TaskNote["kind"], string>> = {
-  canvas: "Notes",
-  observations: "What GAIA noticed",
-};
-
-const readableNotes = (task: Task) =>
-  task.notes.filter((note) => NOTE_TITLES[note.kind] && note.body.trim());
-
-function Notes({ notes }: { notes: TaskNote[] }) {
-  return (
-    <div className="space-y-3">
-      {notes.map((note) => (
-        <section key={note.kind}>
-          {notes.length > 1 && (
-            <h4 className="text-[13px] font-medium text-zinc-400">
-              {NOTE_TITLES[note.kind]}
-            </h4>
-          )}
-          <MarkdownRenderer content={note.body} className="text-sm leading-6" />
-        </section>
-      ))}
-    </div>
-  );
-}
+/** GAIA's notes, the one file of its own a person reads; its activity log repeats the runs above. */
+const notesOf = (task: Task) =>
+  task.notes.find((note) => note.kind === "canvas")?.body.trim();
 
 /** One run: when it ran, what happened, how it ended; open, what GAIA did. */
 function RunLine({
@@ -210,9 +187,9 @@ export default function TaskRecord({
   task: Task;
   update: (patch: Partial<Task>) => void;
 }) {
-  const notes = readableNotes(task);
+  const notes = notesOf(task);
   const { latestRun } = task;
-  if (!latestRun && notes.length === 0) return null;
+  if (!latestRun && !notes) return null;
   return (
     <div className="space-y-1">
       {latestRun && (
@@ -235,9 +212,9 @@ export default function TaskRecord({
           <Runs taskId={task.id} count={task.runCount} />
         </Section>
       )}
-      {notes.length > 0 && (
+      {notes && (
         <Section title="Notes">
-          <Notes notes={notes} />
+          <MarkdownRenderer content={notes} className="text-sm leading-6" />
         </Section>
       )}
     </div>

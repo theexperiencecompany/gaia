@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time, timedelta
 import json
 from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 from langchain_core.messages import ToolMessage
 from langchain_core.runnables import RunnableConfig
@@ -20,9 +21,13 @@ from tests.helpers import at, ensure_postgres_conversation
 from app.agents.tools import task_tools
 from app.agents.tools.task_tools import create_task, get_task, list_tasks, start_task_when
 from app.db.repositories.task_triggers import task_trigger_repository
+from app.db.repositories.tasks import task_repository
+from app.schemas.tasks import TaskCreateRequest
 from app.services.tasks import threads
+from app.services.tasks.making import make_task
 
 CHAT = "6812f0b3c9a14e2b7d5a9c01"
+SOMEONE_ELSE = "6812f0b3c9a14e2b7d5a9b02"
 AS_ME = RunnableConfig(configurable={"user_id": ME, "conversation_id": CHAT})
 
 
@@ -104,7 +109,11 @@ async def test_a_thread_is_followed_with_no_time_to_look_and_with_one(
     first, second = at(plain, "task", "id"), at(timed, "task", "id")
     planned = await task_trigger_repository.for_tasks(ME, [first, second])
     assert first not in planned
-    assert [trigger.kind.value for trigger in planned[second]] == ["at"]
+    [look] = planned[second]
+    assert look.kind.value == "at"
+    assert look.next_fire_at is not None
+    assert abs(look.next_fire_at - now - timedelta(days=3)) < timedelta(minutes=5)
+    assert at(timed, "task", "waiting_for") == "Rahul to answer"
     again = await _says(create_task, who="gaia", title="Priya", email_thread="t-1")
     assert str(at(again, "result")).startswith("Nothing was made: this thread has an open task")
     assert at(again, "task", "id") == first
@@ -116,7 +125,51 @@ async def test_a_task_of_gaias_with_nothing_to_wake_it_is_refused_and_a_blank_th
     for asked, why in (
         ({"title": "Chase the rent"}, "A task of yours needs a next step or it is forgotten"),
         ({"title": "Priya", "email_thread": "", "check_again": "3d"}, "Name the thread"),
-        ({"title": "Priya", "email_thread": "t-1", "email_account": "work"}, "no Gmail account"),
+        (
+            {"title": "Priya", "email_thread": "t-1", "email_account": "work"},
+            "Error: no Gmail account",
+        ),
     ):
         said = await create_task.ainvoke({**call, "args": {"who": "gaia", **asked}}, AS_ME)
-        assert why in str(said.content)
+        assert json.loads(str(said.content))["error"].startswith(why)
+
+
+@pytest.mark.usefixtures("world")
+async def test_one_thing_that_starts_a_task_of_gaias_is_enough() -> None:
+    every_monday = [{"kind": "schedule", "cron": "0 9 * * 1"}]
+    for asked in ({"starts": every_monday}, {"only_when_asked": True}):
+        made = await _says(create_task, who="gaia", title="Send me my meetings", **asked)
+        assert at(made, "result") == "Created."
+
+
+async def test_a_thread_with_a_deadline_is_kept_to_it_on_the_users_clock(
+    world: World, gmail: Mailbox
+) -> None:
+    gmail.receive("t-1", datetime.now(UTC))
+    zone = ZoneInfo(world.zone)
+    due = (datetime.now(zone) + timedelta(days=2)).date()
+    made = await _says(
+        create_task,
+        who="gaia",
+        title="Card bill",
+        email_thread="t-1",
+        due=due.isoformat(),
+        flags=["action_needed"],
+    )
+    task = await task_repository.get(str(at(made, "task", "id")), user_id=ME)
+    assert task is not None
+    assert (task.due_on, task.due_timezone) == (due, world.zone)
+    assert task.expires_at == datetime.combine(due + timedelta(days=2), time.min, tzinfo=zone)
+
+
+async def test_the_same_to_do_twice_is_one_and_another_users_is_not_theirs(
+    world: World, make_user: MakeUser
+) -> None:
+    await make_user(SOMEONE_ELSE)
+    milk = TaskCreateRequest(title="Buy milk")
+    await make_task(SOMEONE_ELSE, milk, "UTC")
+    first = await _says(create_task, who="user", title="Buy milk")
+    again = await _says(create_task, who="user", title="buy milk")
+    assert at(first, "result") == "Created."
+    assert at(again, "result") == "They already have this one; nothing was added."
+    assert at(again, "task", "id") == at(first, "task", "id")

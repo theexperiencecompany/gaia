@@ -4,7 +4,6 @@ from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from http import HTTPStatus
-from urllib.parse import quote
 
 from app.agents.templates.mail_templates import build_message_view
 from app.constants.email import GAIA_MAIL_HEADER
@@ -114,7 +113,7 @@ async def _read(
                 ProxyRequest(
                     user_id=user_id,
                     toolkit=GMAIL_TOOLKIT,
-                    endpoint=f"{GMAIL_API_BASE}/users/me/threads/{quote(thread_id, safe='')}",
+                    endpoint=f"{GMAIL_API_BASE}/users/me/threads/{thread_id}",
                     method="GET",
                     query=query,
                 )
@@ -135,5 +134,5 @@ def _head_message(message: RelayedGmailMessage) -> HeadMessage:
         id=message.id,
         at=datetime.fromtimestamp(int(message.internal_date) / 1000, UTC),
         is_own=GMAIL_SENT_LABEL in (message.label_ids or ()),
-        from_gaia=sent_by_gaia(sender or "", headers),
+        from_gaia=sender is not None and sent_by_gaia(sender, headers),
     )

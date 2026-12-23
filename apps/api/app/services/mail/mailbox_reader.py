@@ -9,7 +9,6 @@ from app.models.integrations.gmail_messages import RelayedGmailMessage
 from app.services.composio.custom_tools.gmail_constants import (
     GMAIL_API_BASE,
     GMAIL_FORMAT_FULL,
-    GMAIL_FORMAT_METADATA,
     GMAIL_TOOLKIT,
 )
 from app.services.composio.proxy_client import ProxyRequest, proxy_request
@@ -51,9 +50,9 @@ async def find_messages(
 
 
 async def read_messages(
-    user_id: str, account_id: str | None, message_ids: Sequence[str], *, with_words: bool
+    user_id: str, account_id: str | None, message_ids: Sequence[str], how: str
 ) -> list[GmailMessageView]:
-    """Read messages in the order given; without their words, only who wrote and about what."""
+    """Read messages in the order given, in a Gmail format: whole, or only who wrote and about what."""
     at_once = asyncio.Semaphore(_AT_ONCE)
 
     async def _read(message_id: str) -> GmailMessageView:
@@ -64,12 +63,12 @@ async def read_messages(
                     toolkit=GMAIL_TOOLKIT,
                     endpoint=f"{GMAIL_API_BASE}/users/me/messages/{message_id}",
                     method="GET",
-                    query={"format": GMAIL_FORMAT_FULL if with_words else GMAIL_FORMAT_METADATA},
+                    query={"format": how},
                 )
             )
         return build_message_view(
             RelayedGmailMessage.model_validate(data),
-            body_processing="normalize" if with_words else "none",
+            body_processing="normalize" if how == GMAIL_FORMAT_FULL else "none",
         )
 
     with await gmail_account_scope(user_id, account_id):
