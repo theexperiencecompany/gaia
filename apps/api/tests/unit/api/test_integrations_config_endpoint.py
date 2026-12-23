@@ -266,6 +266,7 @@ class TestConnectIntegration:
             server_url="https://mcp.example.com",
             is_platform=True,
             bearer_token=None,
+            through_link=False,
         )
         mock_capture.assert_called_once_with(
             UserId(_VALID_UID),
@@ -314,6 +315,7 @@ class TestConnectIntegration:
             server_url="https://mcp.example.com",
             is_platform=False,
             bearer_token="tok-1",
+            through_link=False,
         )
         mock_capture.assert_called_once_with(
             UserId(_VALID_UID),
