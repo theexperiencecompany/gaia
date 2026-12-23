@@ -28,7 +28,7 @@ from app.browser_host.obscura_launch import launch_obscura
 from app.browser_host.process import (
     EngineLaunchError,
     ProcessSampler,
-    process_tree_rss_mb,
+    process_tree_memory_mb,
     spawn_engine,
     stop_process,
     until_published,
@@ -224,8 +224,8 @@ class Engine:
     root_ws_url: str
     profile_dir: str | None
     sampler: ProcessSampler | None
-    # Engine-tree RSS with no session open: what the per-session estimate subtracts.
-    base_rss_mb: float
+    # Engine-tree memory with no session open: what the per-session estimate subtracts.
+    base_memory_mb: float
     #: Whether the engine is Fortress, which fingerprints itself.
     fortress: bool
     #: Held for a trace: an engine runs one at a time.
@@ -277,10 +277,10 @@ class Engine:
             root_ws_url=root_ws_url,
             profile_dir=profile_dir,
             sampler=ProcessSampler.for_pid(proc.pid),
-            base_rss_mb=0.0,
+            base_memory_mb=0.0,
             fortress=chromium is not None and chromium.fortress,
         )
-        engine.base_rss_mb = engine.rss_mb() or 0.0
+        engine.base_memory_mb = await engine.memory_mb() or 0.0
         return engine
 
     @property
@@ -306,9 +306,9 @@ class Engine:
             return False
         return True
 
-    def rss_mb(self) -> float | None:
-        """Resident memory of the engine's process tree, or None when it cannot be read."""
-        return process_tree_rss_mb(self.proc.pid)
+    async def memory_mb(self) -> float | None:
+        """Memory of the engine's process tree, or None when it cannot be read."""
+        return await asyncio.to_thread(process_tree_memory_mb, self.proc.pid)
 
     async def wait_failed(self) -> EngineExit:
         """Return once the engine has stopped serving, saying how."""

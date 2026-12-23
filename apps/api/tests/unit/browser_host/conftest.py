@@ -482,16 +482,16 @@ class StubEngine:
     def __init__(
         self,
         *,
-        rss_mb: float = 100.0,
+        memory_mb: float = 100.0,
         kind: BrowserEngine = BrowserEngine.OBSCURA,
         fortress: bool = False,
     ):
         self.kind = kind
         self.fortress = fortress
         self.root_ws_url = FAKE_ROOT_WS_URL
-        self.base_rss_mb = 0.0
+        self.base_memory_mb = 0.0
         self.sampler = MagicMock(sample=MagicMock(return_value=(512.0, 10.0)))
-        self.current_rss_mb: float | None = rss_mb
+        self.current_memory_mb: float | None = memory_mb
         self.answers = True
         self.asked_within: list[float] = []
         self.is_alive = True
@@ -506,8 +506,8 @@ class StubEngine:
         self.asked_within.append(timeout)
         return self.is_alive and self.answers
 
-    def rss_mb(self) -> float | None:
-        return self.current_rss_mb
+    async def memory_mb(self) -> float | None:
+        return self.current_memory_mb
 
     async def wait_failed(self) -> EngineExit:
         reason: EngineExit = await self.failure

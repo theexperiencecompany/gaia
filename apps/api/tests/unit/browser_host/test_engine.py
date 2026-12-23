@@ -344,7 +344,7 @@ async def test_chromiums_endpoint_is_read_once_it_has_written_both_lines(tmp_pat
 def root(monkeypatch: pytest.MonkeyPatch) -> FakeMux:
     fake = FakeMux({"Browser.getVersion": {"userAgent": "Mozilla HeadlessChrome/153"}})
     monkeypatch.setattr(engine_mod, "CdpMux", fake.build)
-    monkeypatch.setattr(engine_mod, "process_tree_rss_mb", lambda pid: 321.0)
+    monkeypatch.setattr(engine_mod, "process_tree_memory_mb", lambda pid: 321.0)
     monkeypatch.setattr(ProcessSampler, "for_pid", MagicMock(return_value=None))
     return fake
 
@@ -365,7 +365,7 @@ async def test_an_obscura_launch_dials_the_endpoint_it_published(
     assert root.started == 1
     assert engine.profile_dir is None
     assert engine.fortress is False
-    assert engine.base_rss_mb == 321.0
+    assert engine.base_memory_mb == 321.0
     assert engine.alive
 
 
@@ -534,7 +534,7 @@ def _engine(
         root_ws_url=_WS,
         profile_dir=profile,
         sampler=None,
-        base_rss_mb=0.0,
+        base_memory_mb=0.0,
         fortress=False,
     )
 
@@ -688,7 +688,7 @@ async def test_a_profile_that_cannot_be_removed_is_a_warning_not_a_failed_stop(
 
 async def test_an_engines_memory_is_its_process_trees(monkeypatch: pytest.MonkeyPatch) -> None:
     read = MagicMock(return_value=812.5)
-    monkeypatch.setattr(engine_mod, "process_tree_rss_mb", read)
+    monkeypatch.setattr(engine_mod, "process_tree_memory_mb", read)
 
-    assert _engine().rss_mb() == 812.5
+    assert await _engine().memory_mb() == 812.5
     read.assert_called_once_with(4242)

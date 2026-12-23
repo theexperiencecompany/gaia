@@ -1,8 +1,7 @@
 """Per-session browser metrics: resource samples, navigation timing, counts.
 
 Every session on the host gets one :class:SessionMetrics. It is pure
-bookkeeping — the host feeds it samples at the three moments that already
-happen (session create, navigation complete, session dispose) and the CDP proxy
+bookkeeping — the host feeds it samples at session create and dispose and the CDP proxy
 feeds it navigation/page events, so nothing here polls or busy-loops.
 
 The resource numbers come from the whole engine process tree (browser,
@@ -33,7 +32,7 @@ class MetricsSnapshot(TypedDict):
     session_lifetime_seconds: float
     navigation_count: int
     page_count: int
-    rss_mb: AggregateSnapshot | None
+    memory_mb: AggregateSnapshot | None
     cpu_percent: AggregateSnapshot | None
     navigation_ms: AggregateSnapshot | None
 
@@ -78,15 +77,15 @@ class SessionMetrics:
     """Resource, timing and count metrics for one browser session."""
 
     created_at: float = field(default_factory=time.monotonic)
-    rss_mb: Aggregate = field(default_factory=Aggregate)
+    memory_mb: Aggregate = field(default_factory=Aggregate)
     cpu_percent: Aggregate = field(default_factory=Aggregate)
     navigation_ms: Aggregate = field(default_factory=Aggregate)
     navigation_count: int = 0
     page_count: int = 0
     navigation_started_at: float | None = None
 
-    def add_resource_sample(self, rss_mb: float, cpu_percent: float) -> None:
-        self.rss_mb.add(rss_mb)
+    def add_resource_sample(self, memory_mb: float, cpu_percent: float) -> None:
+        self.memory_mb.add(memory_mb)
         self.cpu_percent.add(cpu_percent)
 
     def start_navigation(self) -> None:
@@ -116,7 +115,7 @@ class SessionMetrics:
             "session_lifetime_seconds": round(time.monotonic() - self.created_at, 3),
             "navigation_count": self.navigation_count,
             "page_count": self.page_count,
-            "rss_mb": self.rss_mb.snapshot(),
+            "memory_mb": self.memory_mb.snapshot(),
             "cpu_percent": self.cpu_percent.snapshot(),
             "navigation_ms": self.navigation_ms.snapshot(),
         }

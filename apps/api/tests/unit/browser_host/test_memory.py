@@ -124,7 +124,7 @@ def _off_container(monkeypatch: pytest.MonkeyPatch, *, own: int, available: int)
         asked.append(pid)
         return own / _MB
 
-    monkeypatch.setattr(memory, "process_tree_rss_mb", _tree)
+    monkeypatch.setattr(memory, "process_tree_memory_mb", _tree)
     monkeypatch.setattr(
         memory.psutil, "virtual_memory", lambda: SimpleNamespace(available=available)
     )
@@ -153,7 +153,7 @@ def test_a_host_that_cannot_read_its_own_memory_says_so(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _cgroup(tmp_path, monkeypatch)
-    monkeypatch.setattr(memory, "process_tree_rss_mb", lambda pid: None)
+    monkeypatch.setattr(memory, "process_tree_memory_mb", lambda pid: None)
 
     with pytest.raises(RuntimeError) as unread:
         memory.memory_usage_mb()

@@ -304,10 +304,10 @@ class BrowserHost:
                 await mux.close()
             raise
         self._arm_lease(session, BROWSER_SESSION_LEASE_SECONDS)
+        await self.sample_resources(session.session_id)
         session.connection_watch = asyncio.create_task(self._watch_connection(session))
         if session.sleeper is not None:
             session.sleeper.start()
-        self.sample_resources(session.session_id)
         log.set(browser={"session_id": session.session_id, "operation": "create"})
         log.info(f"{LogTag.BROWSER} browser context created")
         return session
@@ -363,7 +363,7 @@ class BrowserHost:
         session = self.session(session_id)
         # The caller is releasing it now; an expiry must not dispose it under the dump.
         session.cancel_lease()
-        self.sample_resources(session_id)
+        await self.sample_resources(session_id)
         state: StorageState | None = None
         try:
             state = await self._dump(session)
@@ -397,12 +397,12 @@ class BrowserHost:
         """Return the live session, or None if unknown or gone."""
         return self._sessions.get(session_id)
 
-    def sample_resources(self, session_id: str) -> None:
-        """Take one RSS/CPU reading for a session (create, navigation, dispose)."""
+    async def sample_resources(self, session_id: str) -> None:
+        """Take one memory/CPU reading for a session (create, dispose)."""
         session = self._sessions.get(session_id)
         if session is None or session.engine.sampler is None:
             return
-        reading = session.engine.sampler.sample()
+        reading = await asyncio.to_thread(session.engine.sampler.sample)
         if reading is not None:
             session.metrics.add_resource_sample(*reading)
 
@@ -413,11 +413,10 @@ class BrowserHost:
             session.metrics.start_navigation()
 
     def note_navigation_finished(self, session_id: str) -> None:
-        """Record a load event coming back; closes the timing and samples resources."""
+        """Record a load event coming back; closes the navigation's timing."""
         session = self._sessions.get(session_id)
-        if session is None or session.metrics.finish_navigation() is None:
-            return
-        self.sample_resources(session_id)
+        if session is not None:
+            session.metrics.finish_navigation()
 
     def note_page_created(self, session_id: str) -> None:
         """Record that a Target.createTarget opened another page inside this session."""
@@ -567,8 +566,8 @@ class BrowserHost:
                     await self._stop_engine(engine)
                 return
             limit = browser_host_settings.BROWSER_ENGINE_RECYCLE_MB
-            rss = engine.rss_mb()
-            if engine is not self._engine or limit is None or rss is None or rss <= limit:
+            memory = await engine.memory_mb()
+            if engine is not self._engine or limit is None or memory is None or memory <= limit:
                 return
             try:
                 replacement = await self._launch()
@@ -582,7 +581,7 @@ class BrowserHost:
                 return
             log.warning(
                 f"{LogTag.BROWSER} browser engine replaced over its memory limit; draining",
-                browser={"operation": "recycle", "rss_mb": round(rss), "limit_mb": limit},
+                browser={"operation": "recycle", "memory_mb": round(memory), "limit_mb": limit},
             )
             self._engine = replacement
             if self._engine_idle(engine):
@@ -646,10 +645,10 @@ class BrowserHost:
                 return
         log.set(browser={"operation": "engine_relaunched", "dead_sessions": len(dead)})
 
-    def _estimate_session_cost_mb(self) -> float:
+    async def _estimate_session_cost_mb(self) -> float:
         """MB to reserve for the next session: the serving engine's measured average, floored.
 
-        (engine rss - its rss at launch) / its sessions learns the real cost as
+        (engine memory - its memory at launch) / its sessions learns the real cost as
         sessions run; only the engine tree is charged, never the host around it.
         """
         floor = float(_SESSION_COST_FLOOR_MB)
@@ -657,10 +656,10 @@ class BrowserHost:
         if engine is None:
             return floor
         sessions = sum(1 for s in self._sessions.values() if s.engine is engine)
-        rss = engine.rss_mb()
-        if sessions == 0 or rss is None:
+        memory = await engine.memory_mb()
+        if sessions == 0 or memory is None:
             return floor
-        return max(floor, (rss - engine.base_rss_mb) / sessions)
+        return max(floor, (memory - engine.base_memory_mb) / sessions)
 
     async def _reserve_slot(self) -> None:
         """Admit one session when memory allows, else wait for a session to end, then 429.
@@ -673,7 +672,7 @@ class BrowserHost:
         try:
             async with asyncio.timeout(_ADMISSION_WAIT_SECONDS), self._lock:
                 while True:
-                    refusal = self._admission_refusal()
+                    refusal = await self._admission_refusal()
                     if refusal is None:
                         self._pending_slots += 1
                         return
@@ -682,13 +681,13 @@ class BrowserHost:
         except TimeoutError as exc:
             raise refusals[-1] from exc
 
-    def _admission_refusal(self) -> AtCapacityError | None:
+    async def _admission_refusal(self) -> AtCapacityError | None:
         """Why one more session cannot be admitted right now, or None when it can."""
         used, limit = self._memory()
         ceiling = browser_host_settings.BROWSER_HOST_MAX_SESSIONS
         sessions, pending = len(self._sessions), self._pending_slots
         over_ceiling = ceiling > 0 and sessions + pending >= ceiling
-        projected = used + (pending + 1) * self._estimate_session_cost_mb()
+        projected = used + (pending + 1) * await self._estimate_session_cost_mb()
         if (
             not over_ceiling
             and projected <= limit * browser_host_settings.BROWSER_HOST_MEMORY_HIGH_WATERMARK

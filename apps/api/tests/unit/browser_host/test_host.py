@@ -115,11 +115,11 @@ async def test_a_login_survives_the_round_trip_through_a_session(engine: FakeEng
     session = await host.create_context(_LOGIN)
     page = engine.pages[session.target_id]
     page["url"], page["storage"] = f"{_ORIGIN}/home", {"token": "t-2"}
-    samples = session.metrics.rss_mb.count
+    samples = session.metrics.memory_mb.count
 
     state = await host.dispose_context(session.session_id)
 
-    assert session.metrics.rss_mb.count == samples + 1
+    assert session.metrics.memory_mb.count == samples + 1
     cookie = state["cookies"][0]
     assert (cookie["name"], cookie["value"], cookie["domain"]) == ("sid", "secret", ".example.com")
     assert cookie.get("sameSite") == "Lax"
@@ -376,21 +376,21 @@ async def test_every_create_in_flight_reserves_its_cost(
 async def test_the_next_sessions_cost_is_the_serving_engines_measured_average_floored(
     engine: FakeEngine,
 ) -> None:
-    stub = StubEngine(rss_mb=500.0)
-    stub.base_rss_mb = 100.0
+    stub = StubEngine(memory_mb=500.0)
+    stub.base_memory_mb = 100.0
     host = make_host(stub, mux=engine)
-    assert host._estimate_session_cost_mb() == host_mod._SESSION_COST_FLOOR_MB
+    assert await host._estimate_session_cost_mb() == host_mod._SESSION_COST_FLOOR_MB
 
     await host.create_context(None)
     await host.create_context(None)
-    assert host._estimate_session_cost_mb() == 200.0
+    assert await host._estimate_session_cost_mb() == 200.0
 
-    stub.current_rss_mb = 110.0
-    assert host._estimate_session_cost_mb() == host_mod._SESSION_COST_FLOOR_MB
-    stub.current_rss_mb = None
-    assert host._estimate_session_cost_mb() == host_mod._SESSION_COST_FLOOR_MB
+    stub.current_memory_mb = 110.0
+    assert await host._estimate_session_cost_mb() == host_mod._SESSION_COST_FLOOR_MB
+    stub.current_memory_mb = None
+    assert await host._estimate_session_cost_mb() == host_mod._SESSION_COST_FLOOR_MB
     host._engine = None
-    assert host._estimate_session_cost_mb() == host_mod._SESSION_COST_FLOOR_MB
+    assert await host._estimate_session_cost_mb() == host_mod._SESSION_COST_FLOOR_MB
 
 
 # --- engines: supervision, failure, recycling ---
@@ -501,14 +501,14 @@ async def test_an_engine_over_its_limit_drains_while_a_fresh_one_takes_new_sessi
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(browser_host_settings, "BROWSER_ENGINE_RECYCLE_MB", 1000)
-    old, fresh = StubEngine(rss_mb=900.0), StubEngine(rss_mb=100.0)
+    old, fresh = StubEngine(memory_mb=900.0), StubEngine(memory_mb=100.0)
     launcher = Launcher(old, fresh)
     host = make_host(launch=launcher)
     await host.start()
     leaving = await _session_on(host)
     staying = await _session_on(host)
 
-    old.current_rss_mb = 1200.0
+    old.current_memory_mb = 1200.0
     await host.dispose_context(leaving)
 
     assert host._engine is as_engine(fresh)
@@ -528,7 +528,7 @@ async def test_an_idle_engine_over_its_limit_is_replaced_at_once(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(browser_host_settings, "BROWSER_ENGINE_RECYCLE_MB", 1000)
-    old, fresh = StubEngine(rss_mb=1200.0), StubEngine()
+    old, fresh = StubEngine(memory_mb=1200.0), StubEngine()
     launcher = Launcher(old, fresh)
     host = make_host(launch=launcher)
     await host.start()
@@ -548,7 +548,7 @@ async def test_an_engine_within_its_limit_or_unmeasured_keeps_serving(
 ) -> None:
     monkeypatch.setattr(browser_host_settings, "BROWSER_ENGINE_RECYCLE_MB", limit)
     stub = StubEngine()
-    stub.current_rss_mb = rss
+    stub.current_memory_mb = rss
     launcher = Launcher(stub, StubEngine())
     launched = launcher.launched
     host = make_host(launch=launcher)
@@ -565,7 +565,7 @@ async def test_a_replacement_that_fails_to_launch_leaves_the_old_engine_serving(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(browser_host_settings, "BROWSER_ENGINE_RECYCLE_MB", 1000)
-    old = StubEngine(rss_mb=2000.0)
+    old = StubEngine(memory_mb=2000.0)
     launcher = Launcher(old)
     host = make_host(launch=launcher)
     await host.start()
@@ -660,22 +660,19 @@ async def test_healthz_is_a_round_trip_on_the_serving_engine() -> None:
 
 
 @pytest.mark.unit
-async def test_a_navigation_is_timed_and_sampled_only_when_one_was_started(
+async def test_a_navigation_is_timed_only_when_one_was_started(
     engine: FakeEngine,
 ) -> None:
     host = make_host(mux=engine)
     session = await host.create_context(None)
-    samples = session.metrics.rss_mb.count
 
     host.note_navigation_finished(session.session_id)
     assert session.metrics.navigation_count == 0
-    assert session.metrics.rss_mb.count == samples
     host.note_navigation_started(session.session_id)
     host.note_navigation_finished(session.session_id)
     host.note_page_created(session.session_id)
 
     assert session.metrics.navigation_count == 1
-    assert session.metrics.rss_mb.count == samples + 1
     assert session.metrics.page_count == 2
     for hook in (
         host.note_navigation_started,
@@ -756,15 +753,15 @@ async def test_resource_sampling_needs_a_session_and_a_sampler(
     stub = StubEngine()
     host = make_host(stub, mux=engine)
     session = await host.create_context(None)
-    taken = session.metrics.rss_mb.count
+    taken = session.metrics.memory_mb.count
 
     stub.sampler.sample = MagicMock(return_value=None)
-    host.sample_resources(session.session_id)
+    await host.sample_resources(session.session_id)
     monkeypatch.setattr(stub, "sampler", None)
-    host.sample_resources(session.session_id)
-    host.sample_resources("ghost")
+    await host.sample_resources(session.session_id)
+    await host.sample_resources("ghost")
 
-    assert session.metrics.rss_mb.count == taken
+    assert session.metrics.memory_mb.count == taken
 
 
 @pytest.mark.unit
@@ -875,7 +872,7 @@ async def test_a_create_opens_its_context_on_the_serving_engine_and_says_so(
     assert engine.urls == [FAKE_ROOT_WS_URL]
     assert engine.params_for("Target.createBrowserContext") == [{"disposeOnDetach": True}]
     assert engine.pages[session.target_id]["url"] == "about:blank"
-    assert session.metrics.rss_mb.count == 1
+    assert session.metrics.memory_mb.count == 1
     assert len(session.cdp_token) >= 43
     assert len(session.live_token) >= 43
     assert ({"browser": {"session_id": session.session_id, "operation": "create"}},) in [
@@ -1070,7 +1067,7 @@ async def test_a_replacement_and_its_failure_are_each_reported(
     monkeypatch: pytest.MonkeyPatch, host_log: _Log
 ) -> None:
     monkeypatch.setattr(browser_host_settings, "BROWSER_ENGINE_RECYCLE_MB", 1000)
-    old = StubEngine(rss_mb=1600.4)
+    old = StubEngine(memory_mb=1600.4)
     launcher = Launcher(old, StubEngine())
     host = make_host(launch=launcher)
     await host.start()
@@ -1079,10 +1076,10 @@ async def test_a_replacement_and_its_failure_are_each_reported(
 
     [(args, kwargs)] = host_log.of("warning")
     assert "replaced over its memory limit" in args[0]
-    assert kwargs == {"browser": {"operation": "recycle", "rss_mb": 1600, "limit_mb": 1000}}
+    assert kwargs == {"browser": {"operation": "recycle", "memory_mb": 1600, "limit_mb": 1000}}
 
     host_log.calls.clear()
-    host._engine = as_engine(StubEngine(rss_mb=2000.0))
+    host._engine = as_engine(StubEngine(memory_mb=2000.0))
     await host.dispose_context(await _session_on(host))
     [(args, kwargs)] = host_log.of("error")
     assert "replacement failed to launch" in args[0]
