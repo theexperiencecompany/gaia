@@ -22,6 +22,7 @@ from app.services.question_service import open_question_of, take_question_of
 from app.services.system_workflows.registry import behaviour_of
 from app.services.tasks.clocks import spread_offset
 from app.services.tasks.engine.pausing import pause_for
+from app.services.tasks.jobs.names import job_name_of
 from app.services.usage_heads_up import tasks_paused_notice
 from app.services.user_activity.status import activity_status_of
 from app.utils.timezone import Timezone
@@ -42,12 +43,15 @@ async def refusal(task: TaskDocument, run: TaskRunDocument, now: datetime) -> Ru
     ):
         await pause_for(task, DeactivationReason.USER_DORMANT, now)
         return _skip(RunEndReason.OWNER_DORMANT, "Skipped: paused while you are away from GAIA")
+    # A fixed job reads its open question with the news, and settles which still stands.
+    is_held_by_question = job_name_of(task) is None
     if run.cause is RunCause.MANUAL:
-        # Starting it yourself moves past the question it was waiting on.
-        await take_question_of(task.user_id, WaiterKind.TASK, task.id, "new_run")
+        if is_held_by_question:
+            # Starting it yourself moves past the question it was waiting on.
+            await take_question_of(task.user_id, WaiterKind.TASK, task.id, "new_run")
     elif run.cause is not RunCause.RESUME:
         question = await open_question_of(task.user_id, WaiterKind.TASK, task.id)
-        if question is not None:
+        if question is not None and is_held_by_question:
             return _skip(
                 RunEndReason.AWAITING_ANSWER,
                 "Skipped: the last run is waiting for your answer",

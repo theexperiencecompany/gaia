@@ -8,11 +8,13 @@ from typing import ClassVar, override
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, JsonValue
 
+from app.constants.notifications import ProactiveMessageClass
 from app.constants.outbox import OutboxEffect, OutboxStatus
 from app.constants.payments import SubscriptionTaskSync
 from app.models.document_models import StoredDocument
 from app.models.field_types import Int32, NonBlankStr
 from app.models.tell_models import Tell
+from app.models.workflow_models import TriggerType
 
 
 class OutboxDocument(StoredDocument):
@@ -167,6 +169,20 @@ class TaskHeldResults(OutboxPayload):
 
     user_id: str
     task_id: str
+
+
+class TaskMessage(OutboxPayload):
+    """Say what a task's own code wrote to the user, in its chat and where they read."""
+
+    effect: ClassVar[OutboxEffect] = OutboxEffect.TASK_MESSAGE
+
+    user_id: str
+    task_id: str
+    #: What the message is about; the user hears of it once.
+    about: NonBlankStr
+    message: NonBlankStr
+    message_class: ProactiveMessageClass
+    trigger_type: TriggerType
 
 
 class TaskListenerSync(OutboxPayload):

@@ -133,7 +133,7 @@ async def _go_on_with_answer(
         _Brief(
             words=answer.note
             if chat_id is not None
-            else f"{answer.note}\n\n{await brief_run(task, run, [])}",
+            else await brief_run(task, run, [], opens_with=answer),
             todo_run=_named(task, run, [], triggers, approved=answer.approved),
             chat_id=chat_id
             or await get_or_create_task_conversation(task.user_id, task.id, task.title),

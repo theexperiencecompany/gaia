@@ -321,14 +321,11 @@ class TaskRow(Base):
             "reminded_at",
             postgresql_where=text("is_reminder AND reminder_count = 1 AND completed_at IS NULL"),
         ),
-        # Tasks whose last day has passed; a mail thread with a reply still owed or awaited stays.
+        # Tasks whose last day has passed.
         Index(
             "ix_tasks_expires_at",
             "expires_at",
-            postgresql_where=text(
-                "expires_at IS NOT NULL AND completed_at IS NULL"
-                " AND NOT (flags && ARRAY['needs_reply', 'waiting_for_reply'])"
-            ),
+            postgresql_where=text("expires_at IS NOT NULL AND completed_at IS NULL"),
         ),
         Index(
             "ix_tasks_parent_id",
@@ -441,6 +438,37 @@ class TaskMailCursorRow(Base):
     processed_at: Mapped[int] = mapped_column(BigInteger, nullable=False)
 
     __table_args__ = (PrimaryKeyConstraint("task_id", "account"),)
+
+
+class TaskMailThreadRow(Base):
+    """Where a mail thread's task stands with its thread: the last message dealt with, and what was done for it.
+
+    Each *_for column names the message something was done for, so it is done once a message.
+    """
+
+    __tablename__ = "task_mail_threads"
+
+    task_id: Mapped[str] = mapped_column(
+        Text, ForeignKey(TASKS_ID, ondelete="CASCADE"), primary_key=True
+    )
+    #: The newest message a run has dealt with; a newer one on the thread is news.
+    last_message_id: Mapped[str] = mapped_column(
+        Text, nullable=False, **external_id(IdIssuer.INTEGRATION)
+    )
+    draft_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.INTEGRATION))
+    #: The draft as GAIA left it: Gmail gives it another message id once anyone edits it.
+    draft_message_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.INTEGRATION))
+    #: The message the draft answers.
+    draft_for: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.INTEGRATION))
+    nudged_for: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.INTEGRATION))
+    asked_for: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.INTEGRATION))
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        CheckConstraint(
+            "num_nulls(draft_id, draft_message_id, draft_for) IN (0, 3)", name="draft_whole"
+        ),
+    )
 
 
 class TaskAskedOnceRow(Base):
@@ -917,9 +945,7 @@ class TaskRunRow(Base):
         comment="The run's tool calls in order, written once at completion and read whole",
     )
     conversation_id: Mapped[str | None] = mapped_column(Text)
-    run_mode: Mapped[str] = mapped_column(
-        Text, nullable=False, server_default="agent", **recorded_fact(Reader.OPERATOR_QUERIES)
-    )
+    run_mode: Mapped[str] = mapped_column(Text, nullable=False, server_default="agent")
     playbook_id: Mapped[str | None] = mapped_column(Text)
     playbook_reason: Mapped[str | None] = mapped_column(
         Text, **recorded_fact(Reader.OPERATOR_QUERIES)

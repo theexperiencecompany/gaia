@@ -6,8 +6,9 @@ import hashlib
 import json
 
 from app.constants.integrations import EVENT_ACCOUNT_ID_KEY
+from app.constants.mail_threads import THREAD_QUIET
 from app.constants.notifications import NotificationKind
-from app.constants.task_work import THREAD_QUIET_DAYS, TaskCompleter
+from app.constants.task_work import TaskCompleter
 from app.constants.tasks import TriggerStatus
 from app.constants.triggers import GMAIL_THREAD_MAIL_TRIGGER_NAMES
 from app.db.repositories.outbox import outbox_repository
@@ -29,7 +30,7 @@ from app.models.tell_models import Tell, WatchFired
 from app.models.trigger_subscription_models import ConditionOperator, SubscriptionAction
 from app.services.analytics_service import capture
 from app.services.tasks.engine.arriving import Pace, receive
-from app.services.tasks.engine.closing import close
+from app.services.tasks.engine.closing import close_if_open
 from app.services.triggers.condition_matching import conditions_match, resolve_payload_value
 from app.services.triggers.trigger_gate import (
     GateBypass,
@@ -159,11 +160,11 @@ async def _act(
         await task_repository.update(
             task.id,
             user_id=task.user_id,
-            update=TaskUpdate(expires_at=now + timedelta(days=THREAD_QUIET_DAYS)),
+            update=TaskUpdate(expires_at=now + THREAD_QUIET),
         )
     match trigger.action:
         case SubscriptionAction.COMPLETE:
-            return await _finish(task, now)
+            return await close_if_open(task, TaskCompleter.TRIGGER, now)
         case SubscriptionAction.NOTIFY:
             return await _tell(task, trigger, event, now)
         case SubscriptionAction.EXECUTE | SubscriptionAction.UNBLOCK:
@@ -193,15 +194,6 @@ async def _may_fire(trigger: TaskTriggerDocument, event: AppEvent, now: datetime
         return await task_trigger_repository.hold_off(
             trigger.id, _ANYTHING, now, timedelta(seconds=trigger.cooldown_seconds)
         )
-    return True
-
-
-async def _finish(task: TaskDocument, now: datetime) -> bool:
-    """Mark the task done, because the event is what it was waiting for."""
-    stored = await task_repository.lock(task.id, user_id=task.user_id)
-    if stored is None or stored.completed_at is not None:
-        return False
-    await close(stored, TaskCompleter.TRIGGER, now)
     return True
 
 

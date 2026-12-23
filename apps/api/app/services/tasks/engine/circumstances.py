@@ -7,6 +7,8 @@ undoes them; what broke is raised once all have been tried, for the job to try a
 from collections.abc import Awaitable, Iterable, Sequence
 from datetime import UTC, datetime
 
+from app.constants.integrations import GMAIL_INTEGRATION_ID
+from app.constants.task_work import TaskCompleter
 from app.constants.tasks import TriggerStatus
 from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.repositories.tasks import task_repository
@@ -15,6 +17,7 @@ from app.db.unit_of_work import unit_of_work
 from app.models.scheduler_models import DeactivationReason
 from app.models.task_models import TaskDocument, TaskTriggerUpdate
 from app.services.system_workflows.registry import behaviour_of
+from app.services.tasks.engine.closing import close_if_open
 from app.services.tasks.engine.pausing import pause_for, resume_one
 from app.services.tasks.listeners import let_go, listen_again, listen_through
 from app.utils.timezone import Timezone
@@ -74,8 +77,9 @@ async def app_lost(
     return [task.title for task in stopped]
 
 
+@unit_of_work
 async def account_removed(user_id: str, integration_id: str, account_id: str) -> int:
-    """End the listeners on an account the user took away; return how many."""
+    """End what listens to an account the user took away, and the threads followed in it; return how many."""
     ended = [
         trigger
         for trigger in await task_trigger_repository.of_app(user_id, integration_id)
@@ -83,6 +87,11 @@ async def account_removed(user_id: str, integration_id: str, account_id: str) ->
     ]
     for trigger in ended:
         await _end(trigger.id, user_id)
+    if integration_id == GMAIL_INTEGRATION_ID:
+        now = datetime.now(UTC)
+        for task in await task_repository.followed_threads(user_id):
+            if task.external_ref_account == account_id:
+                await close_if_open(task, TaskCompleter.SYSTEM, now)
     return len(ended)
 
 

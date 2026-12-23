@@ -9,12 +9,15 @@ from datetime import UTC, datetime
 from arq import cron
 from arq.cron import CronJob
 
+from app.constants.mail_threads import MAIL_CLOCK_MINUTE
 from app.constants.tasks import TASK_START_SECONDS
 from app.services.tasks.engine.expiring import end_expired
 from app.services.tasks.engine.finishing import close_lost
 from app.services.tasks.engine.pipelines import start_ahead
 from app.services.tasks.engine.reminding import ring_due
 from app.services.tasks.engine.starting import start_due
+from app.services.tasks.jobs.mail_thread.asking import ask_the_days_questions
+from app.services.tasks.jobs.mail_thread.sweep import read_missed_mail
 from app.services.tasks.watching.checking import check_due
 from app.workers.task_envelope import ArqJobContext, arq_task
 from shared.py.wide_events import log
@@ -44,10 +47,19 @@ async def close_what_ended(_ctx: ArqJobContext) -> str:
     return f"lost={lost} ended={ended} ahead={ahead}"
 
 
+async def look_after_mail_threads(_ctx: ArqJobContext) -> str:
+    """Read followed threads for missed mail at their users' dawn, and ask the day's questions by nine."""
+    now = datetime.now(UTC)
+    changed, asked = await read_missed_mail(now), await ask_the_days_questions(now)
+    log.set(mail_threads_changed=changed, mail_questions_asked=asked)
+    return f"changed={changed} asked={asked}"
+
+
 def task_clock_crons() -> list[CronJob]:
-    """Return the engine's crons: starts every few seconds, the rest once a minute."""
+    """Return the engine's crons: starts every few seconds, the rest once a minute, mail threads by the hour."""
     return [
         cron(arq_task(start_due_tasks), second=set(TASK_START_SECONDS)),
         cron(arq_task(check_watches), second=5),
         cron(arq_task(close_what_ended), second=35),
+        cron(arq_task(look_after_mail_threads), minute=MAIL_CLOCK_MINUTE, second=50),
     ]

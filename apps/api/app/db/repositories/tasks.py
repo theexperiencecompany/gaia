@@ -22,16 +22,17 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.constants.briefing import BRIEFING_RHYTHM_TASK_KEYS
 from app.constants.integrations import IntegrationStatus
+from app.constants.task_work import TaskCompleter
 from app.constants.tasks import (
     TaskAssignee,
     TaskDelivery,
     TaskDocumentKind,
-    TaskFlag,
     TaskOrigin,
     TriggerStatus,
 )
 from app.db.day_buckets import day_of, in_window, per_day
 from app.db.repositories.postgres_base import ASCENDING, DESCENDING, UserScopedPostgresRepository
+from app.db.tables.identity import UserRow
 from app.db.tables.integrations import IntegrationRow, UserIntegrationRow
 from app.db.tables.tasks import (
     TaskAppRow,
@@ -40,6 +41,7 @@ from app.db.tables.tasks import (
     TaskDocumentRow,
     TaskLinkRow,
     TaskMailCursorRow,
+    TaskMailThreadRow,
     TaskRow,
     TaskRunRow,
     TaskTriggerRow,
@@ -48,6 +50,7 @@ from app.db.tables.vectors import TaskEmbedding
 from app.db.unit_of_work import unit_of_work
 from app.models.brief_pool_models import ThreadActivity
 from app.models.external_ref_models import ExternalRef, ExternalRefSource
+from app.models.mail_thread_models import MailThread, SavedDraft
 from app.models.scheduler_models import DeactivationReason
 from app.models.task_models import (
     ChecklistItem,
@@ -80,6 +83,7 @@ _LINE = inspect(TaskChecklistItemRow).columns
 #: Where an app a task only listens to comes, after those it says it uses.
 _AFTER_ITS_OWN = 1000
 _NOTE = inspect(TaskDocumentRow).columns
+_USER = inspect(UserRow).columns
 _CURSOR = inspect(TaskMailCursorRow).columns
 _ASKED = inspect(TaskAskedOnceRow).columns
 
@@ -141,11 +145,10 @@ class TaskRepository(UserScopedPostgresRepository[TaskDocument, TaskUpdate]):
         )
 
     async def past_last_day(self, now: datetime, *, limit: int) -> list[TaskDocument]:
-        """Return every user's open tasks whose last day has passed, with no reply still owed or awaited."""
+        """Return every user's open tasks whose last day has passed."""
         return await self._find(
             TaskRow.expires_at <= now,
             TaskRow.completed_at.is_(None),
-            ~TaskRow.flags.overlap([TaskFlag.NEEDS_REPLY.value, TaskFlag.WAITING_FOR_REPLY.value]),
             TaskRow.is_live.is_(True),
             sort=[("expires_at", ASCENDING), ("id", ASCENDING)],
             limit=limit,
@@ -540,9 +543,14 @@ class TaskRepository(UserScopedPostgresRepository[TaskDocument, TaskUpdate]):
         return {str(row[_NOTE.task_id]): row[newest] for row in rows}
 
     async def threads_by_day(self, user_id: str, day_starts: Sequence[datetime]) -> ThreadActivity:
-        """Return how many mail threads GAIA took on and closed on each day."""
+        """Return how many mail threads GAIA took on and saw through on each day.
 
-        async def per_day_of(moment: SQLColumnExpression[datetime | None]) -> list[int]:
+        One that went quiet and was let go was not seen through.
+        """
+
+        async def per_day_of(
+            moment: SQLColumnExpression[datetime | None], *only: ColumnElement[bool]
+        ) -> list[int]:
             day, count = day_of(moment, day_starts).label("day"), func.count().label("count")
             rows = await self._rows(
                 select(day, count)
@@ -550,6 +558,7 @@ class TaskRepository(UserScopedPostgresRepository[TaskDocument, TaskUpdate]):
                     TaskRow.user_id == user_id,
                     TaskRow.external_ref_source == ExternalRefSource.GMAIL_THREAD.value,
                     in_window(moment, day_starts),
+                    *only,
                 )
                 .group_by(day)
             )
@@ -557,7 +566,10 @@ class TaskRepository(UserScopedPostgresRepository[TaskDocument, TaskUpdate]):
 
         return ThreadActivity(
             taken=await per_day_of(TaskRow.created_at),
-            closed=await per_day_of(TaskRow.completed_at),
+            closed=await per_day_of(
+                TaskRow.completed_at,
+                TaskRow.completed_by.is_distinct_from(TaskCompleter.SYSTEM.value),
+            ),
         )
 
     async def write_note(self, task_id: str, kind: TaskDocumentKind, body: str) -> None:
@@ -596,6 +608,64 @@ class TaskRepository(UserScopedPostgresRepository[TaskDocument, TaskUpdate]):
             TaskRow.external_ref_source == ExternalRefSource.GMAIL_THREAD.value,
             TaskRow.external_ref_id == thread_id,
             sort=_NEWEST_FIRST,
+        )
+
+    async def followed_threads(self, user_id: str) -> list[TaskDocument]:
+        """Return the user's live tasks about a mail thread."""
+        return await self._find(
+            TaskRow.user_id == user_id,
+            TaskRow.external_ref_source == ExternalRefSource.GMAIL_THREAD.value,
+            TaskRow.completed_at.is_(None),
+            TaskRow.is_live.is_(True),
+            sort=_NEWEST_FIRST,
+        )
+
+    async def followers_of_mail(self) -> dict[str, str | None]:
+        """Return every user with a followed mail thread, and the time zone they live in."""
+        rows = await self._rows(
+            select(TaskRow.user_id, UserRow.timezone)
+            .join(UserRow, UserRow.id == TaskRow.user_id)
+            .where(
+                TaskRow.external_ref_source == ExternalRefSource.GMAIL_THREAD.value,
+                TaskRow.external_ref_id.is_not(None),
+                TaskRow.completed_at.is_(None),
+                TaskRow.is_live.is_(True),
+            )
+            .distinct()
+            .order_by(TaskRow.user_id)
+        )
+        return {str(row[_TASK.user_id]): row[_USER.timezone] for row in rows}
+
+    async def mail_thread(self, task_id: str) -> MailThread | None:
+        """Return where a mail thread's task stands with its thread; None before its first look."""
+        found = await self._rows(
+            select(TaskMailThreadRow.__table__).where(TaskMailThreadRow.task_id == task_id)
+        )
+        if not found:
+            return None
+        row = found[0]
+        draft = {name: row[name] for name in SavedDraft.model_fields}
+        return MailThread(
+            **{name: row[name] for name in MailThread.model_fields if name != "draft"},
+            # The three are there together or not at all.
+            draft=SavedDraft.model_validate(draft) if all(draft.values()) else None,
+        )
+
+    async def keep_mail_thread(self, task_id: str, thread: MailThread) -> None:
+        """Store where a mail thread's task stands with its thread."""
+        draft = thread.draft
+        kept: dict[str, object] = {
+            "last_message_id": thread.last_message_id,
+            "draft_id": draft.draft_id if draft else None,
+            "draft_message_id": draft.draft_message_id if draft else None,
+            "draft_for": draft.draft_for if draft else None,
+            "nudged_for": thread.nudged_for,
+            "asked_for": thread.asked_for,
+        }
+        await self._execute(
+            pg_insert(TaskMailThreadRow)
+            .values(task_id=task_id, **kept)
+            .on_conflict_do_update(index_elements=[TaskMailThreadRow.task_id], set_=kept)
         )
 
     async def desk_progress(self, task_id: str) -> DeskProgress:

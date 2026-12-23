@@ -125,6 +125,19 @@ def with_section_appended(text: str, heading: str, addition: str) -> str:
     return text[:section_end].rstrip("\n") + f"\n\n{addition}\n" + text[section_end:]
 
 
+def with_section_replaced(text: str, heading: str, body: str) -> str:
+    """Make body the whole of "## {heading}", which goes at the end of text when absent.
+
+    A heading inside body would open a section of its own, so its lines are kept as plain ones.
+    """
+    said = re.sub(r"^#+[ \t]+", "", body.strip(), flags=re.MULTILINE)
+    span = _section_span(text, heading)
+    if span is None:
+        return text.rstrip("\n") + f"\n\n## {heading}\n{said}\n"
+    _, body_start, section_end = span
+    return f"{text[:body_start]}\n{said}\n{text[section_end:]}"
+
+
 def remove_section(text: str | None, heading: str) -> tuple[str, str | None]:
     """Cut "## {heading}" out of text; return the rest and its stripped body, None when absent.
 

@@ -1,0 +1,163 @@
+"""A pretend Gmail and a scripted model for followed mail threads; everything between them is real."""
+
+from __future__ import annotations
+
+import base64
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from itertools import count
+from unittest.mock import AsyncMock, patch
+
+from app.agents.tools.execute.dispatch import ToolExecutionResult
+from app.constants.mail_threads import (
+    GMAIL_CREATE_DRAFT_TOOL,
+    GMAIL_DELETE_DRAFT_TOOL,
+    GMAIL_UPDATE_DRAFT_TOOL,
+)
+from app.models.mail_thread_models import DraftChange, MailDecision, ThreadState
+from app.services import checked_call
+from app.services.composio.proxy_client import ProxyRequest
+from app.services.mail import thread_reader
+from app.services.tasks.jobs import shape
+from app.utils.errors import create_error
+
+OWNER = "me@acme.dev"
+PRIYA = "Priya <priya@lakeside.in>"
+
+_NOTHING_MORE = MailDecision(
+    state=ThreadState.NEEDS_REPLY,
+    act_by=None,
+    draft=DraftChange.KEEP,
+    draft_text="",
+    question="",
+    tell_now=False,
+    message="",
+    waiting_for="your answer to Priya",
+    now_true="Priya asked for the floor plan; you owe her an answer.",
+    log="Read Priya's mail",
+    work="",
+)
+
+
+def decision(**said: object) -> MailDecision:
+    """Return what the model says about a thread that needs a reply, changed as given."""
+    return MailDecision.model_validate({**_NOTHING_MORE.model_dump(), **said})
+
+
+@dataclass
+class Mailbox:
+    """One user's Gmail as the mail code sees it, and every write made to it."""
+
+    threads: dict[str, list[dict[str, object]]] = field(default_factory=dict)
+    writes: list[tuple[str, dict[str, object]]] = field(default_factory=list)
+    #: What the model answers next; the last one stands.
+    says: list[MailDecision | Exception] = field(default_factory=list)
+    prompts: list[str] = field(default_factory=list)
+    #: Called after a write lands, before the job hears of it.
+    after_write: Callable[[], None] | None = None
+    _ids: count[int] = field(default_factory=lambda: count(1))
+
+    def receive(
+        self,
+        thread: str,
+        at: datetime,
+        *,
+        sender: str = PRIYA,
+        labels: tuple[str, ...] = ("INBOX",),
+        body: str = "Can you send the floor plan?",
+        headers: dict[str, str] | None = None,
+    ) -> str:
+        """Put a message on a thread and return its id."""
+        id_ = f"m{next(self._ids)}"
+        to = OWNER if "SENT" not in labels else PRIYA
+        named = {"From": sender, "To": to, "Subject": "Floor plan", **(headers or {})}
+        self.threads.setdefault(thread, []).append(
+            {
+                "id": id_,
+                "threadId": thread,
+                "labelIds": list(labels),
+                "internalDate": str(int(at.astimezone(UTC).timestamp() * 1000)),
+                "payload": {
+                    "mimeType": "text/plain",
+                    "headers": [{"name": name, "value": value} for name, value in named.items()],
+                    "body": {"data": base64.urlsafe_b64encode(body.encode()).decode()},
+                },
+            }
+        )
+        return id_
+
+    def send(self, thread: str, at: datetime, body: str = "Here it is.") -> str:
+        """Have the user send a message themselves."""
+        return self.receive(thread, at, sender=OWNER, labels=("SENT",), body=body)
+
+    def drafts(self, thread: str) -> list[dict[str, object]]:
+        return [m for m in self.threads.get(thread, []) if "DRAFT" in _labels(m)]
+
+    def edit_draft(self, thread: str) -> None:
+        """Change the draft as a person would: Gmail gives its message a new id."""
+        (draft,) = self.drafts(thread)
+        draft["id"] = f"m{next(self._ids)}"
+
+    def discard_draft(self, thread: str) -> None:
+        self.threads[thread] = [m for m in self.threads[thread] if "DRAFT" not in _labels(m)]
+
+    async def _read(self, request: ProxyRequest) -> dict[str, object]:
+        thread = request.endpoint.rsplit("/", 1)[-1]
+        if thread not in self.threads:
+            raise create_error("Not found", status_code=404)
+        return {"id": thread, "messages": self.threads[thread]}
+
+    async def _write(
+        self, *, tool_name: str, data: dict[str, object], **_: object
+    ) -> ToolExecutionResult:
+        self.writes.append((tool_name, data))
+        output: dict[str, object] = {}
+        if tool_name == GMAIL_DELETE_DRAFT_TOOL:
+            for messages in self.threads.values():
+                messages[:] = [m for m in messages if m.get("draftId") != data["draft_id"]]
+        else:
+            thread = str(data["thread_id"])
+            draft_id = str(data.get("draft_id") or f"r{next(self._ids)}")
+            if tool_name == GMAIL_UPDATE_DRAFT_TOOL:
+                self.discard_draft(thread)
+            id_ = self.receive(
+                thread, datetime.now(UTC), sender=OWNER, labels=("DRAFT",), body=str(data["body"])
+            )
+            self.threads[thread][-1]["draftId"] = draft_id
+            output = {"id": draft_id, "message": {"id": id_, "threadId": thread}}
+        if self.after_write is not None:
+            self.after_write()
+        return ToolExecutionResult(ok=True, resolved_name=tool_name, output=output)
+
+    async def _answer(self, _schema: type, prompt: str, **_: object) -> MailDecision:
+        self.prompts.append(prompt)
+        said = self.says.pop(0) if len(self.says) > 1 else self.says[0]
+        if isinstance(said, Exception):
+            raise said
+        return said
+
+    @contextmanager
+    def open(self) -> Generator[None]:
+        """Answer the mail code from here: its reads, its writes and its one question to the model."""
+        with (
+            patch.object(thread_reader, "proxy_request", self._read),
+            patch.object(shape, "dispatch_tool", self._write),
+            patch.object(shape, "resolve_tool", AsyncMock(return_value=None)),
+            patch.object(checked_call, "ainvoke_structured", self._answer),
+        ):
+            yield
+
+    @property
+    def tools_used(self) -> list[str]:
+        return [tool for tool, _ in self.writes]
+
+
+def _labels(message: dict[str, object]) -> list[str]:
+    labels = message["labelIds"]
+    assert isinstance(labels, list)
+    return [str(label) for label in labels]
+
+
+CREATE, UPDATE, DELETE = GMAIL_CREATE_DRAFT_TOOL, GMAIL_UPDATE_DRAFT_TOOL, GMAIL_DELETE_DRAFT_TOOL

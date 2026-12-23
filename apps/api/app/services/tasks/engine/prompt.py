@@ -5,11 +5,13 @@ import json
 
 from app.agents.prompts.app_learner_prompts import APP_LEARNER_RUN_GUIDANCE
 from app.agents.prompts.inbox_desk_prompts import (
-    GMAIL_THREAD_ACCOUNT_GONE,
-    GMAIL_THREAD_ACCOUNT_LINE,
-    GMAIL_THREAD_RUN_GUIDANCE,
     INBOX_DESK_RUN_GUIDANCE,
     INBOX_DESK_STATE_LABEL,
+)
+from app.agents.prompts.mail_thread_prompts import (
+    MAIL_THREAD_WORK_GUIDANCE,
+    THREAD_ACCOUNT_GONE,
+    THREAD_ACCOUNT_LINE,
 )
 from app.agents.prompts.quiet_hours_prompts import QUIET_HOURS_BYPASS_NOTE
 from app.agents.prompts.task_prompts import (
@@ -56,6 +58,7 @@ from app.db.repositories.tasks import task_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.external_ref_models import ExternalRefSource
 from app.models.task_models import (
+    TaskAnswer,
     TaskDocument,
     TaskEventDocument,
     TaskRunDocument,
@@ -73,7 +76,7 @@ from app.utils.general_utils import clip_text
 Notes = Mapping[TaskDocumentKind, str]
 
 _RUN_GUIDANCE = {
-    ExternalRefSource.GMAIL_THREAD: GMAIL_THREAD_RUN_GUIDANCE,
+    ExternalRefSource.GMAIL_THREAD: MAIL_THREAD_WORK_GUIDANCE,
     ExternalRefSource.INBOX_DESK: INBOX_DESK_RUN_GUIDANCE,
     ExternalRefSource.APP_LEARNER: APP_LEARNER_RUN_GUIDANCE,
 }
@@ -86,14 +89,22 @@ _WAKE_REASONS = {
 
 @unit_of_work
 async def brief_run(
-    task: TaskDocument, run: TaskRunDocument, events: Sequence[TaskEventDocument]
+    task: TaskDocument,
+    run: TaskRunDocument,
+    events: Sequence[TaskEventDocument],
+    opens_with: TaskAnswer | None = None,
 ) -> str:
-    """Write the whole prompt of a run from what is stored about its task."""
+    """Write the whole prompt of a run from what is stored about its task.
+
+    opens_with is an answer no earlier run waits for, or the one thing its fixed job left to do.
+    """
     triggers = (await task_trigger_repository.for_tasks(task.user_id, [task.id])).get(task.id, [])
     notes = await _notes(task.id)
     last = await _last_run(task, run)
     parts = [
-        *_opening(task, triggers, events),
+        opens_with.note if opens_with is not None else "",
+        # What a fixed job leaves is all there is to do, never the whole task again.
+        *([] if opens_with and opens_with.is_left_over else _opening(task, triggers, events)),
         TASK_ID_LINE.format(task_id=task.id),
         f"Details: {task.body}" if task.body else "",
         _due(task),
@@ -121,8 +132,8 @@ async def _outside_object(task: TaskDocument) -> str:
     record = await get_account_record(task.user_id, GMAIL_INTEGRATION_ID)
     account = record.find_account(task.external_ref_account) if record else None
     if account is None:
-        return f"{guidance}\n{GMAIL_THREAD_ACCOUNT_GONE}"
-    line = GMAIL_THREAD_ACCOUNT_LINE.format(
+        return f"{guidance}\n{THREAD_ACCOUNT_GONE}"
+    line = THREAD_ACCOUNT_LINE.format(
         account=account.display_name, account_id=task.external_ref_account
     )
     return f"{guidance}\n{line}"

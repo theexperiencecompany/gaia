@@ -38,7 +38,7 @@ from app.models.task_models import (
     TaskTriggerUpdate,
     TaskUpdate,
 )
-from app.models.workflow_execution_models import RunEndReason
+from app.models.workflow_execution_models import RunEndReason, RunMode
 from app.services.question_service import open_question_of
 from app.services.scheduler_metrics import (
     ScheduledTaskKind,
@@ -121,17 +121,31 @@ async def finish(run: TaskRunDocument, result: RunResult, now: datetime) -> bool
         await task_trigger_repository.wake(
             await task_event_repository.waiting_triggers([task.id]), now
         )
+    await _settle_task(run, task, triggers, result, now)
+    _count_it(result)
+    state_changed(task.user_id)
+    return True
+
+
+@unit_of_work
+async def _settle_task(
+    run: TaskRunDocument,
+    task: TaskDocument,
+    triggers: list[TaskTriggerDocument],
+    result: RunResult,
+    now: datetime,
+) -> None:
+    """Say what a closed run means for its task: who hears of it, and whether it ends or goes on."""
     if task.completed_at is not None:
         # It was ticked off while this run went on, which may have asked for something since.
         await stop_asking(task, run.id)
     is_over = result.status == "success" and not result.is_waiting
     if task.completed_at is not None or (is_over and is_repeating(triggers)):
         await tell_followers(task.user_id, task.id, run.id, now)
-    if result.status == "success":
+    if result.ends_task and task.completed_at is None:
+        await close(task, TaskCompleter.SYSTEM, now)
+    elif result.status == "success":
         await _plan_what_is_next(task, triggers, now, is_waiting=result.is_waiting)
-    _count_it(result)
-    state_changed(task.user_id)
-    return True
 
 
 def _count_it(result: RunResult) -> None:
@@ -146,11 +160,16 @@ def _count_it(result: RunResult) -> None:
     observe_outcome(ScheduledTaskKind.TASK, outcome)
 
 
+def is_safe_to_repeat(run: TaskRunDocument) -> bool:
+    """Whether a run that broke off midway may simply be done again; a fixed job checks before it writes."""
+    return run.run_mode is RunMode.JOB
+
+
 async def close_lost(now: datetime) -> int:
     """Close the runs whose worker went quiet; return how many.
 
-    One no worker ever took did nothing, so it is tried again. One that had begun may have sent
-    or changed something, so it is not.
+    One no worker ever took did nothing, so it is tried again, and so is a fixed job. Any other
+    that had begun may have sent or changed something, so it is not.
     """
     quiet = await task_run_repository.lost(now, limit=TASK_START_BATCH)
     return await one_by_one(quiet, _close_if_lost, now)
@@ -167,7 +186,7 @@ async def _close_if_lost(run: TaskRunDocument, now: datetime) -> bool:
         RunResult(
             status="failed",
             end_reason=RunEndReason.INTERRUPTED,
-            changed_something=stored.begun_at is not None,
+            changed_something=stored.begun_at is not None and not is_safe_to_repeat(stored),
             error_message="It stopped before it finished",
         ),
         now,

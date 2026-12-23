@@ -36,3 +36,14 @@ async def look_at(task: TaskDocument, at: datetime, triggers: list[TaskTriggerDo
             next_fire_at=at,
         )
     )
+
+
+async def stop_looking(task: TaskDocument, triggers: list[TaskTriggerDocument]) -> None:
+    """Drop the look GAIA had planned at a task that something else will wake."""
+    planned = gaias_check(triggers)
+    if planned is not None and planned.status is not TriggerStatus.ENDED:
+        await task_trigger_repository.update(
+            planned.id,
+            user_id=task.user_id,
+            update=TaskTriggerUpdate(status=TriggerStatus.ENDED, next_fire_at=None),
+        )

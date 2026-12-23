@@ -106,7 +106,7 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
     def _to_model(self, row: RowMapping) -> WaitDocument:
         return WaitDocument.model_validate({name: row[name] for name in WaitDocument.model_fields})
 
-    async def keep(self, key: WaitKey, update: WaitUpdate) -> WaitDocument | None:
+    async def keep(self, key: WaitKey, update: WaitUpdate) -> WaitDocument:
         """Keep the waiter on the condition and return it; a repeat ask restarts its time to live.
 
         One INSERT ... ON CONFLICT on the wait's key, so racing first asks leave one row. A
@@ -129,7 +129,10 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
             )
             .returning(*self._document_columns())
         )
-        return await self._one(statement)
+        kept = await self._one(statement)
+        if kept is None:
+            raise RuntimeError(f"the wait of {key.waiter.value} {key.waiter_id} was not kept")
+        return kept
 
     async def find_met(
         self, user_id: str, condition: WaitCondition, subject_id: str
@@ -196,6 +199,12 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
             ),
         )
         return queued is not None
+
+    async def mark_told(self, wait_id: str) -> None:
+        """Record that a message of its own tells the user this ask, so no batch does."""
+        await self._update_one(
+            _Announcement(announcement=AskAnnouncement.SENT), self._identity_is(wait_id)
+        )
 
     async def claim_announcements(self, user_id: str, batch_id: str) -> list[WaitDocument]:
         """Take every live ask queued for the user, oldest first, for the batch to tell.

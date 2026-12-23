@@ -42,6 +42,16 @@ async def close(task: TaskDocument, by: TaskCompleter, now: datetime) -> None:
         await _wake_parent(task.user_id, task.parent_id, now)
 
 
+@unit_of_work
+async def close_if_open(seen: TaskDocument, by: TaskCompleter, now: datetime) -> bool:
+    """Finish a task read earlier; False when it was finished or deleted since."""
+    task = await task_repository.lock(seen.id, user_id=seen.user_id)
+    if task is None or task.completed_at is not None:
+        return False
+    await close(task, by, now)
+    return True
+
+
 async def _wake_parent(user_id: str, parent_id: str, now: datetime) -> None:
     """Have a parent that waits on its subtasks look at what this one did, soon."""
     parent = await task_repository.lock(parent_id, user_id=user_id)

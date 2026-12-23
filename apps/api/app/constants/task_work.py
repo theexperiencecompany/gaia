@@ -7,9 +7,6 @@ from typing import Final
 
 from app.constants.chat import MAX_MESSAGE_LENGTH
 
-#: A mail-thread task with no reply owed or awaited expires this long after the thread's last email.
-THREAD_QUIET_DAYS: Final[int] = 7
-
 
 class WaitingOn(StrEnum):
     """What an open, non-repeating task is waiting for until its next check."""

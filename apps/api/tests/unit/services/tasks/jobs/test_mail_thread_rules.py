@@ -1,0 +1,307 @@
+"""The parts of following a mail thread that code alone decides: times, whose draft it is, who it goes to, what an answer may say."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
+
+import pytest
+
+from app.constants.mail_threads import THREAD_QUIET
+from app.models.composio_schemas.gmail import GmailHeader, GmailMessageView
+from app.models.mail_thread_models import (
+    DraftChange,
+    MailDecision,
+    MailThread,
+    SavedDraft,
+    ThreadState,
+)
+from app.services.mail.thread_reader import HeadMessage, ThreadHead
+from app.services.tasks.jobs.mail_thread.deciding import problems_with
+from app.services.tasks.jobs.mail_thread.drafts import addressed_to
+from app.services.tasks.jobs.mail_thread.facts import MailFacts, written_out, written_times
+from app.services.tasks.jobs.mail_thread.standing import DraftStanding, draft_standing
+from app.services.tasks.jobs.mail_thread.timing import closes_at, nudge_at
+from app.utils.timezone import Timezone
+
+pytestmark = pytest.mark.unit
+
+ZONE = Timezone.parse_strict("Asia/Kolkata").tzinfo
+#: Wednesday, 15:30 in Kolkata.
+WEDNESDAY = datetime(2027, 1, 6, 10, 0, tzinfo=UTC)
+DAY = timedelta(days=1)
+
+
+def _nine(day: int) -> datetime:
+    return datetime(2027, 1, day, 9, 0, tzinfo=ZONE)
+
+
+@pytest.mark.parametrize(
+    ("asked_at", "now", "nudged"),
+    [
+        # Three business days on, over the weekend.
+        (WEDNESDAY, WEDNESDAY, _nine(11)),
+        (WEDNESDAY - 2 * DAY, WEDNESDAY - 2 * DAY, _nine(7)),
+        # Asked on a Saturday: Monday is the first day that counts.
+        (WEDNESDAY + 3 * DAY, WEDNESDAY + 3 * DAY, _nine(13)),
+        # Long overdue: the next business morning, never one that is over.
+        (WEDNESDAY - 30 * DAY, WEDNESDAY, _nine(7)),
+        (WEDNESDAY - 30 * DAY, WEDNESDAY + 2 * DAY, _nine(11)),
+        # Late evening in UTC is already the next day in Kolkata.
+        (
+            datetime(2027, 1, 6, 20, 0, tzinfo=UTC),
+            datetime(2027, 1, 6, 20, 0, tzinfo=UTC),
+            _nine(12),
+        ),
+    ],
+)
+def test_an_unanswered_message_is_nudged_some_business_mornings_on(
+    asked_at: datetime, now: datetime, nudged: datetime
+) -> None:
+    assert nudge_at(asked_at, now, ZONE) == nudged
+
+
+@pytest.mark.parametrize(
+    ("state", "act_by", "nudge", "closes"),
+    [
+        (ThreadState.NEEDS_REPLY, None, None, WEDNESDAY + THREAD_QUIET),
+        (ThreadState.DONE, None, None, WEDNESDAY + THREAD_QUIET),
+        (ThreadState.WAITING_FOR_REPLY, None, _nine(11), _nine(11) + THREAD_QUIET),
+        (ThreadState.WAITING_FOR_REPLY, None, None, WEDNESDAY + THREAD_QUIET),
+        # Something to do is over the day after its deadline, near or far.
+        (ThreadState.ACTION_NEEDED, date(2027, 1, 7), None, datetime(2027, 1, 9, tzinfo=ZONE)),
+        (ThreadState.ACTION_NEEDED, date(2027, 2, 20), None, datetime(2027, 2, 22, tzinfo=ZONE)),
+        # A deadline that is over holds nothing.
+        (ThreadState.ACTION_NEEDED, date(2027, 1, 2), None, WEDNESDAY + THREAD_QUIET),
+        # A reply stays owed for its week, and until its day when that is later.
+        (ThreadState.NEEDS_REPLY, date(2027, 1, 7), None, WEDNESDAY + THREAD_QUIET),
+        (ThreadState.NEEDS_REPLY, date(2027, 1, 20), None, datetime(2027, 1, 22, tzinfo=ZONE)),
+    ],
+)
+def test_a_thread_is_let_go_when_its_state_says(
+    state: ThreadState, act_by: date | None, nudge: datetime | None, closes: datetime
+) -> None:
+    assert closes_at(state, WEDNESDAY, ZONE, act_by=act_by, nudge=nudge) == closes
+
+
+def test_a_nudge_that_is_past_still_leaves_a_week_from_now() -> None:
+    closes = closes_at(ThreadState.WAITING_FOR_REPLY, WEDNESDAY, ZONE, nudge=WEDNESDAY - 3 * DAY)
+    assert closes == WEDNESDAY + THREAD_QUIET
+
+
+def _head(newest: str = "m2", draft: str | None = None) -> ThreadHead:
+    message = HeadMessage(id=newest, at=WEDNESDAY, is_own=False, from_gaia=False)
+    return ThreadHead((message,), draft)
+
+
+OURS = MailThread(
+    last_message_id="m2",
+    draft=SavedDraft(draft_id="r1", draft_message_id="d1", draft_for="m2"),
+)
+
+
+@pytest.mark.parametrize(
+    ("kept", "head", "standing"),
+    [
+        (None, _head(), DraftStanding.NONE),
+        (None, _head(draft="d9"), DraftStanding.THEIRS),
+        (MailThread(last_message_id="m2"), _head(draft="d9"), DraftStanding.THEIRS),
+        (OURS, _head(draft="d1"), DraftStanding.OURS),
+        (OURS, _head(draft="d2"), DraftStanding.THEIRS),
+        (OURS, _head(), DraftStanding.TURNED_DOWN),
+        # Thrown away, and then something new came: that may be drafted for.
+        (OURS, _head(newest="m3"), DraftStanding.NONE),
+    ],
+)
+def test_a_draft_is_gaias_only_while_nobody_touched_it(
+    kept: MailThread | None, head: ThreadHead, standing: DraftStanding
+) -> None:
+    assert draft_standing(kept, head) is standing
+
+
+def _view(id_: str, sender: str, **said: object) -> GmailMessageView:
+    return GmailMessageView.model_validate(
+        {
+            "id": id_,
+            "thread_id": "t1",
+            "sender": sender,
+            "from_address": sender,
+            "to": "Me <me@acme.dev>",
+            "subject": "Floor plan",
+            "snippet": "",
+            "time": "Wed, 6 Jan 2027",
+            "is_read": True,
+            "attachments": [],
+            "labels": ["INBOX"],
+            "cc": "",
+            "bcc": "",
+            "body": "Hi",
+            **said,
+        }
+    )
+
+
+def _facts(
+    *messages: GmailMessageView,
+    newest_is_own: bool = False,
+    standing: DraftStanding = DraftStanding.NONE,
+    nudge_due: bool = False,
+    own_address: str | None = "me@acme.dev",
+) -> MailFacts:
+    newest = messages[-1].id if messages else "m1"
+    return MailFacts(
+        newest=HeadMessage(id=newest, at=WEDNESDAY, is_own=newest_is_own, from_gaia=False),
+        kept=None,
+        standing=standing,
+        is_news=True,
+        nudge_due=nudge_due,
+        was_asked_for=False,
+        answers=(),
+        open_question=None,
+        messages=list(messages),
+        instructions=(),
+        notes="",
+        about_user="",
+        free=None,
+        own_address=own_address,
+    )
+
+
+def test_a_reply_goes_to_whoever_wrote_last_and_keeps_the_rest_in_copy() -> None:
+    last = _view(
+        "m1", "Priya <Priya@Lakeside.in>", to="Me <me@acme.dev>, Raj <raj@x.co>", cc="Al <al@y.co>"
+    )
+    reply = addressed_to(_facts(last))
+    assert (reply.to, reply.cc, reply.subject) == (
+        ("priya@lakeside.in",),
+        ("raj@x.co", "al@y.co"),
+        "Re: Floor plan",
+    )
+
+
+def test_a_reply_goes_where_the_sender_asked_for_it() -> None:
+    asks = [GmailHeader(name="Reply-To", value="Deals <deals@lakeside.in>")]
+    reply = addressed_to(_facts(_view("m1", "noreply@lakeside.in", headers=asks)))
+    assert reply.to == ("deals@lakeside.in",)
+
+
+def test_a_nudge_goes_again_to_whom_the_user_wrote() -> None:
+    sent = _view(
+        "m2",
+        "Me <me@acme.dev>",
+        to="Priya <priya@lakeside.in>",
+        cc="me@acme.dev, al@y.co",
+        labels=["SENT"],
+        subject="RE: Floor plan",
+    )
+    reply = addressed_to(_facts(_view("m1", "priya@lakeside.in"), sent, newest_is_own=True))
+    assert (reply.to, reply.cc, reply.subject) == (
+        ("priya@lakeside.in",),
+        ("al@y.co",),
+        "RE: Floor plan",
+    )
+
+
+def test_a_draft_on_the_thread_is_nobodys_last_word() -> None:
+    draft = _view("d1", "me@acme.dev", to="wrong@x.co", labels=["DRAFT"])
+    facts = _facts(_view("m1", "priya@lakeside.in"), draft)
+    newest = HeadMessage(id="m1", at=WEDNESDAY, is_own=False, from_gaia=False)
+    assert addressed_to(replace(facts, newest=newest)).to == ("priya@lakeside.in",)
+
+
+def test_a_thread_with_nobody_else_on_it_gets_no_reply() -> None:
+    with pytest.raises(ValueError, match="nobody on the thread"):
+        addressed_to(_facts(_view("m1", "me@acme.dev")))
+
+
+def _decision(**said: object) -> MailDecision:
+    return MailDecision.model_validate(
+        {
+            "state": "needs_reply",
+            "act_by": None,
+            "draft": "write",
+            "draft_text": "Thursday works.",
+            "question": "",
+            "tell_now": False,
+            "message": "",
+            "waiting_for": "",
+            "now_true": "She asked for a day.",
+            "log": "Asked for a day",
+            "work": "",
+            **said,
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    ("said", "problem"),
+    [
+        ({"draft_text": " "}, "draft_text is empty"),
+        ({"draft_text": "Best, [Your name]"}, "blank for someone to fill"),
+        ({"draft_text": "See [insert link]."}, "blank for someone to fill"),
+        ({"state": "done"}, "a done thread gets no reply draft"),
+        ({"state": "action_needed"}, "a action_needed thread gets no reply draft"),
+        ({"state": "waiting_for_reply"}, "no nudge is due"),
+        ({"draft": "keep"}, "a reply is owed and there is no draft"),
+        ({"tell_now": True}, "tell_now is true but message is empty"),
+        ({"now_true": ""}, "now_true is empty"),
+        ({"log": " "}, "log is empty"),
+    ],
+)
+def test_an_answer_that_contradicts_itself_goes_back_with_the_problem_named(
+    said: dict[str, object], problem: str
+) -> None:
+    (found,) = problems_with(_decision(**said), _facts())
+    assert problem in found
+
+
+@pytest.mark.parametrize(
+    ("said", "standing", "nudge_due"),
+    [
+        ({}, DraftStanding.NONE, False),
+        ({"draft_text": "See [1] and the [draft] you sent."}, DraftStanding.NONE, False),
+        ({"draft": "keep"}, DraftStanding.OURS, False),
+        ({"draft": "keep"}, DraftStanding.THEIRS, False),
+        ({"draft": "keep"}, DraftStanding.TURNED_DOWN, False),
+        ({"draft": "keep", "question": "Which day?"}, DraftStanding.NONE, False),
+        ({"state": "waiting_for_reply"}, DraftStanding.NONE, True),
+        ({"state": "done", "draft": "remove"}, DraftStanding.OURS, False),
+    ],
+)
+def test_an_answer_that_holds_is_kept(
+    said: dict[str, object], standing: DraftStanding, nudge_due: bool
+) -> None:
+    assert problems_with(_decision(**said), _facts(standing=standing, nudge_due=nudge_due)) == []
+
+
+def test_the_thread_is_written_out_saying_whose_each_message_is() -> None:
+    attachment = {"filename": "plan.pdf", "mimeType": None, "size": 1, "attachmentId": None}
+    facts = _facts(
+        _view("m1", "priya@lakeside.in", cc="al@y.co", attachments=[attachment]),
+        _view("m2", "me@acme.dev", labels=["SENT"], body="On it"),
+        _view("d1", "me@acme.dev", labels=["DRAFT", "SENT"], body=None, snippet="Unsent"),
+    )
+    first, second, third = written_out(facts).split("\n\nFrom: ")
+    assert first == (
+        "From: priya@lakeside.in\nTo: Me <me@acme.dev>\nCc: al@y.co\nDate: Wed, 6 Jan 2027\n"
+        "Subject: Floor plan\nAttachments: plan.pdf\n\nHi"
+    )
+    assert second.startswith("me@acme.dev (sent by the user)\n")
+    assert third.startswith("me@acme.dev (the user's unsent DRAFT)\n")
+    assert third.endswith("\n\nUnsent")
+
+
+def test_free_times_read_a_line_a_day_and_an_unread_calendar_offers_none() -> None:
+    thursday = datetime(2027, 1, 7, 9, 0, tzinfo=ZONE)
+    free = [
+        (thursday, thursday + timedelta(hours=1)),
+        (thursday + timedelta(hours=3), thursday + timedelta(hours=10)),
+        (thursday + DAY, thursday + DAY + timedelta(minutes=30)),
+    ]
+    assert written_times(free) == "Thu 07 Jan: 09:00-10:00, 12:00-19:00\nFri 08 Jan: 09:00-09:30"
+    assert "offer no times" in written_times(None)
+    assert written_times([]) == "None in the days ahead."
+
+
+def test_the_change_to_a_draft_is_one_of_three_words() -> None:
+    assert {change.value for change in DraftChange} == {"keep", "write", "remove"}

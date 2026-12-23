@@ -16,7 +16,7 @@ from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.waits import wait_repository
 from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.agent_config import AgentConfigurableView
-from app.models.task_models import TaskAnswer
+from app.models.task_models import TaskAnswer, TaskDocument
 from app.models.user_models import AuthenticatedUser
 from app.models.wait_models import WaitDocument, WaitKey, WaitUpdate
 from app.services.analytics_service import capture
@@ -43,15 +43,14 @@ async def ask_question(
     if waiter is None or not run.conversation_id:
         return None
     kind, waiter_id = waiter
-    key = WaitKey(
-        user_id=user_id,
-        condition=QUESTION,
-        subject_id=run.conversation_id,
-        waiter=kind,
-        waiter_id=waiter_id,
-    )
-    asked = await wait_repository.keep(
-        key,
+    return await _keep(
+        WaitKey(
+            user_id=user_id,
+            condition=QUESTION,
+            subject_id=run.conversation_id,
+            waiter=kind,
+            waiter_id=waiter_id,
+        ),
         WaitUpdate(
             subject_name=question,
             stream_id=run.stream_id,
@@ -60,8 +59,28 @@ async def ask_question(
             connects_integration=connects_integration,
         ),
     )
-    capture(UserId(user_id), QuestionAsked(waiter=kind.value))
-    return asked
+
+
+async def ask_for_task(
+    task: TaskDocument, conversation_id: str, question: str, *, about: str
+) -> WaitDocument:
+    """Keep a task waiting on a question its own code asks; no agent's thread goes on with the answer."""
+    return await _keep(
+        WaitKey(
+            user_id=task.user_id,
+            condition=QUESTION,
+            subject_id=conversation_id,
+            waiter=WaiterKind.TASK,
+            waiter_id=task.id,
+        ),
+        WaitUpdate(subject_name=question, stream_id=None, about=about),
+    )
+
+
+async def _keep(key: WaitKey, asked: WaitUpdate) -> WaitDocument:
+    kept = await wait_repository.keep(key, asked)
+    capture(UserId(key.user_id), QuestionAsked(waiter=key.waiter.value))
+    return kept
 
 
 async def questions_asked_in(user_id: str, conversation_id: str) -> list[WaitDocument]:
@@ -143,7 +162,8 @@ async def _answer_task(question: WaitDocument, answer: str, via: ClosedBy) -> bo
         f"question:{question.id}:{question.created_at.isoformat()}",
         TaskAnswer(
             note=question_answered_brief(question.subject_name, answer),
-            conversation_id=question.subject_id,
+            # A question no agent asked has no thread to go on with.
+            conversation_id=question.subject_id if question.stream_id is not None else None,
         ),
         datetime.now(UTC),
     )

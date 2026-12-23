@@ -20,7 +20,7 @@ from app.constants.briefing import (
     BriefOutcome,
 )
 from app.constants.integrations import GMAIL_INTEGRATION_ID
-from app.constants.task_work import CANVAS_KEY_DETAILS_SECTION, WaitingOn
+from app.constants.task_work import CANVAS_CURRENT_STATE_SECTION, WaitingOn
 from app.constants.tasks import TaskFlag, TaskNeed
 from app.models.brief_candidate_models import BriefCandidate, CandidateOrigin, OutsideRef
 from app.models.brief_item_models import ItemState
@@ -99,8 +99,8 @@ def waiting_candidates(work: TrackedWork) -> list[BriefCandidate]:
     """Return the tasks waiting on the user, then the ones that failed."""
     tracked = CandidateOrigin.TRACKED
     waiting = _grouped(work.blocked, tracked, ItemState.YOU, action=_asked)
-    # Of a task the brief says the question GAIA asked the user, or for a mail thread what its
-    # email says (its canvas's Key Details); its body is GAIA's brief to itself, never theirs.
+    # Of a task the brief says the question GAIA asked the user, or for a mail thread where it
+    # stands (its canvas's Current State); its body is GAIA's brief to itself, never theirs.
     said = {doc.id: doc.question or thread_gist(doc) for doc in work.blocked}
     asked = [
         c.model_copy(update={"detail": said.get(c.todo_id) if c.todo_id else None}) for c in waiting
@@ -109,11 +109,11 @@ def waiting_candidates(work: TrackedWork) -> list[BriefCandidate]:
 
 
 def thread_gist(doc: BriefTask) -> str | None:
-    """Return what a mail thread's email says, as its canvas's Key Details hold it; None for any other task."""
+    """Return where a mail thread stands, as GAIA's last look at it left it; None for any other task."""
     ref = doc.ref
     if ref is None or ref.source is not ExternalRefSource.GMAIL_THREAD:
         return None
-    body = section_body(doc.canvas, CANVAS_KEY_DETAILS_SECTION)
+    body = section_body(doc.canvas, CANVAS_CURRENT_STATE_SECTION)
     return clip_text(" ".join(body.split()), THREAD_GIST_MAX_CHARS) if body else None
 
 

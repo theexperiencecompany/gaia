@@ -5,7 +5,7 @@ from typing import Final
 from app.agents.core.background.todo_run import FinishedTodoRun
 from app.agents.prompts.comms_prompts import task_delivery_note
 from app.constants.briefing import BriefItemSource
-from app.constants.notifications import NotificationKind
+from app.constants.notifications import NotificationKind, ProactiveMessageClass
 from app.constants.task_work import (
     CANVAS_KEY_DETAILS_SECTION,
     CANVAS_STANDING_RULES_SECTION,
@@ -15,7 +15,7 @@ from app.constants.task_work import (
 from app.constants.tasks import TASK_RUN_HISTORY, TaskDelivery, TaskDocumentKind
 from app.db.repositories.task_runs import task_run_repository
 from app.db.repositories.tasks import task_repository
-from app.models.conversation_log_models import TodoRun
+from app.models.conversation_log_models import Notice, TodoRun
 from app.models.notification.details_models import TaskNotification
 from app.models.notification.notification_models import (
     NotificationContent,
@@ -24,12 +24,18 @@ from app.models.notification.notification_models import (
     NotificationStatus,
     notification_id,
 )
+from app.models.outbox_models import TaskMessage
 from app.models.task_models import TaskDocument, TaskRunDocument
+from app.models.workflow_models import TriggerType
 from app.services.analytics_service import capture
 from app.services.briefing.held import HeldSource, brief_carries_today, hold_for_brief
 from app.services.canvas_markdown import section_body
+from app.services.conversation.log import accept
+from app.services.conversation.runtime import runtime_ports
+from app.services.conversation_service import get_or_create_task_conversation
 from app.services.delivery.chat_channel import proactive_destination
 from app.services.links.placeholders import resolve_link_placeholders
+from app.services.notification.orchestrator import Notified
 from app.services.notification_service import notification_service
 from app.services.tasks.engine.channels import named_channels
 from app.utils.message_breaks import split_message_bubbles
@@ -66,9 +72,47 @@ async def deliver(
             message.splitlines(),
         )
         return TaskDelivery.BRIEF
-    notified = await notification_service.notify(
+    notified = await _notify(
+        task,
+        notification_id(task.user_id, "task_run", finished.run_id),
+        message,
+        finished.message_class,
+    )
+    _count_delivery(task, notified, finished.trigger_type, is_repeating=is_repeating)
+    return TaskDelivery.NOW
+
+
+async def send_message(owed: TaskMessage) -> None:
+    """Say what a task's own code wrote, in the task's chat, where a reply reaches GAIA, and where they read."""
+    task = await task_repository.get(owed.task_id, user_id=owed.user_id)
+    if task is None:
+        return
+    await accept(
+        runtime_ports(),
+        await get_or_create_task_conversation(task.user_id, task.id, task.title),
+        task.user_id,
+        Notice(
+            id=f"task_message:{task.id}:{owed.about}",
+            text=owed.message,
+            origin=f'task "{task.title}" (id {task.id})',
+        ),
+    )
+    notified = await _notify(
+        task,
+        notification_id(task.user_id, "task_message", task.id, owed.about),
+        owed.message,
+        owed.message_class,
+    )
+    _count_delivery(task, notified, owed.trigger_type, is_repeating=False)
+
+
+async def _notify(
+    task: TaskDocument, id_: str, message: str, message_class: ProactiveMessageClass
+) -> Notified:
+    """Send a task's message to the app the user named for it, or the one they read."""
+    return await notification_service.notify(
         NotificationRequest(
-            id=notification_id(task.user_id, "task_run", finished.run_id),
+            id=id_,
             user_id=task.user_id,
             source=NotificationSourceEnum.BACKGROUND_JOB,
             content=NotificationContent(
@@ -76,22 +120,25 @@ async def deliver(
             ),
             details=TaskNotification(kind=NotificationKind.TASK, task_id=task.id),
             message=message,
-            message_class=finished.message_class,
+            message_class=message_class,
             channels=named_channels(task.delivery_channel),
         )
     )
-    is_delivered = notified.record.status is NotificationStatus.DELIVERED
+
+
+def _count_delivery(
+    task: TaskDocument, notified: Notified, trigger_type: TriggerType, *, is_repeating: bool
+) -> None:
     capture(
         UserId(task.user_id),
         TaskResultDelivered(
-            delivered=is_delivered,
+            delivered=notified.record.status is NotificationStatus.DELIVERED,
             platform=notified.chat_app.value if notified.chat_app else None,
-            trigger_type=finished.trigger_type.value,
+            trigger_type=trigger_type.value,
             recurring=is_repeating,
             **proactive_destination(notified.target),
         ),
     )
-    return TaskDelivery.NOW
 
 
 async def write_up_note(run: TodoRun, task: TaskDocument) -> str:

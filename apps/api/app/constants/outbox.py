@@ -20,6 +20,7 @@ class OutboxEffect(StrEnum):
     TASK_OFFER = "task_offer"
     TASK_ASKS = "task_asks"
     TASK_HELD_RESULTS = "task_held_results"
+    TASK_MESSAGE = "task_message"
 
 
 class OutboxStatus(StrEnum):

@@ -320,13 +320,15 @@ SKIP_END_REASONS: frozenset[RunEndReason] = frozenset(
 
 
 class RunMode(StrEnum):
-    """Which path carried a run: the agent, a playbook replay, or a system pipeline."""
+    """Which path carried a run: the agent, a playbook replay, a system pipeline or a fixed job."""
 
     REPLAY = "replay"
     AGENT = "agent"
     HEAL = "heal"
     REPLAY_FALLBACK = "replay_fallback"
     SYSTEM = "system"
+    #: Code did the job, with a model for the judging and writing.
+    JOB = "job"
 
 
 class RunPathReason(StrEnum):

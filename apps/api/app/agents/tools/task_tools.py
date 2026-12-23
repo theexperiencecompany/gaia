@@ -336,7 +336,7 @@ async def create_task(
         reads_only_from_apps=is_gaias and (reads_only or run.apps_read_only),
     )
     step = _next_step(check_again, waits_on, waiting_for, zone)
-    if is_gaias and step is None and not (request.triggers or only_when_asked):
+    if is_gaias and step is None and not (request.triggers or only_when_asked or email_thread):
         raise rule_broken(
             "A task of yours needs a next step or it is forgotten: starts, or check_again with "
             "waits_on. If only the user starts it, set only_when_asked"
@@ -357,8 +357,8 @@ async def create_task(
     await refuse_a_missing_brief(user_id, request.delivery)
     if email_thread is not None:
         ref = await owned_gmail_thread_ref(user_id, email_thread, email_account)
-        if isinstance(ref, str) or ref is None or step is None:
-            raise rule_broken(ref if isinstance(ref, str) else "A thread task needs check_again")
+        if isinstance(ref, str) or ref is None:
+            raise rule_broken(ref or "Name the thread")
         opened = await open_thread(user_id, ref, request, zone, extras, step)
         task, said = (
             opened.task,

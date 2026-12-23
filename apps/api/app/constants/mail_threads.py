@@ -1,0 +1,35 @@
+"""How GAIA follows a mail thread: when it nudges, when it lets go, and what it may write."""
+
+from datetime import timedelta
+from typing import Final
+
+#: A thread closes this long after its last news. 94% of the replies users did send came by then.
+THREAD_QUIET: Final[timedelta] = timedelta(days=7)
+#: Business days the user waits for an answer before GAIA drafts a nudge, and the hour it does.
+NUDGE_AFTER_BUSINESS_DAYS: Final[int] = 3
+NUDGE_HOUR: Final[int] = 9
+
+#: How old the newest message may be to still count as news on a thread no look has read before.
+FIRST_LOOK_NEWS: Final[timedelta] = timedelta(days=1)
+
+#: The hour, on the user's clock, at which followed threads are read for mail no event told of.
+MAIL_SWEEP_HOUR: Final[int] = 5
+#: The hour at which questions about threads are asked together, for a user no brief will ask.
+QUESTIONS_HOUR: Final[int] = 9
+
+#: The minute of each hour at which code looks for users whose sweep or questions are due.
+MAIL_CLOCK_MINUTE: Final[int] = 10
+
+GMAIL_CREATE_DRAFT_TOOL: Final[str] = "GMAIL_CREATE_EMAIL_DRAFT"
+GMAIL_UPDATE_DRAFT_TOOL: Final[str] = "GMAIL_UPDATE_DRAFT"
+GMAIL_DELETE_DRAFT_TOOL: Final[str] = "GMAIL_DELETE_DRAFT"
+
+#: Most of one message's words, and how many of a thread's messages, one decision reads.
+MAIL_BODY_MAX_CHARS: Final[int] = 6_000
+MAIL_MESSAGES_READ: Final[int] = 20
+#: Days ahead whose free times a reply may offer, and the hours of the day that count.
+FREE_TIME_DAYS: Final[int] = 7
+FREE_TIME_FROM_HOUR: Final[int] = 9
+FREE_TIME_TO_HOUR: Final[int] = 19
+#: A gap shorter than this is no time to offer.
+FREE_TIME_SHORTEST: Final[timedelta] = timedelta(minutes=30)

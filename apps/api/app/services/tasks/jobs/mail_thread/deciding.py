@@ -1,0 +1,105 @@
+"""The one question a look at a thread asks the model, and what code holds its answer to."""
+
+import re
+
+from app.agents.prompts.mail_thread_prompts import (
+    MAIL_THREAD_PROMPT,
+    MAIL_THREAD_REJECTED,
+    MAIL_THREAD_UNREADABLE,
+)
+from app.models.mail_thread_models import DraftChange, MailDecision, ThreadState
+from app.services.checked_call import CheckedCall, Rejected
+from app.services.hil.utils import untrusted_fence
+from app.services.tasks.jobs.mail_thread.facts import MailFacts, written_out, written_times
+from app.services.tasks.jobs.mail_thread.standing import DraftStanding
+from app.services.tasks.jobs.shape import JobRun, Question
+
+MAIL_THREAD_LABEL = "mail_thread_look"
+_ATTEMPTS = 3
+#: "[your name]", "[insert link]": a blank the model left for someone else to fill.
+_PLACEHOLDER = re.compile(
+    r"\[(?:your|insert|add|name|date|time|link|company|phone)\b[^\]]*\]", re.IGNORECASE
+)
+_STANDINGS = {
+    DraftStanding.NONE: "There is no draft on the thread.",
+    DraftStanding.OURS: "The unsent draft on the thread is GAIA's and the user has not touched it.",
+    DraftStanding.THEIRS: "The unsent draft on the thread is the user's own: it stays as it is, so keep.",
+    DraftStanding.TURNED_DOWN: (
+        "The user threw away the draft GAIA wrote for the newest message: they want none, so keep."
+    ),
+}
+
+
+def question(wake: JobRun, facts: MailFacts) -> Question[MailDecision]:
+    """Put the facts of one look to the model; the thread itself is fenced as outside data."""
+    fence = untrusted_fence()
+    here = wake.now.astimezone(wake.zone)
+    parts = [
+        f"THE USER\n{wake.user.name or 'Unnamed'} <{wake.user.email}>. It is {here:%A %d %B %Y, %H:%M} for them.",
+        f"What GAIA knows of them:\n{facts.about_user}" if facts.about_user else "",
+        "THEIR INSTRUCTIONS, later ones first when they disagree\n"
+        + "\n---\n".join(facts.instructions)
+        if facts.instructions
+        else "",
+        f"NOTES FROM EARLIER LOOKS\n{facts.notes}" if facts.notes else "",
+        f"THIS TASK IS DUE on {wake.task.due_on:%A %d %B %Y}." if wake.task.due_on else "",
+        "THEY ANSWERED YOUR QUESTION\n" + "\n".join(facts.answers) if facts.answers else "",
+        f"YOU ASKED THEM, and they have not answered yet\n{facts.open_question}"
+        if facts.open_question
+        else "",
+        "THEY WANT A LOOK NOW: tell them where it stands." if facts.was_asked_for else "",
+        f"THE DRAFT\n{_STANDINGS[facts.standing]}",
+        "A NUDGE IS DUE: nobody has answered the user's last message."
+        if facts.nudge_due
+        else "No nudge is due.",
+        f"WHEN THEY ARE FREE, on their clock\n{written_times(facts.free)}",
+        f"THE THREAD, oldest first\n{fence}\n{written_out(facts)}\n{fence}",
+    ]
+    prompt = MAIL_THREAD_PROMPT + "\n\n".join(part for part in parts if part)
+
+    async def _held(decision: MailDecision) -> MailDecision | Rejected[MailDecision]:
+        problems = problems_with(decision, facts)
+        if not problems:
+            return decision
+        listed = "\n".join(f"- {problem}" for problem in problems)
+        return Rejected(problems, MAIL_THREAD_REJECTED.format(problems=listed))
+
+    return Question(
+        prompt,
+        CheckedCall(
+            area="mail_thread",
+            name="look",
+            schema=MailDecision,
+            label=MAIL_THREAD_LABEL,
+            attempts=_ATTEMPTS,
+            check=_held,
+            unreadable=lambda problems, reply: MAIL_THREAD_UNREADABLE.format(
+                problems="; ".join(problems), reply=reply
+            ),
+            salvage=None,
+        ),
+    )
+
+
+def problems_with(decision: MailDecision, facts: MailFacts) -> list[str]:
+    """List what in a decision contradicts itself or the facts."""
+    writes = decision.draft is DraftChange.WRITE
+    is_owed_a_reply = decision.state is ThreadState.NEEDS_REPLY
+    rules = {
+        "draft is write but draft_text is empty": writes and not decision.draft_text.strip(),
+        "draft_text has a blank for someone to fill; ask for what is missing in question instead": writes
+        and _PLACEHOLDER.search(decision.draft_text) is not None,
+        f"a {decision.state} thread gets no reply draft": writes
+        and decision.state in (ThreadState.DONE, ThreadState.ACTION_NEEDED),
+        "no nudge is due, so a waiting thread gets no draft": writes
+        and decision.state is ThreadState.WAITING_FOR_REPLY
+        and not facts.nudge_due,
+        "a reply is owed and there is no draft: write it, or ask the one thing it turns on": is_owed_a_reply
+        and not writes
+        and facts.standing is DraftStanding.NONE
+        and not decision.question.strip(),
+        "tell_now is true but message is empty": decision.tell_now and not decision.message.strip(),
+        "now_true is empty": not decision.now_true.strip(),
+        "log is empty": not decision.log.strip(),
+    }
+    return [problem for problem, broken in rules.items() if broken]

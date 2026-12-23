@@ -13,7 +13,13 @@ from app.db.unit_of_work import unit_of_work
 from app.models.task_models import RunResult, TaskDocument, TaskEventDocument, TaskRunDocument
 from app.models.workflow_execution_models import RunEndReason
 from app.services.tasks.engine.checks import refusal
-from app.services.tasks.engine.finishing import begin, finish, hand_over, stay_alive
+from app.services.tasks.engine.finishing import (
+    begin,
+    finish,
+    hand_over,
+    is_safe_to_repeat,
+    stay_alive,
+)
 from shared.py.wide_events import log
 
 #: Does a run's work and says how it went; None when a later job goes on with it.
@@ -71,10 +77,10 @@ async def _closed_if_it_breaks(run: TaskRunDocument) -> AsyncGenerator[None]:
         yield
     except asyncio.CancelledError:
         # The worker is shutting down or the run hit its time limit; closing it must still land.
-        await asyncio.shield(finish(run, _failed(RunEndReason.TIMED_OUT), datetime.now(UTC)))
+        await asyncio.shield(_break_off(run, RunEndReason.TIMED_OUT))
         raise
     except Exception as error:
-        await finish(run, _failed(RunEndReason.AGENT_ERROR), datetime.now(UTC))
+        await _break_off(run, RunEndReason.AGENT_ERROR)
         log.error("tasks.run_failed", run_id=run.id, error_type=type(error).__name__)
         raise
 
@@ -98,8 +104,19 @@ async def _work_showing_life(
             await asyncio.wait({working})
 
 
-def _failed(reason: RunEndReason) -> RunResult:
-    """End a run that broke off; nobody knows what it had already done, so it is not tried again."""
+@unit_of_work
+async def _break_off(run: TaskRunDocument, reason: RunEndReason) -> None:
+    """Close a run that broke, to be tried again only when doing it over is known to be safe."""
+    stored = await task_run_repository.get(run.id, user_id=run.user_id)
+    if stored is not None:
+        await finish(run, _failed(reason, may_repeat=is_safe_to_repeat(stored)), datetime.now(UTC))
+
+
+def _failed(reason: RunEndReason, *, may_repeat: bool = False) -> RunResult:
+    """End a run that broke off; what it had already done is not known, unless it may be repeated."""
     return RunResult(
-        status="failed", end_reason=reason, error_message="It stopped before it finished"
+        status="failed",
+        end_reason=reason,
+        changed_something=not may_repeat,
+        error_message="It stopped before it finished",
     )

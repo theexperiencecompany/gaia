@@ -87,11 +87,11 @@ class TestTrackedTodos:
         assert (waiting.detail, waiting.due_at) == (None, due)
         assert (running.detail, running.due_at) == (None, None)
 
-    def test_a_mail_threads_item_carries_its_emails_gist_and_a_question_wins(self) -> None:
+    def test_a_mail_threads_item_carries_where_it_stands_and_a_question_wins(self) -> None:
         """Founder review (Dec 16): "Grafana needs a review" said nothing of what the email reported."""
         canvas = (
-            "## Key Details\nGrafana alert: Public API availability\n  below 99% from 02:10 to 02:40.\n"
-            "## Current State\ndraft r-1"
+            "## Key Details\nGrafana alerts\n"
+            "## Current State\nGrafana alert: Public API availability\n  below 99% from 02:10 to 02:40.\n"
         )
         thread = ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="t-1")
         mail = make_brief_task("Grafana needs a review", id="mail")

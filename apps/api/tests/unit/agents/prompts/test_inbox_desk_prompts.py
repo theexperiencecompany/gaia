@@ -6,14 +6,13 @@ import re
 import pytest
 
 from app.agents.prompts import inbox_desk_prompts, task_agent_prompts
-from app.agents.prompts.inbox_desk_prompts import GMAIL_THREAD_RUN_GUIDANCE, INBOX_DESK_RUN_GUIDANCE
-from app.agents.prompts.subagent_prompts import GMAIL_AGENT_SYSTEM_PROMPT
+from app.agents.prompts.inbox_desk_prompts import INBOX_DESK_RUN_GUIDANCE
 from app.agents.templates.mail_templates import message_view_needs_body
 from app.agents.tools.coding.query_json_tool import query_json
 from app.agents.tools.finish_task_tool import finish_task
 from app.constants import agents as agent_constants, task_work as desk_constants
 from app.constants.desk_buckets import DeskBucket
-from app.constants.email import DEFAULT_SUMMARY_FIELDS, SENT_EMAIL_QUERY
+from app.constants.email import SENT_EMAIL_QUERY
 from app.constants.general import FINISH_TASK_NAME
 from app.constants.tasks import TaskFlag
 from app.models.composio_schemas.gmail import FetchMessagesInput
@@ -77,13 +76,6 @@ def test_thread_task_are_opened_as_the_desks_subtasks() -> None:
     assert "references" not in step
 
 
-def test_the_thread_contract_names_its_thread_and_both_states() -> None:
-    guidance = GMAIL_THREAD_RUN_GUIDANCE.format(ref_id="18c2f0a9b7d4e611")
-
-    assert "Gmail thread 18c2f0a9b7d4e611." in guidance
-    assert TaskFlag.NEEDS_REPLY in guidance and TaskFlag.WAITING_FOR_REPLY in guidance
-
-
 def _line(step: list[str], head: str) -> str:
     return next(line for line in step if line.startswith(f"{head}:"))
 
@@ -134,54 +126,6 @@ def test_the_run_leaves_activity_md_to_gaia() -> None:
     ) in INBOX_DESK_RUN_GUIDANCE
 
 
-def test_the_thread_state_is_this_task_label_never_a_gmail_label() -> None:
-    guidance = GMAIL_THREAD_RUN_GUIDANCE.format(ref_id="18c2f0a9b7d4e611")
-
-    assert "Never create, apply or remove Gmail labels" in guidance
-    assert "update_task flags" in guidance
-    assert "set the flag to match" not in guidance
-
-
-def test_an_email_task_checks_access_and_never_opens_a_browser_to_chase_a_sign_in() -> None:
-    guidance = GMAIL_THREAD_RUN_GUIDANCE.format(ref_id="18c2f0a9b7d4e611")
-
-    assert desk_constants.CHECK_ACCESS_TOOL in guidance
-    assert "low-stakes and reversible" in guidance
-    assert "ask_user ONE question" in guidance
-    assert "Never open a live browser" in guidance
-
-
-def _thread_guidance() -> str:
-    return GMAIL_THREAD_RUN_GUIDANCE.format(ref_id="18c2f0a9b7d4e611")
-
-
-def test_the_fetched_thread_beats_the_canvas_on_whether_a_draft_still_exists() -> None:
-    """Regression: a run reported a draft the user had deleted in Gmail, trusting its canvas."""
-    guidance = _thread_guidance()
-
-    assert "The thread as fetched is the truth and canvas.md only your notes" in guidance
-    assert 'a message whose labels include "DRAFT"' in guidance
-    assert "labels" in DEFAULT_SUMMARY_FIELDS
-
-
-def test_a_vanished_draft_is_sent_when_the_user_wrote_since_and_discarded_otherwise() -> None:
-    guidance = _thread_guidance()
-
-    assert (
-        "If the thread has a message from the user dated after that draft was saved, they "
-        "sent it, so re-classify."
-    ) in guidance
-    assert 'Otherwise they discarded it: record "draft discarded by the user <date>"' in guidance
-    assert "the draft id with the date it was saved" in guidance
-
-
-def test_a_discarded_nudge_is_not_drafted_again_for_the_same_follow_up() -> None:
-    guidance = _thread_guidance()
-
-    assert "draft no nudge for that follow-up" in guidance
-    assert "unless Current State says the user discarded the nudge for it" in guidance
-
-
 def test_the_findings_are_lines_never_a_log_of_the_run() -> None:
     """Regression: a desk wrote "Inbox desk run completed. I checked 9 messages" instead of its findings."""
     heading = _step(BRIEFING_STEP)[0]
@@ -205,23 +149,11 @@ def test_the_scheduled_report_feeds_the_morning_brief_and_is_never_sent() -> Non
     assert "Nothing new: say only that nothing is new." in INBOX_DESK_RUN_GUIDANCE
 
 
-@pytest.mark.parametrize(
-    ("guidance", "reports_nothing"),
-    [
-        (INBOX_DESK_RUN_GUIDANCE, "Nothing new: say only that nothing is new."),
-        (
-            GMAIL_THREAD_RUN_GUIDANCE,
-            "Otherwise your report is only that nothing needs the user now: the briefing lists "
-            "this thread while it stays open, nudge and draft included.",
-        ),
-    ],
-    ids=["desk", "thread"],
-)
-def test_a_run_told_to_report_nothing_is_told_to_declare_it(
-    guidance: str, reports_nothing: str
-) -> None:
-    """Seen live: a thread's nothing-new note had no typed form, and was sent to the user."""
-    assert f"{reports_nothing} {inbox_desk_prompts.NOTHING_FOR_USER_FINISH}" in guidance
+def test_a_run_told_to_report_nothing_is_told_to_declare_it() -> None:
+    said = (
+        f"Nothing new: say only that nothing is new. {inbox_desk_prompts.NOTHING_FOR_USER_FINISH}"
+    )
+    assert said in INBOX_DESK_RUN_GUIDANCE
 
 
 def test_the_declaration_the_guidance_names_is_finish_tasks_own_argument() -> None:
@@ -342,21 +274,6 @@ def test_drafts_are_saved_as_threads_are_classified_before_any_standing_rule_wor
     ) in drafting
     assert "never on when: e)'s drafts are saved first, and no Standing rule delays them" in rules
     assert rules.index("e)'s drafts are saved first") < rules.index("Then carry out each one")
-
-
-@pytest.mark.regression
-def test_a_thread_left_undrafted_is_drafted_by_its_own_run_today() -> None:
-    """Regression: threads a desk pass never drafted sat undrafted as todos for good."""
-    assert (
-        f"Whatever woke you, a {TaskFlag.NEEDS_REPLY} thread with no draft, whose Current State "
-        f"names no fact or file only the user has, is drafted first: {inbox_desk_prompts.REPLY_DRAFT_RULE}"
-    ) in _thread_guidance()
-    assert "(a draft call failed) is checked again in '30m'" in _thread_guidance()
-    assert '"draft failed: <the error>"' in inbox_desk_prompts.INBOX_DESK_MAIL_TASK
-    assert (
-        f"'30m' for {TaskFlag.NEEDS_REPLY} with neither (no draft saved, or draft failed), so its "
-        "own run drafts it today"
-    ) in "\n".join(_step(THREAD_TODO_STEP))
 
 
 @pytest.mark.regression
@@ -561,12 +478,6 @@ def test_a_thread_gets_one_draft_however_the_draft_is_reached() -> None:
     ) in inbox_desk_prompts.REPLY_DRAFT_RULE
 
 
-def test_the_desk_and_the_thread_draft_by_one_rule() -> None:
-    thread = GMAIL_THREAD_RUN_GUIDANCE.format(ref_id="18c2f0a9b7d4e611")
-    assert inbox_desk_prompts.REPLY_DRAFT_RULE in _mail_step("e")
-    assert inbox_desk_prompts.REPLY_DRAFT_RULE in thread
-
-
 def test_an_event_proposed_from_mail_is_listed_whatever_its_date() -> None:
     """Regression: a live briefing said "0 events today" and left out Arjun's Tuesday call."""
     assert (
@@ -711,44 +622,11 @@ def test_an_alert_names_the_saved_draft_by_its_gmail_subject_and_says_what_it_sa
     ) in inbox_desk_prompts.INBOX_MAIL_ALERT_FORM
 
 
-@pytest.mark.regression
-def test_every_report_of_a_saved_draft_names_its_gmail_subject_and_recipient() -> None:
-    """Regression: a draft reported as "BigWing daily-pack follow-up" was "Re: DAILY SALES REPORT" in Gmail."""
-    naming = inbox_desk_prompts.SAVED_DRAFT_NAMING
-    task = inbox_desk_prompts.INBOX_DESK_MAIL_TASK
-
-    assert naming.startswith("by its exact Gmail subject in quotes and who it is to")
-    assert '"draft <draft id> saved <YYYY-MM-DD>: "<its exact Gmail subject>" to <recipient>: ' in (
-        task
-    )
-    assert 'each draft named "<its exact Gmail subject>" to <recipient>' in task
-    assert f"A line that names one saved draft names it {naming}." in "\n".join(
-        _step(BRIEFING_STEP)
-    )
-    assert f"name it {naming}" in GMAIL_AGENT_SYSTEM_PROMPT
-    assert "the date you saved it and its exact Gmail subject" in _thread_guidance()
-
-
 def test_where_is_said_only_when_it_tells_the_user_something() -> None:
     where = inbox_desk_prompts.INBOX_MAIL_WHERE
 
     assert "only when more than one Gmail account is connected" in where
     assert "only when it is not Primary; nothing when neither applies" in where
-
-
-@pytest.mark.regression
-def test_a_watched_thread_tells_the_user_only_what_cannot_wait_for_the_briefing() -> None:
-    """Regression: with the desk no longer woken by mail, a reply on a tracked thread said nothing."""
-    guidance = _thread_guidance()
-
-    assert (
-        f"Your final report is {inbox_desk_prompts.INBOX_MAIL_ALERT_FORM} only when the user has to "
-        "act before the desk's next briefing"
-    ) in guidance
-    assert "News alone, like an answer they were waiting on, waits for the briefing" in guidance
-    assert "anything that arrives at night and can be handled in the morning" in guidance
-    assert "Otherwise your report is only that nothing needs the user now" in guidance
-    assert "send_notification" not in guidance
 
 
 def test_standing_rules_beat_observations_and_both_beat_the_defaults() -> None:
@@ -858,29 +736,6 @@ def test_the_sweep_is_counted_per_address_by_query_json_never_read() -> None:
     assert (
         f"GMAIL_CREATE_EMAIL_DRAFT and {query_json.name} in one retrieve_tools("
     ) in inbox_desk_prompts.INBOX_DESK_MAIL_TASK
-
-
-def test_a_draft_the_user_answered_around_is_deleted() -> None:
-    """Regression: the user replied in their own words and GAIA's draft sat in Drafts for good."""
-    assert (
-        "When the thread still holds your draft but the user sent their own message after it "
-        "was saved, they answered without it: delete your draft"
-    ) in _thread_guidance()
-
-
-def test_not_replying_discards_the_draft_and_closes_the_thread() -> None:
-    """Regression: "I don't want to reply to him" became a rule and the draft stayed in Gmail."""
-    guidance = _thread_guidance()
-
-    assert (
-        "The user said they will not answer this thread or its sender: delete your draft "
-        'while the thread still has it, record "user chose not to reply <date>" in Current '
-        "State, and complete_task."
-    ) in guidance
-    assert (
-        "Everything is answered and nobody is waiting: delete your draft while the thread "
-        "still has it, then complete_task."
-    ) in guidance
 
 
 def test_feedback_not_to_reply_is_an_outcome_applied_to_each_thread_it_covers() -> None:
@@ -997,19 +852,6 @@ def test_an_action_task_is_due_on_its_deadline_or_today_and_gets_no_draft() -> N
         "is ahead, otherwise the next brief)"
     ) in step
     assert "For each TO_REPLY thread:" in _mail_step("e")
-
-
-def test_the_thread_contract_keeps_an_action_task_undrafted_until_the_thread_shows_it_done() -> (
-    None
-):
-    guidance = _thread_guidance()
-
-    assert f"{TaskFlag.ACTION_NEEDED} (the user must act themselves" in guidance
-    assert (
-        f"An {TaskFlag.ACTION_NEEDED} task gets no reply draft and no follow-up nudge" in guidance
-    )
-    # The preparation rule drafts a reply only when one is owed, so the two never disagree.
-    assert "a reply draft only when a reply is owed" in guidance
 
 
 @pytest.mark.regression

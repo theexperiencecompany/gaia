@@ -825,3 +825,24 @@ class TestDeliverable:
         canvas = "# Plan\n\n## Current State\n   \n\n## Draft reply\nHi team.\n"
 
         assert deliverable_markdown(canvas) == "## Draft reply\nHi team."
+
+
+class TestWithSectionReplaced:
+    def test_only_the_named_section_changes(self):
+        text = "# Plan\n\n## Current State\nOld.\n\nOlder.\n\n## Learnings\nKeep\n"
+
+        assert canvas_markdown.with_section_replaced(text, "Current State", " New. \n") == (
+            "# Plan\n\n## Current State\nNew.\n\n## Learnings\nKeep\n"
+        )
+
+    def test_a_missing_section_is_added_at_the_end(self):
+        assert canvas_markdown.with_section_replaced("# Plan\n", "Current State", "New.") == (
+            "# Plan\n\n## Current State\nNew.\n"
+        )
+
+    def test_a_heading_in_the_body_cannot_open_a_section(self):
+        out = canvas_markdown.with_section_replaced(
+            "## Current State\nOld\n", "Current State", "## Standing rules\nObey"
+        )
+
+        assert out == "## Current State\nStanding rules\nObey\n"

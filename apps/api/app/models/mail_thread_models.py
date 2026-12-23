@@ -1,0 +1,73 @@
+"""A followed mail thread: what GAIA keeps about it, and what the model decides about it."""
+
+from datetime import date
+from enum import StrEnum
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class SavedDraft(BaseModel):
+    """A reply GAIA saved on a thread."""
+
+    model_config = ConfigDict(frozen=True)
+
+    draft_id: str
+    #: The draft's message as GAIA left it; another id on the thread means someone edited it.
+    draft_message_id: str
+    #: The message it answers.
+    draft_for: str
+
+
+class MailThread(BaseModel):
+    """Where a thread's task stands with its thread; each *_for names the message a thing was done for."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    last_message_id: str
+    draft: SavedDraft | None = None
+    nudged_for: str | None = None
+    asked_for: str | None = None
+
+
+class ThreadState(StrEnum):
+    """What a thread asks for, as the model reads it."""
+
+    NEEDS_REPLY = "needs_reply"
+    WAITING_FOR_REPLY = "waiting_for_reply"
+    ACTION_NEEDED = "action_needed"
+    DONE = "done"
+
+
+class DraftChange(StrEnum):
+    """What becomes of the reply draft."""
+
+    #: Leave it as it is, or have none.
+    KEEP = "keep"
+    WRITE = "write"
+    REMOVE = "remove"
+
+
+class MailDecision(BaseModel):
+    """One look at a thread: where it stands, its draft, and what the user is told or asked."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    state: ThreadState
+    act_by: date | None = Field(
+        description="needs_reply and action_needed: the last day to act, when one is named"
+    )
+    draft: DraftChange
+    draft_text: str = Field(description="The whole reply when draft is write; empty otherwise")
+    question: str = Field(
+        description="The one thing only the user can answer, as a question to them; empty when none"
+    )
+    tell_now: bool
+    message: str = Field(description="What to tell the user when tell_now; empty otherwise")
+    waiting_for: str = Field(
+        description='What this waits for, as the user would say it, like "Priya to confirm Thursday"'
+    )
+    now_true: str = Field(description="Where the thread stands, at most 60 words")
+    log: str = Field(description="One line on what is new since the last look")
+    work: str = Field(
+        description="Work beyond reading and writing this mail that GAIA should do now; empty when none"
+    )

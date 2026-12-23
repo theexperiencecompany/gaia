@@ -20,7 +20,7 @@ pytestmark = pytest.mark.unit
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 PRIMARY = "composio_primary"
-_MOD = "app.services.mail.thread_participation"
+_MOD = "app.services.mail.thread_reader"
 
 
 @pytest.fixture

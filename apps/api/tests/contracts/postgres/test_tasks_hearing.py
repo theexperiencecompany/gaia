@@ -264,26 +264,6 @@ async def test_a_listener_that_did_hear_something_ends_quietly(world: World) -> 
     assert len(await world.runs(task)) == 1
 
 
-async def test_a_quiet_mail_thread_closes_but_not_while_someone_owes_a_reply(
-    world: World,
-) -> None:
-    quiet, owed = await world.make(), await world.make()
-    async with world.db.begin() as connection:
-        await connection.execute(
-            text(
-                "UPDATE tasks SET external_ref_source = 'gmail_thread', external_ref_id = id,"
-                " expires_at = :at, flags = CASE WHEN id = :owed THEN ARRAY['needs_reply'] ELSE '{}' END"
-            ),
-            {"at": world.now + DAY, "owed": owed},
-        )
-    await world.live_through(5 * DAY)
-    world.now += DAY
-    await world.tick()
-    assert (await require_task(ME, quiet)).completed_at is not None
-    assert (await require_task(ME, owed)).completed_at is None
-    assert await world.runs(quiet) == []
-
-
 async def test_new_mail_gives_a_thread_another_week(world: World) -> None:
     task = await world.make()
     await world.listen(task)

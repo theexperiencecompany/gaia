@@ -534,7 +534,7 @@ class TaskEventUpdate(BaseModel):
 
 
 class TaskAnswer(BaseModel):
-    """What the user gave a task that waited for them, as its run is told it."""
+    """What the user gave a task that waited for them, or its fixed job left to do, as its run is told it."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -543,6 +543,13 @@ class TaskAnswer(BaseModel):
     conversation_id: str | None = None
     #: What was approved, in a line its chat shows; None for any other answer.
     approved: str | None = None
+    #: The task's fixed job found it does not do this itself; note is the whole of the agent's brief.
+    is_left_over: bool = False
+
+    @property
+    def is_for_agent(self) -> bool:
+        """Whether GAIA's agent goes on with it, on a task a fixed job otherwise does."""
+        return self.is_left_over or self.conversation_id is not None
 
 
 class RunResult(BaseModel):
@@ -563,6 +570,8 @@ class RunResult(BaseModel):
     run_mode: RunMode | None = None
     #: It stopped to wait for the user, so nothing that follows the task starts yet.
     is_waiting: bool = False
+    #: What the task was about is gone, so it ends with this run.
+    ends_task: bool = False
     #: When a skipped run's one-time start or events are tried again; None leaves them for the resume.
     again_at: AwareDatetime | None = None
 
