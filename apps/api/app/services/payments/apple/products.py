@@ -16,5 +16,5 @@ APPLE_PLAN_OF_PRODUCT: Final[dict[str, PlanDuration]] = {
 
 
 def is_sold_through_apple() -> bool:
-    """Whether this deployment sells Pro in the App Store."""
-    return settings.deployment.bills and settings.APPLE_APP_ID is not None
+    """Whether this deployment sells Pro in the App Store; development sells the local test store's."""
+    return settings.deployment.enforces_plans and settings.APPLE_APP_ID is not None
