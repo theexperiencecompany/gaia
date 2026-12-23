@@ -21,6 +21,8 @@ vi.mock("@/stores/loginModalStore", () => {
 });
 
 import { getSubscriptionRequiredDetail } from "@shared/types/subscription";
+import { AxiosHeaders } from "axios";
+import { requestOriginHeaders } from "@/lib/api/client";
 import { isMaintenanceResponse } from "@/lib/api/errorCodes";
 import { toast } from "@/lib/toast";
 import { useLoginModalStore } from "@/stores/loginModalStore";
@@ -249,5 +251,31 @@ describe("maintenance 503", () => {
     expect(toast.error).toHaveBeenCalledWith(
       "Server error. Please try again later.",
     );
+  });
+});
+
+describe("a refused request", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const refusal = (status: number, background: boolean) =>
+    ({
+      config: { headers: new AxiosHeaders(requestOriginHeaders(background)) },
+      response: {
+        status,
+        data: { message: "Not authorized for this session" },
+      },
+    }) as unknown as Parameters<typeof processAxiosError>[0];
+
+  // Opening a chat whose browser run was long over asked for its live view, and toasted the refusal.
+  it.each([403, 429, 500])("stays quiet on a %i nobody asked for", (status) => {
+    const error = refusal(status, true);
+    processAxiosError(error, { router: {} as never });
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(error.handled).toBe(true);
+  });
+
+  it.each([403, 500])("says so on a %i the user caused", (status) => {
+    processAxiosError(refusal(status, false), { router: {} as never });
+    expect(toast.error).toHaveBeenCalledOnce();
   });
 });
