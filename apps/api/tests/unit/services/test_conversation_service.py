@@ -471,10 +471,25 @@ class TestUpdateDescription:
 
 class TestMarkAsReadUnread:
     async def test_mark_as_read(self, mock_repo, test_user):
-        mock_repo.set_unread.return_value = True
-        result = await mark_conversation_as_read("conv_abc", test_user)
+        mock_repo.mark_read.return_value = True
+        enqueue = AsyncMock()
+        with (
+            patch.object(conversation_service, "enqueue_worker_job", enqueue),
+            patch.object(
+                conversation_service.RedisPoolManager, "get_pool", AsyncMock(return_value="pool")
+            ),
+        ):
+            result = await mark_conversation_as_read("conv_abc", test_user)
         assert result.conversation_id == "conv_abc"
-        assert mock_repo.set_unread.call_args.kwargs["unread"] is False
+        mock_repo.mark_read.assert_awaited_once_with("conv_abc", user_id=USER_ID)
+        # The app icon's count on the user's phones goes down with it.
+        enqueue.assert_awaited_once_with("pool", "send_badge", USER_ID)
+
+    async def test_reading_a_read_conversation_leaves_the_count_alone(self, mock_repo, test_user):
+        mock_repo.mark_read.return_value = False
+        with patch.object(conversation_service, "enqueue_worker_job", AsyncMock()) as enqueue:
+            await mark_conversation_as_read("conv_abc", test_user)
+        enqueue.assert_not_awaited()
 
     async def test_mark_as_read_rejects_unauthenticated(self, mock_repo):
         with pytest.raises(HTTPException) as exc_info:
@@ -482,10 +497,10 @@ class TestMarkAsReadUnread:
         assert exc_info.value.status_code == 403
 
     async def test_mark_as_unread(self, mock_repo, test_user):
-        mock_repo.set_unread.return_value = True
+        mock_repo.mark_unread.return_value = True
         result = await mark_conversation_as_unread("conv_abc", test_user)
         assert result.conversation_id == "conv_abc"
-        assert mock_repo.set_unread.call_args.kwargs["unread"] is True
+        mock_repo.mark_unread.assert_awaited_once_with("conv_abc", user_id=USER_ID)
 
     async def test_mark_as_unread_rejects_unauthenticated(self, mock_repo):
         with pytest.raises(HTTPException) as exc_info:
@@ -493,7 +508,7 @@ class TestMarkAsReadUnread:
         assert exc_info.value.status_code == 403
 
     async def test_mark_as_unread_raises_404(self, mock_repo, test_user):
-        mock_repo.set_unread.return_value = False
+        mock_repo.mark_unread.return_value = False
         with pytest.raises(HTTPException) as exc_info:
             await mark_conversation_as_unread("conv_abc", test_user)
         assert exc_info.value.status_code == 404

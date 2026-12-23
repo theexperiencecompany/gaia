@@ -30,6 +30,8 @@ const sync = createConversationSync<RequestOrigin>({
   fetchChanged: (items, origin = {}) =>
     chatApi.batchSyncConversations(items, origin),
   markRead: (id) => chatApi.markAsRead(id),
+  isVisible: () =>
+    document.visibilityState === "visible" && document.hasFocus(),
   applyPages: (pages) => applyConversationPages(pages),
 });
 
@@ -38,6 +40,7 @@ export const {
   syncOpened: syncOpenedConversation,
   applySynced: applySyncedConversations,
   loadPage: loadConversationPage,
+  readOnReturn: readConversationOnReturn,
 } = sync;
 
 export const batchSyncConversations = async (

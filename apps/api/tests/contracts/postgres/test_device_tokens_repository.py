@@ -177,6 +177,14 @@ class TestDeviceTokensRepository:
         assert await repo.list_active_tokens(USER) == [TOKEN]
         assert await repo.list_active_tokens(NOBODY) == []
 
+    async def test_tokens_can_be_asked_for_by_platform(self, repo):
+        await _register(repo, TOKEN, platform=PlatformType.IOS)
+        await _register(repo, SECOND_TOKEN, platform=PlatformType.ANDROID)
+
+        assert await repo.list_active_tokens(USER, platform=PlatformType.IOS) == [TOKEN]
+        assert await repo.list_active_tokens(USER, platform=PlatformType.ANDROID) == [SECOND_TOKEN]
+        assert sorted(await repo.list_active_tokens(USER)) == sorted([TOKEN, SECOND_TOKEN])
+
     async def test_deactivate_marks_the_named_tokens_inactive_across_users(self, repo):
         third = "ExponentPushToken[cccccccccccccccccccccc]"
         await _register(repo, TOKEN)

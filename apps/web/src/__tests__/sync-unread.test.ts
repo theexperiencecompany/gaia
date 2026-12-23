@@ -1,5 +1,6 @@
+// @vitest-environment jsdom
 import type { ConversationSyncRow } from "@shared/api/generated";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chatApi } from "@/features/chat/api/chatApi";
 import { db } from "@/lib/db/chatDb";
 import { applySyncedConversations } from "@/services/syncService";
@@ -42,6 +43,13 @@ const noticedRow = (conversationId: string): ConversationSyncRow => ({
   listed: true,
 });
 
+let hasFocus = true;
+
+beforeEach(() => {
+  hasFocus = true;
+  vi.spyOn(document, "hasFocus").mockImplementation(() => hasFocus);
+});
+
 afterEach(() => {
   vi.clearAllMocks();
   useChatStore.getState().setActiveConversationId(null);
@@ -68,5 +76,17 @@ describe("a conversation the server marked unread", () => {
       vi.mocked(db.putConversationsBulk).mock.calls[0][0][0].isUnread,
     ).toBe(false);
     expect(chatApi.markAsRead).toHaveBeenCalledWith("c1");
+  });
+
+  it("stays unread on screen while the user is in another window, so their phone can ring", async () => {
+    useChatStore.getState().setActiveConversationId("c1");
+    hasFocus = false;
+
+    await applySyncedConversations([noticedRow("c1")]);
+
+    expect(
+      vi.mocked(db.putConversationsBulk).mock.calls[0][0][0].isUnread,
+    ).toBe(true);
+    expect(chatApi.markAsRead).not.toHaveBeenCalled();
   });
 });

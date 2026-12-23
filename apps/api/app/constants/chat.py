@@ -1,6 +1,7 @@
 """Chat constants."""
 
 from enum import StrEnum
+from typing import Final
 
 from shared.py.analytics.catalog.attribution import EntrySurface
 
@@ -89,6 +90,10 @@ _SOURCE_DISPLAY_NAMES: dict["ConversationSource", str] = {
     ConversationSource.IMESSAGE: "iMessage",
     ConversationSource.MCP: "MCP",
 }
+
+
+#: A conversation's description until its title is written.
+UNTITLED_CONVERSATION: Final = "New Chat"
 
 
 class SourceCategory(StrEnum):

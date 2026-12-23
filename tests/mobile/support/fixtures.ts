@@ -91,6 +91,24 @@ export async function signIn(
   await expect(screen.getByTestId("chat-screen")).toBeVisible();
 }
 
+/** The titles of the account's chats the server holds as unread. */
+export async function unreadChats(
+  request: APIRequest,
+  account: MobileAccount,
+): Promise<string[]> {
+  const response = await request.get(`${API}/conversations`, {
+    headers: account.headers,
+  });
+  if (response.status !== 200)
+    throw new Error(`list chats: ${response.status} ${await response.text()}`);
+  const { conversations } = await response.json<{
+    conversations: { description: string; is_unread: boolean }[];
+  }>();
+  return conversations
+    .filter(({ is_unread }) => is_unread)
+    .map(({ description }) => description);
+}
+
 interface LinkedPhone {
   id: string;
 }

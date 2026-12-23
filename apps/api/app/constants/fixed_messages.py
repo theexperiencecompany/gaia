@@ -65,6 +65,9 @@ TODOS_PAUSED: Final = "Your tracked todos are paused until {resets}, when your a
 ALLOWANCE_HEADER: Final = "Your allowance"
 
 # A brief that failed every try.
+REPLY_FAILED: Final = "That didn't go through. Open the chat to try again."
+REPLY_WITHOUT_WORDS: Final = "Open the chat to see it."
+
 BRIEF_FAILED: Final = "Something went wrong with today's brief."
 BRIEF_FAILED_HEADER: Final = "Your brief"
 

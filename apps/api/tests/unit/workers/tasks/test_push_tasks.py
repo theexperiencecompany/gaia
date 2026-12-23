@@ -13,8 +13,10 @@ import respx
 
 from app.constants.notifications import NotificationKind
 from app.constants.push_policy import Loudness, PushCategory, PushChannel, PushScreen
+from app.models.device_token_models import PlatformType
 from app.models.push_models import PushData, PushMessage, PushTickets
 from app.workers.tasks.push_tasks import check_push_receipts, send_push
+from app.workers.tasks.ring_tasks import send_badge
 from tests.helpers import captured_wide_event
 
 SEND_URL = "https://exp.host/--/api/v2/push/send"
@@ -65,6 +67,7 @@ class World:
     enqueue: AsyncMock
     errors: MagicMock
     next_place: AsyncMock
+    count_unread: AsyncMock
 
 
 @pytest.fixture
@@ -73,9 +76,11 @@ def world() -> Iterator[World]:
         list_active_tokens=AsyncMock(return_value=[PHONE, TABLET]), deactivate=AsyncMock()
     )
     pool = MagicMock(enqueue_job=AsyncMock())
+    chats = MagicMock(count_unread=AsyncMock(return_value=3))
     with (
         respx.mock(assert_all_called=False) as expo,
         patch("app.services.notification.expo_push.device_token_repository", phones),
+        patch("app.services.notification.expo_push.conversation_repository", chats),
         patch("app.services.notification.expo_push.log.error") as errors,
         patch(
             "app.workers.tasks.push_tasks.RedisPoolManager.get_pool", AsyncMock(return_value=pool)
@@ -84,7 +89,7 @@ def world() -> Iterator[World]:
             "app.workers.tasks.push_tasks.notification_service.notify_next_place", AsyncMock()
         ) as next_place,
     ):
-        yield World(expo, phones, pool.enqueue_job, errors, next_place)
+        yield World(expo, phones, pool.enqueue_job, errors, next_place, chats.count_unread)
 
 
 def _sent(**tokens: str) -> PushTickets:
@@ -105,6 +110,7 @@ async def test_every_phone_is_sent_the_message_and_its_receipts_are_checked_late
     assert await send_push({"job_try": 1}, MESSAGE) == "accepted:2"
 
     world.phones.list_active_tokens.assert_awaited_once_with("u1")
+    world.count_unread.assert_awaited_once_with("u1")
     request = route.calls.last.request
     # A resend after a lost answer replaces the first on the phone: both carry the notification's id.
     assert json.loads(request.content) == [
@@ -121,6 +127,7 @@ async def test_every_phone_is_sent_the_message_and_its_receipts_are_checked_late
             "tag": "n1",
             "threadId": "c1",
             "ttl": 21600,
+            "badge": 3,
             "data": {
                 "notification_id": "n1",
                 "user_id": "u1",
@@ -154,6 +161,58 @@ async def test_a_quiet_push_asks_for_no_sound_and_no_hurry(world: World) -> None
     sent = json.loads(route.calls.last.request.content)[0]
     assert (sent["interruptionLevel"], sent["priority"]) == ("passive", "normal")
     assert {"sound", "title", "threadId"}.isdisjoint(sent)
+
+
+async def test_a_newer_reply_takes_the_place_of_the_one_before_it_in_its_chat(world: World) -> None:
+    route = world.expo.post(SEND_URL).mock(return_value=_tickets(OK, OK))
+
+    await send_push({"job_try": 1}, MESSAGE.model_copy(update={"replaces": "c1"}))
+
+    sent = json.loads(route.calls.last.request.content)[0]
+    assert (sent["collapseId"], sent["tag"], sent["data"]["notification_id"]) == ("c1", "c1", "n1")
+
+
+async def test_reading_a_chat_elsewhere_sets_the_iphones_count_and_says_nothing(
+    world: World,
+) -> None:
+    world.count_unread.return_value = 0
+    route = world.expo.post(SEND_URL).mock(return_value=_tickets({**OK, "id": "t1"}, GONE))
+
+    assert await send_badge({"job_try": 1}, "u1") == "accepted:1"
+
+    world.phones.list_active_tokens.assert_awaited_once_with("u1", platform=PlatformType.IOS)
+    world.count_unread.assert_awaited_once_with("u1")
+    assert json.loads(route.calls.last.request.content) == [
+        {"to": PHONE, "badge": 0},
+        {"to": TABLET, "badge": 0},
+    ]
+    world.phones.deactivate.assert_awaited_once_with([TABLET])
+
+
+async def test_with_no_iphone_there_is_no_count_to_set(world: World) -> None:
+    world.phones.list_active_tokens.return_value = []
+    route = world.expo.post(SEND_URL)
+
+    assert await send_badge({"job_try": 1}, "u1") == "accepted:0"
+
+    assert not route.called
+
+
+async def test_the_count_is_tried_again_while_expo_is_away_then_given_up_on(world: World) -> None:
+    world.expo.post(SEND_URL).mock(return_value=httpx.Response(503))
+
+    with pytest.raises(Retry) as retried:
+        await send_badge({"job_try": 4}, "u1")
+    assert retried.value.defer_score == 120 * 1000
+
+    async with captured_wide_event() as live:
+        assert await send_badge({"job_try": 5}, "u1") == "expo_unavailable"
+        event = dict(live)
+    assert (event["outcome"], event["reason"], event["user"]) == (
+        "failed",
+        "expo_unavailable",
+        {"id": "u1"},
+    )
 
 
 async def test_news_no_phone_is_left_to_take_goes_to_the_users_next_place(world: World) -> None:

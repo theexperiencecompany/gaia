@@ -377,11 +377,70 @@ async def test_set_description_and_unread(repo: ConversationRepository, owner: s
     await repo.create(doc)
 
     assert await repo.set_description(doc.conversation_id, user_id=owner, description="renamed")
-    assert await repo.set_unread(doc.conversation_id, user_id=owner, unread=True)
+    assert await repo.mark_unread(doc.conversation_id, user_id=owner)
 
     fetched = await repo.get(doc.conversation_id, user_id=owner)
     assert fetched is not None
     assert (fetched.description, fetched.is_unread) == ("renamed", True)
+
+
+async def test_reading_says_whether_there_was_something_to_read(
+    repo: ConversationRepository, owner: str
+) -> None:
+    doc, other = _doc(owner), _doc(owner)
+    for each in (doc, other):
+        await repo.create(each)
+        await repo.mark_unread(each.conversation_id, user_id=owner)
+
+    assert await repo.mark_read(doc.conversation_id, user_id=owner) is True
+    assert await repo.mark_read(doc.conversation_id, user_id=owner) is False
+    assert await repo.mark_read(_cid(), user_id=owner) is False
+
+    read, left = [await repo.get(each.conversation_id, user_id=owner) for each in (doc, other)]
+    assert read is not None and left is not None
+    assert (read.is_unread, left.is_unread) == (False, True)
+
+
+async def test_the_phone_rings_only_for_an_unread_chat_of_the_apps_own(
+    repo: ConversationRepository, owner: str, pg_engine: AsyncEngine
+) -> None:
+    titles: dict[str, str | None] = {}
+    for label, given in {
+        "web": {"source": ConversationSource.WEB},
+        "phone": {"source": ConversationSource.MOBILE},
+        "chat app": {"source": ConversationSource.TELEGRAM},
+        "background": {"source": ConversationSource.BACKGROUND},
+        "system": {"system_purpose": SystemPurpose.FROM_GAIA},
+        "todo": {"todo_id": await _todo(pg_engine, owner)},
+        "read": {"is_unread": False},
+    }.items():
+        doc = _doc(owner, **{"description": label, "is_unread": True, **given})
+        await repo.create(doc)
+        titles[label] = await repo.unread_chat_title(doc.conversation_id, user_id=owner)
+
+    assert titles == {
+        **dict.fromkeys(("chat app", "background", "system", "todo", "read")),
+        "web": "web",
+        "phone": "phone",
+    }
+
+
+async def test_the_app_icon_counts_the_unread_chats_the_list_shows(
+    repo: ConversationRepository, owner: str, pg_engine: AsyncEngine
+) -> None:
+    for given in (
+        {"source": ConversationSource.WEB},
+        {"source": ConversationSource.MOBILE, "starred": True},
+        {"source": ConversationSource.WORKFLOW_SYSTEM, "system_purpose": SystemPurpose.BRIEFING},
+        # Not in the list, or read.
+        {"source": ConversationSource.TELEGRAM},
+        {"source": ConversationSource.BACKGROUND},
+        {"todo_id": await _todo(pg_engine, owner)},
+        {"is_unread": False},
+    ):
+        await repo.create(_doc(owner, **{"is_unread": True, **given}))
+
+    assert await repo.count_unread(owner) == 3
 
 
 async def test_a_field_write_to_a_missing_conversation_is_false(
@@ -446,7 +505,7 @@ async def test_a_summary_carries_the_list_row_the_sidebar_shows(
     pinned = _doc(owner, description="Pinned", starred=True, source=ConversationSource.MOBILE)
     for doc in (shown, pinned):
         await repo.create(doc)
-    await repo.set_unread(shown.conversation_id, user_id=owner, unread=True)
+    await repo.mark_unread(shown.conversation_id, user_id=owner)
 
     (active,) = await repo.list_active_summaries(owner, skip=0, limit=10)
     (starred,) = await repo.list_starred_summaries(owner)

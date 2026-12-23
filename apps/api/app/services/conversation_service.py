@@ -10,6 +10,7 @@ from app.agents.core.graph_builder.checkpointer_manager import get_checkpointer_
 from app.constants.chat import ConversationSource
 from app.constants.error_codes import CONVERSATION_NOT_FOUND
 from app.constants.log_tags import LogTag
+from app.constants.notifications import PUSH_BADGE_TASK
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
 from app.db.unit_of_work import current_unit, unit_of_work
@@ -44,6 +45,8 @@ from app.services.conversation.shown_links import shown_items
 from app.services.links.service import revoke_conversation_links
 from app.services.storage import JuiceFSUnavailable, delete_session_dir
 from app.utils.errors import AppError
+from app.utils.redis_utils import RedisPoolManager
+from app.workers.queue import enqueue_worker_job
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.chat import (
     ChatConversationCreated,
@@ -465,11 +468,12 @@ async def update_conversation_description(
 async def mark_conversation_as_read(
     conversation_id: str, user: AuthenticatedUser
 ) -> ConversationActionResponse:
-    """Mark a conversation as read (set is_unread to False)."""
+    """Mark a conversation as read, and take it off the count on the user's app icon."""
     user_id = user.user_id
     if not user_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authenticated")
-    await conversation_repository.set_unread(conversation_id, user_id=user_id, unread=False)
+    if await conversation_repository.mark_read(conversation_id, user_id=user_id):
+        await enqueue_worker_job(await RedisPoolManager.get_pool(), PUSH_BADGE_TASK, user_id)
     return ConversationActionResponse(
         message="Conversation marked as read",
         conversation_id=conversation_id,
@@ -483,9 +487,7 @@ async def mark_conversation_as_unread(
     if not user_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authenticated")
 
-    updated = await conversation_repository.set_unread(
-        conversation_id, user_id=user_id, unread=True
-    )
+    updated = await conversation_repository.mark_unread(conversation_id, user_id=user_id)
     if not updated:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

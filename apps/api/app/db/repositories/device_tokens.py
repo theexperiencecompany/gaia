@@ -44,10 +44,16 @@ class DeviceTokensRepository(UserScopedPostgresRepository[DeviceTokenDocument, D
         inserted = await self._scalars(statement)
         return bool(inserted[0])
 
-    async def list_active_tokens(self, user_id: str) -> list[str]:
-        """Every active token this user holds; reads the token column alone, as a push needs nothing else."""
+    async def list_active_tokens(
+        self, user_id: str, *, platform: PlatformType | None = None
+    ) -> list[str]:
+        """Every active token this user holds (on one platform); reads the token column alone, as a push needs nothing else."""
+        on_platform = [] if platform is None else [DeviceTokenRow.platform == platform.value]
         return await self._distinct(
-            "token", DeviceTokenRow.user_id == user_id, DeviceTokenRow.is_active.is_(True)
+            "token",
+            DeviceTokenRow.user_id == user_id,
+            DeviceTokenRow.is_active.is_(True),
+            *on_platform,
         )
 
     async def has_active_since(self, user_id: str, since: datetime) -> bool:
