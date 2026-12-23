@@ -4,13 +4,13 @@
 # different concept and lives in deploy.sh.
 #
 # Subcommands:
-#   images GROUP SCHEME  Build and tag a release group's images with nx, then push
-#                        them, up to IMAGE_PUSH_ATTEMPTS times: GHCR answers a push
-#                        with "unknown blob" for a layer it has just taken, and only
-#                        a push from this machine again finds the layers in place.
-#   resolve-image-tags   Resolve the immutable per-commit Docker tags `nx
-#                        release` just built and guarantee they exist in GHCR.
-#                        Writes apps_tag / bots_tag to $GITHUB_OUTPUT.
+#   image-tag            Write the immutable tag this commit's backend images carry.
+#   image PROJECT        Build an nx project's image and push it, up to
+#                        IMAGE_PUSH_ATTEMPTS times: GHCR answers a push with "unknown
+#                        blob" for a layer it has just taken, and only a push from
+#                        this machine again finds the layers in place.
+#   published            Turn the image jobs' results into apps_tag, bots_tag and
+#                        published, and fail when a build did.
 #   promote-latest       Re-point :latest for the repos the Swarm deploy does
 #                        not own (gaia-web, gaia-postgres, gaia-grafana), registry-side.
 #   dispatch-cli-publish Dispatch the CLI publish workflow and block until the
@@ -61,8 +61,10 @@
 #                        cancelled. Desktop installers wait on it.
 #
 # Env contract:
-#   resolve-image-tags    VERSION_SCHEME, APPS_RELEASE_OUTCOME,
-#                         BOTS_RELEASE_OUTCOME (required); GITHUB_OUTPUT.
+#   image-tag             GITHUB_SHA, GITHUB_REF, GITHUB_OUTPUT.
+#   image                 IMAGE_TAG, GIT_COMMIT_SHA (required); a GHCR login.
+#   published             IMAGE_TAG, APPS_RESULT, BOTS_RESULT (required); API_AFFECTED,
+#                         BOTS_AFFECTED; GITHUB_OUTPUT.
 #   promote-latest        WEB_IMAGE_TAG / GRAFANA_IMAGE_TAG / POSTGRES_IMAGE_TAG — the immutable tag
 #                         pushed by this run's build phase; empty means that
 #                         image wasn't built this run. Needs a GHCR login.
@@ -108,114 +110,58 @@ source "$(dirname "$0")/lib/log.sh"
 # shellcheck source=scripts/ci/lib/image-repos.sh
 source "$(dirname "$0")/lib/image-repos.sh"
 
-# Resolves the immutable per-commit Docker tags that `nx release` just built
-# (production versionScheme "{currentDate|YYMM.DD}.{shortCommitSha}", e.g.
-# 2608.10.fa2b2a9) and guarantees they exist in GHCR, so the deploy workflow
-# can pin the stack to exactly this run's images instead of :latest.
-#
-# Runs inside build.yml's docker-release job, after the release steps, on the
-# same runner that built the images — the tag is read from the local Docker
-# image store rather than recomputed, so a change to nx's scheme (or its
-# timezone handling) can never silently produce a tag the images don't carry.
-#
-# VERSION_SCHEME is production | develop; deploys only run from master, where
-# the scheme is production. The outputs are empty when that group was not
-# released this run (the deploy then falls back to :latest via the compose
-# file's ${VAR:-latest} defaults).
-cmd_resolve_image_tags() {
-
-  : "${VERSION_SCHEME:?VERSION_SCHEME is required}"
-  : "${APPS_RELEASE_OUTCOME:?APPS_RELEASE_OUTCOME is required}"
-  : "${BOTS_RELEASE_OUTCOME:?BOTS_RELEASE_OUTCOME is required}"
-
-  # The tag shape each nx.json versionScheme produces, anchored so :latest and
-  # the other scheme's tags never match. Branch runs resolve their develop tag
-  # too: the multi-arch API manifest needs it, and deploys stay master-only.
-  local TAG_RE
-  case "$VERSION_SCHEME" in
-    production) TAG_RE='^[0-9]{4}\.[0-9]{2}\.[0-9a-f]{6,12}$' ;;
-    develop) TAG_RE='^develop-[0-9a-f]{6,12}$' ;;
-    *)
-      echo "::error::release: unknown VERSION_SCHEME '$VERSION_SCHEME'" >&2
-      return 1
-      ;;
-  esac
-
-  # A sticky-disk runner (Blacksmith) keeps earlier runs' images, so only a tag
-  # naming a commit of this run belongs to it: GITHUB_SHA, or a changelog commit
-  # an earlier group's nx release made on top of it (the next group tags that one).
+# The tag this commit's backend images carry: YYMM.DD.<short sha> on master, develop-<short sha> elsewhere.
+cmd_image_tag() {
   : "${GITHUB_SHA:?GITHUB_SHA is required}"
-  local run_shas
-  run_shas="$(git rev-list HEAD "^$GITHUB_SHA")"$'\n'"$GITHUB_SHA"
-  this_commits_tags() {
-    local t
-    while read -r t; do
-      grep -q "^${t##*[.-]}" <<< "$run_shas" && echo "$t"
-    done
-  }
+  : "${GITHUB_REF:?GITHUB_REF is required}"
+  : "${GITHUB_OUTPUT:?GITHUB_OUTPUT is required}"
+  local tag="develop-${GITHUB_SHA:0:7}"
+  [[ "$GITHUB_REF" != "refs/heads/master" ]] || tag="$(date -u +%y%m.%d).${GITHUB_SHA:0:7}"
+  echo "tag=$tag" >> "$GITHUB_OUTPUT"
+  ci_ok "release image-tag: $tag"
+}
 
-  # Prints the group's tag on stdout (empty = group not released). Fails loud
-  # when a released group's local images carry no/ambiguous/mismatched
-  # tags of this run's scheme, or when the tag cannot be made to exist in GHCR — a deploy
-  # pinned to a missing tag would fail far later, on the Swarm host.
-  resolve_group() {
-    local group="$1" outcome="$2"
-    shift 2
-    local repos=("$@")
-
-    if [[ "$outcome" != "success" ]]; then
-      echo "release: $group not released this run (outcome: $outcome)" >&2
-      echo ""
+cmd_image() {
+  local project="${1:?usage: release.sh image <nx project>}" attempt
+  : "${IMAGE_TAG:?IMAGE_TAG is required}"
+  : "${GIT_COMMIT_SHA:?GIT_COMMIT_SHA is required}"
+  export IMAGE_TAG GIT_COMMIT_SHA IMAGE_OUTPUT="--push"
+  for ((attempt = 1; attempt <= IMAGE_PUSH_ATTEMPTS; attempt++)); do
+    if pnpm exec nx run "$project:docker:build" --skip-nx-cache; then
+      ci_ok "release image: $project pushed as :$IMAGE_TAG on attempt $attempt"
       return 0
     fi
+    [ "$attempt" -lt "$IMAGE_PUSH_ATTEMPTS" ] || break
+    ci_warn "build and push of $project ${attempt}/${IMAGE_PUSH_ATTEMPTS} failed, retrying in ${IMAGE_PUSH_RETRY_SECONDS}s"
+    sleep "$IMAGE_PUSH_RETRY_SECONDS"
+  done
+  ci_die "$project was not pushed after ${IMAGE_PUSH_ATTEMPTS} attempts"
+}
 
-    local tag="" repo candidates
-    for repo in "${repos[@]}"; do
-      candidates=$(docker image ls --format '{{.Tag}}' "$GHCR_NAMESPACE/$repo" | grep -E "$TAG_RE" | this_commits_tags || true)
-      if [[ -z "$candidates" ]]; then
-        echo "::error::release: $group released but $GHCR_NAMESPACE/$repo has no local $VERSION_SCHEME tag for $GITHUB_SHA matching $TAG_RE" >&2
-        return 1
-      fi
-      if [[ "$(echo "$candidates" | wc -l)" -ne 1 ]]; then
-        echo "::error::release: $GHCR_NAMESPACE/$repo has multiple $VERSION_SCHEME tags locally: $(echo "$candidates" | tr '\n' ' ')" >&2
-        return 1
-      fi
-      if [[ -z "$tag" ]]; then
-        tag="$candidates"
-      elif [[ "$tag" != "$candidates" ]]; then
-        echo "::error::release: $group repos disagree on the tag ($tag vs $candidates on $repo)" >&2
-        return 1
-      fi
-    done
-
-    # The tag must be pullable at deploy time. nx release normally pushed it
-    # already; if it skipped publishing (the first-run fallback the
-    # ensure-bot-images step exists for), push the local image now.
-    for repo in "${repos[@]}"; do
-      local ref="$GHCR_NAMESPACE/$repo:$tag"
-      if ! docker manifest inspect "$ref" > /dev/null 2>&1; then
-        echo "release: $ref not in GHCR yet — pushing" >&2
-        docker push "$ref" >&2
-        if ! docker manifest inspect "$ref" > /dev/null 2>&1; then
-          echo "::error::release: $ref still missing from GHCR after push" >&2
-          return 1
-        fi
-      fi
-    done
-
-    echo "release: $group => $tag" >&2
-    echo "$tag"
-  }
-
-  local apps_tag bots_tag
-  apps_tag=$(resolve_group apps "$APPS_RELEASE_OUTCOME" "${APPS_IMAGE_REPOS[@]}")
-  bots_tag=$(resolve_group bots "$BOTS_RELEASE_OUTCOME" "${BOTS_IMAGE_REPOS[@]}")
-
+# A group's tag is written only when all its images were pushed: a deploy pinned to a
+# missing tag fails far later, on the Swarm host. Empty means the group did not ship.
+cmd_published() {
+  : "${IMAGE_TAG:?IMAGE_TAG is required}"
+  : "${APPS_RESULT:?APPS_RESULT is required}"
+  : "${BOTS_RESULT:?BOTS_RESULT is required}"
+  : "${GITHUB_OUTPUT:?GITHUB_OUTPUT is required}"
+  local apps_tag="" bots_tag="" published=false
+  [[ "$APPS_RESULT" != "success" ]] || apps_tag="$IMAGE_TAG"
+  [[ "$BOTS_RESULT" != "success" ]] || bots_tag="$IMAGE_TAG"
+  if [[ "${API_AFFECTED:-}" == "true" && -n "$apps_tag" ]] || [[ "${BOTS_AFFECTED:-}" == "true" && -n "$bots_tag" ]]; then
+    published=true
+  fi
   {
     echo "apps_tag=$apps_tag"
     echo "bots_tag=$bots_tag"
+    echo "published=$published"
   } >> "$GITHUB_OUTPUT"
-  ci_ok "resolve-image-tags => apps: '${apps_tag:-<none>}', bots: '${bots_tag:-<none>}'"
+  local result
+  for result in "$APPS_RESULT" "$BOTS_RESULT"; do
+    [[ "$result" == "success" || "$result" == "skipped" ]] \
+      || ci_die "release published: an image build did not succeed (apps: $APPS_RESULT, bots: $BOTS_RESULT)"
+  done
+  ci_ok "release published: apps '${apps_tag:-<none>}', bots '${bots_tag:-<none>}'"
 }
 
 # Promotes gate-passed images to :latest for the repos the Swarm deploy does
@@ -226,22 +172,6 @@ cmd_resolve_image_tags() {
 # Backend repos are deliberately absent: their :latest is re-pointed
 # exclusively by `deploy.sh retag` after a successful deploy/rollback
 # convergence, preserving the ":latest == deployed" invariant.
-cmd_images() {
-  local group="${1:?usage: release.sh images <group> <scheme>}" scheme="${2:?scheme is required}"
-  local attempt
-  pnpm exec nx release --group="$group" --dockerVersionScheme="$scheme" --skip-publish --verbose
-  for ((attempt = 1; attempt <= IMAGE_PUSH_ATTEMPTS; attempt++)); do
-    if pnpm exec nx release publish --group="$group" --verbose; then
-      ci_ok "release images: $group pushed on attempt $attempt"
-      return 0
-    fi
-    [ "$attempt" -lt "$IMAGE_PUSH_ATTEMPTS" ] || break
-    ci_warn "push of the $group images ${attempt}/${IMAGE_PUSH_ATTEMPTS} failed, retrying in ${IMAGE_PUSH_RETRY_SECONDS}s"
-    sleep "$IMAGE_PUSH_RETRY_SECONDS"
-  done
-  ci_die "the $group images were not pushed after ${IMAGE_PUSH_ATTEMPTS} attempts"
-}
-
 cmd_promote_latest() {
 
   local promoted=false
@@ -784,7 +714,7 @@ cmd_cli_beta_release() {
 }
 
 # Self-hosters run the bots on arm64 too, while production's bot images stay
-# amd64-only. Only a CLI release commit builds the arm64 half: nx release keeps
+# amd64-only. Only a CLI release commit builds the arm64 half: the image jobs keep
 # publishing the amd64 tag the Swarm deploy pins, untouched.
 cmd_selfhost_bots_arm64() {
 
@@ -974,8 +904,9 @@ main() {
   local sub="${1:-}"
   shift || true
   case "$sub" in
-    resolve-image-tags)   cmd_resolve_image_tags "$@" ;;
-    images)               cmd_images "$@" ;;
+    image-tag)            cmd_image_tag "$@" ;;
+    image)                cmd_image "$@" ;;
+    published)            cmd_published "$@" ;;
     promote-latest)       cmd_promote_latest "$@" ;;
     dispatch-cli-publish) cmd_dispatch_cli_publish "$@" ;;
     cli-release-images)   cmd_cli_release_images "$@" ;;

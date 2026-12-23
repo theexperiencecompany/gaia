@@ -4,9 +4,7 @@ name: Fortress image
 # Chromium (apps/api/Dockerfile's fortress target), for a browser host that sets
 # BROWSER_HOST_FORTRESS. The gaia image itself never downloads Fortress. amd64
 # only, tagged with gaia's <apps_tag> and <commit sha>. Production runs it at
-# the apps tag, so the deploy waits on it: ci.yml calls it after build-images
-# and trigger-build needs that job; build.yml calls it on a dispatch and
-# deployment-plan needs it.
+# the apps tag, so the deploy waits on it: build.yml calls it beside the gaia build.
 # A failure here reds the master CI run on purpose: a broken Fortress pin must be seen and fixed, not skipped.
 # Its runtime layers come from
 # gaia's own :buildcache, so only the Fortress layer is new.

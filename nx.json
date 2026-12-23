@@ -109,47 +109,6 @@
   },
   "parallel": 3,
   "plugins": ["@nx/docker", "./tools/nx-ci-status/index.js"],
-  "release": {
-    "releaseTag": {
-      "pattern": "release/{projectName}/{version}"
-    },
-    "changelog": {
-      "automaticFromRef": true
-    },
-    "groups": {
-      "apps": {
-        "projects": ["tag:release:apps"],
-        "projectsRelationship": "independent",
-        "docker": {
-          "groupPreVersionCommand": "npx nx run-many -t docker:build -p tag:release:apps --parallel --skipNxCache",
-          "skipVersionActions": true,
-          "registryUrl": "ghcr.io"
-        },
-        "changelog": {
-          "projectChangelogs": true
-        }
-      },
-      "bots": {
-        "projects": ["tag:release:bots"],
-        "projectsRelationship": "fixed",
-        "docker": {
-          "groupPreVersionCommand": "npx nx run-many -t docker:build -p tag:release:bots --parallel --skipNxCache",
-          "skipVersionActions": true,
-          "registryUrl": "ghcr.io"
-        },
-        "changelog": {
-          "projectChangelogs": false
-        }
-      }
-    },
-    "docker": {
-      "preVersionCommand": "",
-      "versionSchemes": {
-        "production": "{currentDate|YYMM.DD}.{shortCommitSha}",
-        "develop": "develop-{shortCommitSha}"
-      }
-    }
-  },
   "analytics": false,
   "pluginsConfig": {
     "@nx/js": {

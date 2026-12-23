@@ -25,9 +25,9 @@ import threading
 from typing import TypedDict
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-NX_JSON = REPO_ROOT / "nx.json"
 # The images build.yml publishes; no ci.yml job runs them, so they carry no ci metadata.
 IMAGE_TARGET = "docker:build"
+RELEASE_TAG_PREFIX = "release:"
 # A check that names no events runs on every one; off CI there is no event.
 LOCAL_EVENT = "local"
 # The nx-ci-status plugin (tools/nx-ci-status) writes each task's result where this names.
@@ -418,29 +418,17 @@ def job_tasks(selection: Selection, event: str, branch: str | None) -> dict[str,
 
 
 def release_groups(selection: Selection) -> list[str]:
-    """Name the nx.json release groups with an affected image, the images build.yml publishes."""
-    groups = json.loads(NX_JSON.read_text())["release"]["groups"]
-    built = {_project(task) for task in selection.tasks if _target(task) == "docker:build"}
-    if not built:
-        return []
-
-    def members(patterns: list[str]) -> set[str]:
-        return {project for pattern in patterns for project in _matching(pattern)}
-
-    return sorted(
-        name for name, group in groups.items() if built.intersection(members(group["projects"]))
-    )
-
-
-def _matching(pattern: str) -> list[str]:
-    """Resolve a release group's project pattern: a project name or `tag:<tag>`."""
+    """Name the release groups (a project's release:<group> tag) with an affected image, the ones build.yml publishes."""
     nodes = _graph()
-    if pattern.startswith("tag:"):
-        tag = pattern.removeprefix("tag:")
-        return [p for p, node in nodes.items() if tag in node["data"].get("tags", [])]
-    if pattern in nodes:
-        return [pattern]
-    raise ValueError(f"release group pattern {pattern!r} is neither a project nor tag:<tag>")
+    tags = {
+        tag
+        for task in selection.tasks
+        if _target(task) == IMAGE_TARGET
+        for tag in nodes[_project(task)]["data"].get("tags", [])
+    }
+    return sorted(
+        tag.removeprefix(RELEASE_TAG_PREFIX) for tag in tags if tag.startswith(RELEASE_TAG_PREFIX)
+    )
 
 
 def task_files(selection: Selection) -> dict[str, str | list[str]]:
