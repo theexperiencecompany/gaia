@@ -1,8 +1,8 @@
 """Real visitors' page loads behind analytics.py page-speed: what PostHog holds, whether it got worse, what to say.
 
 The measure is LCP, when a page's main content is on screen, which posthog-js
-sends in $web_vitals. Each country is compared with itself: a week with more
-visitors from far away is not a slower site.
+sends in $web_vitals. Both windows count each country alike: a week with
+more visitors from far away is not a slower site.
 """
 
 from __future__ import annotations
@@ -11,13 +11,13 @@ from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 import re
-import statistics
 
 RECENT_DAYS = 7
 BASELINE_DAYS = 28
-# A country with fewer loads than this in either window is judged with the other small ones.
+# Fewer loads than this in a week say nothing about an area.
 MIN_LOADS = 30
-OTHER_COUNTRIES = "other"
+# A country timed less often than this before has no speed to compare its week with.
+MIN_COUNTRY_BASELINE = 5
 # Both must hold: 30% of a fast page is nothing a person notices.
 WORSE_RATIO = 1.3
 WORSE_MS = 500
@@ -60,7 +60,7 @@ class Load:
 
 @dataclass(frozen=True)
 class AreaSpeed:
-    """One area's load times in ms: each country's 75th percentile, weighted by its recent loads."""
+    """One area's 75th percentile load time in ms, now and before."""
 
     area: str
     recent_ms: float
@@ -75,18 +75,6 @@ class AreaSpeed:
         )
 
 
-@dataclass
-class _Windows:
-    """The load times of one group of visitors, before and now."""
-
-    recent: list[float]
-    baseline: list[float]
-
-    @property
-    def enough(self) -> bool:
-        return min(len(self.recent), len(self.baseline)) >= MIN_LOADS
-
-
 def loads_from_rows(rows: Sequence[Sequence[object]]) -> list[Load]:
     """Read QUERY's rows; raise when the result may have been cut at the row cap."""
     if len(rows) >= ROW_CAP:
@@ -94,33 +82,40 @@ def loads_from_rows(rows: Sequence[Sequence[object]]) -> list[Load]:
     return [Load(str(a), str(c), float(str(age)), float(str(ms))) for a, c, age, ms in rows]
 
 
-def _p75(values: Sequence[float]) -> float:
-    return statistics.quantiles(values, n=4, method="inclusive")[2]
+def _p75(weighted: Iterable[tuple[float, float]]) -> float:
+    """Return the value below which three quarters of the (value, weight) pairs' weight lies."""
+    ordered = sorted(weighted)
+    target = 0.75 * sum(weight for _, weight in ordered)
+    reached = 0.0
+    for value, weight in ordered:
+        reached += weight
+        if reached >= target:
+            return value
+    raise ValueError("no load times to rank")
 
 
 def area_speed(area: str, loads: Iterable[Load]) -> AreaSpeed | None:
-    """Compare the area's last days with the weeks before; None when too few visitors were timed."""
-    countries: dict[str, _Windows] = defaultdict(lambda: _Windows([], []))
+    """Compare the area's last days with the weeks before; None when too few visitors were timed.
+
+    The weeks before are weighted to this week's mix of countries.
+    """
+    recent: dict[str, list[float]] = defaultdict(list)
+    baseline: dict[str, list[float]] = defaultdict(list)
     for load in loads:
-        if load.area != area or load.age_days > RECENT_DAYS + BASELINE_DAYS:
-            continue
-        windows = countries[load.country]
-        (windows.recent if load.age_days <= RECENT_DAYS else windows.baseline).append(load.lcp_ms)
-    small = [name for name, windows in countries.items() if not windows.enough]
-    other = _Windows([], [])
-    for name in small:
-        windows = countries.pop(name)
-        other.recent += windows.recent
-        other.baseline += windows.baseline
-    if other.enough:
-        countries[OTHER_COUNTRIES] = other
-    if not countries:
+        if load.area == area and load.age_days <= RECENT_DAYS + BASELINE_DAYS:
+            window = recent if load.age_days <= RECENT_DAYS else baseline
+            window[load.country].append(load.lcp_ms)
+    countries = [name for name in recent if len(baseline[name]) >= MIN_COUNTRY_BASELINE]
+    if sum(len(recent[name]) for name in countries) < MIN_LOADS:
         return None
-    total = sum(len(windows.recent) for windows in countries.values())
     return AreaSpeed(
         area,
-        sum(len(w.recent) * _p75(w.recent) for w in countries.values()) / total,
-        sum(len(w.recent) * _p75(w.baseline) for w in countries.values()) / total,
+        recent_ms=_p75((ms, 1.0) for name in countries for ms in recent[name]),
+        baseline_ms=_p75(
+            (ms, len(recent[name]) / len(baseline[name]))
+            for name in countries
+            for ms in baseline[name]
+        ),
     )
 
 
@@ -139,7 +134,7 @@ def slower_message(slower: Sequence[AreaSpeed], host: str) -> str:
             f"*{host} got slower for real visitors*",
             *(f"• {speed_line(speed)}" for speed in slower),
             f"_Time until a page's main content shows, for the slowest quarter of loads: the last"
-            f" {RECENT_DAYS} days against the {BASELINE_DAYS} days before, country by country."
+            f" {RECENT_DAYS} days against the {BASELINE_DAYS} days before, with the same mix of countries."
             " Look at what the web deploys of those days changed._",
         ]
     )

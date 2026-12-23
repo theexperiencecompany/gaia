@@ -58,7 +58,7 @@ def test_a_slower_app_is_posted_and_the_steady_website_is_not(
     )
     assert code == 1
     [text] = posts
-    assert "• App pages: 2.5 s before, 3.8 s now" in text
+    assert "• App pages: 2.0 s before, 3.0 s now" in text
     assert "Website pages" not in text
 
 
@@ -73,11 +73,22 @@ def test_more_visitors_from_a_slow_country_is_not_a_slower_site(
     assert (code, posts) == (0, [])
 
 
-def test_small_countries_are_judged_together(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_small_countries_count_together(monkeypatch: pytest.MonkeyPatch) -> None:
     rows = [row for c in ("DE", "GB", "KR", "KE") for row in _loads("site", c, 10, 2000, 4000)]
-    code, [text], _ = _run(monkeypatch, rows)
+    code, posts, _ = _run(monkeypatch, rows)
     assert code == 1
-    assert "• Website pages: 2.0 s before, 4.0 s now" in text
+    assert "• Website pages: 2.0 s before, 4.0 s now" in posts[0]
+
+
+def test_a_changed_mix_of_small_countries_is_not_a_slower_site(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    code, posts, _ = _run(
+        monkeypatch,
+        _loads("site", "DE", 29, 1000, 1000, now_count=5)
+        + _loads("site", "KE", 5, 9000, 9000, now_count=29),
+    )
+    assert (code, posts) == (0, [])
 
 
 def test_a_large_change_to_a_fast_page_is_not_noticeable(monkeypatch: pytest.MonkeyPatch) -> None:

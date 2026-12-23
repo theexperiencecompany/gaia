@@ -52,7 +52,8 @@ def test_a_page_the_edge_never_answers_fails_by_name(answer: Response) -> None:
     assert "/pricing never" not in proc.stderr
 
 
-def test_a_shared_copy_of_the_sign_in_page_fails() -> None:
-    proc = _run(_site(login=[_page("MISS"), _page("HIT")]))
+@pytest.mark.parametrize("status", [200, 302])
+def test_a_shared_copy_of_the_sign_in_page_fails(status: int) -> None:
+    proc = _run(_site(login=[_page("MISS", status), _page("HIT", status)]))
     assert proc.returncode == 1
     assert "/login came from the shared cache" in proc.stderr

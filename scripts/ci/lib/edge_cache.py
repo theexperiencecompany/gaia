@@ -16,7 +16,8 @@ import urllib.parse
 import urllib.request
 
 USER_AGENT = "gaia-edge-cache-check/1.0 (+https://heygaia.io)"
-TIMEOUT_S = 30
+# Every read of every page timing out must still end before the job does (10 minutes).
+TIMEOUT_S = 10
 # A page's first read after a deploy fills the cache, and the copy takes a moment to land.
 ATTEMPTS = 6
 WAIT_S = 2.0
@@ -87,7 +88,7 @@ def findings(base: str, wait_s: float = WAIT_S) -> list[str]:
         answers = [_read(base + page) for _ in range(2)]
         seen = ", ".join(f"{a.status} {a.cache}" for a in answers)
         print(f"  {page}: {seen}")
-        if any(_from_edge(a) for a in answers):
+        if any(a.cache.upper() in SERVED_FROM_EDGE for a in answers):
             found.append(
                 f"{page} came from the shared cache, and its answer is per visitor ({seen})"
             )
