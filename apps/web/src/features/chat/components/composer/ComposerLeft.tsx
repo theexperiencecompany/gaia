@@ -52,9 +52,7 @@ export default function ComposerLeft({
     {
       id: "upload_file",
       label: "Attach Files",
-      icon: (
-        <AttachmentIcon className="min-h-[20px] min-w-[20px] text-accent" />
-      ),
+      icon: <AttachmentIcon className="min-h-5 min-w-5 text-accent" />,
       action: openFilePicker,
       isMode: false,
       description: ATTACHMENT_LIMITS_HINT,
@@ -66,11 +64,8 @@ export default function ComposerLeft({
       {/* Add Context Dropdown */}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button
-            size="icon"
-            className="group relative h-9 w-9 rounded-full border-none bg-control p-0 hover:bg-control-hover"
-          >
-            <PlusSignIcon className="min-h-[23px] min-w-[23px] text-ink-muted!" />
+          <Button size="round" variant="control" className="group relative">
+            <PlusSignIcon className="min-h-5.75 min-w-5.75 text-ink-muted!" />
             <span
               className={`absolute -top-0 -right-0 h-2 w-2 rounded-full bg-accent transition ${currentMode ? "opacity-100" : "opacity-0"}`}
               aria-hidden="true"
@@ -100,7 +95,7 @@ export default function ComposerLeft({
                   className={cn(
                     "cursor-pointer rounded-lg px-3 py-2",
                     currentMode === item.id
-                      ? "bg-[#00bbff50] text-accent focus:bg-[#00bbff50] focus:text-accent"
+                      ? "bg-accent-soft text-accent focus:bg-accent-soft"
                       : "focus:bg-tint focus:text-white",
                   )}
                 >
@@ -113,7 +108,7 @@ export default function ComposerLeft({
                     </div>
                     <div>
                       {currentMode === item.id && (
-                        <Tick02Icon className="min-h-[20px] min-w-[20px] text-accent" />
+                        <Tick02Icon className="min-h-5 min-w-5 text-accent" />
                       )}
                     </div>
                   </div>
@@ -125,7 +120,7 @@ export default function ComposerLeft({
                   className: shapeVariants({ shape: "sm" }),
                 })}
               >
-                <div className="max-w-[270px]">{item.description}</div>
+                <div className="max-w-67.5">{item.description}</div>
               </Tooltip.Content>
             </Tooltip>
           ))}
@@ -137,12 +132,9 @@ export default function ComposerLeft({
         <Tooltip>
           <Focusable>
             <Button
-              size="icon"
-              className={cn(
-                "group relative flex h-9 w-9 items-center justify-center rounded-full border-none bg-control fill-ink-muted p-0 text-ink-muted hover:bg-control-hover",
-                isSlashCommandDropdownOpen &&
-                  "border-accent/50 bg-accent/20 text-accent hover:bg-accent/40",
-              )}
+              size="round"
+              variant={isSlashCommandDropdownOpen ? "selected" : "control"}
+              className="group relative"
               aria-pressed={isSlashCommandDropdownOpen}
               onClick={() => {
                 track("chat:tools_button_clicked", {
@@ -152,7 +144,7 @@ export default function ComposerLeft({
               }}
             >
               <ToolsIcon
-                className="min-h-[23px] min-w-[23px]"
+                className="min-h-5.75 min-w-5.75"
                 width={30}
                 height={30}
               />

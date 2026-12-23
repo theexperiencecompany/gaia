@@ -76,7 +76,7 @@ const ToolCard = memo(({ tool, metadata }: ToolCardProps) => {
           href={tool.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="group flex items-center gap-3 rounded-2xl bg-panel px-4 py-3 transition-colors duration-200 hover:border-accent/50 hover:bg-tint"
+          className="group flex items-center gap-3 rounded-2xl bg-panel px-4 py-3 transition-colors duration-200 hover:border-accent hover:bg-tint"
         >
           <div
             className={`relative flex h-8 w-8 items-center justify-center overflow-hidden rounded-lg ${favicon ? "" : "bg-chip"}`}
@@ -106,7 +106,8 @@ const ToolCard = memo(({ tool, metadata }: ToolCardProps) => {
         showArrow
         className={toneVariants({
           tone: "strong",
-          className: "max-w-[320px] border-0 p-0 shadow-xl overflow-hidden",
+          className:
+            "max-w-[320px] border-0 p-0 shadow-floating overflow-hidden",
         })}
       >
         <div className="flex w-full flex-col rounded-3xl">

@@ -96,7 +96,7 @@ export function useSettingsMenuSections({
                     source: "settings_menu",
                   }),
                 icon: CircleArrowUp02Icon,
-                iconColor: "#00bbff",
+                iconColor: "text-accent",
                 customClassNames: { title: "text-accent font-medium" },
               },
             ],

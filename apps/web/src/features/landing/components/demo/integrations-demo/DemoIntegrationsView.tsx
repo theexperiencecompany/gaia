@@ -114,10 +114,7 @@ function DemoIntegrationSidebar({
   const useIconOnly = buttonCount >= 3;
 
   return (
-    <div
-      className="flex h-full w-[300px] shrink-0 flex-col border-l border-line"
-      style={{ backgroundColor: "#141414" }}
-    >
+    <div className="flex h-full w-75 shrink-0 flex-col border-l border-line bg-page">
       {/* Close button */}
       <div className="flex w-full items-end justify-end px-6 pt-4 pb-0">
         <GaiaButton

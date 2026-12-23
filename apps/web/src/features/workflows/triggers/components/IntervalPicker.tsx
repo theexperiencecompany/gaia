@@ -110,7 +110,7 @@ export function IntervalPicker({
               })}
             >
               {presetLabel(p)}
-              <Tabs.Indicator className="rounded-lg bg-control shadow-sm" />
+              <Tabs.Indicator className="rounded-lg bg-control shadow-raised" />
             </Tabs.Tab>
           ))}
           <Tabs.Tab
@@ -121,7 +121,7 @@ export function IntervalPicker({
             })}
           >
             Custom
-            <Tabs.Indicator className="rounded-lg bg-control shadow-sm" />
+            <Tabs.Indicator className="rounded-lg bg-control shadow-raised" />
           </Tabs.Tab>
         </Tabs.List>
       </Tabs>

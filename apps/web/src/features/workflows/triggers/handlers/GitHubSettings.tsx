@@ -172,7 +172,7 @@ export function GitHubSettings({
                       id={item.value}
                       textValue={item.label}
                       isDisabled={item.isLoader}
-                      className={item.isLoader ? "h-unit-8" : ""}
+                      className={item.isLoader ? "h-8" : ""}
                     >
                       {item.isLoader ? (
                         <div className="flex justify-center w-full">

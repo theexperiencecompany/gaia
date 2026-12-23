@@ -49,7 +49,7 @@ export default function DemoChatTab({ label, active }: DemoChatTabProps) {
             variant="ghost"
             tone="muted"
             hoverTone="strong"
-            className={`shrink-0 hover:bg-tint ${buttonHovered ? "backdrop-blur-lg" : ""}`}
+            className="shrink-0"
             aria-label="Chat options"
           >
             <MoreVerticalIcon
@@ -68,7 +68,7 @@ export default function DemoChatTab({ label, active }: DemoChatTabProps) {
                 textValue="Star"
                 className={toneVariants({ tone: "muted" })}
               >
-                <StarIcon className="h-[15px] w-[15px]" />
+                <StarIcon className="h-3.75 w-3.75" />
                 Star
               </Menu.Item>
               <Menu.Item
@@ -76,7 +76,7 @@ export default function DemoChatTab({ label, active }: DemoChatTabProps) {
                 textValue="Rename"
                 className={toneVariants({ tone: "muted" })}
               >
-                <PencilEdit02Icon className="h-[15px] w-[15px]" />
+                <PencilEdit02Icon className="h-3.75 w-3.75" />
                 Rename
               </Menu.Item>
               <Menu.Item
@@ -84,11 +84,11 @@ export default function DemoChatTab({ label, active }: DemoChatTabProps) {
                 textValue="Pin"
                 className={toneVariants({ tone: "muted" })}
               >
-                <PinIcon className="h-[15px] w-[15px]" />
+                <PinIcon className="h-3.75 w-3.75" />
                 Pin
               </Menu.Item>
               <Menu.Item id="delete" textValue="Delete" variant="danger">
-                <Delete02Icon className="h-[15px] w-[15px]" />
+                <Delete02Icon className="h-3.75 w-3.75" />
                 Delete
               </Menu.Item>
             </Menu>

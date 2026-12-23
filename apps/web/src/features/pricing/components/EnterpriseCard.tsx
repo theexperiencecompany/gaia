@@ -44,11 +44,7 @@ export function EnterpriseCard({ plan, ctaHref }: EnterpriseCardProps) {
       </div>
 
       <div className="px-6 pb-4">
-        <RaisedButton
-          className="w-full"
-          color="#00bbff"
-          onClick={() => router.push(ctaHref)}
-        >
+        <RaisedButton className="w-full" onClick={() => router.push(ctaHref)}>
           {ENTERPRISE_CTA_COPY}
         </RaisedButton>
       </div>

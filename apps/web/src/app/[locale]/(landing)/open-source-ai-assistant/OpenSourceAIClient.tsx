@@ -203,7 +203,7 @@ export default function OpenSourceAIClient() {
           <ul className="space-y-3 text-left">
             {checklistItems.map((item) => (
               <li key={item} className="flex items-start gap-3 text-ink-body">
-                <Tick02Icon className="mt-1 h-4 w-4 shrink-0 text-emerald-400" />
+                <Tick02Icon className="mt-1 h-4 w-4 shrink-0 text-success" />
                 <span>{item}</span>
               </li>
             ))}
@@ -269,7 +269,7 @@ export default function OpenSourceAIClient() {
                 key: "gaia",
                 label: "GAIA",
                 headerClassName: "text-accent",
-                cellClassName: "text-emerald-400",
+                cellClassName: "text-success",
               },
               ...HOSTED_ASSISTANTS.map((assistant) => ({
                 ...assistant,

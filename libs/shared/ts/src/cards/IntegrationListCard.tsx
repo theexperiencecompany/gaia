@@ -138,7 +138,7 @@ export function IntegrationListCard({
               count={connected.length}
               tooltip="Your active integrations"
             >
-              <ScrollShadow className="max-h-[150px]">
+              <ScrollShadow className="max-h-37.5">
                 {connected.map((integration) => (
                   <IntegrationRow
                     key={integration.id}
@@ -156,7 +156,7 @@ export function IntegrationListCard({
               count={suggestedIntegrations.length}
               tooltip="Public integrations from the community marketplace"
             >
-              <ScrollShadow className="max-h-[150px] divide-y divide-line-strong">
+              <ScrollShadow className="max-h-37.5 divide-y divide-line-strong">
                 {suggestedIntegrations.map((suggestion) => (
                   <SuggestedIntegrationRow
                     key={suggestion.id}
@@ -186,7 +186,7 @@ export function IntegrationListCard({
               count={notConnected.length}
               tooltip="Integrations provided natively by GAIA"
             >
-              <ScrollShadow className="max-h-[200px]">
+              <ScrollShadow className="max-h-50">
                 {notConnected.map((integration) => (
                   <IntegrationRow
                     key={integration.id}

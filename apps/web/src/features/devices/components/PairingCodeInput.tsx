@@ -29,7 +29,7 @@ const FIRST_GROUP = SLOT_INDEXES.slice(0, PAIRING_CODE_GROUP_LENGTH);
 const SECOND_GROUP = SLOT_INDEXES.slice(PAIRING_CODE_GROUP_LENGTH);
 
 const SLOT_CLASSNAME =
-  "size-11 rounded-xl border-0 bg-panel font-mono text-base font-medium text-ink shadow-none transition-[background-color,box-shadow] first:rounded-xl first:border-l-0 last:rounded-xl data-[active=true]:bg-tint data-[active=true]:ring-2 data-[active=true]:ring-accent/70";
+  "size-11 rounded-xl border-0 bg-panel font-mono text-base font-medium text-ink shadow-none transition-[background-color,box-shadow] first:rounded-xl first:border-l-0 last:rounded-xl data-[active=true]:bg-tint data-[active=true]:ring-2 data-[active=true]:ring-accent";
 
 export function PairingCodeInput({
   value,

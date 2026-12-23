@@ -63,7 +63,7 @@ export function WhatsNewRecentReleases({
                 <span className="block truncate text-xs font-medium text-ink-body transition group-hover/thumb:text-ink-strong">
                   {release.title}
                 </span>
-                <span className="text-[11px] text-ink-faint">
+                <span className="text-2xs text-ink-faint">
                   {formatReleaseDate(release.date)}
                 </span>
               </div>

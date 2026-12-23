@@ -31,7 +31,7 @@ export default function Navbar() {
   } = useNavbar();
 
   return (
-    <div className="fixed top-0 left-0 z-50 w-full px-4 pt-4">
+    <div className="fixed top-0 left-0 z-nav w-full px-4 pt-4">
       <div
         ref={wrapperRef}
         className="relative mx-auto w-full max-w-7xl"

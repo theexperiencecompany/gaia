@@ -98,18 +98,18 @@ export function HandoffPrompt({
   return (
     <Box className="rounded-2xl bg-inset p-3.5">
       <Box className="flex items-center gap-2">
-        <Icon className="size-4 shrink-0 text-[#00bbff]" />
+        <Icon className="size-4 shrink-0 text-accent" />
         <Paragraph className="text-sm font-semibold text-ink">
           {title}
         </Paragraph>
       </Box>
-      <Paragraph className="mt-1 line-clamp-2 text-[13px] leading-relaxed text-ink-muted">
+      <Paragraph className="mt-1 line-clamp-2 text-sm leading-relaxed text-ink-muted">
         {handoff.reason}
       </Paragraph>
 
       {/* Only when the run will really keep the sign-in. */}
       {handoff.saves_login && (
-        <Paragraph className="mt-1 text-[12px] text-ink-faint">
+        <Paragraph className="mt-1 text-xs text-ink-faint">
           Saved encrypted so next time skips the login.
         </Paragraph>
       )}

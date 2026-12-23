@@ -32,9 +32,7 @@ function detailRows(
     <Box className="mt-3 space-y-2 rounded-2xl bg-inset p-3">
       {rows.map((detail) => (
         <Box key={detail.label} className="text-xs">
-          <Box className="mb-0.5 text-[11px] text-ink-faint">
-            {detail.label}
-          </Box>
+          <Box className="mb-0.5 text-2xs text-ink-faint">{detail.label}</Box>
           <Box className="break-words text-ink">{detail.value}</Box>
         </Box>
       ))}
@@ -62,12 +60,12 @@ function ArgsPreview({ args }: { args: Record<string, unknown> }) {
         return (
           <Box key={`${row.group ?? "top"}:${row.key}:${row.value}`}>
             {showGroup && (
-              <Box className="mb-1 text-[11px] font-medium uppercase tracking-wide text-ink-muted">
+              <Box className="mb-1 text-2xs font-medium uppercase tracking-wide text-ink-muted">
                 {row.group}
               </Box>
             )}
             <Box className="text-xs">
-              <Box className="mb-0.5 text-[11px] text-ink-faint">
+              <Box className="mb-0.5 text-2xs text-ink-faint">
                 {row.key.replace(/^./, (char) => char.toUpperCase())}
               </Box>
               <Box className="text-ink">{row.value}</Box>
@@ -76,7 +74,7 @@ function ArgsPreview({ args }: { args: Record<string, unknown> }) {
         );
       })}
       {omitted > 0 && (
-        <Box className="text-[11px] text-ink-faint">+{omitted} more</Box>
+        <Box className="text-2xs text-ink-faint">+{omitted} more</Box>
       )}
     </Box>
   );
@@ -185,15 +183,11 @@ export function ApprovalRequestCard({
       <Box className="flex items-start gap-2.5">
         <Box className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-inset">
           {integrationIcon ?? (
-            <ShieldAlertIcon
-              width={17}
-              height={17}
-              className="text-amber-400"
-            />
+            <ShieldAlertIcon width={17} height={17} className="text-warning" />
           )}
         </Box>
         <Box className="min-w-0 flex-1">
-          <Paragraph className="text-xs font-medium text-amber-400">
+          <Paragraph className="text-xs font-medium text-warning">
             {APPROVAL_COPY.needsApproval}
             {data.integration_name && (
               <Text className="font-normal text-ink-faint">
@@ -205,7 +199,7 @@ export function ApprovalRequestCard({
             {description.headline}
           </Box>
           {ageSeconds != null && (
-            <Box className="mt-0.5 text-[11px] text-ink-faint">
+            <Box className="mt-0.5 text-2xs text-ink-faint">
               {formatApprovalAge(ageSeconds)}
             </Box>
           )}

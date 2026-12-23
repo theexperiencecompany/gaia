@@ -49,12 +49,7 @@ export function ConnectLinkCard({ code, action }: ConnectLinkCardProps) {
       <p className="mb-6 text-sm text-ink-faint">
         This link works once and expires an hour after it was sent.
       </p>
-      <RaisedButton
-        type="submit"
-        size="lg"
-        color="#00bbff"
-        className="w-full font-medium"
-      >
+      <RaisedButton type="submit" size="lg" className="w-full font-medium">
         {preview ? `Continue to ${preview.integration_name}` : "Continue"}
       </RaisedButton>
     </form>

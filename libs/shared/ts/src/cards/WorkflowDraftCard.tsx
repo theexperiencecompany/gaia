@@ -22,7 +22,7 @@ export function WorkflowDraftCard({ draft, approval }: WorkflowDraftCardProps) {
   return (
     <>
       {showCard && (
-        <Box className="group relative z-1 flex w-full max-w-md flex-col gap-3 rounded-3xl border border-dashed border-warning/40 bg-glass p-4 backdrop-blur-lg transition-colors hover:bg-card-hover">
+        <Box className="group relative z-1 flex w-full max-w-md flex-col gap-3 rounded-3xl border border-dashed border-warning-soft bg-glass p-4 backdrop-blur-lg transition-colors hover:bg-card-hover">
           <Chip
             size="sm"
             variant="soft"
@@ -38,14 +38,14 @@ export function WorkflowDraftCard({ draft, approval }: WorkflowDraftCardProps) {
           >
             <Box className="flex flex-wrap items-start justify-between gap-3">
               <Box className="flex min-w-0 items-center gap-3">
-                <Box className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent/15">
+                <Box className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft">
                   <FlowIcon className="size-5 text-accent" />
                 </Box>
                 <Box className="flex flex-col">
                   <Text className="line-clamp-2 text-base font-medium leading-tight">
                     {draft.title}
                   </Text>
-                  <Text className="text-xs text-warning/80">
+                  <Text className="text-xs text-warning">
                     Review to create workflow
                   </Text>
                 </Box>

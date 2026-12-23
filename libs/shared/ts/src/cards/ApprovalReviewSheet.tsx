@@ -108,7 +108,7 @@ export function ApprovalReviewSheet({
     <Sheet
       title={
         <>
-          <ShieldIcon width={18} className="shrink-0 text-amber-400" />
+          <ShieldIcon width={18} className="shrink-0 text-warning" />
           <Text>
             {items.length} actions need your approval ({totals})
           </Text>
@@ -134,7 +134,7 @@ export function ApprovalReviewSheet({
     >
       {[...groups.entries()].map(([name, list]) => (
         <Box key={name}>
-          <Box className="mb-1 text-[11px] font-medium uppercase tracking-wide text-ink-faint">
+          <Box className="mb-1 text-2xs font-medium uppercase tracking-wide text-ink-faint">
             {name}
           </Box>
           <Box className="mb-3 space-y-2">
@@ -154,7 +154,7 @@ export function ApprovalReviewSheet({
                     {item.description.headline}
                   </Box>
                   {item.asked_at && (
-                    <Box className="mt-0.5 text-[11px] text-ink-faint">
+                    <Box className="mt-0.5 text-2xs text-ink-faint">
                       {formatApprovalAge(
                         approvalAgeSeconds(item.asked_at, openedAt),
                       )}
@@ -175,7 +175,7 @@ export function ApprovalReviewSheet({
                         </Box>
                       ))}
                       {hidden > 0 && (
-                        <Box className="text-[11px] text-ink-faint">
+                        <Box className="text-2xs text-ink-faint">
                           +{hidden} more
                         </Box>
                       )}

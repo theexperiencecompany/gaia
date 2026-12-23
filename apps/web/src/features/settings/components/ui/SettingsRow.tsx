@@ -23,7 +23,7 @@ export function SettingsRow({
   variant = "default",
   icon,
 }: SettingsRowProps) {
-  const labelColor = variant === "danger" ? "text-red-400" : "text-ink-strong";
+  const labelColor = variant === "danger" ? "text-danger" : "text-ink-strong";
 
   const inner = (
     <>

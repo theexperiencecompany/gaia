@@ -48,7 +48,7 @@ function Printed({ output, error }: CodeData) {
           <Text className="block whitespace-pre-wrap text-ink">{printed}</Text>
         ) : null}
         {failures ? (
-          <Text className="block whitespace-pre-wrap text-red-400">
+          <Text className="block whitespace-pre-wrap text-danger">
             {failures}
           </Text>
         ) : null}

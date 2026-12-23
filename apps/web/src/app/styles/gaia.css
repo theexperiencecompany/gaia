@@ -309,7 +309,7 @@
   /* A danger menu item is red whether or not its text sits in a Label slot,
      as v2's danger DropdownItem was (v3 colours only the Label). */
   .menu-item--danger {
-    color: var(--danger);
+    color: var(--text-color-danger);
   }
 
   /* overlayVariants({ surface }): raised is v2's zinc-800 popover and tooltip
@@ -372,22 +372,10 @@
     }
   }
 
-  /* tint light (SOFT_TINT_CLASSES): v2's 15% status tint on a soft Chip or Button. */
-  .gaia-tint-light {
-    --accent-soft: color-mix(in oklab, var(--accent) var(--gaia-soft-tint-light), transparent);
-    --success-soft: color-mix(in oklab, var(--success) var(--gaia-soft-tint-light), transparent);
-    --warning-soft: color-mix(in oklab, var(--warning) var(--gaia-soft-tint-light), transparent);
-    --danger-soft: color-mix(in oklab, var(--danger) var(--gaia-soft-tint-light), transparent);
-  }
-
-  /* hue secondary (chipVariants): v2's dark secondary, #9353d3 at 20% behind its #ae7ede text. */
-  /* hue brand (chipVariants): v2's flat primary chip whose label was text-primary, the brand #00bbff. */
-  .gaia-hue-brand {
-    --accent-soft-foreground: var(--accent);
-  }
+  /* hue secondary (chipVariants): the violet tag colours on an accent chip. */
   .gaia-hue-secondary {
-    --accent-soft: color-mix(in oklab, #9353d3 20%, transparent);
-    --accent-soft-foreground: #ae7ede;
+    --accent-soft: var(--color-tag-violet-soft);
+    --accent-soft-foreground: var(--text-color-tag-violet);
   }
 
   /* ComboBoxInput (components/shared/ComboBoxInput.tsx): start/end content sits

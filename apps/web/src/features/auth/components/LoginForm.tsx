@@ -131,7 +131,7 @@ export function LoginForm({ safeReturnUrl }: LoginFormProps) {
               </Modal.Header>
               <Modal.Body>
                 <div className="flex flex-col gap-3 pb-4">
-                  <p className="text-sm text-ink-ghost dark:text-ink-body">
+                  <p className="text-sm text-ink-body">
                     If you are the admin and forgot your password, run this on
                     the host that runs GAIA:
                   </p>
@@ -143,7 +143,7 @@ export function LoginForm({ safeReturnUrl }: LoginFormProps) {
                       textToCopy={RESET_CMD}
                       variant="ghost"
                       size="sm"
-                      className="absolute top-2 right-2 text-ink-muted"
+                      className="absolute top-2 right-2"
                     />
                   </div>
                   <p className="text-xs text-ink-faint">

@@ -1,7 +1,6 @@
 import { buttonVariants as heroButtonVariants } from "@heroui/react";
 import { TEXT_TONE_CLASSES } from "@shared/cards/tone";
 import { tv } from "tailwind-variants";
-import { SOFT_TINT_CLASSES } from "./controlVariants";
 import { SHAPE_CLASSES } from "./shape";
 
 /** The colour a quiet button's text takes on hover; v2 set it per button, so "none" keeps the tone. */
@@ -18,31 +17,39 @@ export const BUTTON_HOVER_TONE_CLASSES = {
 /** Horizontal inset: tight is v2's px-2 compact button, none is a flush text action. */
 export const BUTTON_INSET_CLASSES = {
   default: "",
+  slim: "p-1",
   tight: "px-2",
+  snug: "px-3",
   none: "p-0",
 } as const;
 
 /** Floating: a control pinned over a raised sheet (a letter's close and open controls), lifted off it. */
 export const BUTTON_ELEVATION_CLASSES = {
   none: "",
-  floating: "shadow-[0_6px_20px_-6px_rgba(0,0,0,0.6)]",
+  floating: "shadow-floating",
+} as const;
+
+/** A picked swatch or tile, ringed in the text colour. */
+export const BUTTON_SELECTED_CLASSES = {
+  true: "outline-2 outline-ink outline-offset-2",
+  false: "",
 } as const;
 
 const GAIA_DIMENSIONS = {
+  isSelected: BUTTON_SELECTED_CLASSES,
   shape: SHAPE_CLASSES,
   tone: TEXT_TONE_CLASSES,
   hoverTone: BUTTON_HOVER_TONE_CLASSES,
   inset: BUTTON_INSET_CLASSES,
-  tint: SOFT_TINT_CLASSES,
   elevation: BUTTON_ELEVATION_CLASSES,
 };
 
 const GAIA_DEFAULTS = {
+  isSelected: false,
   shape: "default",
   tone: "default",
   hoverTone: "none",
   inset: "default",
-  tint: "default",
   elevation: "none",
 } as const;
 
@@ -70,6 +77,13 @@ const GAIA_BUTTON_FILLS = {
     "bg-warning-soft text-warning-soft-foreground hover:opacity-90 active:opacity-90",
   "accent-soft":
     "bg-accent-soft text-accent-soft-foreground hover:opacity-90 active:opacity-90",
+  // GAIA's quiet fills, each lifting on the row hover
+  panel: "bg-panel text-ink-muted hover:bg-tint",
+  inset: "bg-inset text-ink-muted hover:bg-tint",
+  glass: "bg-glass text-ink shadow-floating backdrop-blur-md hover:bg-tint",
+  /** The colour in --picked, solid or as a tint. */
+  picked: "bg-picked",
+  "picked-soft": "bg-picked-soft text-picked",
   text: "h-auto min-h-0 min-w-0 bg-transparent px-2 py-1 hover:bg-transparent active:bg-transparent",
   // a control laid over a picture: a frosted dark disc that reads on any image
   scrim:

@@ -112,7 +112,7 @@ export default function InboxZeroAiClient() {
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5, ease }}
-          className="mb-6 inline-flex items-center gap-2 rounded-full border border-violet-400/20 bg-violet-400/10 px-3 py-1 text-xs font-medium text-violet-400"
+          className="mb-6 inline-flex items-center gap-2 rounded-full border border-tag-violet-soft bg-tag-violet-soft px-3 py-1 text-xs font-medium text-tag-violet"
         >
           Works with Gmail &amp; Google Workspace
         </m.div>
@@ -120,7 +120,7 @@ export default function InboxZeroAiClient() {
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.7, ease, delay: 0.1 }}
-          className="font-serif relative z-10 mb-6 max-w-4xl text-5xl font-normal leading-[1.1] text-ink-strong sm:text-6xl md:text-7xl"
+          className="font-serif relative z-10 mb-6 max-w-4xl text-5xl font-normal leading-display text-ink-strong sm:text-6xl md:text-7xl"
         >
           Reach Inbox Zero with AI
         </m.h1>
@@ -157,7 +157,7 @@ export default function InboxZeroAiClient() {
               delay={i * 0.08}
               className="flex items-start gap-3 rounded-2xl bg-panel p-5"
             >
-              <span className="mt-0.5 shrink-0 text-red-400">✕</span>
+              <span className="mt-0.5 shrink-0 text-danger">✕</span>
               <p className="text-lg leading-relaxed text-ink-body">{point}</p>
             </AnimatedCard>
           ))}
@@ -203,8 +203,8 @@ export default function InboxZeroAiClient() {
         />
         <div className="w-full max-w-3xl">
           <div className="grid gap-4 sm:grid-cols-2">
-            <AnimatedCard className="rounded-2xl border border-red-900/30 bg-red-950/20 p-6 text-left">
-              <p className="mb-4 text-sm font-semibold uppercase tracking-wide text-red-400">
+            <AnimatedCard className="rounded-2xl border border-danger-soft bg-danger-soft p-6 text-left">
+              <p className="mb-4 text-sm font-semibold uppercase tracking-wide text-danger">
                 Before
               </p>
               <ul className="space-y-3">
@@ -213,7 +213,7 @@ export default function InboxZeroAiClient() {
                     key={item}
                     className="flex items-start gap-2 text-sm text-ink-body"
                   >
-                    <span className="mt-0.5 shrink-0 text-red-400">
+                    <span className="mt-0.5 shrink-0 text-danger">
                       &#x2212;
                     </span>
                     {item}
@@ -223,9 +223,9 @@ export default function InboxZeroAiClient() {
             </AnimatedCard>
             <AnimatedCard
               delay={0.1}
-              className="rounded-2xl border border-emerald-900/30 bg-emerald-950/20 p-6 text-left"
+              className="rounded-2xl border border-success-soft bg-success-soft p-6 text-left"
             >
-              <p className="mb-4 text-sm font-semibold uppercase tracking-wide text-emerald-400">
+              <p className="mb-4 text-sm font-semibold uppercase tracking-wide text-success">
                 After
               </p>
               <ul className="space-y-3">
@@ -234,7 +234,7 @@ export default function InboxZeroAiClient() {
                     key={item}
                     className="flex items-start gap-2 text-sm text-ink-body"
                   >
-                    <span className="mt-0.5 shrink-0 text-emerald-400">
+                    <span className="mt-0.5 shrink-0 text-success">
                       &#x2714;
                     </span>
                     {item}
@@ -260,7 +260,7 @@ export default function InboxZeroAiClient() {
                 delay={index * 0.1}
                 className="flex items-start gap-4 rounded-2xl bg-panel p-5"
               >
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-violet-400/10 text-sm font-semibold text-violet-400">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-tag-violet-soft text-sm font-semibold text-tag-violet">
                   {index + 1}
                 </span>
                 <div>

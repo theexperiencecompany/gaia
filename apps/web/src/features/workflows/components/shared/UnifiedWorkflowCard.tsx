@@ -174,7 +174,7 @@ export default function UnifiedWorkflowCard(props: UnifiedWorkflowCardProps) {
         <SiteLink
           href={href}
           aria-label={title}
-          className="absolute inset-0 z-[1] rounded-3xl"
+          className="absolute inset-0 z-1 rounded-3xl"
         />
       )}
       <div className="flex items-start justify-between">
@@ -251,7 +251,7 @@ export default function UnifiedWorkflowCard(props: UnifiedWorkflowCardProps) {
 
             {resolvedAction !== "none" && (
               <span
-                className="relative z-[2]"
+                className="relative z-2"
                 // Keep Run/Create presses from also triggering the card-level
                 // open/select handler via click/key bubbling.
                 onClick={(e) => e.stopPropagation()}

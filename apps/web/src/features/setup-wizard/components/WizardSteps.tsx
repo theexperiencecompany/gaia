@@ -15,10 +15,6 @@ import { WizardFooter } from "./WizardFooter";
 import { WizardStepContent } from "./WizardStepContent";
 import { WizardStepper } from "./WizardStepper";
 
-const WALLPAPER_STYLE = {
-  backgroundImage: "url('/images/wallpapers/bands_gradient_black.png')",
-} as const;
-
 // One-line reason shown under the footer once Continue is pressed too early.
 const CONTINUE_REASONS: Record<string, string> = {
   provider: "Chat requires a provider — add one to start chatting.",
@@ -100,11 +96,10 @@ export function WizardSteps({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-page backdrop-blur-2xl">
+    <div className="fixed inset-0 z-nav flex flex-col bg-page backdrop-blur-2xl">
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 z-0 bg-center bg-cover opacity-40"
-        style={WALLPAPER_STYLE}
+        className="pointer-events-none absolute inset-0 z-0 bg-bands bg-center bg-cover opacity-40"
       />
 
       <div className="relative z-10">

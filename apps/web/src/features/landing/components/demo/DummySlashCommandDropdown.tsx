@@ -557,7 +557,7 @@ const DummySlashCommandDropdown: React.FC<DummySlashCommandDropdownProps> = ({
             damping: 20,
             stiffness: 300,
           }}
-          className="relative z-[200] mx-auto flex w-full flex-col overflow-hidden rounded-3xl border-1 border-line-strong bg-glass shadow-2xl backdrop-blur-2xl"
+          className="relative z-menu mx-auto flex w-full flex-col overflow-hidden rounded-3xl border-1 border-line-strong bg-glass shadow-modal backdrop-blur-2xl"
           style={{ height: "min(60vh, 420px)" }}
           onClick={(e) => e.stopPropagation()}
         >
@@ -665,8 +665,8 @@ const DummySlashCommandDropdown: React.FC<DummySlashCommandDropdownProps> = ({
                             )}
                             {tool.required_integration && (
                               <div className="flex items-center gap-1">
-                                <Tick02Icon className="h-3 w-3 text-green-400" />
-                                <span className="text-xs text-green-400">
+                                <Tick02Icon className="h-3 w-3 text-success" />
+                                <span className="text-xs text-success">
                                   Connected
                                 </span>
                               </div>

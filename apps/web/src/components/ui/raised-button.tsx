@@ -1,149 +1,61 @@
-"use client";
-
-import * as React from "react";
+import type { ComponentPropsWithRef } from "react";
 import { tv, type VariantProps } from "tailwind-variants";
 
-import { cn } from "@/lib/utils";
-import { getContrastColor, getLuminance, parseColor } from "@/utils/colorUtils";
+const GLOSS =
+  "border before:border-white/60 before:from-white/30 before:to-transparent hover:opacity-80";
 
 const raisedButtonVariants = tv({
-  base: "inline-flex items-center justify-center overflow-hidden dark:bg-ink-faint dark:text-white whitespace-nowrap  text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 relative bg-accent text-accent-foreground hover:bg-accent/90 border border-accent/50 shadow-md before:absolute before:inset-0 before:border-t before:border-white/40 before:bg-gradient-to-b before:from-white/20 before:to-transparent cursor-pointer transition-transform duration-200 active:scale-[0.96] subpixel-antialiased gap-2",
+  base: "relative inline-flex cursor-pointer items-center justify-center gap-2 overflow-hidden whitespace-nowrap text-sm font-medium subpixel-antialiased shadow-raised transition-all duration-200 before:absolute before:inset-0 before:border-t before:bg-linear-to-b focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 active:scale-96 disabled:pointer-events-none disabled:opacity-50",
   variants: {
-    variant: {
-      default: "",
-      // Keep existing variants and add more if needed
+    /** black and white are flat on any theme; the rest carry the gloss. picked fills with the --picked colour. */
+    tone: {
+      accent: `${GLOSS} border-accent bg-accent text-black`,
+      warning: `${GLOSS} border-warning bg-warning text-black`,
+      picked: `${GLOSS} border-picked bg-picked text-white`,
+      neutral: `${GLOSS} border-control bg-control text-ink-strong before:border-white/20 before:from-white/10`,
+      black:
+        "border border-black bg-black text-white before:border-transparent before:from-white/25 before:to-transparent hover:scale-98",
+      white:
+        "border border-transparent bg-white text-black before:border-transparent before:from-transparent before:to-black/6 hover:scale-98",
+    },
+    shape: {
+      default: "rounded-xl before:rounded-xl",
+      large: "rounded-2xl before:rounded-2xl",
+      pill: "rounded-full before:rounded-full",
     },
     size: {
-      default: "h-10 px-4 py-2 rounded-xl before:rounded-xl",
-      sm: "h-9 rounded-lg px-3 before:rounded-lg",
-      lg: "h-11 rounded-lg px-8 before:rounded-lg",
+      default: "h-10 px-4 py-2",
+      sm: "h-9 px-4",
+      lg: "h-11 px-8",
       icon: "h-10 w-10",
     },
   },
   defaultVariants: {
-    variant: "default",
+    tone: "accent",
     size: "default",
+    shape: "default",
   },
 });
 
-export interface ButtonProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement>,
-    VariantProps<typeof raisedButtonVariants> {
-  color?: string; // Add color prop for custom colors
+export type RaisedButtonTone = NonNullable<
+  VariantProps<typeof raisedButtonVariants>["tone"]
+>;
+
+export interface RaisedButtonProps
+  extends ComponentPropsWithRef<"button">,
+    VariantProps<typeof raisedButtonVariants> {}
+
+export function RaisedButton({
+  className,
+  tone,
+  size,
+  shape,
+  ...props
+}: RaisedButtonProps) {
+  return (
+    <button
+      className={raisedButtonVariants({ tone, size, shape, className })}
+      {...props}
+    />
+  );
 }
-
-// Detect if a color is essentially black or white so we can swap to a flat
-// treatment for those two cases only. Every other color keeps the existing
-// glossy raised look untouched.
-type FlatMode = "black" | "white" | null;
-
-const getFlatMode = (color: string | undefined): FlatMode => {
-  if (!color) return null;
-  const rgb = parseColor(color);
-  if (!rgb) return null;
-  const { r, g, b } = rgb;
-  if (r < 24 && g < 24 && b < 24) return "black";
-  if (r > 232 && g > 232 && b > 232) return "white";
-  return null;
-};
-
-// Inline-style overrides for black/white flat modes — used instead of
-// Tailwind classes so the existing glossy treatment (bg-accent,
-// dark:bg-zinc-500, ::before, shadow-md) is neutralised without fighting cva specificity.
-const FLAT_BLACK_STYLE: React.CSSProperties = {
-  background: "linear-gradient(to bottom, #444, #000)",
-  borderColor: "#111113",
-  color: "#ffffff",
-  boxShadow: "none",
-};
-
-// Matched to the reference button on startups.gallery (computed styles):
-// subtle top-to-bottom white gradient, no border, hairline ring via shadow.
-const FLAT_WHITE_STYLE: React.CSSProperties = {
-  background: "linear-gradient(rgb(255, 255, 255) 0%, rgb(235, 238, 240) 100%)",
-  borderColor: "transparent",
-  color: "#18181b",
-  boxShadow:
-    "rgba(0, 0, 0, 0.06) 0px 0px 0px 1px, rgba(0, 0, 0, 0.06) 0px 1px 2px -1px, rgba(0, 0, 0, 0.04) 0px 2px 4px 0px",
-};
-
-const RaisedButton = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, color, style = {}, ...props }, ref) => {
-    const Comp = "button";
-    const mode = getFlatMode(color);
-
-    // Custom-color glossy treatment (untouched legacy path).
-    const dynamicStyles = React.useMemo(() => {
-      if (!color || mode) return {};
-
-      try {
-        const rgb = parseColor(color);
-        if (!rgb) return {};
-
-        const luminance = getLuminance(rgb);
-        const textColor = getContrastColor(luminance);
-        const borderOpacity = 0.5;
-        const hoverOpacity = 0.9;
-        const whiteBorderOpacity = 0.6;
-        const whiteGradientOpacity = 0.3;
-        const shadowOpacity = 0.2;
-        const shadowSpread = "0px";
-        const shadowBlur = "5px";
-
-        return {
-          backgroundColor: color,
-          color: textColor,
-          borderColor: `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${borderOpacity})`,
-          "--hover-bg": `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${hoverOpacity})`,
-          "--border": `rgba(255, 255, 255, ${whiteBorderOpacity})`,
-          "--gradient": `rgba(255, 255, 255, ${whiteGradientOpacity})`,
-          "--shadow-color": `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${shadowOpacity})`,
-          boxShadow: `0 4px ${shadowBlur} ${shadowSpread} var(--shadow-color)`,
-          transition: "all 0.2s ease-in-out",
-        };
-      } catch (e) {
-        console.error("Error processing color:", e);
-        return {};
-      }
-    }, [color, mode]);
-
-    // For flat modes, hide the ::before glossy overlay and remove the dark
-    // theme bg/text override that ships in the cva base, while keeping size
-    // utilities + caller overrides.
-    const flatNeutraliserClass = mode
-      ? "before:hidden hover:scale-[0.98] hover:bg-transparent dark:bg-transparent dark:text-inherit"
-      : "";
-
-    const flatStyle: React.CSSProperties = mode
-      ? mode === "black"
-        ? FLAT_BLACK_STYLE
-        : FLAT_WHITE_STYLE
-      : {};
-
-    // flatNeutraliserClass goes BEFORE the cva/className output so caller-
-    // provided classes (e.g. a custom `hover:scale-*`) win the merge.
-    const computedClassName = cn(
-      flatNeutraliserClass,
-      raisedButtonVariants({ variant, size, className }),
-      !mode &&
-        color &&
-        "hover:bg-[color:var(--hover-bg)] before:border-[color:var(--border)] before:from-[color:var(--gradient)] hover:opacity-80",
-    );
-
-    return (
-      <Comp
-        className={computedClassName}
-        ref={ref}
-        style={{
-          ...style,
-          ...dynamicStyles,
-          ...flatStyle,
-        }}
-        {...props}
-      />
-    );
-  },
-);
-RaisedButton.displayName = "RaisedButton";
-
-export { RaisedButton };

@@ -55,10 +55,10 @@ function ReplyQuote({
         className="absolute inset-y-2 left-1.5 w-1 rounded-full bg-ink-muted transition-colors group-hover/quote:bg-accent"
       />
       <div className="flex flex-col overflow-hidden">
-        <span className="text-[11px] font-semibold text-ink-muted">
+        <span className="text-2xs font-semibold text-ink-muted">
           {replyToMessage.role === "user" ? "You" : "GAIA"}
         </span>
-        <span className="truncate text-[12px] text-ink-faint">{truncated}</span>
+        <span className="truncate text-xs text-ink-faint">{truncated}</span>
       </div>
     </button>
   );
@@ -153,7 +153,7 @@ function BubbleContent({
       <MarkdownRenderer content={content} isStreaming={isStreaming} />
       {!!disclaimer && showDisclaimer && (
         <Chip color="warning" size="sm" variant="soft">
-          <Alert01Icon className="text-warning-500" height={17} />
+          <Alert01Icon className="text-warning" height={17} />
           <Chip.Label className="text-xs font-medium">{disclaimer}</Chip.Label>
         </Chip>
       )}

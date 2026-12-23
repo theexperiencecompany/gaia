@@ -39,11 +39,11 @@ export default function PipelineBriefCard() {
           height: 16,
           showBackground: false,
         })}
-        <span className="text-[11px] font-medium text-ink-muted">
+        <span className="text-2xs font-medium text-ink-muted">
           Today's pipeline: Thursday, March 6
         </span>
       </div>
-      <p className="mb-3 text-[11px] text-ink-faint">
+      <p className="mb-3 text-2xs text-ink-faint">
         3 deals need your attention
       </p>
       <div className="space-y-2">
@@ -54,7 +54,7 @@ export default function PipelineBriefCard() {
                 {item.company}: {item.value}
               </span>
               {item.urgent && (
-                <span className="rounded-full bg-red-500/15 px-2 py-0.5 text-[10px] text-red-400">
+                <span className="rounded-full bg-danger-soft px-2 py-0.5 text-3xs text-danger">
                   Urgent
                 </span>
               )}
@@ -65,7 +65,7 @@ export default function PipelineBriefCard() {
         ))}
       </div>
       <div className="mt-3 border-t border-line pt-3">
-        <p className="text-[11px] text-ink-faint">
+        <p className="text-2xs text-ink-faint">
           2 calls today at 11am + 3pm · 1 proposal due by EOD
         </p>
       </div>

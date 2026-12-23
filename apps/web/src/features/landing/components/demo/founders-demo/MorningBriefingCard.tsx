@@ -27,7 +27,7 @@ export default function MorningBriefingCard() {
   return (
     <div className="rounded-2xl bg-card p-4">
       <div className="mb-3 flex items-center gap-2">
-        <span className="text-[11px] font-medium text-ink-muted">
+        <span className="text-2xs font-medium text-ink-muted">
           Prioritized by urgency
         </span>
       </div>

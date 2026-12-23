@@ -107,13 +107,12 @@ export function getEventIcon(event: GoogleCalendarEvent): string {
 export function getEventColor(event: GoogleCalendarEvent): string {
   switch (event.eventType) {
     case "birthday":
-      return "bg-pink-500 hover:bg-pink-600";
+      return "bg-tag-pink";
     case "outOfOffice":
-      return "bg-teal-500 hover:bg-teal-600";
+      return "bg-tag-teal";
     default:
-      if (event.transparency === "transparent")
-        return "bg-purple-500 hover:bg-purple-600";
-      return "bg-blue-500 hover:bg-blue-600";
+      if (event.transparency === "transparent") return "bg-tag-violet";
+      return "bg-tag-blue";
   }
 }
 

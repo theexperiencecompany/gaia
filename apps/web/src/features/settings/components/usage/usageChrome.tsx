@@ -25,7 +25,7 @@ export function InfoTip({ text }: { text: string }) {
       </Tooltip.Trigger>
       <Tooltip.Content
         placement="top"
-        className={`max-w-64 text-xs shadow-xl ${overlayVariants({ surface: "raised" })} ${toneVariants({ tone: "body" })}`}
+        className={`max-w-64 text-xs shadow-floating ${overlayVariants({ surface: "raised" })} ${toneVariants({ tone: "body" })}`}
       >
         {text}
       </Tooltip.Content>

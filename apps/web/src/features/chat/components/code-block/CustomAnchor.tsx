@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 // `text-accent` reads fine. The user bubble is `#00bbff` (same as
 // --color-primary), so we switch to a black-text/translucent-black chip there.
 const DARK_BUBBLE_LINK =
-  "bg-accent/20 text-accent hover:text-white hover:underline";
+  "bg-accent-soft text-accent hover:text-white hover:underline";
 const LIGHT_BUBBLE_LINK = "bg-black/10 text-black underline hover:bg-black/20";
 
 // Global set to track failed image URLs across all instances
@@ -134,7 +134,7 @@ function WebsiteLoadingSkeleton() {
 
 function WebsiteErrorState() {
   return (
-    <div className="flex items-center gap-2 p-3 text-red-400">
+    <div className="flex items-center gap-2 p-3 text-danger">
       <GlobalIcon className="h-4 w-4" />
       <span className="text-sm">Failed to load preview</span>
     </div>
@@ -398,7 +398,7 @@ const CustomAnchor = memo(
               {...props}
               className={cn(
                 props.className,
-                "not-prose max-w-full",
+                "max-w-full",
                 truncatesLabel ? "align-bottom" : "align-baseline",
               )}
             />
@@ -442,7 +442,7 @@ const CustomAnchor = memo(
             className: toneVariants({
               tone: "strong",
               className:
-                "relative max-w-[280px] min-w-[280px] border-2 border-line p-3 shadow-lg",
+                "relative max-w-[280px] min-w-[280px] border-2 border-line p-3 shadow-floating",
             }),
           })}
         >

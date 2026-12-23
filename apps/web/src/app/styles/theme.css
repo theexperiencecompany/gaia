@@ -9,29 +9,10 @@
     var(--font-geist-mono), ui-monospace, "Cascadia Code", "Source Code Pro",
     Menlo, Consolas, "DejaVu Sans Mono", monospace;
 
-  /* For toasts */
-
   /* Colors */
   --normal-bg: var(--color-page);
   --color-white: #ffffff;
   --color-white-foreground: #000000;
-
-  /* Command colors */
-  --color-command-bg: #1e293b;
-  --color-command-text: #f8fafc;
-  --color-command-border: #334155;
-
-  /* v2's warning ramp (@heroui/theme colors.ts), the one status colour with steps. */
-  --color-warning-50: #fefce8;
-  --color-warning-100: #fdedd3;
-  --color-warning-200: #fbdba7;
-  --color-warning-300: #f9c97c;
-  --color-warning-400: #f7b750;
-  --color-warning-500: #f5a524;
-  --color-warning-600: #c4841d;
-  --color-warning-700: #936316;
-  --color-warning-800: #62420e;
-  --color-warning-900: #312107;
 
   --color-ring: hsl(var(--ring));
 
@@ -40,6 +21,30 @@
   --border-radius-lg: var(--radius);
   --border-radius-md: calc(var(--radius) - 2px);
   --border-radius-sm: calc(var(--radius) - 4px);
+
+  /* Landing display type, and the tracked-out capitals of a printed label. */
+  --text-display: clamp(2.8rem, 8.3vw, 5rem);
+  --text-watermark: 40vw;
+  --text-intro: clamp(3rem, 9vw, 7.5rem);
+  --text-intro-sm: clamp(1.375rem, 3.2vw, 2.75rem);
+  --background-image-bands: url("/images/wallpapers/bands_gradient_black.png");
+  --background-image-accent-glow: radial-gradient(
+    closest-side,
+    rgb(0 187 255 / 0.7),
+    rgb(0 187 255 / 0.25) 35%,
+    rgb(0 187 255 / 0.06) 65%,
+    transparent 80%
+  );
+  --leading-display: 1.1;
+  --tracking-caps: 0.2em;
+  --radius-app-icon: 22%;
+  --inset-shadow-glow: inset 0 0 48px 8px color-mix(in oklab, var(--color-accent) 55%, transparent);
+
+  /* Stacking, once content (z-0 to z-40) is left behind. */
+  --z-index-nav: 50;
+  --z-index-modal: 50;
+  --z-index-menu: 50;
+  --z-index-top: 1000;
 
   /* Animations */
   --animate-shine: shine 1s linear infinite;
@@ -55,16 +60,34 @@
   --animate-caret-blink: caret-blink 1.25s ease-out infinite;
 }
 
-/* Dark swaps the warning ramp as v2 did (50<->900, 100<->800, 200<->700, 300<->600, 400/500 held). */
-.dark {
-  --color-warning-50: #312107;
-  --color-warning-100: #62420e;
-  --color-warning-200: #936316;
-  --color-warning-300: #c4841d;
-  --color-warning-400: #f5a524;
-  --color-warning-500: #f7b750;
-  --color-warning-600: #f9c97c;
-  --color-warning-700: #fbdba7;
-  --color-warning-800: #fdedd3;
-  --color-warning-900: #fefce8;
+/* A colour somebody picked (a calendar, a project, a workflow icon) reaches an element as
+   style={{ "--picked": color }}. --picked-ink-share says how much of it words keep. */
+@theme {
+  --picked-ink-share: 100%;
+}
+@utility bg-picked {
+  background-color: var(--picked);
+}
+@utility bg-picked-soft {
+  background-color: color-mix(in oklab, var(--picked) var(--picked-share, 20%), transparent);
+}
+@utility text-picked {
+  color: color-mix(in oklab, var(--picked) var(--picked-ink-share), black);
+}
+@utility border-picked {
+  border-color: var(--picked);
+}
+
+/* The bright sweep over dim text that marks work in progress. */
+@utility text-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--color-ink-strong) 30%, transparent) 20%,
+    var(--color-ink-strong) 50%,
+    color-mix(in oklab, var(--color-ink-strong) 30%, transparent) 80%
+  );
+  background-size: 200% 100%;
+  background-clip: text;
+  color: transparent;
+  animation: var(--animate-shine);
 }

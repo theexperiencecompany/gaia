@@ -43,10 +43,10 @@ export function StatusIndicator({
         {stage === "complete" ? (
           <m.span
             {...motionProps}
-            className="col-start-1 row-start-1 grid place-items-center text-emerald-400"
+            className="col-start-1 row-start-1 grid place-items-center text-success"
             key="complete"
           >
-            <CheckmarkCircle02Icon className="size-[18px]" />
+            <CheckmarkCircle02Icon className="size-4.5" />
           </m.span>
         ) : (
           <m.span

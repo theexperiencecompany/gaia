@@ -230,7 +230,7 @@ const RecurrenceSelector: React.FC<RecurrenceSelectorProps> = ({
                   : [...customRecurrenceDays, day.value];
                 onCustomRecurrenceDaysChange(newDays);
               }}
-              className={`flex size-9 items-center justify-center rounded-full text-sm font-medium transition-colors ${customRecurrenceDays.includes(day.value) ? "bg-blue-600 text-white" : "bg-chip text-ink-muted hover:bg-tint"}`}
+              className={`flex size-9 items-center justify-center rounded-full text-sm font-medium transition-colors ${customRecurrenceDays.includes(day.value) ? "bg-tag-blue text-white" : "bg-chip text-ink-muted hover:bg-tint"}`}
             >
               {day.label}
             </button>
@@ -270,11 +270,11 @@ const CalendarSelector: React.FC<CalendarSelectorProps> = ({
       >
         {selectedCalendarId && (
           <div
-            className="size-3 rounded-full"
+            className="size-3 rounded-full bg-picked"
             style={{
-              backgroundColor:
+              "--picked":
                 calendars.find((cal) => cal.id === selectedCalendarId)
-                  ?.backgroundColor || "#3b82f6",
+                  ?.backgroundColor || "var(--color-tag-blue)",
             }}
           />
         )}
@@ -290,9 +290,9 @@ const CalendarSelector: React.FC<CalendarSelectorProps> = ({
               textValue={`${cal.summary ?? ""}${cal.primary ? " (Primary)" : ""}`}
             >
               <div
-                className="size-3 rounded-full"
+                className="size-3 rounded-full bg-picked"
                 style={{
-                  backgroundColor: cal.backgroundColor || "#3b82f6",
+                  "--picked": cal.backgroundColor || "var(--color-tag-blue)",
                 }}
               />
               {cal.summary}
@@ -365,7 +365,7 @@ const DeleteEventButton: React.FC<DeleteEventButtonProps> = ({
     type="button"
     onClick={onConfirmDelete}
     disabled={disabled}
-    className="cursor-pointer rounded-lg bg-chip p-2.5 text-red-400 transition-[background-color,transform] hover:bg-red-500/10 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+    className="cursor-pointer rounded-lg bg-chip p-2.5 text-danger transition-[background-color,transform] hover:bg-danger-soft active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
     aria-label="Delete event"
   >
     <Delete02Icon className="size-4" />

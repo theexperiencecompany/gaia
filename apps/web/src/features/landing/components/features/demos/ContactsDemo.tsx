@@ -39,7 +39,7 @@ function ContactCard() {
             </div>
           </div>
           <div className="flex shrink-0 gap-1.5">
-            <span className="flex items-center gap-1 rounded-full bg-red-500/15 px-2 py-0.5 text-[10px] font-medium text-red-400">
+            <span className="flex items-center gap-1 rounded-full bg-danger-soft px-2 py-0.5 text-3xs font-medium text-danger">
               {getToolCategoryIcon("gmail", {
                 width: 10,
                 height: 10,
@@ -47,7 +47,7 @@ function ContactCard() {
               })}
               Gmail
             </span>
-            <span className="flex items-center gap-1 rounded-full bg-orange-500/15 px-2 py-0.5 text-[10px] font-medium text-orange-400">
+            <span className="flex items-center gap-1 rounded-full bg-tag-orange-soft px-2 py-0.5 text-3xs font-medium text-tag-orange">
               {getToolCategoryIcon("hubspot", {
                 width: 10,
                 height: 10,
@@ -59,13 +59,13 @@ function ContactCard() {
         </div>
         <div className="mt-3 space-y-1.5">
           <div className="flex items-center gap-2">
-            <span className="w-12 text-[11px] text-ink-faint">Email</span>
+            <span className="w-12 text-2xs text-ink-faint">Email</span>
             <span className="text-xs text-ink-body">
               alex.chen@acmecorp.com
             </span>
           </div>
           <div className="flex items-center gap-2">
-            <span className="w-12 text-[11px] text-ink-faint">Phone</span>
+            <span className="w-12 text-2xs text-ink-faint">Phone</span>
             <span className="text-xs text-ink-body">+1 (415) 555-0142</span>
           </div>
         </div>

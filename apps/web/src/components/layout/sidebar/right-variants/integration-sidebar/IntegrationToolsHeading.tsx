@@ -37,7 +37,7 @@ export function IntegrationToolsHeading({
   if (toolCount === 0) {
     if (!setupFailed) return null;
     return (
-      <p className="mt-3 text-xs text-red-400 relative right-1">
+      <p className="mt-3 text-xs text-danger relative right-1">
         {TOOLS_SETUP_FAILED}
       </p>
     );

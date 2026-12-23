@@ -4,7 +4,6 @@ import { parseISO } from "date-fns";
 import Image from "next/image";
 import Link from "next/link";
 
-import { chipVariants } from "@/components/shared/controlVariants";
 import type { BlogPostMeta } from "@/lib/blog";
 import { getImageDimensions } from "@/lib/imageDimensions";
 
@@ -50,10 +49,7 @@ export function BlogCard({
                 variant="soft"
                 color="accent"
                 size="sm"
-                className={chipVariants({
-                  hue: "brand",
-                  className: "absolute top-3 right-3",
-                })}
+                className="absolute top-3 right-3"
               >
                 Featured
               </Chip>

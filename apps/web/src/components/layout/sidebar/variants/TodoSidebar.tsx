@@ -29,7 +29,8 @@ const HighPriorityIcon = () => (
   <Flag02Icon
     width={18}
     height={18}
-    style={{ color: priorityTextColors[Priority.HIGH] }}
+    className="text-picked"
+    style={{ "--picked": priorityTextColors[Priority.HIGH] }}
   />
 );
 
@@ -37,7 +38,8 @@ const MediumPriorityIcon = () => (
   <Flag02Icon
     width={18}
     height={18}
-    style={{ color: priorityTextColors[Priority.MEDIUM] }}
+    className="text-picked"
+    style={{ "--picked": priorityTextColors[Priority.MEDIUM] }}
   />
 );
 
@@ -45,7 +47,8 @@ const LowPriorityIcon = () => (
   <Flag02Icon
     width={18}
     height={18}
-    style={{ color: priorityTextColors[Priority.LOW] }}
+    className="text-picked"
+    style={{ "--picked": priorityTextColors[Priority.LOW] }}
   />
 );
 
@@ -54,7 +57,7 @@ const LabelTagIcon = () => <Tag01Icon width={18} height={18} />;
 function ProjectIcon({ color }: { color?: string }) {
   return (
     <div className="flex items-center">
-      <Folder02Icon className="w-[20px]" style={{ color }} />
+      <Folder02Icon className="w-5 text-picked" style={{ "--picked": color }} />
     </div>
   );
 }
@@ -132,7 +135,7 @@ function SidebarSection({
             size="sm"
             onPress={() => onItemClick(item)}
           >
-            <item.icon className="w-[20px]" color={item.iconColor} />
+            <item.icon className="w-5" color={item.iconColor} />
             {item.label}
             {item.count !== undefined && (
               <span className="ml-auto text-xs">{item.count}</span>
@@ -267,7 +270,7 @@ export default function TodoSidebar() {
         {/* TODO: fix implementation on backend then integrate. */}
 
         {isInitialLoad && loading ? (
-          <div className="flex h-[400px] w-full items-center justify-center">
+          <div className="flex h-100 w-full items-center justify-center">
             <Spinner />
           </div>
         ) : (

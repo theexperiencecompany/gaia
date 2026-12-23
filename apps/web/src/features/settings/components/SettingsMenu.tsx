@@ -29,6 +29,7 @@ import {
   usePlatformDetection,
 } from "@/hooks/ui/usePlatformDetection";
 import { useConfirmation } from "@/hooks/useConfirmation";
+import { cn } from "@/lib/utils";
 import { useNestedMenu } from "../hooks/useNestedMenu";
 import {
   type SettingsMenuItem,
@@ -38,11 +39,11 @@ import { NestedMenuTooltip } from "./NestedMenuTooltip";
 
 export type ModalAction = "clear_chats" | "logout";
 
-const ICON_CLASSES = "w-[18px] h-[18px]";
+const ICON_CLASSES = "w-4.5 h-4.5";
 
 const socialMediaColorMap: Record<string, string> = {
-  discord: "#5865F2",
-  whatsapp: "#25d366",
+  discord: "text-discord",
+  whatsapp: "text-whatsapp",
 };
 
 interface SubmenuControllers {
@@ -141,7 +142,7 @@ function SettingsSubmenuFlyouts({
     key: platform.platform,
     label: platform.shortName,
     iconElement: (
-      <div className="relative h-[18px] w-[18px]">
+      <div className="relative h-4.5 w-4.5">
         <Image
           src={platform.iconPath}
           alt={platform.displayName}
@@ -288,7 +289,7 @@ export default function SettingsMenu({
           offset={21}
           className={overlayVariants({
             surface: "secondary",
-            className: "dark shadow-xl",
+            className: "dark shadow-floating",
           })}
         >
           <Dropdown.Menu aria-label="Settings Menu">
@@ -304,7 +305,7 @@ export default function SettingsMenu({
                     const itemClassName = toneVariants({
                       tone: isQuiet ? "muted" : "default",
                       interactive: isQuiet,
-                      className: item.customClassNames?.title,
+                      className: cn(item.customClassNames?.title, iconColor),
                     });
 
                     // Handle nested menus (What's new, Download, Resources, Support)
@@ -341,12 +342,9 @@ export default function SettingsMenu({
                         variant={item.color === "danger" ? "danger" : "default"}
                         onAction={() => handleItemAction(item)}
                         className={itemClassName}
-                        style={iconColor ? { color: iconColor } : undefined}
                       >
                         {item.iconElement ??
-                          (Icon && (
-                            <Icon className={ICON_CLASSES} color={iconColor} />
-                          ))}
+                          (Icon && <Icon className={ICON_CLASSES} />)}
                         {item.label}
                       </Dropdown.Item>
                     );

@@ -51,8 +51,9 @@ export default function RecurrenceFieldChip({
                 variant="ghost"
                 tone={isOptionSelected ? "ink" : "faint"}
                 fullWidth
+                inset="snug"
                 aria-pressed={isOptionSelected}
-                className="justify-start gap-2 px-3 text-sm"
+                className="justify-start gap-2 text-sm"
                 onPress={() => {
                   onChange(option.value);
                   onClose();

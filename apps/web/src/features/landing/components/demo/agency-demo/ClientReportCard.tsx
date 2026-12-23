@@ -34,7 +34,7 @@ export default function ClientReportCard() {
         <span className="flex-1 text-sm font-medium text-ink">
           Weekly Status Report: TechCorp
         </span>
-        <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] text-emerald-400">
+        <span className="rounded-full bg-success-soft px-1.5 py-0.5 text-3xs text-success">
           Draft ready
         </span>
       </div>
@@ -50,7 +50,7 @@ export default function ClientReportCard() {
           <CheckmarkCircle02Icon
             width={12}
             height={12}
-            className="text-emerald-400"
+            className="text-success"
           />
           Completed this week:
         </p>
@@ -61,7 +61,7 @@ export default function ClientReportCard() {
         ))}
 
         <p className="mb-0.5 mt-2 flex items-center gap-1 text-xs font-medium text-ink">
-          <Loading03Icon width={12} height={12} className="text-amber-400" />
+          <Loading03Icon width={12} height={12} className="text-warning" />
           In Progress:
         </p>
         {IN_PROGRESS_ITEMS.map((item) => (
@@ -84,13 +84,11 @@ export default function ClientReportCard() {
           <Target02Icon width={12} height={12} className="text-ink-muted" />
           Timeline:
         </p>
-        <p className="text-xs text-emerald-400">
-          On track: launch target March 22
-        </p>
+        <p className="text-xs text-success">On track: launch target March 22</p>
       </div>
 
       <div className="mt-3 flex items-center gap-2">
-        <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[10px] text-accent">
+        <span className="rounded-full bg-accent-soft px-2 py-0.5 text-3xs text-accent">
           cc: project@techcorp.com
         </span>
       </div>

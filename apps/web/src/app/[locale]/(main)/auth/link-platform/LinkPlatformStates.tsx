@@ -22,7 +22,7 @@ interface LinkedSuccessCardProps {
 export function LinkedSuccessCard({ platformName }: LinkedSuccessCardProps) {
   return (
     <LinkCard>
-      <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-success/15">
+      <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-success-soft">
         <CheckmarkCircle02Icon className="h-9 w-9 text-success" />
       </div>
       <h2 className="mb-2 text-xl font-semibold text-ink-strong">

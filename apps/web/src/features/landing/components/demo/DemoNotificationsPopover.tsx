@@ -30,7 +30,7 @@ export default function DemoNotificationsPopover({
         <>
           {/* Click-outside backdrop */}
           <div
-            className="fixed inset-0 z-[150]"
+            className="fixed inset-0 z-menu"
             onClick={onClose}
             onKeyDown={(e) => e.key === "Escape" && onClose()}
           />
@@ -40,7 +40,7 @@ export default function DemoNotificationsPopover({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8, scale: 0.96 }}
             transition={{ duration: 0.15, ease }}
-            className="absolute right-2 top-12 z-[200] w-96 overflow-hidden rounded-2xl border border-line-strong bg-card p-0 shadow-xl"
+            className="absolute right-2 top-12 z-menu w-96 overflow-hidden rounded-2xl border border-line-strong bg-card p-0 shadow-floating"
           >
             {/* Tabs — mirrors HeroUI Tabs underlined */}
             <div className="flex w-full border-b border-line-strong">
@@ -53,7 +53,7 @@ export default function DemoNotificationsPopover({
                 >
                   <span className="capitalize">{tab}</span>
                   {tab === "unread" && unreadNotifications.length > 0 && (
-                    <span className="flex h-4 w-4 items-center justify-center rounded-full bg-accent text-[10px] font-medium text-black">
+                    <span className="flex h-4 w-4 items-center justify-center rounded-full bg-accent text-3xs font-medium text-black">
                       {unreadNotifications.length}
                     </span>
                   )}
@@ -69,7 +69,7 @@ export default function DemoNotificationsPopover({
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
-                          <h4 className="max-w-[250px] truncate text-sm font-medium text-ink">
+                          <h4 className="max-w-62.5 truncate text-sm font-medium text-ink">
                             {n.title}
                           </h4>
                           {n.unread && (

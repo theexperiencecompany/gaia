@@ -265,7 +265,7 @@ export default function MemoryGraphDemo() {
           className="pointer-events-none absolute z-10"
           style={{ left: tooltip.x, top: tooltip.y }}
         >
-          <Card className="border border-line-strong bg-card shadow-lg">
+          <Card className="border border-line-strong bg-card shadow-floating">
             <Card.Content className="p-2">
               <div className="max-w-48 text-xs text-ink">{tooltip.content}</div>
             </Card.Content>

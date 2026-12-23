@@ -114,14 +114,14 @@ export default function SubtaskManager({
             value={newSubtaskTitle}
             onChange={(e) => setNewSubtaskTitle(e.target.value)}
             onKeyDown={(e) => handleKeyDown(e, "add")}
-            className="hover:bg-tint h-9 rounded-lg border-0 bg-card text-sm text-ink placeholder:text-ink-faint focus:ring-0 focus:outline-none focus-visible:ring-ink-ghost focus-visible:ring-2"
+            className="h-9"
           />
         </div>
         <Button
-          size="sm"
+          size="square"
+          variant="card"
           onClick={handleAddSubtask}
           disabled={!newSubtaskTitle.trim()}
-          className={`h-9 w-9 rounded-lg border-0 p-0 ${!newSubtaskTitle.trim() ? "hover:bg-tint bg-card text-ink-ghost" : "hover:bg-tint bg-card text-ink"}`}
         >
           <PlusSignIcon size={16} />
         </Button>
@@ -133,7 +133,7 @@ export default function SubtaskManager({
           {subtasks.map((subtask) => (
             <div
               key={subtask.id}
-              className="group hover:bg-tint flex items-center gap- rounded-xl transition-colors p-2"
+              className="group hover:bg-tint flex items-center rounded-xl transition-colors p-2"
             >
               <Checkbox
                 isSelected={subtask.completed}
@@ -156,23 +156,21 @@ export default function SubtaskManager({
                     value={editingTitle}
                     onChange={(e) => setEditingTitle(e.target.value)}
                     onKeyDown={(e) => handleKeyDown(e, "edit")}
-                    className="bg-control h-7 flex-1 rounded-md border-0 text-sm text-ink focus:ring-0 focus:outline-none focus-visible:ring-line-strong focus-visible:ring-2"
+                    className="h-7"
                     autoFocus
                   />
                   <Button
-                    size="sm"
+                    size="mini"
                     onClick={handleSaveEdit}
-                    variant="ghost"
+                    variant="quiet"
                     disabled={!editingTitle.trim()}
-                    className="h-7 w-7 rounded-md border-0 p-0 text-ink-muted hover:bg-control-hover hover:text-ink"
                   >
                     <Tick02Icon />
                   </Button>
                   <Button
-                    size="sm"
-                    variant="ghost"
+                    size="mini"
+                    variant="quiet"
                     onClick={handleCancelEdit}
-                    className="h-7 w-7 rounded-md border-0 p-0 text-ink-muted hover:bg-control-hover hover:text-ink"
                   >
                     <Cancel01Icon size={12} />
                   </Button>
@@ -190,10 +188,10 @@ export default function SubtaskManager({
                     {subtask.title}
                   </button>
                   <Button
-                    size="sm"
-                    variant="ghost"
+                    size="mini"
+                    variant="quiet-danger"
                     onClick={() => handleDeleteSubtask(subtask.id)}
-                    className="h-7 w-7 rounded-md border-0 p-0 text-ink-faint opacity-0 transition-opacity group-hover:opacity-100 hover:bg-control-hover hover:text-red-400"
+                    className="opacity-0 group-hover:opacity-100"
                   >
                     <Cancel01Icon size={14} />
                   </Button>

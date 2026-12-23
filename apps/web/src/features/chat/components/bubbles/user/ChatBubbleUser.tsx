@@ -178,7 +178,7 @@ export default function ChatBubbleUser({
                 {isEmojiOnly ? (
                   <div className={textClassName}>{text}</div>
                 ) : (
-                  <div className="max-w-[30vw] select-text text-[15px]">
+                  <div className="max-w-[30vw] select-text text-base">
                     <MarkdownRenderer
                       content={text}
                       isStreaming={loading}

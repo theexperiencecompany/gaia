@@ -51,7 +51,7 @@ function Calendar({
         nav_button_next: "absolute right-1",
         table: "w-full border-collapse space-x-1",
         head_row: "flex",
-        head_cell: "text-ink-muted rounded-md w-8 font-normal text-[0.8rem]",
+        head_cell: "text-ink-muted rounded-md w-8 font-normal text-sm",
         row: "flex w-full mt-2",
         cell: cn(
           "relative p-0 text-center text-sm focus-within:relative focus-within:z-20",
@@ -67,13 +67,12 @@ function Calendar({
           props.mode === "single" && "aria-selected:rounded-md",
         ),
         day_range_start:
-          "day-range-start rounded-l-md rounded-r-none aria-selected:bg-accent aria-selected:text-accent-foreground aria-selected:hover:bg-accent aria-selected:hover:text-accent-foreground",
+          "rounded-l-md rounded-r-none aria-selected:bg-accent aria-selected:text-accent-foreground aria-selected:hover:bg-accent aria-selected:hover:text-accent-foreground",
         day_range_end:
-          "day-range-end rounded-r-md rounded-l-none aria-selected:bg-accent aria-selected:text-accent-foreground aria-selected:hover:bg-accent aria-selected:hover:text-accent-foreground",
-        day_selected:
-          "bg-accent text-accent-foreground hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground",
+          "rounded-r-md rounded-l-none aria-selected:bg-accent aria-selected:text-accent-foreground aria-selected:hover:bg-accent aria-selected:hover:text-accent-foreground",
+        day_selected: "bg-accent text-accent-foreground hover:bg-accent-hover",
         day_outside:
-          "day-outside text-ink-muted opacity-50 aria-selected:text-ink-muted aria-selected:opacity-30",
+          "text-ink-muted opacity-50 aria-selected:text-ink-muted aria-selected:opacity-30",
         day_disabled: "text-ink-muted opacity-50",
         day_range_middle: "rounded-none",
         day_hidden: "invisible",

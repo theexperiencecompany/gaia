@@ -101,7 +101,7 @@ export default async function PersonasHubPage({ params }: PageProps) {
 
         {/* Featured Experiences */}
         <section className="mb-16">
-          <p className="mb-4 text-[11px] font-semibold uppercase tracking-widest text-ink-faint">
+          <p className="mb-4 text-2xs font-semibold uppercase tracking-widest text-ink-faint">
             {t("featured_experiences")}
           </p>
 
@@ -109,7 +109,7 @@ export default async function PersonasHubPage({ params }: PageProps) {
           {heroPersona && (
             <SiteLink
               href="/for/startup-founders"
-              className="group mb-4 flex flex-col gap-3 rounded-3xl bg-accent/10 p-6 transition-colors hover:bg-accent/15"
+              className="group mb-4 flex flex-col gap-3 rounded-3xl bg-accent-soft p-6 transition-colors hover:bg-accent-soft-hover"
             >
               <div className="flex items-center gap-3">
                 <h2 className="text-2xl font-semibold text-accent">
@@ -132,7 +132,7 @@ export default async function PersonasHubPage({ params }: PageProps) {
               <SiteLink
                 key={persona.slug}
                 href={`/for/${persona.slug}`}
-                className="group flex flex-col gap-2 rounded-3xl bg-accent/10 p-5 transition-colors hover:bg-accent/15"
+                className="group flex flex-col gap-2 rounded-3xl bg-accent-soft p-5 transition-colors hover:bg-accent-soft-hover"
               >
                 <h2 className="text-xl font-semibold text-accent transition-colors">
                   {persona.role}
@@ -152,7 +152,7 @@ export default async function PersonasHubPage({ params }: PageProps) {
         {/* All other roles */}
         {otherPersonas.length > 0 && (
           <section>
-            <p className="mb-4 text-[11px] font-semibold uppercase tracking-widest text-ink-faint">
+            <p className="mb-4 text-2xs font-semibold uppercase tracking-widest text-ink-faint">
               {t("all_roles")}
             </p>
             <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">

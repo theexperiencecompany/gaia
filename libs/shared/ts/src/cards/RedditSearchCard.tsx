@@ -56,7 +56,7 @@ export function RedditSearchCard({
                 <Box className="flex items-start justify-between gap-2">
                   <Box className="min-w-0 flex-1">
                     <Box className="mb-1 flex items-center gap-1.5 text-xs">
-                      <Text className="font-semibold text-[#FF4500]">
+                      <Text className="font-semibold text-reddit">
                         {post.subreddit}
                       </Text>
                       <Text className="text-ink-faint">•</Text>
@@ -66,7 +66,7 @@ export function RedditSearchCard({
                         {formatPostTime(post.created_utc)}
                       </Text>
                     </Box>
-                    <Heading className="line-clamp-2 text-sm leading-snug font-medium text-ink-strong group-hover:text-[#FF4500]">
+                    <Heading className="line-clamp-2 text-sm leading-snug font-medium text-ink-strong group-hover:text-reddit">
                       {post.title}
                     </Heading>
                   </Box>
@@ -81,7 +81,7 @@ export function RedditSearchCard({
 
                 {/* Stats */}
                 <Box className="flex items-center gap-3 text-xs">
-                  <Box className="flex items-center gap-1 text-[#FF4500]">
+                  <Box className="flex items-center gap-1 text-reddit">
                     <ArrowUp02Icon width={18} height={18} />
                     <Text className="font-medium">
                       {formatCompactNumber(post.score)}

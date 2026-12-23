@@ -5,7 +5,7 @@ import type { ChatMessage } from "@/features/landing/components/demo/founders-de
 
 function ReminderConfirmationCard() {
   return (
-    <div className="rounded-2xl bg-card p-4 w-fit min-w-[300px]">
+    <div className="rounded-2xl bg-card p-4 w-fit min-w-75">
       <p className="text-sm font-semibold text-ink mb-3">
         Review sales pipeline
       </p>
@@ -33,7 +33,7 @@ function ReminderConfirmationCard() {
           </div>
         </div>
         <div className="flex items-center gap-2 px-1 pt-1">
-          <span className="text-xs font-medium text-emerald-400">
+          <span className="text-xs font-medium text-success">
             Reminder set ✓
           </span>
         </div>

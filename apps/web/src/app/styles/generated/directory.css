@@ -72,7 +72,6 @@
 @source "../../../stores/composerStore.ts";
 @source "../../../stores/loginModalStore.ts";
 @source "../../../stores/uiStore.ts";
-@source "../../../utils/colorUtils.ts";
 @source "../../../utils/formatters.ts";
 @source "../../../utils/seoUtils.ts";
 @source "../../../utils/useCaseMeta.ts";

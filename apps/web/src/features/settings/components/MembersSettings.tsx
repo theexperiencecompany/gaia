@@ -25,7 +25,7 @@ export function MembersSettings() {
 
       {members.isLoading && <Skeleton className="h-40 rounded-2xl" />}
       {members.error && (
-        <p className="text-sm text-red-400">Could not load members.</p>
+        <p className="text-sm text-danger">Could not load members.</p>
       )}
       {overview && (
         <>

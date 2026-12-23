@@ -57,7 +57,7 @@ export function ApprovalGroupCard({ items }: ApprovalGroupCardProps) {
     <Box className="flex w-full max-w-2xl flex-col gap-3">
       {pending.length > 1 && (
         <Box className="flex w-full items-center gap-3 rounded-2xl bg-card p-4">
-          <ShieldIcon width={18} className="shrink-0 text-amber-400" />
+          <ShieldIcon width={18} className="shrink-0 text-warning" />
           <Box className="min-w-0 flex-1 text-sm text-ink">
             {pending.length} actions need your approval
           </Box>

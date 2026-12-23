@@ -124,7 +124,7 @@ export const CalendarGrid: React.FC<MultiDayCalendarGridProps> = ({
         <CurrentTimeLine />
 
         <div
-          className="sticky left-0 z-[11] w-20 flex-shrink-0 border-r border-line bg-page"
+          className="sticky left-0 z-11 w-20 flex-shrink-0 border-r border-line bg-page"
           style={{ height: `${hours.length * 64}px` }}
         >
           <CurrentTimeLabel />
@@ -222,21 +222,19 @@ export const CalendarGrid: React.FC<MultiDayCalendarGridProps> = ({
                           <button
                             type="button"
                             key={`event-${eventPos}`}
-                            className="absolute ml-0.5 flex min-h-fit cursor-pointer overflow-hidden rounded-lg text-left text-ink-strong backdrop-blur-3xl transition-opacity duration-200 hover:opacity-80"
+                            className="absolute ml-0.5 flex min-h-fit cursor-pointer overflow-hidden rounded-lg text-left text-ink-strong backdrop-blur-3xl transition-opacity duration-200 hover:opacity-80 bg-picked-soft"
                             style={{
+                              "--picked": eventColor,
                               top: `${eventPos.top}px`,
                               height: `${eventPos.height}px`,
                               left: `${eventPos.left}%`,
                               width: `${eventPos.width - 1}%`,
-                              backgroundColor: `${eventColor}40`,
                             }}
                             onClick={() => onEventClick?.(eventPos.event)}
                           >
                             <div
-                              className="relative left-0 h-full min-h-full max-w-1 min-w-1 rounded-full"
-                              style={{
-                                backgroundColor: eventColor,
-                              }}
+                              className="relative left-0 h-full min-h-full max-w-1 min-w-1 rounded-full bg-picked"
+                              style={{ "--picked": eventColor }}
                             />
                             <div className="p-3">
                               <div className="line-clamp-2 text-xs leading-tight font-medium">

@@ -45,7 +45,7 @@ export default function WorkflowsSidebar() {
           <Tooltip.Content placement="right">
             <span className="flex items-center gap-2">
               New Workflow
-              <Kbd className="text-[10px]">C</Kbd>
+              <Kbd className="text-3xs">C</Kbd>
             </span>
           </Tooltip.Content>
         </Tooltip>

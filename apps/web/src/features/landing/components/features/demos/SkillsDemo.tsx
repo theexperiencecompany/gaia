@@ -46,7 +46,7 @@ const SKILLS: DemoSkill[] = [
 
 function InstalledBadge() {
   return (
-    <span className="shrink-0 text-xs font-medium text-emerald-400">
+    <span className="shrink-0 text-xs font-medium text-success">
       ✓ Installed
     </span>
   );
@@ -64,7 +64,7 @@ function AnimatingBadge({ started, onComplete }: AnimatingBadgeProps) {
     <div className="shrink-0 w-24 h-4 rounded-full bg-control overflow-hidden">
       {started && (
         <m.div
-          className="h-full rounded-full bg-cyan-400"
+          className="h-full rounded-full bg-tag-cyan"
           initial={{ width: "0%" }}
           animate={{ width: "100%" }}
           transition={{ duration: 1.5, ease: "easeInOut" }}
@@ -111,7 +111,7 @@ function SkillRow({
         ) : showDone ? (
           <m.span
             key="done"
-            className="shrink-0 text-xs font-medium text-emerald-400"
+            className="shrink-0 text-xs font-medium text-success"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ duration: 0.3 }}

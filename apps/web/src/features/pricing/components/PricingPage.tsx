@@ -50,7 +50,7 @@ export default function PricingPage({
             wallpaper does instead of speckling the solid background. Heavier
             than the shared default — this wallpaper is bright and soft-focus,
             so it swallows grain the darker blog artwork shows readily. */}
-        <GrainOverlay className="opacity-[0.34]" />
+        <GrainOverlay className="opacity-34" />
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[40vh] bg-linear-to-t from-background via-background to-transparent" />
       </div>
 

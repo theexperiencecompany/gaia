@@ -15,7 +15,7 @@ export default function PageNotFound() {
     <div
       className={`dark flex h-screen w-screen flex-col items-center justify-center gap-4 bg-linear-to-b from-panel to-black ${defaultFont.className}`}
     >
-      <div className="absolute z-0 mx-auto w-full text-center text-[40vw] font-bold text-ink-strong/3">
+      <div className="absolute z-0 mx-auto w-full text-center text-watermark font-bold text-ink-strong/3">
         404
       </div>
       <span className="relative z-1 text-6xl font-medium">Page Not Found</span>
@@ -25,17 +25,13 @@ export default function PageNotFound() {
 
       <div className="flex items-center gap-3">
         <Link href={"/"}>
-          <RaisedButton className="mt-3" color="#2e2e2e">
+          <RaisedButton className="mt-3" tone="neutral">
             <Home01Icon width={18} height={18} color="currentColor" />
             Home
           </RaisedButton>
         </Link>
 
-        <RaisedButton
-          className="mt-3"
-          color="#00bbff"
-          onClick={() => router.back()}
-        >
+        <RaisedButton className="mt-3" onClick={() => router.back()}>
           <ChevronLeft width={18} height={18} />
           Go Back
         </RaisedButton>

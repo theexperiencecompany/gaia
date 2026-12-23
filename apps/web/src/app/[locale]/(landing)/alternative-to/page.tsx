@@ -93,7 +93,7 @@ function AlternativeCard({
         {[0, 1, 2, 3, 4].map((i) => (
           <span
             key={`pip-${i}`}
-            className={`inline-block h-2 w-2 rounded-full ${i < alt.gaiaFitScore ? "bg-emerald-400" : "bg-control"}`}
+            className={`inline-block h-2 w-2 rounded-full ${i < alt.gaiaFitScore ? "bg-success" : "bg-control"}`}
           />
         ))}
         <span className="ml-1 text-xs text-ink-faint">

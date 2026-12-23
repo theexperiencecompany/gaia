@@ -29,7 +29,7 @@ export function ComboHero({ data, t }: ComboSectionProps) {
         <span className="inline-flex items-center rounded-full bg-card px-3 py-1 text-xs font-medium text-ink-muted">
           {t("common.integration")}
         </span>
-        <span className="inline-flex items-center rounded-full bg-accent/10 px-3 py-1 text-xs font-medium text-accent">
+        <span className="inline-flex items-center rounded-full bg-accent-soft px-3 py-1 text-xs font-medium text-accent">
           {t("common.powered_by_gaia")}
         </span>
       </div>

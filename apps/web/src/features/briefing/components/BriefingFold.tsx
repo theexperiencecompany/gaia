@@ -80,7 +80,7 @@ export function BriefingFold({
         ) : (
           <LetterSheet
             style={{ width: BRIEF_LETTER_WIDTH }}
-            className="rounded-2xl shadow-[0_32px_80px_-24px_rgba(0,0,0,0.75)]"
+            className="rounded-2xl shadow-modal"
           >
             {opened?.kind === "text" ? (
               <BriefingEdition

@@ -44,7 +44,7 @@ export default function FinalSection({
 }) {
   return (
     <div className="relative w-full px-4 py-10 sm:px-6 sm:py-14">
-      <div className="relative mx-auto flex min-h-[440px] w-full max-w-7xl flex-col items-center justify-center gap-4 overflow-hidden rounded-[2.5rem] px-4 py-20 sm:min-h-[520px] sm:px-6">
+      <div className="relative mx-auto flex min-h-110 w-full max-w-7xl flex-col items-center justify-center gap-4 overflow-hidden rounded-4xl px-4 py-20 sm:min-h-130 sm:px-6">
         <Image
           src="/images/wallpapers/creation_of_adam.webp"
           alt=""
@@ -56,13 +56,13 @@ export default function FinalSection({
         {/* Legibility scrim over the Earth photo. */}
         <div className="pointer-events-none absolute inset-0 z-10 bg-black/30" />
         {/* Soft outline in the design language — slightly thick, low opacity. */}
-        <div className="pointer-events-none absolute inset-0 z-30 rounded-[2.5rem] border-2 border-line" />
+        <div className="pointer-events-none absolute inset-0 z-30 rounded-4xl border-2 border-line" />
 
         <div className="relative z-20 flex w-full max-w-5xl flex-col items-center justify-center gap-4 text-center">
           <TextSoftBlurIn
             text="Stop doing everything yourself"
             as="h2"
-            className="z-10 px-2 text-center text-[clamp(2.8rem,8.3vw,5rem)] leading-[1.05] font-serif font-normal tracking-tight text-ink-strong md:text-6xl"
+            className="z-10 px-2 text-center text-display leading-display font-serif font-normal tracking-tight text-ink-strong md:text-6xl"
             gradient="linear-gradient(to bottom, #ffffff, #dbdbdb)"
           />
 
@@ -70,11 +70,7 @@ export default function FinalSection({
             Join thousands of professionals who gave their grunt work to GAIA.
           </p>
 
-          <GetStartedButton
-            btnColor="#00bbff"
-            classname="w-full max-w-xs sm:w-auto text-sm sm:text-lg h-9 sm:h-12 px-6 rounded-xl hover:scale-105"
-            text="Get Started"
-          />
+          <GetStartedButton size="large" text="Get Started" />
 
           {showSocials && (
             <div className="mt-3 flex flex-wrap items-center justify-center gap-4 text-ink-body sm:mt-6 max-[700px]:hidden">

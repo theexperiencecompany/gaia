@@ -113,7 +113,7 @@ const UserAvatar = memo(function UserAvatar() {
         loading="lazy"
         decoding="async"
       />
-      <AvatarFallback className="bg-accent/20 text-xs font-medium text-accent">
+      <AvatarFallback className="bg-accent-soft text-xs font-medium text-accent">
         U
       </AvatarFallback>
     </Avatar>
@@ -129,7 +129,7 @@ const AryanAvatar = memo(function AryanAvatar() {
         loading="lazy"
         decoding="async"
       />
-      <AvatarFallback className="bg-accent/20 text-xs font-medium text-accent">
+      <AvatarFallback className="bg-accent-soft text-xs font-medium text-accent">
         AR
       </AvatarFallback>
     </Avatar>
@@ -208,11 +208,7 @@ function DemoLoadingIndicator({
               animate="animate"
               exit="exit"
               transition={tx}
-              className="animate-shine bg-size-[200%_100%] w-fit bg-clip-text text-sm font-medium text-transparent"
-              style={{
-                backgroundImage:
-                  "linear-gradient(90deg, rgb(255 255 255 / 0.3) 20%, rgb(255 255 255) 50%, rgb(255 255 255 / 0.3) 80%)",
-              }}
+              className="text-shimmer w-fit text-sm font-medium"
             >
               {text}
             </m.span>
@@ -509,20 +505,17 @@ function ChatDemoWindow() {
       {/* Demo window */}
       <div
         className={cn(
-          "overflow-hidden rounded-3xl h-[600px] sm:h-[720px] w-[95vw] sm:w-[85vw]",
+          "overflow-hidden rounded-3xl h-150 sm:h-180 w-[95vw] sm:w-[85vw]",
           "transition-[opacity,transform] duration-500 ease-out",
           isInView
             ? "opacity-100 translate-y-0 scale-100"
             : "opacity-0 translate-y-6 scale-95",
         )}
       >
-        <div
-          className="flex h-9 shrink-0 items-center gap-1.5 px-4"
-          style={{ backgroundColor: "var(--color-sidebar)" }}
-        >
-          <div className="h-3 w-3 cursor-pointer rounded-full bg-control transition-colors hover:bg-red-500" />
-          <div className="h-3 w-3 cursor-pointer rounded-full bg-control transition-colors hover:bg-yellow-400" />
-          <div className="h-3 w-3 cursor-pointer rounded-full bg-control transition-colors hover:bg-green-500" />
+        <div className="flex h-9 shrink-0 items-center gap-1.5 px-4 bg-sidebar">
+          <div className="h-3 w-3 cursor-pointer rounded-full bg-control transition-colors hover:bg-danger" />
+          <div className="h-3 w-3 cursor-pointer rounded-full bg-control transition-colors hover:bg-warning" />
+          <div className="h-3 w-3 cursor-pointer rounded-full bg-control transition-colors hover:bg-success" />
           <div className="flex justify-center flex-1">
             <a
               className="ml-4 w-fit py-1.5 text-center text-xs text-ink-faint hover:text-accent"
@@ -543,10 +536,7 @@ function ChatDemoWindow() {
             onPageChange={handlePageChange}
           />
 
-          <div
-            className="relative flex min-w-0 flex-1 flex-col"
-            style={{ backgroundColor: "var(--color-page)" }}
-          >
+          <div className="relative flex min-w-0 flex-1 flex-col bg-page">
             <MemoDemoChatHeader
               sidebarOpen={sidebarOpen}
               activePage={activePage}
@@ -611,7 +601,6 @@ function ChatDemoWindow() {
                             <div className="flex gap-2 animate-in fade-in slide-in-from-bottom-2 duration-300 delay-500">
                               <Link href={signupCtaHref()}>
                                 <RaisedButton
-                                  color={"#00bbff"}
                                   onClick={() => {
                                     track("cta:get_started_clicked", {
                                       location: "chat_demo",
@@ -623,10 +612,7 @@ function ChatDemoWindow() {
                                 </RaisedButton>
                               </Link>
                               <Link href="/login">
-                                <RaisedButton
-                                  className="border-0 outline-none"
-                                  color="var(--color-control)"
-                                >
+                                <RaisedButton tone="neutral">
                                   Login
                                   <Login02Icon width={16} height={16} />
                                 </RaisedButton>
@@ -728,7 +714,7 @@ function ChatDemoWindow() {
                           )}
                         </div>
 
-                        <div className="chatbubblebot_parent flex-1">
+                        <div className="flex-1">
                           {/* Text response */}
                           {showResponse && (
                             <div
@@ -749,7 +735,7 @@ function ChatDemoWindow() {
 
                       {/* Bot hover actions — always last, after all content */}
                       {showResponse && (
-                        <div className="bot-actions ml-10.75 invisible flex flex-col opacity-0 transition-all duration-200 group-hover:visible group-hover:opacity-100">
+                        <div className="ml-10.75 invisible flex flex-col opacity-0 transition-all duration-200 group-hover:visible group-hover:opacity-100">
                           <span className="p-1 py-2 text-xs text-nowrap text-ink-muted select-text">
                             just now
                           </span>
@@ -794,7 +780,7 @@ function ChatDemoWindow() {
       {/* Use case chips + retry — only for chat demo */}
       {activePage === "chats" && (
         <div
-          className={`relative mt-6 flex w-full flex-wrap items-center justify-end sm:justify-between gap-2 max-w-7xl px-4 sm:px-6 transition-[opacity,transform] duration-[400ms] ease-out ${isInView ? "opacity-100 translate-y-0" : "opacity-0 translate-y-3"}`}
+          className={`relative mt-6 flex w-full flex-wrap items-center justify-end sm:justify-between gap-2 max-w-7xl px-4 sm:px-6 transition-[opacity,transform] duration-400 ease-out ${isInView ? "opacity-100 translate-y-0" : "opacity-0 translate-y-3"}`}
         >
           <div className="hidden sm:block" />
           <ToggleButtonGroup

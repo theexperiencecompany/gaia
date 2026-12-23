@@ -9,7 +9,7 @@ const METRICS = [
     valueClass: "text-xl font-semibold text-ink-strong",
     trendUp: true,
     trend: "from 79%",
-    trendClass: "text-[10px] text-emerald-400",
+    trendClass: "text-3xs text-success",
   },
   {
     id: "m-2",
@@ -18,7 +18,7 @@ const METRICS = [
     valueClass: "text-xl font-semibold text-ink-strong",
     trendUp: true,
     trend: "from 12h",
-    trendClass: "text-[10px] text-red-400",
+    trendClass: "text-3xs text-danger",
   },
   {
     id: "m-3",
@@ -27,7 +27,7 @@ const METRICS = [
     valueClass: "text-xl font-semibold text-ink-strong",
     trendUp: false,
     trend: "on track",
-    trendClass: "text-[10px] text-emerald-400",
+    trendClass: "text-3xs text-success",
   },
 ];
 
@@ -35,31 +35,31 @@ const TEAM_MEMBERS = [
   {
     id: "t-1",
     name: "Alex M.",
-    dotClass: "bg-emerald-400",
+    dotClass: "bg-success",
     status: "4 tickets done · 1 PR in review · no blockers",
   },
   {
     id: "t-2",
     name: "Sarah K.",
-    dotClass: "bg-amber-400",
+    dotClass: "bg-warning",
     status: "2 tickets done · PR #214 awaiting review (4d)",
   },
   {
     id: "t-3",
     name: "Maya R.",
-    dotClass: "bg-amber-400",
+    dotClass: "bg-warning",
     status: "Blocked on API schema decision (ENG-407)",
   },
   {
     id: "t-4",
     name: "James T.",
-    dotClass: "bg-emerald-400",
+    dotClass: "bg-success",
     status: "3 tickets done · led incident response",
   },
   {
     id: "t-5",
     name: "Dev K.",
-    dotClass: "bg-red-400",
+    dotClass: "bg-danger",
     status: "OOO until Thursday · ENG-412 unassigned",
   },
 ];
@@ -84,7 +84,7 @@ export default function TeamHealthCard() {
             key={metric.id}
             className="flex flex-1 flex-col items-center rounded-lg bg-inset p-2 text-center"
           >
-            <p className="text-[10px] text-ink-faint mb-0.5">{metric.label}</p>
+            <p className="text-3xs text-ink-faint mb-0.5">{metric.label}</p>
             <p className={metric.valueClass}>{metric.value}</p>
             <p
               className={`${metric.trendClass} flex items-center justify-center gap-0.5`}
@@ -97,7 +97,7 @@ export default function TeamHealthCard() {
       </div>
 
       <div className="mt-3">
-        <p className="mb-1 text-[10px] font-medium uppercase tracking-wide text-ink-faint">
+        <p className="mb-1 text-3xs font-medium uppercase tracking-wide text-ink-faint">
           Team status
         </p>
         <div className="rounded-xl bg-inset p-3">
@@ -121,7 +121,7 @@ export default function TeamHealthCard() {
       </div>
 
       <div className="mt-2 pt-2 border-t border-line">
-        <p className="flex items-center gap-1 text-[11px] text-amber-400">
+        <p className="flex items-center gap-1 text-2xs text-warning">
           <Alert01Icon width={12} height={12} />
           PR cycle time up 53%, likely PR #214 bottleneck
         </p>

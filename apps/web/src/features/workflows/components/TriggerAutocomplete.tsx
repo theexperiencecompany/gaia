@@ -153,9 +153,7 @@ export function TriggerAutocomplete({
           <ListBox
             aria-label="Triggers"
             className={
-              Object.keys(groupedTriggers).length > 2
-                ? "min-h-[300px]"
-                : "h-fit"
+              Object.keys(groupedTriggers).length > 2 ? "min-h-75" : "h-fit"
             }
             renderEmptyState={() => (
               <EmptyState>No matching triggers found.</EmptyState>

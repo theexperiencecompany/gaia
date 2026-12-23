@@ -28,12 +28,12 @@ export function RedditCreatedCard({
 
   const content = (
     <Box className="w-full max-w-2xl rounded-3xl bg-card p-3 text-ink-strong">
-      <ScrollShadow className="max-h-[400px] divide-y divide-line-strong">
+      <ScrollShadow className="max-h-100 divide-y divide-line-strong">
         {allItems.map((item) => (
           <Box key={item.data.id} className="space-y-3 p-3">
             <Box className="flex items-center gap-2">
-              <CheckmarkCircle02Icon className="h-5 w-5 text-green-400" />
-              <Text className="text-sm font-semibold text-green-400">
+              <CheckmarkCircle02Icon className="h-5 w-5 text-success" />
+              <Text className="text-sm font-semibold text-success">
                 {item.type === "post"
                   ? "Post Created Successfully!"
                   : "Comment Posted Successfully!"}
@@ -41,7 +41,7 @@ export function RedditCreatedCard({
               <Chip
                 size="sm"
                 variant="soft"
-                className="ml-auto bg-green-900/30 text-xs text-green-300"
+                className="ml-auto bg-success-soft text-xs text-success"
               >
                 Just now
               </Chip>
@@ -62,7 +62,7 @@ export function RedditCreatedCard({
               {item.data.permalink && (
                 <ExternalLink
                   href={`https://reddit.com${item.data.permalink}`}
-                  className="ml-auto flex items-center gap-1.5 text-xs text-[#FF4500] transition-colors hover:text-orange-300"
+                  className="ml-auto flex items-center gap-1.5 text-xs text-reddit transition-colors hover:text-tag-orange"
                 >
                   View on Reddit
                   <LinkSquare02Icon className="h-3.5 w-3.5" />
@@ -73,7 +73,7 @@ export function RedditCreatedCard({
                 (item.data as RedditCardPostCreated).url && (
                   <ExternalLink
                     href={(item.data as RedditCardPostCreated).url || ""}
-                    className="ml-auto flex items-center gap-1.5 text-xs text-[#FF4500] transition-colors hover:text-orange-300"
+                    className="ml-auto flex items-center gap-1.5 text-xs text-reddit transition-colors hover:text-tag-orange"
                   >
                     View on Reddit
                     <LinkSquare02Icon className="h-3.5 w-3.5" />

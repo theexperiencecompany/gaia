@@ -339,7 +339,10 @@ export function MCPAppRenderer({
 
   if (displayMode === "fullscreen") {
     return (
-      <div ref={observeContainer} className="fixed inset-0 z-50 bg-background">
+      <div
+        ref={observeContainer}
+        className="fixed inset-0 z-modal bg-background"
+      >
         {frame}
       </div>
     );

@@ -41,7 +41,7 @@ export function LiveControl({
             key="glow"
             data-testid="live-driving-glow"
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 shadow-[inset_0_0_48px_8px_color-mix(in_oklab,var(--accent)_55%,transparent)] ring-2 ring-inset ring-accent/60"
+            className="pointer-events-none absolute inset-0 inset-shadow-glow ring-2 ring-inset ring-accent"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -68,7 +68,7 @@ function ControlPill({
     <m.div
       key={control.kind}
       role="status"
-      className="pointer-events-auto flex max-w-full items-center gap-3 rounded-2xl bg-glass py-2 pr-2 pl-3.5 shadow-lg backdrop-blur-md"
+      className="pointer-events-auto flex max-w-full items-center gap-3 rounded-2xl bg-glass py-2 pr-2 pl-3.5 shadow-floating backdrop-blur-md"
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={FADE}

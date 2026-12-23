@@ -44,7 +44,7 @@ const STATUS_ICON_MAP: Record<
 };
 
 const STATUS_COLOR: Record<TodoProgressItem["status"], string> = {
-  completed: "text-emerald-400",
+  completed: "text-success",
   in_progress: "text-accent",
   pending: "text-ink-ghost",
   cancelled: "text-ink-ghost",

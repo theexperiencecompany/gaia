@@ -27,13 +27,13 @@ interface BaseFieldChipProps {
 
 type FieldChipVariant = NonNullable<BaseFieldChipProps["variant"]>;
 
-const VALUE_TEXT_CLASS: Record<FieldChipVariant, string> = {
+const VALUE_CLASS: Record<FieldChipVariant, string> = {
   default: "",
   secondary: "",
-  primary: "text-blue-400",
-  success: "text-green-400",
-  warning: "text-yellow-400",
-  danger: "text-red-400",
+  primary: "bg-tag-blue-soft text-tag-blue",
+  success: "bg-success-soft text-success",
+  warning: "bg-warning-soft text-warning",
+  danger: "bg-danger-soft text-danger",
 };
 
 export default function BaseFieldChip({
@@ -50,7 +50,7 @@ export default function BaseFieldChip({
 
   const hasValue = value !== undefined && value !== null && value !== "";
 
-  const valueTextClass = hasValue ? VALUE_TEXT_CLASS[variant] : "";
+  const valueClass = hasValue ? VALUE_CLASS[variant] : "";
 
   return (
     <Popover
@@ -67,13 +67,13 @@ export default function BaseFieldChip({
         size="sm"
         aria-label={`${label} selection. Current value: ${hasValue ? (typeof value === "string" ? value : "selected") : "none selected"}`}
         className={cn(
-          "h-8 min-w-0 gap-1 border-0 font-normal shadow-none ring-0 transition-all outline-none focus:ring-0 focus:outline-none",
-          valueTextClass,
+          "h-8 min-w-0 gap-1 font-normal transition-all",
+          valueClass,
           className,
         )}
       >
         {icon}
-        <span className="max-w-[120px] truncate">
+        <span className="max-w-30 truncate">
           {hasValue ? (
             value
           ) : (
@@ -88,7 +88,7 @@ export default function BaseFieldChip({
       </GaiaButton>
       <Popover.Content
         placement="bottom start"
-        className="min-w-68 max-w-68 shadow-xl"
+        className="min-w-68 max-w-68 shadow-floating"
       >
         <Popover.Arrow />
         <div className="flex w-full justify-start pl-4 pt-3 text-xs font-medium text-ink-muted">

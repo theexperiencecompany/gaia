@@ -14,6 +14,9 @@ export const TEXT_TONE_CLASSES = {
   faint: "text-ink-faint",
   ghost: "text-ink-ghost",
   accent: "text-accent",
+  success: "text-success",
+  warning: "text-warning",
+  danger: "text-danger",
 } as const;
 
 export type TextTone = keyof typeof TEXT_TONE_CLASSES;

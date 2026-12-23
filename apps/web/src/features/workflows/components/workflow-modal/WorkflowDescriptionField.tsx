@@ -200,7 +200,7 @@ export default function WorkflowDescriptionField({
               // (default-100), radius, padding and line height.
               className={`relative rounded-xl transition-colors ${
                 errors.prompt
-                  ? "bg-danger-50"
+                  ? "bg-danger-soft"
                   : "bg-card hover:bg-tint focus-within:bg-tint"
               }`}
               textClassName="px-3 py-2 text-sm leading-relaxed"

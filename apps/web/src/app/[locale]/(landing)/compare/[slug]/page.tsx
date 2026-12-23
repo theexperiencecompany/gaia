@@ -214,7 +214,7 @@ export default async function ComparisonPage({ params }: PageProps) {
         {/* Advantages */}
         <div className="mb-16 grid gap-8 md:grid-cols-2">
           <section>
-            <h2 className="mb-4 text-2xl font-semibold text-emerald-400">
+            <h2 className="mb-4 text-2xl font-semibold text-success">
               {t("comparisons.why_choose_gaia")}
             </h2>
             <ul className="space-y-3">
@@ -223,7 +223,7 @@ export default async function ComparisonPage({ params }: PageProps) {
                   key={advantage}
                   className="flex items-start gap-3 text-ink-body"
                 >
-                  <span className="mt-1 text-emerald-400">+</span>
+                  <span className="mt-1 text-success">+</span>
                   <span>{advantage}</span>
                 </li>
               ))}

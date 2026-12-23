@@ -17,7 +17,7 @@ export function WorkflowCreatedCard({ workflow }: WorkflowCreatedCardProps) {
       <Box className="group relative z-1 flex w-full max-w-md flex-col gap-3 rounded-3xl bg-glass p-4 outline-1 outline-line backdrop-blur-lg">
         <Box className="flex items-start justify-between gap-3">
           <Box className="flex items-center gap-3">
-            <Box className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-success/15">
+            <Box className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-success-soft">
               <FlowIcon className="size-5 text-success" />
             </Box>
             <Box className="flex flex-col">

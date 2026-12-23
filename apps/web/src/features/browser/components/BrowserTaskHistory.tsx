@@ -25,7 +25,7 @@ import { PlatformGlyph } from "./PlatformGlyph";
 const IN_APP_SOURCES = new Set(["web", "mobile", "desktop"]);
 
 function MetaDot() {
-  return <span className="size-[3px] rounded-full bg-ink-ghost" />;
+  return <span className="size-0.75 rounded-full bg-ink-ghost" />;
 }
 
 function TaskThumb({
@@ -248,7 +248,7 @@ export function BrowserTaskHistory() {
           </p>
         </div>
       ) : (
-        <ScrollShadow className="max-h-[540px]">
+        <ScrollShadow className="max-h-135">
           <div className="flex flex-col gap-2 pr-1">
             {tasks.map((task) => (
               <TaskRow

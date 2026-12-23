@@ -25,7 +25,12 @@ export default function ProjectFieldChip({
   // Create a custom display value with project color indicator
   const displayValueWithColor = selectedProject ? (
     <div className="flex items-center gap-2">
-      <div style={{ color: selectedProject.color || "var(--color-ink-faint)" }}>
+      <div
+        className="text-picked"
+        style={{
+          "--picked": selectedProject.color || "var(--color-ink-faint)",
+        }}
+      >
         <Folder02Icon width={18} height={18} />
       </div>
       <span className="truncate text-ink">{selectedProject.name}</span>
@@ -52,7 +57,12 @@ export default function ProjectFieldChip({
               }}
               className="gap-2 rounded-md text-ink-body"
             >
-              <div style={{ color: project.color || "var(--color-ink-faint)" }}>
+              <div
+                className="text-picked"
+                style={{
+                  "--picked": project.color || "var(--color-ink-faint)",
+                }}
+              >
                 <Folder02Icon width={18} height={18} />
               </div>
               <span className="truncate">{project.name}</span>

@@ -86,7 +86,6 @@ export default function Pins() {
           </SearchField>
         </div>
       </div>
-      <div className="bg-custom-gradient2 absolute bottom-0 left-0 z-1 h-[100px] w-full" />
     </div>
   );
 }

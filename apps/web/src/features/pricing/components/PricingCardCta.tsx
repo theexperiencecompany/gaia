@@ -40,8 +40,8 @@ export function PricingCardCta({
   return (
     <div className="px-6 pb-4">
       {paymentError && (
-        <div className="mb-3 rounded-xl bg-red-500/10 p-3">
-          <p className="text-sm text-red-400">{paymentError}</p>
+        <div className="mb-3 rounded-xl bg-danger-soft p-3">
+          <p className="text-sm text-danger">{paymentError}</p>
         </div>
       )}
       <PaidPlanCta
@@ -75,7 +75,6 @@ function PaidPlanCta({
   return (
     <RaisedButton
       className="w-full"
-      color="#00bbff"
       onClick={onGetStarted}
       disabled={isCtaDisabled}
     >

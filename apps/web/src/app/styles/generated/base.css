@@ -6,8 +6,6 @@
 @source "../../../lib/analytics-headers.ts";
 @source "../../../lib/analytics.ts";
 @source "../../../lib/chunkErrorRecovery.ts";
-@source "../../../lib/utils.ts";
-@source "../../../utils/colorUtils.ts";
 @source "../../fonts/aeonik.ts";
 @source "../../fonts/geist-mono.ts";
 @source "../../fonts/index.ts";

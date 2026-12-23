@@ -40,11 +40,7 @@ export default function TodoFieldsRow({
         projects={projects}
         onChange={onProjectChange}
       />
-      <PriorityFieldChip
-        value={priority}
-        onChange={onPriorityChange}
-        className={`${priority === Priority.HIGH ? "text-red-400 bg-red-400/20" : priority === Priority.MEDIUM ? "text-yellow-400 bg-yellow-400/20" : priority === Priority.LOW ? "text-blue-400 bg-blue-400/20" : "text-ink-faint"}`}
-      />
+      <PriorityFieldChip value={priority} onChange={onPriorityChange} />
       <DateFieldChip
         value={todo.due_date ?? undefined}
         onChange={onDateChange}

@@ -57,7 +57,6 @@ function DemoWorkflowIcons({
             width: iconSize + 7,
             height: iconSize + 7,
             minWidth: iconSize + 7,
-            fontSize: Math.max(10, iconSize * 0.5),
           }}
         >
           +{categories.length - maxIcons}

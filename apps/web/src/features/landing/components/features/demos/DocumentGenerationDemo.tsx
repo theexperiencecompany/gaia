@@ -37,7 +37,7 @@ function DocumentCard() {
                 Q1 Product Roadmap Summary
               </p>
               <div className="mt-1 flex items-center gap-2">
-                <span className="rounded-full bg-cyan-400/10 px-2 py-0.5 text-[10px] font-medium text-cyan-400">
+                <span className="rounded-full bg-tag-cyan-soft px-2 py-0.5 text-3xs font-medium text-tag-cyan">
                   PDF
                 </span>
                 <span className="text-xs text-ink-faint">142 KB</span>

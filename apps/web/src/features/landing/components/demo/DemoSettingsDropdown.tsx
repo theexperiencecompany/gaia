@@ -31,7 +31,7 @@ import { ChevronRight } from "@/components/shared/icons";
 import { NestedMenuTooltip } from "@/features/settings/components/NestedMenuTooltip";
 import { useNestedMenu } from "@/features/settings/hooks/useNestedMenu";
 
-const ic = "h-[18px] w-[18px]";
+const ic = "h-4.5 w-4.5";
 
 const noopAction = () => {
   /* demo menu items are non-functional on the landing page */
@@ -97,7 +97,7 @@ export default function DemoSettingsDropdown({
           offset={21}
           className={overlayVariants({
             surface: "secondary",
-            className: "dark shadow-xl",
+            className: "dark shadow-floating",
           })}
         >
           <Dropdown.Menu aria-label="Settings">
@@ -167,8 +167,7 @@ export default function DemoSettingsDropdown({
               <Dropdown.Item
                 id="twitter"
                 textValue="Follow Us"
-                style={{ color: "#1da1f2" }}
-                className="transition"
+                className="text-x-blue transition"
               >
                 <TwitterIcon className={ic} />
                 Follow Us
@@ -176,8 +175,7 @@ export default function DemoSettingsDropdown({
               <Dropdown.Item
                 id="discord"
                 textValue="Join Discord"
-                style={{ color: "#5865F2" }}
-                className="transition"
+                className="text-discord transition"
               >
                 <DiscordIcon className={ic} />
                 Join Discord
@@ -185,8 +183,7 @@ export default function DemoSettingsDropdown({
               <Dropdown.Item
                 id="whatsapp"
                 textValue="Join WhatsApp"
-                style={{ color: "#25d366" }}
-                className="transition"
+                className="text-whatsapp transition"
               >
                 <WhatsappIcon className={ic} />
                 Join WhatsApp

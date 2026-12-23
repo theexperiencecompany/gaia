@@ -230,12 +230,12 @@ export function Signature({ active, scale = 1.6, className }: SignatureProps) {
       className={className}
     >
       <div
-        className="flex h-[51px] origin-[0_50%] scale-[var(--sig-scale)] items-center justify-start"
+        className="flex h-12.75 origin-[0_50%] scale-(--sig-scale) items-center justify-start"
         style={{ "--sig-scale": scale } as CSSProperties}
       >
         {ALL_ITEMS.map(({ key, item }) => {
           if (item === "space") {
-            return <div key={key} className="h-[51px] w-3" />;
+            return <div key={key} className="h-12.75 w-3" />;
           }
 
           const currentIndex = letterIndex;

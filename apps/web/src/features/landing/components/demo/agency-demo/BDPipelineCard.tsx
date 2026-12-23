@@ -35,7 +35,7 @@ const PIPELINE_ITEMS = [
     hot: false,
     sub: "Existing client → upsell opportunity",
     info: "Follow-up due",
-    infoColor: "text-amber-400",
+    infoColor: "text-warning",
   },
 ];
 
@@ -50,7 +50,7 @@ export default function BDPipelineCard() {
         })}
         <span className="text-sm font-medium text-ink">BD Pipeline</span>
       </div>
-      <p className="mb-3 text-[11px] text-ink-faint">
+      <p className="mb-3 text-2xs text-ink-faint">
         4 active opportunities · 2 new this week
       </p>
 
@@ -62,7 +62,7 @@ export default function BDPipelineCard() {
                 {item.company}: {item.value}
               </span>
               {item.hot && (
-                <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] text-emerald-400">
+                <span className="rounded-full bg-success-soft px-1.5 py-0.5 text-3xs text-success">
                   Hot
                 </span>
               )}
@@ -74,7 +74,7 @@ export default function BDPipelineCard() {
       </div>
 
       <div className="mt-3 border-t border-line pt-3">
-        <p className="text-[11px] text-ink-faint">
+        <p className="text-2xs text-ink-faint">
           2 proposals due this week · $29,200 in qualified pipeline
         </p>
       </div>

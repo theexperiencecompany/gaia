@@ -58,7 +58,7 @@ function Profile({ user }: { user: TwitterUserData }) {
                 {user.name}
               </Text>
               {user.verified && (
-                <CheckmarkBadge02Icon className="h-4 w-4 text-[#1d9bf0] shrink-0" />
+                <CheckmarkBadge02Icon className="h-4 w-4 text-x-blue shrink-0" />
               )}
             </Box>
             <Text className="text-xs text-ink-muted">@{user.username}</Text>
@@ -84,7 +84,7 @@ function Profile({ user }: { user: TwitterUserData }) {
         {user.url && (
           <Box className="flex items-center gap-1">
             <LinkIcon className="h-3.5 w-3.5" />
-            <Text className="text-[#1d9bf0] hover:underline truncate max-w-[150px]">
+            <Text className="text-x-blue hover:underline truncate max-w-37.5">
               {user.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}
             </Text>
           </Box>

@@ -65,7 +65,7 @@ export default function PriorityFieldChip({
                   <Flag02Icon
                     width={20}
                     height={20}
-                    className={`${option.value === Priority.HIGH ? "text-red-400" : option.value === Priority.MEDIUM ? "text-yellow-400" : option.value === Priority.LOW ? "text-blue-400" : "text-ink-faint"}`}
+                    className={`${option.value === Priority.HIGH ? "text-danger" : option.value === Priority.MEDIUM ? "text-warning" : option.value === Priority.LOW ? "text-tag-blue" : "text-ink-faint"}`}
                   />
                   <span>{option.label}</span>
                 </div>

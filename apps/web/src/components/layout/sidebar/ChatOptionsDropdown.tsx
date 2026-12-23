@@ -105,7 +105,7 @@ export default function ChatOptionsDropdown({
       <Dropdown className={`group/${chatId} w-fit min-w-fit dark`}>
         <GaiaButton
           aria-label={btnChildren ? undefined : "Chat options"}
-          className={`ml-auto ${buttonHovered ? "backdrop-blur-lg" : ""}`}
+          className="ml-auto"
           isIconOnly={!btnChildren}
           variant={btnChildren ? "tertiary" : "ghost"}
           // size={btnChildren ? "md" : "sm"}
@@ -192,7 +192,7 @@ export default function ChatOptionsDropdown({
                   <Label>
                     <div className="space-x-1 text-xs">
                       <span>Previous Name:</span>
-                      <span className="text-red-500">{chatName}</span>
+                      <span className="text-danger">{chatName}</span>
                     </div>
                   </Label>
                   <Input

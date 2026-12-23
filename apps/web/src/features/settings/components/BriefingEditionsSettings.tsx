@@ -19,7 +19,7 @@ const thumbnailSrc = (family: string) =>
 
 /** @icons is a solid set: the heart's own path, stroked and left unfilled, is its outline. */
 const OUTLINED_HEART_CLASSES =
-  "text-ink [&_path]:fill-transparent [&_path]:stroke-current [&_path]:stroke-[1.75]";
+  "text-ink [&_path]:fill-transparent [&_path]:stroke-current [&_path]:stroke-2";
 
 const SKELETON_KEYS = Array.from({ length: 6 }, (_, i) => `edition-${i}`);
 
@@ -98,7 +98,7 @@ function EditionCard({
         onClick={onToggle}
         aria-label={`${edition.name}: ${isOff ? "off, tap to turn on" : "on, tap to turn off"}`}
         aria-pressed={!isOff}
-        className={`relative block aspect-[3/4] w-full cursor-pointer overflow-hidden rounded-2xl bg-card outline-none transition focus-visible:ring-2 focus-visible:ring-accent active:scale-[0.97] ${isOff ? "opacity-40 grayscale" : ""}`}
+        className={`relative block aspect-[3/4] w-full cursor-pointer overflow-hidden rounded-2xl bg-card outline-none transition focus-visible:ring-2 focus-visible:ring-accent active:scale-97 ${isOff ? "opacity-40 grayscale" : ""}`}
       >
         <Image
           src={thumbnailSrc(edition.family)}
@@ -124,7 +124,7 @@ function EditionCard({
       >
         <FavouriteIcon
           size={16}
-          className={isFavourite ? "text-red-500" : OUTLINED_HEART_CLASSES}
+          className={isFavourite ? "text-danger" : OUTLINED_HEART_CLASSES}
         />
       </GaiaButton>
       <GaiaButton

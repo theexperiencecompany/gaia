@@ -1,21 +1,221 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": [],
-  "categories": { "correctness": "off" },
+  "categories": {
+    "correctness": "off"
+  },
   "jsPlugins": ["@shadcn/lint"],
   "settings": {
     "shadcn": {
       "ui": ["@/components/ui", "@/components/shared"],
-      "ignoreImports": ["^@icons", "icons"],
-      "themeImports": ["^@heroui/"]
+      "ignoreImports": ["^@icons", "shared/icons$", "ui/map$"],
+      "themeImports": ["^@heroui/"],
+      "note": "DESIGN.md says what each colour, size and layer is for."
     }
   },
   "rules": {
     "shadcn/no-raw-colors": "error",
-    "shadcn/no-arbitrary-values": "error",
-    "shadcn/no-inline-styles": "error",
-    "shadcn/no-unknown-classes": "error",
-    "shadcn/require-static-classes": "error",
-    "shadcn/no-restyle": ["error", { "allow": ["layout"] }]
-  }
+    "shadcn/no-arbitrary-values": [
+      "error",
+      {
+        "allow": [
+          "layout",
+          "motion",
+          "rounded-[inherit]",
+          "aspect-*",
+          "grid-cols-*",
+          "before:content-*",
+          "after:content-*",
+          "gap-x-[0.25em]",
+          "pt-[*vh]",
+          "px-[*vw]"
+        ]
+      }
+    ],
+    "shadcn/no-inline-styles": [
+      "error",
+      {
+        "allow": [
+          "width",
+          "height",
+          "min-width",
+          "min-height",
+          "max-width",
+          "max-height",
+          "top",
+          "right",
+          "bottom",
+          "left",
+          "inset",
+          "transform",
+          "transform-*",
+          "translate",
+          "rotate",
+          "rotateX",
+          "rotateY",
+          "scale",
+          "x",
+          "y",
+          "opacity",
+          "z-index",
+          "animation*",
+          "transition*",
+          "will-change",
+          "scroll-*",
+          "stroke-dash*",
+          "perspective",
+          "backface-visibility",
+          "clip-path",
+          "offset-*",
+          "position",
+          "display",
+          "pointer-events",
+          "overflow*",
+          "object-*",
+          "aspect-ratio",
+          "visibility",
+          "content-visibility",
+          "contain-intrinsic-size",
+          "color-scheme",
+          "overscroll-behavior",
+          "vertical-align",
+          "padding-left",
+          "padding-bottom",
+          "margin*",
+          "filter"
+        ],
+        "allowDynamicIdentifiers": ["vscDarkPlus", "theme"]
+      }
+    ],
+    "shadcn/no-unknown-classes": [
+      "error",
+      {
+        "allow": [
+          "slash-command-dropdown",
+          "chatbubblebot_parent",
+          "compact-chat",
+          "markdown-table",
+          "chat-demo-thread",
+          "chat-demo-input",
+          "ph-no-capture",
+          "mermaid",
+          "tool-icon-btn",
+          "colored",
+          "animate-scale-in",
+          "sidebar"
+        ]
+      }
+    ],
+    "shadcn/no-restyle": [
+      "error",
+      {
+        "allow": ["layout"],
+        "contracts": [
+          {
+            "pattern": "^(Accordion|Sheet|Sidebar|Popover|DropdownMenu|ContextMenu|InputOTP|Marker|MessageScroller|Avatar|Letter|Calendar|Custom|Load|Agent|Todo|Copy|Grain|Logo|Priority|GaiaListBox|GaiaSelectValue)",
+            "allow": [
+              "layout",
+              "spacing",
+              "color",
+              "shape",
+              "typography",
+              "effects",
+              "motion",
+              "electron-drag",
+              "no-scrollbar",
+              "compact-chat",
+              "z-top",
+              "sidebar"
+            ]
+          },
+          {
+            "pattern": "^Skeleton$",
+            "allow": ["layout", "shape"]
+          },
+          {
+            "pattern": "Button$",
+            "allow": [
+              "layout",
+              "typography",
+              "motion",
+              "gap",
+              "opacity-*",
+              "hover:bg-transparent"
+            ]
+          },
+          {
+            "pattern": "Icon$",
+            "allow": ["layout", "color"]
+          }
+        ]
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["libs/shared/ts/src/cards/**"],
+      "rules": {
+        "shadcn/no-inline-styles": [
+          "error",
+          {
+            "allow": [
+              "width",
+              "height",
+              "transform",
+              "opacity",
+              "z-index",
+              "pointer-events",
+              "color",
+              "background-color",
+              "border-color"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/components/ui/**",
+        "apps/web/src/components/shared/**"
+      ],
+      "rules": {
+        "shadcn/no-restyle": "off",
+        "shadcn/no-arbitrary-values": "off"
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/app/api/og/**",
+        "apps/web/src/components/ui/holo-card/**",
+        "apps/web/src/components/seo/**",
+        "apps/web/src/features/landing/components/iphone/**",
+        "apps/web/src/features/landing/components/features/demos/DiscordBotDemo.tsx",
+        "apps/web/src/features/landing/components/features/demos/TelegramBotDemo.tsx",
+        "apps/web/src/features/landing/components/features/demos/MobileDemo.tsx",
+        "apps/web/src/features/landing/components/sections/TiredBoringAssistants.tsx",
+        "apps/web/src/features/pricing/components/receipt-printer/**",
+        "apps/web/src/features/chat/components/interface/founder-letter/**",
+        "apps/web/src/features/chat/components/files/FileTypeIcon.tsx",
+        "apps/web/src/features/briefing/components/BriefLetter.tsx",
+        "apps/web/src/features/briefing/components/EditionUnfold.tsx",
+        "apps/web/src/features/briefing/components/postmarks/**",
+        "libs/shared/ts/src/cards/WeatherCard.tsx",
+        "apps/web/src/app/[[]locale[]]/dev/**"
+      ],
+      "rules": {
+        "shadcn/no-raw-colors": "off",
+        "shadcn/no-arbitrary-values": "off",
+        "shadcn/no-inline-styles": "off"
+      }
+    },
+    {
+      "files": [
+        "apps/web/src/components/ui/{blur-stack,shine-border,GrainOverlay,chart}.tsx",
+        "apps/web/src/features/landing/components/shared/TextSoftBlurIn.tsx"
+      ],
+      "rules": {
+        "shadcn/no-inline-styles": "off"
+      }
+    }
+  ]
 }

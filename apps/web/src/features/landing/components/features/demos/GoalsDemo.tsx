@@ -13,7 +13,7 @@ const MILESTONES = [
 
 function RoadmapCard() {
   return (
-    <div className="rounded-2xl bg-card p-4 w-fit min-w-[280px]">
+    <div className="rounded-2xl bg-card p-4 w-fit min-w-70">
       <p className="text-sm font-semibold text-ink mb-3">
         Marathon Roadmap: June
       </p>
@@ -21,8 +21,8 @@ function RoadmapCard() {
         {MILESTONES.map((milestone, index) => (
           <div key={milestone.id} className="flex items-start gap-3">
             <div className="flex flex-col items-center">
-              <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-400/10">
-                <span className="text-[10px] font-semibold text-emerald-400">
+              <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-success-soft">
+                <span className="text-3xs font-semibold text-success">
                   {index + 1}
                 </span>
               </div>

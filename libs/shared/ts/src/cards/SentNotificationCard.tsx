@@ -20,12 +20,12 @@ export function SentNotificationCard({
 
   return (
     <Box className="mt-3 w-full max-w-sm">
-      <Box className="mb-2 flex items-center gap-1.5 text-xs font-medium text-emerald-400">
+      <Box className="mb-2 flex items-center gap-1.5 text-xs font-medium text-success">
         <CheckmarkCircle02Icon className="size-4" />
         Notification sent
       </Box>
 
-      <Box className="flex items-center gap-3 rounded-[22px] bg-card p-3.5 shadow-2xl shadow-black/40">
+      <Box className="flex items-center gap-3 rounded-3xl bg-card p-3.5 shadow-modal shadow-black/40">
         {isDelivered ? (
           <Box className="flex shrink-0 -space-x-2">
             {shownChannels.map((channel, index) => {
@@ -54,11 +54,11 @@ export function SentNotificationCard({
           <Paragraph className="truncate text-sm font-semibold text-ink-strong">
             {title}
           </Paragraph>
-          <Paragraph className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-ink-body">
+          <Paragraph className="mt-0.5 line-clamp-2 text-sm leading-snug text-ink-body">
             {message}
           </Paragraph>
           {!isDelivered && (
-            <Paragraph className="mt-1 text-[11px] text-ink-faint">
+            <Paragraph className="mt-1 text-2xs text-ink-faint">
               Queued, waiting for a channel to confirm delivery
             </Paragraph>
           )}

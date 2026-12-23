@@ -12,8 +12,8 @@ export function OpenUIErrorCard({
   return (
     <div className="rounded-2xl bg-card p-4 w-full max-w-lg">
       <div className="flex items-center gap-2 mb-2">
-        <Alert01Icon className="h-4 w-4 text-red-400 shrink-0" />
-        <p className="text-sm font-medium text-red-400">
+        <Alert01Icon className="h-4 w-4 text-danger shrink-0" />
+        <p className="text-sm font-medium text-danger">
           Component failed to render
         </p>
       </div>

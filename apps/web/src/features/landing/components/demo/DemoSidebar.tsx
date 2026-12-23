@@ -157,8 +157,8 @@ const CalendarSidebarContent = memo(function CalendarSidebarContent() {
             className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-ink-body hover:bg-tint cursor-pointer"
           >
             <div
-              className="h-3 w-3 rounded-full shrink-0"
-              style={{ backgroundColor: cal.color }}
+              className="h-3 w-3 rounded-full shrink-0 bg-picked"
+              style={{ "--picked": cal.color }}
             />
             <span className="flex-1 truncate">{cal.name}</span>
             <ViewIcon width={16} height={16} className="text-ink-faint" />
@@ -233,10 +233,10 @@ const IntegrationsSidebarContent = memo(function IntegrationsSidebarContent({
                 <InternetIcon width={14} height={14} className="text-accent" />
               )}
               {integration.status === "connected" && (
-                <span className="h-1.5 w-1.5 rounded-full bg-green-500" />
+                <span className="h-1.5 w-1.5 rounded-full bg-success" />
               )}
               {integration.status === "created" && (
-                <span className="h-1.5 w-1.5 rounded-full bg-yellow-500" />
+                <span className="h-1.5 w-1.5 rounded-full bg-warning" />
               )}
             </div>
           </button>
@@ -279,7 +279,8 @@ const TodosSidebarContent = memo(function TodosSidebarContent() {
               <Flag02Icon
                 width={18}
                 height={18}
-                style={{ color: item.color }}
+                className="text-picked"
+                style={{ "--picked": item.color }}
               />
               <span className="flex-1 truncate">{item.label}</span>
             </div>
@@ -316,7 +317,8 @@ const TodosSidebarContent = memo(function TodosSidebarContent() {
               <Folder02Icon
                 width={18}
                 height={18}
-                style={{ color: project.color }}
+                className="text-picked"
+                style={{ "--picked": project.color }}
               />
               <span className="flex-1 truncate">{project.name}</span>
               <span className="ml-auto text-xs">{project.count}</span>
@@ -421,8 +423,7 @@ const DemoSidebar = memo(function DemoSidebar({
       animate={open ? "open" : "closed"}
       variants={sidebarVariants}
       transition={sidebarTransition}
-      className="relative flex shrink-0 flex-col overflow-hidden backdrop-blur-2xl"
-      style={{ backgroundColor: "#1a1a1abb" }}
+      className="relative flex shrink-0 flex-col overflow-hidden bg-sidebar"
     >
       <div
         className="flex h-full w-60 flex-col"

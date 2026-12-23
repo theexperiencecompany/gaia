@@ -14,27 +14,27 @@ const stackedIcons = [
   {
     src: BOT_PLATFORM_ICONS.discord,
     rotate: "-rotate-12",
-    z: "z-[1]",
+    z: "z-1",
   },
   {
     src: BOT_PLATFORM_ICONS.slack,
     rotate: "-rotate-6",
-    z: "z-[2]",
+    z: "z-2",
   },
   {
     src: BOT_PLATFORM_ICONS.imessage,
     rotate: "rotate-0",
-    z: "z-[3]",
+    z: "z-3",
   },
   {
     src: BOT_PLATFORM_ICONS.telegram,
     rotate: "rotate-6",
-    z: "z-[4]",
+    z: "z-4",
   },
   {
     src: BOT_PLATFORM_ICONS.whatsapp,
     rotate: "rotate-12",
-    z: "z-[5]",
+    z: "z-5",
   },
 ];
 

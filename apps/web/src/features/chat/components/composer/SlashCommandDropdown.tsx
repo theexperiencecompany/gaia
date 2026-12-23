@@ -339,7 +339,7 @@ const SlashCommandDropdown: React.FC<SlashCommandDropdownProps> = ({
   });
 
   // Portaled to <body>: inside the composer it sat in the searchbar's z-2
-  // stacking context, so message-area overlays (HeroUI popovers, z-50) covered it.
+  // stacking context, so message-area overlays (HeroUI popovers, z-menu) covered it.
   const isClient = useSyncExternalStore(
     subscribeToNothing,
     () => true,
@@ -359,17 +359,18 @@ const SlashCommandDropdown: React.FC<SlashCommandDropdownProps> = ({
             duration: 0.2,
             ease: [0.19, 1, 0.22, 1],
           }}
-          className="slash-command-dropdown fixed z-200 overflow-hidden rounded-3xl border-1 border-line bg-glass outline-0! backdrop-blur-xl"
+          className="slash-command-dropdown fixed z-menu overflow-hidden rounded-3xl border-1 border-line bg-glass shadow-floating outline-0! backdrop-blur-xl"
           style={{
-            ...(position.top !== undefined && { top: 0, height: position.top }),
-            ...(position.bottom !== undefined && {
-              bottom: `calc(100vh - ${position.bottom - 2}px)`,
-              maxHeight: position.bottom,
-            }),
+            top: position.top === undefined ? undefined : 0,
+            height: position.top,
+            bottom:
+              position.bottom === undefined
+                ? undefined
+                : `calc(100vh - ${position.bottom - 2}px)`,
+            maxHeight: position.bottom,
             left: position.left,
             width: position.width,
             transform: "none",
-            boxShadow: "0px -18px 30px 5px rgba(0, 0, 0, 0.2)",
           }}
           onClick={(e) => e.stopPropagation()}
           onKeyDown={handleKeyDown}

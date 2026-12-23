@@ -138,7 +138,7 @@ export function SupportTicketCard({ ticketData }: SupportTicketCardProps) {
             className={toneVariants({
               tone: "ink",
               className:
-                "relative z-[1] overflow-y-auto text-sm leading-relaxed whitespace-pre-line",
+                "relative z-1 overflow-y-auto text-sm leading-relaxed whitespace-pre-line",
             })}
           >
             <Box className="pb-5">{ticket.description}</Box>

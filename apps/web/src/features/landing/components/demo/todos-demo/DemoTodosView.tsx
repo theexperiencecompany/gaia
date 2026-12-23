@@ -27,16 +27,16 @@ import {
 } from "./todosDemoConstants";
 
 const priorityRingColors = {
-  high: "border-red-500",
-  medium: "border-yellow-500",
-  low: "border-blue-500",
+  high: "border-danger",
+  medium: "border-warning",
+  low: "border-tag-blue",
   none: "border-ink-ghost",
 } as const;
 
 const priorityChipClassNames = {
-  high: "text-red-400 bg-red-400/10",
-  medium: "text-yellow-400 bg-yellow-400/10",
-  low: "text-blue-400 bg-blue-400/10",
+  high: "text-danger bg-danger-soft",
+  medium: "text-warning bg-warning-soft",
+  low: "text-tag-blue bg-tag-blue-soft",
   none: "text-ink-faint",
 } as const;
 
@@ -76,16 +76,16 @@ function DemoTodoItem({
   return (
     <button
       type="button"
-      className={`block w-full cursor-pointer p-4 pl-5 text-left transition-all hover:bg-tint ${isSelected ? "bg-accent/5" : ""} ${todo.completed ? "opacity-30" : ""}`}
+      className={`block w-full cursor-pointer p-4 pl-5 text-left transition-all hover:bg-tint ${isSelected ? "bg-accent-soft" : ""} ${todo.completed ? "opacity-30" : ""}`}
       onClick={onClick}
     >
       <div className="flex h-full items-start gap-3">
         {/* Checkbox circle */}
         <div
-          className={`mt-1 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border-2 border-dashed ${priorityRingColors[todo.priority]}`}
+          className={`mt-1 flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border-2 border-dashed ${priorityRingColors[todo.priority]}`}
         >
           {todo.completed && (
-            <div className="h-full w-full rounded-full bg-green-500" />
+            <div className="h-full w-full rounded-full bg-success" />
           )}
         </div>
 
@@ -149,10 +149,13 @@ function DemoTodoItem({
 
             {project && (
               <Chip
-                className={shapeVariants({ shape: "sm" })}
+                className={shapeVariants({
+                  shape: "sm",
+                  className: "text-picked",
+                })}
                 size="sm"
                 variant="soft"
-                style={{ color: project.color }}
+                style={{ "--picked": project.color }}
               >
                 <Folder02Icon width={15} height={15} className="mx-1" />
                 <Chip.Label>{project.name}</Chip.Label>
@@ -247,8 +250,8 @@ function DemoFieldChip({
   return (
     <button
       type="button"
-      className={`flex h-7 items-center gap-1 rounded-lg px-2 text-xs transition-colors ${color ? "" : "bg-card text-ink-faint"} hover:bg-tint cursor-pointer`}
-      style={color ? { backgroundColor: `${color}20`, color } : undefined}
+      className={`flex h-7 items-center gap-1 rounded-lg px-2 text-xs transition-colors ${color ? "bg-picked-soft text-picked" : "bg-card text-ink-faint"} hover:bg-tint cursor-pointer`}
+      style={{ "--picked": color }}
     >
       {icon}
       {label && <span className="truncate">{label}</span>}
@@ -261,7 +264,7 @@ function DemoWorkflowSteps({ steps }: { steps: DemoWorkflowStep[] }) {
   return (
     <div className="relative">
       {/* Gradient connector line */}
-      <div className="absolute left-[13px] top-4 bottom-4 w-[2px] bg-linear-to-b from-accent via-accent/80 to-transparent" />
+      <div className="absolute left-3.25 top-4 bottom-4 w-0.5 bg-linear-to-b from-accent via-accent to-transparent" />
       <div className="space-y-4">
         {steps.map((step, index) => {
           const IconComponent = getToolCategoryIcon(step.category, {
@@ -271,7 +274,7 @@ function DemoWorkflowSteps({ steps }: { steps: DemoWorkflowStep[] }) {
           return (
             <div key={step.id} className="flex items-start gap-3">
               {/* Numbered dot */}
-              <div className="relative z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-accent bg-accent/10 backdrop-blur-sm">
+              <div className="relative z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-accent bg-accent-soft backdrop-blur-sm">
                 <span className="text-xs font-medium text-accent">
                   {index + 1}
                 </span>
@@ -307,9 +310,9 @@ function DemoTodoFieldChips({ todo }: { todo: DemoTodo }) {
   const project = DEMO_PROJECTS.find((p) => p.id === todo.project_id);
 
   const priorityColor = {
-    high: "#ef4444",
-    medium: "#eab308",
-    low: "#3b82f6",
+    high: "var(--color-danger)",
+    medium: "var(--color-warning)",
+    low: "var(--color-tag-blue)",
     none: undefined,
   }[todo.priority];
 
@@ -320,18 +323,20 @@ function DemoTodoFieldChips({ todo }: { todo: DemoTodo }) {
           <Folder02Icon
             width={16}
             height={16}
-            style={{ color: project?.color || "var(--color-ink-faint)" }}
+            className="text-picked"
+            style={{ "--picked": project?.color || "var(--color-ink-faint)" }}
           />
         }
         label={project?.name}
-        color={project ? "#3b82f6" : undefined}
+        color={project ? "var(--color-tag-blue)" : undefined}
       />
       <DemoFieldChip
         icon={
           <Flag02Icon
             width={16}
             height={16}
-            style={{ color: priorityColor || "var(--color-ink-faint)" }}
+            className="text-picked"
+            style={{ "--picked": priorityColor || "var(--color-ink-faint)" }}
           />
         }
         label={
@@ -361,7 +366,7 @@ function DemoTodoFieldChips({ todo }: { todo: DemoTodo }) {
             ? `${todo.labels.length} label${todo.labels.length > 1 ? "s" : ""}`
             : undefined
         }
-        color={todo.labels.length > 0 ? "#3b82f6" : undefined}
+        color={todo.labels.length > 0 ? "var(--color-tag-blue)" : undefined}
       />
     </div>
   );
@@ -375,10 +380,7 @@ function DemoTodoSidebar({
   onClose: () => void;
 }) {
   return (
-    <div
-      className="flex h-full w-[300px] shrink-0 flex-col border-l border-line"
-      style={{ backgroundColor: "#141414" }}
-    >
+    <div className="flex h-full w-75 shrink-0 flex-col border-l border-line bg-page">
       <div className="flex shrink-0 items-center justify-end px-3 pt-2">
         <button
           type="button"
@@ -394,10 +396,10 @@ function DemoTodoSidebar({
           {/* Checkbox + Title */}
           <div className="flex items-start gap-1">
             <div
-              className={`mt-1.5 flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border-2 border-dashed ${priorityRingColors[todo.priority]}`}
+              className={`mt-1.5 flex h-5.5 w-5.5 shrink-0 items-center justify-center rounded-full border-2 border-dashed ${priorityRingColors[todo.priority]}`}
             >
               {todo.completed && (
-                <div className="h-full w-full rounded-full bg-green-500" />
+                <div className="h-full w-full rounded-full bg-success" />
               )}
             </div>
             <h2
@@ -431,7 +433,7 @@ function DemoTodoSidebar({
                 className="flex items-center gap-2 rounded-lg p-2 hover:bg-tint"
               >
                 <div
-                  className={`h-3.5 w-3.5 shrink-0 rounded-full border ${st.completed ? "border-green-500 bg-green-500" : "border-dashed border-ink-ghost"}`}
+                  className={`h-3.5 w-3.5 shrink-0 rounded-full border ${st.completed ? "border-success bg-success" : "border-dashed border-ink-ghost"}`}
                 />
                 <span
                   className={`text-sm ${st.completed ? "text-ink-faint line-through" : "text-ink-body"}`}

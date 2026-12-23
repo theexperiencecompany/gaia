@@ -7,6 +7,7 @@ import { LinkButton } from "@/components/shared/LinkButton";
 import { appConfig } from "@/config/appConfig";
 import type { NavbarDropdown } from "@/hooks/ui/useNavbar";
 import { track } from "@/lib/analytics";
+import { cn } from "@/lib/utils";
 
 const NAVBAR_ITEMS = [
   { type: "dropdown", label: "Product", menu: "product" },
@@ -29,7 +30,7 @@ export function NavbarNavLinks({ pathname }: { pathname: string }) {
         inset="tight"
         tone={pathname === link.href ? "accent" : "body"}
         hoverTone={pathname === link.href ? "none" : "ink"}
-        className="h-[30px] w-fit text-sm font-medium"
+        className="h-7.5 w-fit text-sm font-medium"
         href={link.href}
         {...(link.external
           ? { target: "_blank", rel: "noopener noreferrer" }
@@ -99,10 +100,10 @@ export function NavbarItems({
               <ChevronDown
                 height={17}
                 width={17}
-                className={
-                  (hoveredItem === item.menu ? "rotate-180" : "") +
-                  " transition duration-200"
-                }
+                className={cn(
+                  "transition duration-200",
+                  hoveredItem === item.menu && "rotate-180",
+                )}
               />
             </div>
           </button>

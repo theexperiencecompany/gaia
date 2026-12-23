@@ -81,7 +81,7 @@ const DummyComposer: React.FC<{
       {/* Composer */}
       <div className="searchbar_container relative w-full pb-1">
         {/* Slash dropdown — absolute, overlays upward into messages area */}
-        <div className="searchbar absolute bottom-full z-200 -mb-3 w-full max-w-lg">
+        <div className="searchbar absolute bottom-full z-menu -mb-3 w-full max-w-lg">
           <DummySlashCommandDropdown
             isVisible={isSlashDropdownOpen}
             onClose={() => setIsSlashDropdownOpen(false)}
@@ -91,11 +91,11 @@ const DummyComposer: React.FC<{
         {/* Integration Banner - uses searchbar class to match composer width */}
         {!hideIntegrationBanner && (
           <GaiaButton
-            variant="default-soft"
+            variant="panel"
             shape="pill"
             tone="ghost"
             hoverTone="muted"
-            className="searchbar absolute -top-4 z-0 flex h-fit bg-panel text-xs hover:bg-tint"
+            className="absolute -top-4 z-0 flex h-fit text-xs"
             onPress={handleIntegrationsClick}
             aria-label="Connect your tools to GAIA"
           >
@@ -166,11 +166,12 @@ const DummyComposer: React.FC<{
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <ShadcnButton
-                    size="icon"
-                    className="group relative h-9 w-9 rounded-full border-none bg-control p-0 hover:bg-control-hover"
+                    size="round"
+                    variant="control"
+                    className="group relative"
                     aria-label="Add context or attach files"
                   >
-                    <PlusSignIcon className="min-h-[23px] min-w-[23px] text-ink-muted!" />
+                    <PlusSignIcon className="min-h-5.75 min-w-5.75 text-ink-muted!" />
                     <span
                       className="absolute -top-0 -right-0 h-2 w-2 rounded-full bg-accent opacity-0 transition"
                       aria-hidden="true"
@@ -188,7 +189,7 @@ const DummyComposer: React.FC<{
                         <div className="flex w-full items-center justify-between gap-3">
                           <div className="flex flex-col">
                             <div className="flex flex-row items-center gap-2">
-                              <AttachmentIcon className="min-h-[20px] min-w-[20px] text-accent" />
+                              <AttachmentIcon className="min-h-5 min-w-5 text-accent" />
                               <span>Attach Files</span>
                             </div>
                           </div>
@@ -197,7 +198,7 @@ const DummyComposer: React.FC<{
                       <Tooltip.Content
                         className={overlayVariants({ surface: "foreground" })}
                       >
-                        <div className="max-w-[270px]">
+                        <div className="max-w-67.5">
                           Upload and analyze documents, images or other files
                         </div>
                       </Tooltip.Content>
@@ -210,13 +211,14 @@ const DummyComposer: React.FC<{
               <Tooltip>
                 <Tooltip.Trigger aria-label="Browse all tools">
                   <ShadcnButton
-                    size="icon"
-                    className={`group w- relative h-9 rounded-full border-none bg-control p-0 text-ink-muted hover:bg-control-hover ${isSlashDropdownOpen && "border-accent/50 bg-accent/20 text-accent"}`}
+                    size="round"
+                    variant={isSlashDropdownOpen ? "selected" : "control"}
+                    className="group relative"
                     onClick={handleSlashButtonClick}
                     aria-label="Browse all tools"
                   >
                     <ToolsIcon
-                      className="min-h-[23px] min-w-[23px]"
+                      className="min-h-5.75 min-w-5.75"
                       width={30}
                       height={30}
                     />
@@ -244,7 +246,7 @@ const DummyComposer: React.FC<{
               type="submit"
               onClick={handleSend}
               disabled={!message.trim()}
-              className="h-9 w-9 rounded-full bg-accent p-0 text-xl hover:bg-accent/90 disabled:opacity-50"
+              size="round"
               aria-label="Send message"
             >
               <ArrowUp02Icon

@@ -19,14 +19,14 @@ export function FileDropModal({
     <AnimatePresence>
       {isDragging && (
         <m.div
-          className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs"
+          className="pointer-events-none fixed inset-0 z-modal flex items-center justify-center bg-black/60 backdrop-blur-xs"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
         >
           <m.div
-            className="w-full max-w-md rounded-2xl border-2 border-dashed border-accent/70 bg-linear-to-b from-[#092a36] to-black p-8 shadow-2xl"
+            className="w-full max-w-md rounded-2xl border-2 border-dashed border-accent bg-card p-8 shadow-modal"
             initial={{ scale: 0.9, y: 10 }}
             animate={{ scale: 1, y: 0 }}
             exit={{ scale: 0.9, y: 10 }}
@@ -34,7 +34,7 @@ export function FileDropModal({
           >
             <div className="flex flex-col items-center text-center">
               <m.div
-                className="mb-5 flex h-20 w-20 items-center justify-center rounded-full bg-accent/10 text-accent"
+                className="mb-5 flex h-20 w-20 items-center justify-center rounded-full bg-accent-soft text-accent"
                 animate={{
                   y: [0, -10, 0],
                   scale: [1, 1.05, 1],

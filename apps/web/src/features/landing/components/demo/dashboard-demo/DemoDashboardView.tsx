@@ -128,7 +128,7 @@ function DemoEventsCard() {
                 {events.map((event) => {
                   const color =
                     DUMMY_CALENDARS.find((c) => c.id === event.calendarId)
-                      ?.backgroundColor || "#00bbff";
+                      ?.backgroundColor || "var(--color-accent)";
                   const startTime = formatEventTime(
                     event.start.dateTime || "",
                     event.end.dateTime || "",
@@ -137,13 +137,13 @@ function DemoEventsCard() {
                   return (
                     <div
                       key={event.id}
-                      className="relative flex cursor-pointer items-start gap-2 rounded-lg p-2 pl-5 transition-colors hover:bg-tint"
-                      style={{ backgroundColor: `${color}10` }}
+                      className="relative flex cursor-pointer items-start gap-2 rounded-lg p-2 pl-5 transition-colors hover:bg-tint bg-picked-soft"
+                      style={{ "--picked": color }}
                     >
                       <div className="absolute top-0 left-1 flex h-full items-center">
                         <div
-                          className="mt-0.5 h-[80%] w-1 flex-shrink-0 rounded-full"
-                          style={{ backgroundColor: color }}
+                          className="mt-0.5 h-[80%] w-1 flex-shrink-0 rounded-full bg-picked"
+                          style={{ "--picked": color }}
                         />
                       </div>
                       <div className="min-w-0 flex-1">
@@ -168,9 +168,9 @@ function DemoEventsCard() {
 
 function DemoTodosCard() {
   const priorityColors: Record<string, string> = {
-    high: "border-red-500",
-    medium: "border-yellow-500",
-    low: "border-blue-500",
+    high: "border-tag-red",
+    medium: "border-tag-yellow",
+    low: "border-tag-blue",
   };
 
   return (
@@ -315,7 +315,7 @@ function DemoGoalsCard() {
                   <div className="mt-2 flex items-center gap-2">
                     <div className="relative h-2 flex-1 rounded-full">
                       <div
-                        className="absolute top-0 left-0 z-[2] h-2 rounded-full bg-accent"
+                        className="absolute top-0 left-0 z-2 h-2 rounded-full bg-accent"
                         style={{ width: `${goal.progress}%` }}
                       />
                       <div className="absolute top-0 left-0 h-2 w-full rounded-full bg-panel" />
@@ -392,7 +392,7 @@ function DemoConversationsCard() {
                   </h4>
                   {conversation.starred && (
                     <StarIcon
-                      className="flex-shrink-0 text-yellow-500"
+                      className="flex-shrink-0 text-tag-yellow"
                       width={14}
                       height={14}
                     />
@@ -477,32 +477,32 @@ export default function DemoDashboardView() {
 
   const sections = [
     {
-      icon: <Calendar03Icon className="w-7 h-7 text-blue-400" />,
+      icon: <Calendar03Icon className="w-7 h-7 text-tag-blue" />,
       count: 3,
       label: "meetings",
     },
     {
-      icon: <CheckmarkCircle02Icon className="w-7 h-7 text-emerald-400" />,
+      icon: <CheckmarkCircle02Icon className="w-7 h-7 text-tag-green" />,
       count: 4,
       label: "tasks due",
     },
     {
-      icon: <Alert01Icon className="w-7 h-7 text-red-500" />,
+      icon: <Alert01Icon className="w-7 h-7 text-tag-red" />,
       count: 1,
       label: "overdue task",
     },
     {
-      icon: <Mail01Icon className="w-7 h-7 text-sky-400" />,
+      icon: <Mail01Icon className="w-7 h-7 text-tag-blue" />,
       count: 5,
       label: "unread emails",
     },
     {
-      icon: <ZapIcon className="w-7 h-7 text-amber-500" />,
+      icon: <ZapIcon className="w-7 h-7 text-tag-yellow" />,
       count: 2,
       label: "workflows",
     },
     {
-      icon: <Target02Icon className="w-7 h-7 text-indigo-500" />,
+      icon: <Target02Icon className="w-7 h-7 text-tag-indigo" />,
       count: 3,
       label: "goals",
     },

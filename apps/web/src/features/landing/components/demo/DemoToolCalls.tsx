@@ -102,7 +102,7 @@ export default function DemoToolCalls({
                       {t.message}
                     </p>
                     <p
-                      className={`text-[11px] capitalize ${light ? "text-ink-faint" : "text-ink-ghost"}`}
+                      className={`text-2xs capitalize ${light ? "text-ink-faint" : "text-ink-ghost"}`}
                     >
                       {t.category.replace(/_/g, " ")}
                     </p>

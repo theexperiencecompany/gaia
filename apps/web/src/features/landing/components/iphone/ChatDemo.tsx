@@ -138,7 +138,7 @@ function DemoCta({ platform }: { platform: ChatPlatform }) {
   const { label, href, accent } = DEMO_CTA[platform];
   return (
     <SiteLink href={href} className="chat-bubble-pop mt-1 w-fit">
-      <RaisedButton color={accent} size="sm" className="px-4 text-sm">
+      <RaisedButton tone="picked" style={{ "--picked": accent }} size="sm">
         <DemoCtaIcon platform={platform} color="currentColor" />
         {label}
       </RaisedButton>

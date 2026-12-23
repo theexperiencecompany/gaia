@@ -52,7 +52,7 @@ export const GlobalInstructionsEditor = () => {
       )}
 
       {loadFailed && (
-        <p className="text-xs text-red-400">
+        <p className="text-xs text-danger">
           Couldn't load your instructions. Refresh the page to try again.
         </p>
       )}

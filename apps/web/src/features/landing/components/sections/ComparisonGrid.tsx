@@ -204,22 +204,18 @@ function BrandLogo({
 
 function Cell({ value }: { value: CellValue }) {
   if (value.type === "yes") {
-    return <Tick02Icon width={18} className="mx-auto text-emerald-400" />;
+    return <Tick02Icon width={18} className="mx-auto text-success" />;
   }
   if (value.type === "no") {
     return <Cancel01Icon width={18} className="mx-auto text-ink-ghost" />;
   }
   if (value.type === "partial") {
     return (
-      <span className="text-[11px] leading-snug text-amber-400/90">
-        {value.label}
-      </span>
+      <span className="text-2xs leading-snug text-warning">{value.label}</span>
     );
   }
   return (
-    <span className="text-[11px] leading-snug text-ink-body">
-      {value.label}
-    </span>
+    <span className="text-2xs leading-snug text-ink-body">{value.label}</span>
   );
 }
 
@@ -234,17 +230,17 @@ export default function ComparisonGrid() {
         />
 
         <div className="w-full overflow-x-auto rounded-3xl bg-panel outline outline-1 outline-line">
-          <table className="w-full min-w-[720px] border-collapse">
+          <table className="w-full min-w-180 border-collapse">
             <thead>
               <tr>
-                <th className="w-[200px] px-5 py-3 text-left text-xs font-medium uppercase tracking-widest text-ink-faint">
+                <th className="w-50 px-5 py-3 text-left text-xs font-medium uppercase tracking-widest text-ink-faint">
                   Feature
                 </th>
                 {COMPETITORS.map((c) => (
                   <th
                     key={c.name}
                     className={`px-5 py-3 text-center align-middle ${
-                      c.slug === null ? "bg-accent/5" : ""
+                      c.slug === null ? "bg-accent-soft" : ""
                     }`}
                   >
                     <Tooltip>
@@ -288,7 +284,7 @@ export default function ComparisonGrid() {
                     <td
                       key={COMPETITORS[j]?.name ?? `cell-${j}`}
                       className={`p-5 text-center align-middle ${
-                        COMPETITORS[j]?.slug === null ? "bg-accent/5" : ""
+                        COMPETITORS[j]?.slug === null ? "bg-accent-soft" : ""
                       }`}
                     >
                       <Cell value={value} />

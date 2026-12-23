@@ -40,7 +40,7 @@ export default function Footer() {
       <JsonLd data={navigationSchema} />
       {/* z above the fixed bottom BlurStack (z-10) so the wordmark is never
           blurred by the viewport-edge blur — but below the fixed navbar
-          (z-50) so the footer can never paint over navigation. The footer's
+          (z-nav) so the footer can never paint over navigation. The footer's
           height is set by its own content; the glow wallpaper fills behind it
           and is anchored to the bottom so the brightest part of the glow sits
           under the wordmark on every viewport. */}

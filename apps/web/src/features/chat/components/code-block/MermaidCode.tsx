@@ -83,7 +83,7 @@ const MermaidCode: React.FC<MermaidCodeProps> = ({
       {...syntaxHighlighterProps}
       showLineNumbers
       PreTag="div"
-      className="m-0 overflow-x-auto rounded-b-xl bg-inset! p-0 text-[10px]!"
+      className="m-0 overflow-x-auto rounded-b-xl bg-inset! p-0 text-3xs!"
       language="mermaid"
       style={theme}
       customStyle={{} as CSSProperties}

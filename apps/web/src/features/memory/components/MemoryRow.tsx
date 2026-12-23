@@ -123,14 +123,14 @@ export function MemoryRow({
                 {history.map((older, i) => (
                   <div key={older.id} className="relative mb-3 pl-4 last:mb-0">
                     <span
-                      className={`absolute left-[-3px] top-1.5 size-[7px] rounded-full border border-line-strong ${i === 0 ? "bg-ink-faint" : "bg-card"}`}
+                      className={`absolute left-[-3px] top-1.5 size-1.75 rounded-full border border-line-strong ${i === 0 ? "bg-ink-faint" : "bg-card"}`}
                     />
                     <div className="flex items-baseline gap-2">
                       <span className="shrink-0 text-xs font-medium text-ink-faint">
                         v{older.version}
                       </span>
                       {older.relation_type && (
-                        <span className="shrink-0 rounded bg-card px-1 py-0.5 text-[10px] text-ink-ghost">
+                        <span className="shrink-0 rounded bg-card px-1 py-0.5 text-3xs text-ink-ghost">
                           {older.relation_type}
                         </span>
                       )}

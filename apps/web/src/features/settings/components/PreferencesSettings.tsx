@@ -1,7 +1,6 @@
 "use client";
 
 import { ListBox, Select } from "@heroui/react";
-import { toneVariants } from "@shared/cards/tone";
 import { RESPONSE_STYLES } from "@shared/constants/preferences";
 import { useQueryClient } from "@tanstack/react-query";
 import { type Key, useCallback, useEffect, useRef, useState } from "react";
@@ -99,13 +98,13 @@ function IdentitySettingsSection({
               className: "cursor-pointer",
             })}
           >
-            <GaiaSelectValue className={toneVariants({ tone: "strong" })} />
+            <GaiaSelectValue className="text-ink-strong" />
             <Select.Indicator />
           </Select.Trigger>
           <Select.Popover
             className={overlayVariants({
               surface: "raised",
-              className: "z-50",
+              className: "z-menu",
             })}
           >
             <ListBox>
@@ -133,9 +132,8 @@ function IdentitySettingsSection({
         <div className="flex items-center gap-2">
           <GaiaButton
             size="sm"
-            variant="tertiary"
+            variant="panel"
             tone="body"
-            className="bg-panel hover:bg-tint"
             onPress={handleAutoDetectTimezone}
             isDisabled={isUpdating}
           >
@@ -153,13 +151,13 @@ function IdentitySettingsSection({
                 className: "cursor-pointer",
               })}
             >
-              <GaiaSelectValue className={toneVariants({ tone: "strong" })} />
+              <GaiaSelectValue className="text-ink-strong" />
               <Select.Indicator />
             </Select.Trigger>
             <Select.Popover
               className={overlayVariants({
                 surface: "raised",
-                className: "z-50",
+                className: "z-menu",
               })}
             >
               <ListBox>
@@ -363,13 +361,13 @@ export default function PreferencesSettings({
                 className: "cursor-pointer",
               })}
             >
-              <GaiaSelectValue className={toneVariants({ tone: "strong" })} />
+              <GaiaSelectValue className="text-ink-strong" />
               <Select.Indicator />
             </Select.Trigger>
             <Select.Popover
               className={overlayVariants({
                 surface: "raised",
-                className: "z-50",
+                className: "z-menu",
               })}
             >
               <ListBox>

@@ -96,7 +96,7 @@ export default function MobileMenu() {
         <button
           key={link.href}
           type="button"
-          className="text-left text-sm font-semibold text-accent transition-colors hover:text-accent"
+          className="text-left text-sm font-semibold text-accent transition-colors"
           onClick={() => {
             track("navigation:cta_clicked", {
               is_logged_in: Boolean(isAuthenticated),
@@ -115,7 +115,7 @@ export default function MobileMenu() {
         <Link
           key={link.href}
           href={isSignup ? signupCtaHref() : link.href}
-          className="text-sm font-semibold text-accent transition-colors hover:text-accent"
+          className="text-sm font-semibold text-accent transition-colors"
           onClick={() => {
             track("navigation:cta_clicked", {
               is_logged_in: Boolean(isAuthenticated),
@@ -137,7 +137,7 @@ export default function MobileMenu() {
           <Menu01Icon color="foreground" />
         </div>
       </SheetTrigger>
-      <SheetContent className="z-100 w-full overflow-y-auto! border-none bg-sunken backdrop-blur-2xl text-foreground dark">
+      <SheetContent className="z-top w-full overflow-y-auto! border-none bg-sunken backdrop-blur-2xl text-foreground dark">
         <SheetHeader>
           <SheetTitle>
             <VisuallyHidden.Root>Menu</VisuallyHidden.Root>

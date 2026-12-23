@@ -21,7 +21,8 @@ export default function UserContainer() {
     <SettingsMenu onOpenChange={setIsOpen}>
       <GaiaButton
         variant="ghost"
-        className="group/triggerbtn pointer-events-auto relative flex w-full flex-row justify-between gap-3 px-2 py-6!"
+        className="group/triggerbtn pointer-events-auto relative flex w-full flex-row h-12 justify-between gap-3"
+        inset="tight"
       >
         <div className="flex items-center gap-3">
           <Avatar className="size-7 rounded-full bg-black">
@@ -41,7 +42,7 @@ export default function UserContainer() {
               (isUnknown ? (
                 <Skeleton className="h-2.5 w-12 rounded-full" />
               ) : (
-                <span className="text-[11px] text-ink-faint">
+                <span className="text-2xs text-ink-faint">
                   {isPaid
                     ? "GAIA Pro"
                     : paywallCopyFor(hasEverSubscribed).planLabel}

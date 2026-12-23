@@ -5,6 +5,7 @@
     "quality:circular": "biome lint --only=suspicious/noImportCycles apps/web/src apps/mobile/src apps/desktop/src apps/bots libs/shared/ts/src libs/wake-word/src packages/cli/src",
     "quality:components": "node scripts/ci/checks.mjs components-per-file",
     "quality:dead": "bash scripts/dead-code-check.sh",
+    "quality:design": "oxlint apps/web/src libs/shared/ts/src",
     "quality:doc-comments": "node scripts/ci/checks.mjs doc-comments",
     "quality:dead:strict": "bash scripts/dead-code-check.sh --strict",
     "quality:deps": "syncpack lint --config config/.syncpackrc.json && manypkg check && pnpm run quality:framework-pair",

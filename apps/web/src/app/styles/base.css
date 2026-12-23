@@ -54,57 +54,6 @@
   animation: sheet-fade-out 0.2s ease forwards;
 }
 
-[data-sonner-toaster][data-sonner-theme="dark"] {
-  /* biome-ignore lint/complexity/noImportantStyles: need to override */
-  --info-bg: #00161e !important;
-  /* biome-ignore lint/complexity/noImportantStyles: need to override */
-  --info-border: #173945 !important;
-  /* biome-ignore lint/complexity/noImportantStyles: need to override */
-  --info-text: var(--color-accent) !important;
-}
-
-/* Toast action button colors */
-[data-sonner-toast][data-type="error"] [data-button] {
-  /* biome-ignore lint/complexity/noImportantStyles: need to override default sonner */
-  background-color: rgb(239 68 68 / 0.3) !important;
-  /* biome-ignore lint/complexity/noImportantStyles: need to override default sonner */
-  color: rgb(248 113 113) !important;
-}
-[data-sonner-toast][data-type="error"] [data-button]:hover {
-  /* biome-ignore lint/complexity/noImportantStyles: need to override default sonner */
-  background-color: rgb(239 68 68 / 0.4) !important;
-}
-[data-sonner-toast][data-type="warning"] [data-button] {
-  /* biome-ignore lint/complexity/noImportantStyles: need to override default sonner */
-  background-color: rgb(245 158 11 / 0.3) !important;
-  /* biome-ignore lint/complexity/noImportantStyles: need to override default sonner */
-  color: rgb(251 191 36) !important;
-}
-[data-sonner-toast][data-type="warning"] [data-button]:hover {
-  /* biome-ignore lint/complexity/noImportantStyles: need to override default sonner */
-  background-color: rgb(245 158 11 / 0.4) !important;
-}
-[data-sonner-toast][data-type="success"] [data-button] {
-  /* biome-ignore lint/complexity/noImportantStyles: need to override default sonner */
-  background-color: rgb(34 197 94 / 0.3) !important;
-  /* biome-ignore lint/complexity/noImportantStyles: need to override default sonner */
-  color: rgb(74 222 128) !important;
-}
-[data-sonner-toast][data-type="success"] [data-button]:hover {
-  /* biome-ignore lint/complexity/noImportantStyles: need to override default sonner */
-  background-color: rgb(34 197 94 / 0.4) !important;
-}
-[data-sonner-toast][data-type="info"] [data-button] {
-  /* biome-ignore lint/complexity/noImportantStyles: need to override default sonner */
-  background-color: rgb(59 130 246 / 0.3) !important;
-  /* biome-ignore lint/complexity/noImportantStyles: need to override default sonner */
-  color: rgb(96 165 250) !important;
-}
-[data-sonner-toast][data-type="info"] [data-button]:hover {
-  /* biome-ignore lint/complexity/noImportantStyles: need to override default sonner */
-  background-color: rgb(59 130 246 / 0.4) !important;
-}
-
 /* Sileo viewport sits above HeroUI Modal (both default to z-50).
    Sileo injects its own stylesheet at runtime, so we need !important
    to win against its later-loaded rule at equal specificity. */

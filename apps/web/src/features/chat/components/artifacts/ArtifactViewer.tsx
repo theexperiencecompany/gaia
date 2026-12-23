@@ -58,7 +58,7 @@ export function ArtifactViewer({ artifactId, title }: ArtifactViewerProps) {
             <Spinner size="sm" />
           </div>
         ) : error ? (
-          <p className="p-6 text-sm text-red-400">{error.message}</p>
+          <p className="p-6 text-sm text-danger">{error.message}</p>
         ) : (
           <LazyArtifactRenderer program={data.program} />
         )}

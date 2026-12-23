@@ -85,9 +85,9 @@ export default function ProfilePage() {
       </h1>
       <div className="flex flex-col items-center gap-8">
         {isLoading ? (
-          <Skeleton className="h-[500px] w-[350px] rounded-2xl" />
+          <Skeleton className="h-125 w-87.5 rounded-2xl" />
         ) : displayData ? (
-          <Suspense fallback={<Skeleton className="h-[500px] w-[350px]" />}>
+          <Suspense fallback={<Skeleton className="h-125 w-87.5" />}>
             <HoloCard
               data={displayData}
               height={600}

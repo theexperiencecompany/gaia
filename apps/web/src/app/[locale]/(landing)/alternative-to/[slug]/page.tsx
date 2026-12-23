@@ -79,7 +79,7 @@ export async function generateMetadata({
 function FitScorePip({ filled }: { readonly filled: boolean }) {
   return (
     <span
-      className={`inline-block h-3 w-3 rounded-full ${filled ? "bg-emerald-400" : "bg-control"}`}
+      className={`inline-block h-3 w-3 rounded-full ${filled ? "bg-success" : "bg-control"}`}
     />
   );
 }
@@ -186,7 +186,7 @@ function AlternativeArticle({
               key={point}
               className="flex items-start gap-3 rounded-2xl bg-card p-4 text-ink-body"
             >
-              <span className="mt-0.5 text-red-400 shrink-0">&#x2212;</span>
+              <span className="mt-0.5 text-danger shrink-0">&#x2212;</span>
               <span>{point}</span>
             </li>
           ))}
@@ -212,7 +212,7 @@ function AlternativeArticle({
         <ul className="space-y-3">
           {data.gaiaReplaces.map((item) => (
             <li key={item} className="flex items-start gap-3 text-ink-body">
-              <span className="mt-1 text-emerald-400 shrink-0">&#x2714;</span>
+              <span className="mt-1 text-success shrink-0">&#x2714;</span>
               <span>{item}</span>
             </li>
           ))}
@@ -245,7 +245,7 @@ function AlternativeArticle({
               key={advantage}
               className="flex items-start gap-3 text-ink-body"
             >
-              <span className="mt-1 text-emerald-400 shrink-0">+</span>
+              <span className="mt-1 text-success shrink-0">+</span>
               <span>{advantage}</span>
             </li>
           ))}
@@ -263,7 +263,7 @@ function AlternativeArticle({
               key={step}
               className="flex items-start gap-4 rounded-2xl bg-card p-5"
             >
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-400/10 text-sm font-semibold text-emerald-400">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-success-soft text-sm font-semibold text-success">
                 {index + 1}
               </span>
               <span className="mt-1 text-ink-body">{step}</span>

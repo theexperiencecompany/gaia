@@ -32,33 +32,27 @@ export function MapBlockControls({
       <GaiaButton
         isIconOnly
         size="sm"
-        variant="tertiary"
-        tone="ink"
+        variant="glass"
         onPress={handleZoomIn}
         aria-label="Zoom in"
-        className="bg-glass backdrop-blur-md hover:bg-tint"
       >
         <PlusSignIcon className="size-3.5" />
       </GaiaButton>
       <GaiaButton
         isIconOnly
         size="sm"
-        variant="tertiary"
-        tone="ink"
+        variant="glass"
         onPress={handleZoomOut}
         aria-label="Zoom out"
-        className="bg-glass backdrop-blur-md hover:bg-tint"
       >
         <MinusSignIcon className="size-3.5" />
       </GaiaButton>
       <GaiaButton
         isIconOnly
         size="sm"
-        variant="tertiary"
-        tone="ink"
+        variant="glass"
         onPress={handleReset}
         aria-label="Reset view"
-        className="bg-glass backdrop-blur-md hover:bg-tint"
       >
         <RefreshIcon className="size-3.5" />
       </GaiaButton>

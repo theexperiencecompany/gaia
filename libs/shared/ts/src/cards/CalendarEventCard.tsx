@@ -39,14 +39,8 @@ export const EventCard = ({
     <Box
       className={`relative flex ${hasAction ? "items-end" : "items-start"} gap-2 rounded-lg p-3 pr-2 pl-5 transition-colors ${isDotted ? "border-2 border-dashed" : ""}`}
       style={{
-        ...(isDotted
-          ? {
-              borderColor: `${eventColor}80`,
-              backgroundColor: `${eventColor}10`,
-            }
-          : {
-              backgroundColor: `${eventColor}20`,
-            }),
+        borderColor: isDotted ? `${eventColor}80` : undefined,
+        backgroundColor: `${eventColor}${isDotted ? "10" : "20"}`,
         opacity: finalOpacity,
       }}
     >

@@ -68,8 +68,10 @@ export default function CalendarEventAIActions({
     const color =
       calendar?.backgroundColor ||
       getEventColor(selectedEvent as GoogleCalendarEvent) ||
-      "#00bbff";
-    const backgroundColor = isTooDark(color) ? "#ffffff" : color;
+      "var(--color-accent)";
+    const backgroundColor = isTooDark(color)
+      ? "var(--color-ink-strong)"
+      : color;
 
     // Select the calendar event first (will be persisted to localStorage)
     selectCalendarEvent({ ...selectedEvent, backgroundColor });
@@ -104,7 +106,7 @@ export default function CalendarEventAIActions({
           <Dropdown.Menu
             disallowEmptySelection
             aria-label="AI Actions"
-            className="min-w-[260px]"
+            className="min-w-65"
             selectedKeys={selectedAction}
             selectionMode="single"
             onSelectionChange={(keys) =>

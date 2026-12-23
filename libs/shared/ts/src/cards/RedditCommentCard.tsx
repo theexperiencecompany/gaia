@@ -38,12 +38,12 @@ export function RedditCommentCard({
                 <Box className="flex items-center gap-2 text-xs">
                   <UserCircle02Icon className="h-3.5 w-3.5 text-ink-muted" />
                   <Text
-                    className={`font-medium ${comment.is_submitter ? "text-blue-400" : "text-ink-body"}`}
+                    className={`font-medium ${comment.is_submitter ? "text-tag-blue" : "text-ink-body"}`}
                   >
                     u/{comment.author}
                   </Text>
                   {comment.is_submitter && (
-                    <Text className="rounded bg-blue-900/40 px-1.5 py-0.5 text-[10px] font-medium text-blue-400">
+                    <Text className="rounded bg-tag-blue-soft px-1.5 py-0.5 text-3xs font-medium text-tag-blue">
                       OP
                     </Text>
                   )}
@@ -54,7 +54,7 @@ export function RedditCommentCard({
                 </Box>
 
                 {/* Score */}
-                <Box className="flex items-center gap-1 text-xs text-[#FF4500]">
+                <Box className="flex items-center gap-1 text-xs text-reddit">
                   <ArrowUp02Icon width={18} height={18} />
                   <Text className="font-medium">
                     {formatCompactNumber(comment.score)}
@@ -71,7 +71,7 @@ export function RedditCommentCard({
               {comment.permalink && (
                 <ExternalLink
                   href={`https://reddit.com${comment.permalink}`}
-                  className="inline-block text-xs text-[#FF4500] transition-colors hover:text-orange-300"
+                  className="inline-block text-xs text-reddit transition-colors hover:text-tag-orange"
                 >
                   View on Reddit →
                 </ExternalLink>

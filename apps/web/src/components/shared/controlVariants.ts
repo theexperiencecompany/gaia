@@ -1,33 +1,23 @@
 import { tv } from "tailwind-variants";
 
-/** light is v2's 15% status tint on a soft Chip or Button (the soft tokens default to v2's 20%); gaia-tint-light in gaia.css. */
-export const SOFT_TINT_CLASSES = {
-  default: "",
-  light: "gaia-tint-light",
-} as const;
-
 /**
  * A selected chip lifts on a shadow tinted by its own fill (v2's Chip variant="shadow");
  * isBordered is v2's bordered chip, a hairline on the variant's own fill (v3 documents
- * a border on secondary but ships none); hue secondary repaints an accent chip as v2's
- * purple secondary, a colour v3 dropped, and hue brand gives it v2's text-primary label
- * (#00bbff, not the soft #66aaf9).
+ * a border on secondary but ships none); hue secondary repaints an accent chip violet,
+ * a colour v3 dropped.
  */
 export const chipVariants = tv({
   variants: {
     isSelected: { true: "gaia-chip-selected", false: "" },
     isBordered: { true: "gaia-chip-bordered", false: "" },
-    tint: SOFT_TINT_CLASSES,
     hue: {
       default: "",
       secondary: "gaia-hue-secondary",
-      brand: "gaia-hue-brand",
     },
   },
   defaultVariants: {
     isSelected: false,
     isBordered: false,
-    tint: "default",
     hue: "default",
   },
 });

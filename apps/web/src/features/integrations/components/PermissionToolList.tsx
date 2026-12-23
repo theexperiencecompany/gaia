@@ -39,8 +39,8 @@ export const PermissionToolList = ({
         title="Approval rules are off"
         description="No action will stop GAIA for approval while Never is selected."
       >
-        <div className="flex items-center gap-3 rounded-xl bg-amber-400/10 px-3 py-2">
-          <p className="flex-1 text-xs leading-relaxed text-amber-400">
+        <div className="flex items-center gap-3 rounded-xl bg-warning-soft px-3 py-2">
+          <p className="flex-1 text-xs leading-relaxed text-warning">
             Turn approvals on to choose which actions GAIA asks about.
           </p>
           <GaiaButton

@@ -15,16 +15,16 @@ export default function InvestorMetricsCard() {
           height: 16,
           showBackground: false,
         })}
-        <span className="text-[11px] font-medium text-ink-muted">
+        <span className="text-2xs font-medium text-ink-muted">
           Live metrics pulled from Google Sheets
         </span>
       </div>
       <div className="grid grid-cols-3 gap-2.5">
         {METRICS.map((m) => (
           <div key={m.label} className="rounded-xl bg-inset p-2.5">
-            <p className="text-[10px] text-ink-faint">{m.label}</p>
+            <p className="text-3xs text-ink-faint">{m.label}</p>
             <p className="text-sm font-medium text-ink-strong">{m.value}</p>
-            <p className="mt-0.5 text-[10px] text-emerald-400">
+            <p className="mt-0.5 text-3xs text-success">
               {m.positive
                 ? m.label === "Churn"
                   ? `\u2193${m.change}`

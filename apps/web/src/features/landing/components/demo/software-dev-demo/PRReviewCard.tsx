@@ -49,11 +49,11 @@ export default function PRReviewCard() {
             height: 16,
             showBackground: false,
           })}
-          <span className="text-[11px] font-medium text-ink-muted">
+          <span className="text-2xs font-medium text-ink-muted">
             4 PRs need your review
           </span>
         </div>
-        <span className="text-[11px] text-ink-faint">oldest: 3 days ago</span>
+        <span className="text-2xs text-ink-faint">oldest: 3 days ago</span>
       </div>
       <div className="space-y-2">
         {PR_ITEMS.map((item) => (
@@ -66,12 +66,12 @@ export default function PRReviewCard() {
                 </span>
               </span>
               {item.urgent && (
-                <span className="rounded-full bg-red-500/15 px-2 py-0.5 text-[10px] text-red-400">
+                <span className="rounded-full bg-danger-soft px-2 py-0.5 text-3xs text-danger">
                   Urgent
                 </span>
               )}
             </div>
-            <p className="mt-1 text-[11px] text-ink-faint">
+            <p className="mt-1 text-2xs text-ink-faint">
               {item.author} · {item.age}
             </p>
             <p className="mt-1 text-xs text-ink-muted">{item.stats}</p>

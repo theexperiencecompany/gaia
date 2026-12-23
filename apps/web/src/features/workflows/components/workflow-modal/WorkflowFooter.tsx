@@ -51,7 +51,7 @@ export default function WorkflowFooter({
               variant="success-soft"
               onPress={onRunWorkflow}
               isDisabled={!hasSteps}
-              className="active:scale-[0.97] transition-transform duration-150"
+              className="active:scale-97 transition-transform duration-150"
             >
               <PlayIcon className="h-4 w-4" />
               Run
@@ -69,7 +69,7 @@ export default function WorkflowFooter({
             <GaiaButton
               variant="default-soft"
               onPress={onPublish}
-              className="active:scale-[0.97] transition-transform duration-150"
+              className="active:scale-97 transition-transform duration-150"
             >
               <Share01Icon className="h-4 w-4" />
               Publish
@@ -87,7 +87,7 @@ export default function WorkflowFooter({
           <GaiaButton
             variant="ghost"
             onPress={onCancel}
-            className="active:scale-[0.97] transition-transform duration-150"
+            className="active:scale-97 transition-transform duration-150"
           >
             Cancel
           </GaiaButton>
@@ -102,7 +102,7 @@ export default function WorkflowFooter({
             onPress={onSave}
             isPending={isCreating}
             isDisabled={isDisabled}
-            className="active:scale-[0.97] transition-transform duration-150"
+            className="active:scale-97 transition-transform duration-150"
             variant="primary"
           >
             {buttonText}

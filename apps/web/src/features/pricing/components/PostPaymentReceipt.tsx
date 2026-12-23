@@ -152,7 +152,7 @@ export function PostPaymentReceipt({
         <ReceiptPrinter.Output>
           <ReceiptPrinter.Paper>
             <div className="flex items-baseline justify-between gap-4 text-xs">
-              <span className="font-semibold tracking-[0.2em]">RECEIPT</span>
+              <span className="font-semibold tracking-caps">RECEIPT</span>
               {purchased && <span className="opacity-60">{purchased}</span>}
             </div>
             {customerEmail && (
@@ -213,7 +213,7 @@ export function PostPaymentReceipt({
             {subscriptionRef && (
               <div
                 aria-hidden="true"
-                className="mt-5 flex h-12 items-stretch justify-center gap-[2px]"
+                className="mt-5 flex h-12 items-stretch justify-center gap-0.5"
               >
                 {bars.map((bar) => (
                   <span

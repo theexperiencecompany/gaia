@@ -6,14 +6,14 @@ const HANDLED_ITEMS = [
     icon: "github",
     label: "2 PRs flagged: PR #214 stale for 4 days",
     detail: "flagged",
-    detailClass: "text-red-400",
+    detailClass: "text-danger",
   },
   {
     id: "em-2",
     icon: "linear",
     label: "Sprint velocity report compiled for retro",
     detail: "1.5h saved",
-    detailClass: "text-emerald-400",
+    detailClass: "text-success",
   },
   {
     id: "em-3",
@@ -35,10 +35,10 @@ export default function EMProactiveCard() {
   return (
     <div className="rounded-2xl bg-card p-4">
       <div className="mb-3 flex items-center justify-between">
-        <span className="text-[11px] font-medium text-ink-muted">
+        <span className="text-2xs font-medium text-ink-muted">
           Handled while you were in 1:1s
         </span>
-        <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-400">
+        <span className="rounded-full bg-success-soft px-2 py-0.5 text-3xs font-medium text-success">
           ~4h saved today
         </span>
       </div>
@@ -53,11 +53,11 @@ export default function EMProactiveCard() {
             <div key={item.id} className="flex items-center gap-2.5 text-sm">
               <div className="flex h-4 w-4 shrink-0 items-center justify-center">
                 {iconElement ?? (
-                  <div className="h-3 w-3 rounded-full bg-red-500/70" />
+                  <div className="h-3 w-3 rounded-full bg-danger" />
                 )}
               </div>
               <span className="flex-1 text-ink-body">{item.label}</span>
-              <span className={`text-[11px] ${item.detailClass}`}>
+              <span className={`text-2xs ${item.detailClass}`}>
                 {item.detail}
               </span>
             </div>

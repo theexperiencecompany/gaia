@@ -123,9 +123,7 @@ function CommandPanel({
   return (
     <>
       <CommandBlock command={command} />
-      <p
-        className={`text-xs ${warning ? "text-amber-400/80" : "text-ink-faint"}`}
-      >
+      <p className={`text-xs ${warning ? "text-warning" : "text-ink-faint"}`}>
         {runner === "source" ? "Run from the repo root. " : ""}
         Expires in {formatCountdown(secondsLeft)}
       </p>

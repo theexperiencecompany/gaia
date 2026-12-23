@@ -170,25 +170,11 @@ const MultiDayEventBar: React.FC<MultiDayEventBarProps> = ({
     >
       <button
         type="button"
-        className="sti flex h-7 w-full cursor-pointer items-center overflow-hidden text-ink-strong transition-opacity hover:opacity-80"
-        style={{
-          backgroundColor: `${eventColor}40`,
-          borderTopLeftRadius: eventPos.continuesLeft ? "0px" : "6px",
-          borderBottomLeftRadius: eventPos.continuesLeft ? "0px" : "6px",
-          borderTopRightRadius: eventPos.continuesRight ? "0px" : "6px",
-          borderBottomRightRadius: eventPos.continuesRight ? "0px" : "6px",
-        }}
+        className={`flex h-7 w-full cursor-pointer items-center overflow-hidden bg-picked-soft text-ink-strong transition-opacity hover:opacity-80 ${eventPos.continuesLeft ? "" : "rounded-l-md"} ${eventPos.continuesRight ? "" : "rounded-r-md"}`}
+        style={{ "--picked": eventColor }}
         onClick={() => onEventClick?.(eventPos.event)}
       >
-        <div
-          className="h-full flex-shrink-0"
-          style={{
-            backgroundColor: eventColor,
-            width: "4px",
-            borderTopLeftRadius: eventPos.continuesLeft ? "0px" : "6px",
-            borderBottomLeftRadius: eventPos.continuesLeft ? "0px" : "6px",
-          }}
-        />
+        <div className="h-full w-1 shrink-0 bg-picked" />
         <div className="flex flex-1 items-center overflow-hidden px-2">
           {eventPos.continuesLeft && (
             <span className="mr-1 text-xs opacity-70">←</span>
@@ -249,11 +235,11 @@ export const AllDayEventsSection: React.FC<AllDayEventsSectionProps> = ({
   const containerHeight = maxRow * 29;
 
   return (
-    <div className="sticky top-[37px] z-[12] flex min-w-fit flex-shrink-0 border-b border-line bg-page">
+    <div className="sticky top-9.25 z-12 flex min-w-fit flex-shrink-0 border-b border-line bg-page">
       {/* Time Label Column */}
       <button
         type="button"
-        className="sticky left-0 z-[11] w-20 flex-shrink-0 cursor-pointer border-r border-line bg-page text-left transition-colors hover:bg-tint"
+        className="sticky left-0 z-11 w-20 flex-shrink-0 cursor-pointer border-r border-line bg-page text-left transition-colors hover:bg-tint"
         aria-label={
           isExpanded ? "Collapse all-day events" : "Expand all-day events"
         }

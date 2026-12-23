@@ -53,7 +53,6 @@
 @source "../../../lib/toast.tsx";
 @source "../../../lib/utils.ts";
 @source "../../../stores/loginModalStore.ts";
-@source "../../../utils/colorUtils.ts";
 @source "../../[locale]/layout.tsx";
 @source "../../fonts/aeonik.ts";
 @source "../../fonts/geist-mono.ts";

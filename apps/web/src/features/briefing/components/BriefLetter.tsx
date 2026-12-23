@@ -54,7 +54,7 @@ function RolledEdge({ edition }: { edition: PreparedEdition }) {
   return (
     <span
       aria-hidden
-      className="relative z-10 block rounded-b-[5px]"
+      className="relative z-10 block rounded-b-md"
       style={{
         height: CREASE_PX,
         background: rolledEdge(edition.paper, edition.isDarkPaper),
@@ -75,7 +75,7 @@ function FoldedPanels({ edition }: { edition: PreparedEdition }) {
         <span
           key={layer.heightPx}
           aria-hidden
-          className="relative block overflow-hidden rounded-b-[4px]"
+          className="relative block overflow-hidden rounded-b-sm"
           style={{
             height: layer.heightPx,
             marginInline: `${layer.inset}%`,
@@ -182,7 +182,7 @@ export function BriefLetter({ brief, trigger }: BriefLetterProps) {
           />
           <span
             className={cn(
-              "relative block origin-top transition-[translate,scale] duration-300 group-hover:-translate-y-0.5 group-active:scale-[0.985]",
+              "relative block origin-top transition-[translate,scale] duration-300 group-hover:-translate-y-0.5 group-active:scale-98",
               LETTER_HOVER_EASE,
             )}
             style={{
@@ -192,7 +192,7 @@ export function BriefLetter({ brief, trigger }: BriefLetterProps) {
           >
             <span
               ref={faceRef}
-              className="relative z-10 block overflow-hidden rounded-t-[3px]"
+              className="relative z-10 block overflow-hidden rounded-t-sm"
               style={{
                 aspectRatio: `${1 / (edition.aspect * edition.shares[0])}`,
                 background: edition.paper,
@@ -235,7 +235,7 @@ export function BriefLetter({ brief, trigger }: BriefLetterProps) {
         </GaiaButton>
       ) : (
         <Skeleton
-          className="w-full rounded-[3px]"
+          className="w-full rounded-sm"
           style={{ aspectRatio: `${PLACEHOLDER_ASPECT}` }}
         />
       )}

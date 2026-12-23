@@ -46,8 +46,8 @@ export function QuietHoursSettings() {
       />
       <div className="rounded-2xl bg-panel px-4 pt-3.5 pb-6">
         <div className="flex items-center gap-3">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-indigo-500/15">
-            <Moon02Icon className="size-4 text-indigo-300" />
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-tag-indigo-soft">
+            <Moon02Icon className="size-4 text-tag-indigo" />
           </div>
           <div className="min-w-0 flex-1">
             <p className="text-sm tabular-nums text-ink-strong">
@@ -111,7 +111,7 @@ export function QuietHoursSettings() {
                 value={value}
                 className={toneVariants({
                   tone: "faint",
-                  className: "whitespace-nowrap text-[11px] tabular-nums",
+                  className: "whitespace-nowrap text-2xs tabular-nums",
                 })}
               >
                 {markLabel(value)}

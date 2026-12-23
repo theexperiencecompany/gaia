@@ -41,7 +41,7 @@ export function IntegrationRichContent({
             {howItWorks.map(({ title, body }, index) => (
               <li key={title} className="flex gap-5">
                 <div className="flex-shrink-0 flex items-start pt-0.5">
-                  <span className="h-8 w-8 rounded-full bg-[#00bbff]/10 flex items-center justify-center text-[#00bbff] text-sm font-semibold">
+                  <span className="h-8 w-8 rounded-full bg-accent-soft flex items-center justify-center text-accent text-sm font-semibold">
                     {index + 1}
                   </span>
                 </div>

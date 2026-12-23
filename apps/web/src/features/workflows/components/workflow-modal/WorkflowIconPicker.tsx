@@ -7,7 +7,6 @@ import {
   overlayVariants,
 } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { cn } from "@/lib/utils";
 import {
   searchWorkflowIcons,
   WORKFLOW_ICON_CATALOG,
@@ -18,7 +17,6 @@ import {
 } from "../../constants/workflowIconCatalog";
 import {
   DEFAULT_WORKFLOW_ICON_COLOR,
-  WORKFLOW_ICON_BG_ALPHA,
   WORKFLOW_ICON_COLORS,
 } from "../../constants/workflowIconStyle";
 import type { WorkflowFormData } from "../../schemas/workflowFormSchema";
@@ -82,7 +80,6 @@ export default function WorkflowIconPicker({
     ? WORKFLOW_ICON_MAP.get(iconField.value)
     : undefined;
   const color = colorField.value ?? DEFAULT_WORKFLOW_ICON_COLOR;
-  const tintedBg = { backgroundColor: `${color}${WORKFLOW_ICON_BG_ALPHA}` };
 
   const pickIcon = (def: WorkflowIconDef) => {
     iconField.onChange(def.name);
@@ -95,10 +92,14 @@ export default function WorkflowIconPicker({
     if (!selected) return null;
     return (
       <div
-        className="-mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-lg"
-        style={tintedBg}
+        className="-mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-lg bg-picked-soft"
+        style={{ "--picked": color }}
       >
-        <selected.Icon size={20} style={{ color }} />
+        <selected.Icon
+          size={20}
+          className="text-picked"
+          style={{ "--picked": color }}
+        />
       </div>
     );
   }
@@ -113,13 +114,17 @@ export default function WorkflowIconPicker({
     >
       <GaiaButton
         isIconOnly
-        variant={selected ? "default-soft" : "tertiary"}
+        variant={selected ? "picked-soft" : "tertiary"}
         aria-label={selected ? "Change workflow icon" : "Add workflow icon"}
         className="-mt-0.5 size-10 min-w-10 shrink-0"
-        style={selected ? tintedBg : undefined}
+        style={{ "--picked": color }}
       >
         {selected ? (
-          <selected.Icon size={20} style={{ color }} />
+          <selected.Icon
+            size={20}
+            className="text-picked"
+            style={{ "--picked": color }}
+          />
         ) : (
           <PlusSignIcon className="size-5 text-ink-faint" />
         )}
@@ -147,16 +152,13 @@ export default function WorkflowIconPicker({
             {WORKFLOW_ICON_COLORS.map((swatch) => (
               <GaiaButton
                 shape="pill"
-                variant="default-solid"
+                variant="picked"
                 key={swatch}
                 isIconOnly
                 aria-label={`Use color ${swatch}`}
-                className={cn(
-                  "size-6 min-w-6 shrink-0",
-                  color === swatch &&
-                    "ring-2 ring-white/80 ring-offset-2 ring-offset-card",
-                )}
-                style={{ backgroundColor: swatch }}
+                isSelected={color === swatch}
+                className="size-6 min-w-6 shrink-0"
+                style={{ "--picked": swatch }}
                 onPress={() => colorField.onChange(swatch)}
               />
             ))}

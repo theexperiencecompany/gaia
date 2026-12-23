@@ -72,7 +72,7 @@ export default async function About() {
                 height={80}
               />
             </div>
-            <div className="prose prose-zinc dark:prose-invert max-w-2xl">
+            <div className="max-w-2xl">
               <ReactMarkdown
                 components={{
                   h1: ({ children }) => (

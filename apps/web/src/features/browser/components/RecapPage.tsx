@@ -65,7 +65,7 @@ export function RecapPage({ code }: { code: string }) {
               <p className="text-sm font-medium text-ink">
                 This recap is no longer available
               </p>
-              <p className="text-[13px] text-ink-faint">
+              <p className="text-sm text-ink-faint">
                 Recaps open for a week after the task ends.
               </p>
             </div>

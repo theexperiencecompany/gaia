@@ -239,7 +239,7 @@ export function FounderLetter({ hidden = false }: FounderLetterProps) {
 
           {/* Letter content */}
           <div
-            className="relative px-[var(--letter-pad-x)] pt-[var(--letter-pad-t)] pb-[var(--letter-pad-b)]"
+            className="relative px-(--letter-pad-x) pt-(--letter-pad-t) pb-(--letter-pad-b)"
             style={{ fontFamily: BODY_FONT, color: INK }}
           >
             {/* Salutation */}

@@ -115,14 +115,14 @@ export default function ImageGenerationDemo() {
         animate={inView ? { opacity: 1, y: 0 } : { opacity: 0, y: 8 }}
         transition={{ duration: 0.35, ease }}
       >
-        <div className="imessage-bubble imessage-from-me select-none text-sm max-w-[240px]">
+        <div className="imessage-bubble imessage-from-me select-none text-sm max-w-60">
           {PROMPT}
         </div>
-        <div className="w-[35px] shrink-0" />
+        <div className="w-8.75 shrink-0" />
       </m.div>
 
       {/* Response area */}
-      <div className="pl-[47px]">
+      <div className="pl-11.75">
         <AnimatePresence mode="wait">
           {phase === "shimmer" && <Shimmer />}
           {phase === "image" && <GeneratedImage />}

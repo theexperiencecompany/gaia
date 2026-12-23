@@ -65,7 +65,7 @@ function SubagentTextBlock({
 }) {
   return (
     <Box
-      className={`${className} text-[11px] bg-panel rounded-xl p-3 w-full sm:w-fit`}
+      className={`${className} text-2xs bg-panel rounded-xl p-3 w-full sm:w-fit`}
     >
       <Text className="text-ink-faint font-medium mb-0.5 block">{title}</Text>
       <CompactMarkdown content={content} />
@@ -183,7 +183,7 @@ function CompletedSubagentHeader({
         </Text>
         <Box className="flex items-center gap-1 ml-4 shrink-0">
           {group.duration_ms != null && (
-            <Text className="text-[10px] text-ink-ghost tabular-nums">
+            <Text className="text-3xs text-ink-ghost tabular-nums">
               {(group.duration_ms / 1000).toFixed(1)}s
             </Text>
           )}
@@ -194,7 +194,7 @@ function CompletedSubagentHeader({
           />
         </Box>
       </Box>
-      <Paragraph className="text-[11px] text-ink-ghost leading-tight">
+      <Paragraph className="text-2xs text-ink-ghost leading-tight">
         Subagent
         {toolCount > 0 && ` · ${toolCount} tool${toolCount === 1 ? "" : "s"}`}
       </Paragraph>

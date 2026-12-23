@@ -58,7 +58,7 @@ export function GaiaVsTable({
             />
           ),
           headerClassName: "text-accent",
-          cellClassName: "text-emerald-400",
+          cellClassName: "text-success",
         },
         {
           key: "competitor",

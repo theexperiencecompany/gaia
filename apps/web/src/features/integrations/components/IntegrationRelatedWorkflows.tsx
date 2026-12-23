@@ -33,7 +33,7 @@ function ViewMoreCard({ fullWidth = false }: { readonly fullWidth?: boolean }) {
     <Link
       href={VIEW_MORE_HREF}
       aria-label="View more workflows"
-      className={`group flex ${fullWidth ? "min-h-[180px] w-full" : "w-72 shrink-0"} flex-col items-center justify-center gap-2 rounded-3xl border-3 border-dashed border-line-strong bg-transparent text-ink-muted transition-colors hover:border-transparent hover:bg-tint hover:text-ink`}
+      className={`group flex ${fullWidth ? "min-h-45 w-full" : "w-72 shrink-0"} flex-col items-center justify-center gap-2 rounded-3xl border-3 border-dashed border-line-strong bg-transparent text-ink-muted transition-colors hover:border-transparent hover:bg-tint hover:text-ink`}
     >
       <CircleArrowUpRightIcon
         width={28}
@@ -120,7 +120,6 @@ export function IntegrationRelatedWorkflows({
       <section
         aria-label="Workflows that use this integration"
         className="flex gap-3 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        style={{ WebkitOverflowScrolling: "touch" }}
       >
         {workflows.map((workflow) => (
           <div key={workflow.id} className="w-70 shrink-0">

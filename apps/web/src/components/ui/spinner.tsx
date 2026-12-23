@@ -22,7 +22,7 @@ export default function Spinner({
 
   return (
     <div className="animate-spin">
-      <RedoIcon className="text-[24px] text-ink-ghost" />
+      <RedoIcon className="text-2xl text-ink-ghost" />
     </div>
   );
 }

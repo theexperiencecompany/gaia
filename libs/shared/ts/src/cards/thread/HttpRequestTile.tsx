@@ -45,7 +45,7 @@ export function HttpMethodChip({ method }: { method: string }) {
       size="sm"
       variant="soft"
       color={METHOD_COLOR[method] ?? "default"}
-      className="h-5 shrink-0 text-[10px] font-medium"
+      className="h-5 shrink-0 text-3xs font-medium"
     >
       <Chip.Label>{method}</Chip.Label>
     </Chip>

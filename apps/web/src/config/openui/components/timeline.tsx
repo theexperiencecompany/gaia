@@ -19,22 +19,22 @@ const TIMELINE_STATUS: Record<
   { dot: string; ring: string; label: string; labelColor: string }
 > = {
   success: {
-    dot: "bg-emerald-400",
-    ring: "ring-emerald-400/25",
+    dot: "bg-success",
+    ring: "ring-success-soft",
     label: "Success",
-    labelColor: "text-emerald-400 bg-emerald-400/10",
+    labelColor: "text-success bg-success-soft",
   },
   error: {
-    dot: "bg-red-400",
-    ring: "ring-red-400/25",
+    dot: "bg-danger",
+    ring: "ring-danger-soft",
     label: "Failed",
-    labelColor: "text-red-400 bg-red-400/10",
+    labelColor: "text-danger bg-danger-soft",
   },
   warning: {
-    dot: "bg-amber-400",
-    ring: "ring-amber-400/25",
+    dot: "bg-warning",
+    ring: "ring-warning-soft",
     label: "Warning",
-    labelColor: "text-amber-400 bg-amber-400/10",
+    labelColor: "text-warning bg-warning-soft",
   },
   neutral: {
     dot: "bg-ink-faint",
@@ -60,7 +60,7 @@ function TimelineView(props: z.infer<typeof timelineSchema>) {
   return (
     <ToolCard size="standard" title={props.title}>
       <div className="relative">
-        <div className="absolute left-[5px] top-3 bottom-3 w-px bg-control" />
+        <div className="absolute left-1.25 top-3 bottom-3 w-px bg-control" />
         <div className="space-y-0">
           {props.items.map((item, i) => {
             const st = TIMELINE_STATUS[item.status ?? "neutral"];
@@ -94,12 +94,12 @@ function TimelineView(props: z.infer<typeof timelineSchema>) {
                     <div className="flex items-center gap-1.5 shrink-0">
                       {item.status && item.status !== "neutral" && (
                         <span
-                          className={`text-[10px] font-medium px-1.5 py-0.5 rounded-md ${st.labelColor}`}
+                          className={`text-3xs font-medium px-1.5 py-0.5 rounded-md ${st.labelColor}`}
                         >
                           {st.label}
                         </span>
                       )}
-                      <span className="text-[11px] text-ink-faint tabular-nums">
+                      <span className="text-2xs text-ink-faint tabular-nums">
                         {formatTimelineTime(item.time)}
                       </span>
                     </div>

@@ -40,7 +40,7 @@ function EmailBodyRenderer({
   }
 
   return (
-    <Box className="relative w-full overflow-auto shadow-md">
+    <Box className="relative w-full overflow-auto shadow-raised">
       <EmailBody html={htmlContent} isPaper />
     </Box>
   );

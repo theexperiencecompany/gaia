@@ -114,7 +114,6 @@
 @source "../../../stores/upgradeModalStore.ts";
 @source "../../../stores/voiceModeStore.ts";
 @source "../../../stores/whatsNewStore.ts";
-@source "../../../utils/colorUtils.ts";
 @source "../../../utils/formatters.ts";
 @source "../../../utils/interceptorUtils.ts";
 @source "../../../utils/playfulThinking.ts";

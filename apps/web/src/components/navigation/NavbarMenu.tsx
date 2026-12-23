@@ -42,7 +42,7 @@ function MenuItem({ link }: { link: AppLink }) {
             {link.icon}
           </span>
         ) : (
-          <span className="flex min-h-10 min-w-10 items-center justify-center rounded-xl bg-accent/10 p-2 text-accent transition group-hover:bg-accent/15">
+          <span className="flex min-h-10 min-w-10 items-center justify-center rounded-xl bg-accent-soft p-2 text-accent transition group-hover:bg-accent-soft-hover">
             {link.icon}
           </span>
         ))}
@@ -117,7 +117,7 @@ export function NavbarMenu({
       className="absolute top-full z-40 pt-2 transition-[left,width] duration-300 ease-out"
       style={{ left, width: menu.width }}
     >
-      <div className="overflow-hidden rounded-2xl border border-line bg-glass shadow-2xl backdrop-blur-2xl">
+      <div className="overflow-hidden rounded-2xl border border-line bg-glass shadow-modal backdrop-blur-2xl">
         <AnimatePresence mode="wait" initial={false} custom={direction}>
           <m.div
             key={activeMenu}

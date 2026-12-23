@@ -105,7 +105,6 @@
 @source "../../../stores/todoStore.ts";
 @source "../../../stores/uiStore.ts";
 @source "../../../stores/upgradeModalStore.ts";
-@source "../../../utils/colorUtils.ts";
 @source "../../../utils/formatters.ts";
 @source "../../../utils/playfulThinking.ts";
 @source "../../../utils/seoUtils.ts";

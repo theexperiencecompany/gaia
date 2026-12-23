@@ -79,7 +79,7 @@ function injectClasses(html: string): string {
       // matches remaining links outside h2.
       .replace(
         /<a href=/g,
-        '<a class="text-accent underline decoration-accent/30 underline-offset-[3px] hover:decoration-accent transition-colors" href=',
+        '<a class="text-accent underline decoration-accent-soft underline-offset-[3px] hover:decoration-accent transition-colors" href=',
       )
   );
 }

@@ -21,9 +21,9 @@ const CalendarCard: React.FC<CalendarCardProps> = ({
   const color =
     calendar?.backgroundColor ||
     getEventColor(event as GoogleCalendarEvent) ||
-    "#00bbff";
+    "var(--color-accent)";
 
-  const backgroundColor = isTooDark(color) ? "#ffffff" : color;
+  const backgroundColor = isTooDark(color) ? "var(--color-ink-strong)" : color;
   const icon = getEventIcon(event as GoogleCalendarEvent);
 
   // Use formatEventDate if available; otherwise, fall back to simple extraction.
@@ -46,12 +46,12 @@ const CalendarCard: React.FC<CalendarCardProps> = ({
   return (
     <button
       type="button"
-      className="relative z-1 block w-full cursor-pointer overflow-hidden rounded-lg p-4 text-left text-ink-strong shadow-md transition-colors duration-200"
+      className="relative z-1 block w-full cursor-pointer overflow-hidden rounded-lg p-4 text-left text-ink-strong shadow-raised transition-colors duration-200"
       onClick={onClick}
     >
       <div
-        className="absolute inset-0 z-2 border-l-5"
-        style={{ borderColor: backgroundColor }}
+        className="absolute inset-0 z-2 border-l-5 border-picked"
+        style={{ "--picked": backgroundColor }}
       />
       <div className="relative z-1 flex items-center gap-2">
         <Twemoji options={{ className: "twemoji max-w-[20px]" }}>
@@ -61,16 +61,16 @@ const CalendarCard: React.FC<CalendarCardProps> = ({
       </div>
       {dateDisplay && (
         <div
-          className="relative z-1 mt-2 flex items-center gap-1 text-sm"
-          style={{ color: backgroundColor }}
+          className="relative z-1 mt-2 flex items-center gap-1 text-sm text-picked"
+          style={{ "--picked": backgroundColor }}
         >
           <Timer02Icon height={17} width={17} />
           {dateDisplay}
         </div>
       )}
       <div
-        className="absolute inset-0 z-0 w-full rounded-lg opacity-20"
-        style={{ backgroundColor }}
+        className="absolute inset-0 z-0 w-full rounded-lg opacity-20 bg-picked"
+        style={{ "--picked": backgroundColor }}
       />
     </button>
   );

@@ -540,7 +540,7 @@ export default function Tired() {
 
       {/* CTA */}
       <SiteLink href={MARKETPLACE_PATH} className="mt-6 sm:mt-8">
-        <RaisedButton color="#00bbff">
+        <RaisedButton>
           See All Integrations
           <CircleArrowRight02Icon width={20} height={20} />
         </RaisedButton>

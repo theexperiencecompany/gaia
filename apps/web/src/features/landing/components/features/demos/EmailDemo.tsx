@@ -24,14 +24,14 @@ const EMAIL_TOOLS: ToolStep[] = [
 
 function DraftReplyCard() {
   return (
-    <div className="rounded-2xl bg-card p-4 w-fit min-w-[400px]">
+    <div className="rounded-2xl bg-card p-4 w-fit min-w-100">
       <div className="mb-3 flex items-center gap-2">
         {getToolCategoryIcon("gmail", {
           width: 16,
           height: 16,
           showBackground: false,
         })}
-        <span className="text-[11px] font-medium text-ink-muted">
+        <span className="text-2xs font-medium text-ink-muted">
           Draft reply ready to send
         </span>
       </div>
@@ -87,14 +87,14 @@ const EMAIL_SUMMARIES = [
 
 function EmailSummaryCard() {
   return (
-    <div className="rounded-2xl bg-card p-4 w-fit min-w-[400px]">
+    <div className="rounded-2xl bg-card p-4 w-fit min-w-100">
       <div className="mb-3 flex items-center gap-2">
         {getToolCategoryIcon("gmail", {
           width: 16,
           height: 16,
           showBackground: false,
         })}
-        <span className="text-[11px] font-medium text-ink-muted">
+        <span className="text-2xs font-medium text-ink-muted">
           Top 3 unread emails
         </span>
       </div>
@@ -106,7 +106,7 @@ function EmailSummaryCard() {
                 {email.sender}
               </span>
               {email.urgency === "urgent" && (
-                <span className="text-[10px] font-medium rounded-full bg-red-400/10 text-red-400 px-2 py-0.5">
+                <span className="text-3xs font-medium rounded-full bg-danger-soft text-danger px-2 py-0.5">
                   Urgent
                 </span>
               )}

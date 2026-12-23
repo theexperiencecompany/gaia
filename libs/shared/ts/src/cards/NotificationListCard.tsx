@@ -118,7 +118,7 @@ export function NotificationListCard({
                 )}
                 {unread.length > 0 && (
                   <Chip
-                    className="bg-blue-900/30 text-blue-400"
+                    className="bg-tag-blue-soft text-tag-blue"
                     size="sm"
                     variant="soft"
                   >

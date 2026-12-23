@@ -19,10 +19,10 @@ import {
 
 export function GenderIcon({ gender }: Readonly<{ gender: string }>) {
   if (gender === "Female") {
-    return <FemaleSymbolIcon className="h-3.5 w-3.5 shrink-0 text-pink-400" />;
+    return <FemaleSymbolIcon className="h-3.5 w-3.5 shrink-0 text-tag-pink" />;
   }
   if (gender === "Male") {
-    return <MaleSymbolIcon className="h-3.5 w-3.5 shrink-0 text-blue-400" />;
+    return <MaleSymbolIcon className="h-3.5 w-3.5 shrink-0 text-tag-blue" />;
   }
   return null;
 }

@@ -2,7 +2,6 @@
 
 import { Chip } from "@heroui/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { chipVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { integrationPagePath } from "@/features/integrations/constants/connect";
@@ -111,12 +110,7 @@ export function BuiltinSkillsList({ query }: Readonly<BuiltinSkillsListProps>) {
             trailing={
               group.connected ? undefined : (
                 <div className="flex shrink-0 items-center gap-2">
-                  <Chip
-                    size="sm"
-                    variant="soft"
-                    color="warning"
-                    className={chipVariants({ tint: "light" })}
-                  >
+                  <Chip size="sm" variant="soft" color="warning">
                     <Chip.Label className="text-xs font-medium">
                       Not connected
                     </Chip.Label>

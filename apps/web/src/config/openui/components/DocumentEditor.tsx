@@ -93,16 +93,14 @@ interface ToolbarButtonProps {
 function ToolbarButton({ active, onClick, children }: ToolbarButtonProps) {
   return (
     <GaiaButton
-      variant="ghost"
+      variant={active ? "default-solid" : "ghost"}
       size="sm"
       onPress={() => onClick()}
-      className={[
-        "h-7 min-w-7 rounded px-1.5",
-        "text-xs font-semibold transition-all duration-100",
-        active
-          ? "bg-ink-ghost text-ink"
-          : "text-ink-muted hover:bg-control-hover hover:text-ink",
-      ].join(" ")}
+      tone={active ? "ink" : "muted"}
+      hoverTone="ink"
+      shape="sm"
+      inset="tight"
+      className="h-7 min-w-7 text-xs font-semibold transition-all duration-100"
     >
       {children}
     </GaiaButton>
@@ -182,7 +180,7 @@ export function TextDocumentView(props: z.infer<typeof textDocumentSchema>) {
         <div
           className={[
             "flex items-center rounded-lg overflow-hidden transition-all duration-150",
-            copied ? "bg-emerald-500/20" : "bg-white/[0.06]",
+            copied ? "bg-success-soft" : "bg-white/[0.06]",
           ].join(" ")}
         >
           {/* Main copy button — copies as markdown */}
@@ -195,7 +193,7 @@ export function TextDocumentView(props: z.infer<typeof textDocumentSchema>) {
             aria-label={copied ? "Copied" : "Copy as Markdown"}
           >
             {copied ? (
-              <Tick01Icon size={14} className="text-emerald-400" />
+              <Tick01Icon size={14} className="text-success" />
             ) : (
               <Copy01Icon size={14} />
             )}
@@ -205,7 +203,7 @@ export function TextDocumentView(props: z.infer<typeof textDocumentSchema>) {
           <div
             className={[
               "h-4 w-px",
-              copied ? "bg-emerald-500/30" : "bg-ink-ghost",
+              copied ? "bg-success-soft" : "bg-ink-ghost",
             ].join(" ")}
           />
 
@@ -222,7 +220,7 @@ export function TextDocumentView(props: z.infer<typeof textDocumentSchema>) {
                 <ChevronDown
                   width={12}
                   height={12}
-                  className={copied ? "text-emerald-400" : undefined}
+                  className={copied ? "text-success" : undefined}
                 />
               </GaiaButton>
             </DropdownTrigger>
@@ -275,7 +273,7 @@ export function TextDocumentView(props: z.infer<typeof textDocumentSchema>) {
       {editor && (
         <BubbleMenu
           editor={editor}
-          className="flex items-center gap-0.5 rounded-2xl bg-control p-1 shadow-lg"
+          className="flex items-center gap-0.5 rounded-2xl bg-control p-1 shadow-floating"
         >
           <ToolbarButton
             active={editor.isActive("heading", { level: 1 })}
@@ -333,7 +331,7 @@ export function TextDocumentView(props: z.infer<typeof textDocumentSchema>) {
           "[&_.ProseMirror_p]:text-sm [&_.ProseMirror_p]:leading-relaxed [&_.ProseMirror_p]:text-ink-body [&_.ProseMirror_p+p]:mt-2.5",
           "[&_.ProseMirror_strong]:font-semibold [&_.ProseMirror_strong]:text-ink",
           "[&_.ProseMirror_em]:italic [&_.ProseMirror_s]:line-through [&_.ProseMirror_s]:text-ink-muted",
-          "[&_.ProseMirror_a]:font-medium [&_.ProseMirror_a]:text-accent [&_.ProseMirror_a]:underline [&_.ProseMirror_a]:decoration-accent/40 [&_.ProseMirror_a]:underline-offset-2 [&_.ProseMirror_a]:transition-colors hover:[&_.ProseMirror_a]:decoration-accent",
+          "[&_.ProseMirror_a]:font-medium [&_.ProseMirror_a]:text-accent [&_.ProseMirror_a]:underline [&_.ProseMirror_a]:decoration-accent-soft [&_.ProseMirror_a]:underline-offset-2 [&_.ProseMirror_a]:transition-colors hover:[&_.ProseMirror_a]:decoration-accent",
           "[&_.ProseMirror_ul]:my-2 [&_.ProseMirror_ul]:list-disc [&_.ProseMirror_ul]:pl-5",
           "[&_.ProseMirror_ol]:my-2 [&_.ProseMirror_ol]:list-decimal [&_.ProseMirror_ol]:pl-5",
           "[&_.ProseMirror_li]:my-0.5 [&_.ProseMirror_li]:text-sm [&_.ProseMirror_li]:leading-relaxed [&_.ProseMirror_li]:text-ink-body [&_.ProseMirror_li]:marker:text-ink-faint",

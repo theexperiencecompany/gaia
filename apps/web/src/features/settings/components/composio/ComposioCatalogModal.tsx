@@ -106,8 +106,8 @@ export function ComposioCatalogModal({
                     </Select>
                   </div>
 
-                  <div className="grid min-h-[420px] grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-                    <div className="flex max-h-[480px] flex-col gap-1 overflow-y-auto rounded-2xl bg-panel p-2">
+                  <div className="grid min-h-105 grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                    <div className="flex max-h-120 flex-col gap-1 overflow-y-auto rounded-2xl bg-panel p-2">
                       {catalog.isLoading &&
                         LIST_SKELETON_KEYS.map((key) => (
                           <Skeleton

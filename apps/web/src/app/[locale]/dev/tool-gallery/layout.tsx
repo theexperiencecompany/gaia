@@ -21,7 +21,7 @@ export default function ToolGalleryLayout({
       <nav className="w-56 flex-shrink-0 overflow-y-auto border-r border-line py-4">
         <Link
           href="/dev/tool-gallery"
-          className="mb-3 block px-4 text-[10px] font-semibold uppercase tracking-widest text-ink-faint hover:text-ink-muted"
+          className="mb-3 block px-4 text-3xs font-semibold uppercase tracking-widest text-ink-faint hover:text-ink-muted"
         >
           Tool Gallery
         </Link>

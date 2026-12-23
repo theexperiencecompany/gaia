@@ -29,9 +29,9 @@ export function ReadyCard({ connectedLlmCards }: ReadyCardProps) {
           damping: 18,
           delay: 0.15,
         }}
-        className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-400/10"
+        className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-success-soft"
       >
-        <CheckmarkCircle02Icon size={28} className="text-emerald-400" />
+        <CheckmarkCircle02Icon size={28} className="text-success" />
       </m.div>
       <m.p
         variants={ITEM_VARIANTS}
@@ -59,7 +59,7 @@ export function ReadyCard({ connectedLlmCards }: ReadyCardProps) {
             Connected to {primaryLlm.label}
           </span>
           <span className="h-3 w-px bg-control" />
-          <span className="flex items-center gap-1 text-xs text-emerald-400">
+          <span className="flex items-center gap-1 text-xs text-success">
             <Tick02Icon height={12} className="shrink-0" />
             Ready
           </span>

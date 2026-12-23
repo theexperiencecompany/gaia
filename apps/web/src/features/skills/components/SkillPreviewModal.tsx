@@ -71,11 +71,7 @@ export function SkillPreviewModal({
                   )}
                   {skill.body && (
                     <div className="rounded-xl bg-panel p-4">
-                      <MarkdownRenderer
-                        content={skill.body}
-                        hideCodeToolbar
-                        className="prose-sm prose-p:text-ink-body prose-li:text-ink-body"
-                      />
+                      <MarkdownRenderer content={skill.body} hideCodeToolbar />
                     </div>
                   )}
                 </Modal.Body>

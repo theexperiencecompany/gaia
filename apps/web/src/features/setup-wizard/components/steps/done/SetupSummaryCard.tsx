@@ -87,9 +87,7 @@ function SummaryRow({
     <div className="flex items-center justify-between gap-3 rounded-2xl bg-panel p-3">
       <span className="text-sm font-medium text-ink">{label}</span>
       <span className="flex items-center gap-1.5 text-xs text-ink-muted">
-        {done === true && (
-          <Tick02Icon height={14} className="text-emerald-400" />
-        )}
+        {done === true && <Tick02Icon height={14} className="text-success" />}
         {value}
       </span>
     </div>

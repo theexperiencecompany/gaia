@@ -122,11 +122,8 @@ function VoiceCell({
               aria-label={
                 voice.starred ? `Unstar ${voice.name}` : `Star ${voice.name}`
               }
-              tone="ghost"
+              tone={voice.starred ? "warning" : "ghost"}
               hoverTone={voice.starred ? "none" : "body"}
-              className={cn(
-                voice.starred && "text-yellow-400 hover:text-yellow-300",
-              )}
               onPress={() => onToggleStar(voice)}
             >
               <StarIcon className="h-4 w-4" />

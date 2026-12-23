@@ -52,7 +52,7 @@ export function DeliverySegments<D extends WorkflowDelivery>({
             aria-pressed={isSelected}
             isDisabled={isDisabled?.(delivery)}
             onPress={() => onChange(delivery)}
-            className={cn("h-9 font-medium", isSelected && "shadow-sm")}
+            className="h-9 font-medium"
           >
             {WORKFLOW_DELIVERY_COPY[delivery].label}
           </GaiaButton>

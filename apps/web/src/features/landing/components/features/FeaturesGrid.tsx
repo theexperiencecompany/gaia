@@ -13,7 +13,6 @@ import type { Easing, Variants } from "motion/react";
 import * as m from "motion/react-m";
 import Link from "next/link";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { chipVariants } from "@/components/shared/controlVariants";
 import ProgressiveImage from "@/components/ui/ProgressiveImage";
 import LazyMotionProvider from "@/features/landing/components/LazyMotionProvider";
 import FinalSection from "@/features/landing/components/sections/FinalSection";
@@ -79,12 +78,7 @@ export function FeaturesGrid({ children }: { children?: ReactNode }) {
           transition={{ duration: 0.5, ease }}
           className="relative z-10 mb-6"
         >
-          <Chip
-            variant="soft"
-            color="accent"
-            size="md"
-            className={chipVariants({ hue: "brand" })}
-          >
+          <Chip variant="soft" color="accent" size="md">
             Features
           </Chip>
         </m.div>
@@ -93,7 +87,7 @@ export function FeaturesGrid({ children }: { children?: ReactNode }) {
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.7, ease, delay: 0.1 }}
-          className="font-serif relative z-10 mb-6 max-w-4xl text-5xl font-normal leading-[1.1] text-ink-strong sm:text-6xl md:text-7xl"
+          className="font-serif relative z-10 mb-6 max-w-4xl text-5xl font-normal leading-display text-ink-strong sm:text-6xl md:text-7xl"
         >
           Everything GAIA can do.
         </m.h1>
@@ -114,11 +108,7 @@ export function FeaturesGrid({ children }: { children?: ReactNode }) {
           transition={{ duration: 0.7, ease, delay: 0.3 }}
           className="relative z-10"
         >
-          <GetStartedButton
-            text="Get started"
-            btnColor="#000000"
-            classname="text-base h-12 rounded-2xl"
-          />
+          <GetStartedButton text="Get started" tone="black" size="large" />
         </m.div>
       </section>
 
@@ -194,12 +184,11 @@ export function FeaturesGrid({ children }: { children?: ReactNode }) {
                       >
                         <div className="flex items-center justify-between">
                           <div
-                            className="flex h-9 w-9 items-center justify-center rounded-xl"
-                            style={{ background: color.bg }}
+                            className={`flex h-9 w-9 items-center justify-center rounded-xl ${color.bg}`}
                           >
                             <FeatureIcon
                               name={feature.icon}
-                              color={color.icon}
+                              className={color.icon}
                             />
                           </div>
                           <ArrowRight02Icon

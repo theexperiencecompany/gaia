@@ -10,10 +10,7 @@ import {
 } from "@icons";
 import Image, { type ImageProps } from "next/image";
 import { useState } from "react";
-import {
-  chipVariants,
-  overlayVariants,
-} from "@/components/shared/controlVariants";
+import { overlayVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronDown } from "@/components/shared/icons";
 import { shapeVariants } from "@/components/shared/shape";
@@ -160,12 +157,7 @@ export function SystemWorkflowChip({ size = "sm" }: SystemWorkflowChipProps) {
   return (
     <Tooltip delay={300} closeDelay={0}>
       <Tooltip.Trigger>
-        <Chip
-          color="accent"
-          variant="soft"
-          size={size}
-          className={chipVariants({ hue: "brand" })}
-        >
+        <Chip color="accent" variant="soft" size={size}>
           <Image src="/brand/gaia_logo.svg" alt="GAIA" width={14} height={14} />
           <Chip.Label>System</Chip.Label>
         </Chip>
@@ -330,7 +322,7 @@ export function MissingIntegrationsAlert({
   if (!missingIntegrations.length) return null;
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-yellow-500/10 px-4 py-3 text-sm text-yellow-300">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-warning-soft px-4 py-3 text-sm text-warning">
       <span className="flex items-center gap-2">
         <Alert01Icon width={16} height={16} className="shrink-0" />
         <span>{missingIntegrationsMessage(missingIntegrations)}</span>

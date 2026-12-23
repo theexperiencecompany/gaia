@@ -200,7 +200,7 @@ export function LogoWithContextMenu({
           variant="ghost"
           className={className}
         >
-          <div className="transition-transform duration-200 hover:scale-[1.02]">
+          <div className="transition-transform duration-200 hover:scale-102">
             <Image
               src="/images/logos/text_w_logo_white.webp"
               alt="GAIA Logo"

@@ -25,7 +25,7 @@ export function VoiceConnectionStatus() {
 
   return (
     <div className="flex justify-center pb-2">
-      <div className="inline-flex items-center gap-2 rounded-full bg-glass px-3 py-1.5 text-sm text-ink-body shadow-md backdrop-blur">
+      <div className="inline-flex items-center gap-2 rounded-full bg-glass px-3 py-1.5 text-sm text-ink-body shadow-raised backdrop-blur">
         <Image
           alt=""
           src="/images/logos/logo.webp"

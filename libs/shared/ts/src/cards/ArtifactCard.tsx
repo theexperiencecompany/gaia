@@ -28,7 +28,7 @@ export function ArtifactCard({ card }: ArtifactCardProps) {
   const body = () => {
     if (card.status === "failed") {
       return (
-        <Box className={`${NOTICE_CLASSES} text-red-400`}>
+        <Box className={`${NOTICE_CLASSES} text-danger`}>
           <Alert01Icon size={16} />
           {failureMessage(card)}
         </Box>

@@ -115,7 +115,7 @@ export default function OpenSource() {
             width={200}
             height={200}
             loading="lazy"
-            className="relative z-[1] h-24 w-24 -rotate-10 sm:h-32 sm:w-32 lg:h-48 lg:w-48 xl:h-[200px] xl:w-[200px]"
+            className="relative z-1 h-24 w-24 -rotate-10 sm:h-32 sm:w-32 lg:h-48 lg:w-48 xl:h-50 xl:w-50"
           />
           <Image
             src={"/images/icons/github3d.webp"}
@@ -123,7 +123,7 @@ export default function OpenSource() {
             width={200}
             height={200}
             loading="lazy"
-            className="relative z-[2] h-24 w-24 rotate-3 sm:h-32 sm:w-32 lg:h-48 lg:w-48 xl:h-[200px] xl:w-[200px]"
+            className="relative z-2 h-24 w-24 rotate-3 sm:h-32 sm:w-32 lg:h-48 lg:w-48 xl:h-50 xl:w-50"
           />
         </div>
 
@@ -168,8 +168,8 @@ export default function OpenSource() {
         <div className="flex w-full flex-col gap-3 pt-6 sm:w-auto sm:flex-row sm:pt-8 lg:pt-10">
           <Link href={"https://docs.heygaia.io"} className="w-full sm:w-auto">
             <RaisedButton
-              className="w-full justify-center rounded-xl before:rounded-xl hover:scale-110 sm:w-auto"
-              color="#292929"
+              className="w-full justify-center hover:scale-110 sm:w-auto"
+              tone="neutral"
             >
               Read Docs
               <ChevronRight width={15} />
@@ -179,10 +179,7 @@ export default function OpenSource() {
             href={"https://github.com/theexperiencecompany/gaia"}
             className="w-full sm:w-auto"
           >
-            <RaisedButton
-              className="w-full justify-center rounded-xl before:rounded-xl hover:scale-110 sm:w-auto"
-              color="#00bbff"
-            >
+            <RaisedButton className="w-full justify-center hover:scale-110 sm:w-auto">
               Star on GitHub <StarFilledIcon width={17} height={17} />
             </RaisedButton>
           </Link>

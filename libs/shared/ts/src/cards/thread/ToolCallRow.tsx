@@ -44,8 +44,8 @@ function ToolCallIcon({
   }
   if (display.skillLabel) {
     return (
-      <Box className="rounded-lg bg-lime-500/20 p-1">
-        <PuzzleIcon width={21} height={21} className="text-lime-400" />
+      <Box className="rounded-lg bg-success-soft p-1">
+        <PuzzleIcon width={21} height={21} className="text-success" />
       </Box>
     );
   }
@@ -61,7 +61,7 @@ function ToolCallIcon({
 
 function BashFailureLine({ failure }: { failure: BashFailure }) {
   return (
-    <Box className="flex min-w-0 items-center gap-1.5 text-[11px] leading-tight text-red-400/80">
+    <Box className="flex min-w-0 items-center gap-1.5 text-2xs leading-tight text-danger">
       <Text className="shrink-0 font-medium">Failed</Text>
       {failure.exitCode !== null && (
         <Text className="shrink-0">exit {failure.exitCode}</Text>
@@ -95,7 +95,7 @@ function ToolCallHeader({
       <Box className="flex min-w-0 items-center gap-1">
         <TruncatedText
           fullText={bash?.command}
-          className={`text-xs font-medium ${failure ? "text-red-400" : "text-ink-muted"} ${hasDetails && !failure ? "group-hover/parent:text-ink-strong transition-colors" : ""}`}
+          className={`text-xs font-medium ${failure ? "text-danger" : "text-ink-muted"} ${hasDetails && !failure ? "group-hover/parent:text-ink-strong transition-colors" : ""}`}
         >
           {display.primaryLabel}
         </TruncatedText>
@@ -116,7 +116,7 @@ function ToolCallHeader({
       </Box>
       {failure && <BashFailureLine failure={failure} />}
       {hasCategoryText && (
-        <Paragraph className="text-[11px] text-ink-ghost leading-tight">
+        <Paragraph className="text-2xs text-ink-ghost leading-tight">
           {display.secondaryLabel}
         </Paragraph>
       )}
@@ -135,7 +135,7 @@ function ToolCallDetails({
 }) {
   return (
     <Collapse isOpen={expanded && display.hasDetails}>
-      <Box className="mt-2 space-y-2 text-[11px] bg-panel rounded-xl p-3 mb-3 w-full sm:w-fit">
+      <Box className="mt-2 space-y-2 text-2xs bg-panel rounded-xl p-3 mb-3 w-full sm:w-fit">
         {display.hasInputs && (
           <Box className="flex flex-col">
             <Text className="text-ink-faint font-medium mb-1">Input</Text>

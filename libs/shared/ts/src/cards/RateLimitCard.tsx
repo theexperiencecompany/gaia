@@ -34,12 +34,12 @@ export function RateLimitCard({ data }: RateLimitCardProps) {
       <Box className="flex items-start justify-between gap-3 p-4 pb-3">
         <Box className="flex items-center gap-3">
           <Box
-            className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${isUpgradeRequired ? "bg-warning/15" : "bg-red-500/15"}`}
+            className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${isUpgradeRequired ? "bg-warning-soft" : "bg-danger-soft"}`}
           >
             {isUpgradeRequired ? (
-              <UploadCircle01Icon className="size-5 text-warning-500" />
+              <UploadCircle01Icon className="size-5 text-warning" />
             ) : (
-              <Clock01Icon className="size-5 text-red-400" />
+              <Clock01Icon className="size-5 text-danger" />
             )}
           </Box>
 

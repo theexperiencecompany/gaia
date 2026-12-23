@@ -89,14 +89,9 @@ function InlineConnectAction({
     <Box className="flex w-full flex-col gap-2">
       {/* The chat reply says why; the card only reports a connect that failed. */}
       {failed && (
-        <Box className="flex w-fit items-center gap-2 rounded-xl bg-warning-100/10 p-3">
-          <AlertCircleIcon
-            className="mt-0.5 shrink-0 text-warning-500"
-            size={16}
-          />
-          <Paragraph className="text-xs text-warning-700 dark:text-warning-400">
-            {error}
-          </Paragraph>
+        <Box className="flex w-fit items-center gap-2 rounded-xl bg-warning-soft p-3">
+          <AlertCircleIcon className="mt-0.5 shrink-0 text-warning" size={16} />
+          <Paragraph className="text-xs text-warning">{error}</Paragraph>
         </Box>
       )}
 

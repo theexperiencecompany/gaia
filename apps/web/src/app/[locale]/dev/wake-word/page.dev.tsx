@@ -189,7 +189,7 @@ function formatMs(value: number | null): string {
 function Header() {
   return (
     <div className="flex flex-col gap-2">
-      <span className="text-xs uppercase tracking-[0.25em] text-ink-faint">
+      <span className="text-xs uppercase tracking-caps text-ink-faint">
         wake word demo
       </span>
       <h1 className="font-serif text-5xl font-light text-ink">
@@ -263,12 +263,10 @@ function Orb({
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.9, opacity: 0 }}
               transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-              className="flex flex-col items-center gap-1 text-emerald-300"
+              className="flex flex-col items-center gap-1 text-success"
             >
               <WavingHand01Icon className="size-9" />
-              <span className="text-xs uppercase tracking-[0.2em]">
-                detected
-              </span>
+              <span className="text-xs uppercase tracking-caps">detected</span>
             </m.div>
           ) : state === "listening" ? (
             <m.div
@@ -279,7 +277,7 @@ function Orb({
               className="flex flex-col items-center gap-2 text-ink-body"
             >
               <Mic02Icon className="size-8" />
-              <span className="text-xs uppercase tracking-[0.2em] text-ink-faint">
+              <span className="text-xs uppercase tracking-caps text-ink-faint">
                 listening
               </span>
             </m.div>
@@ -292,7 +290,7 @@ function Orb({
               className="flex flex-col items-center gap-2 text-ink-faint"
             >
               <MicOff02Icon className="size-8" />
-              <span className="text-xs uppercase tracking-[0.2em]">
+              <span className="text-xs uppercase tracking-caps">
                 {state === "idle" ? "idle" : state}
               </span>
             </m.div>
@@ -426,12 +424,12 @@ function MetricCard({
   return (
     <div className="rounded-2xl bg-panel p-4">
       <div className="flex flex-col gap-1">
-        <span className="text-[0.65rem] uppercase tracking-[0.2em] text-ink-faint">
+        <span className="text-3xs uppercase tracking-caps text-ink-faint">
           {label}
         </span>
         <span
           className={`font-mono text-2xl font-light ${
-            accent ? "text-emerald-300" : "text-ink"
+            accent ? "text-success" : "text-ink"
           }`}
         >
           {value}
@@ -447,7 +445,7 @@ function DetectionLog({ history }: Readonly<{ history: DetectionRecord[] }>) {
     <div className="rounded-2xl bg-panel p-4">
       <div className="flex flex-col gap-3">
         <div className="flex items-baseline justify-between">
-          <span className="text-xs uppercase tracking-[0.2em] text-ink-faint">
+          <span className="text-xs uppercase tracking-caps text-ink-faint">
             detection log
           </span>
           <span className="font-mono text-xs text-ink-faint">
@@ -463,7 +461,7 @@ function DetectionLog({ history }: Readonly<{ history: DetectionRecord[] }>) {
                 key={h.id}
                 className="flex items-center gap-3 rounded-lg bg-panel px-3 py-2 font-mono text-sm"
               >
-                <CheckmarkCircle02Icon className="size-4 shrink-0 text-emerald-400" />
+                <CheckmarkCircle02Icon className="size-4 shrink-0 text-success" />
                 <span className="text-ink">#{h.id}</span>
                 <span className="text-ink-muted">
                   score {h.score.toFixed(3)}
@@ -487,7 +485,7 @@ function SpecCard() {
   return (
     <div className="rounded-2xl bg-panel p-4">
       <div className="flex flex-col gap-4">
-        <span className="text-xs uppercase tracking-[0.2em] text-ink-faint">
+        <span className="text-xs uppercase tracking-caps text-ink-faint">
           under the hood
         </span>
         <div className="grid gap-3 md:grid-cols-2">

@@ -33,7 +33,7 @@ export function CalendarOptionsCard({
 
   return (
     <Box className="w-full max-w-md rounded-3xl bg-card p-4 text-ink-strong">
-      <ScrollShadow className="mt-2 max-h-[400px] space-y-3">
+      <ScrollShadow className="mt-2 max-h-100 space-y-3">
         {groupByDay(events, (option) =>
           bucketDate(option.start ?? new Date().toISOString()),
         ).map(([dateString, dayEvents]) => (

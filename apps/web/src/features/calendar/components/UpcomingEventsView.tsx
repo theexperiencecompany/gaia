@@ -201,19 +201,17 @@ const UpcomingEventsView: React.FC<UpcomingEventsViewProps> = ({
                     <button
                       type="button"
                       key={event.id}
-                      className="relative flex w-full cursor-pointer items-start gap-2 rounded-lg p-2 pl-5 text-left transition-colors hover:bg-tint"
+                      className="relative flex w-full cursor-pointer items-start gap-2 rounded-lg p-2 pl-5 text-left transition-colors hover:bg-tint bg-picked-soft"
                       aria-label={`Event ${event.summary}`}
                       onClick={() => onEventClick?.(event)}
-                      style={{
-                        backgroundColor: `${getEventColor(event, calendars)}10`,
-                      }}
+                      style={{ "--picked": getEventColor(event, calendars) }}
                     >
                       {/* Colored Pill */}
                       <div className="absolute top-0 left-1 flex h-full items-center">
                         <div
-                          className="mt-0.5 h-[80%] w-1 flex-shrink-0 rounded-full"
+                          className="mt-0.5 h-[80%] w-1 flex-shrink-0 rounded-full bg-picked"
                           style={{
-                            backgroundColor: getEventColor(event, calendars),
+                            "--picked": getEventColor(event, calendars),
                             opacity: isPassed ? 0.5 : 1,
                           }}
                         />

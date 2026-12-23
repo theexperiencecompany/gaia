@@ -23,14 +23,14 @@ export function RedditPostCard({ post }: RedditPostCardProps) {
   };
 
   return (
-    <Box className="group w-full max-w-2xl overflow-hidden rounded-2xl border border-line-strong bg-card text-ink-strong transition-[border-color,box-shadow] hover:border-orange-600/50 hover:shadow-lg hover:shadow-orange-600/10">
+    <Box className="group w-full max-w-2xl overflow-hidden rounded-2xl border border-line-strong bg-card text-ink-strong transition-[border-color,box-shadow] hover:border-tag-orange hover:shadow-floating hover:shadow-tag-orange-soft">
       <Box className="space-y-3 p-4">
         {/* Header */}
         <Box className="flex items-start justify-between gap-3">
           <Box className="min-w-0 flex-1">
             {/* Subreddit & Author */}
             <Box className="mb-1.5 flex items-center gap-2 text-xs">
-              <Text className="font-semibold text-[#FF4500]">
+              <Text className="font-semibold text-reddit">
                 {post.subreddit}
               </Text>
               <Text className="text-ink-faint">•</Text>
@@ -44,7 +44,7 @@ export function RedditPostCard({ post }: RedditPostCardProps) {
             {/* Title */}
             {link ? (
               <ExternalLink {...link} className="block cursor-pointer">
-                <Heading className="text-base leading-snug font-semibold text-ink-strong transition-colors group-hover:text-[#FF4500]">
+                <Heading className="text-base leading-snug font-semibold text-ink-strong transition-colors group-hover:text-reddit">
                   {post.title}
                 </Heading>
               </ExternalLink>
@@ -60,7 +60,7 @@ export function RedditPostCard({ post }: RedditPostCardProps) {
             <Chip
               size="sm"
               variant="soft"
-              className="flex-shrink-0 bg-blue-900/30 text-xs text-blue-300"
+              className="flex-shrink-0 bg-tag-blue-soft text-xs text-tag-blue"
             >
               {post.link_flair_text}
             </Chip>
@@ -78,7 +78,7 @@ export function RedditPostCard({ post }: RedditPostCardProps) {
         {!post.is_self && post.url && (
           <ExternalLink
             href={post.url}
-            className="flex items-center gap-1.5 text-xs text-blue-400 hover:text-blue-300"
+            className="flex items-center gap-1.5 text-xs text-tag-blue"
           >
             <LinkSquare02Icon className="h-3 w-3" />
             <Text className="truncate">{post.url}</Text>
@@ -89,8 +89,8 @@ export function RedditPostCard({ post }: RedditPostCardProps) {
         <Box className="flex items-center gap-4 pt-2">
           {/* Upvotes */}
           <Box className="flex items-center gap-1.5 text-sm">
-            <ArrowUp02Icon height={18} width={18} className="text-[#FF4500]" />
-            <Text className="font-medium text-[#FF4500]">
+            <ArrowUp02Icon height={18} width={18} className="text-reddit" />
+            <Text className="font-medium text-reddit">
               {formatCompactNumber(post.score)}
             </Text>
             {post.upvote_ratio && (
@@ -110,7 +110,7 @@ export function RedditPostCard({ post }: RedditPostCardProps) {
           {link && (
             <ExternalLink
               {...link}
-              className="ml-auto text-xs text-ink-muted transition-colors hover:text-[#FF4500]"
+              className="ml-auto text-xs text-ink-muted transition-colors hover:text-reddit"
             >
               View on Reddit →
             </ExternalLink>

@@ -48,7 +48,7 @@ export default function MarkdownWrapper({ content }: { content: string }) {
   return (
     <div
       className={cn(
-        "prose dark:prose-invert max-w-none text-[17px] leading-relaxed font-light text-ink-body",
+        "max-w-none text-lg leading-relaxed font-light text-ink-body",
       )}
     >
       <ReactMarkdown
@@ -109,9 +109,12 @@ export default function MarkdownWrapper({ content }: { content: string }) {
             <hr className="my-12 border-t border-line" {...props} />
           ),
           p: ({ ...props }) => (
-            <p className="my-5 leading-[1.8] first:mt-0 last:mb-0" {...props} />
+            <p
+              className="my-5 leading-relaxed first:mt-0 last:mb-0"
+              {...props}
+            />
           ),
-          li: ({ ...props }) => <li className="leading-[1.7]" {...props} />,
+          li: ({ ...props }) => <li className="leading-relaxed" {...props} />,
           img: ({ alt, src, title }) => {
             const imageSrc = src as string;
             const { width, height } = getImageDimensions(imageSrc);

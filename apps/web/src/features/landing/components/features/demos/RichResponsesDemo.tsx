@@ -20,8 +20,8 @@ function BarChartPreview() {
       {BAR_HEIGHTS.map(({ id, h }) => (
         <div
           key={id}
-          className="flex-1 rounded-t-sm"
-          style={{ height: `${h}%`, backgroundColor: "#00bbff", opacity: 0.85 }}
+          className="flex-1 rounded-t-sm bg-accent"
+          style={{ height: `${h}%`, opacity: 0.85 }}
         />
       ))}
     </div>
@@ -38,12 +38,12 @@ function TimelinePreview() {
       {TIMELINE_ITEMS.map((label, i) => (
         <div key={label} className="flex items-center gap-2">
           <div className="flex flex-col items-center">
-            <div className="h-2 w-2 rounded-full bg-violet-400 shrink-0" />
+            <div className="h-2 w-2 rounded-full bg-tag-violet shrink-0" />
             {i < TIMELINE_ITEMS.length - 1 && (
               <div className="h-3 w-px bg-control" />
             )}
           </div>
-          <span className="text-[10px] text-ink-muted">{label}</span>
+          <span className="text-3xs text-ink-muted">{label}</span>
         </div>
       ))}
     </div>
@@ -55,10 +55,8 @@ function TimelinePreview() {
 function StatusCardPreview() {
   return (
     <div className="flex items-center gap-2 w-full">
-      <div className="h-2 w-2 rounded-full bg-emerald-400 shrink-0" />
-      <span className="text-[10px] font-medium text-emerald-400">
-        Deployed ✓
-      </span>
+      <div className="h-2 w-2 rounded-full bg-tag-green shrink-0" />
+      <span className="text-3xs font-medium text-tag-green">Deployed ✓</span>
     </div>
   );
 }
@@ -78,7 +76,7 @@ function ComparisonTablePreview() {
           {cells.map((cell) => (
             <div
               key={cell}
-              className="flex-1 rounded bg-card px-1 py-0.5 text-center text-[10px] text-ink-muted"
+              className="flex-1 rounded bg-card px-1 py-0.5 text-center text-3xs text-ink-muted"
             >
               {cell}
             </div>
@@ -92,10 +90,10 @@ function ComparisonTablePreview() {
 // ─── Avatar List Preview ──────────────────────────────────────────────────────
 
 const AVATAR_COLORS = [
-  { id: "av1", color: "bg-violet-400" },
-  { id: "av2", color: "bg-cyan-400" },
-  { id: "av3", color: "bg-emerald-400" },
-  { id: "av4", color: "bg-amber-400" },
+  { id: "av1", color: "bg-tag-violet" },
+  { id: "av2", color: "bg-tag-cyan" },
+  { id: "av3", color: "bg-tag-green" },
+  { id: "av4", color: "bg-tag-yellow" },
 ];
 
 function AvatarListPreview() {
@@ -122,11 +120,11 @@ function StepListPreview() {
       {STEPS.map((step, i) => (
         <div key={step} className="flex items-center gap-2">
           <div className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-control">
-            <span className="text-[9px] font-semibold text-ink-body">
+            <span className="text-3xs font-semibold text-ink-body">
               {i + 1}
             </span>
           </div>
-          <span className="text-[10px] text-ink-muted">{step}</span>
+          <span className="text-3xs text-ink-muted">{step}</span>
         </div>
       ))}
     </div>

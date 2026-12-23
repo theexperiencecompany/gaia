@@ -18,9 +18,9 @@ import { LiveKeyboard } from "../bubbles/bot/LiveKeyboard";
 import { LiveScreen } from "../bubbles/bot/LiveScreen";
 
 const STATUS_LABEL: Record<LiveStatus, { label: string; dot: string }> = {
-  connecting: { label: "Connecting…", dot: "bg-amber-500" },
-  live: { label: "Live, you're in control", dot: "bg-emerald-500" },
-  closed: { label: "Session ended", dot: "bg-red-500" },
+  connecting: { label: "Connecting…", dot: "bg-warning" },
+  live: { label: "Live, you're in control", dot: "bg-success" },
+  closed: { label: "Session ended", dot: "bg-danger" },
 };
 
 function hostOf(url: string | null): string | null {
@@ -81,7 +81,7 @@ export function LiveViewPage({ code, token }: LiveViewPageProps) {
           priority
           className="mr-auto h-6 w-auto"
         />
-        <div className="flex items-center gap-2 whitespace-nowrap text-[13px] text-ink-muted sm:order-last">
+        <div className="flex items-center gap-2 whitespace-nowrap text-sm text-ink-muted sm:order-last">
           <span className={`size-2 rounded-full ${status.dot}`} />
           {status.label}
         </div>

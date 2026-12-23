@@ -9,7 +9,7 @@ import { usePathname } from "@/i18n/navigation";
 import ChatOptionsDropdown from "./ChatOptionsDropdown";
 
 const ICON_WIDTH = "20";
-const ICON_SIZE = "w-[17px] min-w-[17px]";
+const ICON_SIZE = "w-4.25 min-w-4.25";
 
 interface ChatTabProps {
   name: string;

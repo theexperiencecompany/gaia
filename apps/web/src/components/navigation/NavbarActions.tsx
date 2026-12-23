@@ -40,14 +40,14 @@ export function NavbarActions({
           });
         }}
       >
-        <Button className="group rounded-xl border-0! bg-black/60 hover:bg-black/40 text-white">
+        <Button variant="media" className="group">
           <div className="flex items-center">
             <Github className="mr-1 size-4 fill-ink-strong" />
             <span className="ml-1 lg:hidden">Star</span>
             <span className="ml-1 hidden lg:inline">GitHub</span>
           </div>
           <div className="flex items-center gap-1 text-sm">
-            <StarFilledIcon className="relative top-px size-4 text-ink-strong group-hover:text-yellow-300" />
+            <StarFilledIcon className="relative top-px size-4 text-ink-strong group-hover:text-warning" />
             <NumberFlow
               value={stars}
               className="font-medium text-ink-strong tabular-nums"
@@ -60,8 +60,6 @@ export function NavbarActions({
       <Link href={isAuthenticated ? "/c" : signupCtaHref()}>
         <RaisedButton
           size={"sm"}
-          className="rounded-xl"
-          color="#00bbff"
           onClick={() => {
             track("navigation:cta_clicked", {
               is_logged_in: isAuthenticated,

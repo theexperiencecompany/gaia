@@ -30,13 +30,13 @@ export function EmailSentCard({ emailSentData }: EmailSentCardProps) {
   const receipt = "message" in emailSentData ? emailSentData : undefined;
   const recipients = receipt?.recipients;
   return (
-    <Box className="w-full min-w-fit max-w-xs rounded-2xl bg-green-900/20 p-4 text-white">
+    <Box className="w-full min-w-fit max-w-xs rounded-2xl bg-success-soft p-4 text-white">
       {/* Header */}
       <Box className="mb-3 flex items-center justify-between">
         <Box className="flex items-center gap-2">
           <Gmail width={20} height={20} />
-          <CheckmarkCircle02Icon className="h-5 w-5 text-green-400" />
-          <Text className="text-sm font-medium text-green-400">Email Sent</Text>
+          <CheckmarkCircle02Icon className="h-5 w-5 text-success" />
+          <Text className="text-sm font-medium text-success">Email Sent</Text>
         </Box>
         <Chip size="sm" variant="soft" color="success" className="text-xs">
           {formatTime(receipt?.timestamp)}
@@ -63,7 +63,7 @@ export function EmailSentCard({ emailSentData }: EmailSentCardProps) {
           </Paragraph>
         )}
 
-        <Box className="text-sm font-medium text-green-400">
+        <Box className="text-sm font-medium text-success">
           {receipt?.message}
         </Box>
       </Box>

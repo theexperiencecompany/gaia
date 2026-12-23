@@ -150,7 +150,7 @@ function TabStrip({
   const iconSrc = favicon || (host ? faviconUrl(host, 64) : null);
   return (
     <div className="flex items-end px-4 pt-2">
-      <div className="relative flex h-9 min-w-0 max-w-[60%] items-center gap-2 rounded-t-[14px] bg-card px-4">
+      <div className="relative flex h-9 min-w-0 max-w-[60%] items-center gap-2 rounded-t-xl bg-card px-4">
         <TabCove side="left" />
         {iconSrc && !faviconFailed ? (
           <Image

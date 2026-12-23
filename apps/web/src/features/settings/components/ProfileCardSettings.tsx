@@ -134,7 +134,7 @@ export default function ProfileCardSettings() {
       {/* Card preview — centered, visual, no row structure needed */}
       <div className="flex justify-center py-4">
         {isLoading ? (
-          <Skeleton className="h-[400px] w-[280px] rounded-2xl" />
+          <Skeleton className="h-100 w-70 rounded-2xl" />
         ) : displayData ? (
           <div className="flex flex-col items-center gap-4">
             <HoloCardEditor

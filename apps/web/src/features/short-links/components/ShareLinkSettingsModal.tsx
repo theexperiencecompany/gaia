@@ -159,7 +159,7 @@ function ShareSettingsForm({
         </Select>
 
         {exceedsContent && (
-          <div className="flex gap-2 rounded-xl bg-amber-400/10 p-3 text-sm text-amber-400">
+          <div className="flex gap-2 rounded-xl bg-warning-soft p-3 text-sm text-warning">
             <Alert01Icon size={16} className="mt-0.5 shrink-0" />
             <span>
               This file can only be shown to "

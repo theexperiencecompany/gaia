@@ -18,7 +18,7 @@ export function DiscountBanner({
   if (!discountCode) return null;
 
   return (
-    <div className="flex items-center gap-2.5 rounded-2xl bg-success/10 px-4 py-2.5 text-success">
+    <div className="flex items-center gap-2.5 rounded-2xl bg-success-soft px-4 py-2.5 text-success">
       <Tag01Icon width={18} height={18} aria-hidden />
       <p className="text-sm font-normal">
         {discountPercent ? (

@@ -136,7 +136,7 @@ export default function SidebarTopButtons() {
                   variant={isRouteActive(route) ? "default-soft" : "ghost"}
                   tone={isRouteActive(route) ? "body" : "muted"}
                   hoverTone={isRouteActive(route) ? "none" : "body"}
-                  className="group-topbtns focus-visible:outline-none w-full justify-start text-sm"
+                  className="w-full justify-start text-sm"
                   onClick={() => {
                     track("navigation:sidebar_clicked", {
                       destination: route,
@@ -145,15 +145,15 @@ export default function SidebarTopButtons() {
                   }}
                 >
                   <div className="flex w-full items-center gap-2">
-                    <div className="flex w-[17px] min-w-[17px] items-center justify-center">
-                      <span className="group-topbtns-hover:text-ink-strong text-xs">
+                    <div className="flex w-4.25 min-w-4.25 items-center justify-center">
+                      <span className="text-xs">
                         {React.cloneElement(icon, {
                           width: 18,
                           height: 18,
                         })}
                       </span>
                     </div>
-                    <span className="w-[calc(100%-45px)] max-w-[200px] truncate text-left">
+                    <span className="w-[calc(100%-45px)] max-w-50 truncate text-left">
                       {label}
                     </span>
                   </div>

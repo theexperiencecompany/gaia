@@ -61,7 +61,7 @@ const CodeBlock: React.FC<CodeBlockProps> = ({
 
   if (isMermaid) {
     return (
-      <div className="relative my-3 flex w-[40vw] max-w-[30vw] flex-col gap-0 overflow-x-visible rounded-t-[10px]! bg-inset pb-0!">
+      <div className="relative my-3 flex w-[40vw] max-w-[30vw] flex-col gap-0 overflow-x-visible rounded-t-xl! bg-inset pb-0!">
         <MermaidTabs
           activeTab={activeTab}
           onTabChange={setPickedTab}

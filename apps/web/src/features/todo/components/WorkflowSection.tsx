@@ -334,7 +334,7 @@ export default function WorkflowSection({
       <div
         className={
           hideBg
-            ? "border-0! bg-transparent! shadow-0! outline-0!"
+            ? "border-0! bg-transparent! shadow-none! outline-0!"
             : "border-line-strong bg-card"
         }
       >
@@ -343,10 +343,10 @@ export default function WorkflowSection({
             <div className="space-y-3">
               {[1, 2, 3].map((i) => (
                 <div key={i} className="flex items-start gap-3">
-                  <Skeleton className="mt-1 h-6 w-6 rounded-full bg-ink-ghost" />
+                  <Skeleton className="mt-1 h-6 w-6 rounded-full" />
                   <div className="flex-1 space-y-2">
-                    <Skeleton className="h-4 w-40 bg-ink-ghost" />
-                    <Skeleton className="h-3 w-32 bg-ink-ghost" />
+                    <Skeleton className="h-4 w-40" />
+                    <Skeleton className="h-3 w-32" />
                   </div>
                 </div>
               ))}
@@ -358,7 +358,7 @@ export default function WorkflowSection({
               <div className="text-ink-muted">
                 <SparklesIcon className="mx-auto mb-2 h-8 w-8 text-ink-faint" />
                 {error ? (
-                  <p className="text-sm text-red-400">
+                  <p className="text-sm text-danger">
                     Generation failed. Try again?
                   </p>
                 ) : (

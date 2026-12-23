@@ -18,7 +18,7 @@ export function ContactListCard({ contacts }: ContactListCardProps) {
     >
       <Box className="w-full max-w-2xl rounded-3xl bg-card p-3 text-ink-strong">
         {/* Contact List */}
-        <ScrollShadow className="max-h-[400px] divide-y divide-line-strong">
+        <ScrollShadow className="max-h-100 divide-y divide-line-strong">
           {contacts.map((contact) => (
             <Box
               key={contact.email}

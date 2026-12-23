@@ -41,7 +41,7 @@ export function WhatsNewTimelineMenu({ onClose }: WhatsNewTimelineMenuProps) {
 
   return (
     <div style={{ width: "260px" }} className="py-2">
-      <p className="mb-1.5 px-3 text-[11px] font-semibold text-ink-ghost">
+      <p className="mb-1.5 px-3 text-2xs font-semibold text-ink-ghost">
         Recent updates
       </p>
 
@@ -80,7 +80,7 @@ export function WhatsNewTimelineMenu({ onClose }: WhatsNewTimelineMenuProps) {
                       <span className="inline-block size-1.5 shrink-0 rounded-full bg-accent" />
                     )}
                   </span>
-                  <span className="text-[10px] tabular-nums text-ink-faint transition-colors group-hover:text-ink-muted">
+                  <span className="text-3xs tabular-nums text-ink-faint transition-colors group-hover:text-ink-muted">
                     {formatReleaseDate(release.date)}
                   </span>
                 </div>

@@ -140,7 +140,6 @@ export function UpgradeModalOffer({
       ) : (
         <RaisedButton
           className="w-full"
-          color="#00bbff"
           onClick={onSubscribe}
           disabled={!isCheckoutSettled(checkoutPhase)}
         >

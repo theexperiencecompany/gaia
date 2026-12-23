@@ -101,7 +101,7 @@ export function MapBlockView(props: z.infer<typeof mapBlockSchema>) {
           styles={MAP_STYLES}
           blank={blank}
           viewport={{ center: [lng, lat], zoom }}
-          className="h-[220px] w-full overflow-hidden"
+          className="h-55 w-full overflow-hidden"
           attributionControl={false}
         >
           {geojson && <MapGeoJSON data={geojson} />}
@@ -117,7 +117,7 @@ export function MapBlockView(props: z.infer<typeof mapBlockSchema>) {
               latitude={mk.lat}
             >
               <MarkerContent>
-                <div className="relative h-3.5 w-3.5 rounded-full border-2 border-white bg-accent shadow-lg" />
+                <div className="relative h-3.5 w-3.5 rounded-full border-2 border-white bg-accent shadow-floating" />
                 {mk.label && (
                   <MarkerLabel className="text-ink bg-glass backdrop-blur-sm rounded px-1.5 py-0.5">
                     {mk.label}

@@ -86,8 +86,7 @@ export function FeatureDetailClient({ feature }: Props) {
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5, ease }}
-            className="text-xs uppercase tracking-widest mb-4 font-medium"
-            style={{ color: categoryColor.icon }}
+            className={`text-xs uppercase tracking-widest mb-4 font-medium ${categoryColor.icon}`}
           >
             {feature.category}
           </m.div>
@@ -95,7 +94,7 @@ export function FeatureDetailClient({ feature }: Props) {
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.7, ease, delay: 0.1 }}
-            className="font-serif text-5xl md:text-6xl lg:text-7xl font-normal text-ink-strong mb-6 leading-[1.1]"
+            className="font-serif text-5xl md:text-6xl lg:text-7xl font-normal text-ink-strong mb-6 leading-display"
           >
             {feature.headline}
           </m.h1>
@@ -112,11 +111,7 @@ export function FeatureDetailClient({ feature }: Props) {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.7, ease, delay: 0.3 }}
           >
-            <GetStartedButton
-              text="Get started"
-              btnColor="#000000"
-              classname="text-base h-12 rounded-2xl"
-            />
+            <GetStartedButton text="Get started" tone="black" size="large" />
           </m.div>
         </section>
 
@@ -150,10 +145,12 @@ export function FeatureDetailClient({ feature }: Props) {
           {feature.benefits.map((benefit) => (
             <div key={benefit.title} className="rounded-2xl bg-card p-6">
               <div
-                className="rounded-xl p-2 w-9 h-9 mb-4 flex items-center justify-center"
-                style={{ background: categoryColor.bg }}
+                className={`rounded-xl p-2 w-9 h-9 mb-4 flex items-center justify-center ${categoryColor.bg}`}
               >
-                <FeatureIcon name={benefit.icon} color={categoryColor.icon} />
+                <FeatureIcon
+                  name={benefit.icon}
+                  className={categoryColor.icon}
+                />
               </div>
               <h3 className="text-sm font-medium text-ink mb-2">
                 {benefit.title}
@@ -267,12 +264,11 @@ export function FeatureDetailClient({ feature }: Props) {
                   className="rounded-2xl bg-card p-6 hover:bg-card-hover transition-colors"
                 >
                   <div
-                    className="rounded-xl p-2 w-9 h-9 mb-4 flex items-center justify-center"
-                    style={{ background: relatedColor.bg }}
+                    className={`rounded-xl p-2 w-9 h-9 mb-4 flex items-center justify-center ${relatedColor.bg}`}
                   >
                     <FeatureIcon
                       name={related.icon}
-                      color={relatedColor.icon}
+                      className={relatedColor.icon}
                     />
                   </div>
                   <h3 className="text-sm font-medium text-ink mb-1">

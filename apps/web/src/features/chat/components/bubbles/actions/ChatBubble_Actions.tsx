@@ -91,7 +91,8 @@ export default function ChatBubble_Actions({
             <GaiaButton
               aria-label="Reply"
               isIconOnly
-              className="aspect-square size-7.5 min-w-7.5 rounded-md"
+              className="aspect-square size-7.5 min-w-7.5"
+              shape="sm"
               variant="ghost"
               tone="faint"
               hoverTone="body"
@@ -110,7 +111,8 @@ export default function ChatBubble_Actions({
             <GaiaButton
               aria-label="Copy to clipboard"
               isIconOnly
-              className="aspect-square size-7.5 min-w-7.5 rounded-md"
+              className="aspect-square size-7.5 min-w-7.5"
+              shape="sm"
               variant="ghost"
               tone="faint"
               hoverTone="body"
@@ -127,7 +129,8 @@ export default function ChatBubble_Actions({
             <GaiaButton
               aria-label="Pin message"
               isIconOnly
-              className="aspect-square size-7.5 min-w-7.5 rounded-md"
+              className="aspect-square size-7.5 min-w-7.5"
+              shape="sm"
               variant="ghost"
               tone="faint"
               hoverTone="body"
@@ -143,7 +146,8 @@ export default function ChatBubble_Actions({
               <GaiaButton
                 aria-label="Helpful response"
                 isIconOnly
-                className="aspect-square size-7.5 min-w-7.5 rounded-md"
+                className="aspect-square size-7.5 min-w-7.5"
+                shape="sm"
                 variant="ghost"
                 tone="faint"
                 hoverTone="body"
@@ -166,7 +170,8 @@ export default function ChatBubble_Actions({
               <GaiaButton
                 aria-label="Not helpful"
                 isIconOnly
-                className="aspect-square size-7.5 min-w-7.5 rounded-md"
+                className="aspect-square size-7.5 min-w-7.5"
+                shape="sm"
                 variant="ghost"
                 tone="faint"
                 hoverTone="body"
@@ -188,7 +193,8 @@ export default function ChatBubble_Actions({
                 aria-label="Retry"
                 isIconOnly
                 isDisabled={isRetrying}
-                className="aspect-square size-7.5 min-w-7.5 rounded-md"
+                className="aspect-square size-7.5 min-w-7.5"
+                shape="sm"
                 variant="ghost"
                 tone="faint"
                 hoverTone="body"

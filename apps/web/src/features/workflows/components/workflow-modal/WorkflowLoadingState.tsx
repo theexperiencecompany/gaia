@@ -23,8 +23,8 @@ export default function WorkflowLoadingState({
 }: WorkflowLoadingStateProps) {
   if (phase === "error") {
     return (
-      <div className="flex min-h-[280px] flex-col items-center justify-center gap-4 py-8 text-center">
-        <div className="rounded-full bg-danger/15 p-4">
+      <div className="flex min-h-70 flex-col items-center justify-center gap-4 py-8 text-center">
+        <div className="rounded-full bg-danger-soft p-4">
           <AlertCircleIcon className="h-8 w-8 text-danger" />
         </div>
         <div>
@@ -50,7 +50,7 @@ export default function WorkflowLoadingState({
 
   if (phase === "creating" || phase === "generating") {
     return (
-      <div className="flex min-h-[280px] flex-col items-center justify-center gap-4 py-8 text-center">
+      <div className="flex min-h-70 flex-col items-center justify-center gap-4 py-8 text-center">
         <Spinner size="lg" color="accent" />
         <div>
           <h3 className="text-base font-semibold text-ink">
@@ -70,7 +70,7 @@ export default function WorkflowLoadingState({
     return (
       <div className="flex flex-col gap-6 py-6">
         <div className="flex flex-col items-center justify-center gap-3 text-center">
-          <div className="rounded-full bg-success/15 p-4">
+          <div className="rounded-full bg-success-soft p-4">
             <CheckmarkCircle02Icon className="h-8 w-8 text-success" />
           </div>
           <div>

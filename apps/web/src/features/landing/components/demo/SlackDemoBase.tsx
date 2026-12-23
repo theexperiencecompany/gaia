@@ -76,10 +76,10 @@ export function SlackDemoBase({
             <div className="min-w-0 flex-1">
               <div className="mb-1.5 flex items-baseline gap-2">
                 <span className="text-sm font-bold text-ink">GAIA</span>
-                <span className="rounded-sm bg-accent/15 px-1.5 py-0.5 text-[10px] font-medium text-accent">
+                <span className="rounded-sm bg-accent-soft px-1.5 py-0.5 text-3xs font-medium text-accent">
                   App
                 </span>
-                <span className="text-[11px] text-ink-ghost">{phase1Time}</span>
+                <span className="text-2xs text-ink-ghost">{phase1Time}</span>
               </div>
               {phase1Content}
             </div>
@@ -105,7 +105,7 @@ export function SlackDemoBase({
             <div>
               <div className="mb-1 flex items-baseline gap-2">
                 <span className="text-sm font-bold text-ink">You</span>
-                <span className="text-[11px] text-ink-ghost">{phase2Time}</span>
+                <span className="text-2xs text-ink-ghost">{phase2Time}</span>
               </div>
               <p className="text-sm text-ink-body">
                 <span className="font-semibold text-accent">@GAIA</span>{" "}
@@ -134,10 +134,10 @@ export function SlackDemoBase({
             <div>
               <div className="mb-1 flex items-baseline gap-2">
                 <span className="text-sm font-bold text-ink">GAIA</span>
-                <span className="rounded-sm bg-accent/15 px-1.5 py-0.5 text-[10px] font-medium text-accent">
+                <span className="rounded-sm bg-accent-soft px-1.5 py-0.5 text-3xs font-medium text-accent">
                   App
                 </span>
-                <span className="text-[11px] text-ink-ghost">{phase3Time}</span>
+                <span className="text-2xs text-ink-ghost">{phase3Time}</span>
               </div>
               <p className="text-sm text-ink-body">{phase3Response}</p>
             </div>

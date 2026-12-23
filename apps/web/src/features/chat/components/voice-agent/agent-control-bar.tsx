@@ -157,7 +157,7 @@ export function AgentControlBar({
             <Dropdown.Popover placement="top end">
               <Menu
                 aria-label="Audio input devices"
-                className="max-w-[300px]"
+                className="max-w-75"
                 selectionMode="single"
                 disallowEmptySelection
                 selectedKeys={activeDeviceId ? [activeDeviceId] : []}

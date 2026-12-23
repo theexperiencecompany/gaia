@@ -313,7 +313,7 @@ function SupportRequestModal({
                 />
                 <button
                   type="button"
-                  className={`w-full cursor-pointer rounded-2xl border-2 border-dashed p-5 text-center transition-all duration-200 ${dragActive ? "scale-[1.02] border-accent bg-blue-50 shadow-lg" : "hover:bg-card-hover border-line-strong bg-card hover:border-accent"}`}
+                  className={`w-full cursor-pointer rounded-2xl border-2 border-dashed p-5 text-center transition-all duration-200 ${dragActive ? "scale-102 border-accent bg-accent-soft shadow-floating" : "hover:bg-card-hover border-line-strong bg-card hover:border-accent"}`}
                   onDragEnter={handleDrag}
                   onDragLeave={handleDrag}
                   onDragOver={handleDrag}
@@ -322,16 +322,16 @@ function SupportRequestModal({
                 >
                   <div className="flex flex-col items-center space-y-2">
                     <div
-                      className={`rounded-full p-4 ${dragActive ? "bg-blue-100" : "bg-control"} transition-colors`}
+                      className={`rounded-full p-4 ${dragActive ? "bg-accent-soft" : "bg-control"} transition-colors`}
                     >
                       <Upload01Icon
-                        className={`h-8 w-8 ${dragActive ? "text-blue-600" : "text-ink-muted"} transition-colors`}
+                        className={`h-8 w-8 ${dragActive ? "text-accent" : "text-ink-muted"} transition-colors`}
                       />
                     </div>
 
                     <div className="space-y-1">
                       <p
-                        className={`font-medium ${dragActive ? "text-blue-600" : "text-ink"} transition-colors`}
+                        className={`font-medium ${dragActive ? "text-accent" : "text-ink"} transition-colors`}
                       >
                         {dragActive
                           ? "Drop your images here"
@@ -391,7 +391,7 @@ function SupportRequestModal({
                             type="button"
                             onClick={() => removeFile(index)}
                             aria-label={`Remove ${file.name}`}
-                            className="absolute top-2 right-2 rounded-full bg-red-500 p-1 text-white opacity-0 transition-opacity group-hover:opacity-100 hover:bg-red-600"
+                            className="absolute top-2 right-2 rounded-full bg-danger-solid p-1 text-white opacity-0 transition-opacity group-hover:opacity-100"
                           >
                             <Cancel01Icon className="h-3 w-3" />
                           </button>

@@ -133,7 +133,7 @@ export function RecapSlideshow({
                 alt=""
                 width={96}
                 height={54}
-                className="h-[52px] w-[92px] object-cover"
+                className="h-13 w-23 object-cover"
               />
             </Press>
           ))}

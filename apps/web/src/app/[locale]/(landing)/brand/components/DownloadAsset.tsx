@@ -42,7 +42,7 @@ export function DownloadAsset({
 
   const bgClass =
     backgroundColor === "dark"
-      ? "bg-foreground-950 outline-1 outline-line-strong"
+      ? "bg-black outline-1 outline-line-strong"
       : "bg-white";
 
   return (

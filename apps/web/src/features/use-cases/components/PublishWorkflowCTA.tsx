@@ -18,13 +18,13 @@ export default function PublishWorkflowCTA() {
         width={BLUEPRINT.width}
         height={BLUEPRINT.height}
         sizes="(min-width: 1280px) 1232px, calc(100vw - 3rem)"
-        className="absolute inset-0 z-0 h-full w-full object-cover opacity-50 blur-[3px]"
+        className="absolute inset-0 z-0 h-full w-full object-cover opacity-50 blur-xs"
       />
       <div className="mx-auto space-y-1">
-        <h2 className="font-serif text-6xl font-normal text-foreground relative z-[1]">
+        <h2 className="font-serif text-6xl font-normal text-foreground relative z-1">
           Publish Your Own Workflow
         </h2>
-        <p className="text-ink-muted relative z-[1]">
+        <p className="text-ink-muted relative z-1">
           Build and share your automation ideas with the GAIA community
         </p>
         <a
@@ -32,9 +32,7 @@ export default function PublishWorkflowCTA() {
           target="_blank"
           rel="noopener noreferrer"
         >
-          <RaisedButton color="#00bbff" className="mt-5">
-            Learn How
-          </RaisedButton>
+          <RaisedButton className="mt-5">Learn How</RaisedButton>
         </a>
       </div>
     </div>

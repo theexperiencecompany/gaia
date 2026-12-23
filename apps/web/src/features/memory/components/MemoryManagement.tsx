@@ -35,7 +35,7 @@ const MemoryGraphView = dynamic(
     })),
   {
     ssr: false,
-    loading: () => <Skeleton className="h-[400px] w-full rounded-2xl" />,
+    loading: () => <Skeleton className="h-100 w-full rounded-2xl" />,
   },
 );
 

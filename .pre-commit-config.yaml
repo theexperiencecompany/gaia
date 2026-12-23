@@ -167,6 +167,13 @@ repos:
 
         require_serial: true
 
+      - id: design
+        name: Design system (colours, sizes and looks come from the theme; .oxlintrc.json)
+        entry: mise exec -- pnpm run --silent quality:design
+        language: system
+        files: ^(apps/web/src|libs/shared/ts/src)/.*\.(ts|tsx|css)$
+        pass_filenames: false
+
       - id: doc-comments
         name: Doc comments state the contract (JSDoc / line-comment content gate)
         # Staged files are passed as explicit args (the CHANGED_FILES contract

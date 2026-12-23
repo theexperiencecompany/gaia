@@ -25,19 +25,19 @@ export default function SlackBotDemo() {
         <div className="space-y-2">
           <div className="flex items-center justify-between rounded-xl bg-inset p-3">
             <span className="text-xs text-ink-muted">Active Users</span>
-            <span className="text-xs font-semibold text-emerald-400">
+            <span className="text-xs font-semibold text-success">
               +12% &nbsp;4,821
             </span>
           </div>
           <div className="flex items-center justify-between rounded-xl bg-inset p-3">
             <span className="text-xs text-ink-muted">Revenue</span>
-            <span className="text-xs font-semibold text-emerald-400">
+            <span className="text-xs font-semibold text-success">
               +8% &nbsp;$34,200
             </span>
           </div>
           <div className="flex items-center justify-between rounded-xl bg-inset p-3">
             <span className="text-xs text-ink-muted">Churn Rate</span>
-            <span className="text-xs font-semibold text-amber-400">
+            <span className="text-xs font-semibold text-warning">
               2.1% &nbsp;-0.3pp
             </span>
           </div>

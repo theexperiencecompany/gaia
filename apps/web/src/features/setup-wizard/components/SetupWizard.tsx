@@ -33,7 +33,7 @@ export function SetupWizard() {
     (needsAccountStep === null && !isError)
   ) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-page">
+      <div className="fixed inset-0 z-nav flex items-center justify-center bg-page">
         <Spinner size="lg" />
       </div>
     );
@@ -43,7 +43,7 @@ export function SetupWizard() {
   // a failed status or catalog fetch must surface instead of spinning forever.
   if (isError || status === undefined || catalog === undefined) {
     return (
-      <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-page px-4 text-center">
+      <div className="fixed inset-0 z-nav flex flex-col items-center justify-center gap-3 bg-page px-4 text-center">
         <Alert01Icon size={24} className="text-ink-faint" />
         <p className="text-sm text-ink-muted">
           Couldn't reach your GAIA instance to check its setup status.

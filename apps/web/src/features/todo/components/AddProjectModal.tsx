@@ -133,8 +133,8 @@ export default function AddProjectModal({
                             </Radio.Control>
                             <div className="flex h-full w-full items-center">
                               <div
-                                className="h-7 w-7 rounded-full"
-                                style={{ backgroundColor: option.value }}
+                                className="h-7 w-7 rounded-full bg-picked"
+                                style={{ "--picked": option.value }}
                               />
                             </div>
                           </Radio.Content>

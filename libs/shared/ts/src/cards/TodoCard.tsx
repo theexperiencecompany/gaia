@@ -12,7 +12,7 @@ import type {
 import type { TodoUpdate } from "../types";
 import { TodoRow } from "./TodoRow";
 
-const CARD = "mt-3 w-fit rounded-2xl rounded-bl-none bg-card p-4 min-w-[400px]";
+const CARD = "mt-3 w-fit rounded-2xl rounded-bl-none bg-card p-4 min-w-100";
 
 function StatTile({
   value,
@@ -42,13 +42,13 @@ function TodoStatsView({
 }) {
   const always = [
     { label: "Total", value: stats.total, color: "text-ink" },
-    { label: "Done", value: stats.completed, color: "text-green-500" },
-    { label: "Pending", value: stats.pending, color: "text-yellow-500" },
+    { label: "Done", value: stats.completed, color: "text-success" },
+    { label: "Pending", value: stats.pending, color: "text-warning" },
   ];
   const whenAny = [
-    { label: "Overdue", value: stats.overdue, color: "text-red-500" },
-    { label: "Today", value: counts?.today, color: "text-blue-500" },
-    { label: "Soon", value: counts?.upcoming, color: "text-purple-500" },
+    { label: "Overdue", value: stats.overdue, color: "text-danger" },
+    { label: "Today", value: counts?.today, color: "text-tag-blue" },
+    { label: "Soon", value: counts?.upcoming, color: "text-tag-violet" },
   ].filter(({ value }) => value);
   return (
     <Box className={CARD}>
@@ -139,7 +139,7 @@ function TodoList({
   };
 
   return (
-    <ScrollShadow className="mt-3 flex max-h-[400px] w-full max-w-xl flex-col gap-2">
+    <ScrollShadow className="mt-3 flex max-h-100 w-full max-w-xl flex-col gap-2">
       {todos.map((todo) => (
         <TodoRow
           key={todo.id}
@@ -172,7 +172,7 @@ export function TodoCard({ card }: { card: TodoCardData }) {
   if (todos?.length) return <TodoList todos={todos} projects={projects} />;
   if (action === "list")
     return (
-      <Box className="mt-3 w-fit min-w-[300px] rounded-2xl rounded-bl-none bg-card p-6 text-center">
+      <Box className="mt-3 w-fit min-w-75 rounded-2xl rounded-bl-none bg-card p-6 text-center">
         <CheckmarkCircle02Icon className="mx-auto h-8 w-8 text-ink-ghost" />
         <Paragraph className="mt-2 text-sm text-ink-body">
           No tasks found
@@ -189,7 +189,7 @@ export function TodoCard({ card }: { card: TodoCardData }) {
       <Box className="mt-3 w-fit rounded-2xl rounded-bl-none bg-card p-4">
         <Box className="flex items-center gap-2">
           <CheckmarkCircle02Icon
-            className={`h-4 w-4 ${action === "delete" ? "text-red-500" : "text-green-500"}`}
+            className={`h-4 w-4 ${action === "delete" ? "text-danger" : "text-success"}`}
           />
           <Paragraph className="text-sm">{message}</Paragraph>
         </Box>

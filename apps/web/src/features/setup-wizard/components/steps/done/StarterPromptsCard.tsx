@@ -52,7 +52,7 @@ export function StarterPromptsCard({ prompts }: StarterPromptsCardProps) {
               }}
               tone="body"
               hoverTone="ink"
-              className="h-11 justify-start gap-3 bg-inset text-sm font-normal hover:bg-tint"
+              className="h-11 justify-start gap-3 text-sm font-normal"
             >
               <Icon size={18} className="shrink-0 text-ink-faint" />
               <span className="truncate text-left">{prompt}</span>

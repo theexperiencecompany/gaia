@@ -8,7 +8,10 @@ import type {
   ReactNode,
 } from "react";
 import { type SileoOptions, type SileoPosition, sileo } from "sileo";
-import { GaiaButton } from "@/components/shared/GaiaButton";
+import {
+  GaiaButton,
+  type GaiaButtonVariant,
+} from "@/components/shared/GaiaButton";
 
 // Mutable holder for a toast's id. sileo returns the id only after the toast is
 // created, but dismiss controls (rendered inside the toast) need it on click,
@@ -49,19 +52,15 @@ const TITLE_MAX_CHARS = 50;
 
 type ToastState = "success" | "error" | "warning" | "info" | "loading";
 
-// Static (not computed) so Tailwind can compile these classes; HeroUI Button forwards
-// className, not style, and sileo's `--_c` var isn't inherited where we render.
-const ACTION_CLS: Record<ToastState, string> = {
-  success: "bg-green-500/15 text-green-400 data-[hover=true]:bg-green-500/25",
-  error: "bg-red-500/15 text-red-400 data-[hover=true]:bg-red-500/25",
-  warning: "bg-amber-500/15 text-amber-400 data-[hover=true]:bg-amber-500/25",
-  info: "bg-sky-500/15 text-sky-400 data-[hover=true]:bg-sky-500/25",
-  loading: "bg-tint text-ink-strong data-[hover=true]:bg-tint",
-};
-const DISMISS_CLS = "bg-tint text-ink-muted data-[hover=true]:bg-tint";
+const ACTION_VARIANT = {
+  success: "success-soft",
+  error: "danger-soft",
+  warning: "warning-soft",
+  info: "accent-soft",
+  loading: "default-soft",
+} as const satisfies Record<ToastState, GaiaButtonVariant>;
 // shape md (12px) on the 28px-tall button reads as a rounded rectangle; a
 // larger radius would exceed half the height and clamp into a full pill.
-const BTN_BASE = "h-7 min-w-0 font-medium text-xs";
 
 // sileo renders the toast as a <button>, so its controls can't be buttons; HeroUI's render type only allows one.
 const renderAsDiv = (
@@ -91,10 +90,10 @@ function ToastControls({
         <GaiaButton
           render={renderAsDiv}
           size="sm"
-          variant="default-soft"
+          variant={ACTION_VARIANT[state]}
           shape="md"
           fullWidth
-          className={`${BTN_BASE} ${ACTION_CLS[state]}`}
+          className="h-7 min-w-0 text-xs font-medium"
           onPress={action.onClick}
         >
           {action.label}
@@ -107,7 +106,8 @@ function ToastControls({
           variant="default-soft"
           shape="md"
           fullWidth
-          className={`${BTN_BASE} ${DISMISS_CLS}`}
+          tone="muted"
+          className="h-7 min-w-0 text-xs font-medium"
           onPress={() => sileo.dismiss(idRef.id)}
         >
           {DISMISS_LABEL}

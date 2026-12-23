@@ -187,11 +187,7 @@ export function DesktopLoginClient({
           ) : (
             <>
               {status === "ready" && (
-                <RaisedButton
-                  color="#00bbff"
-                  className="w-fit gap-3"
-                  onClick={handleOpenLogin}
-                >
+                <RaisedButton className="w-fit gap-3" onClick={handleOpenLogin}>
                   <ArrowUpRight className="h-5 w-5" />
                   Open Login in Browser
                 </RaisedButton>
@@ -231,14 +227,14 @@ export function DesktopLoginClient({
 
               {status === "error" && (
                 <div className="flex flex-col items-center gap-4 py-4">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-full bg-red-500/20">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-full bg-danger-soft">
                     <CancelCircleIcon
                       size={24}
-                      className="text-red-400"
+                      className="text-danger"
                       aria-hidden="true"
                     />
                   </div>
-                  <p className="text-center text-red-400">
+                  <p className="text-center text-danger">
                     Failed to open browser
                   </p>
                   <GaiaButton

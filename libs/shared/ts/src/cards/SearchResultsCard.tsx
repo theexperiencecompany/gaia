@@ -82,7 +82,7 @@ function ImageResults({ images }: { images: string[] }) {
           onPress={() =>
             setStartIndex(nextStart >= working.length ? 0 : nextStart)
           }
-          className={`relative z-10 flex h-32 w-32 shrink-0 flex-col items-center justify-center gap-1.5 shadow-sm ${tilt(shown.length)}`}
+          className={`relative z-10 flex h-32 w-32 shrink-0 flex-col items-center justify-center gap-1.5 shadow-raised ${tilt(shown.length)}`}
           variant="tertiary"
           shape="xl"
           tone="body"

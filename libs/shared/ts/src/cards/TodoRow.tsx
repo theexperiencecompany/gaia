@@ -51,7 +51,7 @@ function WorkflowCategoryIcons({ categories }: { categories: string[] }) {
         </Box>
       ))}
       {categories.length > MAX_CATEGORY_ICONS && (
-        <Box className="z-0 flex size-[28px] min-h-[28px] min-w-[28px] items-center justify-center rounded-lg bg-control text-xs text-ink-muted">
+        <Box className="z-0 flex size-7 min-h-7 min-w-7 items-center justify-center rounded-lg bg-control text-xs text-ink-muted">
           +{categories.length - MAX_CATEGORY_ICONS}
         </Box>
       )}

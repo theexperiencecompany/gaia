@@ -16,7 +16,7 @@ export function SimpleChatBubbleBot({
   return (
     <div className={`relative mb-3 flex items-end gap-3 ${parentClassName}`}>
       {!hideAvatar && (
-        <div className="relative z-[1] w-[35px]">
+        <div className="relative z-1 w-8.75">
           <Image
             src="/images/logos/logo.webp"
             width={50}

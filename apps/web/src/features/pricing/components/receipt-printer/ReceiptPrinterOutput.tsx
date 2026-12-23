@@ -70,7 +70,7 @@ export function ReceiptPrinterOutput({
       className={cn(
         // Height follows the paper: a fixed track left a band of empty space
         // under short receipts. overflow-hidden still clips the feed-in.
-        "relative z-50 -mt-4 max-h-[32rem] w-[calc(80%+3rem)] max-w-full overflow-hidden px-6",
+        "relative z-nav -mt-4 max-h-[32rem] w-[calc(80%+3rem)] max-w-full overflow-hidden px-6",
         className,
       )}
       {...props}
@@ -78,7 +78,7 @@ export function ReceiptPrinterOutput({
       {isReceiptVisible ? (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-6 -top-1 z-20 h-2 bg-sunken blur-[6px]"
+          className="pointer-events-none absolute inset-x-6 -top-1 z-20 h-2 bg-sunken blur-sm"
         />
       ) : null}
 

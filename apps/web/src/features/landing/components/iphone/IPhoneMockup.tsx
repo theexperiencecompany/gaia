@@ -59,7 +59,7 @@ export function IPhoneMockup({
   return (
     <div
       className={cn(
-        "relative inline-block rounded-[56px] bg-black p-[10px]",
+        "relative inline-block rounded-[56px] bg-black p-2.5",
         "shadow-[0_50px_100px_-20px_rgba(0,0,0,0.35),0_30px_60px_-30px_rgba(0,0,0,0.4),inset_0_0_0_1px_rgba(255,255,255,0.04)]",
         className,
       )}
@@ -94,7 +94,7 @@ export function IPhoneMockup({
         {/* Dynamic Island */}
         <div
           aria-hidden="true"
-          className="absolute top-[12px] left-1/2 z-20 -translate-x-1/2 rounded-full bg-black"
+          className="absolute top-3 left-1/2 z-20 -translate-x-1/2 rounded-full bg-black"
           style={{
             width: 96,
             height: 28,
@@ -103,7 +103,7 @@ export function IPhoneMockup({
           }}
         >
           <div
-            className="absolute top-1/2 right-[9px] -translate-y-1/2 rounded-full"
+            className="absolute top-1/2 right-2.25 -translate-y-1/2 rounded-full"
             style={{
               width: 8,
               height: 8,
@@ -113,7 +113,7 @@ export function IPhoneMockup({
             }}
           >
             <span
-              className="absolute top-[2px] left-[2px] rounded-full"
+              className="absolute top-0.5 left-0.5 rounded-full"
               style={{
                 width: 2,
                 height: 2,
@@ -165,7 +165,7 @@ export function IPhoneMockup({
         {homeIndicator && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute bottom-[8px] left-1/2 z-30 -translate-x-1/2 rounded-full"
+            className="pointer-events-none absolute bottom-2 left-1/2 z-30 -translate-x-1/2 rounded-full"
             style={{
               width: 134,
               height: 5,
@@ -186,7 +186,7 @@ function SideButtons() {
     <>
       <span
         aria-hidden="true"
-        className="absolute rounded-l-[2px]"
+        className="absolute rounded-l-xs"
         style={{
           left: -2,
           top: 105,
@@ -197,7 +197,7 @@ function SideButtons() {
       />
       <span
         aria-hidden="true"
-        className="absolute rounded-l-[2px]"
+        className="absolute rounded-l-xs"
         style={{
           left: -2,
           top: 175,
@@ -208,7 +208,7 @@ function SideButtons() {
       />
       <span
         aria-hidden="true"
-        className="absolute rounded-l-[2px]"
+        className="absolute rounded-l-xs"
         style={{
           left: -2,
           top: 250,
@@ -219,7 +219,7 @@ function SideButtons() {
       />
       <span
         aria-hidden="true"
-        className="absolute rounded-r-[2px]"
+        className="absolute rounded-r-xs"
         style={{
           right: -2,
           top: 200,

@@ -169,7 +169,7 @@ export default function FileViewerPanel({
 
         <div className="ml-auto flex h-12 items-center gap-0.5">
           {copied ? (
-            <span className="mr-1 text-xs text-emerald-400">Copied</span>
+            <span className="mr-1 text-xs text-success">Copied</span>
           ) : null}
           {source.kind === "artifact" && (
             <ShareLinkControls

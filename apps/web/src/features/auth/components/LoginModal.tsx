@@ -128,7 +128,6 @@ function SignInButton({ isLocalAuth, onInAppSignIn }: SignInButtonProps) {
   const { isElectron } = useElectron();
   return (
     <RaisedButton
-      color="#00bbff"
       className="text-base w-full"
       onClick={() => {
         track("navigation:cta_clicked", {

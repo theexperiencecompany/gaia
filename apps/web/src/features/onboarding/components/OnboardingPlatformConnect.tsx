@@ -84,11 +84,7 @@ export const OnboardingPlatformConnect: FC<OnboardingPlatformConnectProps> = ({
             onFocus={() => hover(platform)}
             onBlur={() => onHoverPlatform(null)}
           >
-            <RaisedButton
-              color="black"
-              className="pr-3 pl-2"
-              onClick={() => onConnect(platform)}
-            >
+            <RaisedButton tone="black" onClick={() => onConnect(platform)}>
               <Image
                 src={BOT_PLATFORM_ICONS[platform]}
                 alt={BOT_PLATFORM_LABELS[platform]}

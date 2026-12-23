@@ -32,7 +32,7 @@ export default function TelegramBotDemo() {
           <p className="text-sm font-semibold text-ink-strong leading-none">
             GAIA Bot
           </p>
-          <p className="text-[11px] mt-0.5" style={{ color: "#64b5f6" }}>
+          <p className="text-2xs mt-0.5" style={{ color: "#64b5f6" }}>
             online
           </p>
         </div>
@@ -55,7 +55,7 @@ export default function TelegramBotDemo() {
               /todo Prepare Q2 investor update by Friday p1
             </p>
             <p
-              className="text-[10px] mt-1 text-right"
+              className="text-3xs mt-1 text-right"
               style={{ color: "#8ba4bf" }}
             >
               9:42 AM ✓✓
@@ -74,7 +74,7 @@ export default function TelegramBotDemo() {
             className="w-7 h-7 rounded-full flex items-center justify-center shrink-0"
             style={{ background: "#2196F3" }}
           >
-            <span className="text-[10px] font-bold text-ink-strong">G</span>
+            <span className="text-3xs font-bold text-ink-strong">G</span>
           </div>
           <div
             className="max-w-[75%] rounded-2xl rounded-bl-sm px-3 py-2"
@@ -94,7 +94,7 @@ export default function TelegramBotDemo() {
               ].map((item) => (
                 <div key={item.label} className="flex items-center gap-2">
                   <span
-                    className="text-[11px] w-12 shrink-0"
+                    className="text-2xs w-12 shrink-0"
                     style={{ color: "#8ba4bf" }}
                   >
                     {item.label}
@@ -107,7 +107,7 @@ export default function TelegramBotDemo() {
               ✓ Task created
             </p>
             <p
-              className="text-[10px] mt-1.5 text-right"
+              className="text-3xs mt-1.5 text-right"
               style={{ color: "#8ba4bf" }}
             >
               9:42 AM

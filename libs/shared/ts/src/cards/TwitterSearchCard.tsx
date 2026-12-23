@@ -54,7 +54,7 @@ function TwitterCard({ tweet }: { tweet: TwitterSearchTweet }) {
               {author.name}
             </Text>
             {profile?.verified && (
-              <CheckmarkBadge02Icon className="h-4 w-4 text-[#1d9bf0] shrink-0" />
+              <CheckmarkBadge02Icon className="h-4 w-4 text-x-blue shrink-0" />
             )}
           </Box>
           <Box className="flex items-center gap-1 text-xs text-ink-muted">
@@ -76,20 +76,20 @@ function TwitterCard({ tweet }: { tweet: TwitterSearchTweet }) {
       </Paragraph>
 
       <Box className="flex items-center gap-6 pt-2 text-ink-muted">
-        <Box className="flex items-center gap-1.5 text-xs hover:text-pink-500 transition-colors">
+        <Box className="flex items-center gap-1.5 text-xs hover:text-tag-pink transition-colors">
           <FavouriteIcon className="h-4 w-4" />
           <Text>{formatCompactNumber(metrics.like_count ?? 0)}</Text>
         </Box>
-        <Box className="flex items-center gap-1.5 text-xs hover:text-[#1d9bf0] transition-colors">
+        <Box className="flex items-center gap-1.5 text-xs hover:text-x-blue transition-colors">
           <MessageIcon className="h-4 w-4" />
           <Text>{formatCompactNumber(metrics.reply_count ?? 0)}</Text>
         </Box>
-        <Box className="flex items-center gap-1.5 text-xs hover:text-green-500 transition-colors">
+        <Box className="flex items-center gap-1.5 text-xs hover:text-success transition-colors">
           <RepeatIcon className="h-4 w-4" />
           <Text>{formatCompactNumber(metrics.retweet_count ?? 0)}</Text>
         </Box>
 
-        <Box className="flex items-center gap-1.5 text-xs hover:text-[#1d9bf0] transition-colors">
+        <Box className="flex items-center gap-1.5 text-xs hover:text-x-blue transition-colors">
           <ShareIcon className="h-4 w-4" />
         </Box>
       </Box>

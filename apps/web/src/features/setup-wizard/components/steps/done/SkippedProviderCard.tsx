@@ -13,8 +13,8 @@ export function SkippedProviderCard() {
       className="w-full rounded-2xl bg-card p-6"
     >
       <div className="flex gap-3">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-400/10">
-          <Alert01Icon size={18} className="text-amber-400" />
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-warning-soft">
+          <Alert01Icon size={18} className="text-warning" />
         </span>
         <div className="min-w-0">
           <p className="text-sm font-semibold text-ink">

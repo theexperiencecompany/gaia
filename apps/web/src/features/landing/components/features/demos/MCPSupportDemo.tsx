@@ -69,8 +69,8 @@ export default function MCPSupportDemo() {
             {SERVER_URL}
           </span>
         </div>
-        <div className="shrink-0 rounded-xl bg-[#00bbff]/10 px-3 py-2">
-          <span className="text-xs font-medium text-[#00bbff]">Connect</span>
+        <div className="shrink-0 rounded-xl bg-accent-soft px-3 py-2">
+          <span className="text-xs font-medium text-accent">Connect</span>
         </div>
       </div>
 
@@ -85,7 +85,7 @@ export default function MCPSupportDemo() {
             transition={{ duration: 0.25, ease }}
             className="mb-3 flex items-center gap-2 rounded-xl bg-inset px-3 py-2.5"
           >
-            <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-line-strong border-t-[#00bbff]" />
+            <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-line-strong border-t-accent" />
             <span className="text-xs text-ink-muted">
               Connecting to MCP server...
             </span>
@@ -104,7 +104,7 @@ export default function MCPSupportDemo() {
           >
             {/* Connected header */}
             <div className="mb-2 flex items-center gap-1.5">
-              <span className="text-xs font-medium text-emerald-400">
+              <span className="text-xs font-medium text-success">
                 ✓ Connected
               </span>
               <span className="text-xs text-ink-faint">·</span>
@@ -118,7 +118,7 @@ export default function MCPSupportDemo() {
                   key={tool.id}
                   className="flex items-center gap-2 border-b border-line py-2 last:border-0"
                 >
-                  <span className="font-mono text-xs text-[#00bbff]">
+                  <span className="font-mono text-xs text-accent">
                     {tool.name}
                   </span>
                   <span className="text-xs text-ink-faint">

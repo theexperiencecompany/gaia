@@ -40,7 +40,7 @@ export function FirstStepRow({
       type="button"
       onClick={() => onActivate(step)}
       className={cn(
-        "flex w-full min-w-0 cursor-pointer items-start gap-2.5 rounded-2xl px-2 py-1.5 text-left transition-colors duration-200 hover:bg-tint focus-visible:bg-tint focus-visible:outline-none active:scale-[0.99]",
+        "flex w-full min-w-0 cursor-pointer items-start gap-2.5 rounded-2xl px-2 py-1.5 text-left transition-colors duration-200 hover:bg-tint focus-visible:bg-tint focus-visible:outline-none active:scale-99",
         className,
       )}
     >

@@ -42,7 +42,7 @@ export default function DiscordBotDemo() {
           style={{ background: "#1e1f22", width: 52 }}
         >
           <div
-            className="w-10 h-10 rounded-[12px] flex items-center justify-center shrink-0"
+            className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
             style={{ background: "#5865F2" }}
           >
             <span className="text-xs font-bold text-ink-strong">G</span>
@@ -128,7 +128,7 @@ export default function DiscordBotDemo() {
             >
               <span
                 aria-hidden="true"
-                className="text-[11px] font-bold text-ink-strong"
+                className="text-2xs font-bold text-ink-strong"
               >
                 JS
               </span>
@@ -165,7 +165,7 @@ export default function DiscordBotDemo() {
             >
               <span
                 aria-hidden="true"
-                className="text-[11px] font-bold"
+                className="text-2xs font-bold"
                 style={{ color: "#00bbff" }}
               >
                 G

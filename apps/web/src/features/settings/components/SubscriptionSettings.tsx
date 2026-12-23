@@ -169,7 +169,7 @@ export function SubscriptionSettings() {
           {priceFormatted}{" "}
           <span className="text-ink-ghost">/ {billingCycle}</span>
           {cancellationScheduled ? (
-            <span className="ml-3 text-xs text-amber-500">
+            <span className="ml-3 text-xs text-warning">
               Cancellation scheduled · access until{" "}
               {subscription?.next_billing_date
                 ? formatDate(subscription.next_billing_date)
@@ -202,7 +202,7 @@ export function SubscriptionSettings() {
                   className="flex items-start gap-2 text-sm text-ink-muted"
                 >
                   <Tick02Icon
-                    className="mt-0.5 shrink-0 text-emerald-400"
+                    className="mt-0.5 shrink-0 text-success"
                     width={16}
                     height={16}
                   />

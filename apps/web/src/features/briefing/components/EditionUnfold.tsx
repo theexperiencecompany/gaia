@@ -322,7 +322,7 @@ export function EditionUnfold({
     >
       <m.div
         aria-hidden
-        className="absolute inset-0 origin-top rounded-xl shadow-[0_40px_90px_-28px_rgba(0,0,0,0.8),0_14px_30px_-14px_rgba(0,0,0,0.55)]"
+        className="absolute inset-0 origin-top rounded-xl shadow-modal"
         style={{ scaleY: isOpening ? shadowScale : 1 }}
       />
       {isOpening ? (

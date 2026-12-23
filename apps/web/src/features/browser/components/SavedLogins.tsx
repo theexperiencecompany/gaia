@@ -180,7 +180,7 @@ function LoginRow({
         </div>
         {exp && (
           <p
-            className={`mt-0.5 text-xs ${exp.soon ? "text-amber-400/80" : "text-ink-faint"}`}
+            className={`mt-0.5 text-xs ${exp.soon ? "text-warning" : "text-ink-faint"}`}
           >
             {exp.text}
           </p>
@@ -356,7 +356,7 @@ export function SavedLogins() {
           </GaiaButton>
         </div>
       ) : (
-        <ScrollShadow className="max-h-[540px]">
+        <ScrollShadow className="max-h-135">
           <div className="flex flex-col gap-2 pr-1">
             {filtered.length === 0 ? (
               <p className="py-6 text-center text-xs text-ink-faint">

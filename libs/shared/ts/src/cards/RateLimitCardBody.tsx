@@ -38,9 +38,9 @@ export function UpgradeRequiredBody({
     <>
       <LimitExplanation message={message}>
         <Text className="font-medium text-ink">{featureName}</Text> is a{" "}
-        <Text className="font-medium text-warning-400">{planName}</Text> feature
-        and isn&apos;t included in your current plan. Upgrade to unlock it and
-        get significantly higher limits across every feature.
+        <Text className="font-medium text-warning">{planName}</Text> feature and
+        isn&apos;t included in your current plan. Upgrade to unlock it and get
+        significantly higher limits across every feature.
       </LimitExplanation>
 
       {/* Benefits */}
@@ -86,9 +86,7 @@ export function DailyLimitBody({
             <Text className="text-xs font-medium text-ink">
               {resetInfo.label}
             </Text>
-            <Text className="text-[11px] text-ink-muted">
-              {resetInfo.detail}
-            </Text>
+            <Text className="text-2xs text-ink-muted">{resetInfo.detail}</Text>
           </Box>
         </Box>
       )}

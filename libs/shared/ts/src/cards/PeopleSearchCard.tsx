@@ -18,7 +18,7 @@ export function PeopleSearchCard({ people }: PeopleSearchCardProps) {
     >
       <Box className="w-full max-w-2xl rounded-3xl bg-card p-3 text-ink-strong">
         {/* People List */}
-        <ScrollShadow className="max-h-[400px] divide-y divide-line-strong">
+        <ScrollShadow className="max-h-100 divide-y divide-line-strong">
           {people.map((person) => (
             <Box
               key={`${person.email ?? ""}${person.phone ?? ""}`}

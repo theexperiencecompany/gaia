@@ -18,9 +18,9 @@ import { Priority } from "../types/todo";
 import { FIXED_LOCALE, formatDay } from "../utils/dateUtils";
 
 const PRIORITY_CHIP_CLASS: Record<Priority, string> = {
-  [Priority.HIGH]: "text-red-400 bg-red-400/10",
-  [Priority.MEDIUM]: "text-yellow-400 bg-yellow-400/10",
-  [Priority.LOW]: "text-blue-400 bg-blue-400/10",
+  [Priority.HIGH]: "text-danger bg-danger-soft",
+  [Priority.MEDIUM]: "text-warning bg-warning-soft",
+  [Priority.LOW]: "text-tag-blue bg-tag-blue-soft",
   [Priority.NONE]: "text-ink-faint",
 };
 

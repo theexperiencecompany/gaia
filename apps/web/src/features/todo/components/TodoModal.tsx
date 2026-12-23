@@ -39,7 +39,7 @@ interface TodoModalProps {
   todo?: Todo; // Required when mode is "edit"
   initialProjectId?: string; // Used when mode is "add"
   buttonText?: string;
-  buttonClassName?: string;
+  isIconOnly?: boolean;
 }
 
 function getChangedFields<T extends object>(
@@ -252,7 +252,7 @@ function useTodoModalForm({
 
 interface TodoModalTriggerProps {
   buttonText: string;
-  buttonClassName: string;
+  isIconOnly: boolean;
   onOpen: () => void;
 }
 
@@ -261,14 +261,16 @@ type TodoFormData = Omit<TodoCreate, "subtasks"> & { subtasks?: SubTask[] };
 
 function TodoModalTrigger({
   buttonText,
-  buttonClassName,
+  isIconOnly,
   onOpen,
 }: TodoModalTriggerProps) {
   return (
     <Tooltip>
       <GaiaButton
-        variant="accent-soft"
-        className={buttonClassName}
+        variant={isIconOnly ? "ghost" : "accent-soft"}
+        isIconOnly={isIconOnly}
+        aria-label={isIconOnly ? "Create new todo" : undefined}
+        className={isIconOnly ? undefined : "w-full justify-start text-sm"}
         size="sm"
         onPress={onOpen}
         data-keyboard-shortcut="create-todo"
@@ -279,7 +281,7 @@ function TodoModalTrigger({
       <Tooltip.Content placement="right">
         <span className="flex items-center gap-2">
           {buttonText}
-          <Kbd className="text-[10px]">C</Kbd>
+          <Kbd className="text-3xs">C</Kbd>
         </span>
       </Tooltip.Content>
     </Tooltip>
@@ -342,7 +344,7 @@ export default function TodoModal({
   todo,
   initialProjectId,
   buttonText = "Add Task",
-  buttonClassName = "w-full justify-start text-sm text-accent",
+  isIconOnly = false,
 }: TodoModalProps) {
   const user = useCurrentUser();
   const { isMac, modifierKeyName } = usePlatform();
@@ -395,7 +397,7 @@ export default function TodoModal({
     <>
       <TodoModalTrigger
         buttonText={buttonText}
-        buttonClassName={buttonClassName}
+        isIconOnly={isIconOnly}
         onOpen={onOpen}
       />
 

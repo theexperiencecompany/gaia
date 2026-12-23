@@ -20,10 +20,7 @@ import type {
   Workflow,
 } from "@/features/workflows/api/workflowApi";
 import WorkflowSteps from "@/features/workflows/components/shared/WorkflowSteps";
-import {
-  DEFAULT_WORKFLOW_ICON_COLOR,
-  WORKFLOW_ICON_BG_ALPHA,
-} from "@/features/workflows/constants/workflowIconStyle";
+import { DEFAULT_WORKFLOW_ICON_COLOR } from "@/features/workflows/constants/workflowIconStyle";
 import { useWorkflowCreation } from "@/features/workflows/hooks/useWorkflowCreation";
 import { getTriggerDisplayInfo } from "@/features/workflows/triggers/utils";
 import { resolveCreatorAvatar } from "@/features/workflows/utils/creator";
@@ -93,8 +90,8 @@ function renderHeroIcon(
   const color = iconColor ?? DEFAULT_WORKFLOW_ICON_COLOR;
   return (
     <div
-      className="flex size-12 shrink-0 items-center justify-center rounded-xl"
-      style={{ backgroundColor: `${color}${WORKFLOW_ICON_BG_ALPHA}` }}
+      className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-picked-soft"
+      style={{ "--picked": color }}
     >
       {iconElement}
     </div>

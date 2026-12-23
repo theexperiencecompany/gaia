@@ -59,7 +59,7 @@ function Preview({
         className: "rounded-[10px] p-1.5",
       })}
     >
-      <div className="relative aspect-[3/2] overflow-hidden rounded-[4px] transition-[filter] duration-200 ease-out group-hover:brightness-110">
+      <div className="relative aspect-[3/2] overflow-hidden rounded-sm transition-[filter] duration-200 ease-out group-hover:brightness-110">
         {imageUrl && failedUrl !== imageUrl ? (
           // A signed, per-reader URL: served as is, never through the shared image optimizer.
           <Image
@@ -101,7 +101,7 @@ export function FoldedBriefCard({
       aria-label={`Open brief: ${brief.headline}`}
       aria-describedby={`${id}-meta ${id}-foot`}
       className={cn(
-        "group relative flex h-full w-full min-w-0 flex-col items-stretch justify-start gap-0 rounded-2xl p-1.5 text-left whitespace-normal transition-[scale] duration-200 ease-out after:pointer-events-none after:absolute after:inset-0 after:rounded-2xl after:bg-tint after:transition-colors after:duration-200 after:ease-out hover:after:bg-tint active:scale-[0.97]",
+        "group relative flex h-full w-full min-w-0 flex-col items-stretch justify-start gap-0 rounded-2xl p-1.5 text-left whitespace-normal transition-[scale] duration-200 ease-out after:pointer-events-none after:absolute after:inset-0 after:rounded-2xl after:bg-tint after:transition-colors after:duration-200 after:ease-out hover:after:bg-tint active:scale-97",
         surfaceVariants({ tone }),
       )}
     >
@@ -120,7 +120,7 @@ export function FoldedBriefCard({
             {date}
           </span>
           {needsYou >= NOTABLE_NEEDS_YOU && (
-            <span className="shrink-0 text-amber-300/90 tabular-nums">
+            <span className="shrink-0 text-warning tabular-nums">
               {needsYou} waiting
             </span>
           )}

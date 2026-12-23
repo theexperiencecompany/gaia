@@ -8,8 +8,10 @@ import type {
 } from "@/types/features/calendarTypes";
 
 function CalendarChip({ calendar, selected, onSelect }: CalendarChipProps) {
-  const baseColor = calendar.backgroundColor || "#6366f1";
-  const computedColor = isTooDark(baseColor) ? "#ffffff" : baseColor;
+  const baseColor = calendar.backgroundColor || "var(--color-accent)";
+  const computedColor = isTooDark(baseColor)
+    ? "var(--color-ink-strong)"
+    : baseColor;
   // const contrastingTextColor = getContrastingColor(computedColor);
 
   return (
@@ -24,10 +26,8 @@ function CalendarChip({ calendar, selected, onSelect }: CalendarChipProps) {
         variant="tertiary"
       >
         <div
-          className="mr-2 aspect-square min-h-[12px] min-w-[12px] rounded-full"
-          style={{
-            backgroundColor: computedColor,
-          }}
+          className="mr-2 aspect-square min-h-3 min-w-3 rounded-full bg-picked"
+          style={{ "--picked": computedColor }}
         />
         <Chip.Label>
           <div className="text-sm truncate max-w-[calc(var(--sidebar-width)-90px)] w-[calc(var(--sidebar-width)-90px)]">

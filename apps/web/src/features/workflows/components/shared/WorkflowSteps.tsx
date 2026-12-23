@@ -16,13 +16,13 @@ export default function WorkflowSteps({
   steps,
   size = "small",
 }: WorkflowStepsProps) {
-  const timelineLeftPosition = size === "large" ? "left-[15px]" : "left-[13px]";
+  const timelineLeftPosition = size === "large" ? "left-3.75" : "left-3.25";
   const timelineTopPosition = size === "large" ? "top-5" : "top-4";
 
   return (
     <div className="relative pb-5">
       <div
-        className={`absolute ${timelineTopPosition} bottom-8 ${timelineLeftPosition} w-px bg-linear-to-b from-accent via-accent/80 to-transparent`}
+        className={`absolute ${timelineTopPosition} bottom-8 ${timelineLeftPosition} w-px bg-linear-to-b from-accent via-accent to-transparent`}
       />
 
       <div className="space-y-6">

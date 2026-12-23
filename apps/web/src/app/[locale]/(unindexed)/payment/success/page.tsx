@@ -170,7 +170,6 @@ export default function PaymentSuccessPage() {
                   You're all set, everything's unlocked. Let's go!
                 </p>
                 <RaisedButton
-                  color="#00bbff"
                   className="w-full"
                   onClick={() => router.push(continueDestination)}
                 >
@@ -206,8 +205,8 @@ export default function PaymentSuccessPage() {
 
       {status === "error" && (
         <div className="relative z-10 w-full max-w-md rounded-3xl bg-glass p-8 text-center backdrop-blur-2xl">
-          <div className="mx-auto mb-5 flex size-16 items-center justify-center rounded-full bg-red-500/15">
-            <Alert02Icon className="size-8 text-red-400" />
+          <div className="mx-auto mb-5 flex size-16 items-center justify-center rounded-full bg-danger-soft">
+            <Alert02Icon className="size-8 text-danger" />
           </div>
           <h1 className="mb-2 text-2xl font-semibold text-ink-strong">
             Payment not completed
@@ -217,7 +216,6 @@ export default function PaymentSuccessPage() {
           </p>
           <div className="flex flex-col gap-2">
             <RaisedButton
-              color="#00bbff"
               className="w-full"
               onClick={handleTryAgain}
               disabled={isRestarting}

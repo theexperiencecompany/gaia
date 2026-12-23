@@ -93,7 +93,7 @@ export function OnboardingPlatformPreview({
 
   return (
     // Full width on a phone, 500px beside the avatar column from `sm` up.
-    <div className="flex w-full max-w-[500px] flex-col rounded-3xl bg-panel p-2.5 sm:ml-10.75">
+    <div className="flex w-full max-w-125 flex-col rounded-3xl bg-panel p-2.5 sm:ml-10.75">
       <div className="mb-1.5 flex h-6 shrink-0 items-center gap-2 px-1">
         <AnimatePresence mode="wait" initial={false}>
           <m.div
@@ -109,10 +109,10 @@ export function OnboardingPlatformPreview({
               alt=""
               width={18}
               height={18}
-              className="rounded-[4px]"
+              className="rounded-sm"
               aria-hidden
             />
-            <span className="text-[11px] text-ink-faint">
+            <span className="text-2xs text-ink-faint">
               Demo via {PLATFORM_LABELS[activePlatform]}
             </span>
           </m.div>

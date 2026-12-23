@@ -1,6 +1,6 @@
 /*
- * GAIA's greys, named by the job they do. The one place their values are written: web and
- * mobile import this file, and a component never names a shade (Biome rejects zinc and gray).
+ * GAIA's colours, named by the job they do. The one place their values are written: web and
+ * mobile import this file, and a component never names a shade (`pnpm quality:design` rejects one).
  * What each one is for: DESIGN.md, "Colour roles".
  */
 @theme {
@@ -36,4 +36,78 @@
 
   --color-line: #27272a;
   --color-line-strong: #3f3f46;
+
+  /*
+   * Meaning, and the brand. The bare name fills, outlines and colours icons; -soft is the tint
+   * behind it. Words read --text-color-*, so a theme can darken them without dulling the icon.
+   */
+  --color-accent: #00bbff;
+  --color-accent-soft: rgb(0 187 255 / 0.2);
+  --text-color-accent: #00bbff;
+  --color-success: #34d399;
+  --color-success-soft: rgb(52 211 153 / 0.15);
+  --text-color-success: #34d399;
+  --color-warning: #fbbf24;
+  --color-warning-soft: rgb(251 191 36 / 0.15);
+  --text-color-warning: #fbbf24;
+  --color-danger: #f87171;
+  --color-danger-soft: rgb(248 113 113 / 0.15);
+  --text-color-danger: #f87171;
+  --color-accent-foreground: #000000;
+  /* A filled destructive button, under white text. */
+  --color-danger-solid: #dc2626;
+
+  /* Categories that only need telling apart: tools, priorities, calendars, chips. */
+  --color-tag-red: #f87171;
+  --color-tag-red-soft: rgb(248 113 113 / 0.15);
+  --text-color-tag-red: #f87171;
+  --color-tag-orange: #fb923c;
+  --color-tag-orange-soft: rgb(251 146 60 / 0.15);
+  --text-color-tag-orange: #fb923c;
+  --color-tag-yellow: #facc15;
+  --color-tag-yellow-soft: rgb(250 204 21 / 0.15);
+  --text-color-tag-yellow: #facc15;
+  --color-tag-green: #34d399;
+  --color-tag-green-soft: rgb(52 211 153 / 0.15);
+  --text-color-tag-green: #34d399;
+  --color-tag-teal: #2dd4bf;
+  --color-tag-teal-soft: rgb(45 212 191 / 0.15);
+  --text-color-tag-teal: #2dd4bf;
+  --color-tag-cyan: #22d3ee;
+  --color-tag-cyan-soft: rgb(34 211 238 / 0.15);
+  --text-color-tag-cyan: #22d3ee;
+  --color-tag-blue: #60a5fa;
+  --color-tag-blue-soft: rgb(96 165 250 / 0.15);
+  --text-color-tag-blue: #60a5fa;
+  --color-tag-indigo: #818cf8;
+  --color-tag-indigo-soft: rgb(129 140 248 / 0.15);
+  --text-color-tag-indigo: #818cf8;
+  --color-tag-violet: #a78bfa;
+  --color-tag-violet-soft: rgb(167 139 250 / 0.15);
+  --text-color-tag-violet: #a78bfa;
+  --color-tag-fuchsia: #e879f9;
+  --color-tag-fuchsia-soft: rgb(232 121 249 / 0.15);
+  --text-color-tag-fuchsia: #e879f9;
+  --color-tag-pink: #f472b6;
+  --color-tag-pink-soft: rgb(244 114 182 / 0.15);
+  --text-color-tag-pink: #f472b6;
+
+  /* Other companies' own colours, on their cards. */
+  --color-reddit: #ff4500;
+  --color-x-blue: #1d9bf0;
+  --color-discord: #5865f2;
+  --color-whatsapp: #25d366;
+
+  /* Lift, in three steps: a control or card, a menu or popover, a modal or sheet. */
+  --shadow-raised:
+    0 0 5px 0 rgb(0 0 0 / 0.05), 0 2px 10px 0 rgb(0 0 0 / 0.2),
+    inset 0 0 1px 0 rgb(255 255 255 / 0.15);
+  --shadow-floating:
+    0 0 15px 0 rgb(0 0 0 / 0.06), 0 2px 30px 0 rgb(0 0 0 / 0.22),
+    inset 0 0 1px 0 rgb(255 255 255 / 0.15);
+  --shadow-modal: 0 32px 80px -24px rgb(0 0 0 / 0.75);
+
+  /* Type below Tailwind's xs: a caption, and the smallest label. */
+  --text-2xs: 0.6875rem;
+  --text-3xs: 0.625rem;
 }

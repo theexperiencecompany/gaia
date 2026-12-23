@@ -169,7 +169,7 @@ export function LetterModal({
                 aria-label={ariaLabel}
                 className={modalVariants({ surface: "bare" })}
               >
-                <div className="fixed top-3 right-3 z-50 flex items-center gap-2">
+                <div className="fixed top-3 right-3 z-modal flex items-center gap-2">
                   {actions}
                   <GaiaButton
                     {...LETTER_CONTROL_PROPS}

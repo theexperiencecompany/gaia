@@ -107,11 +107,7 @@ function InstructionsField({
       ) : (
         <div className="min-h-44 rounded-xl bg-panel p-4">
           {value.trim() ? (
-            <MarkdownRenderer
-              content={value}
-              hideCodeToolbar
-              className="prose-sm prose-p:text-ink-body prose-li:text-ink-body"
-            />
+            <MarkdownRenderer content={value} hideCodeToolbar />
           ) : (
             <p className="text-xs text-ink-faint">Nothing to preview yet.</p>
           )}

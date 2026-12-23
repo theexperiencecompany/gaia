@@ -39,7 +39,7 @@ function CommandRow({ command }: { command: string }) {
         textToCopy={command}
         variant="ghost"
         size="md"
-        className="shrink-0 text-ink-muted data-[hover=true]:text-ink"
+        className="shrink-0"
       />
     </div>
   );
@@ -50,7 +50,7 @@ export function DeviceSetupGuide() {
     <ol className="flex flex-col gap-5">
       {SETUP_STEPS.map((step, index) => (
         <li key={step.title} className="flex gap-3">
-          <span className="mt-px flex size-5 shrink-0 items-center justify-center rounded-full bg-panel text-[11px] font-medium text-ink-muted tabular-nums">
+          <span className="mt-px flex size-5 shrink-0 items-center justify-center rounded-full bg-panel text-2xs font-medium text-ink-muted tabular-nums">
             {index + 1}
           </span>
           <div className="flex min-w-0 flex-1 flex-col gap-2">

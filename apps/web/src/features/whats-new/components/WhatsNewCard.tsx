@@ -70,13 +70,13 @@ export function WhatsNewCard() {
         <GaiaButton
           shape="pill"
           isIconOnly
-          variant="default-soft"
+          variant="inset"
           size="sm"
           onPress={handleDismiss}
           aria-label="Dismiss what's new"
           tone="muted"
           hoverTone="strong"
-          className="absolute top-2 right-2 h-6 w-6 min-w-6 bg-inset hover:bg-tint opacity-0 group-hover:opacity-100"
+          className="absolute top-2 right-2 h-6 w-6 min-w-6 opacity-0 group-hover:opacity-100"
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
         >
@@ -94,7 +94,7 @@ export function WhatsNewCard() {
             </span>
           </div>
           {latest && (
-            <span className="text-[11px] text-ink-ghost">
+            <span className="text-2xs text-ink-ghost">
               {formatReleaseDate(latest.date)}
             </span>
           )}

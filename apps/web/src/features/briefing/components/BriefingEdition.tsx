@@ -348,7 +348,7 @@ export function BriefingEdition({
         onError={() => setFailedUrl(imageUrl)}
         // On a phone the image's own transparent margin stands in for StandalonePage's
         // px-4 gutter, so the paper gets the screen's width instead of losing 32px.
-        className="-mx-4 h-auto w-[calc(100%+2rem)] max-w-none sm:mx-auto sm:w-full sm:max-w-[572px]"
+        className="-mx-4 h-auto w-[calc(100%+2rem)] max-w-none sm:mx-auto sm:w-full sm:max-w-143"
       />
       {/* The edition is a picture of the letter; a screen reader reads the letter itself. */}
       <div className="sr-only">

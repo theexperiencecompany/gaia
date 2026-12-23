@@ -41,9 +41,9 @@ export const DateStrip: React.FC<DateStripProps> = ({
   );
 
   return (
-    <div className="sticky top-0 z-[30] flex min-h-9 min-w-fit flex-shrink-0 border-b border-line bg-page">
+    <div className="sticky top-0 z-30 flex min-h-9 min-w-fit flex-shrink-0 border-b border-line bg-page">
       {/* Time Label Column */}
-      <div className="sticky left-0 z-[11] w-20 flex-shrink-0 border-r border-line bg-page" />
+      <div className="sticky left-0 z-11 w-20 flex-shrink-0 border-r border-line bg-page" />
 
       {/* Date Headers - Virtualized */}
       <div className="relative min-h-9 flex-1 overflow-hidden">

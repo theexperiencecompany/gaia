@@ -63,8 +63,8 @@ function WorkflowsWidget() {
       <p className="text-xs text-ink-faint">Active Workflows</p>
       <div className="mt-2 flex items-center gap-2">
         <span className="relative flex h-2 w-2">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-          <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-75" />
+          <span className="relative inline-flex h-2 w-2 rounded-full bg-success" />
         </span>
         <p className="text-sm text-ink">3 running</p>
       </div>

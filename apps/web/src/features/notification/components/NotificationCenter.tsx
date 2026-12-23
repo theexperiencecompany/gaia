@@ -29,7 +29,7 @@ const loadCard = () =>
   );
 const NotificationCard = dynamic(loadCard, {
   ssr: false,
-  loading: () => <Skeleton className="h-20 w-full rounded-2xl bg-card" />,
+  loading: () => <Skeleton className="h-20 w-full rounded-2xl" />,
 });
 
 const PANEL_TABS = tabsVariants({
@@ -121,7 +121,7 @@ export function NotificationCenter({
                 capture hover/press; select-none keeps it from being
                 text-selected. */}
             <Badge.Anchor>
-              <NotificationIcon className="min-h-[20px] min-w-[20px]" />
+              <NotificationIcon className="min-h-5 min-w-5" />
               {unreadCount > 0 && (
                 <Badge
                   color="accent"
@@ -140,7 +140,7 @@ export function NotificationCenter({
         <Popover.Content
           className={overlayVariants({
             surface: "raised",
-            className: "mr-4 w-96 shadow-xl",
+            className: "mr-4 w-96 shadow-floating",
           })}
         >
           <div className="flex w-full items-center justify-between gap-2 px-3 pt-2">

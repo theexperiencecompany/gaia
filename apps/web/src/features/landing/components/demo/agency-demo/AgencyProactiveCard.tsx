@@ -6,7 +6,7 @@ const HANDLED_ITEMS = [
     icon: "clickup",
     label: "TechCorp weekly report drafted and ready to send",
     detail: "1.5h saved",
-    detailColor: "text-emerald-400",
+    detailColor: "text-tag-green",
   },
   {
     id: "ap-2",
@@ -20,30 +20,30 @@ const HANDLED_ITEMS = [
     icon: "slack",
     label: "At-risk project flagged: ByteScale 3 days behind",
     detail: "flagged",
-    detailColor: "text-red-400",
+    detailColor: "text-tag-red",
   },
   {
     id: "ap-4",
     icon: "asana",
     label: "4 overdue tasks reassigned across 2 projects",
     detail: "30min saved",
-    detailColor: "text-emerald-400",
+    detailColor: "text-tag-green",
   },
 ];
 
 const FALLBACK_ICONS: Record<string, React.ReactNode> = {
-  clickup: <div className="h-3 w-3 rounded-full bg-purple-400" />,
-  asana: <div className="h-3 w-3 rounded-full bg-red-400/70" />,
+  clickup: <div className="h-3 w-3 rounded-full bg-tag-violet" />,
+  asana: <div className="h-3 w-3 rounded-full bg-tag-red" />,
 };
 
 export default function AgencyProactiveCard() {
   return (
     <div className="rounded-2xl bg-card p-4">
       <div className="mb-3 flex items-center justify-between">
-        <span className="text-[11px] font-medium text-ink-muted">
+        <span className="text-2xs font-medium text-ink-muted">
           Handled while you were in client calls
         </span>
-        <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-400">
+        <span className="rounded-full bg-tag-green-soft px-2 py-0.5 text-3xs font-medium text-tag-green">
           ~5h saved today
         </span>
       </div>
@@ -62,7 +62,7 @@ export default function AgencyProactiveCard() {
                 {icon}
               </div>
               <span className="flex-1 text-ink-body">{item.label}</span>
-              <span className={`text-[11px] ${item.detailColor}`}>
+              <span className={`text-2xs ${item.detailColor}`}>
                 {item.detail}
               </span>
             </div>

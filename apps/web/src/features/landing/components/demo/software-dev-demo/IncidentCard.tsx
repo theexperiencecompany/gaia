@@ -3,7 +3,7 @@ const TIMELINE_ITEMS = [
     id: "inc-1",
     time: "14:32",
     text: "Sentry: 847 errors/min spike (5× normal)",
-    dotColor: "bg-red-500",
+    dotColor: "bg-danger",
   },
   {
     id: "inc-2",
@@ -29,10 +29,10 @@ export default function IncidentCard() {
   return (
     <div className="rounded-2xl bg-card p-4">
       <div className="mb-3 flex items-center justify-between">
-        <span className="text-[11px] font-medium text-ink-body">
+        <span className="text-2xs font-medium text-ink-body">
           P1 Incident: /api/payments/webhook
         </span>
-        <span className="rounded-full bg-red-500/15 px-2 py-0.5 text-[10px] font-medium text-red-400">
+        <span className="rounded-full bg-danger-soft px-2 py-0.5 text-3xs font-medium text-danger">
           Active
         </span>
       </div>
@@ -43,7 +43,7 @@ export default function IncidentCard() {
               <div className={`h-2 w-2 rounded-full ${item.dotColor}`} />
             </div>
             <div className="flex items-baseline gap-2">
-              <span className="shrink-0 font-mono text-[11px] text-ink-faint">
+              <span className="shrink-0 font-mono text-2xs text-ink-faint">
                 {item.time}
               </span>
               <span className="text-xs text-ink-body">{item.text}</span>

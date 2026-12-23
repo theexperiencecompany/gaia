@@ -50,7 +50,7 @@ export default function CalendarSidebar() {
         <Tooltip.Content placement="right">
           <span className="flex items-center gap-2">
             New Event
-            <Kbd className="text-[10px]">C</Kbd>
+            <Kbd className="text-3xs">C</Kbd>
           </span>
         </Tooltip.Content>
       </Tooltip>

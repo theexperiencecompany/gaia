@@ -25,21 +25,21 @@ const SOURCES: Source[] = [
     id: "s1",
     title: "SaaS Pricing Guide",
     author: "OpenView Partners",
-    color: "bg-blue-500",
+    color: "bg-tag-blue",
     initials: "OV",
   },
   {
     id: "s2",
     title: "Pricing Study",
     author: "Patrick Campbell, ProfitWell",
-    color: "bg-purple-500",
+    color: "bg-tag-violet",
     initials: "PC",
   },
   {
     id: "s3",
     title: "Value-based Pricing",
     author: "HBR",
-    color: "bg-rose-500",
+    color: "bg-tag-red",
     initials: "HB",
   },
 ];
@@ -83,7 +83,7 @@ function StatusLabel({ status }: { status: SourceStatus }) {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
-          className="text-xs text-yellow-400"
+          className="text-xs text-tag-yellow"
         >
           reading...
         </m.span>
@@ -95,7 +95,7 @@ function StatusLabel({ status }: { status: SourceStatus }) {
           animate={{ opacity: 1, scale: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
-          className="text-xs font-medium text-green-400"
+          className="text-xs font-medium text-tag-green"
         >
           ✓ done
         </m.span>
@@ -108,7 +108,7 @@ function SourceCard({ source, status }: SourceCardProps) {
   return (
     <div className="flex items-center gap-3 rounded-xl bg-control p-3">
       <div
-        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${source.color} text-[10px] font-bold text-ink-strong`}
+        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${source.color} text-3xs font-bold text-ink-strong`}
       >
         {source.initials}
       </div>
@@ -255,7 +255,7 @@ export default function DeepResearchDemo() {
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, ease }}
-            className="rounded-xl border border-[#00bbff]/20 bg-[#00bbff]/10 p-3 text-xs text-[#00bbff]"
+            className="rounded-xl border border-accent-soft bg-accent-soft p-3 text-xs text-accent"
           >
             3 sources analyzed · 12 citations extracted · Synthesis ready
           </m.div>

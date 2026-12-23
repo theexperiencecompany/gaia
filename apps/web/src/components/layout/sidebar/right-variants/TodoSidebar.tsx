@@ -153,9 +153,7 @@ export const TodoSidebar: React.FC<TodoSidebarProps> = ({
             />
           </div>
 
-          <div
-            className={`py-4 border-y-1 border-line ${todo?.subtasks?.length > 0 ? "pt-6r" : ""}`}
-          >
+          <div className="py-4 border-y-1 border-line">
             <SubtaskManager
               subtasks={todo.subtasks}
               onSubtasksChange={handleSubtasksChange}

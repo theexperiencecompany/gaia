@@ -31,7 +31,7 @@ export function GateSkipList({ skips }: { skips: GateSkipRecord[] }) {
                   inset="tight"
                   onPress={() => setOpenKey(isOpen ? null : key)}
                   aria-expanded={isOpen}
-                  className="flex h-auto w-full min-w-0 flex-col items-start gap-0.5 py-1.5 text-left data-[hover=true]:bg-tint"
+                  className="flex h-auto w-full min-w-0 flex-col items-start min-h-11 justify-center gap-0.5 text-left"
                 >
                   <span className="flex w-full min-w-0 items-baseline text-xs">
                     <span className="truncate text-ink-body" title={skip.event}>

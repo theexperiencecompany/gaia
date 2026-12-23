@@ -18,7 +18,6 @@ import {
 } from "./content";
 
 /** The offer button reads as ink on paper: RaisedButton's flat black treatment. */
-const CTA_BLACK = "#000000";
 
 interface LetterOfferProps {
   discountCode: string;
@@ -67,9 +66,9 @@ export function LetterOffer({
         at checkout.{yearlyNote && ` ${yearlyNote}`}
       </p>
       <RaisedButton
-        color={CTA_BLACK}
+        tone="black"
         size="sm"
-        className="mt-1 px-4 font-semibold"
+        className="mt-1 font-semibold"
         onClick={onClaim}
       >
         Claim {DISCOUNT_PERCENT}% off

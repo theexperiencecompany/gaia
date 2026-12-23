@@ -102,13 +102,11 @@ export default function MarketplaceDemo() {
                 <span className="text-sm font-semibold text-ink">
                   {card.name}
                 </span>
-                <span className="rounded-full bg-control px-2 py-0.5 text-[10px] text-ink-muted shrink-0">
+                <span className="rounded-full bg-control px-2 py-0.5 text-3xs text-ink-muted shrink-0">
                   {card.category}
                 </span>
               </div>
-              <p className="text-[11px] text-ink-faint mt-0.5">
-                {card.creator}
-              </p>
+              <p className="text-2xs text-ink-faint mt-0.5">{card.creator}</p>
             </div>
           </div>
 
@@ -123,20 +121,20 @@ export default function MarketplaceDemo() {
               {card.tags.map((tag) => (
                 <span
                   key={tag}
-                  className="rounded-md bg-control px-1.5 py-0.5 text-[10px] text-ink-faint"
+                  className="rounded-md bg-control px-1.5 py-0.5 text-3xs text-ink-faint"
                 >
                   {tag}
                 </span>
               ))}
             </div>
             <div className="flex items-center gap-3">
-              <span className="text-[11px] text-ink-faint flex items-center gap-1">
+              <span className="text-2xs text-ink-faint flex items-center gap-1">
                 <Download01Icon className="size-3" />
                 {card.clones}
               </span>
               <button
                 type="button"
-                className="rounded-lg bg-[#00bbff]/10 text-[#00bbff] text-xs px-3 py-1 font-medium hover:bg-[#00bbff]/20 transition-colors"
+                className="rounded-lg bg-accent-soft text-accent text-xs px-3 py-1 font-medium transition-colors hover:bg-accent-soft-hover"
               >
                 Install
               </button>

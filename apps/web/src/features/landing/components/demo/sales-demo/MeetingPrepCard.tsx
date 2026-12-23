@@ -25,13 +25,13 @@ export default function MeetingPrepCard() {
           Meeting Brief: Sarah Chen, VP Sales @ ByteScale
         </span>
       </div>
-      <p className="mb-4 text-[11px] text-ink-faint">
+      <p className="mb-4 text-2xs text-ink-faint">
         11:00 AM · 30 min · Google Meet
       </p>
 
       <div className="space-y-3">
         <div>
-          <p className="mb-1 text-[10px] font-medium uppercase tracking-wide text-ink-faint">
+          <p className="mb-1 text-3xs font-medium uppercase tracking-wide text-ink-faint">
             Company
           </p>
           <div className="rounded-lg bg-inset p-2.5">
@@ -45,7 +45,7 @@ export default function MeetingPrepCard() {
         </div>
 
         <div>
-          <p className="mb-1 text-[10px] font-medium uppercase tracking-wide text-ink-faint">
+          <p className="mb-1 text-3xs font-medium uppercase tracking-wide text-ink-faint">
             Deal Context
           </p>
           <div className="rounded-lg bg-inset p-2.5">
@@ -59,7 +59,7 @@ export default function MeetingPrepCard() {
         </div>
 
         <div>
-          <p className="mb-1 text-[10px] font-medium uppercase tracking-wide text-ink-faint">
+          <p className="mb-1 text-3xs font-medium uppercase tracking-wide text-ink-faint">
             Last 3 touchpoints
           </p>
           <div className="rounded-lg bg-inset p-2.5">
@@ -74,7 +74,7 @@ export default function MeetingPrepCard() {
         </div>
 
         <div>
-          <p className="mb-1 text-[10px] font-medium uppercase tracking-wide text-ink-faint">
+          <p className="mb-1 text-3xs font-medium uppercase tracking-wide text-ink-faint">
             Suggested talking points
           </p>
           <div className="rounded-lg bg-inset p-2.5">

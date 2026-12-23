@@ -64,7 +64,7 @@ function UsageSkeleton() {
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 pb-4">
       {/* Upgrade banner */}
-      <Skeleton className="h-[62px] w-full rounded-2xl" />
+      <Skeleton className="h-15.5 w-full rounded-2xl" />
       {/* Hero: gauge + copy */}
       <div className="flex items-center gap-5 rounded-2xl bg-panel p-4">
         <Skeleton className="size-32 shrink-0 rounded-full" />

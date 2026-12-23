@@ -105,13 +105,10 @@ export function OnboardingShell({
   }, [fingerprint, composerHeight, isMobile]);
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-page backdrop-blur-2xl">
+    <div className="fixed inset-0 z-nav flex flex-col bg-page backdrop-blur-2xl">
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 z-0 bg-center bg-cover opacity-40"
-        style={{
-          backgroundImage: "url('/images/wallpapers/bands_gradient_black.png')",
-        }}
+        className="pointer-events-none absolute inset-0 z-0 bg-bands bg-center bg-cover opacity-40"
       />
       <OnboardingProgress
         currentStep={progressStep}

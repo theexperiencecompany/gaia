@@ -57,8 +57,8 @@ export default function FollowUpActions({
           }}
         >
           <GaiaButton
-            className="text-xs outline-1 outline-line-strong transition-colors outline-dashed hover:bg-tint"
-            variant="ghost"
+            className="text-xs transition-colors"
+            variant="outline"
             tone="muted"
             hoverTone="foreground"
             size="sm"

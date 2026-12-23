@@ -117,7 +117,7 @@ export default function RightSidebarSlot() {
       {/* Sheet mode (overlay) — always mounted so translateX(100%) is painted
           before the first open, giving CSS transitions a starting state. */}
       <aside
-        className="absolute top-0 right-0 z-50 flex h-full min-h-0 flex-col overflow-hidden bg-sidebar transition-transform duration-300 ease-in-out"
+        className="absolute top-0 right-0 z-nav flex h-full min-h-0 flex-col overflow-hidden bg-sidebar transition-transform duration-300 ease-in-out"
         style={{
           width: "380px",
           transform: sheetOpen ? "translateX(0)" : "translateX(100%)",

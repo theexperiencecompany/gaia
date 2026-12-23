@@ -13,7 +13,7 @@ export default function FeatureDigestCard() {
         <span className="text-sm font-medium text-ink">
           Feature Digest: this week
         </span>
-        <span className="flex items-center gap-1 text-[11px] text-ink-faint">
+        <span className="flex items-center gap-1 text-2xs text-ink-faint">
           11 requests <ArrowRight02Icon width={10} height={10} /> 4 themes
         </span>
       </div>
@@ -25,7 +25,7 @@ export default function FeatureDigestCard() {
             <span className="text-xs font-medium text-ink-body">
               API &amp; Integrations (5 requests)
             </span>
-            <span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-400">
+            <span className="rounded-full bg-warning-soft px-1.5 py-0.5 text-3xs text-warning">
               High Volume
             </span>
           </div>
@@ -76,7 +76,7 @@ export default function FeatureDigestCard() {
             <span className="text-xs font-medium text-ink-body">
               SSO / Enterprise Auth (1 request)
             </span>
-            <span className="rounded-full bg-red-500/15 px-1.5 py-0.5 text-[10px] text-red-400">
+            <span className="rounded-full bg-danger-soft px-1.5 py-0.5 text-3xs text-danger">
               High Priority
             </span>
           </div>

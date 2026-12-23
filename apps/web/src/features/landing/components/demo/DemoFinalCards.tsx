@@ -24,7 +24,7 @@ function WorkflowCard() {
         <span className="text-sm font-medium text-ink">
           Workflow: Daily Standup
         </span>
-        <span className="ml-auto rounded-full bg-green-500/20 px-2 py-0.5 text-[10px] text-green-400">
+        <span className="ml-auto rounded-full bg-success-soft px-2 py-0.5 text-3xs text-success">
           Completed
         </span>
       </div>
@@ -40,12 +40,12 @@ function WorkflowCard() {
             </div>
             <div className="flex min-w-0 flex-1 items-center justify-between">
               <span className="text-xs text-ink-body">{s.label}</span>
-              <span className="text-[10px] text-ink-faint">{s.count}</span>
+              <span className="text-3xs text-ink-faint">{s.count}</span>
             </div>
             <CheckmarkBadge01Icon
               width={14}
               height={14}
-              className="text-green-400"
+              className="text-success"
             />
           </div>
         ))}
@@ -86,7 +86,7 @@ function SocialContentCard() {
 
   return (
     <div className="flex w-full max-w-sm flex-col gap-2">
-      <p className="px-1 text-[11px] text-ink-faint">
+      <p className="px-1 text-2xs text-ink-faint">
         2 drafts scheduled · Mon to Wed
       </p>
       {posts.map((p) => (
@@ -97,8 +97,8 @@ function SocialContentCard() {
           {/* Author row */}
           <div className="flex items-center gap-2.5">
             <div
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-ink-strong"
-              style={{ backgroundColor: p.platformColor }}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-2xs font-bold text-ink-strong bg-picked"
+              style={{ "--picked": p.platformColor }}
             >
               G
             </div>
@@ -106,16 +106,16 @@ function SocialContentCard() {
               <div className="flex items-center gap-1">
                 <span className="text-sm font-semibold text-ink">{p.name}</span>
                 {p.verified && (
-                  <CheckmarkBadge02Icon className="h-3.5 w-3.5 shrink-0 text-[#1d9bf0]" />
+                  <CheckmarkBadge02Icon className="h-3.5 w-3.5 shrink-0 text-x-blue" />
                 )}
               </div>
               <div className="flex items-center gap-1.5">
-                <span className="text-[11px] text-ink-faint">@{p.handle}</span>
+                <span className="text-2xs text-ink-faint">@{p.handle}</span>
                 <span className="text-ink-ghost">·</span>
                 {getToolCategoryIcon(p.platform, { width: 11, height: 11 })}
               </div>
             </div>
-            <span className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] text-amber-400">
+            <span className="shrink-0 rounded-full bg-warning-soft px-2 py-0.5 text-3xs text-warning">
               {p.scheduledFor}
             </span>
           </div>
@@ -126,7 +126,7 @@ function SocialContentCard() {
           {/* Hashtags */}
           <div className="flex flex-wrap gap-1">
             {p.hashtags.map((tag) => (
-              <span key={tag} className="text-[11px] text-[#1d9bf0]">
+              <span key={tag} className="text-2xs text-x-blue">
                 {tag}
               </span>
             ))}
@@ -134,10 +134,10 @@ function SocialContentCard() {
 
           {/* Footer: char count + draft badge */}
           <div className="flex items-center justify-between border-t border-line pt-2">
-            <span className="text-[11px] text-ink-ghost">
+            <span className="text-2xs text-ink-ghost">
               {p.charCount} / {p.charLimit} chars
             </span>
-            <span className="rounded-full bg-chip px-2 py-0.5 text-[10px] text-ink-muted">
+            <span className="rounded-full bg-chip px-2 py-0.5 text-3xs text-ink-muted">
               Draft · Ready to publish
             </span>
           </div>
@@ -171,13 +171,13 @@ function StudyTasksCard() {
   ];
 
   const priorityStyle = {
-    high: { bg: "bg-red-500/10", text: "text-red-500" },
-    medium: { bg: "bg-yellow-500/10", text: "text-yellow-500" },
-    low: { bg: "bg-blue-500/10", text: "text-blue-500" },
+    high: { bg: "bg-danger-soft", text: "text-danger" },
+    medium: { bg: "bg-warning-soft", text: "text-warning" },
+    low: { bg: "bg-tag-blue-soft", text: "text-tag-blue" },
   };
 
   return (
-    <div className="w-fit min-w-[420px] rounded-2xl rounded-bl-none bg-card p-4">
+    <div className="w-fit min-w-105 rounded-2xl rounded-bl-none bg-card p-4">
       <div className="mb-3 flex items-center justify-between">
         <span className="text-sm text-ink">Finals Study Plan</span>
         <span className="text-xs text-ink-faint">5 tasks · Added to Todos</span>
@@ -258,19 +258,19 @@ function MorningBriefingCard() {
           <span className="text-xs font-medium text-ink-muted">
             Today's meetings
           </span>
-          <span className="text-[10px] text-ink-faint">4 events</span>
+          <span className="text-3xs text-ink-faint">4 events</span>
         </div>
         <div className="space-y-1.5">
           {calendarEvents.map((ev) => (
             <div
               key={ev.title}
-              className="relative flex items-start gap-2 rounded-lg p-3 pl-5 transition-colors hover:bg-tint"
-              style={{ backgroundColor: `${ev.color}18` }}
+              className="relative flex items-start gap-2 rounded-lg p-3 pl-5 transition-colors hover:bg-tint bg-picked-soft"
+              style={{ "--picked": ev.color }}
             >
               <div className="absolute left-1 top-0 flex h-full items-center">
                 <div
-                  className="h-[80%] w-1 flex-shrink-0 rounded-full"
-                  style={{ backgroundColor: ev.color }}
+                  className="h-[80%] w-1 flex-shrink-0 rounded-full bg-picked"
+                  style={{ "--picked": ev.color }}
                 />
               </div>
               <div className="min-w-0 flex-1">
@@ -294,7 +294,7 @@ function MorningBriefingCard() {
           <span className="text-xs font-medium text-ink-muted">
             Urgent emails
           </span>
-          <span className="rounded-full bg-red-500/15 px-2 py-0.5 text-[10px] text-red-400">
+          <span className="rounded-full bg-danger-soft px-2 py-0.5 text-3xs text-danger">
             3 unread
           </span>
         </div>
@@ -307,7 +307,7 @@ function MorningBriefingCard() {
               <div className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-medium text-ink">{em.from}</p>
-                <p className="mt-0.5 truncate text-[11px] text-ink-faint">
+                <p className="mt-0.5 truncate text-2xs text-ink-faint">
                   {em.subject}
                 </p>
               </div>

@@ -14,7 +14,7 @@ export function MaintenanceScreen() {
   return (
     <div
       role="alert"
-      className="fixed inset-0 z-[9999] flex flex-col items-center justify-center gap-6 bg-sunken px-6 text-center"
+      className="fixed inset-0 z-top flex flex-col items-center justify-center gap-6 bg-sunken px-6 text-center"
     >
       <Image
         src="/images/logos/logo.webp"

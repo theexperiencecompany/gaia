@@ -118,7 +118,7 @@ const RecentConversationsView = memo(() => {
                     {conversation.title}
                   </h3>
                   {conversation.starred && (
-                    <span className="flex-shrink-0 text-yellow-500">★</span>
+                    <span className="flex-shrink-0 text-warning">★</span>
                   )}
                 </div>
                 {conversation.description && (

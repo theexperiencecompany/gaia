@@ -78,8 +78,7 @@ export function SidebarPromo({
       )}
 
       <RaisedButton
-        className={`w-full rounded-xl! ${isCollapsed ? "" : "mt-2"}`}
-        color="#00bbff"
+        className={`w-full ${isCollapsed ? "" : "mt-2"}`}
         size={"sm"}
         onClick={onUpgrade}
       >

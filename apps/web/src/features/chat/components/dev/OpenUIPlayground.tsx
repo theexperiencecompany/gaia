@@ -38,7 +38,7 @@ export function OpenUIPlayground(): JSX.Element {
 
   return (
     <div className="h-full overflow-hidden bg-page">
-      <div className="mx-auto flex h-full w-full max-w-[1600px] flex-col gap-4 px-6 py-6">
+      <div className="mx-auto flex h-full w-full max-w-400 flex-col gap-4 px-6 py-6">
         <header className="shrink-0">
           <h1 className="text-2xl font-semibold text-ink">OpenUI Playground</h1>
           <p className="mt-1 text-sm text-ink-muted">
@@ -72,7 +72,7 @@ export function OpenUIPlayground(): JSX.Element {
               bubble (exactly how chat renders it). */}
           <div className="h-full min-h-0 overflow-auto rounded-2xl px-2 py-4">
             <div className="mx-auto flex max-w-3xl gap-2.5">
-              <div className="mt-0.5 size-7 shrink-0 rounded-full bg-gradient-to-br from-[#00bbff] to-[#0066aa]" />
+              <div className="mt-0.5 size-7 shrink-0 rounded-full bg-gradient-to-br from-accent to-tag-blue" />
               <div className="flex min-w-0 flex-1 flex-col gap-2.5">
                 <div className="imessage-bubble imessage-from-them self-start">
                   Here's what I put together:

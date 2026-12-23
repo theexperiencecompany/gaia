@@ -170,7 +170,7 @@ export const ANIMATION_CONFIG = {
 export const COMMAND_MENU_STYLES = {
   backdrop: "fixed inset-0 bg-black/40 backdrop-blur-md",
   container:
-    "relative w-full max-w-2xl overflow-hidden rounded-2xl border border-line bg-glass backdrop-blur-2xl shadow-2xl",
+    "relative w-full max-w-2xl overflow-hidden rounded-2xl border border-line bg-glass backdrop-blur-2xl shadow-modal",
   inputWrapper: "flex items-center gap-3 border-b border-line px-5 py-4 mb-2",
   searchIcon: "h-4 w-4 text-ink-faint",
   input: "flex-1 bg-transparent  text-ink placeholder-ink-faint outline-none",
@@ -179,7 +179,7 @@ export const COMMAND_MENU_STYLES = {
   item: "mx-2 flex cursor-pointer items-center gap-3 rounded-lg px-2.5 py-3 text-sm text-ink-faint transition-all duration-200 hover:bg-tint aria-selected:bg-tint aria-selected:text-ink-body!",
   separator: "mx-3 h-px bg-panel",
   itemShortcut:
-    "inline-flex h-5 items-center gap-0.5 rounded-md bg-chip px-1.5 font-mono text-[10px] font-medium text-ink-faint",
+    "inline-flex h-5 items-center gap-0.5 rounded-md bg-chip px-1.5 font-mono text-3xs font-medium text-ink-faint",
   flexOne: "flex-1",
   contentWrapper: "min-w-0 flex-1",
   resultTitle: "truncate text-sm",
@@ -187,7 +187,8 @@ export const COMMAND_MENU_STYLES = {
   resultTitleClamp: "line-clamp-1 truncate text-sm",
   footer: "border-t border-line px-5 py-3",
   footerText: "text-xs text-ink-faint",
-  modalWrapper: "fixed inset-0 z-50 flex items-start justify-center pt-[20vh]",
+  modalWrapper:
+    "fixed inset-0 z-menu flex items-start justify-center pt-[20vh]",
   shortcutText: "text-xs",
   groupHeadings:
     "[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pt-5 [&_[cmdk-group-heading]]:pb-2 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-ink-faint",

@@ -31,7 +31,7 @@ export default function WorkflowStepsPanel({
   if (regenerationError) {
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-10 text-center">
-        <div className="rounded-full bg-danger/15 p-3">
+        <div className="rounded-full bg-danger-soft p-3">
           <AlertCircleIcon className="h-5 w-5 text-danger" />
         </div>
         <div>

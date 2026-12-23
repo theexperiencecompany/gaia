@@ -36,7 +36,7 @@ export default function FollowUpQueueCard() {
           height: 16,
           showBackground: false,
         })}
-        <span className="text-[11px] font-medium text-ink-muted">
+        <span className="text-2xs font-medium text-ink-muted">
           5 follow-ups queued
         </span>
       </div>
@@ -48,7 +48,7 @@ export default function FollowUpQueueCard() {
                 {item.company}: {item.contact}
               </span>
               {item.urgent && (
-                <span className="rounded-full bg-red-500/15 px-2 py-0.5 text-[10px] text-red-400">
+                <span className="rounded-full bg-danger-soft px-2 py-0.5 text-3xs text-danger">
                   Urgent
                 </span>
               )}
@@ -59,7 +59,7 @@ export default function FollowUpQueueCard() {
         ))}
       </div>
       <div className="mt-3 border-t border-line pt-3">
-        <p className="text-[11px] text-ink-faint">
+        <p className="text-2xs text-ink-faint">
           All drafts ready. Review and send in 1 click.
         </p>
       </div>

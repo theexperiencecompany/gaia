@@ -9,10 +9,10 @@
    brand blue back to the theme default. */
 :root,
 .dark {
-  --accent: #00bbff;
-  --accent-foreground: #000000;
+  --accent: var(--color-accent);
+  --accent-foreground: var(--color-accent-foreground);
   --accent-hover: #33c9ff;
-  --focus: #00bbff;
+  --focus: var(--color-accent);
 }
 
 /* GAIA's structural colours under v3's names (v2's --heroui-background, -content1
@@ -42,30 +42,28 @@
   --separator: rgb(255 255 255 / 0.15);
 }
 
-/* v2 semantic colours and its `flat` tint: v2 painted a flat chip or button as
-   the colour at 20% behind the colour itself, where v3's soft step is 12-15%
-   with the text mixed toward --foreground. --default-soft is v2's flat default,
-   its zinc-700 default at 40%. */
+/* HeroUI's status names, on GAIA's (libs/shared/ts/src/styles/colors.css): a filled button is
+   the solid colour, a soft chip or button its tint with the word colour on top. --default-soft
+   is v2's flat default, its control grey at 40%. */
 :root,
 .dark {
-  --success: #17c964;
-  --warning: #f5a524;
-  --danger: #f31260;
-  --accent-soft: color-mix(in oklab, var(--accent) 20%, transparent);
-  /* v2 flat primary text was primary-600, not the brand blue: blue-600 light, blue-400 dark */
-  --accent-soft-foreground: #005bc4;
-  --accent-soft-hover: color-mix(in oklab, var(--accent) 30%, transparent);
-  --success-soft: color-mix(in oklab, var(--success) 20%, transparent);
-  --success-soft-foreground: var(--success);
-  --success-soft-hover: color-mix(in oklab, var(--success) 30%, transparent);
-  --warning-soft: color-mix(in oklab, var(--warning) 20%, transparent);
-  --warning-soft-foreground: var(--warning);
-  --warning-soft-hover: color-mix(in oklab, var(--warning) 30%, transparent);
-  --danger-soft: color-mix(in oklab, var(--danger) 20%, transparent);
-  --danger-soft-foreground: var(--danger);
-  --danger-soft-hover: color-mix(in oklab, var(--danger) 30%, transparent);
+  --success: var(--color-success);
+  --warning: var(--color-warning);
+  --danger: var(--color-danger-solid);
+  --accent-soft: var(--color-accent-soft);
+  --accent-soft-foreground: var(--text-color-accent);
+  --accent-soft-hover: color-mix(in oklab, var(--color-accent) 30%, transparent);
+  --success-soft: var(--color-success-soft);
+  --success-soft-foreground: var(--text-color-success);
+  --success-soft-hover: color-mix(in oklab, var(--color-success) 25%, transparent);
+  --warning-soft: var(--color-warning-soft);
+  --warning-soft-foreground: var(--text-color-warning);
+  --warning-soft-hover: color-mix(in oklab, var(--color-warning) 25%, transparent);
+  --danger-soft: var(--color-danger-soft);
+  --danger-soft-foreground: var(--text-color-danger);
+  --danger-soft-hover: color-mix(in oklab, var(--color-danger) 25%, transparent);
   /* HeroUI 3.2.7's field sheets read this for an invalid field; its theme never defines it */
-  --color-field-border-invalid: var(--danger);
+  --color-field-border-invalid: var(--color-danger);
 }
 
 :root {
@@ -81,9 +79,6 @@
 }
 
 .dark {
-  --accent-soft-foreground: #66aaf9;
-  /* v2 flat danger text: danger-400 in dark, lighter than the solid #f31260 */
-  --danger-soft-foreground: #f54180;
   /* v2 default-foreground: white on its zinc default and light buttons (v3: snow #fcfcfc) */
   --default-foreground: #ffffff;
   /* v2 flat field hover: default-200, zinc-700 */
@@ -159,7 +154,6 @@ html {
   --gaia-overlay-secondary: var(--color-sidebar);
   /* v2 backdrop="opaque": bg-overlay/50 */
   --gaia-overlay-scrim: rgb(0 0 0 / 0.5);
-  --gaia-soft-tint-light: 15%;
   --gaia-separator-raised: var(--color-line-strong);
   --gaia-button-weight: 400;
   --gaia-chip-weight: 400;

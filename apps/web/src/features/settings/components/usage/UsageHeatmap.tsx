@@ -195,7 +195,7 @@ export function ActivityBadge({
       <div className="flex w-44 shrink-0 flex-col items-center justify-start gap-1 rounded-2xl bg-panel p-4 text-center">
         <Medal tier="locked" className="size-28 opacity-80" />
         <p className="mt-1 text-sm font-semibold text-ink-muted">Top 25%</p>
-        <p className="text-[11px] leading-tight text-ink-ghost">
+        <p className="text-2xs leading-tight text-ink-ghost">
           Keep using GAIA to earn your first badge
         </p>
       </div>
@@ -206,14 +206,14 @@ export function ActivityBadge({
   return (
     <>
       <GaiaButton
-        variant="default-solid"
+        variant="panel"
         shape="xl"
         onPress={onOpen}
-        className="flex h-auto w-44 shrink-0 flex-col items-center justify-start gap-1 bg-panel p-4 text-center transition-colors data-[hover=true]:bg-tint"
+        className="flex h-auto min-h-52 w-44 shrink-0 flex-col items-center justify-center gap-1 text-center transition-colors"
       >
         <Medal tier={tier} className="size-28" />
         <p className="mt-1 text-lg font-semibold text-ink-strong">{t.label}</p>
-        <p className="text-[11px] leading-tight text-ink-faint">
+        <p className="text-2xs leading-tight text-ink-faint">
           of GAIA users by activity
         </p>
       </GaiaButton>
@@ -226,10 +226,7 @@ export function ActivityBadge({
               <Modal.Body>
                 {/* the body's own 24px/8px inset plus this makes the hero's 32px/40px */}
                 <div className="flex flex-col items-center px-2 py-8 text-center">
-                  <Medal
-                    tier={tier}
-                    className="size-44 drop-shadow-[0_10px_35px_rgba(0,0,0,0.55)]"
-                  />
+                  <Medal tier={tier} className="size-44 drop-shadow-2xl" />
                   <p className="mt-6 text-2xl font-semibold text-ink-strong">
                     {t.label}
                   </p>
@@ -326,7 +323,7 @@ export function UsageHeatmap({ activity }: { activity: UsageActivity }) {
           <p className="text-base font-semibold text-ink-strong">
             GAIA&apos;s activity
           </p>
-          <p className="text-[13px] text-ink-faint">
+          <p className="text-sm text-ink-faint">
             <span className="font-medium tabular-nums text-ink-body">
               {formatCompactNumber(activity.total)}
             </span>{" "}
@@ -338,11 +335,11 @@ export function UsageHeatmap({ activity }: { activity: UsageActivity }) {
               variant="soft"
               className={shapeVariants({
                 shape: "pill",
-                className: "h-6 bg-orange-500/15",
+                className: "h-6 bg-tag-orange-soft",
               })}
             >
               <Fire02Icon size={13} />
-              <Chip.Label className="flex items-center gap-1 px-2 text-xs font-medium text-orange-400">
+              <Chip.Label className="flex items-center gap-1 px-2 text-xs font-medium text-tag-orange">
                 {activity.streak}-day streak
               </Chip.Label>
             </Chip>
@@ -362,7 +359,7 @@ export function UsageHeatmap({ activity }: { activity: UsageActivity }) {
         </GaiaButton>
       </div>
 
-      <div className="flex gap-[3px]">
+      <div className="flex gap-0.75">
         {columns.map((col, ci) => {
           const m = new Date(`${col[0].date}T00:00:00Z`).getUTCMonth();
           const prev =
@@ -372,7 +369,7 @@ export function UsageHeatmap({ activity }: { activity: UsageActivity }) {
           return (
             <div
               key={col[0].date}
-              className="flex-1 text-[9px] leading-none text-ink-faint"
+              className="flex-1 text-3xs leading-none text-ink-faint"
             >
               <span className="whitespace-nowrap">
                 {m !== prev ? formatDateUTC(col[0].date, "month") : ""}
@@ -381,20 +378,20 @@ export function UsageHeatmap({ activity }: { activity: UsageActivity }) {
           );
         })}
       </div>
-      <div ref={gridRef} className="relative mt-1 flex gap-[3px]">
+      <div ref={gridRef} className="relative mt-1 flex gap-0.75">
         {columns.map((col) => (
-          <div key={col[0].date} className="flex flex-1 flex-col gap-[3px]">
+          <div key={col[0].date} className="flex flex-1 flex-col gap-0.75">
             {col.map((cell) =>
               cell.count === null ? (
                 // Padding day outside the range — no data, no hover label.
-                <div key={cell.date} className="aspect-square rounded-[2px]" />
+                <div key={cell.date} className="aspect-square rounded-xs" />
               ) : (
                 <div
                   key={cell.date}
                   role="img"
                   aria-label={cell.label}
-                  className="aspect-square rounded-[2px]"
-                  style={{ backgroundColor: intensity(cell.count, max) }}
+                  className="aspect-square rounded-xs bg-picked"
+                  style={{ "--picked": intensity(cell.count, max) }}
                   onMouseEnter={(e) => showTip(e, cell)}
                   onMouseLeave={hideTip}
                 />
@@ -404,20 +401,20 @@ export function UsageHeatmap({ activity }: { activity: UsageActivity }) {
         ))}
         {tip && (
           <div
-            className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md bg-chip px-2 py-1 text-xs font-medium text-ink shadow-xl"
+            className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md bg-chip px-2 py-1 text-xs font-medium text-ink shadow-floating"
             style={{ left: tip.x, top: tip.y }}
           >
             {tip.label}
           </div>
         )}
       </div>
-      <div className="mt-3 flex items-center justify-end gap-1.5 text-[11px] text-ink-faint">
+      <div className="mt-3 flex items-center justify-end gap-1.5 text-2xs text-ink-faint">
         <span>Less</span>
         {INTENSITY_RAMP.map((c) => (
           <div
             key={c}
-            className="size-2.5 rounded-[2px]"
-            style={{ backgroundColor: c }}
+            className="size-2.5 rounded-xs bg-picked"
+            style={{ "--picked": c }}
           />
         ))}
         <span>More</span>

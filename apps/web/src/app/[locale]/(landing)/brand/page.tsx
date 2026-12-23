@@ -77,9 +77,7 @@ export default function BrandPage() {
               <h1 className="mb-6 text-4xl font-medium tracking-tight md:text-5xl">
                 GAIA Logo and Brand Assets
               </h1>
-              <p className="mb-4 text-lg text-ink-body dark:text-ink-faint">
-                {BRAND_INTRO.lead}
-              </p>
+              <p className="mb-4 text-lg text-ink-body">{BRAND_INTRO.lead}</p>
               <p className="mb-8 text-sm text-ink-muted">{BRAND_INTRO.note}</p>
               <DownloadAll />
             </div>
@@ -106,7 +104,7 @@ export default function BrandPage() {
                     <h3 className="mb-3 text-xl font-semibold">
                       {group.heading}
                     </h3>
-                    <div className="space-y-3 text-ink-body dark:text-ink-faint">
+                    <div className="space-y-3 text-ink-body">
                       {group.paragraphs.map((paragraph) => (
                         <p key={paragraph}>{paragraph}</p>
                       ))}
@@ -114,18 +112,18 @@ export default function BrandPage() {
                   </div>
                 ))}
 
-                <div className="rounded-2xl bg-warning-50 p-4 dark:border-warning-900">
+                <div className="rounded-2xl bg-warning-soft p-4">
                   <h3 className="mb-2 text-lg font-semibold text-warning">
                     Don'ts
                   </h3>
-                  <ul className="list-inside list-disc space-y-1 text-warning-800 dark:text-warning-300 text-sm">
+                  <ul className="list-inside list-disc space-y-1 text-warning text-sm">
                     {BRAND_DONTS.map((item) => (
                       <li key={item}>{item}</li>
                     ))}
                   </ul>
                 </div>
 
-                <div className="rounded-3xl bg-card p-4 dark:border-ink-muted">
+                <div className="rounded-3xl bg-card p-4">
                   <p className="mb-3">
                     <strong className="text-ink-body">Important:</strong>{" "}
                     {BRAND_LEGAL_NOTICE}

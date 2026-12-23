@@ -234,7 +234,7 @@ function Hero({ summary, isPro }: { summary: UsageSummary; isPro: boolean }) {
         <p className="mt-1 text-xl font-semibold text-ink-strong">
           {status.headline}
         </p>
-        <p className="mt-2 text-[13px] text-ink-faint">{status.detail}</p>
+        <p className="mt-2 text-sm text-ink-faint">{status.detail}</p>
       </div>
     </section>
   );
@@ -310,7 +310,7 @@ function Stats({
                 render={(props) => (
                   <span
                     {...props}
-                    className="flex cursor-default items-center gap-0.5 text-xs font-medium text-orange-400"
+                    className="flex cursor-default items-center gap-0.5 text-xs font-medium text-tag-orange"
                   />
                 )}
               >
@@ -319,7 +319,7 @@ function Stats({
               </Tooltip.Trigger>
               <Tooltip.Content
                 placement="top"
-                className={`max-w-64 text-xs shadow-xl ${overlayVariants({ surface: "raised" })} ${toneVariants({ tone: "body" })}`}
+                className={`max-w-64 text-xs shadow-floating ${overlayVariants({ surface: "raised" })} ${toneVariants({ tone: "body" })}`}
               >
                 {`${streak}-day streak. You've been active every day for the last ${streak} days`}
               </Tooltip.Content>
@@ -380,8 +380,8 @@ function Meter({
       )}
     >
       <div
-        className="h-full rounded-full transition-[width] duration-500 ease-out"
-        style={{ width: `${pct}%`, backgroundColor: severityColor(percent) }}
+        className="h-full rounded-full transition-[width] duration-500 ease-out bg-picked"
+        style={{ "--picked": severityColor(percent), width: `${pct}%` }}
       />
     </div>
   );
@@ -507,14 +507,14 @@ function TrendTooltip({
   if (!row) return null;
   const formatted = Number(row.value).toLocaleString();
   return (
-    <div className="rounded-lg bg-card px-2.5 py-1.5 text-xs shadow-xl">
+    <div className="rounded-lg bg-card px-2.5 py-1.5 text-xs shadow-floating">
       <p className="mb-1 text-ink-muted">
         {monthName} {label}
       </p>
       <div className="flex items-center gap-1.5">
         <span
-          className="size-2 rounded-[2px]"
-          style={{ backgroundColor: row.color }}
+          className="size-2 rounded-xs bg-picked"
+          style={{ "--picked": row.color }}
         />
         <span className="text-ink-muted">{row.name}</span>
         <span className="pl-2 font-medium text-ink tabular-nums">
@@ -596,7 +596,7 @@ function Trend({
           <InfoTip text="Your cumulative messages sent this month. The dashed line projects where you'll land at your current pace." />
         </div>
         {runOutDom && (
-          <p className="text-[13px] font-medium text-amber-400">
+          <p className="text-sm font-medium text-warning">
             On track to run out {monthName} {runOutDom} ({daysLeft}{" "}
             {daysLeft === 1 ? "day" : "days"} left)
           </p>
@@ -793,7 +793,7 @@ function FeatureRow({
         </Tooltip.Trigger>
         <Tooltip.Content
           placement="top"
-          className={`max-w-56 text-xs shadow-xl ${overlayVariants({ surface: "raised" })} ${toneVariants({ tone: "body" })}`}
+          className={`max-w-56 text-xs shadow-floating ${overlayVariants({ surface: "raised" })} ${toneVariants({ tone: "body" })}`}
         >
           {feature.description}
         </Tooltip.Content>
@@ -802,7 +802,7 @@ function FeatureRow({
       <span className="min-w-16 shrink-0 text-right text-xs tabular-nums text-ink-faint">
         {/* Over-limit is legitimate (plan change, automated triggers) — mark it
             instead of letting "29/20" read like a rendering bug. */}
-        <span className={p.used > p.limit ? "text-[#ff453a]" : undefined}>
+        <span className={p.used > p.limit ? "text-danger" : undefined}>
           {p.used.toLocaleString()}
         </span>
         /{p.limit.toLocaleString()}
@@ -857,7 +857,7 @@ function UpgradeBanner({
         <p className="text-sm font-semibold text-ink-strong">
           Subscribe to GAIA Pro
         </p>
-        <p className="truncate text-[13px] text-ink-faint">{reason}</p>
+        <p className="truncate text-sm text-ink-faint">{reason}</p>
       </div>
       <GaiaButton
         size="sm"

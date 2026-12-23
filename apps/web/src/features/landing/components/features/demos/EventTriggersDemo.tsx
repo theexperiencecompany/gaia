@@ -77,9 +77,9 @@ export default function EventTriggersDemo() {
 
           {/* Status badge */}
           <span
-            className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
+            className={`shrink-0 rounded-full px-2 py-0.5 text-3xs font-medium ${
               trigger.status === "active"
-                ? "bg-emerald-400/10 text-emerald-400"
+                ? "bg-success-soft text-success"
                 : "bg-control text-ink-muted"
             }`}
           >

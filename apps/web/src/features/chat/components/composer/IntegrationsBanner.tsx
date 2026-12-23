@@ -59,7 +59,7 @@ const IntegrationsBanner: React.FC<IntegrationsBannerProps> = ({
             so the composer keeps every click the old padded button stole. */}
         <div
           aria-hidden="true"
-          className="absolute inset-x-0 top-0 -z-10 h-[82px] rounded-full bg-chip transition-colors duration-200 group-hover:bg-tint"
+          className="absolute inset-x-0 top-0 -z-10 h-20.5 rounded-full bg-chip transition-colors duration-200 group-hover:bg-tint"
         />
         <button
           type="button"

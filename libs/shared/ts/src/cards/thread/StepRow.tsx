@@ -42,7 +42,7 @@ function ThinkingStepRow({
         </Press>
 
         <Collapse isOpen={expanded}>
-          <Box className="mt-2 mb-3 w-full sm:w-fit rounded-xl bg-panel p-3 text-[11px] text-ink-muted">
+          <Box className="mt-2 mb-3 w-full sm:w-fit rounded-xl bg-panel p-3 text-2xs text-ink-muted">
             <CompactMarkdown content={reasoning} />
           </Box>
         </Collapse>

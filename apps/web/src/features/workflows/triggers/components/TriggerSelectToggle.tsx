@@ -128,7 +128,7 @@ export function TriggerSelectToggle({
         <button
           type="button"
           onClick={() => setUseManualInput(false)}
-          className="text-accent/90 hover:text-accent font-medium hover:underline cursor-pointer transition-colors"
+          className="text-accent font-medium hover:underline cursor-pointer transition-colors"
         >
           Back to list
         </button>

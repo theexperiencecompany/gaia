@@ -23,7 +23,7 @@ export function BuiltInWorking({
       <div className="flex min-w-0 items-start gap-2">
         <CheckmarkCircle02Icon
           size={18}
-          className="mt-0.5 shrink-0 text-emerald-400"
+          className="mt-0.5 shrink-0 text-success"
         />
         <div className="min-w-0">
           <p className="text-sm text-ink">

@@ -150,7 +150,7 @@ export const NaturalLanguageDateInput: React.FC<
             </InputGroup.Suffix>
           </InputGroup>
         </div>
-        <PopoverContent className="w-auto overflow-hidden rounded-2xl border-0 bg-card p-0 shadow-xl">
+        <PopoverContent className="w-auto overflow-hidden rounded-2xl border-0 bg-card p-0 shadow-floating">
           <div className="p-3">
             <Calendar
               mode="single"
@@ -205,7 +205,7 @@ export const NaturalLanguageDateInput: React.FC<
                 <button
                   type="button"
                   onClick={handleTimeConfirm}
-                  className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-foreground transition-colors hover:bg-accent/90"
+                  className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-foreground transition-colors"
                 >
                   Done
                 </button>
@@ -335,7 +335,7 @@ export const NaturalLanguageDateRangeInput: React.FC<
             </InputGroup.Suffix>
           </InputGroup>
         </div>
-        <PopoverContent className="w-auto overflow-hidden rounded-2xl border-0 bg-card p-1 shadow-xl">
+        <PopoverContent className="w-auto overflow-hidden rounded-2xl border-0 bg-card p-1 shadow-floating">
           <Calendar
             mode="range"
             selected={range}

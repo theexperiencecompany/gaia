@@ -10,7 +10,7 @@ interface PostmarkCardProps {
 /** A stamp's details: its art, its city, and the morning it arrived. */
 export function PostmarkCard({ postmark }: PostmarkCardProps) {
   return (
-    <div className="flex items-center gap-3 rounded-2xl bg-card p-2 pr-4 shadow-xl shadow-black/40">
+    <div className="flex items-center gap-3 rounded-2xl bg-card p-2 pr-4 shadow-floating shadow-black/40">
       <Image
         src={postmark.stamp_url}
         // served by this deployment's API, which the optimizer refuses on a private IP (self-host, local)

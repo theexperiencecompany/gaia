@@ -40,7 +40,7 @@ export default function ToolsList({ tools }: ToolsListProps) {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.15 }}
-            className="flex h-[52px] cursor-pointer items-center gap-2.5 rounded-2xl bg-panel px-4 py-2 transition-colors hover:bg-tint"
+            className="flex h-13 cursor-pointer items-center gap-2.5 rounded-2xl bg-panel px-4 py-2 transition-colors hover:bg-tint"
           >
             <div className="flex min-h-8 items-center -space-x-1.5">
               {displayIcons.map((t, i) => {
@@ -82,7 +82,7 @@ export default function ToolsList({ tools }: ToolsListProps) {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
-            className="flex min-w-[240px] flex-col gap-2"
+            className="flex min-w-60 flex-col gap-2"
           >
             {tools.map((tool, index) => {
               const IconComponent = getToolCategoryIcon(tool.category, {

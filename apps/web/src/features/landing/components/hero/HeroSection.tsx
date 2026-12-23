@@ -31,10 +31,10 @@ export default function HeroSection({
               href="https://docs.heygaia.io/release-notes"
               target="_blank"
               rel="noopener noreferrer"
-              className="group inline-flex items-center gap-2 text-[13px] hover:bg-white/20 rounded-full px-1 py-1 transition hover:scale-105"
+              className="group inline-flex items-center gap-2 text-sm hover:bg-white/20 rounded-full px-1 py-1 transition hover:scale-105"
             >
               <span
-                className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold uppercase tracking-[0.12em] ${
+                className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold uppercase tracking-widest ${
                   isDark ? "bg-white text-black" : "bg-black text-white"
                 }`}
               >
@@ -53,7 +53,7 @@ export default function HeroSection({
 
         <h1
           aria-label="Get a workday back every week"
-          className="max-w-(--breakpoint-2xl) text-center text-[3.2rem] leading-none sm:text-[5.75rem] font-semibold overflow-visible font-serif cursor-default select-none"
+          className="max-w-(--breakpoint-2xl) text-center text-5xl leading-none sm:text-8xl font-semibold overflow-visible font-serif cursor-default select-none"
         >
           <TextSoftBlurIn
             text="Get a workday back"
@@ -137,8 +137,7 @@ export default function HeroSection({
         <div className="mt-4 flex gap-8">
           <SoftBlurInBlock immediate delay={0.55}>
             <GetStartedButton
-              btnColor={isDark ? "#00bbff" : "#000000"}
-              classname="px-1 hover:scale-105"
+              tone={isDark ? "accent" : "black"}
               text={
                 <div className="flex items-center gap-1.5">
                   Sign Up <CircleArrowRight02Icon width={20} height={20} />

@@ -44,9 +44,9 @@ const CLIENTS = [
 ];
 
 const STATUS_DOT_COLORS: Record<string, string> = {
-  green: "bg-emerald-400",
-  red: "bg-red-400",
-  yellow: "bg-amber-400",
+  green: "bg-success",
+  red: "bg-danger",
+  yellow: "bg-warning",
 };
 
 export default function PortfolioBriefCard() {
@@ -56,7 +56,7 @@ export default function PortfolioBriefCard() {
         <span className="text-sm font-medium text-ink">
           Portfolio Brief: Thursday, March 6
         </span>
-        <span className="text-[11px] text-ink-faint">6 active clients</span>
+        <span className="text-2xs text-ink-faint">6 active clients</span>
       </div>
       <div>
         {CLIENTS.map((client) => (
@@ -73,14 +73,14 @@ export default function PortfolioBriefCard() {
             <span className="flex-1 text-xs text-ink-muted">
               {client.statusText}
             </span>
-            <span className="shrink-0 text-[10px] text-ink-faint">
+            <span className="shrink-0 text-3xs text-ink-faint">
               {client.action}
             </span>
           </div>
         ))}
       </div>
       <div className="mt-2 border-t border-line pt-2">
-        <p className="text-[11px] text-ink-faint">
+        <p className="text-2xs text-ink-faint">
           2 client calls today · 1 proposal due EOD · 3 invoices outstanding
         </p>
       </div>

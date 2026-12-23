@@ -79,7 +79,7 @@ function ResultFooter({ isSuccess }: { isSuccess: boolean }) {
       />
       <Box className="flex items-start gap-2.5">
         {isSuccess ? (
-          <CheckmarkCircle02Icon className="mt-px size-4 shrink-0 text-emerald-400" />
+          <CheckmarkCircle02Icon className="mt-px size-4 shrink-0 text-success" />
         ) : (
           <Alert01Icon className="mt-px size-4 shrink-0 text-ink-faint" />
         )}
@@ -117,7 +117,7 @@ export function BrowserTaskCard({ data, emittedAt }: BrowserTaskCardProps) {
       </Box>
 
       {session?.task && (
-        <Paragraph className="mt-1 line-clamp-1 text-[13px] leading-snug text-ink-faint">
+        <Paragraph className="mt-1 line-clamp-1 text-sm leading-snug text-ink-faint">
           {session.task}
         </Paragraph>
       )}

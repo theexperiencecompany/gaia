@@ -145,7 +145,7 @@ export default function AiChiefOfStaffClient() {
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.7, ease, delay: 0.1 }}
-          className="font-serif relative z-10 mb-6 max-w-4xl text-5xl font-normal leading-[1.1] text-ink-strong sm:text-6xl md:text-7xl"
+          className="font-serif relative z-10 mb-6 max-w-4xl text-5xl font-normal leading-display text-ink-strong sm:text-6xl md:text-7xl"
         >
           Your AI Chief of Staff
           <br />
@@ -167,11 +167,7 @@ export default function AiChiefOfStaffClient() {
           transition={{ duration: 0.7, ease, delay: 0.3 }}
           className="relative z-10"
         >
-          <GetStartedButton
-            text="See it in action"
-            btnColor="#000000"
-            classname="text-base h-12 rounded-2xl"
-          />
+          <GetStartedButton text="See it in action" tone="black" size="large" />
         </m.div>
       </section>
 
@@ -226,9 +222,7 @@ export default function AiChiefOfStaffClient() {
                 key={item.title}
                 className="flex items-start gap-4 rounded-2xl bg-panel p-6"
               >
-                <span className="mt-0.5 shrink-0 text-emerald-400">
-                  &#x2714;
-                </span>
+                <span className="mt-0.5 shrink-0 text-success">&#x2714;</span>
                 <div>
                   <p className="font-semibold text-ink-strong">{item.title}</p>
                   <p className="mt-1 text-sm leading-relaxed text-ink-muted">
