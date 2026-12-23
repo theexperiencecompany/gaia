@@ -284,6 +284,9 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          # Removing the builder takes 20-40 s, and the runner is thrown away after the job.
+          cleanup: false
 
       - name: Build and push the image
         env:
