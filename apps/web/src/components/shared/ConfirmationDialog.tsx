@@ -36,7 +36,7 @@ export function ConfirmationDialog({
     if (e.key === "Enter") {
       e.preventDefault();
       confirmPressedRef.current = true;
-      onConfirm();
+      void onConfirm();
     } else if (e.key === "Escape") {
       e.preventDefault();
       onCancel();
@@ -70,7 +70,7 @@ export function ConfirmationDialog({
 
   const handleConfirmPress = () => {
     confirmPressedRef.current = true;
-    onConfirm();
+    void onConfirm();
   };
 
   return (

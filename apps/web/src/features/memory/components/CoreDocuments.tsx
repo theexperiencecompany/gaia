@@ -69,7 +69,7 @@ export function CoreDocuments() {
         if (!cancelled) setLoading(false);
       }
     };
-    fetchDocuments();
+    void fetchDocuments();
     return () => {
       cancelled = true;
     };

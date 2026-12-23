@@ -60,10 +60,14 @@ const FlowchartPreview: React.FC<FlowchartPreviewProps> = ({ children }) => {
   // module into every server render.
   useEffect(() => {
     let cancelled = false;
-    getMermaidInstance().then((m) => {
-      if (cancelled) return;
-      m.contentLoaded();
-    });
+    getMermaidInstance()
+      .then((m) => {
+        if (cancelled) return;
+        m.contentLoaded();
+      })
+      .catch((error: unknown) => {
+        console.error("Failed to load mermaid:", error);
+      });
     return () => {
       cancelled = true;
     };

@@ -159,8 +159,10 @@ async function todoFailures(
         `a todo titled ${JSON.stringify(todo.title)} was created at ${todo.created_at}`,
     );
   if (assertion.createdTodos) {
-    const got = created.map((todo) => todo.title).sort();
-    const want = [...assertion.createdTodos].sort();
+    const got = created
+      .map((todo) => todo.title)
+      .sort((a, b) => a.localeCompare(b));
+    const want = [...assertion.createdTodos].sort((a, b) => a.localeCompare(b));
     if (JSON.stringify(got) !== JSON.stringify(want)) {
       failures.push(
         `expected todos created ${JSON.stringify(want)}, got ${JSON.stringify(got)}`,

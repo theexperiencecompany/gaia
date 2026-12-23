@@ -105,8 +105,6 @@ const nextConfig = {
   // managed block's text differs; the docs pointer lives there as plain text instead.
   agentRules: false,
   reactStrictMode: true,
-  // next dev otherwise writes a managed block into the tracked CLAUDE.md (AGENTS.md links to it).
-  agentRules: false,
   // Enable standalone output for Electron desktop app bundling
   // This creates a minimal production server with all dependencies
   output: "standalone",

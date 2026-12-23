@@ -182,7 +182,7 @@ export default function TodoSidebar() {
       if (!cancelled) setIsInitialLoad(false);
     };
 
-    loadData();
+    void loadData();
     return () => {
       cancelled = true;
     };

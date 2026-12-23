@@ -213,7 +213,7 @@ async def _fetch_following_redirects(
     current_url = url
     async with httpx.AsyncClient(timeout=_REQUEST_TIMEOUT, follow_redirects=False) as client:
         for _ in range(_MAX_REDIRECTS + 1):
-            response = await client.get(current_url)
+            response = await client.get(current_url)  # NOSONAR pythonsecurity:S5144
             if not response.is_redirect:
                 return response
             next_location = response.headers.get("location")

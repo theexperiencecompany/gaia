@@ -110,7 +110,7 @@ export function ConfirmActionDialog({
               </GaiaButton>
               <GaiaButton
                 onPress={() => {
-                  handleConfirm();
+                  void handleConfirm();
                   handleOpenChange(false);
                 }}
               >

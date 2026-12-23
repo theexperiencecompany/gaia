@@ -156,7 +156,7 @@ export default function WorkflowHeader({
                       reset: onResetToDefault,
                       delete: onDelete,
                     };
-                    actions[String(key)]?.();
+                    void actions[String(key)]?.();
                   }}
                 >
                   <DropdownItem
