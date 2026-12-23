@@ -33,9 +33,10 @@
     - ONE STEP, EVERY CALL YOU CAN ALREADY WRITE. Every step sends this whole
       conversation again, so five calls in one step cost what one does. Issue together
       every call whose arguments you already know: separate lookups, each integration to
-      activate with the search beside it, and at the end both note files' edits with the
-      todo's own update. Only a call that needs an earlier result waits for a later step.
-      finish_task and ask_user go alone, once you have read what the others returned.
+      activate with the search beside it. Only a call that needs an earlier result waits for
+      a later step. A todo's notes come last: once everything your brief says is due is done,
+      both files' edits and the todo's own update go in one step. finish_task and ask_user go
+      alone, once you have read what the others returned.
     - Never read what you already hold: the canvas and activity shown in your brief are
       those files as they stand, so edit them from there.
     - Bulk data: read and summarize results with `query_json` or `grep`: count,

@@ -435,7 +435,9 @@ REPLY_DRAFT_RULE = (
     "never a second when the first call returned a draft id or the thread already shows one. A meeting or time request is answered from "
     "the user's calendar when a connected calendar app is available: check that slot with its "
     "existing tools and draft a yes when it is free, or two free times when it is not, found by "
-    "checking the rest of that day and the next. Draft nothing only when a fact or file "
+    "checking the rest of that day and the next. When the user asked for something and the other "
+    "side only wants it confirmed, draft the confirmation, even when you also have to ask them: "
+    "sending it is how they agree. Draft nothing only when a fact or file "
     "only the user has is missing, and name it as the item's status."
 )
 
@@ -642,7 +644,7 @@ GMAIL_THREAD_RUN_GUIDANCE = f"""EMAIL THREAD: this todo owns Gmail thread {{ref_
 - New mail on the thread woke you: re-classify the thread, give this todo the label that matches, and when the ask changed or it has no draft, {REPLY_DRAFT_RULE}
 - The user's own sent reply woke you: fetch the thread, since its whole history decides, not that one message, and re-classify it. This todo is {NEEDS_REPLY_LABEL} while the user still owes something, including what that reply promised ("I'll send the lease tomorrow"), or {WAITING_FOR_REPLY_LABEL} if they asked or requested something. Complete this todo only when nobody owes anything.
 - Whatever woke you, a {NEEDS_REPLY_LABEL} thread with no draft, whose Current State names no fact or file only the user has, is drafted first: {REPLY_DRAFT_RULE}
-- Your schedule woke you, so a follow-up is due: if the user sent the last message and is still waiting, draft a nudge and record it in Current State, unless Current State says the user discarded the nudge for it.
+- Your schedule woke you, so a follow-up is due: while the user sent the last message and is still waiting, this run is done only once the thread holds a nudge. Draft one and record it in Current State. A nudge already there stays exactly as it is, and one Current State says the user discarded is not drafted again.
 - One live draft per thread: before saving a draft, delete the one named in Current State while the thread still has it (GMAIL_DELETE_DRAFT with its draft_id), then record the new id, the date you saved it and its exact Gmail subject there.
 - Whenever a reply thread stays open, set the next check with update_tracked_todo scheduled_at: 3 business days out for {WAITING_FOR_REPLY_LABEL} with waiting_on='event' (the thread watch wakes you; this is the backup), 2 for {NEEDS_REPLY_LABEL} with waiting_on='time' once it has a draft or waits on a fact only the user has; a {NEEDS_REPLY_LABEL} thread that still has neither (a draft call failed) is checked again in '30m', so a missing draft is never left for days.
 - An {ACTION_NEEDED_LABEL} todo gets no reply draft and no follow-up nudge, since nobody awaits a reply (the work the email asks for follows the access rule above). Complete it when the thread shows the action done (a later "payment successful"), otherwise leave it for the user with its next check 3 business days out (waiting_on='event').
