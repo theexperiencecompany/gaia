@@ -7,14 +7,16 @@ single-use consumption, and rejection of unknown/malformed codes.
 
 from collections.abc import Generator
 from contextlib import contextmanager
+import json
 import re
 from unittest.mock import AsyncMock, patch
 
-from pydantic import BaseModel, ValidationError
+from pydantic import ValidationError
 import pytest
 
 from app.config.settings import settings
-from app.constants.auth import CONNECT_LINK_TTL_MINUTES
+from app.constants.auth import CONNECT_LINK_TTL_MINUTES, CONNECT_PLACEHOLDER_TTL_DAYS
+from app.db.redis import deserialize_any, serialize_any
 from app.db.repositories.users import user_repository
 from app.models.user_models import UserDocument
 from app.schemas.integrations.responses import ConnectLinkPreviewResponse
@@ -35,31 +37,40 @@ from tests.helpers import captured_wide_event
 
 
 @pytest.fixture
-def fake_store() -> Generator[dict[str, object], None, None]:
-    """In-memory stand-in for the Redis single-use store: set_cache writes, get_and_delete_cache reads-and-deletes."""
+def ttls() -> dict[str, int | None]:
+    """Record the TTL each key was last written with."""
+    return {}
+
+
+@pytest.fixture
+def fake_store(ttls: dict[str, int | None]) -> Generator[dict[str, object], None, None]:
+    """In-memory stand-in for Redis that stores JSON as the real cache does, so a value read without its model is a plain dict."""
     store: dict[str, object] = {}
 
     async def _set(
-        key: str, value: object, ttl: int | None = None, model: object | None = None
+        key: str, value: object, ttl: int | None = None, model: type[object] | None = None
     ) -> bool:
-        store[key] = value
+        assert isinstance(key, str)
+        store[key] = serialize_any(value, model)
+        ttls[key] = ttl
         return True
 
-    async def _getdel(key: str, model: type[BaseModel] | None = None) -> object | None:
-        # Like the real GETDEL: a value that fails its model reads as nothing.
-        value = store.pop(key, None)
-        if value is None or model is None:
-            return value
+    def _read(raw: object, model: type[object] | None) -> object | None:
+        if raw is None:
+            return None
         try:
-            return model.model_validate(value)
+            return deserialize_any(raw if isinstance(raw, str) else json.dumps(raw), model)
         except ValidationError:
+            # Like the real cache: a value that fails its model reads as nothing.
             return None
 
+    async def _getdel(key: str, model: type[object] | None = None) -> object | None:
+        assert isinstance(key, str)
+        return _read(store.pop(key, None), model)
+
     async def _get(key: str, model: type[object] | None = None) -> object | None:
-        value = store.get(key)
-        if value is None or model is None or not issubclass(model, BaseModel):
-            return value
-        return model.model_validate(value)
+        assert isinstance(key, str)
+        return _read(store.get(key), model)
 
     with (
         patch.object(svc, "set_cache", AsyncMock(side_effect=_set)),
@@ -265,3 +276,27 @@ class TestConnectPlaceholder:
         assert await resolve_connect_placeholders("user2", [placeholder_id]) == {
             placeholder_id: None
         }
+
+    async def test_a_placeholder_lives_thirty_days_and_its_link_one_hour(
+        self, fake_store: dict[str, object], ttls: dict[str, int | None]
+    ) -> None:
+        placeholder_id = await connect_placeholder_id("user1", "firecrawl")
+        assert placeholder_id is not None
+        link = (await resolve_connect_placeholders("user1", [placeholder_id]))[placeholder_id]
+
+        placeholder_ttls = {ttl for key, ttl in ttls.items() if placeholder_id in key}
+        code_ttl = ttls[svc._code_key(_code_from_url(link))]
+        assert placeholder_ttls == {CONNECT_PLACEHOLDER_TTL_DAYS * 86_400}
+        assert code_ttl == CONNECT_LINK_TTL_MINUTES * 60 == 3600
+
+    async def test_the_link_is_on_the_frontend_without_a_doubled_slash(
+        self, fake_store: dict[str, object], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(settings, "FRONTEND_URL", "https://heygaia.io/")
+        placeholder_id = await connect_placeholder_id("user1", "firecrawl")
+        assert placeholder_id is not None
+
+        link = (await resolve_connect_placeholders("user1", [placeholder_id]))[placeholder_id]
+
+        assert link is not None
+        assert re.fullmatch(r"https://heygaia\.io/connect/[A-Za-z0-9_-]+", link)

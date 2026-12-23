@@ -29,7 +29,6 @@ from app.constants.auth import (
 )
 from app.constants.cache import (
     CONNECT_LINK_PREFIX,
-    CONNECT_PLACEHOLDER_LIVE_PREFIX,
     CONNECT_PLACEHOLDER_PREFIX,
     ONE_DAY_TTL,
 )
@@ -92,12 +91,26 @@ def _code_url(code: str) -> str:
 _PLACEHOLDER_ID_LENGTH = 10
 
 
+class ConnectPlaceholder(BaseModel):
+    """What a reply's connect placeholder opens, and the code its link shows while unspent."""
+
+    model_config = ConfigDict(frozen=True)
+
+    binding: ConnectLinkBinding
+    code: str | None = None
+
+
 def _placeholder_key(user_id: str, placeholder_id: str) -> str:
     return f"{CONNECT_PLACEHOLDER_PREFIX}:{user_id}:{placeholder_id}"
 
 
-def _placeholder_live_key(user_id: str, placeholder_id: str) -> str:
-    return f"{CONNECT_PLACEHOLDER_LIVE_PREFIX}:{user_id}:{placeholder_id}"
+async def _keep_placeholder(user_id: str, placeholder_id: str, kept: ConnectPlaceholder) -> bool:
+    return await set_cache(
+        _placeholder_key(user_id, placeholder_id),
+        kept,
+        ttl=CONNECT_PLACEHOLDER_TTL_DAYS * ONE_DAY_TTL,
+        model=ConnectPlaceholder,
+    )
 
 
 async def connect_placeholder_id(
@@ -113,13 +126,7 @@ async def connect_placeholder_id(
     )
     digest = hashlib.sha256(binding.model_dump_json().encode()).digest()
     placeholder_id = base64.b32encode(digest).decode().lower()[:_PLACEHOLDER_ID_LENGTH]
-    stored = await set_cache(
-        _placeholder_key(user_id, placeholder_id),
-        binding,
-        ttl=CONNECT_PLACEHOLDER_TTL_DAYS * ONE_DAY_TTL,
-        model=ConnectLinkBinding,
-    )
-    if not stored:
+    if not await _keep_placeholder(user_id, placeholder_id, ConnectPlaceholder(binding=binding)):
         log.warning("connect-link: could not store placeholder (Redis unavailable)")
         return None
     return placeholder_id
@@ -140,17 +147,15 @@ async def resolve_connect_placeholders(
 
 
 async def _live_link(user_id: str, placeholder_id: str) -> str | None:
-    binding = await get_cache(_placeholder_key(user_id, placeholder_id), ConnectLinkBinding)
-    if binding is None:
+    kept = await get_cache(_placeholder_key(user_id, placeholder_id), ConnectPlaceholder)
+    if kept is None:
         return None
-    live_key = _placeholder_live_key(user_id, placeholder_id)
-    code = await get_cache(live_key, str)
-    if code is not None and await get_cache(_code_key(code), ConnectLinkBinding) is not None:
-        return _code_url(code)
-    code = await _mint_code(binding)
+    if kept.code is not None and await get_cache(_code_key(kept.code), ConnectLinkBinding):
+        return _code_url(kept.code)
+    code = await _mint_code(kept.binding)
     if code is None:
         return None
-    await set_cache(live_key, code, ttl=CONNECT_LINK_TTL_MINUTES * 60, model=str)
+    await _keep_placeholder(user_id, placeholder_id, kept.model_copy(update={"code": code}))
     return _code_url(code)
 
 
