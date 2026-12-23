@@ -78,6 +78,7 @@ async def test_ten_provisionings_at_once_open_one_desk_that_runs_each_morning(wo
     assert world.now < trigger.next_fire_at <= world.now + DAY + MINUTE
     notes = {note.kind: note.body for note in await task_repository.notes(opened.id)}
     assert canvas_problems(notes[TaskDocumentKind.CANVAS]) == []
+    assert notes[TaskDocumentKind.CANVAS].startswith(f"# {opened.title}\n")
 
 
 async def test_a_desk_the_user_finished_is_never_opened_again(world: World) -> None:

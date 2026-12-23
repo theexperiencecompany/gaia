@@ -24,6 +24,7 @@ from app.constants.briefing import BRIEFING_RHYTHM_TASK_KEYS
 from app.constants.integrations import IntegrationStatus
 from app.constants.task_work import TaskCompleter
 from app.constants.tasks import (
+    TASK_OPEN_MAX,
     TaskAssignee,
     TaskDelivery,
     TaskDocumentKind,
@@ -102,7 +103,7 @@ class TaskRepository(UserScopedPostgresRepository[TaskDocument, TaskUpdate]):
             .with_for_update(key_share=True)
         )
 
-    async def list_open(self, user_id: str, *, limit: int) -> list[TaskDocument]:
+    async def list_open(self, user_id: str, *, limit: int = TASK_OPEN_MAX) -> list[TaskDocument]:
         """Return the open tasks and subtasks the user is shown, newest first."""
         return await self._find(
             TaskRow.user_id == user_id,

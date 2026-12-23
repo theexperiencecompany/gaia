@@ -47,7 +47,7 @@ test.describe("tasks GAIA does", () => {
       headers: account.headers,
       json: {
         title: RUN_TITLE,
-        body: `Reply with [[say:${RUN_MARKER}]].`,
+        body: `[[tool:list_tasks {}]] [[say:${RUN_MARKER}]]`,
         assignee: "gaia",
         triggers: [{ kind: "schedule", cron: "0 8 1 1 *" }],
         delivery: "silent",

@@ -152,12 +152,12 @@ async function taskFailures(
   const created = listed.tasks.filter(
     (task) => new Date(task.created_at) >= since,
   );
-  const failures = created
-    .filter((task) => assertion.noTasksTitled?.includes(task.title))
-    .map(
-      (task) =>
-        `a task titled ${JSON.stringify(task.title)} was created at ${task.created_at}`,
-    );
+  const unwanted = new Set(assertion.noTasksTitled);
+  const failures = created.flatMap((task) =>
+    unwanted.has(task.title)
+      ? `a task titled ${JSON.stringify(task.title)} was created at ${task.created_at}`
+      : [],
+  );
   if (assertion.createdTasks) {
     const got = created.map((task) => task.title).sort();
     const want = [...assertion.createdTasks].sort();

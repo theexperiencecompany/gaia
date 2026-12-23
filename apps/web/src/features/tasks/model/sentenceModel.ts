@@ -268,7 +268,7 @@ export function readSentence(text: string, now = new Date()): SentenceReading {
   const when = stops ? { ...read.when, ends: stops.ends } : read.when;
   const whenMarks = stops ? [...read.marks, stops.mark] : read.marks;
   const appMarks: Mark[] = [];
-  const integrations: string[] = [];
+  const integrations = new Set<string>();
   for (const [words, id] of APP_WORDS) {
     for (const match of text.matchAll(words)) {
       appMarks.push({
@@ -276,7 +276,7 @@ export function readSentence(text: string, now = new Date()): SentenceReading {
         end: match.index + match[0].length,
         kind: "app",
       });
-      if (!integrations.includes(id)) integrations.push(id);
+      integrations.add(id);
     }
   }
   const priorityHit = PRIORITY_WORDS.map(
@@ -297,9 +297,10 @@ export function readSentence(text: string, now = new Date()): SentenceReading {
   ].filter((mark): mark is Mark => mark !== null);
   // An event or a watch stays in the title: "add it to Notion" alone loses what "it" is.
   const keepsTrigger = when.kind === "event" || when.kind === "watch";
+  const triggerMarks = new Set(read.marks);
   const title = titleWithout(
     text,
-    keepsTrigger ? taken.filter((mark) => !read.marks.includes(mark)) : taken,
+    keepsTrigger ? taken.filter((mark) => !triggerMarks.has(mark)) : taken,
   );
   const handsOver =
     !remind &&
@@ -313,7 +314,7 @@ export function readSentence(text: string, now = new Date()): SentenceReading {
     title,
     assignee: isYours ? "you" : "gaia",
     when,
-    integrations: isYours ? [] : integrations,
+    integrations: isYours ? [] : [...integrations],
     priority: priorityHit?.[1] ?? "none",
     delivery: quiet ? "silent" : inBrief ? "brief" : "now",
     // App words only light up when GAIA will use the app.

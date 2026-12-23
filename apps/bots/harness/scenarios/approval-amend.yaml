@@ -15,16 +15,16 @@ user: bot-approval-amend-scenario@gaia.local
 askBefore: [create_task]
 settleMs: 5000
 turns:
-  - send: 'add it [[tool:create_task {"title":"am-plain"}]] [[say:Added am-plain.]]'
+  - send: 'add it [[tool:create_task {"who":"user","title":"am-plain"}]] [[say:Added am-plain.]]'
     expect:
       - eventTypes: [awaiting-approval]
-      - bubbles: ["Add “am-plain” to your list"]
-  - send: 'yes but call it am-changed [[tool:create_task {"title":"am-changed"}]] [[say:Added am-changed.]]'
+      - bubbles: ["Add “am-plain” to your tasks"]
+  - send: 'yes but call it am-changed [[tool:create_task {"who":"user","title":"am-changed"}]] [[say:Added am-changed.]]'
     settleMs: 15000
     expect:
       - eventTypes: [awaiting-approval]
       # The re-ask names the changed call (bug 20: it once hid the change behind an early "Got it").
-      - bubbles: ["Add “am-changed” to your list"]
+      - bubbles: ["Add “am-changed” to your tasks"]
       - excludes: ["Got it", "Added am-plain.", "Added am-changed."]
   # Under the stub the change is a new call, so both approvals are open here. A bare
   # "yes" would be the chat agent's to read (it never decides several at once), so the

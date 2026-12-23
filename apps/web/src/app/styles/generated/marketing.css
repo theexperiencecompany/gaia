@@ -560,6 +560,7 @@
 @source "../../../features/tasks/components/AppIcon.tsx";
 @source "../../../features/tasks/components/clippedTitle.ts";
 @source "../../../features/tasks/components/MetaChip.tsx";
+@source "../../../features/tasks/components/selectedTask.ts";
 @source "../../../features/tasks/components/TaskCheckbox.tsx";
 @source "../../../features/tasks/components/TaskGlyph.tsx";
 @source "../../../features/tasks/components/taskIcons.ts";
@@ -600,6 +601,7 @@
 @source "../../../features/use-cases/lib/relatedUseCases.ts";
 @source "../../../features/use-cases/lib/serverTemplatesApi.ts";
 @source "../../../features/use-cases/lib/templateCopies.ts";
+@source "../../../features/use-cases/utils/templateAuthor.ts";
 @source "../../[locale]/(landing)/about/page.tsx";
 @source "../../[locale]/(landing)/agency-owners/AgencyClient.tsx";
 @source "../../[locale]/(landing)/bots/page.tsx";

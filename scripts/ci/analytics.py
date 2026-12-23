@@ -1076,6 +1076,30 @@ def cmd_check(args: list[str]) -> int:
     return 1 if failed else 0
 
 
+def _retire_replaced(
+    client: PostHog, unlisted: Sequence[JsonObject], tag: str, *, apply: bool
+) -> int:
+    """Take the tag off each action whose every event is retired, and return how many; a chart keeps its history."""
+    catalog = Catalog.load()
+    retired = 0
+    for action in unlisted:
+        tags = _list(action.get("tags") or [], "tags")
+        if tag not in tags:
+            continue
+        label = f"{action['name']} (action {action['id']})"
+        if any(catalog.has_event(event) for event in _step_events(action)):
+            print(f"left    {label}: tagged {tag} but not in the file")
+            continue
+        print(f"retire  {label}: {tag} tag removed")
+        if apply:
+            kept = {k: action[k] for k in ("name", "description", "steps")}
+            client.update_action(
+                _int(action["id"], "action id"), {**kept, "tags": [t for t in tags if t != tag]}
+            )
+        retired += 1
+    return retired
+
+
 def cmd_sync_actions(args: list[str]) -> int:
     """Print, or with --apply perform, the creates and updates that make the project match the file."""
     parser = argparse.ArgumentParser(prog="analytics.py sync-actions")
@@ -1103,10 +1127,9 @@ def cmd_sync_actions(args: list[str]) -> int:
         else:
             continue
         planned += 1
-    listed = {action["name"] for action in expected}
-    for name, action in sorted(live.items()):
-        if tag in _list(action.get("tags") or [], "tags") and name not in listed:
-            print(f"left    {name} (action {action['id']}): tagged {tag} but not in the file")
+    listed = {_str(action["name"], "action name") for action in expected}
+    unlisted = [action for name, action in sorted(live.items()) if name not in listed]
+    planned += _retire_replaced(client, unlisted, tag, apply=opts.apply)
     verb = "applied" if opts.apply else "planned (dry run; re-run with --apply to perform)"
     print(f"{planned} change(s) {verb}")
     return 0

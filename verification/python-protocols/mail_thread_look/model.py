@@ -33,6 +33,7 @@ draft = "none"  # the draft on the thread: none | gaia | user
 known = False  # the kept row names a draft of GAIA's; its message id still matches only while draft is gaia
 
 event = True  # an event waits for a run
+woken = True  # the listener that heard it is due: a run may start for it
 retry = False  # a run that broke off is to be done again
 unswept = False  # a message came that no morning read has seen yet
 
@@ -57,22 +58,24 @@ def _standing() -> str:
 
 
 def arrive(heard: bool) -> None:
-    global newest, event, unswept
+    global newest, event, woken, unswept
     if newest != 1:
         return
     newest = 2
     unswept = True
     if heard:
         event = True
+        woken = True
 
 
 def dawn() -> None:
-    global event, unswept
+    global event, woken, unswept
     if not unswept:
         return
     unswept = False
     if last != newest:
         event = True
+        woken = True
 
 
 def touch() -> None:
@@ -84,13 +87,14 @@ def touch() -> None:
 
 
 def start(what: Source) -> None:
-    global phase, held, event, retry
-    due = event if what == "event" else retry
+    global phase, held, event, woken, retry
+    due = woken if what == "event" else retry
     if phase != "idle" or not due:
         return
     # Whatever starts a run, it takes along every event that waits and stands in for a retry.
     held = event
     event = False
+    woken = False
     retry = False
     phase = "look"
 
@@ -160,6 +164,7 @@ def crash() -> None:
         return
     crashes_left -= 1
     retry = True
+    # The retry takes them along, so they wake nothing themselves.
     if held:
         event = True
     _end_run()
@@ -178,4 +183,4 @@ def one_draft_at_most() -> bool:
 
 
 def no_message_is_forgotten() -> bool:
-    return last == newest or event or retry or unswept or phase != "idle"
+    return last == newest or woken or retry or unswept or phase != "idle"

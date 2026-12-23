@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
 from app.agents.workspace.system_docs import GAIA_TASKS_GUIDE_MD
-from app.constants.tasks import TASK_DONE_PAGE_SIZE, TASK_OPEN_MAX, TaskDocumentKind
+from app.constants.tasks import TASK_DONE_PAGE_SIZE, TaskDocumentKind
 from app.db.repositories.tasks import task_repository
 from app.models.task_models import TaskDocument, TaskNote
 from app.services._vfs_scheduler import HashedSyncSpec, make_scheduler, run_hashed_sync
@@ -60,7 +60,7 @@ schedule_gaia_tasks_sync = make_scheduler(sync_user_gaia_tasks, log_name="gaia_t
 async def fetch_active_projections(user_id: str) -> list[GaiaTaskProjection]:
     """Read the open tasks and the lately finished ones, without GAIA's files about them."""
     tasks = [
-        *await task_repository.list_open(user_id, limit=TASK_OPEN_MAX),
+        *await task_repository.list_open(user_id),
         *await task_repository.list_done(
             user_id, limit=TASK_DONE_PAGE_SIZE, since=datetime.now(UTC) - DONE_FOLDER_KEPT
         ),

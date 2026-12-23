@@ -219,11 +219,11 @@ function daysUntilNext(repeat: Repeat): number | undefined {
   const now = new Date();
   const minutesNow = now.getHours() * 60 + now.getMinutes();
   const isAhead = repeat.hour * 60 + repeat.minute > minutesNow;
+  const days = new Set(repeat.every === "week" ? repeat.days : []);
   for (let ahead = isAhead ? 0 : 1; ahead <= 31; ahead++) {
     const day = addDays(now, ahead);
     if (repeat.every === "day") return ahead;
-    if (repeat.every === "week" && repeat.days.includes(getDay(day)))
-      return ahead;
+    if (repeat.every === "week" && days.has(getDay(day))) return ahead;
     if (repeat.every === "month" && getDate(day) === repeat.dayOfMonth)
       return ahead;
   }

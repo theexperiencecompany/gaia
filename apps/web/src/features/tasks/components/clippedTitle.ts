@@ -7,7 +7,8 @@ import type { PointerEvent } from "react";
 export function titleWhenClipped(event: PointerEvent<HTMLElement>) {
   const row = event.currentTarget;
   row.title = [...row.querySelectorAll<HTMLElement>("[data-full]")]
-    .filter((text) => text.scrollWidth > text.clientWidth)
-    .map((text) => text.dataset.full)
+    .flatMap((text) =>
+      text.scrollWidth > text.clientWidth ? (text.dataset.full ?? []) : [],
+    )
     .join("\n");
 }

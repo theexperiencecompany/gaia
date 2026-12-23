@@ -26,7 +26,6 @@ from app.agents.tools.trigger_fields import render_catalog
 from app.constants.notifications import NotificationChannel
 from app.constants.task_work import CANVAS_STANDING_RULES_SECTION, TaskCompleter, WaitingOn
 from app.constants.tasks import (
-    TASK_OPEN_MAX,
     Priority,
     TaskAssignee,
     TaskDelivery,
@@ -191,7 +190,7 @@ async def _the_same_already(user_id: str, request: TaskCreateRequest) -> TaskDoc
     """Return the user's open task that says just what this one would, so asking twice makes one."""
     alike = [
         task
-        for task in await task_repository.list_open(user_id, limit=TASK_OPEN_MAX)
+        for task in await task_repository.list_open(user_id)
         if task.title.casefold() == request.title.casefold()
         and task.assignee is request.assignee
         and task.is_reminder == request.is_reminder

@@ -28105,7 +28105,6 @@
         "enum": [
           "canvas",
           "activity",
-          "observations",
           "log",
           "sources"
         ],

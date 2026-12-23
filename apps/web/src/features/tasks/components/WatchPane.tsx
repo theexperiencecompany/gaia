@@ -65,6 +65,7 @@ export default function WatchPane({
         value={sentence}
         onChange={(event) => setSentence(event.target.value)}
         onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
           if (event.key === "Enter" && !event.shiftKey) {
             event.preventDefault();
             void check();

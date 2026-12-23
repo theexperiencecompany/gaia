@@ -14,7 +14,6 @@ from app.constants.task_work import InboxDeskAsk
 from app.constants.tasks import (
     TASK_TITLE_MAX_CHARS,
     TaskAssignee,
-    TaskDelivery,
     TaskDocumentKind,
     TaskFlag,
     TaskOrigin,
@@ -39,8 +38,6 @@ from app.utils.errors import AppError
 from app.utils.general_utils import clip_text
 from shared.py.wide_events import log
 
-#: Open tasks read to see whether something is on the user's list already.
-_LIST_READ = 500
 _FLAGS = {
     MailKind.REPLY: TaskFlag.NEEDS_REPLY,
     MailKind.WAITING: TaskFlag.WAITING_FOR_REPLY,
@@ -111,7 +108,6 @@ async def _follow(wake: JobRun, each: Sorted, today: date) -> bool:
                 assignee=TaskAssignee.GAIA,
                 parent_id=desk.id,
                 due=DueInput(on=said.act_by) if is_ahead else None,
-                delivery=TaskDelivery.NOW,
             ),
             wake.zone_name,
             Opening(
@@ -120,7 +116,7 @@ async def _follow(wake: JobRun, each: Sorted, today: date) -> bool:
                     flags=[_FLAGS[said.kind]],
                     notes={TaskDocumentKind.CANVAS: starting_canvas(title)},
                 ),
-                is_read=False,
+                is_unread=True,
             ),
         )
     except AppError as refused:
@@ -151,7 +147,8 @@ async def _settle(
     await task_repository.note_desk_progress(
         desk.id,
         DeskProgress(
-            processed_at={each.id: int(each.read_at.timestamp()) for each in facts.accounts},
+            # From when the run began: mail that came while it read is read next time.
+            processed_at={each.id: int(wake.now.timestamp()) for each in facts.accounts},
             asked={InboxDeskAsk.TODOS: asked_on} if asked_on is not None else {},
         ),
     )
@@ -177,7 +174,7 @@ async def _put_on_their_list(desk: TaskDocument, wake: JobRun, decision: DeskDec
         return
     there = {
         task.title.casefold()
-        for task in await task_repository.list_open(desk.user_id, limit=_LIST_READ)
+        for task in await task_repository.list_open(desk.user_id)
         if task.assignee is TaskAssignee.USER
     }
     for item in items:
@@ -188,7 +185,7 @@ async def _put_on_their_list(desk: TaskDocument, wake: JobRun, decision: DeskDec
         due = DueInput(on=item.due) if item.due is not None else None
         await writing.create_task(
             desk.user_id,
-            TaskCreateRequest(title=title, assignee=TaskAssignee.USER, due=due),
+            TaskCreateRequest(title=title, due=due),
             wake.zone_name,
             extras=TaskExtras(origin=TaskOrigin.CHAT),
         )

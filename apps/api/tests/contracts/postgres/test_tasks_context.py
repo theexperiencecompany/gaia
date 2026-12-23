@@ -82,8 +82,7 @@ async def test_a_run_is_told_its_task_and_where_its_notes_are() -> None:
     banner = await build_bound_task_banner(context)
     folder = f"/workspace/gaia-tasks/chase-the-rent-{task.id[-8:]}"
     assert task.id in banner
-    for name in ("canvas.md", "activity.md"):
-        assert f"{folder}/{name}" in banner
+    assert f"files: {folder}/canvas.md, {folder}/activity.md\n" in banner
     theirs = SectionContext(tier=AgentTier.EXECUTOR, user_id=SOMEONE_ELSE, active_task_id=task.id)
     assert await build_bound_task_banner(theirs) == ""
     unbound = SectionContext(tier=AgentTier.EXECUTOR, user_id=ME)
