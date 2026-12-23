@@ -30,6 +30,7 @@ from app.constants.device_bridge import (
     FRAME_MCP_OPEN,
     FRAME_MCP_OPENED,
 )
+from app.constants.log_tags import LogTag
 from app.services.device import device_auth
 from tests.helpers import (
     JOSE_AGENT_DEVICE_SECRET,
@@ -68,7 +69,7 @@ def _manager() -> MagicMock:
     return manager
 
 
-async def _run_handler(ws, relay, enqueue, receive=None):
+async def _run_handler(ws, relay, enqueue, receive=None, heartbeat=None, close_revoked=None):
     if receive is None:
         receive = AsyncMock(side_effect=WebSocketDisconnect())
     with (
@@ -83,8 +84,10 @@ async def _run_handler(ws, relay, enqueue, receive=None):
         patch.object(ws_module, "device_connection_manager", _manager()),
         patch.object(ws_module, "enqueue_device_server_warmup", enqueue),
         patch.object(ws_module, "_down_relay", relay),
-        patch.object(ws_module, "_heartbeat", AsyncMock()),
+        patch.object(ws_module, "_heartbeat", heartbeat or AsyncMock()),
         patch.object(ws_module, "_receive_loop", receive),
+        # create: the regression tests here replay on a tree that has no such name.
+        patch.object(ws_module, "close_revoked", close_revoked or AsyncMock(), create=True),
     ):
         await ws_module.device_ws(ws)
     return receive
@@ -404,3 +407,84 @@ async def test_the_relay_polls_for_real_messages_with_a_one_second_wait() -> Non
             await task
 
     pubsub.get_message.assert_awaited_with(ignore_subscribe_messages=True, timeout=1.0)
+
+
+async def _healthy_until_cancelled(*_args):
+    await asyncio.Event().wait()
+
+
+def _socket_read_until_closed():
+    """Return a socket and a read loop on it that, like the real one, ends when the socket is closed."""
+    ws = _socket()
+    closed = asyncio.Event()
+    ws.close.side_effect = lambda **_: closed.set()
+
+    async def receive(*_args):
+        async with asyncio.timeout(2):
+            await closed.wait()
+        raise WebSocketDisconnect()
+
+    return ws, receive
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize("lost", ["relay", "heartbeat"])
+async def test_a_socket_that_lost_its_relay_or_heartbeat_is_closed(lost: str) -> None:
+    """The device stayed shown as online while nothing could reach it, until it happened to reconnect."""
+    ws, receive = _socket_read_until_closed()
+
+    async def relay(websocket, device_id, sessions, ready=None):
+        present(ready).set()
+        if lost == "relay":
+            raise ConnectionError("Connection closed by server.")
+        await asyncio.Event().wait()
+
+    async def heartbeat(*_args):
+        if lost == "heartbeat":
+            raise ConnectionError("Connection closed by server.")
+        await asyncio.Event().wait()
+
+    async with captured_wide_event() as event:
+        await _run_handler(ws, relay, AsyncMock(), receive, heartbeat)
+
+    assert ws.close.await_args_list[0].kwargs == {"code": 1001}
+    assert event["warnings"] == [
+        {
+            "msg": f"{LogTag.API} Device socket lost its relay or heartbeat, closing it",
+            "device_id": "d1",
+            "error": "Connection closed by server.",
+            "error_type": "ConnectionError",
+        }
+    ]
+
+
+async def test_a_heartbeat_that_gave_up_closes_the_socket_without_a_warning_of_its_own() -> None:
+    ws, receive = _socket_read_until_closed()
+
+    async def relay(websocket, device_id, sessions, ready=None):
+        present(ready).set()
+        await asyncio.Event().wait()
+
+    async with captured_wide_event() as event:
+        await _run_handler(ws, relay, AsyncMock(), receive, AsyncMock())
+
+    assert ws.close.await_args_list[0].kwargs == {"code": 1001}
+    assert "warnings" not in event
+
+
+async def test_a_revoke_during_the_dial_is_checked_once_the_socket_is_registered() -> None:
+    order: list[object] = []
+    ws = _socket()
+    ws.accept.side_effect = lambda **_: order.append("accepted")
+
+    async def close_revoked(device_ids):
+        order.append(device_ids)
+
+    async def relay(websocket, device_id, sessions, ready=None):
+        order.append("relay")
+        present(ready).set()
+        await _healthy_until_cancelled()
+
+    await _run_handler(ws, relay, AsyncMock(), close_revoked=close_revoked)
+
+    assert order == ["accepted", ["d1"], "relay"]

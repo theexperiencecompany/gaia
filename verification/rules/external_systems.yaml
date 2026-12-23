@@ -113,6 +113,15 @@
   harm: 'medium - doubled or missing resume effects'
   status: 'covered-by:apps/api/tests/contracts/postgres/test_outbox.py'
 
+- id: 'external.channel_listener_catches_up'
+  rule: 'A process that lost its Redis subscription applies every change made meanwhile once it is subscribed again.'
+  source: 'apps/api/app/core/channel_listener.py:1'
+  code: 'apps/api/app/core/channel_listener.py'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - old settings or a removed device stay in use until a restart'
+  status: 'covered-by:verification/python-protocols/channel_catch_up'
+
 - id: 'external.posthog_merge_keys'
   rule: 'A re-sent fact reaches PostHog with the same uuid, event, timestamp and distinct id as the first send, the four fields PostHog merges on.'
   source: 'CLAUDE.md:214'

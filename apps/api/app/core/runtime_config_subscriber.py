@@ -1,22 +1,17 @@
 """One shared per-pod subscription to the runtime-config channel.
 
 Credential writes publish on Redis so a Settings or setup-wizard save reaches
-every pod, but publishing only informs pods that listen. Without this
-subscriber other pods keep serving stale credentials until their 60s TTL
-expires; single-pod installs apply updates locally before publishing and never
-needed it. The listener mirrors services/device/revoke_listener.py: subscribe
-once per pod, apply each update through the service's own pod-local
-invalidation, and re-subscribe on a dropped connection instead of dying.
+every pod: each applies the update through the service's own pod-local
+invalidation. Whatever was saved while this pod was not listening is applied by
+re-reading everything on each subscribe.
 """
 
-import asyncio
-import contextlib
 import json
 from typing import TypedDict, cast
 
 from app.constants.log_tags import LogTag
 from app.constants.providers import CredentialProviderName
-from app.db.redis import redis_cache
+from app.core.channel_listener import ChannelListener
 from app.services.composio.auth_config_resolver import invalidate_auth_config_cache
 from app.services.composio.instance_toolkits import load_instance_toolkits
 from app.services.composio.user_toolkits import load_user_toolkits
@@ -30,12 +25,6 @@ from app.services.runtime.config_updates import (
 )
 from shared.py.wide_events import log, log_context
 
-#: Delay before re-subscribing after a dropped connection (same policy as the
-#: device listeners).
-_RESUBSCRIBE_SECONDS: float = 5.0
-
-_subscriber_task: asyncio.Task[None] | None = None
-
 
 class _InvalidationPayload(TypedDict):
     """The published invalidation message this listener reads.
@@ -44,17 +33,6 @@ class _InvalidationPayload(TypedDict):
     """
 
     scope: str
-
-
-class _PubSubMessage(TypedDict, total=False):
-    """The Redis pub/sub envelope this listener reads.
-
-    Redis returns type message or subscribe plus a data payload; every other
-    key is ignored.
-    """
-
-    type: str
-    data: str | bytes
 
 
 def _parse_scope(data: str | bytes) -> str | None:
@@ -113,66 +91,18 @@ async def _apply_update(data: str | bytes) -> None:
         log.info(f"{LogTag.API} Applied runtime-config update from another pod")
 
 
-async def _consume() -> None:
-    """Subscribe once and apply remote invalidations until the connection drops."""
-    client = redis_cache.redis
-    if client is None:
-        return
-    pubsub = client.pubsub()
-    await pubsub.subscribe(RUNTIME_CONFIG_CHANNEL)
-    try:
-        while True:
-            # Blocks until the next message; subscribe acks fail the type check below.
-            raw_message = await pubsub.get_message(timeout=None)
-            if not isinstance(raw_message, dict):
-                continue
-            message: _PubSubMessage = cast(_PubSubMessage, raw_message)
-            if message.get("type") != "message":
-                continue
-            data = message.get("data")
-            if data is None:
-                continue
-            await _apply_update(data)
-    finally:
-        with contextlib.suppress(Exception):
-            await pubsub.unsubscribe(RUNTIME_CONFIG_CHANNEL)
-            await pubsub.aclose()
+async def _reload_everything() -> None:
+    """Re-read all runtime configuration: a missed update names no scope, and a built client never expires."""
+    for provider in CredentialProviderName:
+        invalidate_locally(provider)
+    invalidate_auth_config_cache()
+    await load_instance_toolkits()
+    await load_user_toolkits()
 
 
-async def _listener_loop() -> None:
-    """Re-subscribe on a dropped connection instead of dying silently."""
-    if not redis_cache.redis:
-        log.warning(f"{LogTag.API} Runtime-config subscriber disabled (no Redis connection)")
-        return
-    while True:
-        try:
-            await _consume()
-        except asyncio.CancelledError:
-            raise
-        except Exception as e:
-            log.warning(
-                f"{LogTag.API} Runtime-config subscriber dropped, resubscribing",
-                error=str(e),
-                error_type=type(e).__name__,
-            )
-        await asyncio.sleep(_RESUBSCRIBE_SECONDS)
-
-
-def start_runtime_config_subscriber() -> None:
-    """Start the shared per-pod runtime-config subscriber (idempotent)."""
-    global _subscriber_task
-    if _subscriber_task is not None and not _subscriber_task.done():
-        return
-    _subscriber_task = asyncio.get_running_loop().create_task(_listener_loop())
-    log.info(f"{LogTag.API} Runtime-config subscriber started")
-
-
-async def stop_runtime_config_subscriber() -> None:
-    """Cancel and await the runtime-config subscriber."""
-    global _subscriber_task
-    if _subscriber_task is None:
-        return
-    _subscriber_task.cancel()
-    with contextlib.suppress(asyncio.CancelledError):
-        await _subscriber_task
-    _subscriber_task = None
+runtime_config_listener = ChannelListener(
+    "runtime_config_subscription",
+    RUNTIME_CONFIG_CHANNEL,
+    _apply_update,
+    catch_up=_reload_everything,
+)
