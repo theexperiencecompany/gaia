@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import cache
 from pathlib import Path
-from typing import Any, Final, TypeVar, override
+from typing import Final, TypeVar, override
 
 from appstoreserverlibrary.models.AutoRenewStatus import AutoRenewStatus
 from appstoreserverlibrary.models.Environment import Environment
@@ -93,12 +93,13 @@ class _LocalStoreVerifier(SignedDataVerifier):
         self._key = _public_key(certificate)
 
     @override
-    def _decode_signed_object(self, signed_obj: str) -> dict[str, Any]:
+    def _decode_and_structure_signed_object(self, signed_obj: str, cl: type[_T]) -> _T:
         try:
-            return jwt.decode(signed_obj, self._key, algorithms=["ES256"])
+            jwt.decode(signed_obj, self._key, algorithms=["ES256"])
         except jwt.InvalidTokenError as error:
             # Not this store's: Apple's own verifiers judge it next.
             raise VerificationException(VerificationStatus.INVALID_ENVIRONMENT) from error
+        return super()._decode_and_structure_signed_object(signed_obj, cl)
 
 
 def _public_key(certificate: str) -> EllipticCurvePublicKey:
