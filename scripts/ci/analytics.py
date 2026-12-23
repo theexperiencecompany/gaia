@@ -68,17 +68,15 @@ import json
 import os
 from pathlib import Path
 import re
-import subprocess
 import sys
 import time
 from urllib.parse import urlsplit
 import urllib.request
 
-from lib import csp_soak, page_speed
+from lib import csp_soak, page_speed, slack
 from lib.github import GitHub
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-WEBHOOK_SH = Path(__file__).resolve().parent / "lib" / "webhook.sh"
 CSP_SITE_URL = "https://heygaia.io/"
 PAGE_SPEED_HOST = "heygaia.io"
 APP_ROUTES = REPO_ROOT / "apps" / "web" / "src" / "app" / "[locale]" / "(main)"
@@ -1154,39 +1152,10 @@ def _site_headers(url: str) -> dict[str, str]:
         }
 
 
-def _post_slack(webhook: str, text: str) -> None:
-    """Post through lib/webhook.sh's post_webhook, the deploy messages' own sender; raise on a failed delivery."""
-    print(text)
-    payload = json.dumps({"text": text})
-    subprocess.run(
-        [
-            "bash",
-            "-c",
-            'source "$1" && post_webhook Slack "$2" "$3"',
-            "post_webhook",
-            WEBHOOK_SH,
-            webhook,
-            payload,
-        ],
-        stdout=subprocess.DEVNULL,
-        check=True,
-    )
-    print("posted to Slack")
-
-
-def _slack_webhook(command: str) -> str | None:
-    """Return the webhook the command posts to, or say that it is missing."""
-    webhook = os.environ.get("SLACK_WEBHOOK", "")
-    if webhook:
-        return webhook
-    print(f"::error title={command}::SLACK_WEBHOOK is not set; nothing was posted", file=sys.stderr)
-    return None
-
-
 def cmd_csp_soak(args: list[str]) -> int:
     """Post the week's CSP soak report; 1 when the site serves no CSP or a delivery fails."""
     argparse.ArgumentParser(prog="analytics.py csp-soak").parse_args(args)
-    webhook = _slack_webhook("csp-soak")
+    webhook = slack.webhook_from_env("csp-soak")
     if webhook is None:
         return 1
     site = os.environ.get("CSP_SITE_URL") or CSP_SITE_URL
@@ -1194,14 +1163,14 @@ def cmd_csp_soak(args: list[str]) -> int:
     policy = csp_soak.policy_of(_site_headers(site))
     print(f"csp-soak: {site} serves a {policy} CSP")
     if policy is csp_soak.Policy.MISSING:
-        _post_slack(webhook, csp_soak.missing_message(host))
+        slack.post(webhook, csp_soak.missing_message(host))
         print(
             f"::error title=csp-soak::{site} serves no Content-Security-Policy header",
             file=sys.stderr,
         )
         return 1
     if policy is csp_soak.Policy.ENFORCED:
-        _post_slack(webhook, csp_soak.enforced_message(host))
+        slack.post(webhook, csp_soak.enforced_message(host))
         repo = os.environ["GITHUB_REPOSITORY"]
         GitHub.from_env().send("PUT", f"repos/{repo}/actions/workflows/{CSP_SOAK_WORKFLOW}/disable")
         print(f"csp-soak: disabled {CSP_SOAK_WORKFLOW}; the soak is over")
@@ -1210,14 +1179,14 @@ def cmd_csp_soak(args: list[str]) -> int:
     if client is None:
         return 1
     soak = csp_soak.soak_from_rows(client.hogql(csp_soak.QUERY, {"host": host}))
-    _post_slack(webhook, csp_soak.soak_message(soak, host))
+    slack.post(webhook, csp_soak.soak_message(soak, host))
     return 0
 
 
 def cmd_page_speed(args: list[str]) -> int:
     """Alert when real visitors' pages got slower; 1 then, and when there is nothing to compare."""
     argparse.ArgumentParser(prog="analytics.py page-speed").parse_args(args)
-    webhook = _slack_webhook("page-speed")
+    webhook = slack.webhook_from_env("page-speed")
     client = client_from_env(QUERY_SCOPES)
     if webhook is None or client is None:
         return 1
@@ -1244,7 +1213,7 @@ def cmd_page_speed(args: list[str]) -> int:
     slower = [speed for speed in speeds if speed.worse]
     if not slower:
         return 0
-    _post_slack(webhook, page_speed.slower_message(slower, PAGE_SPEED_HOST))
+    slack.post(webhook, page_speed.slower_message(slower, PAGE_SPEED_HOST))
     return 1
 
 
