@@ -16,7 +16,7 @@ critical section.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 import contextlib
 
 from redis.asyncio.lock import Lock
@@ -54,7 +54,7 @@ class DistributedLock:
         self._max_hold_seconds = max_hold_seconds
 
     @contextlib.asynccontextmanager
-    async def hold(self) -> AsyncIterator[bool]:
+    async def hold(self) -> AsyncGenerator[bool]:
         """Hold the lease for the duration of the block.
 
         Yields True if acquired (a watchdog extends it until block exit or

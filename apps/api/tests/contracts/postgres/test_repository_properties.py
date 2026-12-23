@@ -15,6 +15,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 import importlib
+from operator import getitem
 import pkgutil
 import re
 from types import UnionType
@@ -180,7 +181,7 @@ for _url_type in (AnyUrl, AnyHttpUrl):
 
 
 st.register_type_strategy(
-    AwareDatetime,
+    cast(Any, AwareDatetime),  # hypothesis takes an Annotated type, its stub does not say so
     st.datetimes(
         min_value=datetime(1900, 1, 1), max_value=datetime(2200, 1, 1), timezones=st.just(UTC)
     ),
@@ -222,7 +223,10 @@ def _collection(annotation: Any, constraints: tuple[Any, ...] = ()) -> st.Search
     """Build a list, set or mapping of a few entries, within the length a field's constraints allow."""
     smallest = max((getattr(c, "min_length", None) or 0 for c in constraints), default=0)
     caps = [c.max_length for c in constraints if getattr(c, "max_length", None) is not None]
-    size = {"min_size": smallest, "max_size": min([*caps, max(_MAX_ITEMS, smallest)])}
+    size: dict[str, Any] = {
+        "min_size": smallest,
+        "max_size": min([*caps, max(_MAX_ITEMS, smallest)]),
+    }
     origin, arguments = get_origin(annotation), get_args(annotation)
     if origin is dict:
         return st.dictionaries(_strategy_for(arguments[0]), _strategy_for(arguments[1]), **size)
@@ -237,7 +241,7 @@ def _annotated_strategy(arguments: tuple[Any, ...]) -> st.SearchStrategy[Any] | 
     base, metadata = arguments[0], arguments[1:]
     bounds = [item for m in metadata for item in (m.metadata if isinstance(m, FieldInfo) else (m,))]
     if tuple(bounds) != metadata:
-        return _strategy_for(Annotated[(base, *bounds)] if bounds else base)
+        return _strategy_for(getitem(Annotated, (base, *bounds)) if bounds else base)
     if get_origin(base) in _COLLECTIONS:
         return _collection(base, metadata)
     if base is float and any(_forbids_inf_nan(m) for m in metadata):
@@ -285,12 +289,12 @@ def _field_strategy(info: FieldInfo) -> st.SearchStrategy[Any]:
         return st.one_of(
             st.none(),
             *(
-                _strategy_for(Annotated[(arm, *info.metadata)])
+                _strategy_for(getitem(Annotated, (arm, *info.metadata)))
                 for arm in arms
                 if arm is not type(None)
             ),
         )
-    return _strategy_for(Annotated[(info.annotation, *info.metadata)])
+    return _strategy_for(getitem(Annotated, (info.annotation, *info.metadata)))
 
 
 #: What a field's own validator accepts, where Hypothesis would reject nearly every draw of its type.

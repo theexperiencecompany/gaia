@@ -4,7 +4,7 @@ from datetime import UTC
 from unittest.mock import AsyncMock, patch
 
 from app.workers.tasks.purge_tasks import purge_expired_rows
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 
 async def test_the_job_result_and_wide_event_carry_the_count_per_table() -> None:
@@ -14,7 +14,7 @@ async def test_the_job_result_and_wide_event_carry_the_count_per_table() -> None
         async with captured_wide_event() as event:
             result = await purge_expired_rows({})
 
-    assert purge.await_args.args[0].tzinfo is UTC
+    assert last_await(purge).args[0].tzinfo is UTC
     assert result == "llm_calls=4 notifications=0"
     assert event["purge_expired"] == purged
 

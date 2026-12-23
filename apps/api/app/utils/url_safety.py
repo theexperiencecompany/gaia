@@ -15,7 +15,7 @@ assert_may_carry_credentials: a token travels over https, or plain http to the L
 """
 
 import asyncio
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 import ipaddress
 import socket
@@ -262,7 +262,7 @@ async def open_public_http_url(
     open_response: ResponseOpener,
     *,
     max_redirects: int = MAX_HTTPX_REDIRECTS,
-) -> AsyncIterator[httpx.Response]:
+) -> AsyncGenerator[httpx.Response]:
     """Yield the terminal response for url, re-checking the guard on every hop.
 
     httpx's own follow_redirects would dial a redirected-to internal address

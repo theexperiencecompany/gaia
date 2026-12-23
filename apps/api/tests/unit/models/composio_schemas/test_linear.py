@@ -8,6 +8,7 @@ from app.models.composio_schemas.linear import (
     LinearIssueCreatedPayload,
     LinearIssueUpdatedPayload,
 )
+from tests.helpers import unchecked
 
 
 class TestLinearIssueCreatedPayload:
@@ -30,7 +31,7 @@ class TestLinearIssueCreatedPayload:
 
     def test_wrong_type_data(self):
         with pytest.raises(ValidationError):
-            LinearIssueCreatedPayload(data=["not", "a", "dict"])
+            unchecked(LinearIssueCreatedPayload)(data=["not", "a", "dict"])
 
 
 class TestLinearCommentAddedPayload:

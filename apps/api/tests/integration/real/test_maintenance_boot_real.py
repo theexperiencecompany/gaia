@@ -13,6 +13,7 @@ from uuid import uuid4
 
 import httpx
 import psycopg
+from psycopg import sql
 import pytest
 
 pytestmark = [pytest.mark.service, pytest.mark.regression]
@@ -35,9 +36,9 @@ async def fresh_postgres(postgres_url: str) -> AsyncIterator[str]:
     name = f"maintenance_boot_{uuid4().hex[:12]}"
     admin = await psycopg.AsyncConnection.connect(postgres_url, autocommit=True)
     try:
-        await admin.execute(f'CREATE DATABASE "{name}"')
+        await admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
         yield urlunsplit(urlsplit(postgres_url)._replace(path=f"/{name}"))
-        await admin.execute(f'DROP DATABASE "{name}" WITH (FORCE)')
+        await admin.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name)))
     finally:
         await admin.close()
 

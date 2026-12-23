@@ -6,7 +6,8 @@ module from a test would switch every later test in the process to self-host.
 """
 
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
+from typing import TypeVar, cast
 
 # A generated name carries ``__`` only when pydantic built it from something
 # other than the class name: a module path for two models sharing one name
@@ -16,6 +17,7 @@ from collections.abc import Iterator
 # refuses them: give the shape its own named model.
 _MANGLED_MARKER = "__"
 _REF_PREFIX = "#/components/schemas/"
+_Schema = TypeVar("_Schema", bound=Mapping[str, object])
 
 
 def _identifier(name: str) -> str:
@@ -28,9 +30,9 @@ def _identifier(name: str) -> str:
     return name.replace("-", "")
 
 
-def with_identifier_component_names(schema: dict) -> dict:
+def with_identifier_component_names(schema: _Schema) -> _Schema:
     """Rename every component schema (and every $ref to it) to an identifier."""
-    schemas = schema["components"]["schemas"]
+    schemas = cast("dict[str, dict[str, object]]", schema["components"])["schemas"]
     mangled = sorted(name for name in schemas if _MANGLED_MARKER in name)
     if mangled:
         raise SystemExit(
@@ -53,21 +55,24 @@ def with_identifier_component_names(schema: dict) -> dict:
 
     def rename_refs(node: object) -> object:
         if isinstance(node, dict):
-            if (ref := node.get("$ref")) and ref.startswith(_REF_PREFIX):
-                node["$ref"] = _REF_PREFIX + renames.get(
+            mapping = cast("dict[str, object]", node)
+            if (ref := cast("str | None", mapping.get("$ref"))) and ref.startswith(_REF_PREFIX):
+                mapping["$ref"] = _REF_PREFIX + renames.get(
                     ref[len(_REF_PREFIX) :], ref[len(_REF_PREFIX) :]
                 )
-            return {key: rename_refs(value) for key, value in node.items()}
+            return {key: rename_refs(value) for key, value in mapping.items()}
         if isinstance(node, list):
             return [rename_refs(item) for item in node]
         return node
 
     renamed = rename_refs(schema)
     assert isinstance(renamed, dict)
-    renamed["components"]["schemas"] = {
-        renames.get(name, name): body for name, body in renamed["components"]["schemas"].items()
+    document = cast("dict[str, object]", renamed)
+    components = cast("dict[str, dict[str, object]]", document["components"])
+    components["schemas"] = {
+        renames.get(name, name): body for name, body in components["schemas"].items()
     }
-    return renamed
+    return cast("_Schema", document)
 
 
 def _iter_refs(node: object) -> Iterator[str]:
@@ -82,7 +87,7 @@ def _iter_refs(node: object) -> Iterator[str]:
             yield from _iter_refs(item)
 
 
-def assert_refs_resolve(schema: dict) -> None:
+def assert_refs_resolve(schema: Mapping[str, object]) -> None:
     """Every ``$ref`` in the document names a component that exists.
 
     A hand-written ref (``ERROR_RESPONSES``' envelope) keeps pointing at a name
@@ -90,7 +95,8 @@ def assert_refs_resolve(schema: dict) -> None:
     response body exports as ``NameInput``/``NameOutput`` — and the generated
     TypeScript then silently types that body as ``unknown``.
     """
-    schemas = schema.get("components", {}).get("schemas", {})
+    components = cast("dict[str, dict[str, object]]", schema.get("components", {}))
+    schemas = components.get("schemas", {})
     dangling = sorted(
         {
             ref

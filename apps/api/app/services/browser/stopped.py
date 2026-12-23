@@ -47,7 +47,9 @@ async def submit_stamps(
             error=str(exc),
             error_type=type(exc).__name__,
         )
-        return dict.fromkeys(_STAMPED)
+        unread: dict[str, object] = {}
+        unread.update(dict.fromkeys(_STAMPED))
+        return unread
     return {
         SUBMIT_KIND_ARGUMENT: refusal.final.value if refusal.final else None,
         SUBMIT_STEP_ARGUMENT: refusal.summary,

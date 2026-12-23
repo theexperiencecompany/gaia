@@ -10,7 +10,7 @@ since log.set is discarded outside a boundary.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -23,7 +23,7 @@ from fastapi.routing import APIRoute
 from httpx import AsyncClient
 import pytest
 from tests.conftest import FAKE_USER
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, present
 
 from app.api.v1.dependencies.oauth_dependencies import get_user_id
 from app.api.v1.endpoints import browser as browser_ep, browser_live_view as live_view_ep
@@ -105,7 +105,7 @@ class _SinkRecorder:
 
 
 @asynccontextmanager
-async def _recorded() -> AsyncIterator[tuple[dict[str, Any], _SinkRecorder]]:
+async def _recorded() -> AsyncGenerator[tuple[dict[str, Any], _SinkRecorder]]:
     """Return a real wide-event boundary plus a capture of the real-time log lines."""
     recorder = _SinkRecorder()
     with patch("shared.py.wide_events._loguru", recorder):
@@ -521,7 +521,11 @@ class TestClearBrowserLoginsContract:
 class TestRouteMetadata:
     def _route(self, path: str, method: str) -> APIRoute:
         for route in browser_ep.router.routes:
-            if isinstance(route, APIRoute) and route.path == path and method in route.methods:
+            if (
+                isinstance(route, APIRoute)
+                and route.path == path
+                and method in present(route.methods)
+            ):
                 return route
         raise AssertionError(f"no {method} route for {path}")
 
@@ -583,6 +587,6 @@ class TestAuthenticatedUserThroughTheApp:
         route = next(
             r
             for r in browser_ep.router.routes
-            if isinstance(r, APIRoute) and r.path == path and method in r.methods
+            if isinstance(r, APIRoute) and r.path == path and method in present(r.methods)
         )
         assert [d.call for d in route.dependant.dependencies] == [get_user_id]

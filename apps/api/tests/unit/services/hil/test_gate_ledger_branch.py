@@ -48,6 +48,7 @@ from app.utils.general_utils import ELLIPSIS
 from app.utils.timezone import Timezone
 from shared.py.approvals import ApprovalOutcome
 from tests.factories import make_tool
+from tests.helpers import last_await, present
 from tests.integration_account_factories import (
     make_integration_account,
     make_integration_record,
@@ -143,7 +144,7 @@ class TestLedgerBranch:
             await gate.decide_tool_call(_gated_request())
 
         assert ledger.register.await_args.args[0].task_id == "t1"
-        (_, _, request), _ = logged_work.await_args
+        (_, _, request), _ = present(logged_work.await_args)
         assert (request.task_id, request.approval_id) == ("t1", "ap_abc1234567")
 
     async def test_a_request_the_log_refuses_leaves_no_ledger_row(
@@ -498,7 +499,7 @@ class TestLedgerRegistration:
     async def test_the_proposal_carries_the_whole_call_and_its_provenance(
         self, gate_seams: GateSeams
     ) -> None:
-        result = await gate.decide_tool_call(gated_request(thread_id="gmail_conv-1"))
+        result = present(await gate.decide_tool_call(gated_request(thread_id="gmail_conv-1")))
 
         fingerprint = approval_fingerprint(GATED_TOOL, GATED_ARGS)
         gate_seams.ledger.find_live.assert_awaited_once_with(fingerprint, CONVERSATION_ID)
@@ -628,7 +629,7 @@ class TestLedgerRegistration:
             GATED_ACCOUNT,
             GATED_ACCOUNT_SUMMARY,
         )
-        assert gate_seams.announce.await_args.args[0].summary == GATED_ACCOUNT_SUMMARY
+        assert last_await(gate_seams.announce).args[0].summary == GATED_ACCOUNT_SUMMARY
 
     async def test_a_browser_submit_is_kept_under_the_kind_of_step_it_commits(
         self, gate_seams: GateSeams
@@ -652,7 +653,7 @@ class TestLedgerRegistration:
 
         proposal = gate_seams.ledger.register.await_args.args[0]
         assert (proposal.owner_run_type, proposal.owner_id) == (None, None)
-        assert gate_seams.announce.await_args.kwargs["background"] is True
+        assert last_await(gate_seams.announce).kwargs["background"] is True
         _assert_pending(result)
 
     async def test_a_long_or_non_json_argument_still_previews(self, gate_seams: GateSeams) -> None:
@@ -834,8 +835,8 @@ class TestLedgerAutoMode:
 
         await gate.decide_tool_call(gated_request(messages=messages))
 
-        kwargs = gate_seams.judge.await_args.kwargs
-        assert gate_seams.judge.await_args.args == (
+        kwargs = last_await(gate_seams.judge).kwargs
+        assert last_await(gate_seams.judge).args == (
             AutoContext(user_id=USER_ID, history=summarize_history(rows), never_auto=False),
         )
         assert kwargs["call"] == JudgedCall(
@@ -868,7 +869,7 @@ class TestLedgerAutoMode:
         await gate.decide_tool_call(gated_request(messages=messages, recent_conversation=chat))
 
         # Kept apart: only what the user saw may ground a pick from a listed result.
-        assert gate_seams.judge.await_args.kwargs["assistant"] == intent.AssistantTurns(
+        assert last_await(gate_seams.judge).kwargs["assistant"] == intent.AssistantTurns(
             shown=("Drafted the reply to Simonne with the invoice attached.",),
             run=("Fetched both drafts.",),
             conversation=tuple(chat),
@@ -881,7 +882,7 @@ class TestLedgerAutoMode:
             gated_request(recent_conversation=[{"speaker": "boss", "text": "send"}])
         )
 
-        assert gate_seams.judge.await_args.kwargs["assistant"].conversation == ()
+        assert last_await(gate_seams.judge).kwargs["assistant"].conversation == ()
 
     async def test_the_judge_reads_the_users_global_and_this_integrations_instructions(
         self, gate_seams: GateSeams
@@ -896,7 +897,7 @@ class TestLedgerAutoMode:
         await gate.decide_tool_call(gated_request())
 
         gate_seams.instructions.assert_awaited_once_with(USER_ID)
-        (context,) = gate_seams.judge.await_args.args
+        (context,) = last_await(gate_seams.judge).args
         assert context.standing_rules == (
             "Reply in English.",
             "Always ask before emailing my boss.",
@@ -912,7 +913,7 @@ class TestLedgerAutoMode:
 
         await gate.decide_tool_call(gated_request())
 
-        (context,) = gate_seams.judge.await_args.args
+        (context,) = last_await(gate_seams.judge).args
         assert context.standing_rules == ("Always ask before emailing my boss.",)
 
     async def test_a_call_with_no_resolvable_tool_or_integration_asks_instead_of_being_judged(
@@ -947,7 +948,7 @@ class TestLedgerAutoMode:
             )
 
         reader.assert_awaited_once_with(USER_ID, "r-77", account=None)
-        call = gate_seams.judge.await_args.kwargs["call"]
+        call = last_await(gate_seams.judge).kwargs["call"]
         assert call.tool_name == "GMAIL_SEND_DRAFT"
         assert call.args == {
             "to": ["vee@fund.com"],
@@ -1032,7 +1033,7 @@ class TestLedgerAutoMode:
                 gated_request(name="GMAIL_SEND_DRAFT", args={"draft_id": "r-77"})
             )
 
-        asked = gate_seams.requested.await_args.args[2].description
+        asked = last_await(gate_seams.requested).args[2].description
         assert (
             asked.headline
             == "Send your saved draft to vee@fund.com about \u201cRe: GAIA pitch deck\u201d"
@@ -1053,7 +1054,7 @@ class TestLedgerAutoMode:
                 gated_request(name="GMAIL_SEND_DRAFT", args={"draft_id": "r-77"})
             )
 
-        asked = gate_seams.requested.await_args.args[2].description
+        asked = last_await(gate_seams.requested).args[2].description
         assert asked.headline == "Send your saved draft"
         gate_seams.ledger.register.assert_awaited_once()
 
@@ -1089,7 +1090,7 @@ class TestLedgerAutoMode:
 
         await gate.decide_tool_call(gated_request(active_todo_id="todo-outreach"))
 
-        (context,) = gate_seams.judge.await_args.args
+        (context,) = last_await(gate_seams.judge).args
         assert context.permissions == (
             intent.GrantedPermission(
                 scope=hil_constants.PermissionScope.TASK,
@@ -1116,7 +1117,7 @@ class TestLedgerAutoMode:
 
         await gate.decide_tool_call(gated_request())
 
-        (context,) = gate_seams.judge.await_args.args
+        (context,) = last_await(gate_seams.judge).args
         assert context.permissions == (
             intent.GrantedPermission(
                 scope=hil_constants.PermissionScope.APP,
@@ -1143,7 +1144,7 @@ class TestLedgerAutoMode:
 
         await gate.decide_tool_call(gated_request())
 
-        (context,) = gate_seams.judge.await_args.args
+        (context,) = last_await(gate_seams.judge).args
         assert context.permissions == ()
 
     async def test_the_users_own_addresses_count_as_known_targets(
@@ -1165,7 +1166,7 @@ class TestLedgerAutoMode:
 
         await gate.decide_tool_call(gated_request(email="me@gaia.dev"))
 
-        call = gate_seams.judge.await_args.kwargs["call"]
+        call = last_await(gate_seams.judge).kwargs["call"]
         assert set(call.grounded_targets) >= {
             "aryan@heygaia.io",
             "dhruv@heygaia.io",
@@ -1192,7 +1193,7 @@ class TestLedgerAutoMode:
 
         await gate.decide_tool_call(gated_request(name="DROP_TABLE"))
 
-        (context,) = gate_seams.judge.await_args.args
+        (context,) = last_await(gate_seams.judge).args
         assert context.never_auto is True
 
     async def test_an_mcp_tool_gets_the_instructions_of_the_integration_it_is_stamped_with(
@@ -1212,7 +1213,7 @@ class TestLedgerAutoMode:
 
         await gate.decide_tool_call(gated_request(name="linear_close_issue"))
 
-        (context,) = gate_seams.judge.await_args.args
+        (context,) = last_await(gate_seams.judge).args
         assert context.standing_rules == ("Never close an issue without asking.",)
 
     async def test_a_call_with_no_resolvable_tool_or_integration_is_not_judged_and_says_why(
@@ -1272,7 +1273,7 @@ class TestLedgerAutoMode:
 
         result = await gate.decide_tool_call(gated_request(name="some_server_tool"))
 
-        assert gate._TOOL_UNRESOLVED_REASON in str(result.content)
+        assert gate._TOOL_UNRESOLVED_REASON in str(present(result).content)
 
     async def test_the_model_is_told_why_unreadable_instructions_make_a_call_wait(
         self, gate_seams: GateSeams
@@ -1282,7 +1283,7 @@ class TestLedgerAutoMode:
 
         result = await gate.decide_tool_call(gated_request())
 
-        assert gate._INSTRUCTIONS_UNREADABLE_REASON in str(result.content)
+        assert gate._INSTRUCTIONS_UNREADABLE_REASON in str(present(result).content)
 
     # 20:00 UTC on the 14th is already the 15th in Kolkata.
     @time_machine.travel(datetime(2026, 11, 14, 20, 0, tzinfo=UTC), tick=False)
@@ -1301,8 +1302,8 @@ class TestLedgerAutoMode:
         gate_seams.policy.return_value = "auto"
         await gate.decide_tool_call(todo)
 
-        asked = gate_seams.requested.await_args.args[2].description.headline
-        judged = gate_seams.judge.await_args.kwargs["call"].summary
+        asked = last_await(gate_seams.requested).args[2].description.headline
+        judged = last_await(gate_seams.judge).kwargs["call"].summary
         assert asked.endswith("for today")
         assert judged.endswith("for today")
 
@@ -1313,7 +1314,7 @@ class TestLedgerAutoMode:
 
         await gate.decide_tool_call(account_gated_request())
 
-        assert gate_seams.judge.await_args.kwargs["call"].summary == GATED_ACCOUNT_SUMMARY
+        assert last_await(gate_seams.judge).kwargs["call"].summary == GATED_ACCOUNT_SUMMARY
 
     async def test_an_accepted_call_runs_with_no_row(self, gate_seams: GateSeams) -> None:
         gate_seams.policy.return_value = "auto"
@@ -1374,8 +1375,8 @@ class TestLedgerAutoMode:
         result = await gate.decide_tool_call(gated_request())
 
         _assert_pending(result)
-        assert gate_seams.requested.await_args.args[2].auto_reason == AUTO_ASK_NOTE
-        assert "Auto mode wasn't sure: the recipient is new" in str(result.content)
+        assert last_await(gate_seams.requested).args[2].auto_reason == AUTO_ASK_NOTE
+        assert "Auto mode wasn't sure: the recipient is new" in str(present(result).content)
 
     async def test_the_card_shows_the_judges_plain_reason_not_the_model_facing_one(
         self, gate_seams: GateSeams
@@ -1390,7 +1391,7 @@ class TestLedgerAutoMode:
         await gate.decide_tool_call(gated_request())
 
         assert (
-            gate_seams.requested.await_args.args[2].auto_reason
+            last_await(gate_seams.requested).args[2].auto_reason
             == "It goes to someone or somewhere you didn't mention."
         )
 
@@ -1402,9 +1403,9 @@ class TestLedgerAutoMode:
         result = await gate.decide_tool_call(gated_request())
 
         _assert_pending(result)
-        assert gate_seams.requested.await_args.args[2].auto_reason == AUTO_ASK_NOTE
+        assert last_await(gate_seams.requested).args[2].auto_reason == AUTO_ASK_NOTE
         # With no reason to quote, nothing trails the guidance the model reads.
-        assert str(result.content).endswith(
+        assert str(present(result).content).endswith(
             "after approval you run it once via the approve ticket."
         )
 
@@ -1412,7 +1413,7 @@ class TestLedgerAutoMode:
         result = await gate.decide_tool_call(gated_request())
 
         _assert_pending(result)
-        assert gate_seams.requested.await_args.args[2].auto_reason is None
+        assert last_await(gate_seams.requested).args[2].auto_reason is None
 
     async def test_unreadable_memory_is_reported_and_judged_without(
         self, gate_seams: GateSeams
@@ -1422,7 +1423,7 @@ class TestLedgerAutoMode:
 
         await gate.decide_tool_call(gated_request())
 
-        assert gate_seams.judge.await_args.args == (AutoContext(user_id=USER_ID),)
+        assert last_await(gate_seams.judge).args == (AutoContext(user_id=USER_ID),)
         warnings = {c.args[0]: c.kwargs for c in gate_seams.log.warning.call_args_list}
         assert warnings == {
             f"{LogTag.HIL} auto history unavailable; judging without memory": {
@@ -1525,5 +1526,5 @@ class TestDraftSendSafety:
                 )
             )
 
-        asked = gate_seams.requested.await_args.args[2].description
+        asked = last_await(gate_seams.requested).args[2].description
         assert asked.changes == []

@@ -16,6 +16,7 @@ import pytest
 import time_machine
 
 from app.utils.tool_events import normalize_custom_event
+from tests.helpers import at
 
 pytestmark = pytest.mark.unit
 
@@ -39,8 +40,8 @@ def test_card_payload_is_wrapped_as_tool_data(field_name: str) -> None:
         f"{field_name} was not recognized as a tool field — it must be in "
         "tool_fields or the card never renders"
     )
-    assert tool_data["tool_name"] == field_name
-    assert tool_data["data"] == payload[field_name]
+    assert at(tool_data, "tool_name") == field_name
+    assert at(tool_data, "data") == payload[field_name]
 
 
 @time_machine.travel(datetime(2026, 11, 15, 9, 30, tzinfo=ZoneInfo("Asia/Kolkata")), tick=False)

@@ -8,7 +8,7 @@ user can: by looking at the streamed screen and clicking and typing into it.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 import json
@@ -42,7 +42,7 @@ class LiveViewer:
 
     @classmethod
     @asynccontextmanager
-    async def open(cls, url: str) -> AsyncIterator[LiveViewer]:
+    async def open(cls, url: str) -> AsyncGenerator[LiveViewer]:
         async with websockets.connect(url, max_size=None) as socket:
             yield cls(socket)
 

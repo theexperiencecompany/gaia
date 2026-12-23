@@ -24,6 +24,7 @@ import pytest
 
 from app.memory.extraction import ExtractionContext, extract_memories
 from app.memory.schemas import ExtractedMemoryBatch
+from tests.helpers import last_await
 
 pytestmark = pytest.mark.unit
 
@@ -58,7 +59,7 @@ async def _messages_for(
                 current_date=_WHEN,
             ),
         )
-    return invoke.await_args.args[1]
+    return last_await(invoke).args[1]
 
 
 def _prefix_through_transcript(messages: Sequence[BaseMessage]) -> str:
@@ -158,7 +159,7 @@ class TestTheCacheablePrefixSurvivesMemoryGrowth:
                 ),
             )
 
-        config = invoke.await_args.kwargs["config"]
+        config = last_await(invoke).kwargs["config"]
         assert config["configurable"]["session_id"] == "memory-u1"
         # The key must never displace the spend attribution it merges beside.
         assert config["configurable"]["user_id"] == "u1"

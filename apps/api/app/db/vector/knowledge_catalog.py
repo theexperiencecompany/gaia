@@ -40,7 +40,8 @@ def _sections(markdown: str) -> list[tuple[str, str]]:
         if line.strip().startswith("#"):
             if heading or body:
                 sections.append((heading, "\n".join(body)))
-            heading, body = line.strip(), []
+            heading = line.strip()
+            body = []
         else:
             body.append(line)
     if heading or body:

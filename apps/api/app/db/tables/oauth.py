@@ -9,7 +9,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped
 
 from app.db.postgresql import Base
 from app.db.tables.columns import (
@@ -18,6 +18,7 @@ from app.db.tables.columns import (
     AwareDateTime,
     EnumText,
     created_at_column,
+    mapped_column,
     members,
     one_of,
     updated_at_column,

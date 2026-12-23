@@ -10,7 +10,7 @@ subclass seam: they take SQLAlchemy clauses and return documents. See CLAUDE.md 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import ClassVar, Generic, TypeVar
+from typing import ClassVar, Generic, TypeVar, cast
 
 import asyncpg
 from pydantic import BaseModel
@@ -173,7 +173,7 @@ class _PostgresBase(Generic[TDoc, TUpdate]):
 
     def _document_select(self) -> Select[tuple[object, ...]]:
         """Return the one SELECT a full document is read with; a table with child rows extends it (json_agg)."""
-        return select(*self._document_columns())
+        return cast("Select[tuple[object, ...]]", select(*self._document_columns()))
 
     def _to_model(self, row: RowMapping) -> TDoc:
         return self.document_model.model_validate(
@@ -203,8 +203,11 @@ class _PostgresBase(Generic[TDoc, TUpdate]):
         generated column is derived from stored columns, so it is never written.
         """
         derived = set(type(model).model_computed_fields) | self._generated_columns
-        values = model.model_dump(
-            exclude_unset=exclude_unset, exclude=set(self.composed_fields) | derived
+        values = cast(
+            "dict[str, object]",
+            model.model_dump(
+                exclude_unset=exclude_unset, exclude=set(self.composed_fields) | derived
+            ),
         )
         json_columns = {
             name
@@ -215,8 +218,9 @@ class _PostgresBase(Generic[TDoc, TUpdate]):
             if values.get(name) == "":
                 values[name] = None
         if json_columns:
-            dumped = model.model_dump(
-                mode="json", exclude_unset=exclude_unset, include=json_columns
+            dumped = cast(
+                "dict[str, object]",
+                model.model_dump(mode="json", exclude_unset=exclude_unset, include=json_columns),
             )
             values.update(
                 {name: null() if value is None else value for name, value in dumped.items()}

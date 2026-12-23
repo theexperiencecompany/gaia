@@ -65,7 +65,7 @@ async def _record_step(
 
 
 async def _send_step(user: UserDocument, step: NurtureStep) -> None:
-    context: dict = {
+    context: dict[str, object] = {
         "user_name": user.name,
         "contact_email": CONTACT_EMAIL,
         "founder_meeting_url": FOUNDER_MEETING_URL,

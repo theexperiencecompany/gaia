@@ -7,6 +7,7 @@ from collections.abc import Iterator
 import os
 import signal
 from types import FrameType
+from unittest.mock import patch
 
 import pytest
 
@@ -60,3 +61,14 @@ async def test_removing_it_hands_sigterm_back_to_the_server(server_handler: list
     os.kill(os.getpid(), signal.SIGTERM)
     await asyncio.sleep(0)
     assert server_handler == [signal.SIGTERM]
+
+
+async def test_a_signal_with_no_python_handler_is_left_alone() -> None:
+    with (
+        patch.object(signal, "getsignal", return_value=None),
+        patch.object(signal, "signal") as install,
+    ):
+        install_shutdown_signal()
+        remove_shutdown_signal()
+
+    install.assert_not_called()

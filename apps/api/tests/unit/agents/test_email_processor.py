@@ -41,6 +41,7 @@ from app.models.user_models import UserDocument
 from app.services.onboarding.social_profile_service import (
     extract_social_profiles_from_emails,
 )
+from tests.helpers import last_await
 
 # Valid 24-char hex string for ObjectId compatibility
 USER_ID = "507f1f77bcf86cd799439011"
@@ -794,7 +795,7 @@ class TestFetchEmailsForOnboardingScope:
     async def test_defaults_to_inbox_only(self, mock_search: AsyncMock) -> None:
         mock_search.return_value = GmailMessagesResponse(messages=[])
         await fetch_emails_for_onboarding(USER_ID)
-        query = mock_search.await_args.kwargs["query"]
+        query = last_await(mock_search).kwargs["query"]
         assert query == "in:inbox newer_than:30d"
 
     @patch(_PATCH_SEARCH, new_callable=AsyncMock)
@@ -803,7 +804,7 @@ class TestFetchEmailsForOnboardingScope:
         await fetch_emails_for_onboarding(
             USER_ID, options=OnboardingFetchOptions(include_sent=True)
         )
-        query = mock_search.await_args.kwargs["query"]
+        query = last_await(mock_search).kwargs["query"]
         assert query == "(in:inbox OR in:sent) newer_than:30d"
 
     @patch(_PATCH_SEARCH, new_callable=AsyncMock)
@@ -814,7 +815,7 @@ class TestFetchEmailsForOnboardingScope:
             months=3,
             options=OnboardingFetchOptions(include_sent=True),
         )
-        assert mock_search.await_args.kwargs["query"] == "(in:inbox OR in:sent) newer_than:90d"
+        assert last_await(mock_search).kwargs["query"] == "(in:inbox OR in:sent) newer_than:90d"
 
 
 class TestFetchEmailsForOnboardingSentLabelSurvives:
@@ -898,7 +899,7 @@ class TestFetchEmailsForOnboardingPins:
     async def test_search_receives_exact_kwargs(self, mock_search: AsyncMock) -> None:
         mock_search.return_value = GmailMessagesResponse(messages=[])
         await fetch_emails_for_onboarding(USER_ID, max_total=5)
-        kwargs = mock_search.await_args.kwargs
+        kwargs = last_await(mock_search).kwargs
         assert kwargs["user_id"] == USER_ID
         assert kwargs["query"] == "in:inbox newer_than:30d"
         assert kwargs["max_results"] == 5  # min(BATCH_SIZE, remaining)
@@ -914,7 +915,7 @@ class TestFetchEmailsForOnboardingPins:
         await fetch_emails_for_onboarding(
             USER_ID, options=OnboardingFetchOptions(fmt="full", include_sent=True)
         )
-        opts = mock_search.await_args.kwargs["options"]
+        opts = last_await(mock_search).kwargs["options"]
         assert opts.output_format == "full"
         assert opts.include_payload is True
         assert opts.verbose is True
@@ -1318,7 +1319,7 @@ class TestProcessGmailToMemoryReturnShape:
         await process_gmail_to_memory(USER_ID)
 
         expected_after = int(ts.timestamp())
-        assert mock_search.await_args.kwargs["query"] == f"in:inbox after:{expected_after}"
+        assert last_await(mock_search).kwargs["query"] == f"in:inbox after:{expected_after}"
 
 
 # ---------------------------------------------------------------------------
@@ -1453,7 +1454,7 @@ class TestExtractProfilesParallelPins:
             result = await _extract_profiles_from_parallel_searches(USER_ID)
 
         assert result.profiles_stored == 1
-        assert mock_single.await_args.args[4] is None
+        assert last_await(mock_single).args[4] is None
 
 
 # ---------------------------------------------------------------------------
@@ -1849,11 +1850,11 @@ class TestDiscoverAndStoreLinkedProfilesArgPins:
         assert count == 1
         assert crawled_urls == {"https://built.github/johndoe"}
         mock_memory.retain.assert_awaited_once()
-        assert mock_memory.retain.await_args.args[0] == USER_ID
+        assert last_await(mock_memory.retain).args[0] == USER_ID
         # The crawl runs with the caller's own semaphore...
-        assert mock_crawl.await_args.args[2] is semaphore
+        assert last_await(mock_crawl).args[2] is semaphore
         # ...and the retention hints name the SOURCE platform.
-        hints = mock_memory.retain.await_args.kwargs["extraction_hints"]
+        hints = last_await(mock_memory.retain).kwargs["extraction_hints"]
         assert "their twitter emails" in hints
 
 
@@ -1899,7 +1900,7 @@ class TestCollectPlatformResultsDirect:
         boom = RuntimeError("gmail search down")
 
         profiles_stored, extracted, discovery = _collect_platform_results(
-            USER_ID, [("github", None)], [boom]
+            USER_ID, [("github", MagicMock(spec=asyncio.Task))], [boom]
         )
 
         assert profiles_stored == 0
@@ -1917,7 +1918,7 @@ class TestCollectPlatformResultsDirect:
         """An error-dict outcome is neither tallied nor treated as a success."""
         profiles_stored, extracted, discovery = _collect_platform_results(
             USER_ID,
-            [("github", None)],
+            [("github", MagicMock(spec=asyncio.Task))],
             [PlatformSkipped(error="Invalid username 'bad!' for github")],
         )
 
@@ -2000,7 +2001,7 @@ class TestProcessGmailToMemoryForwardingPins:
 
         # The DB lookup, batch-fetch loop and profile track all see USER_ID.
         mock_users.get.assert_awaited_once_with(USER_ID)
-        assert mock_search.await_args.kwargs["user_id"] == USER_ID
+        assert last_await(mock_search).kwargs["user_id"] == USER_ID
         # create_task invokes the track immediately; its consumer is mocked,
         # so pin the call (not an await) with the caller's user_id.
         mock_profiles.assert_called_once_with(USER_ID)
@@ -2012,17 +2013,17 @@ class TestProcessGmailToMemoryForwardingPins:
         )
 
         # Stage helpers receive the caller's user_id.
-        assert mock_collect_storage.await_args.args[0] == USER_ID
-        assert mock_profile_collection.await_args.args[0] == USER_ID
+        assert last_await(mock_collect_storage).args[0] == USER_ID
+        assert last_await(mock_profile_collection).args[0] == USER_ID
 
         # Completion gets (USER_ID, True, parsed + profiles, live timer) and
         # advances the watermark because no storage failed.
-        mark_args = mock_mark.await_args.args
+        mark_args = last_await(mock_mark).args
         assert mark_args[0] == USER_ID
         assert mark_args[1] is True
         assert mark_args[2] == 3  # 1 parsed email + 2 profiles
         assert isinstance(mark_args[3], _StepTimer)
-        assert mock_mark.await_args.kwargs == {"advance_watermark": True}
+        assert last_await(mock_mark).kwargs == {"advance_watermark": True}
 
         # The completion log's duration is a real elapsed time.
         completed = [

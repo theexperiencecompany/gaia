@@ -19,6 +19,7 @@ from app.models.reminder_models import (
 )
 from app.models.scheduler_models import ScheduledTaskStatus
 from tests.conftest import FAKE_USER
+from tests.helpers import last_await
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -442,7 +443,7 @@ class TestResumeReminder:
             resp = await client.post(f"{API}/{paused.id}/resume")
 
         assert resp.status_code == 200
-        written = update.await_args.args[2]
+        written = last_await(update).args[2]
         # 12:00Z is 17:30 IST, so the next 09:00 IST is 03:30Z tomorrow, not 09:00Z.
         assert written.scheduled_at == datetime(2026, 10, 9, 3, 30, tzinfo=UTC)
 

@@ -12,6 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date as date_cls
 from html import escape
+from typing import cast
 
 from app.constants.briefing import (
     FOLD_MARKER_SELECTOR,
@@ -70,7 +71,7 @@ def _line_html(line: str) -> str:
         )
         end = match.end()
     out.append(escape(line[end:]))
-    return "".join(out)
+    return cast("str", "".join(out))
 
 
 def _message_html(message: str) -> str:

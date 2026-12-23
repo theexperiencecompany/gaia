@@ -3,7 +3,7 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 from app.schemas.integrations.responses import ConnectIntegrationResponse
 from app.services.integrations import integration_connection_service as service
@@ -199,4 +199,4 @@ async def test_an_unsafe_redirect_path_falls_back_to_integrations() -> None:
             "u1", resolved, redirect_path="https://evil.example"
         )
 
-    assert connect.await_args.kwargs["redirect_path"] == "/integrations"
+    assert last_await(connect).kwargs["redirect_path"] == "/integrations"

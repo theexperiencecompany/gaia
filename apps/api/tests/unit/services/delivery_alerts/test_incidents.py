@@ -3,12 +3,12 @@
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
-import fakeredis.aioredis
 from pydantic import ValidationError
 import pytest
 
 from app.constants.chat import ConversationSource
 from app.constants.delivery_alerts import DELIVERY_INCIDENT_QUIET_SECONDS, DeliveryFailureKind
+from app.db.redis import AsyncRedisCommands
 from app.schemas.delivery_failures import DeliveryFailure
 from app.services.delivery_alerts.incidents import (
     attach_slack_message,
@@ -60,7 +60,7 @@ class TestFingerprint:
 
 class TestRecordOccurrence:
     async def test_the_first_failure_opens_an_incident_with_no_slack_message(
-        self, fake_redis: fakeredis.aioredis.FakeRedis
+        self, fake_redis: AsyncRedisCommands
     ) -> None:
         incident = await record_occurrence(fake_redis, _failure())
 
@@ -72,7 +72,7 @@ class TestRecordOccurrence:
         assert incident.error_code == "130497"
 
     async def test_a_failure_without_platform_detail_stores_none_of_it(
-        self, fake_redis: fakeredis.aioredis.FakeRedis
+        self, fake_redis: AsyncRedisCommands
     ) -> None:
         incident = await record_occurrence(
             fake_redis, _failure(error_code=None, error_message=None)
@@ -82,7 +82,7 @@ class TestRecordOccurrence:
         assert incident.error_message is None
 
     async def test_an_incident_that_cannot_be_read_back_is_an_error(
-        self, fake_redis: fakeredis.aioredis.FakeRedis
+        self, fake_redis: AsyncRedisCommands
     ) -> None:
         with (
             patch.object(fake_redis, "hset", AsyncMock()),
@@ -95,7 +95,7 @@ class TestRecordOccurrence:
             await record_occurrence(fake_redis, _failure())
 
     async def test_repeats_to_one_recipient_count_failures_not_people(
-        self, fake_redis: fakeredis.aioredis.FakeRedis
+        self, fake_redis: AsyncRedisCommands
     ) -> None:
         await record_occurrence(fake_redis, _failure())
         incident = await record_occurrence(fake_redis, _failure(occurred_at=LATER))
@@ -106,7 +106,7 @@ class TestRecordOccurrence:
         assert incident.last_at == LATER
 
     async def test_a_linked_user_is_one_person_however_they_were_addressed(
-        self, fake_redis: fakeredis.aioredis.FakeRedis
+        self, fake_redis: AsyncRedisCommands
     ) -> None:
         await record_occurrence(fake_redis, _failure(user_id="u1", destination_id="111"))
         await record_occurrence(fake_redis, _failure(user_id="u1", destination_id="222"))
@@ -115,7 +115,7 @@ class TestRecordOccurrence:
         assert incident.users == 2
 
     async def test_the_incident_closes_after_the_quiet_window(
-        self, fake_redis: fakeredis.aioredis.FakeRedis
+        self, fake_redis: AsyncRedisCommands
     ) -> None:
         await record_occurrence(fake_redis, _failure())
 
@@ -128,7 +128,7 @@ class TestRecordOccurrence:
 
 class TestSlackMessageBookkeeping:
     async def test_the_parent_message_is_remembered_for_later_failures(
-        self, fake_redis: fakeredis.aioredis.FakeRedis
+        self, fake_redis: AsyncRedisCommands
     ) -> None:
         await record_occurrence(fake_redis, _failure())
         await attach_slack_message(fake_redis, "whatsapp:platform_rejected:130497", "1700.01")
@@ -138,7 +138,7 @@ class TestSlackMessageBookkeeping:
         assert incident.slack_ts == "1700.01"
 
     async def test_a_discarded_incident_reopens_on_the_next_failure(
-        self, fake_redis: fakeredis.aioredis.FakeRedis
+        self, fake_redis: AsyncRedisCommands
     ) -> None:
         await record_occurrence(fake_redis, _failure())
         await record_occurrence(fake_redis, _failure())

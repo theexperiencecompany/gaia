@@ -1,7 +1,7 @@
 from datetime import datetime
 from enum import StrEnum
 import re
-from typing import Literal, cast
+from typing import Literal, cast, override
 
 from pydantic import (
     BaseModel,
@@ -53,6 +53,7 @@ class GooglePassthroughModel(BaseModel):
         return {key: value for key, value in dumped.items() if key in sent}
 
     @classmethod
+    @override
     def __get_pydantic_json_schema__(
         cls, core_schema: CoreSchema, handler: GetJsonSchemaHandler
     ) -> JsonSchemaValue:
@@ -521,19 +522,19 @@ class RecurrenceRule(WireModel):
 
         return self
 
-    def _until_rrule_value(self) -> str:
+    def _until_rrule_value(self, until: str) -> str:
         """The UNTIL value in RFC 5545 basic format: a bare date becomes
         YYYYMMDD, a datetime becomes UTC YYYYMMDDTHHMMSSZ when parseable."""
-        if "T" not in self.until:
+        if "T" not in until:
             try:
-                return datetime.fromisoformat(self.until).strftime("%Y%m%d")
+                return datetime.fromisoformat(until).strftime("%Y%m%d")
             except ValueError:
-                return self.until.replace("-", "")
+                return until.replace("-", "")
 
         try:
-            parsed = datetime.fromisoformat(self.until)
+            parsed = datetime.fromisoformat(until)
         except ValueError:
-            return self.until
+            return until
         # An offset-aware value must shift to UTC before wearing a Z, or the
         # series' end moves; a naive value is already UTC wall-clock. Subtracting
         # the offset (not astimezone) keeps the result host-timezone independent.
@@ -553,7 +554,7 @@ class RecurrenceRule(WireModel):
             components.append(f"COUNT={self.count}")
 
         if self.until is not None:
-            components.append(f"UNTIL={self._until_rrule_value()}")
+            components.append(f"UNTIL={self._until_rrule_value(self.until)}")
 
         if self.by_day:
             components.append(f"BYDAY={','.join(self.by_day)}")
@@ -670,8 +671,7 @@ class BaseCalendarEvent(BaseModel):
 class EventCreateRequest(BaseCalendarEvent):
     """Model for calendar event creation for service layer."""
 
-    # Optional on the wire: an all-day event may omit them (service picks
-    # bounds); a timed event without them is rejected by the service, not the schema.
+    # Only an all-day event may omit them: the service picks its bounds.
     start: str | None = Field(
         default=None, title="Start time in ISO format or date for all-day events"
     )
@@ -707,6 +707,8 @@ class EventCreateRequest(BaseCalendarEvent):
     def validate_times(self) -> "EventCreateRequest":
         """Validate that start time is before end time for timed events."""
         if not self.is_all_day:
+            if self.start is None or self.end is None:
+                raise ValueError("A timed event needs a start and an end")
             try:
                 start_time = datetime.fromisoformat(self.start)
                 end_time = datetime.fromisoformat(self.end)

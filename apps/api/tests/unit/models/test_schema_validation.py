@@ -30,6 +30,7 @@ from app.models.user_models import (
     role_of_need,
 )
 from shared.py.conversation_wire import ReplyToMessageData
+from tests.helpers import unchecked
 
 
 class TestConversationModel:
@@ -55,11 +56,11 @@ class TestConversationModel:
 
     def test_missing_required_field(self):
         with pytest.raises(ValidationError):
-            ConversationModel()
+            unchecked(ConversationModel)()
 
     def test_a_conversation_without_a_source_is_refused(self):
         with pytest.raises(ValidationError, match="source"):
-            ConversationModel(conversation_id="conv_1")
+            unchecked(ConversationModel)(conversation_id="conv_1")
 
     def test_system_purpose_enum_values(self):
         assert SystemPurpose.EMAIL_PROCESSING.value == "email_processing"
@@ -113,7 +114,7 @@ class TestSelectedWorkflowData:
 
     def test_missing_steps(self):
         with pytest.raises(ValidationError):
-            SelectedWorkflowData(
+            unchecked(SelectedWorkflowData)(
                 id="wf_1",
                 title="My Workflow",
                 description="Does things",
@@ -127,7 +128,7 @@ class TestReplyToMessageData:
 
     def test_missing_fields(self):
         with pytest.raises(ValidationError):
-            ReplyToMessageData(id="msg_1")
+            unchecked(ReplyToMessageData)(id="msg_1")
 
 
 class TestBatchSyncRequest:
@@ -319,7 +320,7 @@ class TestOnboardingRequest:
 
     def test_a_name_is_not_part_of_the_contract(self):
         """The name is derived from the email server-side; an extra key is ignored."""
-        r = OnboardingRequest(profession="Engineer", needs=["inbox"], name="Mallory")
+        r = unchecked(OnboardingRequest)(profession="Engineer", needs=["inbox"], name="Mallory")
         assert not hasattr(r, "name")
 
     # --- timezone validator ---
@@ -409,7 +410,7 @@ class TestMemoryModels:
 
     def test_create_memory_request_missing_content(self):
         with pytest.raises(ValidationError):
-            CreateMemoryRequest()
+            unchecked(CreateMemoryRequest)()
 
 
 class TestConversationSourceCoerce:

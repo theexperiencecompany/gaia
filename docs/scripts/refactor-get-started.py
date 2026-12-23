@@ -26,7 +26,7 @@ SNIPPET_IMPORT = 'import GetStarted from "/snippets/get-started.mdx";'
 SNIPPET_REFERENCE = "<GetStarted />"
 
 
-def create_snippet_file(docs_dir: Path):
+def create_snippet_file(docs_dir: Path) -> Path:
     """Create the snippet file in the snippets directory."""
     snippet_path = docs_dir / "snippets" / "get-started.mdx"
 
@@ -38,12 +38,12 @@ def create_snippet_file(docs_dir: Path):
     return snippet_path
 
 
-def find_mdx_files(docs_dir: Path):
+def find_mdx_files(docs_dir: Path) -> list[Path]:
     """Find all .mdx files in the docs directory."""
     return list(docs_dir.rglob("*.mdx"))
 
 
-def replace_in_file(file_path: Path):
+def replace_in_file(file_path: Path) -> bool:
     """Replace the "Get Started with GAIA" section with snippet reference in a file."""
     with open(file_path) as f:
         content = f.read()
@@ -86,7 +86,7 @@ def replace_in_file(file_path: Path):
     return False
 
 
-def main():
+def main() -> None:
     """Orchestrate the refactoring."""
     # Get the docs directory
     script_dir = Path(__file__).parent

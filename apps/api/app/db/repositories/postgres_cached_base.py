@@ -10,7 +10,7 @@ the entity cache through the key families in cache.py. Scope is "global", or the
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import ClassVar, cast
+from typing import ClassVar, override
 
 from pydantic import BaseModel
 from sqlalchemy import ColumnElement
@@ -49,10 +49,10 @@ class _CachedPostgres(_PostgresBase[TDoc, TUpdate], abstract=True):
                 fix=f"set cache_policy = CachePolicy(...) on {cls.__name__}",
             )
 
-    def _doc_scope(self, doc: TDoc) -> str:
+    def _doc_scope(self, doc: TDoc, /) -> str:
         raise NotImplementedError
 
-    def _owner_scope(self, owner: str | None) -> str:
+    def _owner_scope(self, owner: str | None, /) -> str:
         raise NotImplementedError
 
     def _doc_identity(self, doc: TDoc) -> str:
@@ -80,6 +80,7 @@ class _CachedPostgres(_PostgresBase[TDoc, TUpdate], abstract=True):
 
         uow.after_commit(refresh)
 
+    @override
     async def _read_entity(self, doc_id: str, owner: str | None) -> TDoc | None:
         policy = self.cache_policy
         scope = self._owner_scope(owner)
@@ -87,7 +88,7 @@ class _CachedPostgres(_PostgresBase[TDoc, TUpdate], abstract=True):
             return await super()._read_entity(doc_id, owner)
         cached = await get_cache(policy.entity_key(scope, doc_id), model=self.document_model)
         if cached is not None:
-            return cast(TDoc, cached)
+            return cached
         version = await read_entity_version(policy, scope, doc_id)
         doc = await super()._read_entity(doc_id, owner)
         if doc is not None and version is not None:
@@ -96,12 +97,14 @@ class _CachedPostgres(_PostgresBase[TDoc, TUpdate], abstract=True):
 
     # A write and its cache bookkeeping are one transaction, re-run whole on a lost conflict.
     @unit_of_work
+    @override
     async def _insert(self, doc: TDoc) -> TDoc:
         stored = await super()._insert(doc)
         await self._after_write([stored], [])
         return stored
 
     @unit_of_work
+    @override
     async def _update_one(self, update: BaseModel, *where: ColumnElement[bool]) -> TDoc | None:
         stored = await super()._update_one(update, *where)
         if stored is not None:
@@ -116,9 +119,11 @@ class _CachedPostgres(_PostgresBase[TDoc, TUpdate], abstract=True):
         await self._after_write([], removed)
         return removed
 
+    @override
     async def _remove(self, doc_id: str, *where: ColumnElement[bool]) -> bool:
         return bool(await self._delete_returning(self._identity_is(doc_id), *where))
 
+    @override
     async def _delete_where(self, *where: ColumnElement[bool]) -> int:
         return len(await self._delete_returning(*where))
 
@@ -128,9 +133,11 @@ class CachedPostgresRepository(
 ):
     """A global repository whose cache has one scope, the global one."""
 
+    @override
     def _doc_scope(self, _doc: TDoc) -> str:
         return REPO_GLOBAL_SCOPE
 
+    @override
     def _owner_scope(self, _owner: str | None) -> str:
         return REPO_GLOBAL_SCOPE
 
@@ -142,9 +149,11 @@ class CachedUserScopedPostgresRepository(
 ):
     """A user-scoped repository whose cache scope is the document's user_id."""
 
+    @override
     def _doc_scope(self, doc: TUserDoc) -> str:
         return doc.user_id
 
+    @override
     def _owner_scope(self, owner: str | None) -> str:
         if owner is None:
             raise RepositoryMisconfiguredError(

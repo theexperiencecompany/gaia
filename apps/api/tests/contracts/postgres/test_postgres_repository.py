@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
+from typing import cast
 
 from pydantic import BaseModel
 import pytest
@@ -20,6 +21,7 @@ from tests.helpers import assert_num_db_calls
 
 from app.constants.payments import CLAIMED_STATUS
 import app.db.postgresql as postgresql_module
+from app.db.postgresql import Base
 from app.db.repositories.checkout_sessions import CheckoutSessionsRepository
 from app.db.repositories.errors import AlreadyExistsError, RepositoryError
 from app.db.repositories.instance_settings import InstanceSettingsRepository
@@ -524,7 +526,7 @@ class TestMisconfiguration:
         with pytest.raises(RepositoryMisconfiguredError) as caught:
 
             class _Bad(PostgresRepository[PlanDocument, PlanUpdate]):
-                table = SimpleNamespace(__table__=object())  # type: ignore[assignment]  # deliberately no mapped class: the refusal under test
+                table = cast("type[Base]", SimpleNamespace(__table__=object()))
                 document_model = PlanDocument
                 update_model = PlanUpdate
                 uses_object_id = True

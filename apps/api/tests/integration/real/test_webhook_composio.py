@@ -19,6 +19,7 @@ import pytest
 
 from app.models.integration_models import IntegrationAccount
 from app.services.integrations.integration_expiry import AccountExpired
+from tests.helpers import last_await
 from tests.integration_account_factories import EXPIRED_AT
 
 
@@ -465,7 +466,7 @@ class TestComposioConnectionEvents:
         pause_watches.assert_awaited_once_with(
             "507f1f77bcf86cd799439011", "notion", "ca_xxxxxxxxxxxx", integration_expired=True
         )
-        assert announce.await_args.args[3] == ["Morning digest", "Invoice filing"]
+        assert last_await(announce).args[3] == ["Morning digest", "Invoice filing"]
 
     async def test_the_toolkit_slug_resolves_the_integration_when_the_auth_config_does_not(
         self, real_redis
@@ -665,4 +666,4 @@ class TestComposioConnectionEvents:
         assert response.status_code == 200
         assert response.json()["message"] == "Connection event accepted"
         expire.assert_awaited_once()
-        assert expire.await_args.args[0] == stranger_id
+        assert last_await(expire).args[0] == stranger_id

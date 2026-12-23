@@ -78,6 +78,20 @@ class CaseHistory:
         return self.passed / self.graded if self.graded else 0.0
 
 
+def _tally(entry: CaseHistory, status: str, version: str) -> None:
+    if status == "passed":
+        entry.passed += 1
+    elif status == "failed":
+        entry.failed += 1
+    elif status == "errored":
+        entry.errored += 1
+    if status in ("passed", "failed"):
+        if version:
+            entry.by_version[version].add(status)
+        else:
+            entry.unstamped.add(status)
+
+
 def history(runs_dir: Path) -> dict[tuple[str, str], CaseHistory]:
     """Per-case outcomes across every run that is not excluded."""
     seen: dict[tuple[str, str], CaseHistory] = {}
@@ -103,17 +117,7 @@ def history(runs_dir: Path) -> dict[tuple[str, str], CaseHistory]:
             latest[str(record["case_id"])] = str(record.get("status", ""))
         for case_id, status in latest.items():
             entry = seen.setdefault((suite, case_id), CaseHistory(suite, case_id))
-            if status == "passed":
-                entry.passed += 1
-            elif status == "failed":
-                entry.failed += 1
-            elif status == "errored":
-                entry.errored += 1
-            if status in ("passed", "failed"):
-                if version:
-                    entry.by_version[version].add(status)
-                else:
-                    entry.unstamped.add(status)
+            _tally(entry, status, version)
             entry.runs.append(run_dir.name)
     return seen
 

@@ -11,6 +11,7 @@ from dataclasses import dataclass
 import hashlib
 import mimetypes
 from pathlib import PurePosixPath
+from typing import cast
 from urllib.parse import urlparse
 
 import httpx
@@ -35,7 +36,7 @@ class DownloadedFile:
 
 
 def _content_type(response: httpx.Response) -> str | None:
-    raw: str | None = response.headers.get("content-type")
+    raw = cast("str | None", response.headers.get("content-type"))
     return raw.split(";", 1)[0].strip().lower() if raw else None
 
 

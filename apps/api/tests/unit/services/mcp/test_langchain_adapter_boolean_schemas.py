@@ -28,7 +28,7 @@ class TestAToolSchemaWithBooleanSubschemas:
             }
         )
 
-        assert model(tags=["a", 1]).model_dump() == {"tags": ["a", 1]}
+        assert model.model_validate({"tags": ["a", 1]}).model_dump() == {"tags": ["a", 1]}
 
     @pytest.mark.regression
     def test_a_boolean_property_schema_still_yields_a_usable_model(self) -> None:
@@ -40,7 +40,7 @@ class TestAToolSchemaWithBooleanSubschemas:
             }
         )
 
-        assert model(name="n", anything={"x": 1}).model_dump() == {
+        assert model.model_validate({"name": "n", "anything": {"x": 1}}).model_dump() == {
             "anything": {"x": 1},
             "name": "n",
         }
@@ -54,7 +54,7 @@ class TestAToolSchemaWithBooleanSubschemas:
             }
         )
 
-        assert model(value="v").model_dump() == {"value": "v"}
+        assert model.model_validate({"value": "v"}).model_dump() == {"value": "v"}
 
     def test_a_boolean_additional_properties_keyword_is_left_alone(self) -> None:
         schema: JsonValue = {
@@ -98,4 +98,4 @@ class TestAToolSchemaWithBooleanSubschemas:
             }
         )
 
-        assert model(name="n").model_dump(exclude_none=True) == {"name": "n"}
+        assert model.model_validate({"name": "n"}).model_dump(exclude_none=True) == {"name": "n"}

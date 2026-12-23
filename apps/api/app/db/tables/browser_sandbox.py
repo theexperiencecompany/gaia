@@ -11,8 +11,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-from sqlalchemy.dialects.postgresql import ARRAY
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped
 
 from app.constants.browser import BrowserEnd, BrowserLoginSource, BrowserSessionStatus
 from app.constants.chat import ConversationSource
@@ -21,7 +20,9 @@ from app.db.tables.column_kinds import IdIssuer, external_id
 from app.db.tables.columns import (
     AwareDateTime,
     OnDelete,
+    array_of,
     created_at_column,
+    mapped_column,
     members,
     object_id,
     one_of,
@@ -80,9 +81,11 @@ class BrowserTaskRow(Base):
         Text, nullable=False, **external_id(IdIssuer.BROWSER_HOST)
     )
     steps: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    step_goals: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default="{}")
+    step_goals: Mapped[list[str]] = mapped_column(
+        array_of(Text), nullable=False, server_default="{}"
+    )
     step_screenshots: Mapped[list[str]] = mapped_column(
-        ARRAY(Text), nullable=False, server_default="{}"
+        array_of(Text), nullable=False, server_default="{}"
     )
     source: Mapped[str | None] = mapped_column(Text)
     replay_url: Mapped[str | None] = mapped_column(Text)

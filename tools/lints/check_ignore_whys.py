@@ -8,7 +8,8 @@ escape hatch, enforced mechanically:
 
   - every rule in ``[tool.ruff.lint] ignore``
   - every glob in ``[tool.ruff.lint.per-file-ignores]``
-  - every ``[[tool.mypy.overrides]]`` block
+  - every ``ignore`` or ``warn`` in ``[tool.ty.rules]`` and ``[tool.ty.overrides.rules]``,
+    and ``[tool.ty.src] exclude``
 
 must carry a WHY — a trailing comment on the entry's line, or a comment block
 directly above it. One comment may cover a run of consecutive entries that
@@ -38,7 +39,7 @@ from _common import Violation, report_rule
 RULE = "ignore-whys"
 WHY = (
     "a lint escape hatch without a written why is a hole nobody can audit — "
-    "state the rationale beside every ignore / per-file-ignores / mypy override"
+    "state the rationale beside every ignore / per-file-ignores / ty rule"
 )
 DOC = "tools/lints/README.md#ignore-whys"
 
@@ -89,8 +90,8 @@ def _documented(lines: list[str], idx0: int) -> bool:
     return False
 
 
-_KEY_VAL_RE = re.compile(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+?)\s*(#.*)?$")
-_MODULE_ARRAY_END_RE = re.compile(r"^\s*]\s*$")
+_TY_RULE_TABLES = ("tool.ty.rules", "tool.ty.overrides.rules")
+_TY_WEAKENED_RE = re.compile(r'^([a-z][a-z-]*)\s*=\s*"(?:ignore|warn)"')
 
 
 def _section_span(lines: list[str], header: str) -> tuple[int, int]:
@@ -133,87 +134,25 @@ def ruff_entries(lines: list[str]) -> list[Entry]:
     return out
 
 
-def mypy_entries(lines: list[str]) -> list[Entry]:
-    """Return each weakening ``[[tool.mypy.overrides]]`` block by its start line.
-
-    Weakening: any strictness key set to ``false``, or ``ignore_errors`` /
-    ``ignore_missing_imports`` set to ``true``.
-    """
-    weaken_false = {
-        "disallow_untyped_defs",
-        "disallow_incomplete_defs",
-        "disallow_untyped_calls",
-        "disallow_untyped_decorators",
-        "disallow_any_generics",
-        "disallow_subclassing_any",
-        "check_untyped_defs",
-        "strict_optional",
-        "strict_equality",
-        "warn_return_any",
-        "warn_unreachable",
-        # defaults TRUE: an override setting it FALSE silences dead-ignore
-        # detection, so stale `type: ignore` comments rot unnoticed
-        "warn_unused_ignores",
-        "no_implicit_reexport",
-        "extra_checks",
-    }
-    weaken_true = {"ignore_errors", "ignore_missing_imports"}
-
-    s, _e = _section_span(lines, "[tool.mypy]")
+def ty_entries(lines: list[str]) -> list[Entry]:
+    """Return each ty rule set below ``error``, and the list of files ty skips."""
     out: list[Entry] = []
-    i = s
-    while i < len(lines):
-        if lines[i].strip() != "[[tool.mypy.overrides]]":
-            i += 1
-            continue
-        start = i
-        weakened: set[str] = set()
-        modules: list[str] = []
-        in_modules = False
-        j = i + 1
-        while j < len(lines) and not lines[j].strip().startswith("[["):
-            raw = lines[j]
-            st = raw.strip()
-            if st.startswith("module") and "=" in st:
-                value = st.split("=", 1)[1].strip()
-                # Only an array left open on this line continues onto the next;
-                # a scalar or a single-line array is already complete.
-                in_modules = value.startswith("[") and not value.endswith("]")
-                modules += [m.strip('" ') for m in value.strip("[]").split(",") if m.strip()]
-            elif in_modules:
-                if _MODULE_ARRAY_END_RE.match(raw):
-                    in_modules = False
-                else:
-                    modules.append(st.strip(', "'))
-            else:
-                kv = _KEY_VAL_RE.match(raw)
-                if kv:
-                    key, val = kv.group(1), kv.group(2)
-                    if key in weaken_false and val == "false":
-                        weakened.add(key)
-                    if key in weaken_true and val == "true":
-                        weakened.add(key)
-                    # any non-empty disable_error_code list weakens checking
-                    if key == "disable_error_code" and val not in ("[]", '""'):
-                        weakened.add("disable_error_code")
-            j += 1
-        if weakened:
-            label = ", ".join(modules[:3])
-            more = "" if len(modules) <= 3 else f" (+{len(modules) - 3} more)"
-            out.append(
-                Entry(
-                    f"mypy-override[{label}{more}] ({', '.join(sorted(weakened))})",
-                    start + 1,
-                )
-            )
-        i = j
+    table = ""
+    for i, line in enumerate(lines):
+        st = line.strip()
+        if st.startswith("["):
+            table = st.strip("[]")
+        elif table in _TY_RULE_TABLES and (m := _TY_WEAKENED_RE.match(st)):
+            out.append(Entry(f"ty-rule[{m.group(1)}]", i + 1))
+        elif table == "tool.ty.src" and st.startswith("exclude"):
+            out.append(Entry("ty-exclude", i + 1))
     return out
 
 
 def main(argv: list[str]) -> int:  # noqa: ARG001 -- CLI symmetry with the sibling checkers
     lines = PYPROJECT.read_text(encoding="utf-8").splitlines()
 
-    entries = [*ruff_entries(lines), *mypy_entries(lines)]
+    entries = [*ruff_entries(lines), *ty_entries(lines)]
     violations = [
         Violation(
             path=PYPROJECT,

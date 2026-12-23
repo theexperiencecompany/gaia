@@ -1,9 +1,11 @@
 """Unit tests for memory_email_tasks ARQ worker."""
 
+from typing import cast
 from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from app.workers.task_envelope import ArqJobContext
 from app.workers.tasks.memory_email_tasks import process_gmail_emails_to_memory
 
 
@@ -11,14 +13,14 @@ class TestProcessGmailEmailsToMemory:
     """Tests for process_gmail_emails_to_memory ARQ task."""
 
     @pytest.fixture
-    def ctx(self) -> dict:
+    def ctx(self) -> ArqJobContext:
         return {}
 
     # ------------------------------------------------------------------
     # Already-processed path
     # ------------------------------------------------------------------
 
-    async def test_already_processed_returns_early_message(self, ctx):
+    async def test_already_processed_returns_early_message(self, ctx: ArqJobContext):
         """When emails were already processed, return a short-circuit message."""
         with patch(
             "app.workers.tasks.memory_email_tasks.process_gmail_to_memory",
@@ -35,7 +37,7 @@ class TestProcessGmailEmailsToMemory:
     # Successful completion path
     # ------------------------------------------------------------------
 
-    async def test_processing_complete_returns_success_message(self, ctx):
+    async def test_processing_complete_returns_success_message(self, ctx: ArqJobContext):
         """When processing_complete is True, return a summary with counts."""
         with patch(
             "app.workers.tasks.memory_email_tasks.process_gmail_to_memory",
@@ -54,7 +56,7 @@ class TestProcessGmailEmailsToMemory:
         assert "user_xyz" in result
         assert "23/25" in result
 
-    async def test_processing_complete_zero_total(self, ctx):
+    async def test_processing_complete_zero_total(self, ctx: ArqJobContext):
         """Zero total emails processed is still a valid complete result."""
         with patch(
             "app.workers.tasks.memory_email_tasks.process_gmail_to_memory",
@@ -72,7 +74,7 @@ class TestProcessGmailEmailsToMemory:
         assert "completed" in result.lower()
         assert "0/0" in result
 
-    async def test_processing_complete_all_successful(self, ctx):
+    async def test_processing_complete_all_successful(self, ctx: ArqJobContext):
         """All emails processed with zero failures."""
         with patch(
             "app.workers.tasks.memory_email_tasks.process_gmail_to_memory",
@@ -94,7 +96,7 @@ class TestProcessGmailEmailsToMemory:
     # Incomplete / failure path
     # ------------------------------------------------------------------
 
-    async def test_processing_incomplete_returns_failure_message(self, ctx):
+    async def test_processing_incomplete_returns_failure_message(self, ctx: ArqJobContext):
         """When processing_complete is False, return a failure message."""
         with patch(
             "app.workers.tasks.memory_email_tasks.process_gmail_to_memory",
@@ -114,7 +116,7 @@ class TestProcessGmailEmailsToMemory:
         assert "15/20" in result
         assert "5 failed" in result
 
-    async def test_processing_incomplete_all_failed(self, ctx):
+    async def test_processing_incomplete_all_failed(self, ctx: ArqJobContext):
         """All emails fail — message reflects total failure."""
         with patch(
             "app.workers.tasks.memory_email_tasks.process_gmail_to_memory",
@@ -137,7 +139,7 @@ class TestProcessGmailEmailsToMemory:
     # Missing keys in result dict — default to 0
     # ------------------------------------------------------------------
 
-    async def test_missing_keys_default_to_zero(self, ctx):
+    async def test_missing_keys_default_to_zero(self, ctx: ArqJobContext):
         """When result dict has no total/successful/failed keys, default to 0."""
         with patch(
             "app.workers.tasks.memory_email_tasks.process_gmail_to_memory",
@@ -157,7 +159,7 @@ class TestProcessGmailEmailsToMemory:
     # Exception propagation
     # ------------------------------------------------------------------
 
-    async def test_exception_in_processor_propagates(self, ctx):
+    async def test_exception_in_processor_propagates(self, ctx: ArqJobContext):
         """Unhandled exceptions from process_gmail_to_memory propagate."""
         with patch(
             "app.workers.tasks.memory_email_tasks.process_gmail_to_memory",
@@ -167,7 +169,7 @@ class TestProcessGmailEmailsToMemory:
             with pytest.raises(RuntimeError, match="Gmail API down"):
                 await process_gmail_emails_to_memory(ctx, "user_error")
 
-    async def test_connection_error_propagates(self, ctx):
+    async def test_connection_error_propagates(self, ctx: ArqJobContext):
         """Network errors from the processor are not swallowed."""
         with patch(
             "app.workers.tasks.memory_email_tasks.process_gmail_to_memory",
@@ -183,10 +185,10 @@ class TestProcessGmailEmailsToMemory:
 
     async def test_ctx_parameter_does_not_affect_result(self):
         """The ARQ ctx dict is unused — different values must not crash."""
-        ctx_variants = [
+        ctx_variants: list[ArqJobContext] = [
             {},
             {"redis": AsyncMock()},
-            {"job_id": "abc123", "score": 42},
+            cast("ArqJobContext", {"job_id": "abc123", "score": 42}),  # a key ARQ adds
         ]
         for ctx in ctx_variants:
             with patch(
@@ -207,7 +209,7 @@ class TestProcessGmailEmailsToMemory:
     # Edge: already_processed key missing (defaults to False)
     # ------------------------------------------------------------------
 
-    async def test_already_processed_key_missing_defaults_false(self, ctx):
+    async def test_already_processed_key_missing_defaults_false(self, ctx: ArqJobContext):
         """A missing already_processed key defaults False via .get(), taking the count-based branch."""
         with patch(
             "app.workers.tasks.memory_email_tasks.process_gmail_to_memory",

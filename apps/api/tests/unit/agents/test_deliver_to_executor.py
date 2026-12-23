@@ -7,7 +7,7 @@ activity. The append is therefore followed by a recheck that starts a carry
 run when the lock is free.
 """
 
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from types import SimpleNamespace
 from typing import Any
@@ -201,7 +201,7 @@ _OLD_LOCK_SECONDS = EXECUTOR_BUSY_TTL - EXECUTOR_DEAD_HOLDER_MIN_AGE_SECONDS
 
 
 @contextmanager
-def _real_lifecycle() -> Iterator[SimpleNamespace]:
+def _real_lifecycle() -> Generator[SimpleNamespace]:
     """Run the real busy lock and inbox over fakeredis, capturing only the spawned run."""
     with (
         patch.object(er, "_spawn_detached_run") as spawn,

@@ -37,7 +37,7 @@ from app.models.trigger_subscription_models import (
 from app.models.user_models import UserDocument
 from app.services.triggers.subscription_dispatch import dispatch_to_subscribed_todos
 from shared.py.ids import new_object_id
-from tests.helpers import ensure_postgres_user
+from tests.helpers import ensure_postgres_user, last_await
 
 pytestmark = pytest.mark.e2e
 
@@ -115,7 +115,7 @@ class TestTriggerDispatchAgainstRealInfra:
         # The subscription was found by the real $elemMatch on status="active",
         # which only passes if it round-tripped whole through the update path.
         assert enqueue.await_count == 1
-        args = enqueue.await_args.args
+        args = last_await(enqueue).args
         assert args[1] == "execute_tracked_todo"
         assert args[2] == todo_id
         origin = args[3]
@@ -155,7 +155,7 @@ class TestTriggerDispatchAgainstRealInfra:
                 fired = await dispatch_to_subscribed_todos(GMAIL_SENT, None, _new_user, reply)
 
         assert fired == 1
-        _pool, task_name, woken_todo_id, origin = enqueue.await_args.args
+        _pool, task_name, woken_todo_id, origin = last_await(enqueue).args
         assert task_name == "execute_tracked_todo"
         assert woken_todo_id == todo_id
         assert origin.subscription_id == sub.id
@@ -199,7 +199,7 @@ class TestTriggerDispatchAgainstRealInfra:
                 )
 
         assert fired == 1
-        assert enqueue.await_args.args[2] == todo_id
+        assert last_await(enqueue).args[2] == todo_id
 
     async def test_any_mode_fires_on_a_single_matching_condition(self, _new_user) -> None:
         # match=any: one satisfied condition is enough, where match=all would need both.
@@ -249,7 +249,7 @@ class TestTriggerDispatchAgainstRealInfra:
         (held,) = await real_redis.lrange(f"trigger_batch:todo:{todo_id}", 0, -1)
         origin = TriggerOrigin.model_validate_json(held)
         assert (origin.subscription_id, origin.payload["message_id"]) == (sub.id, "m-2")
-        assert drain.await_args.args[1:3] == ("execute_tracked_todo", todo_id)
+        assert last_await(drain).args[1:3] == ("execute_tracked_todo", todo_id)
 
     async def test_notify_tells_the_user_and_leaves_the_todo_open(
         self, _new_user, pg_engine: AsyncEngine, worker_pool: ArqRedis

@@ -31,6 +31,7 @@ from app.models.agent_models import AgentConfigurable
 from app.models.user_models import AuthenticatedUser
 from app.services import latency_metrics
 from shared.py.analytics.catalog.agents import AgentRunCompleted, AgentRunStarted
+from tests.helpers import last_await
 
 # A run says it lives in Redis while it runs: give it a per-test Redis, never the ambient one.
 pytestmark = pytest.mark.usefixtures("fake_redis")
@@ -552,11 +553,11 @@ class TestBackgroundRunExactWiring:
             await run_executor_background(run=run, task="the task", configurable={})
             finalize = cast(AsyncMock, er._finalize_executor_run)
 
-        assert finalize.await_args.kwargs == {"cut": er.RunCut.STOPPED if stopped else None}
+        assert last_await(finalize).kwargs == {"cut": er.RunCut.STOPPED if stopped else None}
 
     async def test_execute_executor_receives_the_run_arguments(self) -> None:
         run = _run("exec-args")
-        configurable = {"conversation_source": "web"}
+        configurable: AgentConfigurable = {"conversation_source": "web"}
         with self._env(run, perf_values=[1000.0, 1000.0, 1000.5]) as env:
             await run_executor_background(run=run, task="the task", configurable=configurable)
 

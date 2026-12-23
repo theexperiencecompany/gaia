@@ -37,7 +37,7 @@ class TwitterHookTweet(TwitterTweet):
 
     author_id: str | None = None
     conversation_id: str | None = None
-    public_metrics: TwitterHookTweetPublicMetrics | None = None
+    public_metrics: TwitterHookTweetPublicMetrics | None = None  # ty: ignore[incompatible-mutable-override]  # adds fields to the parent's metrics; a parsed payload is never written
 
 
 class TwitterHookIncludes(BaseModel):

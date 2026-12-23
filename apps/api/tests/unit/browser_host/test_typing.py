@@ -160,7 +160,9 @@ async def test_an_engine_that_stops_answering_fails_the_typing_at_its_timeout(
     }
     engine.hang_on = wedged
     session = make_session(mux=engine)
-    session.focused_target_id = "t2" if wedged == "Target.attachToTarget" else None
+    monkeypatch.setattr(
+        session, "focused_target_id", "t2" if wedged == "Target.attachToTarget" else None
+    )
 
     with pytest.raises(CDPTimeoutError, match=wedged):
         async with asyncio.timeout(1):

@@ -13,6 +13,7 @@ import pytest
 
 from app.models.workflow_models import Workflow
 from app.services.workflow.scheduler import WorkflowScheduler
+from tests.helpers import present
 
 
 @pytest.fixture
@@ -30,6 +31,7 @@ class TestExecuteTask:
         workflow = MagicMock(spec=Workflow)
         workflow.id = "wf_1"
         workflow.user_id = "u_1"
+        workflow.owner_id = "u_1"
         by_id = AsyncMock(return_value="Workflow wf_1 executed successfully")
         as_chat = AsyncMock()
 
@@ -50,4 +52,4 @@ class TestExecuteTask:
         result = await scheduler.execute_task(MagicMock())
 
         assert result.success is False
-        assert "Workflow" in result.message
+        assert "Workflow" in present(result.message)

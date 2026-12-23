@@ -17,8 +17,9 @@ import sys
 from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "apps" / "api"))
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 import httpx
+from starlette.middleware.base import RequestResponseEndpoint
 import tests.offline_env  # noqa: F401 -- hermetic settings before any app import
 
 from app.api.v1.middleware.entitlement import ENTITLEMENT_RETRY_AFTER_SECONDS, EntitlementMiddleware
@@ -41,7 +42,7 @@ def build_app(user: AuthenticatedUser | None) -> FastAPI:
     app.add_middleware(EntitlementMiddleware)
 
     @app.middleware("http")
-    async def sign_in(request: Request, call_next):
+    async def sign_in(request: Request, call_next: RequestResponseEndpoint) -> Response:
         request.state.user = user
         return await call_next(request)
 
@@ -66,7 +67,7 @@ async def case(
     *,
     user: bool = True,
     path: str = PAID_ONLY_PATH,
-):
+) -> tuple[str, int, str | None, object]:
     """Run one request; return (name, status, retry_after, cache_after)."""
     user_id = new_object_id()
     key = f"{SUBSCRIPTION_PLAN_CACHE_PREFIX}{user_id}"

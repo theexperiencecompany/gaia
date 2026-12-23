@@ -10,7 +10,7 @@ from app.models.user_models import UserDocument
 from app.services.delivery.chat_channel import ChatChannel
 from app.services.outbound_delivery import OutboundResult
 from app.workers.tasks import proactive_delivery_tasks
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 MESSAGE = DeferredChatMessage(
     user_id="c6c289e49e9c05b214586038",
@@ -44,7 +44,7 @@ class TestDeliverDeferredChatMessage:
 
         assert outcome == "published"
         get_user.assert_awaited_once_with("c6c289e49e9c05b214586038")
-        kwargs = post.await_args.kwargs
+        kwargs = last_await(post).kwargs
         assert kwargs["user"].user_id == "c6c289e49e9c05b214586038"
         assert kwargs["user"].email == "u@gaia.local"
         assert kwargs["user"].auth_provider is None
@@ -78,7 +78,7 @@ class TestDeliverDeferredChatMessage:
         ):
             await proactive_delivery_tasks.deliver_deferred_chat_message({}, held)
 
-        assert post.await_args.kwargs["message"].image_url == "https://cdn.test/brief.png"
+        assert last_await(post).kwargs["message"].image_url == "https://cdn.test/brief.png"
 
     async def test_a_user_deleted_while_it_was_held_drops_it_with_a_warning(self) -> None:
         async with captured_wide_event() as event:

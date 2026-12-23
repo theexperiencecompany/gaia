@@ -9,7 +9,7 @@ by a frame, a batch or a raw command.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 import contextlib
 from dataclasses import dataclass
 import itertools
@@ -550,7 +550,7 @@ class _ServingRunner:
 @contextlib.asynccontextmanager
 async def _serving_runner(
     gated: _Gated, sandbox_venv: Path, home: Path
-) -> AsyncIterator[_ServingRunner]:
+) -> AsyncGenerator[_ServingRunner]:
     """Start the real sandbox runner on a fresh host session and wait for it to serve."""
     # The runner directory as the API ships it: the runner beside the wire it imports.
     runner_dir = home / "runner"

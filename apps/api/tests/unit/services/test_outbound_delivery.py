@@ -17,7 +17,7 @@ from app.models.chat_models import ConversationSource
 from app.services import outbound_delivery as od
 from app.services.platform_link_service import PlatformLinkService
 from app.utils.log_identifiers import hash_platform_user_id
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 
 class TestPublishOutboundMessage:
@@ -505,7 +505,7 @@ class TestAFailedOutboundSendIsExplainedOnTheWideEvent:
 
 def _alert(report: AsyncMock) -> dict[str, object]:
     """Return the one failure report_delivery_failure got, minus its timestamp."""
-    (failure,) = report.await_args.args
+    (failure,) = last_await(report).args
     return failure.model_dump(exclude={"occurred_at"})
 
 

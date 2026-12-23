@@ -1,5 +1,7 @@
 """Expo push: an approval request wakes the user's phones, with approve and deny buttons."""
 
+from typing import override
+
 import httpx
 from pydantic import BaseModel, Field
 
@@ -52,13 +54,16 @@ class PushChannelAdapter(ChannelAdapter[PushMessage]):
     """Sends the notification to every active Expo token the user registered."""
 
     @property
+    @override
     def channel_type(self) -> DeliveryChannelType:
         return CHANNEL_TYPE_PUSH
 
+    @override
     def can_handle(self, notification: NotificationRequest) -> bool:
         """Return True for an approval request only: the phone is woken for nothing else."""
         return notification.source is NotificationSourceEnum.APPROVAL
 
+    @override
     async def transform(self, notification: NotificationRequest) -> PushMessage:
         """Carry the notification id and the approval it asks for, so a tap opens it."""
         details = notification.details
@@ -76,6 +81,7 @@ class PushChannelAdapter(ChannelAdapter[PushMessage]):
             },
         )
 
+    @override
     async def deliver(self, content: PushMessage, user_id: str) -> ChannelDeliveryStatus:
         """Post the message to Expo in batches and retire the tokens Expo says are gone."""
         tokens = await device_token_repository.list_active_tokens(user_id)

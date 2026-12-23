@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 
 from _common import Violation
+from _schema_index import explicit_column_name
 
 RULE = "sql-reserved-words"
 WHY = "a reserved-word column left unquoted in raw SQL makes the CHECK or index fail to parse in Postgres"
@@ -135,7 +136,9 @@ _WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 def _call_name(node: ast.Call) -> str | None:
     func = node.func
-    return func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", None)
+    if isinstance(func, ast.Attribute):
+        return func.attr
+    return func.id if isinstance(func, ast.Name) else None
 
 
 def _sql_call_names(tree: ast.Module) -> set[str]:
@@ -155,10 +158,12 @@ def _reserved_columns(tree: ast.Module) -> set[str]:
             value = node.value
             if isinstance(value, ast.Call) and _call_name(value) in _COLUMN_CALLS:
                 columns.add(node.target.id)
-        if isinstance(node, ast.Call) and _call_name(node) in _COLUMN_CALLS and node.args:
-            first = node.args[0]
-            if isinstance(first, ast.Constant) and isinstance(first.value, str):
-                columns.add(first.value)
+        if (
+            isinstance(node, ast.Call)
+            and _call_name(node) in _COLUMN_CALLS
+            and (name := explicit_column_name(node))
+        ):
+            columns.add(name)
     return {column for column in columns if column.lower() in POSTGRES_RESERVED}
 
 

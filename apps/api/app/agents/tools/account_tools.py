@@ -13,6 +13,7 @@ from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
 from app.agents.tools.core.mutations import (
+    AfterSuccess,
     define_mutation_tool,
     mutation_failure_text,
     user_id_from_config,
@@ -213,8 +214,9 @@ update_notification_settings = define_mutation_tool(
     ),
     args_model=UpdateNotificationSettingsArgs,
     apply=set_notification_channels,
-    event=AccountSettingChanged(area="notifications"),
-    resync=schedule_account_sync,
+    after=AfterSuccess(
+        resync=schedule_account_sync, event=AccountSettingChanged(area="notifications")
+    ),
 )
 
 update_preferences = define_mutation_tool(
@@ -226,8 +228,9 @@ update_preferences = define_mutation_tool(
     ),
     args_model=UpdatePreferencesArgs,
     apply=set_preferences,
-    event=AccountSettingChanged(area="preferences"),
-    resync=schedule_account_sync,
+    after=AfterSuccess(
+        resync=schedule_account_sync, event=AccountSettingChanged(area="preferences")
+    ),
 )
 
 set_selected_voice = define_mutation_tool(
@@ -239,8 +242,7 @@ set_selected_voice = define_mutation_tool(
     ),
     args_model=SetSelectedVoiceArgs,
     apply=select_voice,
-    event=AccountSettingChanged(area="voice"),
-    resync=schedule_account_sync,
+    after=AfterSuccess(resync=schedule_account_sync, event=AccountSettingChanged(area="voice")),
 )
 
 
@@ -434,7 +436,7 @@ set_brief_rule = define_mutation_tool(
     ),
     args_model=SetBriefRuleArgs,
     apply=_set,
-    event=AccountSettingChanged(area="brief_app_rules"),
+    after=AfterSuccess(event=AccountSettingChanged(area="brief_app_rules")),
 )
 
 remove_brief_rule = define_mutation_tool(
@@ -443,7 +445,7 @@ remove_brief_rule = define_mutation_tool(
     description="Remove one of the user's brief rules by its id, when they ask to undo it.",
     args_model=RemoveBriefRuleArgs,
     apply=_remove,
-    event=AccountSettingChanged(area="brief_app_rules"),
+    after=AfterSuccess(event=AccountSettingChanged(area="brief_app_rules")),
 )
 
 

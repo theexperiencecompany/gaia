@@ -8,7 +8,7 @@ and pause logic run for real.
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Generator, Mapping
 from contextlib import ExitStack, contextmanager
 from datetime import UTC, datetime, timedelta
 import time
@@ -42,7 +42,7 @@ from app.services.sandbox.pool import PooledSandbox, refresh_sandbox_timeout
 from app.workers.task_envelope import ArqJobContext
 from app.workers.tasks import sandbox_tasks
 from app.workers.tasks.sandbox_tasks import LabTickOutcome
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 pytestmark = pytest.mark.unit
 
@@ -203,7 +203,7 @@ class _Tick:
         *,
         minutes_left: float = 50,
         broken: frozenset[str] = frozenset(),
-    ) -> Iterator[None]:
+    ) -> Generator[None]:
         self.lookup.return_value = list(todos_by_user)
 
         def acquire(user_id: str) -> _FakeAcquire:
@@ -434,7 +434,7 @@ class TestSaveAgentsHome:
         run.assert_awaited_once_with(
             agents_home.SAVE_COMMAND, timeout=agents_home.SAVE_TIMEOUT_SECONDS
         )
-        assert agents_home.SAVE_SCRIPT in run.await_args.args[0]
+        assert agents_home.SAVE_SCRIPT in last_await(run).args[0]
         report.assert_not_awaited()
 
     async def test_a_home_whose_setup_failed_is_not_reported_as_a_failed_save(self) -> None:
@@ -509,7 +509,9 @@ class TestRefreshTimeout:
 
 class TestReportSandboxEvent:
     @contextmanager
-    def _world(self, todos: list[TodoDocument]) -> Iterator[tuple[AsyncMock, AsyncMock, AsyncMock]]:
+    def _world(
+        self, todos: list[TodoDocument]
+    ) -> Generator[tuple[AsyncMock, AsyncMock, AsyncMock]]:
         with (
             patch(
                 f"{EVENTS_MODULE}.todo_repository.find_active_by_user_and_trigger",

@@ -18,9 +18,10 @@ import json
 import os
 from pathlib import Path
 import sys
-from typing import Any
+from typing import Any, cast
 
 from composio import Composio
+from openai.types.chat import ChatCompletionToolParam
 
 # Add the app directory to the path for imports
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -28,6 +29,10 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 # Set environment for local development
 if not os.getenv("ENV"):
     os.environ["ENV"] = "development"
+
+
+#: The client Composio() builds with no provider: the OpenAI one.
+_OpenAIComposio = Composio[ChatCompletionToolParam, list[ChatCompletionToolParam]]
 
 
 def load_integrations() -> list[dict[str, Any]]:
@@ -48,7 +53,7 @@ def load_integrations() -> list[dict[str, Any]]:
     return integrations
 
 
-def fetch_triggers_for_app(composio: Composio, app_name: str) -> list[dict[str, Any]]:
+def fetch_triggers_for_app(composio: _OpenAIComposio, app_name: str) -> list[object]:
     """Fetch available triggers for a specific app/toolkit."""
     try:
         # Use triggers.list() with toolkit_slugs parameter (correct method)
@@ -107,8 +112,9 @@ def format_config_schema(config: object) -> str:
 
     if isinstance(config, dict):
         lines = []
-        properties = config.get("properties", config)
-        required = config.get("required", [])
+        schema = cast("dict[str, object]", config)
+        properties = cast("dict[str, object]", schema.get("properties", schema))
+        required = cast("list[str]", schema.get("required", []))
 
         for key, value in properties.items():
             if isinstance(value, dict):
@@ -133,13 +139,7 @@ def format_config_schema(config: object) -> str:
     return f"  {config}"
 
 
-def main():
-    """Fetch and display triggers."""
-    print("=" * 80)
-    print("COMPOSIO TRIGGERS FETCH SCRIPT")
-    print("=" * 80)
-    print()
-
+def _init_composio() -> _OpenAIComposio:
     # Initialize Composio
     try:
         from app.config.settings import settings
@@ -153,7 +153,10 @@ def main():
     except Exception as e:
         print(f"ERROR: Failed to initialize Composio client: {e}")
         sys.exit(1)
+    return composio
 
+
+def _load_integrations_or_exit() -> list[dict[str, Any]]:
     # Load integrations
     try:
         integrations = load_integrations()
@@ -161,6 +164,59 @@ def main():
     except Exception as e:
         print(f"ERROR: Failed to load integrations: {e}")
         sys.exit(1)
+    return integrations
+
+
+def _print_triggers(integration: dict[str, Any], triggers: list[object]) -> list[dict[str, Any]]:
+    """Print each trigger and return the extracted info for the JSON output."""
+    infos: list[dict[str, Any]] = []
+    for trigger in triggers:
+        try:
+            info = extract_trigger_info(trigger)
+            infos.append(info)
+
+            # Check if this trigger is already configured
+            is_existing = info["slug"] in integration["existing_triggers"]
+            status = "✅ CONFIGURED" if is_existing else "⚪ AVAILABLE"
+
+            print(f"   {status} {info['slug']}")
+            print(f"      Name: {info['name']}")
+            print(f"      Description: {info['description']}")
+
+            if "config_schema" in info:
+                print("      Config:")
+                print(format_config_schema(info["config_schema"]))
+
+            print()
+
+        except Exception as e:
+            print(f"   Error processing trigger: {e}")
+    return infos
+
+
+def _print_summary(integrations: list[dict[str, Any]], all_triggers: dict[str, Any]) -> None:
+    # Summary
+    total_available = sum(len(triggers) for triggers in all_triggers.values())
+    total_configured = sum(len(integration["existing_triggers"]) for integration in integrations)
+
+    print("=" * 80)
+    print("SUMMARY")
+    print("=" * 80)
+    print(f"  Total integrations scanned: {len(integrations)}")
+    print(f"  Total triggers available: {total_available}")
+    print(f"  Total triggers already configured: {total_configured}")
+    print("=" * 80)
+
+
+def main() -> None:
+    """Fetch and display triggers."""
+    print("=" * 80)
+    print("COMPOSIO TRIGGERS FETCH SCRIPT")
+    print("=" * 80)
+    print()
+
+    composio = _init_composio()
+    integrations = _load_integrations_or_exit()
 
     print()
     print("-" * 80)
@@ -183,30 +239,7 @@ def main():
             print()
             continue
 
-        all_triggers[toolkit] = []
-
-        for trigger in triggers:
-            try:
-                info = extract_trigger_info(trigger)
-                all_triggers[toolkit].append(info)
-
-                # Check if this trigger is already configured
-                is_existing = info["slug"] in integration["existing_triggers"]
-                status = "✅ CONFIGURED" if is_existing else "⚪ AVAILABLE"
-
-                print(f"   {status} {info['slug']}")
-                print(f"      Name: {info['name']}")
-                print(f"      Description: {info['description']}")
-
-                if "config_schema" in info:
-                    print("      Config:")
-                    print(format_config_schema(info["config_schema"]))
-
-                print()
-
-            except Exception as e:
-                print(f"   Error processing trigger: {e}")
-
+        all_triggers[toolkit] = _print_triggers(integration, triggers)
         print("-" * 80)
         print()
 
@@ -218,17 +251,7 @@ def main():
     print(f"✓ Full output saved to: {output_file}")
     print()
 
-    # Summary
-    total_available = sum(len(triggers) for triggers in all_triggers.values())
-    total_configured = sum(len(integration["existing_triggers"]) for integration in integrations)
-
-    print("=" * 80)
-    print("SUMMARY")
-    print("=" * 80)
-    print(f"  Total integrations scanned: {len(integrations)}")
-    print(f"  Total triggers available: {total_available}")
-    print(f"  Total triggers already configured: {total_configured}")
-    print("=" * 80)
+    _print_summary(integrations, all_triggers)
 
 
 if __name__ == "__main__":

@@ -48,6 +48,7 @@ from app.models.workflow_models import (
 from app.services.workflow.integration_pause import PauseOutcome
 from app.services.workflow.playbook.record import PlaybookPick
 from app.services.workflow.playbook.workflow_hash import workflow_hash
+from tests.helpers import at
 
 TOOLS_MODULE = "app.agents.tools.playbook_tools"
 PARSER_MODULE = "app.services.workflow.playbook.parser"
@@ -1392,7 +1393,7 @@ class TestWritePlaybookAgainstTheAuthoringRun:
         assert first["tool"] == "execute"
         args = first["args"]
         assert isinstance(args, dict)
-        assert args["data"] == {"query": "is:unread"}
+        assert at(args, "data") == {"query": "is:unread"}
 
 
 @pytest.mark.unit

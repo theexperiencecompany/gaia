@@ -11,6 +11,7 @@ from app.models.todo_models import (
     TodoResponse,
 )
 from tests.conftest import FAKE_USER
+from tests.helpers import last_await
 
 USER_ID = FAKE_USER.user_id
 
@@ -117,7 +118,7 @@ class TestTodosSingleItemRoutesStillWork:
 
         assert response.status_code == 200, response.text
         assert response.json()["id"] == real_id
-        assert mock_update.await_args.args[0] == real_id
+        assert last_await(mock_update).args[0] == real_id
         mock_bulk_update.assert_not_called()
 
     async def test_delete_single_todo_still_deletes(self, test_client) -> None:
@@ -134,5 +135,5 @@ class TestTodosSingleItemRoutesStillWork:
             response = await test_client.delete(f"/api/v1/todos/{real_id}")
 
         assert response.status_code == 204, response.text
-        assert mock_delete.await_args.args[0] == real_id
+        assert last_await(mock_delete).args[0] == real_id
         mock_bulk_delete.assert_not_called()

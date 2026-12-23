@@ -13,6 +13,7 @@ from typing import Annotated, Any
 from unittest.mock import patch
 
 from langchain_core.tools import BaseTool, tool
+from langchain_core.tools.base import ArgsSchema
 from pydantic import Field, TypeAdapter, ValidationError, v1
 import pytest
 import yaml
@@ -32,6 +33,7 @@ from app.services.workflow.playbook.parser import (
     dump_playbook,
     validate_playbook,
 )
+from tests.helpers import unchecked
 
 MODULE = "app.services.workflow.playbook.parser"
 PlaybookStep_adapter: TypeAdapter[ToolStep | ForEachStep] = TypeAdapter(PlaybookStep)
@@ -968,7 +970,7 @@ steps:
         class _LegacyExec(BaseTool):
             name: str = "run_query"
             description: str = "Run a query"
-            args_schema: type[v1.BaseModel] = _LegacyArgs
+            args_schema: ArgsSchema | None = unchecked(_LegacyArgs)  # a v1 schema
 
             def _run(self, **kwargs: Any) -> dict[str, Any]:
                 return {}

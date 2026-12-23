@@ -11,7 +11,7 @@ single-id entity cache.
 
 import datetime as dt
 from datetime import UTC, datetime
-from typing import ClassVar
+from typing import ClassVar, override
 
 from pydantic import BaseModel
 from sqlalchemy import (
@@ -37,6 +37,7 @@ from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.postgres_base import DESCENDING, UserScopedPostgresRepository
 from app.db.repositories.sql_arrays import appended_unique
 from app.db.tables.briefings import BriefingRow
+from app.db.typed_sql import typed_sql
 from app.models.brief_document_models import (
     BriefCardRecord,
     BriefDelivery,
@@ -157,16 +158,18 @@ def _card_payload() -> ColumnElement[object]:
             _JSON_EMPTY_ARRAY,
         )
     ).scalar_subquery()
-    return func.jsonb_build_object(
-        _HEADLINE,
-        BriefingRow.payload[_HEADLINE],
-        _TEMPLATE_FAMILY,
-        BriefingRow.payload[_TEMPLATE_FAMILY],
-        _PAYLOAD_STAMP_CITY,
-        BriefingRow.payload[_PAYLOAD_STAMP_CITY],
-        _SECTIONS,
-        sections,
-    ).label("payload")
+    return typed_sql(
+        func.jsonb_build_object(
+            _HEADLINE,
+            BriefingRow.payload[_HEADLINE],
+            _TEMPLATE_FAMILY,
+            BriefingRow.payload[_TEMPLATE_FAMILY],
+            _PAYLOAD_STAMP_CITY,
+            BriefingRow.payload[_PAYLOAD_STAMP_CITY],
+            _SECTIONS,
+            sections,
+        ).label("payload")
+    )
 
 
 def _card_columns() -> tuple[SQLCoreOperations[object], ...]:
@@ -188,6 +191,7 @@ class BriefingsRepository(UserScopedPostgresRepository[BriefingModel, BriefingUp
 
     # ------------------------------------------------- row <-> document mapping
 
+    @override
     def _document_columns(self) -> list[ColumnElement[object]]:
         return [
             *super()._document_columns(),
@@ -197,6 +201,7 @@ class BriefingsRepository(UserScopedPostgresRepository[BriefingModel, BriefingUp
             ),
         ]
 
+    @override
     def _to_model(self, row: RowMapping) -> BriefingModel:
         fields: dict[str, object] = {
             name: row[name]
@@ -206,6 +211,7 @@ class BriefingsRepository(UserScopedPostgresRepository[BriefingModel, BriefingUp
         fields[_DELIVERY] = _delivery_of(row)
         return BriefingModel.model_validate(fields)
 
+    @override
     def _row_values(self, doc: BriefingModel) -> dict[str, object]:
         return {**self._dump(doc), **_delivery_values(doc.delivery)}
 

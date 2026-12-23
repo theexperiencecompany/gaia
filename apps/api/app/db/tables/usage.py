@@ -12,8 +12,7 @@ from sqlalchemy import (
     Text,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped
 
 from app.constants.chat import ConversationSource
 from app.constants.llm import BackgroundCostChannel
@@ -30,7 +29,9 @@ from app.db.tables.columns import (
     AwareDateTime,
     OnDelete,
     created_at_column,
+    jsonb,
     literal_members,
+    mapped_column,
     members,
     object_id,
     one_of,
@@ -166,7 +167,7 @@ class UsageSnapshotRow(Base):
     user_id: Mapped[str] = user_id_column()
     plan_type: Mapped[str] = mapped_column(Text, nullable=False)
     features: Mapped[list[dict[str, object]]] = mapped_column(
-        JSONB,
+        jsonb(),
         nullable=False,
         server_default="[]",
         comment="FeatureUsage per feature and period; replaced whole on every hourly merge",

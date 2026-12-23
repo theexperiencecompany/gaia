@@ -326,9 +326,9 @@ async def list_providers(
 
 
 @router.put("/providers/{provider}")
-@limiter.limit("20/minute")
+@limiter.route("20/minute")
 async def put_provider(
-    request: Request,  # noqa: ARG001 -- slowapi's @limiter.limit requires request in the handler signature
+    request: Request,  # noqa: ARG001 -- slowapi's limit requires request in the handler signature
     provider: CredentialProviderName,
     body: ProviderCredentialBody,
     user: Annotated[AuthenticatedUser, Depends(require_instance_admin)],
@@ -351,9 +351,9 @@ async def put_provider(
 
 
 @router.delete("/providers/{provider}")
-@limiter.limit("20/minute")
+@limiter.route("20/minute")
 async def remove_provider(
-    request: Request,  # noqa: ARG001 -- slowapi's @limiter.limit requires request in the handler signature
+    request: Request,  # noqa: ARG001 -- slowapi's limit requires request in the handler signature
     provider: CredentialProviderName,
     user: Annotated[AuthenticatedUser, Depends(require_instance_admin)],
 ) -> dict[str, bool]:
@@ -366,9 +366,9 @@ async def remove_provider(
 
 
 @router.post("/providers/{provider}/test")
-@limiter.limit("5/minute")
+@limiter.route("5/minute")
 async def test_provider(
-    request: Request,  # noqa: ARG001 -- slowapi's @limiter.limit requires request in the handler signature
+    request: Request,  # noqa: ARG001 -- slowapi's limit requires request in the handler signature
     provider: CredentialProviderName,
     body: ProviderCredentialBody,
     user: Annotated[AuthenticatedUser, Depends(require_instance_admin)],

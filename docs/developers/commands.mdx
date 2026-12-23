@@ -46,7 +46,7 @@ All of GAIA's development commands are [mise](https://mise.jdx.dev) tasks. Run t
 | `mise run lint:fix` | Fix lint findings, format, and sort imports |
 | `mise run lint:py` | Lint and format-check every Python file in the repository, exactly as CI does |
 | `mise run lint:py:fix` | The same, fixing what it can |
-| `mise run type-check` | Type-check every project (TypeScript and mypy) |
+| `mise run type-check` | Type-check every project (TypeScript and ty) |
 | `mise run format` | Fix whitespace and indentation only. Use `lint:fix` to also sort imports |
 | `mise run format:check` | Check formatting without changing files |
 | `mise ci:local --only <lane>` | Run one CI check locally, at CI's pinned versions. `--list` prints the checks |
@@ -85,13 +85,13 @@ Add `:affected` to `lint`, `type-check`, `format`, `build` or `test` to run it o
 Each app also has its own `mise.toml` with tasks specific to it. Run them from the root with `//`, or from inside the app folder without it:
 
 ```bash
-mise //apps/api:mypy     # from the root
-cd apps/api && mise mypy # from inside the app
+mise //apps/api:type-check     # from the root
+cd apps/api && mise type-check # from inside the app
 ```
 
 | App | Useful tasks |
 | --- | --- |
-| `apps/api` | `mypy`, `bandit` (security scan), `pip:audit`, `secrets` (find committed secrets), `schema` (API schema tests), `seed:workflows` |
+| `apps/api` | `type-check`, `bandit` (security scan), `pip:audit`, `secrets` (find committed secrets), `schema` (API schema tests), `seed:workflows` |
 | `apps/web` | `analyze` (bundle size), `knip` (unused files and exports), `clean:cache` |
 | `apps/mobile` | `android`, `ios`, `dev:clear` (clear the Metro cache), `prebuild`, `build:dev`, `build:preview`, `build:prod`, `submit` (EAS cloud builds and store submission) |
 | `apps/desktop` | `dev` (API, web and Electron), `dist` (installer for this platform), `dist:mac`, `dist:win`, `dist:linux` |

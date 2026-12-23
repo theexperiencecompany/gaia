@@ -24,12 +24,12 @@ import json
 import os
 import secrets
 import time
-from typing import TypedDict
+from typing import TypedDict, cast
 
 from composio import Composio
 import httpx
 from langchain_core.runnables import RunnableConfig
-from langgraph.graph import END, START, StateGraph
+from langgraph.graph import END, START
 from langgraph.types import StreamMode
 import pytest
 
@@ -44,6 +44,7 @@ from app.services.composio.langchain_composio_service import StructuredTool
 from app.services.integrations.integration_connection_service import (
     connect_composio_integration,
 )
+from tests.helpers import at, present, state_graph
 
 # Live configuration — read once at collection time so the skip reasons are
 # specific about what is missing.
@@ -160,7 +161,7 @@ def integration() -> OAuthIntegration:
 @pytest.fixture
 def auth_config_id(integration: OAuthIntegration) -> str:
     assert integration.composio_config is not None
-    return integration.composio_config.auth_config_id
+    return present(integration.composio_config.auth_config_id)
 
 
 @pytest.fixture
@@ -210,7 +211,7 @@ class _ToolRun:
         for event in self.custom_events:
             payload = event.get("integration_connection_required")
             if isinstance(payload, dict):
-                return payload
+                return cast("dict[str, object]", payload)
         return None
 
 
@@ -231,7 +232,11 @@ async def _run_tool_in_graph(
         # runtime and the metadata below, exactly as a ToolNode invocation does.
         return {"result": await tool.ainvoke(args)}
 
-    builder = StateGraph(_ToolRunState, input_schema=_ToolRunState, output_schema=_ToolRunState)
+    builder = state_graph(
+        _ToolRunState,
+        input_schema=_ToolRunState,
+        output_schema=_ToolRunState,
+    )
     builder.add_node("call_tool", call_tool)
     builder.add_edge(START, "call_tool")
     builder.add_edge("call_tool", END)
@@ -414,10 +419,10 @@ async def test_l2_revoked_account_expires_the_integration_at_tool_execution(
         assert isinstance(run.result, dict), (
             f"expected the structured dead-account failure, got {run.result!r}"
         )
-        assert run.result["successful"] is False
-        assert integration.name in str(run.result["error"]), (
+        assert at(run.result, "successful") is False
+        assert integration.name in str(at(run.result, "error")), (
             f"the agent was handed a failure that never names the integration to reconnect: "
-            f"{run.result['error']!r}"
+            f"{at(run.result, 'error')!r}"
         )
 
         card = run.connect_card

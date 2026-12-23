@@ -20,7 +20,7 @@ import asyncio
 from dataclasses import dataclass, field
 from pathlib import Path
 import sys
-from typing import Final
+from typing import Final, cast
 
 # Ensure app is on path
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -49,7 +49,11 @@ class BackfillResult:
 def _gmail_sent_target() -> tuple[str, TriggerConfig]:
     """Return GAIA's Gmail auth config id and the sent-mail trigger connect arms."""
     gmail = get_integration_by_id(GMAIL_INTEGRATION_ID)
-    if gmail is None or gmail.composio_config is None:
+    if (
+        gmail is None
+        or gmail.composio_config is None
+        or gmail.composio_config.auth_config_id is None
+    ):
         raise RuntimeError("The Gmail integration has no Composio config to backfill against")
     for trigger in gmail.associated_triggers:
         if trigger.slug == GMAIL_EMAIL_SENT_COMPOSIO_SLUG:
@@ -90,7 +94,7 @@ async def _armed_user_ids(service: ComposioService, auth_config_id: str) -> set[
             limit=_PAGE_SIZE,
         )
         user_ids.update(instance.user_id for instance in page.items)
-        cursor = page.next_cursor
+        cursor = cast("str | None", page.next_cursor)
         if not cursor:
             return user_ids
 

@@ -12,9 +12,8 @@ import asyncio
 from collections.abc import Coroutine
 from datetime import UTC, datetime, timedelta, tzinfo
 from http import HTTPStatus
-from typing import TypeVar
+from typing import TypeVar, cast
 
-from composio import Composio
 from composio.types import ExecuteRequestFn
 from langgraph.config import get_config
 from pydantic import TypeAdapter
@@ -56,6 +55,7 @@ from app.models.common_models import GatherContextInput
 from app.models.integrations.composio import CustomToolAuthCredentials
 from app.models.tool_card_registry import tool_card
 from app.services import calendar_service
+from app.services.composio.langchain_composio_service import ComposioClient
 from app.services.composio.proxy_client import ProxyRequest, proxy_request_sync
 from app.templates.docstrings.calendar_tool_docs import (
     CUSTOM_ADD_RECURRENCE as CUSTOM_ADD_RECURRENCE_DOC,
@@ -249,7 +249,7 @@ def _resolve_event_bounds(
     )
 
 
-def register_calendar_custom_tools(composio: Composio) -> list[str]:
+def register_calendar_custom_tools(composio: ComposioClient) -> list[str]:
     """Register calendar tools as Composio custom tools."""
 
     @composio.tools.custom_tool(toolkit="GOOGLECALENDAR")
@@ -360,7 +360,7 @@ def register_calendar_custom_tools(composio: Composio) -> list[str]:
                     try:
                         event_start = datetime.fromisoformat(start_time)
                         if event_start > now:
-                            next_event = event.model_dump()
+                            next_event = cast("dict[str, object]", event.model_dump())
                             break
                     except (ValueError, TypeError) as e:
                         log.debug(

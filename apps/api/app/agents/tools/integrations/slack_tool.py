@@ -1,6 +1,5 @@
 """Slack tools using Composio custom tool infrastructure."""
 
-from composio import Composio
 from composio.types import ExecuteRequestFn
 
 from app.constants.log_tags import LogTag
@@ -8,11 +7,12 @@ from app.models.agent_models import run_local_today
 from app.models.common_models import GatherContextInput
 from app.models.integrations.composio import CustomToolAuthCredentials
 from app.models.integrations.slack import SlackSearchMatch, SlackSearchResult
+from app.services.composio.langchain_composio_service import ComposioClient
 from app.utils.context_utils import execute_tool
 from shared.py.wide_events import log
 
 
-def register_slack_custom_tools(composio: Composio) -> list[str]:
+def register_slack_custom_tools(composio: ComposioClient) -> list[str]:
     """Register Slack tools as Composio custom tools."""
 
     @composio.tools.custom_tool(toolkit="SLACK")

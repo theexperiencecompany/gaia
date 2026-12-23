@@ -13,7 +13,7 @@ subsequent cold connect (post worker restart, post LRU eviction) skips it.
 
 from functools import lru_cache
 import json
-from typing import Annotated, cast
+from typing import Annotated, cast, override
 
 from langchain_core.tools import BaseTool
 from mcp.types import Tool
@@ -34,7 +34,7 @@ _ORIGINAL_JSONSCHEMA_TO_PYDANTIC = _mcp_use_lc_adapter.jsonschema_to_pydantic
 def _cached_jsonschema_to_pydantic_by_key(schema_key: str) -> type[BaseModel]:
     # mcp_use's jsonschema_to_pydantic is untyped (returns Any); it always
     # builds a pydantic model class from a JSON schema.
-    return cast(type[BaseModel], _ORIGINAL_JSONSCHEMA_TO_PYDANTIC(json.loads(schema_key)))
+    return _ORIGINAL_JSONSCHEMA_TO_PYDANTIC(json.loads(schema_key))
 
 
 def _memoized_jsonschema_to_pydantic(schema: dict[str, object]) -> type[BaseModel]:
@@ -47,11 +47,11 @@ def _memoized_jsonschema_to_pydantic(schema: dict[str, object]) -> type[BaseMode
     try:
         key = json.dumps(schema, sort_keys=True)
     except (TypeError, ValueError):
-        return cast(type[BaseModel], _ORIGINAL_JSONSCHEMA_TO_PYDANTIC(schema))
+        return _ORIGINAL_JSONSCHEMA_TO_PYDANTIC(schema)
     return _cached_jsonschema_to_pydantic_by_key(key)
 
 
-_mcp_use_lc_adapter.jsonschema_to_pydantic = _memoized_jsonschema_to_pydantic
+_mcp_use_lc_adapter.jsonschema_to_pydantic = _memoized_jsonschema_to_pydantic  # ty: ignore[invalid-assignment]  # the patch replaces it on purpose
 
 
 def _a_string_or_none(value: object) -> object:
@@ -119,7 +119,7 @@ def _normalized(tool: Tool, integration_id: str) -> Tool:
 
 async def _list_tools(connector: BaseConnector, integration_id: str) -> list[Tool]:
     try:
-        mcp_tools: list[Tool] = await connector.list_tools()
+        mcp_tools = cast("list[Tool]", await connector.list_tools())
     except Exception as e:
         log.error(
             f"{LogTag.MCP} Failed to list tools",
@@ -139,6 +139,7 @@ async def _list_tools(connector: BaseConnector, integration_id: str) -> list[Too
 class ResilientLangChainAdapter(SanitizingLangChainAdapter):
     """LangChain adapter that skips the tools whose schemas fail to convert, keeping the rest."""
 
+    @override
     async def create_tools(self, client: MCPClient) -> list[BaseTool]:
         """Create LangChain tools, skipping any with invalid schemas."""
         sessions = client.get_all_active_sessions()

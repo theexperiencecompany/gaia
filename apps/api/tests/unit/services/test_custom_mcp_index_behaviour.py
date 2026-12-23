@@ -10,6 +10,7 @@ from app.services.mcp.custom_mcp_index import (
     CustomMcpIndexRequest,
     index_custom_mcp_as_subagent,
 )
+from tests.helpers import last_await
 
 
 class _Tool(NamedTuple):
@@ -24,7 +25,7 @@ async def _indexed_description(request: CustomMcpIndexRequest) -> str:
 
     await index_custom_mcp_as_subagent(store, request)
 
-    (ops,) = batch.await_args.args
+    (ops,) = last_await(batch).args
     (put_op,) = ops
     assert isinstance(put_op, PutOp)
     assert put_op.namespace == ("subagents",)

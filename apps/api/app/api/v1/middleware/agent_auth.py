@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from app.config.settings import settings
 from app.constants.auth import AGENT_TOKEN_EXPIRY_MINUTES, JWT_ALGORITHM
+from app.utils.configured import configured
 
 AGENT_SECRET = settings.AGENT_SECRET
 
@@ -30,7 +31,7 @@ class AgentTokenInfo(BaseModel):
 def verify_agent_token(token: str) -> AgentTokenInfo | None:
     try:
         claims = AgentTokenClaims.model_validate(
-            jwt.decode(token, AGENT_SECRET, algorithms=[JWT_ALGORITHM])
+            jwt.decode(token, configured(AGENT_SECRET, "AGENT_SECRET"), algorithms=[JWT_ALGORITHM])
         )
     except (jwt.PyJWTError, ValidationError):
         return None
@@ -47,4 +48,4 @@ def create_agent_token(user_id: str, expires_minutes: int = AGENT_TOKEN_EXPIRY_M
         "exp": expire,
         "iat": datetime.now(UTC),
     }
-    return jwt.encode(payload, AGENT_SECRET, algorithm=JWT_ALGORITHM)
+    return jwt.encode(payload, configured(AGENT_SECRET, "AGENT_SECRET"), algorithm=JWT_ALGORITHM)

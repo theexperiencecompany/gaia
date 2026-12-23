@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 import json
-from typing import Any
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import fakeredis
@@ -328,7 +328,7 @@ def sync_redis(monkeypatch: pytest.MonkeyPatch) -> fakeredis.FakeRedis:
 def _sync_record(client: fakeredis.FakeRedis) -> list[RecordedCall]:
     recorded = client.lrange(f"{RUN_RECORD_PREFIX}{STREAM_ID}", 0, -1)
     assert isinstance(recorded, list)
-    return [RecordedCall.model_validate_json(raw) for raw in recorded]
+    return [RecordedCall.model_validate_json(cast(str, raw)) for raw in recorded]
 
 
 def test_a_sync_call_is_recorded_with_the_models_args_and_kept_for_the_ttl(

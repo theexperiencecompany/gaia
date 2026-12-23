@@ -125,7 +125,7 @@ class GmailMessageParser:
             parser = email.parser.BytesParser(policy=email.policy.default)
             # BytesParser is typed as producing a plain Message; under
             # ``email.policy.default`` it always builds an EmailMessage.
-            return cast("email.message.EmailMessage", parser.parsebytes(raw_email_bytes))
+            return parser.parsebytes(raw_email_bytes)
 
         # Manual parsing from payload structure
         payload = self.gmail_message.payload
@@ -200,7 +200,7 @@ class GmailMessageParser:
         """Return the named RFC 5322 header, or "" when it is absent or the parse failed."""
         if not self._parsed or not self.email_message:
             return ""
-        return self.email_message.get(name, "")
+        return cast("str", self.email_message.get(name, ""))
 
     @property
     def subject(self) -> str:
@@ -259,8 +259,7 @@ class GmailMessageParser:
                         continue
                     if isinstance(payload, bytes):
                         return payload.decode("utf-8", errors="ignore")
-                    if isinstance(payload, str):
-                        return payload
+                    return payload
 
         # If no text/plain, extract from HTML
         html = self.html_content
@@ -292,8 +291,7 @@ class GmailMessageParser:
                         continue
                     if isinstance(payload, bytes):
                         return payload.decode("utf-8", errors="ignore")
-                    if isinstance(payload, str):
-                        return payload
+                    return payload
 
         return ""
 
@@ -512,7 +510,7 @@ def project_message_view(
 
     None or an empty fields list means "all fields"; a desk bucket rides on every projection.
     """
-    wire = view.model_dump(by_alias=True)
+    wire = cast("dict[str, object]", view.model_dump(by_alias=True))
     if not fields:
         return wire
     projected: dict[str, object] = {key: wire[key] for key in fields if key in wire}
@@ -560,4 +558,4 @@ def process_list_drafts_response(raw: Mapping[str, object]) -> GmailDraftListVie
 def process_get_thread_response(raw: Mapping[str, object]) -> dict[str, object]:
     """Process the response from get_email_thread tool to minimize data."""
     thread = thread_template(GmailThreadData.model_validate(raw))
-    return thread.model_dump(by_alias=True)
+    return cast("dict[str, object]", thread.model_dump(by_alias=True))

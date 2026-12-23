@@ -55,7 +55,7 @@ from shared.py.analytics.catalog.todos import (
     TodosSubscriptionRegistered,
 )
 from tests.e2e._harness.fake_todos import with_watch
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await, present
 
 pytestmark = pytest.mark.unit
 
@@ -148,7 +148,7 @@ class _Harness:
 
     @property
     def added(self) -> TriggerSubscription:
-        return self.add.await_args.kwargs["subscription"]
+        return last_await(self.add).kwargs["subscription"]
 
 
 class TestRegisterSubscription:
@@ -542,14 +542,14 @@ class TestRegisterSubscription:
         # The todo is read for THIS user, and Composio is told whose todo and which
         # trigger to register — a swapped arg registers the wrong watch.
         h.get.assert_awaited_once_with(TODO_ID, user_id=USER_ID)
-        args = h.register.await_args.args
+        args = last_await(h.register).args
         assert args[0] == USER_ID
         assert args[1] == TODO_ID
         assert args[2] == INSTANCE_TRIGGER
         # The subscription is persisted against THIS todo and user — a swapped id
         # writes the watch onto the wrong document.
-        assert h.add.await_args.args == (TODO_ID,)
-        assert h.add.await_args.kwargs["user_id"] == USER_ID
+        assert last_await(h.add).args == (TODO_ID,)
+        assert last_await(h.add).kwargs["user_id"] == USER_ID
 
     async def test_match_and_cooldown_are_stored_on_the_subscription(self) -> None:
         # Both are registration-time knobs the payload cannot express; dropping
@@ -871,7 +871,7 @@ class TestTeardown:
         # the wrong person's watches.
         h.clear.assert_awaited_once_with(TODO_ID, user_id=USER_ID)
         h.unregister.assert_awaited_once()
-        args, kwargs = h.unregister.await_args
+        args, kwargs = present(h.unregister.await_args)
         assert args[0] == USER_ID
         assert args[1] == INSTANCE_TRIGGER
         assert args[2] == ["ti_1", "ti_2"]
@@ -921,7 +921,7 @@ class TestTeardown:
 
         assert count == 2
         h.unregister.assert_awaited_once()
-        assert h.unregister.await_args.args[2] == ["ti_9"]
+        assert last_await(h.unregister).args[2] == ["ti_9"]
 
     async def test_stopping_every_watch_is_on_the_timeline_with_the_reason(
         self, activity: AsyncMock
@@ -948,7 +948,7 @@ class TestTeardown:
         with _Harness(todo, []):
             await teardown_subscriptions(TODO_ID, USER_ID, reason="completed")
 
-        assert activity.await_args.args[3] == {
+        assert last_await(activity).args[3] == {
             "triggers": f"{ACCOUNT_TRIGGER},{INSTANCE_TRIGGER}",
             "reason": "completed",
         }
@@ -1056,7 +1056,7 @@ class TestCalendarReminders:
                 trigger_data={"minutes_before_start": 60},
             )
 
-        registered_config = h.register.await_args.args[3]
+        registered_config = last_await(h.register).args[3]
         assert registered_config.trigger_data.minutes_before_start == 60
         assert subscription.resolution is SubscriptionResolution.TRIGGER_ID
         # The window is persisted on the subscription so a later resync can replay
@@ -1092,7 +1092,7 @@ class TestCalendarReminders:
             )
 
         assert resynced == 1
-        replayed_config = register.await_args.args[3]
+        replayed_config = last_await(register).args[3]
         assert replayed_config.trigger_data.minutes_before_start == 60
 
     async def test_two_windows_are_two_subscriptions(self) -> None:
@@ -1446,7 +1446,7 @@ class TestResyncSubscriptions:
         assert resynced == 2
         # Paused todos were looked up for THIS user on THIS trigger — a swapped arg
         # resyncs the wrong person or the wrong trigger.
-        assert h.find_paused.await_args.args == (USER_ID, INSTANCE_TRIGGER)
+        assert last_await(h.find_paused).args == (USER_ID, INSTANCE_TRIGGER)
 
         # Both todos were resumed, each under its own id and user, on the new instance.
         assert [c.args for c in h.resume.await_args_list] == [
@@ -1511,7 +1511,7 @@ class TestResyncSubscriptions:
 
         assert resynced == 1
         h.resume.assert_awaited_once()
-        assert h.resume.await_args.args[0] == "d2a7f86159077c84cd5a0bc4"
+        assert last_await(h.resume).args[0] == "d2a7f86159077c84cd5a0bc4"
 
     async def test_one_todos_failure_is_logged_and_the_rest_still_resync(self) -> None:
         # One broken re-register must not strand the others or the OAuth flow behind
@@ -1532,7 +1532,7 @@ class TestResyncSubscriptions:
         assert resynced == 1
         # The failed todo was NOT resumed; only the surviving one was.
         h.resume.assert_awaited_once()
-        assert h.resume.await_args.args[0] == "d2a7f86159077c84cd5a0bc4"
+        assert last_await(h.resume).args[0] == "d2a7f86159077c84cd5a0bc4"
 
         (error,) = event["errors"]
         assert error["msg"] == "todo_subscription.resync_failed"
@@ -1562,10 +1562,10 @@ class TestResyncSubscriptions:
 
         assert resynced == 1
         # Only the reconnected trigger's watch resumes; the other stays as it is.
-        assert h.resume.await_args.kwargs["trigger_ids"] == {target.id: ["ti_new"]}
+        assert last_await(h.resume).kwargs["trigger_ids"] == {target.id: ["ti_new"]}
         # Only the reconnected trigger was re-registered.
         h.register.assert_awaited_once()
-        assert h.register.await_args.args[2] == INSTANCE_TRIGGER
+        assert last_await(h.register).args[2] == INSTANCE_TRIGGER
 
     async def test_nothing_paused_writes_nothing(self) -> None:
         with _ResyncHarness([], ["ti_new"]) as h:
@@ -1593,7 +1593,7 @@ class TestReregisterActiveSubscriptions:
         assert outcome == ResyncOutcome(
             moved=["58afedd7697690e5ee20c00c", "3dc5a52edb221d081629862d"]
         )
-        assert h.find_active.await_args.args == (USER_ID, INSTANCE_TRIGGER)
+        assert last_await(h.find_active).args == (USER_ID, INSTANCE_TRIGGER)
         assert h.register.await_count == 2
         assert h.register.await_args_list[0].args[:3] == (
             USER_ID,

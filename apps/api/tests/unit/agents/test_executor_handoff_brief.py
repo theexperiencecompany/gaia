@@ -26,7 +26,7 @@ from app.constants.agents import (
 )
 from app.models.agent_config import StepTurnRef
 from app.models.ownership_models import ExecutorIntent
-from tests.helpers import load_llm_stub_module
+from tests.helpers import last_await, load_llm_stub_module
 
 
 class TestComposeTaskBrief:
@@ -270,8 +270,8 @@ class TestPreviousRunReachesTheExecutor:
                 },
             )
 
-        assert mock_check.await_args.args == ("wf-1", "u-1")
-        assert mock_check.await_args.kwargs == {"fallback_note": "the replay stopped at step 3"}
+        assert last_await(mock_check).args == ("wf-1", "u-1")
+        assert last_await(mock_check).kwargs == {"fallback_note": "the replay stopped at step 3"}
 
     async def test_an_interactive_chat_turn_never_looks_for_one(self):
         with patch(

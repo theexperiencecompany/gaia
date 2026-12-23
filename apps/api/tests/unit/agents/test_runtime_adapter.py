@@ -5,7 +5,7 @@ ModelRequest construction (system-message extraction, tools/model/runtime
 carried through), and the two runtime adapters' from_graph_context factories.
 """
 
-from typing import Any
+from typing import Any, cast
 from unittest.mock import MagicMock
 
 from langchain_core.messages import AIMessage, SystemMessage
@@ -18,6 +18,7 @@ from app.agents.middleware.runtime_adapter import (
     to_agent_state,
 )
 from app.override.langgraph_bigtool.utils import State
+from tests.helpers import unchecked
 
 SYSTEM = SystemMessage(content="You are GAIA.")
 HUMAN = AIMessage(content="hello")
@@ -25,12 +26,12 @@ HUMAN = AIMessage(content="hello")
 
 def _state(**extra: Any) -> State:
     fields: dict[str, Any] = {"messages": [SYSTEM, HUMAN], **extra}
-    return State(**fields)
+    return cast(State, fields)
 
 
 class TestToAgentState:
     def test_a_state_with_no_messages_channel_yet_reads_as_no_messages(self) -> None:
-        assert to_agent_state(State()) == {"messages": []}
+        assert to_agent_state(unchecked({})) == {"messages": []}
 
     def test_copies_messages(self) -> None:
         agent_state = to_agent_state(_state())

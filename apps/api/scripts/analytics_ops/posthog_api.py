@@ -11,7 +11,7 @@ import os
 from pathlib import Path
 import sys
 from types import ModuleType, TracebackType
-from typing import Protocol
+from typing import Protocol, Self, cast
 
 from posthog import Posthog
 
@@ -53,8 +53,7 @@ class Target:
     @property
     def host(self) -> str:
         """Return the app host the project file names; the SDK maps it to the ingestion host."""
-        host: str = json.loads(self.project_json.read_text(encoding="utf-8"))["host"]
-        return host
+        return cast("str", json.loads(self.project_json.read_text(encoding="utf-8"))["host"])
 
 
 TARGETS: dict[TargetName, Target] = {
@@ -91,7 +90,7 @@ def _load_ci_analytics() -> ModuleType:
 
 _CI_ANALYTICS = _load_ci_analytics()
 # Properties the capture path adds to every event; not catalog properties.
-ENVELOPE_PROPERTIES: frozenset[str] = _CI_ANALYTICS.ENVELOPE_PROPERTIES
+ENVELOPE_PROPERTIES = cast("frozenset[str]", _CI_ANALYTICS.ENVELOPE_PROPERTIES)
 
 
 def reader(target: Target, scopes: Sequence[str] = QUERY_SCOPES) -> PostHogReader:
@@ -99,8 +98,11 @@ def reader(target: Target, scopes: Sequence[str] = QUERY_SCOPES) -> PostHogReade
 
     The CI client prints which key is missing, where to create it and with which scopes.
     """
-    client: PostHogReader | None = _CI_ANALYTICS.client_from_env(
-        scopes, key_env=target.key_env, project_json=target.project_json
+    client = cast(
+        "PostHogReader | None",
+        _CI_ANALYTICS.client_from_env(
+            scopes, key_env=target.key_env, project_json=target.project_json
+        ),
     )
     if client is None:
         raise SystemExit(1)
@@ -135,7 +137,7 @@ class Sender:
         )
         return cls(client, failures)
 
-    def __enter__(self) -> Sender:
+    def __enter__(self) -> Self:
         return self
 
     def _failure_message(self) -> str:

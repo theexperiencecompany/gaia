@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import threading
-from typing import ClassVar
+from typing import ClassVar, override
 from unittest.mock import patch
 
 from cryptography.fernet import Fernet
@@ -95,7 +95,8 @@ class _WorkOSStub(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(payload)
 
-    def log_message(self, *_args: object) -> None:
+    @override
+    def log_message(self, format: str, *_args: object) -> None:
         return
 
 

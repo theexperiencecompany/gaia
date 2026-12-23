@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 
 from pymongo.database import Database
 
+from app.utils.callables import callable_name
 from gaia_db_migration.references import KeyIndex, apply_references
 from gaia_db_migration.source import RawDocument
 from gaia_db_migration.spec import CollectionSpec, Normaliser
@@ -43,7 +44,7 @@ class Prepared:
         for normaliser in self.normalisers:
             rewritten = normaliser(document)
             if rewritten != document:
-                self.changed[normaliser.__name__] += 1
+                self.changed[callable_name(normaliser)] += 1
             document = rewritten
         own_tables = set(self.spec.tables)
         references = [

@@ -15,6 +15,7 @@ import pytest
 import respx
 
 from app.agents.skills.installer import (
+    _parse_github_url,
     install_from_github,
     install_from_inline,
     update_skill_inline,
@@ -31,7 +32,7 @@ from app.constants.skills import LEARNED_SKILL_METADATA
 from app.utils.errors import AppError
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import SkillInstalled, SkillUpdated
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 #: Analytics attributes events to a real ObjectId-format user id, so the event tests use one.
 _UID = "507f1f77bcf86cd799439011"
@@ -603,3 +604,38 @@ class TestSkillEventsAndContext:
                 body_content="New steps.",
             ),
         )
+
+
+@pytest.mark.parametrize(
+    ("url", "parsed"),
+    [
+        ("https://github.com/org/repo", ("org", "repo", None)),
+        ("https://github.com/org/repo/tree/main/skills/a", ("org", "repo", "skills/a")),
+    ],
+)
+def test_a_github_url_parses_to_owner_repo_and_path(
+    url: str, parsed: tuple[str, str, str | None]
+) -> None:
+    assert _parse_github_url(url) == parsed
+
+
+async def test_an_update_files_the_skill_under_its_new_targets_integration(storage_seams) -> None:
+    existing = Skill(
+        id="sk-1",
+        user_id=_UID,
+        name="my-skill",
+        description="Old description",
+        vfs_path=f"/skills/{_UID}/my-skill",
+        source=SkillSource.INLINE,
+        installed_at=datetime(2026, 1, 1, tzinfo=UTC),
+    )
+    with (
+        patch("app.agents.skills.installer.get_skill", new_callable=AsyncMock) as get,
+        patch("app.agents.skills.installer.update_skill", new_callable=AsyncMock) as update,
+    ):
+        get.return_value = existing
+        update.return_value = existing
+        await update_skill_inline(_UID, "sk-1", target="gmail_agent", author=SkillAuthor.USER)
+
+    changes = last_await(update).args[2]
+    assert changes.integration_id == "gmail"

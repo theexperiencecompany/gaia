@@ -17,6 +17,7 @@ from app.agents.tools.research_utils import (
     decompose_research_queries,
     rank_and_deduplicate_urls,
 )
+from tests.helpers import last_await
 
 
 def test_cache_key_is_stable_and_scope_aware() -> None:
@@ -44,8 +45,8 @@ async def test_decompose_parses_llm_json_response() -> None:
     assert len(queries) == 3
     # The label becomes ``agent_name`` on the llm_call wide event, which is how
     # this lane's auxiliary COGS is told apart from every other one-shot helper.
-    assert llm.await_args.kwargs["label"] == "research_queries"
-    sent_model, messages = llm.await_args.args
+    assert last_await(llm).kwargs["label"] == "research_queries"
+    sent_model, messages = last_await(llm).args
     assert sent_model is model
     [message] = messages
     assert isinstance(message, HumanMessage)

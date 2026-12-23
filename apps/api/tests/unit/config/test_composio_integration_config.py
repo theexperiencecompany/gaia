@@ -20,6 +20,7 @@ from app.config.oauth_config import (
 )
 from app.models.mcp_config import ComposioConfig
 from app.models.oauth_models import OAuthIntegration
+from tests.helpers import present
 
 NEW_INTEGRATION_IDS = ("calcom", "calendly", "outlook", "jira", "dropbox")
 
@@ -71,7 +72,7 @@ def test_new_integration_is_fully_configured_and_connectable(
     assert integration is not None
     assert integration.composio_config is not None
     assert integration.available is True
-    assert integration.composio_config.auth_config_id.startswith("ac_")
+    assert present(integration.composio_config.auth_config_id).startswith("ac_")
     assert integration.subagent_config is not None
     assert integration.subagent_config.memory_prompt
     assert integration.content is not None
@@ -101,7 +102,7 @@ def test_tool_slugs_resolve_to_their_own_integration(slug: str, integration_id: 
 @pytest.mark.parametrize("integration", COMPOSIO_INTEGRATIONS, ids=lambda i: i.id)
 class TestComposioConfigConsistency:
     def test_destructive_tools_belong_to_the_toolkit(self, integration: OAuthIntegration) -> None:
-        prefix = f"{integration.composio_config.toolkit.upper()}_"
+        prefix = f"{present(integration.composio_config).toolkit.upper()}_"
         for tool in integration.destructive_tools or []:
             assert tool.startswith(prefix), tool
 
@@ -188,3 +189,42 @@ def test_cleanup_and_bulk_actions_are_curated_as_destructive(
     assert integration is not None
     assert integration.destructive_tools is not None
     assert tool_name in integration.destructive_tools
+
+
+@pytest.mark.unit
+async def test_provider_catalog_narrows_each_toolkit_and_survives_one_that_breaks() -> None:
+    def _fake(integration_id: str) -> SimpleNamespace:
+        return SimpleNamespace(
+            id=integration_id,
+            available=True,
+            managed_by="composio",
+            composio_config=SimpleNamespace(toolkit=integration_id.upper()),
+            subagent_config=SimpleNamespace(
+                has_subagent=True,
+                tool_space=f"{integration_id}_space",
+                specific_tools=[f"{integration_id.upper()}_TOOL"],
+                exclude_tools=None,
+            ),
+        )
+
+    async def _metadata(*, tool_kit: str, specific_tools: list[str]) -> list[SimpleNamespace]:
+        # A record with no slug breaks that toolkit outside its own error handling.
+        if tool_kit == "BROKEN":
+            return [SimpleNamespace()]
+        return [SimpleNamespace(slug=name, description="d") for name in specific_tools]
+
+    composio_service = MagicMock()
+    composio_service.get_raw_tools_metadata = _metadata
+
+    with (
+        patch("app.config.oauth_config.OAUTH_INTEGRATIONS", [_fake("broken"), _fake("live")]),
+        patch("app.agents.tools.core.registry.get_composio_service", return_value=composio_service),
+        patch("app.db.vector.tool_catalog.index_tools_to_store", new=AsyncMock()) as index,
+        patch("app.agents.tools.core.registry.store_mcp_tools_batch", new=AsyncMock()),
+    ):
+        total = await ToolRegistry().populate_provider_catalog()
+
+    assert total == 1
+    assert index.await_args is not None
+    [(meta, space)] = index.await_args.args[0]
+    assert (meta.name, space) == ("LIVE_TOOL", "live_space")

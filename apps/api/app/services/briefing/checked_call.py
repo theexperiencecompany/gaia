@@ -9,7 +9,7 @@ Code never writes the answer. A salvage only ever keeps an answer the model alre
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Generic, TypeVar
+from typing import Generic, TypeVar, cast
 
 from pydantic import BaseModel, ValidationError
 from pydantic_core import ErrorDetails
@@ -102,6 +102,8 @@ async def checked_structured_call(user_id: str, prompt: str, call: CheckedCall[S
     """
     note = ""
     rejections: list[str] = []
+    # Unmutated: every attempt sets it, and there is always one.
+    kept: S | None = None  # pragma: no mutate
     for attempt in range(1, call.attempts + 1):
         answer = await _asked(user_id, f"{prompt}\n\n{note}" if note else prompt, call)
         if isinstance(answer, _Unreadable):
@@ -120,7 +122,7 @@ async def checked_structured_call(user_id: str, prompt: str, call: CheckedCall[S
             return checked
         log.warning("briefing.checked_call_rejected", call=call.name, problems=checked.problems)
         rejections.append("; ".join(checked.problems))
-        note, kept = checked.note, checked.kept
+        note, kept = checked.note, cast("S | None", checked.kept)
     if call.salvage is None:
         log.set_ns(f"brief_{call.name}", attempts=call.attempts, rejections=rejections)
         raise CheckedCallExhausted(

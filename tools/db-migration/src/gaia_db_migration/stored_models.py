@@ -6,14 +6,14 @@ their one owner.
 """
 
 from datetime import datetime
-from typing import get_args
+from typing import cast, get_args
 
 from pydantic import BaseModel, ConfigDict, TypeAdapter
 
 from app.models.conversation_log_models import ConversationState, Entry
 
 #: Every variant of the stored entry union, each discriminated by its kind Literal.
-ENTRY_VARIANTS: tuple[type[BaseModel], ...] = get_args(get_args(Entry)[0])
+ENTRY_VARIANTS = cast("tuple[type[BaseModel], ...]", get_args(get_args(Entry)[0]))
 #: Validates a stored entry as the one variant its kind names.
 ENTRY_ADAPTER: TypeAdapter[Entry] = TypeAdapter(Entry)
 

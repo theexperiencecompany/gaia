@@ -1,5 +1,6 @@
 """Integration tests for tools/skills API endpoints."""
 
+from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -37,7 +38,7 @@ _PATCH_GET_AVAILABLE_TOOLS = "app.api.v1.endpoints.tools.get_available_tools"
 
 
 def _make_tool_info(**overrides) -> ToolInfo:
-    defaults = {
+    defaults: dict[str, Any] = {
         "name": "send_email",
         "category": "gmail",
         "display_name": "Gmail",

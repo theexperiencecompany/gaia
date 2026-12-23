@@ -21,6 +21,7 @@ from app.models.user_models import AuthenticatedUser, UserDocument
 from app.services.bot_token_service import BotSessionClaims
 from app.services.turn_timings import TurnPhase, TurnStep, begin_turn_timings
 from app.utils.log_identifiers import hash_platform_user_id
+from tests.helpers import last_await
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -272,9 +273,9 @@ class TestJWTAuth:
             "bot_user:discord:disc_999", model=AuthenticatedUser
         )
         mock_set_cache.assert_awaited_once()
-        assert mock_set_cache.await_args.args[0] == "bot_user:discord:disc_999"
-        assert mock_set_cache.await_args.args[1].user_id == "5a2e084061eae2209d14bb47"
-        assert mock_set_cache.await_args.kwargs == {
+        assert last_await(mock_set_cache).args[0] == "bot_user:discord:disc_999"
+        assert last_await(mock_set_cache).args[1].user_id == "5a2e084061eae2209d14bb47"
+        assert last_await(mock_set_cache).kwargs == {
             "ttl": TEN_MINUTES_TTL,
             "model": AuthenticatedUser,
         }
@@ -473,9 +474,9 @@ class TestAPIKeyAuth:
         assert data["bot_platform_user_id"] == "tg_123"
         mock_get_cache.assert_awaited_once_with("bot_user:telegram:tg_123", model=AuthenticatedUser)
         mock_set_cache.assert_awaited_once()
-        assert mock_set_cache.await_args.args[0] == "bot_user:telegram:tg_123"
-        assert mock_set_cache.await_args.args[1].user_id == "5a2e084061eae2209d14bb47"
-        assert mock_set_cache.await_args.kwargs == {
+        assert last_await(mock_set_cache).args[0] == "bot_user:telegram:tg_123"
+        assert last_await(mock_set_cache).args[1].user_id == "5a2e084061eae2209d14bb47"
+        assert last_await(mock_set_cache).kwargs == {
             "ttl": TEN_MINUTES_TTL,
             "model": AuthenticatedUser,
         }

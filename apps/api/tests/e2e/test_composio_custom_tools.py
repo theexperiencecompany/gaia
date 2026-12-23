@@ -16,13 +16,14 @@ stub A alone and the call still goes out.
 from __future__ import annotations
 
 import importlib
-from typing import Any
+from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
 from composio import Composio
 import pytest
 
 from app.services.composio.custom_tools.registry import CustomToolsRegistry
+from app.services.composio.langchain_composio_service import ComposioClient
 
 # Imported for its side effect: app.patches installs the custom-tool schema
 # patches at import time, and the contracts asserted below depend on them.
@@ -35,7 +36,10 @@ USER = "user-1"
 
 @pytest.fixture(scope="module")
 def tools() -> dict[str, Any]:
-    client = Composio(api_key="test-key-not-real")  # pragma: allowlist secret
+    client = cast(
+        "ComposioClient",
+        Composio(api_key="test-key-not-real"),  # pragma: allowlist secret
+    )
     CustomToolsRegistry().initialize(client)
     return client.tools._custom_tools.custom_tools_registry
 

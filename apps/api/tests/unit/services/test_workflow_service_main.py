@@ -71,7 +71,14 @@ from shared.py.analytics.catalog.triggers import TriggerGateEdited
 from shared.py.analytics.context import AnalyticsContext, analytics_context
 from tests.brief_schedule_helpers import NO_BRIEFS
 from tests.briefing_helpers import briefs_on
-from tests.helpers import UNKNOWN_USER_ID, captured_wide_event, drain_at_most_once_sends, users_get
+from tests.helpers import (
+    UNKNOWN_USER_ID,
+    captured_wide_event,
+    drain_at_most_once_sends,
+    last_await,
+    present,
+    users_get,
+)
 
 # ---------------------------------------------------------------------------
 # Shared helpers / constants
@@ -118,7 +125,7 @@ def _make_workflow(
         trigger_config = _make_trigger_config()
     return Workflow(
         delivery=WorkflowDelivery.NOW,
-        id=workflow_id,
+        id=present(workflow_id),
         user_id=USER_ID,
         title="Test Workflow",
         description="Test description",
@@ -711,7 +718,7 @@ class TestCreateWorkflowStoresWhatWasAsked:
 
         await _create(request, USER_ID, source_todo_id="todo-1", source_conversation_id="conv-1")
 
-        stored = self.create.await_args.args[0]
+        stored = last_await(self.create).args[0]
         assert (stored.title, stored.description, stored.prompt) == (
             "New Workflow",
             "A test workflow",
@@ -731,12 +738,12 @@ class TestCreateWorkflowStoresWhatWasAsked:
             _make_create_request(), USER_ID, created_via=WorkflowOrigin.CHAT_AGENT
         )
 
-        assert self.create.await_args.args[0].created_via == WorkflowOrigin.CHAT_AGENT
+        assert last_await(self.create).args[0].created_via == WorkflowOrigin.CHAT_AGENT
 
     async def test_a_workflow_with_no_description_is_stored_with_an_empty_one(self):
         await _create(_make_create_request(description=None), USER_ID)
 
-        assert self.create.await_args.args[0].description == ""
+        assert last_await(self.create).args[0].description == ""
 
     @pytest.mark.parametrize(
         ("schedule_zone", "user_zone", "stored_zone"),
@@ -1279,7 +1286,7 @@ class TestUpdateWorkflow:
             next_run_base=base,
         )
 
-        workflow_id, next_run = mock_scheduler.reschedule_workflow.await_args.args
+        workflow_id, next_run = last_await(mock_scheduler.reschedule_workflow).args
         assert workflow_id == WORKFLOW_ID
         assert next_run == datetime(2026, 10, 14, 2, 30, tzinfo=UTC)  # 08:00 IST that day
 
@@ -1444,7 +1451,7 @@ class TestUpdateWorkflowGate:
     @staticmethod
     def _written(update: AsyncMock) -> dict[str, object]:
         """Return the update the repository was handed, as it serialises it."""
-        return update.await_args.args[2].model_dump(exclude_unset=True)
+        return last_await(update).args[2].model_dump(exclude_unset=True)
 
     async def test_turning_the_gate_off_keeps_its_condition_and_author(
         self, repo: AsyncMock, gate_capture: MagicMock
@@ -1530,7 +1537,7 @@ class TestUpdateWorkflowGate:
         await WorkflowService.update_workflow(WORKFLOW_ID, request, USER_ID)
 
         assert self._written(repo)["gate"] is None
-        written_trigger = repo.await_args.args[2].trigger_config
+        written_trigger = last_await(repo).args[2].trigger_config
         assert written_trigger is not None
         assert written_trigger.type is TriggerType.MANUAL
 
@@ -1619,7 +1626,7 @@ class TestCreateWorkflowGate:
     async def test_a_drafted_condition_is_stored_as_gaias_gate(self, stored: AsyncMock) -> None:
         await _create(self._request(runs_only_when="the email is about billing"), USER_ID)
 
-        assert stored.await_args.args[0].gate == AuthoredGate(
+        assert last_await(stored).args[0].gate == AuthoredGate(
             condition="the email is about billing", author=GateAuthor.GAIA
         )
 
@@ -1632,14 +1639,14 @@ class TestCreateWorkflowGate:
 
         await _create(request, USER_ID)
 
-        assert stored.await_args.args[0].gate == AuthoredGate(
+        assert last_await(stored).args[0].gate == AuthoredGate(
             condition="the email is about billing", author=GateAuthor.GAIA
         )
 
     async def test_a_create_with_no_condition_has_no_gate(self, stored: AsyncMock) -> None:
         await _create(self._request(), USER_ID)
 
-        assert stored.await_args.args[0].gate is None
+        assert last_await(stored).args[0].gate is None
 
     def test_a_condition_on_a_trigger_with_no_event_is_refused_at_the_request(self) -> None:
         with pytest.raises(ValidationError) as refused:
@@ -2478,7 +2485,7 @@ class TestGenerateStepsWithLLM:
         assert len(result) == 1
         assert result[0].id
         assert result[0].title == "Step 1"
-        assert mock_structured.await_args[0][0] is GeneratedWorkflow
+        assert last_await(mock_structured)[0][0] is GeneratedWorkflow
 
     @patch("app.config.oauth_config.OAUTH_INTEGRATIONS", [])
     @patch(
@@ -2538,7 +2545,7 @@ class TestGenerateStepsWithLLM:
         )
 
         # Verify description was included in the formatted prompt
-        formatted_prompt = mock_structured.await_args[0][1]
+        formatted_prompt = last_await(mock_structured)[0][1]
         assert "Short description" in formatted_prompt
 
 
@@ -3300,7 +3307,7 @@ class TestTriggerConfiguredWaits:
         with patch("app.utils.auth_utils.user_repository.get", new=users_get):
             await _create(request, USER_ID)
 
-        workflow_id, user_id = mock_generate.await_args.args
+        workflow_id, user_id = last_await(mock_generate).args
         assert workflow_id and user_id == USER_ID
         _mock_get.assert_awaited_once_with(workflow_id, USER_ID)
         mock_queue.assert_not_awaited()
@@ -3400,7 +3407,7 @@ class TestTriggerIntegrationIsRequired:
         ):
             await WorkflowService.regenerate_workflow_steps(WORKFLOW_ID, USER_ID)
 
-        assert set_steps.await_args.kwargs["deactivate"] is True
+        assert last_await(set_steps).kwargs["deactivate"] is True
 
     async def test_generate_keeps_the_workflow_off(self) -> None:
         with (
@@ -3416,7 +3423,7 @@ class TestTriggerIntegrationIsRequired:
         ):
             await WorkflowService._generate_workflow_steps(WORKFLOW_ID, USER_ID)
 
-        assert set_steps.await_args.kwargs["deactivate"] is True
+        assert last_await(set_steps).kwargs["deactivate"] is True
 
 
 _INVALIDATE_PAGES = "app.services.workflow.service.invalidate_public_pages"
@@ -3536,6 +3543,6 @@ class TestCommunityWorkflowsCacheKey:
             await WorkflowService.get_community_workflows(limit=100, offset=200)
 
         key = "workflows:community:100:200:None"
-        assert get_cache.await_args.args[0] == key
-        assert set_cache.await_args.kwargs["key"] == key
+        assert last_await(get_cache).args[0] == key
+        assert last_await(set_cache).kwargs["key"] == key
         assert key.startswith(f"{PUBLIC_LIST_CACHE_PREFIXES[PublicPageDomain.WORKFLOWS]}:")

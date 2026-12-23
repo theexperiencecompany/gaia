@@ -11,10 +11,18 @@ PAIRED_AT = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
 
 
 class _StoredCredential(Protocol):
-    id: str
-    refresh_token_hash: str
-    previous_refresh_token_hash: str | None
-    last_seen_at: datetime | None
+    # Read-only: the store replaces documents with model_copy and never assigns.
+    @property
+    def id(self) -> str: ...
+
+    @property
+    def refresh_token_hash(self) -> str: ...
+
+    @property
+    def previous_refresh_token_hash(self) -> str | None: ...
+
+    @property
+    def last_seen_at(self) -> datetime | None: ...
 
     @property
     def is_active(self) -> bool: ...

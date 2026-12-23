@@ -7,7 +7,7 @@ import logging
 from pathlib import Path
 import sys
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -118,7 +118,7 @@ class TestConfigureLoguru:
         configure_loguru()
         root = logging.getLogger()
         assert [type(h).__name__ for h in root.handlers] == ["_InterceptHandler"]
-        assert root.level == logging.getLevelName(logging_mod.THIRD_PARTY_LOG_LEVEL)
+        assert root.level == logging.getLevelNamesMapping()[logging_mod.THIRD_PARTY_LOG_LEVEL]
 
     def test_owned_namespaces_propagate_to_root(self, mock_logger: MagicMock):
         configure_loguru()
@@ -126,7 +126,7 @@ class TestConfigureLoguru:
             owned = logging.getLogger(name)
             assert owned.handlers == []
             assert owned.propagate is True
-            assert owned.level == logging.getLevelName(LOG_CONFIG["level"])
+            assert owned.level == logging.getLevelNamesMapping()[LOG_CONFIG["level"]]
 
     def test_no_access_log_is_honored(self, mock_logger: MagicMock):
         """Uvicorn --no-access-log clears the logger; re-attaching would undo the flag."""
@@ -241,7 +241,8 @@ class TestBuildJsonEntry:
         level_name: str = "INFO",
         extra: dict | None = None,
         exception: object = None,
-    ) -> dict:
+    ) -> Any:
+        # The keys the serializer reads; loguru alone builds a whole Record.
         return {
             "time": datetime(2025, 1, 1, 12, 0, 0, tzinfo=UTC),
             "level": SimpleNamespace(name=level_name),

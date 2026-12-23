@@ -19,11 +19,13 @@ from __future__ import annotations
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import threading
-from typing import Any
+from typing import Any, Self, cast, override
 
 from langchain_core.callbacks import (
     AsyncCallbackHandler,
+    AsyncCallbackManagerForLLMRun,
     BaseCallbackHandler,
+    CallbackManagerForLLMRun,
     UsageMetadataCallbackHandler,
 )
 from langchain_core.messages import AIMessage, HumanMessage
@@ -130,7 +132,8 @@ class _ScriptedWire:
                 self.wfile.write(b"data: [DONE]\n\n")
                 self.wfile.flush()
 
-            def log_message(self, *args: Any) -> None:
+            @override
+            def log_message(self, format: str, *args: Any) -> None:
                 pass
 
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
@@ -139,7 +142,7 @@ class _ScriptedWire:
     def base_url(self) -> str:
         return f"http://127.0.0.1:{self._server.server_port}/v1"
 
-    def __enter__(self) -> _ScriptedWire:
+    def __enter__(self) -> Self:
         threading.Thread(target=self._server.serve_forever, daemon=True).start()
         return self
 
@@ -266,9 +269,13 @@ class _TokenRecorder(AsyncCallbackHandler, BaseCallbackHandler):
     """Records every on_llm_new_token the wrapper drives, sync or async."""
 
     def __init__(self) -> None:
-        self.calls: list[tuple[str, Any]] = []
+        self.calls: list[tuple[Any, Any]] = []
+        # A sync method under the async base's name is the case under test.
+        vars(self)["on_llm_new_token"] = self._record
 
-    def on_llm_new_token(self, token: str, *, chunk: Any = None, **kwargs: Any) -> None:
+    def _record(
+        self, token: str | list[str | dict[str, Any]], *, chunk: Any = None, **kwargs: Any
+    ) -> None:
         self.calls.append((token, chunk))
 
     async def on_llm_new_token_async(self, token: str, **kwargs: Any) -> None:
@@ -410,7 +417,9 @@ class TestTheRunManagerAssumption:
             async with log_context("patch_test"):
                 list(
                     _patch._stream(
-                        client, [HumanMessage(content="hi")], run_manager=_FakeRunManager()
+                        client,
+                        [HumanMessage(content="hi")],
+                        run_manager=cast(CallbackManagerForLLMRun, _FakeRunManager()),
                     )
                 )
                 warnings = list(log.get().get("warnings", []))
@@ -424,7 +433,9 @@ class TestTheRunManagerAssumption:
             client = _client(wire.base_url)
             async with log_context("patch_test"):
                 async for _out in _patch._astream(
-                    client, [HumanMessage(content="hi")], run_manager=_FakeRunManager()
+                    client,
+                    [HumanMessage(content="hi")],
+                    run_manager=cast(AsyncCallbackManagerForLLMRun, _FakeRunManager()),
                 ):
                     pass
                 warnings = list(log.get().get("warnings", []))
@@ -435,13 +446,15 @@ class TestTheRunManagerAssumption:
 class TestThePatchIsBound:
     """apply() is what makes any of the above true of the real class."""
 
-    def test_both_generators_are_rebound_to_the_wrapper(self) -> None:
+    def test_both_generators_are_rebound_to_the_wrapper(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """The binding is put back FIRST, so a second apply() can't pass by leaving stale wrappers from before it ran."""
         bound_stream = ChatOpenRouter._stream
         bound_astream = ChatOpenRouter._astream
         try:
-            ChatOpenRouter._stream = _patch._ORIGINAL_STREAM
-            ChatOpenRouter._astream = _patch._ORIGINAL_ASTREAM
+            monkeypatch.setattr(ChatOpenRouter, "_stream", _patch._ORIGINAL_STREAM)
+            monkeypatch.setattr(ChatOpenRouter, "_astream", _patch._ORIGINAL_ASTREAM)
 
             _patch.apply()
 

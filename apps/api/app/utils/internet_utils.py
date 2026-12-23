@@ -184,9 +184,10 @@ def _attr_value(tag: Tag | NavigableString | None, attr_name: str) -> str | None
     """Safely get attribute value from a BeautifulSoup tag."""
     if not tag or not hasattr(tag, "attrs"):
         return None
-    if attr_name not in tag.attrs:
+    attrs = cast("dict[str, object]", tag.attrs)
+    if attr_name not in attrs:
         return None
-    attr_value = tag.attrs[attr_name]
+    attr_value = attrs[attr_name]
     if isinstance(attr_value, str):
         return attr_value.strip()
     if isinstance(attr_value, list) and attr_value:

@@ -1,5 +1,6 @@
 """Tests for the Asana / Google Docs / Todoist trigger handlers."""
 
+from collections.abc import Iterator
 from pathlib import Path
 import sys
 import types
@@ -20,7 +21,7 @@ if "app.services.workflow" not in sys.modules:
 
 if "app.services.workflow.queue_service" not in sys.modules:
     _qs_mod = types.ModuleType("app.services.workflow.queue_service")
-    _qs_mod.WorkflowQueueService = MagicMock()
+    vars(_qs_mod)["WorkflowQueueService"] = MagicMock()
     sys.modules["app.services.workflow.queue_service"] = _qs_mod
 
 from app.models.trigger_configs import (  # ratchet-allow -- circular-import break; mirrors the grandfathered sibling test_trigger_handlers.py
@@ -46,6 +47,7 @@ from app.services.triggers.handlers.todoist import (  # ratchet-allow -- circula
 from app.utils.exceptions import (
     TriggerRegistrationError,  # ratchet-allow -- circular-import break; mirrors the grandfathered sibling test_trigger_handlers.py
 )
+from tests.helpers import last_await  # after the stubs: helpers imports app modules
 
 TRIGGER_CONFIGS = {
     "asana": (
@@ -138,7 +140,7 @@ class TestTriggerHandlerRegister:
 
         assert result == ["ok"]
         mock_register.assert_awaited_once()
-        call_kwargs = mock_register.await_args.kwargs
+        call_kwargs = last_await(mock_register).kwargs
         assert call_kwargs["user_id"] == "u-1"
         assert call_kwargs["trigger_name"] == trigger_name
         assert call_kwargs["composio_slug"] == instance.TRIGGER_TO_COMPOSIO[trigger_name]
@@ -173,7 +175,18 @@ class TestAsanaProjectGidRequirement:
         ) as mock_register:
             await asana_trigger_handler.register("u-1", "wf-1", "asana_task_trigger", config)
 
-        assert mock_register.await_args.kwargs["configs"] == [{"project_gid": "1213430481840948"}]
+        assert last_await(mock_register).kwargs["configs"] == [{"project_gid": "1213430481840948"}]
+
+
+@pytest.fixture
+def workflow_repos() -> Iterator[tuple[MagicMock, ...]]:
+    handlers = "app.services.triggers.handlers"
+    with (
+        patch(f"{handlers}.asana.workflow_repository", spec=object) as asana,
+        patch(f"{handlers}.google_docs.workflow_repository", spec=object) as docs,
+        patch(f"{handlers}.todoist.workflow_repository", spec=object) as todoist,
+    ):
+        yield asana, docs, todoist
 
 
 @pytest.mark.parametrize(
@@ -182,26 +195,20 @@ class TestAsanaProjectGidRequirement:
     ids=TRIGGER_CONFIGS.keys(),
 )
 class TestTriggerHandlerFindWorkflows:
-    @patch("app.services.triggers.handlers.asana.workflow_repository", spec=object)
-    @patch("app.services.triggers.handlers.google_docs.workflow_repository", spec=object)
-    @patch("app.services.triggers.handlers.todoist.workflow_repository", spec=object)
     async def test_returns_matching_workflows(
-        self, mock_todoist, mock_docs, mock_asana, handler_cls, instance, config_cls, trigger_name
+        self, workflow_repos, handler_cls, instance, config_cls, trigger_name
     ) -> None:
         mock_workflow = MagicMock()
-        for mock in (mock_asana, mock_docs, mock_todoist):
+        for mock in workflow_repos:
             mock.find_active_by_composio_trigger = AsyncMock(return_value=[mock_workflow])
 
         workflows = await instance.find_workflows("EVENT", "trig-1", {})
         assert workflows == [mock_workflow]
 
-    @patch("app.services.triggers.handlers.asana.workflow_repository", spec=object)
-    @patch("app.services.triggers.handlers.google_docs.workflow_repository", spec=object)
-    @patch("app.services.triggers.handlers.todoist.workflow_repository", spec=object)
     async def test_repository_error_returns_empty(
-        self, mock_todoist, mock_docs, mock_asana, handler_cls, instance, config_cls, trigger_name
+        self, workflow_repos, handler_cls, instance, config_cls, trigger_name
     ) -> None:
-        for mock in (mock_asana, mock_docs, mock_todoist):
+        for mock in workflow_repos:
             mock.find_active_by_composio_trigger = AsyncMock(side_effect=RuntimeError("down"))
 
         with (

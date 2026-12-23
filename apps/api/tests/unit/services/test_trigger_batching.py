@@ -30,7 +30,7 @@ from app.services.triggers.batching import (
     hold_trigger_event,
     reschedule_if_refilled,
 )
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await, present
 
 MODULE = "app.services.triggers.batching"
 
@@ -230,7 +230,7 @@ class TestDrainTriggerBatch:
             cache.redis = fake_redis
             events = await drain_trigger_batch(TRIGGER_BATCH_KEY.format(workflow_id="wf_1"))
 
-        assert [event["id"] for event in events] == [0, 1, 2]
+        assert [event["id"] for event in present(events)] == [0, 1, 2]
 
     async def test_drain_empties_the_buffer_so_the_next_window_starts_clean(
         self, fake_redis: _FakeRedis, enqueue: Any
@@ -241,7 +241,7 @@ class TestDrainTriggerBatch:
 
         with patch(f"{MODULE}.redis_cache") as cache:
             cache.redis = fake_redis
-            assert len(await drain_trigger_batch(key)) == 1
+            assert len(present(await drain_trigger_batch(key))) == 1
             assert await drain_trigger_batch(key) == []
 
     async def test_unparseable_event_is_skipped_not_fatal(self, fake_redis: _FakeRedis) -> None:
@@ -252,7 +252,7 @@ class TestDrainTriggerBatch:
             cache.redis = fake_redis
             events = await drain_trigger_batch(key)
 
-        assert [event["id"] for event in events] == [7]
+        assert [event["id"] for event in present(events)] == [7]
 
 
 @pytest.mark.unit
@@ -498,11 +498,11 @@ class TestEnqueuePool:
         ):
             cache.redis = fake_redis
             await buffer_trigger_event("wf_1", "user_1", {"id": 1}, 900, {})
-            assert enqueue_mock.await_args.args[0] is pool
+            assert last_await(enqueue_mock).args[0] is pool
 
             fake_redis.store["trigger_batch:wf_1"] = [json.dumps({"id": 2})]
             await reschedule_if_refilled("wf_1", "trigger_batch:wf_1", 900, {})
-            assert enqueue_mock.await_args.args[0] is pool
+            assert last_await(enqueue_mock).args[0] is pool
 
     async def test_an_enqueue_failure_degrades_to_immediate_dispatch(
         self, fake_redis: _FakeRedis

@@ -21,6 +21,7 @@ import json
 from pathlib import Path
 import random
 import sys
+from typing import cast, override
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
@@ -35,6 +36,8 @@ from app.db.postgresql import init_postgresql_engine
 from app.memory.engine import memory_engine
 from app.memory.extraction import _invoke_structured
 from app.memory.mappers import entry_to_note
+from scripts.memory_benchmark.dataset import LmeItem
+from scripts.memory_benchmark.extraction_meter import meter_extraction
 
 _DATE_FORMAT = "%Y/%m/%d %H:%M"
 
@@ -55,9 +58,12 @@ class CostMeter(BaseCallbackHandler):
 
     def __init__(self, max_usd: float) -> None:
         self.max_usd = max_usd
-        self.input_tokens = 0
-        self.output_tokens = 0
-        self.exceeded = False
+        self.input_tokens: int = 0
+        self.output_tokens: int = 0
+        self._exceeded = False
+
+    def exceeded(self) -> bool:
+        return self._exceeded
 
     @property
     def cost_usd(self) -> float:
@@ -66,6 +72,7 @@ class CostMeter(BaseCallbackHandler):
             + self.output_tokens / 1_000_000 * _USD_PER_1M_OUTPUT
         )
 
+    @override
     def on_llm_end(self, response: LLMResult, **_kwargs: object) -> None:
         usage = (response.llm_output or {}).get("usage_metadata") or (
             response.llm_output or {}
@@ -82,7 +89,7 @@ class CostMeter(BaseCallbackHandler):
             self.input_tokens += usage.get("input_tokens", usage.get("prompt_tokens", 0))
             self.output_tokens += usage.get("output_tokens", usage.get("completion_tokens", 0))
         if self.cost_usd >= self.max_usd:
-            self.exceeded = True
+            self._exceeded = True
 
 
 class _Answer(BaseModel):
@@ -218,7 +225,7 @@ async def _judge(question: str, gold: str, model_answer: str, user_id: str) -> b
 
 
 async def _run_question(
-    item: dict, index: int, total: int, diagnose: bool = False
+    item: LmeItem, index: int, total: int, diagnose: bool = False
 ) -> tuple[str, bool, str]:
     user_id = f"lme-{item['question_id']}"
     qtype = item["question_type"]
@@ -263,7 +270,7 @@ async def _run_question(
         await memory_engine.delete_all(user_id)
 
 
-async def _print_diagnosis(item_user: str, item: dict, notes: list[str]) -> None:
+async def _print_diagnosis(item_user: str, item: LmeItem, notes: list[str]) -> None:
     """Classify where the chain broke: extraction, retrieval, or answering."""
     stored = await memory_engine.list_memories(item_user, page=1, page_size=200)
     gold = str(item["answer"]).lower()
@@ -324,11 +331,14 @@ def _parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def _stratified_sample(args: argparse.Namespace) -> tuple[list[dict], int]:
+def _stratified_sample(args: argparse.Namespace) -> tuple[list[LmeItem], int]:
     """Return the seeded per-type sample of the dataset and how many question types it spans."""
     # operator-run benchmark reading the dataset file the operator names; no trust boundary crossed
-    data = json.loads(Path(args.dataset).read_text())  # NOSONAR pythonsecurity:S8707
-    by_type: dict[str, list[dict]] = defaultdict(list)
+    data = cast(
+        "list[LmeItem]",
+        json.loads(Path(args.dataset).read_text()),  # NOSONAR pythonsecurity:S8707
+    )
+    by_type: dict[str, list[LmeItem]] = defaultdict(list)
     for item in data:
         if str(item["question_id"]).endswith("_abs"):
             continue  # abstention split needs its own grading protocol
@@ -343,7 +353,7 @@ def _stratified_sample(args: argparse.Namespace) -> tuple[list[dict], int]:
         by_type = defaultdict(list, {k: v for k, v in by_type.items() if k in wanted})
         per_type = max(1, args.num // max(len(by_type), 1))
 
-    sample: list[dict] = []
+    sample: list[LmeItem] = []
     for items in by_type.values():
         rng.shuffle(items)  # NOSONAR python:S2245
         sample.extend(items[:per_type])
@@ -360,13 +370,8 @@ async def main() -> None:
     # Hard budget guard: attach a cost meter to the memory module's silent
     # config so every extraction/reconcile/answer/judge call counts. The run
     # loop stops the moment projected spend reaches --max-usd.
-    import app.memory.extraction as extraction_mod
-
     meter = CostMeter(args.max_usd)
-    extraction_mod._SILENT_CONFIG = {
-        **extraction_mod._SILENT_CONFIG,
-        "callbacks": [meter],
-    }
+    meter_extraction(meter)
 
     sample, type_count = _stratified_sample(args)
     print(f"Running {len(sample)} questions across {type_count} types...\n", flush=True)
@@ -374,18 +379,18 @@ async def main() -> None:
     scores: dict[str, list[bool]] = defaultdict(list)
     semaphore = asyncio.Semaphore(args.concurrency)
     tally = {"done": 0, "correct": 0}
-    aborted = {"budget": False, "accuracy": False}
+    aborted: set[str] = set()
 
-    async def _bounded(index: int, item: dict) -> tuple[str, bool, str] | None:
+    async def _bounded(index: int, item: LmeItem) -> tuple[str, bool, str] | None:
         # Gate at acquire time so once a ceiling is hit no NEW question starts;
         # in-flight ones finish (a few cents / a few questions of overshoot).
-        if meter.exceeded or aborted["accuracy"]:
+        if meter.exceeded() or "accuracy" in aborted:
             return None
         async with semaphore:
-            if meter.exceeded:
-                aborted["budget"] = True
+            if meter.exceeded():
+                aborted.add("budget")
                 return None
-            if aborted["accuracy"]:
+            if "accuracy" in aborted:
                 return None
             outcome = await _run_question(item, index, len(sample), diagnose=args.diagnose)
             tally["done"] += 1
@@ -394,8 +399,8 @@ async def main() -> None:
             # going to hit target so we can review + fix instead of waiting it out.
             if args.min_accuracy and tally["done"] >= args.warmup:
                 running = tally["correct"] / tally["done"]
-                if running < args.min_accuracy and not aborted["accuracy"]:
-                    aborted["accuracy"] = True
+                if running < args.min_accuracy and "accuracy" not in aborted:
+                    aborted.add("accuracy")
                     print(
                         f"\n!! Accuracy breaker: {running:.1%} < {args.min_accuracy:.0%} "
                         f"after {tally['done']} questions — aborting for review.\n",
@@ -410,9 +415,9 @@ async def main() -> None:
             scores[qtype].append(correct)
 
     graded = sum(len(v) for v in scores.values())
-    if aborted["accuracy"]:
+    if "accuracy" in aborted:
         print("=== LONGMEMEVAL (ABORTED — accuracy breaker) RESULTS ===")
-    elif aborted["budget"] or graded < len(sample):
+    elif "budget" in aborted or graded < len(sample):
         print(
             f"\n!! Budget ceiling ${args.max_usd:.2f} reached "
             f"(spent ~${meter.cost_usd:.2f}); graded {graded}/{len(sample)}.\n"

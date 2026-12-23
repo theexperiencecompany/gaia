@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock
 
 from langgraph.store.base import PutOp, SearchItem
 import pytest
+from tests.helpers import unchecked
 
 from app.db.vector import catalog_store
 from app.db.vector.catalog_store import CatalogEmbedder, CatalogStore
@@ -42,7 +43,7 @@ class _HeldEmbeddings:
 @pytest.fixture
 def embeddings(monkeypatch: pytest.MonkeyPatch) -> _HeldEmbeddings:
     held = _HeldEmbeddings()
-    embedder = CatalogEmbedder("held", held)  # type: ignore[arg-type]  # only the two async embeds the store calls
+    embedder = CatalogEmbedder("held", unchecked(held))  # only the two async embeds the store calls
     monkeypatch.setattr(catalog_store, "catalog_embedder", AsyncMock(return_value=embedder))
     return held
 

@@ -43,7 +43,7 @@ def _module_strings(tree: ast.Module) -> dict[str, str]:
 def _class_assignments(node: ast.ClassDef) -> dict[str, ast.expr]:
     found: dict[str, ast.expr] = {}
     for statement in node.body:
-        if isinstance(statement, ast.Assign) and statement.value is not None:
+        if isinstance(statement, ast.Assign):
             for target in statement.targets:
                 if isinstance(target, ast.Name) and target.id in _MAPPED:
                     found[target.id] = statement.value

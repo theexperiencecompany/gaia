@@ -172,8 +172,8 @@ hash of its arguments, under the scope's current generation.
 
 ## Type safety is enforced three ways
 
-1. **Strict-mypy island.** `app.db.repositories.*` (plus migrated document/update
-   models) is compiled under mypy's strict flags, so `todo_repository.update(...)`
+1. **Typed generics.** `app.db.repositories.*` (plus migrated document/update
+   models) is checked by ty at its strictest, so `todo_repository.update(...)`
    accepting only `TodoUpdate` is enforced at the call site. The island only grows.
 2. **The `repository-boundaries` and `sql-boundary` lints** (`tools/lints/`): no `Any`
    or `dict[str, Any]` or missing annotations in public repository signatures; entity
@@ -205,4 +205,3 @@ hash of its arguments, under the scope's current generation.
    DB or Redis. **A repository without contract tests does not merge.** Run them with
    `mise test:one:services <files>`. `test_schema_checks.py` fails when an enum gains
    a member the migrations' CHECKs do not admit.
-6. Add the domain's modules to the strict-mypy island.

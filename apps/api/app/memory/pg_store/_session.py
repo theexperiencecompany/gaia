@@ -27,7 +27,7 @@ def rowcount(result: Result[tuple[object, ...]]) -> int:
     """Rows affected by a DML statement.
 
     session.execute is typed as Result but returns CursorResult
-    for INSERT/UPDATE/DELETE; the cast recovers rowcount for mypy.
+    for INSERT/UPDATE/DELETE; the cast recovers rowcount for ty.
     """
     return cast(CursorResult[tuple[object, ...]], result).rowcount
 

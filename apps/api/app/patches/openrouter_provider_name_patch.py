@@ -169,7 +169,7 @@ def apply() -> None:
     """Declare the SDK field, then rebind both metadata builders."""
     _declare_provider_field()
     # setattr through a variable name: monkeypatching a method is exactly what
-    # this patch exists to do, and neither mypy's method-assign check nor ruff's
+    # this patch exists to do, and neither the checker's method-assign check nor ruff's
     # B010 has a way to express "this assignment is the point".
     replacements: dict[str, object] = {
         "_create_chat_result": _create_chat_result,

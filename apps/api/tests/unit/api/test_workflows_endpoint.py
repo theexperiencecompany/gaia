@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from datetime import UTC, datetime
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from httpx import AsyncClient
@@ -43,7 +44,7 @@ from shared.py.wide_events import WorkflowContext, log
 from tests.brief_schedule_helpers import NO_BRIEFS, WEEKDAYS, WEEKLY_ONLY
 from tests.briefing_helpers import briefs_on
 from tests.conftest import FAKE_USER
-from tests.helpers import users_get
+from tests.helpers import last_await, users_get
 
 BASE_URL = "/api/v1/workflows"
 _LOG = "app.api.v1.endpoints.workflows.log"
@@ -553,7 +554,7 @@ class TestExecuteWorkflow:
             )
 
         assert response.status_code == 200
-        workflow_id, execution_request, user_id = mock_execute.await_args.args
+        workflow_id, execution_request, user_id = last_await(mock_execute).args
         assert workflow_id == "wf_abc123"
         assert execution_request.context == {"key": "value"}
         assert user_id == FAKE_USER.user_id
@@ -1055,7 +1056,7 @@ class TestPublishWorkflow:
         assert response.status_code == 200
         assert response.json()["slug"] == "already-set-abcdef"
         gen.assert_not_awaited()
-        assert publish.await_args.kwargs["slug"] == "already-set-abcdef"
+        assert last_await(publish).kwargs["slug"] == "already-set-abcdef"
 
     async def test_publish_retries_on_duplicate_slug(self, client: AsyncClient):
         """A generated-slug collision retries with a fresh slug (the unique-index race)."""
@@ -1203,13 +1204,14 @@ class TestGetPublicWorkflow:
 
     async def test_get_public_workflow_by_id_returns_200(self, client: AsyncClient):
         # slug present → ensure_public_workflow_slug short-circuits (no repo write).
+        fields: dict[str, Any] = {
+            **_make_workflow(
+                title="Public Workflow", is_public=True, slug="public-workflow"
+            ).model_dump(),
+            "integration_ids": ["private-custom-id"],
+        }
         row = PublicWorkflowRow(
-            **{
-                **_make_workflow(
-                    title="Public Workflow", is_public=True, slug="public-workflow"
-                ).model_dump(),
-                "integration_ids": ["private-custom-id"],
-            },
+            **fields,
             creator_info=WorkflowCreatorInfo(name="Test User"),
         )
         with (
@@ -1337,7 +1339,7 @@ class TestGeneratePrompt:
             )
 
         assert response.status_code == 200
-        assert mock_generate.await_args.args == (
+        assert last_await(mock_generate).args == (
             WorkflowPromptRequest(
                 title="Daily Report",
                 description="Summarise yesterday's sales",
@@ -1350,7 +1352,7 @@ class TestGeneratePrompt:
                 integration_ids=["gmail", "slack"],
             ),
         )
-        assert mock_generate.await_args.kwargs == {"user_id": fake_user.user_id}
+        assert last_await(mock_generate).kwargs == {"user_id": fake_user.user_id}
         assert _wide_event_users(mock_log) == [{"id": fake_user.user_id}]
 
     async def test_generate_prompt_service_error_returns_500(self, client: AsyncClient):

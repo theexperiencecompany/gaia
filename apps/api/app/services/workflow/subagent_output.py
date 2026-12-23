@@ -127,7 +127,7 @@ class ParseResult:
         draft: FinalizedOutput | None = None,
         parse_error: str | None = None,
         raw_response: str | None = None,
-    ):
+    ) -> None:
         self.mode = mode
         self.message = message
         self.draft = draft

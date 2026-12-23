@@ -26,7 +26,7 @@ SHEETS = "google_sheets_new_row"
 DOCS = "google_docs_document_updated"
 
 
-def _c(field_name: str, operator: ConditionOperator, value: bool | str | int | float):
+def _c(field_name: str, operator: ConditionOperator, value: bool | str | float):
     return SubscriptionCondition(field_name=field_name, operator=operator, value=value)
 
 

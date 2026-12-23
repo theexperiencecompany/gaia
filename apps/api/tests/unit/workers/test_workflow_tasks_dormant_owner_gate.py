@@ -26,6 +26,7 @@ def _workflow(system_workflow_key: str | None = None) -> MagicMock:
     wf = MagicMock()
     wf.id = "wf-1"
     wf.user_id = OWNER
+    wf.owner_id = OWNER
     wf.steps = []
     wf.recurrence = None
     wf.due_at = None

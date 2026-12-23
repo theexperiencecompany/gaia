@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from functools import cache
 import json
 from pathlib import Path
+from typing import cast
 
 from _app_tree import parse_app
 from _common import app_relative
@@ -152,6 +153,15 @@ def load(root: Path) -> SchemaIndex:
     return index
 
 
+def explicit_column_name(call: ast.Call) -> str | None:
+    """Return the database name a column call gives, first or as name=, when it gives one."""
+    keyword = next((k.value for k in call.keywords if k.arg == "name"), None)
+    for named in (keyword, *call.args[:1]):
+        if isinstance(named, ast.Constant) and isinstance(named.value, str):
+            return named.value
+    return None
+
+
 def table_columns(index: SchemaIndex) -> list[Column]:
     """Return every ORM column declared on a table class under app/db/tables."""
     columns: list[Column] = []
@@ -168,12 +178,7 @@ def table_columns(index: SchemaIndex) -> list[Column]:
                 ):
                     continue
                 call = statement.value
-                named = call.args[0] if call.args else None
-                db_name = (
-                    named.value
-                    if isinstance(named, ast.Constant) and isinstance(named.value, str)
-                    else statement.target.id
-                )
+                db_name = explicit_column_name(call) or statement.target.id
                 columns.append(
                     Column(statement.target.id, db_name, node.name, path, statement.lineno, call)
                 )
@@ -213,7 +218,7 @@ def response_properties(openapi: Path) -> dict[str, frozenset[str]]:
     if not openapi.is_file():
         return {}
     spec = json.loads(openapi.read_text(encoding="utf-8"))
-    schemas: dict[str, dict[str, object]] = spec.get("components", {}).get("schemas", {})
+    schemas = cast("dict[str, dict[str, object]]", spec.get("components", {}).get("schemas", {}))
     pending: set[str] = set()
     for operations in spec.get("paths", {}).values():
         for operation in operations.values():
@@ -225,7 +230,11 @@ def response_properties(openapi: Path) -> dict[str, frozenset[str]]:
         if name in reachable or name not in schemas:
             continue
         properties = schemas[name].get("properties", {})
-        reachable[name] = frozenset(properties) if isinstance(properties, dict) else frozenset()
+        reachable[name] = (
+            frozenset(cast("dict[str, object]", properties))
+            if isinstance(properties, dict)
+            else frozenset()
+        )
         nested: set[str] = set()
         _refs(schemas[name], nested)
         pending |= nested - reachable.keys()

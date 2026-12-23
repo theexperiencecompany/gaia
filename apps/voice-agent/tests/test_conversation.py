@@ -31,7 +31,7 @@ FIRST = "Your flight to Berlin leaves at nine tomorrow morning."
 SECOND = " The hotel near the station is booked for two nights."
 CONVERSATION = "c1"
 # A room nobody has joined: there is no participant to send display events to.
-ROOM = SimpleNamespace(name="voice_u1", local_participant=None)
+ROOM = SimpleNamespace(name="voice_u1", isconnected=lambda: False)
 
 
 class FakeSpeech:
@@ -61,6 +61,9 @@ class FakeSpeaker:
         speech = FakeSpeech(text)
         self.speeches.append(speech)
         return cast(SpeechHandle, speech)
+
+    def shutdown(self, *, drain: bool = True) -> None:
+        raise AssertionError("no test here ends the session")
 
 
 class RecordingApi(VoiceConversation):
@@ -302,7 +305,9 @@ def test_a_reply_is_spoken_but_shown_only_through_the_events_stream() -> None:
         conversation.room = cast(
             rtc.Room,
             SimpleNamespace(
-                name="voice_u1", local_participant=SimpleNamespace(send_text=send_text)
+                name="voice_u1",
+                isconnected=lambda: True,
+                local_participant=SimpleNamespace(send_text=send_text),
             ),
         )
         await follow(

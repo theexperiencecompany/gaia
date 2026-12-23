@@ -83,7 +83,7 @@ async def _thread_messages(thread_id: str) -> tuple[list[AnyMessage], list[str]]
         raise SystemExit("POSTGRES_URL is not set: --thread reads the executor's checkpointer.")
     manager = await CheckpointerManager(settings.POSTGRES_URL).setup()
     try:
-        reader = StateGraph(State)
+        reader = StateGraph(State)  # ty: ignore[invalid-argument-type]  # langgraph's state bound names dunder keys ty does not see on a TypedDict
         reader.add_node("read", lambda state: state)
         reader.set_entry_point("read")
         graph = reader.compile(checkpointer=manager.get_checkpointer())

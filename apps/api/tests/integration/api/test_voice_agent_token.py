@@ -31,6 +31,7 @@ from tests.helpers import (
     forge_jwt,
     forge_rs256_jwt,
     hostile_jwts,
+    present,
     read_jwt,
     seal_workos_session,
     workos_access_token_claims,
@@ -148,9 +149,9 @@ async def test_a_bad_agent_token_is_401_on_a_voice_send(
 ) -> None:
     claims = {"sub": USER_ID, "role": "agent", "exp": int(time.time()) + 600}
     tokens = {
-        **hostile_jwts(claims, settings.AGENT_SECRET),
+        **hostile_jwts(claims, present(settings.AGENT_SECRET)),
         "device_token": create_device_token("device-1", USER_ID)[0],
-        "bot_role": forge_jwt({**claims, "role": "bot"}, settings.AGENT_SECRET),
+        "bot_role": forge_jwt({**claims, "role": "bot"}, present(settings.AGENT_SECRET)),
     }
 
     response = await _call(voice_routes_app, "POST", f"{CONVERSATION}/messages", tokens[kind])

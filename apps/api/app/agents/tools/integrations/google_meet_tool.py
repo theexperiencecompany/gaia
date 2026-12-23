@@ -2,7 +2,6 @@
 
 import datetime
 
-from composio import Composio
 from composio.types import ExecuteRequestFn
 
 from app.constants.log_tags import LogTag
@@ -13,13 +12,14 @@ from app.models.integrations.google_meet import (
     GoogleMeetEventsPage,
     GoogleUserInfo,
 )
+from app.services.composio.langchain_composio_service import ComposioClient
 from app.services.composio.proxy_client import ProxyRequest, proxy_request_sync
 from shared.py.wide_events import log
 
 GOOGLE_MEET_TOOLKIT = "GOOGLEMEET"
 
 
-def register_google_meet_custom_tools(composio: Composio) -> list[str]:
+def register_google_meet_custom_tools(composio: ComposioClient) -> list[str]:
     @composio.tools.custom_tool(toolkit="GOOGLEMEET")
     def CUSTOM_GATHER_CONTEXT(
         request: GatherContextInput,
