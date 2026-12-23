@@ -86,8 +86,8 @@ function Host({ tag, ...props }: HostProps & { tag: string }) {
 }
 
 export const View = (props: HostProps) => <Host tag="div" {...props} />;
-export const ScrollView = View;
-export const Pressable = View;
+export const ScrollView = (props: HostProps) => <Host tag="div" {...props} />;
+export const Pressable = (props: HostProps) => <Host tag="div" {...props} />;
 export const Text = (props: HostProps) => <Host tag="span" {...props} />;
 export const TextInput = (props: HostProps) => (
   <Host tag="textarea" {...props} />
