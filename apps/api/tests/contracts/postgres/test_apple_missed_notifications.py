@@ -28,7 +28,7 @@ from app.services.payments.apple.missed_notifications import replay_missed_notif
 from shared.py.ids import new_object_id
 
 NOW = datetime.now(UTC).replace(microsecond=0)
-HISTORY = "https://api.storekit.itunes.apple.com/inApps/v1/notifications/history"
+HISTORY = "https://api.storekit.apple.com/inApps/v1/notifications/history"
 PROCESSED, IGNORED = WebhookProcessingStatus.PROCESSED, WebhookProcessingStatus.IGNORED
 
 

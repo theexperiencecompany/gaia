@@ -342,6 +342,7 @@ async def test_a_billing_change_that_loses_a_deadlock_is_re_run_whole_and_owes_e
     )
     assert owed == [
         ("inbox_desk_provision", None),
+        ("seller_overlap", None),
         ("subscription_welcome_email", None),
         ("subscription_workflow_sync", SubscriptionWorkflowSync.RESUME.value),
         ("subscription_workflow_sync", SubscriptionWorkflowSync.RESUME_PAUSED.value),
