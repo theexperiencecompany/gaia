@@ -379,6 +379,7 @@ def _decision(**said: object) -> MailDecision:
         {
             "state": "needs_reply",
             "act_by": None,
+            "known": "Thursday",
             "reply_needs": "nothing",
             "draft": "write",
             "draft_text": "Thursday works.",
