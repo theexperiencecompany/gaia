@@ -1,5 +1,6 @@
 import { Chip } from "@heroui/react";
 import { FIXED_LOCALE, formatDate } from "@shared/utils";
+import { parseISO } from "date-fns";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -88,7 +89,9 @@ export function BlogCard({
               {blog.category}
             </span>
             <span className="text-xs text-zinc-600 group-hover:text-zinc-400">
-              {formatDate(blog.date, "medium", { locale: FIXED_LOCALE })}
+              {formatDate(parseISO(blog.date), "medium", {
+                locale: FIXED_LOCALE,
+              })}
             </span>
           </div>
           <Title

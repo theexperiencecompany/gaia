@@ -41,6 +41,8 @@ import {
 // Helpers
 // ---------------------------------------------------------------------------
 
+const enc = new TextEncoder();
+
 function buildSignature(body: string, secret: string): string {
   // Kapso sends raw HMAC-SHA256 hex — no "sha256=" prefix
   return createHmac("sha256", secret).update(body, "utf8").digest("hex");
@@ -77,35 +79,37 @@ describe("verifyKapsoSignature", () => {
   const body = '{"phone_number_id":"pn_abc123"}';
 
   it("returns false when signatureHeader is null", () => {
-    expect(verifyKapsoSignature(body, null, hmacKey)).toBe(false);
+    expect(verifyKapsoSignature(enc.encode(body), null, hmacKey)).toBe(false);
   });
 
   it("returns true for a valid raw hex signature", () => {
     const header = buildSignature(body, hmacKey);
-    expect(verifyKapsoSignature(body, header, hmacKey)).toBe(true);
+    expect(verifyKapsoSignature(enc.encode(body), header, hmacKey)).toBe(true);
   });
 
   it("returns false when the signature hex is wrong", () => {
     const header =
       "0000000000000000000000000000000000000000000000000000000000000000";
-    expect(verifyKapsoSignature(body, header, hmacKey)).toBe(false);
+    expect(verifyKapsoSignature(enc.encode(body), header, hmacKey)).toBe(false);
   });
 
   it("returns false when a different secret was used to sign the header", () => {
     const header = buildSignature(body, "wrong-hmac-key");
-    expect(verifyKapsoSignature(body, header, hmacKey)).toBe(false);
+    expect(verifyKapsoSignature(enc.encode(body), header, hmacKey)).toBe(false);
   });
 
   it("returns false when the body was tampered after signing", () => {
     const header = buildSignature(body, hmacKey);
     const tamperedBody = `${body} `;
-    expect(verifyKapsoSignature(tamperedBody, header, hmacKey)).toBe(false);
+    expect(
+      verifyKapsoSignature(enc.encode(tamperedBody), header, hmacKey),
+    ).toBe(false);
   });
 
   it("returns false when the header has wrong byte length (timingSafeEqual throws → caught → false)", () => {
     // "abc" is far too short — the Buffers will have different lengths,
     // causing timingSafeEqual to throw, which the implementation catches → false.
-    expect(verifyKapsoSignature(body, "abc", hmacKey)).toBe(false);
+    expect(verifyKapsoSignature(enc.encode(body), "abc", hmacKey)).toBe(false);
   });
 
   it("returns false when the header has the sha256= prefix (Kapso sends raw hex, no prefix)", () => {
@@ -114,7 +118,9 @@ describe("verifyKapsoSignature", () => {
       .digest("hex");
     const withPrefix = `sha256=${rawHex}`;
     // The Buffer lengths differ ("sha256=" adds 7 bytes), so timingSafeEqual throws → false
-    expect(verifyKapsoSignature(body, withPrefix, hmacKey)).toBe(false);
+    expect(verifyKapsoSignature(enc.encode(body), withPrefix, hmacKey)).toBe(
+      false,
+    );
   });
 });
 
@@ -175,13 +181,13 @@ describe("verifyKapsoSignature - additional edge cases", () => {
   const body = '{"phone_number_id":"pn_abc123"}';
 
   it("returns false for an empty string signature", () => {
-    expect(verifyKapsoSignature(body, "", hmacKey)).toBe(false);
+    expect(verifyKapsoSignature(enc.encode(body), "", hmacKey)).toBe(false);
   });
 
   it("returns false for a null body (edge case)", () => {
     const header = buildSignature(body, hmacKey);
     // Different body means signature mismatch
-    expect(verifyKapsoSignature("", header, hmacKey)).toBe(false);
+    expect(verifyKapsoSignature(enc.encode(""), header, hmacKey)).toBe(false);
   });
 });
 

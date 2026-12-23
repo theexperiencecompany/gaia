@@ -13,16 +13,24 @@
   "preview_urls": false,
   "vars": {
     // "enforce" or "report-only": whether the worker's nonce CSP blocks or only reports
-    // (scripts/inline-worker-css.mjs). A dashboard edit flips it now; the next deploy restores this value.
+    // (worker/nonce.mjs). A dashboard edit flips it now; the next deploy restores this value.
     "CSP_MODE": "report-only",
     // Read per request by src/middleware.ts: the host whose /<slug> paths are share links.
     "GAIA_LINK_HOST": "heygaia.link"
   },
-  // Co-locate the worker near R2 (the incremental cache it waits on) instead of
-  // near the user, to cut the R2-read wall-time. Cloudflare auto-disables it if
-  // it wouldn't help; static assets are still served from the nearest PoP.
-  "placement": {
-    "mode": "smart"
+  // Workers Cache holds the pages CachedPages renders (worker/edge-worker.mjs); every other
+  // entrypoint runs on each request. No smart placement: it would move the default entrypoint,
+  // which every hit passes through, away from the visitor.
+  "cache": {
+    "enabled": false
+  },
+  "exports": {
+    "CachedPages": {
+      "type": "worker",
+      "cache": {
+        "enabled": true
+      }
+    }
   },
   "assets": {
     "directory": ".open-next/assets",
@@ -38,7 +46,13 @@
   "r2_buckets": [
     {
       "binding": "NEXT_INC_CACHE_R2_BUCKET",
-      "bucket_name": "gaia-next-inc-cache"
+      // Eastern North America, where most visitors are: a page no edge holds yet is read from here.
+      "bucket_name": "gaia-next-inc-cache-enam"
+    },
+    {
+      // Every recent build's hashed files, for tabs opened before a deploy (worker/static-files.mjs).
+      "binding": "WEB_STATIC_R2_BUCKET",
+      "bucket_name": "gaia-web-static"
     }
   ],
   "durable_objects": {

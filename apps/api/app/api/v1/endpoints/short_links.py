@@ -259,7 +259,7 @@ async def content_token_route(
 ) -> ContentTokenResponse:
     """Sign a short-lived URL that loads the link's file from the content origin, after the link's access check."""
     log.set(short_link={"operation": "content_token", "slug_hash": hash_short_link_slug(slug)})
-    link = await openable_link(await get_link(slug), _viewer(request, user))
+    link = await openable_link(await _looked_up(request, slug), _viewer(request, user))
     content = framed_content(link, datetime.now(UTC)) if active_link_content() else None
     if content is None:
         raise LinkDeniedError.for_denial(LinkDenial.NOT_FOUND)
@@ -280,7 +280,7 @@ async def download_link_file_route(
 ) -> Response:
     """Save the file behind a link: always an attachment, so it never renders on this origin."""
     log.set(short_link={"operation": "download", "slug_hash": hash_short_link_slug(slug)})
-    link = await openable_link(await get_link(slug), _viewer(request, user))
+    link = await openable_link(await _looked_up(request, slug), _viewer(request, user))
     snapshot = servable_content(link, datetime.now(UTC))
     if snapshot is None or snapshot.content_id is None:  # pragma: no mutate — narrows the type
         raise LinkDeniedError.for_denial(LinkDenial.NOT_FOUND)
@@ -301,7 +301,7 @@ async def report_link_route(
     # A signed-out reporter proves they are human on GAIA Cloud; a signed-in one is their account.
     if viewer.user_id is None and settings.deployment.gaia_support:
         await verify_turnstile_token(body.turnstile_token or "", viewer.ip)
-    link = await openable_link(await get_link(slug), viewer)
+    link = await openable_link(await _looked_up(request, slug), viewer)
     # One report per account, or per address for a signed-out reporter, however their browser varies.
     reporter_key = viewer.user_id or hash_link_viewer(viewer.ip, "")
     await abuse.report(link, body.reason, reporter_key, reporter_id=viewer.user_id)
@@ -320,6 +320,6 @@ async def get_short_link_pdf_route(
 ) -> Response:
     """What a link points at as a file to save (an artifact's A4 PDF), for whoever the link opens for."""
     log.set(short_link={"operation": "pdf", "slug_hash": hash_short_link_slug(slug)})
-    link = await openable_link(await get_link(slug), _viewer(request, user))
+    link = await openable_link(await _looked_up(request, slug), _viewer(request, user))
     exported = await export_target(link)
     return Response(exported.body, media_type=exported.media_type, headers=exported.headers)

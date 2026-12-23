@@ -10,7 +10,8 @@ name: SEO crawl
 #
 # Runs nightly and behind every production web deploy, as its own run:
 # deploy-web.yml dispatches it with `deployed_sha`, which also runs the
-# search-engine audit of the live site (`smoke-web.sh audit`). Alerting only:
+# search-engine audit of the live site (`smoke-web.sh audit`) and the check that
+# its pages come from Cloudflare's edge cache (`smoke-web.sh edge-cache`). Alerting only:
 # it runs after the deploy, so it never blocks, rolls back or reddens one.
 on:
   schedule:
@@ -94,4 +95,29 @@ jobs:
           USERNAME: Gaia SEO
           COLOR: "#ff6b6b"
           MESSAGE: "🔴 **SEO audit of heygaia.io** failed after deploying `${{ inputs.deployed_sha }}` (findings in the run)"
+        run: bash scripts/ci/deploy.sh notify
+
+  edge-cache:
+    name: Pages come from the edge cache (post-deploy)
+    if: inputs.deployed_sha != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.deployed_sha }}
+          persist-credentials: false
+      - name: Read one page of each kind until Cloudflare answers it from its cache
+        id: edge
+        run: bash scripts/ci/smoke-web.sh edge-cache
+      # continue-on-error on the send only: a lost webhook must not hide the red check.
+      - name: Notify — pages stopped coming from the edge cache
+        if: ${{ failure() && steps.edge.outcome == 'failure' }}
+        continue-on-error: true
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+          USERNAME: Gaia web speed
+          COLOR: "#ff6b6b"
+          MESSAGE: "🔴 **heygaia.io pages are not served from the edge cache** after deploying `${{ inputs.deployed_sha }}`, so they load slowly (pages in the run)"
         run: bash scripts/ci/deploy.sh notify

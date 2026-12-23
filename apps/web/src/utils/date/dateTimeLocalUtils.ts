@@ -50,14 +50,14 @@ export const fromDateTimeLocalString = (dateTimeLocalStr: string): Date => {
 
 /**
  * Convert ISO string to datetime-local format preserving local time
- * Useful when receiving ISO strings from API that should be displayed in local time
+ * Useful when receiving ISO strings from API that should be displayed in local time.
+ * A date with no time (an all-day event) stays that day, at midnight
  *
  * @param isoString - ISO format string
  * @returns datetime-local format string
  */
 export const isoToDateTimeLocal = (isoString: string): string => {
-  const date = new Date(isoString);
-  return toDateTimeLocalString(date);
+  return toDateTimeLocalString(fromDateTimeLocalString(isoString));
 };
 
 /**

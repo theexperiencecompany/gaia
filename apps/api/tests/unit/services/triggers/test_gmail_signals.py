@@ -384,14 +384,16 @@ def _gate_view(sender: str) -> GmailGateView:
     ("sender", "from_gaia"),
     [
         ("GAIA <brief@heygaia.io>", True),
-        ("notices@HeyGaia.IO", True),
-        ('"maya@acme.com"@heygaia.io', True),
+        ("Brief@HeyGaia.IO", True),
+        ("GAIA Support <support@heygaia.io>", True),
+        ("A colleague <aryan@heygaia.io>", False),
+        ('"brief@heygaia.io" <maya@acme.com>', False),
         ("Maya <maya@acme.com>", False),
         ("brief@heygaia.io.evil.com", False),
         ("not an address", False),
     ],
 )
-def test_mail_is_gaias_own_only_from_the_domain_gaia_sends_from(
+def test_mail_is_gaias_own_only_from_a_mailbox_gaia_sends_from(
     monkeypatch: pytest.MonkeyPatch, sender: str, from_gaia: bool
 ) -> None:
     monkeypatch.setattr(settings, "EMAIL_FROM", "GAIA <brief@heygaia.io>")

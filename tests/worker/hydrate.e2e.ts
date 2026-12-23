@@ -17,8 +17,10 @@ test("the (main) app shell hydrates", async ({ app, browser }) => {
   expect(await breakage(browser)).toEqual([]);
   await expect(browser.locator('[data-slot="sidebar-inset"]')).toBeVisible();
   await expect(browser.locator("#main-content")).toBeAttached();
-  // With the API offline no user is ever read, so the app sidebar must stay out.
-  await expect(browser.locator('[data-slot="sidebar"]')).toHaveCount(0);
+  // With the API offline no user is ever read, so only the sidebar's placeholder may show.
+  await expect(
+    browser.locator('[data-keyboard-shortcut="create-chat"]'),
+  ).toHaveCount(0);
 });
 
 test("the login page hydrates and hands off to the OAuth login", async ({

@@ -104,7 +104,6 @@ export { REACTION_OUTCOME } from "./reaction-outcome";
 export {
   BODY_READ_TIMEOUT,
   BODY_TOO_LARGE,
-  readBodyBounded,
   readBodyBytesBounded,
   WEBHOOK_BODY_READ_TIMEOUT_MS,
   WEBHOOK_MAX_BODY_BYTES,

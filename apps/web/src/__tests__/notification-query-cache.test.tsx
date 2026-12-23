@@ -13,7 +13,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import type React from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const getNotifications = vi.fn();
 const markAsRead = vi.fn();
@@ -215,13 +215,18 @@ describe("notification query cache", () => {
 
 // Regression (#2236): a paused workflow's toast showed "[Gmail](https://…)" as literal text.
 describe("a delivered notification's toast", () => {
+  // Imported on demand; compiling it here outlasts findBy's wait.
+  beforeAll(async () => {
+    await import("@/features/chat/components/interface/MarkdownRenderer");
+  }, 30_000);
+
   beforeEach(() => {
     handlers.clear();
     getNotifications.mockReset();
     vi.mocked(toast.info).mockReset();
   });
 
-  it("renders its body's links as links, not markdown source", () => {
+  it("renders its body's links as links, not markdown source", async () => {
     // A link's preview loads once in view (jsdom has no IntersectionObserver).
     vi.stubGlobal(
       "IntersectionObserver",
@@ -251,7 +256,7 @@ describe("a delivered notification's toast", () => {
         {options?.description}
       </QueryClientProvider>,
     );
-    const link = screen.getByRole("link", { name: "Gmail" });
+    const link = await screen.findByRole("link", { name: "Gmail" });
     expect(link.getAttribute("href")).toBe(reconnect);
     expect(screen.queryByText(/\[Gmail\]\(/)).toBeNull();
   });

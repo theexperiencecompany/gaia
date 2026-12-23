@@ -42,7 +42,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 import re
@@ -75,6 +75,7 @@ from app.models.user_models import UserDocument
 from app.services.briefing.edition_image import delete_edition
 from app.services.links.content import delete_snapshot
 from app.services.platform_link_service import linked_platforms_of
+from app.utils.auth_utils import bot_user_cache_key
 from app.utils.email_utils import canonical_email
 
 UID_RE = re.compile(r"^[0-9a-f]{24}$")
@@ -105,8 +106,22 @@ async def _pg_inventory(uid: str) -> dict[str, int]:
     return {table: n for table, n in counts.items() if n}
 
 
-def _redis_user_keys(client: redislib.Redis, uid: str) -> list[str]:
-    return sorted(key.decode() for key in client.scan_iter(match=f"*{uid}*", count=1000))
+def _bot_user_keys(platform_links: Mapping[str, PlatformLinkEntry]) -> list[str]:
+    """The cached sign-in of each linked chat account, named by its platform id rather than the uid."""
+    return [
+        bot_user_cache_key(platform, entry["platformUserId"])
+        for platform, entry in platform_links.items()
+    ]
+
+
+def _redis_user_keys(
+    client: redislib.Redis, uid: str, platform_links: Mapping[str, PlatformLinkEntry]
+) -> list[str]:
+    # pragma: no mutate start -- count is keys per round trip, never which keys
+    found = client.scan_iter(match=f"*{uid}*", count=1000)
+    # pragma: no mutate end
+    named = {key.decode() for key in found}
+    return sorted(named | {key for key in _bot_user_keys(platform_links) if client.exists(key)})
 
 
 def _like_escape(value: str) -> str:
@@ -141,7 +156,6 @@ async def _build_footprint(args: argparse.Namespace, user: UserDocument, uid: st
     composio = Composio(api_key=settings.COMPOSIO_KEY)
     workos = AsyncWorkOSClient(api_key=settings.WORKOS_API_KEY, client_id=settings.WORKOS_CLIENT_ID)
 
-    redis_keys = _redis_user_keys(redis_client, uid)
     jfs_path = JFS_USERS_ROOT / uid
     if jfs_path.parent != JFS_USERS_ROOT or not UID_RE.match(jfs_path.name):
         sys.exit(f"ABORT: refusing to touch path {jfs_path}")
@@ -150,6 +164,7 @@ async def _build_footprint(args: argparse.Namespace, user: UserDocument, uid: st
     sandbox_ids = await e2b_sandbox_repository.sandbox_ids_for_user(uid)
     conversation_ids = await conversation_repository.ids_for_user(uid)
     platform_links = linked_platforms_of(user)
+    redis_keys = _redis_user_keys(redis_client, uid, platform_links)
     link_snapshots = await short_link_repository.pinned_snapshots(uid)
     edition_keys = await briefing_repository.edition_keys_of(uid)
     workos_users = (await workos.user_management.list_users(email=args.email)).data
@@ -284,9 +299,11 @@ def _delete_local_stores(d: _Footprint) -> None:
         _fail("juicefs", e)
 
     try:
-        if d.redis_keys:
-            d.redis_client.unlink(*d.redis_keys)
-        _step("redis", f"unlinked {len(d.redis_keys)} keys")
+        # A bot message since the inventory may have cached the sign-in again.
+        keys = sorted({*d.redis_keys, *_bot_user_keys(d.platform_links)})
+        if keys:
+            d.redis_client.unlink(*keys)
+        _step("redis", f"unlinked {len(keys)} keys")
     except Exception as e:
         _fail("redis", e)
 
@@ -318,7 +335,7 @@ async def _verify_removal(d: _Footprint) -> int:
     print("\n=== verification ===")
     remnants: dict[str, Any] = {
         "postgres": await _pg_inventory(d.uid),
-        "redis": _redis_user_keys(d.redis_client, d.uid),
+        "redis": _redis_user_keys(d.redis_client, d.uid, d.platform_links),
         "juicefs": d.jfs_path.exists(),
         "composio": [
             a.id

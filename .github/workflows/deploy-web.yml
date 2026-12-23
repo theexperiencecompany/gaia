@@ -110,6 +110,14 @@ jobs:
           du -h apps/web/.open-next/worker.js
           du -sh apps/web/.open-next
 
+      - name: Keep this build's files for tabs opened before the next deploy
+        if: steps.freshness.outputs.stale != 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WEB_STATIC_BUCKET: gaia-web-static
+        run: bash scripts/ci/deploy.sh keep-web-static apps/web/.open-next/assets
+
       - name: Deploy to Cloudflare Workers (production)
         if: steps.freshness.outputs.stale != 'true'
         env:
