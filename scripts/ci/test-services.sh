@@ -239,6 +239,24 @@ build_postgres_image() {
   done
 }
 
+# _bring_up <name> <spec> <start_fn> <image command...>: get a service's image, then start
+# its container unless one runs with this configuration. One that is stopped (box rebooted
+# mid-pull, `docker stop`) or runs with another fingerprint is recreated, so a flag bump applies.
+_bring_up() {
+  local name="$1" spec="$2" start_fn="$3"
+  shift 3
+  "$@" || return 1
+  if container_running "$name"; then
+    if [ "$(container_config "$name")" = "$(_fingerprint "$spec")" ]; then
+      echo "${name}: already running"
+      return 0
+    fi
+    ci_warn "${name}: running with stale configuration — recreating so the current flags apply"
+  fi
+  docker rm -f "$name" >/dev/null 2>&1 || true
+  "$start_fn"
+}
+
 # ── readiness probes ──────────────────────────────────────────────────────
 
 pg_probe() { docker exec "$PG_NAME" pg_isready -U gaia -d gaia_test; }
@@ -387,44 +405,22 @@ cmd_up() {
     ci_warn "flock not available — concurrent 'up' calls on a cold box may race"
   fi
 
-  ci_group "Pull and build service images (parallel)"
-  local pull_pids=() pull_failed=0 image pid
-  build_postgres_image &
-  pull_pids+=("$!")
-  for image in "$REDIS_IMAGE" "$RABBITMQ_IMAGE"; do
-    pull_with_retry "$image" &
-    pull_pids+=("$!")
-  done
+  # Each service fetches its image and starts on its own: RabbitMQ boots while the
+  # Postgres image still builds, instead of after it.
+  ci_group "Start missing or stale containers (parallel)"
+  local pids=() failed=0 pid
+  _bring_up "$PG_NAME" "$(_pg_spec)" start_postgres build_postgres_image &
+  pids+=("$!")
+  _bring_up "$REDIS_NAME" "$(_redis_spec)" start_redis pull_with_retry "$REDIS_IMAGE" &
+  pids+=("$!")
+  _bring_up "$RABBITMQ_NAME" "$(_rabbitmq_spec)" start_rabbitmq pull_with_retry "$RABBITMQ_IMAGE" &
+  pids+=("$!")
   # A bare `wait` swallows background exit codes; wait on each PID so a pull
-  # that exhausted its retries fails here instead of inside `docker run`.
-  for pid in "${pull_pids[@]}"; do
-    wait "$pid" || pull_failed=1
+  # that exhausted its retries fails here.
+  for pid in "${pids[@]}"; do
+    wait "$pid" || failed=1
   done
-  ((pull_failed == 0)) || ci_die "One or more service images could not be pulled or built"
-  ci_endgroup
-
-  # Start what is missing, and RECONCILE what no longer matches. A container
-  # that exists but is stopped (box rebooted mid-pull, someone ran `docker
-  # stop`) is removed and recreated rather than started; a running container
-  # whose config fingerprint differs from what this script would start now is
-  # also recreated, under the lock, so a flag bump takes effect.
-  ci_group "Start missing or stale containers"
-  local i name spec start_fn
-  local names=("$PG_NAME" "$REDIS_NAME" "$RABBITMQ_NAME")
-  local specs=("$(_pg_spec)" "$(_redis_spec)" "$(_rabbitmq_spec)")
-  local starts=(start_postgres start_redis start_rabbitmq)
-  for i in "${!names[@]}"; do
-    name="${names[$i]}"; spec="${specs[$i]}"; start_fn="${starts[$i]}"
-    if container_running "$name"; then
-      if [ "$(container_config "$name")" = "$(_fingerprint "$spec")" ]; then
-        echo "${name}: already running"
-        continue
-      fi
-      ci_warn "${name}: running with stale configuration — recreating so the current flags apply"
-    fi
-    docker rm -f "$name" >/dev/null 2>&1 || true
-    "$start_fn"
-  done
+  ((failed == 0)) || ci_die "One or more test services could not be pulled, built or started"
   ci_endgroup
 
   ci_group "Wait for readiness"
