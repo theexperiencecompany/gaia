@@ -11,8 +11,12 @@ from app.constants.reminders import (
     REMINDER_CREATE_LOCK_MAX_HOLD_SECONDS,
     REMINDER_CREATE_LOCK_PREFIX,
     REMINDER_CREATE_LOCK_RENEW_SECONDS,
+    REMINDER_SNOOZE,
 )
+from app.db.repositories.errors import AlreadyExistsError
+from app.db.repositories.notifications import notification_repository
 from app.db.repositories.reminders import reminder_repository
+from app.models.notification.details_models import ReminderNotification
 from app.models.reminder_models import (
     CreateReminderRequest,
     ReminderCreation,
@@ -46,8 +50,10 @@ from shared.py.analytics.catalog.reminders import (
     ReminderDeleted,
     ReminderPaused,
     ReminderResumed,
+    ReminderSnoozed,
     ReminderUpdated,
 )
+from shared.py.ids import object_id_from
 from shared.py.wide_events import log
 
 
@@ -140,14 +146,7 @@ class ReminderScheduler(BaseSchedulerService):
 
         # A twin is re-armed too: the job id dedupes an armed one, and a retry after an
         # unarmed create must not report a reminder that would fire only on the rescan.
-        if not await self.schedule_task(reminder_id, schedule_config):
-            raise ReminderNotArmedError(
-                message="Reminder saved but its job could not be queued",
-                why="the job queue is unavailable",
-                fix="retry; the reminder rescan arms a saved reminder within 30 minutes",
-                status_code=503,
-                meta={"reminder_id": reminder_id},
-            )
+        await self._arm(reminder_id, schedule_config)
         if not created:
             return ReminderCreation(reminder_id=reminder_id, created=False)
 
@@ -158,6 +157,57 @@ class ReminderScheduler(BaseSchedulerService):
         )
         capture(UserId(user_id), ReminderCreated(is_recurring=is_recurring))
         return ReminderCreation(reminder_id=reminder_id, created=True)
+
+    async def snooze(
+        self, reminder_id: str, notification_id: str, user_id: str
+    ) -> ReminderDocument | None:
+        """Send a fired reminder again later, once per firing however often it is asked; None when it never fired for the user.
+
+        The later one is a reminder of its own, so a recurring series keeps its schedule.
+        """
+        reminder = await reminder_repository.get_for_user(reminder_id, user_id)
+        fired = await notification_repository.get_for_user(notification_id, user_id)
+        details = fired.original_request.details if fired else None
+        if (
+            reminder is None
+            or fired is None
+            or not isinstance(details, ReminderNotification)
+            or details.reminder_id != reminder_id
+        ):
+            return None
+        # Named by the firing, so a retried tap finds the first one's reminder.
+        again_id = object_id_from(notification_id, fired.created_at)
+        try:
+            again = await reminder_repository.create(
+                ReminderDocument(
+                    id=again_id,
+                    user_id=user_id,
+                    payload=reminder.payload,
+                    scheduled_at=datetime.now(UTC) + REMINDER_SNOOZE,
+                    timezone=reminder.timezone,
+                    source_conversation_id=reminder.source_conversation_id,
+                )
+            )
+            capture(UserId(user_id), ReminderSnoozed())
+        except AlreadyExistsError:
+            earlier = await reminder_repository.get_for_user(again_id, user_id)
+            if earlier is None or earlier.status is not ReminderStatus.SCHEDULED:
+                return earlier
+            again = earlier
+        # Armed on a retry too, in case the first tap stored it and got no further; its job id dedupes.
+        await self._arm(again_id, ScheduleConfig(scheduled_at=again.scheduled_at))
+        return again
+
+    async def _arm(self, reminder_id: str, schedule: ScheduleConfig) -> None:
+        """Queue the reminder's next fire; raise when it is saved but the queue did not take it."""
+        if not await self.schedule_task(reminder_id, schedule):
+            raise ReminderNotArmedError(
+                message="Reminder saved but its job could not be queued",
+                why="the job queue is unavailable",
+                fix="retry; the reminder rescan arms a saved reminder within 30 minutes",
+                status_code=503,
+                meta={"reminder_id": reminder_id},
+            )
 
     async def update_reminder(self, reminder_id: str, update: ReminderUpdate, user_id: str) -> bool:
         """Edit a reminder's fields; True when the user's reminder was found."""

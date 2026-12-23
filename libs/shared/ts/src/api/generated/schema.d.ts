@@ -4579,6 +4579,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reminders/{reminder_id}/snooze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Snooze Reminder Endpoint
+         * @description Send a reminder that just fired again an hour later; asking twice about one firing sends it once.
+         */
+        post: operations["reminders_snooze_reminder_endpoint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reminders/cron/validate": {
         parameters: {
             query?: never;
@@ -18992,6 +19012,17 @@ export interface components {
             trigger_name: "slack_new_message";
         };
         /**
+         * SnoozeReminderRequest
+         * @description Which firing of the reminder to put off.
+         */
+        SnoozeReminderRequest: {
+            /**
+             * Notification Id
+             * @description The notification the reminder arrived as
+             */
+            notification_id: string;
+        };
+        /**
          * SocialProfile
          * @description One social account belonging to the user, as stored and sent to the client.
          */
@@ -23552,6 +23583,7 @@ export type SkillToggleResponse = components['schemas']['SkillToggleResponse'];
 export type SkillUpdateRequest = components['schemas']['SkillUpdateRequest'];
 export type SlackChannelCreatedConfig = components['schemas']['SlackChannelCreatedConfig'];
 export type SlackNewMessageConfig = components['schemas']['SlackNewMessageConfig'];
+export type SnoozeReminderRequest = components['schemas']['SnoozeReminderRequest'];
 export type SocialProfile = components['schemas']['SocialProfile'];
 export type SocialProfilesConfirmRequest = components['schemas']['SocialProfilesConfirmRequest'];
 export type StandingPermission = components['schemas']['StandingPermission'];
@@ -36270,6 +36302,59 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReminderResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    reminders_snooze_reminder_endpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reminder_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SnoozeReminderRequest"];
+            };
+        };
         responses: {
             /** @description Client Error */
             "4XX": {

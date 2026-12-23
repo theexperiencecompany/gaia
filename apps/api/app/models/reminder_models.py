@@ -199,6 +199,14 @@ class CreateReminderRequest(BaseModel):
         return None
 
 
+class SnoozeReminderRequest(BaseModel):
+    """Which firing of the reminder to put off."""
+
+    notification_id: str = Field(
+        ..., min_length=1, description="The notification the reminder arrived as"
+    )
+
+
 class CreateReminderToolRequest(BaseModel):
     """Request model for create_reminder_tool with timezone handling and validation."""
 
