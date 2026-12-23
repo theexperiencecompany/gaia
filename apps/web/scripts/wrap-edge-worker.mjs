@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Put worker/ in front of the built OpenNext worker: its entry becomes worker.base.js, and worker/edge-worker.mjs takes its place.
- * Also writes edge-routes.mjs, the build's own list of which routes are prerendered, translated or part of the signed-in app.
+ * Also writes edge-routes.mjs: the build's id, and its list of which routes are prerendered, translated or part of the signed-in app.
  * Run after `opennextjs-cloudflare build`, from apps/web.
  */
 import { copyFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -35,7 +35,8 @@ const routes = edgeRoutes({
 
 writeFileSync(
   path.join(OUT, "edge-routes.mjs"),
-  `const ROUTES = ${JSON.stringify(routes)}.map((route) => ({ ...route, pattern: new RegExp(route.source) }));
+  `export const BUILD_ID = ${JSON.stringify(readFileSync(path.join(NEXT, "BUILD_ID"), "utf8").trim())};
+const ROUTES = ${JSON.stringify(routes)}.map((route) => ({ ...route, pattern: new RegExp(route.source) }));
 export const edgeRoute = (pathname) => ROUTES.find(({ pattern }) => pattern.test(pathname));
 `,
 );
