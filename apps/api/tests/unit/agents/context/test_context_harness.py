@@ -65,7 +65,6 @@ class TestHarnessIsDeterministic:
     async def test_every_tier_produces_a_non_empty_array(self, tier: AgentTier) -> None:
         assert await effective_context(tier)
 
-    @pytest.mark.regression
     @pytest.mark.parametrize("tier", list(AgentTier))
     async def test_a_slow_machine_drops_no_section(
         self, tier: AgentTier, monkeypatch: pytest.MonkeyPatch
