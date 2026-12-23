@@ -264,7 +264,7 @@ def build_journeys(transcript: Path) -> list[Journey]:
             journeys.task_run,
             (
                 Expect(TaskCreated.event, BROWSER, True, (("assignee", "gaia"),)),
-                Expect(TaskRan.event, BROWSER, True, (("cause", "manual"),)),
+                Expect(TaskRan.event, BROWSER, True, (("trigger_type", "manual"),)),
                 *_background_run(),
             ),
         ),

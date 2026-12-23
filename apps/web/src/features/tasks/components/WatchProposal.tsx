@@ -4,15 +4,16 @@ import { DateField, InputGroup, Skeleton } from "@heroui/react";
 import { parseDate } from "@internationalized/date";
 import { toneVariants } from "@shared/cards/tone";
 import { format, parseISO, setHours } from "date-fns";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import {
   inputVariants,
   skeletonVariants,
 } from "@/components/shared/controlVariants";
+import { EDITOR_FIELD } from "@/features/tasks/components/editorField";
 import PickMenu from "@/features/tasks/components/PickMenu";
 import { WatchIcon } from "@/features/tasks/components/WatchIcon";
 import WhenEnds from "@/features/tasks/components/WhenEnds";
-import { EDITOR_FIELD, Field } from "@/features/tasks/components/WhenParts";
+import { Field } from "@/features/tasks/components/WhenParts";
 import type {
   TaskEnds,
   WatchCondition,
@@ -44,6 +45,7 @@ function TellMe({
   onChange: (condition: WatchCondition) => void;
 }) {
   const { condition } = watch;
+  const [today] = useState(() => new Date());
   switch (watch.kind) {
     case "threshold":
       return (
@@ -95,7 +97,7 @@ function TellMe({
             aria-label="No reply by"
             value={parseDate(
               format(
-                condition.reply_by ? parseISO(condition.reply_by) : new Date(),
+                condition.reply_by ? parseISO(condition.reply_by) : today,
                 "yyyy-MM-dd",
               ),
             )}

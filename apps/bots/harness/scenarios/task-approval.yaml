@@ -7,9 +7,9 @@
 name: task approval
 emulate: telegram
 user: bot-task-approval-scenario@gaia.local
-askBefore: [add_memory]
+askBefore: [complete_task]
 turns:
-  - send: 'do it for me [[tool:create_task {"title":"bot-task-ap","who":"gaia","details":"[[tool:add_memory {\"content\":\"from-task\"}]] [[say:Added from-task.]]","starts":[{"kind":"at","at":"1m"}]}]] [[say:On it.]]'
+  - send: 'do it for me [[tool:create_task {"title":"bot-task-ap","who":"gaia","details":"[[tool:complete_task {\"task_id\":\"from-task\",\"outcome\":\"done\"}]] [[say:Finished from-task.]]","starts":[{"kind":"at","at":"1m"}]}]] [[say:On it.]]'
     # The run starts a minute after it is set; the outbound consumer waits for its question.
     settleMs: 150000
     expect:
@@ -17,4 +17,4 @@ turns:
       - delivered:
           - "On it."
           - "x"
-      - excludes: ["Reply YES", "reply yes", "Added from-task."]
+      - excludes: ["Reply YES", "reply yes", "Finished from-task."]

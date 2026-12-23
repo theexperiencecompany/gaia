@@ -8,13 +8,12 @@ import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronDown } from "@/components/shared/icons";
 import { AppIcon } from "@/features/tasks/components/AppIcon";
-import EventSettings, {
-  firstTriggerData,
-} from "@/features/tasks/components/EventSettings";
+import EventSettings from "@/features/tasks/components/EventSettings";
 import WatchPane from "@/features/tasks/components/WatchPane";
 import WebhookSettings from "@/features/tasks/components/WebhookSettings";
 import { Field } from "@/features/tasks/components/WhenParts";
 import { useAppName } from "@/features/tasks/hooks/useAppName";
+import { firstTriggerData } from "@/features/tasks/model/firstTriggerData";
 import type { TaskWhen } from "@/features/tasks/model/taskModel.types";
 import { onEvent, onWebhook } from "@/features/tasks/model/whenModel";
 import { useTriggerSchemas } from "@/features/tasks/triggers/hooks/useTriggerSchemas";
@@ -185,7 +184,12 @@ export default function EventPane({
       .toLowerCase()
       .includes(needle),
   );
-  const apps = [...new Set(matches.map((item) => item.integration_id))];
+  const matchesByApp = new Map<string, typeof matches>();
+  for (const item of matches)
+    matchesByApp.set(item.integration_id, [
+      ...(matchesByApp.get(item.integration_id) ?? []),
+      item,
+    ]);
 
   return (
     <div className="space-y-1">
@@ -240,41 +244,39 @@ export default function EventPane({
             })}
           </section>
         )}
-        {apps.map((app) => (
+        {[...matchesByApp].map(([app, events]) => (
           <section key={app}>
             <h4 className="px-3 pt-3 pb-1 text-xs text-zinc-500">
               {appName(app)}
             </h4>
-            {matches
-              .filter((item) => item.integration_id === app)
-              .map((item) => (
-                <GaiaButton
-                  key={item.slug}
-                  size="sm"
-                  variant="raised-ghost"
-                  shape="md"
-                  tone="bright"
-                  onPress={() => {
-                    if (item.slug !== when.trigger)
-                      onChange(
-                        onEvent(item.slug, {
-                          app: item.integration_id,
-                          condition: when.condition,
-                          triggerData: firstTriggerData(item.slug),
-                        }),
-                      );
-                    setQuery("");
-                    setChoice("event");
-                  }}
-                  className="h-9 w-full justify-start gap-2 text-sm"
-                >
-                  <AppIcon id={item.integration_id} size={15} />
-                  {item.name}
-                  {item.slug === when.trigger && (
-                    <Tick02Icon className="ml-auto size-4 text-zinc-400" />
-                  )}
-                </GaiaButton>
-              ))}
+            {events.map((item) => (
+              <GaiaButton
+                key={item.slug}
+                size="sm"
+                variant="raised-ghost"
+                shape="md"
+                tone="bright"
+                onPress={() => {
+                  if (item.slug !== when.trigger)
+                    onChange(
+                      onEvent(item.slug, {
+                        app: item.integration_id,
+                        condition: when.condition,
+                        triggerData: firstTriggerData(item.slug),
+                      }),
+                    );
+                  setQuery("");
+                  setChoice("event");
+                }}
+                className="h-9 w-full justify-start gap-2 text-sm"
+              >
+                <AppIcon id={item.integration_id} size={15} />
+                {item.name}
+                {item.slug === when.trigger && (
+                  <Tick02Icon className="ml-auto size-4 text-zinc-400" />
+                )}
+              </GaiaButton>
+            ))}
           </section>
         ))}
         {matches.length === 0 && anywhere.length === 0 && (

@@ -3,17 +3,14 @@
 import { Tooltip } from "@heroui/react";
 import type { TaskTemplateResponse } from "@shared/api/generated";
 import type { ImageProps } from "next/image";
-
 import { SiteLink } from "@/components/seo/SiteLink";
 import { overlayVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { TEMPLATE_CARD_ICON_SIZE } from "@/features/tasks/icons/taskIconStyle";
-import {
-  AuthorPicture,
-  authorOf,
-} from "@/features/use-cases/components/TemplateAuthorLine";
+import { AuthorPicture } from "@/features/use-cases/components/TemplateAuthorLine";
 import { useCopyTemplate } from "@/features/use-cases/hooks/useCopyTemplate";
 import TemplateIcons from "@/features/use-cases/icons/TemplateIcons";
+import { authorOf } from "@/features/use-cases/utils/templateAuthor";
 import { cn } from "@/lib/utils";
 
 /** The most app icons a card shows before the rest become a count. */

@@ -60,13 +60,12 @@ export default function OwnerSection({
     view.showOff || isSearching || running.length === 0
       ? [...running, ...turnedOff]
       : running;
-  const oneOff = open.filter((task) => !repeating.includes(task));
+  const oneOff = open.filter((task) => !isRepeating(task.when));
   // By date, a new task is typed where undated ones begin and lands there; otherwise on top.
-  const dated =
-    view.sort === "due"
-      ? oneOff.filter((task) => task.when.order !== undefined)
-      : [];
-  const undated = oneOff.filter((task) => !dated.includes(task));
+  const isDated = (task: Task) =>
+    view.sort === "due" && task.when.order !== undefined;
+  const dated = oneOff.filter(isDated);
+  const undated = oneOff.filter((task) => !isDated(task));
   const isEmpty =
     open.length + doneToday.length + earlier.length === 0 && !draftRow;
   // A search leaves out a section it finds nothing in; the page says so if that is all of them.

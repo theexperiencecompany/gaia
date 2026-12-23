@@ -1,11 +1,9 @@
 "use client";
 
-import { createContext, useContext } from "react";
+import { useContext } from "react";
+import { SelectedTask } from "@/features/tasks/components/selectedTask";
 import TaskRow from "@/features/tasks/components/TaskRow";
 import type { Task } from "@/features/tasks/model/taskModel.types";
-
-/** The id of the task open in the sidebar, so its row can show as selected. */
-export const SelectedTask = createContext<string | undefined>(undefined);
 
 export function TaskRows({
   tasks,
