@@ -77,10 +77,10 @@ async def _words_of(ring: ReplyRing) -> str:
     entries = await conversation_log_repository.read_log(
         ring.conversation_id, user_id=ring.user_id, reply_ids=[ring.reply_id]
     )
-    said = next(
-        (logged.entry.text for logged in entries or () if isinstance(logged.entry, Reply)), ""
-    )
-    return cut_at_word(spoken_text(said), PUSH_BODY_MAX_CHARS) or REPLY_WITHOUT_WORDS
+    for logged in entries or ():
+        if isinstance(logged.entry, Reply) and (words := spoken_text(logged.entry.text)):
+            return cut_at_word(words, PUSH_BODY_MAX_CHARS)
+    return REPLY_WITHOUT_WORDS
 
 
 async def ring_for_approval(_ctx: ArqJobContext, ring: ApprovalRing) -> str:

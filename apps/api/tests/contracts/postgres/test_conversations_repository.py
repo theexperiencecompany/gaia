@@ -430,6 +430,8 @@ async def test_the_app_icon_counts_the_unread_chats_the_list_shows(
 ) -> None:
     for given in (
         {"source": ConversationSource.WEB},
+        # Two, so counting the unstarred one below in their place would show.
+        {"source": ConversationSource.BACKGROUND, "starred": True},
         {"source": ConversationSource.BACKGROUND, "starred": True},
         {"source": ConversationSource.WORKFLOW_SYSTEM, "system_purpose": SystemPurpose.BRIEFING},
         # Not in the list, or read.
@@ -440,7 +442,7 @@ async def test_the_app_icon_counts_the_unread_chats_the_list_shows(
     ):
         await repo.create(_doc(owner, **{"is_unread": True, **given}))
 
-    assert await repo.count_unread(owner) == 3
+    assert await repo.count_unread(owner) == 4
     assert await repo.count_unread(new_object_id()) == 0
 
 

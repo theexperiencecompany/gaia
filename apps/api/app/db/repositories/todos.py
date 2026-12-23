@@ -340,7 +340,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         stored = await self._find_one(Todo.id == todo_id)
         if stored is None:
             raise RepositoryError(f"todo {todo_id} vanished mid-write")
-        await self._after_write([stored], [])
+        await self._after_write([stored])
         return stored
 
     async def _lock(self, todo_id: str, user_id: str, *where: ColumnElement[bool]) -> bool:
@@ -368,7 +368,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         )
         stored = await self._one(statement)
         if stored is not None:
-            await self._after_write([stored], [])
+            await self._after_write([stored])
         return stored
 
     @unit_of_work
@@ -380,7 +380,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         references = _references_set_by(update)
         if subtasks is None and references is None:
             stored = await self._all(self._update_statement(update, *where))
-            await self._after_write(stored, [])
+            await self._after_write(stored)
             return stored
         values = {
             **_facts_in_step(self._dump(update, exclude_unset=True)),
@@ -400,7 +400,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
                 await self._rowcount(delete(Reference).where(Reference.todo_id == todo_id))
                 await self._append_references(todo_id, references)
         refreshed = await self._find(Todo.id.in_(ids)) if ids else []
-        await self._after_write(refreshed, [])
+        await self._after_write(refreshed)
         return refreshed
 
     @override
@@ -1141,7 +1141,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         """Refresh the cached copy after a refused compare-and-set: it may be what was stale."""
         current = await self._find_one(*owned(todo_id, user_id))
         if current is not None:
-            await self._after_write([current], [])
+            await self._after_write([current])
 
     @unit_of_work
     async def add_trigger_subscription(

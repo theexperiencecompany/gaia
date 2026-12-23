@@ -330,7 +330,7 @@ class TestWebSocketBroadcastFanout:
         manager.add_connection(USER_A, ws)
 
         with patch.object(listener, "websocket_manager", manager):
-            listener.start_websocket_broadcast_listener()
+            listener.websocket_broadcast_listener.start()
             await asyncio.sleep(0.3)
             try:
                 await manager.broadcast_to_user(USER_A, {"type": "new_notification", "id": "n-123"})
@@ -340,7 +340,7 @@ class TestWebSocketBroadcastFanout:
                     await asyncio.sleep(0.05)
                 await asyncio.sleep(0.3)
             finally:
-                await listener.stop_websocket_broadcast_listener()
+                await listener.websocket_broadcast_listener.stop()
 
         ws.send_json.assert_awaited_once_with({"type": "new_notification", "id": "n-123"})
 

@@ -367,3 +367,47 @@ def test_a_superseded_deploy_no_runner_picked_up_is_cancelled(
     assert proc.returncode == 0, proc.stderr
     posts = [r.path for r in github.requests if r.method == "POST"]
     assert posts == ["/repos/theexperiencecompany/gaia/actions/runs/90/force-cancel"]
+
+
+# ── rescope ─────────────────────────────────────────────────────────────────
+
+ALREADY_RUNNING = Reply(403, {"message": "This workflow is already running"})
+
+
+def rescope(
+    github: FakeGitHub, listed: str, cancels: Reply, reruns: list[Reply]
+) -> subprocess.CompletedProcess[str]:
+    """Run rescope against a head run that is completed by the time it is read on its own."""
+    github.on(
+        "GET",
+        r"/actions/workflows/ci.yml/runs$",
+        Reply(200, {"workflow_runs": [{"id": 90, "status": listed}]}),
+    )
+    github.on("GET", r"/actions/runs/90$", Reply(200, {"id": 90, "status": "completed"}))
+    github.on("POST", r"/runs/90/force-cancel$", cancels)
+    github.on("POST", r"/runs/90/rerun$", *reruns)
+    return run_runner("rescope", "ci.yml", env=github.env(HEAD_SHA=SHA, POLL_SECS="0"))
+
+
+def test_a_run_that_ends_before_its_cancel_is_still_rerun_on_the_new_base(
+    github: FakeGitHub,
+) -> None:
+    ended = Reply(409, {"message": "Cannot cancel a workflow run that is completed."})
+    proc = rescope(github, "in_progress", ended, [Reply(201, {})])
+    assert proc.returncode == 0, proc.stderr
+    assert github.posts() == ["force-cancel", "rerun"]
+
+
+def test_a_run_another_retarget_already_rerun_is_restarted(github: FakeGitHub) -> None:
+    """That re-run may have read the older base, so it is stopped and re-run again."""
+    proc = rescope(github, "completed", Reply(202, {}), [ALREADY_RUNNING, Reply(201, {})])
+    assert proc.returncode == 0, proc.stderr
+    assert github.posts() == ["rerun", "force-cancel", "rerun"]
+
+
+def test_a_rerun_refused_for_another_reason_fails(github: FakeGitHub) -> None:
+    denied = Reply(403, {"message": "Resource not accessible by integration"})
+    proc = rescope(github, "completed", Reply(202, {}), [denied])
+    assert proc.returncode != 0
+    assert "Resource not accessible" in proc.stdout + proc.stderr
+    assert github.posts() == ["rerun"]
