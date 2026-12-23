@@ -354,6 +354,7 @@
 @source "../../../../../../libs/shared/ts/src/settings/platformLinks.ts";
 @source "../../../../../../libs/shared/ts/src/settings/queries.ts";
 @source "../../../../../../libs/shared/ts/src/settings/quietHours.ts";
+@source "../../../../../../libs/shared/ts/src/settings/reachPlaces.ts";
 @source "../../../../../../libs/shared/ts/src/settings/skills.ts";
 @source "../../../../../../libs/shared/ts/src/settings/stampSheet.ts";
 @source "../../../../../../libs/shared/ts/src/settings/usage.ts";
@@ -595,7 +596,6 @@
 @source "../../../features/settings/components/NestedMenuTooltip.tsx";
 @source "../../../features/settings/hooks/useNestedMenu.ts";
 @source "../../../features/settings/hooks/useSetupStatus.ts";
-@source "../../../features/settings/utils/chatChannelOrder.ts";
 @source "../../../features/short-links/api/shortLinksApi.ts";
 @source "../../../features/short-links/components/ShareLinkControls.tsx";
 @source "../../../features/short-links/components/ShareLinkSettingsModal.tsx";

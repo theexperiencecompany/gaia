@@ -26,6 +26,7 @@ import { Toaster } from "sonner-native";
 import { ActionSheetHost } from "@/components/card-kit/show-actions";
 import { restoreSession, verifySession } from "@/features/auth/auth-store";
 import { settleSignOuts } from "@/features/auth/owed-sign-outs";
+import { NotificationHost } from "@/features/notifications/components/NotificationHost";
 import { queryClient } from "@/lib/query-client";
 import { useSessionStore } from "@/lib/session";
 import { colors } from "@/ui/theme";
@@ -118,6 +119,7 @@ export default function RootLayout() {
               <Stack.Screen name="file" options={{ presentation: "modal" }} />
             </Stack>
             <StatusBar style="light" />
+            <NotificationHost />
             <ActionSheetHost />
             <Toaster theme="dark" position="top-center" />
           </HeroUINativeProviderRaw>

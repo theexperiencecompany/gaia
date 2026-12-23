@@ -30,11 +30,19 @@ export {
 export type { PlatformLinksApi, PreferencesApi, SettingsCache } from "./ports";
 export {
   channelPreferencesOptions,
+  chatChannelPriorityOptions,
   platformLinksOptions,
   quietHoursOptions,
   settingsKeys,
 } from "./queries";
 export { quietHoursMutation, useQuietHoursDraft } from "./quietHours";
+export type { ReachPlace } from "./reachPlaces";
+export {
+  chatChannelOrderMutation,
+  usableInPriorityOrder,
+  usablePlaces,
+  withPlaceFirst,
+} from "./reachPlaces";
 export type { SkillsApi } from "./skills";
 export { useInstalledSkills } from "./skills";
 export {

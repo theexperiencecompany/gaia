@@ -1,6 +1,10 @@
 "use client";
 
 import { ListBox, Select } from "@heroui/react";
+import {
+  usableInPriorityOrder,
+  usablePlaces,
+} from "@shared/settings/reachPlaces";
 import { useQuery } from "@tanstack/react-query";
 import { type Control, Controller, useWatch } from "react-hook-form";
 import { inputVariants } from "@/components/shared/controlVariants";
@@ -13,10 +17,6 @@ import {
 } from "@/features/notification/constants";
 import { platformLinksQuery } from "@/features/settings/api/platformLinksApi";
 import { chatChannelPriorityQuery } from "@/features/settings/api/preferencesApi";
-import {
-  usableInPriorityOrder,
-  usablePlaces,
-} from "@/features/settings/utils/chatChannelOrder";
 import type { WorkflowFormData } from "../../schemas/workflowFormSchema";
 import WorkflowSection from "./WorkflowSection";
 

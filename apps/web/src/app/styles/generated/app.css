@@ -476,6 +476,7 @@
 @source "../../../../../../libs/shared/ts/src/settings/platformLinks.ts";
 @source "../../../../../../libs/shared/ts/src/settings/queries.ts";
 @source "../../../../../../libs/shared/ts/src/settings/quietHours.ts";
+@source "../../../../../../libs/shared/ts/src/settings/reachPlaces.ts";
 @source "../../../../../../libs/shared/ts/src/settings/skills.ts";
 @source "../../../../../../libs/shared/ts/src/settings/stampSheet.ts";
 @source "../../../../../../libs/shared/ts/src/settings/usage.ts";
@@ -1002,7 +1003,6 @@
 @source "../../../features/settings/hooks/useUsage.ts";
 @source "../../../features/settings/hooks/useVoicePreview.ts";
 @source "../../../features/settings/hooks/useVoiceSettings.ts";
-@source "../../../features/settings/utils/chatChannelOrder.ts";
 @source "../../../features/settings/utils/customPresets.ts";
 @source "../../../features/settings/utils/onboardingPreferences.ts";
 @source "../../../features/settings/utils/providerCatalog.ts";

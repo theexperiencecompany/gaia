@@ -9323,6 +9323,12 @@ export interface components {
             priority: ("mobile" | "whatsapp" | "telegram" | "discord" | "slack" | "imessage")[];
         };
         /**
+         * ChatNews
+         * @description News of a chat in GAIA's own apps, which is no notification: the chat itself keeps it.
+         * @enum {string}
+         */
+        ChatNews: "chat_reply" | "chat_reply_failed";
+        /**
          * CheckoutSource
          * @description Where in the product a checkout was started.
          *
@@ -15263,6 +15269,12 @@ export interface components {
             tool_name: "notification_data";
         };
         /**
+         * NotificationKind
+         * @description What a notification is about, stored as its details' kind; a channel may render each its own way.
+         * @enum {string}
+         */
+        NotificationKind: "briefing_daily" | "briefing_weekly" | "briefing_note" | "todo" | "todo_failed" | "todo_trigger_fired" | "dormant_todos" | "reminder" | "workflow_completed" | "workflow_failed" | "workflow_paused" | "integration_expired" | "system_workflows_provisioned" | "memory_ready" | "gmail_personalized" | "approval" | "question" | "asks" | "browser_step" | "brief_failed" | "held_results" | "allowance_low" | "todos_paused" | "agent_message";
+        /**
          * NotificationListCard
          * @description The notification_data card: the notifications a list or search matched.
          */
@@ -17085,6 +17097,45 @@ export interface components {
              */
             workflow_id: string;
         };
+        /**
+         * PushData
+         * @description What the app reads off a tapped push: ids and where to go, never words or a secret.
+         */
+        PushData: {
+            /**
+             * Approval Id
+             * @default null
+             */
+            approval_id?: string | null;
+            /**
+             * Conversation Id
+             * @default null
+             */
+            conversation_id?: string | null;
+            /** Kind */
+            kind: components["schemas"]["NotificationKind"] | components["schemas"]["ChatNews"];
+            /**
+             * Link
+             * @default null
+             */
+            link?: string | null;
+            /** Notification Id */
+            notification_id: string;
+            opens: components["schemas"]["PushScreen"];
+            /**
+             * Reminder Id
+             * @default null
+             */
+            reminder_id?: string | null;
+            /** User Id */
+            user_id: string;
+        };
+        /**
+         * PushScreen
+         * @description What a tap on the push opens in the app.
+         * @enum {string}
+         */
+        PushScreen: "chat" | "connected_apps" | "usage" | "memories" | "browser";
         /**
          * PushTokenRequest
          * @description Request model for registering a device token
@@ -23115,6 +23166,7 @@ export type ChannelPriorityList = components['schemas']['ChannelPriorityList'];
 export type ChartBlock = components['schemas']['ChartBlock'];
 export type ChartKind = components['schemas']['ChartKind'];
 export type ChatChannelOrder = components['schemas']['ChatChannelOrder'];
+export type ChatNews = components['schemas']['ChatNews'];
 export type CheckoutSource = components['schemas']['CheckoutSource'];
 export type CliInstallCommands = components['schemas']['CliInstallCommands'];
 export type CommunityIntegrationCreator = components['schemas']['CommunityIntegrationCreator'];
@@ -23451,6 +23503,7 @@ export type NotificationChannelView = components['schemas']['NotificationChannel
 export type NotificationContent = components['schemas']['NotificationContent'];
 export type NotificationContentView = components['schemas']['NotificationContentView'];
 export type NotificationDataCard = components['schemas']['NotificationDataCard'];
+export type NotificationKind = components['schemas']['NotificationKind'];
 export type NotificationListCard = components['schemas']['NotificationListCard'];
 export type NotificationRecord = components['schemas']['NotificationRecord'];
 export type NotificationRequest = components['schemas']['NotificationRequest'];
@@ -23546,6 +23599,8 @@ export type PublicWorkflowStep = components['schemas']['PublicWorkflowStep'];
 export type PublicWorkspaceFile = components['schemas']['PublicWorkspaceFile'];
 export type PublishIntegrationResponse = components['schemas']['PublishIntegrationResponse'];
 export type PublishWorkflowResponse = components['schemas']['PublishWorkflowResponse'];
+export type PushData = components['schemas']['PushData'];
+export type PushScreen = components['schemas']['PushScreen'];
 export type PushTokenRequest = components['schemas']['PushTokenRequest'];
 export type PushUnregisterRequest = components['schemas']['PushUnregisterRequest'];
 export type QrClaimRequest = components['schemas']['QrClaimRequest'];
