@@ -1,7 +1,7 @@
 import EventSource from "react-native-sse";
 import { buildAuthHeaders } from "./api";
 import { apiUrl } from "./constants";
-import { currentSession } from "./session";
+import { currentSession, onPersonChange } from "./session";
 
 /** The server sends a keepalive every 15s; three missed means the connection is dead. */
 export const EVENT_STREAM_STALL_MS = 45_000;
@@ -25,7 +25,7 @@ export interface EventStreamOptions {
 
 /**
  * Read one GET event stream until it ends: resolves when the server closes it or
- * the signal aborts, rejects when it is refused, fails, or goes silent. Each
+ * the signal aborts or someone else signs in, rejects when it is refused, fails, or goes silent. Each
  * non-empty `data:` payload is handed over raw. Reconnecting is the caller's job.
  */
 export async function readEventStream(
@@ -62,6 +62,7 @@ export async function readEventStream(
     const finish = (error: Error | null) => {
       if (stall) clearTimeout(stall);
       signal.removeEventListener("abort", onAbort);
+      stopWatching();
       es.removeAllEventListeners();
       es.close();
       if (error) reject(error);
@@ -77,6 +78,7 @@ export async function readEventStream(
     const onAbort = () => finish(null);
 
     signal.addEventListener("abort", onAbort);
+    const stopWatching = onPersonChange(onAbort);
     armStall();
     es.addEventListener("message", (event) => {
       armStall();
