@@ -2248,7 +2248,7 @@ MANUAL_LOOKBACK_RUNS = 10
 
 def _job_of(row: Json) -> str:
     """Return the ci.yml job a run's row belongs to: `web-build / cf-build`, `test-python (unit-a)`."""
-    return re.split(r" [(/]", text_of(row, "name"), maxsplit=1)[0]
+    return text_of(row, "name").partition(" ")[0]
 
 
 def _job_outcomes(rows: list[Json]) -> dict[str, bool]:
@@ -2340,9 +2340,10 @@ def cmd_passed_jobs(args: list[str]) -> int:
 
 
 def _git_line(*args: str) -> str:
-    return subprocess.run(
+    out: str = subprocess.run(
         ["git", *args], capture_output=True, text=True, check=True, cwd=REPO_ROOT
-    ).stdout.strip()
+    ).stdout
+    return out.strip()
 
 
 # ---------------------------------------------------------------------------

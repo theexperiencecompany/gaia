@@ -9,6 +9,8 @@ test skips without ``USE_REAL_SERVICES=1``, so that is not a corner case.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from dataclasses import replace
 import io
 import json
 import os
@@ -1130,9 +1132,9 @@ def test_a_check_that_opts_out_of_reuse_or_no_nx_task_decides_always_runs(
 MANUAL_CHECKS = {
     c.task: c
     for c in [
-        nx_affected.Check(**{**vars(REUSE_CHECKS["ci:biome"]), "job": "lint-node"}),
-        nx_affected.Check(**{**vars(REUSE_CHECKS["api:test"]), "job": "test-python"}),
-        nx_affected.Check(**{**vars(REUSE_CHECKS["ci:knip"]), "job": "scan"}),
+        replace(REUSE_CHECKS["ci:biome"], job="lint-node"),
+        replace(REUSE_CHECKS["api:test"], job="test-python"),
+        replace(REUSE_CHECKS["ci:knip"], job="scan"),
     ]
 }
 GREEN = {
@@ -1144,7 +1146,7 @@ GREEN = {
 
 
 def _manual_runs(
-    api: FakeGitHub, *runs: tuple[int, str, str | None, dict[str, str | None]]
+    api: FakeGitHub, *runs: tuple[int, str, str | None, Mapping[str, str | None]]
 ) -> None:
     """Serve the branch's manual runs, newest first: (id, head sha, base tip, {job row: conclusion})."""
     listing = [{"id": n, "status": "completed", "head_sha": sha} for n, sha, _, _ in runs]
