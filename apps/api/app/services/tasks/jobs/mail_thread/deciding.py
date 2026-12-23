@@ -61,7 +61,7 @@ async def decide(wake: JobRun, facts: MailFacts) -> MailDecision:
     prompt = MAIL_THREAD_PROMPT + "\n\n".join(part for part in parts if part)
 
     async def _held(decision: MailDecision) -> MailDecision | Rejected[MailDecision]:
-        problems = problems_with(decision, facts)
+        problems = problems_with(decision, facts, signs_as=wake.user.name)
         if not problems:
             return decision
         listed = "\n".join(f"- {problem}" for problem in problems)
@@ -85,14 +85,27 @@ async def decide(wake: JobRun, facts: MailFacts) -> MailDecision:
     )
 
 
-def problems_with(decision: MailDecision, facts: MailFacts) -> list[str]:
+def problems_with(decision: MailDecision, facts: MailFacts, *, signs_as: str | None) -> list[str]:
     """List what in a decision contradicts itself or the facts."""
     writes = decision.draft is DraftChange.WRITE
-    is_owed_a_reply = decision.state is ThreadState.NEEDS_REPLY
+    # What the user promised in their own newest message is owed too, but it is theirs to send.
+    users_word_is_last = facts.newest.is_own and not (
+        facts.nudge_due or facts.answers or facts.was_asked_for
+    )
+    is_owed_a_reply = decision.state is ThreadState.NEEDS_REPLY and not users_word_is_last
     needs_answer = is_owed_a_reply and decision.reply_needs is ReplyNeeds.THEIR_ANSWER
     asks = bool(decision.question.strip())
     rules = {
         "draft is write but draft_text is empty": writes and not decision.draft_text.strip(),
+        "the user wrote last, so nobody waits for a reply from you to write or ask about: keep or "
+        "remove the draft, and leave question empty": users_word_is_last
+        and decision.state is ThreadState.NEEDS_REPLY
+        and (writes or asks),
+        "draft_text announces something and then ends: put it in, or write no draft": writes
+        and _ends_on_an_announcement(decision.draft_text, signs_as),
+        f"draft_text announces what is not in it ({decision.announced_but_missing.strip()}): write "
+        "only what is there, or ask the user for the rest": writes
+        and bool(decision.announced_but_missing.strip()),
         "draft_text has a blank for someone to fill; ask for what is missing in question instead": writes
         and _PLACEHOLDER.search(decision.draft_text) is not None,
         f"a {decision.state} thread gets no reply draft": writes
@@ -117,3 +130,16 @@ def problems_with(decision: MailDecision, facts: MailFacts) -> list[str]:
         "log is empty": not decision.log.strip(),
     }
     return [problem for problem, broken in rules.items() if broken]
+
+
+def _ends_on_an_announcement(text: str, signs_as: str | None) -> bool:
+    """Whether a line like "Here is what you asked for:" is followed by nothing but a sign-off."""
+    names = {name.casefold() for name in (signs_as or "").split()}
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+
+    def _signs_off(line: str) -> bool:
+        return line.endswith(",") or {word.casefold() for word in line.split()} <= names
+
+    return any(
+        line.endswith(":") and all(map(_signs_off, lines[n:])) for n, line in enumerate(lines, 1)
+    )

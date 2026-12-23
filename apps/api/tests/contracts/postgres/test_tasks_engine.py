@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock
 
 import pytest
 from sqlalchemy import insert, text
@@ -582,10 +583,12 @@ async def test_a_long_run_shows_life_and_stops_once_it_was_closed_without_it(
 
     async def _slow(task: TaskDocument, run: TaskRunDocument, _events: object) -> RunResult:
         first = (await _live(task.id)).lease_expires_at
+        showed_life.clear()
         await showed_life.wait()
         assert (await _live(task.id)).lease_expires_at != first
-        await finish(run, HARMLESS, NOW)
         try:
+            # The next sign of life may already find it closed while this still returns.
+            await finish(run, HARMLESS, NOW)
             await asyncio.Event().wait()
         finally:
             was_stopped.set()
@@ -595,6 +598,19 @@ async def test_a_long_run_shows_life_and_stops_once_it_was_closed_without_it(
     await asyncio.wait_for(carry_out((await run_now(ME, task, NOW)).id, _slow), 10)
     assert was_stopped.is_set()
     assert (await _runs(task))[0].end_reason is RunEndReason.AGENT_ERROR
+
+
+async def test_a_run_that_breaks_says_it_stopped_before_it_finished(
+    db: AsyncEngine, allowed: dict[str, object]
+) -> None:
+    task = await _make()
+    with pytest.raises(RuntimeError, match="the worker broke"):
+        await carry_out(
+            (await run_now(ME, task, NOW)).id,
+            AsyncMock(side_effect=RuntimeError("the worker broke")),
+        )
+    (run,) = await _runs(task)
+    assert (run.status, run.error_message) == ("failed", "It stopped before it finished")
 
 
 # ---- waiting for the user ----

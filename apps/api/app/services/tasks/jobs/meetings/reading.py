@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 
 from fastapi import HTTPException
 
-from app.models.calendar_models import GoogleCalendarEventResource, GoogleCalendarPerson
+from app.models.calendar_models import GoogleCalendarEventResource
 from app.models.composio_schemas.google_calendar import GoogleCalendarEventStartingSoonPayload
 from app.models.integrations.google_meet import GoogleMeetEvent
 from app.services.calendar_service import read_calendar_event
@@ -14,6 +14,14 @@ from app.utils.errors import AppError
 from shared.py.wide_events import log
 
 _VIDEO = "video"
+
+
+@dataclass(frozen=True, slots=True)
+class Guest:
+    """Someone else in a meeting, by their name on the invite or in their address."""
+
+    name: str
+    email: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,7 +35,7 @@ class Meeting:
     where: str
     description: str
     #: Everyone else in it.
-    others: tuple[GoogleCalendarPerson, ...]
+    others: tuple[Guest, ...]
 
     @property
     def occasion(self) -> str:
@@ -69,7 +77,7 @@ async def _as_it_is(user_id: str, told: GoogleCalendarEventStartingSoonPayload) 
         where=told.hangout_link or _video_link(event) or (event.location or "").strip(),
         description=(event.description or "").strip(),
         others=tuple(
-            person
+            Guest(person.displayName or person.email.rpartition("@")[0], person.email)
             for person in event.attendees or []
             if person.email and not person.is_self and not person.resource
         ),
@@ -99,7 +107,7 @@ def _from_what_was_told(
 
 def _video_link(event: GoogleCalendarEventResource) -> str | None:
     """Return the link of a call that is not Google's own, like Zoom's."""
-    held = GoogleMeetEvent.model_validate(event.model_dump(by_alias=True)).conferenceData
+    held = GoogleMeetEvent.model_validate(event.model_dump()).conferenceData
     points = held.entryPoints if held is not None else []
     return next(
         (point.uri for point in points if point.entryPointType == _VIDEO and point.uri), None

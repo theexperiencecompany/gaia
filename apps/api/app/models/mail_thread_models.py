@@ -70,6 +70,10 @@ class MailDecision(BaseModel):
     )
     draft: DraftChange
     draft_text: str = Field(description="The whole reply when draft is write; empty otherwise")
+    announced_but_missing: str = Field(
+        description="What your own draft_text says is in it or with it and is not, like a file or a "
+        "list; empty when it holds all it announces, or draft is not write"
+    )
     question: str = Field(
         description="The one thing only the user can answer, as a question to them; empty when none"
     )

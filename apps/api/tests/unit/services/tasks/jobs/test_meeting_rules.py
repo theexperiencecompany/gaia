@@ -12,12 +12,11 @@ from app.constants.meetings import (
     MEETING_REMINDER_BODY,
     MEETING_REMINDER_KEY,
 )
-from app.models.calendar_models import GoogleCalendarPerson
 from app.models.external_ref_models import ExternalRefSource
 from app.models.meeting_models import MeetingBrief
 from app.models.task_models import TaskDocument
 from app.services.tasks.jobs.meetings.prep import brief_problems, outsiders
-from app.services.tasks.jobs.meetings.reading import Meeting
+from app.services.tasks.jobs.meetings.reading import Guest, Meeting
 from app.services.tasks.jobs.meetings.reminder import reminder
 from app.services.tasks.jobs.names import JobName, job_name_of
 from app.utils.timezone import Timezone
@@ -25,8 +24,8 @@ from app.utils.timezone import Timezone
 pytestmark = pytest.mark.unit
 
 
-def _people(*emails: str) -> list[GoogleCalendarPerson]:
-    return [GoogleCalendarPerson(email=email) for email in emails]
+def _people(*emails: str) -> list[Guest]:
+    return [Guest("Someone", email) for email in emails]
 
 
 @pytest.mark.parametrize(
@@ -36,6 +35,7 @@ def _people(*emails: str) -> list[GoogleCalendarPerson]:
         ("me@GAIA.dev", ["alice@acme.com", "bo@gmail.com"]),
         # Two people on gmail.com share no company.
         ("me@gmail.com", ["raj@gaia.dev", "alice@acme.com", "bo@gmail.com"]),
+        ('"me@work"@acme.com', ["raj@gaia.dev", "bo@gmail.com"]),
     ],
 )
 def test_who_is_from_outside_is_told_by_company(own: str, outside: list[str]) -> None:
@@ -47,15 +47,22 @@ def test_who_is_from_outside_is_told_by_company(own: str, outside: list[str]) ->
     ("message", "work", "problem"),
     [
         ("", "", "message is empty"),
-        ("word " * (MEETING_BRIEF_MAX_WORDS + 1), "", "over"),
+        (
+            "word " * (MEETING_BRIEF_MAX_WORDS + 1),
+            "",
+            f"message has {MEETING_BRIEF_MAX_WORDS + 1} words, over {MEETING_BRIEF_MAX_WORDS}",
+        ),
         ("See https://acme.com/other", "", "the link https://acme.com/other is not in the facts"),
-        ("Fine", "Make a deck", "asked for nothing beyond"),
+        (
+            "Fine",
+            "Make a deck",
+            "the user asked for nothing beyond the briefing, so work is empty",
+        ),
     ],
 )
 def test_a_briefing_that_does_not_hold_goes_back(message: str, work: str, problem: str) -> None:
     answer = MeetingBrief(message=message, work=work)
-    (found,) = brief_problems(answer, "https://acme.com", has_own_words=False)
-    assert problem in found
+    assert brief_problems(answer, "https://acme.com", has_own_words=False) == [problem]
 
 
 def test_a_briefing_that_holds_is_kept() -> None:

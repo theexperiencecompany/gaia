@@ -7,15 +7,24 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 import hashlib
 from importlib import import_module
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from fastapi import HTTPException
+from langchain_core.runnables import RunnableConfig
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeIntegration, MakeUser
 from tests.contracts.postgres.task_world import ME
+from tests.helpers import emitted_log_records
 
+from app.agents.llm.exceptions import MalformedStructuredOutputError
+from app.agents.prompts.meeting_prompts import (
+    MEETING_BRIEF_PROMPT,
+    MEETING_BRIEF_REJECTED,
+    MEETING_BRIEF_UNREADABLE,
+)
 from app.constants.meetings import (
     MEETING_PREP_BODY,
     MEETING_PREP_KEY,
@@ -28,6 +37,7 @@ from app.db.repositories.task_runs import task_run_repository
 from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.repositories.tasks import task_repository
 from app.models.calendar_models import GoogleCalendarEventResource
+from app.models.composio_schemas.gmail import GmailMessageView
 from app.models.meeting_models import MeetingBrief
 from app.models.memory_models import MemoryEntry, MemorySearchResult
 from app.models.task_models import TaskAnswer, TaskDocument, TaskRunDocument
@@ -40,7 +50,9 @@ from app.services.tasks.engine.arriving import Pace, receive
 from app.services.tasks.engine.pipelines import do_the_work
 from app.services.tasks.engine.running import carry_out
 from app.services.tasks.engine.starting import start_due
+from app.services.tasks.jobs import running as jobs_running
 from app.services.tasks.jobs.meetings import prep, reading
+from app.utils.general_utils import clip_text
 
 STARTS = datetime(2027, 1, 7, 10, 0, tzinfo=UTC)
 migration = import_module("app.db.migrations.versions.0031_meeting_jobs")
@@ -59,26 +71,38 @@ class Calendar:
 
     events: dict[str, dict[str, object] | None] = field(default_factory=dict)
     is_down: bool = False
-    briefs: list[MeetingBrief] = field(default_factory=list)
+    briefs: list[MeetingBrief | Exception] = field(default_factory=list)
     prompts: list[str] = field(default_factory=list)
     searched: list[str] = field(default_factory=list)
+    #: What each source was asked, by its name.
+    asked: dict[str, tuple[object, ...]] = field(default_factory=dict)
 
     async def read(
-        self, _user_id: str, _calendar: str, event_id: str
+        self, user_id: str, calendar: str, event_id: str
     ) -> GoogleCalendarEventResource | None:
+        self.asked["calendar"] = (user_id, calendar)
         if self.is_down:
             raise HTTPException(status_code=502, detail="down")
         event = self.events[event_id]
         return GoogleCalendarEventResource.model_validate(event) if event else None
 
-    async def answer(self, _schema: type, prompt: str, **_: object) -> MeetingBrief:
+    async def answer(
+        self, schema: type, prompt: str, *, label: str, config: RunnableConfig, **_: object
+    ) -> MeetingBrief:
+        self.asked["model"] = (schema, label, config.get("configurable", {}).get("user_id"))
         self.prompts.append(prompt)
-        return self.briefs.pop(0)
+        said = self.briefs.pop(0)
+        if isinstance(said, Exception):
+            raise said
+        return said
 
-    async def search(self, query: str, _count: int) -> WebSearchResult:
+    async def search(self, query: str, count: int) -> WebSearchResult:
         self.searched.append(query)
+        self.asked["web"] = (count,)
+        if "nobody" in query:
+            return WebSearchResult(web=[], query=query)
         page = SearchResultItem(url="https://acme.com/alice", title="Alice", content="CTO at Acme")
-        return WebSearchResult(web=[page], query=query)
+        return WebSearchResult(web=[page, page], query=query)
 
 
 @pytest.fixture
@@ -273,6 +297,167 @@ async def test_a_briefing_reads_what_is_known_of_who_is_in_it(
     assert await _said(pg_engine) == [
         "Acme kickoff · 3:30 PM · with Alice\nJoin: https://meet.google.com/abc"
     ]
+
+
+def _mail(subject: str, *, body: str | None, snippet: str) -> GmailMessageView:
+    return GmailMessageView(
+        id=subject,
+        thread_id="t",
+        sender="alice@acme.com",
+        from_address="alice@acme.com",
+        to="me@gaia.dev",
+        subject=subject,
+        snippet=snippet,
+        time="2027-01-05 09:00",
+        is_read=True,
+        attachments=[],
+        labels=[],
+        cc="",
+        bcc="",
+        body=body,
+    )
+
+
+async def test_a_briefing_is_written_from_all_there_is_and_nothing_else(
+    pg_engine: AsyncEngine, calendar: Calendar, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = datetime(2027, 1, 7, 9, 30, tzinfo=UTC)
+    monkeypatch.setattr(jobs_running, "datetime", SimpleNamespace(now=lambda _zone: now))
+    monkeypatch.setattr(prep, "untrusted_fence", lambda: "<<fence>>")
+    monkeypatch.setattr(
+        prep,
+        "get_connected_integration_ids",
+        AsyncMock(side_effect=lambda user: {ME: {"gmail"}}[user]),
+    )
+    memories = [MemoryEntry(content=words) for words in ("Alice prefers short calls", "Raj cooks")]
+    recall = AsyncMock(return_value=MemorySearchResult(memories=memories, has_confident_match=True))
+    monkeypatch.setattr(prep, "recall", recall)
+    find = AsyncMock(return_value=["m2", "m1"])
+    read = AsyncMock(
+        return_value=[
+            _mail("Contract", body="x" * 701, snippet="cut"),
+            _mail("Lunch", body=None, snippet="See you at one"),
+        ]
+    )
+    monkeypatch.setattr(prep, "find_messages", find)
+    monkeypatch.setattr(prep, "read_messages", read)
+    task = await _task(pg_engine, MEETING_PREP_KEY, "In Hindi, please")
+    for title, body in (
+        ("Send Alice Rao the contract", None),
+        ("The deck", "bo asked for it"),
+        ("Buy milk", None),
+    ):
+        own = TaskCreateRequest.model_validate({"title": title, "body": body})
+        await writing.create_task(ME, own, "UTC")
+    guests = [
+        {"email": "alice@acme.com", "displayName": "Alice Rao"},
+        {"email": "raj@gaia.dev"},
+        {"email": "bo@gmail.com"},
+        {"email": "nobody@x.co"},
+        {"email": "fourth@y.co"},
+    ]
+    calendar.events = {"e1": _event(" Acme kickoff ", attendees=guests, description=" Bring it ")}
+    calendar.briefs = [MeetingBrief(message="Acme kickoff", work="")]
+    await _starts_soon("e1")
+
+    await _run(task)
+
+    since = int((now - timedelta(days=90)).timestamp())
+    anyone = " OR ".join(f"from:{each['email']} OR to:{each['email']}" for each in guests)
+    find.assert_awaited_once_with(ME, None, f"after:{since} ({anyone})", limit=6)
+    read.assert_awaited_once_with(ME, None, ["m2", "m1"], "full")
+    recall.assert_awaited_once_with(ME, "Alice Rao, raj, bo, nobody, fourth: Acme kickoff", limit=8)
+    # Three people from outside are looked up, one with no company by name alone.
+    assert calendar.searched == ["Alice Rao acme.com", "bo", "nobody x.co"]
+    assert calendar.asked == {
+        "calendar": (ME, "primary"),
+        "web": (3,),
+        "model": (MeetingBrief, "meeting_brief", ME),
+    }
+    pages = "\n".join(["  - Alice: CTO at Acme (https://acme.com/alice)"] * 2)
+    (prompt,) = calendar.prompts
+    assert prompt == MEETING_BRIEF_PROMPT + "\n\n".join(
+        [
+            "THE USER\nUnnamed <me@gaia.dev>",
+            "THE USER'S OWN WORDS ON THESE BRIEFINGS\nIn Hindi, please",
+            "THE MEETING\n<<fence>>\nAcme kickoff, Thursday 07 January, 15:30 for the user",
+            "WHO IS IN IT\n"
+            "- Alice Rao <alice@acme.com> (from outside)\n"
+            "- raj <raj@gaia.dev> (same company)\n"
+            "- bo <bo@gmail.com> (from outside)\n"
+            "- nobody <nobody@x.co> (from outside)\n"
+            "- fourth <fourth@y.co> (from outside)",
+            "WHAT THE INVITE SAYS\nBring it",
+            "RECENT MAIL WITH THEM, newest first\n"
+            "[2027-01-05 09:00] alice@acme.com to me@gaia.dev: Contract\n"
+            f"{clip_text('x' * 701, 700)}",
+            "[2027-01-05 09:00] alice@acme.com to me@gaia.dev: Lunch\nSee you at one",
+            "WHAT GAIA REMEMBERS\n- Alice prefers short calls\n- Raj cooks",
+            "OPEN TASKS THAT NAME THEM\n- The deck\n- Send Alice Rao the contract",
+            f"FROM THE WEB\n- Alice Rao acme.com\n{pages}\n- bo\n{pages}\n<<fence>>",
+        ]
+    )
+
+
+async def test_a_briefing_that_does_not_hold_is_written_again_told_why(
+    pg_engine: AsyncEngine, calendar: Calendar
+) -> None:
+    task = await _task(pg_engine, MEETING_PREP_KEY, MEETING_PREP_BODY)
+    calendar.events = {"e1": _event("Acme kickoff", "alice@acme.com")}
+    broken = MalformedStructuredOutputError("no answer", llm_output="Sorry")
+    calendar.briefs = [
+        broken,
+        MeetingBrief(message="See https://made.up", work="A deck"),
+        MeetingBrief(message="Acme kickoff", work=""),
+    ]
+    await _starts_soon("e1")
+    with emitted_log_records() as logged:
+        await _run(task)
+    first, second, third = calendar.prompts
+    assert second == first + "\n\n" + MEETING_BRIEF_UNREADABLE.format(
+        problems=broken.reason, reply="Sorry"
+    )
+    assert third == first + "\n\n" + MEETING_BRIEF_REJECTED.format(
+        problems="- the link https://made.up is not in the facts\n"
+        "- the user asked for nothing beyond the briefing, so work is empty"
+    )
+    about = [line["extra"] for line in logged if "checked_call" in line["message"]]
+    assert [(line["area"], line["call"]) for line in about] == [("meeting_prep", "brief")] * 2
+    assert await _said(pg_engine) == ["Acme kickoff"]
+
+
+async def test_two_meetings_at_once_are_briefed_and_left_to_the_agent_each_with_its_own_facts(
+    pg_engine: AsyncEngine, calendar: Calendar, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(prep, "untrusted_fence", lambda: "<<fence>>")
+    task = await _task(pg_engine, MEETING_PREP_KEY, "Brief me, and make a deck")
+    calendar.events = {
+        "e1": _event("Acme kickoff", "alice@acme.com"),
+        "e2": _event("Budget", "bo@acme.com"),
+    }
+    calendar.briefs = [
+        MeetingBrief(message=" With Alice ", work=" A deck on Acme "),
+        MeetingBrief(message="With Bo", work="A deck on money"),
+    ]
+    await _starts_soon("e1", "e2")
+    run = await _run(task)
+    assert run.summary == "With Alice\n\nWith Bo"
+    left = await task_event_repository.due_answers(datetime.now(UTC), limit=5)
+    notes = [TaskAnswer.model_validate(each.payload).note for each in left]
+    who = {"Acme kickoff": "alice", "Budget": "bo"}
+    for work, title in (("A deck on Acme", "Acme kickoff"), ("A deck on money", "Budget")):
+        (note,) = [each for each in notes if f"\n{work}\n" in each]
+        assert f"<<fence>>\n{title}\nWHO IS IN IT\n- {who[title]} <" in note
+        assert note.count("<<fence>>") == 2
+
+
+async def test_nothing_that_starts_is_said_to_be_so(
+    pg_engine: AsyncEngine, calendar: Calendar
+) -> None:
+    task = await _task(pg_engine, MEETING_PREP_KEY, MEETING_PREP_BODY)
+    calendar.events = {"gone": None}
+    await _starts_soon("gone")
+    assert (await _run(task)).summary == "The meeting was cancelled or moved"
 
 
 async def test_an_event_with_nobody_else_in_it_gets_no_briefing(

@@ -850,7 +850,7 @@ async def test_a_summarizer_that_stalls_leaves_history_in_place_within_the_deadl
     assert time.monotonic() - started < deadline * 10
     assert result is None
     failures = [e for e in log.get()["errors"] if e["msg"].endswith("Summary generation failed")]
-    assert failures[0]["error_type"] == "LLMStreamStallError"
+    assert failures[0]["error_type"] == "LLMStallError"
 
 
 async def test_the_summary_request_is_the_thread_itself_then_one_ask() -> None:

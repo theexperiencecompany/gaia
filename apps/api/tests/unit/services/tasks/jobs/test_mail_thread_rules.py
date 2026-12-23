@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 
 from app.constants.mail_threads import THREAD_QUIET
-from app.constants.tasks import TaskFlag
+from app.constants.tasks import RunCause, TaskAssignee, TaskFlag
 from app.models.composio_schemas.gmail import GmailHeader, GmailMessageView
 from app.models.mail_thread_models import (
     DraftChange,
@@ -17,14 +17,24 @@ from app.models.mail_thread_models import (
     SavedDraft,
     ThreadState,
 )
-from app.models.task_models import TaskDocument
+from app.models.task_models import TaskDocument, TaskRunDocument
+from app.models.user_models import UserDocument
 from app.services.mail.thread_reader import HeadMessage, ThreadHead
 from app.services.tasks.jobs.mail_thread.deciding import problems_with
 from app.services.tasks.jobs.mail_thread.drafts import addressed_to
-from app.services.tasks.jobs.mail_thread.facts import MailFacts, written_out, written_times
+from app.services.tasks.jobs.mail_thread.facts import (
+    MailFacts,
+    _is_a_look_of_somebodys,
+    _is_news,
+    _is_nudge_due,
+    thread_of,
+    written_out,
+    written_times,
+)
 from app.services.tasks.jobs.mail_thread.standing import DraftStanding, draft_standing
 from app.services.tasks.jobs.mail_thread.sweep import _went_quiet
 from app.services.tasks.jobs.mail_thread.timing import closes_at, nudge_at
+from app.services.tasks.jobs.shape import JobRun
 from app.utils.timezone import Timezone
 
 pytestmark = pytest.mark.unit
@@ -33,6 +43,7 @@ ZONE = Timezone.parse_strict("Asia/Kolkata").tzinfo
 #: Wednesday, 15:30 in Kolkata.
 WEDNESDAY = datetime(2027, 1, 6, 10, 0, tzinfo=UTC)
 DAY = timedelta(days=1)
+TASK = "6a86d47d4d42eebf6a5670b3"
 
 
 def _nine(day: int) -> datetime:
@@ -150,6 +161,104 @@ def test_a_draft_is_gaias_only_while_nobody_touched_it(
     kept: MailThread | None, head: ThreadHead, standing: DraftStanding
 ) -> None:
     assert draft_standing(kept, head) is standing
+
+
+def _look(cause: RunCause = RunCause.SCHEDULE, *, retry_of: str | None = None) -> JobRun:
+    """Return a run of a thread's task on Wednesday, started for that reason."""
+    task = TaskDocument(
+        id=TASK,
+        user_id="u1",
+        title="T",
+        assignee=TaskAssignee.GAIA,
+        created_at=WEDNESDAY,
+        updated_at=WEDNESDAY,
+    )
+    run = TaskRunDocument(
+        id="r1",
+        user_id="u1",
+        task_id=TASK,
+        status="running",
+        cause=cause,
+        started_at=WEDNESDAY,
+        lease_expires_at=WEDNESDAY + DAY,
+        retry_of_id=retry_of,
+        attempt=1 if retry_of is None else 2,
+    )
+    return JobRun(
+        task=task,
+        run=run,
+        events=[],
+        user=UserDocument(id=TASK, email="me@acme.dev"),
+        now=WEDNESDAY,
+    )
+
+
+def _newest(id_: str = "m1", *, ago: timedelta = DAY, own: bool = False) -> HeadMessage:
+    return HeadMessage(id=id_, at=WEDNESDAY - ago, is_own=own, from_gaia=False)
+
+
+def test_a_task_that_follows_no_thread_is_a_fault() -> None:
+    with pytest.raises(ValueError, match=f"^task {TASK} follows no thread$"):
+        thread_of(_look().task)
+
+
+@pytest.mark.parametrize(
+    ("newest", "kept", "is_news"),
+    [
+        (_newest("m2"), MailThread(last_message_id="m1"), True),
+        (_newest("m1"), MailThread(last_message_id="m1"), False),
+        # Never read before: only what came in the last day.
+        (_newest(ago=DAY - timedelta(minutes=1)), None, True),
+        (_newest(ago=DAY), None, False),
+    ],
+)
+def test_mail_is_news_until_a_look_has_dealt_with_it(
+    newest: HeadMessage, kept: MailThread | None, is_news: bool
+) -> None:
+    assert _is_news(_look(), newest, kept) is is_news
+
+
+READ = MailThread(last_message_id="m1")
+
+
+@pytest.mark.parametrize(
+    ("cause", "newest", "kept", "is_due"),
+    [
+        (RunCause.SCHEDULE, _newest(own=True), READ, True),
+        (RunCause.EVENT, _newest(own=True), READ, False),
+        (RunCause.SCHEDULE, _newest(), READ, False),
+        (RunCause.SCHEDULE, _newest(own=True), None, False),
+        (RunCause.SCHEDULE, _newest("m2", own=True), READ, False),
+        (
+            RunCause.SCHEDULE,
+            _newest(own=True),
+            MailThread(last_message_id="m1", nudged_for="m1"),
+            False,
+        ),
+    ],
+)
+def test_a_nudge_is_due_when_the_look_for_an_unanswered_message_comes(
+    cause: RunCause, newest: HeadMessage, kept: MailThread | None, is_due: bool
+) -> None:
+    assert _is_nudge_due(_look(cause), newest, kept) is is_due
+
+
+@pytest.mark.parametrize(
+    ("look", "kept", "is_theirs"),
+    [
+        (_look(), READ, True),
+        (_look(RunCause.EVENT), READ, False),
+        (_look(), None, False),
+        (_look(retry_of="r0"), READ, True),
+        (_look(), MailThread(last_message_id="m1", nudged_for="m1"), True),
+        # A nudge that broke off once written, tried again.
+        (_look(retry_of="r0"), MailThread(last_message_id="m1", nudged_for="m1"), False),
+    ],
+)
+def test_a_planned_look_that_is_no_nudge_is_one_somebody_asked_for(
+    look: JobRun, kept: MailThread | None, is_theirs: bool
+) -> None:
+    assert _is_a_look_of_somebodys(look, _newest(), kept) is is_theirs
 
 
 def _view(id_: str, sender: str, **said: object) -> GmailMessageView:
@@ -273,6 +382,7 @@ def _decision(**said: object) -> MailDecision:
             "reply_needs": "nothing",
             "draft": "write",
             "draft_text": "Thursday works.",
+            "announced_but_missing": "",
             "question": "",
             "tell_now": False,
             "message": "",
@@ -332,7 +442,7 @@ def _decision(**said: object) -> MailDecision:
 def test_an_answer_that_contradicts_itself_goes_back_with_the_problem_named(
     said: dict[str, object], problem: str
 ) -> None:
-    assert problems_with(_decision(**said), _facts()) == [problem]
+    assert problems_with(_decision(**said), _facts(), signs_as="Sam Keller") == [problem]
 
 
 @pytest.mark.parametrize(
@@ -361,18 +471,83 @@ def test_an_answer_that_contradicts_itself_goes_back_with_the_problem_named(
 def test_an_answer_that_holds_is_kept(
     said: dict[str, object], standing: DraftStanding, nudge_due: bool
 ) -> None:
-    assert problems_with(_decision(**said), _facts(standing=standing, nudge_due=nudge_due)) == []
+    facts = _facts(standing=standing, nudge_due=nudge_due)
+    assert problems_with(_decision(**said), facts, signs_as="Sam Keller") == []
 
 
 def test_a_question_that_is_still_open_need_not_be_asked_again() -> None:
     said = _decision(draft="keep", reply_needs="their_answer")
-    assert problems_with(said, replace(_facts(), open_question="Which day?")) == []
+    assert problems_with(said, replace(_facts(), open_question="Which day?"), signs_as=None) == []
+
+
+#: The newest message is the user's own, and it promised something for a later day.
+PROMISED = replace(_facts(), newest=_newest(own=True))
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        {"draft_text": "I will send the numbers on Friday."},
+        {"draft": "keep", "question": "Are the numbers ready?", "reply_needs": "their_answer"},
+    ],
+)
+def test_a_user_who_wrote_last_is_neither_drafted_for_nor_asked(said: dict[str, object]) -> None:
+    """Regression: a promise the user had just sent was drafted to the same person again."""
+    assert problems_with(_decision(**said), PROMISED, signs_as="Me") == [
+        "the user wrote last, so nobody waits for a reply from you to write or ask about: keep or "
+        "remove the draft, and leave question empty"
+    ]
+
+
+@pytest.mark.parametrize("reply_needs", ["nothing", "their_answer"])
+def test_what_the_user_promised_is_owed_with_no_draft(reply_needs: str) -> None:
+    said = _decision(draft="keep", reply_needs=reply_needs)
+    assert problems_with(said, PROMISED, signs_as="Me") == []
+
+
+@pytest.mark.parametrize(
+    "why", [{"nudge_due": True}, {"answers": ("It is ready",)}, {"was_asked_for": True}]
+)
+def test_there_may_be_something_new_to_say_after_the_users_own_message(
+    why: dict[str, object],
+) -> None:
+    assert problems_with(_decision(), replace(PROMISED, **why), signs_as="Me") == []
+
+
+@pytest.mark.parametrize(
+    ("draft_text", "holds"),
+    [
+        ("Hi Ana,\n\nHere is what you asked for:\n\nSam", False),
+        ("Hola Ana:\n\nAquí tienes lo que pediste:\n\nUn saludo,\nSam Keller", False),
+        ("Hi Ana,\n\nHere is what you asked for:", False),
+        ("Dear Ana:\n\nThe hall is free.\n\nSam", True),
+        ("Two dates work:\n- 9 March\nSam", True),
+        ("The total is 480 euros: 12 seats at 40.\nSam", True),
+    ],
+)
+def test_a_draft_never_announces_what_is_not_there(draft_text: str, holds: bool) -> None:
+    found = problems_with(_decision(draft_text=draft_text), _facts(), signs_as="Sam Keller")
+    assert found == (
+        []
+        if holds
+        else ["draft_text announces something and then ends: put it in, or write no draft"]
+    )
+
+
+def test_a_draft_that_says_a_file_is_with_it_goes_back() -> None:
+    said = _decision(draft_text="The plan is attached.", announced_but_missing="the plan, attached")
+    assert problems_with(said, _facts(), signs_as="Sam") == [
+        "draft_text announces what is not in it (the plan, attached): write only what is there, or "
+        "ask the user for the rest"
+    ]
+    unwritten = _decision(draft="keep", state="done", announced_but_missing="the plan")
+    assert problems_with(unwritten, _facts(), signs_as="Sam") == []
 
 
 @pytest.mark.parametrize("why", [{"answers": ("The second floor",)}, {"was_asked_for": True}])
 def test_a_done_thread_is_told_to_a_user_who_answered_or_asked(why: dict[str, object]) -> None:
     said = _decision(state="done", draft="keep", tell_now=True, message="All settled")
-    assert problems_with(said, replace(_facts(), **why)) == []
+    assert problems_with(said, replace(_facts(), **why), signs_as=None) == []
 
 
 def test_the_thread_is_written_out_saying_whose_each_message_is() -> None:
