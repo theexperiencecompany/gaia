@@ -469,10 +469,10 @@ class TestExactCopyPerBranch:
             )
         assert msg == (
             "The user's PostHog connection needs fresh authorization; they need to reconnect "
-            "to refresh access. The user is on a text-only platform (no UI). Give them this link "
-            f"to reconnect PostHog: {_MAGIC_LINK}. Write the gaia-link: placeholder exactly as "
-            "given (on its own or as a markdown link target); it becomes their connect link "
-            "when the reply is delivered."
+            "to refresh access. The user is on a text-only platform (no UI). To give the user a "
+            "link, write its gaia-link: placeholder exactly as given (on its own or as a markdown "
+            "link target); it becomes their link when your reply is delivered. Their link to "
+            f"reconnect PostHog: {_MAGIC_LINK}"
         )
 
     async def test_bot_token_only(self) -> None:
@@ -501,10 +501,10 @@ class TestExactCopyPerBranch:
             )
         assert msg == (
             "The user's PostHog connection needs fresh authorization; they need to reconnect "
-            "to refresh access. The user is on a text-only platform (no UI). Give them this link "
-            f"to reconnect PostHog: {_MAGIC_LINK}. Write the gaia-link: placeholder exactly as "
-            "given (on its own or as a markdown link target); it becomes their connect link "
-            "when the reply is delivered."
+            "to refresh access. The user is on a text-only platform (no UI). To give the user a "
+            "link, write its gaia-link: placeholder exactly as given (on its own or as a markdown "
+            "link target); it becomes their link when your reply is delivered. Their link to "
+            f"reconnect PostHog: {_MAGIC_LINK}"
         )
 
 
@@ -637,7 +637,7 @@ class TestAddAccountPrompt:
             )
 
         assert msg.startswith("The user wants to add another Gmail account;")
-        assert f"add another account to Gmail: {_MAGIC_LINK}." in msg
+        assert msg.endswith(f"add another account to Gmail: {_MAGIC_LINK}")
 
     async def test_a_bot_without_a_link_is_sent_to_the_integrations_page(self) -> None:
         with _graph_run("bot", connect_url=None):
@@ -717,7 +717,7 @@ class TestAccountReconnectPrompt:
             )
 
         mint.assert_awaited_once_with("user1", "gmail", "ca_work")
-        assert f"reconnect Gmail: {_MAGIC_LINK}." in msg
+        assert msg.endswith(f"reconnect Gmail: {_MAGIC_LINK}")
 
 
 class TestExactCopyPerMode:

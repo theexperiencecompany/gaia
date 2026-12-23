@@ -40,7 +40,7 @@ from app.models.tool_card_registry import tool_card
 from app.services.connect_link_service import connect_placeholder_id
 from app.services.hil.notify import queue_for_ask_batch
 from app.services.integrations.integration_resolver import IntegrationResolver
-from app.services.links.placeholders import connect_placeholder
+from app.services.links.placeholders import PLACEHOLDER_NOTE, connect_placeholder
 from app.services.wait_service import wait_for_user
 from shared.py.wide_events import log
 
@@ -236,10 +236,8 @@ async def _text_only_message(prompt: _Prompt) -> str:
             f"{prompt.integrations_url} and {ask.verb} {prompt.integration_name} there."
         )
     return (
-        f"{ask.lead} The user is on a text-only platform (no UI). Give them this link to "
-        f"{ask.verb} {prompt.integration_name}: {connect_placeholder(placeholder_id)}. Write the "
-        "gaia-link: placeholder exactly as given (on its own or as a markdown link target); it "
-        "becomes their connect link when the reply is delivered."
+        f"{ask.lead} The user is on a text-only platform (no UI). {PLACEHOLDER_NOTE} Their link "
+        f"to {ask.verb} {prompt.integration_name}: {connect_placeholder(placeholder_id)}"
     )
 
 

@@ -35,11 +35,15 @@ _CONNECT_TOKEN_PREFIX = "connect-"
 #: What a reader sees where a placeholder names no live link.
 UNAVAILABLE_LINK = "(link unavailable)"
 _SHORT_ID = re.compile(rf"[a-z2-7]{{{SHORT_ID_LENGTH}}}")
-#: How a tool result tells the model to use a placeholder.
-LINK_NOTE = (
+#: How a tool result tells the model to use any placeholder.
+PLACEHOLDER_NOTE = (
     "To give the user a link, write its gaia-link: placeholder exactly as given (on its own or as "
-    "a markdown link target); it becomes their link when your reply is delivered. It opens for "
-    "the user alone until they share it wider from the link's menu."
+    "a markdown link target); it becomes their link when your reply is delivered."
+)
+#: How a tool result tells the model to use a short-link placeholder, which can be shared wider.
+LINK_NOTE = (
+    f"{PLACEHOLDER_NOTE} It opens for the user alone until they share it wider from the link's "
+    "menu."
 )
 _PLACEHOLDER_CHARS = "A-Za-z0-9_-"
 _PLACEHOLDER = re.compile(rf"{PLACEHOLDER_PREFIX}([{_PLACEHOLDER_CHARS}]+)")
