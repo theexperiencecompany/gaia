@@ -45,6 +45,7 @@ def _load_suites() -> None:
         "smoke",
         "memory",
         "capability",
+        "jobs",
         "gaia_bench",
         "quality",
         "comms",

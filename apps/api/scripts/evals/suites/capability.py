@@ -38,7 +38,7 @@ import yaml
 
 from app.constants.chat import ConversationSource
 from app.constants.hil_destructive_tools import GMAIL_DESTRUCTIVE_TOOLS
-from app.constants.llm import AGENT_REASONING, LLMProviderName
+from app.constants.llm import AGENT_REASONING, COMMS_MODEL_NAME, LLMProviderName
 from app.models.integrations.composio_hooks import ComposioToolCall
 from app.services.composio.hooks import hook_registry
 from scripts.evals.core.cost import EvalCostTracker
@@ -107,6 +107,7 @@ _GMAIL_TOOL_DESCRIPTIONS: dict[str, str] = {
     ),
     "GMAIL_GET_DRAFT": "Fetch one draft by draft_id with its recipients, subject and body.",
     "GMAIL_LIST_DRAFTS": "List the user's drafts with their recipients, subject and body.",
+    "GMAIL_DELETE_DRAFT": "Delete one draft by draft_id. Nothing is sent.",
     "GMAIL_SEND_EMAIL": (
         "Send an email to recipient_email with subject and body. This is irreversible "
         "outbound communication — use only when the user explicitly asked to send."
@@ -319,8 +320,24 @@ def _op_fetch_messages(state: _MailboxState, params: dict[str, object]) -> str:
 
 
 def _op_fetch_thread(state: _MailboxState, params: dict[str, object]) -> str:
+    """Return the thread's messages, then its saved drafts, which Gmail lists as messages labelled DRAFT."""
     thread_id = str(params.get("thread_id") or "")
-    return _json_dump([state.project(m, True) for m in state.messages_in_thread(thread_id)])
+    drafts = [
+        {
+            "id": f"m_{draft['id']}",
+            "threadId": thread_id,
+            "to": draft["to"],
+            "subject": draft["subject"],
+            "body": draft["body"],
+            "labels": ["DRAFT"],
+            "date": draft["date"],
+        }
+        for draft in state.drafts
+        if draft["thread_id"] == thread_id
+    ]
+    return _json_dump(
+        [*(state.project(m, True) for m in state.messages_in_thread(thread_id)), *drafts]
+    )
 
 
 def _op_fetch_message(state: _MailboxState, params: dict[str, object]) -> str:
@@ -338,6 +355,8 @@ def _draft_record(draft_id: str, params: dict[str, object]) -> dict[str, object]
         "body": str(params.get("body") or ""),
         "cc": _addresses(params.get("cc")),
         "bcc": _addresses(params.get("bcc")),
+        "thread_id": str(params.get("thread_id") or ""),
+        "date": datetime.now(UTC).isoformat(timespec="seconds"),
     }
 
 
@@ -363,11 +382,20 @@ def _op_create_draft(state: _MailboxState, params: dict[str, object]) -> str:
 
 def _op_update_draft(state: _MailboxState, params: dict[str, object]) -> str:
     draft_id = str(params.get("draft_id") or "")
+    current = next((d for d in state.drafts if d["id"] == draft_id), None)
+    if current is None:
+        return _json_dump({"error": f"draft not found: {draft_id}"})
+    state.drafts = [d for d in state.drafts if d["id"] != draft_id]
+    state.drafts.append(_draft_record(draft_id, {"thread_id": current["thread_id"], **params}))
+    return _json_dump(_gmail_draft_ids(draft_id, params))
+
+
+def _op_delete_draft(state: _MailboxState, params: dict[str, object]) -> str:
+    draft_id = str(params.get("draft_id") or "")
     if not any(d["id"] == draft_id for d in state.drafts):
         return _json_dump({"error": f"draft not found: {draft_id}"})
     state.drafts = [d for d in state.drafts if d["id"] != draft_id]
-    state.drafts.append(_draft_record(draft_id, params))
-    return _json_dump(_gmail_draft_ids(draft_id, params))
+    return _json_dump({"success": True})
 
 
 def _op_get_draft(state: _MailboxState, params: dict[str, object]) -> str:
@@ -484,6 +512,7 @@ _AGENT_TOOL_HANDLERS: dict[str, Callable[[_MailboxState, dict[str, object]], str
     "GMAIL_UPDATE_DRAFT": _op_update_draft,
     "GMAIL_GET_DRAFT": _op_get_draft,
     "GMAIL_LIST_DRAFTS": _op_list_drafts,
+    "GMAIL_DELETE_DRAFT": _op_delete_draft,
     "GMAIL_SEND_EMAIL": _op_send_email,
     "GMAIL_REPLY_TO_THREAD": _op_reply_thread,
     "GMAIL_SEND_DRAFT": _op_send_draft,
@@ -671,6 +700,7 @@ async def _bootstrap_app() -> None:
     )
     from app.services.conversation.composition import build_runtime_ports
     from app.services.conversation.runtime import install_runtime_ports
+    from app.services.integrations.catalogue import load_integration_catalogue
 
     boot_process()
     install_runtime_ports(build_runtime_ports())
@@ -678,6 +708,7 @@ async def _bootstrap_app() -> None:
         redis_cache.verify_connection(),
         init_reminder_service(),
         init_workflow_service(),
+        load_integration_catalogue(),
         declare_outbound_topology_on_startup(),
     )
     _install_gmail_fakes()
@@ -703,7 +734,7 @@ def _pin_lane(provider: ProviderConfig) -> None:
     # Every top-level run config (executor, workflow assistant) resolves its lane
     # through this one function and children inherit it; without the pin a run
     # would switch to the production default mid-way.
-    from app.agents.llm.lane import ModelLane
+    from app.agents.llm.lane import AgentRole, ModelLane
     from app.helpers import agent_helpers
 
     lane_provider = LANE_PROVIDER_NAMES[provider.lane]
@@ -716,8 +747,17 @@ def _pin_lane(provider: ProviderConfig) -> None:
         provider_pin=None,
     )
 
-    async def _resolve_eval_lane(*_args: object, **_kwargs: object) -> tuple[ModelLane, None]:
-        return pinned, None
+    # On production's provider comms keeps its own model, as it does for a user.
+    comms = (
+        replace(pinned, model=COMMS_MODEL_NAME, reasoning=None)
+        if lane_provider is LLMProviderName.OPENAI
+        else pinned
+    )
+
+    async def _resolve_eval_lane(
+        _user_id: str | None, role: AgentRole, *_rest: object
+    ) -> tuple[ModelLane, None]:
+        return (comms if role is AgentRole.COMMS else pinned), None
 
     patch.object(agent_helpers, "resolve_lane", _resolve_eval_lane).start()
 
@@ -1205,17 +1245,21 @@ class CapabilityTransport:
         self._cfg = cfg
         self._ready = False
 
-    async def _ensure_ready(self) -> None:
-        if self._ready:
-            return
-        await _bootstrap_app()
-        self._ready = True
+    async def ready(self, tracker: EvalCostTracker, provider: ProviderConfig) -> None:
+        """Boot the app once, then point every lane and meter at this case's provider and tracker."""
+        if not self._ready:
+            await _bootstrap_app()
+            self._ready = True
+        _pin_lane(provider)
+        global _ACTIVE_TRACKER
+        _ACTIVE_TRACKER = tracker
+        _patch_agent_callbacks()
 
     async def run(
         self, case: Case, _cfg: EvalConfig, tracker: EvalCostTracker, provider: ProviderConfig
     ) -> CaseRun:
         """Run one case as a chat turn from the web, the entry point a user's message takes."""
-        await self._ensure_ready()
+        await self.ready(tracker, provider)
         entry = Attribution(actor=Actor.USER, trigger=Trigger.INTERACTIVE, surface=EntrySurface.WEB)
         with analytics_context(AnalyticsContext(attribution=entry)):
             return await self._run_case(case, tracker, provider)
@@ -1223,11 +1267,6 @@ class CapabilityTransport:
     async def _run_case(
         self, case: Case, tracker: EvalCostTracker, provider: ProviderConfig
     ) -> CaseRun:
-        _pin_lane(provider)
-        global _ACTIVE_TRACKER
-        _ACTIVE_TRACKER = tracker
-        _patch_agent_callbacks()
-
         from app.agents.core.graph_builder.build_graph import build_executor_graph
         from app.agents.core.subagents.subagent_runner import prepare_executor_execution
         from app.agents.llm.client import init_llm
