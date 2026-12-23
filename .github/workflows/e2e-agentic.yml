@@ -48,7 +48,13 @@ jobs:
 
       # Installs Node + pnpm deps and starts the test services (Redis,
       # Postgres, Chroma, RabbitMQ) the API boots against.
-      - uses: ./.github/actions/setup-python-test-env
+      - parallel:
+          - name: Install the packages the suite and its stack use
+            uses: ./.github/actions/setup-node-pnpm
+            with:
+              filter: "{./apps/web}..."
+          - name: Install Python and start the services
+            uses: ./.github/actions/setup-python-test-env
 
       # The e2e runner transpiles without checking. This is the only gate that
       # sees a broken fixture or locator contract before the browser runs.
@@ -73,13 +79,13 @@ jobs:
             e2e-timings-${{ github.ref_name }}-
             e2e-timings-master-
 
-      - name: Install the e2e browser
-        run: bash scripts/ci/browser.sh install-chromium
-
-      - name: Boot the sim stack
-        env:
-          OUT_DIR: ${{ env.SIM_STACK_LOGS }}
-        run: bash scripts/ci/sim-stack.sh up
+      - parallel:
+          - name: Install the e2e browser
+            run: bash scripts/ci/browser.sh install-chromium
+          - name: Boot the sim stack
+            env:
+              OUT_DIR: ${{ env.SIM_STACK_LOGS }}
+            run: bash scripts/ci/sim-stack.sh up
 
       # The dev bypass has no user until the lane mints one. No todos needed;
       # Pro avoids the paywall so the flows reach the product.

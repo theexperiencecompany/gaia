@@ -1,4 +1,4 @@
-import type { OnboardingNeed } from "../constants";
+import type { OnboardingNeed } from "../questions";
 /**
  * Onboarding state shape and the discriminated union of actions the reducer
  * accepts. The reducer is the single mutation point; every effect/component

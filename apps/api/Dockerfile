@@ -255,9 +255,14 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     apt-get update && playwright install-deps chromium
 
-# Stamped onto every wide event as the `commit` field (see shared.py.wide_events
-# env_context) so Loki queries can correlate errors with deploys.
-ARG GIT_COMMIT_SHA=""
+# The tokenizer hosted embeddings cut long inputs with, baked so no request waits on its download.
+ENV TIKTOKEN_CACHE_DIR=/opt/tiktoken
+RUN python -c "import tiktoken; tiktoken.get_encoding('cl100k_base')"
+
+# The artifact validator: node itself and the one-file bundle validate.py runs. Above the
+# sources, so a source change does not fetch the stage that builds it.
+COPY --from=artifact-validator /usr/local/bin/node /usr/local/bin/node
+COPY --from=artifact-validator /src/tools/artifact-validate/dist ./tools/artifact-validate/dist
 
 # SSL_CERT_FILE: psycopg's wheel bundles an OpenSSL that cannot find Debian's CA store, so a
 # verify-full URL's sslrootcert=system fails without it (libpq reads this variable).
@@ -271,8 +276,7 @@ ENV ENV=production \
     PYTHONPATH=/app/apps/api \
     PLAYWRIGHT_BROWSERS_PATH=/opt/browsers \
     OBSCURA_BIN=/opt/obscura/obscura \
-    MEMORY_BAKED_MODELS_DIR=/opt/models \
-    GIT_COMMIT_SHA=${GIT_COMMIT_SHA}
+    MEMORY_BAKED_MODELS_DIR=/opt/models
 
 # Copy workspace pyproject files (needed for uv run --group)
 COPY pyproject.toml uv.lock ./
@@ -319,14 +323,6 @@ RUN adduser --disabled-password --gecos '' appuser \
 RUN HOME=/home/appuser python -c "from crawl4ai.install import setup_home_directory, run_migration; setup_home_directory(); run_migration()" \
     && chown -R appuser:appuser /home/appuser/.crawl4ai /home/appuser/global.yml
 
-# The tokenizer hosted embeddings cut long inputs with, baked so no request waits on its download.
-ENV TIKTOKEN_CACHE_DIR=/opt/tiktoken
-RUN python -c "import tiktoken; tiktoken.get_encoding('cl100k_base')"
-
-# The artifact validator: node itself and the one-file bundle validate.py runs.
-COPY --from=artifact-validator /usr/local/bin/node /usr/local/bin/node
-COPY --from=artifact-validator /src/tools/artifact-validate/dist ./tools/artifact-validate/dist
-
 # Copy API application code (root-owned, readable by appuser)
 COPY apps/api/app ./apps/api/app
 COPY apps/api/scripts ./apps/api/scripts
@@ -347,6 +343,12 @@ EXPOSE 8000
 # A browser-host container (python -m app.browser_host) serves the internal
 # network; its port is never published. Natively the host binds loopback.
 ENV BROWSER_HOST_BIND_ADDRESS=0.0.0.0
+
+# Stamped onto every wide event as the `commit` field (see shared.py.wide_events
+# env_context) so Loki queries can correlate errors with deploys. Last: it changes on every
+# commit, and every step below it would run again on every build.
+ARG GIT_COMMIT_SHA=""
+ENV GIT_COMMIT_SHA=${GIT_COMMIT_SHA}
 
 ENTRYPOINT ["/entrypoint.sh"]
 CMD ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--proxy-headers", "--forwarded-allow-ips", "*"]

@@ -22,6 +22,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from doc_shape import job_steps
 import pytest
 import yaml
 
@@ -129,7 +130,7 @@ def test_no_scoping_job_still_reads_the_raw_payload(
     name, workflow = named_workflow
 
     for job, spec in workflow["jobs"].items():
-        for step in spec.get("steps", []):
+        for step in job_steps(spec):
             env = step.get("env", {})
             offenders = [key for key, value in env.items() if "github.base_ref" in str(value)]
             assert not offenders, (

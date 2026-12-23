@@ -4,7 +4,7 @@
  * documented in `types.ts`.
  */
 
-import { questions } from "../constants";
+import { questions } from "../questions";
 import { canSubmitNeeds, isAtNeedsCap } from "./derive";
 import { initialState } from "./initial";
 import type { Action, OnboardingState } from "./types";
