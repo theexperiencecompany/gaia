@@ -29,7 +29,7 @@ def _said(events: list[GoogleCalendarEventResource]) -> list[str]:
 
 def test_today_counts_from_now_and_weekends_do_not_count() -> None:
     assert _said([])[:2] == ["Fri 15:10-19:00", "Mon 09:00-19:00"]
-    assert len(_said([])) == 6
+    assert [day.split()[0] for day in _said([])] == ["Fri", "Mon", "Tue", "Wed", "Thu", "Fri"]
 
 
 def test_meetings_are_cut_out_whatever_zone_they_are_written_in() -> None:
@@ -63,6 +63,32 @@ def test_a_meeting_over_the_whole_day_leaves_nothing_and_a_note_on_the_day_takes
         ]
     )
     assert free[1] == "Tue 09:00-19:00"
+
+
+def test_meetings_end_to_end_leave_what_lies_around_them() -> None:
+    free = _said(
+        [
+            # One that ends as the day opens, and one that starts as it closes.
+            _event("2027-01-11T08:00:00+05:30", "2027-01-11T09:00:00+05:30"),
+            _event("2027-01-11T19:00:00+05:30", "2027-01-11T20:00:00+05:30"),
+            _event("2027-01-12T09:00:00+05:30", "2027-01-12T18:30:00+05:30"),
+        ]
+    )
+    assert free[1:3] == ["Mon 09:00-19:00", "Tue 18:30-19:00"]
+
+
+def test_an_event_with_no_time_or_half_of_one_takes_nothing() -> None:
+    whole = {"dateTime": "2027-01-11T10:00:00+05:30"}
+    halves = [
+        GoogleCalendarEventResource.model_validate(each)
+        for each in (
+            {"start": whole},
+            {"end": whole},
+            {"start": whole, "end": {"date": "2027-01-12"}},
+            {"start": {"date": "2027-01-11"}, "end": whole},
+        )
+    ]
+    assert _said(halves)[1] == "Mon 09:00-19:00"
 
 
 def test_a_meeting_going_on_now_ends_before_the_first_free_time() -> None:

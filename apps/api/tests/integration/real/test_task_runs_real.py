@@ -336,6 +336,7 @@ async def test_your_answer_goes_to_the_run_that_asked_and_not_to_a_new_one(gaia:
             task_run_id=first.id,
             active_task_id=task,
             conversation_id=first.conversation_id,
+            stream_id="stream-of-the-run-that-asked",
         ),
         gaia.rig.user_id,
         "Which card?",

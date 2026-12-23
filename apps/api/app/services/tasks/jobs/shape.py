@@ -17,7 +17,7 @@ from pydantic import BaseModel
 from app.agents.tools.execute.dispatch import ToolSpace, dispatch_config_for, dispatch_tool
 from app.agents.tools.execute.resolver import resolve_tool
 from app.constants.tasks import RunCause
-from app.models.execute_models import AllowedEffect, Exposure
+from app.models.execute_models import AllowedEffect, DispatchErrorKind, Exposure
 from app.models.task_models import TaskDocument, TaskEventDocument, TaskRunDocument
 from app.models.user_models import UserDocument
 from app.models.workflow_models import TriggerType
@@ -80,7 +80,11 @@ class NeedsApprovalError(Exception):
 
 
 class JobWriteFailedError(Exception):
-    """An app refused or failed a write the job made."""
+    """An app, or the task's own reach, refused a write the job made."""
+
+    def __init__(self, tool: str, kind: DispatchErrorKind | None) -> None:
+        super().__init__(f"{tool} failed: {kind.value if kind is not None else 'unknown'}")
+        self.kind = kind
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,8 +123,7 @@ class Writer:
             space=ToolSpace(effect=effect, exposure=Exposure.INTERNAL),
         )
         if not result.ok:
-            kind = result.error.kind.value if result.error is not None else "unknown"
-            raise JobWriteFailedError(f"{tool} failed: {kind}")
+            raise JobWriteFailedError(tool, result.error.kind if result.error is not None else None)
         return result.output
 
 

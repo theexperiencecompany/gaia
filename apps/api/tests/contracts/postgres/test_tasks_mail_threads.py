@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
 from sqlalchemy import text
@@ -18,6 +19,7 @@ from tests.contracts.postgres.mail_world import (
     decision,
 )
 from tests.contracts.postgres.task_world import ME
+from tests.integration_account_factories import make_integration_account, make_integration_record
 
 from app.constants.integrations import GMAIL_INTEGRATION_ID
 from app.constants.mail_threads import THREAD_QUIET
@@ -43,11 +45,11 @@ from app.models.task_models import (
     TaskUpdate,
 )
 from app.models.wait_models import WaitDocument
-from app.schemas.tasks import TaskCreateRequest
+from app.schemas.tasks import DueInput, TaskCreateRequest
 from app.services.canvas_markdown import section_body
 from app.services.question_service import open_question_of, resume_with_answer
 from app.services.tasks import threads, writing
-from app.services.tasks.engine import checks, pipelines
+from app.services.tasks.engine import checks, pipelines, prompt
 from app.services.tasks.engine.arriving import Pace, receive
 from app.services.tasks.engine.circumstances import account_removed
 from app.services.tasks.engine.expiring import end_expired
@@ -774,15 +776,65 @@ async def test_a_follow_up_time_the_user_named_stands(
 
 @pytest.mark.parametrize(
     ("sender", "says"),
-    [(None, "no thread with that id"), ("GAIA Support <support@heygaia.io>", "Only GAIA itself")],
+    [
+        (None, "Gmail has no thread with that id. Pass the thread id, not a message id"),
+        (
+            "GAIA Support <support@heygaia.io>",
+            "Only GAIA itself wrote on this thread, so there is nothing to follow",
+        ),
+    ],
 )
 async def test_a_thread_with_nothing_to_follow_is_refused(
     gmail: Mailbox, sender: str | None, says: str
 ) -> None:
     if sender is not None:
         gmail.receive(THREAD, NOW, sender=sender)
-    with pytest.raises(AppError, match=says):
+    with pytest.raises(AppError) as refused:
         await threads.open_thread(ME, REF, REQUEST, KOLKATA, TaskExtras())
+    assert (refused.value.message, refused.value.status_code) == (says, 422)
+
+
+async def test_a_thread_has_one_task_however_often_it_is_opened(
+    gmail: Mailbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(threads, "_messages_in", lambda _ref: [])
+    gmail.receive(THREAD, NOW)
+    first, second = await asyncio.gather(
+        *(threads.open_thread(ME, REF, REQUEST, KOLKATA, TaskExtras()) for _ in range(2))
+    )
+    third = await threads.open_thread(ME, REF, REQUEST, KOLKATA, TaskExtras())
+    assert first.task.id == second.task.id == third.task.id
+    assert sorted([first.was_open, second.was_open]) == [False, True]
+    assert third == threads.OpenedThread(third.task, was_open=True)
+    assert (third.task.external_ref_source, third.task.external_ref_id) == (REF.source, THREAD)
+
+
+async def test_what_an_opened_thread_asks_sets_its_last_day(
+    gmail: Mailbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(threads, "_messages_in", lambda _ref: [])
+    gmail.receive(THREAD, NOW)
+    due = (NOW + 20 * DAY).astimezone(ZONE).date()
+    request = REQUEST.model_copy(update={"due": DueInput(on=due)})
+    opened = await threads.open_thread(
+        ME, REF, request, KOLKATA, TaskExtras(flags=[TaskFlag.ACTION_NEEDED])
+    )
+    assert opened.task.expires_at == datetime.combine(due + 2 * DAY, time.min, tzinfo=ZONE)
+    assert await _planned(opened.task.id) is None
+
+    gmail.receive("t-2", NOW)
+    ref = REF.model_copy(update={"id": "t-2"})
+    owed = await threads.open_thread(ME, ref, REQUEST, KOLKATA, TaskExtras())
+    assert owed.task.flags == []
+    assert owed.task.expires_at is not None
+    assert abs(owed.task.expires_at - (datetime.now(UTC) + THREAD_QUIET)) < MINUTE
+
+    gmail.receive("t-3", NOW)
+    ref = REF.model_copy(update={"id": "t-3"})
+    step = NextStep(waiting_on=WaitingOn.EVENT, check_at=NOW + 3 * DAY)
+    looked = await threads.open_thread(ME, ref, REQUEST, KOLKATA, TaskExtras(), step)
+    # A look somebody asked for keeps the thread open a week past it.
+    assert looked.task.expires_at == NOW + 3 * DAY + THREAD_QUIET
 
 
 async def test_a_person_writing_from_gaias_support_thread_is_followed(
@@ -824,3 +876,33 @@ async def test_a_look_the_user_asked_for_tells_them_with_no_news(
     assert [owed["message"] for owed in await _owed(db)] == [
         "Priya still waits for the floor plan."
     ]
+
+
+async def test_the_agent_is_told_only_what_was_left_to_it_and_which_account_the_thread_is_in(
+    db: AsyncEngine, gmail: Mailbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    record = make_integration_record(make_integration_account("ca_1"), user_id=ME)
+    (account,) = record.accounts
+
+    async def _record(*_: object) -> object:
+        return record
+
+    monkeypatch.setattr(prompt, "get_account_record", _record)
+    task_id = await _follow(TaskFlag.NEEDS_REPLY)
+    async with db.begin() as connection:
+        await connection.execute(
+            text("UPDATE tasks SET external_ref_account = :account"), {"account": account.id}
+        )
+    task = await _task(task_id)
+    run = await run_now(ME, task_id, datetime.now(UTC))
+
+    left = TaskAnswer(note="Make a payment link", is_left_over=True)
+    told = await prompt.brief_run(task, run, [], opens_with=left)
+    assert told.startswith("Make a payment link\n\n")
+    assert "Execute this task" not in told
+    assert "GAIA's mail code reads the thread, writes and keeps its reply draft" in told
+    assert f'pass account="{account.id}" to execute' in told
+
+    answered = await prompt.brief_run(task, run, [], opens_with=TaskAnswer(note="They said yes"))
+    assert answered.startswith("They said yes\n\nExecute this task: Priya · floor plan\n\n")
+    assert (await prompt.brief_run(task, run, [])).startswith("Execute this task: ")
