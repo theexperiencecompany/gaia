@@ -179,7 +179,8 @@ which reads the slice's impact map and the diff from the map's commit; when
 none of them is in the diff's selection, `pytest.sh slice` reruns exactly
 those in one fresh serial process. The slice passes only if they all pass,
 and its verdict names each `RETRIED` test with the run, so the flake still
-gets fixed. A PR push never retries; neither do the browser and bridge slices
+gets fixed. A PR push never retries; neither do the unit slices (they trace with
+sys.monitoring, which keeps no per-test map), the browser and bridge slices
 (no map), a diff that reaches the whole slice, a collection error, or any
 audit or scan lane.
 
