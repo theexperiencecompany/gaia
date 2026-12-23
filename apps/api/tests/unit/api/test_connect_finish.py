@@ -131,7 +131,7 @@ async def test_a_browser_with_no_session_is_refused(
 ) -> None:
     location = await _arrive(unauthed_client, await _started())
 
-    assert "oauth_error=not_started_here" in location
+    assert location == f"{settings.FRONTEND_URL}/integrations?oauth_error=not_started_here"
     recorded.assert_not_awaited()
 
 

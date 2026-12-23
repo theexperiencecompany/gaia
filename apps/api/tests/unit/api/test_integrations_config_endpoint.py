@@ -9,9 +9,11 @@ from contextlib import ExitStack
 from http.cookies import SimpleCookie
 from unittest.mock import ANY, AsyncMock, MagicMock, call, patch
 
+from fastapi import FastAPI
 from httpx import AsyncClient
 import pytest
 
+from app.api.v1.dependencies.oauth_dependencies import get_optional_user
 from app.constants.auth import MOBILE_CONNECT_RETURN_PATH
 from app.constants.integrations import NOT_SET_UP_ON_INSTANCE, ConnectEntry
 from app.constants.log_tags import LogTag
@@ -832,6 +834,24 @@ class TestConnectLinkPreview:
         assert body["account_email"] == "ar***@heygaia.io"
         assert await resolve_and_consume_connect_code(code) is not None
         mock_log.set.assert_called_with(outcome="success", integration={"id": "gmail"})
+
+    @pytest.mark.usefixtures("fake_redis")
+    async def test_a_visitor_signed_in_to_another_account_is_told_so(
+        self, unauthed_client: AsyncClient, test_app: FastAPI, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        url = await build_connect_link_url("507f1f77bcf86cd799439099", "gmail")
+        assert url is not None
+        monkeypatch.setitem(test_app.dependency_overrides, get_optional_user, lambda: FAKE_USER)
+        with patch(
+            "app.services.connect_link_service.user_repository.get",
+            new_callable=AsyncMock,
+            return_value=UserDocument(email="aryan@heygaia.io", name="Aryan"),
+        ):
+            resp = await unauthed_client.post(
+                f"{API}/connect-link/preview", json={"code": url.rsplit("/", 1)[1]}
+            )
+
+        assert resp.json()["signed_in_as"] == FAKE_USER.email
 
     @pytest.mark.usefixtures("fake_redis")
     async def test_a_dead_link_is_not_found(self, unauthed_client: AsyncClient) -> None:
