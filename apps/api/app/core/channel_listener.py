@@ -9,13 +9,21 @@ every subscribe acknowledgement: a change made before it is read, a change made 
 import asyncio
 from collections.abc import Awaitable, Callable
 import contextlib
-from typing import cast
 
-from app.db.redis import PubSubMessage, redis_cache
+from pydantic import BaseModel
+
+from app.db.redis import redis_cache
 from shared.py.wide_events import log, log_context
 
 #: How long a listener waits before it subscribes again after Redis dropped it.
 RESUBSCRIBE_SECONDS = 5.0
+
+
+class _Message(BaseModel):
+    """What the client reads off a subscription: a published text, or an acknowledgement's channel count."""
+
+    type: str
+    data: str | int
 
 
 class ChannelListener:
@@ -79,14 +87,14 @@ class ChannelListener:
         try:
             await pubsub.subscribe(self._channel)
             while True:
-                message = cast("PubSubMessage | None", await pubsub.get_message(timeout=None))
-                if message is None:
+                raw = await pubsub.get_message(timeout=None)
+                if raw is None:
                     continue
-                if message["type"] == "subscribe" and self._catch_up is not None:
+                message = _Message.model_validate(raw)
+                if message.type == "subscribe" and self._catch_up is not None:
                     await self._catch_up()
-                elif message["type"] == "message":
-                    data = message["data"]
-                    await self._on_message(data.decode() if isinstance(data, bytes) else data)
+                elif message.type == "message":
+                    await self._on_message(str(message.data))
         finally:
             with contextlib.suppress(Exception):
                 await pubsub.aclose()

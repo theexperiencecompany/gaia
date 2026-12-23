@@ -343,8 +343,7 @@ async def _close_when_one_ends(
                 error=str(error),
                 error_type=type(error).__name__,
             )
-    with contextlib.suppress(Exception):
-        await websocket.close(code=status.WS_1001_GOING_AWAY)
+    await websocket.close(code=status.WS_1001_GOING_AWAY)
 
 
 async def _heartbeat(websocket: WebSocket, device_id: str, state: SocketLiveness) -> None:

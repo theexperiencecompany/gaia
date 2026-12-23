@@ -69,7 +69,8 @@ def _manager() -> MagicMock:
     return manager
 
 
-async def _run_handler(ws, relay, enqueue, receive=None, heartbeat=None, close_revoked=None):
+async def _run_handler(ws, relay, enqueue, receive=None, **replaced):
+    """Serve ws with its collaborators stubbed; replaced names module functions to stub another way."""
     if receive is None:
         receive = AsyncMock(side_effect=WebSocketDisconnect())
     with (
@@ -79,15 +80,22 @@ async def _run_handler(ws, relay, enqueue, receive=None, heartbeat=None, close_r
         patch.object(ws_module, "get_active_device", AsyncMock(return_value=object())),
         # The connect-time paywall is covered by its own tests; these pin ordering for a Pro user.
         patch.object(ws_module, "is_paid", AsyncMock(return_value=True)),
-        patch.object(ws_module, "mark_online", AsyncMock()),
         patch.object(ws_module, "mark_offline", AsyncMock()),
         patch.object(ws_module, "device_connection_manager", _manager()),
         patch.object(ws_module, "enqueue_device_server_warmup", enqueue),
         patch.object(ws_module, "_down_relay", relay),
-        patch.object(ws_module, "_heartbeat", heartbeat or AsyncMock()),
         patch.object(ws_module, "_receive_loop", receive),
-        # create: the regression tests here replay on a tree that has no such name.
-        patch.object(ws_module, "close_revoked", close_revoked or AsyncMock(), create=True),
+        # create: the regression tests here replay on a tree that has no close_revoked.
+        patch.multiple(
+            ws_module,
+            create=True,
+            **{
+                "_heartbeat": AsyncMock(),
+                "mark_online": AsyncMock(),
+                "close_revoked": AsyncMock(),
+                **replaced,
+            },
+        ),
     ):
         await ws_module.device_ws(ws)
     return receive
@@ -445,7 +453,7 @@ async def test_a_socket_that_lost_its_relay_or_heartbeat_is_closed(lost: str) ->
         await asyncio.Event().wait()
 
     async with captured_wide_event() as event:
-        await _run_handler(ws, relay, AsyncMock(), receive, heartbeat)
+        await _run_handler(ws, relay, AsyncMock(), receive, _heartbeat=heartbeat)
 
     assert ws.close.await_args_list[0].kwargs == {"code": 1001}
     assert event["warnings"] == [
@@ -466,7 +474,7 @@ async def test_a_heartbeat_that_gave_up_closes_the_socket_without_a_warning_of_i
         await asyncio.Event().wait()
 
     async with captured_wide_event() as event:
-        await _run_handler(ws, relay, AsyncMock(), receive, AsyncMock())
+        await _run_handler(ws, relay, AsyncMock(), receive)
 
     assert ws.close.await_args_list[0].kwargs == {"code": 1001}
     assert "warnings" not in event
@@ -488,3 +496,38 @@ async def test_a_revoke_during_the_dial_is_checked_once_the_socket_is_registered
     await _run_handler(ws, relay, AsyncMock(), close_revoked=close_revoked)
 
     assert order == ["accepted", ["d1"], "relay"]
+
+
+async def test_the_heartbeat_and_presence_are_for_this_socket_and_device() -> None:
+    ws = _socket()
+    mark_online = AsyncMock()
+    beats: list[tuple[object, ...]] = []
+
+    async def heartbeat(*args):
+        beats.append(args)
+        await _healthy_until_cancelled()
+
+    async def relay(websocket, device_id, sessions, ready=None):
+        present(ready).set()
+        await _healthy_until_cancelled()
+
+    receive = await _run_handler(
+        ws, relay, AsyncMock(), _heartbeat=heartbeat, mark_online=mark_online
+    )
+
+    mark_online.assert_awaited_once_with("d1")
+    state = receive.await_args.args[3]
+    assert beats == [(ws, "d1", state)]
+    assert beats[0][2] is state
+
+
+async def test_a_socket_whose_revoke_check_fails_is_closed_and_forgotten() -> None:
+    ws = _socket()
+
+    async with captured_wide_event() as event:
+        await _run_handler(
+            ws, AsyncMock(), AsyncMock(), close_revoked=AsyncMock(side_effect=OSError("db away"))
+        )
+
+    assert [w["error"] for w in event["warnings"]] == ["db away"]
+    ws.close.assert_awaited_once_with()
