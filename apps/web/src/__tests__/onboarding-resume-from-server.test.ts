@@ -13,7 +13,10 @@ import {
   type OnboardingNeed,
   questions,
 } from "@shared/onboarding/questions";
-import { draftFromServerPreferences } from "@shared/onboarding/state/derive";
+import {
+  draftFromServerPreferences,
+  getStage,
+} from "@shared/onboarding/state/derive";
 import { initialState } from "@shared/onboarding/state/initial";
 import { reducer } from "@shared/onboarding/state/reducer";
 import { renderHook } from "@testing-library/react";
@@ -64,6 +67,19 @@ describe("a device with no draft resumes from the account's answers", () => {
     expect(result.current.responses[FIELD_NAMES.PROFESSION]).toBe("founder");
     expect(result.current.selectedNeeds).toEqual(["inbox", "reminders"]);
     expect(result.current.preferencesPersisted).toBe(true);
+  });
+
+  it.each([
+    [["started", "paid_reveal_seen"], "platformPick"],
+    [["started", "paywall_reached"], "paidReveal"],
+    [undefined, "paidReveal"],
+  ] as const)("after steps %j a paying user is at %s", (steps, stage) => {
+    const { result } = renderWizard({
+      ...answeredOnServer,
+      steps_reached: steps && [...steps],
+    });
+
+    expect(getStage(result.current, true)).toBe(stage);
   });
 
   it("still starts at question one for an account that has answered nothing", () => {

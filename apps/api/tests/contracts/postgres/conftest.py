@@ -10,6 +10,7 @@ the test ends, and a filtered read no index serves fails it (index_plans.py).
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 import uuid
 
@@ -126,6 +127,24 @@ def make_integration(pg_engine: AsyncEngine) -> MakeIntegration:
         return integration_id
 
     return register
+
+
+async def await_lock_wait(engine: AsyncEngine) -> None:
+    """Return once some other session of this database is blocked on a lock."""
+    for _ in range(200):
+        async with engine.connect() as connection:
+            waiting = (
+                await connection.execute(
+                    text(
+                        "SELECT count(*) FROM pg_stat_activity"
+                        " WHERE datname = current_database() AND wait_event_type = 'Lock'"
+                    )
+                )
+            ).scalar()
+        if waiting:
+            return
+        await asyncio.sleep(0.01)
+    raise AssertionError("no session ever waited on a lock")
 
 
 @pytest.fixture

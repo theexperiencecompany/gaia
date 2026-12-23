@@ -25,6 +25,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Toaster } from "sonner-native";
 import { ActionSheetHost } from "@/components/card-kit/show-actions";
 import { restoreSession, verifySession } from "@/features/auth/auth-store";
+import { settleSignOuts } from "@/features/auth/owed-sign-outs";
 import { queryClient } from "@/lib/query-client";
 import { useSessionStore } from "@/lib/session";
 import { colors } from "@/ui/theme";
@@ -46,6 +47,19 @@ export default function RootLayout() {
 
   useEffect(() => {
     void restoreSession();
+  }, []);
+
+  // A sign-out the server missed is told to it again whenever the app is opened.
+  useEffect(() => {
+    const settle = () =>
+      void settleSignOuts().catch((error: unknown) =>
+        console.warn("[auth] could not finish a sign-out:", error),
+      );
+    settle();
+    const subscription = AppState.addEventListener("change", (next) => {
+      if (next === "active") settle();
+    });
+    return () => subscription.remove();
   }, []);
 
   const status = useSessionStore((state) => state.status);

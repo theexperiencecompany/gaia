@@ -8,10 +8,7 @@ from app.agents.core.graph_builder.checkpointer_manager import CheckpointerManag
 from app.config.langfuse import LANGFUSE_PROVIDER_NAME
 from app.config.settings import settings
 from app.core.lazy_loader import providers
-from app.core.websocket_broadcast_listener import (
-    start_websocket_broadcast_listener,
-    stop_websocket_broadcast_listener,
-)
+from app.core.websocket_broadcast_listener import websocket_broadcast_listener
 from app.db.postgresql import close_postgresql_db
 from app.db.rabbitmq import get_rabbitmq_publisher
 from app.services.mcp.mcp_client_pool import MCPClientPool
@@ -51,7 +48,7 @@ async def init_workflow_service() -> None:
 async def init_websocket_broadcast_listener() -> None:
     """Subscribe this replica to the WebSocket broadcast fan-out."""
     try:
-        start_websocket_broadcast_listener()
+        websocket_broadcast_listener.start()
     except Exception as e:
         log.error(
             "Failed to start WebSocket broadcast listener",
@@ -92,7 +89,7 @@ async def close_workflow_scheduler() -> None:
 async def close_websocket_async() -> None:
     """Unsubscribe this replica from the WebSocket broadcast fan-out."""
     try:
-        await stop_websocket_broadcast_listener()
+        await websocket_broadcast_listener.stop()
     except Exception as e:
         log.error(
             "Error stopping WebSocket broadcast listener",

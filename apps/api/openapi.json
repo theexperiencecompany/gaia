@@ -20120,6 +20120,13 @@
           },
           "preferences": {
             "$ref": "#/components/schemas/OnboardingPreferences"
+          },
+          "steps_reached": {
+            "items": {
+              "$ref": "#/components/schemas/OnboardingStep"
+            },
+            "title": "Steps Reached",
+            "type": "array"
           }
         },
         "required": [
@@ -22866,16 +22873,11 @@
         "description": "Request model for registering a device token",
         "properties": {
           "device_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Optional device identifier",
-            "title": "Device Id"
+            "description": "The phone's install id, the one it was linked with",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Device Id",
+            "type": "string"
           },
           "platform": {
             "$ref": "#/components/schemas/PlatformType",
@@ -22889,7 +22891,8 @@
         },
         "required": [
           "token",
-          "platform"
+          "platform",
+          "device_id"
         ],
         "title": "PushTokenRequest",
         "type": "object"
@@ -48232,7 +48235,7 @@
     },
     "/api/v1/mobile-auth/devices/{device_id}": {
       "delete": {
-        "description": "Unlink a phone; its bearer token stops authenticating on the next request.",
+        "description": "Unlink a phone: its bearer token and its pushes stop at once.",
         "operationId": "mobile_auth_unlink_mobile_device",
         "parameters": [
           {
