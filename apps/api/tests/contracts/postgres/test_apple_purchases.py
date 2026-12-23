@@ -465,6 +465,8 @@ async def test_a_refund_of_the_first_accounts_purchase_does_not_move_it_back(
     await _notify(apple, first, "REFUND", 5, status=5)
 
     assert await _rows(pg_engine, "SELECT user_id FROM subscriptions") == [(second,)]
+    told = "SELECT user_id FROM processed_webhooks WHERE event_type = 'REFUND'"
+    assert await _rows(pg_engine, told) == [(second,)]
 
 
 async def test_a_renewal_the_phone_reports_first_is_counted_once(
@@ -506,3 +508,43 @@ async def test_only_a_real_subscription_that_ran_out_owes_the_word_that_it_ended
 
     counted = "SELECT count(*) FROM outbox WHERE effect = 'apple_ended_email'"
     assert await _rows(pg_engine, counted) == [(owed,)]
+
+
+async def test_apple_reporting_the_move_first_stops_the_first_accounts_work(
+    pg_engine: AsyncEngine, make_user: MakeUser, apple: FakeApple
+) -> None:
+    first, second = await make_user(new_object_id()), await make_user(new_object_id())
+    await _notify(apple, first, "SUBSCRIBED", 1)
+
+    await _notify(
+        apple, second, "SUBSCRIBED", 60 * 24 * 31, purchaseDate=ms(ENDS), expiresDate=NEXT_ENDS
+    )
+
+    assert await _rows(pg_engine, "SELECT user_id, status FROM subscriptions") == [
+        (second, "active")
+    ]
+    assert await _rows(pg_engine, MOVES) == [(first, "pause")]
+
+
+@pytest.mark.parametrize(
+    ("signed", "status", "message"),
+    [
+        (NOW, WebhookProcessingStatus.DEFERRED, "Subscription not activated yet"),
+        (NOW - timedelta(days=20), WebhookProcessingStatus.ABANDONED, "Subscription not found"),
+    ],
+)
+async def test_an_ending_that_arrives_before_the_purchase_is_asked_for_again_only_while_fresh(
+    make_user: MakeUser,
+    apple: FakeApple,
+    signed: datetime,
+    status: WebhookProcessingStatus,
+    message: str,
+) -> None:
+    user_id = await make_user(new_object_id())
+    ended = _bought(user_id, signedDate=ms(signed))
+
+    answer = await purchases.process_notification(
+        notice(apple, "EXPIRED", 2, signedTransactionInfo=apple.sign(ended))
+    )
+
+    assert (answer.status, answer.message) == (status, message)

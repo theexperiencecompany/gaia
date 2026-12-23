@@ -1126,8 +1126,7 @@ class TestBillingBeforeDeletion:
             await _stop_billing(UID)
 
         cancel.assert_awaited_once_with(UID)
-        out = capsys.readouterr().out
-        assert "dodo" in out and "ended 2 subscription(s)" in out
+        assert "[dodo] ended 2 subscription(s)" in capsys.readouterr().out.splitlines()
 
     async def test_nothing_is_deleted_while_dodo_could_still_charge(self) -> None:
         with (

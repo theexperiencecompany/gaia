@@ -329,6 +329,77 @@ async def test_apple_purchases_count_beside_dodos_and_test_purchases_do_not(
     assert (await _signals()).billing["subscription:cancelled"] == 1
 
 
+async def _apple_row(user_id: str, apple_id: str, **fields: object) -> None:
+    await subscription_repository.create(
+        SubscriptionDocument.model_validate(
+            {
+                "apple_original_transaction_id": apple_id,
+                "user_id": user_id,
+                "status": "active",
+                "created_at": BEFORE,
+                **fields,
+            }
+        )
+    )
+
+
+async def test_apples_notifications_count_when_processed_in_the_window_and_really_paid(
+    make_user: MakeUser,
+) -> None:
+    await make_user(USER)
+    await _apple_row(USER, "real")
+    await _apple_row(USER, "sandbox", status="expired", is_test_purchase=True)
+    renewed = "DID_RENEW.BILLING_RECOVERY"
+    await _delivery("n1", "DID_RENEW", subscription_id="real")
+    await _delivery("n2", renewed, subscription_id="real")
+    await _delivery("n3", renewed, subscription_id="real", processed_at=BEFORE)
+    await _delivery("n4", renewed, subscription_id="real", status="ignored")
+    await _delivery("n5", renewed, subscription_id="sandbox")
+
+    assert (await _signals()).billing["subscription:renewed"] == 2
+
+
+async def test_apples_refunds_and_cancels_count_once_per_real_subscription(
+    make_user: MakeUser,
+) -> None:
+    await make_user(USER)
+    ended = {"status": "cancelled"}
+    await _apple_row(
+        USER, "refunded", cancel_at_next_billing_date=True, last_event_at=INSIDE, **ended
+    )
+    await _apple_row(USER, "revoked", **ended)
+    await _apple_row(USER, "long-ago", **ended)
+    await _apple_row(USER, "sandbox", is_test_purchase=True, **ended)
+    await _apple_row(USER, "turned-off", cancel_at_next_billing_date=True, last_event_at=INSIDE)
+    await _apple_row(
+        USER,
+        "sandbox-off",
+        status="expired",
+        cancel_at_next_billing_date=True,
+        last_event_at=INSIDE,
+        is_test_purchase=True,
+    )
+    await _delivery("r1", "REFUND", subscription_id="refunded")
+    await _delivery("r2", "REVOKE", subscription_id="revoked")
+    await _delivery("r3", "REFUND", subscription_id="long-ago", processed_at=BEFORE)
+    await _delivery("r4", "REFUND", subscription_id="sandbox")
+    await _delivery("r5", "DID_RENEW", subscription_id="turned-off")
+
+    assert (await _signals()).billing["subscription:cancelled"] == 3
+
+
+async def test_someone_paying_both_sellers_is_one_subscriber_and_a_sandbox_buyer_none(
+    make_user: MakeUser,
+) -> None:
+    await make_user(USER)
+    await _subscription(USER, "sub_web")
+    await _apple_row(USER, "also-apple")
+    tester = await make_user(new_object_id())
+    await _apple_row(tester, "sandbox", is_test_purchase=True)
+
+    assert (await _signals()).subscribers_now == 1
+
+
 def _call(**fields: object) -> LLMCallDocument:
     return LLMCallDocument.model_validate(
         {
