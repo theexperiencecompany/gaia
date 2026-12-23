@@ -10,13 +10,14 @@ load it mid-run, rather than editing the test.
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from datetime import timedelta
 from itertools import pairwise
 import json
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
 from langchain_core.language_models import LanguageModelLike
-from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, AnyMessage, ToolMessage
 from langgraph.store.memory import InMemoryStore
 import pytest
 
@@ -28,10 +29,10 @@ from app.agents.tools.core.registry import get_tool_registry, init_tool_registry
 from app.agents.tools.core.tool_runtime_config import build_executor_child_tool_runtime_config
 from app.constants.agents import EXECUTOR_SPAWN_EXCLUDED_TOOLS
 from app.core.lazy_loader import providers
-from tests._harness.context_chain import HarnessUser, seed_only
+from tests._harness.context_chain import FIXED_NOW, HarnessUser, seed_only
 from tests._harness.context_sources import ContextSources, memory
 from tests._harness.openai_responses import RecordedResponsesApi, Turn
-from tests.e2e._harness.graph_run import comms_graph, executor_graph, run_graph
+from tests.e2e._harness.graph_run import call, comms_graph, executor_graph, run_graph
 
 pytestmark = pytest.mark.e2e
 
@@ -77,6 +78,13 @@ BO = Asker(
 )
 
 DONE: Turn = [("finish_task", {"result": "done", "outcome": "done"})]
+HANDOFF: dict[str, object] = call("call_executor", {"task": "check the inbox"})["args"]
+
+
+def _load(*names: str) -> Turn:
+    return [("retrieve_tools", {"exact_tool_names": list(names)})]
+
+
 AGENTS = (AgentTier.COMMS, AgentTier.EXECUTOR, AgentTier.SPAWN)
 
 
@@ -161,10 +169,9 @@ async def test_a_tool_loaded_mid_run_extends_the_request_instead_of_changing_it(
     tier: AgentTier,
 ) -> None:
     """Regression: a loaded tool joined the tools list, so the next call read nothing from the cache."""
-    load = [("retrieve_tools", {"exact_tool_names": ["get_weather"]})]
-    load_another = [("retrieve_tools", {"exact_tool_names": ["fetch_webpages"]})]
+    weather, pages = _load("get_weather"), _load("fetch_webpages")
 
-    bodies = await _requests(tier, [load, load_another, load, DONE])
+    bodies = await _requests(tier, [weather, pages, weather, DONE])
 
     assert len(bodies) == 4
     for earlier, later in pairwise(bodies):
@@ -177,19 +184,36 @@ async def test_a_tool_loaded_mid_run_extends_the_request_instead_of_changing_it(
     assert loaded == [["get_weather"], ["fetch_webpages"]]
 
 
-async def test_a_later_run_on_the_thread_extends_the_last_one() -> None:
-    """The placement is in the checkpoint, so the next message, or a resumed run, offers the tool where it was."""
-    load = [("retrieve_tools", {"exact_tool_names": ["get_weather"]})]
-
-    bodies = await _requests(
-        AgentTier.EXECUTOR,
-        [load, DONE, DONE],
-        follow_ups=[[HumanMessage("and tomorrow?")]],
+async def _next_turn(tier: AgentTier, asker: Asker, query: str) -> list[AnyMessage]:
+    """Return what the next turn adds to the thread: its own context, words and clock."""
+    return await seed_only(
+        tier,
+        user=asker.user,
+        sources=asker.knows,
+        query=query,
+        now=FIXED_NOW + timedelta(minutes=9),
     )
 
-    first_run, second_run = bodies[1], bodies[-1]
-    assert "and tomorrow?" in json.dumps(second_run["input"])
-    _assert_extends(first_run, second_run)
+
+@pytest.mark.parametrize(
+    ("tier", "script"),
+    [
+        (AgentTier.EXECUTOR, [_load("get_weather"), DONE, DONE]),
+        (AgentTier.COMMS, [[("call_executor", HANDOFF)], "On it.", "Done."]),
+    ],
+    ids=["executor", "comms"],
+)
+async def test_the_next_turn_on_a_thread_extends_the_last_one(
+    tier: AgentTier, script: list[Turn]
+) -> None:
+    """Comms' relay of a result reads its question back; a loaded tool stays where the checkpoint says."""
+    relay = await _next_turn(tier, ADA, "the work is finished: tell Ada")
+
+    bodies = await _requests(tier, script, follow_ups=[relay])
+
+    before, after = bodies[1], bodies[-1]
+    assert "the work is finished" in json.dumps(after["input"])
+    _assert_extends(before, after)
 
 
 async def test_a_spawn_is_offered_its_parents_tools_after_the_prefix_every_spawn_shares() -> None:
@@ -204,7 +228,6 @@ async def test_a_spawn_is_offered_its_parents_tools_after_the_prefix_every_spawn
 
 async def test_a_fold_reads_the_run_back_and_the_run_goes_on_from_what_it_kept() -> None:
     """The summary call extends the run's request, and the call after it opens with the run's first one."""
-    pages = [("retrieve_tools", {"exact_tool_names": ["get_weather"]})]
     thread = [
         message
         for page in range(12)
@@ -218,7 +241,7 @@ async def test_a_fold_reads_the_run_back_and_the_run_goes_on_from_what_it_kept()
 
     fresh, before, fold, after = await _requests(
         AgentTier.EXECUTOR,
-        [pages, DONE, "The record.", DONE],
+        [_load("get_weather"), DONE, "The record.", DONE],
         follow_ups=[thread],
     )
 

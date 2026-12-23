@@ -32,8 +32,9 @@ _Phase = Literal["commentary", "final_answer"]
 
 #: The major and minor version a GPT model id opens with ("gpt-6-luna", "gpt-5.6-luna").
 _GPT_VERSION = re.compile(r"gpt-(\d+)(?:\.(\d+))?")
-#: Marks the end of the prefix OpenAI may keep and serve to later requests.
-_CACHE_BREAKPOINT: JsonValue = {"mode": "explicit"}
+#: Marks the end of the prefix every user shares. Kept 12 hours: it changes only on a deploy, so
+#: one write at 2.5x input replaces one at 1.25x after every half hour without a call.
+_CACHE_BREAKPOINT: JsonValue = {"mode": "explicit", "ttl": "12h"}
 #: Key of the block that holds a message's place in the input until its loaded tools go there.
 _TOOLS_LOADED_HERE = "tools_loaded_here"
 

@@ -490,7 +490,7 @@ class TestConnectedIntegrationsManifest:
     async def test_a_row_names_what_the_connection_is_for(
         self, no_tools_by_default: AsyncMock
     ) -> None:
-        """The row GitHub (github) tells the model nothing it can act on — the tool count and sample turn it into something actionable."""
+        """The row GitHub (github) tells the model nothing it can act on; a sample of its tools does."""
         no_tools_by_default.return_value = [
             _tool("GITHUB_CREATE_AN_ISSUE"),
             _tool("GITHUB_LIST_PULL_REQUESTS"),
@@ -505,26 +505,33 @@ class TestConnectedIntegrationsManifest:
             )
 
         assert manifest == (
-            "HEADER:\n- GitHub (github): 3 tools, e.g. create an issue, list pull requests, "
-            "get a commit"
+            "HEADER:\n- GitHub (github): e.g. create an issue, list pull requests, get a commit"
         )
         no_tools_by_default.assert_awaited_once_with("github")
 
-    async def test_the_sample_is_capped_but_the_count_is_not(
+    @pytest.mark.regression
+    async def test_a_row_stays_the_same_as_the_integrations_tools_register(
         self, no_tools_by_default: AsyncMock
     ) -> None:
-        no_tools_by_default.return_value = [_tool(f"GITHUB_ACTION_{i}") for i in range(12)]
+        """Regression: the row counted tools, which grow when a run activates the app, so the relay read 0 cached."""
         with patch(
             "app.agents.context.fetchers.get_connected_integrations_named",
             AsyncMock(return_value=[{"id": "github", "name": "GitHub"}]),
         ):
-            manifest = await build_connected_integrations_manifest(
-                "u1", header="HEADER:", account_guidance="GUIDE"
-            )
+            rows = set()
+            for registered in (12, 13):
+                no_tools_by_default.return_value = [
+                    _tool(f"GITHUB_ACTION_{i}") for i in range(registered)
+                ]
+                rows.add(
+                    await build_connected_integrations_manifest(
+                        "u1", header="HEADER:", account_guidance="GUIDE"
+                    )
+                )
 
-        assert manifest == (
-            "HEADER:\n- GitHub (github): 12 tools, e.g. action 0, action 1, action 2, action 3, action 4"
-        )
+        assert rows == {
+            "HEADER:\n- GitHub (github): e.g. action 0, action 1, action 2, action 3, action 4"
+        }
 
     async def test_a_tool_listing_failure_keeps_the_bare_row_and_is_logged(
         self, no_tools_by_default: AsyncMock
