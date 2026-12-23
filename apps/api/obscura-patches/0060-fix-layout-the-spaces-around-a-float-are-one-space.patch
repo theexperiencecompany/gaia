@@ -1,0 +1,45 @@
+From 67cde8def1a7e099afaa63323ec7ba2730b16ea9 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 02:06:01 +0530
+Subject: [PATCH 60/78] fix(layout): the spaces around a float are one space
+
+---
+ crates/obscura-render/src/dom.rs | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
+
+diff --git a/crates/obscura-render/src/dom.rs b/crates/obscura-render/src/dom.rs
+index 1708f668..54661dc7 100644
+--- a/crates/obscura-render/src/dom.rs
++++ b/crates/obscura-render/src/dom.rs
+@@ -14621,6 +14621,7 @@ fn build_mixed_block(
+                     crate::WhiteSpace::Normal | crate::WhiteSpace::NoWrap,
+                 );
+                 let mut after_break = false;
++                let mut after_space = false;
+                 if join_before {
+                     atoms.extend(before_leaves.iter().copied());
+                     before_pending = false;
+@@ -14677,6 +14678,20 @@ fn build_mixed_block(
+                         }) {
+                             continue;
+                         }
++                        // A space on each side of a removed float is one space.
++                        let text_ends = tree.borrow_node(rc).and_then(|node| match &node.data {
++                            obscura_dom::tree::NodeData::Text { contents } => Some((
++                                contents.trim().is_empty(),
++                                contents.ends_with(|c: char| c.is_ascii_whitespace()),
++                            )),
++                            _ => None,
++                        });
++                        if collapse_after_break && after_space
++                            && matches!(text_ends, Some((true, true)))
++                        {
++                            continue;
++                        }
++                        after_space = matches!(text_ends, Some((_, true)));
+                         let built = build_any(
+                             tree, rc, taffy_tree, id_map, words, engine, ifc_items, styles,
+                         );
+-- 
+2.54.0 (Apple Git-157)
+

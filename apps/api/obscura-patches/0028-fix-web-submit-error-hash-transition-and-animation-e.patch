@@ -1,0 +1,30 @@
+From b618108f681b50ee2a69402df0b34861ec4ebcb5 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 03:37:54 +0530
+Subject: [PATCH 28/78] fix(web): submit, error, hash, transition and animation
+ events expose their members on the prototype
+
+---
+ crates/obscura-js/js/bootstrap.js | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
+index ccc5db57..5e38470c 100644
+--- a/crates/obscura-js/js/bootstrap.js
++++ b/crates/obscura-js/js/bootstrap.js
+@@ -12986,7 +12986,11 @@ _eventAccessors(PopStateEvent, 'state');
+ _eventAccessors(ProgressEvent, 'lengthComputable loaded total');
+ _eventAccessors(PromiseRejectionEvent, 'promise reason');
+ _eventAccessors(StorageEvent, 'key oldValue newValue url storageArea');
+-_eventAccessors(ErrorEvent, 'message error');
++_eventAccessors(ErrorEvent, 'message filename lineno colno error');
++_eventAccessors(SubmitEvent, 'submitter');
++_eventAccessors(HashChangeEvent, 'oldURL newURL');
++_eventAccessors(TransitionEvent, 'propertyName elapsedTime pseudoElement');
++_eventAccessors(AnimationEvent, 'animationName elapsedTime pseudoElement');
+ // Each interface inherits from the one UI Events derives it from.
+ for (const [Child, Parent] of [[MouseEvent, UIEvent], [KeyboardEvent, UIEvent], [FocusEvent, UIEvent],
+   [InputEvent, UIEvent], [CompositionEvent, UIEvent]]) {
+-- 
+2.54.0 (Apple Git-157)
+

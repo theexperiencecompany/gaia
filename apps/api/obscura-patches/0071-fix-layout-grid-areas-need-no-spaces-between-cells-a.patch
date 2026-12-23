@@ -1,0 +1,114 @@
+From c434cdec30d95e6efea949b7b8da4eef70661872 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 03:12:32 +0530
+Subject: [PATCH 71/78] fix(layout): grid areas need no spaces between cells
+ and name their lines
+
+---
+ .../src/chrome_geometry_tests.rs              | 15 ++++++++++
+ crates/obscura-render/src/dom.rs              | 11 ++++++-
+ crates/obscura-render/src/style.rs            | 29 +++++++++++++++----
+ 3 files changed, 49 insertions(+), 6 deletions(-)
+
+diff --git a/crates/obscura-render/src/chrome_geometry_tests.rs b/crates/obscura-render/src/chrome_geometry_tests.rs
+index 22aee2e4..e03877d9 100644
+--- a/crates/obscura-render/src/chrome_geometry_tests.rs
++++ b/crates/obscura-render/src/chrome_geometry_tests.rs
+@@ -550,3 +550,18 @@ fn hidden_overlays_and_computed_z_indexes_are_honoured_by_hit_testing() {
+         );
+     }
+ }
++
++#[test]
++fn grid_areas_need_no_spaces_and_name_their_lines() {
++    check(
++        r#"<div style='display:grid;width:400px;grid-template-columns:50px 100px 50px 150px 50px;grid-template-rows:20px 30px;grid-template-areas:".....""..text..picker."'>
++             <i id="none" style="grid-area:1/1">a</i></div>
++           <div style='display:grid;width:400px;grid-template-columns:50px 100px 50px 150px 50px;grid-template-rows:20px 30px;grid-template-areas:". . . . ."".text.picker."'>
++             <i id="text" style="grid-area:text">b</i><i id="picker" style="grid-area:picker">c</i><i id="lines" style="grid-row:1;grid-column:text-start/picker-end">d</i></div>"#,
++        &[
++            ("text", [50.0, 70.0, 100.0, 30.0]),
++            ("picker", [200.0, 70.0, 150.0, 30.0]),
++            ("lines", [50.0, 50.0, 300.0, 20.0]),
++        ],
++    );
++}
+diff --git a/crates/obscura-render/src/dom.rs b/crates/obscura-render/src/dom.rs
+index 3cadda3a..6225e153 100644
+--- a/crates/obscura-render/src/dom.rs
++++ b/crates/obscura-render/src/dom.rs
+@@ -9078,7 +9078,7 @@ fn resolve_grid_areas(
+         for cid in tree.children(id) {
+             stack.push(cid);
+         }
+-        let (areas, col_lines, row_lines) = match styles.get(&id) {
++        let (areas, mut col_lines, mut row_lines) = match styles.get(&id) {
+             Some(s) if s.display == crate::Display::Grid => (
+                 s.grid_areas.clone().filter(|a| !a.is_empty()),
+                 s.grid_col_line_names.clone(),
+@@ -9117,6 +9117,15 @@ fn resolve_grid_areas(
+                 }
+             }
+ 
++            // Each area names the lines around it.
++            for (name, &(r0, r1, c0, c1)) in &spans {
++                for (lines, start, end) in [(&mut row_lines, r0, r1), (&mut col_lines, c0, c1)] {
++                    let lines = lines.get_or_insert_with(HashMap::new);
++                    lines.entry(format!("{name}-start")).or_insert((start + 1) as i16);
++                    lines.entry(format!("{name}-end")).or_insert((end + 2) as i16);
++                }
++            }
++
+             for child in grid_children.iter().copied() {
+                 let Some(cstyle) = effective_grid_child_style_mut(child, styles) else {
+                     continue;
+diff --git a/crates/obscura-render/src/style.rs b/crates/obscura-render/src/style.rs
+index 8a2b3e7b..8a8d2f71 100644
+--- a/crates/obscura-render/src/style.rs
++++ b/crates/obscura-render/src/style.rs
+@@ -4812,6 +4812,29 @@ fn max_track(
+ }
+ 
+ /// Parse `grid-template-areas: 'a a' 'b c'` into a matrix of cell names.
++/// The cells of one `grid-template-areas` string: names, and runs of dots for
++/// empty cells. Neither needs whitespace beside the other (`".text.picker."`).
++fn grid_area_cells(row: &str) -> Vec<String> {
++    let mut cells: Vec<String> = Vec::new();
++    let mut previous = ' ';
++    for c in row.chars() {
++        if c == '.' {
++            if previous != '.' {
++                cells.push(".".to_string());
++            }
++        } else if !c.is_whitespace() {
++            if previous == '.' || previous.is_whitespace() {
++                cells.push(String::new());
++            }
++            if let Some(name) = cells.last_mut() {
++                name.push(c);
++            }
++        }
++        previous = c;
++    }
++    cells
++}
++
+ fn parse_grid_areas(value: &str) -> Vec<Vec<String>> {
+     let mut rows = Vec::new();
+     let mut in_str = false;
+@@ -4820,11 +4843,7 @@ fn parse_grid_areas(value: &str) -> Vec<Vec<String>> {
+         match c {
+             '\'' | '"' => {
+                 if in_str {
+-                    rows.push(
+-                        cur.split_whitespace()
+-                            .map(|s| s.to_string())
+-                            .collect::<Vec<_>>(),
+-                    );
++                    rows.push(grid_area_cells(&cur));
+                     cur.clear();
+                     in_str = false;
+                 } else {
+-- 
+2.54.0 (Apple Git-157)
+

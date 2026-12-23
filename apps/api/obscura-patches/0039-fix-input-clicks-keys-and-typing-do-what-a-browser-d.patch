@@ -1,0 +1,1941 @@
+From 3762119426c9ba26e5490d0dc270af6b71d08731 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 07:08:16 +0530
+Subject: [PATCH 39/78] fix(input): clicks, keys and typing do what a browser
+ does with them, in its order
+
+---
+ crates/obscura-cdp/src/dispatch.rs            |   5 +
+ crates/obscura-cdp/src/domains/input.rs       | 473 ++-------
+ .../tests/input_default_actions.rs            | 133 +++
+ .../tests/input_key_event_escaping.rs         |   4 +-
+ .../tests/input_mouse_event_parity.rs         |   4 +-
+ crates/obscura-cdp/tests/integration.rs       |   1 +
+ .../tests/textarea_enter_selection.rs         |   4 +-
+ crates/obscura-js/js/bootstrap.js             | 951 +++++++++++++++---
+ 8 files changed, 1044 insertions(+), 531 deletions(-)
+ create mode 100644 crates/obscura-cdp/tests/input_default_actions.rs
+
+diff --git a/crates/obscura-cdp/src/dispatch.rs b/crates/obscura-cdp/src/dispatch.rs
+index e26ec2b6..11dec797 100644
+--- a/crates/obscura-cdp/src/dispatch.rs
++++ b/crates/obscura-cdp/src/dispatch.rs
+@@ -73,6 +73,8 @@ pub struct CdpContext {
+     pub pending_events: Vec<CdpEvent>,
+     pub(crate) dom_documents: HashMap<Option<String>, domains::dom::DomDocument>,
+     pub(crate) pressed_mouse_frames: HashMap<String, u32>,
++    /// The frame each page's last press landed in, which keys then go to.
++    pub(crate) focused_frames: HashMap<String, u32>,
+     pub(crate) hovered_mouse_frames: HashMap<String, Vec<u32>>,
+     pub(crate) pending_beforeunload_close: HashMap<String, Option<String>>,
+     #[cfg(feature = "render")]
+@@ -197,6 +199,7 @@ impl CdpContext {
+             pending_events: Vec::new(),
+             dom_documents: HashMap::new(),
+             pressed_mouse_frames: HashMap::new(),
++            focused_frames: HashMap::new(),
+             hovered_mouse_frames: HashMap::new(),
+             pending_beforeunload_close: HashMap::new(),
+             #[cfg(feature = "render")]
+@@ -385,6 +388,7 @@ impl CdpContext {
+         self.preload_script_pages.retain(|_, owner| owner != id);
+         self.dom_documents.retain(|_, document| document.page_id != id);
+         self.pressed_mouse_frames.remove(id);
++        self.focused_frames.remove(id);
+         self.hovered_mouse_frames.remove(id);
+         self.pending_beforeunload_close.remove(id);
+         let removed_sessions: Vec<String> = self
+@@ -484,6 +488,7 @@ impl CdpContext {
+     ) -> Vec<ExecutionContextRecord> {
+         self.announced_frames.remove(page_id);
+         self.pressed_mouse_frames.remove(page_id);
++        self.focused_frames.remove(page_id);
+         self.hovered_mouse_frames.remove(page_id);
+         self.dom_documents.retain(|session, document| {
+             if document.page_id != page_id { return true; }
+diff --git a/crates/obscura-cdp/src/domains/input.rs b/crates/obscura-cdp/src/domains/input.rs
+index 5f34d078..0b6c5e3f 100644
+--- a/crates/obscura-cdp/src/domains/input.rs
++++ b/crates/obscura-cdp/src/domains/input.rs
+@@ -21,90 +21,49 @@ fn js_str(s: &str) -> String {
+ // they left out: a newline inside a single-quoted literal is a syntax error,
+ // so the whole snippet was dropped and nothing was inserted. obscura-mcp
+ // already builds its typing snippet this way.
+-fn insert_text_js(text: &str, ime_commit: bool) -> String {
+-    let literal = serde_json::to_string(text).unwrap_or_else(|_| "\"\"".to_string());
++/// The page state a mouse or key event carries, as the runtime's input module
++/// (`__obscura_input` in bootstrap.js) reads it.
++fn pointer_js(x: f64, y: f64, button: u8, modifiers: u64) -> String {
++    format!("{{x:{x},y:{y},button:{button},modifiers:{modifiers}}}")
++}
++
++fn key_js(params: &Value) -> String {
++    let string = |name: &str| js_str(params.get(name).and_then(Value::as_str).unwrap_or(""));
++    let number = |name: &str| params.get(name).and_then(Value::as_u64).unwrap_or(0);
+     format!(
+-        "(function() {{\
+-            var t = document.activeElement;\
+-            if (!t || (t.localName !== 'input' && t.localName !== 'textarea')) return;\
+-            if (globalThis.__obscura_isDisabled(t)) return;\
+-            if (!{ime_commit} && t.hasAttribute('readonly')) return;\
+-            var ins = {text};\
+-            var commitStart = {ime_commit} ? t.selectionStart : null;\
+-            if ({ime_commit} && commitStart == null) commitStart = (t.value || '').length;\
+-            var before = globalThis.__obscura_markTrusted(new InputEvent('beforeinput', {{bubbles:true,composed:true,cancelable:true,data:ins,inputType:'insertText'}}));\
+-            if (!globalThis.__obscura_dispatchDomEvent(t, before)) return;\
+-            if (t.hasAttribute('readonly') || globalThis.__obscura_isDisabled(t)) return;\
+-            var v = t.value || '';\
+-            var s = t.selectionStart, e = t.selectionEnd;\
+-            if (s == null) {{\
+-                globalThis.__obscura_setFieldValue(t, 'value', v + ins);\
+-            }} else {{\
+-                s = Math.max(0, Math.min(s, v.length));\
+-                e = (e == null) ? s : Math.max(0, Math.min(e, v.length));\
+-                var lo = Math.min(s, e), hi = Math.max(s, e);\
+-                globalThis.__obscura_setFieldValue(t, 'value', v.slice(0, lo) + ins + v.slice(hi));\
+-                var caret = Math.max(0, Math.min((commitStart == null ? lo : commitStart) + ins.length, t.value.length));\
+-                t.setSelectionRange(caret, caret);\
+-            }}\
+-            globalThis.__obscura_dispatchDomEvent(t, globalThis.__obscura_markTrusted(new InputEvent('input', {{bubbles:true,composed:true,data:ins,inputType:'insertText'}})));\
+-        }})()",
+-        text = literal,
++        "{{key:{},code:{},text:{},keyCode:{},location:{},repeat:{},modifiers:{}}}",
++        string("key"), string("code"), string("text"), number("windowsVirtualKeyCode"), number("location"),
++        params.get("autoRepeat").and_then(Value::as_bool).unwrap_or(false), number("modifiers"),
+     )
+ }
+ 
+-// Backspace deletes the selected range when there is one, so the common
+-// "triple-click to select-all, then Backspace to clear" pattern works. With a
+-// collapsed caret it removes the character before the caret, and with no
+-// selection tracked it falls back to trimming the last character (legacy).
+-const BACKSPACE_JS: &str = "(function() {\
+-    var t = document.activeElement;\
+-    if (!t || (t.localName !== 'input' && t.localName !== 'textarea')) return;\
+-    if (t.hasAttribute('readonly')) return;\
+-    var v = t.value || '';\
+-    var s = t.selectionStart, e = t.selectionEnd;\
+-    function backCount(str, p) {\
+-        if (p >= 2) {\
+-            var low = str.charCodeAt(p - 1), high = str.charCodeAt(p - 2);\
+-            if (low >= 0xDC00 && low <= 0xDFFF && high >= 0xD800 && high <= 0xDBFF) return 2;\
+-        }\
+-        return 1;\
+-    }\
+-    if (s == null) {\
+-        var n = backCount(v, v.length);\
+-        globalThis.__obscura_setFieldValue(t, 'value', v.slice(0, v.length - n));\
+-    } else {\
+-        s = Math.max(0, Math.min(s, v.length));\
+-        e = (e == null) ? s : Math.max(0, Math.min(e, v.length));\
+-        if (s !== e) {\
+-            var lo = Math.min(s, e), hi = Math.max(s, e);\
+-            globalThis.__obscura_setFieldValue(t, 'value', v.slice(0, lo) + v.slice(hi));\
+-            t.setSelectionRange(lo, lo);\
+-        } else if (s > 0) {\
+-            var d = backCount(v, s);\
+-            globalThis.__obscura_setFieldValue(t, 'value', v.slice(0, s - d) + v.slice(s));\
+-            t.setSelectionRange(s - d, s - d);\
+-        }\
+-    }\
+-    globalThis.__obscura_dispatchDomEvent(t, globalThis.__obscura_markTrusted(new Event('input', {bubbles:true})));\
+-})()";
++/// The frame that keyboard input goes to: the one last pressed, until script in
++/// the page moves focus back to the page's own document.
++fn keyboard_frame(ctx: &mut CdpContext, session_id: &Option<String>) -> u32 {
++    let Some(id) = ctx.get_session_page(session_id).map(|page| page.id.clone()) else { return 0 };
++    let frame = ctx.focused_frames.get(&id).copied().unwrap_or(0);
++    if frame == 0 { return 0; }
++    let active = ctx.get_session_page_mut(session_id).is_some_and(|page| {
++        page.js.as_ref().is_some_and(|js| js.frame_is_active(frame))
++            && page.evaluate("!globalThis.__obscura_focused").as_bool() == Some(true)
++    });
++    if active { return frame; }
++    ctx.focused_frames.remove(&id);
++    0
++}
+ 
+-const DELETE_JS: &str = "(function() {\
+-    var t = document.activeElement;\
+-    if (!t || (t.localName !== 'input' && t.localName !== 'textarea')) return;\
+-    if (t.hasAttribute('readonly')) return;\
+-    var v = t.value || '';\
+-    var s = t.selectionStart, e = t.selectionEnd;\
+-    if (s == null) return;\
+-    s = Math.max(0, Math.min(s, v.length));\
+-    e = (e == null) ? s : Math.max(0, Math.min(e, v.length));\
+-    var lo = Math.min(s, e), hi = Math.max(s, e);\
+-    if (lo === hi) hi = Math.min(v.length, hi + 1);\
+-    if (lo === hi) return;\
+-    globalThis.__obscura_setFieldValue(t, 'value', v.slice(0, lo) + v.slice(hi));\
+-    t.setSelectionRange(lo, lo);\
+-    globalThis.__obscura_dispatchDomEvent(t, globalThis.__obscura_markTrusted(new Event('input', {bubbles:true})));\
+-})()";
++/// Run one keyboard action, and report the same-document navigation it caused.
++fn keyboard(ctx: &mut CdpContext, session_id: &Option<String>, action: &str) -> Result<(), String> {
++    let frame = keyboard_frame(ctx, session_id);
++    let Some(page) = ctx.get_session_page_mut(session_id) else { return Ok(()) };
++    page.js.as_mut().ok_or("No JS runtime")?
++        .dispatch_mouse_script(frame, &format!("globalThis.__obscura_input.{action};"))?;
++    if !page.has_pending_navigation() && page.sync_virtual_url() {
++        let (frame_id, url) = (page.frame_id.clone(), page.url_string());
++        crate::domains::page::emit_same_document_navigation(ctx, session_id, &frame_id, &url);
++    }
++    Ok(())
++}
+ 
+ fn mouse_button_code(button: &str) -> u8 {
+     match button {
+@@ -127,16 +86,6 @@ fn mouse_button_mask(button: &str) -> u64 {
+     }
+ }
+ 
+-fn modifier_flags(modifiers: u64) -> (bool, bool, bool, bool) {
+-    // CDP Input.Modifier: Alt=1, Ctrl=2, Meta=4, Shift=8.
+-    (
+-        modifiers & 1 != 0,
+-        modifiers & 2 != 0,
+-        modifiers & 4 != 0,
+-        modifiers & 8 != 0,
+-    )
+-}
+-
+ pub async fn handle(
+     method: &str,
+     params: &Value,
+@@ -178,8 +127,6 @@ async fn handle_with_hit_source(
+                 .unwrap_or_else(|| mouse_button_mask(button));
+             let click_count = params.get("clickCount").and_then(|v| v.as_u64()).unwrap_or(1);
+             let modifiers = params.get("modifiers").and_then(|v| v.as_u64()).unwrap_or(0);
+-            let (alt_key, ctrl_key, meta_key, shift_key) = modifier_flags(modifiers);
+-
+             // A release in another document consumes the original press.
+             let previous_press = if matches!(event_type, "mousePressed" | "mouseReleased") {
+                 let Some(page) = ctx.get_session_page(session_id) else { return Ok(json!({})) };
+@@ -217,35 +164,22 @@ async fn handle_with_hit_source(
+             let js = page.js.as_mut().ok_or("No JS runtime")?;
+             if let Some(previous) = previous_press.filter(|previous| *previous != frame) {
+                 if previous == 0 || js.frame_is_active(previous) {
+-                    js.dispatch_mouse_script(previous, "globalThis.__obscura_mouse_down = null;")?;
++                    js.dispatch_mouse_script(previous, "globalThis.__obscura_input.releaseOutside();")?;
+                 }
+             }
+ 
+             if event_type == "mouseMoved" {
++                let buttons = params.get("buttons").and_then(Value::as_u64).unwrap_or(0);
+                 let movement = |target: &str, x: f64, y: f64, through: bool| {
+-                    format!(
+-                        "(function() {{\
+-                            var target = {target} || document.body;\
+-                            if (!target) return;\
+-                            var old = globalThis.__obscura_hover_target || null;\
+-                            globalThis.__obscura_hover_target = target;\
+-                            globalThis.__obscura_setHovered({through} ? null : target);\
+-                            var init = {{bubbles:true,cancelable:true,view:globalThis,clientX:{x},clientY:{y},button:{button_code},buttons:{buttons},detail:0,altKey:{alt_key},ctrlKey:{ctrl_key},metaKey:{meta_key},shiftKey:{shift_key}}};\
+-                            if (old !== target) {{\
+-                                if (old) globalThis.__obscura_dispatchDomEvent(old, globalThis.__obscura_markTrusted(new MouseEvent('mouseout', Object.assign({{}}, init, {{relatedTarget:target}}))));\
+-                                globalThis.__obscura_dispatchDomEvent(target, globalThis.__obscura_markTrusted(new MouseEvent('mouseover', Object.assign({{}}, init, {{relatedTarget:old}}))));\
+-                                globalThis.__obscura_dispatchDomEvent(target, globalThis.__obscura_markTrusted(new MouseEvent('mouseenter', Object.assign({{}}, init, {{bubbles:false,relatedTarget:old}}))));\
+-                            }}\
+-                            if (!{through}) globalThis.__obscura_dispatchDomEvent(target, globalThis.__obscura_markTrusted(new MouseEvent('mousemove', init)));\
+-                        }})()"
+-                    )
++                    let input = pointer_js(x, y, 0, modifiers);
++                    format!("globalThis.__obscura_input.move({target}, {input}, {buttons}, {through});")
+                 };
+                 let previous = previous_hover.as_deref().unwrap_or_default();
+                 for &old in previous.iter().rev() {
+                     if old != frame && !ancestors.iter().any(|(id, ..)| *id == old)
+                         && js.frame_is_active(old)
+                     {
+-                        js.dispatch_mouse_script(old, "globalThis.__obscura_hover_target = null; globalThis.__obscura_setHovered(null);")?;
++                        js.dispatch_mouse_script(old, "globalThis.__obscura_input.leave();")?;
+                     }
+                 }
+                 // The owner gets boundary events, not the child's mousemove.
+@@ -265,202 +199,28 @@ async fn handle_with_hit_source(
+                 return Ok(json!({}));
+             }
+ 
+-            let code = if event_type == "mousePressed" {
+-                    format!(
+-                        "(function() {{\
+-                            var target = {target} || globalThis.__obscura_click_target || document.activeElement || document.body;\
+-                            if (!target) return;\
+-                            globalThis.__obscura_click_target = target;\
+-                            globalThis.__obscura_mouse_down = {{target:target,button:{button_code},clickCount:{click_count}}};\
+-                            var previousTarget = globalThis.__obscura_mouse_over_target || null;\
+-                            if (previousTarget !== target) {{\
+-                                function ancestry(node) {{ var path=[]; while (node) {{ path.push(node); node=node.parentNode || null; }} return path; }}\
+-                                function pointerEvent(node,type,bubbles,related) {{ globalThis.__obscura_dispatchDomEvent(node, globalThis.__obscura_markTrusted(new PointerEvent(type, {{bubbles:bubbles,cancelable:bubbles,composed:bubbles,view:globalThis,clientX:{x},clientY:{y},button:{button_code},buttons:{buttons},detail:0,pointerId:1,pointerType:'mouse',isPrimary:true,pressure:{pointer_pressure},relatedTarget:related,altKey:{alt_key},ctrlKey:{ctrl_key},metaKey:{meta_key},shiftKey:{shift_key}}}))); }}\
+-                                function mouseEvent(node,type,bubbles,related) {{ globalThis.__obscura_dispatchDomEvent(node, globalThis.__obscura_markTrusted(new MouseEvent(type, {{bubbles:bubbles,cancelable:bubbles,composed:bubbles,view:globalThis,clientX:{x},clientY:{y},button:{button_code},buttons:{buttons},detail:0,relatedTarget:related,altKey:{alt_key},ctrlKey:{ctrl_key},metaKey:{meta_key},shiftKey:{shift_key}}}))); }}\
+-                                var oldPath = previousTarget && previousTarget.isConnected ? ancestry(previousTarget) : [];\
+-                                var newPath = ancestry(target);\
+-                                var common = newPath.find(function(node) {{ return oldPath.includes(node); }}) || null;\
+-                                var exited = common ? oldPath.slice(0, oldPath.indexOf(common)) : oldPath;\
+-                                var entered = common ? newPath.slice(0, newPath.indexOf(common)) : newPath;\
+-                                if (previousTarget && previousTarget.isConnected) pointerEvent(previousTarget,'pointerout',true,target);\
+-                                for (var pi=0; pi<exited.length; pi++) pointerEvent(exited[pi],'pointerleave',false,target);\
+-                                pointerEvent(target,'pointerover',true,previousTarget);\
+-                                for (var pe=entered.length-1; pe>=0; pe--) pointerEvent(entered[pe],'pointerenter',false,previousTarget);\
+-                                if (previousTarget && previousTarget.isConnected) mouseEvent(previousTarget,'mouseout',true,target);\
+-                                for (var mi=0; mi<exited.length; mi++) mouseEvent(exited[mi],'mouseleave',false,target);\
+-                                mouseEvent(target,'mouseover',true,previousTarget);\
+-                                for (var me=entered.length-1; me>=0; me--) mouseEvent(entered[me],'mouseenter',false,previousTarget);\
+-                                globalThis.__obscura_mouse_over_target = target;\
+-                            }}\
+-                            var focusTarget = target.closest && target.closest('input,select,textarea,button,a[href],[tabindex],[contenteditable]');\
+-                            var pointer = globalThis.__obscura_markTrusted(new PointerEvent('pointerdown', {{bubbles:true,cancelable:true,composed:true,view:globalThis,clientX:{x},clientY:{y},button:{button_code},buttons:{buttons},detail:0,pointerId:1,pointerType:'mouse',isPrimary:true,pressure:{pointer_pressure},altKey:{alt_key},ctrlKey:{ctrl_key},metaKey:{meta_key},shiftKey:{shift_key}}}));\
+-                            globalThis.__obscura_dispatchDomEvent(target, pointer);\
+-                            var evt = globalThis.__obscura_markTrusted(new MouseEvent('mousedown', {{bubbles:true,cancelable:true,composed:true,view:globalThis,clientX:{x},clientY:{y},button:{button_code},buttons:{buttons},detail:{click_count},altKey:{alt_key},ctrlKey:{ctrl_key},metaKey:{meta_key},shiftKey:{shift_key}}}));\
+-                            globalThis.__obscura_dispatchDomEvent(target, evt);\
+-                            if (!evt.defaultPrevented) {{\
+-                                var focusTarget = globalThis.__obscura_interactiveHost(target) || (target.closest && target.closest('[tabindex]'));\
+-                                if (focusTarget && !globalThis.__obscura_isDisabled(focusTarget)) focusTarget.focus();\
+-                                else if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();\
+-                            }}\
+-                        }})()",
+-                        x = x,
+-                        y = y,
+-                        button_code = button_code,
+-                        buttons = buttons,
+-                        click_count = click_count,
+-                        alt_key = alt_key,
+-                        ctrl_key = ctrl_key,
+-                        meta_key = meta_key,
+-                        shift_key = shift_key,
+-                        pointer_pressure = if buttons == 0 { 0.0 } else { 0.5 },
+-                    )
+-            } else if event_type == "mouseReleased" {
+-                let matched_press = previous_press == Some(frame);
+-                    format!(
+-                        "(function() {{\
+-                            var target = {target} || globalThis.__obscura_click_target || document.activeElement || document.body;\
+-                            if (!target) return;\
+-                            var down = globalThis.__obscura_mouse_down;\
+-                            globalThis.__obscura_mouse_down = null;\
+-                            var pointer = globalThis.__obscura_markTrusted(new PointerEvent('pointerup', {{bubbles:true,cancelable:true,composed:true,view:globalThis,clientX:{x},clientY:{y},button:{button_code},buttons:0,detail:0,pointerId:1,pointerType:'mouse',isPrimary:true,pressure:0,altKey:{alt_key},ctrlKey:{ctrl_key},metaKey:{meta_key},shiftKey:{shift_key}}}));\
+-                            globalThis.__obscura_dispatchDomEvent(target, pointer);\
+-                            var evt = globalThis.__obscura_markTrusted(new MouseEvent('mouseup', {{bubbles:true,cancelable:true,composed:true,view:globalThis,clientX:{x},clientY:{y},button:{button_code},buttons:0,detail:{click_count},altKey:{alt_key},ctrlKey:{ctrl_key},metaKey:{meta_key},shiftKey:{shift_key}}}));\
+-                            globalThis.__obscura_dispatchDomEvent(target, evt);\
+-                            if (!{matched_press} || !down || down.button !== {button_code} || {button_code} !== 0) return;\
+-                            var clickTarget = down.target;\
+-                            while (clickTarget && clickTarget !== target && !(clickTarget.contains && clickTarget.contains(target))) {{\
+-                                clickTarget = clickTarget.parentElement;\
+-                            }}\
+-                            if (!clickTarget) return;\
+-                            var tag = clickTarget.tagName;\
+-                            var type = (clickTarget.getAttribute && clickTarget.getAttribute('type') || '').toLowerCase();\
+-                            if (globalThis.__obscura_isDisabled(clickTarget)) return;\
+-                            var checkable = tag === 'INPUT' && (type === 'checkbox' || type === 'radio');\
+-                            var oldChecked = checkable ? globalThis.__obscura_inputChecked(clickTarget) : false;\
+-                            var oldIndeterminate = checkable ? globalThis.__obscura_inputIndeterminate(clickTarget) : false;\
+-                            var radioStates = null;\
+-                            if (checkable && type === 'radio') {{\
+-                                var radioName = clickTarget.getAttribute('name') || '';\
+-                                if (radioName) {{\
+-                                    var candidates = document.querySelectorAll('input');\
+-                                    radioStates = [];\
+-                                    for (var ri = 0; ri < candidates.length; ri++) {{\
+-                                        var radio = candidates[ri];\
+-                                        if ((radio.getAttribute('type') || '').toLowerCase() !== 'radio' || (radio.getAttribute('name') || '') !== radioName || radio.form !== clickTarget.form) continue;\
+-                                        radioStates.push([radio, globalThis.__obscura_inputChecked(radio)]);\
+-                                        if (radio !== clickTarget) globalThis.__obscura_setInputChecked(radio, false);\
+-                                    }}\
+-                                }}\
+-                                globalThis.__obscura_setInputChecked(clickTarget, true);\
+-                            }} else if (checkable) {{\
+-                                globalThis.__obscura_setInputChecked(clickTarget, !oldChecked);\
+-                                globalThis.__obscura_setInputIndeterminate(clickTarget, false);\
+-                            }}\
+-                            var click = globalThis.__obscura_markTrusted(new MouseEvent('click', {{bubbles:true,cancelable:true,composed:true,view:globalThis,clientX:{x},clientY:{y},button:0,buttons:0,detail:{click_count},altKey:{alt_key},ctrlKey:{ctrl_key},metaKey:{meta_key},shiftKey:{shift_key}}}));\
+-                            var cancelled = !globalThis.__obscura_dispatchDomEvent(clickTarget, click);\
+-                            if (cancelled) {{\
+-                                if (radioStates) {{\
+-                                    for (var rr = 0; rr < radioStates.length; rr++) globalThis.__obscura_setInputChecked(radioStates[rr][0], radioStates[rr][1]);\
+-                                }} else if (checkable) {{ globalThis.__obscura_setInputChecked(clickTarget, oldChecked); globalThis.__obscura_setInputIndeterminate(clickTarget, oldIndeterminate); }}\
+-                                return;\
+-                            }}\
+-                            if ({click_count} === 2) {{\
+-                                var doubleClick = globalThis.__obscura_markTrusted(new MouseEvent('dblclick', {{bubbles:true,cancelable:true,view:globalThis,clientX:{x},clientY:{y},button:0,buttons:0,detail:2,altKey:{alt_key},ctrlKey:{ctrl_key},metaKey:{meta_key},shiftKey:{shift_key}}}));\
+-                                globalThis.__obscura_dispatchDomEvent(clickTarget, doubleClick);\
+-                            }}\
+-                            if (checkable && globalThis.__obscura_inputChecked(clickTarget) !== oldChecked) {{\
+-                                try {{ globalThis.__obscura_dispatchDomEvent(clickTarget, globalThis.__obscura_markTrusted(new Event('input', {{bubbles:true}}))); }} catch(e) {{}}\
+-                                try {{ globalThis.__obscura_dispatchDomEvent(clickTarget, globalThis.__obscura_markTrusted(new Event('change', {{bubbles:true}}))); }} catch(e) {{}}\
+-                                return;\
+-                            }}\
+-                            var labelHost = tag === 'LABEL' ? clickTarget : (clickTarget.closest ? clickTarget.closest('label') : null);\
+-                            var interactiveHost = globalThis.__obscura_interactiveHost(clickTarget);\
+-                            if (labelHost && !(interactiveHost && labelHost.contains(interactiveHost))) {{\
+-                                var ctl = globalThis.__obscura_labeledControl(labelHost);\
+-                                if (ctl && ctl !== clickTarget && globalThis.__obscura_activateLabel(labelHost, ctl, true)) {{ return; }}\
+-                            }}\
+-                            if (globalThis.__obscura_activateSummary(clickTarget)) return;\
+-                            var link = clickTarget.closest ? clickTarget.closest('a[href]') : null;\
+-                            if (!link && tag === 'A' && clickTarget.getAttribute('href')) link = clickTarget;\
+-                            var submitButton = tag === 'BUTTON' ? clickTarget : (clickTarget.closest ? clickTarget.closest('button') : null);\
+-                            var submitButtonType = submitButton ? ((submitButton.getAttribute('type') || '').toLowerCase()) : '';\
+-                            if (link) {{\
+-                                var href = link.getAttribute('href');\
+-                                if (href && !href.startsWith('javascript:')) {{\
+-                                    if (href.startsWith('#')) history.pushState(null, '', href);\
+-                                    else location.assign(href);\
+-                                }}\
+-                            }} else if (submitButton && submitButtonType !== 'button' && submitButtonType !== 'reset' && !globalThis.__obscura_isDisabled(submitButton)) {{\
+-                                var form = submitButton.form;\
+-                                if (form) {{ try {{ if (typeof form.requestSubmit === 'function') {{ form.requestSubmit(submitButton); }} else {{ form.submit(submitButton); }} }} catch(e) {{}} }}\
+-                            }} else if (tag === 'INPUT' && (type === 'submit' || type === 'image')) {{\
+-                                var form2 = clickTarget.form;\
+-                                if (form2) {{ try {{ if (typeof form2.requestSubmit === 'function') {{ form2.requestSubmit(clickTarget); }} else {{ form2.submit(clickTarget); }} }} catch(e) {{}} }}\
+-                            }} else if ({click_count} >= 3 && (tag === 'INPUT' || tag === 'TEXTAREA')) {{\
+-                                var len = clickTarget.value ? clickTarget.value.length : 0;\
+-                                if (clickTarget.setSelectionRange) clickTarget.setSelectionRange(0, len);\
+-                                else {{ clickTarget.selectionStart = 0; clickTarget.selectionEnd = len; }}\
+-                            }}\
+-                        }})()",
+-                        x = x,
+-                        y = y,
+-                        button_code = button_code,
+-                        click_count = click_count,
+-                        alt_key = alt_key,
+-                        ctrl_key = ctrl_key,
+-                        meta_key = meta_key,
+-                        shift_key = shift_key,
+-                    )
+-            } else {
+-                let delta_x = params.get("deltaX").and_then(|v| v.as_f64()).unwrap_or(0.0);
+-                let delta_y = params.get("deltaY").and_then(|v| v.as_f64()).unwrap_or(0.0);
+-                    format!(
+-                        "(function() {{\
+-                            var target = {target} || document.body || document.documentElement;\
+-                            if (!target) return;\
+-                            var wheel = globalThis.__obscura_markTrusted(new WheelEvent('wheel', {{bubbles:true,cancelable:true,view:globalThis,clientX:{x},clientY:{y},deltaX:{delta_x},deltaY:{delta_y},deltaMode:0,altKey:{alt_key},ctrlKey:{ctrl_key},metaKey:{meta_key},shiftKey:{shift_key}}}));\
+-                            if (!globalThis.__obscura_dispatchDomEvent(target, wheel)) return;\
+-                            var dx = {delta_x}, dy = {delta_y};\
+-                            var root = document.scrollingElement || document.documentElement || document.body;\
+-                            var scrollTarget = null;\
+-                            var el = target;\
+-                            while (el && el.nodeType === 1 && el !== root && el !== document.body && el !== document.documentElement) {{\
+-                                var maxX = Math.max(0, (el.scrollWidth || 0) - (el.clientWidth || 0));\
+-                                var maxY = Math.max(0, (el.scrollHeight || 0) - (el.clientHeight || 0));\
+-                                var style = null;\
+-                                try {{ style = getComputedStyle(el); }} catch (_e) {{}}\
+-                                var ox = style ? (style.overflowX || style.overflow || '') : '';\
+-                                var oy = style ? (style.overflowY || style.overflow || '') : '';\
+-                                var allowX = ox === 'auto' || ox === 'scroll' || ox === 'overlay';\
+-                                var allowY = oy === 'auto' || oy === 'scroll' || oy === 'overlay';\
+-                                var consumesX = allowX && ((dx > 0 && el.scrollLeft < maxX) || (dx < 0 && el.scrollLeft > 0));\
+-                                var consumesY = allowY && ((dy > 0 && el.scrollTop < maxY) || (dy < 0 && el.scrollTop > 0));\
+-                                if (consumesX || consumesY) {{ scrollTarget = el; break; }}\
+-                                el = el.parentElement;\
+-                            }}\
+-                            if (!scrollTarget) scrollTarget = root;\
+-                            if (scrollTarget === root && root && typeof root.scrollBy === 'function') {{\
+-                                var beforeX = root.scrollLeft, beforeY = root.scrollTop;\
+-                                root.scrollBy(dx, dy);\
+-                                if (root.scrollLeft !== beforeX || root.scrollTop !== beforeY) setTimeout(function() {{\
+-                                    try {{ document.dispatchEvent(new Event('scroll', {{bubbles:false}})); }} catch (_e) {{}}\
+-                                    try {{ globalThis.dispatchEvent(new Event('scroll', {{bubbles:false}})); }} catch (_e) {{}}\
+-                                }}, 0);\
+-                            }} else if (scrollTarget && typeof scrollTarget.scrollBy === 'function') scrollTarget.scrollBy(dx, dy);\
+-                        }})()",
+-                        x = x,
+-                        y = y,
+-                        delta_x = delta_x,
+-                        delta_y = delta_y,
+-                        alt_key = alt_key,
+-                        ctrl_key = ctrl_key,
+-                        meta_key = meta_key,
+-                        shift_key = shift_key,
+-                    )
++            let input = pointer_js(x, y, button_code, modifiers);
++            let code = match event_type {
++                "mousePressed" =>
++                    format!("globalThis.__obscura_input.down({target}, {input}, {buttons}, {click_count});"),
++                "mouseReleased" => {
++                    let matched_press = previous_press == Some(frame);
++                    format!("globalThis.__obscura_input.up({target}, {input}, {click_count}, {matched_press});")
++                }
++                _ => {
++                    let delta = |name: &str| params.get(name).and_then(Value::as_f64).unwrap_or(0.0);
++                    format!("globalThis.__obscura_input.wheel({target}, {input}, {}, {});",
++                        delta("deltaX"), delta("deltaY"))
++                }
+             };
++            if event_type == "mousePressed" && frame != 0 {
++                // A press inside a frame takes focus from the page's document.
++                js.dispatch_mouse_script(0, "globalThis.__obscura_input.blur();")?;
++            }
+             js.dispatch_mouse_script(frame, &code)?;
+             if event_type == "mousePressed" {
+                 let id = page.id.clone();
++                ctx.focused_frames.insert(id.clone(), frame);
+                 ctx.pressed_mouse_frames.insert(id, frame);
+             } else if event_type == "mouseReleased" {
+                 // Document navigation runs after the input acknowledgement.
+@@ -476,111 +236,22 @@ async fn handle_with_hit_source(
+         // Chrome's Input.insertText: Playwright's fill() focuses the field in
+         // page and then types the whole value through this one call (#577).
+         "insertText" => {
+-            let text = params.get("text").and_then(|v| v.as_str()).unwrap_or("");
+-            if let Some(page) = ctx.get_session_page_mut(session_id) {
+-                // IME commits snapshot the final caret before beforeinput.
+-                // Keyboard insertion instead follows the handler's selection.
+-                page.evaluate(&insert_text_js(text, true));
+-            }
++            let text = js_str(params.get("text").and_then(|v| v.as_str()).unwrap_or(""));
++            keyboard(ctx, session_id, &format!("insertText({text})"))?;
+             Ok(json!({}))
+         }
+         "dispatchKeyEvent" => {
+-            let event_type = params.get("type").and_then(|v| v.as_str()).unwrap_or("");
+-            let modifiers = params.get("modifiers").and_then(|v| v.as_u64()).unwrap_or(0);
+-            let (alt_key, ctrl_key, meta_key, shift_key) = modifier_flags(modifiers);
+-            let key = params.get("key").and_then(|v| v.as_str()).unwrap_or("");
+-            let code = params.get("code").and_then(|v| v.as_str()).unwrap_or("");
+-            let text = params.get("text").and_then(|v| v.as_str()).unwrap_or("");
+-            let virtual_key_code = params
+-                .get("windowsVirtualKeyCode")
+-                .and_then(|v| v.as_u64())
+-                .unwrap_or(0);
+-
+-            if let Some(page) = ctx.get_session_page_mut(session_id) {
+-                match event_type {
+-                    "keyDown" | "rawKeyDown" => {
+-                        let js = format!(
+-                            "(function() {{\
+-                                var target = document.activeElement || document.body;\
+-                                var evt = globalThis.__obscura_markTrusted(new KeyboardEvent('keydown', {{bubbles:true,cancelable:true,key:{key},code:{code},keyCode:{virtual_key_code},which:{virtual_key_code},altKey:{alt_key},ctrlKey:{ctrl_key},metaKey:{meta_key},shiftKey:{shift_key}}}));\
+-                                return globalThis.__obscura_dispatchDomEvent(target, evt);\
+-                            }})()",
+-                            // Escape backslash BEFORE single-quote (as the text
+-                            // path below does) so a key like "\" — Chrome's
+-                            // backslash key — doesn't escape the closing quote
+-                            // and produce a syntax error that drops the event.
+-                            key = js_str(key),
+-                            code = js_str(code),
+-                            virtual_key_code = virtual_key_code,
+-                        );
+-                        if page.evaluate(&js).as_bool() == Some(false) {
+-                            return Ok(json!({}));
+-                        }
+-
+-                        if !text.is_empty() && text != "\r" && text != "\n" {
+-                            page.evaluate(&insert_text_js(text, false));
+-                        }
+-
+-                        if key == "Enter" {
+-                            // In a textarea Enter inserts a newline; in input fields
+-                            // it submits the containing form. Real Chrome distinguishes
+-                            // these two and we should too: previously every Enter tried
+-                            // to submit the nearest form even from a textarea.
+-                            let js = "(function() {\
+-                                var target = document.activeElement;\
+-                                if (!target) return;\
+-                                globalThis.__obscura_dispatchDomEvent(target, globalThis.__obscura_markTrusted(new KeyboardEvent('keypress', {bubbles:true,key:'Enter',code:'Enter',keyCode:$VK,which:$VK,charCode:$VK,$MODIFIERS})));\
+-                                if (target.localName === 'textarea') {\
+-                                    if (target.hasAttribute('readonly')) return;\
+-                                    var value = target.value || '';\
+-                                    var start = target.selectionStart, end = target.selectionEnd;\
+-                                    start = start == null ? value.length : Math.max(0, Math.min(start, value.length));\
+-                                    end = end == null ? start : Math.max(0, Math.min(end, value.length));\
+-                                    var lower = Math.min(start, end), upper = Math.max(start, end);\
+-                                    globalThis.__obscura_setFieldValue(target, 'value', value.slice(0, lower) + '\\n' + value.slice(upper));\
+-                                    target.setSelectionRange(lower + 1, lower + 1);\
+-                                    globalThis.__obscura_dispatchDomEvent(target, globalThis.__obscura_markTrusted(new Event('input', {bubbles:true})));\
+-                                } else {\
+-                                    var form = target.form;\
+-                                    if (form) {{ try {{ if (typeof form.requestSubmit === 'function') {{ form.requestSubmit(); }} else {{ form.submit(); }} }} catch(e) {{}} }}\
+-                                }\
+-                            })()".replace("$VK", &virtual_key_code.to_string())
+-                                .replace("$MODIFIERS", &format!("altKey:{alt_key},ctrlKey:{ctrl_key},metaKey:{meta_key},shiftKey:{shift_key}"));
+-                            page.evaluate(&js);
+-                        }
+-
+-                        if key == "Backspace" {
+-                            page.evaluate(BACKSPACE_JS);
+-                        }
+-
+-                        if key == "Delete" {
+-                            page.evaluate(DELETE_JS);
+-                        }
+-                    }
+-                    "keyUp" => {
+-                        let js = format!(
+-                            "(function() {{\
+-                                var target = document.activeElement || document.body;\
+-                                var evt = globalThis.__obscura_markTrusted(new KeyboardEvent('keyup', {{bubbles:true,key:{key},code:{code},keyCode:{virtual_key_code},which:{virtual_key_code},altKey:{alt_key},ctrlKey:{ctrl_key},metaKey:{meta_key},shiftKey:{shift_key}}}));\
+-                                globalThis.__obscura_dispatchDomEvent(target, evt);\
+-                            }})()",
+-                            key = js_str(key),
+-                            code = js_str(code),
+-                            virtual_key_code = virtual_key_code,
+-                        );
+-                        page.evaluate(&js);
+-                    }
+-                    "char" => {
+-                        if !text.is_empty() {
+-                            page.evaluate(&insert_text_js(text, false));
+-                            // Pump event loop so Angular change detection picks up the input
+-                            page.settle(50).await;
+-                        }
+-                    }
+-                    _ => {}
++            let key = key_js(params);
++            match params.get("type").and_then(|v| v.as_str()).unwrap_or("") {
++                "keyDown" | "rawKeyDown" => keyboard(ctx, session_id, &format!("keyDown({key})"))?,
++                "keyUp" => keyboard(ctx, session_id, &format!("keyUp({key})"))?,
++                "char" => {
++                    keyboard(ctx, session_id, &format!("char({key})"))?;
++                    // Pump the event loop so Angular change detection picks up the input
++                    if let Some(page) = ctx.get_session_page_mut(session_id) { page.settle(50).await; }
+                 }
++                _ => {}
+             }
+-
+             Ok(json!({}))
+         }
+         "dispatchTouchEvent" => Ok(json!({})),
+diff --git a/crates/obscura-cdp/tests/input_default_actions.rs b/crates/obscura-cdp/tests/input_default_actions.rs
+new file mode 100644
+index 00000000..697b5858
+--- /dev/null
++++ b/crates/obscura-cdp/tests/input_default_actions.rs
+@@ -0,0 +1,133 @@
++//! What typing and clicking do to a page, event by event. Every expected list
++//! was recorded from the same page and the same CDP calls in Chrome.
++
++use obscura_cdp::dispatch::{dispatch, CdpContext};
++use obscura_cdp::types::CdpRequest;
++use serde_json::{json, Value};
++
++const PAGE: &str = "<body style='margin:0'><form id=f style='position:absolute;top:0;left:0'>\
++<input id=t style='position:absolute;top:10px;left:10px;width:200px;height:30px;box-sizing:border-box'>\
++<input id=c type=checkbox style='position:absolute;top:50px;left:10px;width:20px;height:20px;margin:0'>\
++<button id=b style='position:absolute;top:80px;left:10px;width:100px;height:30px'><i id=icon>go</i></button>\
++<div id=ce contenteditable style='position:absolute;top:180px;left:10px;width:200px;height:30px'>z</div>\
++<label id=lb for=c style='position:absolute;top:260px;left:10px;width:100px;height:20px'>lab</label></form>\
++<script>var seen = []; for (const type of ['pointerdown','mousedown','pointerup','mouseup','click','focus','blur','keydown','keypress','beforeinput','input','keyup','change','submit'])\
++ document.addEventListener(type, e => { seen.push(type + ' ' + (e.target.id || e.target.tagName) + (e.inputType ? ' ' + e.inputType : '') + (e.submitter ? ' ' + e.submitter.id : ''));\
++ if (type === 'submit') e.preventDefault(); }, true);</script>";
++
++struct Browser(CdpContext);
++
++impl Browser {
++    async fn open() -> Self {
++        let mut context = CdpContext::new();
++        let page = context.create_page();
++        context.sessions.insert("s".into(), page);
++        let mut browser = Self(context);
++        browser.call("Page.navigate", json!({"url": format!("data:text/html,{}", PAGE.replace('#', "%23")), "waitUntil": "load"})).await;
++        browser
++    }
++
++    async fn call(&mut self, method: &str, params: Value) -> Value {
++        let request = CdpRequest { id: 1, method: method.into(), params, session_id: Some("s".into()) };
++        let response = dispatch(&request, &mut self.0).await;
++        assert!(response.error.is_none(), "{method}: {:?}", response.error);
++        response.result.unwrap_or_default()
++    }
++
++    async fn evaluate(&mut self, expression: &str) -> Value {
++        let result = self.call("Runtime.evaluate", json!({"expression": expression, "returnByValue": true})).await;
++        assert!(result.get("exceptionDetails").is_none(), "{result}");
++        result["result"]["value"].clone()
++    }
++
++    async fn click(&mut self, x: f64, y: f64) {
++        for kind in ["mousePressed", "mouseReleased"] {
++            self.call("Input.dispatchMouseEvent", json!({"type": kind, "x": x, "y": y, "button": "left", "clickCount": 1})).await;
++        }
++    }
++
++    async fn key(&mut self, key: &str, code: u32, text: &str) {
++        let down = if text.is_empty() { "rawKeyDown" } else { "keyDown" };
++        self.call("Input.dispatchKeyEvent", json!({"type": down, "key": key, "text": text, "windowsVirtualKeyCode": code})).await;
++        self.call("Input.dispatchKeyEvent", json!({"type": "keyUp", "key": key, "windowsVirtualKeyCode": code})).await;
++    }
++
++    /// What happened since the last call.
++    async fn seen(&mut self) -> Vec<String> {
++        serde_json::from_value(self.evaluate("seen.splice(0)").await).unwrap()
++    }
++}
++
++#[tokio::test(flavor = "current_thread")]
++async fn typing_edits_at_the_caret_and_commits_on_the_way_out() {
++    let mut browser = Browser::open().await;
++    browser.click(50.0, 25.0).await;
++    assert_eq!(browser.seen().await, ["pointerdown t", "mousedown t", "focus t", "pointerup t", "mouseup t", "click t"]);
++    browser.key("h", 72, "h").await;
++    assert_eq!(browser.seen().await, ["keydown t", "keypress t", "beforeinput t insertText", "input t insertText", "keyup t"]);
++    browser.call("Input.insertText", json!({"text": "ey"})).await;
++    browser.key("ArrowLeft", 37, "").await;
++    browser.key("X", 88, "X").await;
++    assert_eq!(browser.evaluate("[t.value, t.selectionStart]").await, json!(["heXy", 3]));
++    browser.key("Backspace", 8, "").await;
++    assert_eq!(browser.evaluate("t.value").await, "hey");
++    browser.seen().await;
++    browser.key("Tab", 9, "").await;
++    assert_eq!(browser.seen().await, ["keydown t", "change t", "blur t", "focus c", "keyup c"]);
++    browser.key(" ", 32, " ").await;
++    assert_eq!(browser.seen().await, ["keydown c", "keypress c", "keyup c", "click c", "input c", "change c"]);
++    assert_eq!(browser.evaluate("c.checked").await, true);
++}
++
++#[tokio::test(flavor = "current_thread")]
++async fn enter_and_a_buttons_content_submit_through_the_button() {
++    let mut browser = Browser::open().await;
++    browser.click(50.0, 25.0).await;
++    browser.seen().await;
++    browser.key("Enter", 13, "\r").await;
++    assert_eq!(browser.seen().await, ["keydown t", "keypress t", "beforeinput t insertLineBreak", "click b", "submit f b", "keyup t"]);
++    browser.evaluate("icon.click()").await;
++    assert_eq!(browser.seen().await, ["click icon", "submit f b"]);
++    // A form that is not valid is not submitted.
++    browser.evaluate("t.required = true; t.setAttribute('required', ''); addEventListener('invalid', e => seen.push('invalid ' + e.target.id), true); b.click()").await;
++    assert_eq!(browser.seen().await, ["click b", "invalid t"]);
++}
++
++#[tokio::test(flavor = "current_thread")]
++async fn a_label_focuses_and_clicks_its_control() {
++    let mut browser = Browser::open().await;
++    browser.click(30.0, 270.0).await;
++    assert_eq!(browser.seen().await, ["pointerdown lb", "mousedown lb", "pointerup lb", "mouseup lb", "click lb", "focus c", "click c", "input c", "change c"]);
++}
++
++#[tokio::test(flavor = "current_thread")]
++async fn an_editable_element_takes_text() {
++    let mut browser = Browser::open().await;
++    browser.click(150.0, 195.0).await;
++    browser.seen().await;
++    browser.call("Input.insertText", json!({"text": "QQ"})).await;
++    browser.key("w", 87, "w").await;
++    assert_eq!(browser.seen().await, ["beforeinput ce insertText", "input ce insertText", "keydown ce", "keypress ce", "beforeinput ce insertText", "input ce insertText", "keyup ce"]);
++    assert_eq!(browser.evaluate("[ce.innerHTML, ce.isContentEditable, document.activeElement.id]").await, json!(["zQQw", true, "ce"]));
++    browser.key("Backspace", 8, "").await;
++    assert_eq!(browser.evaluate("ce.innerHTML").await, "zQQ");
++}
++
++#[tokio::test(flavor = "current_thread")]
++async fn a_control_inside_a_shadow_tree_takes_focus_and_text() {
++    let mut browser = Browser::open().await;
++    browser.evaluate("const host = document.createElement('x-field'); host.id = 'host'; host.attachShadow({mode: 'open'}).innerHTML = '<input id=inner>'; document.body.append(host); host.shadowRoot.firstChild.focus()").await;
++    browser.call("Input.insertText", json!({"text": "deep"})).await;
++    assert_eq!(browser.evaluate("[document.activeElement.id, host.shadowRoot.activeElement.id, host.shadowRoot.firstChild.value]").await,
++        json!(["host", "inner", "deep"]));
++}
++
++#[tokio::test(flavor = "current_thread")]
++async fn moving_the_pointer_crosses_every_element_between() {
++    let mut browser = Browser::open().await;
++    browser.evaluate("for (const type of ['pointerenter','pointerleave','mouseenter','mouseleave','pointermove','mousemove']) for (const el of [f, b]) el.addEventListener(type, e => { if (e.target === el) seen.push(type + ' ' + el.id); })").await;
++    browser.call("Input.dispatchMouseEvent", json!({"type": "mouseMoved", "x": 100.0, "y": 95.0})).await;
++    assert_eq!(browser.seen().await, ["pointerenter f", "pointerenter b", "mouseenter f", "mouseenter b", "pointermove b", "mousemove b"]);
++    browser.call("Input.dispatchMouseEvent", json!({"type": "mouseMoved", "x": 700.0, "y": 500.0})).await;
++    assert_eq!(browser.seen().await, ["pointerleave b", "pointerleave f", "mouseleave b", "mouseleave f"]);
++}
+diff --git a/crates/obscura-cdp/tests/input_key_event_escaping.rs b/crates/obscura-cdp/tests/input_key_event_escaping.rs
+index b563b190..8b4edca9 100644
+--- a/crates/obscura-cdp/tests/input_key_event_escaping.rs
++++ b/crates/obscura-cdp/tests/input_key_event_escaping.rs
+@@ -320,7 +320,7 @@ async fn insert_text_types_into_the_focused_field() {
+     .await;
+     assert_eq!(
+         v["result"]["value"].as_str().unwrap_or_default(),
+-        r#""he'll\\o\nbye""#,
+-        "insertText must type the full text with quotes, backslashes, and newlines intact"
++        r#""he'll\\o bye""#,
++        "insertText must type the full text with quotes and backslashes intact, a line break as Chrome's space"
+     );
+ }
+diff --git a/crates/obscura-cdp/tests/input_mouse_event_parity.rs b/crates/obscura-cdp/tests/input_mouse_event_parity.rs
+index 804c5372..a893bcc6 100644
+--- a/crates/obscura-cdp/tests/input_mouse_event_parity.rs
++++ b/crates/obscura-cdp/tests/input_mouse_event_parity.rs
+@@ -210,7 +210,7 @@ async fn trusted_mouse_events_reach_the_hit_nested_cross_origin_frame() {
+         ["wheel", "target", 40, 30, true],
+     ], 25, "rgb(255, 0, 0)"]), "{child}");
+     assert_eq!(evaluate(&mut ctx, 15, "[mouseLog,scrollY,ownerLog]", &sid).await["result"]["value"],
+-        json!([["IFRAME"],400,[["mouseover",true]]]));
++        json!([["IFRAME"],400,[]]), "the pointer was already over the owner");
+ 
+     // A release in another document consumes the press without leaving a
+     // deferred click in the frame.
+@@ -235,7 +235,7 @@ async fn trusted_mouse_events_reach_the_hit_nested_cross_origin_frame() {
+     }), &sid).await;
+     assert_eq!(child["result"]["value"], "rgb(0, 0, 255)");
+     assert_eq!(evaluate(&mut ctx, 22, "ownerLog", &sid).await["result"]["value"],
+-        json!([["mouseover",true],["mouseout",true]]));
++        json!([["mouseout",true]]));
+ }
+ 
+ #[tokio::test(flavor = "current_thread")]
+diff --git a/crates/obscura-cdp/tests/integration.rs b/crates/obscura-cdp/tests/integration.rs
+index 88ad2ee8..ebda4279 100644
+--- a/crates/obscura-cdp/tests/integration.rs
++++ b/crates/obscura-cdp/tests/integration.rs
+@@ -52,6 +52,7 @@ integration_tests!(
+     html_serialization_escaping,
+     iframe_event_dispatch,
+     input_activation_author_accessors,
++    input_default_actions,
+     input_key_event_escaping,
+     input_mouse_event_parity,
+     input_mouse_label_activation,
+diff --git a/crates/obscura-cdp/tests/textarea_enter_selection.rs b/crates/obscura-cdp/tests/textarea_enter_selection.rs
+index d95e14ab..ed3f420e 100644
+--- a/crates/obscura-cdp/tests/textarea_enter_selection.rs
++++ b/crates/obscura-cdp/tests/textarea_enter_selection.rs
+@@ -135,8 +135,8 @@ async fn readonly_fields_reject_deletion_and_newlines_but_keep_keyboard_events()
+                 let expected = match (readonly, key) {
+                     (true, "Enter") => json!({"value":"abCD", "start":1, "end":3, "changes":["keydown","keypress","keyup"]}),
+                     (true, _) => json!({"value":"abCD", "start":1, "end":3, "changes":["keydown","keyup"]}),
+-                    (false, "Enter") => json!({"value":"a\nD", "start":2, "end":2, "changes":["keydown","keypress","input","keyup"]}),
+-                    (false, _) => json!({"value":"aD", "start":1, "end":1, "changes":["keydown","input","keyup"]}),
++                    (false, "Enter") => json!({"value":"a\nD", "start":2, "end":2, "changes":["keydown","keypress","beforeinput","input","keyup"]}),
++                    (false, _) => json!({"value":"aD", "start":1, "end":1, "changes":["keydown","beforeinput","input","keyup"]}),
+                 };
+                 assert_eq!(state(&mut ctx).await, expected, "{tag} {key} readonly={readonly}");
+             }
+diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
+index 8caadd86..3c5ba1cd 100644
+--- a/crates/obscura-js/js/bootstrap.js
++++ b/crates/obscura-js/js/bootstrap.js
+@@ -22,7 +22,7 @@ const __obscuraCore = globalThis.Deno.core;
+     '__obscura_objects', '__obscura_oid', '__obscura_ua',
+     '__obscura_platform', '__obscura_ua_platform', '__obscura_ua_platform_version',
+     '__obscura_stealth', '__obscura_markTrusted', '__obscura_dispatchDomEvent', '__obscura_fireBeforeUnload', '__obscura_core_handoff',
+-    '__obscura_reportParsedPreloads', '__obscura_reportException', '__obscura_documentLifecycle', '__obscura_fireScriptEvent',
++    '__obscura_reportParsedPreloads', '__obscura_reportException', '__obscura_input', '__obscura_documentLifecycle', '__obscura_fireScriptEvent',
+     // Created by later evaluation, input and emulation paths. Register them
+     // before the snapshot hide list is captured, just like the other internals.
+     '__obscura_await_rejected', '__obscura_click_target',
+@@ -788,10 +788,12 @@ function _parserInserted(pairs, ended) {
+   const inserted = [];
+   for (const [parentNid, nid] of pairs) {
+     // A script may have removed the element the parser is still inserting into.
+-    if (_dom("append_child", parentNid, nid) === "true") inserted.push(_wrap(nid));
++    if (_dom("append_child", parentNid, nid) !== "true") continue;
++    const node = _wrap(nid);
++    inserted.push(node);
++    if (_hasMutationObservers()) _queueParsedRecords(node.parentNode, node);
+   }
+   for (const node of inserted) {
+-    if (_hasMutationObservers()) _queueParsedRecords(node.parentNode, node);
+     if (!(node instanceof Element) || !node.isConnected) continue;
+     _registerWindowNamedTree(node);
+     // Constructing an image wrapper starts its content-handler lifecycle.
+@@ -1425,6 +1427,8 @@ function _runAnimationFrameBatch() {
+       batch.delete(id);
+       try { callback(timestamp); }
+       catch (e) { _reportException(e); }
++      // Each callback is its own entry from the host, so its microtasks run first.
++      __obscuraCore.runMicrotasks();
+     }
+   } finally {
+     _rafRunningFrame = false;
+@@ -4101,11 +4105,12 @@ function _isActuallyDisabled(el) {
+   return false;
+ }
+ 
+-globalThis.__obscura_activateLabel = function(label, control, trusted) {
++globalThis.__obscura_activateLabel = function(label, control, trusted, init) {
+   if (!label || !control || _forwardingLabels.has(label)) return false;
+   if (_isActuallyDisabled(control) || typeof control.click !== 'function') return false;
+   _forwardingLabels.add(label);
+-  try { control.click(trusted ? _TRUSTED_ACTIVATION : undefined); }
++  if (trusted) _focusElement(control);
++  try { _nativeElementClick.call(control, trusted ? _TRUSTED_ACTIVATION : undefined, init); }
+   finally { _forwardingLabels.delete(label); }
+   return true;
+ };
+@@ -4116,6 +4121,647 @@ globalThis.__obscura_labeledControl = function(label) { return _labeledControl(l
+ globalThis.__obscura_interactiveHost = function(el) {
+   return el && el.closest ? el.closest(_INTERACTIVE) : null;
+ };
++// Navigating to a javascript: URL runs it in this document, as its own task.
++// A string result would replace the document; pages use these for effects.
++function _navigateToScript(href) {
++  const source = _percentDecodeBytes(href.replace(/^\s*javascript:/i, ''));
++  const run = () => {
++    try { (0, eval)(new TextDecoder().decode(source)); } catch (error) { _reportException(error); }
++  };
++  if (_scheduleAfter(0, run) === undefined) run();
++}
++
++// ---- User input ------------------------------------------------------------
++// What a browser does with a pointer or a key: the events, in order, and their
++// default actions. The host names the event (crates/obscura-cdp input.rs).
++
++// The flat-tree parent: a slotted node's slot, a shadow root's host.
++function _flatTreeParent(node) {
++  const slot = node.nodeType === 1 ? _assignedSlot(node, 'element', 'elementAssignedSlot')
++    : node.nodeType === 3 ? _assignedSlot(node, 'text', 'textAssignedSlot') : null;
++  if (slot) return slot;
++  const parent = node.parentNode;
++  return parent && _isShadowRoot(parent) ? parent.host : parent;
++}
++function _flatTreeAncestors(node) {
++  const chain = [];
++  for (let n = node; n; n = _flatTreeParent(n)) if (n.nodeType === 1) chain.push(n);
++  return chain;
++}
++
++// ---- Focus (HTML "focusable area" and "focusing steps") ----
++// The element holding focus, wherever it is: document and shadow-root
++// activeElement retarget it to their own tree.
++function _currentFocus() {
++  const focused = globalThis.__obscura_focused || null;
++  return focused && focused.isConnected ? focused : null;
++}
++// `node` as code in `root`'s tree sees it: itself, or the host that holds it.
++function _retargetToRoot(node, root) {
++  for (let current = node; current;) {
++    const own = current.getRootNode();
++    if (own === root) return current;
++    if (!_isShadowRoot(own)) return null;
++    current = own.host;
++  }
++  return null;
++}
++function _editingState(el) {
++  const state = el.getAttribute('contenteditable');
++  if (state === null) return 'inherit';
++  const value = state.toLowerCase();
++  if (value === '' || value === 'true') return 'true';
++  return value === 'false' || value === 'plaintext-only' ? value : 'inherit';
++}
++function _isEditable(node) {
++  for (let el = node.nodeType === 1 ? node : node.parentElement; el; el = el.parentElement) {
++    const state = _editingState(el);
++    if (state !== 'inherit') return state !== 'false';
++  }
++  return document.designMode === 'on';
++}
++// The outermost element of the editable region that holds `node`.
++function _editingHost(node) {
++  if (!node || !_isEditable(node)) return null;
++  let host = node.nodeType === 1 ? node : node.parentElement;
++  while (host.parentElement && _isEditable(host.parentElement)) host = host.parentElement;
++  return host;
++}
++function _hasFocusableSemantics(el) {
++  if (/^[ \t\n\f\r]*[+-]?[0-9]/.test(el.getAttribute('tabindex') || '')) return true;
++  switch (el.localName) {
++    case 'a': case 'area': return el.hasAttribute('href') || el.hasAttribute('xlink:href');
++    case 'input': return (el.getAttribute('type') || '').toLowerCase() !== 'hidden';
++    case 'button': case 'select': case 'textarea': case 'iframe': return true;
++    case 'audio': case 'video': return el.hasAttribute('controls');
++    case 'summary': return el.parentElement?.localName === 'details'
++      && el.parentElement.querySelector(':scope > summary') === el;
++  }
++  return _editingHost(el) === el;
++}
++function _isFocusableArea(el) {
++  return !!el && el.nodeType === 1 && el.isConnected && _hasFocusableSemantics(el)
++    && !_isActuallyDisabled(el) && !el.closest('[inert]')
++    && el.checkVisibility({ visibilityProperty: true });
++}
++// The first focusable area inside a host whose shadow root delegates focus.
++function _focusDelegate(host) {
++  const root = _shadowRootForHost(host, true);
++  if (!root || !root.delegatesFocus) return null;
++  for (const el of root.querySelectorAll('*')) {
++    if (_isFocusableArea(el)) return el;
++    const nested = _focusDelegate(el);
++    if (nested) return nested;
++  }
++  return null;
++}
++function _fireTrusted(target, Ctor, type, init) {
++  return _dispatchDomEvent(target, globalThis.__obscura_markTrusted(new Ctor(type, init)));
++}
++function _fireFocusEvent(target, type, relatedTarget) {
++  _fireTrusted(target, FocusEvent, type, {
++    bubbles: type === 'focusin' || type === 'focusout', composed: true, view: globalThis, relatedTarget,
++  });
++}
++// Move focus to `next`, or with null back to the document.
++function _moveFocus(next) {
++  const previous = _currentFocus();
++  if (previous === next) return;
++  if (previous) {
++    _commitUserEdit(previous);
++    globalThis.__obscura_focused = null;
++    __obscuraCore.ops.op_set_focused(0, _realmFrameId);
++    _fireFocusEvent(previous, 'blur', next);
++    _fireFocusEvent(previous, 'focusout', next);
++    // A blur handler that moved focus itself wins.
++    if (_currentFocus()) return;
++  }
++  if (!next || !next.isConnected) return;
++  globalThis.__obscura_focused = next;
++  __obscuraCore.ops.op_set_focused(next._nid, _realmFrameId);
++  _fireFocusEvent(next, 'focus', previous);
++  if (_currentFocus() === next) _fireFocusEvent(next, 'focusin', previous);
++}
++function _focusElement(el) {
++  const next = _isFocusableArea(el) ? el : _focusDelegate(el);
++  if (next) _moveFocus(next);
++}
++
++// ---- Text controls and what the user typed into them ----
++const _NON_TEXT_INPUTS = new Set(['checkbox', 'radio', 'button', 'submit', 'reset', 'image', 'file',
++  'hidden', 'range', 'color', 'date', 'time', 'datetime-local', 'month', 'week']);
++function _isTextControl(el) {
++  return el.localName === 'textarea'
++    || (el.localName === 'input' && !_NON_TEXT_INPUTS.has((el.getAttribute('type') || 'text').toLowerCase()));
++}
++// The value a control had before the user edited it: `change` fires when focus
++// leaves, or Enter commits, a different one.
++const _valuesBeforeEdit = new WeakMap();
++function _commitUserEdit(el) {
++  if (!_valuesBeforeEdit.has(el)) return;
++  const before = _valuesBeforeEdit.get(el);
++  _valuesBeforeEdit.delete(el);
++  if (el.value !== before) _fireTrusted(el, Event, 'change', { bubbles: true });
++}
++// Types without a selection API still have a caret; it stays at the end.
++function _hasSelectionApi(el) {
++  return el.localName === 'textarea'
++    || ['', 'text', 'search', 'url', 'tel', 'password'].includes((el.getAttribute('type') || '').toLowerCase());
++}
++function _controlSelection(el) {
++  const length = el.value.length;
++  const start = Math.min(el.selectionStart ?? length, length);
++  return [start, Math.max(start, Math.min(el.selectionEnd ?? start, length))];
++}
++// The one way user input changes an editable: `beforeinput`, the edit, `input`.
++function _userEdit(target, inputType, data, edit, inserted = data) {
++  const init = { bubbles: true, composed: true, view: globalThis, inputType, data };
++  if (!_fireTrusted(target, InputEvent, 'beforeinput', { ...init, cancelable: true })) return false;
++  if (!edit()) return false;
++  _fireTrusted(target, InputEvent, 'input', { ...init, data: inserted });
++  return true;
++}
++function _replaceInControl(el, inputType, data, range, text, caretBase = null) {
++  // Typed text is announced even to a control that will not take it.
++  if (_isActuallyDisabled(el) || (data === null && el.hasAttribute('readonly'))) return;
++  _userEdit(el, inputType, data, () => {
++    if (el.hasAttribute('readonly') || _isActuallyDisabled(el) || !el.isConnected) return false;
++    const [start, end] = range();
++    const value = el.value;
++    const maximum = parseInt(el.getAttribute('maxlength') ?? '', 10);
++    const limit = maximum >= 0 ? Math.max(0, maximum - (value.length - (end - start))) : Infinity;
++    const inserted = text.slice(0, limit);
++    if (start === end && !inserted) return false;
++    if (!_valuesBeforeEdit.has(el)) _valuesBeforeEdit.set(el, value);
++    globalThis.__obscura_setFieldValue(el, 'value', value.slice(0, start) + inserted + value.slice(end));
++    const caret = Math.min((caretBase ?? start) + inserted.length, el.value.length);
++    if (_hasSelectionApi(el)) el.setSelectionRange(caret, caret);
++    return true;
++  }, data === null ? null : text);
++}
++const _surrogatePair = (text, at) => /^[\uD800-\uDBFF][\uDC00-\uDFFF]$/.test(text.slice(at, at + 2));
++
++// ---- contenteditable ----
++function _editingRange(host) {
++  const selection = _selectionFor(document);
++  if (selection.rangeCount) {
++    const range = selection.getRangeAt(0);
++    if (host.contains(range.startContainer) && host.contains(range.endContainer)) return range;
++  }
++  const range = new Range();
++  range.selectNodeContents(host);
++  range.collapse(false);
++  selection.removeAllRanges();
++  selection.addRange(range);
++  return range;
++}
++function _setCaret(node, offset) { _selectionFor(document).collapse(node, offset); }
++function _insertEditableText(host, text) {
++  const range = _editingRange(host);
++  range.deleteContents();
++  let node = range.startContainer, offset = range.startOffset;
++  if (node.nodeType !== 3) {
++    const at = node.childNodes[offset] || null, before = node.childNodes[offset - 1] || null;
++    // The placeholder line break of an empty block goes when text arrives.
++    const placeholder = at?.nodeName === 'BR' && !at.nextSibling && !before ? at : null;
++    if (before?.nodeType === 3) { node = before; offset = before.length; }
++    else if (at?.nodeType === 3) { node = at; offset = 0; }
++    else {
++      const created = document.createTextNode('');
++      node.insertBefore(created, at);
++      node = created; offset = 0;
++    }
++    placeholder?.remove();
++  }
++  node.insertData(offset, text);
++  _setCaret(node, offset + text.length);
++}
++const _EDITING_BLOCK = /^(P|DIV|LI|H[1-6]|BLOCKQUOTE|PRE|DD|DT|SECTION|ARTICLE)$/;
++function _editingBlock(node, host) {
++  for (let el = node; el && el !== host; el = el.parentNode) if (_EDITING_BLOCK.test(el.nodeName)) return el;
++  return null;
++}
++function _splitEditableBlock(host) {
++  const range = _editingRange(host);
++  range.deleteContents();
++  let block = _editingBlock(range.startContainer, host);
++  if (!block) {
++    // Loose content of the host becomes its first line.
++    block = document.createElement('div');
++    if (range.startContainer === host && !host.childNodes.length) host.append(document.createElement('br'));
++    const tail = new Range();
++    tail.setStart(range.startContainer, range.startOffset);
++    tail.setEnd(host, host.childNodes.length);
++    block.append(tail.extractContents());
++    host.append(block);
++  } else {
++    const tail = new Range();
++    tail.setStart(range.startContainer, range.startOffset);
++    tail.setEnd(block, block.childNodes.length);
++    const next = block.cloneNode(false);
++    next.removeAttribute('id');
++    next.append(tail.extractContents());
++    block.after(next);
++    if (!block.textContent && !block.querySelector('img,br')) block.append(document.createElement('br'));
++    block = next;
++  }
++  if (!block.textContent && !block.querySelector('img,br')) block.append(document.createElement('br'));
++  _setCaret(block, 0);
++}
++function _deleteInEditable(host, backward) {
++  const range = _editingRange(host);
++  if (!range.collapsed) { range.deleteContents(); return; }
++  const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
++  let node = range.startContainer, offset = range.startOffset;
++  if (node.nodeType !== 3) {
++    const child = node.childNodes[backward ? offset - 1 : offset];
++    const leaf = child && (child.nodeType === 3 ? child : document.createTreeWalker(child, NodeFilter.SHOW_TEXT)[backward ? 'lastChild' : 'firstChild']());
++    if (!leaf || leaf.nodeType !== 3) { child?.remove(); return; }
++    node = leaf; offset = backward ? leaf.length : 0;
++  }
++  if (backward ? offset === 0 : offset === node.length) {
++    walker.currentNode = node;
++    const neighbour = backward ? walker.previousNode() : walker.nextNode();
++    if (!neighbour) return;
++    const [first, second] = backward ? [neighbour, node] : [node, neighbour];
++    const into = _editingBlock(first, host), from = _editingBlock(second, host);
++    if (from && into !== from) {
++      // Deleting across a line boundary joins the two lines.
++      const at = first.length;
++      (into || host).append(...from.childNodes);
++      from.remove();
++      _setCaret(first, at);
++      return;
++    }
++    node = neighbour; offset = backward ? neighbour.length : 0;
++  }
++  const size = _surrogatePair(node.data, backward ? offset - 2 : offset) ? 2 : 1;
++  const start = backward ? offset - size : offset;
++  node.deleteData(start, size);
++  _setCaret(node, start);
++}
++
++// Text committed as a whole (Input.insertText, an input method) leaves the
++// caret where it stood before `beforeinput`, plus the text.
++function _commitUserText(text) {
++  const target = _currentFocus();
++  _insertUserText(text, target && _isTextControl(target) ? _controlSelection(target)[0] : null);
++}
++function _insertUserText(text, caretBase) {
++  const target = _currentFocus();
++  if (!target) return;
++  if (_isTextControl(target)) {
++    // A single-line control shows line breaks as spaces.
++    const inserted = target.localName === 'input' ? text.replace(/\r\n|[\r\n]/g, ' ') : text;
++    _replaceInControl(target, 'insertText', text, () => _controlSelection(target), inserted, caretBase);
++    return;
++  }
++  const host = _editingHost(target);
++  if (host) _userEdit(host, 'insertText', text, () => { _insertEditableText(host, text); return true; });
++}
++
++// ---- Keyboard ----
++const _MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock']);
++function _keyInit(input) {
++  return {
++    bubbles: true, cancelable: true, composed: true, view: globalThis, key: input.key, code: input.code,
++    keyCode: input.keyCode, which: input.keyCode, repeat: input.repeat, location: input.location,
++    altKey: !!(input.modifiers & 1), ctrlKey: !!(input.modifiers & 2),
++    metaKey: !!(input.modifiers & 4), shiftKey: !!(input.modifiers & 8),
++  };
++}
++const _keyTarget = () => _currentFocus() || document.body || document.documentElement;
++const _isActivatedByKey = el => el.localName === 'button' || el.localName === 'summary'
++  || (el.localName === 'input' && ['button', 'submit', 'reset', 'image', 'checkbox', 'radio', 'file', 'color']
++    .includes((el.getAttribute('type') || '').toLowerCase()));
++function _onKeyDown(input) {
++  const init = _keyInit(input);
++  const target = _keyTarget();
++  if (!target) return;
++  if (!_fireTrusted(target, KeyboardEvent, 'keydown', init)) return;
++  const text = input.text === '\n' ? '\r' : input.text;
++  if (text) _onKeyText(input, text);
++  else _keyDefaultAction(input, init);
++}
++// A key that produces a character: `keypress`, then the character's effect.
++function _onKeyText(input, text) {
++  const target = _keyTarget();
++  if (!target) return;
++  const charCode = text.codePointAt(0);
++  if (!_fireTrusted(target, KeyboardEvent, 'keypress',
++    { ..._keyInit(input), keyCode: charCode, which: charCode, charCode })) return;
++  if (text === '\r') { _pressEnter(input); return; }
++  if (input.modifiers & 6) return;
++  // Space activates a button on release, not here.
++  if (text === ' ' && _isActivatedByKey(target)) return;
++  _insertUserText(text);
++}
++function _pressEnter(input) {
++  const target = _currentFocus();
++  if (!target) return;
++  const lineBreak = input.modifiers & 8;
++  if (target.localName === 'textarea') {
++    _replaceInControl(target, 'insertLineBreak', null, () => _controlSelection(target), '\n');
++  } else if (target.localName === 'input' && !_isActivatedByKey(target)) {
++    if (!_fireTrusted(target, InputEvent, 'beforeinput',
++      { bubbles: true, composed: true, cancelable: true, inputType: 'insertLineBreak', data: null })) return;
++    _commitUserEdit(target);
++    _submitImplicitly(target);
++  } else if (_editingHost(target)) {
++    const host = _editingHost(target);
++    _userEdit(host, lineBreak ? 'insertLineBreak' : 'insertParagraph', null, () => {
++      if (lineBreak || _editingState(host) === 'plaintext-only') _insertEditableText(host, '\n');
++      else _splitEditableBlock(host);
++      return true;
++    });
++  } else if (target.localName === 'input' && ['checkbox', 'radio'].includes(target.type)) {
++    _submitImplicitly(target);
++  } else if (_isActivatedByKey(target) || target.localName === 'a' || target.localName === 'area') {
++    _nativeElementClick.call(target, _TRUSTED_ACTIVATION);
++  }
++}
++// HTML "implicit submission": Enter clicks the form's default button, or with
++// none submits a form that has a single text field.
++function _submitImplicitly(field) {
++  const form = field.form;
++  if (!form) return;
++  const controls = Array.from(form.elements);
++  const button = controls.find(_isSubmitButton);
++  if (button) {
++    if (!_isActuallyDisabled(button)) _nativeElementClick.call(button, _TRUSTED_ACTIVATION);
++    return;
++  }
++  if (controls.filter(el => el.localName === 'input' && _isTextControl(el)).length <= 1) form.requestSubmit();
++}
++function _keyDefaultAction(input, init) {
++  const target = _currentFocus();
++  const { key } = input;
++  if (key === 'Tab') { _moveFocusSequentially(init.shiftKey); return; }
++  if (key === 'Escape') {
++    const dialog = Array.from(document.querySelectorAll('dialog[open]')).filter(el => el.matches(':modal')).pop();
++    if (dialog && _fireTrusted(dialog, Event, 'cancel', { cancelable: true })) dialog.close();
++    return;
++  }
++  if (!target) return;
++  if (key === 'Enter') { _pressEnter(input); return; }
++  if (_isTextControl(target)) _editControlByKey(target, key, init);
++  else if (target.localName === 'select') _stepSelect(target, key);
++  else if (target.localName === 'input' && target.type === 'radio' && key.startsWith('Arrow')) _stepRadio(target, key);
++  else if (key === 'Backspace' || key === 'Delete') {
++    const host = _editingHost(target);
++    const backward = key === 'Backspace';
++    if (host) _userEdit(host, backward ? 'deleteContentBackward' : 'deleteContentForward', null, () => {
++      _deleteInEditable(host, backward); return true;
++    });
++  }
++}
++function _editControlByKey(el, key, init) {
++  const [start, end] = _controlSelection(el);
++  const value = el.value;
++  if (key === 'Backspace' || key === 'Delete') {
++    const backward = key === 'Backspace';
++    if (start === end && (backward ? start === 0 : end === value.length)) return;
++    _replaceInControl(el, backward ? 'deleteContentBackward' : 'deleteContentForward', null, () => {
++      const [from, to] = _controlSelection(el);
++      if (from !== to) return [from, to];
++      return backward ? [from - (_surrogatePair(el.value, from - 2) ? 2 : 1), from]
++        : [from, from + (_surrogatePair(el.value, from) ? 2 : 1)];
++    }, '');
++    return;
++  }
++  if (!_hasSelectionApi(el)) return;
++  if ((init.ctrlKey || init.metaKey) && key.toLowerCase() === 'a') { el.select(); return; }
++  const backwards = el.selectionDirection === 'backward';
++  const anchor = backwards ? end : start, focus = backwards ? start : end;
++  let to;
++  if (key === 'Home' || (key === 'ArrowUp' && el.localName === 'input')) to = 0;
++  else if (key === 'End' || (key === 'ArrowDown' && el.localName === 'input')) to = value.length;
++  else if (key === 'ArrowLeft') to = start !== end && !init.shiftKey ? start : Math.max(0, focus - (_surrogatePair(value, focus - 2) ? 2 : 1));
++  else if (key === 'ArrowRight') to = start !== end && !init.shiftKey ? end : Math.min(value.length, focus + (_surrogatePair(value, focus) ? 2 : 1));
++  else if (key === 'ArrowUp' || key === 'ArrowDown') {
++    const lineStart = value.lastIndexOf('\n', focus - 1) + 1, column = focus - lineStart;
++    const lineEnd = (value + '\n').indexOf('\n', focus);
++    if (key === 'ArrowUp') to = lineStart === 0 ? 0 : Math.min(value.lastIndexOf('\n', lineStart - 2) + 1 + column, lineStart - 1);
++    else to = lineEnd >= value.length ? value.length : Math.min(lineEnd + 1 + column, (value + '\n').indexOf('\n', lineEnd + 1));
++  } else return;
++  if (init.shiftKey) el.setSelectionRange(Math.min(anchor, to), Math.max(anchor, to), to < anchor ? 'backward' : 'forward');
++  else el.setSelectionRange(to, to);
++}
++function _stepSelect(select, key) {
++  const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[key];
++  const options = Array.from(select.options);
++  let index = key === 'Home' ? 0 : key === 'End' ? options.length - 1 : step ? select.selectedIndex + step : -1;
++  while (options[index]?.disabled) index += step || 1;
++  if (!options[index] || index === select.selectedIndex) return;
++  select.selectedIndex = index;
++  _fireTrusted(select, Event, 'input', { bubbles: true, composed: true });
++  _fireTrusted(select, Event, 'change', { bubbles: true });
++}
++function _stepRadio(radio, key) {
++  const group = Array.from(document.querySelectorAll('input[type=radio]'))
++    .filter(el => el.name === radio.name && el.form === radio.form && !_isActuallyDisabled(el));
++  const step = key === 'ArrowDown' || key === 'ArrowRight' ? 1 : -1;
++  const next = group[(group.indexOf(radio) + step + group.length) % group.length];
++  if (!next || next === radio) return;
++  _moveFocus(next);
++  _nativeElementClick.call(next, _TRUSTED_ACTIVATION);
++}
++function _onKeyUp(input) {
++  const target = _keyTarget();
++  if (!target) return;
++  const proceed = _fireTrusted(target, KeyboardEvent, 'keyup', _keyInit(input));
++  if (proceed && input.key === ' ' && _isActivatedByKey(target)) _nativeElementClick.call(target, _TRUSTED_ACTIVATION);
++}
++
++// HTML sequential focus navigation: positive tabindex values first, in order,
++// then tree order; a radio group is one stop.
++function _tabIndexOf(el) {
++  const value = parseInt(el.getAttribute('tabindex') ?? '', 10);
++  return Number.isNaN(value) ? 0 : value;
++}
++function _tabbableAreas(root, out) {
++  for (const el of root.children) {
++    if (_tabIndexOf(el) >= 0 && _isFocusableArea(el)) out.push(el);
++    const shadow = _shadowRootForHost(el, true);
++    if (shadow) _tabbableAreas(shadow, out);
++    _tabbableAreas(el, out);
++  }
++  return out;
++}
++function _moveFocusSequentially(backward) {
++  const all = _tabbableAreas(document, []);
++  const stops = [...all.filter(el => _tabIndexOf(el) > 0).sort((a, b) => _tabIndexOf(a) - _tabIndexOf(b)),
++    ...all.filter(el => _tabIndexOf(el) <= 0)].filter(el => {
++    if (el.localName !== 'input' || el.type !== 'radio' || !el.name) return true;
++    const group = all.filter(other => other.type === 'radio' && other.name === el.name && other.form === el.form);
++    return el === (group.find(other => other.checked) || group[backward ? group.length - 1 : 0]);
++  });
++  if (!stops.length) return;
++  const current = _currentFocus();
++  let index = current ? stops.indexOf(current) : -1;
++  if (index < 0 && current) {
++    // Focus sits outside the order (tabindex=-1): continue from its place.
++    index = stops.filter(el => current.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING).length - (backward ? 0 : 1);
++  }
++  const next = backward ? stops[(index <= 0 ? stops.length : index) - 1] : stops[(index + 1) % stops.length];
++  _moveFocus(next);
++  if (next.localName === 'input' && _isTextControl(next) && _currentFocus() === next) next.select();
++}
++
++// ---- Pointer ----
++// Pointer events first, then the compatibility mouse events, which a cancelled
++// pointerdown suppresses until its pointerup.
++const _pointer = { over: null, down: null, mouseSuppressed: false };
++function _mouseInit(input, buttons, detail) {
++  return {
++    bubbles: true, cancelable: true, composed: true, view: globalThis,
++    clientX: input.x, clientY: input.y, screenX: input.x, screenY: input.y, button: input.button, buttons, detail,
++    altKey: !!(input.modifiers & 1), ctrlKey: !!(input.modifiers & 2),
++    metaKey: !!(input.modifiers & 4), shiftKey: !!(input.modifiers & 8),
++  };
++}
++function _pointerInit(init) {
++  return {
++    ...init, detail: 0, pointerId: 1, pointerType: 'mouse', isPrimary: true, width: 1, height: 1,
++    pressure: init.buttons ? 0.5 : 0,
++  };
++}
++function _movePointerTo(target, init) {
++  const previous = _pointer.over && _pointer.over.isConnected ? _pointer.over : null;
++  _pointer.over = target;
++  if (previous === target) return;
++  const from = previous ? _flatTreeAncestors(previous) : [];
++  const to = target ? _flatTreeAncestors(target) : [];
++  const left = from.filter(el => !to.includes(el));
++  const entered = to.filter(el => !from.includes(el)).reverse();
++  const cross = (Ctor, prefix, shape) => {
++    const fire = (el, name, relatedTarget, bubbles) => _fireTrusted(el, Ctor, prefix + name,
++      shape({ ...init, relatedTarget, bubbles, cancelable: bubbles, composed: bubbles }));
++    if (previous) {
++      fire(previous, 'out', target, true);
++      for (const el of left) fire(el, 'leave', target, false);
++    }
++    if (target) {
++      fire(target, 'over', previous, true);
++      for (const el of entered) fire(el, 'enter', previous, false);
++    }
++  };
++  cross(PointerEvent, 'pointer', _pointerInit);
++  if (!_pointer.mouseSuppressed) cross(MouseEvent, 'mouse', init => init);
++}
++function _onPointerMove(target, input, buttons, boundaryOnly) {
++  target = target || document.documentElement;
++  if (!target) return;
++  globalThis.__obscura_setHovered(boundaryOnly ? null : target);
++  const init = _mouseInit(input, buttons, 0);
++  _movePointerTo(target, init);
++  if (boundaryOnly) return;
++  _fireTrusted(target, PointerEvent, 'pointermove', _pointerInit(init));
++  if (!_pointer.mouseSuppressed) _fireTrusted(target, MouseEvent, 'mousemove', init);
++}
++function _onPointerDown(target, input, buttons, clickCount) {
++  target = target || document.documentElement;
++  if (!target) return;
++  const init = _mouseInit(input, buttons, clickCount);
++  _movePointerTo(target, { ...init, detail: 0 });
++  _pointer.down = { target, button: input.button };
++  _pointer.mouseSuppressed = !_fireTrusted(target, PointerEvent, 'pointerdown', _pointerInit(init));
++  const proceed = _pointer.mouseSuppressed || _fireTrusted(target, MouseEvent, 'mousedown', init);
++  if (proceed) {
++    let focus = null;
++    for (const el of _flatTreeAncestors(target)) if ((focus = _isFocusableArea(el) ? el : _focusDelegate(el))) break;
++    _moveFocus(focus);
++    if (input.button === 0) _placeCaret(focus, target, input, clickCount);
++  }
++  if (input.button === 2 && !_pointer.mouseSuppressed) _fireTrusted(target, PointerEvent, 'contextmenu', { ...init, detail: 0 });
++}
++function _wordAround(text, at) {
++  let start = at, end = at;
++  while (start > 0 && /[\p{L}\p{N}_]/u.test(text[start - 1])) start--;
++  while (end < text.length && /[\p{L}\p{N}_]/u.test(text[end])) end++;
++  return start === end ? [Math.max(0, at - 1), at] : [start, end];
++}
++// A press puts the caret under the pointer; twice selects the word and three
++// times the field or paragraph.
++function _placeCaret(focus, target, input, clickCount) {
++  if (!focus || _currentFocus() !== focus) return;
++  const caret = _nativeCaret?.(input.x, input.y);
++  if (_isTextControl(focus)) {
++    const length = focus.value.length;
++    if (!_hasSelectionApi(focus)) return;
++    const at = caret && (caret.node === focus || focus.contains(caret.node)) ? Math.min(caret.offset, length) : length;
++    const [start, end] = clickCount >= 3 ? [0, length] : clickCount === 2 ? _wordAround(focus.value, at) : [at, at];
++    focus.setSelectionRange(start, end);
++    if (start !== end) _fireTrusted(focus, Event, 'select', { bubbles: true });
++    return;
++  }
++  const host = _editingHost(target);
++  if (!host) return;
++  let { node, offset } = caret && host.contains(caret.node) ? caret : { node: host, offset: host.childNodes.length };
++  const range = new Range();
++  if (clickCount >= 3) range.selectNodeContents(_editingBlock(node, host) || host);
++  else if (clickCount === 2 && node.nodeType === 3) {
++    const [start, end] = _wordAround(node.data, offset);
++    range.setStart(node, start); range.setEnd(node, end);
++  } else { range.setStart(node, offset); range.collapse(true); }
++  const selection = _selectionFor(document);
++  selection.removeAllRanges();
++  selection.addRange(range);
++}
++function _onPointerUp(target, input, clickCount, matchedPress) {
++  target = target || document.documentElement;
++  if (!target) return;
++  const init = _mouseInit(input, 0, clickCount);
++  _movePointerTo(target, { ...init, detail: 0 });
++  _fireTrusted(target, PointerEvent, 'pointerup', _pointerInit(init));
++  if (!_pointer.mouseSuppressed) _fireTrusted(target, MouseEvent, 'mouseup', init);
++  _pointer.mouseSuppressed = false;
++  const down = _pointer.down;
++  _pointer.down = null;
++  if (!matchedPress || !down || down.button !== input.button) return;
++  // The nearest element that holds both ends of the press gets the click.
++  const released = _flatTreeAncestors(target);
++  const clicked = _flatTreeAncestors(down.target).find(el => released.includes(el));
++  if (!clicked || released.some(_isActuallyDisabled)) return;
++  const click = { ..._pointerInit(init), detail: clickCount };
++  if (input.button !== 0) {
++    _fireTrusted(clicked, PointerEvent, 'auxclick', click);
++    return;
++  }
++  _nativeElementClick.call(clicked, _TRUSTED_ACTIVATION, click);
++  if (clickCount === 2 && clicked.isConnected) {
++    _fireTrusted(clicked, MouseEvent, 'dblclick', init);
++  }
++}
++// A wheel's default action: the nearest ancestor that can still scroll that
++// way scrolls, else the viewport.
++function _onWheel(target, input, dx, dy) {
++  target = target || document.documentElement;
++  if (!target) return;
++  if (!_fireTrusted(target, WheelEvent, 'wheel', { ..._mouseInit(input, 0, 0), deltaX: dx, deltaY: dy, deltaMode: 0 })) return;
++  const root = document.scrollingElement || document.documentElement;
++  const moves = (at, delta, max) => (delta > 0 && at < max) || (delta < 0 && at > 0);
++  const scroller = _flatTreeAncestors(target).find(el => {
++    if (el === root || el === document.body) return false;
++    const style = getComputedStyle(el);
++    const scrolls = overflow => /^(auto|scroll|overlay)$/.test(overflow);
++    return (scrolls(style.overflowX) && moves(el.scrollLeft, dx, el.scrollWidth - el.clientWidth))
++      || (scrolls(style.overflowY) && moves(el.scrollTop, dy, el.scrollHeight - el.clientHeight));
++  });
++  if (scroller) { scroller.scrollBy(dx, dy); return; }
++  _windowScroll(dx, dy, true);
++}
++Object.defineProperty(globalThis, '__obscura_input', {
++  value: Object.freeze({
++    keyDown: _onKeyDown, keyUp: _onKeyUp, char: input => _onKeyText(input, input.text === '\n' ? '\r' : input.text),
++    insertText: _commitUserText, move: _onPointerMove, down: _onPointerDown, up: _onPointerUp, wheel: _onWheel,
++    blur() { _moveFocus(null); },
++    releaseOutside() { _pointer.down = null; _pointer.mouseSuppressed = false; },
++    leave() { _movePointerTo(null, _mouseInit({ x: 0, y: 0, button: 0, modifiers: 0 }, 0, 0)); globalThis.__obscura_setHovered(null); },
++  }),
++  writable: false, enumerable: false, configurable: false,
++});
++
+ // Frozen so page script can neither replace the helpers to suppress or fake
+ // label activation, nor delete them and make later clicks throw.
+ for (const _name of ['__obscura_activateLabel', '__obscura_activateSummary', '__obscura_isDisabled',
+@@ -5202,11 +5848,12 @@ class Element extends Node {
+     // private token so the forwarded events stay trusted. Read from arguments
+     // to keep click.length at 0, as in a real browser.
+     const _trusted = arguments[0] === _TRUSTED_ACTIVATION;
++    const _pointerInit = _trusted && arguments[1];
+     // A borrowed method must activate in the receiver's realm: node ids and
+     // private checkedness are local to each document.
+     if (_cache.get(this._nid) !== this) {
+       const activate = _documentRealmMember(this, 'activateElement');
+-      if (activate) return activate.call(this, _trusted);
++      if (activate) return activate.call(this, _trusted, _pointerInit);
+     }
+     // Pre-click activation steps (HTML spec): a checkbox/radio flips BEFORE the
+     // click event dispatches, so listeners observe the new state, and the change
+@@ -5249,7 +5896,8 @@ class Element extends Node {
+         _setInputIndeterminate(this, false);
+       }
+     }
+-    const _clickEvent = new MouseEvent("click", {bubbles: true, cancelable: true, composed: true});
++    const _clickEvent = new PointerEvent("click", _pointerInit
++      || {bubbles: true, cancelable: true, composed: true, view: globalThis, pointerId: -1});
+     if (_trusted) globalThis.__obscura_markTrusted(_clickEvent);
+     const cancelled = !_domEventDispatch(this, _clickEvent);
+     if (cancelled) {
+@@ -5259,7 +5907,7 @@ class Element extends Node {
+     }
+     if (_checkable && _inputChecked(this) !== _oldChecked) {
+       for (const _type of ['input', 'change']) {
+-        const _e = new Event(_type, {bubbles: true});
++        const _e = new Event(_type, {bubbles: true, composed: _type === 'input'});
+         if (_trusted) globalThis.__obscura_markTrusted(_e);
+         try { _domEventDispatch(this, _e); } catch (e) {}
+       }
+@@ -5274,7 +5922,7 @@ class Element extends Node {
+     if (_label && !(this.closest && this.closest(_INTERACTIVE) &&
+         _label.contains(this.closest(_INTERACTIVE)))) {
+       const control = _labeledControl(_label);
+-      if (control && control !== this && globalThis.__obscura_activateLabel(_label, control)) {
++      if (control && control !== this && globalThis.__obscura_activateLabel(_label, control, _trusted, _pointerInit)) {
+         return;
+       }
+     }
+@@ -5283,8 +5931,9 @@ class Element extends Node {
+       const link = this.tagName === 'A' ? this : (this.closest ? this.closest('a[href]') : null);
+       if (link) {
+         const href = link.getAttribute('href');
+-        if (href && !href.startsWith('javascript:')) {
+-          location.assign(href);
++        if (href) {
++          if (/^\s*javascript:/i.test(href)) _navigateToScript(href);
++          else location.assign(href);
+           return;
+         }
+       }
+@@ -5292,37 +5941,34 @@ class Element extends Node {
+       // can never hand it a submitter it would reject. Also matches the CDP
+       // click path in input.rs, which already treats <input type=image> as a
+       // submit button.
+-      if (_isSubmitButton(this)) {
+-        const form = this.form;
++      // A click on what a button contains activates the button.
++      const _button = this.closest('button') || this;
++      if (_button.type === 'reset' && ['button', 'input'].includes(_button.localName)) {
++        if (!_isActuallyDisabled(_button)) _button.form?.reset();
++      } else if (_isSubmitButton(_button) && !_isActuallyDisabled(_button)) {
++        const form = _button.form;
+         // A real submit-button click fires the cancelable submit event, so use
+         // requestSubmit() (not the plain submit() method, which now bypasses it).
+         if (form && typeof form.requestSubmit === 'function') {
+-          form.requestSubmit(this);
++          form.requestSubmit(_button);
+         } else if (form && typeof form.submit === 'function') {
+-          form.submit(this);
++          form.submit(_button);
+         }
+       }
+     }
+   }
+   focus() {
+-    const previous = globalThis.__obscura_focused || null;
+-    if (previous === this) return;
+-    if (previous) {
+-      _dispatchDomEvent(previous, globalThis.__obscura_markTrusted(new FocusEvent('blur', { relatedTarget: this })));
+-      _dispatchDomEvent(previous, globalThis.__obscura_markTrusted(new FocusEvent('focusout', { bubbles: true, composed: true, relatedTarget: this })));
+-    }
+-    globalThis.__obscura_focused = this;
+-    __obscuraCore.ops.op_set_focused(this._nid, _realmFrameId);
+     globalThis.__obscura_click_target = this;
+-    _dispatchDomEvent(this, globalThis.__obscura_markTrusted(new FocusEvent('focus', { relatedTarget: previous })));
+-    _dispatchDomEvent(this, globalThis.__obscura_markTrusted(new FocusEvent('focusin', { bubbles: true, composed: true, relatedTarget: previous })));
++    _focusElement(this);
+   }
+-  blur() {
+-    if (globalThis.__obscura_focused !== this) return;
+-    globalThis.__obscura_focused = null;
+-    __obscuraCore.ops.op_set_focused(0, _realmFrameId);
+-    _dispatchDomEvent(this, globalThis.__obscura_markTrusted(new FocusEvent('blur', { relatedTarget: null })));
+-    _dispatchDomEvent(this, globalThis.__obscura_markTrusted(new FocusEvent('focusout', { bubbles: true, composed: true, relatedTarget: null })));
++  blur() { if (_currentFocus() === this) _moveFocus(null); }
++  get isContentEditable() { return this.namespaceURI === 'http://www.w3.org/1999/xhtml' ? _isEditable(this) : undefined; }
++  get contentEditable() { return this.namespaceURI === 'http://www.w3.org/1999/xhtml' ? _editingState(this) : undefined; }
++  set contentEditable(value) {
++    value = String(value).toLowerCase();
++    if (value === 'inherit') this.removeAttribute('contenteditable');
++    else if (['true', 'false', 'plaintext-only'].includes(value)) this.setAttribute('contenteditable', value);
++    else throw new DOMException("Failed to set the 'contentEditable' property on 'HTMLElement': The value provided ('" + value + "') is not one of 'true', 'false', 'plaintext-only', or 'inherit'.", 'SyntaxError');
+   }
+ 
+   // --- Popover API (HTML "popover") ---------------------------------------
+@@ -5862,7 +6508,8 @@ class Element extends Node {
+     load.then(raw => {
+       if (el._iframeRequest !== request) return;
+       const response = JSON.parse(raw);
+-      if (!response.blocked && response.status > 0 && response.status < 400) {
++      // An error page is a document like any other.
++      if (!response.blocked && response.status > 0) {
+         const html = response.body || '';
+         const loadedUrl = response.url || fullUrl;
+         el._iframeLoadedUrl = loadedUrl;
+@@ -6093,7 +6740,10 @@ class Element extends Node {
+         );
+       }
+     }
+-    const cancelled = !this.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
++    if (!this.hasAttribute('novalidate') && !submitter?.hasAttribute('formnovalidate') && !this.reportValidity()) return;
++    const cancelled = !_dispatchDomEvent(this, _trusted(new SubmitEvent('submit', {
++      bubbles: true, cancelable: true, submitter: submitter ?? null,
++    })));
+     if (cancelled) return;
+     this._navigateSubmit(submitter);
+   }
+@@ -7606,7 +8256,7 @@ class Document extends Node {
+   getSelection() { return this.defaultView ? _selectionFor(this) : null; }
+   get activeElement() {
+     if (this._detached) return this.body;
+-    return globalThis.__obscura_focused || this.body;
++    return _retargetToRoot(_currentFocus(), this) || this.body;
+   }
+   // The element that scrolls the viewport, and where the page offset lives
+   // (issue #468). Standards mode, so documentElement; quirks mode would be
+@@ -7716,7 +8366,21 @@ class Document extends Node {
+     // must not advertise clipboard or formatting actions that do nothing.
+     return false;
+   }
+-  execCommand() { return false; }
++  execCommand(commandId, _showUi, value = '') {
++    if (!_currentFocus()) return false;
++    switch (String(commandId).toLowerCase()) {
++      case 'inserttext': _insertUserText(String(value)); return true;
++      case 'delete': _keyDefaultAction({ key: 'Backspace', modifiers: 0 }, {}); return true;
++      case 'forwarddelete': _keyDefaultAction({ key: 'Delete', modifiers: 0 }, {}); return true;
++      case 'selectall': {
++        const target = _currentFocus();
++        if (_isTextControl(target)) target.select();
++        else _selectionFor(this).selectAllChildren(_editingHost(target) || this.body);
++        return true;
++      }
++      default: return false;
++    }
++  }
+ }
+ 
+ // Shared by write and the final EOF flush. A nonnegative parent is a real node,
+@@ -12269,7 +12933,7 @@ globalThis.ShadowRoot = class ShadowRoot extends DocumentFragment {
+   getRootNode(options) {
+     return options?.composed ? this._host.getRootNode(options) : this;
+   }
+-  get activeElement() { return null; }
++  get activeElement() { return _retargetToRoot(_currentFocus(), this); }
+   get styleSheets() {
+     if (!this._styleSheetList) this._styleSheetList = new StyleSheetList(this);
+     return this._styleSheetList;
+@@ -13253,7 +13917,9 @@ globalThis.ProgressEvent = class ProgressEvent extends Event {
+   }
+ };
+ globalThis.ClipboardEvent = class extends Event {};
+-globalThis.SubmitEvent = class extends Event {};
++globalThis.SubmitEvent = class SubmitEvent extends Event {
++  constructor(type, init = {}) { super(type, init); this.submitter = init.submitter ?? null; }
++};
+ 
+ // ToggleEvent backs the popover beforetoggle/toggle events. oldState and
+ // newState are "open"/"closed". These events do not bubble; beforetoggle is
+@@ -18016,9 +18682,19 @@ globalThis.StaticRange = class StaticRange {
+ // Live Selection over the real Range: at most one range + a direction, one
+ // instance per document. Everything except modify() (needs visual line/word
+ // layout) is layout-free, built on the Range boundary-point helpers above.
++const _selectionChangesQueued = new WeakSet();
++function _queueSelectionChange(doc) {
++  if (!doc || _selectionChangesQueued.has(doc)) return;
++  _selectionChangesQueued.add(doc);
++  const report = () => {
++    _selectionChangesQueued.delete(doc);
++    _dispatchDomEvent(doc, _trusted(new Event('selectionchange')));
++  };
++  if (_scheduleAfter(0, report) === undefined) _selectionChangesQueued.delete(doc);
++}
+ globalThis.Selection = class Selection {
+   constructor(doc) { this._doc = doc; this._range = null; this._direction = 'none'; }
+-  _setRange(r, dir) { this._range = r; this._direction = dir; }
++  _setRange(r, dir) { this._range = r; this._direction = dir; _queueSelectionChange(this._doc); }
+   _inDoc(node) { return !!(node && this._doc && this._doc.contains && this._doc.contains(node)); }
+   get rangeCount() { return this._range ? 1 : 0; }
+   get isCollapsed() { return !this._range || this._range.collapsed; }
+@@ -22620,6 +23296,7 @@ Object.defineProperty(globalThis, '__obscura_inputElementFromPoint', {
+ 
+ // Ops are bound after snapshot restoration, so probe the renderer at realm
+ // initialization, not while building the snapshot with an empty op table.
++let _nativeCaret = null;
+ const _installCaretGeometry = (function _installCaretGeometry() {
+   if (typeof __obscuraCore.ops.op_layout_caret !== 'function') return {};
+   const positions = new WeakMap();
+@@ -22650,6 +23327,7 @@ const _installCaretGeometry = (function _installCaretGeometry() {
+     _markNative(descriptor.value || descriptor.get);
+   }
+   _markNative(CaretPosition);
++  _nativeCaret = (x, y) => nativeCaret(globalThis.document, x, y);
+   function nativeCaret(receiver, x, y, rescopeShadow = false) {
+     if (receiver !== globalThis.document && !(receiver instanceof Document)) throw new TypeError('Illegal invocation');
+     if (receiver._nid !== globalThis.document?._nid) return null;
+@@ -22733,8 +23411,8 @@ const _documentMembers = Object.freeze(Object.fromEntries([
+     const descriptor = Object.getOwnPropertyDescriptor(Document.prototype, name);
+     return [name, descriptor.value || descriptor.get];
+   }),
+-  ['activateElement', function(trusted) {
+-    return _nativeElementClick.call(this, trusted ? _TRUSTED_ACTIVATION : undefined);
++  ['activateElement', function(trusted, init) {
++    return _nativeElementClick.call(this, trusted ? _TRUSTED_ACTIVATION : undefined, init);
+   }],
+   ['dispatchDomEvent', function(event, authorDispatch) { return _domEventDispatch(this, event, authorDispatch); }],
+   ['checkVisibility', Element.prototype.checkVisibility],
+@@ -23211,96 +23889,121 @@ if (!Element.prototype.removeAttributeNode) {
+ 
+ // ---- form control validity and text selection ----
+ 
+-// ValidityState class for form validation state reporting
+-if (typeof ValidityState === 'undefined') {
+-  globalThis.ValidityState = class ValidityState {
+-    constructor() {
+-      this.badInput = false;
+-      this.customError = false;
+-      this.patternMismatch = false;
+-      this.rangeOverflow = false;
+-      this.rangeUnderflow = false;
+-      this.stepMismatch = false;
+-      this.tooLong = false;
+-      this.tooShort = false;
+-      this.typeMismatch = false;
+-      this.valueMissing = false;
+-      this.valid = true;
++// HTML constraint validation. A control's flags are computed when read, so
++// they follow its value and attributes; only a custom message is stored.
++const _customValidityMessages = new WeakMap();
++const _validityOwners = new WeakMap();
++const _VALIDITY_MESSAGES = [
++  ['valueMissing', el => el.type === 'checkbox' ? 'Please check this box if you want to proceed.'
++    : el.type === 'radio' ? 'Please select one of these options.'
++    : el.localName === 'select' ? 'Please select an item in the list.' : 'Please fill out this field.'],
++  ['typeMismatch', el => el.type === 'url' ? 'Please enter a URL.'
++    : el.value.includes('@') ? "Please enter a part followed by '@'."
++    : "Please include an '@' in the email address. '" + el.value + "' is missing an '@'."],
++  ['patternMismatch', () => 'Please match the requested format.'],
++  ['tooShort', el => 'Please lengthen this text to ' + el.getAttribute('minlength') + ' characters or more (you are currently using ' + el.value.length + ' characters).'],
++  ['rangeUnderflow', el => 'Value must be greater than or equal to ' + el.getAttribute('min') + '.'],
++  ['rangeOverflow', el => 'Value must be less than or equal to ' + el.getAttribute('max') + '.'],
++  ['stepMismatch', () => 'Please enter a valid value.'],
++];
++const _EMAIL = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/;
++function _willValidate(el) {
++  if (!['input', 'select', 'textarea', 'button'].includes(el.localName)) return false;
++  if (el.localName === 'button' && el.type !== 'submit') return false;
++  if (el.localName === 'input' && ['hidden', 'button', 'reset'].includes(el.type)) return false;
++  return !_isActuallyDisabled(el) && !el.hasAttribute('readonly') && !el.closest('datalist');
++}
++function _violates(el, flag) {
++  if (flag === 'customError') return !!_customValidityMessages.get(el);
++  const tag = el.localName;
++  if (tag === 'button' || !['input', 'select', 'textarea'].includes(tag)) return false;
++  const type = tag === 'input' ? el.type : tag;
++  if (flag === 'valueMissing') {
++    if (type === 'radio') {
++      const group = !el.name ? [el] : Array.from(el.getRootNode().querySelectorAll('input[type=radio]'))
++        .filter(other => other.name === el.name && other.form === el.form);
++      return group.some(other => other.hasAttribute('required')) && !group.some(other => other.checked);
++    }
++    if (!el.hasAttribute('required')) return false;
++    return type === 'checkbox' ? !el.checked : type === 'file' ? !el.files?.length : el.value === '';
++  }
++  const value = el.value;
++  if (!value || type === 'checkbox' || type === 'radio' || type === 'file' || type === 'select') return false;
++  const text = tag === 'textarea' || ['text', 'search', 'url', 'tel', 'email', 'password'].includes(type);
++  switch (flag) {
++    case 'typeMismatch':
++      if (type === 'url') return !URL.canParse(value);
++      return type === 'email' && !(el.hasAttribute('multiple') ? value.split(',') : [value]).every(part => _EMAIL.test(part.trim()));
++    case 'patternMismatch': {
++      const pattern = el.getAttribute('pattern');
++      if (!pattern || !text || tag === 'textarea') return false;
++      try { return !new RegExp('^(?:' + pattern + ')$', 'v').test(value); } catch (_) { return false; }
++    }
++    // Only a value the user typed can be too short.
++    case 'tooShort': return text && _valuesBeforeEdit.has(el) && value.length < parseInt(el.getAttribute('minlength') ?? '0', 10);
++    case 'rangeUnderflow': case 'rangeOverflow': case 'stepMismatch': {
++      if (type !== 'number' && type !== 'range') return false;
++      const bound = name => parseFloat(el.getAttribute(name) ?? '');
++      if (flag === 'rangeUnderflow') return +value < bound('min');
++      if (flag === 'rangeOverflow') return +value > bound('max');
++      if ((el.getAttribute('step') || '').toLowerCase() === 'any') return false;
++      const step = bound('step') > 0 ? bound('step') : 1, base = bound('min') || 0;
++      const steps = (+value - base) / step;
++      return Math.abs(steps - Math.round(steps)) > 1e-7;
+     }
+-  };
+-}
+-
+-// Validity and validation message storage on elements
+-const _ns_validityCache = new WeakMap();
+-const _ns_customValidityMsg = new WeakMap();
+-
+-// Element.prototype.validity - returns cached ValidityState for the element
+-if (!Element.prototype.validity) {
+-  Object.defineProperty(Element.prototype, 'validity', {
+-    get: function() {
+-      if (!_ns_validityCache.has(this)) {
+-        _ns_validityCache.set(this, new ValidityState());
+-      }
+-      return _ns_validityCache.get(this);
+-    },
+-    enumerable: true,
+-    configurable: true
+-  });
+-}
+-
+-// Element.prototype.willValidate - whether element is subject to constraint validation
+-if (!Element.prototype.willValidate) {
+-  Object.defineProperty(Element.prototype, 'willValidate', {
+-    get: function() {
+-      return true;
+-    },
+-    enumerable: true,
+-    configurable: true
+-  });
++  }
++  return false;
+ }
+-
+-// Element.prototype.validationMessage - custom validation message if set
+-if (!Element.prototype.validationMessage) {
+-  Object.defineProperty(Element.prototype, 'validationMessage', {
+-    get: function() {
+-      return _ns_customValidityMsg.get(this) || '';
+-    },
+-    enumerable: true,
+-    configurable: true
++globalThis.ValidityState = class ValidityState {
++  constructor() { throw new TypeError('Illegal constructor'); }
++  get valid() { const el = _validityOwners.get(this); return !_VALIDITY_FLAGS.some(flag => _violates(el, flag)); }
++};
++const _VALIDITY_FLAGS = ['valueMissing', 'typeMismatch', 'patternMismatch', 'tooLong', 'tooShort',
++  'rangeUnderflow', 'rangeOverflow', 'stepMismatch', 'badInput', 'customError'];
++for (const flag of _VALIDITY_FLAGS) {
++  Object.defineProperty(ValidityState.prototype, flag, {
++    get() { return _violates(_validityOwners.get(this), flag); }, enumerable: true, configurable: true,
+   });
+ }
+-
+-// Element.prototype.checkValidity - stub returns true
+-if (!Element.prototype.checkValidity) {
+-  Element.prototype.checkValidity = function checkValidity() {
+-    return true;
+-  };
+-  _markNative(Element.prototype.checkValidity);
+-}
+-
+-// Element.prototype.reportValidity - stub returns true
+-if (!Element.prototype.reportValidity) {
+-  Element.prototype.reportValidity = function reportValidity() {
+-    return true;
+-  };
+-  _markNative(Element.prototype.reportValidity);
++_defineTag(ValidityState, 'ValidityState');
++function _checkValidity(el, report) {
++  if (el.localName === 'form' || el.localName === 'fieldset') {
++    const invalid = Array.from(el.elements).filter(control => control.localName !== 'fieldset' && !_checkValidity(control, false));
++    if (report && invalid.length) _focusElement(invalid[0]);
++    return invalid.length === 0;
++  }
++  if (!_willValidate(el) || el.validity.valid) return true;
++  _fireTrusted(el, Event, 'invalid', { cancelable: true });
++  if (report) _focusElement(el);
++  return false;
+ }
+-
+-// Element.prototype.setCustomValidity - set custom validation message
+-if (!Element.prototype.setCustomValidity) {
+-  Element.prototype.setCustomValidity = function setCustomValidity(msg) {
+-    const validity = this.validity;
+-    if (msg && msg.length > 0) {
+-      _ns_customValidityMsg.set(this, msg);
+-      validity.customError = true;
+-      validity.valid = false;
+-    } else {
+-      _ns_customValidityMsg.delete(this);
+-      validity.customError = false;
+-      validity.valid = true;
++const _VALIDATED = new Set(['input', 'select', 'textarea', 'button', 'output', 'object', 'fieldset']);
++const _validityMembers = {
++  get validity() {
++    if (!_VALIDATED.has(this.localName)) return undefined;
++    let state = _ns_validityCache.get(this);
++    if (!state) {
++      state = Object.create(ValidityState.prototype);
++      _validityOwners.set(state, this);
++      _ns_validityCache.set(this, state);
+     }
+-  };
+-  _markNative(Element.prototype.setCustomValidity);
++    return state;
++  },
++  get willValidate() { return _VALIDATED.has(this.localName) ? _willValidate(this) : undefined; },
++  get validationMessage() {
++    if (!_VALIDATED.has(this.localName)) return undefined;
++    if (!_willValidate(this)) return '';
++    return _customValidityMessages.get(this) || _VALIDITY_MESSAGES.find(([flag]) => _violates(this, flag))?.[1](this) || '';
++  },
++  checkValidity() { return _checkValidity(this, false); },
++  reportValidity() { return _checkValidity(this, true); },
++  setCustomValidity(message) { _customValidityMessages.set(this, String(message)); },
++};
++const _ns_validityCache = new WeakMap();
++for (const [name, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(_validityMembers))) {
++  if (name in Element.prototype) continue;
++  _markNative(descriptor.value || descriptor.get);
++  Object.defineProperty(Element.prototype, name, descriptor);
+ }
+ 
+ // Text selection on Element.prototype
+-- 
+2.54.0 (Apple Git-157)
+

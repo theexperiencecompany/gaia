@@ -1,0 +1,122 @@
+From c1b6303150ab8f2889fd2e5c52c4ab8c7f1c806d Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 02:50:47 +0530
+Subject: [PATCH 24/78] fix(web): by-value CDP results read own properties, not
+ a page's toJSON
+
+---
+ crates/obscura-js/src/runtime.rs            | 70 ++++++++++++++++++++-
+ crates/obscura-js/src/web_platform_tests.rs | 12 ++++
+ 2 files changed, 81 insertions(+), 1 deletion(-)
+
+diff --git a/crates/obscura-js/src/runtime.rs b/crates/obscura-js/src/runtime.rs
+index ae6040e0..22f9cb84 100644
+--- a/crates/obscura-js/src/runtime.rs
++++ b/crates/obscura-js/src/runtime.rs
+@@ -371,6 +371,68 @@ struct CdpObjectRecord {
+     frame: Option<(u32, v8::Global<v8::Context>)>,
+ }
+ 
++/// A CDP by-value result, serialized from the value itself as Chrome does: own
++/// enumerable properties, never a `toJSON` a page may have installed.
++fn by_value_json<'s, 'i>(
++    scope: &mut v8::PinScope<'s, 'i>,
++    value: v8::Local<'s, v8::Value>,
++    ancestors: &mut Vec<v8::Local<'s, v8::Object>>,
++) -> Result<serde_json::Value, String> {
++    use serde_json::Value;
++    const UNSERIALIZABLE: &str = "Object couldn't be returned by value";
++    if value.is_null_or_undefined() {
++        return Ok(Value::Null);
++    }
++    if value.is_boolean() {
++        return Ok(Value::Bool(value.boolean_value(scope)));
++    }
++    if value.is_number() {
++        let number = value.number_value(scope).unwrap_or(0.0);
++        const EXACT: f64 = 9_007_199_254_740_992.0;
++        return // A number that is the whole result stays a double, as for primitives.
++        Ok(if !ancestors.is_empty() && number.fract() == 0.0 && number.abs() < EXACT {
++            Value::from(number as i64)
++        } else {
++            serde_json::json!(number)
++        });
++    }
++    if value.is_function() {
++        return Ok(Value::Object(Default::default()));
++    }
++    let Ok(object) = v8::Local::<v8::Object>::try_from(value) else {
++        return Ok(Value::String(value.to_rust_string_lossy(scope)));
++    };
++    if ancestors.len() >= 1000 || ancestors.iter().any(|seen| seen.strict_equals(value)) {
++        return Err("Object reference chain is too long".to_string());
++    }
++    ancestors.push(object);
++    let out = if let Ok(array) = v8::Local::<v8::Array>::try_from(value) {
++        (0..array.length())
++            .map(|index| {
++                let item = array.get_index(scope, index).ok_or(UNSERIALIZABLE)?;
++                by_value_json(scope, item, ancestors)
++            })
++            .collect::<Result<Vec<_>, _>>()
++            .map(Value::Array)
++    } else {
++        let keys = object
++            .get_own_property_names(scope, Default::default())
++            .ok_or(UNSERIALIZABLE)?;
++        let mut map = serde_json::Map::new();
++        for index in 0..keys.length() {
++            let key = keys.get_index(scope, index).ok_or(UNSERIALIZABLE)?;
++            let item = object.get(scope, key).ok_or(UNSERIALIZABLE)?;
++            if !item.is_undefined() && !item.is_symbol() {
++                let name = key.to_rust_string_lossy(scope);
++                map.insert(name, by_value_json(scope, item, ancestors)?);
++            }
++        }
++        Ok(Value::Object(map))
++    };
++    ancestors.pop();
++    out
++}
++
+ pub struct ObscuraJsRuntime {
+     state: Rc<RefCell<ObscuraState>>,
+     object_store: HashMap<String, CdpObjectRecord>,
+@@ -5275,7 +5337,13 @@ impl ObscuraJsRuntime {
+                 unserializable_value,
+             });
+         }
+-        let value = self.v8_to_json(result)?;
++        let value = {
++            let mut entered = self.runtime();
++            let context = entered.main_context();
++            v8::scope_with_context!(scope, entered.v8_isolate(), context);
++            let value = deno_core::v8::Local::new(scope, &result);
++            by_value_json(scope, value, &mut Vec::new())?
++        };
+         Ok(Self::info_from_json(value))
+     }
+ 
+diff --git a/crates/obscura-js/src/web_platform_tests.rs b/crates/obscura-js/src/web_platform_tests.rs
+index a5d53cd0..612ca1ca 100644
+--- a/crates/obscura-js/src/web_platform_tests.rs
++++ b/crates/obscura-js/src/web_platform_tests.rs
+@@ -94,3 +94,15 @@ fn event_state_is_read_through_prototype_accessors() {
+     assert_eq!(result, json!(["function", "function", "function", 4, "click", false, true, 13, 2,
+         "[object MouseEvent]"]));
+ }
++
++#[tokio::test(flavor = "current_thread")]
++async fn by_value_results_ignore_the_page_to_json() {
++    let mut rt = page();
++    let result = rt.call_function_on_for_cdp(r#"() => {
++        Array.prototype.toJSON = function () { return 'patched'; };
++        return { a: [1, [2]], d: new Date(0), f() {}, u: undefined, n: NaN,
++            t: { toJSON() { return 7; }, x: 1 }, s: [undefined, () => 1], b: true };
++    }"#, None, &[], true, true).await.unwrap();
++    assert_eq!(result.value, Some(json!({ "a": [1, [2]], "d": {}, "f": {}, "n": null,
++        "t": { "toJSON": {}, "x": 1 }, "s": [null, {}], "b": true })));
++}
+-- 
+2.54.0 (Apple Git-157)
+

@@ -1,0 +1,451 @@
+From fa2e9c26a3959e8abb60578de8450c1abf2d41bf Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 03:02:40 +0530
+Subject: [PATCH 26/78] fix(web): DOMMatrix, DOMPoint, DOMRect and DOMQuad do
+ the geometry instead of returning identity
+
+---
+ crates/obscura-js/js/bootstrap.js           | 365 +++++++++++++++++---
+ crates/obscura-js/src/web_platform_tests.rs |  17 +
+ 2 files changed, 336 insertions(+), 46 deletions(-)
+
+diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
+index be424ba6..a17d44dd 100644
+--- a/crates/obscura-js/js/bootstrap.js
++++ b/crates/obscura-js/js/bootstrap.js
+@@ -6178,11 +6178,7 @@ class Element extends Node {
+   _rectFromRenderGeometry(geometry) {
+     const x = geometry.x, y = geometry.y;
+     const width = geometry.width, height = geometry.height;
+-    const rect = {
+-      x, y, width, height,
+-      top: y, right: x + width, bottom: y + height, left: x,
+-      toJSON() { return this; },
+-    };
++    const rect = new DOMRect(x, y, width, height);
+     Object.defineProperty(rect, "__obscuraViewportFixed", {
+       value: !!geometry.viewportFixed,
+       enumerable: false,
+@@ -6354,11 +6350,7 @@ class Element extends Node {
+       if (geometry) return this._rectFromRenderGeometry(geometry);
+       // CSSOM View: an element without an associated box has an all-zero
+       // bounding rect. Do not leak the non-render 100x20 compatibility cell.
+-      return {
+-        x: 0, y: 0, width: 0, height: 0,
+-        top: 0, right: 0, bottom: 0, left: 0,
+-        toJSON() { return this; },
+-      };
++      return new DOMRect();
+     }
+     // Default (non-render) builds keep viewport-sized roots. Without this
+     // synthetic fallback every hit test against them clips down to a 100x20
+@@ -6366,11 +6358,7 @@ class Element extends Node {
+     if (this._isViewportRoot()) {
+       const vw = globalThis.innerWidth || 1280;
+       const vh = globalThis.innerHeight || 720;
+-      return {
+-        x: 0, y: 0, width: vw, height: vh,
+-        top: 0, right: vw, bottom: vh, left: 0,
+-        toJSON() { return this; },
+-      };
++      return new DOMRect(0, 0, vw, vh);
+     }
+     // No layout engine (default build): synthesize a deterministic position
+     // from the node id so Playwright's actionability polling still gets a
+@@ -6383,11 +6371,7 @@ class Element extends Node {
+     const row = (((cell * 13) | 0) >> 0) % rowsPerScreen;
+     const x = 10 + col * GX;
+     const y = 10 + row * GY;
+-    return {
+-      x, y, width: CW, height: CH,
+-      top: y, right: x + CW, bottom: y + CH, left: x,
+-      toJSON() { return this; },
+-    };
++    return new DOMRect(x, y, CW, CH);
+   }
+   getClientRects() {
+     const geometry = this._renderBoxGeometry();
+@@ -20624,12 +20608,322 @@ if (!globalThis.crypto.subtle) {
+   globalThis.crypto.subtle = subtle;
+ }
+ 
+-if (typeof DOMRect === 'undefined') {
+-  globalThis.DOMRect = class DOMRect {
+-    constructor(x=0,y=0,w=0,h=0) { this.x=x;this.y=y;this.width=w;this.height=h;this.top=y;this.right=x+w;this.bottom=y+h;this.left=x; }
+-    toJSON() { return {x:this.x,y:this.y,width:this.width,height:this.height,top:this.top,right:this.right,bottom:this.bottom,left:this.left}; }
+-    static fromRect(r={}) { return new DOMRect(r.x,r.y,r.width,r.height); }
++// Geometry Interfaces (https://drafts.fxtf.org/geometry/).
++{
++  const expose = (ctor) => {
++    _exposeInterface(ctor);
++    Object.defineProperty(globalThis, ctor.name, { value: ctor, writable: true, configurable: true });
++    return ctor;
++  };
++  const member = (value, fallback = 0) => value === undefined ? fallback : Number(value);
++  // State lives in one non-enumerable slot: Chrome's objects have no own keys.
++  const hold = (object, state) => Object.defineProperty(object, '_s', { value: state });
++  // Writable accessors over `_name` for the mutable half of each pair.
++  const writable = (proto, readOnlyProto, names) => {
++    names.forEach((name, index) => {
++      Object.defineProperty(proto, name, {
++        get: Object.getOwnPropertyDescriptor(readOnlyProto, name).get,
++        set(value) { this._s[index] = Number(value); },
++        enumerable: true, configurable: true,
++      });
++    });
++  };
++  const toObject = (object, names) => Object.fromEntries(names.map(name => [name, object[name]]));
++
++  const DOMPointReadOnly = expose(class DOMPointReadOnly {
++    constructor(x = 0, y = 0, z = 0, w = 1) { hold(this, [x, y, z, w].map(Number)); }
++    get x() { return this._s[0]; }
++    get y() { return this._s[1]; }
++    get z() { return this._s[2]; }
++    get w() { return this._s[3]; }
++    matrixTransform(matrix = {}) { return DOMMatrixReadOnly.fromMatrix(matrix).transformPoint(this); }
++    toJSON() { return toObject(this, ['x', 'y', 'z', 'w']); }
++    static fromPoint(p = {}) { return new this(member(p.x), member(p.y), member(p.z), member(p.w, 1)); }
++  });
++  const DOMPoint = class DOMPoint extends DOMPointReadOnly {};
++  writable(DOMPoint.prototype, DOMPointReadOnly.prototype, ['x', 'y', 'z', 'w']);
++  expose(DOMPoint);
++
++  const DOMRectReadOnly = expose(class DOMRectReadOnly {
++    constructor(x = 0, y = 0, width = 0, height = 0) {
++      hold(this, [x, y, width, height].map(Number));
++    }
++    get x() { return this._s[0]; }
++    get y() { return this._s[1]; }
++    get width() { return this._s[2]; }
++    get height() { return this._s[3]; }
++    get top() { return Math.min(this.y, this.y + this.height); }
++    get right() { return Math.max(this.x, this.x + this.width); }
++    get bottom() { return Math.max(this.y, this.y + this.height); }
++    get left() { return Math.min(this.x, this.x + this.width); }
++    toJSON() { return toObject(this, ['x', 'y', 'width', 'height', 'top', 'right', 'bottom', 'left']); }
++    static fromRect(r = {}) { return new this(member(r.x), member(r.y), member(r.width), member(r.height)); }
++  });
++  const DOMRect = class DOMRect extends DOMRectReadOnly {};
++  writable(DOMRect.prototype, DOMRectReadOnly.prototype, ['x', 'y', 'width', 'height']);
++  expose(DOMRect);
++
++  expose(class DOMQuad {
++    constructor(p1 = {}, p2 = {}, p3 = {}, p4 = {}) {
++      hold(this, [p1, p2, p3, p4].map(p => DOMPoint.fromPoint(p)));
++    }
++    get p1() { return this._s[0]; }
++    get p2() { return this._s[1]; }
++    get p3() { return this._s[2]; }
++    get p4() { return this._s[3]; }
++    getBounds() {
++      const points = this._s;
++      const xs = points.map(p => p.x), ys = points.map(p => p.y);
++      const x = Math.min(...xs), y = Math.min(...ys);
++      return new DOMRect(x, y, Math.max(...xs) - x, Math.max(...ys) - y);
++    }
++    toJSON() { return toObject(this, ['p1', 'p2', 'p3', 'p4']); }
++    static fromRect(r = {}) {
++      const x = member(r.x), y = member(r.y), right = x + member(r.width), bottom = y + member(r.height);
++      return new this({ x, y }, { x: right, y }, { x: right, y: bottom }, { x, y: bottom });
++    }
++    static fromQuad(q = {}) { return new this(q.p1, q.p2, q.p3, q.p4); }
++  });
++
++  // Sixteen numbers in m11, m12, ... m44 order (column-major).
++  const identity = () => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
++  const product = (a, b) => {
++    const out = new Array(16);
++    for (let column = 0; column < 4; column++) {
++      for (let row = 0; row < 4; row++) {
++        let sum = 0;
++        for (let k = 0; k < 4; k++) sum += a[k * 4 + row] * b[column * 4 + k];
++        out[column * 4 + row] = sum;
++      }
++    }
++    return out;
++  };
++  const translation = (x, y, z) => { const m = identity(); m[12] = x; m[13] = y; m[14] = z; return m; };
++  const scaling = (x, y, z) => { const m = identity(); m[0] = x; m[5] = y; m[10] = z; return m; };
++  const axisRotation = (x, y, z, degrees) => {
++    const length = Math.hypot(x, y, z);
++    if (!length) return identity();
++    x /= length; y /= length; z /= length;
++    const angle = degrees * Math.PI / 180;
++    const c = Math.cos(angle), s = Math.sin(angle), t = 1 - c;
++    return [t * x * x + c, t * x * y + s * z, t * x * z - s * y, 0,
++      t * x * y - s * z, t * y * y + c, t * y * z + s * x, 0,
++      t * x * z + s * y, t * y * z - s * x, t * z * z + c, 0,
++      0, 0, 0, 1];
+   };
++  const skewing = (x, y) => {
++    const m = identity(); m[4] = Math.tan(x * Math.PI / 180); m[1] = Math.tan(y * Math.PI / 180); return m;
++  };
++  const inversion = (m) => {
++    const rows = [0, 1, 2, 3].map(row => [0, 1, 2, 3].map(column => m[column * 4 + row])
++      .concat([0, 1, 2, 3].map(column => Number(column === row))));
++    for (let column = 0; column < 4; column++) {
++      let pivot = column;
++      for (let row = column + 1; row < 4; row++) {
++        if (Math.abs(rows[row][column]) > Math.abs(rows[pivot][column])) pivot = row;
++      }
++      if (Math.abs(rows[pivot][column]) < 1e-12) return null;
++      [rows[column], rows[pivot]] = [rows[pivot], rows[column]];
++      const scale = rows[column][column];
++      rows[column] = rows[column].map(value => value / scale);
++      for (let row = 0; row < 4; row++) {
++        if (row === column) continue;
++        const factor = rows[row][column];
++        rows[row] = rows[row].map((value, i) => value - factor * rows[column][i]);
++      }
++    }
++    const out = identity();
++    for (let row = 0; row < 4; row++) {
++      for (let column = 0; column < 4; column++) out[column * 4 + row] = rows[row][4 + column] + 0;
++    }
++    return out;
++  };
++
++  const invalidTransform = (text) => new DOMException(
++    `Failed to construct 'DOMMatrix': Failed to parse '${text}'.`, 'SyntaxError');
++  // A CSS <transform-list> with absolute units, the only ones a matrix accepts.
++  const parseTransform = (text) => {
++    let matrix = identity(), is2D = true;
++    const source = String(text).trim();
++    if (source === '' || source === 'none') return { matrix, is2D };
++    const call = /([a-z0-9]+)\(([^()]*)\)\s*/gyi;
++    let end = 0, found;
++    while ((found = call.exec(source))) {
++      end = call.lastIndex;
++      const name = found[1].toLowerCase();
++      const args = found[2].split(',').map((argument) => {
++        const match = /^\s*(-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)(px|deg|rad|turn|grad)?\s*$/i.exec(argument);
++        if (!match) throw invalidTransform(text);
++        const units = { rad: 180 / Math.PI, turn: 360, grad: 0.9 };
++        return Number(match[1]) * (units[match[2]?.toLowerCase()] ?? 1);
++      });
++      const [a = 0, b, c = 0, d = 0] = args;
++      const operations = {
++        matrix: () => args.length === 6 && [args[0], args[1], 0, 0, args[2], args[3], 0, 0, 0, 0, 1, 0, args[4], args[5], 0, 1],
++        matrix3d: () => args.length === 16 && args,
++        translate: () => translation(a, b ?? 0, 0),
++        translatex: () => translation(a, 0, 0),
++        translatey: () => translation(0, a, 0),
++        translatez: () => translation(0, 0, a),
++        translate3d: () => translation(a, b ?? 0, c),
++        scale: () => scaling(a, b ?? a, 1),
++        scalex: () => scaling(a, 1, 1),
++        scaley: () => scaling(1, a, 1),
++        scalez: () => scaling(1, 1, a),
++        scale3d: () => scaling(a, b ?? 1, c),
++        rotate: () => axisRotation(0, 0, 1, a),
++        rotatez: () => axisRotation(0, 0, 1, a),
++        rotatex: () => axisRotation(1, 0, 0, a),
++        rotatey: () => axisRotation(0, 1, 0, a),
++        rotate3d: () => axisRotation(a, b ?? 0, c, d),
++        skew: () => skewing(a, b ?? 0),
++        skewx: () => skewing(a, 0),
++        skewy: () => skewing(0, a),
++      };
++      const operation = operations[name]?.();
++      if (!operation) throw invalidTransform(text);
++      if (name === 'matrix3d' || name.endsWith('3d') || name.endsWith('z') && name !== 'rotatez'
++          || name === 'rotatex' || name === 'rotatey') is2D = false;
++      matrix = product(matrix, operation);
++    }
++    if (end !== source.length) throw invalidTransform(text);
++    return { matrix, is2D };
++  };
++
++  const elements = ['m11', 'm12', 'm13', 'm14', 'm21', 'm22', 'm23', 'm24', 'm31', 'm32', 'm33', 'm34', 'm41', 'm42', 'm43', 'm44'];
++  const short = { a: 0, b: 1, c: 4, d: 5, e: 12, f: 13 };
++  // A matrix of the receiver's mutability holding `values`.
++  const matrixOf = (Interface, values, is2D) => {
++    const matrix = new Interface();
++    matrix._s.m = values;
++    matrix._s.is2D = is2D;
++    return matrix;
++  };
++
++  const DOMMatrixReadOnly = class DOMMatrixReadOnly {
++    constructor(init) {
++      hold(this, { m: identity(), is2D: true });
++      if (init === undefined) return;
++      if (typeof init === 'string') {
++        ({ matrix: this._s.m, is2D: this._s.is2D } = parseTransform(init));
++        return;
++      }
++      const values = Array.from(init, Number);
++      if (values.length === 6) {
++        const [a, b, c, d, e, f] = values;
++        this._s.m = [a, b, 0, 0, c, d, 0, 0, 0, 0, 1, 0, e, f, 0, 1];
++      } else if (values.length === 16) {
++        this._s.m = values;
++        this._s.is2D = false;
++      } else {
++        throw new TypeError("Failed to construct 'DOMMatrix': The sequence must contain 6 elements for a 2D matrix or 16 elements for a 3D matrix.");
++      }
++    }
++    get is2D() { return this._s.is2D; }
++    get isIdentity() { return identity().every((value, i) => this._s.m[i] === value); }
++    multiply(other = {}) {
++      const right = DOMMatrixReadOnly.fromMatrix(other);
++      return matrixOf(DOMMatrix, product(this._s.m, right._s.m), this._s.is2D && right._s.is2D);
++    }
++    translate(x = 0, y = 0, z = 0) {
++      return matrixOf(DOMMatrix, product(this._s.m, translation(+x, +y, +z)), this._s.is2D && +z === 0);
++    }
++    scale(x = 1, y = x, z = 1, originX = 0, originY = 0, originZ = 0) {
++      const around = product(product(translation(+originX, +originY, +originZ), scaling(+x, +y, +z)),
++        translation(-originX, -originY, -originZ));
++      return matrixOf(DOMMatrix, product(this._s.m, around), this._s.is2D && +z === 1 && +originZ === 0);
++    }
++    scale3d(scale = 1, originX = 0, originY = 0, originZ = 0) {
++      return this.scale(scale, scale, scale, originX, originY, originZ);
++    }
++    scaleNonUniform(x = 1, y = 1) { return this.scale(x, y); }
++    rotate(x = 0, y, z) {
++      if (y === undefined && z === undefined) { z = x; x = 0; y = 0; }
++      let matrix = product(this._s.m, axisRotation(0, 0, 1, +(z ?? 0)));
++      matrix = product(matrix, axisRotation(0, 1, 0, +(y ?? 0)));
++      matrix = product(matrix, axisRotation(1, 0, 0, +x));
++      return matrixOf(DOMMatrix, matrix, this._s.is2D && !+x && !+(y ?? 0));
++    }
++    rotateFromVector(x = 0, y = 0) { return this.rotate(Math.atan2(+y, +x) * 180 / Math.PI); }
++    rotateAxisAngle(x = 0, y = 0, z = 0, angle = 0) {
++      return matrixOf(DOMMatrix, product(this._s.m, axisRotation(+x, +y, +z, +angle)), this._s.is2D && !+x && !+y);
++    }
++    skewX(angle = 0) { return matrixOf(DOMMatrix, product(this._s.m, skewing(+angle, 0)), this._s.is2D); }
++    skewY(angle = 0) { return matrixOf(DOMMatrix, product(this._s.m, skewing(0, +angle)), this._s.is2D); }
++    flipX() { return matrixOf(DOMMatrix, product(this._s.m, scaling(-1, 1, 1)), this._s.is2D); }
++    flipY() { return matrixOf(DOMMatrix, product(this._s.m, scaling(1, -1, 1)), this._s.is2D); }
++    inverse() {
++      const inverted = inversion(this._s.m);
++      return inverted ? matrixOf(DOMMatrix, inverted, this._s.is2D) : matrixOf(DOMMatrix, new Array(16).fill(NaN), false);
++    }
++    transformPoint(point = {}) {
++      const p = [member(point.x), member(point.y), member(point.z), member(point.w, 1)];
++      const [x, y, z, w] = [0, 1, 2, 3].map(row => p.reduce((sum, value, column) => sum + this._s.m[column * 4 + row] * value, 0));
++      return new DOMPoint(x, y, z, w);
++    }
++    toFloat32Array() { return new Float32Array(this._s.m); }
++    toFloat64Array() { return new Float64Array(this._s.m); }
++    toString() {
++      if (!this._s.m.every(Number.isFinite)) {
++        throw new DOMException("Failed to execute 'toString' on 'DOMMatrix': DOMMatrix cannot be serialized with NaN or Infinity values.", 'InvalidStateError');
++      }
++      return this._s.is2D ? `matrix(${Object.values(short).map(i => this._s.m[i]).join(', ')})` : `matrix3d(${this._s.m.join(', ')})`;
++    }
++    toJSON() {
++      return toObject(this, [...Object.keys(short), ...elements, 'is2D', 'isIdentity']);
++    }
++    static fromMatrix(other = {}) {
++      if (other instanceof DOMMatrixReadOnly) return matrixOf(this, [...other._s.m], other._s.is2D);
++      const values = identity();
++      for (const [name, i] of Object.entries(short)) if (other[name] !== undefined) values[i] = Number(other[name]);
++      elements.forEach((name, i) => { if (other[name] !== undefined) values[i] = Number(other[name]); });
++      const flat = [2, 3, 6, 7, 8, 9, 11, 14].every(i => values[i] === 0) && values[10] === 1 && values[15] === 1;
++      return matrixOf(this, values, other.is2D ?? flat);
++    }
++    static fromFloat32Array(array) { return new this(Array.from(array)); }
++    static fromFloat64Array(array) { return new this(Array.from(array)); }
++  };
++  const DOMMatrix = class DOMMatrix extends DOMMatrixReadOnly {
++    setMatrixValue(text) {
++      ({ matrix: this._s.m, is2D: this._s.is2D } = parseTransform(text));
++      return this;
++    }
++    preMultiplySelf(other = {}) {
++      const left = DOMMatrixReadOnly.fromMatrix(other);
++      this._s.m = product(left._s.m, this._s.m);
++      this._s.is2D = this._s.is2D && left._s.is2D;
++      return this;
++    }
++  };
++  for (const [name, operation] of [['multiplySelf', 'multiply'], ['translateSelf', 'translate'], ['scaleSelf', 'scale'],
++    ['scale3dSelf', 'scale3d'], ['rotateSelf', 'rotate'], ['rotateFromVectorSelf', 'rotateFromVector'],
++    ['rotateAxisAngleSelf', 'rotateAxisAngle'], ['skewXSelf', 'skewX'], ['skewYSelf', 'skewY'], ['invertSelf', 'inverse']]) {
++    Object.defineProperty(DOMMatrix.prototype, name, {
++      value: { [name](...args) {
++        const result = DOMMatrixReadOnly.prototype[operation].apply(this, args);
++        this._s.m = result._s.m;
++        this._s.is2D = result._s.is2D;
++        return this;
++      } }[name],
++      writable: true, configurable: true,
++    });
++  }
++  for (const [name, i] of [...elements.map((name, i) => [name, i]), ...Object.entries(short)]) {
++    const get = function () { return this._s.m[i]; };
++    Object.defineProperty(DOMMatrixReadOnly.prototype, name, { get, enumerable: true, configurable: true });
++    Object.defineProperty(DOMMatrix.prototype, name, {
++      get,
++      set(value) {
++        this._s.m[i] = Number(value);
++        // Writing a 3D element away from its default makes the matrix 3D.
++        if (!Object.values(short).includes(i) && this._s.m[i] !== identity()[i]) this._s.is2D = false;
++      },
++      enumerable: true, configurable: true,
++    });
++  }
++  expose(DOMMatrixReadOnly);
++  expose(DOMMatrix);
++  Object.defineProperty(globalThis, 'WebKitCSSMatrix', { value: DOMMatrix, writable: true, configurable: true });
+ }
+ 
+ if (typeof DOMRectList === 'undefined') {
+@@ -20645,27 +20939,6 @@ if (typeof DOMRectList === 'undefined') {
+     }
+   };
+ }
+-if (typeof DOMPoint === 'undefined') {
+-  globalThis.DOMPoint = class DOMPoint {
+-    constructor(x=0,y=0,z=0,w=1) { this.x=x;this.y=y;this.z=z;this.w=w; }
+-    static fromPoint(p={}) { return new DOMPoint(p.x,p.y,p.z,p.w); }
+-  };
+-}
+-if (typeof DOMMatrix === 'undefined') {
+-  globalThis.DOMMatrix = class DOMMatrix {
+-    constructor() { this.a=1;this.b=0;this.c=0;this.d=1;this.e=0;this.f=0;this.is2D=true;this.isIdentity=true; }
+-    static fromMatrix() { return new DOMMatrix(); }
+-    static fromFloat32Array() { return new DOMMatrix(); }
+-    static fromFloat64Array() { return new DOMMatrix(); }
+-    multiply() { return new DOMMatrix(); }
+-    inverse() { return new DOMMatrix(); }
+-    translate() { return new DOMMatrix(); }
+-    scale() { return new DOMMatrix(); }
+-    rotate() { return new DOMMatrix(); }
+-    transformPoint(p) { return new DOMPoint(p?.x||0,p?.y||0); }
+-  };
+-}
+-
+ if (typeof Image === 'undefined') {
+   // In a real browser `new Image()` is `document.createElement('img')`, i.e. a
+   // full HTMLImageElement. The old plain-class shim had no `.style`, so
+diff --git a/crates/obscura-js/src/web_platform_tests.rs b/crates/obscura-js/src/web_platform_tests.rs
+index 9a9d3765..e463d829 100644
+--- a/crates/obscura-js/src/web_platform_tests.rs
++++ b/crates/obscura-js/src/web_platform_tests.rs
+@@ -142,3 +142,20 @@ fn window_interfaces_behave_as_in_chrome() {
+     assert_eq!(result, json!(["<b>x</b>", true, false, "TypeError", true, "QuotaExceededError", 2, 5,
+         true, 1, false, true]));
+ }
++
++#[test]
++fn geometry_interfaces_compute_matrices_and_rects() {
++    let mut rt = page();
++    let result = rt.evaluate(r#"(() => {
++        const matrix = new DOMMatrix('matrix(1, 2, 3, 4, 5, 6)').multiplySelf({ a: 2, d: 2, e: 1 });
++        const inverse = new DOMMatrix([2, 0, 0, 2, 10, 10]).inverse();
++        let relative;
++        try { new DOMMatrix('translate(1em)'); } catch (e) { relative = e.name; }
++        const rect = new DOMRect(1, 2, -3, 4);
++        return [matrix.toString(), inverse.toString(), relative,
++            new DOMMatrixReadOnly('translate(10px, 5px) scale(2)').m41, [rect.left, rect.right, rect.bottom],
++            Object.keys(rect), document.body.getBoundingClientRect() instanceof DOMRect];
++    })()"#).unwrap();
++    assert_eq!(result, json!(["matrix(2, 4, 6, 8, 6, 8)", "matrix(0.5, 0, 0, 0.5, -5, -5)", "SyntaxError",
++        10, [-2, 1, 6], [], true]));
++}
+-- 
+2.54.0 (Apple Git-157)
+

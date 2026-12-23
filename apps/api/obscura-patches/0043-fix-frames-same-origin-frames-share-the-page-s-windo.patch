@@ -1,0 +1,460 @@
+From 4b6c34bb0ccbce80c0351bc7044592bdbc6ffc20 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 07:08:16 +0530
+Subject: [PATCH 43/78] fix(frames): same-origin frames share the page's
+ window, and performance lists what loaded
+
+---
+ crates/obscura-browser/src/page.rs            |   3 +
+ .../tests/page_loading_parity.rs              |  22 +++
+ crates/obscura-js/js/bootstrap.js             | 158 ++++++++++++++++--
+ crates/obscura-js/src/frame.rs                |  21 ++-
+ crates/obscura-js/src/runtime.rs              |   6 +-
+ 5 files changed, 191 insertions(+), 19 deletions(-)
+
+diff --git a/crates/obscura-browser/src/page.rs b/crates/obscura-browser/src/page.rs
+index 5686489f..8ec64dd3 100644
+--- a/crates/obscura-browser/src/page.rs
++++ b/crates/obscura-browser/src/page.rs
+@@ -1642,6 +1642,9 @@ impl Page {
+             let frame_id = frame.frame_id;
+             let parent_frame_id = frame.parent_frame_id;
+             let frame_url = frame.url;
++            // Before any of the frame's scripts can ask for its parent.
++            self.execute_frame_owner_script(parent_frame_id,
++                &format!("globalThis.__obscura_linkFrame({frame_id});"));
+             self.frames.push(realm);
+             self.pending_frame_work.push_front(PendingFrameWork::Attached {
+                 frame_id,
+diff --git a/crates/obscura-browser/tests/page_loading_parity.rs b/crates/obscura-browser/tests/page_loading_parity.rs
+index 24876474..15af1c6c 100644
+--- a/crates/obscura-browser/tests/page_loading_parity.rs
++++ b/crates/obscura-browser/tests/page_loading_parity.rs
+@@ -249,6 +249,28 @@ async fn history_moves_in_a_task_and_fragments_fire_popstate() {
+     assert!(page.evaluate_script("seen.includes('pop null?p=2#two') && seen.includes('hash two')").unwrap().as_bool().unwrap());
+ }
+ 
++#[tokio::test(flavor = "current_thread")]
++async fn same_origin_frames_reach_their_page() {
++    let mut page = open(r#"<script>var seen = [], greeting = 'hello', heard;</script>
++        <iframe id=blank onload="seen.push('blank')"></iframe><iframe id=child src="/child"></iframe>
++        <iframe id=gone src="/none" onload="seen.push(this.contentDocument.body.textContent)"></iframe>
++        <iframe id=written src="javascript:'<b>js</b>'" onload="seen.push(this.contentDocument.body.innerHTML)"></iframe>"#).await;
++    wait_for(&mut page, "heard && seen.length >= 3").await;
++    assert_eq!(page.evaluate_script("heard").unwrap(), json!(["hello", "child", true]));
++    assert_eq!(page.evaluate_script("document.title").unwrap(), json!("renamed"));
++    assert_eq!(page.evaluate_script("seen.sort()").unwrap(), json!(["<b>js</b>", "blank", "nope"]));
++}
++
++#[tokio::test(flavor = "current_thread")]
++async fn the_performance_timeline_has_what_the_browser_did() {
++    let mut page = open("<p>text</p>").await;
++    assert_eq!(result_of(&mut page, r#"await (await fetch('/data.json')).text(); await new Promise(r => setTimeout(r, 20));
++        const [navigation] = performance.getEntriesByType('navigation'), [resource] = performance.getEntriesByName(location.origin + '/data.json');
++        return [navigation.type, navigation.domInteractive > 0, resource.initiatorType, resource.responseEnd >= resource.startTime,
++            performance.getEntriesByType('paint').map(entry => entry.name)];"#).await,
++        json!(["navigate", true, "fetch", true, ["first-paint", "first-contentful-paint"]]));
++}
++
+ #[cfg(feature = "render")]
+ #[tokio::test(flavor = "current_thread")]
+ async fn transitions_and_animations_fire_their_events() {
+diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
+index 564b73a4..7982f4de 100644
+--- a/crates/obscura-js/js/bootstrap.js
++++ b/crates/obscura-js/js/bootstrap.js
+@@ -2659,7 +2659,8 @@ function __prepareInsertedScript(script) {
+     if (task.delaysLoad) __dynLoadDelayingPending++;
+     __dynScriptQueue.push(task);
+     __processDynScriptQueue();
+-  } else if (parserBlocking) {
++  } else if (parserBlocking && __parserBlockingScriptPending > 0) {
++    // An earlier written script is still loading; this one waits its turn.
+     __parserBlockingScriptPending++;
+     __parserBlockingScriptQueue.push({
+       blocking: true,
+@@ -2680,7 +2681,10 @@ function __prepareInsertedScript(script) {
+   }
+ }
+ 
++// When an element script inserted asked for its resource.
++const _resourceStarts = new WeakMap();
+ function _startExternalScript(script, src, isModule, parserInserted, parserBlocking) {
++  _resourceStarts.set(script, _performanceNow());
+   // The document base URL already folds in <base href>. A frame realm reports
+   // the base it inherited there while its own location is about:blank, and an
+   // opaque base cannot resolve a protocol-relative source.
+@@ -6676,6 +6680,7 @@ class Element extends Node {
+   _loadIframeSrc(url, submission) {
+     _connectFrameContext(this);
+     if (!submission && this.hasAttribute('srcdoc')) { this._loadIframeSrcdoc(); return; }
++    if (/^\s*javascript:/i.test(url)) { this._loadIframeScript(url); return; }
+     if (url === 'about:blank' || !url) { this._resetIframeFrame(); if (submission) _ensureInitialFrameRealm(this); return; }
+     let fullUrl = url;
+     if (!url.includes('://')) {
+@@ -6704,6 +6709,11 @@ class Element extends Node {
+             : '<pre>' + body.replaceAll('&', '&amp;').replaceAll('<', '&lt;') + '</pre>';
+           return JSON.stringify({ status: 200, body: html, url: fullUrl });
+         })
++      : fullUrl.startsWith('blob:') ? Promise.resolve().then(() => {
++          const html = _fetchLocalSource(fullUrl);
++          if (html === null) throw new TypeError('no Blob for ' + fullUrl);
++          return JSON.stringify({ status: 200, body: html, url: fullUrl });
++        })
+       : __obscuraCore.ops.op_fetch_url(
+       fullUrl, method, headers, body, pageOrigin,
+       'no-cors', submission ? 'include' : 'same-origin', 'Document'
+@@ -6752,13 +6762,32 @@ class Element extends Node {
+       el.dispatchEvent(new Event('load'));
+     }).catch(() => {
+       if (el._iframeRequest !== request) return;
++      // The browser's own error page: loaded, and of no origin the page shares.
+       el._iframeLoadedUrl = fullUrl;
+-      el._iframeDoc = new _IframeDocument('<!DOCTYPE html><html><head></head><body></body></html>', fullUrl, el);
+-      el._iframeWin = new _IframeWindow(el._iframeDoc, fullUrl);
+-
+-      el.dispatchEvent(new Event('load'));
++      el._iframeFailed = true;
++      el._iframeDoc = null;
++      const contextId = _connectFrameContext(el);
++      el._iframeWin = contextId < 0 ? null : _remoteContextWindow(contextId);
++      _fireResourceEvent(el, 'load');
+     });
+   }
++  // A javascript: address runs in the frame's blank document; a string it
++  // returns becomes the document's content.
++  _loadIframeScript(url) {
++    if (this._iframeLoadingUrl === url) return;
++    this._iframeLoadingUrl = url;
++    const run = () => {
++      if (!this.isConnected || this._iframeLoadingUrl !== url) return;
++      _ensureInitialFrameRealm(this);
++      const source = new TextDecoder().decode(_percentDecodeBytes(url.replace(/^\s*javascript:/i, '')));
++      let result;
++      try { result = this.contentWindow?.eval(source); } catch (error) { _reportException(error); }
++      const document = typeof result === 'string' ? this.contentDocument : null;
++      if (document) { document.open(); document.write(result); document.close(); }
++      else _fireResourceEvent(this, 'load');
++    };
++    if (_scheduleAfter(0, run) === undefined) run();
++  }
+   _loadIframeSrcdoc(force = false) {
+     if (this.namespaceURI !== 'http://www.w3.org/1999/xhtml' || !this.isConnected) return;
+     _connectFrameContext(this);
+@@ -6784,7 +6813,7 @@ class Element extends Node {
+   }
+   get contentDocument() {
+     if (this.localName !== 'iframe') return undefined;
+-    if (_postConnection && _iframeConnectionPending(this)) return null;
++    if (this._iframeFailed || (_postConnection && _iframeConnectionPending(this))) return null;
+     if (_ensureInitialFrameRealm(this) === false) return null;
+     if (this._iframeOpaque) return null;
+     const real = _frameObjectsFor(this);
+@@ -9642,6 +9671,7 @@ function _isWindowReflectingBodyElement(element) {
+   return (name === 'body' || name === 'frameset') && element === _windowReflectingBodyElement();
+ }
+ 
++Object.defineProperty(globalThis.Window.prototype, Symbol.toStringTag, { value: 'Window', configurable: true });
+ Object.defineProperty(globalThis.Window, Symbol.hasInstance, {
+   value(obj) { return obj === globalThis || (obj && obj.window === obj); },
+   configurable: true,
+@@ -10303,6 +10333,7 @@ const _fetch = (async function _fetch(input, init = {}, resourceType = "Fetch")
+   const hdrs = JSON.stringify(_h);
+   const fetchMode = init.mode || (request ? request.mode : "cors");
+   const fetchRedirect = init.redirect || (request ? request.redirect : "follow");
++  if (!['follow', 'error', 'manual'].includes(fetchRedirect)) throw new TypeError("Failed to execute 'fetch': '" + fetchRedirect + "' is not a valid RequestRedirect value");
+   const fetchCredentials = init.credentials !== undefined
+     ? String(init.credentials)
+     : (request ? request.credentials : "same-origin");
+@@ -10335,6 +10366,7 @@ const _fetch = (async function _fetch(input, init = {}, resourceType = "Fetch")
+     }
+   };
+   let raw;
++  const started = _performanceNow();
+   try {
+     raw = await __obscuraCore.ops.op_fetch_url(url, method, hdrs, body, pageOrigin, fetchMode, fetchCredentials,
+       signal ? { cancel_rid: cancelRid, destination: resourceType } : resourceType);
+@@ -10353,6 +10385,13 @@ const _fetch = (async function _fetch(input, init = {}, resourceType = "Fetch")
+     console.error("Access to fetch at '" + url + "' from origin '" + pageOrigin + "' has been blocked by CORS policy: " + (parsed.corsError || ''));
+     throw new TypeError('Failed to fetch');
+   }
++  if (parsed.redirected && fetchRedirect !== 'follow') {
++    // The host has followed it, but the page asked not to see where it led.
++    cleanup();
++    if (typeof parsed.bodyRid === 'number') __obscuraCore.ops.op_try_close(parsed.bodyRid);
++    if (fetchRedirect === 'error') throw new TypeError('Failed to fetch');
++    return _createInternalResponse(null, { status: 0, statusText: '', headers: {}, type: 'opaqueredirect', url });
++  }
+   const respType = parsed.status === 0 || parsed.opaque ? "opaque" : (parsed.cors ? "cors" : "basic");
+   const exposeRedirectMetadata = respType !== "opaque" && fetchRedirect === "follow";
+   const responseBody = respType === "opaque"
+@@ -10372,7 +10411,9 @@ const _fetch = (async function _fetch(input, init = {}, resourceType = "Fetch")
+     const promise = __obscuraCore.ops.op_fetch_body(parsed.bodyRid)
+       .catch(error => { throw failure(error); })
+       .finally(cleanup);
+-    promise.catch(() => {}); // An unread/cancelled body must not report an unhandled rejection.
++    // An unread or cancelled body must not report an unhandled rejection.
++    promise.then(bytes => _recordResource(response.url || url,
++      { XHR: 'xmlhttprequest', EventSource: 'other' }[resourceType] || 'fetch', started, _performanceNow(), bytes.length, parsed.status), () => {});
+     response._fetchBody = { promise, resource: { rid: parsed.bodyRid, consumers: 1 }, failure };
+   } else cleanup();
+   if (parsed.requestId) {
+@@ -13787,6 +13828,7 @@ function _documentLifecycle(step) {
+     return;
+   }
+   if (step === 'load') {
++    _recordPageTimings('painted');
+     _eventTargetDispatch(globalThis, _trusted(new Event('load')), false, document);
+     _eventTargetDispatch(globalThis, _trusted(new PageTransitionEvent('pageshow')), false, document);
+     return;
+@@ -13914,7 +13956,15 @@ globalThis.Event = class Event {
+ 
+ // Browser resource completion must not call author-replaced constructors or dispatchEvent.
+ const _BrowserEvent = Event;
++const _resourceInitiators = { script: 'script', link: 'link', img: 'img' };
+ function _fireResourceEvent(target, type) {
++  const initiator = type === 'load' && _resourceInitiators[target.localName];
++  const address = initiator && (target.currentSrc || target.src || target.href);
++  if (address && /^https?:/.test(address)) {
++    // The preload scanner asks for parser resources once the document is here.
++    const start = Math.max(0, (performance.timing.responseEnd || 0) - (performance.timing.navigationStart || 0));
++    _recordResource(address, initiator, _resourceStarts.get(target) ?? start, _performanceNow());
++  }
+   const event = new _BrowserEvent(type);
+   _eventSetAdd(__obscuraCore.ops.__obscura_eventTrust, event);
+   return _dispatchDomEvent(target, event);
+@@ -14994,10 +15044,9 @@ globalThis.XMLSerializer = class XMLSerializer {
+     return "";
+   }
+ };
++let _recordResource = () => {}, _recordPageTimings = () => {};
+ globalThis.performance = globalThis.performance || {
+   now: _performanceNow,
+-  clearResourceTimings(){},
+-  setResourceTimingBufferSize(){},
+   timeOrigin: 0,
+   timing: { navigationStart: 0, domContentLoadedEventEnd: 0, loadEventEnd: 0 },
+   navigation: { type: 0, redirectCount: 0 },
+@@ -15017,14 +15066,14 @@ globalThis.performance = globalThis.performance || {
+     constructor() { throw new TypeError('Illegal constructor'); }
+   };
+   Object.setPrototypeOf(perf, Performance.prototype);
+-  const buffers = Object.assign(Object.create(null), {mark: [], measure: []});
++  const buffers = Object.assign(Object.create(null), {mark: [], measure: [], navigation: [], resource: [], paint: []});
+   const latestMarks = new Map();
+   const entryState = new WeakMap();
+   const observerState = new WeakMap();
+   const listState = new WeakMap();
+   const observers = new Set();
+   const entryKey = {};
+-  const supported = Object.freeze(['mark', 'measure']);
++  const supported = Object.freeze(['mark', 'measure', 'navigation', 'paint', 'resource']);
+   const timingNames = new Set([
+     'navigationStart', 'unloadEventStart', 'unloadEventEnd', 'redirectStart', 'redirectEnd',
+     'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd',
+@@ -15075,7 +15124,7 @@ globalThis.performance = globalThis.performance || {
+       return (name === undefined || data.name === name) && (type === undefined || data.entryType === type);
+     }).sort((a, b) => entryState.get(a).startTime - entryState.get(b).startTime);
+   }
+-  function allEntries() { return buffers.mark.concat(buffers.measure); }
++  function allEntries() { return [].concat(...Object.values(buffers)); }
+   function checkPerformance(receiver) {
+     if (receiver !== perf) throw new TypeError('Illegal invocation');
+   }
+@@ -15084,7 +15133,7 @@ globalThis.performance = globalThis.performance || {
+     get name() { return state(entryState, this).name; }
+     get entryType() { return state(entryState, this).entryType; }
+     get startTime() { return state(entryState, this).startTime; }
+-    get duration() { return state(entryState, this).duration; }
++    get duration() { const value = state(entryState, this).duration; return typeof value === 'function' ? value() : value; }
+     toJSON() {
+       const data = state(entryState, this);
+       return {name: data.name, entryType: data.entryType, startTime: data.startTime, duration: data.duration, detail: data.detail};
+@@ -15156,6 +15205,72 @@ globalThis.performance = globalThis.performance || {
+     if (notify) queueDelivery();
+     return entry;
+   }
++  // What the browser itself records. A resource entry carries the times this
++  // engine knows; the phases it does not time separately share their neighbour's.
++  const resourceFields = ['initiatorType', 'nextHopProtocol', 'renderBlockingStatus', 'workerStart', 'redirectStart',
++    'redirectEnd', 'fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart',
++    'requestStart', 'responseStart', 'responseEnd', 'transferSize', 'encodedBodySize', 'decodedBodySize', 'responseStatus',
++    'deliveryType', 'contentType'];
++  const navigationFields = ['unloadEventStart', 'unloadEventEnd', 'domInteractive', 'domContentLoadedEventStart',
++    'domContentLoadedEventEnd', 'domComplete', 'loadEventStart', 'loadEventEnd', 'type', 'redirectCount', 'activationStart'];
++  const withFields = (Base, fields) => {
++    const Entry = class extends Base {
++      constructor() { throw new TypeError('Illegal constructor'); }
++      toJSON() {
++        const data = state(entryState, this), json = {};
++        for (const key of Object.keys(data)) json[key] = this[key];
++        return {...json, serverTiming: []};
++      }
++    };
++    for (const field of fields) {
++      Object.defineProperty(Entry.prototype, field, {
++        configurable: true, enumerable: true,
++        get() { const value = state(entryState, this)[field]; return typeof value === 'function' ? value() : value; },
++      });
++    }
++    return Entry;
++  };
++  globalThis.PerformanceResourceTiming = withFields(PerformanceEntry, resourceFields);
++  Object.defineProperty(PerformanceResourceTiming.prototype, 'serverTiming', { configurable: true, enumerable: true, get() { return []; } });
++  globalThis.PerformanceNavigationTiming = withFields(PerformanceResourceTiming, navigationFields);
++  globalThis.PerformancePaintTiming = withFields(PerformanceEntry, []);
++  const known = (Entry, data) => {
++    const entry = Object.create(Entry.prototype);
++    entryState.set(entry, data);
++    return record(entry);
++  };
++  const network = (start, end) => ({
++    nextHopProtocol: 'h2', renderBlockingStatus: 'non-blocking', workerStart: 0, redirectStart: 0, redirectEnd: 0,
++    fetchStart: start, domainLookupStart: start, domainLookupEnd: start, connectStart: start, connectEnd: start,
++    secureConnectionStart: start, requestStart: start, responseStart: end, responseEnd: end, deliveryType: '', contentType: '',
++  });
++  _recordResource = (name, initiatorType, start, end, size = 0, status = 200) => {
++    if (buffers.resource.length >= resourceBufferSize) return;
++    known(PerformanceResourceTiming, { name, entryType: 'resource', startTime: start, duration: end - start, initiatorType,
++      ...network(start, end), transferSize: size && size + 300, encodedBodySize: size, decodedBodySize: size, responseStatus: status });
++  };
++  let resourceBufferSize = 250;
++  _recordPageTimings = moment => {
++    if (moment === 'painted') {
++      const now = perf.now();
++      for (const name of ['first-paint', 'first-contentful-paint']) known(PerformancePaintTiming, { name, entryType: 'paint', startTime: now, duration: 0 });
++      return;
++    }
++    const at = field => () => {
++      // The host times a response as a whole.
++      const time = perf.timing[field] || (field === 'responseStart' ? perf.timing.responseEnd : 0) || 0;
++      return time ? time - perf.timing.navigationStart : 0;
++    };
++    const live = {};
++    for (const field of ['fetchStart', 'domainLookupStart', 'domainLookupEnd', 'connectStart', 'connectEnd', 'secureConnectionStart',
++      'requestStart', 'responseStart', 'responseEnd', 'unloadEventStart', 'unloadEventEnd', 'domInteractive',
++      'domContentLoadedEventStart', 'domContentLoadedEventEnd', 'domComplete', 'loadEventStart', 'loadEventEnd']) live[field] = at(field);
++    known(PerformanceNavigationTiming, { name: _domParse('document_url'), entryType: 'navigation', startTime: 0,
++      ...network(0, 0), ...live, duration: at('loadEventEnd'), initiatorType: 'navigation', type: 'navigate', redirectCount: 0,
++      activationStart: 0, transferSize: 300, encodedBodySize: 0, decodedBodySize: 0, responseStatus: 200 });
++  };
++  perf.clearResourceTimings = function clearResourceTimings() { checkPerformance(this); buffers.resource = []; };
++  perf.setResourceTimingBufferSize = function setResourceTimingBufferSize(size) { checkPerformance(this); resourceBufferSize = size >>> 0; };
+   perf.mark = function mark(name, options = {}) {
+     checkPerformance(this);
+     if (!arguments.length) throw new TypeError('A mark name is required');
+@@ -15277,11 +15392,11 @@ globalThis.performance = globalThis.performance || {
+     }
+     static get supportedEntryTypes() { return supported; }
+   };
+-  for (const name of ['mark', 'measure', 'clearMarks', 'clearMeasures', 'getEntries', 'getEntriesByType', 'getEntriesByName']) {
++  for (const name of ['mark', 'measure', 'clearMarks', 'clearMeasures', 'clearResourceTimings', 'setResourceTimingBufferSize', 'getEntries', 'getEntriesByType', 'getEntriesByName']) {
+     Object.defineProperty(Performance.prototype, name, Object.getOwnPropertyDescriptor(perf, name));
+     delete perf[name];
+   }
+-  for (const name of ['Performance', 'PerformanceEntry', 'PerformanceMark', 'PerformanceMeasure', 'PerformanceObserverEntryList', 'PerformanceObserver']) {
++  for (const name of ['Performance', 'PerformanceEntry', 'PerformanceMark', 'PerformanceMeasure', 'PerformanceResourceTiming', 'PerformanceNavigationTiming', 'PerformancePaintTiming', 'PerformanceObserverEntryList', 'PerformanceObserver']) {
+     Object.defineProperty(globalThis, name, {enumerable: false});
+     const proto = globalThis[name].prototype;
+     Object.defineProperty(proto, Symbol.toStringTag, {value: name, configurable: true});
+@@ -19461,6 +19576,7 @@ function _ensureInitialFrameRealm(element, srcdoc) {
+ function _resetIframeElement(element) {
+   if (element._frameId) globalThis.__obscura_forgetFrame(element._frameId);
+   element._frameId = 0;
++  element._iframeFailed = false;
+   element._iframeOpaque = false;
+   element._iframeLoadingUrl = null;
+   element._iframeRequest = null;
+@@ -19683,6 +19799,18 @@ Object.defineProperty(globalThis, 'name', {
+ // __obscura_init, before any of the document's own scripts run: `parent ===
+ // window` is how a document decides it is top-level, and one script taking
+ // that branch wrongly is enough to change everything after it.
++// A same-origin frame reaches its page: the page hands over its own window.
++Object.defineProperty(globalThis, '__obscura_linkFrame', { value: function (frameId) {
++  const child = globalThis.__obscura_frameObjects?.[frameId]?.window;
++  const element = globalThis.__obscura_frameElements?.[frameId];
++  if (child && element) child.__obscura_linkParent(globalThis, element);
++} });
++Object.defineProperty(globalThis, '__obscura_linkParent', { value: function (parentWindow, element) {
++  for (const [name, value] of [['parent', parentWindow], ['top', parentWindow.top], ['frameElement', element]]) {
++    Object.defineProperty(globalThis, name, { value, enumerable: true, configurable: true });
++  }
++} });
++
+ function _installFramingRelationships() {
+   if (!globalThis.__obscura_frameId) return; // the page really is the top
+   for (const [name, frameId] of [
+diff --git a/crates/obscura-js/src/frame.rs b/crates/obscura-js/src/frame.rs
+index 6c2f4313..5ada27c4 100644
+--- a/crates/obscura-js/src/frame.rs
++++ b/crates/obscura-js/src/frame.rs
+@@ -47,6 +47,21 @@ impl Drop for FrameRealm {
+     }
+ }
+ 
++/// `document.referrer` of a frame under the default policy: the embedding
++/// document's address for the same origin, else only its origin.
++fn frame_referrer(parent: &str, frame: &str) -> Option<String> {
++    let mut parent = url::Url::parse(parent).ok()?;
++    let frame = url::Url::parse(frame).ok()?;
++    if !matches!(parent.scheme(), "http" | "https") || (parent.scheme() == "https" && frame.scheme() == "http") {
++        return None;
++    }
++    if parent.origin() != frame.origin() {
++        return Some(format!("{}/", parent.origin().ascii_serialization()));
++    }
++    parent.set_fragment(None);
++    Some(parent.to_string())
++}
++
+ impl FrameRealm {
+     /// Builds a frame realm around an already-fetched document.
+     ///
+@@ -109,6 +124,9 @@ impl FrameRealm {
+         state.frame_id = frame_id;
+         state.parent_frame_id = parent_frame_id;
+         state.scripting_enabled = scripting_enabled;
++        state.referrer = realms.borrow().by_frame_id(parent_frame_id)
++            .and_then(|creator| frame_referrer(&creator.borrow().url, url))
++            .unwrap_or_default();
+         state.sandbox_opaque_origin = sandbox_opaque_origin;
+         if sandbox_opaque_origin { state.inherited_origin = Some("null".to_string()); }
+         parent.share_resources_with(&mut state);
+@@ -135,7 +153,8 @@ impl FrameRealm {
+         let initialized = realm.run(parent, &format!(
+             "globalThis.__obscura_frameId = {frame_id};\
+              globalThis.__obscura_parentFrameId = {parent_frame_id};\
+-             globalThis.__obscura_init();"
++             globalThis.__obscura_init();\
++             globalThis.__documentReadyState__ = 'loading';"
+         ));
+         parent.disarm_watchdog(watchdog);
+         initialized.ok()?;
+diff --git a/crates/obscura-js/src/runtime.rs b/crates/obscura-js/src/runtime.rs
+index f88d9eb5..69cd41fd 100644
+--- a/crates/obscura-js/src/runtime.rs
++++ b/crates/obscura-js/src/runtime.rs
+@@ -9134,9 +9134,9 @@ mod tests {
+             performance.mark('other', {startTime: 2});
+             performance.measure('same', {start: 1, end: 3});
+             performance.clearMarks('same');
+-            const before = performance.getEntries().map(e => e.entryType + ':' + e.name);
++            const before = performance.getEntries().filter(e => e.entryType !== 'navigation').map(e => e.entryType + ':' + e.name);
+             performance.clearMeasures();
+-            return [before, performance.getEntries().map(e => e.name)];
++            return [before, performance.getEntries().filter(e => e.entryType !== 'navigation').map(e => e.name)];
+         })()"#).unwrap();
+         assert_eq!(result, serde_json::json!([["measure:same", "mark:other"], ["other"]]));
+     }
+@@ -9161,7 +9161,7 @@ mod tests {
+                 () => performance.getEntriesByName(),
+                 () => new PerformanceEntry(), () => new PerformanceMeasure(),
+             ].map(fn => { try { fn(); return 'none'; } catch (error) { return error.name; } });
+-            return [errors, performance.getEntries().length];
++            return [errors, performance.getEntriesByType('mark').length + performance.getEntriesByType('measure').length];
+         })()"#).unwrap();
+         assert_eq!(result, serde_json::json!([[
+             "TypeError", "TypeError", "SyntaxError", "TypeError", "TypeError", "DataCloneError",
+-- 
+2.54.0 (Apple Git-157)
+

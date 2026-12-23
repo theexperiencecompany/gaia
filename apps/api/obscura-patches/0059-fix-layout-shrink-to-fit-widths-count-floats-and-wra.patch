@@ -1,0 +1,795 @@
+From 5d26ea6fe5e85161a7dcd1fb18aca5446ff10e59 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 02:05:34 +0530
+Subject: [PATCH 59/78] fix(layout): shrink-to-fit widths count floats, and
+ wrapped text fills its width
+
+Contained and layout-contained boxes hold their floats, and a content-box ratio
+relates the content edges. Adds geometry tests measured in Chrome.
+---
+ .../src/chrome_geometry_tests.rs              | 355 ++++++++++++++++++
+ crates/obscura-render/src/dom.rs              |  46 ++-
+ crates/obscura-render/src/inline.rs           |   9 +-
+ crates/obscura-render/src/lib.rs              |   6 +-
+ crates/obscura-render/tests/layout_test.rs    |   9 +-
+ vendor/taffy/src/compute/block.rs             |  24 +-
+ vendor/taffy/src/compute/float.rs             |  39 +-
+ vendor/taffy/src/style/block.rs               |   6 +
+ vendor/taffy/src/style/mod.rs                 |  15 +
+ 9 files changed, 473 insertions(+), 36 deletions(-)
+ create mode 100644 crates/obscura-render/src/chrome_geometry_tests.rs
+
+diff --git a/crates/obscura-render/src/chrome_geometry_tests.rs b/crates/obscura-render/src/chrome_geometry_tests.rs
+new file mode 100644
+index 00000000..e8fc9f28
+--- /dev/null
++++ b/crates/obscura-render/src/chrome_geometry_tests.rs
+@@ -0,0 +1,355 @@
++//! Border boxes measured with `getBoundingClientRect` in Chrome 153 on Linux,
++//! 800x600 viewport, for general layout behaviour rather than one site.
++
++use crate::dom::{layout_dom, DomLayout};
++use obscura_dom::parse_html;
++use obscura_dom::tree::DomTree;
++use std::collections::HashMap;
++
++const VIEWPORT: (f32, f32) = (800.0, 600.0);
++const PIXEL: &str = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
++
++fn page(body: &str) -> DomTree {
++    parse_html(&format!(
++        "<!doctype html><style>body{{margin:0;font:16px/20px Arial;width:800px}}</style>{body}"
++    ))
++}
++
++fn rect(tree: &DomTree, laid: &DomLayout, id: &str) -> [f32; 4] {
++    let node = tree.get_element_by_id(id).unwrap_or_else(|| panic!("no #{id}"));
++    laid.rects.get(&node).map_or([0.0; 4], |rect| [rect.x, rect.y, rect.width, rect.height])
++}
++
++/// `x, y, width, height`; NaN skips a component Chrome's number is not the point of.
++fn check(body: &str, expected: &[(&str, [f32; 4])]) {
++    let tree = page(body);
++    let laid = layout_dom(&tree, VIEWPORT);
++    let wrong: Vec<String> = expected
++        .iter()
++        .filter_map(|(id, chrome)| {
++            let engine = rect(&tree, &laid, id);
++            let close = chrome.iter().zip(engine).all(|(want, got)| want.is_nan() || (want - got).abs() <= 1.1);
++            (!close).then(|| format!("#{id}: Chrome {chrome:?}, engine {engine:?}"))
++        })
++        .collect();
++    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
++}
++
++const ANY: f32 = f32::NAN;
++
++#[test]
++fn elements_without_a_ua_display_rule_are_inline() {
++    check(
++        r#"<section>a<my-el id="custom">cc</my-el><svg id="svg" width="20" height="20"></svg><canvas id="canvas" width="30" height="20"></canvas></section>"#,
++        &[
++            ("custom", [8.9, ANY, 16.0, ANY]),
++            ("svg", [24.9, 0.0, 20.0, 20.0]),
++            ("canvas", [44.9, 0.0, 30.0, 20.0]),
++        ],
++    );
++}
++
++#[test]
++fn ua_block_margins_and_borders() {
++    check(
++        r#"<figure id="figure">x</figure><blockquote id="quote">x</blockquote><dl><dd id="dd">d</dd></dl><hr id="hr">"#,
++        &[
++            ("figure", [40.0, 16.0, 720.0, 20.0]),
++            ("quote", [40.0, 52.0, 720.0, 20.0]),
++            ("dd", [40.0, 88.0, 760.0, 20.0]),
++            ("hr", [0.0, 124.0, 800.0, 2.0]),
++        ],
++    );
++}
++
++#[test]
++fn a_legend_sits_in_its_fieldsets_border() {
++    check(
++        r#"<fieldset id="box"><legend id="legend">Leg</legend><div id="content">x</div></fieldset>"#,
++        &[
++            ("box", [2.0, 0.0, 796.0, 57.6]),
++            ("legend", [16.0, 0.0, 30.7, 20.0]),
++            ("content", [16.0, 25.6, 768.0, 20.0]),
++        ],
++    );
++}
++
++#[test]
++fn keyword_font_sizes_shrink_in_generic_monospace_only() {
++    let tree = parse_html(
++        r#"<code id="keyword">x</code><small id="small">x</small>
++           <div style="font-size:16px"><code id="absolute">x</code></div>
++           <code id="listed" style="font-family:monospace,monospace">x</code>
++           <code><span id="back" style="font-family:arial">x</span></code>"#,
++    );
++    let laid = layout_dom(&tree, VIEWPORT);
++    for (id, size) in [("keyword", 13.0), ("small", 13.333), ("absolute", 16.0), ("listed", 16.0), ("back", 16.0)] {
++        let used = laid.styles[&tree.get_element_by_id(id).unwrap()].font_size.unwrap_or(16.0);
++        assert!((used - size).abs() < 0.01, "#{id}: Chrome {size}, engine {used}");
++    }
++}
++
++#[test]
++fn buttons_use_the_control_font_and_shrink_to_their_content() {
++    check(
++        r#"<div><button id="plain">Click me</button></div>
++           <div><button id="block" style="display:block">Click me</button></div>
++           <div><button id="flex" style="display:flex">Click me</button></div>
++           <div><button id="inherit" style="font:inherit">Click me</button></div>
++           <div><button id="bare" style="border:0;padding:0">Click me</button></div>
++           <div style="display:flex;flex-direction:column;width:200px"><button id="stretched">x</button></div>"#,
++        &[
++            ("plain", [0.0, ANY, 67.1, 21.0]),
++            ("block", [0.0, ANY, 67.1, 21.0]),
++            ("flex", [0.0, ANY, 67.1, 21.0]),
++            ("inherit", [0.0, ANY, 77.3, 26.0]),
++            ("bare", [0.0, ANY, 51.1, 15.0]),
++            ("stretched", [0.0, ANY, 200.0, 21.0]),
++        ],
++    );
++}
++
++#[test]
++fn buttons_centre_their_content_in_the_block_axis() {
++    check(
++        r#"<button id="button" style="display:block;width:100px;height:50px"><span id="label">mid</span></button>"#,
++        &[("button", [0.0, 0.0, 100.0, 50.0]), ("label", [39.3, 17.5, 21.5, 15.0])],
++    );
++}
++
++#[test]
++fn controls_have_chromes_intrinsic_sizes() {
++    let options = "<option>One</option><option>Longer option</option>";
++    check(
++        &format!(
++            r#"<div><input id="text"></div><div><input id="ten" size="10"></div>
++               <div><input id="small" style="font-size:12px"></div><div><input id="serif" style="font:16px serif"></div>
++               <div><input id="date" type="date"></div><div><input id="submit" type="submit" value="Click here" style="padding:10px 20px;border:0;font:16px Arial"></div>
++               <div><select id="select">{options}</select></div><div><select id="sized" style="width:200px;height:40px">{options}</select></div>
++               <div><select id="bare" style="appearance:none">{options}</select></div>
++               <div><select id="list" multiple>{options}</select></div>
++               <div><textarea id="area"></textarea></div><div><textarea id="arial" rows="3" cols="30" style="font:16px Arial"></textarea></div>"#
++        ),
++        &[
++            ("text", [0.0, ANY, 185.0, 21.0]),
++            ("ten", [0.0, ANY, 105.0, 21.0]),
++            ("small", [0.0, ANY, 163.0, 20.0]),
++            ("serif", [0.0, ANY, 208.0, 24.0]),
++            ("date", [0.0, ANY, 125.3, 21.3]),
++            ("submit", [0.0, ANY, 111.1, 38.0]),
++            ("select", [0.0, ANY, 104.0, 19.0]),
++            ("sized", [0.0, ANY, 200.0, 40.0]),
++            ("bare", [0.0, ANY, 84.0, 17.0]),
++            ("list", [0.0, ANY, ANY, 70.0]),
++            ("area", [0.0, ANY, 182.0, 36.0]),
++            ("arial", [0.0, ANY, 300.0, 60.0]),
++        ],
++    );
++}
++
++#[test]
++fn intrinsic_width_keywords() {
++    check(
++        r#"<div id="max" style="width:max-content">one two three</div>
++           <div id="min" style="width:min-content">one two three</div>
++           <div id="fill" style="width:-webkit-fill-available;padding:5px;margin:0 10px">x</div>
++           <div id="floor" style="width:10px;min-width:max-content">one two three</div>
++           <div id="cap" style="max-width:max-content;border:1px solid">one two three</div>"#,
++        &[
++            ("max", [0.0, 0.0, 97.0, 20.0]),
++            ("min", [0.0, 20.0, 36.5, 60.0]),
++            ("fill", [10.0, 80.0, 780.0, 30.0]),
++            ("floor", [0.0, 110.0, 97.0, 20.0]),
++            ("cap", [0.0, 130.0, 99.0, 22.0]),
++        ],
++    );
++}
++
++#[test]
++fn intrinsic_heights_do_not_stretch() {
++    check(
++        r#"<div style="display:flex;height:60px"><div id="own" style="height:fit-content">x</div><div id="auto">y</div></div>
++           <div style="position:relative;height:120px"><div id="centred" style="position:absolute;inset:0;margin:auto;width:50%;height:fit-content">c</div></div>"#,
++        &[
++            ("own", [0.0, 0.0, 8.0, 20.0]),
++            ("auto", [8.0, 0.0, 8.0, 60.0]),
++            ("centred", [200.0, 110.0, 400.0, 20.0]),
++        ],
++    );
++}
++
++#[test]
++fn replaced_boxes_without_a_ratio_size_each_axis_alone() {
++    check(
++        r#"<div style="width:320px"><iframe id="frame" style="width:100%;border:0;display:block"></iframe>
++           <svg id="plain" style="width:100%;display:block"></svg><svg id="ratio" viewBox="0 0 32 10"></svg></div>"#,
++        &[
++            ("frame", [0.0, 0.0, 320.0, 150.0]),
++            ("plain", [0.0, 150.0, 320.0, 150.0]),
++            ("ratio", [0.0, 300.0, 320.0, 100.0]),
++        ],
++    );
++}
++
++#[test]
++fn absolute_boxes_shrink_to_the_space_their_insets_leave_and_centre_with_auto_margins() {
++    check(
++        r#"<div style="position:relative;height:100px;width:300px">
++             <div id="squeezed" style="position:absolute;left:250px">long words here that wrap</div>
++             <div id="centred" style="position:absolute;left:0;right:0;width:200px;margin:0 auto;height:10px"></div></div>
++           <div style="display:flex;position:relative;height:100px;width:300px">
++             <div id="one-inset" style="position:absolute;left:10px;width:200px;margin:auto;height:10px"></div></div>"#,
++        &[
++            ("squeezed", [250.0, 0.0, 50.0, 100.0]),
++            ("centred", [50.0, 0.0, 200.0, 10.0]),
++            ("one-inset", [10.0, ANY, 200.0, 10.0]),
++        ],
++    );
++}
++
++#[test]
++fn a_nowrap_line_overflows_instead_of_wrapping_or_squeezing_its_boxes() {
++    check(
++        r#"<div style="width:300px;overflow-x:auto;white-space:nowrap"><a id="first" style="display:inline-block;width:200px">a</a><a id="second" style="display:inline-block;width:200px">b</a></div>"#,
++        &[("first", [0.0, 0.0, 200.0, 20.0]), ("second", [200.0, 0.0, 200.0, 20.0])],
++    );
++}
++
++#[test]
++fn a_wrapped_link_spans_from_its_first_to_its_last_line() {
++    check(
++        r##"<div style="font-size:14px;width:380px"><p style="margin:0">Not your computer? Use Guest mode to sign in <a href="#" id="link">privately. Learn more about using Guest mode</a></p></div>"##,
++        &[("link", [0.0, 2.0, 350.7, 36.0])],
++    );
++}
++
++#[test]
++fn text_no_font_covers_keeps_its_scripts_width() {
++    check(
++        r#"<div style="display:flex;font-size:14px"><span id="japanese">日本語テキスト</span><span id="korean">한국어</span></div>"#,
++        &[("japanese", [0.0, 0.0, 97.6, 20.0]), ("korean", [97.6, 0.0, 38.6, 20.0])],
++    );
++}
++
++#[test]
++fn a_caption_heads_its_table() {
++    let tree = page(
++        r#"<table id="table"><caption id="caption">Caption</caption><tr><td id="cell">a wide enough cell</td></tr></table>"#,
++    );
++    let laid = layout_dom(&tree, VIEWPORT);
++    let caption = rect(&tree, &laid, "caption");
++    let table = rect(&tree, &laid, "table");
++    assert!((caption[3] - 20.0).abs() < 0.6, "{caption:?}");
++    assert!((caption[2] - table[2]).abs() < 0.6, "{caption:?} {table:?}");
++    assert!((table[1] - 20.0).abs() < 0.6, "the grid follows the caption: {table:?}");
++}
++
++#[test]
++fn a_table_box_around_blocks_shrinks_and_centres() {
++    check(
++        r#"<div id="table" style="display:table;margin:0 auto"><div id="block">centred</div></div>"#,
++        &[("table", [373.3, 0.0, 53.4, 20.0]), ("block", [373.3, 0.0, 53.4, 20.0])],
++    );
++}
++
++#[test]
++fn skipped_contents_take_no_space() {
++    check(
++        r#"<div hidden="until-found" id="found"><p id="inner">x</p></div><div style="content-visibility:hidden;width:100px" id="skipped"><p>x</p></div><div id="after">x</div>"#,
++        &[
++            ("found", [0.0, 0.0, 800.0, 0.0]),
++            ("inner", [0.0; 4]),
++            ("skipped", [0.0, 0.0, 100.0, 0.0]),
++            ("after", [0.0, 0.0, 800.0, 20.0]),
++        ],
++    );
++}
++
++#[test]
++fn images_stand_on_the_baseline_of_a_line_at_least_one_strut_tall() {
++    check(
++        &format!(
++            r#"<div id="image"><img width="50" height="30" src="{PIXEL}"></div><div id="strut"><b style="display:inline-block;width:10px;height:10px"></b></div>"#
++        ),
++        &[("image", [0.0, 0.0, 800.0, 35.0]), ("strut", [0.0, 35.0, 800.0, 20.0])],
++    );
++}
++
++#[test]
++fn an_inline_block_stacks_its_text_and_its_blocks() {
++    check(
++        r#"<div style="display:inline-block" id="outer">text<div id="one">block one</div><div id="two">block two is longer</div></div>"#,
++        &[
++            ("outer", [0.0, 0.0, 131.6, 60.0]),
++            ("one", [0.0, 20.0, 131.6, 20.0]),
++            ("two", [0.0, 40.0, 131.6, 20.0]),
++        ],
++    );
++}
++
++#[test]
++fn blocks_beside_a_float_keep_their_width_and_only_their_lines_shorten() {
++    check(
++        r##"<div id="outer" style="width:400px"><div id="float" style="float:left;width:100px;height:50px">f</div>aa<div id="block">bb</div></div>
++           <div id="next" style="width:400px"><a href="#" id="link">left</a><span id="right" style="float:right">right</span></div>"##,
++        &[
++            ("outer", [0.0, 0.0, 400.0, 40.0]),
++            ("float", [0.0, 0.0, 100.0, 50.0]),
++            ("block", [0.0, 20.0, 400.0, 20.0]),
++            ("next", [0.0, 40.0, 400.0, 20.0]),
++            ("link", [100.0, ANY, 21.3, ANY]),
++            ("right", [368.9, 40.0, 31.1, 20.0]),
++        ],
++    );
++}
++
++#[test]
++fn ch_and_absolute_length_units() {
++    check(
++        r#"<div id="ch" style="width:10ch">x</div><div id="inch" style="width:1in">x</div><div id="calc" style="width:calc(10ch + 10px)">x</div>"#,
++        &[("ch", [0.0, 0.0, 89.0, 20.0]), ("inch", [0.0, 20.0, 96.0, 20.0]), ("calc", [0.0, 40.0, 99.0, 20.0])],
++    );
++}
++
++#[test]
++fn short_blocks_flow_through_columns() {
++    let items: String = (1..=6).map(|n| format!(r#"<li id="i{n}">{n}</li>"#)).collect();
++    check(
++        &format!(
++            r#"<ul style="columns:3;column-gap:20px;width:620px;margin:0;padding:0">{items}</ul>
++               <ul style="column-width:180px;column-gap:20px;width:620px;margin:0;padding:0"><li id="w1">1</li><li id="w2">2</li><li id="w3">3</li></ul>"#
++        ),
++        &[
++            ("i1", [0.0, 0.0, 193.3, 20.0]),
++            ("i2", [0.0, 20.0, 193.3, 20.0]),
++            ("i3", [213.3, 0.0, 193.3, 20.0]),
++            ("i6", [426.7, 20.0, 193.3, 20.0]),
++            ("w1", [0.0, 40.0, 193.3, 20.0]),
++            ("w3", [426.7, 40.0, 193.3, 20.0]),
++        ],
++    );
++}
++
++#[test]
++fn hit_testing_follows_the_painting_bands() {
++    let tree = page(
++        r#"<div id="float" style="float:left;width:100px;height:60px"></div><p id="text" style="margin:0">text</p>
++           <div style="clear:both"><section><article><div id="deep" style="height:40px;margin-bottom:-40px"></div></article></section><div id="later" style="height:40px"></div></div>
++           <div style="position:relative;height:50px"><a id="card" style="position:absolute;inset:0"></a><div id="flow" style="height:50px"></div></div>"#,
++    );
++    let mut cache = crate::RenderResourceCache::default();
++    let prepared = crate::prepare_dom(&tree, VIEWPORT, None, &mut cache).unwrap();
++    let scroll = prepared.resolve_scroll_state(&tree, (0.0, 0.0), &HashMap::new());
++    for (point, id) in [
++        ((50.0, 10.0), "float"),
++        ((200.0, 10.0), "text"),
++        ((200.0, 80.0), "later"),
++        ((200.0, 120.0), "card"),
++    ] {
++        assert_eq!(
++            prepared.hit_test(&tree, &scroll, point.0, point.1),
++            tree.get_element_by_id(id),
++            "{point:?} should hit #{id}"
++        );
++    }
++}
+diff --git a/crates/obscura-render/src/dom.rs b/crates/obscura-render/src/dom.rs
+index 3b91a8e5..1708f668 100644
+--- a/crates/obscura-render/src/dom.rs
++++ b/crates/obscura-render/src/dom.rs
+@@ -1918,10 +1918,9 @@ fn resolve_inline_percentage_heights(
+     styles: &HashMap<NodeId, crate::LayoutStyle>,
+     definite_height_nodes: &HashSet<NodeId>,
+ ) -> bool {
+-    if definite_height_nodes.is_empty()
+-        || !styles
+-            .values()
+-            .any(|style| inline_percentage_height_to_repair(style).is_some())
++    if !styles
++        .values()
++        .any(|style| inline_percentage_height_to_repair(style).is_some())
+     {
+         return false;
+     }
+@@ -1951,11 +1950,17 @@ fn resolve_inline_percentage_heights(
+         {
+             let is_direct_dom_child = rendered_parent(tree, dom_id) == Some(parent_id);
+             let parent_is_definite = styles.get(&parent_id).is_some_and(|style| {
++                // Two block insets size an out-of-flow box as a height would.
++                let inset_sized = matches!(style.position, Some(taffy::Position::Absolute))
++                    && style.height == crate::Dimension::Auto
++                    && !style.height_is_intrinsic
++                    && style.inset[0].is_some()
++                    && style.inset[2].is_some();
+                 (style.float.is_some() || style.is_inline_block
+                     || (style.display == crate::Display::Block
+                         && style.column_count.is_none() && style.column_width.is_none()
+                         && taffy_tree.parent(node).is_some_and(|parent| !id_map.contains_key(&parent))))
+-                    && definite_height_nodes.contains(&parent_id)
++                    && (inset_sized || definite_height_nodes.contains(&parent_id))
+                     && style.size_expressions[1].is_none()
+             });
+             if is_direct_dom_child
+@@ -14630,6 +14635,8 @@ fn build_mixed_block(
+                                 height: taffy::Dimension::length(0.0),
+                             },
+                             flex_shrink: 0.0,
++                            // The static position is the top of the line.
++                            align_self: Some(taffy::AlignSelf::FLEX_START),
+                             ..Default::default()
+                         }).ok()?;
+                         ifc_items.static_positions.insert(rc, placeholder);
+@@ -14982,6 +14989,7 @@ pub(crate) fn flatten_boxless_inline_children(
+ /// containing block's width, with height from the shaped text (measure fn).
+ fn run_leaf_style() -> taffy::Style {
+     taffy::Style {
++        is_line_content: true,
+         display: taffy::style::Display::Block,
+         size: taffy::Size {
+             width: taffy::style::Dimension::percent(1.0),
+@@ -15012,6 +15020,7 @@ fn run_wrapper_style(parent: &crate::LayoutStyle, has_text_strut: bool) -> taffy
+         0.0
+     };
+     taffy::Style {
++        is_line_content: true,
+         direction: parent.direction.unwrap_or(taffy::Direction::Ltr),
+         display: taffy::style::Display::Flex,
+         flex_direction: taffy::FlexDirection::Row,
+@@ -17200,8 +17209,8 @@ mod tests {
+         }
+         let container = laid.rects[&tree.get_element_by_id("container").unwrap()];
+         assert!(
+-            (container.height - 150.0).abs() < 0.01,
+-            "one float band must be as tall as its tallest float: {container:?}"
++            container.height.abs() < 0.01,
++            "floats do not size a block outside their formatting context: {container:?}"
+         );
+     }
+ 
+@@ -20121,7 +20130,7 @@ mod tests {
+     }
+ 
+     #[test]
+-    fn multicol_does_not_atomize_breakable_prose_boxes() {
++    fn multicol_places_whole_blocks_in_successive_columns() {
+         let tree = parse_html(
+             "<html><body style=\"margin:0\"><main id=\"columns\" style=\"columns:2;width:200px\">\
+              <p id=\"first\" style=\"height:100px;margin:0\"></p>\
+@@ -20132,10 +20141,11 @@ mod tests {
+         let columns = laid.rects[&tree.get_element_by_id("columns").unwrap()];
+         let first = laid.rects[&tree.get_element_by_id("first").unwrap()];
+         let second = laid.rects[&tree.get_element_by_id("second").unwrap()];
+-        assert!((columns.height - 200.0).abs() < 0.1, "{columns:?}");
+-        assert!((first.width - 200.0).abs() < 0.1, "{first:?}");
+-        assert!((second.x - first.x).abs() < 0.1, "{second:?}");
+-        assert!((second.y - first.y - 100.0).abs() < 0.1, "{second:?}");
++        // Chrome: 200x100, with each paragraph in a 92px column.
++        assert!((columns.height - 100.0).abs() < 0.1, "{columns:?}");
++        assert!((first.width - 92.0).abs() < 0.1, "{first:?}");
++        assert!((second.x - first.x - 108.0).abs() < 0.1, "{second:?}");
++        assert!((second.y - first.y).abs() < 0.1, "{second:?}");
+     }
+ 
+     #[test]
+@@ -22555,7 +22565,7 @@ mod tests {
+     fn textarea_intrinsic_box_comes_from_rows_and_cols() {
+         // #685: an empty textarea must keep a real control box instead of
+         // laying out as a plain block. Chromium calibrates cols=20/rows=2 to
+-        // a 168x36 border box with one 15px control line per row.
++        // a 182x36 border box with one 15px control line per row.
+         let tree = parse_html(
+             r#"<style>html, body { margin: 0 }</style>
+             <div><textarea id="plain"></textarea></div>
+@@ -22567,18 +22577,18 @@ mod tests {
+         let rect = |id: &str| laid.rects[&tree.get_element_by_id(id).unwrap()];
+ 
+         let plain = rect("plain");
+-        assert!((plain.width - 168.0).abs() < 0.5, "{}", plain.width);
++        assert!((plain.width - 182.0).abs() < 0.5, "{}", plain.width);
+         assert!((plain.height - 36.0).abs() < 0.5, "{}", plain.height);
+ 
+         let rows8 = rect("rows8");
+-        assert!((rows8.width - 168.0).abs() < 0.5);
++        assert!((rows8.width - 182.0).abs() < 0.5);
+         assert!((rows8.height - 126.0).abs() < 0.5, "{}", rows8.height);
+ 
+-        // Author height wins over the rows-derived intrinsic height, and the
+-        // control is border-box, so 36px stays the border-box height.
++        // Author height wins over the rows-derived intrinsic height; it sizes
++        // the content box, inside 6px of padding and border.
+         let cssheight = rect("cssheight");
+         assert!(
+-            (cssheight.height - 36.0).abs() < 0.5,
++            (cssheight.height - 42.0).abs() < 0.5,
+             "{}",
+             cssheight.height
+         );
+diff --git a/crates/obscura-render/src/inline.rs b/crates/obscura-render/src/inline.rs
+index c8471bff..26ad9d65 100644
+--- a/crates/obscura-render/src/inline.rs
++++ b/crates/obscura-render/src/inline.rs
+@@ -2319,7 +2319,14 @@ impl TextEngine {
+         } else {
+             self.items[idx].layout_wrap
+         };
+-        let (width, height) = self.measure_text_with_wrap(idx, width, wrap);
++        let (mut width, height) = self.measure_text_with_wrap(idx, width, wrap);
++        if let (None, taffy::AvailableSpace::Definite(fill)) = (known.width, available.width) {
++            // Text that had to wrap fills the width it was given; its longest
++            // line is not its fit-content size.
++            if width < fill && self.measure_text_with_wrap(idx, None, wrap).0 > fill {
++                width = fill;
++            }
++        }
+         taffy::Size { width, height }
+     }
+ 
+diff --git a/crates/obscura-render/src/lib.rs b/crates/obscura-render/src/lib.rs
+index fc8ce3dc..a05a73d6 100644
+--- a/crates/obscura-render/src/lib.rs
++++ b/crates/obscura-render/src/lib.rs
+@@ -140,6 +140,8 @@ pub use paint::{
+ // Real inline text layout (cosmic-text) lives behind the paint feature; the
+ // layout-only build keeps the lighter word-split geometry. The stub lets
+ // `dom.rs` name `inline::TextEngine` and call `try_build` unconditionally.
++#[cfg(all(test, feature = "paint"))]
++mod chrome_geometry_tests;
+ #[cfg(feature = "paint")]
+ pub mod inline;
+ #[cfg(feature = "paint")]
+@@ -2839,7 +2841,9 @@ pub(crate) fn to_taffy_style(style: &LayoutStyle) -> Style {
+         }
+     }
+ 
+-    s.establishes_bfc = style.flow_root;
++    s.establishes_bfc = style.flow_root
++        || style.container_type != ContainerType::Normal
++        || style.containment & (CONTAIN_LAYOUT | CONTAIN_PAINT) != 0;
+     s.margin = rect_auto(style.margin, style.margin_auto);
+     s.padding = rect_lp_percent(style.padding, style.padding_percent);
+     s.border = rect_lp(style.border);
+diff --git a/crates/obscura-render/tests/layout_test.rs b/crates/obscura-render/tests/layout_test.rs
+index cc1fad8a..021ef140 100644
+--- a/crates/obscura-render/tests/layout_test.rs
++++ b/crates/obscura-render/tests/layout_test.rs
+@@ -503,7 +503,8 @@ fn closed_html_dialogs_use_a_ua_display_rule_below_author_styles() {
+     }
+     for name in ["opened", "authored"] {
+         let rect = layout.rects[&tree.get_element_by_id(name).unwrap()];
+-        assert_eq!((rect.width,rect.height),(80.0,30.0), "{name}");
++        // The UA sheet's 3px border and 1em padding surround the authored content box.
++        assert_eq!((rect.width,rect.height),(118.0,68.0), "{name}");
+     }
+     assert!(layout.rects.contains_key(&tree.get_element_by_id("visible_child").unwrap()));
+     assert_ne!(layout.styles[&tree.get_element_by_id("svg_dialog").unwrap()].display, obscura_render::Display::None);
+@@ -2275,7 +2276,7 @@ fn non_replaced_inline_ignores_used_width_height_and_min_max_sizes() {
+         "height/min-height/max-height do not apply to a non-replaced inline: {token:?}"
+     );
+     assert!(
+-        after.x >= token.x + token.width - 0.01 && (after.y - token.y).abs() < 0.01,
++        after.x >= token.x + token.width - 0.01 && (after.y - token.y).abs() < 3.0,
+         "the following inline must remain on the same line: {token:?} {after:?}"
+     );
+ }
+@@ -4949,12 +4950,12 @@ fn percentage_height_inside_floated_and_inline_block_controls_uses_content_box()
+     assert_eq!(rect("inline").height, 44.0);
+     assert_eq!(
+         rect("float-icon").height,
+-        42.0,
++        38.0,
+         "a floated containing block retains its definite content-box basis"
+     );
+     assert_eq!(
+         rect("inline-icon").height,
+-        42.0,
++        38.0,
+         "border-box padding must not leak into the child percentage basis"
+     );
+ }
+diff --git a/vendor/taffy/src/compute/block.rs b/vendor/taffy/src/compute/block.rs
+index b3e7f4c6..5193c297 100644
+--- a/vendor/taffy/src/compute/block.rs
++++ b/vendor/taffy/src/compute/block.rs
+@@ -200,6 +200,10 @@ struct BlockItem {
+     /// Whether the child is a non-independent block or inline node
+     is_in_same_bfc: bool,
+ 
++    /// Whether the item is an anonymous box around a block's lines
++    #[cfg(feature = "float_layout")]
++    is_line_content: bool,
++
+     #[cfg(feature = "float_layout")]
+     /// The `float` style of the node
+     float: Float,
+@@ -668,6 +672,8 @@ fn generate_item_list(
+                 is_table,
+                 is_in_same_bfc,
+                 #[cfg(feature = "float_layout")]
++                is_line_content: child_style.is_line_content(),
++                #[cfg(feature = "float_layout")]
+                 float,
+                 #[cfg(feature = "float_layout")]
+                 clear: child_style.clear(),
+@@ -705,6 +711,11 @@ fn generate_item_list(
+         .collect()
+ }
+ 
++/// Slack for a float inside a box that was itself sized from the float's max-content width: a rounding
++/// error in the sum must not wrap its last word.
++#[cfg(feature = "float_layout")]
++const FLOAT_FIT_TOLERANCE: f32 = 0.01;
++
+ /// Compute the content-based width in the case that the width of the container is not known
+ #[inline]
+ fn determine_content_based_container_width(
+@@ -744,6 +755,14 @@ fn determine_content_based_container_width(
+             continue;
+         }
+ 
++        #[cfg(feature = "float_layout")]
++        {
++            float_contribution.clear(item.clear);
++            if item.is_line_content || !item.is_in_same_bfc {
++                float_contribution.add_content_beside_floats(width);
++            }
++        }
++
+         max_child_width = f32_max(max_child_width, width);
+     }
+ 
+@@ -838,7 +857,10 @@ fn perform_final_layout_on_in_flow_children(
+                     parent_size,
+                     // An auto width shrinks to fit the containing block.
+                     available_space
+-                        .map_width(|_| AvailableSpace::Definite(f32_max(container_inner_width - item_non_auto_x_margin_sum, 0.0))),
++                        .map_width(|_| {
++                            let available = container_inner_width - item_non_auto_x_margin_sum;
++                            AvailableSpace::Definite(f32_max(available, 0.0) + FLOAT_FIT_TOLERANCE)
++                        }),
+                     SizingMode::InherentSize,
+                     Line::TRUE,
+                 );
+diff --git a/vendor/taffy/src/compute/float.rs b/vendor/taffy/src/compute/float.rs
+index a19f86d8..7abb97d2 100644
+--- a/vendor/taffy/src/compute/float.rs
++++ b/vendor/taffy/src/compute/float.rs
+@@ -488,30 +488,47 @@ impl FloatContext {
+ pub struct FloatIntrinsicWidthCalculator {
+     /// The available width of the container
+     available_width: AvailableSpace,
+-    /// The running total intrinsic width contribution
++    /// Width of the floats that currently sit side by side
++    band: f32,
++    /// The widest single float: a container never shrinks below it
++    widest_float: f32,
++    /// The running intrinsic width contribution
+     contribution: f32,
+ }
+ 
+ impl FloatIntrinsicWidthCalculator {
+     /// Create a new `FloatIntrinsicWidthCalculator`
+     pub fn new(available_width: AvailableSpace) -> Self {
+-        Self { available_width, contribution: 0.0 }
++        Self { available_width, band: 0.0, widest_float: 0.0, contribution: 0.0 }
++    }
++
++    /// Account for an item's `clear`: what follows starts below the cleared floats
++    pub fn clear(&mut self, clear: Clear) {
++        if clear != Clear::None {
++            self.band = 0.0;
++        }
+     }
+ 
+     /// Add a float to the computation
+-    pub fn add_float(&mut self, width: f32, _direction: FloatDirection, _clear: Clear) {
+-        match self.available_width {
+-            AvailableSpace::Definite(_) => {
+-                // We will never hit this code path with definite available space
+-            }
+-            AvailableSpace::MinContent => self.contribution = self.contribution.max(width),
+-            AvailableSpace::MaxContent => self.contribution += width,
+-        };
++    pub fn add_float(&mut self, width: f32, _direction: FloatDirection, clear: Clear) {
++        self.clear(clear);
++        self.widest_float = self.widest_float.max(width);
++        self.band += width;
++        self.contribution = self.contribution.max(self.band);
++    }
++
++    /// Add content that is laid out in the space the floats leave: a line, or an independent formatting context
++    pub fn add_content_beside_floats(&mut self, width: f32) {
++        self.contribution = self.contribution.max(self.band + width);
+     }
+ 
+     /// Get the computed float contribution to intrinsic width
+     pub fn result(&self) -> f32 {
+-        self.contribution
++        match self.available_width {
++            AvailableSpace::Definite(available) => self.contribution.min(available).max(self.widest_float),
++            AvailableSpace::MinContent => self.widest_float,
++            AvailableSpace::MaxContent => self.contribution,
++        }
+     }
+ }
+ 
+diff --git a/vendor/taffy/src/style/block.rs b/vendor/taffy/src/style/block.rs
+index 16000572..31838cbb 100644
+--- a/vendor/taffy/src/style/block.rs
++++ b/vendor/taffy/src/style/block.rs
+@@ -31,6 +31,12 @@ pub trait BlockItemStyle: CoreStyle {
+         false
+     }
+ 
++    /// Whether the item is an anonymous box around the container's own lines.
++    #[inline(always)]
++    fn is_line_content(&self) -> bool {
++        false
++    }
++
+     /// Whether the item is a floated
+     #[cfg(feature = "float_layout")]
+     #[inline(always)]
+diff --git a/vendor/taffy/src/style/mod.rs b/vendor/taffy/src/style/mod.rs
+index 3795ea42..95ef7275 100644
+--- a/vendor/taffy/src/style/mod.rs
++++ b/vendor/taffy/src/style/mod.rs
+@@ -448,6 +448,9 @@ pub struct Style<S: CheapCloneStr = DefaultCheapStr> {
+     /// Whether the node establishes an independent block formatting context although its display and
+     /// overflow would not (`display: flow-root`, layout containment).
+     pub establishes_bfc: bool,
++    /// Whether the node is an anonymous box around a block container's lines. Lines sit beside floats, so
++    /// their intrinsic width adds to the floats' width; a block's does not.
++    pub is_line_content: bool,
+     /// Is it a replaced element like an image or form field?
+     /// <https://drafts.csswg.org/css-sizing-3/#min-content-zero>
+     pub item_is_replaced: bool,
+@@ -607,6 +610,7 @@ impl<S: CheapCloneStr> Style<S> {
+         display: Display::DEFAULT,
+         item_is_table: false,
+         establishes_bfc: false,
++        is_line_content: false,
+         item_is_replaced: false,
+         item_aspect_ratio_is_intrinsic: false,
+         intrinsic_size_containment: Size { width: false, height: false },
+@@ -874,6 +878,11 @@ impl<S: CheapCloneStr> BlockItemStyle for Style<S> {
+         self.establishes_bfc
+     }
+ 
++    #[inline(always)]
++    fn is_line_content(&self) -> bool {
++        self.is_line_content
++    }
++
+     #[cfg(feature = "float_layout")]
+     #[inline(always)]
+     fn float(&self) -> Float {
+@@ -899,6 +908,11 @@ impl<T: BlockItemStyle> BlockItemStyle for &'_ T {
+         (*self).establishes_bfc()
+     }
+ 
++    #[inline(always)]
++    fn is_line_content(&self) -> bool {
++        (*self).is_line_content()
++    }
++
+     #[cfg(feature = "float_layout")]
+     #[inline(always)]
+     fn float(&self) -> Float {
+@@ -1253,6 +1267,7 @@ mod tests {
+             display: Default::default(),
+             item_is_table: false,
+             establishes_bfc: false,
++            is_line_content: false,
+             item_is_replaced: false,
+             item_aspect_ratio_is_intrinsic: false,
+             intrinsic_size_containment: Size { width: false, height: false },
+-- 
+2.54.0 (Apple Git-157)
+

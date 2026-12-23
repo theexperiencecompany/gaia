@@ -1,0 +1,202 @@
+From 2d3cc3a75e87a9a88e42129c938162729684c0b4 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 07:08:17 +0530
+Subject: [PATCH 50/78] fix(net): a body the connection ends is complete
+ without a TLS close_notify
+
+---
+ crates/obscura-js/src/ops.rs          | 13 +++--
+ crates/obscura-net/src/client.rs      | 71 ++++++++++++++++++++++++---
+ crates/obscura-net/src/lib.rs         |  2 +-
+ crates/obscura-net/src/wreq_client.rs | 13 +++--
+ 4 files changed, 80 insertions(+), 19 deletions(-)
+
+diff --git a/crates/obscura-js/src/ops.rs b/crates/obscura-js/src/ops.rs
+index f937a814..d5affe6f 100644
+--- a/crates/obscura-js/src/ops.rs
++++ b/crates/obscura-js/src/ops.rs
+@@ -1255,11 +1255,14 @@ async fn read_body_chunks(
+             )));
+         }
+     }
+-    while let Some(chunk) = response
+-        .chunk()
+-        .await
+-        .map_err(|e| deno_error::JsErrorBox::generic(e.to_string()))?
+-    {
++    let ends_with_connection = obscura_net::ends_with_connection(response.headers());
++    loop {
++        let chunk = match response.chunk().await {
++            Ok(Some(chunk)) => chunk,
++            Ok(None) => break,
++            Err(error) if ends_with_connection && obscura_net::is_unannounced_close(&error) => break,
++            Err(error) => return Err(deno_error::JsErrorBox::generic(error.to_string())),
++        };
+         if progress.len() + chunk.len() > max {
+             return Err(deno_error::JsErrorBox::generic(format!(
+                 "response body exceeds the maximum of {max} bytes"
+diff --git a/crates/obscura-net/src/client.rs b/crates/obscura-net/src/client.rs
+index cc5d12b6..e0be0fac 100644
+--- a/crates/obscura-net/src/client.rs
++++ b/crates/obscura-net/src/client.rs
+@@ -929,6 +929,25 @@ impl BodyReadFailure {
+     pub(crate) fn failed(error: ObscuraNetError) -> Self { Self { error, timeout: false } }
+ }
+ 
++/// Whether only the connection's close marks the end of a body: no length and
++/// no chunks announced.
++pub fn ends_with_connection(headers: &HeaderMap) -> bool {
++    !headers.contains_key("content-length") && !headers.contains_key("transfer-encoding")
++}
++
++/// Whether a failed read is such a body's end, from a server that closes
++/// without TLS close_notify. Browsers take the body as complete.
++pub fn is_unannounced_close(error: &(dyn std::error::Error + 'static)) -> bool {
++    let mut cause = Some(error);
++    while let Some(error) = cause {
++        if error.downcast_ref::<std::io::Error>().is_some_and(|io| io.kind() == std::io::ErrorKind::UnexpectedEof) {
++            return true;
++        }
++        cause = error.source();
++    }
++    false
++}
++
+ async fn read_reqwest_body_into(
+     mut response: reqwest::Response,
+     url: &Url,
+@@ -942,12 +961,17 @@ async fn read_reqwest_body_into(
+         .unwrap_or(0)
+         .min(limit);
+     body.reserve_exact(capacity);
+-    while let Some(chunk) = response.chunk().await.map_err(|error| {
+-        BodyReadFailure {
+-            timeout: error.is_timeout(),
+-            error: ObscuraNetError::Network(format!("Failed to read body: {}", error_chain(&error))),
+-        }
+-    })? {
++    let ends_with_connection = ends_with_connection(response.headers());
++    loop {
++        let chunk = match response.chunk().await {
++            Ok(Some(chunk)) => chunk,
++            Ok(None) => break,
++            Err(error) if ends_with_connection && is_unannounced_close(&error) => break,
++            Err(error) => return Err(BodyReadFailure {
++                timeout: error.is_timeout(),
++                error: ObscuraNetError::Network(format!("Failed to read body: {}", error_chain(&error))),
++            }),
++        };
+         if chunk.len() > limit.saturating_sub(body.len()) {
+             return Err(BodyReadFailure::failed(response_too_large(url, limit)));
+         }
+@@ -3573,8 +3597,10 @@ mod ssrf_tests {
+         let ca_cert = ca_params.self_signed(&ca_key).unwrap();
+ 
+         let leaf_key = rcgen::KeyPair::generate().unwrap();
+-        let leaf_params =
++        let mut leaf_params =
+             rcgen::CertificateParams::new(vec!["127.0.0.1".to_string()]).unwrap();
++        // Under the CA's own name it would pass for self-signed.
++        leaf_params.distinguished_name.push(rcgen::DnType::CommonName, "127.0.0.1");
+         let leaf_cert = leaf_params.signed_by(&leaf_key, &ca_cert, &ca_key).unwrap();
+ 
+         let certs = vec![tokio_rustls::rustls::pki_types::CertificateDer::from(
+@@ -3601,8 +3627,17 @@ mod ssrf_tests {
+                         return; // Handshake rejection is the point of one test.
+                     };
+                     let mut buf = [0u8; 1024];
+-                    let _ = tls.read(&mut buf).await;
++                    let read = tls.read(&mut buf).await.unwrap_or(0);
+                     let body = "private ca ok";
++                    let request = String::from_utf8_lossy(&buf[..read]).into_owned();
++                    if let Some(length) = request.strip_prefix("GET /unclosed").and_then(|rest| rest.split(' ').next()) {
++                        // The connection drops without close_notify.
++                        let length = length.strip_prefix('?').map(|n| format!("content-length: {n}\r\n")).unwrap_or_default();
++                        let _ = tls.write_all(format!(
++                            "HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\n{length}connection: close\r\n\r\n{body}").as_bytes()).await;
++                        let _ = tls.flush().await;
++                        return;
++                    }
+                     let resp = format!(
+                         "HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
+                         body.len(),
+@@ -3637,6 +3672,26 @@ mod ssrf_tests {
+         assert_eq!(resp.text(), "private ca ok");
+     }
+ 
++    #[tokio::test]
++    async fn a_body_the_connection_ends_needs_no_tls_close_notify() {
++        let (port, ca_pem) = https_fixture_with_private_ca().await;
++        let ca_file = tempfile::NamedTempFile::new().unwrap();
++        std::fs::write(ca_file.path(), ca_pem).unwrap();
++        std::env::set_var("SSL_CERT_FILE", ca_file.path());
++        let unclosed = Url::parse(&format!("https://127.0.0.1:{port}/unclosed")).unwrap();
++        let truncated = Url::parse(&format!("https://127.0.0.1:{port}/unclosed?99")).unwrap();
++
++        let client = ObscuraHttpClient::with_full_options(Arc::new(CookieJar::new()), None, true);
++        assert_eq!(client.fetch(&unclosed).await.expect("the close ends the body").text(), "private ca ok");
++        assert!(client.fetch(&truncated).await.is_err(), "an announced length must arrive");
++        #[cfg(feature = "stealth")]
++        {
++            let client = crate::StealthHttpClient::with_proxy(Arc::new(CookieJar::new()), None, true);
++            assert_eq!(client.fetch(&unclosed).await.expect("the close ends the body").text(), "private ca ok");
++            assert!(client.fetch(&truncated).await.is_err(), "an announced length must arrive");
++        }
++    }
++
+     #[tokio::test]
+     async fn configured_roots_trust_a_private_ca_via_ssl_cert_dir() {
+         let (port, ca_pem) = https_fixture_with_private_ca().await;
+diff --git a/crates/obscura-net/src/lib.rs b/crates/obscura-net/src/lib.rs
+index 2f868f93..0cedc743 100644
+--- a/crates/obscura-net/src/lib.rs
++++ b/crates/obscura-net/src/lib.rs
+@@ -17,7 +17,7 @@ mod body_progress;
+ pub use body_progress::BodyProgress;
+ 
+ pub use client::{
+-    env_allows_private_network, is_forbidden_ip, reqwest_proxy, validate_proxy_url,
++    ends_with_connection, env_allows_private_network, is_forbidden_ip, is_unannounced_close, reqwest_proxy, validate_proxy_url,
+     CallbackRegistry, ObscuraHttpClient, ObscuraNetError, RequestCallback, RequestCredentials,
+     RequestInfo, RequestMode, ResourceRequest, ResourceType, Response, ResponseCallback,
+     SsrfGuardResolver,
+diff --git a/crates/obscura-net/src/wreq_client.rs b/crates/obscura-net/src/wreq_client.rs
+index 7023b7d3..1d84c298 100644
+--- a/crates/obscura-net/src/wreq_client.rs
++++ b/crates/obscura-net/src/wreq_client.rs
+@@ -23,7 +23,7 @@ pub const STEALTH_UA_PLATFORM: &str = StealthPlatform::Windows.ua_platform();
+ pub const STEALTH_UA_PLATFORM_VERSION: &str = StealthPlatform::Windows.ua_platform_version();
+ #[cfg(feature = "stealth")]
+ use crate::client::{
+-    chrome_client_hints, cors_required, env_allows_private_network, error_chain, request_error, fetch_file_url, is_forbidden_ip,
++    chrome_client_hints, cors_required, env_allows_private_network, ends_with_connection, error_chain, is_unannounced_close, request_error, fetch_file_url, is_forbidden_ip,
+     redirect_taints_origin, request_fetch_site, request_origin_header, request_referrer, response_too_large,
+     same_site_context, serialized_request_origin, validate_cors_response, validate_request_mode,
+     validate_url, CallbackRegistry, InFlightGuard, ObscuraNetError, RequestInfo, RequestMode,
+@@ -157,16 +157,19 @@ async fn read_wreq_body_chunks(
+         return Err(BodyReadFailure::failed(response_too_large(url, limit)));
+     }
+ 
++    let ends_with_connection = ends_with_connection(response.headers());
+     let stream = response.bytes_stream();
+     futures_util::pin_mut!(stream);
+     let mut received = 0;
+     while let Some(chunk) = stream.next().await {
+-        let chunk = chunk.map_err(|error| {
+-            BodyReadFailure {
++        let chunk = match chunk {
++            Ok(chunk) => chunk,
++            Err(error) if ends_with_connection && is_unannounced_close(&error) => break,
++            Err(error) => return Err(BodyReadFailure {
+                 timeout: error.is_timeout(),
+                 error: ObscuraNetError::Network(format!("Failed to read body: {}", error_chain(&error))),
+-            }
+-        })?;
++            }),
++        };
+         if chunk.len() > limit.saturating_sub(received) {
+             return Err(BodyReadFailure::failed(response_too_large(url, limit)));
+         }
+-- 
+2.54.0 (Apple Git-157)
+

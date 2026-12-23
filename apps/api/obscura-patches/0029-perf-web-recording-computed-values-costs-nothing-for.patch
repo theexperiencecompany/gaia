@@ -1,0 +1,97 @@
+From edae1e320cc16286e8100c09c3a5942ed6233ed3 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 03:58:46 +0530
+Subject: [PATCH 29/78] perf(web): recording computed values costs nothing for
+ declarations only layout reads
+
+---
+ crates/obscura-render/src/computed.rs | 40 +++++++++++++++++++++------
+ 1 file changed, 32 insertions(+), 8 deletions(-)
+
+diff --git a/crates/obscura-render/src/computed.rs b/crates/obscura-render/src/computed.rs
+index 75037631..77058186 100644
+--- a/crates/obscura-render/src/computed.rs
++++ b/crates/obscura-render/src/computed.rs
+@@ -450,14 +450,20 @@ fn set(style: &mut LayoutStyle, name: &str, value: &str) {
+     let Some(&(name, initial, inherited)) = property(name) else {
+         return;
+     };
+-    let lower = value.to_ascii_lowercase();
+-    let value = match lower.as_str() {
+-        "initial" if inherited => Some(initial),
+-        "unset" | "revert" | "revert-layer" if inherited => None,
+-        "initial" | "unset" | "revert" | "revert-layer" => None,
+-        "inherit" => Some(INHERIT),
+-        _ => Some(value),
++    let value = if value.eq_ignore_ascii_case("initial") {
++        inherited.then_some(initial)
++    } else if is_css_wide(value) && !value.eq_ignore_ascii_case("inherit") {
++        None
++    } else if value.eq_ignore_ascii_case("inherit") {
++        Some(INHERIT)
++    } else {
++        // An unset non-inherited property already reads as its initial value.
++        (inherited || value != initial).then_some(value)
+     };
++    // Most elements never keep a value, so nothing is allocated until one does.
++    if value.is_none() && style.specified.as_ref().is_none_or(|entries| entries.iter().all(|(n, _)| *n != name)) {
++        return;
++    }
+     let entries = Arc::make_mut(style.specified.get_or_insert_with(Default::default));
+     entries.retain(|(existing, _)| *existing != name);
+     if let Some(value) = value {
+@@ -469,11 +475,16 @@ fn set(style: &mut LayoutStyle, name: &str, value: &str) {
+ /// only reported through CSSOM.
+ pub(crate) fn record(style: &mut LayoutStyle, name: &str, value: &str) {
+     let name = alias(name);
++    // Every declaration of every element passes here: leave early for the ones
++    // layout alone needs.
++    if property(name).is_none() && longhands(name).is_empty() {
++        return;
++    }
+     let value = value.trim();
+     if value.is_empty() {
+         return;
+     }
+-    if matches!(value.to_ascii_lowercase().as_str(), "initial" | "unset" | "revert" | "revert-layer" | "inherit") {
++    if is_css_wide(value) {
+         for longhand in longhands(name) {
+             set(style, longhand, value);
+         }
+@@ -655,6 +666,10 @@ pub(crate) fn record(style: &mut LayoutStyle, name: &str, value: &str) {
+     }
+ }
+ 
++fn is_css_wide(value: &str) -> bool {
++    ["initial", "unset", "revert", "revert-layer", "inherit"].iter().any(|k| value.eq_ignore_ascii_case(k))
++}
++
+ fn longhands(shorthand: &str) -> &'static [&'static str] {
+     match shorthand {
+         "transition" => &["transition-property", "transition-duration", "transition-timing-function", "transition-delay", "transition-behavior"],
+@@ -665,6 +680,8 @@ fn longhands(shorthand: &str) -> &'static [&'static str] {
+         "list-style" => &["list-style-position", "list-style-image"],
+         "column-rule" => &["column-rule-width", "column-rule-style", "column-rule-color"],
+         "columns" => &["column-width", "column-count"],
++        "flex" => &["flex-basis"],
++        "mask" => &["mask-image"],
+         "scroll-margin" => &["scroll-margin-top", "scroll-margin-right", "scroll-margin-bottom", "scroll-margin-left"],
+         "scroll-padding" => &["scroll-padding-top", "scroll-padding-right", "scroll-padding-bottom", "scroll-padding-left"],
+         "overscroll-behavior" => &["overscroll-behavior-x", "overscroll-behavior-y"],
+@@ -676,6 +693,13 @@ fn longhands(shorthand: &str) -> &'static [&'static str] {
+ }
+ 
+ fn background(style: &mut LayoutStyle, value: &str) {
++    // A lone color, the common case, resets every other longhand.
++    if crate::style::parse_color(value).is_some() {
++        for longhand in longhands("background") {
++            set(style, longhand, "initial");
++        }
++        return;
++    }
+     let mut lists: [Vec<String>; 5] = Default::default();
+     for layer in split_top(value, ',') {
+         let spaced = space_slashes(layer);
+-- 
+2.54.0 (Apple Git-157)
+

@@ -1,0 +1,30 @@
+From 93a6dda959022a9595befbee3e2c1cc9608fa88e Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 02:20:53 +0530
+Subject: [PATCH 64/78] fix(layout): tests for text aligned beside a float
+
+---
+ crates/obscura-render/src/chrome_geometry_tests.rs | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/crates/obscura-render/src/chrome_geometry_tests.rs b/crates/obscura-render/src/chrome_geometry_tests.rs
+index b89dde57..f368859d 100644
+--- a/crates/obscura-render/src/chrome_geometry_tests.rs
++++ b/crates/obscura-render/src/chrome_geometry_tests.rs
+@@ -458,3 +458,13 @@ fn before_and_after_content_share_a_line() {
+     let [_, _, _, height] = rect(&tree, &laid, "box");
+     assert!((height - 20.0).abs() <= 1.0, "one 20px line, got {height}");
+ }
++
++#[test]
++fn text_beside_a_float_aligns_in_the_space_left() {
++    check(
++        r#"<div style="float:left;width:100px;height:50px"></div>
++           <div style="text-align:center;width:400px"><span id="middle">mid</span></div>
++           <div style="text-align:right;width:400px"><span id="end">mid</span></div>"#,
++        &[("middle", [237.1, ANY, 25.8, ANY]), ("end", [374.2, ANY, 25.8, ANY])],
++    );
++}
+-- 
+2.54.0 (Apple Git-157)
+

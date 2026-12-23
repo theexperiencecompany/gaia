@@ -1,0 +1,329 @@
+From 8771e58246f0a9a9c18058616dc88a22f10842fe Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 07:08:16 +0530
+Subject: [PATCH 40/78] fix(history): traversals are tasks, and fragment
+ navigations fire popstate
+
+---
+ crates/obscura-browser/src/page.rs            | 30 ++++++--
+ .../tests/page_loading_parity.rs              | 11 +++
+ .../obscura-browser/tests/virtual_url_sync.rs |  6 +-
+ .../tests/input_mouse_event_parity.rs         |  2 +
+ crates/obscura-js/js/bootstrap.js             | 71 ++++++++-----------
+ crates/obscura-js/src/runtime.rs              |  1 +
+ 6 files changed, 73 insertions(+), 48 deletions(-)
+
+diff --git a/crates/obscura-browser/src/page.rs b/crates/obscura-browser/src/page.rs
+index 54a843b0..dbb8df21 100644
+--- a/crates/obscura-browser/src/page.rs
++++ b/crates/obscura-browser/src/page.rs
+@@ -7976,6 +7976,11 @@ mod tests {
+         address
+     }
+ 
++    /// `history.back()` and `go()` only queue their traversal.
++    async fn run_queued_traversal(page: &mut super::Page) {
++        page.js.as_mut().unwrap().run_event_loop_bounded(20).await.unwrap();
++    }
++
+     /// Without a limit set the getter reaches its fallback to the environment.
+     fn page_without_chain_limit(name: &str) -> super::Page {
+         let context = std::sync::Arc::new(crate::BrowserContext::with_storage_and_network(
+@@ -8014,18 +8019,21 @@ mod tests {
+         assert_eq!(page.evaluate("history.length"), serde_json::json!(2.0));
+ 
+         page.evaluate("history.back()");
++        run_queued_traversal(&mut page).await;
+         assert!(page.process_pending_navigation().await.unwrap());
+         assert_eq!(page.url_string(), one);
+         assert_eq!((page.history.len(), page.history_index), (2, 0));
+         assert_eq!(page.evaluate("history.length"), serde_json::json!(2.0));
+ 
+         page.evaluate("history.go(1)");
++        run_queued_traversal(&mut page).await;
+         assert!(page.process_pending_navigation().await.unwrap());
+         assert_eq!(page.url_string(), two);
+         assert_eq!((page.history.len(), page.history_index), (2, 1));
+ 
+         // Out-of-range traversal stays put.
+         page.evaluate("history.go(5)");
++        run_queued_traversal(&mut page).await;
+         assert!(!page.process_pending_navigation().await.unwrap());
+         assert_eq!(page.url_string(), two);
+     }
+@@ -8041,6 +8049,7 @@ mod tests {
+         assert_eq!(page.history, entries);
+         assert_eq!(page.history_index, 2);
+         page.evaluate("history.back()");
++        run_queued_traversal(&mut page).await;
+         page.sync_virtual_url();
+         assert_eq!(page.history, entries);
+         assert_eq!(page.history_index, 1);
+@@ -8050,6 +8059,7 @@ mod tests {
+         assert_eq!(page.history.len(), 3);
+         assert_eq!(page.history[1], format!("{url}#replaced"));
+         page.evaluate("history.forward()");
++        run_queued_traversal(&mut page).await;
+         page.sync_virtual_url();
+         assert_eq!(page.history_index, 2);
+         assert_eq!(page.evaluate("history.state.n"), serde_json::json!(2.0));
+@@ -8065,6 +8075,7 @@ mod tests {
+         assert_eq!(page.history, vec![url.to_string(); 3]);
+         assert_eq!(page.history_index, 2);
+         page.evaluate("history.back()");
++        run_queued_traversal(&mut page).await;
+         page.sync_virtual_url();
+         assert_eq!(page.history_index, 1);
+         assert_eq!(page.evaluate("history.state.n"), serde_json::json!(1.0));
+@@ -8129,27 +8140,33 @@ mod tests {
+         assert_eq!(page.history[0], url);
+         assert_eq!(page.history[1000], format!("{url}#verified"));
+         page.evaluate("history.go(-500)");
++        run_queued_traversal(&mut page).await;
+         page.sync_virtual_url();
+         assert_eq!(page.history_index, 500);
+         assert_eq!(page.url_string(), format!("{url}#499"));
+     }
+ 
+     #[tokio::test(flavor = "current_thread")]
+-    async fn history_sync_keeps_only_surviving_batched_changes() {
++    async fn history_sync_follows_batched_changes_and_queued_traversals() {
+         let url = "data:text/html,<title>history</title>";
+         let mut page = page_without_chain_limit("history-batched-changes");
+         page.navigate(url).await.unwrap();
+         page.evaluate("(() => { history.pushState(1, '', '#one'); history.pushState(2, '', '#two'); history.pushState(3, '', '#three'); })()");
+         page.sync_virtual_url();
+-        page.evaluate("(() => { history.replaceState(4, '', '#discarded'); history.go(-2); history.pushState(5, '', '#last'); })()");
++        // A traversal is a task: the push after go() lands first.
++        page.evaluate("(() => { history.replaceState(4, '', '#replaced'); history.go(-2); history.pushState(5, '', '#last'); })()");
++        run_queued_traversal(&mut page).await;
+         page.sync_virtual_url();
+-        assert_eq!(page.history, vec![url.to_string(), format!("{url}#one"), format!("{url}#last")]);
++        let mut entries = ["", "#one", "#two", "#replaced", "#last"].map(|hash| format!("{url}{hash}"));
++        assert_eq!(page.history, entries);
+         assert_eq!(page.history_index, 2);
+         page.evaluate("(() => { history.back(); history.replaceState(6, '', '#changed'); history.forward(); })()");
++        run_queued_traversal(&mut page).await;
+         page.sync_virtual_url();
+-        assert_eq!(page.history, vec![url.to_string(), format!("{url}#changed"), format!("{url}#last")]);
++        entries[2] = format!("{url}#changed");
++        assert_eq!(page.history, entries);
+         assert_eq!(page.history_index, 2);
+-        assert_eq!(page.url_string(), format!("{url}#last"));
++        assert_eq!(page.url_string(), format!("{url}#changed"));
+     }
+ 
+     #[tokio::test(flavor = "current_thread")]
+@@ -8228,6 +8245,7 @@ mod tests {
+         page.navigate(one).await.unwrap();
+         page.navigate(two).await.unwrap();
+         page.evaluate("history.back()");
++        run_queued_traversal(&mut page).await;
+         page.process_pending_navigation().await.unwrap();
+         assert_eq!(page.url_string(), one);
+ 
+@@ -8238,8 +8256,10 @@ mod tests {
+         assert_eq!(page.evaluate("history.length"), serde_json::json!(2.0));
+ 
+         page.evaluate("history.go(-2)");
++        run_queued_traversal(&mut page).await;
+         assert!(!page.process_pending_navigation().await.unwrap());
+         page.evaluate("history.back()");
++        run_queued_traversal(&mut page).await;
+         assert!(page.process_pending_navigation().await.unwrap());
+         assert_eq!(page.url_string(), one);
+         assert_eq!(page.evaluate("location.hash"), serde_json::json!(""));
+diff --git a/crates/obscura-browser/tests/page_loading_parity.rs b/crates/obscura-browser/tests/page_loading_parity.rs
+index c8c451b3..98f87a24 100644
+--- a/crates/obscura-browser/tests/page_loading_parity.rs
++++ b/crates/obscura-browser/tests/page_loading_parity.rs
+@@ -212,3 +212,14 @@ async fn event_source_reads_events_and_reconnects() {
+         source.onmessage = event => { seen.push(event.data); source.close(); done(seen); };
+     });"#).await, json!([["a\nb", "7"], "state 0", "again"]));
+ }
++
++#[tokio::test(flavor = "current_thread")]
++async fn history_moves_in_a_task_and_fragments_fire_popstate() {
++    let mut page = open(r##"<a id=link href="#two"></a><script>var seen = [];
++        addEventListener('popstate', event => seen.push('pop ' + JSON.stringify(event.state) + location.search + location.hash));
++        addEventListener('hashchange', event => seen.push('hash ' + event.newURL.split('#')[1]));</script>"##).await;
++    page.evaluate_script("history.pushState({a: 1}, '', '?p=1#one'); history.pushState({a: 2}, '', '?p=2'); history.back(); seen.push('now ' + location.search); link.click(); true").unwrap();
++    wait_for(&mut page, "seen.length >= 4").await;
++    assert_eq!(page.evaluate_script("seen").unwrap()[0], json!("now ?p=2"));
++    assert!(page.evaluate_script("seen.includes('pop null?p=2#two') && seen.includes('hash two')").unwrap().as_bool().unwrap());
++}
+diff --git a/crates/obscura-browser/tests/virtual_url_sync.rs b/crates/obscura-browser/tests/virtual_url_sync.rs
+index 61e77a81..348cf08c 100644
+--- a/crates/obscura-browser/tests/virtual_url_sync.rs
++++ b/crates/obscura-browser/tests/virtual_url_sync.rs
+@@ -70,7 +70,8 @@ async fn sync_virtual_url_keeps_runtime_url_and_initial_history_entry_in_sync()
+ 
+     // Going back to entry 0 must still resolve to the original pre-pushState URL.
+     page.evaluate("history.back()");
+-    assert!(page.sync_virtual_url());
++    page.settle(50).await;
++    page.sync_virtual_url();
+     assert_eq!(page.url_string(), start_url);
+     assert_eq!(page.js.as_ref().unwrap().document_url(), start_url);
+     assert_eq!(page.evaluate("location.href"), serde_json::json!(start_url));
+@@ -89,7 +90,8 @@ async fn sync_virtual_url_keeps_runtime_url_and_initial_history_entry_in_sync()
+     assert_eq!(page.url_string(), frag_url);
+     assert_eq!(page.js.as_ref().unwrap().document_url(), frag_url);
+     page.evaluate("history.back()");
+-    assert!(page.sync_virtual_url());
++    page.settle(50).await;
++    page.sync_virtual_url();
+     assert_eq!(page.url_string(), start_url);
+     assert_eq!(page.js.as_ref().unwrap().document_url(), start_url);
+ 
+diff --git a/crates/obscura-cdp/tests/input_mouse_event_parity.rs b/crates/obscura-cdp/tests/input_mouse_event_parity.rs
+index a893bcc6..69c2dace 100644
+--- a/crates/obscura-cdp/tests/input_mouse_event_parity.rs
++++ b/crates/obscura-cdp/tests/input_mouse_event_parity.rs
+@@ -897,6 +897,8 @@ async fn clicking_a_hash_link_performs_same_document_navigation() {
+             &sid,
+         ).await;
+     }
++    // hashchange is a task of its own.
++    ctx.get_session_page_mut(&Some(sid.clone())).unwrap().settle(50).await;
+     let result = evaluate(
+         &mut ctx,
+         5,
+diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
+index 3c5ba1cd..23b2f3bf 100644
+--- a/crates/obscura-js/js/bootstrap.js
++++ b/crates/obscura-js/js/bootstrap.js
+@@ -15501,8 +15501,8 @@ globalThis.atob = globalThis.atob || ((s) => {
+   };
+   // Same-document fragment navigation, reached from the Location setters and
+   // `<a href="#x">` activation. Per the HTML spec it adds a history entry
+-  // (or replaces the current one), keeps the document, and queues a
+-  // hashchange task when the fragment changed. No popstate fires here.
++  // (or replaces the current one), keeps the document, fires popstate for the
++  // new entry, and queues a hashchange task.
+   Object.defineProperty(globalThis, "__obscuraNavigateToFragment", {
+     value: (url, replace) => {
+       const prevUrl = __currentUrl();
+@@ -15517,25 +15517,29 @@ globalThis.atob = globalThis.atob || ((s) => {
+         forwardCleared = true;
+       }
+       applyVirtual(replace ? 'replace' : 'push');
+-      setTimeout(() => {
+-        const ev = new HashChangeEvent('hashchange');
+-        ev.oldURL = prevUrl; ev.newURL = url;
+-        try { globalThis.dispatchEvent(ev); } catch {}
+-      }, 0);
++      firePopState();
++      const report = () => fireHashChangeIfNeeded(prevUrl, url);
++      if (_scheduleAfter(0, report) === undefined) report();
+     },
+     configurable: true,
+   });
+-  const fireHashChangeIfNeeded = (prevUrl) => {
+-    try {
+-      const next = __currentUrl();
+-      if (!prevUrl || !next) return;
+-      const a = new URL(prevUrl), b = new URL(next);
+-      if (a.origin === b.origin && a.pathname === b.pathname && a.search === b.search && a.hash !== b.hash) {
+-        const ev = new Event('hashchange');
+-        ev.oldURL = prevUrl; ev.newURL = next;
+-        try { globalThis.dispatchEvent(ev); } catch {}
+-      }
+-    } catch {}
++  const firePopState = () => {
++    _eventTargetDispatch(globalThis, _trusted(new PopStateEvent('popstate', { state: stack[idx].state })));
++  };
++  const fireHashChangeIfNeeded = (oldURL, newURL) => {
++    if (!oldURL || !newURL || oldURL === newURL) return;
++    if (oldURL.split('#')[0] !== newURL.split('#')[0]) return;
++    _eventTargetDispatch(globalThis, _trusted(new HashChangeEvent('hashchange', { oldURL, newURL })));
++  };
++  // Go to another entry of this document. The host has already waited its turn.
++  const traverse = (n) => {
++    const target = idx + n;
++    if (n === 0 || target < 0 || target >= stack.length) return;
++    const prevUrl = __currentUrl();
++    idx = target;
++    applyVirtual('traverse');
++    firePopState();
++    fireHashChangeIfNeeded(prevUrl, __currentUrl());
+   };
+   class History {
+     constructor(token) {
+@@ -15554,7 +15558,6 @@ globalThis.atob = globalThis.atob || ((s) => {
+       }
+     }
+     pushState(state, _title, url) {
+-      const prevUrl = __currentUrl();
+       const resolved = resolveHistoryUrl(url, 'pushState');
+       ensureInitialUrlCaptured();
+       // Truncate forward entries (real Chrome drops the forward stack on a
+@@ -15564,45 +15567,31 @@ globalThis.atob = globalThis.atob || ((s) => {
+       idx = stack.length - 1;
+       forwardCleared = true;
+       applyVirtual('push');
+-      fireHashChangeIfNeeded(prevUrl);
+     }
+     replaceState(state, _title, url) {
+-      const prevUrl = __currentUrl();
+       const resolved = resolveHistoryUrl(url, 'replaceState');
+       ensureInitialUrlCaptured();
+       stack[idx] = {state: state ?? null, url: resolved};
+       applyVirtual('replace');
+-      fireHashChangeIfNeeded(prevUrl);
+     }
+     go(n) {
+       n = (n | 0);
+-      if (n === 0) return; // real spec: go(0) reloads. We don't reload SPAs.
+-      const target = idx + n;
+-      if (target < 0 || target >= stack.length) {
++      if (n === 0) { globalThis.location.reload(); return; }
++      // Traversal is a task: the page keeps its entry until this script ends.
++      const move = () => {
++        const target = idx + n;
++        if (target >= 0 && target < stack.length) { traverse(n); return; }
+         // Another document's entry: the page loads it and moves its cursor.
+         const {start, before, after} = session();
+-        if (target < 0 && -target <= before) {
+-          __obscuraCore.ops.op_history_traverse(start + target, _realmFrameId);
+-        } else if (target >= stack.length && target - (stack.length - 1) <= after) {
++        if (target < 0 ? -target <= before : target - (stack.length - 1) <= after) {
+           __obscuraCore.ops.op_history_traverse(start + target, _realmFrameId);
+         }
+-        return;
+-      }
+-      const next = target;
+-      const prevUrl = __currentUrl();
+-      idx = next;
+-      applyVirtual('traverse');
+-      // Real Chrome fires popstate on back/forward with the destination entry's state.
+-      try {
+-        const ev = new PopStateEvent('popstate', {state: stack[idx].state});
+-        globalThis.dispatchEvent(ev);
+-      } catch {}
+-      fireHashChangeIfNeeded(prevUrl);
++      };
++      if (_scheduleAfter(0, move) === undefined) move();
+     }
+     back() { this.go(-1); }
+     forward() { this.go(1); }
+   }
+-  const traverse = History.prototype.go.bind(null);
+   Object.defineProperty(globalThis, '__obscuraHistory', {
+     writable: false, configurable: false,
+     value: Object.freeze({
+diff --git a/crates/obscura-js/src/runtime.rs b/crates/obscura-js/src/runtime.rs
+index b34398c4..9bfce74b 100644
+--- a/crates/obscura-js/src/runtime.rs
++++ b/crates/obscura-js/src/runtime.rs
+@@ -9591,6 +9591,7 @@ mod tests {
+             ])
+         );
+         rt.evaluate("history.back()").unwrap();
++        rt.run_event_loop_bounded(20).await.unwrap();
+         assert_eq!(rt.evaluate("location.hash").unwrap(), serde_json::json!("#two"));
+     }
+ 
+-- 
+2.54.0 (Apple Git-157)
+

@@ -1,0 +1,443 @@
+From 6776311018fb3185a73da1d7e14893c976287e5b Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 02:39:31 +0530
+Subject: [PATCH 21/78] fix(web): Request and Response are interfaces with
+ stream bodies, formData and Blob file names
+
+---
+ crates/obscura-js/js/bootstrap.js           | 274 ++++++++++++++++----
+ crates/obscura-js/src/lib.rs                |   2 +
+ crates/obscura-js/src/web_platform_tests.rs |  55 ++++
+ 3 files changed, 277 insertions(+), 54 deletions(-)
+ create mode 100644 crates/obscura-js/src/web_platform_tests.rs
+
+diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
+index 70237f74..ef828b44 100644
+--- a/crates/obscura-js/js/bootstrap.js
++++ b/crates/obscura-js/js/bootstrap.js
+@@ -9274,9 +9274,12 @@ const _fetch = (async function _fetch(input, init = {}, resourceType = "Fetch")
+   const headers = init.headers !== undefined ? init.headers : (request ? request.headers : undefined);
+   const _h = _filterRequestHeaders(headers);
+   const inheritsRequestBody = init.body === undefined && request !== null;
+-  const initBody = init.body !== undefined
++  let initBody = init.body !== undefined
+     ? init.body
+-    : (request ? request.body : undefined);
++    : (request ? (request._bytes ?? request._stream) : undefined);
++  if (typeof ReadableStream === 'function' && initBody instanceof ReadableStream) {
++    initBody = await _readResponseStream(initBody);
++  }
+   const body = _serializeBody(initBody, _h, !(inheritsRequestBody && init.headers !== undefined));
+   const hdrs = JSON.stringify(_h);
+   const fetchMode = init.mode || (request ? request.mode : "cors");
+@@ -9738,55 +9741,203 @@ globalThis.cancelIdleCallback = globalThis.cancelIdleCallback || function cancel
+ _markNative(globalThis.requestIdleCallback);
+ _markNative(globalThis.cancelIdleCallback);
+ 
++// Web IDL shape for a JS-implemented interface: members are enumerable
++// prototype accessors and operations that print as native code.
++function _exposeInterface(ctor) {
++  _markNative(ctor);
++  const proto = ctor.prototype;
++  for (const name of Object.getOwnPropertyNames(proto)) {
++    if (name === 'constructor' || name[0] === '_') continue;
++    const descriptor = Object.getOwnPropertyDescriptor(proto, name);
++    if (descriptor.get) _markNativeGetter(descriptor.get, name);
++    if (descriptor.set) _markNativeSetter(descriptor.set, name);
++    if (typeof descriptor.value === 'function') _markNative(descriptor.value);
++    Object.defineProperty(proto, name, { enumerable: true });
++  }
++  Object.defineProperty(proto, Symbol.toStringTag, { value: ctor.name, configurable: true });
++}
++
++function _readOnlyMembers(proto, names) {
++  for (const name of names) {
++    Object.defineProperty(proto, name, {
++      get() { return this['_' + name]; }, enumerable: true, configurable: true,
++    });
++    _markNativeGetter(Object.getOwnPropertyDescriptor(proto, name).get, name);
++  }
++}
++
++// name="value" parameters of one multipart part's headers.
++function _parseMultipart(bytes, boundary) {
++  const form = new FormData();
++  // Byte-per-code-unit, so offsets in the text are offsets in the bytes.
++  let text = '';
++  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
++  const decode = (value) => new TextDecoder().decode(Uint8Array.from(value, c => c.charCodeAt(0)));
++  for (const part of text.split('--' + boundary).slice(1, -1)) {
++    const split = part.indexOf('\r\n\r\n');
++    const head = decode(part.slice(2, split)), content = part.slice(split + 4, -2);
++    const name = /\bname="([^"]*)"/i.exec(head)?.[1];
++    if (split < 0 || name === undefined) throw new TypeError('Failed to fetch');
++    const filename = /\bfilename="([^"]*)"/i.exec(head)?.[1];
++    if (filename === undefined) form.append(name, decode(content));
++    else form.append(name, new File([Uint8Array.from(content, c => c.charCodeAt(0))], filename,
++      { type: /content-type:\s*([^\r\n]*)/i.exec(head)?.[1] ?? 'text/plain' }));
++  }
++  return form;
++}
++
++// The Body mixin of Request and Response, over each one's _readBody().
++function _installBodyMethods(proto) {
++  const methods = {
++    async text() { return _decodeBodyWithCharset(await this._readBody(), this.headers); },
++    async json() { return JSON.parse(await _decodeBodyWithCharset(await this._readBody(), this.headers)); },
++    async arrayBuffer() { return _arrayBufferFromBytes(await this._readBody()); },
++    async bytes() { return new Uint8Array(_arrayBufferFromBytes(await this._readBody())); },
++    async blob() {
++      return new Blob([await this._readBody()], { type: this.headers.get('content-type') || '' });
++    },
++    async formData() {
++      const type = this.headers.get('content-type') || '';
++      const boundary = /^multipart\/form-data\s*;.*\bboundary="?([^";]+)/i.exec(type)?.[1];
++      const urlencoded = /^application\/x-www-form-urlencoded\b/i.test(type);
++      const bytes = await this._readBody();
++      if (boundary) return _parseMultipart(bytes, boundary);
++      if (!urlencoded) throw new TypeError('Failed to fetch');
++      const form = new FormData();
++      for (const [name, value] of new URLSearchParams(new TextDecoder().decode(bytes))) form.append(name, value);
++      return form;
++    },
++  };
++  for (const name of Object.keys(methods)) {
++    Object.defineProperty(proto, name, { value: methods[name], writable: true, enumerable: true, configurable: true });
++    _markNative(methods[name]);
++  }
++}
++
++const _requestMethods = new Set(['DELETE', 'GET', 'HEAD', 'OPTIONS', 'POST', 'PUT']);
++
+ if (typeof Request === 'undefined') {
+   globalThis.Request = class Request {
+     constructor(input, init = {}) {
+-      const inputRequest = input instanceof Request ? input : null;
+-      if (typeof input === 'string') { this.url = input; }
+-      else if (inputRequest) { this.url = inputRequest.url; init = { ...inputRequest, ...init }; }
+-      else if (typeof URL === 'function' && input instanceof URL) { this.url = input.href; }
+-      else { this.url = input?.url || input?.href || String(input); }
+-      this.method = (init.method || 'GET').toUpperCase();
+-      this.headers = new Headers(_filterRequestHeaders(init.headers));
+-      _requestHeaderGuards.add(this.headers);
+-      this.body = init.body || null;
+-      this.mode = init.mode || 'cors';
+-      this.credentials = init.credentials !== undefined
+-        ? String(init.credentials)
+-        : (inputRequest ? inputRequest.credentials : 'same-origin');
+-      if (this.credentials !== 'omit' && this.credentials !== 'same-origin' && this.credentials !== 'include') {
+-        throw new TypeError("Failed to construct 'Request': '" + this.credentials + "' is not a valid RequestCredentials value");
+-      }
+-      this.redirect = init.redirect || 'follow';
+-      this.referrer = init.referrer || '';
+-      const signal = init.signal;
++      if (arguments.length === 0) throw new TypeError("Failed to construct 'Request': 1 argument required, but only 0 present.");
++      init = init || {};
++      const from = input instanceof Request ? input : null;
++      if (from) {
++        this._url = from.url;
++      } else {
++        // The URL ops rather than the URL constructor, which a page may replace.
++        const parsed = _urlParseOp(String(input?.url ?? input), _documentBase() || 'about:blank');
++        if (!parsed) throw new TypeError(`Failed to construct 'Request': Failed to parse URL from ${input}`);
++        this._url = parsed.href;
++        if (parsed.username || parsed.password) {
++          throw new TypeError(`Failed to construct 'Request': Request cannot be constructed from a URL that includes credentials: ${input}`);
++        }
++      }
++      // Each init member is read once: a page's getters observe the reads.
++      const pick = (name, initial) => {
++        const value = init[name];
++        return value !== undefined ? value : (from ? from[name] : initial);
++      };
++      const oneOf = (name, type, initial, allowed) => {
++        const value = String(pick(name, initial));
++        if (!allowed.includes(value)) {
++          throw new TypeError(`Failed to construct 'Request': The provided value '${value}' is not a valid enum value of type ${type}.`);
++        }
++        return value;
++      };
++      const method = String(pick('method', 'GET'));
++      const upper = method.toUpperCase();
++      if (!/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/.test(method)) {
++        throw new TypeError(`Failed to construct 'Request': '${method}' is not a valid HTTP method.`);
++      }
++      if (upper === 'CONNECT' || upper === 'TRACE' || upper === 'TRACK') {
++        throw new TypeError(`Failed to construct 'Request': '${method}' HTTP method is unsupported.`);
++      }
++      this._method = _requestMethods.has(upper) ? upper : method;
++      this._mode = oneOf('mode', 'RequestMode', 'cors', ['same-origin', 'no-cors', 'cors', 'navigate']);
++      if (this._mode === 'navigate' && from?.mode !== 'navigate') throw new TypeError("Failed to construct 'Request': Cannot construct a Request with a RequestInit whose mode member is set as 'navigate'.");
++      this._credentials = oneOf('credentials', 'RequestCredentials', 'same-origin', ['omit', 'same-origin', 'include']);
++      this._cache = oneOf('cache', 'RequestCache', 'default', ['default', 'no-store', 'reload', 'no-cache', 'force-cache', 'only-if-cached']);
++      this._redirect = oneOf('redirect', 'RequestRedirect', 'follow', ['follow', 'error', 'manual']);
++      this._referrerPolicy = oneOf('referrerPolicy', 'ReferrerPolicy', '', ['', 'no-referrer', 'no-referrer-when-downgrade',
++        'same-origin', 'origin', 'strict-origin', 'origin-when-cross-origin', 'strict-origin-when-cross-origin', 'unsafe-url']);
++      const referrer = String(pick('referrer', 'about:client'));
++      this._referrer = referrer === '' || referrer === 'about:client' ? referrer : _resolveUrl(referrer);
++      this._integrity = String(pick('integrity', ''));
++      this._keepalive = !!pick('keepalive', false);
++      this._destination = from ? from.destination : '';
++      const signal = pick('signal', null);
+       if (signal != null && !_abortSignalState(signal)) {
+         throw new TypeError("Failed to construct 'Request': signal is not an AbortSignal");
+       }
+-      this.signal = _createDependentAbortSignal(signal == null ? [] : [signal]);
+-      this.cache = init.cache || 'default';
++      this._signal = _createDependentAbortSignal(signal == null ? [] : [signal]);
++
++      const filtered = _filterRequestHeaders(init.headers !== undefined ? init.headers : from?.headers);
++      const own = init.body !== undefined && init.body !== null;
++      const body = own ? init.body : null;
++      this._bytes = null;
++      this._stream = null;
++      this._used = false;
++      if (own && (this._method === 'GET' || this._method === 'HEAD')) {
++        throw new TypeError("Failed to construct 'Request': Request with GET/HEAD method cannot have body.");
++      }
++      if (own && typeof ReadableStream === 'function' && body instanceof ReadableStream) {
++        if (body.locked || body._disturbed) throw new TypeError("Failed to construct 'Request': body stream is locked or disturbed");
++        if (init.duplex === undefined) {
++          throw new TypeError("Failed to construct 'Request': The `duplex` member must be specified for a request with a streaming body");
++        }
++        this._stream = body;
++      } else if (own) {
++        const typed = Object.keys(filtered).some(k => k.toLowerCase() === 'content-type');
++        this._bytes = _serializeBody(body, filtered, !typed);
++        if (!typed && typeof body === 'string') filtered['content-type'] = 'text/plain;charset=UTF-8';
++      } else if (from && from.body !== null) {
++        if (from.bodyUsed) throw new TypeError("Failed to construct 'Request': Cannot construct a Request with a Request object that has already been used.");
++        this._bytes = from._bytes;
++        this._stream = from._stream;
++        from._used = true;
++      }
++      this._headers = new Headers(filtered);
++      _requestHeaderGuards.add(this._headers);
++    }
++    get body() {
++      if (this._stream === null && this._bytes !== null) {
++        const bytes = this._bytes;
++        this._stream = new ReadableStream({
++          start(controller) { if (bytes.length) controller.enqueue(bytes); controller.close(); },
++        });
++      }
++      return this._stream;
++    }
++    get bodyUsed() { return this._used || !!this._stream?._disturbed; }
++    get duplex() { return 'half'; }
++    get isHistoryNavigation() { return false; }
++    get isReloadNavigation() { return false; }
++    async _readBody() {
++      if (this.bodyUsed || this._stream?.locked) throw new TypeError('Body is already consumed or locked');
++      if (this._stream === null && this._bytes === null) return new Uint8Array();
++      this._used = true;
++      return this._bytes !== null ? this._bytes : _readResponseStream(this._stream);
+     }
+     clone() {
+-      return new Request(this.url, {
+-        method: this.method,
+-        headers: this.headers,
+-        body: this.body,
+-        mode: this.mode,
+-        credentials: this.credentials,
+-        redirect: this.redirect,
+-        referrer: this.referrer,
+-        signal: this.signal,
+-        cache: this.cache,
++      if (this.bodyUsed || this._stream?.locked) throw new TypeError("Failed to execute 'clone' on 'Request': Request body is already used");
++      const bytes = this._bytes;
++      let stream = null;
++      if (bytes === null && this._stream !== null) [this._stream, stream] = this._stream.tee();
++      const copy = new Request(this.url, {
++        method: this.method, headers: this.headers, mode: this.mode === 'navigate' ? undefined : this.mode,
++        credentials: this.credentials, cache: this.cache, redirect: this.redirect, referrer: this.referrer,
++        referrerPolicy: this.referrerPolicy, integrity: this.integrity, keepalive: this.keepalive, signal: this.signal,
+       });
+-    }
+-    async text() { return this.body ? String(this.body) : ''; }
+-    async json() { return JSON.parse(await this.text()); }
+-    async arrayBuffer() { return new TextEncoder().encode(await this.text()).buffer; }
+-    async blob() {
+-      const ct = this.headers && this.headers.get ? (this.headers.get('content-type') || '') : '';
+-      return new Blob(this.body != null ? [this.body] : [], { type: ct });
++      copy._bytes = bytes;
++      copy._stream = stream;
++      return copy;
+     }
+   };
++  _readOnlyMembers(Request.prototype, ['method', 'url', 'headers', 'destination', 'referrer', 'referrerPolicy', 'mode',
++    'credentials', 'cache', 'redirect', 'integrity', 'keepalive', 'signal']);
++  _installBodyMethods(Request.prototype);
++  _exposeInterface(Request);
+ }
+ 
+ // Decode a response body honoring the Content-Type charset, so fetch()/XHR
+@@ -9819,8 +9970,8 @@ if (typeof Response === 'undefined') {
+       const headers = init.headers;
+       const status = init.status;
+       const statusText = init.statusText;
+-      this.status = status === undefined ? 200 : (internal ? status : (+status & 0xffff));
+-      this.statusText = statusText === undefined ? '' : `${statusText}`;
++      this._status = status === undefined ? 200 : (internal ? status : (+status & 0xffff));
++      this._statusText = statusText === undefined ? '' : `${statusText}`;
+       if (!internal) {
+         if (this.status < 200 || this.status > 599) throw new RangeError('Invalid response status');
+         if (/[^\t\x20-\x7e\x80-\xff]/.test(this.statusText)) throw new TypeError('Invalid response statusText');
+@@ -9833,12 +9984,14 @@ if (typeof Response === 'undefined') {
+       const stream = typeof ReadableStream === 'function' && body instanceof ReadableStream ? body : null;
+       if (stream && (stream.locked || stream._disturbed)) throw new TypeError('Body stream is locked or disturbed');
+       if (stream) this._streamSource = stream;
+-      this._bodyBytes = stream ? new Uint8Array() : _bodyToUint8Array(body);
+-      this.ok = this.status >= 200 && this.status < 300;
+-      this.headers = new Headers(headers);
+-      this.type = internal ? (init.type || 'default') : 'default';
+-      this.url = internal ? (init.url || '') : '';
+-      this.redirected = internal && !!init.redirected;
++      const extracted = {};
++      this._bodyBytes = stream || body == null ? new Uint8Array() : _serializeBody(body, extracted, true);
++      this._headers = new Headers(headers);
++      const contentType = typeof body === 'string' ? 'text/plain;charset=UTF-8' : extracted['Content-Type'];
++      if (!internal && contentType && !this._headers.has('content-type')) this._headers.set('content-type', contentType);
++      this._type = internal ? (init.type || 'default') : 'default';
++      this._url = internal ? (init.url || '') : '';
++      this._redirected = internal && !!init.redirected;
+       // #818: body/bodyUsed. A null-body response (null or no body passed)
+       // has body === null; every other body is a one-chunk stream, created
+       // lazily so merely touching .body does not copy the bytes.
+@@ -9895,10 +10048,11 @@ if (typeof Response === 'undefined') {
+       return this._bodyStream;
+     }
+     get bodyUsed() { return this._bodyUsed || !!this._streamSource?._disturbed; }
+-    async text() { this._consumeBody(); return _decodeBodyWithCharset(this._streamSource ? await _readResponseStream(this._streamSource) : this._fetchBody ? await this._fetchBody.promise : this._bodyBytes, this.headers); }
+-    async json() { this._consumeBody(); return JSON.parse(await _decodeBodyWithCharset(this._streamSource ? await _readResponseStream(this._streamSource) : this._fetchBody ? await this._fetchBody.promise : this._bodyBytes, this.headers)); }
+-    async arrayBuffer() { this._consumeBody(); return _arrayBufferFromBytes(this._streamSource ? await _readResponseStream(this._streamSource) : this._fetchBody ? await this._fetchBody.promise : this._bodyBytes); }
+-    async blob() { this._consumeBody(); return new Blob([this._streamSource ? await _readResponseStream(this._streamSource) : this._fetchBody ? await this._fetchBody.promise : this._bodyBytes]); }
++    get ok() { return this._status >= 200 && this._status < 300; }
++    async _readBody() {
++      this._consumeBody();
++      return this._streamSource ? _readResponseStream(this._streamSource) : this._fetchBody ? this._fetchBody.promise : this._bodyBytes;
++    }
+     clone() {
+       if (this.bodyUsed || this._streamSource?.locked || this._bodyStream?.locked) throw new TypeError('Body is already consumed or locked');
+       if (this._streamSource) {
+@@ -9933,6 +10087,10 @@ if (typeof Response === 'undefined') {
+       return response;
+     }
+   };
++  _readOnlyMembers(_Response.prototype, ['type', 'url', 'redirected', 'status', 'statusText', 'headers']);
++  _installBodyMethods(_Response.prototype);
++  _exposeInterface(_Response);
++  for (const name of ['error', 'redirect', 'json']) _markNative(_Response[name]);
+   _createInternalResponse = (body, init) => new _Response(body, init, internalResponseInit);
+ } else {
+   _createInternalResponse = (body, init) => new Response(body, init);
+@@ -13092,6 +13250,13 @@ function _isFormBlob(v) {
+   return v != null && typeof v === "object" &&
+     (v._bytes !== undefined || (typeof Blob === "function" && v instanceof Blob));
+ }
++// An entry's value: a Blob is stored as a File, named "blob" unless told otherwise.
++function _formValue(value, filename) {
++  if (!_isFormBlob(value)) return String(value);
++  if (filename === undefined && value instanceof File) return value;
++  return new File([value], filename === undefined ? 'blob' : String(filename),
++    { type: value.type, lastModified: value.lastModified });
++}
+ if (typeof FormData === "undefined") globalThis.FormData = class FormData {
+   constructor(form, submitter) {
+     this._d = [];
+@@ -13137,8 +13302,8 @@ if (typeof FormData === "undefined") globalThis.FormData = class FormData {
+       this._d.push([name, el.value != null ? String(el.value) : ""]);
+     }
+   }
+-  append(k, v) { this._d.push([String(k), _isFormBlob(v) ? v : String(v)]); }
+-  set(k, v) { k = String(k); this._d = this._d.filter(([a]) => a !== k); this._d.push([k, _isFormBlob(v) ? v : String(v)]); }
++  append(k, v, filename) { this._d.push([String(k), _formValue(v, filename)]); }
++  set(k, v, filename) { k = String(k); const value = _formValue(v, filename); this._d = this._d.filter(([a]) => a !== k); this._d.push([k, value]); }
+   delete(k) { k = String(k); this._d = this._d.filter(([a]) => a !== k); }
+   get(k) { const e = this._d.find(([a]) => a === k); return e ? e[1] : null; }
+   getAll(k) { return this._d.filter(([a]) => a === k).map(([, v]) => v); }
+@@ -19332,6 +19497,7 @@ installQueuingStrategy('CountQueuingStrategy', { size() { return 1; } }.size);
+ 
+ if (typeof ReadableStream === 'undefined') {
+   globalThis.ReadableStream = class ReadableStream {
++    get [Symbol.toStringTag]() { return 'ReadableStream'; }
+     constructor(source = {}, strategy = {}) {
+       this._source = source;
+       this._queue = [];
+diff --git a/crates/obscura-js/src/lib.rs b/crates/obscura-js/src/lib.rs
+index ea02395d..6ee08613 100644
+--- a/crates/obscura-js/src/lib.rs
++++ b/crates/obscura-js/src/lib.rs
+@@ -16,6 +16,8 @@ mod namespaced_attribute_tests;
+ #[cfg(all(test, feature = "render"))]
+ mod computed_style_tests;
+ #[cfg(all(test, feature = "render"))]
++mod web_platform_tests;
++#[cfg(all(test, feature = "render"))]
+ mod inner_text_tests;
+ #[cfg(test)]
+ mod webcrypto_tests;
+diff --git a/crates/obscura-js/src/web_platform_tests.rs b/crates/obscura-js/src/web_platform_tests.rs
+new file mode 100644
+index 00000000..6fb104bc
+--- /dev/null
++++ b/crates/obscura-js/src/web_platform_tests.rs
+@@ -0,0 +1,55 @@
++//! Web platform interfaces pages use, with Chrome's measured behaviour.
++
++use crate::runtime::ObscuraJsRuntime;
++use serde_json::{json, Value};
++
++fn page() -> ObscuraJsRuntime {
++    let mut rt = ObscuraJsRuntime::new();
++    rt.set_dom(obscura_dom::parse_html("<!doctype html><body></body>"));
++    rt.set_url("http://web.test/dir/");
++    rt.run_page_init();
++    rt
++}
++
++/// Run an async function body in the page and return what it resolves to.
++async fn run(script: &str) -> Value {
++    let mut rt = page();
++    rt.evaluate(&format!("(async () => {{ {script} }})().then(v => globalThis.__out = JSON.stringify(v), e => globalThis.__out = JSON.stringify(String(e)))"))
++        .unwrap();
++    rt.run_event_loop_bounded(2_000).await.unwrap();
++    serde_json::from_str(rt.evaluate("globalThis.__out").unwrap().as_str().unwrap()).unwrap()
++}
++
++#[tokio::test(flavor = "current_thread")]
++async fn request_body_is_a_stream_and_reads_once() {
++    let result = run(r#"
++        const request = new Request('a', { method: 'post', body: 'hi' });
++        const copy = request.clone();
++        const tag = Object.prototype.toString.call(request.body);
++        const type = request.headers.get('content-type');
++        const read = [await request.text(), request.bodyUsed, await copy.text()];
++        const cancelled = new Request('a', { method: 'POST', body: 'x' });
++        await cancelled.body.cancel();
++        let getWithBody;
++        try { new Request('a', { body: 'x' }); } catch (e) { getWithBody = e.name; }
++        return [request.url, request.method, tag, type, read, cancelled.bodyUsed, getWithBody,
++            new Request('a').body, typeof Object.getOwnPropertyDescriptor(Request.prototype, 'url').get,
++            typeof Object.getOwnPropertyDescriptor(Response.prototype, 'status').get];
++    "#).await;
++    assert_eq!(result, json!(["http://web.test/dir/a", "POST", "[object ReadableStream]",
++        "text/plain;charset=UTF-8", ["hi", true, "hi"], true, "TypeError", null, "function", "function"]));
++}
++
++#[tokio::test(flavor = "current_thread")]
++async fn form_data_bodies_round_trip() {
++    let result = run(r#"
++        const form = new FormData();
++        form.append('a', 'é1');
++        form.append('f', new Blob(['z'], { type: 'text/x' }), 'n.txt');
++        const read = await new Response(form).formData();
++        const file = read.get('f');
++        const params = await new Request('a', { method: 'POST', body: new URLSearchParams('x=1&y=2') }).formData();
++        return [read.get('a'), file.name, file.type, await file.text(), [...params]];
++    "#).await;
++    assert_eq!(result, json!(["é1", "n.txt", "text/x", "z", [["x", "1"], ["y", "2"]]]));
++}
+-- 
+2.54.0 (Apple Git-157)
+

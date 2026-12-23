@@ -1,0 +1,150 @@
+From f63b0a05d2045305d350be5ce7c0573fe741c603 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 06:37:08 +0530
+Subject: [PATCH 74/78] fix(layout): text beside a float is shaped once, not
+ until it settles
+
+---
+ crates/obscura-render/src/inline.rs   | 73 ++++++++++++++++++++-------
+ vendor/cosmic-text/src/buffer_line.rs |  5 ++
+ 2 files changed, 61 insertions(+), 17 deletions(-)
+
+diff --git a/crates/obscura-render/src/inline.rs b/crates/obscura-render/src/inline.rs
+index 83288e95..2344be79 100644
+--- a/crates/obscura-render/src/inline.rs
++++ b/crates/obscura-render/src/inline.rs
+@@ -891,7 +891,11 @@ impl taffy::tree::LeafMeasure<usize> for &mut TextMeasure<'_> {
+         if idx & (REPLACED_CONTEXT_BIT | INTRINSIC_BOX_CONTEXT_BIT) == 0 {
+             let item = &mut self.0.items[idx];
+             let mut bands = Vec::new();
+-            if let Some(block) = block.filter(|block| block.has_active_floats(0.0)) {
++            // Intrinsic widths are the text's own; floats take part only once
++            // the line has a width to share with them.
++            let has_width = known.width.is_some()
++                || matches!(available.width, taffy::AvailableSpace::Definite(_));
++            if let Some(block) = block.filter(|block| has_width && block.has_active_floats(0.0)) {
+                 let padding = style.padding.resolve_or_zero(parent_size.width, |_, _| 0.0);
+                 let border = style.border.resolve_or_zero(parent_size.width, |_, _| 0.0);
+                 let left = padding.left + border.left;
+@@ -3561,6 +3565,21 @@ fn used_text_indent(value: Dimension, width: Option<f32>) -> f32 {
+     }
+ }
+ 
++/// Left edge, width and end of the space float bands leave a line box.
++fn float_slot(bands: &[Rect], width: f32, y: f32, height: f32) -> (f32, f32, f32) {
++    let mut left = 0.0f32;
++    let mut right = width;
++    let mut next_bottom = f32::INFINITY;
++    for band in bands {
++        if band.y < y + height && band.y + band.height > y {
++            left = left.max(band.x);
++            right = right.min(band.x + band.width);
++            next_bottom = next_bottom.min(band.y + band.height);
++        }
++    }
++    (left, (right - left).max(0.0), next_bottom)
++}
++
+ fn shape_with_floats(font_system: &mut FontSystem, item: &mut InlineItem, width: f32, wrap: Wrap) {
+     let Some(source) = &item.source_buffer else { return; };
+     item.buffer = source.clone();
+@@ -3574,11 +3593,33 @@ fn shape_with_floats(font_system: &mut FontSystem, item: &mut InlineItem, width:
+         .map(|text| source_line_starts(&item.buffer, text)).unwrap_or_default();
+     let mut paragraph_y = 0.0;
+     for paragraph in 0..item.buffer.lines.len() {
++        // Start from the widths lines of the usual height would get, which is
++        // the answer unless inline edges or taller text intervene.
+         let mut widths = Vec::<f32>::new();
++        let mut guess_y = paragraph_y;
++        let line_height = metrics.line_height.max(1.0);
++        let most_lines = item.buffer.lines[paragraph].text().len();
++        while widths.len() < most_lines
++            && item.float_bands.iter().any(|band| band.y + band.height > guess_y)
++        {
++            let (_, available, next_bottom) =
++                float_slot(&item.float_bands, width, guess_y, line_height);
++            if available <= 0.0 && next_bottom.is_finite() && next_bottom > guess_y {
++                guess_y = next_bottom;
++                continue;
++            }
++            let indent = if paragraph == 0 && widths.is_empty() {
++                used_text_indent(item.text_indent, Some(width))
++            } else { 0.0 };
++            widths.push((available - indent).max(0.0));
++            guess_y += line_height;
++        }
+         let mut positions = Vec::<(f32, f32)>::new();
+         let mut end_y = paragraph_y;
+-        // Bound retries by text and exclusion boundaries, even for degenerate fonts.
+-        let retries = item.buffer.lines[paragraph].text().len() + item.float_bands.len() + 1;
++        let mut converged = false;
++        // Each retry settles at least one line beside a float. Text too wide
++        // for its box can alternate forever, so the lines bound the retries.
++        let retries = widths.len() + item.float_bands.len() + 2;
+         for _ in 0..retries {
+             let layouts = item.buffer.lines[paragraph].layout_with_line_widths(font_system,
+                 metrics.font_size, width, &widths, wrap, mono, tab_width)
+@@ -3591,17 +3632,8 @@ fn shape_with_floats(font_system: &mut FontSystem, item: &mut InlineItem, width:
+             let mut y = paragraph_y;
+             for (index, &(height, line_width, glyph_start, glyph_end)) in layouts.iter().enumerate() {
+                 let (x, available) = loop {
+-                    let mut left = 0.0f32;
+-                    let mut right = width;
+-                    let mut next_bottom = f32::INFINITY;
+-                    for band in &item.float_bands {
+-                        if band.y < y + height && band.y + band.height > y {
+-                            left = left.max(band.x);
+-                            right = right.min(band.x + band.width);
+-                            next_bottom = next_bottom.min(band.y + band.height);
+-                        }
+-                    }
+-                    let available = (right - left).max(0.0);
++                    let (left, available, next_bottom) =
++                        float_slot(&item.float_bands, width, y, height);
+                     let long_word = widths.get(index).is_some_and(|prior|
+                         (*prior - available).abs() < 0.01 && line_width > available + 0.01);
+                     if next_bottom.is_finite() && next_bottom > y
+@@ -3629,14 +3661,21 @@ fn shape_with_floats(font_system: &mut FontSystem, item: &mut InlineItem, width:
+                 next_positions.push((x + indent_offset, y));
+                 y += height;
+             }
+-            let stable = widths == next_widths;
++            // A line past the known widths was laid out at the full width.
++            let stable = next_widths.iter().enumerate().all(|(index, next)| {
++                (widths.get(index).copied().unwrap_or(width) - next).abs() < 0.01
++            });
+             widths = next_widths;
+             positions = next_positions;
+             end_y = y;
++            converged = stable;
+             if stable { break; }
+         }
+-        let layouts = item.buffer.lines[paragraph].layout_with_line_widths(font_system,
+-            metrics.font_size, width, &widths, wrap, mono, tab_width);
++        if !converged {
++            item.buffer.lines[paragraph].layout_with_line_widths(font_system,
++                metrics.font_size, width, &widths, wrap, mono, tab_width);
++        }
++        let layouts = item.buffer.lines[paragraph].layout_lines_mut();
+         let mut y = paragraph_y;
+         for (line, &(x, top)) in layouts.iter_mut().zip(&positions) {
+             line.top_offset = (top - y).max(0.0);
+diff --git a/vendor/cosmic-text/src/buffer_line.rs b/vendor/cosmic-text/src/buffer_line.rs
+index 304ebbb5..393f62e3 100644
+--- a/vendor/cosmic-text/src/buffer_line.rs
++++ b/vendor/cosmic-text/src/buffer_line.rs
+@@ -282,6 +282,11 @@ impl BufferLine {
+         self.layout_opt.get_mut().expect("layout not found")
+     }
+ 
++    /// The lines of the current layout, for a caller that moves glyphs itself.
++    pub fn layout_lines_mut(&mut self) -> &mut [LayoutLine] {
++        self.layout_opt.get_mut().map_or(&mut [], Vec::as_mut_slice)
++    }
++
+     /// Get line layout cache
+     pub fn layout_opt(&self) -> Option<&Vec<LayoutLine>> {
+         self.layout_opt.get()
+-- 
+2.54.0 (Apple Git-157)
+

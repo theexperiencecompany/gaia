@@ -1,0 +1,1746 @@
+From 573458db441efe112e3ef7e5d88e95cf4d820d90 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 01:57:22 +0530
+Subject: [PATCH 20/78] fix(web): getComputedStyle reports every property
+ Chrome lists, with Chrome's serialization
+
+---
+ crates/obscura-js/js/bootstrap.js             |  21 +-
+ crates/obscura-js/src/computed_style_tests.rs |  54 ++
+ crates/obscura-js/src/lib.rs                  |   2 +
+ crates/obscura-js/src/ops.rs                  |  32 +-
+ crates/obscura-render/src/computed.rs         | 813 ++++++++++++++++++
+ crates/obscura-render/src/computed/read.rs    | 601 +++++++++++++
+ crates/obscura-render/src/lib.rs              |   3 +
+ crates/obscura-render/src/paint.rs            |  39 +-
+ crates/obscura-render/src/style.rs            |   2 +
+ 9 files changed, 1553 insertions(+), 14 deletions(-)
+ create mode 100644 crates/obscura-js/src/computed_style_tests.rs
+ create mode 100644 crates/obscura-render/src/computed.rs
+ create mode 100644 crates/obscura-render/src/computed/read.rs
+
+diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
+index 408d4262..70237f74 100644
+--- a/crates/obscura-js/js/bootstrap.js
++++ b/crates/obscura-js/js/bootstrap.js
+@@ -10617,6 +10617,12 @@ globalThis.__obscura_recompute_media_queries = () => {
+ // getComputedStyle() repeatedly on the same few roots; rebuilding and parsing
+ // several hundred properties for every wrapper dominated real-page startup.
+ const _computedStyleSnapshotCache = new WeakMap();
++// Element snapshots carry only what differs from these.
++let _initialComputedStyle;
++const _computedInitials = () => _initialComputedStyle ??=
++  typeof __obscuraCore.ops.op_computed_style_initials === 'function'
++    ? Object.assign({ __proto__: null }, JSON.parse(__obscuraCore.ops.op_computed_style_initials()))
++    : { __proto__: null };
+ globalThis.getComputedStyle = (el, pseudo = '') => {
+   if (!el) el = document.body || {};
+   // Resolve foreign elements in their document's realm, including its live
+@@ -10656,8 +10662,13 @@ globalThis.getComputedStyle = (el, pseudo = '') => {
+         if (raw) [snapshot.complete, snapshot.rendered] = JSON.parse(raw);
+       } catch (e) {}
+     }
+-    snapshot.names = snapshot.rendered ? Object.keys(snapshot.rendered) : [];
++    snapshot.names = null;
+   };
++  // Properties in the order CSSOM enumerates them: standard names sorted, then
++  // the prefixed ones, then custom properties.
++  const names = () => snapshot.names ??= !snapshot.rendered ? [] : [...new Set(
++    [...Object.keys(snapshot.rendered), ...Object.keys(_computedInitials())])]
++    .sort((a, b) => (a[0] === '-') - (b[0] === '-') || (a < b ? -1 : 1));
+   // React virtualization libraries (react-window, tanstack-virtual,
+   // react-virtuoso) all compute container dimensions via getComputedStyle.
+   // The defaults table previously returned `auto` for width/height and
+@@ -10725,6 +10736,10 @@ globalThis.getComputedStyle = (el, pseudo = '') => {
+     refreshRendered(kebab);
+     if (snapshot.rendered && Object.prototype.hasOwnProperty.call(snapshot.rendered, kebab))
+       return snapshot.rendered[kebab];
++    if (snapshot.rendered && snapshot.complete && !pseudo) {
++      const initial = _computedInitials()[kebab];
++      if (initial !== undefined) return initial === 'currentcolor' ? snapshot.rendered.color : initial;
++    }
+     // Non-render builds and properties outside the renderer snapshot retain
+     // the lightweight inline CSSOM behavior.
+     const inlineVal = target.getPropertyValue ? target.getPropertyValue(rawProp) : '';
+@@ -10754,12 +10769,12 @@ globalThis.getComputedStyle = (el, pseudo = '') => {
+       if (prop === 'item') return (i) => {
+         if (_computedStyleHasNoDocument(el)) return '';
+         refreshRendered();
+-        return snapshot.names[i | 0] || '';
++        return names()[i | 0] || '';
+       };
+       if (prop === 'length') {
+         if (_computedStyleHasNoDocument(el)) return 0;
+         refreshRendered();
+-        return snapshot.names.length;
++        return names().length;
+       }
+       if (prop === 'cssText') return '';
+       if (prop === 'parentRule') return null;
+diff --git a/crates/obscura-js/src/computed_style_tests.rs b/crates/obscura-js/src/computed_style_tests.rs
+new file mode 100644
+index 00000000..9c27d29f
+--- /dev/null
++++ b/crates/obscura-js/src/computed_style_tests.rs
+@@ -0,0 +1,54 @@
++//! Computed values pages read through getComputedStyle, as Chrome reports them.
++
++use crate::runtime::ObscuraJsRuntime;
++use serde_json::json;
++
++fn page(html: &str) -> ObscuraJsRuntime {
++    let mut rt = ObscuraJsRuntime::new();
++    rt.set_dom(obscura_dom::parse_html(html));
++    rt.set_url("http://style.test/dir/");
++    rt.set_viewport(800.0, 600.0);
++    rt.run_page_init();
++    rt
++}
++
++#[test]
++fn computed_style_reports_properties_layout_does_not_use() {
++    let mut rt = page(
++        r#"<!doctype html><html><head><style>
++        #a { font-size: 20px; box-shadow: 2px 3px 4px 1px red, inset 0 0 1em #00f8;
++             transition: opacity .3s ease-in-out 100ms, transform 2s; filter: blur(4px) brightness(50%);
++             object-fit: cover; user-select: none; aspect-ratio: 16/9; flex: 1 1 0%;
++             text-decoration: underline wavy red 2px; background: url(a.png) no-repeat center / contain;
++             counter-increment: y; -webkit-font-smoothing: antialiased }
++        </style></head><body><div id="a"><span id="b">t</span></div></body></html>"#,
++    );
++    let result = rt.evaluate(r#"(() => {
++        const a = getComputedStyle(document.getElementById('a'));
++        const b = getComputedStyle(document.getElementById('b'));
++        return [a.boxShadow, a.transitionProperty, a.transitionDuration, a.transitionDelay, a.filter,
++            a.objectFit, a.userSelect, a.aspectRatio, a.flexGrow, a.flexBasis, a.textDecorationStyle,
++            a.backgroundImage, a.backgroundPosition, a.counterIncrement, a.minWidth, a.outlineWidth,
++            a.animationName, a.getPropertyValue('clip-path'), a.marginInlineStart,
++            b.boxShadow, b.webkitFontSmoothing, b.fontStyle, b.caretColor];
++    })()"#).unwrap();
++    assert_eq!(result, json!([
++        "rgb(255, 0, 0) 2px 3px 4px 1px, rgba(0, 0, 255, 0.533) 0px 0px 20px 0px inset",
++        "opacity, transform", "0.3s, 2s", "0.1s, 0s", "blur(4px) brightness(0.5)",
++        "cover", "none", "16 / 9", "1", "0%", "wavy",
++        "url(\"http://style.test/dir/a.png\")", "50% 50%", "y 1", "0px", "3px",
++        "none", "none", "0px",
++        "none", "antialiased", "normal", "rgb(0, 0, 0)",
++    ]));
++}
++
++#[test]
++fn computed_style_enumerates_every_property() {
++    let mut rt = page("<!doctype html><body><p id='p'>t</p></body>");
++    let result = rt.evaluate(r#"(() => {
++        const style = getComputedStyle(document.getElementById('p'));
++        const names = Array.from({ length: style.length }, (_, i) => style.item(i));
++        return [names.length > 450, names.filter(n => !style.getPropertyValue(n))];
++    })()"#).unwrap();
++    assert_eq!(result, json!([true, []]));
++}
+diff --git a/crates/obscura-js/src/lib.rs b/crates/obscura-js/src/lib.rs
+index e9c390f3..ea02395d 100644
+--- a/crates/obscura-js/src/lib.rs
++++ b/crates/obscura-js/src/lib.rs
+@@ -14,6 +14,8 @@ mod indexed_db_tests;
+ #[cfg(all(test, feature = "render"))]
+ mod namespaced_attribute_tests;
+ #[cfg(all(test, feature = "render"))]
++mod computed_style_tests;
++#[cfg(all(test, feature = "render"))]
+ mod inner_text_tests;
+ #[cfg(test)]
+ mod webcrypto_tests;
+diff --git a/crates/obscura-js/src/ops.rs b/crates/obscura-js/src/ops.rs
+index 27a70899..f7801bbd 100644
+--- a/crates/obscura-js/src/ops.rs
++++ b/crates/obscura-js/src/ops.rs
+@@ -10074,6 +10074,7 @@ pub fn build_extension() -> Extension {
+         ops.push(op_resize_observer_measurements());
+         ops.push(op_intersection_observer_measurements());
+         ops.push(op_computed_style());
++        ops.push(op_computed_style_initials());
+         ops.push(op_check_visibility());
+         ops.push(op_inner_text());
+         ops.push(op_set_hovered());
+@@ -11864,6 +11865,18 @@ fn element_tag_name(name: &html5ever::QualName) -> String {
+     }
+ }
+ 
++/// The computed value of every property an element snapshot leaves out.
++#[cfg(feature = "render")]
++#[op2]
++#[string]
++fn op_computed_style_initials() -> String {
++    let initials: serde_json::Map<String, serde_json::Value> = obscura_render::computed::PROPERTIES
++        .iter()
++        .map(|&(name, initial, _)| (name.to_string(), initial.into()))
++        .collect();
++    serde_json::Value::Object(initials).to_string()
++}
++
+ #[cfg(feature = "render")]
+ #[op2]
+ #[string]
+@@ -11909,21 +11922,24 @@ fn op_computed_style(
+     let Some(snapshot) = prepared.computed_style(nid) else {
+         return String::new();
+     };
++    let mut values: std::collections::HashMap<String, String> =
++        snapshot.into_iter().map(|(name, value)| (name.to_string(), value)).collect();
+     let custom = prepared.computed_custom_properties(nid).unwrap_or_default();
+-    let mut object = serde_json::Map::with_capacity(snapshot.len() + custom.len() + 4);
+-    for (name, value) in snapshot {
+-        object.insert(name.to_string(), serde_json::Value::String(value));
+-    }
+-    for (name, value) in custom {
+-        object.insert(name, serde_json::Value::String(value));
+-    }
++    let base_url = document_base_url_for_javascript_task(&gs)
++        .and_then(|base| url::Url::parse(&base).ok());
+     if let (Some(prepared), Some(dom)) = (gs.prepared_render.as_ref(), gs.dom.as_ref()) {
+         if let Some(insets) = prepared.resolved_insets(dom, nid) {
+             for (name, value) in ["top", "right", "bottom", "left"].into_iter().zip(insets) {
+-                object.insert(name.to_string(), serde_json::Value::String(value));
++                values.insert(name.to_string(), value);
+             }
+         }
++        prepared.computed_extras(dom, nid, base_url.as_ref(), &mut values);
+     }
++    values.extend(custom);
++    let object: serde_json::Map<String, serde_json::Value> = values
++        .into_iter()
++        .map(|(name, value)| (name, serde_json::Value::String(value)))
++        .collect();
+     serde_json::json!([true, object]).to_string()
+ }
+ 
+diff --git a/crates/obscura-render/src/computed.rs b/crates/obscura-render/src/computed.rs
+new file mode 100644
+index 00000000..75037631
+--- /dev/null
++++ b/crates/obscura-render/src/computed.rs
+@@ -0,0 +1,813 @@
++//! CSSOM computed values for the properties layout does not model.
++//!
++//! The cascade records what was specified for every property in `PROPERTIES`;
++//! `computed_extras` resolves inheritance and serialization when a page reads
++//! them and reports only what differs from the initial value, which CSSOM takes
++//! from `PROPERTIES`, so an unstyled element costs nothing.
++
++use std::collections::HashMap;
++use std::sync::Arc;
++
++use crate::LayoutStyle;
++
++#[cfg(feature = "paint")]
++mod read;
++#[cfg(feature = "paint")]
++pub(crate) use read::{computed_extras, Element};
++
++/// Specified values of one element, in cascade order, one entry per property.
++pub type SpecifiedValues = Option<Arc<Vec<(&'static str, Arc<str>)>>>;
++
++/// `(name, initial computed value, inherited)`, the initial values as Chrome
++/// reports them on an unstyled block. `currentcolor` resolves to `color`.
++pub const PROPERTIES: &[(&str, &str, bool)] = &[
++    ("accent-color", "auto", true),
++    ("align-self", "auto", false),
++    ("alignment-baseline", "auto", false),
++    ("anchor-name", "none", false),
++    ("anchor-scope", "none", false),
++    ("animation-composition", "replace", false),
++    ("animation-delay", "0s", false),
++    ("animation-direction", "normal", false),
++    ("animation-duration", "0s", false),
++    ("animation-fill-mode", "none", false),
++    ("animation-iteration-count", "1", false),
++    ("animation-name", "none", false),
++    ("animation-play-state", "running", false),
++    ("animation-range-end", "normal", false),
++    ("animation-range-start", "normal", false),
++    ("animation-timeline", "auto", false),
++    ("animation-timing-function", "ease", false),
++    ("animation-trigger", "none", false),
++    ("app-region", "none", false),
++    ("appearance", "none", false),
++    ("aspect-ratio", "auto", false),
++    ("backdrop-filter", "none", false),
++    ("background-attachment", "scroll", false),
++    ("background-blend-mode", "normal", false),
++    ("background-image", "none", false),
++    ("background-position", "0% 0%", false),
++    ("background-repeat", "repeat", false),
++    ("background-size", "auto", false),
++    ("baseline-shift", "0px", false),
++    ("baseline-source", "auto", false),
++    ("border-block-end-color", "currentcolor", false),
++    ("border-block-end-style", "none", false),
++    ("border-block-end-width", "0px", false),
++    ("border-block-start-color", "currentcolor", false),
++    ("border-block-start-style", "none", false),
++    ("border-block-start-width", "0px", false),
++    ("border-end-end-radius", "0px", false),
++    ("border-end-start-radius", "0px", false),
++    ("border-image-outset", "0", false),
++    ("border-image-repeat", "stretch", false),
++    ("border-image-slice", "100%", false),
++    ("border-image-source", "none", false),
++    ("border-image-width", "1", false),
++    ("border-inline-end-color", "currentcolor", false),
++    ("border-inline-end-style", "none", false),
++    ("border-inline-end-width", "0px", false),
++    ("border-inline-start-color", "currentcolor", false),
++    ("border-inline-start-style", "none", false),
++    ("border-inline-start-width", "0px", false),
++    ("border-shape", "none", false),
++    ("border-start-end-radius", "0px", false),
++    ("border-start-start-radius", "0px", false),
++    ("box-decoration-break", "slice", false),
++    ("box-shadow", "none", false),
++    ("break-after", "auto", false),
++    ("break-before", "auto", false),
++    ("break-inside", "auto", false),
++    ("buffered-rendering", "auto", false),
++    ("caption-side", "top", true),
++    ("caret-animation", "auto", true),
++    ("caret-color", "currentcolor", true),
++    ("caret-shape", "auto", false),
++    ("clip", "auto", false),
++    ("clip-path", "none", false),
++    ("clip-rule", "nonzero", false),
++    ("color-interpolation", "srgb", true),
++    ("color-interpolation-filters", "linearrgb", true),
++    ("color-rendering", "auto", true),
++    ("color-scheme", "normal", true),
++    ("column-count", "auto", false),
++    ("column-fill", "balance", false),
++    ("column-height", "auto", false),
++    ("column-rule-break", "normal", true),
++    ("column-rule-color", "currentcolor", false),
++    ("column-rule-inset-cap-end", "0px", false),
++    ("column-rule-inset-cap-start", "0px", false),
++    ("column-rule-inset-junction-end", "0px", false),
++    ("column-rule-inset-junction-start", "0px", false),
++    ("column-rule-style", "none", false),
++    ("column-rule-visibility-items", "normal", false),
++    ("column-rule-width", "3px", false),
++    ("column-span", "none", false),
++    ("column-width", "auto", false),
++    ("column-wrap", "auto", false),
++    ("contain", "none", false),
++    ("contain-intrinsic-block-size", "none", false),
++    ("contain-intrinsic-height", "none", false),
++    ("contain-intrinsic-inline-size", "none", false),
++    ("contain-intrinsic-size", "none", false),
++    ("contain-intrinsic-width", "none", false),
++    ("container-name", "none", false),
++    ("container-type", "normal", false),
++    ("content", "normal", false),
++    ("content-visibility", "visible", false),
++    ("corner-bottom-left-shape", "superellipse(1)", false),
++    ("corner-bottom-right-shape", "superellipse(1)", false),
++    ("corner-end-end-shape", "superellipse(1)", false),
++    ("corner-end-start-shape", "superellipse(1)", false),
++    ("corner-start-end-shape", "superellipse(1)", false),
++    ("corner-start-start-shape", "superellipse(1)", false),
++    ("corner-top-left-shape", "superellipse(1)", false),
++    ("corner-top-right-shape", "superellipse(1)", false),
++    ("counter-increment", "none", false),
++    ("counter-reset", "none", false),
++    ("counter-set", "none", false),
++    ("cx", "0px", false),
++    ("cy", "0px", false),
++    ("d", "none", false),
++    ("direction", "ltr", true),
++    ("dominant-baseline", "auto", true),
++    ("dynamic-range-limit", "no-limit", true),
++    ("empty-cells", "show", true),
++    ("field-sizing", "fixed", false),
++    ("fill", "rgb(0, 0, 0)", true),
++    ("fill-opacity", "1", true),
++    ("fill-rule", "nonzero", true),
++    ("filter", "none", false),
++    ("flex-basis", "auto", false),
++    ("flex-grow", "0", false),
++    ("flex-line-count", "1", false),
++    ("flex-shrink", "1", false),
++    ("flood-color", "rgb(0, 0, 0)", false),
++    ("flood-opacity", "1", false),
++    ("font-family", "\"Times New Roman\"", true),
++    ("font-feature-settings", "normal", true),
++    ("font-kerning", "auto", true),
++    ("font-language-override", "normal", true),
++    ("font-optical-sizing", "auto", true),
++    ("font-palette", "normal", true),
++    ("font-size-adjust", "none", true),
++    ("font-stretch", "100%", true),
++    ("font-style", "normal", true),
++    ("font-synthesis-small-caps", "auto", true),
++    ("font-synthesis-style", "auto", true),
++    ("font-synthesis-weight", "auto", true),
++    ("font-variant", "normal", true),
++    ("font-variant-alternates", "normal", true),
++    ("font-variant-caps", "normal", true),
++    ("font-variant-east-asian", "normal", true),
++    ("font-variant-emoji", "normal", true),
++    ("font-variant-ligatures", "normal", true),
++    ("font-variant-numeric", "normal", true),
++    ("font-variant-position", "normal", true),
++    ("font-variation-settings", "normal", true),
++    ("forced-color-adjust", "auto", true),
++    ("grid-auto-columns", "auto", false),
++    ("grid-auto-rows", "auto", false),
++    ("grid-column-end", "auto", false),
++    ("grid-column-start", "auto", false),
++    ("grid-row-end", "auto", false),
++    ("grid-row-start", "auto", false),
++    ("grid-template-areas", "none", false),
++    ("hyphenate-character", "auto", true),
++    ("hyphenate-limit-chars", "auto", true),
++    ("hyphens", "manual", true),
++    ("image-orientation", "from-image", true),
++    ("image-rendering", "auto", true),
++    ("initial-letter", "normal", false),
++    ("inset-block-end", "auto", false),
++    ("inset-block-start", "auto", false),
++    ("inset-inline-end", "auto", false),
++    ("inset-inline-start", "auto", false),
++    ("interactivity", "auto", true),
++    ("interest-delay-end", "normal", false),
++    ("interest-delay-start", "normal", false),
++    ("interpolate-size", "numeric-only", true),
++    ("isolation", "auto", false),
++    ("justify-self", "auto", false),
++    ("lighting-color", "rgb(255, 255, 255)", false),
++    ("line-break", "auto", true),
++    ("list-style-image", "none", true),
++    ("list-style-position", "outside", true),
++    ("margin-block-end", "0px", false),
++    ("margin-block-start", "0px", false),
++    ("margin-inline-end", "0px", false),
++    ("margin-inline-start", "0px", false),
++    ("marker-end", "none", true),
++    ("marker-mid", "none", true),
++    ("marker-start", "none", true),
++    ("mask-clip", "border-box", false),
++    ("mask-composite", "add", false),
++    ("mask-image", "none", false),
++    ("mask-mode", "match-source", false),
++    ("mask-origin", "border-box", false),
++    ("mask-position", "0% 0%", false),
++    ("mask-repeat", "repeat", false),
++    ("mask-size", "auto", false),
++    ("mask-type", "luminance", false),
++    ("math-depth", "0", true),
++    ("math-shift", "normal", true),
++    ("math-style", "normal", true),
++    ("max-block-size", "none", false),
++    ("max-inline-size", "none", false),
++    ("min-block-size", "0px", false),
++    ("min-inline-size", "0px", false),
++    ("mix-blend-mode", "normal", false),
++    ("object-fit", "fill", false),
++    ("object-position", "50% 50%", false),
++    ("object-view-box", "none", false),
++    ("offset-anchor", "auto", false),
++    ("offset-distance", "0px", false),
++    ("offset-path", "none", false),
++    ("offset-position", "normal", false),
++    ("offset-rotate", "auto 0deg", false),
++    ("order", "0", false),
++    ("orphans", "2", true),
++    ("overflow-anchor", "auto", false),
++    ("overflow-block", "visible", false),
++    ("overflow-clip-margin", "0px", false),
++    ("overflow-inline", "visible", false),
++    ("overlay", "none", true),
++    ("overscroll-behavior-block", "auto", false),
++    ("overscroll-behavior-inline", "auto", false),
++    ("overscroll-behavior-x", "auto", false),
++    ("overscroll-behavior-y", "auto", false),
++    ("padding-block-end", "0px", false),
++    ("padding-block-start", "0px", false),
++    ("padding-inline-end", "0px", false),
++    ("padding-inline-start", "0px", false),
++    ("paint-order", "normal", true),
++    ("perspective", "none", false),
++    ("perspective-origin", "624.5px 9px", false),
++    ("position-anchor", "normal", false),
++    ("position-area", "none", false),
++    ("position-try-fallbacks", "none", false),
++    ("position-try-order", "normal", false),
++    ("position-visibility", "anchors-visible", false),
++    ("print-color-adjust", "economy", true),
++    ("quotes", "auto", true),
++    ("r", "0px", false),
++    ("reading-flow", "normal", false),
++    ("reading-order", "0", false),
++    ("resize", "none", false),
++    ("row-rule-break", "normal", false),
++    ("row-rule-color", "currentcolor", false),
++    ("row-rule-inset-cap-end", "0px", false),
++    ("row-rule-inset-cap-start", "0px", false),
++    ("row-rule-inset-junction-end", "0px", false),
++    ("row-rule-inset-junction-start", "0px", false),
++    ("row-rule-style", "none", false),
++    ("row-rule-visibility-items", "normal", false),
++    ("row-rule-width", "3px", false),
++    ("ruby-align", "space-around", true),
++    ("ruby-overhang", "auto", true),
++    ("ruby-position", "over", true),
++    ("rule-overlap", "row-over-column", false),
++    ("rx", "auto", false),
++    ("ry", "auto", false),
++    ("scroll-axis-lock", "auto", false),
++    ("scroll-behavior", "auto", false),
++    ("scroll-initial-target", "none", false),
++    ("scroll-margin-block-end", "0px", false),
++    ("scroll-margin-block-start", "0px", false),
++    ("scroll-margin-bottom", "0px", false),
++    ("scroll-margin-inline-end", "0px", false),
++    ("scroll-margin-inline-start", "0px", false),
++    ("scroll-margin-left", "0px", false),
++    ("scroll-margin-right", "0px", false),
++    ("scroll-margin-top", "0px", false),
++    ("scroll-marker-group", "none", false),
++    ("scroll-padding-block-end", "auto", false),
++    ("scroll-padding-block-start", "auto", false),
++    ("scroll-padding-bottom", "auto", false),
++    ("scroll-padding-inline-end", "auto", false),
++    ("scroll-padding-inline-start", "auto", false),
++    ("scroll-padding-left", "auto", false),
++    ("scroll-padding-right", "auto", false),
++    ("scroll-padding-top", "auto", false),
++    ("scroll-snap-align", "none", false),
++    ("scroll-snap-stop", "normal", false),
++    ("scroll-snap-type", "none", false),
++    ("scroll-target-group", "none", false),
++    ("scroll-timeline-axis", "block", false),
++    ("scroll-timeline-name", "none", false),
++    ("scrollbar-color", "auto", true),
++    ("scrollbar-gutter", "auto", false),
++    ("scrollbar-width", "auto", false),
++    ("shape-image-threshold", "0", false),
++    ("shape-margin", "0px", false),
++    ("shape-outside", "none", false),
++    ("shape-rendering", "auto", true),
++    ("speak", "normal", true),
++    ("stop-color", "rgb(0, 0, 0)", false),
++    ("stop-opacity", "1", false),
++    ("stroke", "none", true),
++    ("stroke-dasharray", "none", true),
++    ("stroke-dashoffset", "0px", true),
++    ("stroke-linecap", "butt", true),
++    ("stroke-linejoin", "miter", true),
++    ("stroke-miterlimit", "4", true),
++    ("stroke-opacity", "1", true),
++    ("stroke-width", "1px", true),
++    ("tab-size", "8", true),
++    ("text-align-last", "auto", true),
++    ("text-anchor", "start", true),
++    ("text-autospace", "no-autospace", true),
++    ("text-box-edge", "auto", true),
++    ("text-box-trim", "none", false),
++    ("text-combine-upright", "none", true),
++    ("text-decoration", "none", false),
++    ("text-decoration-color", "currentcolor", false),
++    ("text-decoration-line", "none", false),
++    ("text-decoration-skip-ink", "auto", true),
++    ("text-decoration-style", "solid", false),
++    ("text-decoration-thickness", "auto", false),
++    ("text-emphasis-color", "currentcolor", true),
++    ("text-emphasis-position", "over", true),
++    ("text-emphasis-style", "none", true),
++    ("text-fit", "none", false),
++    ("text-indent", "0px", true),
++    ("text-justify", "auto", true),
++    ("text-orientation", "mixed", true),
++    ("text-rendering", "auto", true),
++    ("text-shadow", "none", true),
++    ("text-size-adjust", "auto", true),
++    ("text-spacing-trim", "normal", true),
++    ("text-underline-offset", "auto", true),
++    ("text-underline-position", "auto", true),
++    ("text-wrap-mode", "wrap", false),
++    ("text-wrap-style", "auto", true),
++    ("timeline-scope", "none", false),
++    ("timeline-trigger-activation-range-end", "normal", false),
++    ("timeline-trigger-activation-range-start", "normal", false),
++    ("timeline-trigger-active-range-end", "auto", false),
++    ("timeline-trigger-active-range-start", "auto", false),
++    ("timeline-trigger-name", "none", false),
++    ("timeline-trigger-source", "auto", false),
++    ("touch-action", "auto", false),
++    ("transform-box", "view-box", false),
++    ("transform-style", "flat", false),
++    ("transition-behavior", "normal", false),
++    ("transition-delay", "0s", false),
++    ("transition-duration", "0s", false),
++    ("transition-property", "all", false),
++    ("transition-timing-function", "ease", false),
++    ("trigger-scope", "none", false),
++    ("unicode-bidi", "normal", false),
++    ("user-select", "auto", false),
++    ("vector-effect", "none", false),
++    ("view-timeline-axis", "block", false),
++    ("view-timeline-inset", "auto", false),
++    ("view-timeline-name", "none", false),
++    ("view-transition-class", "none", false),
++    ("view-transition-group", "normal", false),
++    ("view-transition-name", "none", false),
++    ("view-transition-scope", "none", false),
++    ("white-space-collapse", "collapse", false),
++    ("widows", "2", true),
++    ("window-drag", "none", false),
++    ("word-spacing", "0px", true),
++    ("writing-mode", "horizontal-tb", true),
++    ("x", "0px", false),
++    ("y", "0px", false),
++    ("zoom", "1", false),
++    ("-webkit-border-horizontal-spacing", "0px", true),
++    ("-webkit-border-image", "none", false),
++    ("-webkit-border-vertical-spacing", "0px", true),
++    ("-webkit-box-align", "stretch", false),
++    ("-webkit-box-decoration-break", "slice", false),
++    ("-webkit-box-direction", "normal", true),
++    ("-webkit-box-flex", "0", false),
++    ("-webkit-box-ordinal-group", "1", false),
++    ("-webkit-box-pack", "start", false),
++    ("-webkit-box-reflect", "none", false),
++    ("-webkit-font-smoothing", "auto", true),
++    ("-webkit-line-break", "auto", true),
++    ("-webkit-locale", "auto", true),
++    ("-webkit-mask-box-image", "none", false),
++    ("-webkit-mask-box-image-outset", "0", false),
++    ("-webkit-mask-box-image-repeat", "stretch", false),
++    ("-webkit-mask-box-image-slice", "0 fill", false),
++    ("-webkit-mask-box-image-source", "none", false),
++    ("-webkit-mask-box-image-width", "auto", false),
++    ("-webkit-mask-position-x", "0%", false),
++    ("-webkit-mask-position-y", "0%", false),
++    ("-webkit-rtl-ordering", "logical", true),
++    ("-webkit-ruby-position", "before", true),
++    ("-webkit-tap-highlight-color", "rgba(0, 0, 0, 0.18)", true),
++    ("-webkit-text-combine", "none", true),
++    ("-webkit-text-decorations-in-effect", "none", true),
++    ("-webkit-text-fill-color", "currentcolor", true),
++    ("-webkit-text-orientation", "vertical-right", true),
++    ("-webkit-text-security", "none", true),
++    ("-webkit-text-stroke-color", "currentcolor", true),
++    ("-webkit-text-stroke-width", "0px", true),
++    ("-webkit-user-drag", "auto", false),
++    ("-webkit-user-modify", "read-only", true),
++    ("-webkit-writing-mode", "horizontal-tb", true),
++    ("backface-visibility", "visible", false),
++    ("cursor", "auto", true),
++    ("grid-template-columns", "none", false),
++    ("grid-template-rows", "none", false),
++    ("will-change", "auto", false),
++];
++
++const INHERIT: &str = "inherit";
++
++fn property(name: &str) -> Option<&'static (&'static str, &'static str, bool)> {
++    static INDEX: std::sync::OnceLock<HashMap<&'static str, usize>> = std::sync::OnceLock::new();
++    let index = INDEX.get_or_init(|| {
++        PROPERTIES.iter().enumerate().map(|(i, p)| (p.0, i)).collect()
++    });
++    index.get(name).map(|i| &PROPERTIES[*i])
++}
++
++fn alias(name: &str) -> &str {
++    match name {
++        "-webkit-appearance" => "appearance",
++        "-webkit-user-select" => "user-select",
++        "-webkit-backdrop-filter" => "backdrop-filter",
++        "-webkit-filter" => "filter",
++        "-webkit-box-shadow" => "box-shadow",
++        "-webkit-clip-path" => "clip-path",
++        "page-break-inside" => "break-inside",
++        "page-break-before" => "break-before",
++        "page-break-after" => "break-after",
++        "font-width" => "font-stretch",
++        other => match other.strip_prefix("-webkit-") {
++            Some(rest) if rest.starts_with("transition") || rest.starts_with("animation")
++                || rest.starts_with("mask-") && !rest.starts_with("mask-box") || rest == "mask" => rest,
++            _ => other,
++        },
++    }
++}
++
++fn set(style: &mut LayoutStyle, name: &str, value: &str) {
++    let Some(&(name, initial, inherited)) = property(name) else {
++        return;
++    };
++    let lower = value.to_ascii_lowercase();
++    let value = match lower.as_str() {
++        "initial" if inherited => Some(initial),
++        "unset" | "revert" | "revert-layer" if inherited => None,
++        "initial" | "unset" | "revert" | "revert-layer" => None,
++        "inherit" => Some(INHERIT),
++        _ => Some(value),
++    };
++    let entries = Arc::make_mut(style.specified.get_or_insert_with(Default::default));
++    entries.retain(|(existing, _)| *existing != name);
++    if let Some(value) = value {
++        entries.push((name, Arc::from(value)));
++    }
++}
++
++/// Record one cascaded declaration, expanding the shorthands whose longhands are
++/// only reported through CSSOM.
++pub(crate) fn record(style: &mut LayoutStyle, name: &str, value: &str) {
++    let name = alias(name);
++    let value = value.trim();
++    if value.is_empty() {
++        return;
++    }
++    if matches!(value.to_ascii_lowercase().as_str(), "initial" | "unset" | "revert" | "revert-layer" | "inherit") {
++        for longhand in longhands(name) {
++            set(style, longhand, value);
++        }
++        set(style, name, value);
++        return;
++    }
++    match name {
++        "transition" => {
++            let mut lists: [Vec<String>; 5] = Default::default();
++            for item in split_top(value, ',') {
++                let (mut property, mut timing, mut behavior) = ("all", "ease", "normal");
++                let mut times = Vec::new();
++                for token in split_space(item) {
++                    if is_time(token) {
++                        times.push(token);
++                    } else if is_timing_function(token) {
++                        timing = token;
++                    } else if matches!(token, "normal" | "allow-discrete") {
++                        behavior = token;
++                    } else {
++                        property = token;
++                    }
++                }
++                lists[0].push(property.into());
++                lists[1].push(times.first().copied().unwrap_or("0s").into());
++                lists[2].push(timing.into());
++                lists[3].push(times.get(1).copied().unwrap_or("0s").into());
++                lists[4].push(behavior.into());
++            }
++            for (longhand, list) in longhands(name).iter().zip(lists) {
++                set(style, longhand, &list.join(", "));
++            }
++        }
++        "animation" => {
++            let mut lists: [Vec<String>; 8] = Default::default();
++            for item in split_top(value, ',') {
++                let mut parts = ["none", "0s", "ease", "0s", "1", "normal", "none", "running"];
++                let mut times = 0;
++                for token in split_space(item) {
++                    let lower = token.to_ascii_lowercase();
++                    let slot = if is_time(token) {
++                        times += 1;
++                        if times == 1 { 1 } else { 3 }
++                    } else if is_timing_function(&lower) {
++                        2
++                    } else if lower == "infinite" || token.parse::<f32>().is_ok() {
++                        4
++                    } else if matches!(lower.as_str(), "reverse" | "alternate" | "alternate-reverse" | "normal") {
++                        5
++                    } else if matches!(lower.as_str(), "forwards" | "backwards" | "both") {
++                        6
++                    } else if matches!(lower.as_str(), "paused" | "running") {
++                        7
++                    } else {
++                        0
++                    };
++                    parts[slot] = token;
++                }
++                for (list, part) in lists.iter_mut().zip(parts) {
++                    list.push(part.into());
++                }
++            }
++            for (longhand, list) in longhands(name).iter().zip(lists) {
++                set(style, longhand, &list.join(", "));
++            }
++        }
++        "background" => background(style, value),
++        "font" => font(style, value),
++        "font-variant" => {
++            set(style, name, value);
++            let lower = value.to_ascii_lowercase();
++            for token in lower.split_whitespace() {
++                if matches!(token, "small-caps" | "all-small-caps" | "petite-caps" | "all-petite-caps" | "unicase" | "titling-caps") {
++                    set(style, "font-variant-caps", token);
++                } else if matches!(token, "lining-nums" | "oldstyle-nums" | "proportional-nums" | "tabular-nums" | "diagonal-fractions" | "stacked-fractions" | "ordinal" | "slashed-zero") {
++                    set(style, "font-variant-numeric", token);
++                }
++            }
++        }
++        "text-decoration" => {
++            let (mut line, mut kind, mut color, mut thickness) =
++                (Vec::new(), "solid", "currentcolor", "auto");
++            for token in split_space(value) {
++                let lower = token.to_ascii_lowercase();
++                if matches!(lower.as_str(), "none" | "underline" | "overline" | "line-through" | "blink") {
++                    line.push(lower);
++                } else if matches!(lower.as_str(), "solid" | "double" | "dotted" | "dashed" | "wavy") {
++                    kind = token;
++                } else if lower == "from-font" || lower == "auto" || is_length(&lower) {
++                    thickness = token;
++                } else {
++                    color = token;
++                }
++            }
++            let line = if line.is_empty() { "none".to_string() } else { line.join(" ") };
++            set(style, "text-decoration-line", &line);
++            set(style, "text-decoration-style", kind);
++            set(style, "text-decoration-color", color);
++            set(style, "text-decoration-thickness", thickness);
++        }
++        "flex" => {
++            let tokens = split_space(value);
++            let basis = match tokens.as_slice() {
++                ["none" | "auto"] => "auto",
++                [first] if first.parse::<f32>().is_ok() => "0%",
++                [only] => only,
++                [_, second] if second.parse::<f32>().is_ok() => "0%",
++                [_, second] => second,
++                [.., third] => third,
++                [] => return,
++            };
++            set(style, "flex-basis", basis);
++        }
++        "list-style" => {
++            for token in split_space(value) {
++                let lower = token.to_ascii_lowercase();
++                if matches!(lower.as_str(), "inside" | "outside") {
++                    set(style, "list-style-position", token);
++                } else if lower.starts_with("url(") || lower.contains("gradient(") {
++                    set(style, "list-style-image", token);
++                }
++            }
++        }
++        "mask" => {
++            for token in split_space(value) {
++                if token.starts_with("url(") || token.contains("gradient(") {
++                    set(style, "mask-image", token);
++                }
++            }
++        }
++        "column-rule" => {
++            for token in split_space(value) {
++                let lower = token.to_ascii_lowercase();
++                if is_line_style(&lower) {
++                    set(style, "column-rule-style", token);
++                } else if is_length(&lower) || matches!(lower.as_str(), "thin" | "medium" | "thick") {
++                    set(style, "column-rule-width", token);
++                } else {
++                    set(style, "column-rule-color", token);
++                }
++            }
++        }
++        "columns" => {
++            for token in split_space(value) {
++                if token.parse::<u32>().is_ok() {
++                    set(style, "column-count", token);
++                } else if is_length(token) {
++                    set(style, "column-width", token);
++                }
++            }
++        }
++        "scroll-margin" | "scroll-padding" => {
++            let values = split_space(value);
++            for (longhand, i) in longhands(name).iter().zip([0, 1, 2, 3]) {
++                let side = values.get(i).or_else(|| values.get(i & 1)).or_else(|| values.first());
++                if let Some(side) = side {
++                    set(style, longhand, side);
++                }
++            }
++        }
++        "overscroll-behavior" | "place-self" | "grid-row" | "grid-column" | "grid-area" => {
++            let values = if name.starts_with("grid") {
++                split_top(value, '/')
++            } else {
++                split_space(value)
++            };
++            let longs = longhands(name);
++            for (i, longhand) in longs.iter().enumerate() {
++                let side = match name {
++                    "grid-area" => values.get(i).or_else(|| (i == 2).then(|| values.first()).flatten())
++                        .or_else(|| values.get(i & 1)),
++                    "grid-row" | "grid-column" => values.get(i),
++                    _ => values.get(i).or_else(|| values.first()),
++                };
++                set(style, longhand, side.map_or("auto", |v| v.trim()));
++            }
++        }
++        _ => set(style, name, value),
++    }
++}
++
++fn longhands(shorthand: &str) -> &'static [&'static str] {
++    match shorthand {
++        "transition" => &["transition-property", "transition-duration", "transition-timing-function", "transition-delay", "transition-behavior"],
++        "animation" => &["animation-name", "animation-duration", "animation-timing-function", "animation-delay", "animation-iteration-count", "animation-direction", "animation-fill-mode", "animation-play-state"],
++        "background" => &["background-image", "background-repeat", "background-attachment", "background-position", "background-size"],
++        "font" => &["font-style", "font-variant-caps", "font-stretch", "font-family"],
++        "text-decoration" => &["text-decoration-line", "text-decoration-style", "text-decoration-color", "text-decoration-thickness"],
++        "list-style" => &["list-style-position", "list-style-image"],
++        "column-rule" => &["column-rule-width", "column-rule-style", "column-rule-color"],
++        "columns" => &["column-width", "column-count"],
++        "scroll-margin" => &["scroll-margin-top", "scroll-margin-right", "scroll-margin-bottom", "scroll-margin-left"],
++        "scroll-padding" => &["scroll-padding-top", "scroll-padding-right", "scroll-padding-bottom", "scroll-padding-left"],
++        "overscroll-behavior" => &["overscroll-behavior-x", "overscroll-behavior-y"],
++        "grid-row" => &["grid-row-start", "grid-row-end"],
++        "grid-column" => &["grid-column-start", "grid-column-end"],
++        "grid-area" => &["grid-row-start", "grid-column-start", "grid-row-end", "grid-column-end"],
++        _ => &[],
++    }
++}
++
++fn background(style: &mut LayoutStyle, value: &str) {
++    let mut lists: [Vec<String>; 5] = Default::default();
++    for layer in split_top(value, ',') {
++        let spaced = space_slashes(layer);
++        let (mut image, mut attachment) = ("none", "scroll");
++        let (mut repeat, mut position, mut size) = (Vec::new(), Vec::new(), Vec::new());
++        let mut after_slash = false;
++        for token in split_space(&spaced) {
++            let lower = token.to_ascii_lowercase();
++            if lower == "/" {
++                after_slash = true;
++            } else if lower.starts_with("url(") || lower.contains("gradient(") || lower.starts_with("image-set(") {
++                image = token;
++            } else if matches!(lower.as_str(), "repeat" | "no-repeat" | "repeat-x" | "repeat-y" | "space" | "round") {
++                repeat.push(token);
++            } else if matches!(lower.as_str(), "scroll" | "fixed" | "local") {
++                attachment = token;
++            } else if after_slash && (matches!(lower.as_str(), "cover" | "contain" | "auto") || is_length(&lower)) {
++                size.push(token);
++            } else if matches!(lower.as_str(), "left" | "right" | "top" | "bottom" | "center") || is_length(&lower) {
++                position.push(token);
++            }
++        }
++        lists[0].push(image.into());
++        lists[1].push(if repeat.is_empty() { "repeat".into() } else { repeat.join(" ") });
++        lists[2].push(attachment.into());
++        lists[3].push(if position.is_empty() { "0% 0%".into() } else { position.join(" ") });
++        lists[4].push(if size.is_empty() { "auto".into() } else { size.join(" ") });
++    }
++    for (longhand, list) in longhands("background").iter().zip(lists) {
++        set(style, longhand, &list.join(", "));
++    }
++}
++
++fn font(style: &mut LayoutStyle, value: &str) {
++    let spaced = space_slashes(value);
++    let tokens = split_space(&spaced);
++    let (mut kind, mut caps, mut stretch) = ("normal", "normal", "normal");
++    let mut iter = tokens.iter().enumerate();
++    for (i, token) in iter.by_ref() {
++        let lower = token.to_ascii_lowercase();
++        if matches!(lower.as_str(), "italic" | "oblique") {
++            kind = token;
++        } else if lower == "small-caps" {
++            caps = token;
++        } else if lower.ends_with("condensed") || lower.ends_with("expanded") {
++            stretch = token;
++        } else if is_length(&lower) && lower.parse::<f32>().is_err()
++            || matches!(lower.as_str(), "xx-small" | "x-small" | "small" | "medium" | "large" | "x-large" | "xx-large" | "larger" | "smaller")
++        {
++            let family_at = if tokens.get(i + 1) == Some(&"/") { i + 3 } else { i + 1 };
++            let family = tokens.get(family_at..).unwrap_or_default().join(" ");
++            if !family.is_empty() {
++                set(style, "font-style", kind);
++                set(style, "font-variant-caps", caps);
++                set(style, "font-stretch", stretch);
++                set(style, "font-family", &family);
++            }
++            return;
++        }
++    }
++}
++
++fn space_slashes(value: &str) -> String {
++    let mut out = String::with_capacity(value.len());
++    let (mut depth, mut quote) = (0i32, None);
++    for c in value.chars() {
++        match (quote, c) {
++            (Some(q), _) if c == q => quote = None,
++            (Some(_), _) => {}
++            (None, '\'' | '"') => quote = Some(c),
++            (None, '(') => depth += 1,
++            (None, ')') => depth -= 1,
++            (None, '/') if depth == 0 => {
++                out.push_str(" / ");
++                continue;
++            }
++            _ => {}
++        }
++        out.push(c);
++    }
++    out
++}
++
++/// Split on a separator outside brackets and quotes.
++fn split_top(value: &str, separator: char) -> Vec<&str> {
++    let mut parts = Vec::new();
++    let (mut depth, mut quote, mut start) = (0i32, None, 0);
++    for (i, c) in value.char_indices() {
++        match (quote, c) {
++            (Some(q), _) if c == q => quote = None,
++            (Some(_), _) => {}
++            (None, '\'' | '"') => quote = Some(c),
++            (None, '(' | '[') => depth += 1,
++            (None, ')' | ']') => depth -= 1,
++            (None, _) if depth == 0 && (c == separator || separator == ' ' && c.is_whitespace()) => {
++                parts.push(value[start..i].trim());
++                start = i + c.len_utf8();
++            }
++            _ => {}
++        }
++    }
++    parts.push(value[start..].trim());
++    parts
++}
++
++fn split_space(value: &str) -> Vec<&str> {
++    split_top(value, ' ').into_iter().filter(|part| !part.is_empty()).collect()
++}
++
++fn is_line_style(token: &str) -> bool {
++    matches!(token, "none" | "hidden" | "dotted" | "dashed" | "solid" | "double" | "groove" | "ridge" | "inset" | "outset")
++}
++
++fn is_time(token: &str) -> bool {
++    let token = token.to_ascii_lowercase();
++    token.strip_suffix("ms").or_else(|| token.strip_suffix('s')).is_some_and(|n| n.parse::<f32>().is_ok())
++}
++
++fn is_timing_function(token: &str) -> bool {
++    let token = token.to_ascii_lowercase();
++    matches!(token.as_str(), "ease" | "ease-in" | "ease-out" | "ease-in-out" | "linear" | "step-start" | "step-end")
++        || token.starts_with("cubic-bezier(") || token.starts_with("steps(") || token.starts_with("linear(")
++}
++
++fn split_unit(token: &str) -> Option<(f32, &str)> {
++    let end = token.find(|c: char| !(c.is_ascii_digit() || matches!(c, '.' | '-' | '+'))).unwrap_or(token.len());
++    Some((token[..end].parse().ok()?, &token[end..]))
++}
++
++fn is_length(token: &str) -> bool {
++    token.starts_with("calc(")
++        || split_unit(token).is_some_and(|(_, unit)| {
++            matches!(unit, "" | "%" | "px" | "em" | "rem" | "ex" | "ch" | "pt" | "pc" | "in" | "cm" | "mm" | "q" | "vw" | "vh" | "vmin" | "vmax" | "lh")
++        })
++}
+diff --git a/crates/obscura-render/src/computed/read.rs b/crates/obscura-render/src/computed/read.rs
+new file mode 100644
+index 00000000..9e717c7e
+--- /dev/null
++++ b/crates/obscura-render/src/computed/read.rs
+@@ -0,0 +1,601 @@
++//! Resolution and serialization of the values `record` kept.
++
++use std::collections::HashMap;
++
++use obscura_dom::tree::{DomTree, NodeId};
++
++use super::{property, space_slashes, split_space, split_top, split_unit, INHERIT};
++use crate::{Dimension, Display, LayoutStyle, WhiteSpace};
++
++/// What a serialized value resolves against.
++pub(crate) struct Context<'a> {
++    pub font_size: f32,
++    pub root_font_size: f32,
++    pub viewport: (f32, f32),
++    pub color: &'a str,
++    pub resolve_url: &'a dyn Fn(&str) -> Option<String>,
++}
++
++/// How a property's value is serialized.
++#[derive(Clone, Copy, PartialEq)]
++enum Kind {
++    /// Keywords, colors and lengths; identifiers are lowercased.
++    Plain,
++    /// A length, where a bare number means pixels.
++    Length,
++    /// Author identifiers keep their case.
++    Custom,
++    /// Filter functions report percentages as numbers.
++    Filter,
++}
++
++fn kind(name: &str, initial: &str) -> Kind {
++    match name {
++        "animation-name" | "container-name" | "content" | "counter-increment" | "counter-reset" | "counter-set"
++        | "font-family" | "grid-template-areas" | "grid-column-start" | "grid-column-end" | "grid-row-start"
++        | "grid-row-end" | "transition-property" | "view-transition-name" | "view-transition-class" | "will-change"
++        | "anchor-name" | "position-anchor" | "quotes" => Kind::Custom,
++        "filter" | "backdrop-filter" => Kind::Filter,
++        "perspective" | "column-width" | "column-height" | "rx" | "ry" => Kind::Length,
++        "tab-size" => Kind::Plain,
++        _ if initial.ends_with("px") && !initial.contains(' ') || name.starts_with("scroll-padding") => Kind::Length,
++        _ => Kind::Plain,
++    }
++}
++
++fn number(value: f32) -> String {
++    let rounded = (value * 10_000.0).round() / 10_000.0;
++    if rounded == 0.0 { "0".into() } else { rounded.to_string() }
++}
++
++fn color_text([r, g, b, a]: [u8; 4]) -> String {
++    if a == 255 {
++        format!("rgb({r}, {g}, {b})")
++    } else {
++        format!("rgba({r}, {g}, {b}, {})", number((f32::from(a) / 255.0 * 1000.0).round() / 1000.0))
++    }
++}
++
++fn token_text(token: &str, kind: Kind, context: &Context) -> String {
++    if let Some(quote @ ('\'' | '"')) = token.chars().next() {
++        let inner = token.trim_start_matches(quote).trim_end_matches(quote);
++        return format!("\"{}\"", inner.replace('"', "\\\""));
++    }
++    if let Some(open) = token.find('(') {
++        return function_text(&token[..open], token[open + 1..].strip_suffix(')').unwrap_or(&token[open + 1..]), kind, context);
++    }
++    if let Some((value, unit)) = split_unit(token) {
++        let unit = unit.to_ascii_lowercase();
++        let pixels = match unit.as_str() {
++            "px" => Some(value),
++            "em" => Some(value * context.font_size),
++            "rem" => Some(value * context.root_font_size),
++            "ex" | "ch" => Some(value * context.font_size / 2.0),
++            "pt" => Some(value * 4.0 / 3.0),
++            "pc" => Some(value * 16.0),
++            "in" => Some(value * 96.0),
++            "cm" => Some(value * 96.0 / 2.54),
++            "mm" => Some(value * 96.0 / 25.4),
++            "vw" => Some(value * context.viewport.0 / 100.0),
++            "vh" => Some(value * context.viewport.1 / 100.0),
++            "vmin" => Some(value * context.viewport.0.min(context.viewport.1) / 100.0),
++            "vmax" => Some(value * context.viewport.0.max(context.viewport.1) / 100.0),
++            "" if kind == Kind::Length => Some(value),
++            _ => None,
++        };
++        return match pixels {
++            Some(pixels) => format!("{}px", number(pixels)),
++            None if unit == "ms" => format!("{}s", number(value / 1000.0)),
++            None => format!("{}{unit}", number(value)),
++        };
++    }
++    let lower = token.to_ascii_lowercase();
++    if lower == "currentcolor" {
++        return context.color.to_string();
++    }
++    if kind != Kind::Custom {
++        if let Some(color) = crate::style::parse_color(token) {
++            return color_text(color);
++        }
++        return lower;
++    }
++    token.to_string()
++}
++
++fn function_text(name: &str, arguments: &str, kind: Kind, context: &Context) -> String {
++    let lower = name.to_ascii_lowercase();
++    let whole = format!("{name}({arguments})");
++    if lower == "url" {
++        let inner = arguments.trim().trim_matches(['"', '\'']);
++        let absolute = (context.resolve_url)(inner);
++        return format!("url(\"{}\")", absolute.as_deref().unwrap_or(inner));
++    }
++    if matches!(lower.as_str(), "rgb" | "rgba" | "hsl" | "hsla" | "hwb" | "lab" | "lch" | "oklab" | "oklch" | "color-mix" | "light-dark") {
++        if let Some(color) = crate::style::parse_color(&whole) {
++            return color_text(color);
++        }
++    }
++    if lower == "path" {
++        return format!("path({})", path_text(arguments));
++    }
++    let arguments = split_top(arguments, ',')
++        .into_iter()
++        .map(|argument| {
++            split_space(argument)
++                .into_iter()
++                .map(|token| match (kind, token.strip_suffix('%').and_then(|n| n.parse::<f32>().ok())) {
++                    (Kind::Filter, Some(percent)) => number(percent / 100.0),
++                    _ => token_text(token, kind, context),
++                })
++                .collect::<Vec<_>>()
++                .join(" ")
++        })
++        .collect::<Vec<_>>()
++        .join(", ");
++    format!("{lower}({arguments})")
++}
++
++/// `path()` data with every command and number separated, as CSSOM prints it.
++fn path_text(arguments: &str) -> String {
++    let data = arguments.trim().trim_matches(['"', '\'']);
++    let mut tokens: Vec<String> = Vec::new();
++    let mut current = String::new();
++    for c in data.chars() {
++        let exponent = current.ends_with(['e', 'E']);
++        let splits = c.is_whitespace() || c == ','
++            || c == '-' && !current.is_empty() && !exponent
++            || c == '.' && current.contains('.');
++        if splits || c.is_ascii_alphabetic() && !(matches!(c, 'e' | 'E') && !current.is_empty()) {
++            if !current.is_empty() {
++                tokens.push(std::mem::take(&mut current));
++            }
++        }
++        if c.is_ascii_alphabetic() && !matches!(c, 'e' | 'E') {
++            tokens.push(c.to_string());
++        } else if !(c.is_whitespace() || c == ',') {
++            current.push(c);
++        }
++    }
++    if !current.is_empty() {
++        tokens.push(current);
++    }
++    format!("\"{}\"", tokens.join(" "))
++}
++
++fn value_text(name: &str, initial: &str, value: &str, context: &Context) -> String {
++    let kind = kind(name, initial);
++    if name == "stroke-dasharray" && value != "none" {
++        return split_top(value, ',').iter().flat_map(|part| split_space(part))
++            .map(|token| token_text(token, Kind::Length, context)).collect::<Vec<_>>().join(", ");
++    }
++    split_top(value, ',')
++        .into_iter()
++        .map(|item| match name {
++            "box-shadow" | "text-shadow" if item != "none" => shadow_text(item, name == "box-shadow", context),
++            "background-position" | "mask-position" | "object-position" | "perspective-origin" => {
++                position_text(item, context)
++            }
++            "aspect-ratio" => ratio_text(item),
++            "font-family" if item.starts_with(['"', '\'']) => token_text(item, kind, context),
++            "font-family" if item.contains(' ') => format!("\"{item}\""),
++            "font-family" => item.to_string(),
++            _ => split_space(item)
++                .into_iter()
++                .map(|token| token_text(token, kind, context))
++                .collect::<Vec<_>>()
++                .join(" "),
++        })
++        .collect::<Vec<_>>()
++        .join(", ")
++}
++
++fn shadow_text(value: &str, spread: bool, context: &Context) -> String {
++    let mut color = context.color.to_string();
++    let mut lengths = Vec::new();
++    let mut inset = false;
++    for token in split_space(value) {
++        if token.eq_ignore_ascii_case("inset") {
++            inset = true;
++        } else if split_unit(token).is_some() {
++            lengths.push(token_text(token, Kind::Length, context));
++        } else {
++            color = token_text(token, Kind::Plain, context);
++        }
++    }
++    lengths.resize(if spread { 4 } else { 3 }, "0px".into());
++    let inset = if inset { " inset" } else { "" };
++    format!("{color} {}{inset}", lengths.join(" "))
++}
++
++fn position_text(value: &str, context: &Context) -> String {
++    let mut tokens: Vec<String> = split_space(value).iter().map(|t| t.to_ascii_lowercase()).collect();
++    if tokens.len() == 1 {
++        let vertical = matches!(tokens[0].as_str(), "top" | "bottom");
++        tokens.insert(usize::from(!vertical), "center".into());
++    }
++    if tokens.len() == 2 && (matches!(tokens[0].as_str(), "top" | "bottom") || matches!(tokens[1].as_str(), "left" | "right")) {
++        tokens.swap(0, 1);
++    }
++    tokens
++        .iter()
++        .map(|token| match token.as_str() {
++            "left" | "top" => "0%".to_string(),
++            "center" => "50%".to_string(),
++            "right" | "bottom" => "100%".to_string(),
++            other => token_text(other, Kind::Length, context),
++        })
++        .collect::<Vec<_>>()
++        .join(" ")
++}
++
++fn ratio_text(value: &str) -> String {
++    let spaced = space_slashes(value);
++    let tokens = split_space(&spaced);
++    let auto = tokens.iter().any(|t| t.eq_ignore_ascii_case("auto"));
++    let numbers: Vec<f32> = tokens.iter().filter_map(|t| t.parse().ok()).collect();
++    match numbers.first() {
++        Some(width) => format!(
++            "{}{} / {}",
++            if auto { "auto " } else { "" },
++            number(*width),
++            number(numbers.get(1).copied().unwrap_or(1.0))
++        ),
++        None => "auto".into(),
++    }
++}
++
++/// What the user-agent sheet and SVG presentation attributes declare for an
++/// element, below every style rule.
++fn declared_outside_css(tree: &DomTree, id: NodeId) -> Vec<(&'static str, String)> {
++    let mut declared = Vec::new();
++    let Some(node) = tree.borrow_node(id) else { return declared };
++    let Some(element) = node.as_element() else { return declared };
++    let tag = element.local.as_ref();
++    let mut add = |name: &'static str, value: &str| declared.push((name, value.to_string()));
++    if element.ns.as_ref() == "http://www.w3.org/2000/svg" {
++        for name in ["fill", "stroke", "stroke-width", "fill-opacity", "stroke-opacity", "fill-rule", "clip-rule",
++            "stroke-linecap", "stroke-linejoin", "stroke-dasharray", "stop-color", "stop-opacity", "d", "x", "y", "r",
++            "rx", "ry", "cx", "cy", "text-anchor"]
++        {
++            match node.get_attribute(name) {
++                Some(value) if name == "d" => add(name, &format!("path(\"{value}\")")),
++                Some(value) => add(name, value),
++                None => {}
++            }
++        }
++        return declared;
++    }
++    let control = matches!(tag, "button" | "input" | "select" | "textarea");
++    if matches!(tag, "address" | "article" | "aside" | "blockquote" | "body" | "caption" | "center" | "dd" | "details"
++        | "dialog" | "dir" | "div" | "dl" | "dt" | "fieldset" | "figcaption" | "figure" | "footer" | "form" | "h1" | "h2"
++        | "h3" | "h4" | "h5" | "h6" | "header" | "hgroup" | "hr" | "html" | "legend" | "li" | "main" | "menu" | "nav" | "ol"
++        | "p" | "pre" | "section" | "summary" | "table" | "tbody" | "td" | "tfoot" | "th" | "thead" | "tr" | "ul")
++    {
++        add("unicode-bidi", "isolate");
++    }
++    if control {
++        add("appearance", "auto");
++        add("font-family", "Arial");
++    }
++    if matches!(tag, "pre" | "code" | "kbd" | "samp" | "tt") {
++        add("font-family", "monospace");
++    }
++    if matches!(tag, "button" | "select") {
++        add("cursor", "default");
++    }
++    if tag == "textarea" || tag == "input" && is_text_input(&node) {
++        add("cursor", "text");
++    }
++    if matches!(tag, "img" | "video" | "canvas" | "iframe") {
++        add("overflow-clip-margin", "content-box");
++    }
++    declared
++}
++
++fn is_text_input(node: &obscura_dom::tree::Node) -> bool {
++    !matches!(
++        node.get_attribute("type").map(str::to_ascii_lowercase).as_deref(),
++        Some("button" | "checkbox" | "color" | "file" | "hidden" | "image" | "radio" | "range" | "reset" | "submit")
++    )
++}
++
++fn specified<'a>(style: &'a LayoutStyle, name: &str) -> Option<&'a str> {
++    style.specified.as_ref()?.iter().find(|(n, _)| *n == name).map(|(_, v)| &**v)
++}
++
++/// Everything about one element that `computed_extras` needs besides the
++/// snapshot layout already produced.
++pub(crate) struct Element<'a> {
++    pub tree: &'a DomTree,
++    pub id: NodeId,
++    /// The element's style first, then its ancestors'.
++    pub chain: Vec<(NodeId, &'a LayoutStyle)>,
++    /// The parent's border box and style.
++    pub parent_box: Option<(crate::Rect, &'a LayoutStyle)>,
++    pub rect: Option<crate::Rect>,
++    pub viewport: (f32, f32),
++    pub root_font_size: f32,
++    pub resolve_url: &'a dyn Fn(&str) -> Option<String>,
++}
++
++/// Add to `out` every property of `PROPERTIES` whose value here is not its
++/// initial one, and correct the few layout reports differently from CSSOM.
++pub(crate) fn computed_extras(element: &Element, out: &mut HashMap<String, String>) {
++    let Some(&(_, style)) = element.chain.first() else {
++        return;
++    };
++    let color = out.get("color").cloned().unwrap_or_else(|| "rgb(0, 0, 0)".into());
++    let context = Context {
++        font_size: style.font_size.unwrap_or(16.0),
++        root_font_size: element.root_font_size,
++        viewport: element.viewport,
++        color: &color,
++        resolve_url: element.resolve_url,
++    };
++    for (name, (value, font_size)) in cascaded(element) {
++        let Some(&(_, initial, _)) = property(name) else { continue };
++        out.insert(name.to_string(), value_text(name, initial, &value, &Context { font_size, ..context }));
++    }
++    modelled_values(element, style, out);
++    derived_values(out);
++    logical_values(out);
++}
++
++/// The specified value each property takes on this element, with the font size
++/// of the element that specified it. An inherited property takes the nearest
++/// ancestor's; `inherit` defers any property to the parent.
++fn cascaded(element: &Element) -> HashMap<&'static str, (String, f32)> {
++    let mut values = HashMap::new();
++    // Names still looking upwards, and whether an ancestor may supply each.
++    let mut deferred: Vec<&'static str> = Vec::new();
++    let mut settled: std::collections::HashSet<&'static str> = Default::default();
++    for (depth, &(id, style)) in element.chain.iter().enumerate() {
++        let font_size = style.font_size.unwrap_or(16.0);
++        let specified = style.specified.iter().flat_map(|entries| entries.iter())
++            .map(|(name, value)| (*name, value.to_string()));
++        for (name, value) in specified.chain(declared_outside_css(element.tree, id)) {
++            let Some(&(_, _, inherited)) = property(name) else { continue };
++            let wanted = depth == 0 || inherited || deferred.contains(&name);
++            if !wanted || settled.contains(name) {
++                continue;
++            }
++            if value == INHERIT {
++                deferred.push(name);
++                continue;
++            }
++            settled.insert(name);
++            values.insert(name, (value, font_size));
++        }
++    }
++    values
++}
++
++/// Properties whose value layout already holds.
++fn modelled_values(element: &Element, style: &LayoutStyle, out: &mut HashMap<String, String>) {
++    let mut put = |name: &str, value: String| {
++        out.insert(name.to_string(), value);
++    };
++    put("flex-grow", number(style.flex_grow.unwrap_or(0.0)));
++    put("flex-shrink", number(style.flex_shrink.unwrap_or(1.0)));
++    put("order", style.order.to_string());
++    put("outline-width", format!("{}px", number(match style.outline.style.css_name() {
++        "none" => style.outline.specified_width,
++        _ => style.outline.used_width(),
++    })));
++    put("white-space-collapse", match style.white_space.unwrap_or_default() {
++        WhiteSpace::Pre | WhiteSpace::PreWrap => "preserve",
++        WhiteSpace::PreLine => "preserve-breaks",
++        WhiteSpace::BreakSpaces => "break-spaces",
++        WhiteSpace::Normal | WhiteSpace::NoWrap => "collapse",
++    }.into());
++    let nowrap = matches!(style.white_space, Some(WhiteSpace::NoWrap | WhiteSpace::Pre));
++    put("text-wrap-mode", if nowrap { "nowrap" } else { "wrap" }.into());
++    if let Some(gap) = style.column_gap_expression.as_deref().filter(|gap| gap.ends_with('%')) {
++        put("column-gap", gap.to_string());
++    }
++    if let Some((horizontal, vertical)) = style.border_spacing {
++        put("-webkit-border-horizontal-spacing", format!("{}px", number(horizontal)));
++        put("-webkit-border-vertical-spacing", format!("{}px", number(vertical)));
++    }
++    // A table lays out as a flex stand-in, which CSSOM must not see.
++    if style.internal_flex_container {
++        put("align-items", "normal".into());
++        put("flex-direction", "row".into());
++        put("row-gap", "normal".into());
++    }
++    put("direction", match style.direction {
++        Some(taffy::Direction::Rtl) => "rtl".into(),
++        _ => "ltr".into(),
++    });
++
++    let parent = element.chain.get(1).map(|(_, parent)| *parent);
++    let flex_item = parent.is_some_and(|parent| {
++        matches!(parent.display, Display::Flex | Display::Grid) && !parent.internal_flex_container
++    });
++    if !flex_item {
++        for (name, value) in [("min-width", style.min_width), ("min-height", style.min_height)] {
++            if value == Dimension::Auto && style.size_expressions.iter().all(Option::is_none) {
++                put(name, "0px".into());
++            }
++        }
++    }
++
++    let flowing = style.float.is_none() && !flex_item && style.position != Some(taffy::Position::Absolute);
++    if flowing && (style.margin_auto[1] || style.margin_auto[3]) {
++        if let (Some(rect), Some((parent_rect, parent))) = (element.rect, element.parent_box) {
++            let left = rect.x - parent_rect.x - parent.border.left - parent.padding.left;
++            let right = parent_rect.width - parent.border.left - parent.border.right
++                - parent.padding.left - parent.padding.right - left - rect.width;
++            for (name, auto, used) in [("margin-left", style.margin_auto[3], left), ("margin-right", style.margin_auto[1], right)] {
++                if auto {
++                    put(name, format!("{}px", number(used.max(0.0))));
++                }
++            }
++        }
++    }
++
++    let tag = element.tree.borrow_node(element.id)
++        .and_then(|node| node.as_element().map(|name| name.local.to_string()))
++        .unwrap_or_default();
++    let in_svg = element.tree.borrow_node(element.id).is_some_and(|node| {
++        node.as_element().is_some_and(|name| name.ns.as_ref() == "http://www.w3.org/2000/svg" && name.local.as_ref() != "svg")
++    });
++    if in_svg {
++        if style.display == Display::Block {
++            put("display", "inline".into());
++        }
++        for (name, value) in [("width", style.width), ("height", style.height)] {
++            if value == Dimension::Auto {
++                put(name, "auto".into());
++            }
++        }
++    }
++    if matches!(tag.as_str(), "img" | "input") {
++        for name in ["overflow-x", "overflow-y"] {
++            put(name, "clip".into());
++        }
++    }
++
++    if style.display != Display::None && !style.display_contents {
++        let display = if style.is_table_cell_box {
++            Some("table-cell")
++        } else if style.table_row_display.is_some() {
++            None
++        } else if style.is_table_box && tag == "caption" {
++            Some("table-caption")
++        } else if style.is_table_box {
++            Some(if style.is_inline_block { "inline-table" } else { "table" })
++        } else if tag == "li" && style.display == Display::Block && !style.is_inline_block {
++            Some("list-item")
++        } else if style.flow_root && style.display == Display::Block && !style.is_inline_block {
++            Some("flow-root")
++        } else {
++            None
++        };
++        if let Some(display) = display {
++            put("display", display.into());
++        }
++    }
++
++    // An inline box has no size to transform around.
++    let inline = style.ignores_used_box_sizes() || element.rect.is_none();
++    let origin = match element.rect {
++        Some(rect) if !inline => format!("{}px {}px", number(rect.width / 2.0), number(rect.height / 2.0)),
++        _ => "0px 0px".into(),
++    };
++    if specified(style, "perspective-origin").is_none() {
++        put("perspective-origin", origin.clone());
++    }
++    if inline {
++        put("transform-origin", origin);
++    }
++}
++
++/// Values CSSOM derives from other computed values.
++fn derived_values(out: &mut HashMap<String, String>) {
++    let get = |out: &HashMap<String, String>, name: &str| {
++        out.get(name).cloned().or_else(|| property(name).map(|p| p.1.to_string())).unwrap_or_default()
++    };
++    for (name, default) in [("counter-increment", "1"), ("counter-reset", "0"), ("counter-set", "0")] {
++        let value = get(out, name);
++        if out.contains_key(name) && value != "none" {
++            let mut parts = Vec::new();
++            let mut tokens = value.split_whitespace().peekable();
++            while let Some(counter) = tokens.next() {
++                let amount = tokens.next_if(|t| t.parse::<i32>().is_ok()).unwrap_or(default);
++                parts.push(format!("{counter} {amount}"));
++            }
++            out.insert(name.into(), parts.join(" "));
++        }
++    }
++    let stretch = match get(out, "font-stretch").as_str() {
++        "ultra-condensed" => "50%",
++        "extra-condensed" => "62.5%",
++        "condensed" => "75%",
++        "semi-condensed" => "87.5%",
++        "normal" => "100%",
++        "semi-expanded" => "112.5%",
++        "expanded" => "125%",
++        "extra-expanded" => "150%",
++        "ultra-expanded" => "200%",
++        _ => "",
++    };
++    if !stretch.is_empty() {
++        out.insert("font-stretch".into(), stretch.into());
++    }
++    let variant: Vec<String> = ["font-variant-caps", "font-variant-numeric"]
++        .iter()
++        .map(|name| get(out, name))
++        .filter(|value| value != "normal")
++        .collect();
++    if !variant.is_empty() {
++        out.insert("font-variant".into(), variant.join(" "));
++    }
++    let line = get(out, "text-decoration-line");
++    let decoration = if line == "none" {
++        line
++    } else {
++        let mut parts = vec![line];
++        for (name, initial) in [("text-decoration-thickness", "auto"), ("text-decoration-style", "solid")] {
++            let value = get(out, name);
++            if value != initial {
++                parts.push(value);
++            }
++        }
++        let color = get(out, "text-decoration-color");
++        if color != get(out, "color") {
++            parts.push(color);
++        }
++        parts.join(" ")
++    };
++    out.insert("text-decoration".into(), decoration);
++}
++
++/// Logical properties read the physical side the writing mode maps them to.
++fn logical_values(out: &mut HashMap<String, String>) {
++    let mode = out.get("writing-mode").cloned().unwrap_or_default();
++    let rtl = out.get("direction").is_some_and(|d| d == "rtl");
++    let vertical = mode.starts_with("vertical") || mode.starts_with("sideways");
++    let (block_start, block_end) = match mode.as_str() {
++        "vertical-rl" | "sideways-rl" => ("right", "left"),
++        "vertical-lr" | "sideways-lr" => ("left", "right"),
++        _ => ("top", "bottom"),
++    };
++    let (mut inline_start, mut inline_end) = if vertical { ("top", "bottom") } else { ("left", "right") };
++    if rtl != (mode == "sideways-lr") {
++        std::mem::swap(&mut inline_start, &mut inline_end);
++    }
++    let sides = [("block-start", block_start), ("block-end", block_end), ("inline-start", inline_start), ("inline-end", inline_end)];
++    let mut copy = |to: String, from: String| {
++        if let Some(value) = out.get(&from).cloned() {
++            out.insert(to, value);
++        }
++    };
++    for (logical, physical) in sides {
++        for prefix in ["margin", "padding", "scroll-margin", "scroll-padding"] {
++            copy(format!("{prefix}-{logical}"), format!("{prefix}-{physical}"));
++        }
++        for part in ["width", "style", "color"] {
++            copy(format!("border-{logical}-{part}"), format!("border-{physical}-{part}"));
++        }
++        copy(format!("inset-{logical}"), physical.to_string());
++    }
++    for (logical, block, inline) in [("start-start", block_start, inline_start), ("start-end", block_start, inline_end),
++        ("end-start", block_end, inline_start), ("end-end", block_end, inline_end)]
++    {
++        let (y, x) = if vertical { (inline, block) } else { (block, inline) };
++        copy(format!("border-{logical}-radius"), format!("border-{y}-{x}-radius"));
++    }
++    let (inline_size, block_size) = if vertical { ("height", "width") } else { ("width", "height") };
++    for prefix in ["", "min-", "max-"] {
++        copy(format!("{prefix}inline-size"), format!("{prefix}{inline_size}"));
++        copy(format!("{prefix}block-size"), format!("{prefix}{block_size}"));
++    }
++    let (inline_axis, block_axis) = if vertical { ("y", "x") } else { ("x", "y") };
++    copy("overflow-inline".into(), format!("overflow-{inline_axis}"));
++    copy("overflow-block".into(), format!("overflow-{block_axis}"));
++    copy("overscroll-behavior-inline".into(), format!("overscroll-behavior-{inline_axis}"));
++    copy("overscroll-behavior-block".into(), format!("overscroll-behavior-{block_axis}"));
++    copy("-webkit-writing-mode".into(), "writing-mode".into());
++    copy("-webkit-text-decorations-in-effect".into(), "text-decoration-line".into());
++}
+diff --git a/crates/obscura-render/src/lib.rs b/crates/obscura-render/src/lib.rs
+index 33999afc..9de66cc4 100644
+--- a/crates/obscura-render/src/lib.rs
++++ b/crates/obscura-render/src/lib.rs
+@@ -20,6 +20,7 @@ pub mod style;
+ pub use style::compute_style;
+ 
+ pub mod border;
++pub mod computed;
+ pub use border::{
+     BorderModel, BorderRadii, BorderStyle, CornerRadius, OutlineModel, RadiusValue,
+     ResolvedBorderRadii, Sides,
+@@ -1010,6 +1011,8 @@ pub(crate) struct WaapiSampleState {
+ /// The subset of CSS that influences box layout. Expanded in later phases.
+ #[derive(Debug, Clone, Default)]
+ pub struct LayoutStyle {
++    /// Specified values CSSOM reports for properties layout does not model.
++    pub(crate) specified: computed::SpecifiedValues,
+     pub display: Display,
+     /// Computed inline base direction. `None` is the inherited specified
+     /// state before the DOM top-down pass resolves it.
+diff --git a/crates/obscura-render/src/paint.rs b/crates/obscura-render/src/paint.rs
+index e0343d0e..0411ab4f 100644
+--- a/crates/obscura-render/src/paint.rs
++++ b/crates/obscura-render/src/paint.rs
+@@ -2676,6 +2676,38 @@ impl PreparedRender {
+         Some(out)
+     }
+ 
++    /// The rest of the CSSOM view of an element, on top of `computed_style`:
++    /// properties layout does not model, inherited ones included.
++    pub fn computed_extras(
++        &self,
++        tree: &DomTree,
++        id: obscura_dom::tree::NodeId,
++        base_url: Option<&url::Url>,
++        out: &mut HashMap<String, String>,
++    ) {
++        let resolve_url = |url: &str| base_url.and_then(|base| base.join(url).ok()).map(String::from);
++        let chain: Vec<_> = std::iter::once(id)
++            .chain(tree.ancestors(id))
++            .filter_map(|node| Some((node, self.layout.styles.get(&node)?)))
++            .collect();
++        let parent_box = chain
++            .get(1)
++            .and_then(|&(parent, style)| Some((*self.layout.rects.get(&parent)?, style)));
++        crate::computed::computed_extras(
++            &crate::computed::Element {
++                tree,
++                id,
++                chain,
++                parent_box,
++                rect: self.layout.rects.get(&id).copied(),
++                viewport: self.viewport,
++                root_font_size: self.root_font_size,
++                resolve_url: &resolve_url,
++            },
++            out,
++        );
++    }
++
+     pub fn computed_pseudo_content(
+         &self,
+         id: obscura_dom::tree::NodeId,
+@@ -3034,12 +3066,13 @@ pub(crate) fn computed_display(style: &crate::LayoutStyle) -> &'static str {
+     }
+ }
+ 
++/// CSSOM prints numbers with six significant digits.
+ fn css_number(value: f32) -> String {
+     if value == 0.0 {
+-        "0".to_string()
+-    } else {
+-        value.to_string()
++        return "0".to_string();
+     }
++    let scale = 10f64.powi(5 - f64::from(value).abs().log10().floor() as i32);
++    ((f64::from(value) * scale).round() / scale).to_string()
+ }
+ 
+ fn css_px(value: f32) -> String {
+diff --git a/crates/obscura-render/src/style.rs b/crates/obscura-render/src/style.rs
+index f633ad14..386920d5 100644
+--- a/crates/obscura-render/src/style.rs
++++ b/crates/obscura-render/src/style.rs
+@@ -446,6 +446,7 @@ pub(crate) fn apply_animation_property_value(style: &mut LayoutStyle, name: &str
+ }
+ 
+ fn apply_color_scheme(style: &mut LayoutStyle, value: &str, inherited_scheme: bool) {
++    crate::computed::record(style, "color-scheme", value);
+     let tokens: Vec<String> = value
+         .split_whitespace()
+         .map(|token| token.to_ascii_lowercase())
+@@ -880,6 +881,7 @@ fn legacy_display(value: &str) -> String {
+ }
+ 
+ fn apply_value(style: &mut LayoutStyle, name: &str, value: &str) {
++    crate::computed::record(style, name, value);
+     match name {
+         "direction" => {
+             match value.trim().to_ascii_lowercase().as_str() {
+-- 
+2.54.0 (Apple Git-157)
+

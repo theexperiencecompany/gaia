@@ -1,0 +1,310 @@
+From 6318c25521d0f2facfcad099edc51fd74513cb65 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 01:41:58 +0530
+Subject: [PATCH 58/78] fix(layout): columns take column-width and break
+ between ordinary blocks
+
+An out-of-flow box with an intrinsic height is also as tall as its content
+between two block insets.
+---
+ crates/obscura-render/src/dom.rs   | 92 ++++++++++++++++++++++--------
+ crates/obscura-render/src/lib.rs   |  2 +
+ crates/obscura-render/src/style.rs | 25 +++++---
+ 3 files changed, 87 insertions(+), 32 deletions(-)
+
+diff --git a/crates/obscura-render/src/dom.rs b/crates/obscura-render/src/dom.rs
+index 7fc003b8..3b91a8e5 100644
+--- a/crates/obscura-render/src/dom.rs
++++ b/crates/obscura-render/src/dom.rs
+@@ -1953,7 +1953,7 @@ fn resolve_inline_percentage_heights(
+             let parent_is_definite = styles.get(&parent_id).is_some_and(|style| {
+                 (style.float.is_some() || style.is_inline_block
+                     || (style.display == crate::Display::Block
+-                        && style.column_count.is_none()
++                        && style.column_count.is_none() && style.column_width.is_none()
+                         && taffy_tree.parent(node).is_some_and(|parent| !id_map.contains_key(&parent))))
+                     && definite_height_nodes.contains(&parent_id)
+                     && style.size_expressions[1].is_none()
+@@ -2103,6 +2103,8 @@ struct IfcRegistry {
+     shrink_to_fit_tables: HashSet<NodeId>,
+     /// The anonymous box around a captioned table, keyed by its grid node.
+     table_wrappers: HashMap<taffy::NodeId, taffy::NodeId>,
++    /// Width of the initial containing block.
++    initial_cb_width: f32,
+ }
+ 
+ #[derive(Clone, Copy, Debug, Default)]
+@@ -5568,6 +5570,7 @@ fn layout_dom_once(
+         let initial_cb = initial_containing_block(viewport,
+             styles.get(&root_id).map_or(0, |style| style.scrollbar_gutters));
+         let initial_cb_width = initial_cb.width;
++        ifc_items.initial_cb_width = initial_cb_width;
+         let initial_cb_x = initial_cb.x;
+         // Top-down inheritance of the properties CSS inherits by default.
+         #[derive(Clone)]
+@@ -7729,7 +7732,7 @@ fn layout_dom_once(
+                                 &mut measure,
+                             )
+                             .ok()?;
+-                            tree.layout(node).ok().map(|layout| layout.size.width)
++                            tree.layout(node).ok().map(|layout| layout.size)
+                         },
+                     )
+                 {
+@@ -7786,7 +7789,7 @@ fn layout_dom_once(
+                                         &mut measure,
+                                     )
+                                     .ok()?;
+-                                    tree.layout(node).ok().map(|layout| layout.size.width)
++                                    tree.layout(node).ok().map(|layout| layout.size)
+                                 },
+                             ) {
+                                 let _ = tree.compute_layout_with_measure_context(
+@@ -7868,7 +7871,7 @@ fn layout_dom_once(
+                                 &mut measure,
+                             )
+                             .ok()?;
+-                            tree.layout(node).ok().map(|layout| layout.size.width)
++                            tree.layout(node).ok().map(|layout| layout.size)
+                         },
+                     )
+                 {
+@@ -7918,7 +7921,7 @@ fn layout_dom_once(
+                                         &mut measure,
+                                     )
+                                     .ok()?;
+-                                    tree.layout(node).ok().map(|layout| layout.size.width)
++                                    tree.layout(node).ok().map(|layout| layout.size)
+                                 },
+                             ) {
+                                 let _ = tree.compute_layout_with_measure_context(taffy_root, available, &mut measure);
+@@ -7947,7 +7950,7 @@ fn layout_dom_once(
+                             &mut measure,
+                         )
+                         .ok()?;
+-                        tree.layout(node).ok().map(|layout| layout.size.width)
++                        tree.layout(node).ok().map(|layout| layout.size)
+                     },
+                 ) {
+                     let _ = taffy_tree.compute_layout_with_measure_context(taffy_root, available, &mut measure);
+@@ -11303,6 +11306,7 @@ fn reliable_normal_flow_content_width(
+                 crate::Display::Flex | crate::Display::Grid
+             ) || parent_style.internal_flex_container
+                 || parent_style.column_count.is_some()
++                || parent_style.column_width.is_some()
+             {
+                 return None;
+             }
+@@ -11504,6 +11508,7 @@ fn reliable_table_available_width(
+                 crate::Display::Flex | crate::Display::Grid
+             ) || parent_style.internal_flex_container
+                 || parent_style.column_count.is_some()
++                || parent_style.column_width.is_some()
+             {
+                 return None;
+             }
+@@ -11535,10 +11540,10 @@ fn apply_fit_content_widths<F>(
+     shrink_to_fit_tables: &HashSet<NodeId>,
+     styles: &HashMap<NodeId, crate::LayoutStyle>,
+     initial_cb_width: f32,
+-    mut intrinsic_width: F,
++    mut intrinsic_size: F,
+ ) -> bool
+ where
+-    F: FnMut(&mut TaffyTree<usize>, taffy::NodeId, taffy::AvailableSpace) -> Option<f32>,
++    F: FnMut(&mut TaffyTree<usize>, taffy::NodeId, taffy::AvailableSpace) -> Option<taffy::Size<f32>>,
+ {
+     struct Candidate {
+         node: taffy::NodeId,
+@@ -11548,6 +11553,9 @@ where
+         content_box: bool,
+         /// Keywords on `width`, `min-width` and `max-width`.
+         keywords: [Option<crate::IntrinsicWidth>; 3],
++        /// Preliminary width of an out-of-flow box whose content decides its
++        /// height although both of its block insets are set.
++        content_height_at: Option<f32>,
+     }
+ 
+     // Snapshot every containing-space input before intrinsic subtree
+@@ -11560,7 +11568,13 @@ where
+                 shrink_to_fit_tables.contains(&dom).then_some(crate::IntrinsicWidth::FitContent)
+             });
+             let keywords = [width_keyword, style.min_width_keyword, style.max_width_keyword];
+-            if keywords.iter().all(Option::is_none) || style.ignores_used_box_sizes() {
++            let content_height = style.height_is_intrinsic
++                && matches!(style.position, Some(taffy::Position::Absolute))
++                && style.inset[0].is_some()
++                && style.inset[2].is_some();
++            if (keywords.iter().all(Option::is_none) && !content_height)
++                || style.ignores_used_box_sizes()
++            {
+                 return None;
+             }
+             let layout = taffy_tree.layout(node).ok()?;
+@@ -11641,6 +11655,7 @@ where
+                 inline_edges,
+                 content_box: style.box_sizing == crate::BoxSizing::ContentBox,
+                 keywords,
++                content_height_at: content_height.then_some(layout.size.width),
+             })
+         })
+         .collect();
+@@ -11660,8 +11675,10 @@ where
+         if taffy_tree.set_style(candidate.node, unconstrained).is_err() {
+             continue;
+         }
+-        let min_content = intrinsic_width(taffy_tree, candidate.node, taffy::AvailableSpace::MinContent);
+-        let max_content = intrinsic_width(taffy_tree, candidate.node, taffy::AvailableSpace::MaxContent);
++        let min_content = intrinsic_size(taffy_tree, candidate.node, taffy::AvailableSpace::MinContent)
++            .map(|size| size.width);
++        let max_content = intrinsic_size(taffy_tree, candidate.node, taffy::AvailableSpace::MaxContent)
++            .map(|size| size.width);
+         let mut resolved = current;
+         if let (Some(min_content), Some(max_content)) = (min_content, max_content) {
+             let fill = (candidate.available - candidate.margin).max(0.0);
+@@ -11680,6 +11697,22 @@ where
+             resolved.min_size.width = min_width.unwrap_or(resolved.min_size.width);
+             resolved.max_size.width = max_width.unwrap_or(resolved.max_size.width);
+         }
++        if let Some(preliminary_width) = candidate.content_height_at {
++            let outer_width = match (candidate.keywords[0], resolved.size.width.into_option()) {
++                (Some(_), Some(width)) if candidate.content_box => width + candidate.inline_edges,
++                (Some(_), Some(width)) => width,
++                _ => preliminary_width,
++            };
++            resolved.box_sizing = taffy::BoxSizing::BorderBox;
++            resolved.size.width = taffy::Dimension::length(outer_width);
++            if taffy_tree.set_style(candidate.node, resolved.clone()).is_err() {
++                continue;
++            }
++            let width = taffy::AvailableSpace::Definite(outer_width);
++            if let Some(size) = intrinsic_size(taffy_tree, candidate.node, width) {
++                resolved.size.height = taffy::Dimension::length(size.height);
++            }
++        }
+         if taffy_tree.set_style(candidate.node, resolved).is_ok() {
+             changed = true;
+         }
+@@ -14187,24 +14220,33 @@ fn build(
+         }
+     }
+ 
+-    let multicol_count = style
+-        .column_count
+-        .filter(|count| *count > 1)
+-        .map(usize::from);
+-    // Box-level balancing is sound only when every generated direct box is an
+-    // authored atomic fragment. Ordinary prose needs line-level fragmentation;
+-    // pretending its paragraph boxes are columns would be worse than the
+-    // current single-column fallback. This gate intentionally makes
+-    // `break-inside:avoid` the capability boundary until inline fragment
+-    // continuations exist.
+-    let atomic_multicol_children = !child_ids.is_empty()
++    let font_size = style.font_size.unwrap_or(16.0);
++    let column_gap = style.column_gap.unwrap_or(font_size);
++    // Columns narrower than `column-width` are dropped, down to one.
++    let fitting_columns = style.column_width.and_then(|width| {
++        let crate::Dimension::Px(width) = width.resolve(font_size, 16.0, 0.0, 0.0) else {
++            return None;
++        };
++        let available = reliable_normal_flow_content_width(tree, id, styles, ifc_items.initial_cb_width, 0)?;
++        Some(((available + column_gap) / (width.max(1.0) + column_gap)).floor().max(1.0) as usize)
++    });
++    let multicol_count = match (style.column_count.map(usize::from), fitting_columns) {
++        (Some(count), Some(fitting)) => Some(count.min(fitting)),
++        (count, fitting) => count.or(fitting),
++    }
++    .filter(|count| *count > 1);
++    // Columns break only between the container's child boxes: there are no
++    // line-level fragments yet. That is exact for `break-inside:avoid`
++    // children and close for a list of short ones, but one long child would
++    // fill a single column, so fewer children than columns keep the ordinary
++    // single-column flow.
++    let atomic_multicol_children = multicol_count.is_some_and(|count| child_ids.len() >= count)
+         && child_ids.iter().all(|child| {
+             id_map
+                 .get(child)
+                 .and_then(|dom_id| styles.get(dom_id))
+-                .map_or(false, |child_style| {
+-                    child_style.break_inside_avoid
+-                        && child_style.float.is_none()
++                .is_some_and(|child_style| {
++                    child_style.float.is_none()
+                         && !matches!(child_style.position, Some(taffy::Position::Absolute))
+                 })
+         });
+diff --git a/crates/obscura-render/src/lib.rs b/crates/obscura-render/src/lib.rs
+index 78ce442c..fc8ce3dc 100644
+--- a/crates/obscura-render/src/lib.rs
++++ b/crates/obscura-render/src/lib.rs
+@@ -1436,6 +1436,8 @@ pub struct LayoutStyle {
+     // bounded balancing pass then distributes them in column-major order.
+     // `None` is the initial `auto` column count.
+     pub column_count: Option<u16>,
++    /// `column-width`: the narrowest a column of this multicol container may be.
++    pub column_width: Option<Dimension>,
+     /// `break-inside: avoid` makes this box an atomic balancing unit. The
+     /// current box-level multicol implementation cannot fragment the inside
+     /// of a child yet, but retaining the computed value makes that limitation
+diff --git a/crates/obscura-render/src/style.rs b/crates/obscura-render/src/style.rs
+index d98bfd14..a0d1be49 100644
+--- a/crates/obscura-render/src/style.rs
++++ b/crates/obscura-render/src/style.rs
+@@ -2064,12 +2064,13 @@ fn apply_value(style: &mut LayoutStyle, name: &str, value: &str) {
+             style.column_count = parse_column_count(value);
+         }
+         "columns" | "-webkit-columns" => {
+-            // `columns` is `column-width || column-count`; width remains auto
+-            // in our box-fragmentation subset, but the shorthand still resets
+-            // an earlier count when it contains no positive integer.
+-            style.column_count = split_ws_paren(value)
+-                .into_iter()
+-                .find_map(parse_column_count);
++            // `column-width || column-count`; an omitted half resets to auto.
++            let tokens = split_ws_paren(value);
++            style.column_count = tokens.iter().find_map(|token| parse_column_count(token));
++            style.column_width = tokens.iter().find_map(|token| parse_column_width(token));
++        }
++        "column-width" | "-webkit-column-width" => {
++            style.column_width = parse_column_width(value);
+         }
+         "break-inside" => {
+             style.break_inside_avoid = matches!(
+@@ -2464,6 +2465,8 @@ pub fn supports_declaration(name: &str, value: &str) -> bool {
+             | "column-gap"
+             | "grid-column-gap"
+             | "-webkit-column-gap"
++            | "column-width"
++            | "-webkit-column-width"
+             | "column-count"
+             | "-webkit-column-count"
+             | "columns"
+@@ -3308,9 +3311,12 @@ fn supports_conservative_known_value(name: &str, value: &str) -> bool {
+         "column-count" | "-webkit-column-count" => {
+             lower == "auto" || parse_column_count(value).is_some()
+         }
++        "column-width" | "-webkit-column-width" => {
++            lower == "auto" || parse_column_width(value).is_some()
++        }
+         "columns" | "-webkit-columns" => split_ws_paren(value)
+             .into_iter()
+-            .any(|token| parse_column_count(token).is_some()),
++            .any(|token| parse_column_count(token).is_some() || parse_column_width(token).is_some()),
+         "break-inside" => matches!(lower.as_str(), "auto" | "avoid" | "avoid-column"),
+         "-webkit-column-break-inside" => matches!(lower.as_str(), "auto" | "avoid"),
+         "grid-auto-flow" => {
+@@ -7542,6 +7548,11 @@ fn apply_gap_value(style: &mut LayoutStyle, row: bool, value: &str) {
+     }
+ }
+ 
++fn parse_column_width(value: &str) -> Option<crate::Dimension> {
++    let width = dimension_value(value);
++    (!matches!(width, crate::Dimension::Auto | crate::Dimension::Percent(_))).then_some(width)
++}
++
+ fn parse_column_count(value: &str) -> Option<u16> {
+     let count = value.trim().parse::<u32>().ok()?;
+     // Keep pathological author input from allocating thousands of anonymous
+-- 
+2.54.0 (Apple Git-157)
+

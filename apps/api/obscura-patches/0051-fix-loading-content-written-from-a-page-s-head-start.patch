@@ -1,0 +1,150 @@
+From 6054ca7a2f7b0691deacec2045614ac7c0092bc6 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 07:59:55 +0530
+Subject: [PATCH 51/78] fix(loading): content written from a page's head starts
+ its body, where it shows
+
+---
+ .../tests/page_loading_parity.rs              | 11 ++++++++
+ crates/obscura-js/js/bootstrap.js             | 27 ++++++++++++++++++-
+ crates/obscura-js/src/ops.rs                  |  4 +++
+ crates/obscura-js/src/runtime.rs              | 13 +++++++++
+ 4 files changed, 54 insertions(+), 1 deletion(-)
+
+diff --git a/crates/obscura-browser/tests/page_loading_parity.rs b/crates/obscura-browser/tests/page_loading_parity.rs
+index 38eb8766..c5d3778e 100644
+--- a/crates/obscura-browser/tests/page_loading_parity.rs
++++ b/crates/obscura-browser/tests/page_loading_parity.rs
+@@ -146,6 +146,17 @@ async fn a_script_sees_the_document_parsed_so_far() {
+     ]));
+ }
+ 
++#[tokio::test(flavor = "current_thread")]
++async fn content_written_from_the_head_starts_the_body() {
++    let mut page = open(
++        "<html><head><script>document.write('<meta name=m><i id=w>written</i>'); var early = document.body.innerHTML;</script>\
++         <link id=l rel=x></head><body class=k><p>after</p></body></html>",
++    )
++    .await;
++    assert_eq!(page.evaluate("[early, document.head.children.length, document.body.className, [...document.body.children].map(e => e.localName).join()]"),
++        json!(["<i id=\"w\">written</i>", 2, "k", "i,link,p"]));
++}
++
+ #[tokio::test(flavor = "current_thread")]
+ async fn a_slow_async_script_holds_up_only_the_load_event() {
+     let mut page = open(r#"<script>var seen = []; for (const type of ['DOMContentLoaded', 'load']) addEventListener(type, () => seen.push(type));</script>
+diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
+index 88197976..9cc0dcee 100644
+--- a/crates/obscura-js/js/bootstrap.js
++++ b/crates/obscura-js/js/bootstrap.js
+@@ -820,6 +820,13 @@ function _parserInserted(pairs, ended) {
+   _domMutationEpoch++;
+   _treeMutationEpoch++;
+   const inserted = [];
++  const written = _writtenBody;
++  if (written) {
++    pairs = pairs.flatMap(([parentNid, nid]) => nid === written.nid ? written.held.map(child => [nid, child])
++      // What the source has left in its head comes after the written body's start.
++      : [[parentNid === document.head?._nid ? written.nid : parentNid, nid]]);
++    if (ended) _writtenBody = null;
++  }
+   for (const [parentNid, nid] of pairs) {
+     // A script may have removed the element the parser is still inserting into.
+     if (_dom("append_child", parentNid, nid) !== "true") continue;
+@@ -8636,6 +8643,22 @@ class Document extends Node {
+   }
+ }
+ 
++// Written content which does not belong in a head ends it and starts the body:
++// the one the parser still holds, without the content that follows in the source.
++let _writtenBody = null;
++const _HEAD_CONTENT = /^(META|LINK|TITLE|STYLE|SCRIPT|BASE|TEMPLATE|NOSCRIPT|BGSOUND|BASEFONT|NOFRAMES)$/;
++function _startWrittenBody(doc, node, parent) {
++  if (doc !== document || parent !== doc.head || doc.body) return null;
++  if (node.nodeType === 1 ? _HEAD_CONTENT.test(node.tagName) : node.nodeType !== 3 || !/\S/.test(node.data)) return null;
++  const nid = +_dom('take_pending_body');
++  if (!nid) return null;
++  const held = _domParse('child_nodes', nid) || [];
++  for (const child of held) _dom('remove_child', child);
++  _writtenBody = { nid, held };
++  const body = _wrapEl(nid);
++  doc.documentElement.appendChild(body);
++  return body;
++}
+ // Shared by write and the final EOF flush. A nonnegative parent is a real node,
+ // including document node 0; -1 denotes the running script's insertion point.
+ function _insertWrittenNodes(doc, placements) {
+@@ -8663,7 +8686,9 @@ function _insertWrittenNodes(doc, placements) {
+       var parent = _wrap(parentNid);
+       if (parent) parent.appendChild(node);
+     } else if (after) {
+-      after.parentNode.insertBefore(node, after.nextSibling);
++      const started = _startWrittenBody(doc, node, after.parentNode);
++      if (started) started.appendChild(node);
++      else after.parentNode.insertBefore(node, after.nextSibling);
+       after = node;
+     } else {
+       var body = _wrapEl(+_dom('query_selector', 'body'));
+diff --git a/crates/obscura-js/src/ops.rs b/crates/obscura-js/src/ops.rs
+index d5affe6f..cf7f69d3 100644
+--- a/crates/obscura-js/src/ops.rs
++++ b/crates/obscura-js/src/ops.rs
+@@ -753,6 +753,8 @@ pub struct ObscuraState {
+     /// Cheap native signal that the current parser script wrote another
+     /// script. This avoids polling V8 after every ordinary parser script.
+     pub(crate) document_write_inserted_script: Cell<bool>,
++    /// The body element the parser has yet to insert.
++    pub(crate) pending_body: Cell<Option<NodeId>>,
+ }
+ 
+ /// A frame document waiting to be given a realm.
+@@ -994,6 +996,7 @@ impl ObscuraState {
+             already_started_scripts: RefCell::new(HashSet::new()),
+             write_stream: RefCell::new(None),
+             document_write_inserted_script: Cell::new(false),
++            pending_body: Cell::new(None),
+         }
+     }
+     #[cfg(feature = "render")]
+@@ -3931,6 +3934,7 @@ fn op_dom_inner(shared: SharedState, cmd: String, arg1: String, arg2: String) ->
+                 .collect();
+             serde_json::to_string(&pairs).unwrap_or("[]".into())
+         }
++        "take_pending_body" => gs.pending_body.take().map(|body| body.raw().to_string()).unwrap_or_default(),
+         // document.open() discards what the input stream holds and starts over.
+         "document_write_reset" => {
+             dom.set_quirks(false);
+diff --git a/crates/obscura-js/src/runtime.rs b/crates/obscura-js/src/runtime.rs
+index dfaf66de..794a399f 100644
+--- a/crates/obscura-js/src/runtime.rs
++++ b/crates/obscura-js/src/runtime.rs
+@@ -4790,6 +4790,13 @@ impl ObscuraJsRuntime {
+             let mut state = self.state.borrow_mut();
+             let Some(dom) = state.dom.as_ref() else { return Default::default(); };
+             let steps = dom.split_at_scripts(scripts);
++            let body = steps.iter().find_map(|step| match step {
++                obscura_dom::ParserStep::Insert { child, .. } => dom.get_node(*child)
++                    .is_some_and(|node| node.as_element().is_some_and(|name| name.local.as_ref() == "body"))
++                    .then_some(*child),
++                obscura_dom::ParserStep::Script(_) => None,
++            });
++            state.pending_body.set(body);
+             #[cfg(feature = "render")]
+             {
+                 state.prepared_render = None;
+@@ -4810,6 +4817,12 @@ impl ObscuraJsRuntime {
+         nodes: &[(obscura_dom::NodeId, obscura_dom::NodeId)],
+         ended: bool,
+     ) {
++        {
++            let state = self.state.borrow();
++            if ended || nodes.iter().any(|(_, child)| state.pending_body.get() == Some(*child)) {
++                state.pending_body.set(None);
++            }
++        }
+         let pairs = nodes.iter()
+             .map(|(parent, child)| format!("[{},{}]", parent.raw(), child.raw()))
+             .collect::<Vec<_>>()
+-- 
+2.54.0 (Apple Git-157)
+

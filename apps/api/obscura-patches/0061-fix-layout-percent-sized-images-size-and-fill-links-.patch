@@ -1,0 +1,371 @@
+From 82a1366073e76040c094fe5f8763eec97ffdac88 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 02:09:09 +0530
+Subject: [PATCH 61/78] fix(layout): percent-sized images size and fill links,
+ floats and flex items
+
+A percent-wide image gave a flex item zero width, which hid the link around it.
+It now contributes its natural width; percent heights reach images through
+links, lines, stretched items and ratio boxes.
+---
+ .../src/chrome_geometry_tests.rs              |  70 ++++++++
+ crates/obscura-render/src/dom.rs              | 161 +++++++++---------
+ vendor/taffy/src/compute/flexbox.rs           |  14 ++
+ 3 files changed, 161 insertions(+), 84 deletions(-)
+
+diff --git a/crates/obscura-render/src/chrome_geometry_tests.rs b/crates/obscura-render/src/chrome_geometry_tests.rs
+index e8fc9f28..83d8e856 100644
+--- a/crates/obscura-render/src/chrome_geometry_tests.rs
++++ b/crates/obscura-render/src/chrome_geometry_tests.rs
+@@ -353,3 +353,73 @@ fn hit_testing_follows_the_painting_bands() {
+         );
+     }
+ }
++
++/// Like `check`, but with the page's images loaded.
++fn check_with_images(body: &str, expected: &[(&str, [f32; 4])]) {
++    let tree = page(body);
++    let mut cache = crate::RenderResourceCache::default();
++    let prepared = crate::prepare_dom(&tree, VIEWPORT, None, &mut cache).unwrap();
++    let wrong: Vec<String> = expected
++        .iter()
++        .filter_map(|(id, chrome)| {
++            let engine = prepared
++                .document_rect(tree.get_element_by_id(id).unwrap())
++                .map_or([0.0; 4], |rect| [rect.x, rect.y, rect.width, rect.height]);
++            let close = chrome.iter().zip(engine).all(|(want, got)| want.is_nan() || (want - got).abs() <= 1.1);
++            (!close).then(|| format!("#{id}: Chrome {chrome:?}, engine {engine:?}"))
++        })
++        .collect();
++    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
++}
++
++/// A 384x384 image.
++const SQUARE: &str = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='384' height='384'/%3E";
++
++#[test]
++fn percent_wide_images_give_shrink_to_fit_parents_their_natural_width() {
++    for (name, parent) in [
++        ("row item", r#"<div style="display:flex"><a href="/" id="box">IMG</a></div>"#),
++        (
++            "centred column item",
++            r#"<div style="display:flex;flex-direction:column;align-items:center"><div id="box">IMG</div></div>"#,
++        ),
++        ("float", r#"<div style="float:left" id="box">IMG</div>"#),
++        ("inline-block", r#"<div style="display:inline-block" id="box">IMG</div>"#),
++    ] {
++        for style in ["width:100%", "max-width:100%"] {
++            let image = format!(r#"<img id="image" src="{SQUARE}" style="{style}">"#);
++            let html = parent.replace("IMG", &image);
++            println!("{name}, {style}");
++            check_with_images(
++                &format!(r#"<section style="width:212px">{html}</section>"#),
++                &[("box", [0.0, 0.0, 212.0, 217.0]), ("image", [0.0, 0.0, 212.0, 212.0])],
++            );
++        }
++    }
++}
++
++#[test]
++fn percent_heights_reach_images_through_links_and_lines() {
++    let image = |style: &str, id: &str| format!(r#"<img id="{id}" src="{SQUARE}" style="{style}">"#);
++    check_with_images(
++        &format!(
++            r#"<section style="width:212px">
++                 <div style="height:100px">{}</div>
++                 <div style="height:100px"><a href="/">{}</a></div>
++                 <div style="height:100px;display:flex"><a href="/" id="item">{}</a></div>
++                 <a href="/" style="display:block;aspect-ratio:16/9;overflow:hidden">{}</a>
++               </section>"#,
++            image("height:100%", "direct"),
++            image("height:100%;width:auto", "linked"),
++            image("height:100%", "stretched"),
++            image("width:100%;height:100%", "ratio"),
++        ),
++        &[
++            ("direct", [0.0, 0.0, 100.0, 100.0]),
++            ("linked", [0.0, 100.0, 100.0, 100.0]),
++            ("item", [0.0, 200.0, 100.0, 100.0]),
++            ("stretched", [0.0, 200.0, 100.0, 100.0]),
++            ("ratio", [0.0, 300.0, 212.0, 119.3]),
++        ],
++    );
++}
+diff --git a/crates/obscura-render/src/dom.rs b/crates/obscura-render/src/dom.rs
+index 54661dc7..ee779a10 100644
+--- a/crates/obscura-render/src/dom.rs
++++ b/crates/obscura-render/src/dom.rs
+@@ -1889,6 +1889,39 @@ fn sync_resolved_percentage_padding(
+     );
+ }
+ 
++/// Whether `id` is an auto-height item its row flex container stretches.
++fn is_stretched_row_item(
++    tree: &DomTree,
++    id: NodeId,
++    styles: &HashMap<NodeId, crate::LayoutStyle>,
++) -> bool {
++    let stretch = |alignment: Option<taffy::AlignItems>| {
++        alignment.is_none_or(|alignment| {
++            matches!(
++                alignment.keyword(),
++                taffy::AlignItemsKeyword::Normal | taffy::AlignItemsKeyword::Stretch
++            )
++        })
++    };
++    styles.get(&id).is_some_and(|style| {
++        style.height == crate::Dimension::Auto
++            && !style.height_is_intrinsic
++            && !style.display_contents
++            && !matches!(style.position, Some(taffy::Position::Absolute))
++            && !style.margin_auto[0]
++            && !style.margin_auto[2]
++            && layout_parent_style(tree, id, styles).is_some_and(|parent| {
++                parent.display == crate::Display::Flex
++                    && !parent.internal_flex_container
++                    && matches!(
++                        parent.flex_direction,
++                        None | Some(taffy::FlexDirection::Row | taffy::FlexDirection::RowReverse)
++                    )
++                    && stretch(style.align_self.or(parent.align_items))
++            })
++    })
++}
++
+ fn inline_percentage_height_to_repair(style: &crate::LayoutStyle) -> Option<f32> {
+     let crate::Dimension::Percent(percent) = style.height else {
+         return None;
+@@ -1948,7 +1981,16 @@ fn resolve_inline_percentage_heights(
+         if let (Some(dom_id), Some(parent_id), Some(percent)) =
+             (dom_id, nearest_dom_parent, percent)
+         {
+-            let is_direct_dom_child = rendered_parent(tree, dom_id) == Some(parent_id);
++            // Plain inlines generate no containing block.
++            let mut containing_block = rendered_parent(tree, dom_id);
++            while let Some(inline) = containing_block.filter(|id| {
++                *id != parent_id && styles.get(id).is_some_and(|style| {
++                    style.display_contents || style.ignores_used_box_sizes()
++                })
++            }) {
++                containing_block = rendered_parent(tree, inline);
++            }
++            let is_direct_dom_child = containing_block == Some(parent_id);
+             let parent_is_definite = styles.get(&parent_id).is_some_and(|style| {
+                 // Two block insets size an out-of-flow box as a height would.
+                 let inset_sized = matches!(style.position, Some(taffy::Position::Absolute))
+@@ -1960,7 +2002,10 @@ fn resolve_inline_percentage_heights(
+                     || (style.display == crate::Display::Block
+                         && style.column_count.is_none() && style.column_width.is_none()
+                         && taffy_tree.parent(node).is_some_and(|parent| !id_map.contains_key(&parent))))
+-                    && (inset_sized || definite_height_nodes.contains(&parent_id))
++                    && (inset_sized
++                        || style.aspect_ratio.is_some()
++                        || definite_height_nodes.contains(&parent_id)
++                        || is_stretched_row_item(tree, parent_id, styles))
+                     && style.size_expressions[1].is_none()
+             });
+             if is_direct_dom_child
+@@ -5763,34 +5808,7 @@ fn layout_dom_once(
+                 // CSS Flexbox 9.4 step 11: a stretched item's used cross size
+                 // is definite, so percentage heights inside a row flex item
+                 // resolve against the line, even under an auto-height row.
+-                || styles.get(&id).is_some_and(|style| {
+-                    style.height == crate::Dimension::Auto
+-                        && !style.display_contents
+-                        && !matches!(style.position, Some(taffy::Position::Absolute))
+-                        && !style.margin_auto[0]
+-                        && !style.margin_auto[2]
+-                        && rendered_parent(tree, id)
+-                            .and_then(|parent| styles.get(&parent))
+-                            .is_some_and(|parent| {
+-                                let stretch = |alignment: Option<taffy::AlignItems>| {
+-                                    alignment.is_none_or(|alignment| matches!(
+-                                        alignment.keyword(),
+-                                        taffy::AlignItemsKeyword::Normal
+-                                            | taffy::AlignItemsKeyword::Stretch
+-                                    ))
+-                                };
+-                                parent.display == crate::Display::Flex
+-                                    && !parent.internal_flex_container
+-                                    && matches!(parent.flex_direction, None | Some(
+-                                        taffy::FlexDirection::Row
+-                                            | taffy::FlexDirection::RowReverse
+-                                    ))
+-                                    && match style.align_self {
+-                                        Some(align_self) => stretch(Some(align_self)),
+-                                        None => stretch(parent.align_items),
+-                                    }
+-                            })
+-                });
++                || is_stretched_row_item(tree, id, &styles);
+             let reused_computed_style = fresh_styles
+                 .as_ref()
+                 .is_some_and(|fresh| !fresh.contains(&id));
+@@ -5943,10 +5961,16 @@ fn layout_dom_once(
+                             .max(0.0)
+                     };
+                 }
+-                inh.cb_width = child_cb_width;
+-                inh.cb_height = child_cb_height;
+-                inh.cb_height_definite = child_cb_height_definite;
+-                inh.cb_height_deferred = child_cb_height_deferred;
++                // A plain inline or boxless element is not a containing block.
++                let is_transparent = styles.get(&id).is_some_and(|style| {
++                    style.display_contents || style.ignores_used_box_sizes()
++                });
++                if !is_transparent {
++                    inh.cb_width = child_cb_width;
++                    inh.cb_height = child_cb_height;
++                    inh.cb_height_definite = child_cb_height_definite;
++                    inh.cb_height_deferred = child_cb_height_deferred;
++                }
+                 for child in style_children(tree, id).into_iter().rev() {
+                     queue.push((child, inh.clone()));
+                 }
+@@ -6791,10 +6815,16 @@ fn layout_dom_once(
+                     };
+                 }
+             }
+-            inh.cb_width = child_cb_width;
+-            inh.cb_height = child_cb_height;
+-            inh.cb_height_definite = child_cb_height_definite;
+-            inh.cb_height_deferred = child_cb_height_deferred;
++            // A plain inline or boxless element is not a containing block.
++            let is_transparent = styles.get(&id).is_some_and(|style| {
++                style.display_contents || style.ignores_used_box_sizes()
++            });
++            if !is_transparent {
++                inh.cb_width = child_cb_width;
++                inh.cb_height = child_cb_height;
++                inh.cb_height_definite = child_cb_height_definite;
++                inh.cb_height_deferred = child_cb_height_deferred;
++            }
+             for child in style_children(tree, id).into_iter().rev() {
+                 queue.push((child, inh.clone()));
+             }
+@@ -13065,9 +13095,9 @@ fn definite_row_flex_intrinsic_width(
+ /// min-content floor. Gecko instead measures the flex item first, then reflows
+ /// its descendants under the item's final main size.
+ ///
+-/// Preferred widths behave as auto for intrinsic contributions. Replaced
+-/// widths and minimums retain the percentage-zero value; final flex reflow
+-/// restores the authored sizing after selecting the item's used width.
++/// Preferred widths behave as auto for intrinsic contributions, and minimums
++/// as zero; final flex reflow restores the authored sizing after selecting the
++/// item's used width.
+ fn defer_cyclic_flex_inline_sizes(
+     tree: &DomTree,
+     styles: &mut HashMap<NodeId, crate::LayoutStyle>,
+@@ -13094,8 +13124,11 @@ fn defer_cyclic_flex_inline_sizes(
+                 };
+                 functional
+                     .or_else(|| match dimension {
++                        // A replaced leaf measures itself: natural width for
++                        // max-content, zero for min-content, and the plain
++                        // percentage once its containing block is definite.
+                         crate::Dimension::Percent(percent)
+-                            if slot != 4 || !style.has_replaced_sizing =>
++                            if slot == 2 || !style.has_replaced_sizing =>
+                         {
+                             Some(DeferredCyclicInlineSource::Percent(percent))
+                         }
+@@ -13250,34 +13283,11 @@ where
+         };
+         let horizontal_edges =
+             style.padding.left + style.padding.right + style.border.left + style.border.right;
+-        let mut used_declaration = if style.box_sizing == crate::BoxSizing::ContentBox {
++        let used_declaration = if style.box_sizing == crate::BoxSizing::ContentBox {
+             (layout.size.width - horizontal_edges).max(0.0)
+         } else {
+             layout.size.width
+         };
+-        // A content-sized flex item (auto width, auto basis) whose only
+-        // definite inline content was a cyclic-percentage image measured 0
+-        // during the intrinsic pass: the deferred preferred width collapsed
+-        // the item, and every restored percentage under it then resolved
+-        // against that 0 (a `width:100%` image laid out 0x0 and never
+-        // painted, #698). CSS Sizing contributes the replaced element's
+-        // natural inline size instead, so lift such an item to its deferred
+-        // images' natural width before pinning. An item with a definite
+-        // width or flex-basis keeps its already-correct measurement.
+-        if style.width == crate::Dimension::Auto && style.flex_basis == crate::Dimension::Auto
+-            && style.flex_basis_calc.is_none()
+-        {
+-            let natural_floor = deferred
+-                .iter()
+-                .filter(|entry| entry.flex_item == flex_item && entry.slot == 0)
+-                .filter_map(|entry| styles.get(&entry.node))
+-                .filter_map(|style| style.replaced_intrinsic)
+-                .filter_map(|metadata| metadata.natural_size())
+-                .map(|(width, _)| width)
+-                .filter(|width| width.is_finite() && *width > 0.0)
+-                .fold(0.0_f32, f32::max);
+-            used_declaration = used_declaration.max(natural_floor);
+-        }
+         if let Ok(current) = taffy_tree.style(taffy_id) {
+             let mut fixed = current.clone();
+             fixed.size.width = taffy::Dimension::length(used_declaration);
+@@ -13293,24 +13303,10 @@ where
+         let DeferredCyclicInlineSource::Percent(percent) = &entry.source else {
+             continue;
+         };
+-        let mut restore_maximum = None;
+         if let Some(style) = styles.get_mut(&entry.node) {
+             let value = crate::Dimension::Percent(*percent);
+             match entry.slot {
+-                0 => {
+-                    style.width = value;
+-                    // The measured-leaf build encodes a percentage or fixed
+-                    // maximum inline size as `min(preferred, maximum)`, and
+-                    // the preferred width it sampled was the deferred zero:
+-                    // a permanent 0px cap. Restore the authored maximum
+-                    // alongside the width so the final layout resolves both
+-                    // against the pinned flex item (#698).
+-                    restore_maximum = Some(match style.max_width {
+-                        crate::Dimension::Percent(maximum) => taffy::Dimension::percent(maximum),
+-                        crate::Dimension::Px(maximum) => taffy::Dimension::length(maximum.max(0.0)),
+-                        _ => taffy::Dimension::auto(),
+-                    });
+-                }
++                0 => style.width = value,
+                 2 => style.min_width = value,
+                 4 => style.max_width = value,
+                 _ => unreachable!(),
+@@ -13328,9 +13324,6 @@ where
+                 4 => restored.max_size.width = value,
+                 _ => unreachable!(),
+             }
+-            if let Some(maximum) = restore_maximum {
+-                restored.max_size.width = maximum;
+-            }
+             let _ = taffy_tree.set_style(taffy_id, restored);
+         }
+     }
+diff --git a/vendor/taffy/src/compute/flexbox.rs b/vendor/taffy/src/compute/flexbox.rs
+index 8c5fba66..d6864d6b 100644
+--- a/vendor/taffy/src/compute/flexbox.rs
++++ b/vendor/taffy/src/compute/flexbox.rs
+@@ -1056,6 +1056,20 @@ fn determine_container_main_size(
+                 let size = longest_line_length + main_content_box_inset;
+                 if lines.len() > 1 {
+                     f32_max(size, main_axis_available_space)
++                } else if constants.is_row && size > main_axis_available_space {
++                    // The fit-content size: items that can shrink do, down to
++                    // the container's min-content size.
++                    let minimums = lines.iter().flat_map(|line| line.items.iter()).map(|child| {
++                        child.resolved_minimum_main_size.maybe_max(child.min_size.main(dir))
++                            + child.margin.main_axis_sum(dir)
++                    });
++                    let min_content = if constants.is_wrap {
++                        minimums.fold(0.0, f32_max)
++                    } else {
++                        let gaps = lines.iter().map(|line| sum_axis_gaps(constants.gap.main(dir), line.items.len()));
++                        minimums.sum::<f32>() + gaps.sum::<f32>()
++                    };
++                    (min_content + main_content_box_inset).max(main_axis_available_space).min(size)
+                 } else {
+                     size
+                 }
+-- 
+2.54.0 (Apple Git-157)
+

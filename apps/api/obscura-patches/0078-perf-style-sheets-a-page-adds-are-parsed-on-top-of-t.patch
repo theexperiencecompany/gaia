@@ -1,0 +1,165 @@
+From aff361747c0a635e89d12cd95cbf1587c97d2cce Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 12:28:28 +0530
+Subject: [PATCH 78/78] perf(style): sheets a page adds are parsed on top of
+ the ones it has
+
+---
+ crates/obscura-render/src/css.rs | 97 ++++++++++++++++++++++++++++----
+ 1 file changed, 86 insertions(+), 11 deletions(-)
+
+diff --git a/crates/obscura-render/src/css.rs b/crates/obscura-render/src/css.rs
+index e3af08da..daa97076 100644
+--- a/crates/obscura-render/src/css.rs
++++ b/crates/obscura-render/src/css.rs
+@@ -2776,8 +2776,17 @@ impl ResolvedCustomProperties {
+     }
+ }
+ 
++/// Where parsing stopped, so sources a page adds later continue from there.
++#[derive(Default)]
++struct ParseProgress {
++    order: usize,
++    layers: LayerRegistry,
++    keyframe_winners: HashMap<String, (Option<LayerOrder>, bool, usize)>,
++}
++
+ /// An indexed set of author rules ready for fast per-element matching.
+ pub struct Stylesheet {
++    parsed: ParseProgress,
+     resolved_custom_properties: ResolvedCustomProperties,
+     rules: Vec<Rule>,
+     /// Rules whose subject can match this stylesheet's featureless shadow
+@@ -2896,12 +2905,27 @@ impl StylesheetCache {
+         }
+ 
+         self.misses = self.misses.saturating_add(1);
+-        let sheet = Arc::new(Stylesheet::parse_for_viewport_and_media(
+-            tree,
+-            sources,
+-            viewport,
+-            media_type,
+-        ));
++        let grown = self
++            .entry
++            .take()
++            .filter(|entry| {
++                entry.viewport_bits == viewport_bits
++                    && entry.media_type == media_type
++                    && entry.quirks == tree.is_quirks()
++                    && sources.starts_with(&entry.sources)
++            })
++            .and_then(|entry| Some((Arc::into_inner(entry.sheet)?, entry.sources.len())));
++        let sheet = Arc::new(match grown {
++            // Pages mostly add sheets after the ones they have.
++            Some((mut sheet, parsed)) => {
++                let mut progress = std::mem::take(&mut sheet.parsed);
++                sheet.append_sources(tree, &sources[parsed..], viewport, media_type, &mut progress);
++                sheet.parsed = progress;
++                sheet.resolved_custom_properties = ResolvedCustomProperties::default();
++                sheet
++            }
++            None => Stylesheet::parse_for_viewport_and_media(tree, sources, viewport, media_type),
++        });
+         let source_bytes = sources
+             .iter()
+             .try_fold(0usize, |total, source| total.checked_add(source.len()));
+@@ -3177,6 +3201,7 @@ impl Stylesheet {
+     ) -> Self {
+         let quirks = tree.is_quirks();
+         let mut sheet = Stylesheet {
++            parsed: ParseProgress::default(),
+             resolved_custom_properties: ResolvedCustomProperties::default(),
+             rules: Vec::new(),
+             host_rules: Vec::new(),
+@@ -3200,9 +3225,25 @@ impl Stylesheet {
+             after_rules: PseudoRuleMap { quirks, ..Default::default() },
+             placeholder_rules: PseudoRuleMap { quirks, ..Default::default() },
+         };
+-        let mut order = 0usize;
+-        let mut layers = LayerRegistry::default();
+-        let mut keyframe_winners = HashMap::<String, (Option<LayerOrder>, bool, usize)>::new();
++        let mut progress = ParseProgress::default();
++        sheet.append_sources(tree, sources, viewport, media_type, &mut progress);
++        sheet.parsed = progress;
++        sheet
++    }
++
++    /// Index more sources after everything already in this sheet.
++    fn append_sources(
++        &mut self,
++        tree: &DomTree,
++        sources: &[String],
++        viewport: (f32, f32),
++        media_type: CssMediaType,
++        progress: &mut ParseProgress,
++    ) {
++        let sheet = self;
++        let quirks = tree.is_quirks();
++        let ParseProgress { order: next_order, layers, keyframe_winners } = progress;
++        let mut order = *next_order;
+         for src in sources {
+             let parsed = parse_stylesheet_for_viewport_preserving_containers_in_layer(
+                 src,
+@@ -3210,7 +3251,7 @@ impl Stylesheet {
+                 media_type,
+                 &mut sheet.container_conditions,
+                 ContainerConditionId::NONE,
+-                &mut layers,
++                layers,
+                 None,
+             );
+             for ParsedRule {
+@@ -3455,7 +3496,7 @@ impl Stylesheet {
+                 order += 1;
+             }
+         }
+-        sheet
++        *next_order = order;
+     }
+ 
+     pub fn pseudo_styles(
+@@ -8231,6 +8272,40 @@ mod tests {
+         }
+     }
+ 
++    #[test]
++    fn a_sheet_that_grew_matches_one_parsed_whole() {
++        let tree = obscura_dom::parse_html("<!doctype html><p id=p class=a></p>");
++        let sources = [
++            "@layer base,top;@keyframes k{to{opacity:0}}@layer top{.a{width:5px}}.a::before{content:'x'}",
++            "@layer base{.a{width:9px;height:4px}}@keyframes k{to{opacity:1}}@container (min-width:1px){.a{height:2px}}",
++            ".a.a{--x:3px;width:var(--x)}:nth-child(1 of .a){color:red}",
++        ]
++        .map(String::from);
++        let mut cache = StylesheetCache::default();
++        for end in 1..=sources.len() {
++            let (sheet, hit) =
++                cache.get_or_parse(&tree, &sources[..end], (320.0, 240.0), CssMediaType::Screen);
++            assert!(!hit);
++            let whole = Stylesheet::parse_for_viewport_and_media(
++                &tree, &sources[..end], (320.0, 240.0), CssMediaType::Screen,
++            );
++            assert_eq!(sheet.rules.len(), whole.rules.len());
++            assert_eq!(sheet.parsed.order, whole.parsed.order);
++            assert_eq!(sheet.debug_stats(), whole.debug_stats());
++            assert_eq!(sheet.container_conditions.len(), whole.container_conditions.len());
++            assert_eq!(format!("{:?}", sheet.keyframes.get("k").map(|k| k.tracks.len())),
++                format!("{:?}", whole.keyframes.get("k").map(|k| k.tracks.len())));
++            for (grown, fresh) in sheet.rules.iter().zip(&whole.rules) {
++                assert_eq!((grown.order, &grown.normal_decls, grown.container_condition_id),
++                    (fresh.order, &fresh.normal_decls, fresh.container_condition_id));
++                assert_eq!(
++                    compare_layer_order(grown.layer.as_ref(), fresh.layer.as_ref()),
++                    std::cmp::Ordering::Equal
++                );
++            }
++        }
++    }
++
+     #[test]
+     fn invalidation_map_distinguishes_keyed_and_unkeyed_relational_subjects() {
+         let keyed = test_invalidation_map(
+-- 
+2.54.0 (Apple Git-157)
+

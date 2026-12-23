@@ -1,0 +1,175 @@
+From a6b34aa2103b3baa6d24df63c9f197de3e7e0858 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 02:39:31 +0530
+Subject: [PATCH 22/78] fix(web): elements reflect the content attributes HTML
+ defines on their interfaces
+
+---
+ crates/obscura-js/js/bootstrap.js           | 117 ++++++++++++++++++++
+ crates/obscura-js/src/web_platform_tests.rs |  25 +++++
+ 2 files changed, 142 insertions(+)
+
+diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
+index ef828b44..ae0c29e7 100644
+--- a/crates/obscura-js/js/bootstrap.js
++++ b/crates/obscura-js/js/bootstrap.js
+@@ -15589,6 +15589,123 @@ for (const name of ['protocol','username','password','host','hostname',
+   delete Element.prototype[name];
+ }
+ 
++// One reflected IDL attribute, unless the prototype already defines it.
++function _reflect(proto, member) {
++  const [, property, attribute = property.toLowerCase(), kind, argument] =
++    /^(\w+)(?:=([\w-]+))?:(\w)(?:\((.*)\))?$/.exec(member);
++  if (Object.getOwnPropertyDescriptor(proto, property) || property in Element.prototype) return;
++  const keywords = kind === 'e' || kind === 'f' ? argument.split('|') : null;
++  const accessors = {
++    get() {
++      if (kind === 'b') return this.hasAttribute(attribute);
++      if (kind === 't') return this['_tokens_' + property] ??= new DOMTokenList(this, attribute);
++      const value = this.getAttribute(attribute);
++      if (kind === 'n') {
++        const parsed = parseInt(value, 10);
++        return Number.isFinite(parsed) && (parsed >= 0 || argument === '-1') ? parsed : Number(argument);
++      }
++      if (kind === 'N') return value === null ? null : value.toLowerCase() === 'use-credentials' ? 'use-credentials' : 'anonymous';
++      if (kind === 'e' || kind === 'f') {
++        if (kind === 'f' && value === null) return '';
++        const lower = value?.toLowerCase();
++        return keywords.includes(lower) ? lower : keywords[0];
++      }
++      if (value === null) return '';
++      return kind === 'u' ? _resolveUrl(value) : value;
++    },
++    set(value) {
++      if (kind === 'b') this.toggleAttribute(attribute, !!value);
++      else if (kind === 'N' && value == null) this.removeAttribute(attribute);
++      else this.setAttribute(attribute, String(value));
++    },
++  };
++  Object.defineProperty(proto, property, { get: accessors.get, set: accessors.set, enumerable: true, configurable: true });
++  const descriptor = Object.getOwnPropertyDescriptor(proto, property);
++  _markNativeGetter(descriptor.get, property);
++  _markNativeSetter(descriptor.set, property);
++}
++
++// Content attributes HTML reflects on each interface, as `property:kind` or
++// `property=attribute:kind`. Kinds: s string, b boolean, u URL, n integer,
++// N nullable CORS setting, t token list; `e(a|b)` is an enumeration whose
++// first keyword is the default; `f(a|b)` is one that reads '' when absent.
++for (const [interfaces, members] of [
++  ['Element', 'nonce:s inert:b autocapitalize:s part:t'],
++  ['HTMLAnchorElement', 'charset:s coords:s shape:s rev:s name:s type:s text:s'],
++  ['HTMLAreaElement', 'alt:s coords:s shape:s noHref:b'],
++  ['HTMLImageElement', 'alt:s align:s border:s useMap:s isMap:b longDesc:u lowsrc:u name:s decoding:e(auto|sync|async) loading:e(eager|lazy) fetchPriority:e(auto|high|low) referrerPolicy:s crossOrigin:N sizes:s srcset:s'],
++  ['HTMLScriptElement', 'defer:b noModule:b charset:s crossOrigin:N integrity:s referrerPolicy:s fetchPriority:e(auto|high|low) htmlFor=for:s event:s'],
++  ['HTMLLinkElement', 'as:s crossOrigin:N integrity:s media:s hreflang:s type:s charset:s rev:s referrerPolicy:s fetchPriority:e(auto|high|low) imageSrcset:s imageSizes:s'],
++  ['HTMLStyleElement', 'media:s type:s'],
++  ['HTMLMetaElement', 'media:s scheme:s'],
++  ['HTMLInputElement', 'accept:s alt:s autocomplete:s capture:s dirName:s formEnctype:f(application/x-www-form-urlencoded|multipart/form-data|text/plain) formMethod:f(get|post|dialog) formNoValidate:b formTarget:s max:s min:s step:s maxLength:n(-1) minLength:n(-1) multiple:b pattern:s placeholder:s required:b size:n(20) src:u align:s useMap:s defaultValue=value:s defaultChecked=checked:b width:n(0) height:n(0)'],
++  ['HTMLTextAreaElement', 'autocomplete:s dirName:s maxLength:n(-1) minLength:n(-1) placeholder:s required:b wrap:s'],
++  ['HTMLButtonElement', 'formEnctype:f(application/x-www-form-urlencoded|multipart/form-data|text/plain) formMethod:f(get|post|dialog) formNoValidate:b formTarget:s'],
++  ['HTMLSelectElement', 'autocomplete:s required:b'],
++  ['HTMLFormElement', 'acceptCharset=accept-charset:s autocomplete:e(on|off) enctype:e(application/x-www-form-urlencoded|multipart/form-data|text/plain) encoding=enctype:e(application/x-www-form-urlencoded|multipart/form-data|text/plain) method:e(get|post|dialog) noValidate:b rel:s'],
++  ['HTMLOutputElement', 'name:s htmlFor=for:t'],
++  ['HTMLOptionElement', 'defaultSelected=selected:b'],
++  ['HTMLOListElement', 'compact:b reversed:b type:s'],
++  ['HTMLUListElement', 'compact:b type:s'],
++  ['HTMLMenuElement HTMLDListElement HTMLDirectoryElement', 'compact:b'],
++  ['HTMLIFrameElement', 'align:s allow:s width:s height:s loading:e(eager|lazy) referrerPolicy:s scrolling:s frameBorder:s marginHeight:s marginWidth:s longDesc:u name:s allowFullscreen:b csp:s'],
++  ['HTMLFrameElement', 'name:s scrolling:s frameBorder:s longDesc:u noResize:b marginHeight:s marginWidth:s src:u'],
++  ['HTMLVideoElement', 'poster:u playsInline:b controls:b autoplay:b loop:b defaultMuted=muted:b preload:e(metadata|none|auto) crossOrigin:N disablePictureInPicture:b disableRemotePlayback:b'],
++  ['HTMLAudioElement', 'controls:b autoplay:b loop:b defaultMuted=muted:b preload:e(metadata|none|auto) crossOrigin:N disableRemotePlayback:b'],
++  ['HTMLSourceElement', 'srcset:s sizes:s media:s type:s width:n(0) height:n(0)'],
++  ['HTMLTrackElement', 'kind:e(subtitles|captions|descriptions|chapters|metadata) src:u srclang:s label:s default:b'],
++  ['HTMLObjectElement', 'data:u type:s name:s useMap:s align:s border:s code:s declare:b width:s height:s codeBase:u codeType:s archive:s standby:s'],
++  ['HTMLTableElement', 'align:s border:s frame:s rules:s summary:s width:s bgColor:s cellPadding:s cellSpacing:s'],
++  ['HTMLTableCellElement', 'abbr:s align:s axis:s headers:s height:s width:s ch=char:s chOff=charoff:s noWrap:b vAlign:s bgColor:s scope:e(|row|col|rowgroup|colgroup)'],
++  ['HTMLTableRowElement', 'align:s ch=char:s chOff=charoff:s vAlign:s bgColor:s'],
++  ['HTMLTableSectionElement', 'align:s ch=char:s chOff=charoff:s vAlign:s'],
++  ['HTMLTableColElement', 'align:s ch=char:s chOff=charoff:s vAlign:s width:s span:n(1)'],
++  ['HTMLQuoteElement HTMLModElement', 'cite:u'],
++  ['HTMLModElement HTMLTimeElement', 'dateTime:s'],
++  ['HTMLBodyElement', 'text:s link:s vLink:s aLink:s background:s bgColor:s'],
++  ['HTMLHtmlElement', 'version:s'],
++  ['HTMLHRElement', 'align:s width:s size:s color:s noShade:b'],
++  ['HTMLPreElement', 'width:n(0)'],
++  ['HTMLBRElement', 'clear:s'],
++  ['HTMLFontElement', 'color:s face:s size:s'],
++  ['HTMLDivElement HTMLParagraphElement HTMLHeadingElement HTMLLegendElement HTMLTableCaptionElement', 'align:s'],
++]) {
++  for (const name of interfaces.split(' ')) {
++    // The global `Element` is not published yet at this point of the bootstrap.
++    const proto = (name === 'Element' ? Element : globalThis[name]).prototype;
++    for (const member of members.split(' ')) _reflect(proto, member);
++  }
++}
++
++// The global attributes whose value an element can take from its ancestors.
++{
++  const nearest = (element, attribute, values) => {
++    for (let node = element; node?.nodeType === 1; node = node.parentNode) {
++      const value = values[node.getAttribute(attribute)?.toLowerCase()];
++      if (value !== undefined) return value;
++    }
++    return true;
++  };
++  const globals = {
++    get translate() { return nearest(this, 'translate', { '': true, yes: true, no: false }); },
++    set translate(value) { this.setAttribute('translate', value ? 'yes' : 'no'); },
++    get spellcheck() { return nearest(this, 'spellcheck', { '': true, true: true, false: false }); },
++    set spellcheck(value) { this.setAttribute('spellcheck', String(!!value)); },
++    get draggable() {
++      const value = this.getAttribute('draggable')?.toLowerCase();
++      if (value === 'true' || value === 'false') return value === 'true';
++      return this.localName === 'img' || (this.localName === 'a' && this.hasAttribute('href'));
++    },
++    set draggable(value) { this.setAttribute('draggable', String(!!value)); },
++  };
++  for (const name of Object.keys(globals)) {
++    const { get, set } = Object.getOwnPropertyDescriptor(globals, name);
++    Object.defineProperty(Element.prototype, name, { get, set, enumerable: true, configurable: true });
++    _markNativeGetter(get, name);
++    _markNativeSetter(set, name);
++  }
++}
++
+ HTMLScriptElement.supports = {
+   supports(type) {
+     if (arguments.length < 1) throw new TypeError("HTMLScriptElement.supports requires a script type");
+diff --git a/crates/obscura-js/src/web_platform_tests.rs b/crates/obscura-js/src/web_platform_tests.rs
+index 6fb104bc..3a2c2903 100644
+--- a/crates/obscura-js/src/web_platform_tests.rs
++++ b/crates/obscura-js/src/web_platform_tests.rs
+@@ -53,3 +53,28 @@ async fn form_data_bodies_round_trip() {
+     "#).await;
+     assert_eq!(result, json!(["é1", "n.txt", "text/x", "z", [["x", "1"], ["y", "2"]]]));
+ }
++
++#[test]
++fn elements_reflect_their_content_attributes() {
++    let mut rt = page();
++    let result = rt.evaluate(r#"(() => {
++        const make = (tag, attributes) => {
++            const element = document.createElement(tag);
++            for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
++            return element;
++        };
++        const input = make('input', { maxlength: '7', required: '', formmethod: 'x' });
++        const form = make('form', {});
++        form.noValidate = true;
++        const script = make('script', { crossorigin: '' });
++        const td = make('td', { char: 'x' });
++        const div = make('div', { translate: 'no' });
++        const child = div.appendChild(document.createElement('span'));
++        return [input.maxLength, input.minLength, input.size, input.required, input.formMethod,
++            form.method, form.enctype, form.hasAttribute('novalidate'), script.crossOrigin, td.ch,
++            make('video', {}).preload, make('a', { href: '/x' }).draggable, child.translate, child.inert,
++            make('blockquote', { cite: 'c' }).cite];
++    })()"#).unwrap();
++    assert_eq!(result, json!([7, -1, 20, true, "get", "get", "application/x-www-form-urlencoded",
++        true, "anonymous", "x", "metadata", true, false, false, "http://web.test/dir/c"]));
++}
+-- 
+2.54.0 (Apple Git-157)
+

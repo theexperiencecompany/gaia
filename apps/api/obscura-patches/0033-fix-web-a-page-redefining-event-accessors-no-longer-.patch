@@ -1,0 +1,389 @@
+From 6c2f465b24c0fee5f84a4b2bcf64a4ae6508124b Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 06:18:15 +0530
+Subject: [PATCH 33/78] fix(web): a page redefining event accessors no longer
+ breaks construction or dispatch
+
+---
+ crates/obscura-js/js/bootstrap.js           | 170 ++++++++++----------
+ crates/obscura-js/src/web_platform_tests.rs |  19 +++
+ 2 files changed, 104 insertions(+), 85 deletions(-)
+
+diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
+index 1487a6c7..72ee9126 100644
+--- a/crates/obscura-js/js/bootstrap.js
++++ b/crates/obscura-js/js/bootstrap.js
+@@ -2233,9 +2233,9 @@ function _eventTargetDispatch(target, event, authorDispatch = false) {
+   event._dispatching = true;
+   event._propagationStopped = false;
+   event._immediatePropagationStopped = false;
+-  event.target = target;
+-  event.currentTarget = target;
+-  event.eventPhase = 2;
++  event._target = target;
++  event._currentTarget = target;
++  event._eventPhase = 2;
+   try {
+     // Other EventTargets register their IDL handlers in the listener list.
+     const eventHandler = target === globalThis ? _nativeEventHandler(target, 'on' + event.type) : null;
+@@ -2266,10 +2266,10 @@ function _eventTargetDispatch(target, event, authorDispatch = false) {
+       }
+       if (event._immediatePropagationStopped) break;
+     }
+-    return !event.defaultPrevented;
++    return !event._defaultPrevented;
+   } finally {
+-    event.currentTarget = null;
+-    event.eventPhase = 0;
++    event._currentTarget = null;
++    event._eventPhase = 0;
+     event._dispatching = false;
+   }
+ }
+@@ -2303,8 +2303,8 @@ function _domEventInvoke(target, event, capture, phase, inShadowTree) {
+ }
+ 
+ function _domEventInvokeHandlers(target, event, capture, phase) {
+-  event.currentTarget = target;
+-  event.eventPhase = phase;
++  event._currentTarget = target;
++  event._eventPhase = phase;
+ 
+   // Content attributes and IDL event handlers participate in the non-capture
+   // listener group. Keep their existing position ahead of listeners installed
+@@ -2358,7 +2358,7 @@ function _domEventDispatch(target, event, authorDispatch = false) {
+   event._dispatching = true;
+   event._propagationStopped = false;
+   event._immediatePropagationStopped = false;
+-  event.target = target;
++  event._target = target;
+   const path = [];
+   let retargets = null;
+   let retarget = target;
+@@ -2390,13 +2390,13 @@ function _domEventDispatch(target, event, authorDispatch = false) {
+ 
+   try {
+     for (let index = path.length - 1; index >= 0; index--) {
+-      if (retargets) event.target = retargets[index];
++      if (retargets) event._target = retargets[index];
+       _domEventInvoke(path[index], event, true, 1, index <= lastShadowIndex);
+       if (event._propagationStopped) break;
+     }
+ 
+     if (!event._propagationStopped) {
+-      event.target = target;
++      event._target = target;
+       _domEventInvoke(target, event, true, 2, lastShadowIndex >= 0);
+       if (!event._immediatePropagationStopped) {
+         _domEventInvoke(target, event, false, 2, lastShadowIndex >= 0);
+@@ -2405,16 +2405,16 @@ function _domEventDispatch(target, event, authorDispatch = false) {
+ 
+     if (event.bubbles && !event._propagationStopped) {
+       for (let index = 0; index < path.length; index++) {
+-        if (retargets) event.target = retargets[index];
++        if (retargets) event._target = retargets[index];
+         _domEventInvoke(path[index], event, false, 3, index <= lastShadowIndex);
+         if (event._propagationStopped) break;
+       }
+     }
+-    return !event.defaultPrevented;
++    return !event._defaultPrevented;
+   } finally {
+-    event.target = retargets ? retarget : target;
+-    event.currentTarget = null;
+-    event.eventPhase = 0;
++    event._target = retargets ? retarget : target;
++    event._currentTarget = null;
++    event._eventPhase = 0;
+     event._dispatching = false;
+     _eventComposedPaths.delete(event);
+   }
+@@ -12661,18 +12661,18 @@ globalThis.__obscura_setInputFiles = function(el, specs, validateOnly = false) {
+   return true;
+ };
+ globalThis.Event = class Event {
+-  constructor(t,o={}) { if (arguments.length < 1) throw new TypeError("Failed to construct 'Event': 1 argument required, but only 0 present."); this.type=String(t);this.bubbles=!!o.bubbles;this.cancelable=!!o.cancelable;this.composed=!!o.composed;this.defaultPrevented=false;this.target=null;this.currentTarget=null;this.eventPhase=0;this._timeStamp=performance.now();this._dispatching=false;this._propagationStopped=false;this._immediatePropagationStopped=false; }
++  constructor(t,o={}) { if (arguments.length < 1) throw new TypeError("Failed to construct 'Event': 1 argument required, but only 0 present."); this._type=String(t);this._bubbles=!!o.bubbles;this._cancelable=!!o.cancelable;this._composed=!!o.composed;this._defaultPrevented=false;this._target=null;this._currentTarget=null;this._eventPhase=0;this._timeStamp=performance.now();this._dispatching=false;this._propagationStopped=false;this._immediatePropagationStopped=false; }
+   get isTrusted() { return _eventSetHas(__obscuraCore.ops.__obscura_eventTrust, this); }
+   // A read-only prototype accessor, as in browsers, so a page (or Playwright's
+   // page.clock) can redefine Event.prototype.timeStamp.
+   get timeStamp() { return this._timeStamp; }
+-  preventDefault() { if (this.cancelable) this.defaultPrevented=true; } stopPropagation(){ this._propagationStopped=true; } stopImmediatePropagation(){ this._propagationStopped=true; this._immediatePropagationStopped=true; }
++  preventDefault() { if (this._cancelable) this._defaultPrevented=true; } stopPropagation(){ this._propagationStopped=true; } stopImmediatePropagation(){ this._propagationStopped=true; this._immediatePropagationStopped=true; }
+   initEvent(type,bubbles,cancelable) {
+     if (arguments.length < 1) throw new TypeError("Failed to execute 'initEvent' on 'Event': 1 argument required, but only 0 present.");
+     type = String(type);
+     if (this._dispatching || _eventSetHas(__obscuraCore.ops.__obscura_activeEvents, this)) return;
+     _eventSetDelete(__obscuraCore.ops.__obscura_eventTrust, this);
+-    this.type=type;this.bubbles=!!bubbles;this.cancelable=!!cancelable;this.defaultPrevented=false;this._propagationStopped=false;this._immediatePropagationStopped=false;
++    this._type=type;this._bubbles=!!bubbles;this._cancelable=!!cancelable;this._defaultPrevented=false;this._propagationStopped=false;this._immediatePropagationStopped=false;
+     _eventComposedPaths.delete(this);
+   }
+   composedPath() {
+@@ -12727,19 +12727,19 @@ globalThis.__obscura_fireBeforeUnload = function() {
+ _markNative(BeforeUnloadEvent);
+ _markNative(Event);
+ globalThis.CustomEvent = class extends Event {
+-  constructor(t,o={}) { if (arguments.length < 1) throw new TypeError("Failed to construct 'CustomEvent': 1 argument required, but only 0 present."); super(t,o);this.detail=o.detail!==undefined?o.detail:null; }
++  constructor(t,o={}) { if (arguments.length < 1) throw new TypeError("Failed to construct 'CustomEvent': 1 argument required, but only 0 present."); super(t,o);this._detail=o.detail!==undefined?o.detail:null; }
+   // Legacy DOM Level 2 init; some libraries (Starbucks China bundle, older
+   // analytics shims) still call createEvent('CustomEvent') + initCustomEvent
+   // instead of new CustomEvent(...). See issue #41.
+   initCustomEvent(type,bubbles,cancelable,detail) {
+-    this.type = type;
+-    this.bubbles = !!bubbles;
+-    this.cancelable = !!cancelable;
+-    this.detail = detail;
++    this._type = type;
++    this._bubbles = !!bubbles;
++    this._cancelable = !!cancelable;
++    this._detail = detail;
+   }
+ };
+ globalThis.MouseEvent = class extends Event {
+-  constructor(t,o={}) { super(t,o);this.view=o.view||null;this.detail=o.detail||0;this.screenX=o.screenX||0;this.screenY=o.screenY||0;this.clientX=o.clientX||0;this.clientY=o.clientY||0;this.ctrlKey=!!o.ctrlKey;this.altKey=!!o.altKey;this.shiftKey=!!o.shiftKey;this.metaKey=!!o.metaKey;this.button=o.button||0;this.buttons=o.buttons||0;this.relatedTarget=o.relatedTarget||null;this.movementX=o.movementX||0;this.movementY=o.movementY||0; }
++  constructor(t,o={}) { super(t,o);this._view=o.view||null;this._detail=o.detail||0;this._screenX=o.screenX||0;this._screenY=o.screenY||0;this._clientX=o.clientX||0;this._clientY=o.clientY||0;this._ctrlKey=!!o.ctrlKey;this._altKey=!!o.altKey;this._shiftKey=!!o.shiftKey;this._metaKey=!!o.metaKey;this._button=o.button||0;this._buttons=o.buttons||0;this._relatedTarget=o.relatedTarget||null;this._movementX=o.movementX||0;this._movementY=o.movementY||0; }
+   get pageX() { return this.clientX + (globalThis.scrollX || 0); }
+   get pageY() { return this.clientY + (globalThis.scrollY || 0); }
+   get x() { return this.clientX; }
+@@ -12766,22 +12766,22 @@ globalThis.MouseEvent = class extends Event {
+   initMouseEvent(type,canBubble,cancelable,view,detail,screenX,screenY,clientX,clientY,ctrlKey,altKey,shiftKey,metaKey,button,relatedTarget) {
+     if (arguments.length < 1) throw new TypeError("Failed to execute 'initMouseEvent' on 'MouseEvent': 1 argument required, but only 0 present.");
+     this.initEvent(type,canBubble,cancelable);
+-    this.view=view===undefined?null:view;
+-    this.detail=detail||0;
+-    this.screenX=screenX||0;
+-    this.screenY=screenY||0;
+-    this.clientX=clientX||0;
+-    this.clientY=clientY||0;
+-    this.ctrlKey=!!ctrlKey;
+-    this.altKey=!!altKey;
+-    this.shiftKey=!!shiftKey;
+-    this.metaKey=!!metaKey;
+-    this.button=button||0;
+-    this.relatedTarget=relatedTarget===undefined?null:relatedTarget;
++    this._view=view===undefined?null:view;
++    this._detail=detail||0;
++    this._screenX=screenX||0;
++    this._screenY=screenY||0;
++    this._clientX=clientX||0;
++    this._clientY=clientY||0;
++    this._ctrlKey=!!ctrlKey;
++    this._altKey=!!altKey;
++    this._shiftKey=!!shiftKey;
++    this._metaKey=!!metaKey;
++    this._button=button||0;
++    this._relatedTarget=relatedTarget===undefined?null:relatedTarget;
+   }
+ };
+ globalThis.KeyboardEvent = class extends Event {
+-  constructor(t,o={}) { super(t,o);this.view=o.view||null;this.detail=o.detail||0;this.key=o.key||"";this.code=o.code||"";this.location=o.location||0;this.ctrlKey=!!o.ctrlKey;this.altKey=!!o.altKey;this.shiftKey=!!o.shiftKey;this.metaKey=!!o.metaKey;this.repeat=!!o.repeat;this.keyCode=o.keyCode||0;this.charCode=o.charCode||0;this.which=o.which||0; }
++  constructor(t,o={}) { super(t,o);this._view=o.view||null;this._detail=o.detail||0;this._key=o.key||"";this._code=o.code||"";this._location=o.location||0;this._ctrlKey=!!o.ctrlKey;this._altKey=!!o.altKey;this._shiftKey=!!o.shiftKey;this._metaKey=!!o.metaKey;this._repeat=!!o.repeat;this._keyCode=o.keyCode||0;this._charCode=o.charCode||0;this._which=o.which||0; }
+   getModifierState(key) {
+     switch (String(key)) {
+       case 'Alt': return this.altKey;
+@@ -12795,18 +12795,18 @@ globalThis.KeyboardEvent = class extends Event {
+   initKeyboardEvent(type,canBubble,cancelable,view,key,location,ctrlKey,altKey,shiftKey,metaKey) {
+     if (arguments.length < 1) throw new TypeError("Failed to execute 'initKeyboardEvent' on 'KeyboardEvent': 1 argument required, but only 0 present.");
+     this.initEvent(type,canBubble,cancelable);
+-    this.view=view===undefined?null:view;
+-    this.key=key===undefined?"":String(key);
+-    this.location=location||0;
+-    this.ctrlKey=!!ctrlKey;
+-    this.altKey=!!altKey;
+-    this.shiftKey=!!shiftKey;
+-    this.metaKey=!!metaKey;
++    this._view=view===undefined?null:view;
++    this._key=key===undefined?"":String(key);
++    this._location=location||0;
++    this._ctrlKey=!!ctrlKey;
++    this._altKey=!!altKey;
++    this._shiftKey=!!shiftKey;
++    this._metaKey=!!metaKey;
+   }
+ };
+-globalThis.FocusEvent = class extends Event { constructor(t,o={}) { super(t,o);this.relatedTarget=o.relatedTarget||null; } };
+-globalThis.InputEvent = class extends Event { constructor(t,o={}) { super(t,o);this.data=o.data||null;this.inputType=o.inputType||""; } };
+-globalThis.ErrorEvent = class extends Event { constructor(t,o={}) { super(t,o);this.message=o.message||"";this.error=o.error||null; } };
++globalThis.FocusEvent = class extends Event { constructor(t,o={}) { super(t,o);this._relatedTarget=o.relatedTarget||null; } };
++globalThis.InputEvent = class extends Event { constructor(t,o={}) { super(t,o);this._data=o.data||null;this._inputType=o.inputType||""; } };
++globalThis.ErrorEvent = class extends Event { constructor(t,o={}) { super(t,o);this._message=o.message||"";this._error=o.error||null; } };
+ const _browserErrorEvent = globalThis.ErrorEvent;
+ __obscuraCore.setReportExceptionCallback(error => {
+   // deno_core's default reporter terminates execution, discarding the rest of
+@@ -12823,43 +12823,43 @@ __obscuraCore.setReportExceptionCallback(error => {
+ globalThis.PointerEvent = class extends MouseEvent {
+   constructor(t,o={}) {
+     super(t,o);
+-    this.pointerId=o.pointerId===undefined?0:o.pointerId;
+-    this.width=o.width===undefined?1:o.width;
+-    this.height=o.height===undefined?1:o.height;
+-    this.pressure=o.pressure===undefined?0:o.pressure;
+-    this.tangentialPressure=o.tangentialPressure||0;
+-    this.tiltX=o.tiltX||0;this.tiltY=o.tiltY||0;this.twist=o.twist||0;
+-    this.pointerType=o.pointerType===undefined?'':String(o.pointerType);
+-    this.isPrimary=!!o.isPrimary;
++    this._pointerId=o.pointerId===undefined?0:o.pointerId;
++    this._width=o.width===undefined?1:o.width;
++    this._height=o.height===undefined?1:o.height;
++    this._pressure=o.pressure===undefined?0:o.pressure;
++    this._tangentialPressure=o.tangentialPressure||0;
++    this._tiltX=o.tiltX||0;this._tiltY=o.tiltY||0;this._twist=o.twist||0;
++    this._pointerType=o.pointerType===undefined?'':String(o.pointerType);
++    this._isPrimary=!!o.isPrimary;
+   }
+ };
+ globalThis.AnimationEvent = class extends Event {};
+ globalThis.TransitionEvent = class extends Event {};
+ globalThis.UIEvent = class extends Event {
+-  constructor(t,o={}) { super(t,o);this.view=o.view||null;this.detail=o.detail||0; }
++  constructor(t,o={}) { super(t,o);this._view=o.view||null;this._detail=o.detail||0; }
+   // Legacy DOM Level 2 initializer. Positional signature per UI Events spec.
+   initUIEvent(type,canBubble,cancelable,view,detail) {
+     if (arguments.length < 1) throw new TypeError("Failed to execute 'initUIEvent' on 'UIEvent': 1 argument required, but only 0 present.");
+     this.initEvent(type,canBubble,cancelable);
+-    this.view=view===undefined?null:view;
+-    this.detail=detail||0;
++    this._view=view===undefined?null:view;
++    this._detail=detail||0;
+   }
+ };
+ // WheelEvent inherits all MouseEvent coordinates and modifier state. CDP
+ // Input.dispatchMouseEvent supplies those fields and automation libraries use
+ // them to distinguish wheel gestures over nested panes.
+ globalThis.WheelEvent = class extends MouseEvent {
+-  constructor(t,o={}) { super(t,o);this.deltaX=o.deltaX||0;this.deltaY=o.deltaY||0;this.deltaZ=o.deltaZ||0;this.deltaMode=o.deltaMode||0; }
++  constructor(t,o={}) { super(t,o);this._deltaX=o.deltaX||0;this._deltaY=o.deltaY||0;this._deltaZ=o.deltaZ||0;this._deltaMode=o.deltaMode||0; }
+ };
+ 
+ globalThis.CompositionEvent = class extends Event {
+-  constructor(t,o={}) { super(t,o);this.view=o.view||null;this.detail=o.detail||0;this.data=o.data||""; }
++  constructor(t,o={}) { super(t,o);this._view=o.view||null;this._detail=o.detail||0;this._data=o.data||""; }
+   // Legacy DOM Level 3 initializer. Positional signature per UI Events spec.
+   initCompositionEvent(type,canBubble,cancelable,view,data) {
+     if (arguments.length < 1) throw new TypeError("Failed to execute 'initCompositionEvent' on 'CompositionEvent': 1 argument required, but only 0 present.");
+     this.initEvent(type,canBubble,cancelable);
+-    this.view=view===undefined?null:view;
+-    this.data=data===undefined?"":String(data);
++    this._view=view===undefined?null:view;
++    this._data=data===undefined?"":String(data);
+   }
+ };
+ globalThis.PopStateEvent = class extends Event {
+@@ -12869,27 +12869,27 @@ globalThis.PopStateEvent = class extends Event {
+     // The earlier stub inherited Event but never stored state, so
+     // `popstate.state` was always undefined and SPA routers reading
+     // `event.state` to restore route info would mis-render.
+-    this.state = init && 'state' in init ? init.state : null;
++    this._state = init && 'state' in init ? init.state : null;
+   }
+ };
+ globalThis.HashChangeEvent = class extends Event {};
+ globalThis.MessageEvent = class extends Event {
+   constructor(t,o={}) {
+     super(t,o);
+-    this.data = Object.prototype.hasOwnProperty.call(o, "data") ? o.data : null;
+-    this.origin = o.origin == null ? "" : String(o.origin);
+-    this.lastEventId = o.lastEventId == null ? "" : String(o.lastEventId);
+-    this.source = o.source == null ? null : o.source;
+-    this.ports = Array.isArray(o.ports) ? o.ports.slice() : [];
++    this._data = Object.prototype.hasOwnProperty.call(o, "data") ? o.data : null;
++    this._origin = o.origin == null ? "" : String(o.origin);
++    this._lastEventId = o.lastEventId == null ? "" : String(o.lastEventId);
++    this._source = o.source == null ? null : o.source;
++    this._ports = Array.isArray(o.ports) ? o.ports.slice() : [];
+   }
+ };
+ globalThis.ProgressEvent = class ProgressEvent extends Event {
+   constructor(type, init) {
+     super(type, init || {});
+     const i = init || {};
+-    this.lengthComputable = !!i.lengthComputable;
+-    this.loaded = i.loaded != null ? Number(i.loaded) : 0;
+-    this.total = i.total != null ? Number(i.total) : 0;
++    this._lengthComputable = !!i.lengthComputable;
++    this._loaded = i.loaded != null ? Number(i.loaded) : 0;
++    this._total = i.total != null ? Number(i.total) : 0;
+   }
+ };
+ globalThis.ClipboardEvent = class extends Event {};
+@@ -12916,8 +12916,8 @@ globalThis.PromiseRejectionEvent = class PromiseRejectionEvent extends Event {
+       );
+     }
+     super(type, init);
+-    this.promise = init.promise;
+-    this.reason = init.reason;
++    this._promise = init.promise;
++    this._reason = init.reason;
+   }
+ };
+ _markNative(globalThis.PromiseRejectionEvent);
+@@ -12942,19 +12942,19 @@ __obscuraCore.setHandledPromiseRejectionHandler((promise, reason) => {
+ globalThis.StorageEvent = class StorageEvent extends Event {
+   constructor(type, init = {}) {
+     super(type, init);
+-    this.key = init.key !== undefined ? init.key : null;
+-    this.oldValue = init.oldValue !== undefined ? init.oldValue : null;
+-    this.newValue = init.newValue !== undefined ? init.newValue : null;
+-    this.url = init.url || "";
+-    this.storageArea = init.storageArea || null;
++    this._key = init.key !== undefined ? init.key : null;
++    this._oldValue = init.oldValue !== undefined ? init.oldValue : null;
++    this._newValue = init.newValue !== undefined ? init.newValue : null;
++    this._url = init.url || "";
++    this._storageArea = init.storageArea || null;
+   }
+   initStorageEvent(type, bubbles, cancelable, key, oldValue, newValue, url, storageArea) {
+     this.initEvent(type, bubbles, cancelable);
+-    this.key = key !== undefined ? key : null;
+-    this.oldValue = oldValue !== undefined ? oldValue : null;
+-    this.newValue = newValue !== undefined ? newValue : null;
+-    this.url = url || "";
+-    this.storageArea = storageArea || null;
++    this._key = key !== undefined ? key : null;
++    this._oldValue = oldValue !== undefined ? oldValue : null;
++    this._newValue = newValue !== undefined ? newValue : null;
++    this._url = url || "";
++    this._storageArea = storageArea || null;
+   }
+ };
+ _markNative(globalThis.StorageEvent);
+@@ -13118,7 +13118,7 @@ let _createDependentAbortSignal;
+     state.dependents.clear();
+     const evt = new _BrowserEvent("abort");
+     _eventSetAdd(__obscuraCore.ops.__obscura_eventTrust, evt);
+-    try { evt.target = signal; evt.currentTarget = signal; } catch (_) {}
++    evt._target = signal; evt._currentTarget = signal;
+     // Abort listeners can freeze the event; delivery state must remain private.
+     _eventSetAdd(__obscuraCore.ops.__obscura_activeEvents, evt);
+     try { emit(signal, evt); }
+diff --git a/crates/obscura-js/src/web_platform_tests.rs b/crates/obscura-js/src/web_platform_tests.rs
+index a3806060..412728b8 100644
+--- a/crates/obscura-js/src/web_platform_tests.rs
++++ b/crates/obscura-js/src/web_platform_tests.rs
+@@ -178,3 +178,22 @@ fn form_controls_own_their_value_accessors() {
+     })()"#).unwrap();
+     assert_eq!(result, json!(["b", "t", "i", true]));
+ }
++
++/// Shadow DOM polyfills redefine these accessors with a getter only.
++#[test]
++fn dispatch_works_when_a_page_redefines_event_accessors() {
++    let mut rt = page();
++    let result = rt.evaluate(r#"(() => {
++        for (const [owner, name] of [[Event, 'target'], [Event, 'currentTarget'], [Event, 'eventPhase'],
++            [FocusEvent, 'relatedTarget']]) {
++            const native = Object.getOwnPropertyDescriptor(owner.prototype, name).get;
++            Object.defineProperty(owner.prototype, name, { get() { return native.call(this); }, configurable: true });
++        }
++        const child = document.body.appendChild(document.createElement('div'));
++        let seen;
++        document.body.addEventListener('focusin', e => seen = [e.target === child, e.currentTarget === document.body, e.eventPhase]);
++        child.dispatchEvent(new FocusEvent('focusin', { bubbles: true, relatedTarget: document.body }));
++        return seen;
++    })()"#).unwrap();
++    assert_eq!(result, json!([true, true, 3]));
++}
+-- 
+2.54.0 (Apple Git-157)
+

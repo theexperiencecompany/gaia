@@ -1,0 +1,69 @@
+From 2232307f4f0714f0b89171adc78099f46bc3e5ca Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 07:08:16 +0530
+Subject: [PATCH 45/78] fix(loading): a meta refresh navigates after the load
+
+---
+ .../obscura-browser/tests/page_loading_parity.rs | 11 +++++++++++
+ crates/obscura-js/js/bootstrap.js                | 16 ++++++++++++++++
+ 2 files changed, 27 insertions(+)
+
+diff --git a/crates/obscura-browser/tests/page_loading_parity.rs b/crates/obscura-browser/tests/page_loading_parity.rs
+index 15af1c6c..3c4cf750 100644
+--- a/crates/obscura-browser/tests/page_loading_parity.rs
++++ b/crates/obscura-browser/tests/page_loading_parity.rs
+@@ -249,6 +249,17 @@ async fn history_moves_in_a_task_and_fragments_fire_popstate() {
+     assert!(page.evaluate_script("seen.includes('pop null?p=2#two') && seen.includes('hash two')").unwrap().as_bool().unwrap());
+ }
+ 
++#[tokio::test(flavor = "current_thread")]
++async fn a_meta_refresh_navigates_after_the_load() {
++    let mut page = open("<meta http-equiv=REFRESH content='0; url=/arrived'>").await;
++    for _ in 0..40 {
++        page.settle_for_duration(50).await;
++        page.process_pending_navigation().await.unwrap();
++        if page.url_string().ends_with("/arrived") { return; }
++    }
++    panic!("still at {}", page.url_string());
++}
++
+ #[tokio::test(flavor = "current_thread")]
+ async fn same_origin_frames_reach_their_page() {
+     let mut page = open(r#"<script>var seen = [], greeting = 'hello', heard;</script>
+diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
+index 121ee806..6a88cce7 100644
+--- a/crates/obscura-js/js/bootstrap.js
++++ b/crates/obscura-js/js/bootstrap.js
+@@ -13824,6 +13824,21 @@ function _trusted(event) {
+   _eventSetAdd(__obscuraCore.ops.__obscura_eventTrust, event);
+   return event;
+ }
++// `<meta http-equiv="refresh" content="5; url=/next">`: the wait starts once the
++// document has loaded, and the address replaces this one in history.
++function _scheduleMetaRefresh() {
++  const meta = Array.from(document.querySelectorAll('meta[http-equiv][content]'))
++    .find(el => el.getAttribute('http-equiv').trim().toLowerCase() === 'refresh');
++  const parsed = meta && /^\s*(\d+)?(?:\.[\d.]*)?\s*(?:[;,\s]\s*(?:url\s*=\s*)?(?:"([^"]*)"|'([^']*)'|(.*)))?$/is.exec(meta.getAttribute('content'));
++  if (!parsed || (parsed[1] === undefined && !/^\s*\./.test(meta.getAttribute('content')))) return;
++  const address = (parsed[2] ?? parsed[3] ?? parsed[4] ?? '').trim();
++  const target = address ? _urlResolveOp(address, _documentBase()) : null;
++  if ((address && !target) || /^javascript:/i.test(target || '')) return;
++  _scheduleAfter((+parsed[1] || 0) * 1000, () => {
++    if (target) globalThis.location.replace(target);
++    else globalThis.location.reload();
++  });
++}
+ // One document lifecycle step, shared by the page, its frames and documents
+ // written with document.open().
+ function _documentLifecycle(step) {
+@@ -13835,6 +13850,7 @@ function _documentLifecycle(step) {
+     _recordPageTimings('painted');
+     _eventTargetDispatch(globalThis, _trusted(new Event('load')), false, document);
+     _eventTargetDispatch(globalThis, _trusted(new PageTransitionEvent('pageshow')), false, document);
++    _scheduleMetaRefresh();
+     return;
+   }
+   globalThis.__documentReadyState__ = step;
+-- 
+2.54.0 (Apple Git-157)
+

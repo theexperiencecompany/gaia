@@ -1,0 +1,73 @@
+From 77304eb2abfa819cf74e9a98a358a4277c9cdda3 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 02:17:57 +0530
+Subject: [PATCH 62/78] fix(layout): a second layout pass takes effect on pages
+ with floats
+
+A node laid out beside floats is never cached, and the dirty walk stopped at the
+first uncached node, so its cached ancestors kept their old geometry.
+---
+ .../src/chrome_geometry_tests.rs              | 11 ++++++++
+ vendor/taffy/src/tree/taffy_tree.rs           | 25 +++++--------------
+ 2 files changed, 17 insertions(+), 19 deletions(-)
+
+diff --git a/crates/obscura-render/src/chrome_geometry_tests.rs b/crates/obscura-render/src/chrome_geometry_tests.rs
+index 83d8e856..648669a7 100644
+--- a/crates/obscura-render/src/chrome_geometry_tests.rs
++++ b/crates/obscura-render/src/chrome_geometry_tests.rs
+@@ -423,3 +423,14 @@ fn percent_heights_reach_images_through_links_and_lines() {
+         ],
+     );
+ }
++
++#[test]
++fn a_float_elsewhere_does_not_leave_percent_heights_unresolved() {
++    check_with_images(
++        &format!(
++            r#"<div style="float:left;width:10px;height:10px"></div><div style="clear:both"></div>
++               <div style="height:100px"><img id="image" src="{SQUARE}" style="height:100%"></div>"#
++        ),
++        &[("image", [0.0, 10.0, 100.0, 100.0])],
++    );
++}
+diff --git a/vendor/taffy/src/tree/taffy_tree.rs b/vendor/taffy/src/tree/taffy_tree.rs
+index e2c25b50..e430646a 100644
+--- a/vendor/taffy/src/tree/taffy_tree.rs
++++ b/vendor/taffy/src/tree/taffy_tree.rs
+@@ -977,27 +977,14 @@ impl<NodeContext> TaffyTree<NodeContext> {
+ 
+     /// Marks the layout of this node and its ancestors as outdated
+     pub fn mark_dirty(&mut self, node: NodeId) -> TaffyResult<()> {
+-        fn mark_dirty_recursive(
+-            nodes: &mut SlotMap<DefaultKey, NodeData>,
+-            parents: &SlotMap<DefaultKey, Option<NodeId>>,
+-            node_key: DefaultKey,
+-        ) {
+-            match nodes[node_key].mark_dirty() {
+-                ClearState::AlreadyEmpty => {
+-                    // Node was already marked as dirty.
+-                    // No need to visit ancestors
+-                    // as they should be marked as dirty already.
+-                }
+-                ClearState::Cleared => {
+-                    if let Some(Some(node)) = parents.get(node_key) {
+-                        mark_dirty_recursive(nodes, parents, (*node).into());
+-                    }
+-                }
+-            }
++        // An empty cache does not mean the ancestors are dirty already: a node laid out beside floats is
++        // never cached, while its ancestors are. So the walk always reaches the root.
++        let mut current = Some(node);
++        while let Some(dirty) = current {
++            let _ = self.nodes[dirty.into()].mark_dirty();
++            current = self.parents.get(dirty.into()).copied().flatten();
+         }
+ 
+-        mark_dirty_recursive(&mut self.nodes, &self.parents, node.into());
+-
+         Ok(())
+     }
+ 
+-- 
+2.54.0 (Apple Git-157)
+

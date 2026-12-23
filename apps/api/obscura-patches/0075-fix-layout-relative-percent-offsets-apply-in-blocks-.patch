@@ -1,0 +1,155 @@
+From ba24b6dd083faddb0efea571f110a7d647eee1b2 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 08:18:57 +0530
+Subject: [PATCH 75/78] fix(layout): relative percent offsets apply in blocks,
+ and boxes without text stand on the baseline
+
+---
+ .../src/chrome_geometry_tests.rs              | 30 ++++++++++++++++
+ crates/obscura-render/src/dom.rs              | 34 +++++++++++++++++--
+ crates/obscura-render/tests/layout_test.rs    |  3 +-
+ vendor/taffy/src/compute/block.rs             | 10 +++++-
+ 4 files changed, 72 insertions(+), 5 deletions(-)
+
+diff --git a/crates/obscura-render/src/chrome_geometry_tests.rs b/crates/obscura-render/src/chrome_geometry_tests.rs
+index cc19713a..4d7b8180 100644
+--- a/crates/obscura-render/src/chrome_geometry_tests.rs
++++ b/crates/obscura-render/src/chrome_geometry_tests.rs
+@@ -581,3 +581,33 @@ fn a_nested_float_keeps_shortening_later_blocks_when_layout_runs_again() {
+         ],
+     );
+ }
++
++#[test]
++fn relative_percent_offsets_follow_a_definite_height() {
++    let boxed = |outer: &str, id: &str, style: &str| {
++        format!(r#"<div style="{outer}"><div id="{id}" style="position:relative;height:20px;{style}"></div></div>"#)
++    };
++    check(
++        &[
++            boxed("height:100px", "top", "top:50%"),
++            boxed("height:100px", "bottom", "bottom:50%"),
++            boxed("", "auto", "top:50%"),
++            boxed("min-height:100px", "minimum", "top:50%"),
++        ]
++        .concat(),
++        &[
++            ("top", [0.0, 50.0, 800.0, 20.0]),
++            ("bottom", [0.0, 50.0, 800.0, 20.0]),
++            ("auto", [0.0, 200.0, 800.0, 20.0]),
++            ("minimum", [0.0, 220.0, 800.0, 20.0]),
++        ],
++    );
++}
++
++#[test]
++fn an_inline_block_without_text_stands_on_the_baseline() {
++    check(
++        r#"<div id="line">x<i id="icon" style="display:inline-block;width:30px;height:30px"></i></div>"#,
++        &[("line", [0.0, 0.0, 800.0, 35.0]), ("icon", [8.0, 0.0, 30.0, 30.0])],
++    );
++}
+diff --git a/crates/obscura-render/src/dom.rs b/crates/obscura-render/src/dom.rs
+index 6225e153..92f2ea42 100644
+--- a/crates/obscura-render/src/dom.rs
++++ b/crates/obscura-render/src/dom.rs
+@@ -14785,9 +14785,11 @@ fn build_mixed_block(
+                         }
+                         let on_baseline = has_text_strut && styles.get(&rc).is_some_and(|atom| {
+                             atom.vertical_align.is_none()
+-                                && (atom.has_replaced_sizing || tree.with_node(rc, |node| {
+-                                    node.as_element().is_some_and(|name| name.local.as_ref() == "svg")
+-                                }).unwrap_or(false))
++                                && (atom.has_replaced_sizing
++                                    || element_local_name(tree, rc).as_deref() == Some("svg")
++                                    || (atom.is_inline_block
++                                        && !atom.is_replaced_box
++                                        && !generates_line_boxes(tree, rc, styles)))
+                         });
+                         if let (true, &[atom]) = (on_baseline, built.as_slice()) {
+                             // A replaced box stands on the baseline, so the
+@@ -15088,6 +15090,32 @@ pub(crate) fn flatten_boxless_inline_children(
+     }
+ }
+ 
++/// Whether a box holds in-flow text or a control, whose line then gives an
++/// inline-block its baseline. Without one it stands on its bottom margin edge.
++fn generates_line_boxes(
++    tree: &DomTree,
++    id: NodeId,
++    styles: &HashMap<NodeId, crate::LayoutStyle>,
++) -> bool {
++    let has_text = |pseudo: &Option<Box<crate::LayoutStyle>>| {
++        pseudo.as_deref().and_then(|pseudo| pseudo.before_content.as_deref()).is_some_and(|text| !text.trim().is_empty())
++    };
++    styles.get(&id).is_some_and(|style| has_text(&style.before_pseudo) || has_text(&style.after_pseudo))
++        || rendered_children(tree, id).into_iter().any(|child| match styles.get(&child) {
++            Some(style) => {
++                style.display != crate::Display::None
++                    && style.float.is_none()
++                    && !matches!(style.position, Some(taffy::Position::Absolute))
++                    && (style.is_replaced_box || generates_line_boxes(tree, child, styles))
++            }
++            None => tree
++                .with_node(child, |node| {
++                    matches!(&node.data, obscura_dom::tree::NodeData::Text { contents } if !contents.trim().is_empty())
++                })
++                .unwrap_or(false),
++        })
++}
++
+ fn is_nowrap(style: &crate::LayoutStyle) -> bool {
+     matches!(style.white_space, Some(crate::WhiteSpace::NoWrap | crate::WhiteSpace::Pre))
+ }
+diff --git a/crates/obscura-render/tests/layout_test.rs b/crates/obscura-render/tests/layout_test.rs
+index 63a0440d..c9d6a8a9 100644
+--- a/crates/obscura-render/tests/layout_test.rs
++++ b/crates/obscura-render/tests/layout_test.rs
+@@ -2516,7 +2516,8 @@ fn inline_block_flex_items_keep_block_inner_flow() {
+         (chips.x - 0.0).abs() < 0.01
+             && (chips.y - 140.0).abs() < 0.01
+             && (chips.width - 90.0).abs() < 0.01
+-            && (chips.height - 20.0).abs() < 0.01
++            // The 20px chips stand on the baseline, above the strut's descent.
++            && (chips.height - 24.0).abs() < 0.01
+             && (alpha.x - 0.0).abs() < 0.01
+             && (beta.x - 30.0).abs() < 0.01
+             && (gamma.x - 60.0).abs() < 0.01,
+diff --git a/vendor/taffy/src/compute/block.rs b/vendor/taffy/src/compute/block.rs
+index c652c082..3c1884fd 100644
+--- a/vendor/taffy/src/compute/block.rs
++++ b/vendor/taffy/src/compute/block.rs
+@@ -488,6 +488,7 @@ fn compute_inner(
+             &mut items,
+             container_outer_width,
+             container_percentage_resolution_height,
++            known_dimensions.height.or(size.height),
+             content_box_inset,
+             resolved_content_box_inset,
+             text_align,
+@@ -794,6 +795,7 @@ fn perform_final_layout_on_in_flow_children(
+     items: &mut [BlockItem],
+     container_outer_width: f32,
+     container_percentage_resolution_height: Option<f32>,
++    container_definite_height: Option<f32>,
+     content_box_inset: Rect<f32>,
+     resolved_content_box_inset: Rect<f32>,
+     text_align: TextAlign,
+@@ -1046,7 +1048,13 @@ fn perform_final_layout_on_in_flow_children(
+             };
+ 
+             // Resolve item inset
+-            let inset = item.inset.zip_size(Size { width: container_inner_width, height: 0.0 }, |p, s| {
++            // A percentage block inset is `auto` when the container's height is indefinite. A minimum
++            // height does not make it definite.
++            let inset_basis = Size {
++                width: Some(container_inner_width),
++                height: container_definite_height.maybe_sub(resolved_content_box_inset.vertical_axis_sum()),
++            };
++            let inset = item.inset.zip_size(inset_basis, |p, s| {
+                 p.maybe_resolve(s, |val, basis| tree.calc(val, basis))
+             });
+             let inset_offset = Point {
+-- 
+2.54.0 (Apple Git-157)
+

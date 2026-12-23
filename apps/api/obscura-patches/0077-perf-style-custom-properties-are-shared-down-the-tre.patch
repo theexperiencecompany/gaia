@@ -1,0 +1,1343 @@
+From 331d8bc48f15c429d48fec186478352dc58e3405 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 11:37:45 +0530
+Subject: [PATCH 77/78] perf(style): custom properties are shared down the tree
+
+---
+ Cargo.lock                                    |  59 +++-
+ crates/obscura-js/js/bootstrap.js             |   5 +-
+ crates/obscura-js/src/ops.rs                  |  17 +-
+ crates/obscura-render/Cargo.toml              |   1 +
+ crates/obscura-render/src/css.rs              | 260 ++++++++++++------
+ .../obscura-render/src/custom_properties.rs   |  73 +++++
+ crates/obscura-render/src/dom.rs              |  58 +++-
+ crates/obscura-render/src/lib.rs              |   2 +
+ crates/obscura-render/src/paint.rs            |  27 +-
+ 9 files changed, 374 insertions(+), 128 deletions(-)
+ create mode 100644 crates/obscura-render/src/custom_properties.rs
+
+diff --git a/Cargo.lock b/Cargo.lock
+index 1235fd65..323a4d70 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -140,7 +140,7 @@ version = "1.1.5"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "40c48f72fd53cd289104fc64099abca73db4166ad86ea0b4341abe65af83dadc"
+ dependencies = [
+- "windows-sys 0.60.2",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -151,7 +151,7 @@ checksum = "291e6a250ff86cd4a820112fb8898808a366d8f9f58ce16d1f538353ad55747d"
+ dependencies = [
+  "anstyle",
+  "once_cell_polyfill",
+- "windows-sys 0.60.2",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -160,6 +160,12 @@ version = "1.0.103"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "2a4385e2e34eb35d6b3efe798b9eb88096925d87726c0798709bf56d9ed84af3"
+ 
++[[package]]
++name = "archery"
++version = "1.2.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "33ca55ee147b1926dbea904f50fe4902494e97bc742205abbbf10c709e43815f"
++
+ [[package]]
+ name = "arrayref"
+ version = "0.3.9"
+@@ -284,6 +290,12 @@ version = "2.13.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "b4388bee8683e3d04af747c73422af53102d2bd24d9eadb6cbc100baef4b43f8"
+ 
++[[package]]
++name = "bitmaps"
++version = "3.2.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a1d084b0137aaa901caf9f1e8b21daa6aa24d41cd806e111335541eff9683bd6"
++
+ [[package]]
+ name = "bitvec"
+ version = "1.0.1"
+@@ -956,7 +968,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
+ dependencies = [
+  "libc",
+- "windows-sys 0.59.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -1690,6 +1702,29 @@ version = "0.14.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "09e54e57b4c48b40f7aec75635392b12b3421fa26fe8b4332e63138ed278459c"
+ 
++[[package]]
++name = "imbl"
++version = "5.0.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e4308a675e4cfc1920f36a8f4d8fb62d5533b7da106844bd1ec51c6f1fa94a0c"
++dependencies = [
++ "archery",
++ "bitmaps",
++ "imbl-sized-chunks",
++ "rand_core 0.9.5",
++ "rand_xoshiro",
++ "version_check",
++]
++
++[[package]]
++name = "imbl-sized-chunks"
++version = "0.1.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8f4241005618a62f8d57b2febd02510fb96e0137304728543dfc5fd6f052c22d"
++dependencies = [
++ "bitmaps",
++]
++
+ [[package]]
+ name = "indexmap"
+ version = "2.14.0"
+@@ -1975,7 +2010,7 @@ version = "0.50.3"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
+ dependencies = [
+- "windows-sys 0.59.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -2200,6 +2235,7 @@ dependencies = [
+  "cosmic-text",
+  "cssparser",
+  "image",
++ "imbl",
+  "log",
+  "obscura-dom",
+  "obscura-ssrf",
+@@ -2723,6 +2759,15 @@ dependencies = [
+  "rand_core 0.10.1",
+ ]
+ 
++[[package]]
++name = "rand_xoshiro"
++version = "0.7.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f703f4665700daf5512dcca5f43afa6af89f09db47fb56be587f80636bda2d41"
++dependencies = [
++ "rand_core 0.9.5",
++]
++
+ [[package]]
+ name = "rangemap"
+ version = "1.7.1"
+@@ -2922,7 +2967,7 @@ dependencies = [
+  "errno",
+  "libc",
+  "linux-raw-sys 0.12.1",
+- "windows-sys 0.59.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -3226,7 +3271,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "52d1cfed4120b4d927bf7c0f86d2087a4a7d6027c906d9f9d525a80573b9be51"
+ dependencies = [
+  "libc",
+- "windows-sys 0.60.2",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -3469,7 +3514,7 @@ dependencies = [
+  "getrandom 0.4.2",
+  "once_cell",
+  "rustix 1.1.4",
+- "windows-sys 0.59.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
+index 7f309631..5326fdeb 100644
+--- a/crates/obscura-js/js/bootstrap.js
++++ b/crates/obscura-js/js/bootstrap.js
+@@ -12094,8 +12094,9 @@ globalThis.getComputedStyle = (el, pseudo = '') => {
+       && _animationsForTarget(el).some(animation => animation.playState === 'running');
+     if (snapshot.epoch === _domMutationEpoch && !hasRunningAnimation
+         && snapshot.viewportWidth === viewportWidth && snapshot.viewportHeight === viewportHeight
+-        && (snapshot.complete || (property && snapshot.rendered
+-            && Object.prototype.hasOwnProperty.call(snapshot.rendered, property)))) return;
++        && (snapshot.complete === true || (property && snapshot.rendered
++            && (snapshot.complete === 'standard' && !property.startsWith('--')
++              || Object.prototype.hasOwnProperty.call(snapshot.rendered, property))))) return;
+     snapshot.epoch = _domMutationEpoch;
+     snapshot.viewportWidth = viewportWidth;
+     snapshot.viewportHeight = viewportHeight;
+diff --git a/crates/obscura-js/src/ops.rs b/crates/obscura-js/src/ops.rs
+index db3e6b51..3ed244f8 100644
+--- a/crates/obscura-js/src/ops.rs
++++ b/crates/obscura-js/src/ops.rs
+@@ -12109,7 +12109,6 @@ fn op_computed_style(
+         }
+         return serde_json::json!([false, values]).to_string();
+     }
+-    let custom = prepared.computed_custom_properties(nid).unwrap_or_default();
+     let base_url = document_base_url_for_javascript_task(&gs)
+         .and_then(|base| url::Url::parse(&base).ok());
+     if let (Some(prepared), Some(dom)) = (gs.prepared_render.as_ref(), gs.dom.as_ref()) {
+@@ -12120,12 +12119,24 @@ fn op_computed_style(
+         }
+         prepared.computed_extras(dom, nid, base_url.as_ref(), &mut values);
+     }
+-    values.extend(custom);
++    // A page can carry thousands of custom properties: send them only to a
++    // read that asks for one or lists them all.
++    let standard_only = !property.is_empty() && !property.starts_with("--");
++    if !standard_only {
++        if let Some(custom) = gs
++            .prepared_render
++            .as_ref()
++            .and_then(|prepared| prepared.computed_custom_properties(nid))
++        {
++            values.extend(custom.iter().map(|(name, value)| (name.to_string(), value.to_string())));
++        }
++    }
+     let object: serde_json::Map<String, serde_json::Value> = values
+         .into_iter()
+         .map(|(name, value)| (name, serde_json::Value::String(value)))
+         .collect();
+-    serde_json::json!([true, object]).to_string()
++    let complete = if standard_only { serde_json::json!("standard") } else { serde_json::json!(true) };
++    serde_json::json!([complete, object]).to_string()
+ }
+ 
+ #[op2(fast)]
+diff --git a/crates/obscura-render/Cargo.toml b/crates/obscura-render/Cargo.toml
+index a9f4c6a8..81cba1cc 100644
+--- a/crates/obscura-render/Cargo.toml
++++ b/crates/obscura-render/Cargo.toml
+@@ -37,6 +37,7 @@ resvg = { version = "0.47", default-features = false, features = ["text", "raste
+ usvg = { version = "0.47", default-features = false, optional = true }
+ url = { workspace = true, optional = true }
+ cssparser = "0.34"
++imbl = "5"
+ wuff = { version = "0.2.7", optional = true }
+ # Same `log` instance usvg emits glyph-fallback warnings through, so tests can
+ # install a collector and assert on them.
+diff --git a/crates/obscura-render/src/css.rs b/crates/obscura-render/src/css.rs
+index cee2ce2a..e3af08da 100644
+--- a/crates/obscura-render/src/css.rs
++++ b/crates/obscura-render/src/css.rs
+@@ -1823,6 +1823,8 @@ fn is_root_element(tree: &DomTree, nid: NodeId) -> bool {
+ #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+ struct DeclarationStreamFlags {
+     has_custom_properties: bool,
++    /// Something besides custom properties is declared.
++    has_ordinary: bool,
+     has_var: bool,
+     has_color_scheme: bool,
+     has_animation: bool,
+@@ -1841,7 +1843,9 @@ fn declaration_stream_flags(css: &str) -> DeclarationStreamFlags {
+             continue;
+         };
+         let name = name.trim();
+-        flags.has_custom_properties |= name.starts_with("--") && name.len() > 2;
++        let custom = name.starts_with("--") && name.len() > 2;
++        flags.has_custom_properties |= custom;
++        flags.has_ordinary |= !custom;
+         flags.has_var |= value.contains("var(");
+         if name.eq_ignore_ascii_case("color-scheme") {
+             flags.has_color_scheme = true;
+@@ -2344,12 +2348,12 @@ struct StyleQueryContainer {
+     id: NodeId,
+     container_type: crate::ContainerType,
+     names: Vec<String>,
+-    props: std::rc::Rc<HashMap<String, String>>,
++    props: std::rc::Rc<crate::CustomProperties>,
+ }
+ 
+ struct StyleQueryValues<'a> {
+-    props: &'a HashMap<String, String>,
+-    parent_props: Option<&'a HashMap<String, String>>,
++    props: &'a crate::CustomProperties,
++    parent_props: Option<&'a crate::CustomProperties>,
+     registrations: &'a HashMap<String, RegisteredCustomProperty>,
+ }
+ 
+@@ -2380,7 +2384,7 @@ impl<'a> ContainerQueryEvaluator<'a> {
+ 
+     pub(crate) fn push_style_container(
+         &mut self, id: NodeId, style: &LayoutStyle,
+-        props: &std::rc::Rc<HashMap<String, String>>,
++        props: &std::rc::Rc<crate::CustomProperties>,
+     ) {
+         if let Some(containers) = self.style_containers.as_mut() {
+             containers.push(StyleQueryContainer {
+@@ -2728,8 +2732,53 @@ fn evaluate_container_query_expr(
+     }
+ }
+ 
++/// The rules that declare custom properties on one element: normal, then
++/// important, in cascade order.
++type CustomPropertyRules = (Vec<usize>, Vec<usize>);
++
++/// Recent custom property results. A token rule such as `:where(:root *)`
++/// matches every element, and siblings all resolve it the same way.
++#[derive(Default)]
++struct ResolvedCustomProperties(
++    std::sync::Mutex<
++        std::collections::VecDeque<(
++            crate::CustomProperties,
++            CustomPropertyRules,
++            Option<crate::CustomProperties>,
++        )>,
++    >,
++);
++
++impl ResolvedCustomProperties {
++    const CAPACITY: usize = 32;
++
++    fn get(
++        &self,
++        parent: &crate::CustomProperties,
++        rules: &CustomPropertyRules,
++    ) -> Option<Option<crate::CustomProperties>> {
++        let recent = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
++        recent
++            .iter()
++            .find(|(known, known_rules, _)| known.is_shared_with(parent) && known_rules == rules)
++            .map(|(.., resolved)| resolved.clone())
++    }
++
++    fn insert(
++        &self,
++        parent: &crate::CustomProperties,
++        rules: CustomPropertyRules,
++        resolved: Option<crate::CustomProperties>,
++    ) {
++        let mut recent = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
++        recent.truncate(Self::CAPACITY - 1);
++        recent.push_front((parent.clone(), rules, resolved));
++    }
++}
++
+ /// An indexed set of author rules ready for fast per-element matching.
+ pub struct Stylesheet {
++    resolved_custom_properties: ResolvedCustomProperties,
+     rules: Vec<Rule>,
+     /// Rules whose subject can match this stylesheet's featureless shadow
+     /// host. Kept separate because a host is outside the shadow tree's normal
+@@ -3128,6 +3177,7 @@ impl Stylesheet {
+     ) -> Self {
+         let quirks = tree.is_quirks();
+         let mut sheet = Stylesheet {
++            resolved_custom_properties: ResolvedCustomProperties::default(),
+             rules: Vec::new(),
+             host_rules: Vec::new(),
+             slotted_rules: Vec::new(),
+@@ -3413,7 +3463,7 @@ impl Stylesheet {
+         tree: &DomTree,
+         matcher: &mut Matcher,
+         nid: NodeId,
+-        props: &HashMap<String, String>,
++        props: &crate::CustomProperties,
+         host_style: &LayoutStyle,
+     ) -> (Option<LayoutStyle>, Option<LayoutStyle>) {
+         let (before, after, _) =
+@@ -3426,7 +3476,7 @@ impl Stylesheet {
+         tree: &DomTree,
+         matcher: &mut Matcher,
+         nid: NodeId,
+-        props: &HashMap<String, String>,
++        props: &crate::CustomProperties,
+         host_style: &LayoutStyle,
+         evaluator: Option<&mut ContainerQueryEvaluator<'_>>,
+     ) -> (
+@@ -3442,7 +3492,7 @@ impl Stylesheet {
+         tree: &DomTree,
+         matcher: &mut Matcher,
+         nid: NodeId,
+-        props: &HashMap<String, String>,
++        props: &crate::CustomProperties,
+         host_style: &LayoutStyle,
+         mut evaluator: Option<&mut ContainerQueryEvaluator<'_>>,
+     ) -> (
+@@ -3830,9 +3880,9 @@ impl Stylesheet {
+         classes: &[String],
+         local: &str,
+         style: &mut LayoutStyle,
+-        parent_props: &HashMap<String, String>,
++        parent_props: &crate::CustomProperties,
+         inline_css: Option<&str>,
+-    ) -> Option<HashMap<String, String>> {
++    ) -> Option<crate::CustomProperties> {
+         let mut animation_timeline = crate::AnimationTimelineState::default();
+         self.apply_at_animation_time(
+             tree,
+@@ -3861,11 +3911,11 @@ impl Stylesheet {
+         classes: &[String],
+         local: &str,
+         style: &mut LayoutStyle,
+-        parent_props: &HashMap<String, String>,
++        parent_props: &crate::CustomProperties,
+         inline_css: Option<&str>,
+         animation_sample: crate::AnimationSample,
+         animation_timeline: &mut crate::AnimationTimelineState,
+-    ) -> Option<HashMap<String, String>> {
++    ) -> Option<crate::CustomProperties> {
+         self.apply_internal(
+             tree,
+             matcher,
+@@ -3895,10 +3945,10 @@ impl Stylesheet {
+         classes: &[String],
+         local: &str,
+         style: &mut LayoutStyle,
+-        parent_props: &HashMap<String, String>,
++        parent_props: &crate::CustomProperties,
+         inline_css: Option<&str>,
+         evaluator: &mut ContainerQueryEvaluator<'_>,
+-    ) -> Option<HashMap<String, String>> {
++    ) -> Option<crate::CustomProperties> {
+         let mut animation_timeline = crate::AnimationTimelineState::default();
+         self.apply_with_container_queries_at_animation_time(
+             tree,
+@@ -3928,12 +3978,12 @@ impl Stylesheet {
+         classes: &[String],
+         local: &str,
+         style: &mut LayoutStyle,
+-        parent_props: &HashMap<String, String>,
++        parent_props: &crate::CustomProperties,
+         inline_css: Option<&str>,
+         evaluator: &mut ContainerQueryEvaluator<'_>,
+         animation_sample: crate::AnimationSample,
+         animation_timeline: &mut crate::AnimationTimelineState,
+-    ) -> Option<HashMap<String, String>> {
++    ) -> Option<crate::CustomProperties> {
+         self.apply_internal(
+             tree,
+             matcher,
+@@ -3969,13 +4019,13 @@ impl Stylesheet {
+         classes: &[String],
+         local: &str,
+         style: &mut LayoutStyle,
+-        parent_props: &HashMap<String, String>,
++        parent_props: &crate::CustomProperties,
+         inline_css: Option<&str>,
+         evaluator: Option<&mut ContainerQueryEvaluator<'_>>,
+         animation_sample: crate::AnimationSample,
+         animation_timeline: &mut crate::AnimationTimelineState,
+         ancestor_display_none: bool,
+-    ) -> Option<HashMap<String, String>> {
++    ) -> Option<crate::CustomProperties> {
+         self.apply_internal(
+             tree,
+             matcher,
+@@ -4004,7 +4054,7 @@ impl Stylesheet {
+         classes: &[String],
+         local: &str,
+         style: &mut LayoutStyle,
+-        parent_props: &HashMap<String, String>,
++        parent_props: &crate::CustomProperties,
+         inline_css: Option<&str>,
+         shadow_host_sheet: Option<&Stylesheet>,
+         slotted_scopes: &[ShadowSlottedScope<'_>],
+@@ -4012,7 +4062,7 @@ impl Stylesheet {
+         animation_sample: crate::AnimationSample,
+         animation_timeline: &mut crate::AnimationTimelineState,
+         ancestor_display_none: bool,
+-    ) -> Option<HashMap<String, String>> {
++    ) -> Option<crate::CustomProperties> {
+         let shadow_host_declarations = shadow_host_sheet
+             .map(|sheet| {
+                 sheet.shadow_host_declarations(tree, matcher, nid, evaluator.as_deref_mut())
+@@ -4213,8 +4263,33 @@ impl Stylesheet {
+                 }
+             },
+         );
++        // The parent's map and the matched rules decide the result, unless the
++        // element or a shadow scope declares its own.
++        let custom_rules = (!shadow_normal_flags.has_custom_properties
++            && !shadow_important_flags.has_custom_properties
++            && !inline_normal_flags.has_custom_properties
++            && !inline_important_flags.has_custom_properties)
++            .then(|| {
++                let declaring = |matched: &[(u32, usize, usize)], important: bool| {
++                    matched
++                        .iter()
++                        .map(|&(_, _, i)| i)
++                        .filter(|&i| {
++                            let rule = &self.rules[i];
++                            if important { rule.important_flags } else { rule.normal_flags }
++                                .has_custom_properties
++                        })
++                        .collect::<Vec<_>>()
++                };
++                (declaring(&normal_matched, false), declaring(&important_matched, true))
++            });
+         let effective = if !has_own_custom_properties && !registrations_change_parent {
+             None
++        } else if let Some(resolved) = custom_rules
++            .as_ref()
++            .and_then(|rules| self.resolved_custom_properties.get(parent_props, rules))
++        {
++            resolved
+         } else {
+             let mut own: Vec<(String, String)> = Vec::new();
+             let mut collect_custom = |css: &str| {
+@@ -4263,13 +4338,11 @@ impl Stylesheet {
+                     resolved_props.remove(name);
+                 }
+             }
+-            let registration_changed_props = registrations_change_parent;
+-            let has_own = !own.is_empty();
+             let mut own_names = std::collections::HashSet::new();
+             for (k, v) in own {
+                 own_names.insert(k.clone());
+                 let registration = self.registered_custom_properties.get(&k);
+-                let set_initial = |props: &mut HashMap<String, String>| {
++                let set_initial = |props: &mut crate::CustomProperties| {
+                     if let Some(initial) =
+                         registration.and_then(|entry| entry.initial_value.as_ref())
+                     {
+@@ -4278,7 +4351,7 @@ impl Stylesheet {
+                         props.remove(&k);
+                     }
+                 };
+-                let inherit = |props: &mut HashMap<String, String>| {
++                let inherit = |props: &mut crate::CustomProperties| {
+                     if let Some(inherited) = parent_props.get(&k) {
+                         props.insert(k.clone(), inherited.clone());
+                     } else if let Some(initial) =
+@@ -4321,28 +4394,33 @@ impl Stylesheet {
+                 resolved_props.get(name).is_some_and(|value| value.contains("var("))
+             }) {
+                 let resolution_environment = resolved_props.clone();
+-                for name in own_names {
+-                    let Some(value) = resolution_environment.get(&name) else {
++                for name in &own_names {
++                    let Some(value) = resolution_environment.get(name) else {
+                         continue;
+                     };
+                     if let Some(computed) = substitute_var_value(value, &resolution_environment, 0) {
+                         resolved_props.insert(name, computed);
+                     } else if let Some(initial) = self
+                         .registered_custom_properties
+-                        .get(&name)
++                        .get(name)
+                         .and_then(|entry| entry.initial_value.clone())
+                     {
+                         resolved_props.insert(name, initial);
+                     } else {
+-                        resolved_props.remove(&name);
++                        resolved_props.remove(name);
+                     }
+                 }
+             }
+-            if has_own || registration_changed_props {
+-                Some(resolved_props)
+-            } else {
+-                None
++            // Restating inherited values, as a `*` reset does on every element,
++            // leaves the parent's map in force.
++            let restated = resolved_props.is_shared_with(parent_props)
++                || !registrations_change_parent
++                    && own_names.iter().all(|name| resolved_props.get(name) == parent_props.get(name));
++            let resolved = (!restated).then_some(resolved_props);
++            if let Some(rules) = custom_rules {
++                self.resolved_custom_properties.insert(parent_props, rules, resolved.clone());
+             }
++            resolved
+         };
+         let props = effective.as_ref().unwrap_or(parent_props);
+ 
+@@ -4430,6 +4508,9 @@ impl Stylesheet {
+         crate::style::apply_declarations_with_locked_color_scheme(style, &expanded);
+         for &(_, _, i) in &normal_matched {
+             let rule = &self.rules[i];
++            if !rule.normal_flags.has_ordinary {
++                continue;
++            }
+             let expanded =
+                 substitute_declarations(&rule.normal_decls, props, rule.normal_flags.has_var);
+             crate::style::apply_declarations_with_locked_color_scheme(style, &expanded);
+@@ -4992,7 +5073,7 @@ fn sample_animation_properties(
+     style: &mut LayoutStyle,
+     timing: &crate::AnimationTiming,
+     sample_time: crate::AnimationSampleTime,
+-    props: &HashMap<String, String>,
++    props: &crate::CustomProperties,
+ ) {
+     let Some(progress) = animation_directed_progress(timing, sample_time) else {
+         return;
+@@ -5013,7 +5094,7 @@ fn sample_property_track(
+     track: &[PropertyTrackStop],
+     underlying: &LayoutStyle,
+     progress: f32,
+-    props: &HashMap<String, String>,
++    props: &crate::CustomProperties,
+ ) -> Option<AnimationValue> {
+     let underlying_value = animation_value_from_style(property, underlying)?;
+     let mut resolved = Vec::<(f32, AnimationValue)>::with_capacity(track.len() + 2);
+@@ -5833,7 +5914,7 @@ fn normalized_keyframe_offsets(stops: &[KeyframeStop]) -> Vec<(f32, &KeyframeSto
+ /// declarations in the same rule.
+ fn substitute_declarations<'a>(
+     css: &'a str,
+-    props: &HashMap<String, String>,
++    props: &crate::CustomProperties,
+     has_var: bool,
+ ) -> Cow<'a, str> {
+     // Partitioned rule streams are already normalized declaration blocks. If
+@@ -5847,6 +5928,10 @@ fn substitute_declarations<'a>(
+         let Some((name, value)) = declaration.split_once(':') else {
+             continue;
+         };
++        // Custom properties are already resolved in `props`.
++        if name.trim_start().starts_with("--") {
++            continue;
++        }
+         let Some(value) = substitute_var_value(value.trim(), props, 0) else {
+             continue;
+         };
+@@ -5864,7 +5949,7 @@ fn substitute_declarations<'a>(
+ /// fallback (`--toggle:var(--missing) dark; color:var(--toggle,light)`).
+ pub(crate) fn substitute_var_value(
+     input: &str,
+-    props: &HashMap<String, String>,
++    props: &crate::CustomProperties,
+     depth: u8,
+ ) -> Option<String> {
+     if depth > 16 {
+@@ -8270,7 +8355,7 @@ mod tests {
+     fn cascade_layer_target(
+         sources: &[&str],
+         inline_css: Option<&str>,
+-    ) -> (LayoutStyle, HashMap<String, String>, Option<LayoutStyle>) {
++    ) -> (LayoutStyle, crate::CustomProperties, Option<LayoutStyle>) {
+         let tree = obscura_dom::parse_html(r#"<div id="target" class="target"></div>"#);
+         let target = tree.get_element_by_id("target").unwrap();
+         let source_strings = sources
+@@ -8289,7 +8374,7 @@ mod tests {
+                 &["target".to_string()],
+                 "div",
+                 &mut style,
+-                &HashMap::new(),
++                &crate::CustomProperties::new(),
+                 inline_css,
+             )
+             .unwrap_or_default();
+@@ -8327,7 +8412,7 @@ mod tests {
+         let classes = vec!["target".to_string()];
+         let parent_props = (0..32)
+             .map(|index| (format!("--inherited-{index}"), format!("{}px", index + 1)))
+-            .collect::<HashMap<_, _>>();
++            .collect::<crate::CustomProperties>();
+ 
+         let started = Instant::now();
+         for _ in 0..ITERATIONS {
+@@ -8356,9 +8441,12 @@ mod tests {
+     fn declaration_stream_flags_guard_hot_passes_and_borrow_plain_rules() {
+         let plain = "width:12px;color:red;";
+         let plain_flags = declaration_stream_flags(plain);
+-        assert_eq!(plain_flags, DeclarationStreamFlags::default());
++        assert_eq!(
++            plain_flags,
++            DeclarationStreamFlags { has_ordinary: true, ..Default::default() }
++        );
+         assert!(matches!(
+-            substitute_declarations(plain, &HashMap::new(), plain_flags.has_var),
++            substitute_declarations(plain, &crate::CustomProperties::new(), plain_flags.has_var),
+             Cow::Borrowed(value) if value == plain
+         ));
+ 
+@@ -8368,7 +8456,7 @@ mod tests {
+         assert!(flags.has_var);
+         assert!(flags.has_color_scheme);
+         assert!(flags.has_animation);
+-        let props = HashMap::from([("--tone".to_string(), "rebeccapurple".to_string())]);
++        let props = crate::CustomProperties::from_iter([("--tone".to_string(), "rebeccapurple".to_string())]);
+         let expanded = substitute_declarations(dynamic, &props, flags.has_var);
+         assert!(matches!(&expanded, Cow::Owned(_)));
+         assert!(expanded.contains("color:rebeccapurple;"));
+@@ -8414,7 +8502,7 @@ mod tests {
+             &[],
+             "html",
+             &mut root_style,
+-            &HashMap::new(),
++            &crate::CustomProperties::new(),
+             None,
+         );
+         assert_eq!(root_style.width, crate::Dimension::Px(321.0));
+@@ -8429,7 +8517,7 @@ mod tests {
+             &[],
+             "body",
+             &mut body_style,
+-            &HashMap::new(),
++            &crate::CustomProperties::new(),
+             None,
+         );
+         assert_ne!(body_style.height, crate::Dimension::Px(123.0));
+@@ -8443,7 +8531,7 @@ mod tests {
+             &["card".to_string()],
+             "div",
+             &mut card_style,
+-            &HashMap::new(),
++            &crate::CustomProperties::new(),
+             None,
+         );
+         assert_eq!(card_style.height, crate::Dimension::Px(123.0));
+@@ -8480,7 +8568,7 @@ mod tests {
+                     &tree,
+                     &mut tree.matcher(),
+                     target,
+-                    &HashMap::new(),
++                    &crate::CustomProperties::new(),
+                     &LayoutStyle::default(),
+                 )
+                 .0
+@@ -8506,7 +8594,7 @@ mod tests {
+                 &tree,
+                 &mut tree.matcher(),
+                 target,
+-                &HashMap::new(),
++                &crate::CustomProperties::new(),
+                 &LayoutStyle::default(),
+             )
+             .0
+@@ -8529,7 +8617,7 @@ mod tests {
+             "#.to_string()],
+         );
+         let (before, after) = sheet.pseudo_styles(
+-            &tree, &mut tree.matcher(), target, &HashMap::new(), &LayoutStyle::default(),
++            &tree, &mut tree.matcher(), target, &crate::CustomProperties::new(), &LayoutStyle::default(),
+         );
+         assert_eq!(before.unwrap().before_content.as_deref(), Some("class"));
+         assert_eq!(after.unwrap().before_content.as_deref(), Some("id"));
+@@ -8577,7 +8665,7 @@ mod tests {
+             &["alpha".to_string()],
+             "div",
+             &mut style,
+-            &HashMap::new(),
++            &crate::CustomProperties::new(),
+             None,
+         );
+         assert_eq!(style.width, crate::Dimension::Px(47.0));
+@@ -8665,7 +8753,7 @@ mod tests {
+             "#
+             .to_string()],
+         );
+-        let parent_props = HashMap::from([("--inherited-size".to_string(), "37px".to_string())]);
++        let parent_props = crate::CustomProperties::from_iter([("--inherited-size".to_string(), "37px".to_string())]);
+         let mut matcher = tree.matcher();
+         let mut style = LayoutStyle::default();
+         let effective = sheet.apply(
+@@ -8704,9 +8792,9 @@ mod tests {
+             "#],
+             None,
+         );
+-        assert_eq!(props.get("--normal-size").map(String::as_str), Some("30px"));
++        assert_eq!(props.get("--normal-size"), Some("30px"));
+         assert_eq!(
+-            props.get("--critical-size").map(String::as_str),
++            props.get("--critical-size"),
+             Some("11px")
+         );
+         assert_eq!(style.width, crate::Dimension::Px(30.0));
+@@ -8870,7 +8958,7 @@ mod tests {
+             &[],
+             element.local.as_ref(),
+             &mut style,
+-            &HashMap::new(),
++            &crate::CustomProperties::new(),
+             None,
+         );
+         style
+@@ -9123,7 +9211,7 @@ mod tests {
+             &[],
+             element.local.as_ref(),
+             &mut style,
+-            &HashMap::new(),
++            &crate::CustomProperties::new(),
+             node.get_attribute("style"),
+             crate::AnimationSample::document(50.0),
+             &mut timeline,
+@@ -9154,7 +9242,7 @@ mod tests {
+         let mut style = LayoutStyle::default();
+         sheet.apply_at_animation_time(
+             &important_tree, &mut matcher, target, node.get_attribute("id"), &[], "div",
+-            &mut style, &HashMap::new(), node.get_attribute("style"),
++            &mut style, &crate::CustomProperties::new(), node.get_attribute("style"),
+             crate::AnimationSample::document(100.0), &mut timeline,
+         );
+         assert_opacity(style.opacity.unwrap(), 0.2);
+@@ -9202,7 +9290,7 @@ mod tests {
+                 &[],
+                 "div",
+                 &mut style,
+-                &HashMap::new(),
++                &crate::CustomProperties::new(),
+                 node.get_attribute("style"),
+                 crate::AnimationSample::document(time),
+                 timeline,
+@@ -9262,7 +9350,7 @@ mod tests {
+             &[],
+             "div",
+             &mut important_style,
+-            &HashMap::new(),
++            &crate::CustomProperties::new(),
+             node.get_attribute("style"),
+             crate::AnimationSample::document(0.0),
+             &mut important_timeline,
+@@ -9564,7 +9652,7 @@ mod tests {
+                 &classes,
+                 element.local.as_ref(),
+                 &mut style,
+-                &HashMap::new(),
++                &crate::CustomProperties::new(),
+                 None,
+             );
+             assert_opacity(style.opacity.unwrap(), if frame == 0 { 1.0 } else { 0.0 });
+@@ -9746,8 +9834,8 @@ mod tests {
+         sheet: &Stylesheet,
+         tree: &DomTree,
+         target: NodeId,
+-        parent_props: &HashMap<String, String>,
+-    ) -> (LayoutStyle, HashMap<String, String>) {
++        parent_props: &crate::CustomProperties,
++    ) -> (LayoutStyle, crate::CustomProperties) {
+         let node = tree.get_node(target).unwrap();
+         let element = node.as_element().unwrap();
+         let classes = node
+@@ -9784,15 +9872,15 @@ mod tests {
+             #constant { --local:8px; width:var(--local) }
+             #reference { --local:var(--root); width:var(--local) }
+         "#.to_string()]);
+-        let parent = HashMap::from([("--root".to_string(), "5px".to_string())]);
++        let parent = crate::CustomProperties::from_iter([("--root".to_string(), "5px".to_string())]);
+         let constant = tree.get_element_by_id("constant").unwrap();
+         let reference = tree.get_element_by_id("reference").unwrap();
+         let (style, props) = apply_registered_property_test_style(&sheet, &tree, constant, &parent);
+         assert_eq!(style.width, crate::Dimension::Px(8.0));
+-        assert_eq!(props.get("--local").map(String::as_str), Some("8px"));
++        assert_eq!(props.get("--local"), Some("8px"));
+         let (style, props) = apply_registered_property_test_style(&sheet, &tree, reference, &parent);
+         assert_eq!(style.width, crate::Dimension::Px(5.0));
+-        assert_eq!(props.get("--local").map(String::as_str), Some("5px"));
++        assert_eq!(props.get("--local"), Some("5px"));
+     }
+ 
+     #[test]
+@@ -9822,14 +9910,14 @@ mod tests {
+         let child = tree.get_element_by_id("child").unwrap();
+         let initial = tree.get_element_by_id("initial").unwrap();
+         let (_, parent_props) =
+-            apply_registered_property_test_style(&sheet, &tree, parent, &HashMap::new());
++            apply_registered_property_test_style(&sheet, &tree, parent, &crate::CustomProperties::new());
+         let (child_style, _) =
+             apply_registered_property_test_style(&sheet, &tree, child, &parent_props);
+         assert_eq!(child_style.width, crate::Dimension::Percent(0.75));
+         assert_eq!(child_style.height, crate::Dimension::Percent(0.30));
+ 
+         let (initial_style, _) =
+-            apply_registered_property_test_style(&sheet, &tree, initial, &HashMap::new());
++            apply_registered_property_test_style(&sheet, &tree, initial, &crate::CustomProperties::new());
+         assert_eq!(initial_style.width, crate::Dimension::Percent(0.75));
+         assert_eq!(initial_style.height, crate::Dimension::Percent(0.25));
+     }
+@@ -9852,7 +9940,7 @@ mod tests {
+         "#;
+         let sheet = Stylesheet::parse(&tree, &[css.to_string()]);
+         let target = tree.get_element_by_id("target").unwrap();
+-        let parent_props = HashMap::from([
++        let parent_props = crate::CustomProperties::from_iter([
+             ("--private".to_string(), "75%".to_string()),
+             ("--shared".to_string(), "30%".to_string()),
+         ]);
+@@ -9873,7 +9961,7 @@ mod tests {
+         assert_eq!(style.width, crate::Dimension::Percent(0.75));
+         assert_eq!(style.height, crate::Dimension::Percent(0.30));
+ 
+-        let overridden_parent = HashMap::from([
++        let overridden_parent = crate::CustomProperties::from_iter([
+             ("--private".to_string(), "60%".to_string()),
+             ("--shared".to_string(), "30%".to_string()),
+         ]);
+@@ -9891,8 +9979,8 @@ mod tests {
+                 None,
+             )
+             .expect("non-inherited registered property must reset on the child");
+-        assert_eq!(effective.get("--private").map(String::as_str), Some("75%"));
+-        assert_eq!(effective.get("--shared").map(String::as_str), Some("30%"));
++        assert_eq!(effective.get("--private"), Some("75%"));
++        assert_eq!(effective.get("--shared"), Some("30%"));
+         assert_eq!(style.width, crate::Dimension::Percent(0.75));
+         assert_eq!(style.height, crate::Dimension::Percent(0.30));
+     }
+@@ -9928,18 +10016,18 @@ mod tests {
+         let reset_id = tree.get_element_by_id("reset").unwrap();
+         let invalid_id = tree.get_element_by_id("invalid").unwrap();
+         let (overridden, _) =
+-            apply_registered_property_test_style(&sheet, &tree, override_id, &HashMap::new());
++            apply_registered_property_test_style(&sheet, &tree, override_id, &crate::CustomProperties::new());
+         assert_eq!(overridden.width, crate::Dimension::Percent(0.60));
+         assert_eq!(overridden.height, crate::Dimension::Percent(0.12));
+         let (reset, _) =
+-            apply_registered_property_test_style(&sheet, &tree, reset_id, &HashMap::new());
++            apply_registered_property_test_style(&sheet, &tree, reset_id, &crate::CustomProperties::new());
+         assert_eq!(reset.width, crate::Dimension::Percent(0.75));
+         assert_eq!(reset.height, crate::Dimension::Percent(0.12));
+         let (invalid, invalid_props) =
+-            apply_registered_property_test_style(&sheet, &tree, invalid_id, &HashMap::new());
++            apply_registered_property_test_style(&sheet, &tree, invalid_id, &crate::CustomProperties::new());
+         assert_eq!(invalid.width, crate::Dimension::Percent(0.75));
+         assert_eq!(
+-            invalid_props.get("--registered").map(String::as_str),
++            invalid_props.get("--registered"),
+             Some("75%"),
+             "an invalid typed value computes to the registered initial value"
+         );
+@@ -9947,7 +10035,7 @@ mod tests {
+ 
+     #[test]
+     fn var_substitution_preserves_neighboring_token_boundaries() {
+-        let props = HashMap::from([
++        let props = crate::CustomProperties::from_iter([
+             ("--stroke".to_string(), "2px".to_string()),
+             ("--amount".to_string(), "10".to_string()),
+         ]);
+@@ -9988,7 +10076,7 @@ mod tests {
+         let sheet = Stylesheet::parse(&tree, &[css.to_string()]);
+         let target = tree.get_element_by_id("target").unwrap();
+         let (style, _) =
+-            apply_registered_property_test_style(&sheet, &tree, target, &HashMap::new());
++            apply_registered_property_test_style(&sheet, &tree, target, &crate::CustomProperties::new());
+         assert_eq!(
+             style.border,
+             crate::Edges {
+@@ -10045,22 +10133,22 @@ mod tests {
+         let wild_fallback = tree.get_element_by_id("wild-fallback").unwrap();
+         let typed = tree.get_element_by_id("typed").unwrap();
+         let (wild_style, _) =
+-            apply_registered_property_test_style(&sheet, &tree, wild, &HashMap::new());
++            apply_registered_property_test_style(&sheet, &tree, wild, &crate::CustomProperties::new());
+         assert_eq!(wild_style.width, crate::Dimension::Px(20.0));
+         let (fallback_style, _) =
+-            apply_registered_property_test_style(&sheet, &tree, wild_fallback, &HashMap::new());
++            apply_registered_property_test_style(&sheet, &tree, wild_fallback, &crate::CustomProperties::new());
+         assert_eq!(fallback_style.width, crate::Dimension::Px(7.0));
+         let (typed_style, typed_props) =
+-            apply_registered_property_test_style(&sheet, &tree, typed, &HashMap::new());
++            apply_registered_property_test_style(&sheet, &tree, typed, &crate::CustomProperties::new());
+         assert_eq!(typed_style.opacity, Some(2.0));
+         assert_eq!(typed_style.height, crate::Dimension::Px(11.0));
+         assert_eq!(
+-            typed_props.get("--typed").map(String::as_str),
++            typed_props.get("--typed"),
+             Some("2"),
+             "a later invalid duplicate registration must not replace the valid one"
+         );
+         assert_eq!(
+-            typed_props.get("--last").map(String::as_str),
++            typed_props.get("--last"),
+             Some("3"),
+             "the last valid registration wins"
+         );
+@@ -10087,8 +10175,8 @@ mod tests {
+         let sheet = Stylesheet::parse(&tree, &[css.to_string()]);
+         let pulse = tree.get_element_by_id("pulse").unwrap();
+         let (style, props) =
+-            apply_registered_property_test_style(&sheet, &tree, pulse, &HashMap::new());
+-        assert_eq!(props.get("--pulse-outer").map(String::as_str), Some("75%"));
++            apply_registered_property_test_style(&sheet, &tree, pulse, &crate::CustomProperties::new());
++        assert_eq!(props.get("--pulse-outer"), Some("75%"));
+         let (_, stops) = style
+             .background_radial_gradient
+             .expect("registered initial value should preserve the gradient");
+@@ -10234,7 +10322,7 @@ mod tests {
+             &classes,
+             element.local.as_ref(),
+             &mut style,
+-            &HashMap::new(),
++            &crate::CustomProperties::new(),
+             None,
+             &mut evaluator,
+         );
+@@ -10318,7 +10406,7 @@ mod tests {
+             let mut style = LayoutStyle::default();
+             sheet.apply_with_container_queries(
+                 &tree, &mut tree.matcher(), target, Some(id), &["item".to_string()],
+-                "div", &mut style, &HashMap::new(), None, &mut evaluator,
++                "div", &mut style, &crate::CustomProperties::new(), None, &mut evaluator,
+             );
+             assert_eq!(style.width, crate::Dimension::Px(11.0));
+             assert_eq!(style.height, crate::Dimension::Px(22.0));
+@@ -10701,13 +10789,13 @@ mod tests {
+             &[],
+             "div",
+             &mut style,
+-            &HashMap::new(),
++            &crate::CustomProperties::new(),
+             None,
+         );
+         assert_eq!(style.width, crate::Dimension::Px(10.0));
+         assert_eq!(style.height, crate::Dimension::Px(20.0));
+         let (before, after) =
+-            sheet.pseudo_styles(&tree, &mut matcher, target, &HashMap::new(), &style);
++            sheet.pseudo_styles(&tree, &mut matcher, target, &crate::CustomProperties::new(), &style);
+         assert!(before.is_none() && after.is_none());
+     }
+ 
+diff --git a/crates/obscura-render/src/custom_properties.rs b/crates/obscura-render/src/custom_properties.rs
+new file mode 100644
+index 00000000..578278e7
+--- /dev/null
++++ b/crates/obscura-render/src/custom_properties.rs
+@@ -0,0 +1,73 @@
++//! The custom properties in force on one element.
++
++use std::sync::Arc;
++
++/// An immutable map shared between an element and its descendants. Design
++/// systems put thousands of `--tokens` on the root and a few on most elements,
++/// so a copy costs only the entries that differ.
++#[derive(Clone, Debug, Default)]
++pub struct CustomProperties {
++    entries: imbl::HashMap<Arc<str>, Arc<str>>,
++    /// Whether any value set so far mentions `attr()`.
++    may_read_attributes: bool,
++}
++
++impl PartialEq for CustomProperties {
++    fn eq(&self, other: &Self) -> bool {
++        self.entries == other.entries
++    }
++}
++
++impl CustomProperties {
++    pub fn new() -> Self {
++        Self::default()
++    }
++
++    pub fn get(&self, name: &str) -> Option<&str> {
++        self.entries.get(name).map(|value| &**value)
++    }
++
++    pub fn contains_key(&self, name: &str) -> bool {
++        self.entries.contains_key(name)
++    }
++
++    /// Setting the value already in force keeps the map shared.
++    pub fn insert(&mut self, name: impl AsRef<str>, value: impl AsRef<str>) {
++        let (name, value) = (name.as_ref(), value.as_ref());
++        if self.get(name) != Some(value) {
++            self.may_read_attributes |=
++                value.as_bytes().windows(4).any(|part| part.eq_ignore_ascii_case(b"attr"));
++            self.entries.insert(Arc::from(name), Arc::from(value));
++        }
++    }
++
++    pub fn remove(&mut self, name: &str) {
++        if self.contains_key(name) {
++            self.entries.remove(name);
++        }
++    }
++
++    pub fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
++        self.entries.iter().map(|(name, value)| (&**name, &**value))
++    }
++
++    pub(crate) fn read_attribute(&self, name: &str) -> bool {
++        self.may_read_attributes
++            && self.iter().any(|(_, value)| crate::css::declaration_value_reads_attribute(value, name))
++    }
++
++    /// Whether both are still the same shared map, without comparing entries.
++    pub(crate) fn is_shared_with(&self, other: &Self) -> bool {
++        self.entries.ptr_eq(&other.entries)
++    }
++}
++
++impl<N: AsRef<str>, V: AsRef<str>> FromIterator<(N, V)> for CustomProperties {
++    fn from_iter<I: IntoIterator<Item = (N, V)>>(entries: I) -> Self {
++        let mut properties = Self::new();
++        for (name, value) in entries {
++            properties.insert(name, value);
++        }
++        properties
++    }
++}
+diff --git a/crates/obscura-render/src/dom.rs b/crates/obscura-render/src/dom.rs
+index 07867490..c6df96bc 100644
+--- a/crates/obscura-render/src/dom.rs
++++ b/crates/obscura-render/src/dom.rs
+@@ -247,7 +247,7 @@ pub struct DomLayout {
+     /// without an override: an entire subtree can share one cascade map while
+     /// CSSOM still exposes every inherited `--token` through
+     /// `getComputedStyle()`.
+-    pub custom_properties: HashMap<NodeId, std::rc::Rc<HashMap<String, String>>>,
++    pub custom_properties: HashMap<NodeId, std::rc::Rc<crate::CustomProperties>>,
+     /// The per-axis clip inherited from ancestor non-visible overflow, keyed
+     /// per node, in SCREEN space (the clip owner's box shifted by the owner's
+     /// accumulated translate; see `resolve_clip_rects`). `None` means
+@@ -515,7 +515,7 @@ impl From<TreeStyleMutation> for RetainedStyleMutation {
+ /// payloads when a final layout or query-disabled seed is replaced.
+ pub(crate) struct RetainedStyleMaps {
+     pub styles: HashMap<NodeId, crate::LayoutStyle>,
+-    pub custom_properties: HashMap<NodeId, std::rc::Rc<HashMap<String, String>>>,
++    pub custom_properties: HashMap<NodeId, std::rc::Rc<crate::CustomProperties>>,
+ }
+ 
+ /// Dense identifier for one scrolling area in a prepared render. Index zero
+@@ -2629,8 +2629,8 @@ fn cascade_node_style(
+     shadow_sheets: &HashMap<NodeId, std::sync::Arc<crate::css::Stylesheet>>,
+     matcher: &mut obscura_dom::selector::Matcher,
+     styles: &mut HashMap<NodeId, crate::LayoutStyle>,
+-    custom_properties: &mut HashMap<NodeId, std::rc::Rc<HashMap<String, String>>>,
+-    parent_props: &std::rc::Rc<HashMap<String, String>>,
++    custom_properties: &mut HashMap<NodeId, std::rc::Rc<crate::CustomProperties>>,
++    parent_props: &std::rc::Rc<crate::CustomProperties>,
+     container_evaluator: &mut Option<&mut crate::css::ContainerQueryEvaluator<'_>>,
+     quirks_mode: bool,
+     viewport: (f32, f32),
+@@ -2641,7 +2641,7 @@ fn cascade_node_style(
+     fresh_styles: Option<&HashSet<NodeId>>,
+     ancestor_display_none: bool,
+ ) -> Option<(
+-    std::rc::Rc<HashMap<String, String>>,
++    std::rc::Rc<crate::CustomProperties>,
+     Option<f32>,
+     bool,
+     bool,
+@@ -2918,8 +2918,8 @@ fn cascade_walk(
+     shadow_sheets: &HashMap<NodeId, std::sync::Arc<crate::css::Stylesheet>>,
+     matcher: &mut obscura_dom::selector::Matcher,
+     styles: &mut HashMap<NodeId, crate::LayoutStyle>,
+-    custom_properties: &mut HashMap<NodeId, std::rc::Rc<HashMap<String, String>>>,
+-    parent_props: &std::rc::Rc<HashMap<String, String>>,
++    custom_properties: &mut HashMap<NodeId, std::rc::Rc<crate::CustomProperties>>,
++    parent_props: &std::rc::Rc<crate::CustomProperties>,
+     container_evaluator: &mut Option<&mut crate::css::ContainerQueryEvaluator<'_>>,
+     quirks_mode: bool,
+     viewport: (f32, f32),
+@@ -2945,7 +2945,7 @@ fn cascade_walk(
+     struct Visit<'a> {
+         id: NodeId,
+         sheet: &'a crate::css::Stylesheet,
+-        props: std::rc::Rc<HashMap<String, String>>,
++        props: std::rc::Rc<crate::CustomProperties>,
+         cell_padding: Option<f32>,
+         color_scheme_dark: bool,
+         display_none: bool,
+@@ -4717,7 +4717,7 @@ pub struct NonGeometricStyleCache {
+     quirks: bool,
+     has_container_queries: bool,
+     styles: HashMap<NodeId, crate::LayoutStyle>,
+-    custom_properties: HashMap<NodeId, std::rc::Rc<HashMap<String, String>>>,
++    custom_properties: HashMap<NodeId, std::rc::Rc<crate::CustomProperties>>,
+     ancestors: HashMap<NodeId, (Option<f32>, bool, bool, bool)>,
+     path: Vec<NodeId>,
+ }
+@@ -4814,7 +4814,7 @@ impl NonGeometricStyleCache {
+         }
+         self.path.extend_from_slice(&path[common..]);
+         let mut matcher = tree.matcher();
+-        let mut props = std::rc::Rc::new(HashMap::new());
++        let mut props = std::rc::Rc::new(crate::CustomProperties::new());
+         let mut cell_padding = None;
+         let mut dark = false;
+         let mut color = None;
+@@ -5649,7 +5649,7 @@ fn layout_dom_once(
+         Some((retained, fresh)) => (retained.styles, retained.custom_properties, Some(fresh)),
+         None => (HashMap::new(), HashMap::new(), None),
+     };
+-    let root_props = std::rc::Rc::new(HashMap::new());
++    let root_props = std::rc::Rc::new(crate::CustomProperties::new());
+     let empty_snapshot = crate::css::ContainerSnapshot::default();
+     let style_queries = sheet.has_style_container_queries();
+     let mut evaluator = (snapshot.is_some() || style_queries).then(|| {
+@@ -16235,8 +16235,7 @@ mod tests {
+         );
+         assert_eq!(
+             laid.custom_properties[&assigned]
+-                .get("--slot-width")
+-                .map(String::as_str),
++                .get("--slot-width"),
+             Some("47px")
+         );
+ 
+@@ -16319,8 +16318,7 @@ mod tests {
+         assert_eq!(target_style.height, crate::Dimension::Px(23.0));
+         assert_eq!(
+             laid.custom_properties[&target]
+-                .get("--inner-width")
+-                .map(String::as_str),
++                .get("--inner-width"),
+             Some("47px"),
+             "the inner slot's custom property must cross both flattened edges"
+         );
+@@ -19185,6 +19183,36 @@ mod tests {
+         }
+     }
+ 
++    #[test]
++    fn token_rules_on_every_element_share_one_custom_property_map() {
++        let tree = parse_html(
++            r#"<!doctype html><style>
++                :root,:where(:root *){--unit:4px;--gap:calc(var(--unit)*2)}
++                .wide{--unit:9px;width:var(--unit);height:var(--gap)}
++                .leaf{width:var(--unit);height:var(--gap)}
++                .own{width:var(--unit);height:var(--gap)}
++            </style><main id=main><div id=wide class=wide><p id=inside class=leaf></p></div>
++            <p id=outside class=leaf></p><p id=twin class=leaf></p>
++            <p id=own class=own style="--unit:3px"></p></main>"#,
++        );
++        let laid = layout_dom(&tree, (320.0, 240.0));
++        let id = |name| tree.get_element_by_id(name).unwrap();
++        let size = |name| {
++            let rect = laid.rects[&id(name)];
++            (rect.width, rect.height)
++        };
++        assert_eq!(size("wide"), (9.0, 18.0));
++        assert_eq!(size("inside"), (4.0, 8.0));
++        assert_eq!(size("outside"), (4.0, 8.0));
++        assert_eq!(size("own"), (3.0, 6.0));
++        let shared = |a, b| {
++            laid.custom_properties[&id(a)].is_shared_with(&laid.custom_properties[&id(b)])
++        };
++        assert!(shared("main", "outside"));
++        assert!(shared("outside", "twin"));
++        assert!(!shared("main", "wide"));
++    }
++
+     #[test]
+     fn container_passes_that_reuse_styles_match_passes_that_do_not() {
+         let clean = "<i class=clean>word</i>".repeat(60);
+diff --git a/crates/obscura-render/src/lib.rs b/crates/obscura-render/src/lib.rs
+index 0c1a15fc..d24da877 100644
+--- a/crates/obscura-render/src/lib.rs
++++ b/crates/obscura-render/src/lib.rs
+@@ -13,6 +13,8 @@
+ 
+ use taffy::prelude::*;
+ 
++mod custom_properties;
++pub use custom_properties::CustomProperties;
+ pub mod css;
+ pub use css::{CssMediaType, Stylesheet, StylesheetCache};
+ 
+diff --git a/crates/obscura-render/src/paint.rs b/crates/obscura-render/src/paint.rs
+index 61c43138..0937a885 100644
+--- a/crates/obscura-render/src/paint.rs
++++ b/crates/obscura-render/src/paint.rs
+@@ -2747,9 +2747,8 @@ impl PreparedRender {
+     pub fn computed_custom_properties(
+         &self,
+         id: obscura_dom::tree::NodeId,
+-    ) -> Option<HashMap<String, String>> {
+-        let properties = self.layout.custom_properties.get(&id)?;
+-        Some(properties.as_ref().clone())
++    ) -> Option<&crate::CustomProperties> {
++        self.layout.custom_properties.get(&id).map(|properties| &**properties)
+     }
+ 
+     /// Border box in the current root viewport. This is the read-only geometry
+@@ -3565,9 +3564,7 @@ fn cached_custom_properties_ignore_attributes(
+     mutations.iter().all(|mutation| {
+         let crate::dom::RetainedStyleMutation::Attribute(attribute) = mutation else { return true; };
+         previous.layout.custom_properties.get(&attribute.node).is_none_or(|properties| {
+-            properties.values().all(|value| {
+-                !crate::css::declaration_value_reads_attribute(value, &attribute.name)
+-            })
++            !properties.read_attribute(&attribute.name)
+         })
+     })
+ }
+@@ -11924,7 +11921,7 @@ fn serialize_svg_styled(
+     styles: &std::collections::HashMap<obscura_dom::tree::NodeId, crate::LayoutStyle>,
+     custom_properties: &std::collections::HashMap<
+         obscura_dom::tree::NodeId,
+-        std::rc::Rc<std::collections::HashMap<String, String>>,
++        std::rc::Rc<crate::CustomProperties>,
+     >,
+     suppress_opacity_for: Option<obscura_dom::tree::NodeId>,
+ ) -> String {
+@@ -11969,7 +11966,7 @@ fn serialize_svg_node(
+     custom_properties: Option<
+         &std::collections::HashMap<
+             obscura_dom::tree::NodeId,
+-            std::rc::Rc<std::collections::HashMap<String, String>>,
++            std::rc::Rc<crate::CustomProperties>,
+         >,
+     >,
+     suppress_opacity_for: Option<obscura_dom::tree::NodeId>,
+@@ -12029,7 +12026,7 @@ fn serialize_svg_node(
+                 continue;
+             }
+             let value = if styles.is_some() && svg_css_presentation_attribute(aname) {
+-                let empty = std::collections::HashMap::new();
++                let empty = crate::CustomProperties::new();
+                 let properties = custom_properties
+                     .and_then(|all| all.get(&nid))
+                     .map_or(&empty, std::rc::Rc::as_ref);
+@@ -12072,7 +12069,7 @@ fn serialize_svg_node(
+             declarations.push_str("!important;");
+         };
+         if let Some(computed) = styles.and_then(|all| all.get(&nid)) {
+-            let empty = std::collections::HashMap::new();
++            let empty = crate::CustomProperties::new();
+             let properties = custom_properties
+                 .and_then(|all| all.get(&nid))
+                 .map_or(&empty, std::rc::Rc::as_ref);
+@@ -12245,7 +12242,7 @@ fn svg_css_presentation_attribute(name: &str) -> bool {
+ fn resolve_svg_presentation_value<'a>(
+     name: &str,
+     value: &'a str,
+-    properties: &std::collections::HashMap<String, String>,
++    properties: &crate::CustomProperties,
+ ) -> Option<std::borrow::Cow<'a, str>> {
+     if !value.contains("var(") {
+         return Some(std::borrow::Cow::Borrowed(value));
+@@ -12349,7 +12346,7 @@ fn inject_external_sprites(
+     custom_properties: Option<
+         &std::collections::HashMap<
+             obscura_dom::tree::NodeId,
+-            std::rc::Rc<std::collections::HashMap<String, String>>,
++            std::rc::Rc<crate::CustomProperties>,
+         >,
+     >,
+     base_url: Option<&str>,
+@@ -12450,7 +12447,7 @@ fn inject_external_sprites(
+             })
+             .clone();
+         let Some(symbol) = symbol else { continue };
+-        let empty = std::collections::HashMap::new();
++        let empty = crate::CustomProperties::new();
+         let properties = custom_properties
+             .and_then(|all| all.get(&root))
+             .map_or(&empty, std::rc::Rc::as_ref);
+@@ -12482,7 +12479,7 @@ fn inject_external_sprites(
+ /// XML-only attributes byte-for-byte.
+ fn resolve_svg_markup_presentation_vars(
+     markup: &str,
+-    properties: &std::collections::HashMap<String, String>,
++    properties: &crate::CustomProperties,
+ ) -> String {
+     if !markup.contains("var(") {
+         return markup.to_string();
+@@ -12528,7 +12525,7 @@ fn svg_markup_tag_end(markup: &str, start: usize) -> Option<usize> {
+ 
+ fn resolve_svg_tag_presentation_vars(
+     tag: &str,
+-    properties: &std::collections::HashMap<String, String>,
++    properties: &crate::CustomProperties,
+ ) -> String {
+     let bytes = tag.as_bytes();
+     if bytes.len() < 3 || bytes[0] != b'<' || matches!(bytes[1], b'/' | b'!' | b'?') {
+-- 
+2.54.0 (Apple Git-157)
+

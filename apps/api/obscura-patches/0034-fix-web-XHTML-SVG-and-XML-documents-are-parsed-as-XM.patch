@@ -1,0 +1,193 @@
+From 59033b160b52f037966376648b66d9408f1c7f19 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 06:19:15 +0530
+Subject: [PATCH 34/78] fix(web): XHTML, SVG and XML documents are parsed as
+ XML
+
+---
+ Cargo.lock                          |  1 +
+ crates/obscura-browser/src/page.rs  | 38 ++++++++++++++-
+ crates/obscura-dom/Cargo.toml       |  2 +
+ crates/obscura-dom/src/lib.rs       |  2 +-
+ crates/obscura-dom/src/tree_sink.rs | 71 +++++++++++++++++++++++++++++
+ 5 files changed, 112 insertions(+), 2 deletions(-)
+
+diff --git a/Cargo.lock b/Cargo.lock
+index 2ddc38c4..ae4a410c 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -2106,6 +2106,7 @@ dependencies = [
+  "html5ever",
+  "markup5ever",
+  "precomputed-hash",
++ "roxmltree",
+  "selectors",
+  "servo_arc",
+  "thiserror 2.0.18",
+diff --git a/crates/obscura-browser/src/page.rs b/crates/obscura-browser/src/page.rs
+index 18115b8b..4b29f8a5 100644
+--- a/crates/obscura-browser/src/page.rs
++++ b/crates/obscura-browser/src/page.rs
+@@ -4661,7 +4661,10 @@ impl Page {
+         let (dom, document_content_type) = match plain_text_document_type(response.content_type())
+         {
+             Some(mime) => (parse_plain_text_document(&body_text), mime),
+-            None => (parse_html(&body_text), base_content_type(response.content_type()).unwrap_or_default()),
++            None => {
++                let mime = base_content_type(response.content_type()).unwrap_or_default();
++                (parse_markup_document(&body_text, &mime), mime)
++            }
+         };
+         self.content_type = document_content_type;
+ 
+@@ -14555,6 +14558,19 @@ fn base_content_type(content_type: Option<&str>) -> Option<String> {
+     if ct.is_empty() { None } else { Some(ct) }
+ }
+ 
++/// Parse a markup response with the parser its MIME type calls for. XML that
++/// is not well-formed (or needs a DTD's named entities) is read as HTML, so the
++/// page still has its content.
++fn parse_markup_document(text: &str, mime: &str) -> DomTree {
++    if mime == "text/xml" || mime == "application/xml" || mime.ends_with("+xml") {
++        match obscura_dom::parse_xml(text.trim_start_matches('\u{feff}')) {
++            Ok(dom) => return dom,
++            Err(error) => tracing::warn!(%error, mime, "XML document is not well-formed, reading it as HTML"),
++        }
++    }
++    parse_html(text)
++}
++
+ /// A response whose body is text but not markup gets a plain-text document
+ /// rather than an HTML parse of its content (`text/plain`, `text/markdown`).
+ /// Returns the MIME type to report as `document.contentType`.
+@@ -14616,3 +14632,23 @@ fn response_body_byte_limit() -> usize {
+         .and_then(|v| v.parse().ok())
+         .unwrap_or(2 * 1024 * 1024)
+ }
++
++#[cfg(test)]
++mod xml_document_tests {
++    #[test]
++    fn xml_responses_are_parsed_as_xml() {
++        let dom = super::parse_markup_document(
++            r#"<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" xmlns:h="http://www.w3.org/1999/xhtml"><h:script src="a.js"/><script><![CDATA[x = 1 < 2;]]></script></svg>"#,
++            "image/svg+xml",
++        );
++        let scripts = dom.query_selector_all("script").unwrap();
++        assert_eq!(scripts.len(), 2, "the self-closing script does not swallow the next one");
++        assert_eq!(dom.text_content(scripts[1]), "x = 1 < 2;");
++    }
++
++    #[test]
++    fn malformed_xml_still_has_its_content() {
++        let dom = super::parse_markup_document("<p>a&nbsp;b", "application/xhtml+xml");
++        assert_eq!(dom.query_selector_all("p").unwrap().len(), 1);
++    }
++}
+diff --git a/crates/obscura-dom/Cargo.toml b/crates/obscura-dom/Cargo.toml
+index c35a95eb..3774c388 100644
+--- a/crates/obscura-dom/Cargo.toml
++++ b/crates/obscura-dom/Cargo.toml
+@@ -14,5 +14,7 @@ cssparser = { workspace = true }
+ thiserror = { workspace = true }
+ tracing = { workspace = true }
+ precomputed-hash = "0.1"
++# XML documents (XHTML, SVG), which the HTML parser misreads.
++roxmltree = "0.21"
+ 
+ [dev-dependencies]
+diff --git a/crates/obscura-dom/src/lib.rs b/crates/obscura-dom/src/lib.rs
+index d9be64a4..02946726 100644
+--- a/crates/obscura-dom/src/lib.rs
++++ b/crates/obscura-dom/src/lib.rs
+@@ -10,4 +10,4 @@ pub use tree::{
+     AttachShadowError, Attribute, DomTree, Node, NodeData, NodeId, ShadowRoot,
+     ShadowRootMode,
+ };
+-pub use tree_sink::{parse_fragment, parse_fragment_with_context, parse_html, parse_srcdoc};
++pub use tree_sink::{parse_fragment, parse_fragment_with_context, parse_html, parse_srcdoc, parse_xml};
+diff --git a/crates/obscura-dom/src/tree_sink.rs b/crates/obscura-dom/src/tree_sink.rs
+index 2ba2b0ef..5e68e3f6 100644
+--- a/crates/obscura-dom/src/tree_sink.rs
++++ b/crates/obscura-dom/src/tree_sink.rs
+@@ -427,6 +427,77 @@ pub fn parse_html(html: &str) -> DomTree {
+         .one(html.as_bytes())
+ }
+ 
++/// Parse an XML document (XHTML, SVG, any XML) with its namespaces, CDATA
++/// sections and self-closing elements. Fails on input that is not well-formed.
++pub fn parse_xml(xml: &str) -> Result<DomTree, roxmltree::Error> {
++    let options = roxmltree::ParsingOptions { allow_dtd: true, ..Default::default() };
++    let document = roxmltree::Document::parse_with_options(xml, options)?;
++    let tree = DomTree::new();
++    // Depth-first with an explicit stack, in reverse so children append in order.
++    let mut pending: Vec<_> = document.root().children().map(|node| (node, tree.document())).collect();
++    pending.reverse();
++    while let Some((node, parent)) = pending.pop() {
++        let data = match node.node_type() {
++            roxmltree::NodeType::Element => xml_element(node),
++            roxmltree::NodeType::Text => NodeData::Text { contents: node.text().unwrap_or_default().to_string() },
++            roxmltree::NodeType::Comment => NodeData::Comment { contents: node.text().unwrap_or_default().to_string() },
++            roxmltree::NodeType::PI => {
++                let Some(pi) = node.pi() else { continue };
++                NodeData::ProcessingInstruction {
++                    target: pi.target.to_string(),
++                    data: pi.value.unwrap_or_default().to_string(),
++                }
++            }
++            roxmltree::NodeType::Root => continue,
++        };
++        let id = tree.new_node(data);
++        tree.append_child(parent, id);
++        let start = pending.len();
++        pending.extend(node.children().map(|child| (child, id)));
++        pending[start..].reverse();
++    }
++    Ok(tree)
++}
++
++fn xml_element(node: roxmltree::Node) -> NodeData {
++    let qualified = |prefix: Option<&str>, namespace: Option<&str>, local: &str| {
++        QualName::new(
++            prefix.filter(|prefix| !prefix.is_empty()).map(Into::into),
++            namespace.unwrap_or_default().into(),
++            local.into(),
++        )
++    };
++    let tag = node.tag_name();
++    let prefix = tag.namespace().and_then(|namespace| node.lookup_prefix(namespace));
++    // roxmltree reports namespace declarations apart from attributes; CSSOM
++    // and the DOM show the ones an element introduces as `xmlns` attributes.
++    let inherited: Vec<_> = node.parent_element().map(|parent| parent.namespaces().collect()).unwrap_or_default();
++    let declarations = node
++        .namespaces()
++        .filter(|namespace| namespace.name() != Some("xml") && !inherited.contains(namespace))
++        .map(|namespace| Attribute {
++            name: match namespace.name() {
++                Some(prefix) => qualified(Some("xmlns"), Some("http://www.w3.org/2000/xmlns/"), prefix),
++                None => qualified(None, Some("http://www.w3.org/2000/xmlns/"), "xmlns"),
++            },
++            value: namespace.uri().to_string(),
++        });
++    let attributes = node.attributes().map(|attribute| Attribute {
++        name: qualified(
++            attribute.namespace().and_then(|namespace| node.lookup_prefix(namespace)),
++            attribute.namespace(),
++            attribute.name(),
++        ),
++        value: attribute.value().to_string(),
++    });
++    NodeData::Element {
++        name: qualified(prefix, tag.namespace(), tag.name()),
++        attrs: declarations.chain(attributes).collect(),
++        template_contents: None,
++        mathml_annotation_xml_integration_point: false,
++    }
++}
++
+ /// Parse an iframe srcdoc with its standards-mode and scripting rules.
+ pub fn parse_srcdoc(html: &str, scripting_enabled: bool) -> DomTree {
+     use html5ever::tendril::TendrilSink;
+-- 
+2.54.0 (Apple Git-157)
+

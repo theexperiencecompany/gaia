@@ -1,0 +1,63 @@
+From 13323976af32c441c792add21d18627e9f52627b Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 02:28:56 +0530
+Subject: [PATCH 65/78] fix(layout): fixed boxes keep intrinsic sizes and give
+ percent heights a basis
+
+---
+ crates/obscura-render/src/chrome_geometry_tests.rs | 9 +++++++++
+ crates/obscura-render/src/dom.rs                   | 7 +++++--
+ 2 files changed, 14 insertions(+), 2 deletions(-)
+
+diff --git a/crates/obscura-render/src/chrome_geometry_tests.rs b/crates/obscura-render/src/chrome_geometry_tests.rs
+index f368859d..ef15c83e 100644
+--- a/crates/obscura-render/src/chrome_geometry_tests.rs
++++ b/crates/obscura-render/src/chrome_geometry_tests.rs
+@@ -468,3 +468,12 @@ fn text_beside_a_float_aligns_in_the_space_left() {
+         &[("middle", [237.1, ANY, 25.8, ANY]), ("end", [374.2, ANY, 25.8, ANY])],
+     );
+ }
++
++#[test]
++fn a_fixed_box_between_two_insets_is_as_tall_as_its_keyword_says() {
++    check(
++        r#"<div id="dialog" style="position:fixed;inset:0;margin:auto;width:fit-content;height:fit-content;padding:10px">dialog</div>
++           <div style="position:fixed;inset:0"><canvas id="canvas" style="width:100%;height:100%"></canvas></div>"#,
++        &[("dialog", [368.6, 280.0, 62.7, 40.0]), ("canvas", [0.0, 0.0, 800.0, 600.0])],
++    );
++}
+diff --git a/crates/obscura-render/src/dom.rs b/crates/obscura-render/src/dom.rs
+index cfc73261..7a216835 100644
+--- a/crates/obscura-render/src/dom.rs
++++ b/crates/obscura-render/src/dom.rs
+@@ -6310,7 +6310,7 @@ fn layout_dom_once(
+                 // explicit for the ubiquitous `position:fixed; inset:0` case
+                 // so overlays/canvases remain exactly viewport-sized.
+                 if style.position_fixed {
+-                    if style.width == crate::Dimension::Auto {
++                    if style.width == crate::Dimension::Auto && style.width_keyword.is_none() {
+                         if let (
+                             Some(crate::Dimension::Px(right)),
+                             Some(crate::Dimension::Px(left)),
+@@ -6320,7 +6320,7 @@ fn layout_dom_once(
+                                 crate::Dimension::Px((initial_cb_width - left - right).max(0.0));
+                         }
+                     }
+-                    if style.height == crate::Dimension::Auto {
++                    if style.height == crate::Dimension::Auto && !style.height_is_intrinsic {
+                         if let (
+                             Some(crate::Dimension::Px(top)),
+                             Some(crate::Dimension::Px(bottom)),
+@@ -6334,6 +6334,9 @@ fn layout_dom_once(
+                         style.height,
+                         crate::Dimension::Px(_) | crate::Dimension::Percent(_)
+                     );
++                    if child_cb_height_definite {
++                        definite_height_nodes.insert(id);
++                    }
+                 }
+                 let computed_weight = crate::style::computed_font_weight(
+                     style.font_weight.as_deref(),
+-- 
+2.54.0 (Apple Git-157)
+

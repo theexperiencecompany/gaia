@@ -1,0 +1,128 @@
+From fee3790b800e6c310ca2988551409477dacd69a2 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 07:08:16 +0530
+Subject: [PATCH 46/78] fix(dom): attribute setters update their caches before
+ anyone is told, and sheets have live media
+
+---
+ .../tests/page_loading_parity.rs              | 15 +++++++
+ crates/obscura-js/js/bootstrap.js             | 39 ++++++++++++++-----
+ 2 files changed, 44 insertions(+), 10 deletions(-)
+
+diff --git a/crates/obscura-browser/tests/page_loading_parity.rs b/crates/obscura-browser/tests/page_loading_parity.rs
+index 3c4cf750..67931fc3 100644
+--- a/crates/obscura-browser/tests/page_loading_parity.rs
++++ b/crates/obscura-browser/tests/page_loading_parity.rs
+@@ -301,3 +301,18 @@ async fn transitions_and_animations_fire_their_events() {
+         json!([["animationstart", "fade", 0], ["animationend", "fade", 0.1],
+                ["transitionrun", "width", 0], ["transitionstart", "width", 0], ["transitionend", "width", 0.1]]));
+ }
++
++#[tokio::test(flavor = "current_thread")]
++async fn an_attribute_callback_reads_the_new_value() {
++    let mut page = open("<style>p {}</style>").await;
++    assert_eq!(result_of(&mut page, r#"const heard = [];
++        customElements.define('x-a', class extends HTMLElement {
++            static observedAttributes = ['a'];
++            attributeChangedCallback() { heard.push(this.getAttributeNS(null, 'a')); }
++        });
++        const el = document.createElement('x-a');
++        el.getAttributeNS(null, 'a'); el.setAttribute('a', '1'); el.setAttribute('a', '2'); el.removeAttribute('a');
++        document.querySelector('style').media = 'print';
++        return [heard, document.styleSheets[0].media.mediaText];"#).await,
++        json!([["1", "2", null], "print"]));
++}
+diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
+index 6a88cce7..9ba1038d 100644
+--- a/crates/obscura-js/js/bootstrap.js
++++ b/crates/obscura-js/js/bootstrap.js
+@@ -4070,7 +4070,7 @@ function _queueDetailsToggle(details, oldOpen) {
+     _pendingDetailsToggles.set(details, states);
+     setTimeout(() => {
+       _pendingDetailsToggles.delete(details);
+-      details.dispatchEvent(new ToggleEvent('toggle', states));
++      _dispatchDomEvent(details, _trusted(new ToggleEvent('toggle', states)));
+     }, 0);
+   }
+ }
+@@ -5802,14 +5802,12 @@ class Element extends Node {
+     const linkChanged = (n === "rel" || n === "href") && this.localName === "link"
+       && this.getAttribute(n) !== value;
+     _dom("set_attribute", this._nid, n + "\0" + value);
++    if (this._nullNamespaceAttrs instanceof Map) this._nullNamespaceAttrs.set(n, value);
+     if (detailsWasOpen !== null) _queueDetailsToggle(this, detailsWasOpen);
+     if (n === "src" && this.localName === "iframe" && !this.hasAttribute('srcdoc')) {
+       if (value && value !== "about:blank") this._loadIframeSrc(value);
+       else this._resetIframeFrame();
+     }
+-    if (this._nullNamespaceAttrs instanceof Map) {
+-      this._nullNamespaceAttrs.set(n, value);
+-    }
+     if (n === 'srcdoc' && this.localName === 'iframe') this._loadIframeSrcdoc(true);
+     if (n === "id" || (n === "name" && _windowNameEligibleElement(this))) {
+       if (this.getRootNode() === globalThis.document) {
+@@ -5848,13 +5846,13 @@ class Element extends Node {
+     const observedOldValue = _attributeOldValuesWanted() ? this.getAttributeNS(ns, localName) : null;
+     const customOldValue = _customElementObserves(this, localName) ? this.getAttributeNS(ns, localName) : undefined;
+     _dom("set_attribute_ns", this._nid, ns + "\0" + n + "\0" + value);
+-    if (ns === '') _eventHandlerAttributeChanged(this, n);
+-    if (detailsWasOpen !== null) _queueDetailsToggle(this, detailsWasOpen);
+-    if (_hasMutationObservers()) _queueAttributeMutationRecord(this, localName, ns || null, observedOldValue);
+     // Namespace-aware writes can replace an attribute by namespace/local name
+     // while changing its qualified name. Fall back to native reads afterwards
+     // instead of maintaining a second, subtly different key space here.
+     this._nullNamespaceAttrs = null;
++    if (ns === '') _eventHandlerAttributeChanged(this, n);
++    if (detailsWasOpen !== null) _queueDetailsToggle(this, detailsWasOpen);
++    if (_hasMutationObservers()) _queueAttributeMutationRecord(this, localName, ns || null, observedOldValue);
+     if (ns === '' && n === 'srcdoc' && this.localName === 'iframe') this._loadIframeSrcdoc(true);
+     if (ns === "" && n === "style") _elementStyleGet(this)?._replaceFromAttribute(value);
+     if (customOldValue !== undefined) _customElementCallback(this, 'attributeChangedCallback', [localName, customOldValue, value, ns || null]);
+@@ -5873,11 +5871,9 @@ class Element extends Node {
+     const customOldValue = _customElementObserves(this, n) ? this.getAttribute(n) : null;
+     const handlerWasPresent = n.startsWith('on') && this.hasAttribute(n);
+     _dom("remove_attribute", this._nid, n);
++    if (this._nullNamespaceAttrs instanceof Map) this._nullNamespaceAttrs.delete(n);
+     if (detailsWasOpen !== null) _queueDetailsToggle(this, detailsWasOpen);
+     if (observedOldValue !== null) _queueAttributeMutationRecord(this, n, null, observedOldValue);
+-    if (this._nullNamespaceAttrs instanceof Map) {
+-      this._nullNamespaceAttrs.delete(n);
+-    }
+     if (n === 'srcdoc' && this.localName === 'iframe') this._loadIframeSrc(this.getAttribute('src') || 'about:blank');
+     if (previousWindowName
+         && (n === "id" || (n === "name" && _windowNameEligibleElement(this)))) {
+@@ -12471,8 +12467,31 @@ function _cssConditionRuleFromText(text) {
+   return rule;
+ }
+ 
++// The media a sheet's owner names, live in both directions.
++class MediaList {
++  constructor(owner) { if (!(owner instanceof StyleSheet)) throw new TypeError('Illegal constructor'); this._sheet = owner; }
++  get _queries() { return this.mediaText.split(',').map(query => query.trim()).filter(Boolean); }
++  get mediaText() { return this._sheet._mediaText ?? this._sheet.ownerNode?.getAttribute?.('media') ?? ''; }
++  set mediaText(value) {
++    value = value == null ? '' : String(value);
++    if (this._sheet.ownerNode?.setAttribute) this._sheet.ownerNode.setAttribute('media', value);
++    else this._sheet._mediaText = value;
++  }
++  get length() { return this._queries.length; }
++  item(index) { return this._queries[index >>> 0] ?? null; }
++  appendMedium(medium) { if (!this._queries.includes(String(medium))) this.mediaText = [...this._queries, String(medium)].join(', '); }
++  deleteMedium(medium) {
++    const queries = this._queries;
++    if (!queries.includes(String(medium))) throw new DOMException('Failed to execute deleteMedium', 'NotFoundError');
++    this.mediaText = queries.filter(query => query !== String(medium)).join(', ');
++  }
++  toString() { return this.mediaText; }
++  [Symbol.iterator]() { return this._queries[Symbol.iterator](); }
++}
++if (typeof globalThis.MediaList === 'undefined') globalThis.MediaList = MediaList;
+ class StyleSheet {
+   constructor() { this._disabled = false; }
++  get media() { return this._media ||= new MediaList(this); }
+   get disabled() { return this._disabled; }
+   set disabled(value) { this._disabled = !!value; }
+ }
+-- 
+2.54.0 (Apple Git-157)
+

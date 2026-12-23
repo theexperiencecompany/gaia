@@ -1,0 +1,95 @@
+From ce48fedab5d88837d33ad688761d74b75b743f55 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 06:58:39 +0530
+Subject: [PATCH 35/78] fix(web): style declarations know every property
+ computed style reports
+
+---
+ crates/obscura-js/js/bootstrap.js           | 50 +++++++++++++++++++++
+ crates/obscura-js/src/web_platform_tests.rs | 12 +++++
+ 2 files changed, 62 insertions(+)
+
+diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
+index 72ee9126..3512fe72 100644
+--- a/crates/obscura-js/js/bootstrap.js
++++ b/crates/obscura-js/js/bootstrap.js
+@@ -1932,6 +1932,56 @@ const _CSS_PROPERTY_NAMES = [
+   "transformStyle","transition","transitionDelay","transitionDuration","transitionProperty",
+   "transitionTimingFunction","translate","unicodeBidi","userSelect","verticalAlign","visibility",
+   "whiteSpace","width","willChange","wordBreak","wordSpacing","wordWrap","writingMode","zIndex","zoom",
++  "alignmentBaseline","anchorName","anchorScope","animationComposition","animationRangeEnd",
++  "animationRangeStart","animationTimeline","animationTrigger","appRegion","baselineShift",
++  "baselineSource","borderEndEndRadius","borderEndStartRadius","borderShape","borderStartEndRadius",
++  "borderStartStartRadius","boxDecorationBreak","bufferedRendering","caretAnimation","caretShape",
++  "clipRule","colorInterpolation","colorInterpolationFilters","colorRendering","columnHeight",
++  "columnRuleBreak","columnRuleInsetCapEnd","columnRuleInsetCapStart","columnRuleInsetJunctionEnd",
++  "columnRuleInsetJunctionStart","columnRuleVisibilityItems","columnWrap",
++  "containIntrinsicBlockSize","containIntrinsicHeight","containIntrinsicInlineSize",
++  "containIntrinsicSize","containIntrinsicWidth","contentVisibility","cornerBottomLeftShape",
++  "cornerBottomRightShape","cornerEndEndShape","cornerEndStartShape","cornerStartEndShape",
++  "cornerStartStartShape","cornerTopLeftShape","cornerTopRightShape","cx","cy","d",
++  "dominantBaseline","dynamicRangeLimit","fieldSizing","fill","fillOpacity","fillRule",
++  "flexLineCount","floodColor","floodOpacity","fontLanguageOverride","fontPalette",
++  "fontSynthesisSmallCaps","fontSynthesisStyle","fontSynthesisWeight","fontVariantAlternates",
++  "fontVariantEastAsian","fontVariantEmoji","fontVariantPosition","fontVariationSettings",
++  "forcedColorAdjust","hyphenateCharacter","hyphenateLimitChars","imageOrientation","initialLetter",
++  "interactivity","interestDelayEnd","interestDelayStart","interpolateSize","lightingColor",
++  "markerEnd","markerMid","markerStart","maskClip","maskComposite","maskImage","maskMode",
++  "maskOrigin","maskPosition","maskRepeat","maskSize","maskType","mathDepth","mathShift","mathStyle",
++  "objectViewBox","offsetAnchor","offsetDistance","offsetPath","offsetPosition","offsetRotate",
++  "orphans","overflowBlock","overflowClipMargin","overflowInline","overlay","paintOrder",
++  "positionAnchor","positionArea","positionTryFallbacks","positionTryOrder","positionVisibility",
++  "printColorAdjust","r","readingFlow","readingOrder","rowRuleBreak","rowRuleColor",
++  "rowRuleInsetCapEnd","rowRuleInsetCapStart","rowRuleInsetJunctionEnd","rowRuleInsetJunctionStart",
++  "rowRuleStyle","rowRuleVisibilityItems","rowRuleWidth","rubyAlign","rubyOverhang","rubyPosition",
++  "ruleOverlap","rx","ry","scrollAxisLock","scrollInitialTarget","scrollMarginBlockEnd",
++  "scrollMarginBlockStart","scrollMarginBottom","scrollMarginInlineEnd","scrollMarginInlineStart",
++  "scrollMarginLeft","scrollMarginRight","scrollMarginTop","scrollMarkerGroup",
++  "scrollPaddingBlockEnd","scrollPaddingBlockStart","scrollPaddingBottom","scrollPaddingInlineEnd",
++  "scrollPaddingInlineStart","scrollPaddingLeft","scrollPaddingRight","scrollPaddingTop",
++  "scrollTargetGroup","scrollTimelineAxis","scrollTimelineName","scrollbarColor","scrollbarGutter",
++  "scrollbarWidth","shapeImageThreshold","shapeMargin","shapeOutside","shapeRendering","speak",
++  "stopColor","stopOpacity","stroke","strokeDasharray","strokeDashoffset","strokeLinecap",
++  "strokeLinejoin","strokeMiterlimit","strokeOpacity","strokeWidth","textAnchor","textAutospace",
++  "textBoxEdge","textBoxTrim","textEmphasisColor","textEmphasisPosition","textEmphasisStyle",
++  "textFit","textSizeAdjust","textSpacingTrim","textWrapMode","textWrapStyle","timelineScope",
++  "timelineTriggerActivationRangeEnd","timelineTriggerActivationRangeStart",
++  "timelineTriggerActiveRangeEnd","timelineTriggerActiveRangeStart","timelineTriggerName",
++  "timelineTriggerSource","transitionBehavior","triggerScope","vectorEffect","viewTimelineAxis",
++  "viewTimelineInset","viewTimelineName","viewTransitionClass","viewTransitionGroup",
++  "viewTransitionName","viewTransitionScope","webkitBorderHorizontalSpacing","webkitBorderImage",
++  "webkitBorderVerticalSpacing","webkitBoxAlign","webkitBoxDecorationBreak","webkitBoxDirection",
++  "webkitBoxFlex","webkitBoxOrdinalGroup","webkitBoxPack","webkitBoxReflect","webkitFontSmoothing",
++  "webkitLineBreak","webkitLocale","webkitMaskBoxImage","webkitMaskBoxImageOutset",
++  "webkitMaskBoxImageRepeat","webkitMaskBoxImageSlice","webkitMaskBoxImageSource",
++  "webkitMaskBoxImageWidth","webkitMaskPositionX","webkitMaskPositionY","webkitRtlOrdering",
++  "webkitRubyPosition","webkitTapHighlightColor","webkitTextCombine","webkitTextDecorationsInEffect",
++  "webkitTextFillColor","webkitTextOrientation","webkitTextSecurity","webkitTextStrokeColor",
++  "webkitTextStrokeWidth","webkitUserDrag","webkitUserModify","webkitWritingMode",
++  "whiteSpaceCollapse","widows","windowDrag","x","y",
+ ];
+ const _CSS_PROP_SET = new Set(_CSS_PROPERTY_NAMES);
+ 
+diff --git a/crates/obscura-js/src/web_platform_tests.rs b/crates/obscura-js/src/web_platform_tests.rs
+index 412728b8..99d246fb 100644
+--- a/crates/obscura-js/src/web_platform_tests.rs
++++ b/crates/obscura-js/src/web_platform_tests.rs
+@@ -197,3 +197,15 @@ fn dispatch_works_when_a_page_redefines_event_accessors() {
+     })()"#).unwrap();
+     assert_eq!(result, json!([true, true, 3]));
+ }
++
++/// Feature detection asks `name in style`.
++#[test]
++fn style_declarations_know_every_computed_property() {
++    let mut rt = page();
++    let result = rt.evaluate(r#"(() => {
++        const computed = getComputedStyle(document.body);
++        return ['fill-opacity', 'marker-end', 'shape-rendering', 'fillOpacity', 'webkitFontSmoothing']
++            .map(name => name in computed && name in document.body.style);
++    })()"#).unwrap();
++    assert_eq!(result, json!([true, true, true, true, true]));
++}
+-- 
+2.54.0 (Apple Git-157)
+

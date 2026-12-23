@@ -1,0 +1,2099 @@
+From 15340f16b8296f4971e7721f66d0fd0ee674ad60 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 01:39:24 +0530
+Subject: [PATCH 57/78] fix(layout): floats use the real float layout
+
+Every block with floats goes through taffy's float context, which already
+shortens each line. The estimated float zone, which squeezed the blocks beside a
+float and guessed its height, is gone. Also adds ch and the absolute length units.
+---
+ crates/obscura-render/src/dom.rs   | 1684 ++--------------------------
+ crates/obscura-render/src/lib.rs   |    1 +
+ crates/obscura-render/src/style.rs |   91 +-
+ vendor/taffy/src/compute/block.rs  |   13 +-
+ vendor/taffy/src/style/block.rs    |    6 +
+ vendor/taffy/src/style/mod.rs      |   15 +
+ 6 files changed, 200 insertions(+), 1610 deletions(-)
+
+diff --git a/crates/obscura-render/src/dom.rs b/crates/obscura-render/src/dom.rs
+index 0ebd4238..7fc003b8 100644
+--- a/crates/obscura-render/src/dom.rs
++++ b/crates/obscura-render/src/dom.rs
+@@ -2087,18 +2087,6 @@ struct IfcRegistry {
+     /// The post-width row-sizing pass combines these with each cell's final
+     /// content height and pins the tracks before vertical alignment.
+     table_rows: HashMap<taffy::NodeId, Vec<Option<f32>>>,
+-    /// Floats whose direct block parent does not establish a block formatting
+-    /// context and whose exclusion can therefore continue through later
+-    /// descendant blocks of the same BFC. The first layout pass gives these
+-    /// nodes real geometry; `apply_float_continuations` uses it to narrow the
+-    /// later intersecting bands before the final layout.
+-    float_continuations: Vec<FloatContinuation>,
+-    /// Ordinary blocks participating in a native float band must keep a
+-    /// distinct inner line box. Collapsing the block and all of its text into
+-    /// one measured leaf gives Taffy no descendant at which the shared BFC
+-    /// float context can shorten the line while retaining the block's full
+-    /// border-box width.
+-    float_aware_blocks: HashSet<NodeId>,
+     /// CSS multi-column containers built as a row of anonymous block
+     /// fragmentainers. All in-flow boxes start in the first fragmentainer so
+     /// the preliminary layout measures them at the final column width; the
+@@ -2129,14 +2117,6 @@ struct MulticolBuild {
+     children: Vec<taffy::NodeId>,
+ }
+ 
+-#[derive(Clone, Copy)]
+-struct FloatContinuation {
+-    owner: NodeId,
+-    float: taffy::NodeId,
+-    flow: taffy::NodeId,
+-    side: crate::Float,
+-}
+-
+ /// Walk the tree top-down accumulating the clip rect imposed by ancestor
+ /// `overflow: hidden` boxes. Must run after layout, since it needs border
+ /// boxes. This is what makes `overflow: hidden` (used pervasively for the
+@@ -7822,10 +7802,6 @@ fn layout_dom_once(
+                     let _ =
+                         taffy_tree.compute_layout_with_measure_context(taffy_root, available, &mut measure);
+                 }
+-                if apply_float_continuations(tree, &mut taffy_tree, &id_map, &styles, &ifc_items) {
+-                    let _ =
+-                        taffy_tree.compute_layout_with_measure_context(taffy_root, available, &mut measure);
+-                }
+                 if apply_table_row_geometry(&mut taffy_tree, &id_map, &styles, &ifc_items) {
+                     let _ =
+                         taffy_tree.compute_layout_with_measure_context(taffy_root, available, &mut measure);
+@@ -7953,9 +7929,6 @@ fn layout_dom_once(
+                 if apply_multicol_balance(&mut taffy_tree, &ifc_items.multicol) {
+                     let _ = taffy_tree.compute_layout_with_measure_context(taffy_root, available, &mut measure);
+                 }
+-                if apply_float_continuations(tree, &mut taffy_tree, &id_map, &styles, &ifc_items) {
+-                    let _ = taffy_tree.compute_layout_with_measure_context(taffy_root, available, &mut measure);
+-                }
+                 if apply_table_row_geometry(&mut taffy_tree, &id_map, &styles, &ifc_items) {
+                     let _ = taffy_tree.compute_layout_with_measure_context(taffy_root, available, &mut measure);
+                 }
+@@ -9740,289 +9713,6 @@ fn taffy_global_origin(taffy_tree: &TaffyTree<usize>, node: taffy::NodeId) -> Op
+     Some((x, y))
+ }
+ 
+-fn collect_taffy_global_rects(
+-    taffy_tree: &TaffyTree<usize>,
+-    node: taffy::NodeId,
+-    parent_x: f32,
+-    parent_y: f32,
+-    rects: &mut HashMap<taffy::NodeId, Rect>,
+-) {
+-    let Ok(layout) = taffy_tree.layout(node) else {
+-        return;
+-    };
+-    let x = parent_x + layout.location.x;
+-    let y = parent_y + layout.location.y;
+-    rects.insert(
+-        node,
+-        Rect {
+-            x,
+-            y,
+-            width: layout.size.width,
+-            height: layout.size.height,
+-        },
+-    );
+-    for child in taffy_tree.children(node).unwrap_or_default() {
+-        collect_taffy_global_rects(taffy_tree, child, x, y, rects);
+-    }
+-}
+-
+-#[derive(Clone, Copy)]
+-struct FloatBand {
+-    top: f32,
+-    bottom: f32,
+-    left: f32,
+-    right: f32,
+-    side: crate::Float,
+-}
+-
+-fn narrow_node_to_float_band(
+-    taffy_tree: &mut TaffyTree<usize>,
+-    node: taffy::NodeId,
+-    preliminary_rects: &HashMap<taffy::NodeId, Rect>,
+-    band: FloatBand,
+-) -> bool {
+-    let Some(&rect) = preliminary_rects.get(&node) else {
+-        return false;
+-    };
+-    if rect.y >= band.bottom || rect.y + rect.height <= band.top || rect.width <= 0.0 {
+-        return false;
+-    }
+-    let Ok(current) = taffy_tree.style(node) else {
+-        return false;
+-    };
+-    let Ok(layout) = taffy_tree.layout(node) else {
+-        return false;
+-    };
+-    let mut narrowed = current.clone();
+-    let (available, left_shift) = match band.side {
+-        crate::Float::Right => {
+-            if band.left >= rect.x + rect.width {
+-                return false;
+-            }
+-            ((band.left - rect.x).max(0.0), 0.0)
+-        }
+-        crate::Float::Left => {
+-            if band.right <= rect.x {
+-                return false;
+-            }
+-            let shift = (band.right - rect.x).max(0.0);
+-            ((rect.width - shift).max(0.0), shift)
+-        }
+-    };
+-    if available >= rect.width - 0.01 {
+-        return false;
+-    }
+-    let specified = if current.box_sizing == taffy::BoxSizing::ContentBox {
+-        (available
+-            - layout.padding.left
+-            - layout.padding.right
+-            - layout.border.left
+-            - layout.border.right)
+-            .max(0.0)
+-    } else {
+-        available
+-    };
+-    narrowed.size.width = taffy::Dimension::length(specified);
+-    narrowed.max_size.width = taffy::Dimension::length(specified);
+-    if left_shift > 0.0 {
+-        narrowed.margin.left = taffy::LengthPercentageAuto::length(layout.margin.left + left_shift);
+-    }
+-    taffy_tree.set_style(node, narrowed).is_ok()
+-}
+-
+-fn grow_bfc_to_float_bottom(
+-    taffy_tree: &mut TaffyTree<usize>,
+-    node: taffy::NodeId,
+-    preliminary_rects: &HashMap<taffy::NodeId, Rect>,
+-    float_bottom: f32,
+-) -> bool {
+-    let Some(&rect) = preliminary_rects.get(&node) else {
+-        return false;
+-    };
+-    let desired_border_height = (float_bottom - rect.y).max(0.0);
+-    if desired_border_height <= rect.height + 0.01 {
+-        return false;
+-    }
+-    let Ok(current) = taffy_tree.style(node) else {
+-        return false;
+-    };
+-    let Ok(layout) = taffy_tree.layout(node) else {
+-        return false;
+-    };
+-    let specified = if current.box_sizing == taffy::BoxSizing::ContentBox {
+-        (desired_border_height
+-            - layout.padding.top
+-            - layout.padding.bottom
+-            - layout.border.top
+-            - layout.border.bottom)
+-            .max(0.0)
+-    } else {
+-        desired_border_height
+-    };
+-    let mut grown = current.clone();
+-    grown.min_size.height = taffy::Dimension::length(specified);
+-    taffy_tree.set_style(node, grown).is_ok()
+-}
+-
+-fn narrow_intersecting_descendants(
+-    tree: &DomTree,
+-    id: NodeId,
+-    taffy_tree: &mut TaffyTree<usize>,
+-    reverse: &HashMap<NodeId, taffy::NodeId>,
+-    styles: &HashMap<NodeId, crate::LayoutStyle>,
+-    ifc_items: &IfcRegistry,
+-    preliminary_rects: &HashMap<taffy::NodeId, Rect>,
+-    band: FloatBand,
+-) -> bool {
+-    let Some(&node) = reverse.get(&id) else {
+-        return false;
+-    };
+-    let Some(&rect) = preliminary_rects.get(&node) else {
+-        return false;
+-    };
+-    if rect.y >= band.bottom || rect.y + rect.height <= band.top {
+-        return false;
+-    }
+-    let Some(style) = styles.get(&id) else {
+-        return false;
+-    };
+-    if style.display == crate::Display::None
+-        || style.float.is_some()
+-        || matches!(style.position, Some(taffy::Position::Absolute))
+-    {
+-        return false;
+-    }
+-
+-    // Float-avoiding formatting contexts move as one box. A shaped IFC or a
+-    // leaf has no deeper block boundary at which its width can change, so it
+-    // also consumes the current band as a unit.
+-    let in_flow_element_children: Vec<NodeId> = tree
+-        .children(id)
+-        .into_iter()
+-        .filter(|child| {
+-            styles.get(child).map_or(false, |child_style| {
+-                child_style.display != crate::Display::None
+-                    && child_style.float.is_none()
+-                    && !matches!(child_style.position, Some(taffy::Position::Absolute))
+-            })
+-        })
+-        .collect();
+-    if establishes_block_formatting_context(style)
+-        || ifc_items.whole.contains_key(&id)
+-        || in_flow_element_children.is_empty()
+-    {
+-        return narrow_node_to_float_band(taffy_tree, node, preliminary_rects, band);
+-    }
+-
+-    let mut changed = false;
+-    for child in in_flow_element_children {
+-        changed |= narrow_intersecting_descendants(
+-            tree,
+-            child,
+-            taffy_tree,
+-            reverse,
+-            styles,
+-            ifc_items,
+-            preliminary_rects,
+-            band,
+-        );
+-    }
+-    changed
+-}
+-
+-fn apply_float_continuations(
+-    tree: &DomTree,
+-    taffy_tree: &mut TaffyTree<usize>,
+-    id_map: &HashMap<taffy::NodeId, NodeId>,
+-    styles: &HashMap<NodeId, crate::LayoutStyle>,
+-    ifc_items: &IfcRegistry,
+-) -> bool {
+-    if ifc_items.float_continuations.is_empty() {
+-        return false;
+-    }
+-    let reverse: HashMap<NodeId, taffy::NodeId> =
+-        id_map.iter().map(|(&taffy, &dom)| (dom, taffy)).collect();
+-    let Some(root) = id_map
+-        .keys()
+-        .copied()
+-        .find(|node| taffy_tree.parent(*node).is_none())
+-    else {
+-        return false;
+-    };
+-    let mut preliminary_rects = HashMap::with_capacity(id_map.len());
+-    collect_taffy_global_rects(taffy_tree, root, 0.0, 0.0, &mut preliminary_rects);
+-    let mut changed = false;
+-    for continuation in &ifc_items.float_continuations {
+-        let Some(&float_rect) = preliminary_rects.get(&continuation.float) else {
+-            continue;
+-        };
+-        let Ok(float_layout) = taffy_tree.layout(continuation.float) else {
+-            continue;
+-        };
+-        let Some(&flow_rect) = preliminary_rects.get(&continuation.flow) else {
+-            continue;
+-        };
+-        let band = FloatBand {
+-            top: float_rect.y - float_layout.margin.top,
+-            bottom: float_rect.y + float_rect.height + float_layout.margin.bottom,
+-            left: float_rect.x - float_layout.margin.left,
+-            right: float_rect.x + float_rect.width + float_layout.margin.right,
+-            side: continuation.side,
+-        };
+-        if band.bottom <= flow_rect.y + flow_rect.height + 0.01 {
+-            continue;
+-        }
+-
+-        // A non-BFC wrapper is transparent to the BFC's float manager. Visit
+-        // the wrapper's following siblings, then repeat at each ancestor until
+-        // (and including) the nearest ancestor BFC. Descend through ordinary
+-        // blocks so only the leaf/block bands that actually intersect the
+-        // float are narrowed; later siblings below the float stay full width.
+-        let mut current = continuation.owner;
+-        while let Some(parent) = rendered_parent(tree, current) {
+-            let siblings = rendered_children(tree, parent);
+-            let Some(index) = siblings.iter().position(|candidate| *candidate == current) else {
+-                break;
+-            };
+-            for sibling in &siblings[index + 1..] {
+-                changed |= narrow_intersecting_descendants(
+-                    tree,
+-                    *sibling,
+-                    taffy_tree,
+-                    &reverse,
+-                    styles,
+-                    ifc_items,
+-                    &preliminary_rects,
+-                    band,
+-                );
+-            }
+-            let reached_bfc = styles
+-                .get(&parent)
+-                .map(establishes_block_formatting_context)
+-                .unwrap_or(false);
+-            if reached_bfc {
+-                if styles
+-                    .get(&parent)
+-                    .map(|style| matches!(style.height, crate::Dimension::Auto))
+-                    .unwrap_or(false)
+-                {
+-                    if let Some(&bfc_node) = reverse.get(&parent) {
+-                        changed |= grow_bfc_to_float_bottom(
+-                            taffy_tree,
+-                            bfc_node,
+-                            &preliminary_rects,
+-                            band.bottom,
+-                        );
+-                    }
+-                }
+-                break;
+-            }
+-            current = parent;
+-        }
+-    }
+-    changed
+-}
+-
+ /// Recompute table row tracks from the cells' content at their final column
+ /// widths. Generic grid intrinsic sizing can retain a taller contribution
+ /// from an earlier, narrower nested-table measurement even after that child
+@@ -14174,7 +13864,7 @@ fn build(
+     // own around the lines even when it holds nothing but text.
+     let centers_content = _name.local.as_ref() == "button"
+         && !matches!(style.display, crate::Display::Flex | crate::Display::Grid);
+-    if !is_closed_html_details && !centers_content && !ifc_items.float_aware_blocks.contains(&id) {
++    if !is_closed_html_details && !centers_content {
+         if let Some(item) = engine.try_build(tree, id, styles) {
+             if style.display == crate::Display::Block && style.width == crate::Dimension::Auto {
+                 // A pure-text block is still a fill-available block. Its shaped
+@@ -14322,14 +14012,14 @@ fn build(
+     // flex container; routing those children through the block float-zone
+     // approximation corrupts flex sizing and percentage-margin placement.
+     // Hidden children generate no float boxes.
+-    let has_float_child = style.display == crate::Display::Block
++    let has_float_child = (style.display == crate::Display::Block
++        || (style.display == crate::Display::Inline && style.is_inline_block)
++        || style.is_table_cell_box)
+         && dom_children.iter().any(|&cid| {
+             styles.get(&cid).is_some_and(|s| {
+                 s.float.is_some() && s.display != crate::Display::None
+             })
+         });
+-    let native_float_band =
+-        has_float_child && can_use_native_float_band(tree, style, &dom_children, styles);
+     let has_in_flow_block_child = dom_children
+         .iter()
+         .any(|cid| styles.get(cid).map_or(false, is_in_flow_block_level));
+@@ -14359,13 +14049,10 @@ fn build(
+     // block children (e.g. a `position:relative` hero wrapper whose only
+     // child is out-of-flow) to width 0 and let text and blocks share lines.
+     // Floats still take the legacy zone path below.
+-    if ((style.display == crate::Display::Block
++    let is_flow_container = style.display == crate::Display::Block
+         || (style.display == crate::Display::Inline && style.is_inline_block)
+-        || (is_internal_table_cell && has_in_flow_block_child))
+-        && has_inline_ish_content
+-        || centers_content)
+-        && !has_float_child
+-    {
++        || (is_internal_table_cell && has_in_flow_block_child);
++    if (is_flow_container && has_inline_ish_content) || has_float_child || centers_content {
+         return build_mixed_block(
+             tree,
+             id,
+@@ -14384,8 +14071,6 @@ fn build(
+ 
+     if stacks_children_vertically
+         && has_inline_ish_content
+-        && !native_float_band
+-        && !(has_float_child && has_in_flow_block_child)
+     {
+         taffy_style.display = taffy::style::Display::Flex;
+         taffy_style.flex_direction = taffy::FlexDirection::Row;
+@@ -14418,8 +14103,6 @@ fn build(
+     if style.display == crate::Display::Inline
+         && style.is_inline_block
+         && !has_inline_ish_content
+-        && !native_float_band
+-        && !has_float_child
+         && dom_children
+             .iter()
+             .any(|cid| styles.get(cid).is_some_and(is_in_flow_block_level))
+@@ -14427,38 +14110,7 @@ fn build(
+         taffy_style.display = taffy::style::Display::Block;
+     }
+ 
+-    if native_float_band {
+-        // Native float placement is only selected for the guarded flat-band
+-        // shape. It requires a real block formatting context on the parent.
+-        taffy_style.display = taffy::style::Display::Block;
+-    }
+-
+-    let mut child_ids: Vec<taffy::NodeId> = if native_float_band {
+-        build_children_with_native_float_band(
+-            tree,
+-            id,
+-            style,
+-            &dom_children,
+-            taffy_tree,
+-            id_map,
+-            words,
+-            engine,
+-            ifc_items,
+-            styles,
+-        )
+-    } else if has_float_child {
+-        build_children_with_float_zone(
+-            tree,
+-            id,
+-            &dom_children,
+-            taffy_tree,
+-            id_map,
+-            words,
+-            engine,
+-            ifc_items,
+-            styles,
+-        )
+-    } else if matches!(style.display, crate::Display::Flex | crate::Display::Grid)
++    let mut child_ids: Vec<taffy::NodeId> = if matches!(style.display, crate::Display::Flex | crate::Display::Grid)
+         && !style.internal_flex_container
+     {
+         build_flex_grid_children(
+@@ -14468,36 +14120,40 @@ fn build(
+         dom_children
+             .into_iter()
+             .flat_map(|cid| {
+-                build_any(
++                let built = build_any(
+                     tree, cid, taffy_tree, id_map, words, engine, ifc_items, styles,
+-                )
++                );
++                if let Some(child) = styles.get(&cid).filter(|child| child.clear.is_some()) {
++                    for &node in &built {
++                        set_native_float_clear(taffy_tree, node, child, false);
++                    }
++                }
++                built
+             })
+             .collect()
+     };
+-    if !native_float_band {
+-        if let Some((mut before, _)) = build_in_flow_pseudo(
+-            id,
+-            GeneratedBoxKind::Before,
+-            style.before_pseudo.as_deref(),
+-            taffy_tree,
+-            words,
+-            engine,
+-            ifc_items,
+-        ) {
+-            before.append(&mut child_ids);
+-            child_ids = before;
+-        }
+-        if let Some((mut after, _)) = build_in_flow_pseudo(
+-            id,
+-            GeneratedBoxKind::After,
+-            style.after_pseudo.as_deref(),
+-            taffy_tree,
+-            words,
+-            engine,
+-            ifc_items,
+-        ) {
+-            child_ids.append(&mut after);
+-        }
++    if let Some((mut before, _)) = build_in_flow_pseudo(
++        id,
++        GeneratedBoxKind::Before,
++        style.before_pseudo.as_deref(),
++        taffy_tree,
++        words,
++        engine,
++        ifc_items,
++    ) {
++        before.append(&mut child_ids);
++        child_ids = before;
++    }
++    if let Some((mut after, _)) = build_in_flow_pseudo(
++        id,
++        GeneratedBoxKind::After,
++        style.after_pseudo.as_deref(),
++        taffy_tree,
++        words,
++        engine,
++        ifc_items,
++    ) {
++        child_ids.append(&mut after);
+     }
+ 
+     if style.internal_flex_container
+@@ -14752,6 +14408,17 @@ fn build_mixed_block(
+                     segs.push(Seg::OutOfFlow(cid));
+                     continue;
+                 }
++            } else if s.float.is_some() {
++                // A float met within a line goes to that line's side, so it is
++                // placed before the line's own content.
++                match &mut run_index {
++                    Some(index) => {
++                        segs.insert(*index, Seg::OutOfFlow(cid));
++                        *index += 1;
++                    }
++                    None => segs.push(Seg::OutOfFlow(cid)),
++                }
++                continue;
+             } else {
+                 let is_forced_break = node
+                     .as_element()
+@@ -14799,6 +14466,16 @@ fn build_mixed_block(
+     );
+     let (before_leaves, before_block) = before.unwrap_or_else(|| (Vec::new(), false));
+     let (after_leaves, after_block) = after.unwrap_or_else(|| (Vec::new(), false));
++    for (leaves, block, pseudo) in [
++        (&before_leaves, before_block, style.before_pseudo.as_deref()),
++        (&after_leaves, after_block, style.after_pseudo.as_deref()),
++    ] {
++        if let (true, Some(pseudo)) = (block, pseudo) {
++            for &node in leaves {
++                set_native_float_clear(taffy_tree, node, pseudo, true);
++            }
++        }
++    }
+     let mut before_pending = !before_block && !before_leaves.is_empty();
+     let mut after_pending = !after_block && !after_leaves.is_empty();
+ 
+@@ -14811,9 +14488,15 @@ fn build_mixed_block(
+     for (i, seg) in segs.into_iter().enumerate() {
+         match seg {
+             Seg::OutOfFlow(cid) => {
+-                child_ids.extend(build_any(
++                let built = build_any(
+                     tree, cid, taffy_tree, id_map, words, engine, ifc_items, styles,
+-                ));
++                );
++                if let Some(child) = styles.get(&cid) {
++                    for &node in &built {
++                        set_native_float_clear(taffy_tree, node, child, false);
++                    }
++                }
++                child_ids.extend(built);
+             }
+             Seg::Block(cid) => {
+                 let built = build_any(
+@@ -14837,6 +14520,11 @@ fn build_mixed_block(
+                         }
+                     }
+                 }
++                if let Some(child) = styles.get(&cid) {
++                    for &node in &built {
++                        set_native_float_clear(taffy_tree, node, child, false);
++                    }
++                }
+                 child_ids.extend(built);
+             }
+             Seg::Run(run) => {
+@@ -15252,6 +14940,7 @@ pub(crate) fn flatten_boxless_inline_children(
+ /// containing block's width, with height from the shaped text (measure fn).
+ fn run_leaf_style() -> taffy::Style {
+     taffy::Style {
++        display: taffy::style::Display::Block,
+         size: taffy::Size {
+             width: taffy::style::Dimension::percent(1.0),
+             height: taffy::style::Dimension::auto(),
+@@ -15302,218 +14991,14 @@ fn run_wrapper_style(parent: &crate::LayoutStyle, has_text_strut: bool) -> taffy
+     }
+ }
+ 
+-/// Approximate `float: left|right` without real per-line reflow (which
+-/// taffy's block/flex/grid modes do not provide): place the float alongside
+-/// the flow siblings that follow it until their estimated height reaches the
+-/// float's estimated bottom, a matching `clear` is encountered, or another
+-/// float begins, then let everything from there on revert to normal full-width
+-/// flow.
+-///
+-/// This is not a general CSS float implementation (a float taller than its
+-/// estimated flow zone won't reflow correctly), but it directly targets the overwhelmingly
+-/// common real-world shape: a floated image or infobox near the top of an
+-/// article, sitting beside the intro text, with the rest of the content
+-/// running full width once normal flow passes the float.
+-/// Rough height budget for a float with no explicit size and no images
+-/// (an icon-only or empty float, rare in practice): enough for a couple of
+-/// lines of caption-sized text without being so generous it drags in a
+-/// whole section the way an unbounded zone did.
+-const DEFAULT_FLOAT_HEIGHT_ESTIMATE: f32 = 200.0;
+-
+-/// Estimate a float's rendered height in CSS px, for bounding how many flow
+-/// siblings should wrap alongside it (see `build_children_with_float_zone`).
+-/// Real layout hasn't run yet at this point (we're still building the taffy
+-/// tree), so this can only approximate: prefer an explicit height on the
+-/// float itself, else sum the explicit heights of descendant `<img>`s (the
+-/// common `<figure><img height=".."><figcaption>` thumbnail shape) plus a
+-/// text-based estimate of the float's own content (the common tall-infobox
+-/// shape, where the height comes from many rows of text rather than a
+-/// single image).
+-fn estimate_float_height(
++/// Fixed content descendants can floor a table's intrinsic minimum when the
++/// generic grid measurement fails to surface them through an intervening
++/// formatting context. Width hints on cells/rows/columns are different: the
++/// CSS table algorithm treats those as preferred column constraints, so they
++/// must remain shrinkable down to the content minimum.
++fn max_definite_table_content_width(
+     tree: &DomTree,
+-    float_id: NodeId,
+-    styles: &HashMap<NodeId, crate::LayoutStyle>,
+-) -> f32 {
+-    if let Some(crate::Dimension::Px(h)) = styles.get(&float_id).map(|s| s.height) {
+-        return h;
+-    }
+-    let image_height: f32 = tree
+-        .descendants(float_id)
+-        .into_iter()
+-        .filter(|&id| {
+-            tree.borrow_node(id)
+-                .and_then(|n| n.as_element().map(|e| e.local.to_string()))
+-                .as_deref()
+-                == Some("img")
+-        })
+-        .filter_map(|id| match styles.get(&id).map(|s| s.height) {
+-            Some(crate::Dimension::Px(h)) => Some(h),
+-            _ => None,
+-        })
+-        .sum();
+-    const ASSUMED_FLOAT_WIDTH: f32 = 280.0;
+-    let text_height = estimate_text_height(tree, float_id, styles, ASSUMED_FLOAT_WIDTH);
+-    // Flattened character count misses forced rows. A sidebar list with twenty
+-    // short `<li>`s or an infobox table with many `<tr>`s is much taller than
+-    // the same text treated as one wrapping paragraph. Add one line for each
+-    // structural row; the continuous-text estimate still accounts for extra
+-    // wrapping within those rows.
+-    let structural_height: f32 = tree
+-        .descendants(float_id)
+-        .into_iter()
+-        .filter(|&id| {
+-            tree.borrow_node(id)
+-                .and_then(|node| node.as_element().map(|element| element.local.to_string()))
+-                .map(|local| {
+-                    matches!(
+-                        local.as_str(),
+-                        "li" | "tr"
+-                            | "dt"
+-                            | "dd"
+-                            | "p"
+-                            | "figcaption"
+-                            | "h1"
+-                            | "h2"
+-                            | "h3"
+-                            | "h4"
+-                            | "h5"
+-                            | "h6"
+-                    )
+-                })
+-                .unwrap_or(false)
+-        })
+-        .map(|id| {
+-            styles
+-                .get(&id)
+-                .and_then(|style| style.font_size)
+-                .unwrap_or(16.0)
+-                * 1.2
+-        })
+-        .sum();
+-    (image_height + text_height + structural_height).max(DEFAULT_FLOAT_HEIGHT_ESTIMATE)
+-}
+-
+-/// Estimate how tall `id`'s text content would render at `assumed_width`,
+-/// using the same average-character-width heuristic as the layout-only
+-/// (non-`paint`) text sizing fallback. Used only to bound the float-wrapping
+-/// zone (see `build_children_with_float_zone`), where the real available
+-/// width is not yet known, so this is deliberately approximate.
+-fn estimate_text_height(
+-    tree: &DomTree,
+-    id: NodeId,
+-    styles: &HashMap<NodeId, crate::LayoutStyle>,
+-    assumed_width: f32,
+-) -> f32 {
+-    let char_count = tree
+-        .text_content(id)
+-        .chars()
+-        .filter(|c| !c.is_whitespace())
+-        .count() as f32;
+-    if char_count == 0.0 {
+-        return 0.0;
+-    }
+-    let fsize = styles.get(&id).and_then(|s| s.font_size).unwrap_or(16.0);
+-    const AVG_CHAR_WIDTH_EM: f32 = 0.55;
+-    let chars_per_line = (assumed_width / (fsize * AVG_CHAR_WIDTH_EM)).max(1.0);
+-    let lines = (char_count / chars_per_line).ceil().max(1.0);
+-    lines * fsize * 1.2 + 16.0
+-}
+-
+-/// Estimate the normal-flow height consumed by one sibling alongside a float.
+-/// Text alone is insufficient for image grids and fixed-height boxes, which
+-/// otherwise cost zero budget and remain squeezed beside a float long after
+-/// they should have passed its bottom.
+-fn estimate_flow_sibling_height(
+-    tree: &DomTree,
+-    id: NodeId,
+-    styles: &HashMap<NodeId, crate::LayoutStyle>,
+-    assumed_width: f32,
+-) -> f32 {
+-    let style = styles.get(&id);
+-    if style
+-        .map(|style| style.display == crate::Display::None)
+-        .unwrap_or(false)
+-        || style
+-            .and_then(|style| style.position)
+-            .map(|position| position == taffy::Position::Absolute)
+-            .unwrap_or(false)
+-    {
+-        return 0.0;
+-    }
+-    let explicit_height = match style.map(|style| style.height) {
+-        Some(crate::Dimension::Px(height)) => height.max(0.0),
+-        _ => 0.0,
+-    };
+-    let descendant_image_height: f32 = tree
+-        .descendants(id)
+-        .into_iter()
+-        .filter(|&descendant| {
+-            tree.borrow_node(descendant)
+-                .and_then(|node| {
+-                    node.as_element()
+-                        .map(|element| element.local.as_ref() == "img")
+-                })
+-                .unwrap_or(false)
+-        })
+-        .filter_map(
+-            |descendant| match styles.get(&descendant).map(|style| style.height) {
+-                Some(crate::Dimension::Px(height)) => Some(height.max(0.0)),
+-                _ => None,
+-            },
+-        )
+-        .sum();
+-    let own_image_height = if tree
+-        .borrow_node(id)
+-        .and_then(|node| {
+-            node.as_element()
+-                .map(|element| element.local.as_ref() == "img")
+-        })
+-        .unwrap_or(false)
+-    {
+-        explicit_height
+-    } else {
+-        0.0
+-    };
+-    let content_height = estimate_text_height(tree, id, styles, assumed_width)
+-        .max(explicit_height)
+-        .max(descendant_image_height + own_image_height);
+-    let margins = style
+-        .map(|style| (style.margin.top + style.margin.bottom).max(0.0))
+-        .unwrap_or(0.0);
+-    content_height + margins
+-}
+-
+-/// Largest definite (px) width among `id` and its descendants. Used to cap an
+-/// auto-width floated figure: a Wikipedia thumbnail is `<figure ...><img
+-/// width=250><figcaption>long text</figcaption></figure>`, and without a cap
+-/// the caption's unwrapped one-line max-content width (~700px) sizes the float
+-/// and starves the adjacent flow column to nothing. Real browsers size the
+-/// figure to the image (display:table) and wrap the caption; the image's
+-/// definite width is the bound that reproduces that.
+-fn max_definite_descendant_width(
+-    tree: &DomTree,
+-    id: NodeId,
+-    styles: &HashMap<NodeId, crate::LayoutStyle>,
+-) -> Option<f32> {
+-    let mut best: Option<f32> = None;
+-    for d in tree.descendants(id) {
+-        if let Some(crate::Dimension::Px(w)) = styles.get(&d).map(|s| s.width.clone()) {
+-            if w > 0.0 {
+-                best = Some(best.map_or(w, |b: f32| b.max(w)));
+-            }
+-        }
+-    }
+-    best
+-}
+-
+-/// Fixed content descendants can floor a table's intrinsic minimum when the
+-/// generic grid measurement fails to surface them through an intervening
+-/// formatting context. Width hints on cells/rows/columns are different: the
+-/// CSS table algorithm treats those as preferred column constraints, so they
+-/// must remain shrinkable down to the content minimum.
+-fn max_definite_table_content_width(
+-    tree: &DomTree,
+-    id: NodeId,
++    id: NodeId,
+     styles: &HashMap<NodeId, crate::LayoutStyle>,
+ ) -> Option<f32> {
+     let mut best: Option<f32> = None;
+@@ -15550,211 +15035,6 @@ fn max_definite_table_content_width(
+     best
+ }
+ 
+-fn establishes_block_formatting_context(style: &crate::LayoutStyle) -> bool {
+-    matches!(style.display, crate::Display::Flex | crate::Display::Grid)
+-        || effective_container_type(style) != crate::ContainerType::Normal
+-        || style.flow_root
+-        || (style.overflow_scroll_container && !style.overflow_propagated_to_viewport)
+-        || style.is_inline_block
+-        || style.float.is_some()
+-        || matches!(style.position, Some(taffy::Position::Absolute))
+-}
+-
+-fn clear_matches_float_sides(clear: crate::Clear, has_left: bool, has_right: bool) -> bool {
+-    (!has_left || matches!(clear, crate::Clear::Left | crate::Clear::Both))
+-        && (!has_right || matches!(clear, crate::Clear::Right | crate::Clear::Both))
+-}
+-
+-fn has_deferred_or_auto_margin(style: &crate::LayoutStyle) -> bool {
+-    style.margin_auto.iter().any(|value| *value)
+-        || style.margin_expressions.iter().any(Option::is_some)
+-}
+-
+-fn is_structural_native_clear_box(tree: &DomTree, id: NodeId, style: &crate::LayoutStyle) -> bool {
+-    style.display == crate::Display::Block
+-        && !style.display_contents
+-        && !style.is_table_box
+-        && !style.is_inline_block
+-        && !style.flow_root
+-        && !style.overflow_hidden
+-        && effective_container_type(style) == crate::ContainerType::Normal
+-        && style.float.is_none()
+-        && style.clear.is_some()
+-        && !matches!(style.position, Some(taffy::Position::Absolute))
+-        && tree.text_content(id).trim().is_empty()
+-        && style.before_pseudo.is_none()
+-        && style.after_pseudo.is_none()
+-}
+-
+-fn is_structural_native_float_pseudo(style: &crate::LayoutStyle) -> bool {
+-    style.display != crate::Display::None
+-        && style.display != crate::Display::Inline
+-        && !style.display_contents
+-        && !style.is_inline_block
+-        && (!style.flow_root || style.is_table_box)
+-        && !style.overflow_hidden
+-        && effective_container_type(style) == crate::ContainerType::Normal
+-        && style.float.is_none()
+-        && !matches!(style.position, Some(taffy::Position::Absolute))
+-        && style
+-            .before_content
+-            .as_deref()
+-            .map_or(true, |content| content.trim().is_empty())
+-}
+-
+-/// Native taffy floats are currently sound for a deliberately small structural
+-/// subset: a flat block band made from boxed direct floats, boxed block flow,
+-/// and empty generated/direct clearance boxes. Text nodes directly in the
+-/// parent, transparent wrappers, independent formatting contexts, and tables
+-/// retain the synthetic float-zone path.
+-fn can_use_native_float_band(
+-    tree: &DomTree,
+-    parent_style: &crate::LayoutStyle,
+-    dom_children: &[NodeId],
+-    styles: &HashMap<NodeId, crate::LayoutStyle>,
+-) -> bool {
+-    if parent_style.display != crate::Display::Block
+-        || parent_style.internal_flex_container
+-        || parent_style.is_inline_block
+-        || parent_style.is_table_box
+-        || matches!(parent_style.position, Some(taffy::Position::Absolute))
+-        || !matches!(
+-            parent_style.width,
+-            crate::Dimension::Auto | crate::Dimension::Px(_) | crate::Dimension::Percent(_)
+-        )
+-        || parent_style.size_expressions[0].is_some()
+-    {
+-        return false;
+-    }
+-
+-    let mut has_left = false;
+-    let mut has_right = false;
+-    let mut saw_float = false;
+-    let mut saw_clear_after_floats = false;
+-    let mut saw_flow_after_floats = false;
+-    let mut has_resolved_float_margin = false;
+-
+-    if let Some(before) = parent_style.before_pseudo.as_deref() {
+-        if !is_structural_native_float_pseudo(before) {
+-            return false;
+-        }
+-    }
+-
+-    for &id in dom_children {
+-        let Some(node) = tree.borrow_node(id) else {
+-            continue;
+-        };
+-        if !node.is_element() {
+-            // Comments, doctypes, and processing instructions generate no
+-            // formatting box and cannot split a float band. In particular,
+-            // Bootstrap labels closing navbar wrappers with non-empty HTML
+-            // comments between the floated header and ordinary collapse
+-            // block. Only actual non-whitespace text requires the legacy
+-            // inline float path.
+-            if matches!(
+-                &node.data,
+-                obscura_dom::tree::NodeData::Text { contents }
+-                    if !contents.trim().is_empty()
+-            ) {
+-                return false;
+-            }
+-            continue;
+-        }
+-        let Some(style) = styles.get(&id) else {
+-            return false;
+-        };
+-        if style.display == crate::Display::None {
+-            continue;
+-        }
+-
+-        if let Some(side) = style.float {
+-            if saw_clear_after_floats
+-                || saw_flow_after_floats
+-                || style.display_contents
+-                || style.is_table_box
+-                || matches!(style.position, Some(taffy::Position::Absolute))
+-                || !matches!(
+-                    style.width,
+-                    crate::Dimension::Auto | crate::Dimension::Px(_) | crate::Dimension::Percent(_)
+-                )
+-                || style.size_expressions[0].is_some()
+-                || has_deferred_or_auto_margin(style)
+-            {
+-                return false;
+-            }
+-            // Font and viewport margins already have used pixel values here.
+-            has_resolved_float_margin |= style.margin_relative.iter().any(Option::is_some);
+-            saw_float = true;
+-            has_left |= side == crate::Float::Left;
+-            has_right |= side == crate::Float::Right;
+-        } else if is_structural_native_clear_box(tree, id, style) {
+-            if !saw_float {
+-                return false;
+-            }
+-            saw_clear_after_floats |= clear_matches_float_sides(
+-                style.clear.expect("structural clear has a side"),
+-                has_left,
+-                has_right,
+-            );
+-        } else if saw_float
+-            && style.display == crate::Display::Block
+-            && !style.display_contents
+-            && !style.is_inline_block
+-            && !style.is_table_box
+-            && !style.internal_flex_container
+-            && !matches!(style.position, Some(taffy::Position::Absolute))
+-        {
+-            // Gecko keeps an ordinary block's border box at the BFC's full
+-            // inline size and narrows only its descendant line boxes. A block
+-            // that establishes its own BFC (overflow/flow-root) instead moves
+-            // as one float-avoiding box. Taffy's native block float context
+-            // implements both branches; the old synthetic flex row could
+-            // represent neither distinction because it shrank every sibling's
+-            // outer box beside the float.
+-            saw_flow_after_floats = true;
+-        } else {
+-            return false;
+-        }
+-    }
+-
+-    // shortcut: independent contexts retain their old path until native BFC float avoidance handles margins and fit.
+-    if has_resolved_float_margin {
+-        for &id in dom_children {
+-            let Some(style) = styles.get(&id) else { continue; };
+-            if style.float.is_some() || style.display == crate::Display::None {
+-                continue;
+-            }
+-            if (is_in_flow_block_level(style) && establishes_block_formatting_context(style))
+-                || tree.descendants(id).into_iter().any(|child| {
+-                    styles.get(&child).is_some_and(|style| {
+-                        (style.float.is_some() || is_in_flow_block_level(style))
+-                            && establishes_block_formatting_context(style)
+-                    })
+-                })
+-            {
+-                return false;
+-            }
+-        }
+-    }
+-
+-    if let Some(after) = parent_style.after_pseudo.as_deref() {
+-        if !is_structural_native_float_pseudo(after) {
+-            return false;
+-        }
+-        if let Some(clear) = after.clear {
+-            saw_clear_after_floats |= clear_matches_float_sides(clear, has_left, has_right);
+-        }
+-    }
+-
+-    // Taffy represents scroll-container overflow as a real BFC root. Plain
+-    // `clip` does not establish a BFC, and viewport-propagated overflow leaves
+-    // its source box visible. Other Obscura BFC markers do not yet have a
+-    // distinct taffy-side representation, so they are not an escape signal.
+-    let parent_is_native_bfc =
+-        parent_style.overflow_scroll_container && !parent_style.overflow_propagated_to_viewport;
+-    saw_float && (saw_flow_after_floats || saw_clear_after_floats || parent_is_native_bfc)
+-}
+-
+ fn set_native_float_clear(
+     taffy_tree: &mut TaffyTree<usize>,
+     node: taffy::NodeId,
+@@ -15786,809 +15066,6 @@ fn set_native_float_clear(
+     let _ = taffy_tree.set_style(node, native);
+ }
+ 
+-#[allow(clippy::too_many_arguments)]
+-fn build_children_with_native_float_band(
+-    tree: &DomTree,
+-    parent_id: NodeId,
+-    parent_style: &crate::LayoutStyle,
+-    dom_children: &[NodeId],
+-    taffy_tree: &mut TaffyTree<usize>,
+-    id_map: &mut HashMap<taffy::NodeId, NodeId>,
+-    words: &mut HashMap<taffy::NodeId, (NodeId, String)>,
+-    engine: &mut crate::inline::TextEngine,
+-    ifc_items: &mut IfcRegistry,
+-    styles: &HashMap<NodeId, crate::LayoutStyle>,
+-) -> Vec<taffy::NodeId> {
+-    let mut result = Vec::new();
+-    for (kind, pseudo) in [
+-        (
+-            GeneratedBoxKind::Before,
+-            parent_style.before_pseudo.as_deref(),
+-        ),
+-        (
+-            GeneratedBoxKind::After,
+-            parent_style.after_pseudo.as_deref(),
+-        ),
+-    ] {
+-        if kind == GeneratedBoxKind::After {
+-            for &id in dom_children {
+-                let Some(style) = styles.get(&id) else {
+-                    continue;
+-                };
+-                if style.float.is_none()
+-                    && style.display == crate::Display::Block
+-                    && !establishes_block_formatting_context(style)
+-                {
+-                    ifc_items.float_aware_blocks.insert(id);
+-                }
+-                for node in build_any(
+-                    tree, id, taffy_tree, id_map, words, engine, ifc_items, styles,
+-                ) {
+-                    set_native_float_clear(taffy_tree, node, style, false);
+-                    result.push(node);
+-                }
+-            }
+-        }
+-        if let Some((nodes, _)) = build_in_flow_pseudo(
+-            parent_id, kind, pseudo, taffy_tree, words, engine, ifc_items,
+-        ) {
+-            if let Some(style) = pseudo {
+-                for node in nodes {
+-                    set_native_float_clear(taffy_tree, node, style, true);
+-                    result.push(node);
+-                }
+-            }
+-        }
+-    }
+-    result
+-}
+-
+-fn build_children_with_float_zone(
+-    tree: &DomTree,
+-    parent_id: NodeId,
+-    dom_children: &[NodeId],
+-    taffy_tree: &mut TaffyTree<usize>,
+-    id_map: &mut HashMap<taffy::NodeId, NodeId>,
+-    words: &mut HashMap<taffy::NodeId, (NodeId, String)>,
+-    engine: &mut crate::inline::TextEngine,
+-    ifc_items: &mut IfcRegistry,
+-    styles: &HashMap<NodeId, crate::LayoutStyle>,
+-) -> Vec<taffy::NodeId> {
+-    let is_float = |cid: NodeId| {
+-        styles
+-            .get(&cid)
+-            .map(|style| style.display != crate::Display::None && style.float.is_some())
+-            .unwrap_or(false)
+-    };
+-
+-    // A definite-height block whose only substantive contents are either one
+-    // full-width float or one percentage float followed by one percentage
+-    // inline atom has a bounded, single float band.  The general legacy path
+-    // below cannot represent that shape: it puts the float in an auto-width,
+-    // zero-height escape wrapper, so both percentage axes resolve against an
+-    // indefinite synthetic box.  A Bootstrap `width:100%;height:100%` column
+-    // then collapses or moves away from block-start, and the equally common
+-    // `[float:left;width:50%][inline-block;width:50%]` control row gives the
+-    // float zero size.
+-    //
+-    // Keep this deliberately narrower than a float manager.  In this exact
+-    // one-band case a full-size flex row is only a placement representation:
+-    // its percentage basis is the real containing block's content box, its
+-    // block-start is the normal flow position, and it cannot incorrectly
+-    // contain an escaping float because the parent already owns a definite
+-    // block size.  Text, multiple flow siblings, auto sizes, and floats that
+-    // can extend beyond an auto-height parent retain the general path.
+-    let parent_has_definite_height = styles.get(&parent_id).is_some_and(|parent| {
+-        matches!(
+-            parent.height,
+-            crate::Dimension::Px(_) | crate::Dimension::Percent(_)
+-        ) && parent.size_expressions[1].is_none()
+-    });
+-    let parent_has_clearfix = styles.get(&parent_id).is_some_and(|parent| {
+-        parent.after_pseudo.as_deref().is_some_and(|after| {
+-            matches!(after.clear, Some(crate::Clear::Left | crate::Clear::Both))
+-                && has_in_flow_generated_pseudo(Some(after))
+-        })
+-    });
+-    let parent_min_height = styles
+-        .get(&parent_id)
+-        .and_then(|parent| match parent.min_height {
+-            crate::Dimension::Px(value) => Some(value),
+-            _ => None,
+-        });
+-    if parent_has_definite_height || parent_has_clearfix || parent_min_height.is_some() {
+-        let fills_axis = |value: f32| (value - 1.0).abs() < 0.001;
+-        let substantive: Vec<NodeId> = dom_children
+-            .iter()
+-            .copied()
+-            .filter(|cid| {
+-                tree.borrow_node(*cid).is_some_and(|node| {
+-                    if node.is_element() {
+-                        styles
+-                            .get(cid)
+-                            .is_some_and(|style| style.display != crate::Display::None)
+-                    } else {
+-                        !tree.text_content(*cid).trim().is_empty()
+-                    }
+-                })
+-            })
+-            .collect();
+-        let floated: Vec<NodeId> = substantive
+-            .iter()
+-            .copied()
+-            .filter(|cid| is_float(*cid))
+-            .collect();
+-        if floated.len() == 1 {
+-            let float_dom = floated[0];
+-            let float_style = styles.get(&float_dom);
+-            let float_percent_width = float_style.and_then(|style| match style.width {
+-                crate::Dimension::Percent(value) => Some(value),
+-                _ => None,
+-            });
+-            let float_fills_height = float_style.is_some_and(|style| {
+-                matches!(style.height, crate::Dimension::Percent(value) if fills_axis(value))
+-                    && style.size_expressions[1].is_none()
+-            });
+-            let float_pixel_height = float_style.and_then(|style| match style.height {
+-                crate::Dimension::Px(value) if style.size_expressions[1].is_none() => Some(value),
+-                _ => None,
+-            });
+-            let float_has_definite_height = float_pixel_height.is_some() || float_fills_height;
+-            let height_is_already_contained = parent_has_definite_height
+-                || parent_has_clearfix
+-                || parent_min_height
+-                    .zip(float_pixel_height)
+-                    .is_some_and(|(minimum, height)| minimum + 0.001 >= height);
+-            let sole_full_width_float = substantive.len() == 1
+-                && float_percent_width.is_some_and(fills_axis)
+-                && float_has_definite_height
+-                && height_is_already_contained;
+-            let split_band_flow = if parent_has_definite_height
+-                && substantive.len() == 2
+-                && substantive[0] == float_dom
+-                && float_style.and_then(|style| style.float) == Some(crate::Float::Left)
+-                && float_fills_height
+-            {
+-                let flow_dom = substantive[1];
+-                styles.get(&flow_dom).and_then(|flow_style| {
+-                    let flow_percent_width = match flow_style.width {
+-                        crate::Dimension::Percent(value) => value,
+-                        _ => return None,
+-                    };
+-                    let flow_fills_height = matches!(
+-                        flow_style.height,
+-                        crate::Dimension::Percent(value) if fills_axis(value)
+-                    ) && flow_style.size_expressions[1].is_none();
+-                    let widths_fill_one_band = float_percent_width.is_some_and(|float_width| {
+-                        float_width > 0.0
+-                            && flow_percent_width > 0.0
+-                            && (float_width + flow_percent_width - 1.0).abs() < 0.001
+-                    });
+-                    (flow_style.display != crate::Display::None
+-                        && !flow_style.display_contents
+-                        && flow_style.is_inline_block
+-                        && flow_fills_height
+-                        && widths_fill_one_band)
+-                        .then_some(flow_dom)
+-                })
+-            } else {
+-                None
+-            };
+-
+-            if sole_full_width_float || split_band_flow.is_some() {
+-                let float_node = build(
+-                    tree, float_dom, taffy_tree, id_map, words, engine, ifc_items, styles,
+-                );
+-                // The split-band guard admits only a boxed inline-block
+-                // element, so it must be built as one atomic box. Calling
+-                // `build_any` here would be needlessly fragile: its text and
+-                // transparent-inline branches may fan out into several nodes,
+-                // and discovering that only after construction would leave
+-                // detached nodes behind when falling back to the general path.
+-                let flow_node = split_band_flow.and_then(|flow_dom| {
+-                    build(
+-                        tree, flow_dom, taffy_tree, id_map, words, engine, ifc_items, styles,
+-                    )
+-                });
+-                if let Some(float_node) = float_node {
+-                    if sole_full_width_float || flow_node.is_some() {
+-                        let children: Vec<taffy::NodeId> = [Some(float_node), flow_node]
+-                            .into_iter()
+-                            .flatten()
+-                            .collect();
+-                        let band_style = taffy::Style {
+-                            display: taffy::style::Display::Flex,
+-                            flex_direction: taffy::FlexDirection::Row,
+-                            flex_wrap: taffy::FlexWrap::NoWrap,
+-                            align_items: Some(taffy::AlignItems::FLEX_START),
+-                            size: taffy::Size {
+-                                width: taffy::Dimension::percent(1.0),
+-                                height: if parent_has_definite_height {
+-                                    taffy::Dimension::percent(1.0)
+-                                } else {
+-                                    taffy::Dimension::auto()
+-                                },
+-                            },
+-                            ..Default::default()
+-                        };
+-                        if let Ok(band) = taffy_tree.new_with_children(band_style, &children) {
+-                            return vec![band];
+-                        }
+-                    }
+-                }
+-            }
+-        }
+-    }
+-
+-    // A block made entirely from inline-ish flow content and two or more
+-    // right floats is the classic utility/navigation bar. Right floats are
+-    // placed from the inline end inward, so their visual order is the reverse
+-    // of source order, while ordinary inline content keeps filling from the
+-    // start of the same band. Serializing each encountered float into its own
+-    // synthetic row reverses those two groups and can leave the entire bar
+-    // shrink-wrapped at the start.
+-    //
+-    // Model this bounded one-band case as [flow | reversed right-float group].
+-    // A nested group preserves every float's authored margins; only the
+-    // anonymous group receives the auto margin used to represent the free
+-    // space between the two sides.
+-    let right_floats: Vec<NodeId> = dom_children
+-        .iter()
+-        .copied()
+-        .filter(|cid| {
+-            styles.get(cid).map_or(false, |style| {
+-                style.float == Some(crate::Float::Right) && style.display != crate::Display::None
+-            })
+-        })
+-        .collect();
+-    let has_left_float = dom_children.iter().any(|cid| {
+-        styles.get(cid).map_or(false, |style| {
+-            style.float == Some(crate::Float::Left) && style.display != crate::Display::None
+-        })
+-    });
+-    let flow_is_inline = dom_children.iter().all(|cid| {
+-        let Some(node) = tree.borrow_node(*cid) else {
+-            return true;
+-        };
+-        if !node.is_element() || is_float(*cid) {
+-            return true;
+-        }
+-        styles
+-            .get(cid)
+-            .map_or(true, |style| style.display != crate::Display::Block)
+-    });
+-    if right_floats.len() >= 2 && !has_left_float && flow_is_inline {
+-        // Removing out-of-flow items must not remove the one collapsible
+-        // space between the inline items on either side of them. Collapse
+-        // any run of formatting whitespace to one representative node, while
+-        // dropping leading/trailing whitespace at the band edges.
+-        let mut flow_dom = Vec::new();
+-        let mut pending_whitespace = None;
+-        let mut has_flow_content = false;
+-        for &cid in dom_children {
+-            if is_float(cid) {
+-                continue;
+-            }
+-            let is_whitespace = tree.borrow_node(cid).map_or(false, |node| {
+-                !node.is_element() && tree.text_content(cid).trim().is_empty()
+-            });
+-            if is_whitespace {
+-                if has_flow_content && pending_whitespace.is_none() {
+-                    pending_whitespace = Some(cid);
+-                }
+-                continue;
+-            }
+-            if has_flow_content {
+-                if let Some(whitespace) = pending_whitespace.take() {
+-                    flow_dom.push(whitespace);
+-                }
+-            }
+-            flow_dom.push(cid);
+-            has_flow_content = true;
+-        }
+-        let mut row_children: Vec<taffy::NodeId> = flow_dom
+-            .into_iter()
+-            .flat_map(|cid| {
+-                build_any(
+-                    tree, cid, taffy_tree, id_map, words, engine, ifc_items, styles,
+-                )
+-            })
+-            .collect();
+-        let right_children: Vec<taffy::NodeId> = right_floats
+-            .iter()
+-            .rev()
+-            .filter_map(|cid| {
+-                build(
+-                    tree, *cid, taffy_tree, id_map, words, engine, ifc_items, styles,
+-                )
+-            })
+-            .collect();
+-        if !row_children.is_empty() && !right_children.is_empty() {
+-            let right_group_style = taffy::Style {
+-                display: taffy::style::Display::Flex,
+-                flex_direction: taffy::FlexDirection::Row,
+-                flex_wrap: taffy::FlexWrap::Wrap,
+-                margin: taffy::Rect {
+-                    top: taffy::style::LengthPercentageAuto::length(0.0),
+-                    right: taffy::style::LengthPercentageAuto::length(0.0),
+-                    bottom: taffy::style::LengthPercentageAuto::length(0.0),
+-                    left: taffy::style::LengthPercentageAuto::auto(),
+-                },
+-                ..Default::default()
+-            };
+-            if let Ok(right_group) =
+-                taffy_tree.new_with_children(right_group_style, &right_children)
+-            {
+-                row_children.push(right_group);
+-                let row_style = taffy::Style {
+-                    display: taffy::style::Display::Flex,
+-                    flex_direction: taffy::FlexDirection::Row,
+-                    flex_wrap: taffy::FlexWrap::Wrap,
+-                    align_items: Some(taffy::AlignItems::FLEX_START),
+-                    size: taffy::Size {
+-                        width: taffy::Dimension::percent(1.0),
+-                        height: taffy::Dimension::auto(),
+-                    },
+-                    ..Default::default()
+-                };
+-                if let Ok(row) = taffy_tree.new_with_children(row_style, &row_children) {
+-                    return vec![row];
+-                }
+-            }
+-        }
+-    }
+-
+-    let Some(float_idx) = dom_children.iter().position(|&cid| is_float(cid)) else {
+-        return dom_children
+-            .iter()
+-            .flat_map(|&cid| {
+-                build_any(
+-                    tree, cid, taffy_tree, id_map, words, engine, ifc_items, styles,
+-                )
+-            })
+-            .collect();
+-    };
+-
+-    let mut result: Vec<taffy::NodeId> = dom_children[..float_idx]
+-        .iter()
+-        .flat_map(|&cid| {
+-            build_any(
+-                tree, cid, taffy_tree, id_map, words, engine, ifc_items, styles,
+-            )
+-        })
+-        .collect();
+-
+-    let float_side = styles.get(&dom_children[float_idx]).and_then(|s| s.float);
+-
+-    // Opposing header floats share one float band even when an empty legacy
+-    // compatibility box sits between them. This is the classic left-logo /
+-    // right-tagline header: serializing the two synthetic rows doubles the
+-    // header height and pushes every later box down. Real float placement
+-    // scans the same BFC band and puts the second float against the opposite
+-    // edge when both margin boxes fit.
+-    let is_empty_bridge = |cid: NodeId| {
+-        let Some(node) = tree.borrow_node(cid) else {
+-            return true;
+-        };
+-        if !node.is_element() {
+-            return tree.text_content(cid).trim().is_empty();
+-        }
+-        let style = styles.get(&cid);
+-        if style.is_some_and(|style| style.display == crate::Display::None) {
+-            return true;
+-        }
+-        let no_size = style
+-            .map(|style| {
+-                matches!(style.width, crate::Dimension::Auto)
+-                    && matches!(style.height, crate::Dimension::Auto)
+-                    && matches!(style.min_width, crate::Dimension::Auto)
+-                    && matches!(style.min_height, crate::Dimension::Auto)
+-                    && matches!(style.max_width, crate::Dimension::Auto)
+-                    && matches!(style.max_height, crate::Dimension::Auto)
+-                    && style.margin == crate::Edges::default()
+-                    && style.padding == crate::Edges::default()
+-                    && style.padding_percent.iter().all(|value| value.is_none())
+-                    && style.border == crate::Edges::default()
+-                    && style.before_pseudo.is_none()
+-                    && style.after_pseudo.is_none()
+-            })
+-            .unwrap_or(true);
+-        no_size && tree.text_content(cid).trim().is_empty()
+-    };
+-    let mut opposite_idx = float_idx + 1;
+-    while opposite_idx < dom_children.len() && is_empty_bridge(dom_children[opposite_idx]) {
+-        opposite_idx += 1;
+-    }
+-    let opposite_side = dom_children
+-        .get(opposite_idx)
+-        .and_then(|cid| styles.get(cid))
+-        .and_then(|style| (style.display != crate::Display::None).then_some(style.float))
+-        .flatten();
+-    if opposite_side.is_some() && opposite_side != float_side {
+-        let first = build(
+-            tree,
+-            dom_children[float_idx],
+-            taffy_tree,
+-            id_map,
+-            words,
+-            engine,
+-            ifc_items,
+-            styles,
+-        );
+-        let second = build(
+-            tree,
+-            dom_children[opposite_idx],
+-            taffy_tree,
+-            id_map,
+-            words,
+-            engine,
+-            ifc_items,
+-            styles,
+-        );
+-        let row_children: Vec<taffy::NodeId> = match float_side {
+-            Some(crate::Float::Left) => [first, second].into_iter().flatten().collect(),
+-            _ => [second, first].into_iter().flatten().collect(),
+-        };
+-        let row_style = taffy::Style {
+-            display: taffy::style::Display::Flex,
+-            flex_direction: taffy::FlexDirection::Row,
+-            justify_content: Some(taffy::JustifyContent::SPACE_BETWEEN),
+-            align_items: Some(taffy::AlignItems::FLEX_START),
+-            size: taffy::Size {
+-                width: taffy::Dimension::percent(1.0),
+-                height: taffy::Dimension::auto(),
+-            },
+-            ..Default::default()
+-        };
+-        if let Ok(row) = taffy_tree.new_with_children(row_style, &row_children) {
+-            result.push(row);
+-        }
+-        result.extend(dom_children[opposite_idx + 1..].iter().flat_map(|&cid| {
+-            build_any(
+-                tree, cid, taffy_tree, id_map, words, engine, ifc_items, styles,
+-            )
+-        }));
+-        return result;
+-    }
+-
+-    // A run of two or more consecutively floated siblings (the classic
+-    // float-grid idiom: several `float:left; width:N%` boxes forming columns,
+-    // e.g. craigslist's `.sites .box{float:left;width:23%}` site directory) is
+-    // not the single-float-beside-flow shape handled below: real float layout
+-    // places the run side by side, wrapping to a new line when the row fills.
+-    // Model the run as a wrapping flex row. Whitespace-only text between the
+-    // floats does not break the run.
+-    let mut run_end = float_idx + 1;
+-    let mut float_count = 1usize;
+-    while run_end < dom_children.len() {
+-        let cid = dom_children[run_end];
+-        if is_float(cid) && styles.get(&cid).and_then(|style| style.float) == float_side {
+-            float_count += 1;
+-            run_end += 1;
+-        } else if tree.borrow_node(cid).map_or(false, |n| !n.is_element())
+-            && tree.text_content(cid).trim().is_empty()
+-        {
+-            run_end += 1;
+-        } else {
+-            break;
+-        }
+-    }
+-    if float_count >= 2 {
+-        let mut run_children: Vec<taffy::NodeId> = dom_children[float_idx..run_end]
+-            .iter()
+-            // Formatting whitespace between floats does not generate an
+-            // in-flow flex item or consume horizontal space.
+-            .filter(|&&cid| styles.get(&cid).and_then(|s| s.float) == float_side)
+-            .flat_map(|&cid| {
+-                build_any(
+-                    tree, cid, taffy_tree, id_map, words, engine, ifc_items, styles,
+-                )
+-            })
+-            .collect();
+-        // A common navigation-bar shape is a run of left floats followed by
+-        // one right float. The right float still scans the current float band:
+-        // it does not start a new row merely because multiple left floats
+-        // precede it. Keep the run in one wrapping row and use an auto inline
+-        // margin to reserve all remaining space before the opposing float.
+-        //
+-        // This stays deliberately narrower than a general float manager. In
+-        // particular, multiple right floats have reverse source-order
+-        // placement semantics and need their own representation.
+-        let trailing_right = (float_side == Some(crate::Float::Left)
+-            && dom_children
+-                .get(run_end)
+-                .and_then(|cid| styles.get(cid))
+-                .and_then(|style| (style.display != crate::Display::None).then_some(style.float))
+-                .flatten()
+-                == Some(crate::Float::Right))
+-        .then(|| dom_children[run_end]);
+-        if let Some(right_dom) = trailing_right {
+-            let right = build(
+-                tree, right_dom, taffy_tree, id_map, words, engine, ifc_items, styles,
+-            );
+-            if let Some(right) = right {
+-                if let Ok(current) = taffy_tree.style(right) {
+-                    let mut pushed_right = current.clone();
+-                    pushed_right.margin.left = taffy::style::LengthPercentageAuto::auto();
+-                    let _ = taffy_tree.set_style(right, pushed_right);
+-                }
+-                run_children.push(right);
+-                let row_style = taffy::Style {
+-                    display: taffy::style::Display::Flex,
+-                    flex_direction: taffy::FlexDirection::Row,
+-                    flex_wrap: taffy::FlexWrap::Wrap,
+-                    align_items: Some(taffy::AlignItems::FLEX_START),
+-                    size: taffy::Size {
+-                        width: taffy::Dimension::percent(1.0),
+-                        height: taffy::Dimension::auto(),
+-                    },
+-                    ..Default::default()
+-                };
+-                if let Ok(row) = taffy_tree.new_with_children(row_style, &run_children) {
+-                    result.push(row);
+-                }
+-                result.extend(build_children_with_float_zone(
+-                    tree,
+-                    parent_id,
+-                    &dom_children[run_end + 1..],
+-                    taffy_tree,
+-                    id_map,
+-                    words,
+-                    engine,
+-                    ifc_items,
+-                    styles,
+-                ));
+-                return result;
+-            }
+-        }
+-        let row_style = taffy::Style {
+-            display: taffy::style::Display::Flex,
+-            flex_direction: taffy::FlexDirection::Row,
+-            flex_wrap: taffy::FlexWrap::Wrap,
+-            align_items: Some(taffy::AlignItems::FLEX_START),
+-            // This anonymous row represents the float band's available
+-            // inline size. Make that size definite before flex line
+-            // collection: leaving it auto lets intrinsic sizing wrap a set
+-            // of percentage floats before the parent later stretches the row.
+-            size: taffy::Size {
+-                width: taffy::Dimension::percent(1.0),
+-                height: taffy::Dimension::auto(),
+-            },
+-            ..Default::default()
+-        };
+-        if let Ok(row) = taffy_tree.new_with_children(row_style, &run_children) {
+-            result.push(row);
+-        }
+-        result.extend(build_children_with_float_zone(
+-            tree,
+-            parent_id,
+-            &dom_children[run_end..],
+-            taffy_tree,
+-            id_map,
+-            words,
+-            engine,
+-            ifc_items,
+-            styles,
+-        ));
+-        return result;
+-    }
+-
+-    // Stop growing the zone once the flow siblings collected so far would
+-    // already fill (an estimate of) the float's own height: real float
+-    // reflow ends when normal-flow content passes the float's bottom edge,
+-    // Headings do not terminate a CSS float's influence by themselves.
+-    // Without this, a short floated thumbnail (a few hundred px) dragged an
+-    // entire multi-paragraph section into a narrow flow column alongside it
+-    // — visibly wrong wrapping plus a large empty gap once the (much
+-    // shorter) float ran out, both from treating "next heading" as the only
+-    // bound. The estimate is necessarily rough (actual available width is a
+-    // taffy layout result we don't have yet at tree-build time), but even an
+-    // approximate bound beats an unbounded one.
+-    let float_height_budget = estimate_float_height(tree, dom_children[float_idx], styles);
+-    const ASSUMED_FLOW_WIDTH: f32 = 500.0;
+-    // `clear` on a sibling ends the zone: the cleared element moves below the
+-    // float (the clearfix idiom), so it must not join the flow column beside it.
+-    let clears_this_float = |cid: NodeId| {
+-        let Some(c) = styles.get(&cid).and_then(|style| {
+-            (style.display != crate::Display::None)
+-                .then_some(style.clear)
+-                .flatten()
+-        }) else {
+-            return false;
+-        };
+-        match (float_side, c) {
+-            (_, crate::Clear::Both) => true,
+-            (Some(crate::Float::Left), crate::Clear::Left) => true,
+-            (Some(crate::Float::Right), crate::Clear::Right) => true,
+-            _ => false,
+-        }
+-    };
+-    let mut zone_end = float_idx + 1;
+-    let mut flow_height_estimate = 0.0f32;
+-    while zone_end < dom_children.len()
+-        && !is_float(dom_children[zone_end])
+-        && !clears_this_float(dom_children[zone_end])
+-    {
+-        flow_height_estimate +=
+-            estimate_flow_sibling_height(tree, dom_children[zone_end], styles, ASSUMED_FLOW_WIDTH);
+-        zone_end += 1;
+-        if flow_height_estimate >= float_height_budget {
+-            break;
+-        }
+-    }
+-    // The float itself is always an element (only elements get style
+-    // entries, and `is_float` above required one), so a direct `build` call
+-    // is correct here; only its flow siblings need the word-splitting `build_any`.
+-    let float_taffy = build(
+-        tree,
+-        dom_children[float_idx],
+-        taffy_tree,
+-        id_map,
+-        words,
+-        engine,
+-        ifc_items,
+-        styles,
+-    );
+-    // Cap an auto-width float at its widest definite-width descendant so a long
+-    // wrappable caption cannot inflate it to the caption's one-line max-content
+-    // width and starve the flow column beside it (the Wikipedia-thumbnail /
+-    // article-body-collapses-to-one-word-per-line bug). Only when the float is
+-    // itself auto-width and actually contains such a box; text-only floats
+-    // (pull quotes, sized infoboxes) are left to normal shrink-to-fit.
+-    if let Some(float_id) = float_taffy {
+-        let float_dom = dom_children[float_idx];
+-        let float_auto = styles
+-            .get(&float_dom)
+-            .map(|s| matches!(s.width, crate::Dimension::Auto))
+-            .unwrap_or(true);
+-        let float_is_table = styles
+-            .get(&float_dom)
+-            .is_some_and(|style| style.is_table_box);
+-        if float_auto && float_is_table {
+-            if let Some(w) = max_definite_descendant_width(tree, float_dom, styles) {
+-                if let Ok(cur) = taffy_tree.style(float_id) {
+-                    let mut st = cur.clone();
+-                    // A little slack for the figure's own border/padding so the
+-                    // image is not clipped; the caption still wraps to ~image width.
+-                    st.max_size.width = taffy::Dimension::length(w + 12.0);
+-                    let _ = taffy_tree.set_style(float_id, st);
+-                }
+-            }
+-        }
+-    }
+-    match float_taffy {
+-        Some(float_id) => {
+-            let flow_column_style = taffy::Style {
+-                display: taffy::style::Display::Block,
+-                flex_grow: 1.0,
+-                flex_shrink: 1.0,
+-                flex_basis: taffy::Dimension::length(0.0),
+-                min_size: taffy::Size {
+-                    width: taffy::Dimension::length(0.0),
+-                    height: taffy::Dimension::auto(),
+-                },
+-                ..Default::default()
+-            };
+-            let flow_dom = &dom_children[float_idx + 1..zone_end];
+-            let flow_column = if flow_dom.is_empty() {
+-                taffy_tree.new_leaf(flow_column_style).ok()
+-            } else {
+-                // The zone is still an ordinary block formatting context:
+-                // consecutive text/inline siblings must share inline runs,
+-                // while block siblings stack. Building each sibling directly
+-                // into a flex column makes every link a separate stretched
+-                // row. Reuse the mixed-block builder, but leave this anonymous
+-                // wrapper out of the DOM id map so it cannot overwrite the
+-                // real parent's rectangle.
+-                let mut flow_style = styles.get(&parent_id).cloned().unwrap_or_default();
+-                flow_style.before_content = None;
+-                flow_style.after_content = None;
+-                let column = build_mixed_block(
+-                    tree,
+-                    parent_id,
+-                    &flow_style,
+-                    flow_column_style,
+-                    false,
+-                    flow_dom,
+-                    taffy_tree,
+-                    id_map,
+-                    words,
+-                    engine,
+-                    ifc_items,
+-                    styles,
+-                );
+-                if let Some(column_id) = column {
+-                    id_map.remove(&column_id);
+-                }
+-                column
+-            };
+-
+-            let row_style = taffy::Style {
+-                display: taffy::style::Display::Flex,
+-                flex_direction: taffy::FlexDirection::Row,
+-                align_items: Some(taffy::AlignItems::FLEX_START),
+-                size: taffy::Size {
+-                    width: taffy::Dimension::percent(1.0),
+-                    height: taffy::Dimension::auto(),
+-                },
+-                ..Default::default()
+-            };
+-            // A float does not contribute to the height of a non-BFC block
+-            // that contains it. Put an escaping float inside a zero-height,
+-            // overflow-visible wrapper: its real width still reserves the
+-            // current band, but its height can protrude into later descendant
+-            // blocks of the ancestor BFC. A matching `clear` or any remaining
+-            // direct full-width sibling keeps the old containing row, since
+-            // that content explicitly terminates the local float zone.
+-            let can_escape = zone_end == dom_children.len()
+-                && styles
+-                    .get(&parent_id)
+-                    .map(|style| !establishes_block_formatting_context(style))
+-                    .unwrap_or(false);
+-            let row_float = if can_escape {
+-                let wrapper_style = taffy::Style {
+-                    display: taffy::style::Display::Block,
+-                    flex_grow: 0.0,
+-                    flex_shrink: 0.0,
+-                    size: taffy::Size {
+-                        width: taffy::Dimension::auto(),
+-                        height: taffy::Dimension::length(0.0),
+-                    },
+-                    ..Default::default()
+-                };
+-                taffy_tree
+-                    .new_with_children(wrapper_style, &[float_id])
+-                    .ok()
+-                    .unwrap_or(float_id)
+-            } else {
+-                float_id
+-            };
+-            let row_children: Vec<taffy::NodeId> = match float_side {
+-                Some(crate::Float::Left) => [Some(row_float), flow_column]
+-                    .into_iter()
+-                    .flatten()
+-                    .collect(),
+-                _ => [flow_column, Some(row_float)]
+-                    .into_iter()
+-                    .flatten()
+-                    .collect(),
+-            };
+-            if let Ok(row) = taffy_tree.new_with_children(row_style, &row_children) {
+-                result.push(row);
+-                if can_escape {
+-                    if let (Some(flow), Some(side)) = (flow_column, float_side) {
+-                        ifc_items.float_continuations.push(FloatContinuation {
+-                            owner: parent_id,
+-                            float: float_id,
+-                            flow,
+-                            side,
+-                        });
+-                    }
+-                }
+-            }
+-        }
+-        // The float itself failed to build (e.g. display:none resolved for
+-        // it specifically); still build its flow siblings so their content
+-        // is not silently lost.
+-        None => result.extend(
+-            dom_children[float_idx + 1..zone_end]
+-                .iter()
+-                .flat_map(|&cid| {
+-                    build_any(
+-                        tree, cid, taffy_tree, id_map, words, engine, ifc_items, styles,
+-                    )
+-                }),
+-        ),
+-    }
+-
+-    result.extend(dom_children[zone_end..].iter().flat_map(|&cid| {
+-        build_any(
+-            tree, cid, taffy_tree, id_map, words, engine, ifc_items, styles,
+-        )
+-    }));
+-    result
+-}
+-
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+@@ -18493,7 +16970,6 @@ mod tests {
+             .unwrap();
+         let style = &laid.styles[&body];
+         assert!(style.overflow_propagated_to_viewport);
+-        assert!(!establishes_block_formatting_context(style));
+         let taffy = crate::to_taffy_style(style);
+         assert_eq!(taffy.overflow.x, taffy::style::Overflow::Visible);
+         assert_eq!(taffy.overflow.y, taffy::style::Overflow::Visible);
+diff --git a/crates/obscura-render/src/lib.rs b/crates/obscura-render/src/lib.rs
+index a2e7fb97..78ce442c 100644
+--- a/crates/obscura-render/src/lib.rs
++++ b/crates/obscura-render/src/lib.rs
+@@ -2837,6 +2837,7 @@ pub(crate) fn to_taffy_style(style: &LayoutStyle) -> Style {
+         }
+     }
+ 
++    s.establishes_bfc = style.flow_root;
+     s.margin = rect_auto(style.margin, style.margin_auto);
+     s.padding = rect_lp_percent(style.padding, style.padding_percent);
+     s.border = rect_lp(style.border);
+diff --git a/crates/obscura-render/src/style.rs b/crates/obscura-render/src/style.rs
+index faf6c3b1..d98bfd14 100644
+--- a/crates/obscura-render/src/style.rs
++++ b/crates/obscura-render/src/style.rs
+@@ -927,8 +927,92 @@ fn legacy_display(value: &str) -> String {
+     single.to_string()
+ }
+ 
++/// Advance of `0` in the bundled sans face, in ems: the used size of `1ch`.
++const ZERO_ADVANCE_EM: f32 = 0.556;
++
++/// Rewrite length units the parsers have no variant for into ones they do:
++/// `ch` as ems, and the absolute units as pixels.
++fn canonical_length_units(value: &str) -> std::borrow::Cow<'_, str> {
++    const UNITS: [(&str, f32, &str); 6] = [
++        ("ch", ZERO_ADVANCE_EM, "em"),
++        ("pc", 16.0, "px"),
++        ("in", 96.0, "px"),
++        ("cm", 96.0 / 2.54, "px"),
++        ("mm", 96.0 / 25.4, "px"),
++        ("q", 96.0 / 101.6, "px"),
++    ];
++    // Nearly every value uses none of these units: find that out without
++    // tokenizing it.
++    let names_a_unit = value.as_bytes().windows(2).enumerate().any(|(at, pair)| {
++        (pair[0].is_ascii_digit() || pair[0] == b'.')
++            && match pair[1].to_ascii_lowercase() {
++                b'c' | b'i' | b'm' | b'q' => true,
++                // `pc`, not the everyday `px`.
++                b'p' => value.as_bytes().get(at + 2).is_some_and(|next| next.eq_ignore_ascii_case(&b'c')),
++                _ => false,
++            }
++    });
++    if !names_a_unit {
++        return std::borrow::Cow::Borrowed(value);
++    }
++    // An unquoted URL is one token, whatever its characters look like.
++    if value.contains("url(") {
++        return std::borrow::Cow::Borrowed(value);
++    }
++    let bytes = value.as_bytes();
++    let number_byte = |byte: u8| byte.is_ascii_digit() || byte == b'.';
++    let mut out = String::new();
++    let mut copied = 0;
++    let mut index = 0;
++    let mut quote = None;
++    while index < bytes.len() {
++        let byte = bytes[index];
++        if let Some(open) = quote {
++            quote = (byte != open).then_some(open);
++            index += 1;
++            continue;
++        }
++        if matches!(byte, b'"' | b'\'') {
++            quote = Some(byte);
++            index += 1;
++            continue;
++        }
++        let starts_number = number_byte(byte)
++            && index.checked_sub(1).is_none_or(|before| {
++                let before = bytes[before];
++                !(before.is_ascii_alphanumeric() || before >= 0x80
++                    || matches!(before, b'.' | b'_' | b'#' | b'%'))
++            });
++        if !starts_number {
++            index += 1;
++            continue;
++        }
++        let end = (index..bytes.len()).find(|&at| !number_byte(bytes[at])).unwrap_or(bytes.len());
++        let unit_end = (end..bytes.len())
++            .find(|&at| !bytes[at].is_ascii_alphanumeric())
++            .unwrap_or(bytes.len());
++        let unit = &value[end..unit_end];
++        if let (Some((_, scale, canonical)), Ok(number)) = (
++            UNITS.iter().find(|(name, ..)| unit.eq_ignore_ascii_case(name)),
++            value[index..end].parse::<f32>(),
++        ) {
++            out.push_str(&value[copied..index]);
++            out.push_str(&format!("{}{canonical}", number * scale));
++            copied = unit_end;
++        }
++        index = unit_end;
++    }
++    if copied == 0 {
++        return std::borrow::Cow::Borrowed(value);
++    }
++    out.push_str(&value[copied..]);
++    std::borrow::Cow::Owned(out)
++}
++
+ fn apply_value(style: &mut LayoutStyle, name: &str, value: &str) {
+     crate::computed::record(style, name, value);
++    let canonical = canonical_length_units(value);
++    let value = canonical.as_ref();
+     match name {
+         "direction" => {
+             match value.trim().to_ascii_lowercase().as_str() {
+@@ -2157,7 +2241,8 @@ fn webkit_line_clamp_value(value: &str) -> Option<Option<u32>> {
+ /// `CSS.supports(property, value)` and stylesheet `@supports` cannot drift.
+ pub fn supports_declaration(name: &str, value: &str) -> bool {
+     let name = name.trim().to_ascii_lowercase();
+-    let value = value.trim();
++    let canonical = canonical_length_units(value.trim());
++    let value = canonical.as_ref();
+     if value.is_empty() || has_invalid_supports_value_syntax(value) {
+         return false;
+     }
+@@ -2522,7 +2607,9 @@ pub fn supports_declaration(name: &str, value: &str) -> bool {
+             value.eq_ignore_ascii_case("none")
+         }
+         "contain" => value.eq_ignore_ascii_case("none"),
+-        "content-visibility" => value.eq_ignore_ascii_case("visible"),
++        "content-visibility" => {
++            value.eq_ignore_ascii_case("visible") || value.eq_ignore_ascii_case("hidden")
++        }
+         "content" => supports_content_value(value),
+         "animation-fill-mode" => parse_animation_fill_mode(value).is_some(),
+         "animation-play-state" => parse_animation_play_state(value).is_some(),
+diff --git a/vendor/taffy/src/compute/block.rs b/vendor/taffy/src/compute/block.rs
+index a499a420..b3e7f4c6 100644
+--- a/vendor/taffy/src/compute/block.rs
++++ b/vendor/taffy/src/compute/block.rs
+@@ -655,8 +655,12 @@ fn generate_item_list(
+             let is_table = child_style.is_table();
+             let is_scroll_container = overflow.x.is_scroll_container() || overflow.y.is_scroll_container();
+ 
+-            let is_in_same_bfc: bool =
+-                is_block && !is_table && position != Position::Absolute && is_not_floated && !is_scroll_container;
++            let is_in_same_bfc: bool = is_block
++                && !is_table
++                && position != Position::Absolute
++                && is_not_floated
++                && !is_scroll_container
++                && !child_style.establishes_bfc();
+ 
+             BlockItem {
+                 node_id: child_node_id,
+@@ -832,8 +836,9 @@ fn perform_final_layout_on_in_flow_children(
+                     item.node_id,
+                     Size::NONE,
+                     parent_size,
+-                    // available_space,
+-                    Size::MAX_CONTENT,
++                    // An auto width shrinks to fit the containing block.
++                    available_space
++                        .map_width(|_| AvailableSpace::Definite(f32_max(container_inner_width - item_non_auto_x_margin_sum, 0.0))),
+                     SizingMode::InherentSize,
+                     Line::TRUE,
+                 );
+diff --git a/vendor/taffy/src/style/block.rs b/vendor/taffy/src/style/block.rs
+index 954792ca..16000572 100644
+--- a/vendor/taffy/src/style/block.rs
++++ b/vendor/taffy/src/style/block.rs
+@@ -25,6 +25,12 @@ pub trait BlockItemStyle: CoreStyle {
+         false
+     }
+ 
++    /// Whether the item establishes an independent block formatting context of its own accord.
++    #[inline(always)]
++    fn establishes_bfc(&self) -> bool {
++        false
++    }
++
+     /// Whether the item is a floated
+     #[cfg(feature = "float_layout")]
+     #[inline(always)]
+diff --git a/vendor/taffy/src/style/mod.rs b/vendor/taffy/src/style/mod.rs
+index 6800d8f7..3795ea42 100644
+--- a/vendor/taffy/src/style/mod.rs
++++ b/vendor/taffy/src/style/mod.rs
+@@ -445,6 +445,9 @@ pub struct Style<S: CheapCloneStr = DefaultCheapStr> {
+     /// Whether a child is display:table or not. This affects children of block layouts.
+     /// This should really be part of `Display`, but it is currently seperate because table layout isn't implemented
+     pub item_is_table: bool,
++    /// Whether the node establishes an independent block formatting context although its display and
++    /// overflow would not (`display: flow-root`, layout containment).
++    pub establishes_bfc: bool,
+     /// Is it a replaced element like an image or form field?
+     /// <https://drafts.csswg.org/css-sizing-3/#min-content-zero>
+     pub item_is_replaced: bool,
+@@ -603,6 +606,7 @@ impl<S: CheapCloneStr> Style<S> {
+         dummy: core::marker::PhantomData,
+         display: Display::DEFAULT,
+         item_is_table: false,
++        establishes_bfc: false,
+         item_is_replaced: false,
+         item_aspect_ratio_is_intrinsic: false,
+         intrinsic_size_containment: Size { width: false, height: false },
+@@ -865,6 +869,11 @@ impl<S: CheapCloneStr> BlockItemStyle for Style<S> {
+         self.item_is_table
+     }
+ 
++    #[inline(always)]
++    fn establishes_bfc(&self) -> bool {
++        self.establishes_bfc
++    }
++
+     #[cfg(feature = "float_layout")]
+     #[inline(always)]
+     fn float(&self) -> Float {
+@@ -885,6 +894,11 @@ impl<T: BlockItemStyle> BlockItemStyle for &'_ T {
+         (*self).is_table()
+     }
+ 
++    #[inline(always)]
++    fn establishes_bfc(&self) -> bool {
++        (*self).establishes_bfc()
++    }
++
+     #[cfg(feature = "float_layout")]
+     #[inline(always)]
+     fn float(&self) -> Float {
+@@ -1238,6 +1252,7 @@ mod tests {
+             dummy: core::marker::PhantomData,
+             display: Default::default(),
+             item_is_table: false,
++            establishes_bfc: false,
+             item_is_replaced: false,
+             item_aspect_ratio_is_intrinsic: false,
+             intrinsic_size_containment: Size { width: false, height: false },
+-- 
+2.54.0 (Apple Git-157)
+

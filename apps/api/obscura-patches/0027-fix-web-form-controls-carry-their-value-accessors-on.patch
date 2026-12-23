@@ -1,0 +1,68 @@
+From 7f3201389bd2b5df07ac66431cd57928bd37be10 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 03:28:03 +0530
+Subject: [PATCH 27/78] fix(web): form controls carry their value accessors on
+ their own prototype
+
+---
+ crates/obscura-js/js/bootstrap.js           | 17 +++++++++++++++++
+ crates/obscura-js/src/web_platform_tests.rs | 18 ++++++++++++++++++
+ 2 files changed, 35 insertions(+)
+
+diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
+index a17d44dd..ccc5db57 100644
+--- a/crates/obscura-js/js/bootstrap.js
++++ b/crates/obscura-js/js/bootstrap.js
+@@ -15624,6 +15624,23 @@ for (const [name, tags] of Object.entries({
+   delete Element.prototype.form;
+ }
+ 
++// Frameworks take a control's native setter from its own interface prototype
++// (`Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set`).
++for (const [Interface, names] of [
++  [HTMLInputElement, 'value checked disabled name type placeholder files'],
++  [HTMLTextAreaElement, 'value disabled name type placeholder'],
++  [HTMLSelectElement, 'value disabled name type options selectedIndex'],
++  [HTMLOptionElement, 'value disabled selected'],
++  [HTMLButtonElement, 'value disabled name type'],
++]) {
++  for (const name of names.split(' ')) {
++    const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, name);
++    if (descriptor && !Object.getOwnPropertyDescriptor(Interface.prototype, name)) {
++      Object.defineProperty(Interface.prototype, name, { ...descriptor, enumerable: true });
++    }
++  }
++}
++
+ // URL members on ordinary elements make detached roots look like shadow hosts.
+ for (const name of ['protocol','username','password','host','hostname',
+     'port','pathname','search','hash','origin']) {
+diff --git a/crates/obscura-js/src/web_platform_tests.rs b/crates/obscura-js/src/web_platform_tests.rs
+index e463d829..f1665323 100644
+--- a/crates/obscura-js/src/web_platform_tests.rs
++++ b/crates/obscura-js/src/web_platform_tests.rs
+@@ -159,3 +159,21 @@ fn geometry_interfaces_compute_matrices_and_rects() {
+     assert_eq!(result, json!(["matrix(2, 4, 6, 8, 6, 8)", "matrix(0.5, 0, 0, 0.5, -5, -5)", "SyntaxError",
+         10, [-2, 1, 6], [], true]));
+ }
++
++/// React and Radix call these setters directly to change a control's value.
++#[test]
++fn form_controls_own_their_value_accessors() {
++    let mut rt = page();
++    let result = rt.evaluate(r#"(() => {
++        const set = (tag, html, name, value) => {
++            const control = document.createElement(tag);
++            control.innerHTML = html;
++            const owner = Object.getPrototypeOf(control);
++            Object.getOwnPropertyDescriptor(owner, name).set.call(control, value);
++            return control[name];
++        };
++        return [set('select', '<option>a</option><option>b</option>', 'value', 'b'),
++            set('textarea', '', 'value', 't'), set('input', '', 'value', 'i'), set('option', '', 'selected', true)];
++    })()"#).unwrap();
++    assert_eq!(result, json!(["b", "t", "i", true]));
++}
+-- 
+2.54.0 (Apple Git-157)
+

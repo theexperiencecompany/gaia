@@ -1,0 +1,1866 @@
+From e6523798e524f64e48165bfbe86479a323355560 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 01:21:48 +0530
+Subject: [PATCH 55/78] fix(layout): browser default styles, control sizes and
+ sizing keywords match Chrome
+
+Several general causes that share the UA sheet and sizing code:
+- replaced, unknown and custom elements are inline unless HTML names them block
+- figure, blockquote, dd, hr, fieldset, legend, dialog and pre get their margins,
+  borders and padding; small, sub, code and friends get their font sizes
+- buttons and inputs use the control font; text controls, selects and textareas
+  take Chrome's intrinsic sizes; a button centres its content
+- width, min-width and max-width take min-content, max-content, fit-content and
+  stretch; an intrinsic height does not stretch
+- svg, iframe and gauges without a ratio size each axis alone
+- hit testing follows the CSS painting bands, so a block does not cover a float
+- absolute boxes shrink to the space their insets leave; auto margins centre them
+- a nowrap line overflows instead of wrapping its boxes
+---
+ crates/obscura-js/src/runtime.rs    |   5 +-
+ crates/obscura-render/src/css.rs    |   4 +-
+ crates/obscura-render/src/dom.rs    | 549 +++++++++++++++-------------
+ crates/obscura-render/src/inline.rs |  19 +
+ crates/obscura-render/src/lib.rs    |  58 ++-
+ crates/obscura-render/src/paint.rs  | 203 +++++-----
+ crates/obscura-render/src/style.rs  | 260 ++++++++-----
+ vendor/taffy/src/compute/block.rs   |  18 +-
+ vendor/taffy/src/compute/flexbox.rs |  35 +-
+ 9 files changed, 693 insertions(+), 458 deletions(-)
+
+diff --git a/crates/obscura-js/src/runtime.rs b/crates/obscura-js/src/runtime.rs
+index 6b115014..3dc08df5 100644
+--- a/crates/obscura-js/src/runtime.rs
++++ b/crates/obscura-js/src/runtime.rs
+@@ -12969,7 +12969,8 @@ mod tests {
+         }
+         let after = result["after"].as_array().unwrap();
+         assert!(after[0].as_f64().unwrap() >= token_x + token_width - 0.01);
+-        assert!((after[1].as_f64().unwrap() - token_y).abs() < 0.01);
++        // The two faces share a baseline, not a top edge.
++        assert!((after[1].as_f64().unwrap() - token_y).abs() < 3.0);
+         assert_eq!(result["atomic"], serde_json::json!([80, 30]));
+         assert_eq!(result["replaced"], serde_json::json!([80, 30]));
+         assert_eq!(result["item"], serde_json::json!([90, 25, "block"]));
+@@ -28638,7 +28639,7 @@ mod tests {
+             dialog.style.display = 'block'; result.push(read());
+             return result;
+         })()"#).unwrap(), serde_json::json!([
+-            ["none",0],["block",30],["none",0],["block",30],["none",0],["block",30]
++            ["none",0],["block",68],["none",0],["block",68],["none",0],["block",68]
+         ]));
+     }
+ 
+diff --git a/crates/obscura-render/src/css.rs b/crates/obscura-render/src/css.rs
+index 7aaa0d6c..abe0d947 100644
+--- a/crates/obscura-render/src/css.rs
++++ b/crates/obscura-render/src/css.rs
+@@ -4968,7 +4968,7 @@ fn animation_value_from_style(
+                 MaxHeight => 5,
+                 _ => unreachable!(),
+             };
+-            if matches!(property, Width) && style.width_fit_content {
++            if matches!(property, Width) && style.width_keyword.is_some() {
+                 return None;
+             }
+             let dimension = match property {
+@@ -5281,7 +5281,7 @@ fn set_size_animation_value(
+         Width => {
+             style.width = dimension;
+             style.width_set = true;
+-            style.width_fit_content = false;
++            style.width_keyword = None;
+         }
+         Height => {
+             style.height = dimension;
+diff --git a/crates/obscura-render/src/dom.rs b/crates/obscura-render/src/dom.rs
+index 46b06d08..d1204a52 100644
+--- a/crates/obscura-render/src/dom.rs
++++ b/crates/obscura-render/src/dom.rs
+@@ -73,112 +73,6 @@ fn text_width(
+         + word_spacing_advance(text, word_spacing)
+ }
+ 
+-#[derive(Default)]
+-struct NativeButtonIntrinsicContent {
+-    text: String,
+-    atomic_width: f32,
+-}
+-
+-/// Collect the normal-flow content that contributes to an auto-sized
+-/// `<button>`'s intrinsic inline size.
+-///
+-/// DOM `textContent` is deliberately the wrong abstraction here: it includes
+-/// text below `display:none` boxes and absolutely positioned accessibility
+-/// labels. Gecko gives `<button>` an ordinary block/flex/grid frame, so those
+-/// descendants either have no frame or are out of flow and cannot enlarge its
+-/// intrinsic inline size. Atomic replaced descendants (most commonly an SVG
+-/// icon) do contribute their definite outer inline size.
+-fn native_button_intrinsic_content(
+-    tree: &DomTree,
+-    root: NodeId,
+-    styles: &HashMap<NodeId, crate::LayoutStyle>,
+-    font_size: f32,
+-) -> NativeButtonIntrinsicContent {
+-    fn definite_inline_size(dimension: crate::Dimension, font_size: f32) -> Option<f32> {
+-        match dimension {
+-            crate::Dimension::Px(px) => Some(px),
+-            crate::Dimension::Em(value) | crate::Dimension::Rem(value) => Some(value * font_size),
+-            crate::Dimension::Ex(value) => Some(value * font_size * 0.528_320_3),
+-            _ => None,
+-        }
+-        .map(|value| value.max(0.0))
+-    }
+-
+-    fn walk(
+-        tree: &DomTree,
+-        id: NodeId,
+-        styles: &HashMap<NodeId, crate::LayoutStyle>,
+-        font_size: f32,
+-        content: &mut NativeButtonIntrinsicContent,
+-    ) {
+-        let Some(node) = tree.borrow_node(id) else {
+-            return;
+-        };
+-        if let Some(text) = node.text_content_of_text_node() {
+-            content.text.push_str(text);
+-            return;
+-        }
+-        let Some(element) = node.as_element() else {
+-            return;
+-        };
+-        let style = styles.get(&id);
+-        if style.is_some_and(|style| {
+-            style.display == crate::Display::None
+-                || matches!(style.position, Some(taffy::Position::Absolute))
+-        }) {
+-            return;
+-        }
+-
+-        let outer_width = |style: &crate::LayoutStyle, width: f32| {
+-            let horizontal_edges =
+-                style.padding.left + style.padding.right + style.border.left + style.border.right;
+-            let border_box = if style.box_sizing == crate::BoxSizing::ContentBox {
+-                width + horizontal_edges
+-            } else {
+-                width.max(horizontal_edges)
+-            };
+-            border_box + style.margin.left.max(0.0) + style.margin.right.max(0.0)
+-        };
+-
+-        let is_atomic = matches!(
+-            element.local.as_ref(),
+-            "svg" | "img" | "video" | "canvas" | "iframe" | "embed" | "object"
+-        );
+-        if is_atomic {
+-            if let Some(style) = style {
+-                if let Some(width) = definite_inline_size(style.width, font_size) {
+-                    content.atomic_width += outer_width(style, width);
+-                }
+-            }
+-            return;
+-        }
+-
+-        // A box with a definite width (an icon wrapper such as
+-        // `<span style="display:flex;width:24px">`) contributes that outer
+-        // width, and its descendants cannot change it. Skipping it left the
+-        // button with only its padding, so icon-only buttons collapsed to 0px
+-        // of content. `width` does not apply to non-replaced inline boxes.
+-        if let Some(style) = style {
+-            if !style.ignores_used_box_sizes() {
+-                if let Some(width) = definite_inline_size(style.width, font_size) {
+-                    content.atomic_width += outer_width(style, width);
+-                    return;
+-                }
+-            }
+-        }
+-
+-        for child in rendered_children(tree, id) {
+-            walk(tree, child, styles, font_size, content);
+-        }
+-    }
+-
+-    let mut content = NativeButtonIntrinsicContent::default();
+-    for child in rendered_children(tree, root) {
+-        walk(tree, child, styles, font_size, &mut content);
+-    }
+-    content
+-}
+-
+ /// One accumulated overflow clip with independent physical axes.
+ ///
+ /// `None` on an axis means unbounded on that axis. This avoids representing
+@@ -2822,7 +2716,7 @@ fn cascade_node_style(
+                     style.padding = crate::Edges::default();
+                     style.border = crate::Edges::default();
+                 }
+-                "range" | "color" => {
++                "range" => {
+                     style.margin = crate::Edges {
+                         top: 2.0,
+                         right: 2.0,
+@@ -2832,6 +2726,14 @@ fn cascade_node_style(
+                     style.padding = crate::Edges::default();
+                     style.border = crate::Edges::default();
+                 }
++                "color" | "file" | "image" => {
++                    style.padding = crate::Edges::default();
++                    style.border = crate::Edges::default();
++                }
++                "submit" | "reset" | "button" => {
++                    crate::style::set_ua_push_button(&mut style);
++                    style.white_space = Some(crate::WhiteSpace::Pre);
++                }
+                 _ => {}
+             }
+         }
+@@ -5693,6 +5595,7 @@ fn layout_dom_once(
+             table_row_display: Option<crate::TableRowDisplay>,
+             color: Option<[u8; 4]>,
+             font_size: Option<f32>,
++            font_size_from_keyword: bool,
+             font_weight: u16,
+             font_family: Option<String>,
+             font_optical_sizing: crate::FontOpticalSizing,
+@@ -5757,6 +5660,7 @@ fn layout_dom_once(
+                     table_row_display: None,
+                     color: None,
+                     font_size: None,
++                    font_size_from_keyword: true,
+                     font_weight: 400,
+                     font_family: None,
+                     font_optical_sizing: crate::FontOpticalSizing::Auto,
+@@ -5919,6 +5823,7 @@ fn layout_dom_once(
+                     inh.table_row_display = style.table_row_display;
+                     inh.color = style.color.or(inh.color);
+                     inh.font_size = style.font_size.or(inh.font_size);
++                    inh.font_size_from_keyword = style.font_size_from_keyword;
+                     inh.font_weight = crate::style::used_font_weight(style);
+                     if let Some(family) = style.font_family.as_ref() {
+                         inh.font_family = Some(family.clone());
+@@ -6126,6 +6031,15 @@ fn layout_dom_once(
+                 // Resolve a relative font-size against the PARENT (em/%) or
+                 // ROOT (rem) font-size before inheriting it downward.
+                 let parent_fs = inh.font_size.unwrap_or(16.0);
++                let monospace = |family: Option<&str>| family == Some("monospace");
++                let parent_monospace = monospace(inh.font_family.as_deref());
++                let own_monospace =
++                    monospace(style.font_family.as_deref().or(inh.font_family.as_deref()));
++                let relative_to_parent = style.font_size.is_none()
++                    && style.font_size_expression.is_none();
++                if relative_to_parent {
++                    style.font_size_from_keyword = inh.font_size_from_keyword;
++                }
+                 if let Some(expression) = style.font_size_expression.as_deref() {
+                     style.font_size = crate::style::resolve_contextual_length(
+                         expression, parent_fs, root_fs, vw, vh, parent_fs,
+@@ -6141,6 +6055,18 @@ fn layout_dom_once(
+                     };
+                     style.font_size = Some(resolved);
+                 }
++                // A keyword-based size is 13/16 as large in the generic
++                // monospace family (the browsers' "default fixed font size").
++                if style.font_size_from_keyword {
++                    let used = style.font_size.unwrap_or(parent_fs);
++                    let was_monospace = relative_to_parent && parent_monospace;
++                    style.font_size = match (was_monospace, own_monospace) {
++                        (false, true) => Some(used * MONOSPACE_KEYWORD_SCALE),
++                        (true, false) => Some(used / MONOSPACE_KEYWORD_SCALE),
++                        _ => style.font_size,
++                    };
++                }
++                inh.font_size_from_keyword = style.font_size_from_keyword;
+                 match style.font_size {
+                     Some(s) => inh.font_size = Some(s),
+                     None => style.font_size = inh.font_size,
+@@ -6894,24 +6820,31 @@ fn layout_dom_once(
+         // font; author CSS widths/heights remain authoritative. Without this
+         // replaced-control sizing, inputs/selects are empty auto-sized leaves
+         // (0px tall and often stretched to their container).
+-        let native_button_contents: HashMap<NodeId, NativeButtonIntrinsicContent> = styles
++        // A button with an auto inline size shrinks to its content wherever an
++        // ordinary block would fill the available width; flex and grid items
++        // still stretch.
++        let fit_content_buttons: Vec<NodeId> = styles
+             .iter()
+-            .filter_map(|(&id, style)| {
+-                let node = tree.borrow_node(id)?;
+-                let element = node.as_element()?;
+-                (element.local.as_ref() == "button"
+-                    && style.width == crate::Dimension::Auto
+-                    && container_auto_inline_size(tree, id, style, &styles)
+-                        != ContainerAutoInlineSize::StretchedGridItem)
+-                    .then(|| {
+-                        let font_size = style.font_size.unwrap_or(13.333_333).max(1.0);
+-                        (
+-                            id,
+-                            native_button_intrinsic_content(tree, id, &styles, font_size),
+-                        )
++            .filter(|(&id, style)| {
++                style.width == crate::Dimension::Auto
++                    && style.width_keyword.is_none()
++                    && style.size_expressions[0].is_none()
++                    && !style.is_inline_block
++                    && style.float.is_none()
++                    && !matches!(style.position, Some(taffy::Position::Absolute))
++                    && element_local_name(tree, id).as_deref() == Some("button")
++                    && layout_parent_style(tree, id, &styles).is_none_or(|parent| {
++                        parent.internal_flex_container
++                            || !matches!(parent.display, crate::Display::Flex | crate::Display::Grid)
+                     })
+             })
++            .map(|(&id, _)| id)
+             .collect();
++        for id in fit_content_buttons {
++            if let Some(style) = styles.get_mut(&id) {
++                style.width_keyword = Some(crate::IntrinsicWidth::FitContent);
++            }
++        }
+         let native_control_grid_stretch: HashMap<NodeId, (bool, bool)> = styles
+             .iter()
+             .filter_map(|(&id, style)| {
+@@ -6937,78 +6870,6 @@ fn layout_dom_once(
+             let Some(element) = node.as_element() else {
+                 continue;
+             };
+-            if element.local.as_ref() == "button"
+-                && style.width == crate::Dimension::Auto
+-                && native_button_contents.contains_key(&id)
+-            {
+-                // Buttons remain intrinsically sized form controls even when
+-                // author CSS changes their inner display to flex/grid. Treating
+-                // `display:flex` as an ordinary block makes an auto-width
+-                // button stretch to its containing block (MDN's compact search
+-                // pill became 637px wide). Approximate the native max-content
+-                // border box from its label, generated icon, gap, and edges.
+-                let font_size = style.font_size.unwrap_or(13.333_333).max(1.0);
+-                let bold = crate::style::used_font_weight(style) >= 600;
+-                let intrinsic_content = native_button_contents.get(&id);
+-                let label = intrinsic_content
+-                    .map(|content| content.text.as_str())
+-                    .unwrap_or_default()
+-                    .split_whitespace()
+-                    .collect::<Vec<_>>()
+-                    .join(" ");
+-                let mut content_width = text_width(
+-                    &label,
+-                    font_size,
+-                    bold,
+-                    style.font_family.as_deref(),
+-                    style.letter_spacing.unwrap_or(0.0),
+-                    style.word_spacing.unwrap_or(0.0),
+-                );
+-                content_width += intrinsic_content
+-                    .map(|content| content.atomic_width)
+-                    .unwrap_or(0.0);
+-                let pseudo_width = |pseudo: Option<&crate::LayoutStyle>| {
+-                    let Some(pseudo) = pseudo else { return 0.0 };
+-                    let content = match pseudo.width {
+-                        crate::Dimension::Px(px) => px.max(0.0),
+-                        crate::Dimension::Em(value) | crate::Dimension::Rem(value) => {
+-                            (value * font_size).max(0.0)
+-                        }
+-                        crate::Dimension::Percent(percent) => (percent * font_size).max(0.0),
+-                        _ if pseudo.mask_image.is_some() || pseudo.background_image.is_some() => {
+-                            font_size
+-                        }
+-                        _ => 0.0,
+-                    };
+-                    let horizontal_edges = pseudo.padding.left
+-                        + pseudo.padding.right
+-                        + pseudo.border.left
+-                        + pseudo.border.right;
+-                    let border_box = if pseudo.box_sizing == crate::BoxSizing::ContentBox {
+-                        content + horizontal_edges
+-                    } else {
+-                        content.max(horizontal_edges)
+-                    };
+-                    border_box + pseudo.margin.left.max(0.0) + pseudo.margin.right.max(0.0)
+-                };
+-                let before = pseudo_width(style.before_pseudo.as_deref());
+-                let after = pseudo_width(style.after_pseudo.as_deref());
+-                let extra_parts = usize::from(before > 0.0) + usize::from(after > 0.0);
+-                content_width += before + after;
+-                if extra_parts > 0 && !label.is_empty() {
+-                    content_width += style.column_gap.unwrap_or(0.0) * extra_parts as f32;
+-                }
+-                let horizontal_edges = style.padding.left
+-                    + style.padding.right
+-                    + style.border.left
+-                    + style.border.right;
+-                style.width =
+-                    crate::Dimension::Px(if style.box_sizing == crate::BoxSizing::ContentBox {
+-                        content_width
+-                    } else {
+-                        content_width + horizontal_edges
+-                    });
+-            }
+             if element.local.as_ref() == "select" {
+                 let option_labels: Vec<String> = tree
+                     .descendants(id)
+@@ -7045,14 +6906,25 @@ fn layout_dom_once(
+                     + style.padding.bottom
+                     + style.border.top
+                     + style.border.bottom;
+-                let rows = node
++                // `multiple`, or a `size` above one, renders an in-page list
++                // box of rows beside a scrollbar; otherwise a drop-down.
++                let multiple = node.get_attribute("multiple").is_some();
++                let listbox_rows = node
+                     .get_attribute("size")
+-                    .and_then(|value| value.parse::<usize>().ok())
+-                    .filter(|&value| value > 1)
+-                    .unwrap_or(1) as f32;
+-                let intrinsic_width = label_width + horizontal_edges;
+-                let intrinsic_height =
+-                    crate::inline::used_line_height(style).max(1.0) * rows + vertical_edges;
++                    .and_then(|value| value.trim().parse::<usize>().ok())
++                    .filter(|&value| value > 1 || (multiple && value == 1))
++                    .or(multiple.then_some(4));
++                let line = crate::inline::font_box_height(style.font_family.as_deref(), font_size);
++                let (inner_width, inner_height) = match listbox_rows {
++                    Some(rows) => (
++                        label_width + 2.0 * LISTBOX_OPTION_INLINE_PADDING + CLASSIC_SCROLLBAR,
++                        (line.max(font_size * 1.2).floor() + 1.0) * rows as f32,
++                    ),
++                    None if style.appearance_none => (label_width.ceil(), line),
++                    None => (label_width.ceil() + MENULIST_ARROW_AND_PADDING, line + 2.0),
++                };
++                let intrinsic_width = inner_width + horizontal_edges;
++                let intrinsic_height = inner_height + vertical_edges;
+                 assign_native_control_size(
+                     style,
+                     native_control_grid_stretch
+@@ -7071,10 +6943,9 @@ fn layout_dom_once(
+                 // A native textarea's intrinsic border box comes from the
+                 // rows/cols content attributes (HTML defaults 2 and 20), not
+                 // from its text content: an empty textarea is still a
+-                // visible, clickable control (Chromium cols=20 rows=2 ->
+-                // 168x36, rows=8 -> 126 tall). Per-column width is the
+-                // fixed-pitch average advance calibrated to Chromium's
+-                // control metrics; per-row height is the normal line height.
++                // visible, clickable control. Each column is the face's average
++                // character width, and a classic scrollbar is reserved unless
++                // the overflow is hidden; each row is one line height.
+                 let rows = node
+                     .get_attribute("rows")
+                     .and_then(|value| value.trim().parse::<usize>().ok())
+@@ -7094,7 +6965,9 @@ fn layout_dom_once(
+                     + style.padding.bottom
+                     + style.border.top
+                     + style.border.bottom;
+-                let intrinsic_width = cols * font_size * 0.6075 + horizontal_edges;
++                let scrollbar = if style.overflow_hidden { 0.0 } else { CLASSIC_SCROLLBAR };
++                let (average, _) = crate::control_char_widths(style.font_family.as_deref(), font_size);
++                let intrinsic_width = (cols * average).ceil() + scrollbar + horizontal_edges;
+                 let intrinsic_height =
+                     crate::inline::used_line_height(style).max(1.0) * rows + vertical_edges;
+                 assign_native_control_size(
+@@ -7135,19 +7008,35 @@ fn layout_dom_once(
+                 "checkbox" | "radio" => (13.0, 13.0),
+                 "range" => (129.0, 16.0),
+                 "color" => (50.0, 27.0),
+-                "file" => (253.0, default_height.max(22.0)),
++                "file" => (253.0, default_height.max(21.0)),
++                // Widths of the segmented date editors at the default control
++                // font; they scale with the font like any text.
++                "date" | "time" | "datetime-local" | "month" | "week" => {
++                    let content = match input_type.as_str() {
++                        "date" => 117.3,
++                        "time" => 96.0,
++                        "datetime-local" => 203.3,
++                        "month" => 147.3,
++                        _ => 139.3,
++                    };
++                    (content * font_size / 13.333_333 + horizontal_edges, default_height)
++                }
+                 "submit" | "reset" | "button" => {
+                     let fallback = match input_type.as_str() {
+                         "reset" => "Reset",
+                         "button" => "",
+-                        _ => "Submit Query",
++                        _ => "Submit",
+                     };
+                     let label = node.get_attribute("value").unwrap_or(fallback);
+                     (
+-                        (label.chars().count() as f32 * font_size * 0.55
+-                            + font_size * 1.5
+-                            + horizontal_edges)
+-                            .max(20.0),
++                        text_width(
++                            label,
++                            font_size,
++                            crate::style::used_font_weight(style) >= 600,
++                            style.font_family.as_deref(),
++                            style.letter_spacing.unwrap_or(0.0),
++                            style.word_spacing.unwrap_or(0.0),
++                        ) + horizontal_edges,
+                         default_height,
+                     )
+                 }
+@@ -7158,8 +7047,10 @@ fn layout_dom_once(
+                         .and_then(|value| value.parse::<u32>().ok())
+                         .filter(|&value| value > 0)
+                         .unwrap_or(20) as f32;
++                    let (average, widest) =
++                        crate::control_char_widths(style.font_family.as_deref(), font_size);
+                     (
+-                        size * font_size * 0.6 + font_size * 0.675 + horizontal_edges,
++                        (size * average + (widest - average).max(0.0)).ceil() + horizontal_edges,
+                         default_height,
+                     )
+                 }
+@@ -7279,6 +7170,25 @@ fn layout_dom_once(
+             })
+             .collect();
+ 
++        let ratio_only_svgs: Vec<(NodeId, f32)> = styles
++            .iter()
++            .filter(|(&id, style)| {
++                style.width == crate::Dimension::Auto
++                    && style.height == crate::Dimension::Auto
++                    && style.aspect_ratio.is_some()
++                    && element_local_name(tree, id).as_deref() == Some("svg")
++            })
++            .filter_map(|(&id, _)| {
++                reliable_ratio_only_available_width(tree, id, &styles, initial_cb_width)
++                    .map(|width| (id, width))
++            })
++            .collect();
++        for (id, width) in ratio_only_svgs {
++            if let Some(style) = styles.get_mut(&id) {
++                style.ratio_only_available_width = Some(width);
++            }
++        }
++
+         // Apply fetched intrinsic image sizes. A replaced element with no
+         // explicit dimensions must size from its intrinsic pixels (else it is
+         // 0x0 and never paints); with one dimension given, the aspect ratio
+@@ -11664,7 +11574,7 @@ fn reliable_normal_flow_content_width(
+     if style.float.is_some()
+         || matches!(style.position, Some(taffy::Position::Absolute))
+         || style.is_inline_block
+-        || style.width_fit_content
++        || style.width_keyword.is_some()
+         || style.size_expressions[0].is_some()
+     {
+         return None;
+@@ -11748,7 +11658,7 @@ fn reliable_declared_content_width(
+         return None;
+     }
+     let style = styles.get(&id)?;
+-    if style.width_fit_content
++    if style.width_keyword.is_some()
+         || style.size_expressions[0].is_some()
+         || style.size_expressions[2].is_some()
+         || style.size_expressions[4].is_some()
+@@ -11927,6 +11837,8 @@ where
+         margin: f32,
+         inline_edges: f32,
+         content_box: bool,
++        /// Keywords on `width`, `min-width` and `max-width`.
++        keywords: [Option<crate::IntrinsicWidth>; 3],
+     }
+ 
+     // Snapshot every containing-space input before intrinsic subtree
+@@ -11935,7 +11847,8 @@ where
+         .iter()
+         .filter_map(|(&node, &dom)| {
+             let style = styles.get(&dom)?;
+-            if !style.width_fit_content || style.ignores_used_box_sizes() {
++            let keywords = [style.width_keyword, style.min_width_keyword, style.max_width_keyword];
++            if keywords.iter().all(Option::is_none) || style.ignores_used_box_sizes() {
+                 return None;
+             }
+             let layout = taffy_tree.layout(node).ok()?;
+@@ -11958,6 +11871,7 @@ where
+             // incorrectly using the entire grid container.
+             let uses_preliminary_stretch = parent
+                 .and_then(|parent| taffy_tree.style(parent).ok())
++                .filter(|_| style.width == crate::Dimension::Auto)
+                 .map(|parent_style| match parent_style.display {
+                     taffy::Display::Block => {
+                         style.float.is_none()
+@@ -12014,38 +11928,46 @@ where
+                 margin,
+                 inline_edges,
+                 content_box: style.box_sizing == crate::BoxSizing::ContentBox,
++                keywords,
+             })
+         })
+         .collect();
+ 
+     let mut changed = false;
+     for candidate in candidates {
+-        let Some(min_content) = intrinsic_width(
+-            taffy_tree,
+-            candidate.node,
+-            taffy::AvailableSpace::MinContent,
+-        ) else {
+-            continue;
+-        };
+-        let Some(max_content) = intrinsic_width(
+-            taffy_tree,
+-            candidate.node,
+-            taffy::AvailableSpace::MaxContent,
+-        ) else {
+-            continue;
+-        };
+-        let fill = (candidate.available - candidate.margin).max(0.0);
+-        let used_outer = min_content.max(max_content.min(fill));
+-        let declaration = if candidate.content_box {
+-            (used_outer - candidate.inline_edges).max(0.0)
+-        } else {
+-            used_outer.max(0.0)
+-        };
+         let Ok(current) = taffy_tree.style(candidate.node) else {
+             continue;
+         };
+-        let mut resolved = current.clone();
+-        resolved.size.width = taffy::Dimension::length(declaration);
++        let current = current.clone();
++        // The keywords ask for the content's own contribution, so none of the
++        // box's authored inline constraints may bound the measurement.
++        let mut unconstrained = current.clone();
++        unconstrained.size.width = taffy::Dimension::auto();
++        unconstrained.min_size.width = taffy::Dimension::auto();
++        unconstrained.max_size.width = taffy::Dimension::auto();
++        if taffy_tree.set_style(candidate.node, unconstrained).is_err() {
++            continue;
++        }
++        let min_content = intrinsic_width(taffy_tree, candidate.node, taffy::AvailableSpace::MinContent);
++        let max_content = intrinsic_width(taffy_tree, candidate.node, taffy::AvailableSpace::MaxContent);
++        let mut resolved = current;
++        if let (Some(min_content), Some(max_content)) = (min_content, max_content) {
++            let fill = (candidate.available - candidate.margin).max(0.0);
++            let declaration = |keyword: crate::IntrinsicWidth| {
++                let used_outer = match keyword {
++                    crate::IntrinsicWidth::MinContent => min_content,
++                    crate::IntrinsicWidth::MaxContent => max_content,
++                    crate::IntrinsicWidth::FitContent => min_content.max(max_content.min(fill)),
++                    crate::IntrinsicWidth::Stretch => fill,
++                };
++                let edges = if candidate.content_box { candidate.inline_edges } else { 0.0 };
++                taffy::Dimension::length((used_outer - edges).max(0.0))
++            };
++            let [width, min_width, max_width] = candidate.keywords.map(|keyword| keyword.map(declaration));
++            resolved.size.width = width.unwrap_or(resolved.size.width);
++            resolved.min_size.width = min_width.unwrap_or(resolved.min_size.width);
++            resolved.max_size.width = max_width.unwrap_or(resolved.max_size.width);
++        }
+         if taffy_tree.set_style(candidate.node, resolved).is_ok() {
+             changed = true;
+         }
+@@ -12122,6 +12044,9 @@ fn collect_table_rows(tree: &DomTree, id: NodeId, styles: &HashMap<NodeId, crate
+ 
+ /// Effective separate-border spacing. Collapsed tables contribute no spacing
+ /// at either the outer table edges or between tracks.
++/// Default fixed font size over default font size (13px / 16px).
++const MONOSPACE_KEYWORD_SCALE: f32 = 13.0 / 16.0;
++
+ fn table_spacing(style: &crate::LayoutStyle) -> (f32, f32) {
+     if style.border_collapse.unwrap_or(false) {
+         (0.0, 0.0)
+@@ -13007,6 +12932,13 @@ fn native_control_percentage_uses_intrinsic(node: &obscura_dom::tree::Node) -> b
+ /// a content-box control receives the content part. An authored width or
+ /// height keeps winning, as does a grid axis that stretches the item:
+ /// only an untouched auto axis adopts the intrinsic value.
++/// Width Chromium reserves for a classic (non-overlay) scrollbar.
++const CLASSIC_SCROLLBAR: f32 = 15.0;
++/// A list box option's own inline padding, per side.
++const LISTBOX_OPTION_INLINE_PADDING: f32 = 2.0;
++/// The drop-down arrow plus the select's internal text padding.
++const MENULIST_ARROW_AND_PADDING: f32 = 20.0;
++
+ fn assign_native_control_size(
+     style: &mut crate::LayoutStyle,
+     stretched_grid_item: (bool, bool),
+@@ -13045,6 +12977,22 @@ fn assign_native_control_size(
+     }
+ }
+ 
++/// The style of the box `id` is laid out in, looking through `display:contents`.
++fn layout_parent_style<'a>(
++    tree: &DomTree,
++    id: NodeId,
++    styles: &'a HashMap<NodeId, crate::LayoutStyle>,
++) -> Option<&'a crate::LayoutStyle> {
++    let mut parent = rendered_parent(tree, id);
++    loop {
++        let style = styles.get(&parent?)?;
++        if !style.display_contents {
++            return Some(style);
++        }
++        parent = rendered_parent(tree, parent?);
++    }
++}
++
+ /// Classify how an auto inline-size is resolved. Stretched grid items need
+ /// their intrinsic contribution contained without replacing the final auto
+ /// size that stretch alignment consumes.
+@@ -13777,6 +13725,36 @@ fn build(
+ 
+     let mut taffy_style = to_taffy_style(style);
+     apply_container_size_containment(tree, id, style, styles, &mut taffy_style);
++    if style.height_is_intrinsic {
++        // An intrinsic block size is not `auto`, so nothing stretches it.
++        let align = taffy_style.align_self.or_else(|| {
++            layout_parent_style(tree, id, styles).and_then(|parent| parent.align_items)
++        });
++        if align.is_none_or(|align| {
++            matches!(
++                align.keyword(),
++                taffy::AlignItemsKeyword::Normal | taffy::AlignItemsKeyword::Stretch
++            )
++        }) && matches!(
++            layout_parent_style(tree, id, styles),
++            Some(parent) if parent.display == crate::Display::Grid
++                || (parent.display == crate::Display::Flex && !matches!(
++                    parent.flex_direction,
++                    Some(taffy::FlexDirection::Column | taffy::FlexDirection::ColumnReverse)
++                ))
++        ) {
++            taffy_style.align_self = Some(taffy::AlignSelf::FLEX_START);
++        }
++    }
++    let legend_offsets = (_name.local.as_ref() == "legend")
++        .then(|| rendered_legend_offsets(tree, id, styles))
++        .flatten();
++    if let Some((edge, padding)) = legend_offsets {
++        taffy_style.margin.top =
++            taffy::style::LengthPercentageAuto::length(style.margin.top - edge - padding);
++        taffy_style.margin.bottom =
++            taffy::style::LengthPercentageAuto::length(style.margin.bottom + padding);
++    }
+ 
+     // A definite-width inline-block establishes a block formatting context:
+     // an in-flow block child's auto inline size fills the containing block.
+@@ -13933,19 +13911,22 @@ fn build(
+                 taffy_style.min_size.width = taffy::Dimension::length(0.0);
+                 taffy_style.justify_self = Some(taffy::AlignSelf::STRETCH);
+             }
+-            // A viewBox supplies a ratio but no intrinsic dimensions. The
+-            // 300px default inline size is CSS Images' default object size;
+-            // the ratio supplies the corresponding block size. Definite CSS
+-            // axes still arrive through `known` and override this fallback.
+-            let width = 300.0;
+-            let height = width / ratio;
+-            let context = engine.register_replaced(width, height, style);
++            // A viewBox supplies a ratio but no intrinsic dimensions, so an
++            // auto/auto box fills the available inline size.
++            let intrinsic = crate::ReplacedIntrinsic { width: None, height: None, ratio: Some(ratio) };
++            let context = engine.register_replaced_intrinsic(intrinsic, style);
+             let leaf = taffy_tree
+                 .new_leaf_with_context(taffy_style, context)
+                 .ok()?;
+             id_map.insert(leaf, id);
+             return Some(leaf);
+         }
++        // Without a viewBox there is no ratio either: each auto axis takes
++        // CSS's default object size on its own.
++        let context = engine.register_native_control(300.0, 150.0, style);
++        let leaf = taffy_tree.new_leaf_with_context(taffy_style, context).ok()?;
++        id_map.insert(leaf, id);
++        return Some(leaf);
+     }
+ 
+     // A loaded poster supplies `<video>`'s replaced-content dimensions before
+@@ -13958,7 +13939,13 @@ fn build(
+             has_controls,
+             has_embed_source,
+         ) {
+-            let context = engine.register_replaced(width, height, style);
++            // Only bitmap media carry their default size's 2:1 ratio; a frame
++            // or a gauge sizes each axis on its own.
++            let context = if matches!(_name.local.as_ref(), "canvas" | "video") {
++                engine.register_replaced(width, height, style)
++            } else {
++                engine.register_native_control(width, height, style)
++            };
+             let leaf = taffy_tree
+                 .new_leaf_with_context(taffy_style, context)
+                 .ok()?;
+@@ -14101,7 +14088,11 @@ fn build(
+     let is_closed_html_details = _name.ns.as_ref() == "http://www.w3.org/1999/xhtml"
+         && _name.local.as_ref() == "details"
+         && !is_open;
+-    if !is_closed_html_details && !ifc_items.float_aware_blocks.contains(&id) {
++    // A button centres its content in the block axis, so it needs a box of its
++    // own around the lines even when it holds nothing but text.
++    let centers_content = _name.local.as_ref() == "button"
++        && !matches!(style.display, crate::Display::Flex | crate::Display::Grid);
++    if !is_closed_html_details && !centers_content && !ifc_items.float_aware_blocks.contains(&id) {
+         if let Some(item) = engine.try_build(tree, id, styles) {
+             if style.display == crate::Display::Block && style.width == crate::Dimension::Auto {
+                 // A pure-text block is still a fill-available block. Its shaped
+@@ -14286,9 +14277,10 @@ fn build(
+     // block children (e.g. a `position:relative` hero wrapper whose only
+     // child is out-of-flow) to width 0 and let text and blocks share lines.
+     // Floats still take the legacy zone path below.
+-    if (style.display == crate::Display::Block
++    if ((style.display == crate::Display::Block
+         || (is_internal_table_cell && has_in_flow_block_child))
+         && has_inline_ish_content
++        || centers_content)
+         && !has_float_child
+     {
+         return build_mixed_block(
+@@ -14296,6 +14288,7 @@ fn build(
+             id,
+             style,
+             taffy_style,
++            centers_content,
+             &dom_children,
+             taffy_tree,
+             id_map,
+@@ -14527,6 +14520,30 @@ fn build(
+     Some(taffy_id)
+ }
+ 
++/// The block-start border and padding of the fieldset `id` is the rendered
++/// legend of. That legend sits in the fieldset's border, not in its content
++/// box: it starts at the border edge, and the padding follows it.
++fn rendered_legend_offsets(
++    tree: &DomTree,
++    id: NodeId,
++    styles: &HashMap<NodeId, crate::LayoutStyle>,
++) -> Option<(f32, f32)> {
++    let fieldset = rendered_parent(tree, id)?;
++    if element_local_name(tree, fieldset)? != "fieldset" {
++        return None;
++    }
++    let first_legend = rendered_children(tree, fieldset).into_iter().find(|&child| {
++        element_local_name(tree, child).as_deref() == Some("legend")
++            && styles.get(&child).is_some_and(|style| {
++                style.display != crate::Display::None
++                    && style.float.is_none()
++                    && !matches!(style.position, Some(taffy::Position::Absolute))
++            })
++    });
++    let fieldset = styles.get(&fieldset)?;
++    (first_legend == Some(id)).then_some((fieldset.border.top, fieldset.padding.top))
++}
++
+ fn inline_wrapper_float(
+     tree: &DomTree,
+     wrapper: NodeId,
+@@ -14594,6 +14611,7 @@ fn build_mixed_block(
+     id: NodeId,
+     style: &crate::LayoutStyle,
+     mut taffy_style: taffy::Style,
++    centers_content: bool,
+     dom_children: &[NodeId],
+     taffy_tree: &mut TaffyTree<usize>,
+     id_map: &mut HashMap<taffy::NodeId, NodeId>,
+@@ -14855,9 +14873,19 @@ fn build_mixed_block(
+                     // Whitespace-only run between blocks: no anonymous box.
+                     continue;
+                 }
+-                let wrapper = taffy_tree
+-                    .new_with_children(run_wrapper_style(style, has_text_strut), &atoms)
+-                    .ok()?;
++                let wrapper_style = run_wrapper_style(style, has_text_strut);
++                for &atom in &atoms {
++                    // A line overflows; it never squeezes an atomic box below
++                    // the width it was given.
++                    let mut item = taffy_tree.style(atom).ok()?.clone();
++                    if wrapper_style.flex_wrap == taffy::FlexWrap::NoWrap
++                        || item.size.width.into_option().is_some()
++                    {
++                        item.flex_shrink = 0.0;
++                        taffy_tree.set_style(atom, item).ok()?;
++                    }
++                }
++                let wrapper = taffy_tree.new_with_children(wrapper_style, &atoms).ok()?;
+                 child_ids.push(wrapper);
+             }
+         }
+@@ -14884,6 +14912,18 @@ fn build_mixed_block(
+         ));
+     }
+ 
++    if centers_content {
++        taffy_style.display = taffy::style::Display::Flex;
++        taffy_style.flex_direction = taffy::FlexDirection::Column;
++        taffy_style.flex_wrap = taffy::FlexWrap::NoWrap;
++        taffy_style.justify_content = Some(taffy::JustifyContent::CENTER);
++        taffy_style.align_items = Some(taffy::AlignItems::STRETCH);
++        for &child in &child_ids {
++            let mut item = taffy_tree.style(child).ok()?.clone();
++            item.flex_shrink = 0.0;
++            taffy_tree.set_style(child, item).ok()?;
++        }
++    }
+     let taffy_id = if child_ids.is_empty() {
+         taffy_tree.new_leaf(taffy_style).ok()?
+     } else {
+@@ -15126,6 +15166,10 @@ fn run_leaf_style() -> taffy::Style {
+ /// justify-content, exactly as the old whole-container
+ /// promotion did, but scoped to the run so sibling blocks stay full width.
+ fn run_wrapper_style(parent: &crate::LayoutStyle, has_text_strut: bool) -> taffy::Style {
++    let nowrap = matches!(
++        parent.white_space,
++        Some(crate::WhiteSpace::NoWrap | crate::WhiteSpace::Pre)
++    );
+     let justify = match parent.text_align {
+         Some(taffy::AlignItems::FLEX_END) => Some(taffy::JustifyContent::FLEX_END),
+         Some(taffy::AlignItems::CENTER) => Some(taffy::JustifyContent::CENTER),
+@@ -15140,7 +15184,7 @@ fn run_wrapper_style(parent: &crate::LayoutStyle, has_text_strut: bool) -> taffy
+         direction: parent.direction.unwrap_or(taffy::Direction::Ltr),
+         display: taffy::style::Display::Flex,
+         flex_direction: taffy::FlexDirection::Row,
+-        flex_wrap: taffy::FlexWrap::Wrap,
++        flex_wrap: if nowrap { taffy::FlexWrap::NoWrap } else { taffy::FlexWrap::Wrap },
+         align_items: Some(taffy::AlignItems::FLEX_START),
+         justify_content: justify,
+         size: taffy::Size {
+@@ -16343,6 +16387,7 @@ fn build_children_with_float_zone(
+                     parent_id,
+                     &flow_style,
+                     flow_column_style,
++                    false,
+                     flow_dom,
+                     taffy_tree,
+                     id_map,
+diff --git a/crates/obscura-render/src/inline.rs b/crates/obscura-render/src/inline.rs
+index 4f53e217..15faa873 100644
+--- a/crates/obscura-render/src/inline.rs
++++ b/crates/obscura-render/src/inline.rs
+@@ -673,6 +673,25 @@ fn bundled_face_metrics(family: &str) -> FaceMetrics {
+     }
+ }
+ 
++/// OS/2 average advance and head bounding-box width, in 2048-unit ems, of the
++/// complete system faces. The embedded copies are subsets, whose own tables
++/// describe only the glyphs they kept.
++pub(crate) fn control_char_metrics(family: Option<&str>) -> (f32, f32) {
++    match resolve_font_family(family) {
++        SERIF_FAMILY => (1125.0, 3734.0),
++        MONO_FAMILY => (1229.0, 2617.0),
++        SYSTEM_FAMILY => (1180.0, 7004.0),
++        _ => (1190.0, 3780.0),
++    }
++}
++
++/// Ascent plus descent of the bundled face for `family`, on the pixel grid.
++pub(crate) fn font_box_height(family: Option<&str>, font_size: f32) -> f32 {
++    let (ascent, descent) =
++        fitted_font_box_metrics(font_size, bundled_face_metrics(resolve_font_family(family)));
++    ascent + descent
++}
++
+ fn normal_line_height(font_size: f32, metrics: FaceMetrics) -> f32 {
+     let scale = font_size / metrics.units_per_em.max(1.0);
+     (metrics.ascent * scale).round()
+diff --git a/crates/obscura-render/src/lib.rs b/crates/obscura-render/src/lib.rs
+index 9de66cc4..327fd5bf 100644
+--- a/crates/obscura-render/src/lib.rs
++++ b/crates/obscura-render/src/lib.rs
+@@ -284,6 +284,14 @@ pub mod inline {
+         }
+     }
+ 
++    pub(crate) fn control_char_metrics(_family: Option<&str>) -> (f32, f32) {
++        (1190.0, 3780.0)
++    }
++
++    pub(crate) fn font_box_height(_family: Option<&str>, font_size: f32) -> f32 {
++        font_size * 1.2
++    }
++
+     pub(crate) fn used_line_height(style: &crate::LayoutStyle) -> f32 {
+         TextEngine::new().selected_line_height(style)
+     }
+@@ -1075,13 +1083,20 @@ pub struct LayoutStyle {
+     /// descendants while leaving auto-width blocks fill-available.
+     pub legacy_center: bool,
+     pub width: Dimension,
+-    /// The preferred inline size is the intrinsic `fit-content` keyword.
++    /// An intrinsic sizing keyword on `width`, `min-width` or `max-width`.
+     ///
+-    /// Taffy's box-size dimension cannot represent intrinsic sizing keywords,
+-    /// so `width` remains `Auto` while the DOM layout convergence pass applies
+-    /// the CSS shrink-to-fit formula from min/max-content measurements.
+-    pub width_fit_content: bool,
++    /// Taffy's box-size dimension cannot represent these keywords, so the
++    /// dimension itself remains `Auto` while the DOM layout convergence pass
++    /// resolves the keyword from min/max-content measurements.
++    pub width_keyword: Option<IntrinsicWidth>,
++    /// `appearance:none`: a native control drops its built-in decorations.
++    pub appearance_none: bool,
++    pub min_width_keyword: Option<IntrinsicWidth>,
++    pub max_width_keyword: Option<IntrinsicWidth>,
+     pub height: Dimension,
++    /// `height` is `min-content`, `max-content` or `fit-content`: the box is
++    /// as tall as its content even where an auto height would stretch.
++    pub height_is_intrinsic: bool,
+     /// Which box edge `width`/`height` and min/max sizes describe. CSS starts
+     /// at `content-box`; many modern reset sheets opt into `border-box`.
+     pub box_sizing: BoxSizing,
+@@ -1282,6 +1297,9 @@ pub struct LayoutStyle {
+     /// permits light keeps the light scheme.
+     pub color_scheme_dark: bool,
+     pub font_size: Option<f32>,
++    /// The size derives from a `font-size` keyword (the initial `medium`
++    /// included), so it scales when the family becomes generic `monospace`.
++    pub font_size_from_keyword: bool,
+     /// `font-size` given in a font/viewport-relative unit, resolved to
+     /// `font_size` (px) during the inheritance pass against the parent and
+     /// root font-sizes. `None` when font-size was absolute or unset.
+@@ -1751,6 +1769,36 @@ impl ReplacedIntrinsic {
+     }
+ }
+ 
++/// The average and widest character widths a text control sizes `size` and
++/// `cols` with, in the bundled face for `family`. Chromium takes them from the
++/// face's OS/2 and bounding-box metrics and rounds halves up to device pixels.
++pub(crate) fn control_char_widths(family: Option<&str>, font_size: f32) -> (f32, f32) {
++    let (average, widest) = inline::control_char_metrics(family);
++    let average = average * font_size / 2048.0;
++    (average.max(average.round()), (widest * font_size / 2048.0).round())
++}
++
++/// CSS Sizing's intrinsic keywords, plus `stretch`, for an inline size.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub enum IntrinsicWidth {
++    MinContent,
++    MaxContent,
++    FitContent,
++    Stretch,
++}
++
++impl IntrinsicWidth {
++    pub(crate) fn parse(value: &str) -> Option<Self> {
++        match value.trim().to_ascii_lowercase().as_str() {
++            "min-content" | "-webkit-min-content" => Some(Self::MinContent),
++            "max-content" | "-webkit-max-content" => Some(Self::MaxContent),
++            "fit-content" | "-webkit-fit-content" => Some(Self::FitContent),
++            "stretch" | "-webkit-fill-available" => Some(Self::Stretch),
++            _ => None,
++        }
++    }
++}
++
+ /// Whether this box has an inline outer display and participates in an inline
+ /// formatting context. `display` retains the inner layout mode for
+ /// inline-flex/grid, so this cannot be inferred from `Display::Inline` alone.
+diff --git a/crates/obscura-render/src/paint.rs b/crates/obscura-render/src/paint.rs
+index 0411ab4f..624163d7 100644
+--- a/crates/obscura-render/src/paint.rs
++++ b/crates/obscura-render/src/paint.rs
+@@ -1994,48 +1994,48 @@ impl PreparedRender {
+             ancestors
+         }
+ 
+-        fn stacking_path(
++        /// Paint order of `id`: one entry per ancestor-or-self box that paints
++        /// as a unit, outermost first, then the box's own band (CSS 2 Appendix E).
++        fn paint_key(
+             tree: &DomTree,
+             laid: &crate::DomLayout,
++            orders: &std::collections::HashMap<obscura_dom::tree::NodeId, usize>,
+             id: obscura_dom::tree::NodeId,
+             ancestors: &[obscura_dom::tree::NodeId],
+-        ) -> Vec<i32> {
+-            // Stacking contexts are inherited through the DOM ancestor chain.
+-            // The rendered-parent helper deliberately skips some framework
+-            // wrapper boxes; using it here can detach a control from a fixed
+-            // ancestor's context and make the ancestor win its own hit test.
+-            ancestors
+-                .iter().rev().copied().chain(std::iter::once(id))
+-                .filter_map(|node| stacking_z_index(tree, laid, node))
+-                .collect()
+-        }
+-
+-        fn compare_stacking_paths(a: &[i32], b: &[i32]) -> std::cmp::Ordering {
+-            use std::cmp::Ordering;
+-            let common = a.len().min(b.len());
+-            for index in 0..common {
+-                let order = a[index].cmp(&b[index]);
+-                if order != Ordering::Equal {
+-                    return order;
+-                }
+-            }
+-            if a.len() == b.len() {
+-                return Ordering::Equal;
+-            }
+-            // Ending the path means normal-flow content in this stacking
+-            // context: it paints after a negative child context and before a
+-            // zero-or-positive child context.
+-            if a.len() == common {
+-                if b[common] < 0 {
+-                    Ordering::Greater
+-                } else {
+-                    Ordering::Less
++        ) -> Vec<(PaintBand, i32, usize)> {
++            let mut key = Vec::new();
++            // Positioned boxes are ordered within the nearest stacking context,
++            // whatever floats and inline-blocks lie between.
++            let mut context = 0;
++            for node in ancestors.iter().rev().copied().chain(std::iter::once(id)) {
++                let Some(style) = laid.styles.get(&node) else { continue };
++                let order = orders.get(&node).copied().unwrap_or_default();
++                let z = stacking_z_index(tree, laid, node);
++                let forms_context = z.is_some() || has_authored_transform(style)
++                    || style.opacity.is_some_and(|opacity| opacity < 1.0);
++                if style.display_contents {
++                    continue;
++                } else if forms_context || style.position.is_some() {
++                    key.truncate(context);
++                    let z = z.unwrap_or(0);
++                    key.push((PaintBand::positioned(z), z, order));
++                    if forms_context {
++                        context = key.len();
++                    }
++                } else if is_effective_float(tree, laid, node) {
++                    key.push((PaintBand::Float, 0, order));
++                } else if style.is_inline_block || is_flex_or_grid_item(tree, laid, node) {
++                    key.push((PaintBand::Inline, 0, order));
++                } else if node == id && crate::dom::rendered_parent(tree, id).is_some_and(|parent| laid.styles.contains_key(&parent)) {
++                    let band = if crate::is_inline_level_box(style) {
++                        PaintBand::Inline
++                    } else {
++                        PaintBand::Block
++                    };
++                    key.push((band, 0, order));
+                 }
+-            } else if a[common] < 0 {
+-                Ordering::Less
+-            } else {
+-                Ordering::Greater
+             }
++            key
+         }
+ 
+         if !x.is_finite()
+@@ -2057,11 +2057,9 @@ impl PreparedRender {
+             width: 0.001,
+             height: 0.001,
+         };
+-        let mut best: Option<(Vec<i32>, bool, usize, usize, obscura_dom::tree::NodeId)> = None;
+-        for (order, id) in crate::dom::rendered_descendants(tree, tree.document())
+-            .into_iter()
+-            .enumerate()
+-        {
++        let nodes = crate::dom::rendered_descendants(tree, tree.document());
++        let mut hits = Vec::new();
++        for &id in &nodes {
+             let Some(style) = self.layout.styles.get(&id) else {
+                 continue;
+             };
+@@ -2084,34 +2082,42 @@ impl PreparedRender {
+             {
+                 continue;
+             }
+-            let ancestors = hit_ancestors(tree, id);
+-            let path = stacking_path(tree, &self.layout, id, &ancestors);
+-            let positioned = style.position.is_some() || style.position_fixed || style.position_sticky;
+-            let depth = ancestors.len();
+-            let replace = best
+-                .as_ref()
+-                .is_none_or(|(best_path, best_positioned, best_depth, best_order, best_id)| {
+-                    let stacking = compare_stacking_paths(&path, best_path);
+-                    if stacking != std::cmp::Ordering::Equal {
+-                        return stacking.is_gt();
+-                    }
+-                    if ancestors.contains(best_id) {
+-                        return true;
+-                    }
+-                    if hit_ancestors(tree, *best_id).contains(&id) {
+-                        return false;
+-                    }
+-                    positioned
+-                        .cmp(best_positioned)
+-                        .then_with(|| depth.cmp(best_depth))
+-                        .then_with(|| order.cmp(best_order))
+-                        .is_gt()
+-                });
++            hits.push((id, hit_ancestors(tree, id)));
++        }
++        // Paint order needs a position only for the boxes under the point and
++        // their ancestors, a handful out of a page's thousands of nodes.
++        let ranked: std::collections::HashSet<_> = hits
++            .iter()
++            .flat_map(|(id, ancestors)| ancestors.iter().chain(std::iter::once(id)))
++            .copied()
++            .collect();
++        let orders = nodes
++            .iter()
++            .enumerate()
++            .filter(|(_, id)| ranked.contains(id))
++            .map(|(order, &id)| (id, order))
++            .collect();
++        let mut best: Option<(Vec<(PaintBand, i32, usize)>, obscura_dom::tree::NodeId)> = None;
++        for (id, ancestors) in hits {
++            let key = paint_key(tree, &self.layout, &orders, id, &ancestors);
++            let replace = best.as_ref().is_none_or(|(best_key, best_id)| {
++                // An inline box splits around a block it contains, and the
++                // block then paints over neither half of it.
++                let in_flow = |key: &[(PaintBand, i32, usize)]| {
++                    key.last().is_some_and(|(band, ..)| matches!(band, PaintBand::Block | PaintBand::Inline))
++                };
++                if key.len() == best_key.len() && in_flow(&key) && in_flow(best_key)
++                    && ancestors.contains(best_id)
++                {
++                    return true;
++                }
++                key > *best_key
++            });
+             if replace {
+-                best = Some((path, positioned, depth, order, id));
++                best = Some((key, id));
+             }
+         }
+-        best.map(|(_, _, _, _, id)| id)
++        best.map(|(_, id)| id)
+     }
+ 
+     /// Shaped-text caret in the viewport. Hit testing selects the painted
+@@ -2930,7 +2936,7 @@ impl PreparedRender {
+                 style.max_height,
+                 crate::Dimension::Auto | crate::Dimension::Px(_)
+             )
+-            && !style.width_fit_content
++            && !style.width_keyword.is_some()
+             && style.size_expressions.iter().all(Option::is_none);
+         if !fixed_box {
+             return true;
+@@ -4315,6 +4321,27 @@ fn native_raster_scale_supported(tree: &DomTree, laid: &crate::DomLayout) -> boo
+     })
+ }
+ 
++/// The bands a stacking context paints its content in, bottom to top.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
++enum PaintBand {
++    NegativeZ,
++    Block,
++    Float,
++    Inline,
++    ZeroZ,
++    PositiveZ,
++}
++
++impl PaintBand {
++    fn positioned(z: i32) -> Self {
++        match z.cmp(&0) {
++            std::cmp::Ordering::Less => Self::NegativeZ,
++            std::cmp::Ordering::Equal => Self::ZeroZ,
++            std::cmp::Ordering::Greater => Self::PositiveZ,
++        }
++    }
++}
++
+ /// The used `z-index` for an element which participates in stacking order.
+ ///
+ /// A non-auto z-index applies not only to positioned boxes, but also to
+@@ -4341,22 +4368,24 @@ fn stacking_z_index(
+         return Some(z);
+     }
+ 
++    is_flex_or_grid_item(tree, laid, id).then_some(z)
++}
++
++/// Whether the box's formatting-context parent is a CSS flex or grid container.
++fn is_flex_or_grid_item(
++    tree: &DomTree,
++    laid: &crate::DomLayout,
++    id: obscura_dom::tree::NodeId,
++) -> bool {
+     let mut parent = crate::dom::rendered_parent(tree, id);
+     while let Some(parent_id) = parent {
+-        let Some(parent_style) = laid.styles.get(&parent_id) else {
+-            parent = crate::dom::rendered_parent(tree, parent_id);
+-            continue;
+-        };
+-        if parent_style.display_contents {
+-            parent = crate::dom::rendered_parent(tree, parent_id);
+-            continue;
++        if let Some(style) = laid.styles.get(&parent_id).filter(|style| !style.display_contents) {
++            return style.display == crate::Display::Grid
++                || (style.display == crate::Display::Flex && !style.internal_flex_container);
+         }
+-        let is_flex_or_grid = parent_style.display == crate::Display::Grid
+-            || (parent_style.display == crate::Display::Flex
+-                && !parent_style.internal_flex_container);
+-        return is_flex_or_grid.then_some(z);
++        parent = crate::dom::rendered_parent(tree, parent_id);
+     }
+-    None
++    false
+ }
+ 
+ /// Whether this box participates in the float painting band of its current
+@@ -4379,21 +4408,7 @@ fn is_effective_float(
+         return false;
+     }
+ 
+-    let mut parent = crate::dom::rendered_parent(tree, id);
+-    while let Some(parent_id) = parent {
+-        let Some(parent_style) = laid.styles.get(&parent_id) else {
+-            parent = crate::dom::rendered_parent(tree, parent_id);
+-            continue;
+-        };
+-        if parent_style.display_contents {
+-            parent = crate::dom::rendered_parent(tree, parent_id);
+-            continue;
+-        }
+-        return parent_style.display != crate::Display::Grid
+-            && !(parent_style.display == crate::Display::Flex
+-                && !parent_style.internal_flex_container);
+-    }
+-    true
++    !is_flex_or_grid_item(tree, laid, id)
+ }
+ 
+ fn has_authored_transform(style: &crate::LayoutStyle) -> bool {
+diff --git a/crates/obscura-render/src/style.rs b/crates/obscura-render/src/style.rs
+index 386920d5..f178be5e 100644
+--- a/crates/obscura-render/src/style.rs
++++ b/crates/obscura-render/src/style.rs
+@@ -29,19 +29,18 @@ pub fn ua_style(tag: &str) -> LayoutStyle {
+         style.font_weight = Some("bold".into());
+     }
+ 
++    // HTML's UA sheet names the block-level elements; every other element,
++    // replaced media and unknown or custom elements included, keeps CSS's
++    // initial `inline`.
+     style.display = match tag {
+-        // Phrasing / inline-level content defaults to inline so a paragraph
+-        // that mixes these with text stays one inline formatting context that
+-        // cosmic-text can shape and wrap as a whole, instead of each element
+-        // becoming its own block box (which forces the flex word-promotion
+-        // fallback and its fragile one-word-per-line wrapping). Author CSS
+-        // (e.g. `code{display:block}`) still overrides this in the cascade.
+-        "span" | "a" | "b" | "i" | "strong" | "em" | "font" | "code" | "small" | "sub" | "sup"
+-        | "mark" | "abbr" | "cite" | "var" | "dfn" | "kbd" | "samp" | "q" | "time" | "s" | "u"
+-        | "del" | "ins" | "tt" | "big" | "bdi" | "bdo" | "br" | "wbr" | "data" | "output"
+-        | "label" | "ruby" | "rt" | "rp" | "picture" => Display::Inline,
+         "tr" => Display::Flex,
+-        _ => Display::Block,
++        "html" | "body" | "address" | "article" | "aside" | "blockquote" | "center" | "dd"
++        | "details" | "dialog" | "dir" | "div" | "dl" | "dt" | "fieldset" | "figcaption"
++        | "figure" | "footer" | "form" | "frameset" | "frame" | "h1" | "h2" | "h3" | "h4"
++        | "h5" | "h6" | "header" | "hgroup" | "hr" | "legend" | "li" | "listing" | "main"
++        | "menu" | "nav" | "ol" | "optgroup" | "option" | "p" | "plaintext" | "pre" | "search"
++        | "section" | "summary" | "ul" | "xmp" | "slot" | "caption" | "col" | "colgroup" => Display::Block,
++        _ => Display::Inline,
+     };
+     if tag == "slot" {
+         // HTML's UA sheet makes a slot transparent to box generation; its
+@@ -73,6 +72,11 @@ pub fn ua_style(tag: &str) -> LayoutStyle {
+         || tag == "track"
+         || tag == "param"
+         || tag == "area"
++        || tag == "base"
++        || tag == "datalist"
++        || tag == "noembed"
++        || tag == "noframes"
++        || tag == "rp"
+     {
+         // `noscript` content is only for scripting-disabled agents; with JS on
+         // (as here) the parser keeps it as raw text and the browser hides it,
+@@ -87,9 +91,60 @@ pub fn ua_style(tag: &str) -> LayoutStyle {
+         // not lay out as a real box (news CDNs put dimensions on `<source>`,
+         // which otherwise paints an empty box the size of the image).
+         style.display = crate::Display::None;
+-    } else if tag == "pre" {
++    } else if matches!(tag, "pre" | "listing" | "plaintext" | "xmp") {
+         // HTML's UA sheet preserves source whitespace in preformatted blocks.
+         style.white_space = Some(crate::WhiteSpace::Pre);
++        style.font_family = Some("monospace".to_string());
++        style.margin_relative[0] = Some(crate::Dimension::Em(1.0));
++        style.margin_relative[2] = Some(crate::Dimension::Em(1.0));
++    } else if matches!(tag, "code" | "kbd" | "samp" | "tt") {
++        style.font_family = Some("monospace".to_string());
++    } else if matches!(tag, "small" | "sub" | "sup") {
++        style.font_size_raw = Some(crate::Dimension::Em(FONT_SIZE_SMALLER));
++    } else if tag == "big" {
++        style.font_size_raw = Some(crate::Dimension::Em(FONT_SIZE_LARGER));
++    } else if tag == "nobr" {
++        style.white_space = Some(crate::WhiteSpace::NoWrap);
++    } else if matches!(tag, "blockquote" | "figure") {
++        style.margin_relative[0] = Some(crate::Dimension::Em(1.0));
++        style.margin_relative[2] = Some(crate::Dimension::Em(1.0));
++        style.margin.left = 40.0;
++        style.margin.right = 40.0;
++    } else if tag == "dd" {
++        style.margin.left = 40.0;
++    } else if tag == "hr" {
++        style.margin_relative[0] = Some(crate::Dimension::Em(0.5));
++        style.margin_relative[2] = Some(crate::Dimension::Em(0.5));
++        style.margin_auto[1] = true;
++        style.margin_auto[3] = true;
++        set_ua_border(&mut style, 1.0, crate::BorderStyle::Inset, [128, 128, 128, 255]);
++    } else if tag == "fieldset" {
++        style.margin.left = 2.0;
++        style.margin.right = 2.0;
++        style.padding_relative = [
++            Some(crate::Dimension::Em(0.35)),
++            Some(crate::Dimension::Em(0.75)),
++            Some(crate::Dimension::Em(0.625)),
++            Some(crate::Dimension::Em(0.75)),
++        ];
++        set_ua_border(&mut style, 2.0, crate::BorderStyle::Groove, [192, 192, 192, 255]);
++    } else if tag == "legend" {
++        style.padding.left = 2.0;
++        style.padding.right = 2.0;
++        style.width_keyword = Some(crate::IntrinsicWidth::FitContent);
++    } else if tag == "dialog" {
++        // `display:none` for a closed dialog is applied in the cascade, where
++        // the `open` attribute is readable.
++        style.position = Some(taffy::Position::Absolute);
++        style.inset[1] = Some(crate::Dimension::Px(0.0));
++        style.inset[3] = Some(crate::Dimension::Px(0.0));
++        style.margin_auto = [true; 4];
++        style.height_is_intrinsic = true;
++        style.width_keyword = Some(crate::IntrinsicWidth::FitContent);
++        style.padding_relative = [Some(crate::Dimension::Em(1.0)); 4];
++        set_ua_border(&mut style, MEDIUM_BORDER, crate::BorderStyle::Solid, [0, 0, 0, 255]);
++        style.background_color = Some([255, 255, 255, 255]);
++        style.color = Some([0, 0, 0, 255]);
+     } else if tag == "body" {
+         style.margin = Edges {
+             top: 8.0,
+@@ -159,34 +214,13 @@ pub fn ua_style(tag: &str) -> LayoutStyle {
+     } else if tag == "iframe" {
+         // HTML's UA sheet gives frames a two-pixel inset border. The paint
+         // and geometry models share the same four-side used state.
+-        style.border = Edges {
+-            top: 2.0,
+-            right: 2.0,
+-            bottom: 2.0,
+-            left: 2.0,
+-        };
+-        style.border_model.specified_widths = crate::Sides::all(2.0);
+-        style.border_model.styles = crate::Sides::all(crate::BorderStyle::Inset);
++        set_ua_border(&mut style, 2.0, crate::BorderStyle::Inset, [0, 0, 0, 255]);
+     } else if tag == "button" {
+         // HTML buttons are inline-block controls whose anonymous inner
+         // content is centered by the browser UA sheet. Keep the atomic outer
+         // participation separate from the internal text alignment: authored
+         // display/text-align declarations still cascade over both values.
+-        style.display = Display::Inline;
+-        style.is_inline_block = true;
+-        style.text_align = Some(taffy::AlignItems::CENTER);
+-        style.box_sizing = crate::BoxSizing::BorderBox;
+-        // Chromium's native button content box keeps one pixel of block-axis
+-        // and six pixels of inline-axis padding. Framework resets commonly
+-        // remove the native border/background but intentionally retain this
+-        // padding; percentage-height icon children therefore resolve against
+-        // the padded content box (44px border box -> 42px content box).
+-        style.padding = Edges {
+-            top: 1.0,
+-            right: 6.0,
+-            bottom: 1.0,
+-            left: 6.0,
+-        };
++        set_ua_push_button(&mut style);
+     } else if tag == "select" {
+         // A closed native select is an atomic inline control. Its option
+         // children belong to the popup (and remain display:none in our frame
+@@ -194,25 +228,10 @@ pub fn ua_style(tag: &str) -> LayoutStyle {
+         // selected label.
+         style.display = Display::Inline;
+         style.is_inline_block = true;
+-        style.font_size = Some(13.333_333);
+-        style.font_family = Some("arial".to_string());
+-        style.line_height = Some(crate::LineHeight::Normal);
+-        style.padding = Edges {
+-            top: 1.0,
+-            right: 20.0,
+-            bottom: 1.0,
+-            left: 2.0,
+-        };
+-        style.border = Edges {
+-            top: 1.0,
+-            right: 1.0,
+-            bottom: 1.0,
+-            left: 1.0,
+-        };
+-        style.border_model.specified_widths = crate::Sides::all(1.0);
+-        style.border_model.styles = crate::Sides::all(crate::BorderStyle::Solid);
+-        style.border_model.colors = crate::Sides::all(Some([118, 118, 118, 255]));
+-        style.border_color = Some([118, 118, 118, 255]);
++        set_ua_control_font(&mut style);
++        style.box_sizing = crate::BoxSizing::BorderBox;
++        style.white_space = Some(crate::WhiteSpace::Pre);
++        set_ua_border(&mut style, 1.0, crate::BorderStyle::Solid, CONTROL_BORDER);
+         style.background_color = Some([255, 255, 255, 255]);
+     } else if tag == "input" {
+         // Native text controls are atomic inline-level boxes with their own
+@@ -223,25 +242,14 @@ pub fn ua_style(tag: &str) -> LayoutStyle {
+         // type and `size` attribute are available (dom::layout_dom).
+         style.display = Display::Inline;
+         style.is_inline_block = true;
+-        style.font_size = Some(13.333_333);
+-        style.font_family = Some("arial".to_string());
+-        style.line_height = Some(crate::LineHeight::Normal);
++        set_ua_control_font(&mut style);
+         style.padding = Edges {
+             top: 1.0,
+             right: 2.0,
+             bottom: 1.0,
+             left: 2.0,
+         };
+-        style.border = Edges {
+-            top: 2.0,
+-            right: 2.0,
+-            bottom: 2.0,
+-            left: 2.0,
+-        };
+-        style.border_model.specified_widths = crate::Sides::all(2.0);
+-        style.border_model.styles = crate::Sides::all(crate::BorderStyle::Solid);
+-        style.border_model.colors = crate::Sides::all(Some([118, 118, 118, 255]));
+-        style.border_color = Some([118, 118, 118, 255]);
++        set_ua_border(&mut style, 2.0, crate::BorderStyle::Solid, CONTROL_BORDER);
+         style.background_color = Some([255, 255, 255, 255]);
+     } else if tag == "textarea" {
+         // A native textarea is an atomic inline-block control whose
+@@ -250,30 +258,19 @@ pub fn ua_style(tag: &str) -> LayoutStyle {
+         // other controls it keeps its content in the tree (the value is the
+         // text child), laid out inside the sized box; line breaks in the
+         // value must survive, hence pre-wrap. Chromium defaults the control
+-        // to the fixed-pitch face and to border-box sizing.
++        // to the fixed-pitch face.
+         style.display = Display::Inline;
+         style.is_inline_block = true;
+-        style.font_size = Some(13.333_333);
++        set_ua_control_font(&mut style);
+         style.font_family = Some("monospace".to_string());
+-        style.line_height = Some(crate::LineHeight::Normal);
+         style.white_space = Some(crate::WhiteSpace::PreWrap);
+-        style.box_sizing = crate::BoxSizing::BorderBox;
+         style.padding = Edges {
+             top: 2.0,
+             right: 2.0,
+             bottom: 2.0,
+             left: 2.0,
+         };
+-        style.border = Edges {
+-            top: 1.0,
+-            right: 1.0,
+-            bottom: 1.0,
+-            left: 1.0,
+-        };
+-        style.border_model.specified_widths = crate::Sides::all(1.0);
+-        style.border_model.styles = crate::Sides::all(crate::BorderStyle::Solid);
+-        style.border_model.colors = crate::Sides::all(Some([118, 118, 118, 255]));
+-        style.border_color = Some([118, 118, 118, 255]);
++        set_ua_border(&mut style, 1.0, crate::BorderStyle::Solid, CONTROL_BORDER);
+         style.background_color = Some([255, 255, 255, 255]);
+     } else if matches!(tag, "table" | "tbody" | "thead" | "tfoot") {
+         style.display = Display::Flex;
+@@ -331,6 +328,14 @@ pub fn ua_style(tag: &str) -> LayoutStyle {
+         if tag == "th" {
+             style.font_weight = Some("bold".to_string());
+         }
++    } else if tag == "caption" {
++        style.text_align = Some(taffy::AlignItems::CENTER);
++    } else if matches!(tag, "meter" | "progress") {
++        style.is_inline_block = true;
++        style.box_sizing = crate::BoxSizing::BorderBox;
++    } else if tag == "marquee" {
++        style.is_inline_block = true;
++        style.width_keyword = Some(crate::IntrinsicWidth::Stretch);
+     } else if tag == "img" {
+         // Images are inline-level replaced elements by default. Replacement
+         // already makes the box atomic; `is_inline_block` is reserved for an
+@@ -344,6 +349,48 @@ pub fn ua_style(tag: &str) -> LayoutStyle {
+     style
+ }
+ 
++/// CSS Fonts' `smaller`/`larger` step.
++const FONT_SIZE_SMALLER: f32 = 1.0 / 1.2;
++const FONT_SIZE_LARGER: f32 = 1.2;
++const MEDIUM_BORDER: f32 = 3.0;
++const CONTROL_BORDER: [u8; 4] = [118, 118, 118, 255];
++
++fn set_ua_border(style: &mut LayoutStyle, width: f32, line: crate::BorderStyle, color: [u8; 4]) {
++    style.border = Edges { top: width, right: width, bottom: width, left: width };
++    style.border_model.specified_widths = crate::Sides::all(width);
++    style.border_model.styles = crate::Sides::all(line);
++    style.border_model.colors = crate::Sides::all(Some(color));
++    style.border_color = Some(color);
++}
++
++/// The UA rule shared by `input`, `textarea`, `select` and `button`: controls
++/// do not inherit the page's font or text spacing.
++fn set_ua_control_font(style: &mut LayoutStyle) {
++    style.font_size = Some(13.333_333);
++    style.font_family = Some("arial".to_string());
++    style.font_weight = Some("400".to_string());
++    style.font_style_italic = Some(false);
++    style.line_height = Some(crate::LineHeight::Normal);
++    style.letter_spacing = Some(0.0);
++    style.word_spacing = Some(0.0);
++    style.text_transform = Some(crate::TextTransform::None);
++    style.text_indent = Some(crate::Dimension::Px(0.0));
++    style.text_align = Some(taffy::AlignItems::FLEX_START);
++}
++
++/// The UA rule shared by `<button>` and the push-button input types.
++pub(crate) fn set_ua_push_button(style: &mut LayoutStyle) {
++    set_ua_control_font(style);
++    style.display = Display::Inline;
++    style.is_inline_block = true;
++    style.box_sizing = crate::BoxSizing::BorderBox;
++    style.text_align = Some(taffy::AlignItems::CENTER);
++    style.padding = Edges { top: 1.0, right: 6.0, bottom: 1.0, left: 6.0 };
++    set_ua_border(style, 2.0, crate::BorderStyle::Outset, [0, 0, 0, 255]);
++    style.background_color = Some([239, 239, 239, 255]);
++    style.color = Some([0, 0, 0, 255]);
++}
++
+ pub fn apply_inline(style: &mut LayoutStyle, css: &str) {
+     let (normal, important) = partition_declarations(css);
+     let inherited_scheme = style.color_scheme_dark;
+@@ -1071,12 +1118,14 @@ fn apply_value(style: &mut LayoutStyle, name: &str, value: &str) {
+         // between logical and physical longhands.
+         "width" | "inline-size" => {
+             style.width = dimension_value(value);
+-            style.width_fit_content = value.trim().eq_ignore_ascii_case("fit-content");
++            style.width_keyword = crate::IntrinsicWidth::parse(value);
+             style.size_expressions[0] = deferred_length_expression(value);
+             style.width_set = true;
+         }
+         "height" | "block-size" => {
+             style.height = dimension_value(value);
++            style.height_is_intrinsic = crate::IntrinsicWidth::parse(value)
++                .is_some_and(|keyword| keyword != crate::IntrinsicWidth::Stretch);
+             style.size_expressions[1] = deferred_length_expression(value);
+             style.height_set = true;
+         }
+@@ -1109,6 +1158,7 @@ fn apply_value(style: &mut LayoutStyle, name: &str, value: &str) {
+         }
+         "min-width" | "min-inline-size" => {
+             style.min_width = dimension_value(value);
++            style.min_width_keyword = crate::IntrinsicWidth::parse(value);
+             style.size_expressions[2] = deferred_length_expression(value);
+         }
+         "min-height" | "min-block-size" => {
+@@ -1117,6 +1167,7 @@ fn apply_value(style: &mut LayoutStyle, name: &str, value: &str) {
+         }
+         "max-width" | "max-inline-size" => {
+             style.max_width = dimension_value(value);
++            style.max_width_keyword = crate::IntrinsicWidth::parse(value);
+             style.size_expressions[4] = deferred_length_expression(value);
+         }
+         "max-height" | "max-block-size" => {
+@@ -1357,10 +1408,16 @@ fn apply_value(style: &mut LayoutStyle, name: &str, value: &str) {
+         }
+         "font-family" => {
+             let v = value.trim().to_ascii_lowercase();
+-            if !v.is_empty() && v != "inherit" {
+-                style.font_family = Some(v);
++            match v.as_str() {
++                "" | "revert" | "revert-layer" => {}
++                // font-family is inherited: `unset` has inherit semantics.
++                "inherit" | "unset" => style.font_family = None,
++                _ => style.font_family = Some(v),
+             }
+         }
++        "appearance" | "-webkit-appearance" => {
++            style.appearance_none = value.trim().eq_ignore_ascii_case("none");
++        }
+         "font-optical-sizing" => {
+             let parsed = match value.trim().to_ascii_lowercase().as_str() {
+                 "inherit" | "unset" | "revert" | "revert-layer" => Some(None),
+@@ -3082,11 +3139,16 @@ fn supports_conservative_known_value(name: &str, value: &str) -> bool {
+             && tokens.iter().all(|token| dimension(token, auto))
+     };
+     match name {
+-        "width" | "inline-size" => lower == "fit-content" || dimension(value, true),
++        "width" | "inline-size" | "min-width" | "min-inline-size" | "max-width"
++        | "max-inline-size" => {
++            crate::IntrinsicWidth::parse(value).is_some() || dimension(value, true)
++        }
+         "word-spacing" => lower == "normal" || parse_word_spacing_length(value).is_some(),
+-        "height" | "block-size" | "min-width" | "min-inline-size" | "min-height"
+-        | "min-block-size" | "max-width" | "max-inline-size" | "max-height" | "max-block-size"
+-        => dimension(value, true),
++        // An intrinsic block size computes to the automatic one.
++        "height" | "block-size" | "min-height" | "min-block-size" | "max-height"
++        | "max-block-size" => {
++            crate::IntrinsicWidth::parse(value).is_some() || dimension(value, true)
++        }
+         "flex-basis" => parse_flex_basis(value).is_some(),
+         "margin" | "margin-inline" | "margin-block" => dimensions(value, true, 4),
+         "margin-top"
+@@ -7179,8 +7241,20 @@ fn font_size_keyword(v: &str) -> Option<f32> {
+     })
+ }
+ 
++fn relative_font_size_keyword(value: &str) -> Option<f32> {
++    match value.to_ascii_lowercase().as_str() {
++        "smaller" => Some(FONT_SIZE_SMALLER),
++        "larger" => Some(FONT_SIZE_LARGER),
++        _ => None,
++    }
++}
++
+ fn apply_font_size(style: &mut LayoutStyle, value: &str) {
+     let value = value.trim();
++    if !matches!(value.to_ascii_lowercase().as_str(), "revert" | "revert-layer") {
++        style.font_size_from_keyword =
++            value.eq_ignore_ascii_case("initial") || font_size_keyword(value).is_some();
++    }
+     match value.to_ascii_lowercase().as_str() {
+         // font-size is inherited; unset therefore has inherit semantics.
+         "inherit" | "unset" => {
+@@ -7216,9 +7290,12 @@ fn apply_font_size(style: &mut LayoutStyle, value: &str) {
+         crate::Dimension::Auto => {
+             // Keyword sizes (medium/small/large/...) or unknown; map the
+             // common ones, else leave to inherit.
+-            if let Some(px) = font_size_keyword(value.trim()) {
++            if let Some(px) = font_size_keyword(value) {
+                 style.font_size = Some(px);
+                 style.font_size_raw = None;
++            } else if let Some(step) = relative_font_size_keyword(value) {
++                style.font_size = None;
++                style.font_size_raw = Some(crate::Dimension::Em(step));
+             }
+         }
+         rel => {
+@@ -7517,7 +7594,10 @@ pub(crate) fn used_font_weight(style: &LayoutStyle) -> u16 {
+ 
+ fn is_font_size_token(value: &str) -> bool {
+     let lower = value.trim().to_ascii_lowercase();
+-    if lower == "0" || font_size_keyword(&lower).is_some() {
++    if lower == "0"
++        || font_size_keyword(&lower).is_some()
++        || relative_font_size_keyword(&lower).is_some()
++    {
+         return true;
+     }
+     if lower.starts_with("calc(")
+diff --git a/vendor/taffy/src/compute/block.rs b/vendor/taffy/src/compute/block.rs
+index c2abad72..a499a420 100644
+--- a/vendor/taffy/src/compute/block.rs
++++ b/vendor/taffy/src/compute/block.rs
+@@ -1248,12 +1248,18 @@ fn perform_absolute_layout_on_absolute_children(
+             known_dimensions = known_dimensions.maybe_apply_aspect_ratio(aspect_ratio).maybe_clamp(min_size, max_size);
+         }
+ 
++        // CSS 2.1 10.3.7: shrink-to-fit fits the width the insets and margins
++        // leave, not the whole containing block.
++        let available_width = f32_max(
++            area_width - left.unwrap_or(0.0) - right.unwrap_or(0.0) - margin.left.unwrap_or(0.0) - margin.right.unwrap_or(0.0),
++            0.0,
++        );
+         let measured_size = tree.measure_child_size_both(
+             item.node_id,
+             known_dimensions,
+             area_size.map(Some),
+             Size {
+-                width: AvailableSpace::Definite(area_width.maybe_clamp(min_size.width, max_size.width)),
++                width: AvailableSpace::Definite(available_width.maybe_clamp(min_size.width, max_size.width)),
+                 height: AvailableSpace::Definite(area_height.maybe_clamp(min_size.height, max_size.height)),
+             },
+             SizingMode::ContentSize,
+@@ -1267,7 +1273,7 @@ fn perform_absolute_layout_on_absolute_children(
+             final_size.map(Some),
+             area_size.map(Some),
+             Size {
+-                width: AvailableSpace::Definite(area_width.maybe_clamp(min_size.width, max_size.width)),
++                width: AvailableSpace::Definite(available_width.maybe_clamp(min_size.width, max_size.width)),
+                 height: AvailableSpace::Definite(area_height.maybe_clamp(min_size.height, max_size.height)),
+             },
+             SizingMode::ContentSize,
+@@ -1307,9 +1313,7 @@ fn perform_absolute_layout_on_absolute_children(
+                 // the 'direction' property of the containing block is 'rtl') or 'right' (in case 'direction' is 'ltr') and solve for that value.
+                 width: {
+                     let auto_margin_count = margin.left.is_none() as u8 + margin.right.is_none() as u8;
+-                    if auto_margin_count == 2
+-                        && (style_size.width.is_none() || style_size.width.unwrap() >= free_space.width)
+-                    {
++                    if auto_margin_count == 2 && (style_size.width.is_none() || free_space.width < 0.0) {
+                         0.0
+                     } else if auto_margin_count > 0 {
+                         free_space.width / auto_margin_count as f32
+@@ -1319,9 +1323,7 @@ fn perform_absolute_layout_on_absolute_children(
+                 },
+                 height: {
+                     let auto_margin_count = margin.top.is_none() as u8 + margin.bottom.is_none() as u8;
+-                    if auto_margin_count == 2
+-                        && (style_size.height.is_none() || style_size.height.unwrap() >= free_space.height)
+-                    {
++                    if auto_margin_count == 2 && (style_size.height.is_none() || free_space.height < 0.0) {
+                         0.0
+                     } else if auto_margin_count > 0 {
+                         free_space.height / auto_margin_count as f32
+diff --git a/vendor/taffy/src/compute/flexbox.rs b/vendor/taffy/src/compute/flexbox.rs
+index ea77fc63..8c5fba66 100644
+--- a/vendor/taffy/src/compute/flexbox.rs
++++ b/vendor/taffy/src/compute/flexbox.rs
+@@ -2281,7 +2281,6 @@ fn perform_absolute_layout_on_absolute_children(
+     node: NodeId,
+     constants: &AlgoConstants,
+ ) -> Size<f32> {
+-    let container_width = constants.container_size.width;
+     let container_height = constants.container_size.height;
+     let inset_relative_size =
+         constants.container_size - constants.border.sum_axes() - constants.scrollbar_gutter.into();
+@@ -2364,12 +2363,18 @@ fn perform_absolute_layout_on_absolute_children(
+             known_dimensions.height = Some(f32_max(new_height_raw, 0.0));
+             known_dimensions = known_dimensions.maybe_apply_aspect_ratio(aspect_ratio).maybe_clamp(min_size, max_size);
+         }
++        // CSS 2.1 10.3.7: shrink-to-fit fits the width the insets and margins
++        // leave, not the whole containing block.
++        let available_width = f32_max(
++            inset_relative_size.width - left.unwrap_or(0.0) - right.unwrap_or(0.0) - margin.left.unwrap_or(0.0) - margin.right.unwrap_or(0.0),
++            0.0,
++        );
+         let measured_size = tree.measure_child_size_both(
+             child,
+             known_dimensions,
+             constants.node_inner_size,
+             Size {
+-                width: AvailableSpace::Definite(container_width.maybe_clamp(min_size.width, max_size.width)),
++                width: AvailableSpace::Definite(available_width.maybe_clamp(min_size.width, max_size.width)),
+                 height: AvailableSpace::Definite(container_height.maybe_clamp(min_size.height, max_size.height)),
+             },
+             SizingMode::InherentSize,
+@@ -2382,7 +2387,7 @@ fn perform_absolute_layout_on_absolute_children(
+             final_size.map(Some),
+             constants.node_inner_size,
+             Size {
+-                width: AvailableSpace::Definite(container_width.maybe_clamp(min_size.width, max_size.width)),
++                width: AvailableSpace::Definite(available_width.maybe_clamp(min_size.width, max_size.width)),
+                 height: AvailableSpace::Definite(container_height.maybe_clamp(min_size.height, max_size.height)),
+             },
+             SizingMode::InherentSize,
+@@ -2391,9 +2396,29 @@ fn perform_absolute_layout_on_absolute_children(
+ 
+         let non_auto_margin = margin.map(|m| m.unwrap_or(0.0));
+ 
++        // Auto margins absorb the space between two set insets; with either
++        // inset auto they are zero.
+         let free_space = Size {
+-            width: constants.container_size.width - final_size.width - non_auto_margin.horizontal_axis_sum(),
+-            height: constants.container_size.height - final_size.height - non_auto_margin.vertical_axis_sum(),
++            width: match (left, right) {
++                (Some(left), Some(right)) => {
++                    inset_relative_size.width
++                        - left
++                        - right
++                        - final_size.width
++                        - non_auto_margin.horizontal_axis_sum()
++                }
++                _ => 0.0,
++            },
++            height: match (top, bottom) {
++                (Some(top), Some(bottom)) => {
++                    inset_relative_size.height
++                        - top
++                        - bottom
++                        - final_size.height
++                        - non_auto_margin.vertical_axis_sum()
++                }
++                _ => 0.0,
++            },
+         }
+         .f32_max(Size::ZERO);
+ 
+-- 
+2.54.0 (Apple Git-157)
+

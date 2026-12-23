@@ -1,0 +1,147 @@
+From 5c8deda60b9809f51cc82c4c2345a55acf54a2b1 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 07:08:17 +0530
+Subject: [PATCH 48/78] fix(loading): style elements and images report their
+ load, and images hold up the load event
+
+---
+ .../tests/page_loading_parity.rs              | 11 +++++
+ crates/obscura-js/js/bootstrap.js             | 46 ++++++++++++++++---
+ 2 files changed, 50 insertions(+), 7 deletions(-)
+
+diff --git a/crates/obscura-browser/tests/page_loading_parity.rs b/crates/obscura-browser/tests/page_loading_parity.rs
+index 9ea4c491..74c4bb1e 100644
+--- a/crates/obscura-browser/tests/page_loading_parity.rs
++++ b/crates/obscura-browser/tests/page_loading_parity.rs
+@@ -333,6 +333,17 @@ async fn transitions_and_animations_fire_their_events() {
+                ["transitionrun", "width", 0], ["transitionstart", "width", 0], ["transitionend", "width", 0.1]]));
+ }
+ 
++#[tokio::test(flavor = "current_thread")]
++async fn sheets_and_images_report_before_the_load_event() {
++    let mut page = open(
++        "<script>var seen = []; addEventListener('load', () => seen.push('load'));</script>\
++         <style onload=\"seen.push('style')\">p { color: red }</style><img src=/slow.js onerror=\"seen.push('image')\">",
++    )
++    .await;
++    assert_eq!(result_of(&mut page, "while (!seen.includes('load')) await new Promise(r => setTimeout(r, 20)); return [seen.slice(0, 2).sort(), seen[2]];").await,
++        json!([["image", "style"], "load"]));
++}
++
+ #[tokio::test(flavor = "current_thread")]
+ async fn an_attribute_callback_reads_the_new_value() {
+     let mut page = open("<style>p {}</style>").await;
+diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
+index 9ba1038d..a4a98e23 100644
+--- a/crates/obscura-js/js/bootstrap.js
++++ b/crates/obscura-js/js/bootstrap.js
+@@ -782,6 +782,20 @@ function _processLink(link) {
+ globalThis.__obscura_reportParsedPreloads = function() {
+   for (const link of document.querySelectorAll('link[rel][href]')) _reportPreload(link);
+ };
++// An inline sheet is ready at once, and says so in a task of its own.
++const _stylesToReport = new Set();
++function _reportStyle(style) {
++  if (_stylesToReport.add(style).size > 1) return;
++  const report = () => {
++    const styles = [..._stylesToReport];
++    _stylesToReport.clear();
++    for (const el of styles) if (el.isConnected) _fireResourceEvent(el, 'load');
++    // The document's own load comes after its styles'.
++    __dynLoadDelayingPending = Math.max(0, __dynLoadDelayingPending - 1);
++  };
++  if (_scheduleAfter(0, report) === undefined) _stylesToReport.clear();
++  else __dynLoadDelayingPending++;
++}
+ // What the parser's stylesheet links have to report, by node id. The sheets are
+ // in place before any script runs, but the event waits for its link to be
+ // parsed: handlers call functions an earlier script defined.
+@@ -818,7 +832,8 @@ function _parserInserted(pairs, ended) {
+     _registerWindowNamedTree(node);
+     // Constructing an image wrapper starts its content-handler lifecycle.
+     for (const nid of _domParse("query_selector_all_scoped", node._nid, "img[onload],img[onerror]") || []) _wrapEl(+nid);
+-    if (node.localName === 'img') _wrapEl(node._nid);
++    for (const nid of _domParse("query_selector_all_scoped", node._nid, "style") || []) _reportStyle(_wrapEl(+nid));
++    if (node.localName === 'style') _reportStyle(node);
+     _connectCustomElements(node, true);
+   }
+   for (const frame of _parsedBlankFrames) {
+@@ -2768,6 +2783,7 @@ function _runPostConnectionSteps(nodes) {
+       const n = nodes[i];
+       __prepareInsertedSubtree(n);
+       if (n instanceof Element && n.tagName === 'LINK') _processLink(n);
++      if (n instanceof Element && n.localName === 'style') _reportStyle(n);
+     }
+     for (const n of nodes) _connectCustomElements(n, true);
+   } finally {
+@@ -8996,6 +9012,8 @@ class HTMLImageElement extends Element {
+   }
+ 
+   _adoptImageCandidate(currentSrc) {
++    // A request that is no longer the current one never reports back.
++    this._releaseLoadEvent();
+     this._rejectImageDecodes();
+     this._imageRequest++;
+     this._imageQueued = false;
+@@ -9010,13 +9028,25 @@ class HTMLImageElement extends Element {
+     if (this._imageQueued || (this._imageComplete && !reportCachedCompletion)) return;
+     this._imageQueued = true;
+     const request = this._imageRequest;
+-    setTimeout(() => {
++    // An image asked for while the document loads holds back its load event.
++    if (!this._imageDelaysLoad && this.loading !== "lazy" && document.readyState !== "complete") {
++      this._imageDelaysLoad = true;
++      __dynLoadDelayingPending++;
++    }
++    _scheduleAfter(1, () => {
+       if (request === this._imageRequest && (!this._imageComplete || reportCachedCompletion)) {
+         this._runImageRequest(request);
+-      } else if (request === this._imageRequest) {
+-        this._imageQueued = false;
++      } else {
++        if (request === this._imageRequest) this._imageQueued = false;
++        if (!this._imageQueued) this._releaseLoadEvent();
+       }
+-    }, 1);
++    });
++  }
++
++  _releaseLoadEvent() {
++    if (!this._imageDelaysLoad) return;
++    this._imageDelaysLoad = false;
++    __dynLoadDelayingPending = Math.max(0, __dynLoadDelayingPending - 1);
+   }
+ 
+   _runImageRequest(request) {
+@@ -9026,6 +9056,7 @@ class HTMLImageElement extends Element {
+       if (metadata && metadata.state === "stale") {
+         this._refreshImageFromCache(true);
+         this._queueImageRequest();
++        if (!this._imageQueued) this._releaseLoadEvent();
+         return;
+       }
+       this._applyImageMetadata(metadata, request, true);
+@@ -9116,7 +9147,7 @@ class HTMLImageElement extends Element {
+       this._imageNaturalHeight = Number.isFinite(height) && height > 0 ? Math.round(height) : 0;
+       this._resolveImageDecodes(request);
+       if (dispatchEvent) {
+-        try { this.dispatchEvent(new Event("load")); } catch (_error) {}
++        _fireResourceEvent(this, "load");
+       }
+     } else {
+       this._imageDecoded = false;
+@@ -9124,9 +9155,10 @@ class HTMLImageElement extends Element {
+       this._imageNaturalHeight = 0;
+       this._rejectImageDecodes(request);
+       if (dispatchEvent) {
+-        try { this.dispatchEvent(new Event("error")); } catch (_error) {}
++        _fireResourceEvent(this, "error");
+       }
+     }
++    this._releaseLoadEvent();
+     const lifecycleChanged =
+       previousLifecycle[0] !== this._imageComplete ||
+       previousLifecycle[1] !== this._imageDecoded ||
+-- 
+2.54.0 (Apple Git-157)
+

@@ -1,0 +1,110 @@
+From 2bfa3c61b79529e1194a5b6b22730c1657ed81c6 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 02:43:46 +0530
+Subject: [PATCH 23/78] fix(web): event interfaces expose prototype accessors
+ and inherit from UIEvent
+
+---
+ crates/obscura-js/js/bootstrap.js           | 61 +++++++++++++++++++++
+ crates/obscura-js/src/web_platform_tests.rs | 16 ++++++
+ 2 files changed, 77 insertions(+)
+
+diff --git a/crates/obscura-js/js/bootstrap.js b/crates/obscura-js/js/bootstrap.js
+index ae0c29e7..10952749 100644
+--- a/crates/obscura-js/js/bootstrap.js
++++ b/crates/obscura-js/js/bootstrap.js
+@@ -12975,6 +12975,67 @@ globalThis.StorageEvent = class StorageEvent extends Event {
+ };
+ _markNative(globalThis.StorageEvent);
+ 
++// Event interfaces expose their state through prototype accessors, which
++// libraries read and patch. Each accessor keeps its value in `_name`, so the
++// constructors and the engine's dispatch assign to the public name.
++function _eventAccessors(Interface, names) {
++  for (const name of names.split(' ')) {
++    const { get, set } = Object.getOwnPropertyDescriptor({
++      get v() { return this['_' + name]; }, set v(value) { this['_' + name] = value; },
++    }, 'v');
++    Object.defineProperty(Interface.prototype, name, { get, set, enumerable: true, configurable: true });
++    _markNativeGetter(get, name);
++    _markNativeSetter(set, name);
++  }
++}
++_eventAccessors(Event, 'type bubbles cancelable composed defaultPrevented target currentTarget eventPhase');
++_eventAccessors(UIEvent, 'view detail');
++_eventAccessors(MouseEvent, 'screenX screenY clientX clientY ctrlKey altKey shiftKey metaKey button buttons relatedTarget movementX movementY');
++_eventAccessors(KeyboardEvent, 'key code location ctrlKey altKey shiftKey metaKey repeat keyCode charCode which');
++_eventAccessors(FocusEvent, 'relatedTarget');
++_eventAccessors(InputEvent, 'data inputType');
++_eventAccessors(WheelEvent, 'deltaX deltaY deltaZ deltaMode');
++_eventAccessors(PointerEvent, 'pointerId width height pressure tangentialPressure tiltX tiltY twist pointerType isPrimary');
++_eventAccessors(CompositionEvent, 'data');
++_eventAccessors(CustomEvent, 'detail');
++_eventAccessors(MessageEvent, 'data origin lastEventId source ports');
++_eventAccessors(PopStateEvent, 'state');
++_eventAccessors(ProgressEvent, 'lengthComputable loaded total');
++_eventAccessors(PromiseRejectionEvent, 'promise reason');
++_eventAccessors(StorageEvent, 'key oldValue newValue url storageArea');
++_eventAccessors(ErrorEvent, 'message error');
++// Each interface inherits from the one UI Events derives it from.
++for (const [Child, Parent] of [[MouseEvent, UIEvent], [KeyboardEvent, UIEvent], [FocusEvent, UIEvent],
++  [InputEvent, UIEvent], [CompositionEvent, UIEvent]]) {
++  Object.setPrototypeOf(Child, Parent);
++  Object.setPrototypeOf(Child.prototype, Parent.prototype);
++}
++{
++  const members = {
++    get returnValue() { return !this.defaultPrevented; },
++    set returnValue(value) { if (!value) this.preventDefault(); },
++    get cancelBubble() { return this._propagationStopped; },
++    set cancelBubble(value) { if (value) this.stopPropagation(); },
++    get srcElement() { return this.target; },
++  };
++  for (const name of Object.keys(members)) {
++    const descriptor = Object.getOwnPropertyDescriptor(members, name);
++    Object.defineProperty(Event.prototype, name, { ...descriptor, configurable: true });
++    _markNativeGetter(descriptor.get, name);
++  }
++  ['NONE', 'CAPTURING_PHASE', 'AT_TARGET', 'BUBBLING_PHASE'].forEach((name, value) => {
++    for (const holder of [Event, Event.prototype]) Object.defineProperty(holder, name, { value, enumerable: true });
++  });
++}
++for (const name of ['CustomEvent', 'MouseEvent', 'KeyboardEvent', 'FocusEvent', 'InputEvent', 'ErrorEvent', 'PointerEvent',
++  'AnimationEvent', 'TransitionEvent', 'UIEvent', 'WheelEvent', 'CompositionEvent', 'PopStateEvent', 'HashChangeEvent',
++  'MessageEvent', 'ProgressEvent', 'ClipboardEvent', 'SubmitEvent']) {
++  const Interface = globalThis[name];
++  Object.defineProperty(Interface, 'name', { value: name, configurable: true });
++  Object.defineProperty(Interface.prototype, Symbol.toStringTag, { value: name, configurable: true });
++  _markNative(Interface);
++}
++
+ // AbortController / AbortSignal. AbortSignal is a real constructor with a
+ // prototype, so feature-detection and `AbortSignal.prototype` access work. It
+ // carries aborted/reason, supports throwIfAborted(), and fires "abort" to
+diff --git a/crates/obscura-js/src/web_platform_tests.rs b/crates/obscura-js/src/web_platform_tests.rs
+index 3a2c2903..a5d53cd0 100644
+--- a/crates/obscura-js/src/web_platform_tests.rs
++++ b/crates/obscura-js/src/web_platform_tests.rs
+@@ -78,3 +78,19 @@ fn elements_reflect_their_content_attributes() {
+     assert_eq!(result, json!([7, -1, 20, true, "get", "get", "application/x-www-form-urlencoded",
+         true, "anonymous", "x", "metadata", true, false, false, "http://web.test/dir/c"]));
+ }
++
++#[test]
++fn event_state_is_read_through_prototype_accessors() {
++    let mut rt = page();
++    let result = rt.evaluate(r#"(() => {
++        const event = new MouseEvent('click', { clientX: 4, bubbles: true, cancelable: true });
++        const read = (owner, name) => typeof Object.getOwnPropertyDescriptor(owner.prototype, name)?.get;
++        event.preventDefault();
++        return [read(Event, 'target'), read(MouseEvent, 'clientX'), read(KeyboardEvent, 'key'),
++            event.clientX, event.type, event.returnValue, event instanceof UIEvent,
++            new KeyboardEvent('keydown', { which: 13 }).which, Event.AT_TARGET,
++            Object.prototype.toString.call(event)];
++    })()"#).unwrap();
++    assert_eq!(result, json!(["function", "function", "function", 4, "click", false, true, 13, 2,
++        "[object MouseEvent]"]));
++}
+-- 
+2.54.0 (Apple Git-157)
+

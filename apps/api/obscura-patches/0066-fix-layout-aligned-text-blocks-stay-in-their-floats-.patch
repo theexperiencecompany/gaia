@@ -1,0 +1,34 @@
+From d5dabfe4697238aabb12c8c651f9e2a297235195 Mon Sep 17 00:00:00 2001
+From: Aryan Randeriya <build@heygaia.io>
+Date: Wed, 23 Dec 2026 02:38:46 +0530
+Subject: [PATCH 66/78] fix(layout): aligned text blocks stay in their floats'
+ formatting context
+
+---
+ crates/obscura-render/src/dom.rs | 10 +++++-----
+ 1 file changed, 5 insertions(+), 5 deletions(-)
+
+diff --git a/crates/obscura-render/src/dom.rs b/crates/obscura-render/src/dom.rs
+index 7a216835..1f2dcc31 100644
+--- a/crates/obscura-render/src/dom.rs
++++ b/crates/obscura-render/src/dom.rs
+@@ -13940,11 +13940,11 @@ fn build(
+         && !matches!(style.display, crate::Display::Flex | crate::Display::Grid);
+     if !is_closed_html_details && !centers_content {
+         if let Some(item) = engine.try_build(tree, id, styles) {
+-            if style.display == crate::Display::Block && style.width == crate::Dimension::Auto {
+-                // A pure-text block is still a fill-available block. Its shaped
+-                // inline context performs text alignment internally; retaining
+-                // the flex alignment stand-in here shrink-wraps the leaf to its
+-                // text, leaving no free width in which center/end can move it.
++            if style.display == crate::Display::Block {
++                // A pure-text block is still a block. Its shaped inline context
++                // performs text alignment internally; the flex alignment
++                // stand-in would shrink-wrap an auto width to the text and take
++                // the block out of the formatting context its floats are in.
+                 taffy_style.display = taffy::style::Display::Block;
+             }
+             let leaf = taffy_tree.new_leaf_with_context(taffy_style, item).ok()?;
+-- 
+2.54.0 (Apple Git-157)
+
