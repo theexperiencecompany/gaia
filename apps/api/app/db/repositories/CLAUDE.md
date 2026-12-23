@@ -153,7 +153,7 @@ declares a `CachePolicy`; the base it picks is its scope rule.
 cached user-scoped read must name. Four key families per scope (`cache.py`):
 
 ```
-{prefix}:{scope}:{id}            entity cache: read-through on get, written after commit, evicted on delete
+{prefix}:{scope}:{id}            entity cache: read-through on get, dropped after every committed write
 {prefix}:{scope}:ver:{id}        entity version; every write bumps it, a read publishes only if unchanged
 {prefix}:{scope}:gen             generation counter (Redis INCR)
 {prefix}:{scope}:q:{gen}:{hash}  query cache: any @cached_query finder, keyed under the current generation
@@ -161,7 +161,7 @@ cached user-scoped read must name. Four key families per scope (`cache.py`):
 
 A write marks its scope written in the unit; the unit's own later reads of that scope
 (entity and `cached_query` finders) go to Postgres and publish nothing. Once the unit
-commits, the after image is stored, the entity version is bumped and the generation is
+commits, the entity is dropped from the cache, its version is bumped and the generation is
 bumped. The generation bump orphans every query cache of the scope at once, so there
 is no manual invalidation and no `KEYS` scan. A rolled-back write never reaches Redis.
 Redis being down degrades to pure Postgres (a `None` generation means skip the query
