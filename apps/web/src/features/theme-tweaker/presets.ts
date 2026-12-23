@@ -23,6 +23,8 @@ export interface PalettePreset {
   wellInCard?: string;
   /** Cards are the page's own white, told apart by a hairline in this colour. */
   outline?: string;
+  /** Selected rows and small buttons in the sidebar, when lighter than the page's. */
+  sidebarControl?: string;
   /** GAIA's messages, when cards have no fill of their own. */
   bubble?: string;
   /** Main buttons in this colour instead of GAIA's blue. */
@@ -78,6 +80,25 @@ export const PALETTE_PRESETS: readonly PalettePreset[] = [
     name: "Current",
     note: "What the PR has now",
     palette: LIGHT_PALETTE,
+  },
+  {
+    ...publish(
+      "GAIA Mix",
+      "Notion's white and warm greys, filled cards, no outlines",
+      {
+        page: "#ffffff",
+        sidebar: "#f9f8f7",
+        card: "#f5f4f2",
+        well: "#ffffff",
+        control: "#e8e6e2",
+        hover: "#dcd9d4",
+        text: "#32302c",
+        textSoft: "#5f5c55",
+        textMuted: "#6b6861",
+      },
+    ),
+    bubble: "#f0efed",
+    sidebarControl: "#f0efed",
   },
   {
     ...publish("ElevenLabs", "Pure white, hairlines, black buttons", {

@@ -194,7 +194,7 @@ export const getToolCategoryIcon = (
       />
     );
     return showBackground ? (
-      <div className="on-media icon-tile-base relative rounded-lg p-1">
+      <div className="icon-tile icon-tile-stacked relative rounded-lg p-1">
         <div
           className={`absolute inset-0 rounded-lg bg-zinc-700 ${pulsating ? "animate-pulse" : ""}`}
         />
@@ -259,7 +259,7 @@ export const getToolCategoryIcon = (
   // iconOnly: when true, image icons skip background for minimal display (e.g., loading messages)
   const shouldShowBackground = showBackground && !(iconOnly && config.isImage);
   return shouldShowBackground ? (
-    <div className="on-media icon-tile-base relative rounded-lg p-1">
+    <div className="icon-tile icon-tile-stacked relative rounded-lg p-1">
       <div
         className={`absolute inset-0 rounded-lg ${config.bgColor} ${
           pulsating ? "animate-pulse" : ""

@@ -42,7 +42,7 @@ function MenuItem({ link }: { link: AppLink }) {
             {link.icon}
           </span>
         ) : (
-          <span className="on-media icon-tile text-accent flex min-h-10 min-w-10 items-center justify-center rounded-xl bg-accent/10 p-2 transition group-hover:bg-accent/15">
+          <span className="icon-tile text-accent flex min-h-10 min-w-10 items-center justify-center rounded-xl bg-accent/10 p-2 transition group-hover:bg-accent/15">
             {link.icon}
           </span>
         ))}

@@ -32,7 +32,7 @@ export function CustomIconTile({
     <div className={`flex min-h-8 items-center ${className}`}>
       <div className="relative flex min-w-8 items-center justify-center">
         {showBackground ? (
-          <div className="on-media icon-tile-base relative rounded-lg p-1">
+          <div className="icon-tile icon-tile-stacked relative rounded-lg p-1">
             <div
               className="absolute inset-0 rounded-lg bg-zinc-700/60"
               style={
@@ -97,7 +97,7 @@ export function StepCategoryIcons({
       })}
       {categories.length > maxIcons && (
         <div
-          className="on-media icon-tile z-0 flex items-center justify-center rounded-lg bg-zinc-700/60 text-zinc-400"
+          className="icon-tile icon-tile-stacked z-0 flex items-center justify-center rounded-lg bg-zinc-700/60 text-zinc-400"
           style={{
             width: `${iconSize + 7}px`,
             height: `${iconSize + 7}px`,

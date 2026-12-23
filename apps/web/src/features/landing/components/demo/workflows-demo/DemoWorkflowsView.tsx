@@ -179,7 +179,7 @@ export default function DemoWorkflowsView() {
         <div className="relative overflow-hidden rounded-3xl bg-zinc-800/50">
           <div className="relative z-10 flex items-center justify-between gap-6 p-4">
             <div className="flex items-center gap-4">
-              <div className="on-media icon-tile text-accent flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-accent/20">
+              <div className="icon-tile text-accent flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-accent/20">
                 <UserGroupIcon className="h-6 w-6 text-accent" />
               </div>
               <div>

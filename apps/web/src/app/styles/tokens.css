@@ -266,22 +266,18 @@ html {
 }
 
 .on-media,
-.bg-black {
+.bg-black,
+.icon-tile {
   --picked-ink-depth: 0%;
 }
 
-/* An icon's tile. A pale tint would need a dull icon to be seen, so light keeps the icon's own
-   bright colour (on-media) and deepens the tile instead. icon-tile mixes in the tile's text
-   colour; icon-tile-base goes under a tile that paints its own tint. Dark is untouched. */
-.light .icon-tile {
-  background-color: color-mix(in oklab, currentColor 52%, black);
-}
-.light .icon-tile-base {
-  background-color: var(--color-zinc-900);
+/* Tool icons overlap in a stack, so in light each see-through tile sits on paper of its own. */
+.light .icon-tile-stacked {
+  background-color: var(--color-white);
 }
 
 /* An icon needs less contrast than text, so a lone coloured icon keeps more of its colour. */
-.light svg:not(.on-media *, .bg-black *) {
+.light svg:not(.on-media *, .bg-black *, .icon-tile *) {
   --text-color-accent: #0092cc;
   --text-color-success: #12994a;
   --text-color-warning: #c27800;

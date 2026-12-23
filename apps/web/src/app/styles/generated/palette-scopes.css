@@ -1082,6 +1082,61 @@
   --image-edge: rgb(0 0 0 / 0.12);
 }
 
+.light .icon-tile {
+  --text-color-accent: var(--color-accent);
+  --text-color-red-300: var(--color-red-500);
+  --text-color-red-400: var(--color-red-500);
+  --text-color-red-500: var(--color-red-500);
+  --text-color-orange-300: var(--color-orange-500);
+  --text-color-orange-400: var(--color-orange-500);
+  --text-color-orange-500: var(--color-orange-500);
+  --text-color-amber-300: var(--color-amber-500);
+  --text-color-amber-400: var(--color-amber-500);
+  --text-color-amber-500: var(--color-amber-500);
+  --text-color-yellow-300: var(--color-yellow-500);
+  --text-color-yellow-400: var(--color-yellow-500);
+  --text-color-yellow-500: var(--color-yellow-500);
+  --text-color-lime-300: var(--color-lime-500);
+  --text-color-lime-400: var(--color-lime-500);
+  --text-color-lime-500: var(--color-lime-500);
+  --text-color-green-300: var(--color-green-500);
+  --text-color-green-400: var(--color-green-500);
+  --text-color-green-500: var(--color-green-500);
+  --text-color-emerald-300: var(--color-emerald-500);
+  --text-color-emerald-400: var(--color-emerald-500);
+  --text-color-emerald-500: var(--color-emerald-500);
+  --text-color-teal-300: var(--color-teal-500);
+  --text-color-teal-400: var(--color-teal-500);
+  --text-color-teal-500: var(--color-teal-500);
+  --text-color-cyan-300: var(--color-cyan-500);
+  --text-color-cyan-400: var(--color-cyan-500);
+  --text-color-cyan-500: var(--color-cyan-500);
+  --text-color-sky-300: var(--color-sky-500);
+  --text-color-sky-400: var(--color-sky-500);
+  --text-color-sky-500: var(--color-sky-500);
+  --text-color-blue-300: var(--color-blue-500);
+  --text-color-blue-400: var(--color-blue-500);
+  --text-color-blue-500: var(--color-blue-500);
+  --text-color-indigo-300: var(--color-indigo-500);
+  --text-color-indigo-400: var(--color-indigo-500);
+  --text-color-indigo-500: var(--color-indigo-500);
+  --text-color-violet-300: var(--color-violet-500);
+  --text-color-violet-400: var(--color-violet-500);
+  --text-color-violet-500: var(--color-violet-500);
+  --text-color-purple-300: var(--color-purple-500);
+  --text-color-purple-400: var(--color-purple-500);
+  --text-color-purple-500: var(--color-purple-500);
+  --text-color-fuchsia-300: var(--color-fuchsia-500);
+  --text-color-fuchsia-400: var(--color-fuchsia-500);
+  --text-color-fuchsia-500: var(--color-fuchsia-500);
+  --text-color-pink-300: var(--color-pink-500);
+  --text-color-pink-400: var(--color-pink-500);
+  --text-color-pink-500: var(--color-pink-500);
+  --text-color-rose-300: var(--color-rose-500);
+  --text-color-rose-400: var(--color-rose-500);
+  --text-color-rose-500: var(--color-rose-500);
+}
+
 /* Text with no colour of its own inherits the page's, so a dark area inside a light page starts over. */
 @layer base {
   .light .on-media,

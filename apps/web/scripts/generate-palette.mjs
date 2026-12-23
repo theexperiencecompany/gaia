@@ -32,6 +32,11 @@ const ON_LIGHT = [
   "  --flip-on-light: invert(1);",
   "  --image-edge: rgb(0 0 0 / 0.12);",
 ];
+/** Text darkens to be read on light; an icon on its own tile is a picture, so it keeps its bright colour. */
+const TILE_INK = tokens
+  .filter(({ token }) => token === "--text-color-accent" || /^--text-color-(?!zinc|gray)[a-z]+-[345]00$/.test(token))
+  .filter(({ light: value, token }) => token === "--text-color-accent" || value.startsWith("var("))
+  .map(({ token, color }) => `  ${token}: var(--color-${color.replace(/-\d+$/, "-500")});`);
 const light = tokens.map(({ token, light: value }) => `  ${token}: ${value};`);
 
 const SHEETS = {
@@ -51,6 +56,10 @@ const SHEETS = {
     ".light {",
     ...light,
     ...ON_LIGHT,
+    "}",
+    "",
+    ".light .icon-tile {",
+    ...TILE_INK,
     "}",
     "",
     "/* Text with no colour of its own inherits the page's, so a dark area inside a light page starts over. */",
