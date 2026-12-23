@@ -11,7 +11,8 @@ from typing import cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import aio_pika
-from aio_pika.exceptions import ChannelPreconditionFailed
+from aio_pika.exceptions import ChannelPreconditionFailed, PublishError
+from pamqp.commands import Basic
 import pytest
 
 from app.constants.log_tags import LogTag
@@ -36,6 +37,12 @@ def connected_publisher() -> tuple[RabbitMQPublisher, MagicMock]:
     return pub, channel
 
 
+def _returned() -> PublishError:
+    """Build what the client raises when the broker hands a message back because no queue took it."""
+    frame = Basic.Return(reply_code=312, reply_text="NO_ROUTE", routing_key="outbound.whatsapp")
+    return PublishError(MagicMock(delivery=frame), frame)
+
+
 @pytest.mark.asyncio
 class TestPublishWithRetry:
     async def test_publish_outbound_does_not_declare_the_queue(self, connected_publisher) -> None:
@@ -43,16 +50,6 @@ class TestPublishWithRetry:
         await pub.publish_outbound("outbound.whatsapp", b"{}")
         channel.default_exchange.publish.assert_awaited_once()
         channel.declare_queue.assert_not_awaited()  # topology is pre-declared
-
-    async def test_publish_outbound_asks_for_no_declare_explicitly(
-        self, connected_publisher
-    ) -> None:
-        """Declare must be False, not merely falsy — watching declare_queue cannot tell False from None."""
-        pub, _ = connected_publisher
-        with patch.object(pub, "_publish_with_retry", new=AsyncMock()) as publish_with_retry:
-            await pub.publish_outbound("outbound.whatsapp", b"{}")
-
-        assert last_await(publish_with_retry).kwargs["declare"] is False
 
     async def test_publish_outbound_routes_to_the_queue_it_was_given(
         self, connected_publisher
@@ -121,10 +118,46 @@ class TestPublishWithRetry:
             }
         ]
 
-    async def test_publish_declares_the_queue_on_demand(self, connected_publisher) -> None:
+    async def test_a_message_no_queue_took_is_sent_again_once_the_queue_exists(
+        self, connected_publisher
+    ) -> None:
+        """The broker lost the queue: the reply was dropped and reported as sent."""
         pub, channel = connected_publisher
-        await pub.publish("ws-relay", b"{}")
-        channel.declare_queue.assert_awaited_once()  # declare=True branch
+        steps: list[str] = []
+        channel.default_exchange.publish.side_effect = [_returned(), None]
+        pub.declare_outbound_topology = AsyncMock(side_effect=lambda: steps.append("declared"))
+
+        await pub.publish_outbound("outbound.whatsapp", b"{}")
+
+        assert steps == ["declared"]
+        assert channel.default_exchange.publish.await_count == 2
+
+    async def test_a_message_no_queue_ever_takes_is_a_failure(self, connected_publisher) -> None:
+        pub, channel = connected_publisher
+        channel.default_exchange.publish.side_effect = [_returned(), _returned()]
+        pub.declare_outbound_topology = AsyncMock()
+
+        with pytest.raises(PublishError):
+            await pub.publish_outbound("outbound.whatsapp", b"{}")
+
+    async def test_a_failure_that_is_not_a_missing_queue_declares_nothing_again(
+        self, connected_publisher
+    ) -> None:
+        pub, channel = connected_publisher
+        channel.default_exchange.publish.side_effect = [RuntimeError("boom"), None]
+        pub.declare_outbound_topology = AsyncMock()
+
+        await pub.publish_outbound("outbound.whatsapp", b"{}")
+
+        pub.declare_outbound_topology.assert_not_awaited()
+
+    async def test_the_channel_raises_for_a_message_that_comes_back(self, monkeypatch) -> None:
+        connection = MagicMock(channel=AsyncMock())
+        monkeypatch.setattr(aio_pika, "connect_robust", AsyncMock(return_value=connection))
+
+        await RabbitMQPublisher("amqp://test").connect()
+
+        connection.channel.assert_awaited_once_with(on_return_raises=True)
 
 
 @pytest.mark.asyncio

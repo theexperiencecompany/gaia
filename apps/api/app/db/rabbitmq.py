@@ -5,7 +5,7 @@ from typing import cast
 import aio_pika
 from aio_pika import Message
 from aio_pika.abc import AbstractChannel, AbstractRobustConnection
-from aio_pika.exceptions import ChannelPreconditionFailed
+from aio_pika.exceptions import ChannelPreconditionFailed, PublishError
 
 from app.config.settings import settings
 from app.constants.log_tags import LogTag
@@ -29,7 +29,6 @@ class RabbitMQPublisher:
         self.amqp_url = amqp_url
         self.connection: AbstractRobustConnection | None = None
         self.channel: AbstractChannel | None = None
-        self.declared_queues: set[str] = set()
         self._outbound_topology_declared: bool = False
         # Serializes reconnects so concurrent publishers cannot each open a
         # connection (and leak all but the last one).
@@ -44,16 +43,10 @@ class RabbitMQPublisher:
                 timeout=RABBITMQ_CONNECT_TIMEOUT_SECONDS,
                 heartbeat=RABBITMQ_HEARTBEAT_SECONDS,
             )
-            self.channel = await self.connection.channel()
+            # Without this a message no queue takes comes back and still counts as published.
+            self.channel = await self.connection.channel(on_return_raises=True)
             log.set(db={"connection_status": "connected", "backend": "rabbitmq"})
             log.info(f"{LogTag.STARTUP} RabbitMQ connection established")
-
-    async def declare_queue(self, queue_name: str) -> None:
-        """Declare a queue if not already declared."""
-        if queue_name not in self.declared_queues and self.channel:
-            await self.channel.declare_queue(queue_name, durable=True)
-            self.declared_queues.add(queue_name)
-            log.debug(f"{LogTag.STARTUP} RabbitMQ queue declared", queue_name=queue_name)
 
     async def is_connected(self) -> bool:
         """Check if the RabbitMQ connection is still active."""
@@ -91,64 +84,10 @@ class RabbitMQPublisher:
             # Reset connection state
             self.connection = None
             self.channel = None
-            self.declared_queues.clear()
             self._outbound_topology_declared = False
             # Reconnect
             await self.connect()
             log.info(f"{LogTag.STARTUP} RabbitMQ reconnected successfully")
-
-    async def _publish_with_retry(
-        self, queue_name: str, body: bytes, *, declare: bool, expiration: int | None = None
-    ) -> None:
-        """Publish to the default exchange, reconnecting and retrying once.
-
-        The reconnect path handles ARQ-worker idle timeouts (workers publish
-        sporadically). declare controls whether the queue is declared first:
-        the WebSocket relay queue is declared on demand, while outbound work
-        queues are pre-declared by declare_outbound_topology and pass False.
-        """
-        message = Message(
-            body, delivery_mode=aio_pika.DeliveryMode.PERSISTENT, expiration=expiration
-        )
-
-        async def _attempt() -> None:
-            await self.ensure_connected()
-            if not self.channel:
-                raise RuntimeError("Failed to establish RabbitMQ connection")
-            if declare:
-                await self.declare_queue(queue_name)
-            await self.channel.default_exchange.publish(message, routing_key=queue_name)
-
-        try:
-            await asyncio.wait_for(_attempt(), timeout=RABBITMQ_PUBLISH_TIMEOUT_SECONDS)
-        except Exception as e:
-            log.warning(
-                f"{LogTag.STARTUP} Failed to publish to RabbitMQ, attempting recovery",
-                queue_name=queue_name,
-                error=str(e),
-                error_type=type(e).__name__,
-            )
-            try:
-                await asyncio.wait_for(_attempt(), timeout=RABBITMQ_PUBLISH_TIMEOUT_SECONDS)
-            except Exception as retry_error:
-                # Where a bot reply is actually lost. One attempt failing is
-                # routine and recovers; both failing is the incident, and the
-                # propagating exception does not say which queue it was.
-                log.error(
-                    f"{LogTag.STARTUP} Publish to RabbitMQ failed after retry — message dropped",
-                    queue_name=queue_name,
-                    error=str(retry_error),
-                    error_type=type(retry_error).__name__,
-                )
-                raise
-            log.info(
-                f"{LogTag.STARTUP} Successfully published after reconnection",
-                queue_name=queue_name,
-            )
-
-    async def publish(self, queue_name: str, body: bytes) -> None:
-        """Publish to queue_name (declared on demand) with one retry."""
-        await self._publish_with_retry(queue_name, body, declare=True)
 
     async def declare_outbound_topology(self) -> None:
         """Idempotently declare the outbound DLX, work queues, and DLQs.
@@ -177,28 +116,75 @@ class RabbitMQPublisher:
         await asyncio.wait_for(_declare(), timeout=RABBITMQ_TOPOLOGY_TIMEOUT_SECONDS)
         self._outbound_topology_declared = True
 
+    async def _ensure_outbound_topology(self) -> None:
+        """Declare the outbound topology unless this connection already did."""
+        if self._outbound_topology_declared:
+            return
+        try:
+            await self.declare_outbound_topology()
+        except ChannelPreconditionFailed as e:
+            # Queue exists with divergent arguments; redeclare closes the channel but the
+            # queue still works via the default exchange. Mark declared, stop retrying, and
+            # log the drift for an operator to reconcile.
+            self._outbound_topology_declared = True
+            log.error(
+                f"{LogTag.STARTUP} Outbound topology redeclare rejected (divergent queue arguments); "
+                "publishing to the existing queue. Delete or migrate it to reconcile.",
+                error=str(e),
+            )
+
+    async def _publish(self, queue_name: str, message: Message) -> None:
+        """Publish once and wait for the broker to take it; PublishError when no queue did."""
+        await self.ensure_connected()
+        if not self.channel:
+            raise RuntimeError("Failed to establish RabbitMQ connection")
+        await self.channel.default_exchange.publish(message, routing_key=queue_name)
+
     async def publish_outbound(
         self, queue_name: str, body: bytes, *, expiration: int | None = None
     ) -> None:
-        """Publish to an outbound work queue with one retry.
+        """Publish to an outbound work queue, reconnecting and retrying once.
 
         expiration is the broker-side TTL in seconds; past it the message dead-letters. Topology
-        is declared lazily before the first publish and re-declared after reconnect.
+        is declared lazily before the first publish, and again when the broker has no such queue.
         """
-        if not self._outbound_topology_declared:
+        await self._ensure_outbound_topology()
+        message = Message(
+            body, delivery_mode=aio_pika.DeliveryMode.PERSISTENT, expiration=expiration
+        )
+        try:
+            await asyncio.wait_for(
+                self._publish(queue_name, message), timeout=RABBITMQ_PUBLISH_TIMEOUT_SECONDS
+            )
+        except Exception as e:
+            log.warning(
+                f"{LogTag.STARTUP} Failed to publish to RabbitMQ, attempting recovery",
+                queue_name=queue_name,
+                error=str(e),
+                error_type=type(e).__name__,
+            )
+            if isinstance(e, PublishError):
+                self._outbound_topology_declared = False
             try:
-                await self.declare_outbound_topology()
-            except ChannelPreconditionFailed as e:
-                # Queue exists with divergent arguments; redeclare closes the channel but the
-                # queue still works via the default exchange. Mark declared, stop retrying, and
-                # log the drift for an operator to reconcile.
-                self._outbound_topology_declared = True
-                log.error(
-                    f"{LogTag.STARTUP} Outbound topology redeclare rejected (divergent queue arguments); "
-                    "publishing to the existing queue. Delete or migrate it to reconcile.",
-                    error=str(e),
+                await self._ensure_outbound_topology()
+                await asyncio.wait_for(
+                    self._publish(queue_name, message), timeout=RABBITMQ_PUBLISH_TIMEOUT_SECONDS
                 )
-        await self._publish_with_retry(queue_name, body, declare=False, expiration=expiration)
+            except Exception as retry_error:
+                # Where a bot reply is actually lost. One attempt failing is
+                # routine and recovers; both failing is the incident, and the
+                # propagating exception does not say which queue it was.
+                log.error(
+                    f"{LogTag.STARTUP} Publish to RabbitMQ failed after retry — message dropped",
+                    queue_name=queue_name,
+                    error=str(retry_error),
+                    error_type=type(retry_error).__name__,
+                )
+                raise
+            log.info(
+                f"{LogTag.STARTUP} Successfully published after reconnection",
+                queue_name=queue_name,
+            )
 
     async def close(self) -> None:
         """Close RabbitMQ connection and channel."""
