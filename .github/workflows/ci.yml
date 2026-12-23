@@ -642,21 +642,24 @@ jobs:
           filter: blob:none
           persist-credentials: false
       - uses: ./.github/actions/task-files
-      - uses: ./.github/actions/setup-uv
-      # deploy_templates.py runs in the apps/api environment (PyYAML).
-      - uses: ./.github/actions/setup-python-test-env
-        with:
-          services: "false"
-      # Every check here but go-connect needs node_modules: the bots scanner uses
-      # the TS compiler API.
-      - uses: ./.github/actions/setup-node-pnpm
-        with:
-          api-codegen: "true"
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-mixed'], 'gaia-connect:check')
-        with:
-          go-version-file: tools/gaia-connect/go.mod
-          cache-dependency-path: tools/gaia-connect/go.sum
+      - parallel:
+          # deploy_templates.py runs in the apps/api environment (PyYAML).
+          - name: Install Python
+            uses: ./.github/actions/setup-python-test-env
+            with:
+              services: "false"
+          # Every check here but go-connect needs node_modules: the bots scanner uses
+          # the TS compiler API.
+          - name: Install the Node packages
+            uses: ./.github/actions/setup-node-pnpm
+            with:
+              api-codegen: "true"
+          - name: Install Go
+            if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-mixed'], 'gaia-connect:check')
+            uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+            with:
+              go-version-file: tools/gaia-connect/go.mod
+              cache-dependency-path: tools/gaia-connect/go.sum
       - name: Install vulture for dead-code
         if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-mixed'], 'ci:dead-code')
         run: uv tool install vulture
@@ -755,11 +758,13 @@ jobs:
           filter: blob:none
           persist-credentials: false
       - uses: ./.github/actions/task-files
-      - uses: ./.github/actions/setup-uv
-      - uses: ./.github/actions/setup-python-test-env
-        with:
-          services: "false"
-      - uses: ./.github/actions/setup-node-pnpm
+      - parallel:
+          - name: Install Python
+            uses: ./.github/actions/setup-python-test-env
+            with:
+              services: "false"
+          - name: Install the Node packages
+            uses: ./.github/actions/setup-node-pnpm
       - name: Run this job's checks through nx
         continue-on-error: true
         env:
