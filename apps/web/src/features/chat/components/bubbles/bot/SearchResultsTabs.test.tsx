@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 
+import { SearchResultsCard } from "@shared/cards/SearchResultsCard";
 import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-
-import SearchResultsTabs from "./SearchResultsTabs";
 
 // jsdom never loads images, so the card's preload check resolves every one as loaded.
 class LoadingImage {
@@ -23,7 +22,7 @@ describe("SearchResultsTabs", () => {
     vi.stubGlobal("Image", LoadingImage);
     const url = "http://cdn.esawebb.org/archives/images/screen/weic2425a.jpg";
 
-    render(<SearchResultsTabs search_results={{ images: [url] }} />);
+    render(<SearchResultsCard search_results={{ images: [url] }} />);
 
     const image = await screen.findByAltText("Search result image 1");
     expect(image.getAttribute("src")).toBe(url);

@@ -3,6 +3,7 @@
 import { Skeleton } from "@heroui/react";
 import { News01Icon } from "@icons";
 import type { BriefCard } from "@shared/api/generated";
+import { foldedBrief } from "@shared/cards/brief";
 import { BRIEFINGS_SETTINGS_PATH } from "@shared/constants/routes";
 import { formatDate } from "@shared/utils";
 import {
@@ -18,7 +19,6 @@ import { LinkButton } from "@/components/shared/LinkButton";
 import { LoadError } from "@/components/shared/LoadError";
 import { cn } from "@/lib/utils";
 import { useBriefingsQuery } from "../hooks/useBriefingsQuery";
-import { foldedBrief } from "../utils/briefCard";
 import { BriefingFold } from "./BriefingFold";
 import { FoldedBriefCard } from "./FoldedBriefCard";
 

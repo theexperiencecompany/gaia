@@ -16,10 +16,7 @@ export type {
   CreateCustomIntegrationResponse,
 } from "@shared/api/generated";
 
-export type {
-  IntegrationConnectionData,
-  IntegrationStatusRecord as IntegrationStatus,
-} from "@shared/types";
+export type { IntegrationStatusRecord as IntegrationStatus } from "@shared/types";
 
 /** `addIntegration`'s result: the API's answer plus the two client-side states. */
 export type AddIntegrationOutcome = Omit<AddIntegrationResponse, "status"> & {

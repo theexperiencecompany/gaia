@@ -1,6 +1,4 @@
 import type { Reaction } from "@shared/api/generated";
-import { useReducedMotion } from "motion/react";
-import * as m from "motion/react-m";
 import {
   REACTION_BADGE_HEIGHT_PX,
   REACTION_EMOJI_PX,
@@ -9,7 +7,9 @@ import {
   REACTION_OVERHANG_TOP_PX,
   REACTION_RING_PX,
   REACTION_TAIL,
-} from "@/features/chat/constants/reactionBadge";
+} from "@shared/constants/reaction-badge";
+import { useReducedMotion } from "motion/react";
+import * as m from "motion/react-m";
 import { cn } from "@/lib/utils";
 
 interface MessageReactionsProps {

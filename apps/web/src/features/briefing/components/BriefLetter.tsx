@@ -1,13 +1,12 @@
 "use client";
 
 import { Skeleton } from "@heroui/react";
+import type { FoldedBriefSummary } from "@shared/cards/brief";
 import { useInView } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LETTER_HOVER_EASE } from "@/components/shared/letterMotion";
 import { cn } from "@/lib/utils";
-
 import type { BriefTriggerState } from "../hooks/useOpenBrief";
 import {
   CHAT_LETTER_MAX_WIDTH_PX,
@@ -21,7 +20,6 @@ import {
   rolledEdge,
   underFoldShadow,
 } from "../paperMaterial";
-import type { FoldedBriefSummary } from "../utils/briefCard";
 
 import { holdEdition, type PreparedEdition } from "../utils/preparedEdition";
 import { BriefTrigger } from "./BriefTrigger";

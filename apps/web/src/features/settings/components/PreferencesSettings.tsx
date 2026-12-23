@@ -1,6 +1,8 @@
 "use client";
 
 import { ListBox, Select } from "@heroui/react";
+import { toneVariants } from "@shared/cards/tone";
+import { RESPONSE_STYLES } from "@shared/constants/preferences";
 import { useQueryClient } from "@tanstack/react-query";
 import { type Key, useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -10,7 +12,6 @@ import {
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { GaiaListBoxItem } from "@/components/shared/GaiaListBoxItem";
 import { GaiaSelectValue } from "@/components/shared/GaiaSelectValue";
-import { toneVariants } from "@/components/shared/tone";
 import { authApi } from "@/features/auth/api/authApi";
 import {
   patchCurrentUser,
@@ -33,14 +34,8 @@ import {
 import type { ModalAction } from "./SettingsMenu";
 
 const responseStyleOptions = [
-  { value: "brief", label: "Brief - Keep responses concise and to the point" },
-  { value: "detailed", label: "Detailed - Provide comprehensive explanations" },
-  { value: "casual", label: "Casual - Use a friendly and informal tone" },
-  {
-    value: "professional",
-    label: "Professional - Maintain a formal and business-like tone",
-  },
-  { value: "other", label: "Other - Define your own response style" },
+  ...RESPONSE_STYLES,
+  { value: "other", label: "Other", hint: "Define your own response style" },
 ];
 
 interface PreferenceValues {
@@ -382,18 +377,11 @@ export default function PreferencesSettings({
                   <GaiaListBoxItem
                     key={style.value}
                     id={style.value}
-                    textValue={
-                      style.value.charAt(0).toUpperCase() + style.value.slice(1)
-                    }
+                    textValue={style.label}
                   >
                     <div>
-                      <div className="text-sm font-medium">
-                        {style.value.charAt(0).toUpperCase() +
-                          style.value.slice(1)}
-                      </div>
-                      <div className="text-xs text-zinc-500">
-                        {style.label.split(" - ")[1]}
-                      </div>
+                      <div className="text-sm font-medium">{style.label}</div>
+                      <div className="text-xs text-zinc-500">{style.hint}</div>
                     </div>
                   </GaiaListBoxItem>
                 ))}

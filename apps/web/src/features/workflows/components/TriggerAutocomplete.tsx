@@ -6,11 +6,11 @@ import {
   ListBox,
   Skeleton,
 } from "@heroui/react";
+import { toneVariants } from "@shared/cards/tone";
 import type React from "react";
 import { ComboBoxInput } from "@/components/shared/ComboBoxInput";
 import { fieldVariants } from "@/components/shared/fieldVariants";
 import { GaiaListBoxItem } from "@/components/shared/GaiaListBoxItem";
-import { toneVariants } from "@/components/shared/tone";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 import { useTriggerFilter } from "@/features/workflows/hooks/useTriggerFilter";
 import type { TriggerSchema } from "@/features/workflows/triggers/types/base";

@@ -3,11 +3,11 @@
 import { Chip, Skeleton, useOverlayState } from "@heroui/react";
 import { FavouriteIcon, FullScreenIcon } from "@icons";
 import type { BriefingEdition } from "@shared/api/generated";
+import { toneVariants } from "@shared/cards/tone";
 import Image from "next/image";
 import { useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LoadError } from "@/components/shared/LoadError";
-import { toneVariants } from "@/components/shared/tone";
 import { EditionDemoModal } from "@/features/settings/components/EditionDemoModal";
 import { SettingsSectionHeader } from "@/features/settings/components/ui/SettingsSection";
 import { useBriefingEditionsSettings } from "@/features/settings/hooks/useBriefingEditionsSettings";

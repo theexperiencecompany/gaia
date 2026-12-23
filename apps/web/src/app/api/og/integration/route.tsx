@@ -106,9 +106,12 @@ function IntegrationIcon({
             viewBox={iconPathData.viewBox}
             fill={iconConfig?.iconColorRaw || "#a1a1aa"}
           >
-            {iconPathData.paths.map((d, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: SVG paths are static and won't reorder
-              <path key={`integration-path-${i}`} d={d} />
+            {iconPathData.paths.map((shape) => (
+              <path
+                key={shape.d}
+                d={shape.d}
+                fillRule={shape.evenOdd ? "evenodd" : undefined}
+              />
             ))}
           </svg>
         </div>

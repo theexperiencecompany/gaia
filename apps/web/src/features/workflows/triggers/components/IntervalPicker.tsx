@@ -12,11 +12,11 @@
 "use client";
 
 import { ListBox, NumberField, Select, Tabs } from "@heroui/react";
+import { toneVariants } from "@shared/cards/tone";
 import { useState } from "react";
 import { fieldVariants } from "@/components/shared/fieldVariants";
 import { GaiaListBoxItem } from "@/components/shared/GaiaListBoxItem";
 import { GaiaSelectValue } from "@/components/shared/GaiaSelectValue";
-import { toneVariants } from "@/components/shared/tone";
 
 const UNIT_FACTOR = { minutes: 1, hours: 60, days: 1440 } as const;
 type TimeUnit = keyof typeof UNIT_FACTOR;

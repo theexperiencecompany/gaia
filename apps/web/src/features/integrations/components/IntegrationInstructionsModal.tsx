@@ -2,13 +2,13 @@
 
 import { Kbd, Modal, Tabs } from "@heroui/react";
 import type { MyIntegrationItem } from "@shared/api/generated";
+import { toneVariants } from "@shared/cards/tone";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 // The renderer takes streamdown's Components, not react-markdown's: the two are
 // structurally incompatible, and react-markdown's is not assignable to it.
 import type { Components } from "streamdown";
 import { modalVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { toneVariants } from "@/components/shared/tone";
 import { MarkdownRenderer } from "@/features/chat";
 import CustomAnchor from "@/features/chat/components/code-block/CustomAnchor";
 import {

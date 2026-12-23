@@ -1,7 +1,7 @@
 import { SquareLock01Icon } from "@icons";
+import { formatToolName } from "@shared/utils";
 import type React from "react";
 import type { ToolInfo } from "@/features/chat/api/toolsApi";
-import { formatToolName } from "@/features/chat/utils/chatUtils";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 
 interface LockedToolItemProps {

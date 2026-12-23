@@ -11,11 +11,8 @@
 
 import { WORKFLOW_DELIVERIES } from "@gaia/shared";
 import type { WorkflowDelivery } from "@shared/api/generated";
+import { notificationChannelSchema } from "@shared/cards/workflow-draft";
 import { z } from "zod";
-import {
-  isNotificationChannel,
-  type NotificationChannel,
-} from "@/features/notification/constants";
 import { isValidTimezone } from "@/lib/timezone";
 import type {
   TriggerConfigDraft,
@@ -23,10 +20,6 @@ import type {
 } from "@/types/features/workflowTypes";
 import { workflowApi } from "../api/workflowApi";
 import { GATE_CONDITION_MAX_CHARS } from "../constants/gates";
-
-export const notificationChannelSchema = z.custom<NotificationChannel>(
-  (value) => typeof value === "string" && isNotificationChannel(value),
-);
 
 // =============================================================================
 // TRIGGER CONFIG SCHEMAS

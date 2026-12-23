@@ -1,12 +1,11 @@
 "use client";
 
 import { FieldError, Input, Modal, TextField } from "@heroui/react";
+import { E164_PHONE_PATTERN } from "@shared/settings";
 import { useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
 import CopyButton from "@/components/ui/CopyButton";
-
-const E164_PHONE_PATTERN = /^\+[1-9]\d{6,14}$/;
 
 export interface PhoneLinkTarget {
   contactNumber: string;

@@ -2,10 +2,8 @@
 
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useMemo } from "react";
-
+import { TodoItem } from "@/features/todo/components/TodoItem";
 import type { Project, Todo, TodoUpdate } from "@/types/features/todoTypes";
-
-import TodoItem from "./TodoItem";
 
 interface TodoListProps {
   todos: Todo[];

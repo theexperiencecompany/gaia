@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
+
+import { HandoffPrompt } from "@shared/cards/HandoffPrompt";
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { HandoffPrompt } from "@/features/chat/components/bubbles/bot/HandoffPrompt";
 import type { BrowserHandoffSnapshot } from "@/types/features/browserTaskTypes";
 
 const { useLiveView } = vi.hoisted(() => ({

@@ -2,9 +2,9 @@
 
 import { Modal, Spinner } from "@heroui/react";
 import { AlertCircleIcon } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import type React from "react";
 import { modalVariants } from "@/components/shared/controlVariants";
-import { toneVariants } from "@/components/shared/tone";
 import { MarkdownRenderer } from "@/features/chat";
 
 interface MarkdownViewerModalProps {

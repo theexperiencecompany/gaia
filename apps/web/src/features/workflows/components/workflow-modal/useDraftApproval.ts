@@ -1,12 +1,12 @@
 "use client";
 
 import type { DraftedWorkflow } from "@shared/api/generated";
+import type { DraftApproval } from "@shared/cards/workflow-draft";
+import { APPROVAL_COPY } from "@shared/chat";
 import type { Dispatch } from "react";
 import { useEffect, useRef } from "react";
 import { chatApi } from "@/features/chat/api/chatApi";
-import { APPROVAL_COPY } from "@/features/chat/constants/approvalCopy";
 import { toast } from "@/lib/toast";
-import type { DraftApproval } from "./draftApproval";
 import type { WorkflowModalUiAction } from "./modalState";
 
 type ApproveDraft = (args: DraftedWorkflow) => Promise<void>;

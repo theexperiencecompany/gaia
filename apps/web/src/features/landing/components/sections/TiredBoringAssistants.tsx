@@ -2,10 +2,10 @@
 
 import { Tooltip } from "@heroui/react";
 import { CircleArrowRight02Icon } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { SiteLink } from "@/components/seo/SiteLink";
-import { toneVariants } from "@/components/shared/tone";
 import { RaisedButton } from "@/components/ui/raised-button";
 import { MARKETPLACE_PATH } from "@/features/integrations/lib/marketplaceDirectoryPages";
 import LargeHeader from "../shared/LargeHeader";

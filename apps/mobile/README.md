@@ -1,215 +1,99 @@
 # GAIA Mobile
 
-React Native / Expo app for the GAIA personal AI assistant.
+The rebuilt GAIA iOS app: a clean Expo SDK 57 (React Native 0.86) client focused on chat. Liquid Glass composer and chrome (`expo-glass-effect`), a native SwiftUI chat-history sidebar (`@expo/ui`), the exact GAIA icon set, and all existing tool cards, streaming over the shared conversation runtime.
 
-## Prerequisites
+## What is where
 
-| Tool           | Version | Notes                                                   |
-| -------------- | ------- | ------------------------------------------------------- |
-| Node           | 22+     | via `mise` or `nvm`                                     |
-| pnpm           | 10+     | `npm i -g pnpm`                                         |
-| Java JDK       | 17      | Required for Android — `brew install --cask temurin@17` |
-| Android Studio | latest  | Local Android builds + emulator                         |
-| Xcode          | 15+     | Local iOS builds — macOS only                           |
-| EAS CLI        | 16+     | Cloud builds — `npm i -g eas-cli`                       |
-| Watchman       | latest  | Recommended — `brew install watchman`                   |
+- `src/app/` — expo-router routes: `index` (chat), `login`, `auth/scan` (in-app QR scanner opened from the login screen's "Sign in from your computer" card), `auth/qr` (QR deep-link claim), `auth/callback` (OAuth token callback).
+- `src/features/auth/` — session store + Google/QR login.
+- `src/features/chat/` — chat API, live store wired to `@gaia/shared/conversation` (`createLiveConversationStore` + `createConversationFollower`), row models, and components (`ChatScreen`, `ChatThread`, `ChatSidebar`, `ChatHeader`, `Composer`, `AiMessage`, `UserBubble`, `TimelineSteps`, ...).
+- `src/features/chat/tool-cards/` — the ported GAIA tool-card registry (`renderers.tsx`) and cards, driven by the server's `ToolTimeline` cards.
+- `src/features/chat/components/code-block/` — syntax-highlighted code blocks.
+- `src/components/icons/` — all GAIA icons generated from `libs/shared/ts/src/icons/icon-paths.generated.json` (the same icon names and paths as web/mobile).
+- `src/components/ui/` — markdown renderer/parser, `native-kit` primitives used by ported cards, bottom-sheet compat.
+- `src/ui/` — theme, aurora background, Liquid Glass surface, haptics, glass icon button.
 
-### JDK setup (Android)
+## Auth
 
-After installing JDK 17 via Homebrew, add to `~/.zshrc`:
+- **Apple or Google (cloud account)**: `GET {origin}/api/v1/oauth/login/{apple,google}/mobile?redirect_uri=gaiamobile://auth/callback` → WorkOS → `gaiamobile://auth/callback?token=...`; the token is kept in SecureStore and sent as `Authorization: Bearer`. The default origin is `https://api.heygaia.io` (override with `EXPO_PUBLIC_API_URL`).
+- **QR (local-first)**: web Settings → Link mobile (`POST /api/v1/mobile-auth/qr`) shows a QR inline pointing at `{web}/connect-phone?code=...&api={apiOrigin}`. The app claims it (also recording its device in `mobile_devices`), and Settings lists it under **Linked devices** (`GET /api/v1/mobile-auth/devices`) with **Link another device** to show the QR again. Scanning with the iPhone Camera opens that page, which opens `gaiamobile://auth/qr?code=...&api=...`; the app claims it once (`POST /api/v1/mobile-auth/qr/claim`, Redis, 120s TTL, GETDEL). The claim returns the phone's own bearer token (`gmd_...`), which unlinking revokes. The deep link also switches the app's API origin, so a local QR signs into the local stack.
+- Bundle id `io.heygaia.gaiamobile`; scheme `gaiamobile` (production cloud accepts only `gaiamobile://auth/callback`).
 
-```bash
-export JAVA_HOME=$(/usr/libexec/java_home -v 17)
-export ANDROID_HOME=$HOME/Library/Android/sdk
-export PATH=$PATH:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools
-```
+## Build (local Xcode, no EAS)
 
-Then run `source ~/.zshrc`.
-
----
-
-## Quick Start
+Apple team `7N4H4A28DG`. `ios/` is generated and gitignored.
 
 ```bash
-# From monorepo root
-pnpm install
-
-# Start the Expo dev server
-mise run dev
-# or: cd apps/mobile && expo start
+pnpm install --prefer-offline
+cd apps/mobile
+pnpm exec expo prebuild --platform ios      # once; app.json enables ios.enableSceneSupport for Xcode 27
+scripts/build-ios.sh sim                    # Release simulator .app (ad-hoc signed with keychain entitlements)
+scripts/build-ios.sh device                 # Release device .app signed with team 7N4H4A28DG
 ```
 
-Scan the QR code with **Expo Go** (basic features) or your **dev client build** (required for all native modules like WebView, notifications).
+`expo-build-properties` with `ios.enableSceneSupport: true` is required on SDK 57 + Xcode 27: it makes `AppDelegate` conform to `ExpoReactNativeFactoryProvider` and adds the `UIApplicationSceneManifest` (`EXExpoAppSceneDelegate`). Without it the app is terminated at launch on iOS 27.
 
----
+The simulator build passes `CODE_SIGN_ENTITLEMENTS=ios/sim.entitlements` (ad-hoc keychain group) so `expo-secure-store` can write the session in the simulator. On a real device the normal development provisioning profile provides keychain access.
 
-## Running on Device / Emulator
+## E2E (e2e.com mobile engine)
+
+Prereqs: local GAIA sim stack up on this worktree (`mise infisical -- dev --sim` → API `8120`, web `3120`), iOS 27.3 simulator runtime installed, app built with `scripts/build-ios.sh sim`.
 
 ```bash
-mise run android     # Build debug APK + launch on connected device or emulator
-mise run ios         # Build + launch on iOS simulator (macOS only)
+# Mobile suite on the booted iPhone 17 simulator (installs the app itself)
+pnpm exec e2e run --config e2e.mobile.config.ts
+
+# Single test
+pnpm exec e2e run --config e2e.mobile.config.ts tests/mobile/chat-send.e2e.ts --retries 0
+
+# Web connect-phone flow (runs under the root web config)
+pnpm exec e2e run tests/mobile-connect.e2e.ts --retries 0
 ```
 
----
+- `e2e.mobile.config.ts` targets `@e2e-dev/mobile` (`mobile({ platform: "ios", device: "iPhone 17" })`) with `bundleId: "io.heygaia.gaiamobile"` and `appPath` to the simulator build. `tests/mobile/support/fixtures.ts` installs the app once per worker and mints a fresh dev user + seeded conversation per test via `/api/v1/dev/*`, deleting it afterwards.
+- `tests/mobile/login.e2e.ts` — fresh install shows the Google button and QR hint.
+- `tests/mobile/qr-login.e2e.ts` — scanning a fresh QR claims it, lands on the new-chat screen, opens the native sidebar, lists and opens the seeded chat; an unknown code explains the failure and returns to login.
+- `tests/mobile/chat-send.e2e.ts` — QR sign-in, send a scripted message (`[[tool:create_todo ...]] [[say:...]]`), streamed reply, ported Todo tool card, drawer open/close, history still lists the account's chats.
+- Locators only: these tests make zero model calls. When iOS shows the "Open in “Gaia”?" prompt after `device.openLink`, the tests accept it if it appears.
 
-## Building with EAS (Cloud)
+## Stim (local build + device runner)
 
-EAS (Expo Application Services) builds the native app in the cloud — no local Android Studio / Xcode setup needed.
+[Stim](https://stim.appandflow.com) (`npm install --global stim`, Node ≥ 22.12) builds the app, boots its own simulator and runs either the app or the e2e suite without touching the existing simulator or `scripts/build-ios.sh` output. State lives in `~/.stim`.
 
 ```bash
-eas login            # One-time login (Expo account)
+cd apps/mobile
+stim doctor                                  # environment check (read-only)
+stim ios                                     # build or restore from cache, boot owned sim, launch
+stim stop                                    # stop its dev server and owned simulator
+
+# Full e2e on Stim's clean owned simulator (from the repo root):
+stim ci build --platform ios --project apps/mobile
+stim ci run --platform ios --project apps/mobile \
+  --artifacts "$PWD/.context/tmp/stim-ci-results" --timeout 1800 \
+  -- "$PWD/apps/mobile/scripts/stim-ci-e2e.sh"
 ```
 
-| Command                      | What it does                                                      |
-| ---------------------------- | ----------------------------------------------------------------- |
-| `mise run build:dev`         | Dev client — install once, then use hot reload via `mise run dev` |
-| `mise run build:dev:android` | Dev client APK only                                               |
-| `mise run build:preview`     | Shareable internal APK/IPA (no store submission)                  |
-| `mise run build:prod`        | Production release (auto-increments version)                      |
-| `mise run submit`            | Submit latest production build to App Store + Google Play         |
+- Install Stim under the repo's pinned Node when `stim` reports "No version is set for shim": `cd apps/mobile && mise exec -- npm install --global stim`.
+- `stim ios` runs `expo prebuild` clean when `ios/` is not from Stim's fingerprint, which removes `ios/build*` and `ios/sim.entitlements`; re-run `scripts/build-ios.sh sim|device` to recreate them.
+- If Stim prints "pnpm-lock.yaml changed after the last install; the build will be installed but not cached", run `pnpm install --frozen-lockfile --prefer-offline` once, then `stim ios` again.
 
-> **Why a dev client?** The app uses native modules (`react-native-webview`, `expo-notifications`, `expo-secure-store`) that Expo Go doesn't support. Build the dev client once with `mise run build:dev`, install it on your device, then develop normally with hot reload.
+## Handoff
 
-Build dashboard: **https://expo.dev/accounts/heygaia/projects/gaia-mobile/builds**
+1. Keep the local stack running: `mise infisical -- dev --sim` from the worktree (stub `9917`, API `8120`, web `3120`). `.env.worktree` sets `API_BIND_HOST=0.0.0.0` for slot 12 so the API listens on the LAN (`*:8120`) for the phone and survives `mise run sim:down` / `mise dev --sim`; `mise run wt:env` regenerates that file and drops the line, so re-add it if you rerun it.
+2. `apps/web/.env.local` points QR links at the Mac's LAN address (`NEXT_PUBLIC_MOBILE_CONNECT_BASE_URL=http://192.168.100.14:3120`, `NEXT_PUBLIC_MOBILE_API_ORIGIN=http://192.168.100.14:8120`). If the Mac's IP changes, update it; Next dev reloads it automatically.
+3. Connect and unlock the iPhone (same Wi-Fi), trust the Mac, then:
+   ```bash
+   xcrun devicectl device install app --device 00008150-001A5CE60280201C \
+     apps/mobile/ios/build-device/Build/Products/Release-iphoneos/Gaia.app
+   ```
+   (Or open the `.app` through Xcode's Devices window.) The build is signed with the wildcard team profile that already includes this iPhone.
+4. On the phone, open Gaia:
+   - **QR (local stack)**: open `http://localhost:3120/settings/mobile` on the Mac (or tap the QR card in the app's login screen to open the in-app scanner) → scan the QR with the iPhone Camera → tap **Open in Gaia** (and **Open** if iOS asks). The QR refreshes itself when it expires or with **New code**. You land signed in as the local dev user with the seeded chats.
+   - **Google (cloud account)**: tap **Continue with Google** → sign in to `api.heygaia.io` (WorkOS) → redirected back via `gaiamobile://auth/callback?token=...`.
+5. Try a new chat: tap the compose button (or pick **New chat** in the drawer), type, send, open the drawer to switch chats, sign out from the drawer footer.
 
----
+## Not included yet
 
-## Environment
-
-| File           | Purpose                             |
-| -------------- | ----------------------------------- |
-| `.env.local`   | Local dev overrides (not committed) |
-| `.env.staging` | Staging environment                 |
-| `eas.json`     | EAS build profiles                  |
-
-Key env vars:
-
-```bash
-EXPO_PUBLIC_API_URL=http://localhost:8000/api/v1   # API base URL
-```
-
----
-
-## Project Structure
-
-```
-src/
-  app/                    # Expo Router file-based routes
-    (app)/
-      (tabs)/             # Bottom tab screens
-        index.tsx         # Chat
-        todos/            # Todos
-        workflows/        # Workflows
-        integrations/     # Integrations
-        notifications/    # Alerts
-      settings/           # Settings screen
-      c/[id].tsx          # Deep-link to specific conversation
-    login/                # Auth screens
-    signup/
-
-  features/
-    auth/                 # Login, token storage, user context
-    chat/                 # Chat messages, composer, streaming, tool cards
-    integrations/         # Integration list, OAuth flow, detail sheet
-    notifications/        # In-app notifications
-    settings/             # Settings sections
-    todos/                # Todo list, subtasks, bulk operations
-    workflows/            # Workflow list, detail, triggers, schedule builder
-
-  components/
-    ui/                   # Shared UI (MessageBubble, MarkdownRenderer, etc.)
-    icons/                # Icon wrappers
-
-  lib/                    # API client, SSE, WebSocket, utilities
-  stores/                 # Zustand global state
-```
-
----
-
-## Features
-
-### Chat
-
-- iMessage-style bubbles with grouped variants
-- Real-time streaming responses (SSE)
-- Tool output cards (33+ types: email, calendar, weather, search, todos, code, charts, Reddit, etc.)
-- Mermaid diagram rendering (WebView)
-- KaTeX math rendering (WebView — `$...$` inline, `$$...$$` block)
-- Thinking bubble (collapsible reasoning display)
-- Emoji-only message scaling (1/2/3 emoji = 52/40/32px, no bubble for single)
-- Animated wave loading indicator with tool-aware pulsating icons
-- File attachments, reply quoting, follow-up action chips
-- Model picker in composer
-- Slash command sheet with category icons + integration lock indicators
-- Calendar event + workflow + tool context indicators in composer
-
-### Todos
-
-- Create / edit / delete with priority, due date, labels, projects
-- Subtask management (bottom sheet — create, toggle, delete)
-- Filter tabs: All, Today, Upcoming, Completed
-- Bulk multi-select (long-press → Complete / Delete action bar)
-
-### Workflows
-
-- Create / edit / delete workflows
-- Trigger picker with 11 integration triggers (Gmail, GitHub, Slack, Calendar, Notion, Linear, Todoist, Google Sheets, Asana)
-- Schedule builder: preset chips (hourly/daily/weekly/monthly), time picker, day selector, custom cron
-- Execution history with status badges
-- Community workflows discovery
-
-### Integrations
-
-- Connect / disconnect OAuth integrations
-- Detail sheet with tools list and bearer token support
-- Integration lock indicators in slash command sheet
-
-### Notifications
-
-- In-app notification center with Unread / All tabs
-- Time-grouped list (Today, Yesterday, Earlier)
-- Action buttons per notification
-- Real-time updates
-
-### Settings
-
-- Account (name, email, sign out)
-- Preferences (profession, response style, timezone, custom instructions)
-- Linked Accounts (Telegram, Discord, Slack)
-- Memory management (search, add, swipe-to-delete)
-- Notifications (push, channel preferences)
-- Usage & subscription
-
----
-
-## All `mise` Commands
-
-```bash
-mise run dev                  # Start Expo dev server
-mise run dev:clear            # Start with cleared Metro cache
-mise run android              # Run on Android
-mise run ios                  # Run on iOS
-mise run build:dev            # EAS dev client build (all platforms)
-mise run build:dev:android    # EAS dev client APK
-mise run build:dev:ios        # EAS dev client IPA
-mise run build:preview        # EAS preview build
-mise run build:prod           # EAS production build
-mise run submit               # Submit to app stores
-mise run lint                 # Biome lint
-mise run lint:fix             # Biome lint + auto-fix
-mise run type                 # TypeScript type check
-mise run prebuild             # Generate native folders
-mise run prebuild:clean       # Regenerate native folders from scratch
-mise run clean                # Remove .expo, android, ios
-mise run clean:all            # Full clean including node_modules
-```
-
----
-
-## Firebase (Android Push Notifications)
-
-1. Download `google-services.json` from [Firebase Console](https://console.firebase.google.com) → Project Settings → Android App
-2. Place it at `apps/mobile/google-services.json`
-3. For FCM v1 credentials: `eas credentials` or Expo Dashboard → Credentials
-
-See `google-services.json.template` for the required structure.
+- File attachments, voice recording/playback, push notifications, slash commands, and model/tool pickers were intentionally left out of this chat-only rebuild.
+- Server `:::openui` blocks render as a small "available on web" placeholder; no OpenUI runtime is bundled.
+- Integration/notification tool-card actions work against the local API; OAuth connect opens the API login URL.

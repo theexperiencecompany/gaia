@@ -3,7 +3,6 @@
 import type {
   BrowserTaskDataCard,
   HandoffMode,
-  HandoffStatus,
   SensitiveCategory,
 } from "../api/generated";
 
@@ -14,8 +13,6 @@ export type {
   BrowserSessionStatus,
   BrowserStepSnapshot,
 } from "../api/generated";
-
-export type BrowserHandoffStatus = HandoffStatus;
 
 export type BrowserSensitiveCategory = SensitiveCategory;
 

@@ -3,12 +3,11 @@ import { TOOL_FIXTURES } from "@shared/chat";
 import { render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
-
 import ToolPage from "@/app/[locale]/dev/tool-gallery/[tool]/page.dev";
+import { hasToolRenderer } from "@/features/chat/components/bubbles/bot/TextBubble/ToolRenderers";
 
 /**
- * The dev tool gallery routes each fixture to its card; only the tools with no
- * web card fall through to the "No web renderer" notice.
+ * The dev tool gallery routes each fixture to its card.
  */
 
 let routeTool = "";
@@ -22,13 +21,6 @@ vi.mock("@/i18n/navigation", () => ({
   usePathname: () => "/dev/tool-gallery",
   useRouter: () => ({ push: vi.fn() }),
 }));
-
-const UNSUPPORTED_ON_WEB = [
-  "calendar_list_fetch_data",
-  "connection_status_data",
-  "memory_data",
-  "chart_data",
-];
 
 // Cards whose whole subtree renders without the app's provider stack.
 const SELF_CONTAINED_CARDS = [
@@ -44,16 +36,11 @@ function renderRoute(toolName: string) {
 }
 
 describe("tool gallery dispatch", () => {
-  it("lists exactly the fixtures the web has no card for", () => {
-    const fixtureNames = TOOL_FIXTURES.map((f) => f.toolName);
-    expect(fixtureNames).toEqual(expect.arrayContaining(UNSUPPORTED_ON_WEB));
-  });
-
-  it.each(UNSUPPORTED_ON_WEB)("shows the unsupported notice for %s", (name) => {
-    renderRoute(name);
-    expect(screen.getByText(/No web renderer for/).textContent).toBe(
-      `No web renderer for ${name}`,
+  it("has a card for every sample", () => {
+    const missing = TOOL_FIXTURES.map(({ toolName }) => toolName).filter(
+      (name) => name !== "tool_calls_data" && !hasToolRenderer(name),
     );
+    expect(missing).toEqual([]);
   });
 
   it.each(SELF_CONTAINED_CARDS)("renders the card for %s", (name) => {

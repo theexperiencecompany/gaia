@@ -4,18 +4,24 @@
     "paths": {
       "@/*": ["./src/*"],
       "@/assets/*": ["./assets/*"],
-      "@icons": ["./src/lib/gaia-icons.tsx"],
+      "@card-kit": ["./src/components/card-kit/index.tsx"],
+      "@card-kit/*": ["./src/components/card-kit/*"],
+      "@icons": ["./src/components/icons/index.tsx"],
       "@gaia/shared": ["../../libs/shared/ts/src/index.ts"],
       "@gaia/shared/*": ["../../libs/shared/ts/src/*"],
       "@shared/*": ["../../libs/shared/*"]
-    }
+    },
+    "lib": ["ES2022", "DOM"],
+    "types": ["node"]
   },
   "include": [
-    "**/*.ts",
-    "**/*.tsx",
+    "../../libs/shared/ts/src/cards/**/*.tsx",
+    "src/**/*.ts",
+    "src/**/*.tsx",
     ".expo/types/**/*.ts",
     "expo-env.d.ts",
-    "src/uniwind-types.d.ts"
+    "global-css.d.ts",
+    "src/uniwind.d.ts"
   ],
-  "exclude": ["src/**/*.test.ts", "vitest.config.ts"]
+  "exclude": ["node_modules", "ios", "android"]
 }

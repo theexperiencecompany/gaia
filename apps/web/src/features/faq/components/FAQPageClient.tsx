@@ -1,8 +1,8 @@
 "use client";
 
 import { Accordion } from "@heroui/react";
-import { accordionVariants } from "@/components/shared/accordionVariants";
-import { toneVariants } from "@/components/shared/tone";
+import { accordionVariants } from "@shared/cards/accordionVariants";
+import { toneVariants } from "@shared/cards/tone";
 import type { FAQItem } from "@/lib/faq";
 
 const accordionStyles = accordionVariants();

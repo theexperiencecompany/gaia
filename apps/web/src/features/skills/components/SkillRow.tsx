@@ -2,8 +2,8 @@
 
 import { Chip, Switch } from "@heroui/react";
 import { Delete02Icon, Link04Icon, PencilEdit02Icon } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { toneVariants } from "@/components/shared/tone";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 import type { Skill, SkillTarget } from "../api/types";
 import { EXECUTOR_TARGET } from "../constants";

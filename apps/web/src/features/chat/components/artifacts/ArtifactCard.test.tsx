@@ -12,7 +12,7 @@ vi.mock("@/features/artifacts/api/artifactsApi", () => ({
   fetchArtifact: (id: string) => fetchArtifact(id),
 }));
 
-import { ArtifactCard } from "@/features/chat/components/artifacts/ArtifactCard";
+import { ArtifactCard } from "@shared/cards/ArtifactCard";
 
 function renderCard(card: ArtifactCardData) {
   const client = new QueryClient({

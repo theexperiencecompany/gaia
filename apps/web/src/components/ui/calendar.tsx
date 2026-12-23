@@ -1,8 +1,8 @@
 "use client";
 
-import { ArrowLeft01Icon } from "@icons";
 import type * as React from "react";
 import { type ChevronProps, DayPicker } from "react-day-picker";
+import { ChevronLeft } from "@/components/shared/icons";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/lib/utils";
 
@@ -13,7 +13,7 @@ function CalendarChevron({
   ...props
 }: ChevronProps) {
   return (
-    <ArrowLeft01Icon
+    <ChevronLeft
       className={cn(
         "size-4",
         orientation === "up" && "rotate-90",

@@ -1,17 +1,17 @@
 "use client";
 
 import {
+  normalizePairingCode,
+  PAIRING_CODE_GROUP_LENGTH,
+  PAIRING_CODE_LENGTH,
+  PAIRING_CODE_PATTERN,
+} from "@shared/cards/pairing-code";
+import {
   InputOTP,
   InputOTPGroup,
   InputOTPSeparator,
   InputOTPSlot,
 } from "@/components/ui/input-otp";
-import {
-  PAIRING_CODE_GROUP_LENGTH,
-  PAIRING_CODE_LENGTH,
-  PAIRING_CODE_PATTERN,
-} from "../constants";
-import { normalizePairingCode } from "../utils";
 
 interface PairingCodeInputProps {
   /** The code without its separator, e.g. "ABCD2345". */

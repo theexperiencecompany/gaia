@@ -32,8 +32,15 @@
   "sortPackages": true,
   "semverGroups": [
     {
-      "label": "Pin React + Next to exact versions",
-      "dependencies": ["react", "react-dom", "next"],
+      "label": "Expo SDK sets the phone app's native versions and ranges (`expo install --check`)",
+      "dependencies": ["**"],
+      "packages": ["gaia-mobile"],
+      "dependencyTypes": ["prod"],
+      "isIgnored": true
+    },
+    {
+      "label": "Pin React, React Native and Next to exact versions",
+      "dependencies": ["react", "react-dom", "react-native", "next"],
       "range": ""
     },
     {
