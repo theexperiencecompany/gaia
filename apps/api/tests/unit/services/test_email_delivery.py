@@ -13,6 +13,7 @@ import pytest
 import resend
 
 from app.config.settings import settings
+from app.constants.email import GAIA_MAIL_HEADER
 from app.constants.log_tags import LogTag
 from app.models.support_models import SupportEmailNotification, SupportRequestType
 from app.services.email.models import EmailMessage
@@ -211,6 +212,16 @@ class TestServiceDelegation:
         message = last_await(provider.send).args[0]
         assert message.to == ["a@example.com"]
         assert message.subject == "t"
+
+    async def test_every_email_is_stamped_as_gaias_beside_its_own_headers(self):
+        provider = AsyncMock()
+        message = EmailMessage(
+            sender="s", to=["a@example.com"], subject="t", html="h", headers={"X-Own": "kept"}
+        )
+        with patch(f"{SERVICE_MOD}.get_email_provider", return_value=provider):
+            await send_email(message)
+
+        assert last_await(provider.send).args[0].headers == {"X-Own": "kept", GAIA_MAIL_HEADER: "1"}
 
     async def test_send_email_failure_propagates(self):
         provider = AsyncMock()

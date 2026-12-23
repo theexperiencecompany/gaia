@@ -122,6 +122,8 @@ SUPPORT_EMAIL = "support@heygaia.io"
 GAIA_GITHUB_ISSUES_URL = "https://github.com/theexperiencecompany/gaia/issues"
 FOUNDER_SENDER = f"Aryan from GAIA <{CONTACT_EMAIL}>"
 SUPPORT_SENDER = f"GAIA Support <{SUPPORT_EMAIL}>"
+#: On every email GAIA sends, so one that reaches a connected inbox is known for its own.
+GAIA_MAIL_HEADER = "X-GAIA-Mail"
 # Notification and brief email; a self-host sends it from this mailbox at its own web domain.
 BRIEF_SENDER_NAME = "GAIA"
 BRIEF_SENDER_MAILBOX = "brief"

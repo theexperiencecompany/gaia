@@ -12,13 +12,12 @@ from typing import cast
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app.config.settings import settings
-from app.constants.email import SUPPORT_EMAIL
 from app.constants.log_tags import LogTag
 from app.constants.task_work import INBOX_DESK_AUTOMATED_SENDERS
 from app.constants.trigger_gates import TRIGGER_GATE_FIELD_MAX_CHARS
 from app.models.composio_schemas.gmail import GmailHeader, GmailMessageView
 from app.services.composio.custom_tools.gmail_constants import GMAIL_SENT_LABEL
+from app.services.mail.own_mail import sent_by_gaia
 from shared.py.wide_events import log
 
 _GMAIL_CATEGORY_PREFIX = "CATEGORY_"
@@ -65,11 +64,6 @@ class _Signals:
     bulk_or_auto_submitted: bool | None
 
 
-def _mailbox(address: str) -> str:
-    """Return the bare address, casefolded; empty when there is none."""
-    return parseaddr(address)[1].casefold()
-
-
 class GmailGateView(BaseModel):
     """A new message as a trigger gate's JEV request reads it: the eval's V4 event, field for field.
 
@@ -96,18 +90,12 @@ class GmailGateView(BaseModel):
     gmail_id: str | None = Field(default=None, exclude=True)
     precedence: str = Field(default="", exclude=True)
     auto_submitted: str = Field(default="", exclude=True)
+    # GAIA itself sent the message: a brief, a notice or a support mail.
+    from_gaia: bool = Field(default=False, exclude=True)
 
     def as_event(self) -> dict[str, object]:
         """Return the event JEV reads, keyed and ordered as the eval sent it."""
         return cast("dict[str, object]", self.model_dump(by_alias=True))
-
-    @property
-    def from_gaia(self) -> bool:
-        """Whether GAIA itself sent the message: a brief, a notice or a support mail.
-
-        By mailbox, not domain: a person can write from the same domain.
-        """
-        return _mailbox(self.sender) in {_mailbox(settings.EMAIL_FROM), SUPPORT_EMAIL}
 
     @property
     def latest_from_other(self) -> bool:
@@ -211,6 +199,7 @@ def gmail_gate_view(data: Mapping[str, object]) -> GmailGateView | None:
         gmail_id=message.id or message.message_id or None,
         precedence=message.header("precedence"),
         auto_submitted=message.header("auto-submitted"),
+        from_gaia=sent_by_gaia(message.sender or "", message.headers or ()),
     )
 
 

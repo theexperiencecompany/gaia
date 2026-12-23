@@ -16,7 +16,6 @@ from app.config.settings import settings
 from app.models.composio_schemas.gmail import GmailMessageView
 from app.models.integrations.gmail_messages import RelayedGmailMessage
 from app.services.triggers.gmail_signals import (
-    GmailGateView,
     fetched_message_payload,
     gmail_gate_view,
     gmail_message_signals,
@@ -362,40 +361,39 @@ class TestTheEmailAsAPersonSeesIt:
         assert view is not None and view.latest_from_other is other
 
 
-def _gate_view(sender: str) -> GmailGateView:
-    return GmailGateView(
-        sender=sender,
-        to="ada@example.com",
-        cc="",
-        subject="Your daily brief",
-        snippet="",
-        gmail_labels=["INBOX"],
-        attachments=0,
-        is_reply=False,
-        gmail_category=None,
-        has_list_unsubscribe=None,
-        bulk_or_auto_submitted=None,
-        sender_looks_automated=None,
-        continues_thread=None,
-    )
+STAMP = {"name": "X-Gaia-Mail", "value": "1"}
 
 
 @pytest.mark.parametrize(
-    ("sender", "from_gaia"),
+    ("sender", "headers", "from_gaia"),
     [
-        ("GAIA <brief@heygaia.io>", True),
-        ("Brief@HeyGaia.IO", True),
-        ("GAIA Support <support@heygaia.io>", True),
-        ("A colleague <aryan@heygaia.io>", False),
-        ('"brief@heygaia.io" <maya@acme.com>', False),
-        ("Maya <maya@acme.com>", False),
-        ("brief@heygaia.io.evil.com", False),
-        ("not an address", False),
+        ("GAIA <brief@heygaia.io>", [], True),
+        ("Brief@HeyGaia.IO", [], True),
+        ("GAIA Support <support@heygaia.io>", [], True),
+        # A person writes from the founder's address too, so only the stamped mail is GAIA's.
+        ("Aryan from GAIA <aryan@heygaia.io>", [STAMP], True),
+        ("Aryan <aryan@heygaia.io>", [], False),
+        # Anyone can add the header; from an address GAIA never sends from it means nothing.
+        ("Maya <maya@acme.com>", [STAMP], False),
+        ('"brief@heygaia.io" <maya@acme.com>', [STAMP], False),
+        ("brief@heygaia.io.evil.com", [STAMP], False),
+        ("not an address", [STAMP], False),
     ],
 )
 def test_mail_is_gaias_own_only_from_a_mailbox_gaia_sends_from(
-    monkeypatch: pytest.MonkeyPatch, sender: str, from_gaia: bool
+    monkeypatch: pytest.MonkeyPatch,
+    sender: str,
+    headers: list[dict[str, str]],
+    from_gaia: bool,
 ) -> None:
     monkeypatch.setattr(settings, "EMAIL_FROM", "GAIA <brief@heygaia.io>")
+    view = gmail_gate_view({"sender": sender, "payload": {"headers": headers}})
+    assert view is not None
+    assert view.from_gaia is from_gaia
 
-    assert _gate_view(sender).from_gaia is from_gaia
+
+def test_a_self_hosts_own_brief_is_its_own_mail(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "EMAIL_FROM", "GAIA <brief@home.example>")
+    view = gmail_gate_view({"sender": "GAIA <brief@home.example>"})
+    assert view is not None
+    assert view.from_gaia is True
