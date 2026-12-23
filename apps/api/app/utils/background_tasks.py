@@ -64,12 +64,13 @@ async def drain_background_tasks(grace_seconds: float) -> int:
     """
     loop = asyncio.get_running_loop()
     deadline = loop.time() + grace_seconds
-    itself = asyncio.current_task()
 
     def unfinished() -> set[asyncio.Task[object]]:
-        return {task for task in _background_tasks if task not in _endless_tasks and task != itself}
+        return {task for task in _background_tasks if task not in _endless_tasks}
 
+    # pragma: no mutate start — a wait of exactly 0 s changes nothing
     while (running := unfinished()) and (left := deadline - loop.time()) > 0:
+        # pragma: no mutate end
         await asyncio.wait(running, timeout=left)
     cut_off = unfinished()
     for task in cut_off:
