@@ -48,6 +48,7 @@ from opik.evaluation.metrics.base_metric import BaseMetric
 import yaml
 
 from scripts.evals.core.cost import EvalCostTracker, estimate_tokens
+from scripts.evals.core.dev_users import grant_pro
 from scripts.evals.core.gates import (
     ExtraGates,
     dispatched_gate,
@@ -305,6 +306,8 @@ class ChatTransport:
                 provider.name,
                 f"dev users endpoint failed: HTTP {resp.status_code}: {(resp.text or '')[:200]}",
             )
+        # GAIA is paid only: a user on no plan is answered with a 402.
+        await grant_pro(email)
         return email
 
     async def _stream_turn(

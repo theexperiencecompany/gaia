@@ -1,0 +1,105 @@
+"""Chat suite: the capability cases, sent the way a user sends them.
+
+A case enters as a chat message, so comms answers it or hands it to the executor and tells the user
+what came back. The capability suite starts at the executor and so cannot see what that hand-over
+costs, or whether the answer survives it. Cases and checks are the capability suite's own.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Iterable, Sequence
+from typing import TYPE_CHECKING, override
+import uuid
+
+from scripts.evals.core.cost import EvalCostTracker
+from scripts.evals.core.providers import EvalConfig, ProviderConfig
+from scripts.evals.core.runner import register_suite
+from scripts.evals.core.types import Case, CaseRun
+from scripts.evals.suites import capability
+from scripts.evals.suites.quality import turns_for
+
+if TYPE_CHECKING:
+    from app.models.conversation_log_models import LoggedEntry
+    from app.models.user_models import AuthenticatedUser
+
+TURN_TIMEOUT_S = 240
+
+
+def calls_in(entries: Iterable[LoggedEntry]) -> list[dict[str, object]]:
+    """Return every tool call the log shows a card for, in order, once each."""
+    calls: dict[str, dict[str, object]] = {}
+    for logged in entries:
+        for card in getattr(logged.entry, "tool_data", ()):
+            announced = capability._announced_call({"tool_data": dict(card)})
+            if announced is not None:
+                calls.setdefault(announced[0] or uuid.uuid4().hex, announced[1])
+    return list(calls.values())
+
+
+class ChatTransport(capability.CapabilityTransport):
+    """Sends each turn as a message and waits until everything it started has been answered."""
+
+    @override
+    async def _run_case(
+        self, case: Case, tracker: EvalCostTracker, provider: ProviderConfig
+    ) -> CaseRun:
+        del tracker, provider
+        from app.services.conversation.runtime import runtime_ports
+        from app.services.hil.preferences import update_hil_preferences
+        from app.utils.auth_utils import build_user_context
+
+        user_doc = await capability.mint_paying_user()
+        await update_hil_preferences(user_doc.id, mode="always_allow")
+        user = build_user_context(user_doc, auth_provider="workos")
+        conversation_id = str(uuid.uuid4())
+        turns = turns_for(case)
+        answers = [await self._say(user, conversation_id, turn) for turn in turns]
+        entries: Sequence[LoggedEntry] = await runtime_ports().log.read_after(
+            conversation_id, user.user_id, 0
+        )
+        return CaseRun(
+            case_id=case.id,
+            messages=capability._to_messages(turns, answers),
+            tool_calls=calls_in(entries),
+            end_state=await capability._compute_end_state(case, user.user_id, answers[-1]),
+            text=answers[-1],
+        )
+
+    async def _say(self, user: AuthenticatedUser, conversation_id: str, text: str) -> str:
+        """Send one message and return the answer the user is left with."""
+        from app.constants.chat import ConversationSource
+        from app.models.conversation_send_models import SendMessageRequest
+        from app.services.conversation.outcome import await_outcome
+        from app.services.conversation.runtime import runtime_ports
+        from app.services.conversation.send import submit_message
+
+        accepted = await submit_message(
+            conversation_id,
+            user,
+            SendMessageRequest(message_id=uuid.uuid4().hex, text=text),
+            ConversationSource.WEB,
+        )
+        log = runtime_ports().log
+        sent = next(
+            entry
+            for entry in await log.read_after(conversation_id, user.user_id, accepted.seq - 1)
+            if entry.seq == accepted.seq
+        )
+        outcome = await await_outcome(log, conversation_id, user.user_id, sent, TURN_TIMEOUT_S)
+        # Background work a turn leaves (memory, titles) belongs to its case's cost.
+        await asyncio.sleep(0)
+        return outcome.text or f"[{outcome.failure or 'no answer'}]"
+
+
+@register_suite("chat")
+class ChatSuite(capability.CapabilitySuite):
+    """The capability cases through comms."""
+
+    name = "chat"
+    project = "gaia-chat"
+    label = "Chat"
+
+    def __init__(self, cfg: EvalConfig) -> None:
+        super().__init__(cfg)
+        self._transport = ChatTransport(cfg)
