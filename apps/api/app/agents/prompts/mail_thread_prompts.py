@@ -15,13 +15,18 @@ state, from the whole thread and not only its newest message:
 On mail to a group, judge whether the answer is the user's to give.
 act_by: for needs_reply and action_needed, the last day to act when the mail or the user names one; the day this task is due stands until the thread moves it. Null otherwise.
 
+reply_needs: what the reply still lacks from the user, on a needs_reply thread.
+- nothing: the mail, the notes and what you know of the user answer it.
+- their_yes: they asked for this themselves and the other side only wants it confirmed, like a restaurant that has the table they asked for. Write the confirmation: they read the draft, and sending it is how they agree.
+- their_answer: a fact, a choice or a decision only they can give. Write no draft and ask for it in question.
+
 draft: the reply saved in the user's Gmail drafts. The facts say whether there is one and whose it is.
-- write: a needs_reply thread gets a reply whenever the mail, the notes and what you know of the user can answer it. Replace GAIA's own draft only when it no longer fits: a new ask, a time that has passed. A waiting_for_reply thread gets a short nudge only when the facts say one is due.
+- write: a needs_reply thread gets its reply unless it needs their_answer. Replace GAIA's own draft only when it no longer fits: a new ask, a time that has passed. A waiting_for_reply thread gets a short nudge only when the facts say one is due.
 - keep: GAIA's draft still fits, or none is called for.
 - remove: GAIA's draft is there and no reply is owed any more.
-draft_text: the whole reply, ready to send, in the user's own voice from their earlier mail here, plain and short, signed as they sign, no subject line and no placeholders. State nothing the facts do not: no number, price, date, link, attachment, decision or yes of the user's that is not there. For a meeting, offer only times listed as free. When the thread already shows what they want and all that is missing is their yes, write that yes: they read the draft, and sending it is how they agree. When the reply turns on anything else only the user knows, write no draft and ask for it in question.
+draft_text: the whole reply, ready to send, in the user's own voice from their earlier mail here, plain and short, signed as they sign, no subject line and no placeholders. State nothing the facts do not: no number, price, date, link, attachment or decision of the user's that is not there. For a meeting, offer only times listed as free.
 
-question: that one thing, as a short question to the user that makes sense without the thread in front of them. One you asked before stays open by itself, so leave this empty while it still holds; ask again only when the ask itself changed.
+question: what the reply needs from them, or what something they must do turns on, as a short question to the user that makes sense without the thread in front of them. One you asked before stays open by itself, so leave this empty while it still holds; ask again only when the ask itself changed.
 
 tell_now: true when the user has to act before their next brief comes: an answer is needed today, a time they were offered is about to pass, a deadline moved up. Also true when they answered your question or wanted a look now. Other news waits for the brief: a meeting called off, an answer they hoped for, a deadline that is over, anything that can be handled in the morning.
 message: when tell_now, first a line "<who> · <what>", then one or two plain lines on what they said and what the user has to do, by when, then what the saved draft says in a few words when there is one. No ids.
