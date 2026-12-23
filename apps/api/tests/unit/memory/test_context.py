@@ -127,6 +127,15 @@ class TestAboutTheUser:
         )
         assert context.about_the_user(core) == "Founder of Acme.\nShipping v2."
 
+    @pytest.mark.regression
+    @pytest.mark.parametrize(
+        "after", ["## Assistant conventions", "## Current agenda", "## Recent activity"]
+    )
+    def test_the_notes_own_headings_are_part_of_it(self, after: str) -> None:
+        notes = "## Identity\nSam.\n\n## Work & projects\nAcme.\n\n## Routines\nGym at 7."
+        core = f"## About the user\n{notes}\n\n{after}\nlater"
+        assert context.about_the_user(core) == notes
+
     def test_a_core_that_is_only_the_user_section_returns_all_of_it(self) -> None:
         assert context.about_the_user("## About the user\nFounder of Acme.") == "Founder of Acme."
 

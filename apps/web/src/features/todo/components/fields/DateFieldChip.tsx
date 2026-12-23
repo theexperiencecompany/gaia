@@ -5,6 +5,10 @@ import { CalendarIcon, Cancel01Icon } from "@icons";
 import { formatDay } from "@shared/utils";
 
 import { getBrowserTimezone } from "@/lib/timezone";
+import {
+  dateTimeLocalToISO,
+  isoToDateTimeLocal,
+} from "@/utils/date/dateTimeLocalUtils";
 import BaseFieldChip from "./BaseFieldChip";
 import FieldChipOption from "./FieldChipOption";
 
@@ -36,8 +40,7 @@ export default function DateFieldChip({
   ) => {
     const inputValue = e.target.value;
     if (inputValue) {
-      const date = new Date(inputValue);
-      onChange(date.toISOString(), userTimezone);
+      onChange(dateTimeLocalToISO(inputValue), userTimezone);
       onClose?.();
     } else {
       onChange(undefined, undefined);
@@ -66,7 +69,7 @@ export default function DateFieldChip({
           <div className="border-0 bg-zinc-900 p-3">
             <Input
               type="date"
-              value={value ? value.split("T")[0] : ""}
+              value={value ? isoToDateTimeLocal(value).split("T")[0] : ""}
               onChange={(e) => handleDateInputChange(e, onClose)}
               variant="secondary"
               className="w-full"

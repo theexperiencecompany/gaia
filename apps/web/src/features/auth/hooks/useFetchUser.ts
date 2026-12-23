@@ -6,7 +6,7 @@ import { RedirectType, redirect, useSearchParams } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { PUBLIC_PAGES, SESSION_RESUMED_KEY } from "@/features/auth/constants";
 import {
-  clearCurrentUser,
+  clearEndedSession,
   currentUserQueryOptions,
   isUnauthorized,
   useMayHaveSession,
@@ -103,12 +103,12 @@ const useFetchUser = () => {
     }
   }, [error]);
 
-  // A 401 drops the user from the persisted cache too. Guarded by a ref: removing the
+  // A 401 drops the account's data from the persisted cache too. Guarded by a ref: removing the
   // query makes an app-page observer refetch and 401 again, in a loop.
   useEffect(() => {
     if (!isUnauthorized(error) || hasClearedOnUnauthorized.current) return;
     hasClearedOnUnauthorized.current = true;
-    clearCurrentUser(queryClient);
+    clearEndedSession(queryClient);
     hasIdentified.current = false;
     // resetUser leaves an anonymous visitor's 401 alone.
     resetUser();

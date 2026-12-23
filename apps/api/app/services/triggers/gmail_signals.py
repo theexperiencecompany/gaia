@@ -12,6 +12,7 @@ from email.utils import parseaddr
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.config.settings import settings
+from app.constants.email import SUPPORT_EMAIL
 from app.constants.log_tags import LogTag
 from app.constants.todos import INBOX_DESK_AUTOMATED_SENDERS
 from app.constants.trigger_gates import TRIGGER_GATE_FIELD_MAX_CHARS
@@ -63,9 +64,9 @@ class _Signals:
     bulk_or_auto_submitted: bool | None
 
 
-def _domain(address: str) -> str:
-    """Return an address's mail domain, casefolded; empty when it names none."""
-    return parseaddr(address)[1].rpartition("@")[2].casefold()
+def _mailbox(address: str) -> str:
+    """Return the bare address, casefolded; empty when there is none."""
+    return parseaddr(address)[1].casefold()
 
 
 class GmailGateView(BaseModel):
@@ -101,8 +102,11 @@ class GmailGateView(BaseModel):
 
     @property
     def from_gaia(self) -> bool:
-        """Whether GAIA itself sent the message: a brief or a notice from its own mail domain."""
-        return _domain(self.sender) == _domain(settings.EMAIL_FROM)
+        """Whether GAIA itself sent the message: a brief, a notice or a support mail.
+
+        By mailbox, not domain: a person can write from the same domain.
+        """
+        return _mailbox(self.sender) in {_mailbox(settings.EMAIL_FROM), SUPPORT_EMAIL}
 
     @property
     def latest_from_other(self) -> bool:
