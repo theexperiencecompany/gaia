@@ -31,8 +31,9 @@ export function usableInPriorityOrder(
 /**
  * The full stored order with `first` at the front of the usable places.
  *
- * Places out of use keep their position at the tail, so relinking one later
- * restores the position the user chose for it.
+ * Chat apps out of use keep their position at the tail, so relinking one later
+ * restores the position the user chose for it. A phone out of reach was not among
+ * the choices, so it is left out: the server lets it lead once it is in reach.
  */
 export function withPlaceFirst(
   order: readonly ReachPlace[],
@@ -43,6 +44,6 @@ export function withPlaceFirst(
   return [
     first,
     ...usableInPriorityOrder(order, usable).filter((place) => place !== first),
-    ...order.filter((place) => !isUsable.has(place)),
+    ...order.filter((place) => !isUsable.has(place) && place !== "mobile"),
   ];
 }

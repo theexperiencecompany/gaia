@@ -62,6 +62,26 @@ describe("withPlaceFirst", () => {
     ).toEqual(["telegram", "imessage"]);
   });
 
+  it("leaves out a phone that was not among the choices, so it leads once it is in reach", () => {
+    expect(
+      withPlaceFirst(
+        ["mobile", "telegram", "slack"],
+        ["telegram", "slack"],
+        "slack",
+      ),
+    ).toEqual(["slack", "telegram"]);
+  });
+
+  it("keeps the phone behind a chat app chosen over it", () => {
+    expect(
+      withPlaceFirst(
+        ["mobile", "telegram"],
+        ["mobile", "telegram"],
+        "telegram",
+      ),
+    ).toEqual(["telegram", "mobile"]);
+  });
+
   it("does not mutate the input", () => {
     const stored: ReachPlace[] = ["telegram", "whatsapp"];
     withPlaceFirst(stored, stored, "whatsapp");
