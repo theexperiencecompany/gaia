@@ -130,7 +130,10 @@ class TestPublishWithRetry:
         await pub.publish_outbound("outbound.whatsapp", b"{}")
 
         assert steps == ["declared"]
-        assert channel.default_exchange.publish.await_count == 2
+        first, second = channel.default_exchange.publish.await_args_list
+        assert second == first
+        assert second.args[0].body == b"{}"
+        assert second.kwargs == {"routing_key": "outbound.whatsapp"}
 
     async def test_a_message_no_queue_ever_takes_is_a_failure(self, connected_publisher) -> None:
         pub, channel = connected_publisher
@@ -138,6 +141,19 @@ class TestPublishWithRetry:
         pub.declare_outbound_topology = AsyncMock()
 
         with pytest.raises(PublishError):
+            await pub.publish_outbound("outbound.whatsapp", b"{}")
+
+        # The next message declares the queues again before it is sent.
+        assert pub._outbound_topology_declared is False
+
+    async def test_no_channel_after_connecting_is_a_named_failure(
+        self, connected_publisher
+    ) -> None:
+        pub, _ = connected_publisher
+        pub.channel = None
+        pub.ensure_connected = AsyncMock()
+
+        with pytest.raises(RuntimeError, match="^Failed to establish RabbitMQ connection$"):
             await pub.publish_outbound("outbound.whatsapp", b"{}")
 
     async def test_a_failure_that_is_not_a_missing_queue_declares_nothing_again(
