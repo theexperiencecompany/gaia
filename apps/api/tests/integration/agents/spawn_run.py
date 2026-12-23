@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, patch
+from uuid import uuid4
 
 from langchain_core.callbacks import AsyncCallbackManagerForLLMRun, CallbackManagerForLLMRun
 from langchain_core.language_models import (
@@ -170,8 +171,6 @@ class SpawnRun:
 
 #: The spawn call every harness run makes; it names the spawn's thread and its subagent id.
 SPAWN_CALL_ID = "tc-long-run"
-_CONV = "long-run-conv"
-SPAWN_THREAD_ID = f"spawn_{_CONV}_{SPAWN_CALL_ID}"
 
 
 @dataclass
@@ -182,7 +181,11 @@ class SpawnHarness:
     config: RunnableConfig
     holder: dict[str, CompiledStateGraph]
     spilled: list[str]
-    conversation_id: str = _CONV
+    conversation_id: str
+
+    @property
+    def thread_id(self) -> str:
+        return f"spawn_{self.conversation_id}_{SPAWN_CALL_ID}"
 
     async def spawn(self, task: str) -> str:
         """Run one blocking spawn of task; return the spawn tool's result."""
@@ -195,7 +198,7 @@ class SpawnHarness:
 
     async def tool_messages(self) -> list[ToolMessage]:
         snapshot = await self.holder["graph"].aget_state(
-            {"configurable": {"thread_id": SPAWN_THREAD_ID}}
+            {"configurable": {"thread_id": self.thread_id}}
         )
         messages: list[BaseMessage] = snapshot.values.get("messages", [])
         return [m for m in messages if isinstance(m, ToolMessage)]
@@ -237,6 +240,8 @@ async def spawn_harness(
 ) -> AsyncIterator[SpawnHarness]:
     """Wire the executor's real spawner over tools, the seams patched; saver defaults to in-memory."""
     saver = saver or InMemorySaver()
+    # Its own: a run claims its thread in Redis, which every xdist worker shares.
+    conversation_id = f"long-run-{uuid4().hex}"
     registry = {t.name: t for t in tools}
     holder: dict[str, CompiledStateGraph] = {}
     spilled: list[str] = []
@@ -284,12 +289,12 @@ async def spawn_harness(
 
     config: RunnableConfig = {
         "configurable": {
-            "thread_id": f"executor_{_CONV}",
-            "conversation_id": _CONV,
+            "thread_id": f"executor_{conversation_id}",
+            "conversation_id": conversation_id,
             "user_id": "65f1a2b3c4d5e6f7a8b9c0d1",
             "email": "runner@test.local",
             "user_name": "Runner",
-            "stream_id": "stream-long-run",
+            "stream_id": f"stream-{conversation_id}",
             "execution_mode": execution_mode,
         }
     }
@@ -325,4 +330,4 @@ async def spawn_harness(
         patch("app.agents.middleware.compaction.write_session_file", write_session_file),
         patch("app.agents.middleware.summarization.write_session_file", write_session_file),
     ):
-        yield SpawnHarness(spawner, config, holder, spilled)
+        yield SpawnHarness(spawner, config, holder, spilled, conversation_id)
