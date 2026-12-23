@@ -1,4 +1,5 @@
 import type {
+  CheckoutSource as AnyCheckoutSource,
   CreateCheckoutSessionRequest,
   CreateSubscriptionRequest,
   CreateSubscriptionResponse,
@@ -12,7 +13,6 @@ import type {
 } from "@shared/api/generated";
 
 export type {
-  CheckoutSource,
   PaymentVerificationResponse,
   UserSubscriptionStatus,
 } from "@shared/api/generated";
@@ -22,9 +22,8 @@ import type { RequestOrigin } from "@/lib/api/typed.types";
 
 export type Plan = PlanResponse;
 
-/** Where in the product a checkout was started. Mirrors `CheckoutSource` in
- *  `app/models/payment_models.py`; the server emits it as a property on
- *  `payment:checkout_started`, so a new surface adds a member on both sides. */
+/** Where on the web a checkout was started; the phone's own places never start one here. */
+export type CheckoutSource = Exclude<AnyCheckoutSource, `mobile_${string}`>;
 
 export type Subscription = SubscriptionDocument;
 

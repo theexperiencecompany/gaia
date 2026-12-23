@@ -16,9 +16,10 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.contracts.postgres.test_payment_webhook_claim import _rows, _subscription
 
+from app.constants.email import CONTACT_EMAIL
 from app.constants.outbox import OutboxEffect
 from app.db.repositories.subscriptions import subscription_repository
-from app.models.payment_models import SubscriptionDocument, SubscriptionStatus
+from app.models.payment_models import PlanDuration, SubscriptionDocument, SubscriptionStatus
 from app.services.outbox.effects import EFFECTS
 from app.services.payments import subscription_events
 from app.services.payments.dodo_cancel import cancel_all_for_deletion
@@ -48,7 +49,8 @@ class FakeDodo:
                 **_subscription("unused"),
                 "subscription_id": subscription_id,
                 "status": self.status[subscription_id],
-                "cancel_at_next_billing_date": False,
+                # Set to end later when it was ended now: the row must not keep saying "later".
+                "cancel_at_next_billing_date": True,
                 "addons": [],
                 "meters": [],
                 "on_demand": False,
@@ -110,6 +112,8 @@ async def test_buying_with_apple_ends_the_web_subscription_that_was_on_hold(
     await _settle(user_id)
 
     assert dodo.ended == ["sub_held"]
+    ending_later = "SELECT count(*) FROM subscriptions WHERE cancel_at_next_billing_date"
+    assert await _rows(pg_engine, ending_later) == [(0,)]
     assert await _rows(pg_engine, STATUSES) == [
         ("2000000001", "active"),
         ("sub_held", "cancelled"),
@@ -141,6 +145,8 @@ async def test_someone_paying_both_is_told_once_and_nothing_is_ended_for_them(
     [sent] = mailed.await_args_list
     message = sent.args[0]
     assert message.to == ["payer@example.com"]
+    assert (message.subject, message.reply_to) == ("You're paying for GAIA twice", CONTACT_EMAIL)
+    assert CONTACT_EMAIL in message.html
     assert message.idempotency_key == "paying-twice-email:sub_web:2000000001"
     assert "https://apps.apple.com/account/subscriptions" in message.html
     assert "/settings?section=subscription" in message.html
@@ -183,7 +189,7 @@ async def test_someone_whose_apple_plan_ended_is_told_the_web_price_unless_back_
         await _has(user_id, "sub_web", ACTIVE)
     plan = MagicMock(amount=3000, currency="USD")
 
-    with patch.object(payment_service, "get_pro_plan", AsyncMock(return_value=plan)):
+    with patch.object(payment_service, "get_pro_plan", AsyncMock(return_value=plan)) as priced:
         await EFFECTS[OutboxEffect.APPLE_ENDED_EMAIL](
             {"user_id": user_id, "subscription_id": "2000000001"}
         )
@@ -194,6 +200,12 @@ async def test_someone_whose_apple_plan_ended_is_told_the_web_price_unless_back_
     [sent] = mailed.await_args_list
     message = sent.args[0]
     assert message.to == ["payer@example.com"]
+    priced.assert_awaited_once_with(PlanDuration.MONTHLY)
+    assert (message.subject, message.reply_to) == (
+        "Your GAIA Pro through Apple has ended",
+        CONTACT_EMAIL,
+    )
+    assert CONTACT_EMAIL in message.html
     assert message.idempotency_key == "apple-ended-email:2000000001"
     assert "30.00 USD a month" in message.html
     assert "/pricing" in message.html
@@ -235,7 +247,7 @@ async def test_a_subscription_dodo_would_not_end_stops_the_deletion_after_the_ot
     dodo.status = dict.fromkeys(("sub_1", "sub_2", "sub_3"), "active")
     dodo.refuses, dodo.ignores = {"sub_2"}, {"sub_3"}
 
-    with pytest.raises(ExceptionGroup) as stopped:
+    with pytest.raises(ExceptionGroup, match="^Dodo did not end every subscription") as stopped:
         await cancel_all_for_deletion(user_id)
 
     assert dodo.status["sub_1"] == "cancelled"

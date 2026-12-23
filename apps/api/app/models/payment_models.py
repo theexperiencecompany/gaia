@@ -4,8 +4,9 @@ Payment and subscription related models for Dodo Payments integration.
 
 from datetime import UTC, datetime
 from enum import Enum, StrEnum
+from typing import Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.constants.payments import ClaimedStatus
 from app.models.document_models import Document, StoredDocument, UserScopedDocument
@@ -323,6 +324,12 @@ class SubscriptionDocument(StoredDocument):
     discount_id: str | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime | None = None
+
+    @model_validator(mode="after")
+    def _has_one_seller(self) -> Self:
+        if (self.dodo_subscription_id is None) == (self.apple_original_transaction_id is None):
+            raise ValueError("a subscription is sold by exactly one of Dodo and Apple")
+        return self
 
     @property
     def seller(self) -> Seller:

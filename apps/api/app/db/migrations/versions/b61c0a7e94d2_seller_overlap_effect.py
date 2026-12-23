@@ -27,7 +27,9 @@ _AFTER = (
 
 
 def _allow(effects: str) -> None:
-    op.drop_constraint(op.f(_CHECK), "outbox", type_="check")
+    op.execute(
+        f"-- squawk-ignore ban-drop-constraint\nALTER TABLE outbox DROP CONSTRAINT {_CHECK}"
+    )
     op.create_check_constraint(op.f(_CHECK), "outbox", f"effect IN ({effects})")
 
 

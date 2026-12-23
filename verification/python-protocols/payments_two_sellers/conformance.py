@@ -126,17 +126,13 @@ class _World:
         self.reporter[seller] = name
         await self.run_to(name, {"pg.commit"})
 
-    async def end_report(self, seller: str, *, crashes: bool) -> None:
-        """Commit or kill the report holding the lock, and take the one waiting on it to its own commit."""
-        name = self.reporter[seller]
-        if crashes:
-            await self.scheduler.crash(name)
-        else:
-            await self.scheduler.step(name, "pg.commit")
-            self.paying[seller] = not self.paying[seller]
-            await self.db.execute(
-                "DELETE FROM outbox WHERE coalesce(payload->>'sync', '') NOT IN ('pause', 'resume')"
-            )
+    async def commit(self, seller: str) -> None:
+        """Commit the report holding the lock, and take the one waiting on it to its own commit."""
+        await self.scheduler.step(self.reporter[seller], "pg.commit")
+        self.paying[seller] = not self.paying[seller]
+        await self.db.execute(
+            "DELETE FROM outbox WHERE coalesce(payload->>'sync', '') NOT IN ('pause', 'resume')"
+        )
         for other, waiting in self.reporter.items():
             if other != seller:
                 await self.run_to(waiting, {"pg.commit"})
@@ -174,13 +170,11 @@ async def replay(behaviour: Behaviour) -> None:
             elif step.action == "report":
                 await world.report(str(argument))
             elif step.action == "commit":
-                await world.end_report(_seller_of(step), crashes=False)
-            elif step.action != "crash":
-                await world.drain(step.action)
-            elif _by_change(step.state, "phase")[argument] == "lost":
-                await world.end_report(_seller_of(step), crashes=True)
-            else:
+                await world.commit(_seller_of(step))
+            elif step.action == "crash":
                 await world.crash_drain()
+            else:
+                await world.drain(step.action)
 
         with ExitStack() as stack:
             for effect in ("_after_activation", "_after_transition"):
@@ -221,7 +215,7 @@ async def _check(state: dict[str, object], world: _World) -> None:
         [
             (effects[change], "done" if phase == "done" else "pending")
             for change, phase in phases.items()
-            if phase not in ("none", "written", "lost")
+            if phase not in ("none", "written")
         ],
         [(row["sync"], row["status"]) for row in owed],
     )

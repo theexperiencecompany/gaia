@@ -21,7 +21,7 @@ from crosshair.core import realize
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "apps" / "api"))
 import tests.offline_env  # noqa: F401  # isort: skip
 
-from app.models.payment_models import SubscriptionStatus, SubscriptionUpdate
+from app.models.payment_models import Seller, SubscriptionStatus, SubscriptionUpdate
 from app.services.payments.subscription_events import (
     SubscriptionEvent,
     SubscriptionEventKind,
@@ -44,6 +44,8 @@ def _data(*, scheduled: bool) -> SimpleNamespace:
         product_id="pdt_pro",
         quantity=1,
         recurring_pre_tax_amount=3000,
+        is_test=False,
+        seller=Seller.DODO,
     )
 
 
