@@ -33,6 +33,7 @@ class WirePrice:
     input: float
     cached: float
     written: float
+    written_12h: float
     output: float
     long_above: int = 0
     long_input_x: float = 1.0
@@ -49,6 +50,8 @@ class WireCall:
     input: int = 0
     cached: int = 0
     written: int = 0
+    #: The share of written kept 12 hours, which costs twice the usual write.
+    written_12h: int = 0
     output: int = 0
     reasoning: int = 0
     tools: int = 0
@@ -98,6 +101,7 @@ def read_call(path: str, request: Mapping[str, Any], usage: Mapping[str, Any]) -
     """Build the call from the request body and the reply's usage, in either OpenAI dialect."""
     details = usage.get("input_tokens_details") or usage.get("prompt_tokens_details") or {}
     out = usage.get("output_tokens_details") or usage.get("completion_tokens_details") or {}
+    lifetimes = details.get("cache_write_tokens_details") or {}
     tools = request.get("tools") or []
     schemas = json.dumps(tools, sort_keys=True)
     return WireCall(
@@ -107,6 +111,7 @@ def read_call(path: str, request: Mapping[str, Any], usage: Mapping[str, Any]) -
         input=int(usage.get("input_tokens") or usage.get("prompt_tokens") or 0),
         cached=int(details.get("cached_tokens") or 0),
         written=int(details.get("cache_write_tokens") or 0),
+        written_12h=int(lifetimes.get("ttl_12h_tokens") or 0),
         output=int(usage.get("output_tokens") or usage.get("completion_tokens") or 0),
         reasoning=int(out.get("reasoning_tokens") or 0),
         tools=len(tools),
@@ -138,7 +143,12 @@ def cost_of(call: WireCall, prices: Mapping[str, WirePrice]) -> float:
     p = price_of(call.model, prices)
     long = bool(p.long_above) and call.input > p.long_above
     plain = max(call.input - call.cached - call.written, 0)
-    into = plain * p.input + call.cached * p.cached + call.written * p.written
+    into = (
+        plain * p.input
+        + call.cached * p.cached
+        + (call.written - call.written_12h) * p.written
+        + call.written_12h * p.written_12h
+    )
     return (
         into * (p.long_input_x if long else 1.0)
         + call.output * p.output * (p.long_output_x if long else 1.0)

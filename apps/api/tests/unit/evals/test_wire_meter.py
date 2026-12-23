@@ -22,6 +22,7 @@ PRICES = {
         input=0.10,
         cached=0.01,
         written=0.125,
+        written_12h=0.25,
         output=0.50,
         long_above=272_000,
         long_input_x=2.0,
@@ -30,7 +31,11 @@ PRICES = {
 }
 USAGE = {
     "input_tokens": 1000,
-    "input_tokens_details": {"cached_tokens": 600, "cache_write_tokens": 300},
+    "input_tokens_details": {
+        "cached_tokens": 600,
+        "cache_write_tokens": 300,
+        "cache_write_tokens_details": {"ttl_12h_tokens": 200},
+    },
     "output_tokens": 50,
     "output_tokens_details": {"reasoning_tokens": 20},
 }
@@ -72,7 +77,8 @@ class TestWireMeter:
                     seen = b"".join([part async for part in reply.aiter_bytes()])
 
         (call,) = meter.of_case("case-1")
-        assert (call.input, call.cached, call.written, call.output) == (1000, 600, 300, 50)
+        assert (call.input, call.cached, call.output) == (1000, 600, 50)
+        assert (call.written, call.written_12h) == (300, 200)
         assert (call.reasoning, call.tools, call.status) == (20, 1, 200)
         assert b"response.completed" in seen
         assert tracker.case_totals("case-1") == (0, 0)
@@ -105,13 +111,22 @@ class TestWireMeter:
 @pytest.mark.unit
 class TestCost:
     def test_plain_cached_and_written_tokens_each_pay_their_own_rate(self) -> None:
-        call = WireCall(None, "/responses", "openai/gpt-6-luna", 1000, 600, 300, 50)
+        call = WireCall(
+            None,
+            "/responses",
+            "openai/gpt-6-luna",
+            input=1000,
+            cached=600,
+            written=300,
+            written_12h=200,
+            output=50,
+        )
 
-        expected = (100 * 0.10 + 600 * 0.01 + 300 * 0.125 + 50 * 0.50) / 1_000_000
+        expected = (100 * 0.10 + 600 * 0.01 + 100 * 0.125 + 200 * 0.25 + 50 * 0.50) / 1_000_000
         assert cost_of(call, PRICES) == pytest.approx(expected)
 
     def test_a_request_past_the_long_tier_pays_it_whole(self) -> None:
-        call = WireCall(None, "/responses", "gpt-6-luna", 272_001, 0, 0, 100)
+        call = WireCall(None, "/responses", "gpt-6-luna", input=272_001, output=100)
 
         expected = (272_001 * 0.10 * 2 + 100 * 0.50 * 1.5) / 1_000_000
         assert cost_of(call, PRICES) == pytest.approx(expected)
