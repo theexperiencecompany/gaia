@@ -5,7 +5,8 @@
  * page goes into the props, and whatever differs per response (nonce, cookie) is added here, after it.
  */
 import { WorkerEntrypoint } from "cloudflare:workers";
-import { edgeRoute } from "./edge-routes.mjs";
+import { deployProps, wantsNewest } from "./deploy-key.mjs";
+import { BUILD_ID, edgeRoute } from "./edge-routes.mjs";
 import { inlineStylesheets, repairAria } from "./html.mjs";
 import { serveStaticFile } from "./static-files.mjs";
 import { applyLocaleCookie, localeProps, stashLocaleCookie, withLocaleProps } from "./locale.mjs";
@@ -92,8 +93,14 @@ export default {
       // A 304 would pair the browser's old nonce with this response's new one.
       page.headers.delete("if-none-match");
       page.headers.delete("if-modified-since");
-      const props = { hostname, ...localeProps(request, cacheable.translated) };
-      const response = await ctx.exports.CachedPages({ props }).fetch(page);
+      const props = {
+        hostname,
+        ...localeProps(request, cacheable.translated),
+        ...deployProps(request, cacheable, env, BUILD_ID),
+      };
+      const response = wantsNewest(request)
+        ? await renderPage(page, env, ctx, cacheable)
+        : await ctx.exports.CachedPages({ props }).fetch(page);
       return withScriptNonce(applyLocaleCookie(request, response), env);
     }
 

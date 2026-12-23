@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { deployProps } from "../../worker/deploy-key.mjs";
 
 const SITE_POLICY = "default-src 'self'; script-src 'self' 'unsafe-inline'";
 const PROXY_POLICY = "frame-ancestors 'self'";
@@ -81,6 +82,7 @@ beforeAll(() => {
   mkdirSync(openNext);
   mkdirSync(path.join(workDir, ".next"));
   writeFileSync(path.join(openNext, "worker.js"), BASE_WORKER);
+  writeFileSync(path.join(workDir, ".next/BUILD_ID"), "build-1");
   writeFileSync(
     path.join(workDir, ".next/app-path-routes-manifest.json"),
     JSON.stringify(APP_PATH_ROUTES),
@@ -190,6 +192,11 @@ describe("edge caching", () => {
     },
   );
 
+  it("renders a page anew for a hard refresh", async () => {
+    const { headers } = await get("/pricing", { "cache-control": "no-cache" });
+    expect(headers.has(EDGE_CACHE_CONTROL)).toBe(false);
+  });
+
   it("never holds a share link, whose path looks like a page's", async () => {
     const response = await workers.enforce.dispatchFetch(
       "http://links.test/ai-email-assistant",
@@ -241,6 +248,42 @@ describe("what a cached page depends on", () => {
 
     expect(first.headers.get("set-cookie")).toMatch(/^NEXT_LOCALE=en;/);
     expect(again.headers.has("set-cookie")).toBe(false);
+  });
+});
+
+// The local runtime has no Workers Cache, so these pin the key a copy is stored under.
+describe("a deploy", () => {
+  const PAGE = { app: false };
+  const APP_PAGE = { app: true };
+  const keyOf = (
+    route: { app: boolean },
+    buildId: string,
+    { generation = "1", headers = {} } = {},
+  ) =>
+    deployProps(
+      new Request("https://site.test/", { headers }),
+      route,
+      { PAGE_CACHE_GENERATION: generation },
+      buildId,
+    );
+
+  it("keeps the cached marketing pages", () => {
+    expect(keyOf(PAGE, "new")).toEqual(keyOf(PAGE, "old"));
+  });
+
+  it.each([
+    ["the app's pages", APP_PAGE, {}],
+    ["Next's navigation data", PAGE, { rsc: "1" }],
+  ])("starts %s afresh", (_what, route, headers) => {
+    expect(keyOf(route, "new", { headers })).not.toEqual(
+      keyOf(route, "old", { headers }),
+    );
+  });
+
+  it("can drop every marketing page by hand", () => {
+    expect(keyOf(PAGE, "same", { generation: "2" })).not.toEqual(
+      keyOf(PAGE, "same"),
+    );
   });
 });
 

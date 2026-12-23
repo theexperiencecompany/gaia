@@ -15,14 +15,19 @@
     // "enforce" or "report-only": whether the worker's nonce CSP blocks or only reports
     // (worker/nonce.mjs). A dashboard edit flips it now; the next deploy restores this value.
     "CSP_MODE": "report-only",
+    // Part of every marketing page's cache key: change it, here or in the dashboard, to drop every
+    // cached copy at once, for example when a rolled back deploy left broken pages behind.
+    "PAGE_CACHE_GENERATION": "1",
     // Read per request by src/middleware.ts: the host whose /<slug> paths are share links.
     "GAIA_LINK_HOST": "heygaia.link"
   },
   // Workers Cache holds the pages CachedPages renders (worker/edge-worker.mjs); every other
   // entrypoint runs on each request. No smart placement: it would move the default entrypoint,
   // which every hit passes through, away from the visitor.
+  // The cache outlives a deploy; worker/deploy-key.mjs says which copies may.
   "cache": {
-    "enabled": false
+    "enabled": false,
+    "cross_version_cache": true
   },
   "exports": {
     "CachedPages": {
