@@ -2,17 +2,16 @@ import { Image } from "expo-image";
 import { useEffect, useEffectEvent } from "react";
 import { Pressable, StyleSheet, Text } from "react-native";
 import Animated, {
-  FadeIn,
-  FadeInDown,
+  interpolate,
   useAnimatedStyle,
   useSharedValue,
-  withTiming,
+  withSpring,
 } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { colors, fonts } from "@/ui/theme";
-import { EASE_OUT, useMotion } from "../motion";
+import { RISE, useMotion } from "../motion";
 
 const SHOWN_MS = 1500;
-const LEAVES_MS = 450;
 const MARK = 76;
 
 interface OnboardingIntroProps {
@@ -28,29 +27,37 @@ export function OnboardingIntro({
   onLeave,
   onGone,
 }: OnboardingIntroProps) {
-  const { isStill, slowness } = useMotion();
+  const { isStill, slowness, travel } = useMotion();
   const leave = useEffectEvent(onLeave);
   const finish = useEffectEvent(onGone);
-  const shown = useSharedValue(1);
+  const ground = useSharedValue(1);
+  const hello = useSharedValue(0);
 
   useEffect(() => {
     if (isLeaving) return;
+    hello.set(withSpring(1, travel));
     const timer = setTimeout(leave, isStill ? 0 : SHOWN_MS * slowness);
     return () => clearTimeout(timer);
-  }, [isLeaving, isStill, slowness]);
+  }, [isLeaving, isStill, slowness, hello, travel]);
   useEffect(() => {
     if (!isLeaving) return;
-    const duration = isStill ? 0 : LEAVES_MS * slowness;
-    shown.set(withTiming(0, { duration, easing: EASE_OUT }));
-    const timer = setTimeout(finish, duration);
-    return () => clearTimeout(timer);
-  }, [isLeaving, isStill, shown, slowness]);
-  const style = useAnimatedStyle(() => ({ opacity: shown.get() }));
+    const gone = () => finish();
+    ground.set(
+      withSpring(0, travel, (isDone) => {
+        if (isDone) scheduleOnRN(gone);
+      }),
+    );
+  }, [isLeaving, ground, travel]);
+  const groundStyle = useAnimatedStyle(() => ({ opacity: ground.get() }));
+  const helloStyle = useAnimatedStyle(() => ({
+    opacity: hello.get(),
+    transform: [{ translateY: interpolate(hello.get(), [0, 1], [RISE, 0]) }],
+  }));
 
   return (
     <Animated.View
       pointerEvents={isLeaving ? "none" : "auto"}
-      style={[StyleSheet.absoluteFill, styles.ground, style]}
+      style={[StyleSheet.absoluteFill, styles.ground, groundStyle]}
     >
       <Image
         source={require("@/assets/images/login-bands.jpg")}
@@ -65,16 +72,12 @@ export function OnboardingIntro({
         onPress={onLeave}
         style={styles.hello}
       >
-        <Animated.View entering={FadeIn.duration(500 * slowness)}>
+        <Animated.View style={[styles.words, helloStyle]}>
           <Image
             source={require("@/assets/icons/gaialogo-mark.png")}
             style={styles.mark}
             contentFit="contain"
           />
-        </Animated.View>
-        <Animated.View
-          entering={FadeInDown.delay(140 * slowness).duration(600 * slowness)}
-        >
           <Text style={styles.title} maxFontSizeMultiplier={1.4}>
             Welcome to GAIA
           </Text>
@@ -90,9 +93,9 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    gap: 36,
     paddingHorizontal: 32,
   },
+  words: { alignItems: "center", gap: 36 },
   mark: { width: MARK, height: MARK },
   title: {
     color: "#ffffff",

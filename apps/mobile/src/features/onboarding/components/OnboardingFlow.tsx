@@ -20,22 +20,20 @@ import {
   usePaceStore,
 } from "@gaia/shared/onboarding/state/paceStore";
 import { useEffect, useState } from "react";
-import { BackHandler, Keyboard, StyleSheet, View } from "react-native";
+import { BackHandler, StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { PaymentStep } from "@/features/billing/PaymentStep";
-import { UserBubble } from "@/features/chat/components/chat/UserBubble";
 import { haptics } from "@/ui/haptics";
 import { colors } from "@/ui/theme";
 import { useOnboardingFlow } from "../hooks/useOnboardingFlow";
-import { usePaceDone } from "../hooks/usePaceDone";
 import { useCue } from "../motion";
 import type { OnboardingPorts } from "../onboarding-ports";
+import { AnswerBubble, type Takeoff } from "./AnswerBubble";
 import { type Asking, ClosingTurn, useAsking } from "./ClosingTurn";
 import { Conversation } from "./Conversation";
 import { OnboardingHeader } from "./OnboardingHeader";
 import { OnboardingIntro } from "./OnboardingIntro";
 import { QuestionAnswers } from "./QuestionAnswers";
-import { ThreadRow } from "./ThreadRow";
 import { Turn } from "./Turn";
 
 /** iPad reads better in a column than across the glass. */
@@ -48,36 +46,46 @@ const CONTINUE_HEIGHT = 84;
 type Flow = ReturnType<typeof useOnboardingFlow>;
 type Messages = ReturnType<typeof getMessages>;
 
-function Said({ messages }: { messages: Messages }) {
-  return messages.map((message) =>
-    message.type === "user" ? (
-      <ThreadRow key={message.id}>
-        <UserBubble text={message.content} withPrev={false} withNext={false} />
-      </ThreadRow>
-    ) : (
+interface SaidProps {
+  messages: Messages;
+  /** The last of them is the question they are answering. */
+  isAsking: boolean;
+  /** Where the newest answer was tapped. */
+  takeoff: (Takeoff & { fieldName: string }) | null;
+}
+
+/**
+ * Everything said in the questions, in one list: a question stays the same view when it becomes
+ * history, so moving on draws only what is new.
+ */
+function Said({ messages, isAsking, takeoff }: SaidProps) {
+  return messages.map((message, index) => {
+    const isHistory = !isAsking || index < messages.length - 1;
+    // After the questions the thread reads as one, so the view may start anywhere in it.
+    const canStart = !isAsking || !isHistory;
+    if (message.type === "user")
+      return (
+        <AnswerBubble
+          key={message.id}
+          text={message.content}
+          canStart={canStart}
+          from={
+            takeoff && takeoff.fieldName === message.questionFieldName
+              ? takeoff
+              : undefined
+          }
+        />
+      );
+    return (
       <Turn
         key={message.id}
         lines={message.lines}
         revealKey={questionRevealKey(message.id)}
-        isHistory
+        isHistory={isHistory}
+        canStart={canStart}
       />
-    ),
-  );
-}
-
-/** The question being asked, then its answers once GAIA has asked it. */
-function Question({ flow, messages }: { flow: Flow; messages: Messages }) {
-  const { state, dispatch } = flow;
-  const question = messages[0];
-  const revealKey = questionRevealKey(question?.id ?? "");
-  const isAsked = usePaceDone(revealKey);
-  if (question?.type !== "bot") return null;
-  return (
-    <>
-      <Turn key={revealKey} lines={question.lines} revealKey={revealKey} />
-      {isAsked ? <QuestionAnswers state={state} dispatch={dispatch} /> : null}
-    </>
-  );
+    );
+  });
 }
 
 interface ClosingProps {
@@ -196,6 +204,7 @@ export function OnboardingFlow({ ports }: { ports: OnboardingPorts }) {
   const flow = useOnboardingFlow(ports);
   const { state, stage, dispatch, answersSave, submission } = flow;
   const planCheck = useAsking(ports.plan.check);
+  const [takeoff, setTakeoff] = useState<SaidProps["takeoff"]>(null);
   const [isIntroLeaving, setIsIntroLeaving] = useState(false);
 
   const hasFailed =
@@ -208,7 +217,7 @@ export function OnboardingFlow({ ports }: { ports: OnboardingPorts }) {
     stage === "questions" && state.questionIndex < questions.length;
   const canGoBack = isAsking && state.questionIndex > 0;
   const goBack = () => {
-    Keyboard.dismiss();
+    setTakeoff(null);
     dispatch({ type: "back" });
   };
   useEffect(() => {
@@ -216,7 +225,7 @@ export function OnboardingFlow({ ports }: { ports: OnboardingPorts }) {
     const subscription = BackHandler.addEventListener(
       "hardwareBackPress",
       () => {
-        Keyboard.dismiss();
+        setTakeoff(null);
         dispatch({ type: "back" });
         return true;
       },
@@ -236,8 +245,7 @@ export function OnboardingFlow({ ports }: { ports: OnboardingPorts }) {
   if (!flow.isReady) return <View style={styles.root} />;
 
   const messages = getMessages({ ...state, firstName: ports.firstName });
-  const now = isAsking ? messages.slice(-1) : [];
-  const before = isAsking ? messages.slice(0, -1) : messages;
+  const asked = questions[state.questionIndex];
   const stepKey = isAsking ? `q-${state.questionIndex}` : "closing";
 
   return (
@@ -246,20 +254,28 @@ export function OnboardingFlow({ ports }: { ports: OnboardingPorts }) {
         {flow.needsIntro && !isIntroLeaving ? null : (
           <View style={styles.column}>
             <Conversation
-              history={<Said messages={before} />}
               stepKey={stepKey}
-              mayStartInHistory={!isAsking}
               reservedFooter={
                 isAsking && state.questionIndex === 1 ? CONTINUE_HEIGHT : 0
               }
               onTap={() => {
-                const asked = questions[state.questionIndex];
                 if (asked)
                   usePaceStore.getState().markDone(questionRevealKey(asked.id));
               }}
             >
+              <Said messages={messages} isAsking={isAsking} takeoff={takeoff} />
               {isAsking ? (
-                <Question flow={flow} messages={now} />
+                <QuestionAnswers
+                  state={state}
+                  dispatch={dispatch}
+                  onTakeoff={(from) =>
+                    setTakeoff(
+                      from && asked
+                        ? { ...from, fieldName: asked.fieldName }
+                        : null,
+                    )
+                  }
+                />
               ) : (
                 <Closing flow={flow} ports={ports} planCheck={planCheck} />
               )}

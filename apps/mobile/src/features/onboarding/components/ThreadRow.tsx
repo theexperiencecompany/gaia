@@ -1,62 +1,48 @@
-import {
-  createContext,
-  type ReactNode,
-  useContext,
-  useEffect,
-  useRef,
-} from "react";
+import { type ReactNode, useContext, useLayoutEffect, useRef } from "react";
 import type { View } from "react-native";
 import Animated, {
-  type SharedValue,
+  interpolate,
   useAnimatedStyle,
-  useDerivedValue,
   useSharedValue,
-  withTiming,
 } from "react-native-reanimated";
-import type { ThreadRowHandle } from "../hooks/useRestingThread";
+import type { RowPlace } from "../resting-thread";
+import { ThreadContext } from "../thread-context";
 
-interface Thread {
-  register: (row: ThreadRowHandle) => () => void;
-  topOf: (view: View) => number;
-  veilLine: SharedValue<number>;
-}
-
-export const ThreadContext = createContext<Thread | null>(null);
-/** Whether the view may come to rest on the bubbles in here. */
-export const CanStartContext = createContext(true);
+/** A row goes out over its last points before the header, or over all of a shorter one. */
+const GOES_OUT_OVER = 48;
 
 interface ThreadRowProps {
-  /** Answers and links follow a bubble; the view never starts at one. */
-  isBubble?: boolean;
+  /** Whether the view may come to rest on it. Answers and links follow a bubble, so never. */
+  canStart?: boolean;
   children: ReactNode;
 }
 
-/** One thing in the conversation the view can come to rest on, or put out of sight above it. */
-export function ThreadRow({ isBubble = true, children }: ThreadRowProps) {
+/** One thing in the conversation: the view can rest on it, and it goes out under the header. */
+export function ThreadRow({ canStart = true, children }: ThreadRowProps) {
   const thread = useContext(ThreadContext);
   if (!thread) throw new Error("A ThreadRow belongs in a Conversation");
-  const { register, topOf, veilLine } = thread;
-  const canStart = useContext(CanStartContext) && isBubble;
+  const { addRow, offset, reveal } = thread;
   const row = useRef<View>(null);
-  const top = useSharedValue(Number.POSITIVE_INFINITY);
-  useEffect(() => {
+  const place = useSharedValue<RowPlace | null>(null);
+  useLayoutEffect(() => {
     if (!row.current) return;
-    return register({ view: row.current, canStart });
-  }, [canStart, register]);
+    return addRow({ view: row.current, canStart, place });
+  }, [canStart, addRow, place]);
 
-  // Under the header at rest means gone, so no words show through it.
-  const opacity = useDerivedValue(() =>
-    withTiming(top.get() < veilLine.get() - 1 ? 0 : 1, { duration: 240 }),
-  );
-  const style = useAnimatedStyle(() => ({ opacity: opacity.get() }));
+  // Follows the thread instead of a clock, so it is never early or late.
+  const style = useAnimatedStyle(() => {
+    const now = place.get();
+    if (!now) return { opacity: 1 };
+    const isIn = interpolate(
+      now.bottom - offset.get(),
+      [0, Math.min(now.height, GOES_OUT_OVER)],
+      [0, 1],
+      "clamp",
+    );
+    return { opacity: Math.max(isIn, reveal.get()) };
+  });
   return (
-    <Animated.View
-      ref={row}
-      style={style}
-      onLayout={() => {
-        if (row.current) top.set(topOf(row.current));
-      }}
-    >
+    <Animated.View ref={row} style={style}>
       {children}
     </Animated.View>
   );

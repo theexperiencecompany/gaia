@@ -1,5 +1,5 @@
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import {
   SafeAreaInsetsContext,
@@ -7,6 +7,7 @@ import {
 } from "react-native-safe-area-context";
 import { SafeAreaView } from "@/components/safe-area-view";
 import { OnboardingFlow } from "@/features/onboarding/components/OnboardingFlow";
+import { FrameMeter } from "@/features/onboarding/dev/FrameMeter";
 import {
   ONBOARDING_PREVIEWS,
   type OnboardingPreview,
@@ -57,7 +58,12 @@ interface PreviewProps {
 function Preview({ preview, onLeave }: PreviewProps) {
   const rehearsal = useRehearsal(preview);
   const ports = useFakePorts(preview, onLeave);
-  const insets = useSafeAreaInsets();
+  const { left, right } = useSafeAreaInsets();
+  // An iPhone with a home button.
+  const insets = useMemo(
+    () => ({ top: 20, bottom: 0, left, right }),
+    [left, right],
+  );
   const flow = (
     <RehearsalContext.Provider value={rehearsal}>
       <OnboardingFlow ports={ports} />
@@ -66,7 +72,7 @@ function Preview({ preview, onLeave }: PreviewProps) {
   if (!preview.height) return flow;
   return (
     <View style={styles.shorter}>
-      <SafeAreaInsetsContext.Provider value={{ ...insets, top: 20, bottom: 0 }}>
+      <SafeAreaInsetsContext.Provider value={insets}>
         <View style={{ height: preview.height }}>{flow}</View>
       </SafeAreaInsetsContext.Provider>
     </View>
@@ -84,20 +90,26 @@ function ArrivedPreview(props: PreviewProps) {
 
 /**
  * Every onboarding screen on made-up data, with no server and no account.
- * `?screen=` opens one; without it, the list. Sign out in its menu leaves a preview.
+ * `?screen=` opens one, and `&frames=1` counts its frames; without it, the list. Sign out in its menu leaves a preview.
  */
 export default function OnboardingPreviews() {
   const router = useRouter();
-  const { screen } = useLocalSearchParams<{ screen?: string }>();
+  const { screen, frames } = useLocalSearchParams<{
+    screen?: string;
+    frames?: string;
+  }>();
   if (!__DEV__) return <Redirect href="/" />;
   const preview = ONBOARDING_PREVIEWS.find(({ id }) => id === screen);
   if (preview)
     return (
-      <ArrivedPreview
-        key={preview.id}
-        preview={preview}
-        onLeave={() => router.replace("/dev/onboarding")}
-      />
+      <>
+        <ArrivedPreview
+          key={preview.id}
+          preview={preview}
+          onLeave={() => router.replace("/dev/onboarding")}
+        />
+        {frames ? <FrameMeter /> : null}
+      </>
     );
   return (
     <SafeAreaView className="flex-1 bg-[#111111]">

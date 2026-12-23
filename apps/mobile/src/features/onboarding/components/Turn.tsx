@@ -5,23 +5,20 @@ import {
 import { type ReactNode, useEffect, useState } from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
 import Animated, {
-  FadeIn,
-  FadeInDown,
   interpolate,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
-  withTiming,
+  withSpring,
 } from "react-native-reanimated";
 import { MarkdownRenderer } from "@/components/ui/markdown-renderer";
 import { MessageBubble } from "@/features/chat/components/chat/MessageBubble";
 import { ThinkingDots } from "@/features/chat/components/chat/ThinkingRow";
-import { EASE_OUT, useMotion } from "../motion";
+import { appears, fadesIn, RISE, reshapes, useMotion } from "../motion";
 import { ThreadRow } from "./ThreadRow";
 
 /** Waiting longer than this wants words. */
 const LATE_AFTER_MS = 4_000;
-const RISE = 10;
 
 function useIsLate(isWaiting: boolean, afterMs: number): boolean {
   const [isLate, setIsLate] = useState(false);
@@ -42,22 +39,12 @@ interface LandingProps {
 
 /** One line of a turn, coming to rest a beat after the one before. */
 function Landing({ index, isDown, children }: LandingProps) {
-  const { slowness } = useMotion();
+  const { slowness, travel } = useMotion();
   const landed = useSharedValue(isDown ? 1 : 0);
   useEffect(() => {
-    const { staggerSeconds, durationSeconds } = LINE_CHOREOGRAPHY;
-    landed.set(
-      isDown
-        ? withTiming(1, { duration: 120 })
-        : withDelay(
-            index * staggerSeconds * 1000 * slowness,
-            withTiming(1, {
-              duration: durationSeconds * 1000 * slowness,
-              easing: EASE_OUT,
-            }),
-          ),
-    );
-  }, [index, isDown, landed, slowness]);
+    const beat = index * LINE_CHOREOGRAPHY.staggerSeconds * 1000 * slowness;
+    landed.set(withDelay(isDown ? 0 : beat, withSpring(1, travel)));
+  }, [index, isDown, landed, slowness, travel]);
   const style = useAnimatedStyle(() => ({
     opacity: landed.get(),
     transform: [{ translateY: interpolate(landed.get(), [0, 1], [RISE, 0]) }],
@@ -84,6 +71,8 @@ interface TurnProps {
   /** More is coming after these words, so the dots stay under them. */
   isStillWorking?: boolean;
   isHistory?: boolean;
+  /** Whether the view may come to rest on it. */
+  canStart?: boolean;
 }
 
 /** GAIA's side of a turn. Its dots become the first bubble, and the rest follow. */
@@ -93,8 +82,10 @@ export function Turn({
   waitingLine,
   isStillWorking = false,
   isHistory = false,
+  canStart = true,
 }: TurnProps) {
-  const { isStill, slowness } = useMotion();
+  const motion = useMotion();
+  const { isStill, slowness } = motion;
   const phase = useTypedLines(
     lines?.length ?? null,
     revealKey,
@@ -116,10 +107,8 @@ export function Turn({
   const hasDotsAfter = isStillWorking && isDown;
   const lateLine =
     isLate && waitingLine ? (
-      <ThreadRow>
-        <Animated.View
-          entering={isStill ? undefined : FadeInDown.duration(260 * slowness)}
-        >
+      <ThreadRow canStart={canStart}>
+        <Animated.View entering={appears(motion)}>
           <MessageBubble hasTail={false}>
             <MarkdownRenderer content={waitingLine} isStreaming={false} />
           </MessageBubble>
@@ -130,29 +119,23 @@ export function Turn({
   return (
     <View style={styles.turn}>
       {isStillWorking ? null : lateLine}
-      <ThreadRow>
+      <ThreadRow canStart={canStart}>
         {/* The first bubble holds the dots, then grows into the words. */}
         <MessageBubble
           hasTail={!hasDotsAfter && said.length <= 1}
-          growsMs={isHistory || isStill ? undefined : 240 * slowness}
+          layout={isHistory ? undefined : reshapes(motion)}
         >
           {isTyping ? (
             <Dots label="GAIA is typing" />
           ) : (
-            <Animated.View
-              entering={
-                isHistory || isStill
-                  ? undefined
-                  : FadeIn.delay(90 * slowness).duration(200 * slowness)
-              }
-            >
+            <Animated.View entering={isHistory ? undefined : fadesIn(motion)}>
               <MarkdownRenderer content={said[0] ?? ""} isStreaming={false} />
             </Animated.View>
           )}
         </MessageBubble>
       </ThreadRow>
       {said.slice(1).map((line, index) => (
-        <ThreadRow key={line}>
+        <ThreadRow key={line} canStart={canStart}>
           <Landing index={index + 1} isDown={isDown}>
             <MessageBubble hasTail={!hasDotsAfter && index === said.length - 2}>
               <MarkdownRenderer content={line} isStreaming={false} />
@@ -162,10 +145,8 @@ export function Turn({
       ))}
       {isStillWorking ? lateLine : null}
       {hasDotsAfter ? (
-        <ThreadRow>
-          <Animated.View
-            entering={isStill ? undefined : FadeInDown.duration(260 * slowness)}
-          >
+        <ThreadRow canStart={canStart}>
+          <Animated.View entering={appears(motion)}>
             <MessageBubble hasTail>
               <Dots label="GAIA is working" />
             </MessageBubble>
