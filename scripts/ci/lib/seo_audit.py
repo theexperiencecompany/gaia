@@ -62,7 +62,10 @@ class Response:
 
 def fetch(url: str, method: str = "GET", host: str | None = None) -> Response:
     """One request without following redirects; retries 5xx a few times and a transport failure longer, since a deploy's cold edge drops connections for seconds."""
-    headers = {"User-Agent": USER_AGENT} | ({"Host": host} if host else {})
+    # no-cache: judge the page the deploy just shipped, not the copy the edge still holds.
+    headers = {"User-Agent": USER_AGENT, "Cache-Control": "no-cache"} | (
+        {"Host": host} if host else {}
+    )
     request = urllib.request.Request(url, method=method, headers=headers)  # noqa: S310 - http(s) URLs from the audited site's own sitemap and pages
     server_errors = transport_errors = 0
     while True:

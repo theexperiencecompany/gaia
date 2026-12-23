@@ -21,8 +21,10 @@
   // Workers Cache holds the pages CachedPages renders (worker/edge-worker.mjs); every other
   // entrypoint runs on each request. No smart placement: it would move the default entrypoint,
   // which every hit passes through, away from the visitor.
+  // The cache outlives a deploy; worker/deploy-key.mjs says which copies may.
   "cache": {
-    "enabled": false
+    "enabled": false,
+    "cross_version_cache": true
   },
   "exports": {
     "CachedPages": {
