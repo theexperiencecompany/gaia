@@ -154,7 +154,7 @@ def test_a_task_that_rewrites_tracked_files_runs_before_the_rest() -> None:
 def test_checks_sharing_the_services_take_turns_beside_the_rest(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    gates = ["api:db-check", "api:db-lint"]
+    gates = ["api:db-check", "api:db-splinter"]
     beside = threading.Barrier(2, timeout=10)
     running: list[str] = []
     overlapped: list[str] = []
