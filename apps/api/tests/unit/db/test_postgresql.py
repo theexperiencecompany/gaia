@@ -693,3 +693,20 @@ class TestRunWithPostgres:
             assert await run_with_postgres(work()) == "result"
 
         assert order == ["engine", "row written", "engine closed"]
+
+    async def test_work_that_never_ends_does_not_keep_the_script_open(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        closed = AsyncMock()
+        monkeypatch.setattr(postgresql, "init_postgresql_engine", MagicMock())
+        monkeypatch.setattr(postgresql, "close_postgresql_db", closed)
+        monkeypatch.setattr(postgresql, "_SCRIPT_TAIL_SECONDS", 0.05)
+
+        async def work() -> asyncio.Task[bool]:
+            return spawn_background_task(asyncio.Event().wait())
+
+        async with asyncio.timeout(5):
+            stuck = await run_with_postgres(work())
+
+        closed.assert_awaited_once()
+        stuck.cancel()

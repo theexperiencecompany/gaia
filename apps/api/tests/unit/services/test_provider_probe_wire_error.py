@@ -55,7 +55,7 @@ async def test_an_accepted_key_writes_the_row_of_the_reply_it_paid_for(
 
     assert (probe.ok, probe.detail) == (True, "Connected to OpenAI")
     request = chat.calls.last.request
-    assert request.headers["Authorization"] == "Bearer plain-secret"
+    assert (b"Authorization", b"Bearer plain-secret") in request.headers.raw
     assert json.loads(request.content) == {
         "model": "gpt-6-luna",
         "messages": [{"role": "user", "content": "Reply with OK."}],
@@ -75,6 +75,22 @@ async def test_an_accepted_key_writes_the_row_of_the_reply_it_paid_for(
         0,
     )
     assert (row.cost_source, row.charge_to_budget) == ("table", False)
+
+
+async def test_an_endpoint_of_the_users_own_is_the_one_tried(
+    chat: respx.Route, llm_ledger: LedgerRecorder
+) -> None:
+    own = respx.post("https://gateway.example/v1/chat/completions").mock(
+        return_value=httpx.Response(200, json={"usage": {"prompt_tokens": 9}})
+    )
+    config = ProviderConfig(
+        api_key="plain-secret", base_url="https://gateway.example/v1/", model="m-1"
+    )
+
+    assert (await probe_provider(CredentialProviderName.CUSTOM, config)).ok
+
+    assert (own.call_count, chat.call_count) == (1, 0)
+    assert (await llm_ledger.row()).model_requested == "m-1"
 
 
 async def test_a_key_saved_with_no_model_is_tried_on_the_one_its_chats_would_use(
