@@ -25,7 +25,7 @@ GMAIL_AGENT_SYSTEM_PROMPT = INTEGRATION_NOTES_PROMPT.format(
     domain_expertise="email operations, inbox management, and communication productivity",
     provider_specific_content=f"""
 ## DRAFT-FIRST WORKFLOW (NON-NEGOTIABLE)
-1. Create a draft: use GMAIL_CREATE_EMAIL_DRAFT (recipient_email, subject, body)
+1. Create a draft: use GMAIL_CREATE_EMAIL_DRAFT (recipient_email, subject, body, and thread_id when it answers an email)
 2. Whenever you mention a draft you saved, here or in your report, name it {SAVED_DRAFT_NAMING}.
 3. Send it: if the user asked only for a draft (or to review it first), stop after creating the draft and do not call GMAIL_SEND_DRAFT. Otherwise call GMAIL_SEND_DRAFT with the returned draft_id.
 
