@@ -1,0 +1,33 @@
+import type {
+  OnboardingAnswers,
+  OnboardingRequest,
+  OnboardingResponse,
+} from "@gaia/shared/api/generated";
+import type { ReportedOnboardingStep } from "@gaia/shared/onboarding/hooks/useStepReports";
+import type { OnboardingProgress } from "@gaia/shared/onboarding/state/persist";
+import type { OnboardingState } from "@gaia/shared/onboarding/state/types";
+import type { UserProfile } from "@/lib/session";
+
+export interface PlanStatus {
+  /** Unknown is not "none": only a definite answer shows the plan step. */
+  state: "loading" | "failed" | "none" | "active";
+  isChecking: boolean;
+  check: () => void;
+}
+
+/** Everything onboarding needs from outside, so /dev/onboarding can run it with no server. */
+export interface OnboardingPorts {
+  user: UserProfile;
+  /** Absent when the account has no real name; one made up from the email is never used. */
+  firstName: string | undefined;
+  serverDraft: Partial<OnboardingState> | null;
+  progress: OnboardingProgress;
+  save: (answers: OnboardingAnswers) => Promise<unknown>;
+  onSaved: () => void;
+  report: (step: ReportedOnboardingStep) => Promise<unknown>;
+  plan: PlanStatus;
+  complete: (request: OnboardingRequest) => Promise<OnboardingResponse>;
+  onFinished: () => void;
+  onSignOut: () => void;
+  onContactSupport: () => void;
+}
