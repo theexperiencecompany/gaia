@@ -20,6 +20,11 @@ jobs:
     # no environment (production refuses every branch but master).
     environment: ${{ (github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) && 'production' || '' }}
     steps:
+      # The build writes 6,267 pages twice (.next, then .open-next) and the runner's disk
+      # takes 250 MB/s, so the whole checkout lives in memory.
+      - name: Keep the workspace in memory
+        run: sudo mount -t tmpfs -o "size=12g,mode=0755,uid=$(id -u),gid=$(id -g)" tmpfs "$GITHUB_WORKSPACE"
+        working-directory: /
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
