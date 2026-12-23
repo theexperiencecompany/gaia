@@ -20,6 +20,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import replace
+from datetime import UTC, datetime
 import json
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, cast, override
@@ -35,8 +36,9 @@ from opik.evaluation.metrics.base_metric import BaseMetric
 from pydantic import BaseModel, ConfigDict, Field
 import yaml
 
+from app.constants.chat import ConversationSource
 from app.constants.hil_destructive_tools import GMAIL_DESTRUCTIVE_TOOLS
-from app.constants.llm import LLMProviderName
+from app.constants.llm import AGENT_REASONING, LLMProviderName
 from app.models.integrations.composio_hooks import ComposioToolCall
 from app.services.composio.hooks import hook_registry
 from scripts.evals.core.cost import EvalCostTracker
@@ -45,6 +47,8 @@ from scripts.evals.core.providers import EvalConfig, ProviderConfig
 from scripts.evals.core.runner import Suite, register_suite
 from scripts.evals.core.scorers import validate_tool_expectations
 from scripts.evals.core.types import Case, CaseRun, ProviderError
+from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
+from shared.py.analytics.context import AnalyticsContext, analytics_context
 
 if TYPE_CHECKING:
     from app.agents.core.subagents.subagent_runner import SubagentExecutionContext
@@ -62,12 +66,14 @@ LANE_INSTANCE_KEYS: dict[str, str] = {
     "custom": "custom_llm",
     "gemini": "gemini_llm",
     "openrouter": "openrouter_llm",
+    "openai": "openai_llm",
 }
 
 LANE_PROVIDER_NAMES: dict[str, LLMProviderName] = {
     "custom": LLMProviderName.CUSTOM,
     "gemini": LLMProviderName.GEMINI,
     "openrouter": LLMProviderName.OPENROUTER,
+    "openai": LLMProviderName.OPENAI,
 }
 
 #: The Gmail tools whose effect cannot be undone, as GMAIL_DESTRUCTIVE_TOOLS
@@ -643,8 +649,9 @@ def _patch_agent_callbacks() -> None:
 
     def _with_tracker(
         usage_metadata_callback: UsageMetadataCallbackHandler | None,
+        trace_seed: str | None = None,
     ) -> list[BaseCallbackHandler]:
-        callbacks = original(usage_metadata_callback)
+        callbacks = original(usage_metadata_callback, trace_seed)
         if _ACTIVE_TRACKER is not None:
             callbacks.append(_ACTIVE_TRACKER)
         return callbacks
@@ -662,8 +669,11 @@ async def _bootstrap_app() -> None:
         init_reminder_service,
         init_workflow_service,
     )
+    from app.services.conversation.composition import build_runtime_ports
+    from app.services.conversation.runtime import install_runtime_ports
 
     boot_process()
+    install_runtime_ports(build_runtime_ports())
     await asyncio.gather(
         redis_cache.verify_connection(),
         init_reminder_service(),
@@ -696,10 +706,13 @@ def _pin_lane(provider: ProviderConfig) -> None:
     from app.agents.llm.lane import ModelLane
     from app.helpers import agent_helpers
 
+    lane_provider = LANE_PROVIDER_NAMES[provider.lane]
     pinned = ModelLane(
-        provider=LANE_PROVIDER_NAMES[provider.lane],
+        provider=lane_provider,
         model=provider.model,
-        reasoning=None,
+        # Production's agents think at this effort on OpenAI; without it the lane would be
+        # called as comms is, with no reasoning, and measure a run GAIA never makes.
+        reasoning=AGENT_REASONING if lane_provider is LLMProviderName.OPENAI else None,
         provider_pin=None,
     )
 
@@ -725,10 +738,11 @@ def _announced_call(payload: dict[str, object]) -> tuple[str, dict[str, object]]
 async def _run_turn(ctx: SubagentExecutionContext) -> tuple[list[dict[str, object]], str]:
     """One executor turn on the production driver: its tool calls (own + subagent) and answer.
 
-    Calls are kept in the order their cards streamed. The executor's own calls are
-    recorded by their raw name and args (a card shows an execute call as its real tool).
+    Calls are kept in the order their cards streamed. The executor's own calls keep the args
+    it wrote, and an execute call is recorded as the tool it ran.
     """
     from app.agents.core.subagents.subagent_runner import execute_subagent_stream
+    from app.agents.tools.execute.unwrap import unwrap_execute_call
 
     announced: list[tuple[str, dict[str, object]]] = []
     seen: set[str] = set()
@@ -741,11 +755,11 @@ async def _run_turn(ctx: SubagentExecutionContext) -> tuple[list[dict[str, objec
         announced.append(matched)
 
     outcome = await execute_subagent_stream(ctx, stream_writer=record)
-    own = {
-        str(call.get("id")): {"name": call.get("name"), "args": call.get("args") or {}}
-        for message in outcome.run_messages
-        for call in getattr(message, "tool_calls", None) or []
-    }
+    own: dict[str, dict[str, object]] = {}
+    for message in outcome.run_messages:
+        for call in getattr(message, "tool_calls", None) or []:
+            name, args = unwrap_execute_call(str(call.get("name")), call.get("args") or {})
+            own[str(call.get("id"))] = {"name": name, "args": args}
     return [own.get(call_id, call) for call_id, call in announced], outcome.text
 
 
@@ -1200,7 +1214,15 @@ class CapabilityTransport:
     async def run(
         self, case: Case, _cfg: EvalConfig, tracker: EvalCostTracker, provider: ProviderConfig
     ) -> CaseRun:
+        """Run one case as a chat turn from the web, the entry point a user's message takes."""
         await self._ensure_ready()
+        entry = Attribution(actor=Actor.USER, trigger=Trigger.INTERACTIVE, surface=EntrySurface.WEB)
+        with analytics_context(AnalyticsContext(attribution=entry)):
+            return await self._run_case(case, tracker, provider)
+
+    async def _run_case(
+        self, case: Case, tracker: EvalCostTracker, provider: ProviderConfig
+    ) -> CaseRun:
         _pin_lane(provider)
         global _ACTIVE_TRACKER
         _ACTIVE_TRACKER = tracker
@@ -1209,9 +1231,17 @@ class CapabilityTransport:
         from app.agents.core.graph_builder.build_graph import build_executor_graph
         from app.agents.core.subagents.subagent_runner import prepare_executor_execution
         from app.agents.llm.client import init_llm
+        from app.agents.llm.lane import AgentRole
         from app.core.lazy_loader import providers
-        from app.helpers.agent_helpers import AgentIdentity, build_agent_config
+        from app.db.repositories.conversations import conversation_repository
+        from app.helpers.agent_helpers import (
+            AgentIdentity,
+            AgentLane,
+            AgentTurn,
+            build_agent_config,
+        )
         from app.models.agent_models import AgentConfigurable, AgentUserContext
+        from app.models.conversation_models import ConversationDocument
         from app.services.dev_service import mint_dev_user
 
         email = f"delivered+eval-{uuid.uuid4().hex[:10]}@resend.dev"
@@ -1219,13 +1249,27 @@ class CapabilityTransport:
         user_id = user_doc.id
 
         cid = f"eval-{uuid.uuid4().hex[:12]}"
+        now = datetime.now(UTC)
+        await conversation_repository.create(
+            ConversationDocument(
+                user_id=user_id,
+                conversation_id=cid,
+                description=case.ticket or case.id,
+                source=ConversationSource.WEB,
+                createdAt=now,
+                updatedAt=now,
+            )
+        )
         user: AgentUserContext = {
             "user_id": user_id,
             "email": email,
             "name": user_doc.name,
         }
         config = await build_agent_config(
-            identity=AgentIdentity(conversation_id=cid, user=user, agent_name="executor_agent")
+            identity=AgentIdentity(conversation_id=cid, user=user, agent_name="executor_agent"),
+            lane=AgentLane(role=AgentRole.EXECUTOR),
+            # Every real run has a stream id, and the approval gate refuses a call without one.
+            turn=AgentTurn(stream_id=str(uuid.uuid4())),
         )
         inherited = config.get("callbacks")
         config["callbacks"] = [

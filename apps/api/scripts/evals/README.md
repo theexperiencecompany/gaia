@@ -32,7 +32,16 @@ uv run --group backend python -m scripts.evals compare <run-id>              # e
 uv run --group backend python -m scripts.evals compare <run-id> --rebaseline # record it as the bar
 uv run --group backend python -m scripts.evals rescore <run-id>              # re-grade after a gate fix
 uv run --group backend python -m scripts.evals flaky                         # cases that flip
+
+# 6. Did a change make GAIA cheaper without making it worse? Same cases, two builds:
+uv run --group backend python -m scripts.evals run --suite capability --providers openai
+uv run --group backend python -m scripts.evals spend --before <run-ids> --after <run-ids>
 ```
+
+`spend` refuses a build that passes less often, whatever it saves. Its cost comes from
+`core/wire_meter.py`, which reads every model request off the network with its cached and
+written tokens, so calls no callback sees (history summaries, embeddings) are counted too.
+`--providers openai` runs production's own agent model, never part of the rotation.
 
 `compare` refuses to baseline a run that is `excluded` or did not finish — an
 outage's numbers must never become the bar every later run is judged against.

@@ -20,8 +20,12 @@ def _card(tool_call_id: str, tool_name: str, inputs: dict[str, object]) -> dict[
 
 
 @pytest.mark.unit
-async def test_a_turn_records_its_calls_in_stream_order_with_the_executors_raw_names() -> None:
-    raw = {"name": "execute", "args": {"tool": "GMAIL_SEND_EMAIL"}, "id": "own-1"}
+async def test_a_turn_records_its_calls_in_stream_order_as_the_tools_that_ran() -> None:
+    raw = {
+        "name": "execute",
+        "args": {"tool_name": "GMAIL_SEND_EMAIL", "data": {"subject": "hi"}},
+        "id": "own-1",
+    }
     ctx = cast(SubagentExecutionContext, object())
 
     async def fake_run(given: object, *, stream_writer: Any) -> SubagentOutcome:
@@ -36,7 +40,7 @@ async def test_a_turn_records_its_calls_in_stream_order_with_the_executors_raw_n
         calls, text = await capability._run_turn(ctx)
 
     assert calls == [
-        {"name": "execute", "args": {"tool": "GMAIL_SEND_EMAIL"}},
+        {"name": "GMAIL_SEND_EMAIL", "args": {"subject": "hi"}},
         {"name": "GMAIL_FETCH_MESSAGES", "args": {"query": "x"}},
     ]
     assert text == "sent"

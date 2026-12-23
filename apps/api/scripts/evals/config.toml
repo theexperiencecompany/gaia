@@ -49,6 +49,17 @@ budget_usd = 0.0
 price_in_per_1m = 0.15
 price_out_per_1m = 0.60
 
+# Production's own agent model, called the way production calls it. Never in the
+# rotation: name it with --providers openai. Its cost is read off the wire
+# ([wire_prices]), since cached and written tokens each have their own rate.
+[providers.openai]
+lane = "openai"
+api_key_env = "OPENAI_API_KEY"
+model = "gpt-6-luna"
+budget_usd = 5.0
+price_in_per_1m = 0.10
+price_out_per_1m = 0.50
+
 [rotation]
 order = ["nous", "opencode", "openrouter", "gemini"]
 
@@ -59,3 +70,26 @@ default_max_usd = 8.0
 base_url_env = "DEV_LLM_BASE_URL"
 api_key_env = "DEV_LLM_API_KEY"
 model_env = "JUDGE_MODEL"
+
+# USD per 1M tokens, OpenAI list prices read 2026-12-23. Kept apart from the
+# app's price table on purpose: the bench checks the app's figure.
+[wire_prices."gpt-6-luna"]
+input = 0.10
+cached = 0.01
+written = 0.125
+output = 0.50
+long_above = 272000
+long_input_x = 2.0
+long_output_x = 1.5
+
+[wire_prices."gpt-5.6-luna"]
+input = 0.20
+cached = 0.02
+written = 0.25
+output = 1.20
+
+[wire_prices."text-embedding-3-small"]
+input = 0.02
+cached = 0.02
+written = 0.02
+output = 0.0

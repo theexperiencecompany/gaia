@@ -30,6 +30,7 @@ from .providers import (
 from .report import write_report
 from .scorers import judge_env
 from .types import GATE_PASS_THRESHOLD, Case, CaseRun, CaseTrace, PriceBook, ProviderError
+from .wire_meter import WireMeter, summarize
 
 RUNS_DIR = Path(__file__).resolve().parent.parent / "runs"
 
@@ -228,6 +229,8 @@ async def run_suite(cfg: EvalConfig, opts: RunOptions) -> Path:
     tracker = EvalCostTracker(cfg.providers, opts.max_usd or cfg.default_max_usd)
 
     healthy = _healthy_providers(cfg, order)
+    wire = WireMeter()
+    wire.install()
 
     cases = select_cases(suite.load_cases(cfg), opts, journal)
 
@@ -252,6 +255,7 @@ async def run_suite(cfg: EvalConfig, opts: RunOptions) -> Path:
         """Journal a finished case and mirror it into Opik, including failures — exactly the cases worth looking at in the UI."""
         source = _attribute_tokens(run, tracker, case.id)
         record = _record(case, run, scores, status, error, source)
+        record["wire"] = summarize(wire.of_case(case.id), cfg.wire_prices)
         journal.append(record)
         run_records.append(record)
         # The live sink serializes/compresses every transcript on SDK background
