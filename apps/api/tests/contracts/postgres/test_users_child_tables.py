@@ -161,18 +161,6 @@ class TestNurtureAndLimitMarkers:
         assert sorted(state.completed_steps) == [f"day_{n}" for n in range(5)]
         assert len(state.history) == 5
 
-    async def test_one_claimant_wins_the_weekly_limit_slot(self) -> None:
-        user = await _user()
-        stale_before = datetime.now(UTC) - timedelta(days=7)
-
-        claims = await asyncio.gather(
-            *(repo.claim_limit_email_slot(user.id, stale_before=stale_before) for _ in range(5))
-        )
-
-        assert sorted(claims) == [False, False, False, False, True]
-        await repo.release_limit_email_slot(user.id, None)
-        assert await repo.claim_limit_email_slot(user.id, stale_before=stale_before)
-
     async def test_a_tier_promotes_only_upward(self) -> None:
         user = await _user()
 

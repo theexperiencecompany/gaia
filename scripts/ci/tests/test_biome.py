@@ -1,0 +1,61 @@
+"""Biome stays small on one file, and the import-cycle scan it no longer does there still fails a PR."""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+from lib import nx_affected
+
+ROOT = Path(__file__).resolve().parents[3]
+BIOME = ROOT / "node_modules" / ".bin" / "biome"
+CHECKED = "apps/web/src/lib/analytics.ts"
+LIMIT_MB = 200
+# getrusage reports the peak in bytes on macOS and in kilobytes on Linux.
+MAXRSS_PER_MB = 1024 * 1024 if sys.platform == "darwin" else 1024
+
+
+def test_checking_one_file_does_not_load_the_whole_repo() -> None:
+    process = subprocess.Popen(
+        [BIOME, "check", "--config-path=biome.json", CHECKED],
+        cwd=ROOT,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    assert process.stdout is not None
+    output = process.stdout.read()
+    _, status, usage = os.wait4(process.pid, 0)
+    process.returncode = os.waitstatus_to_exitcode(status)
+
+    assert process.returncode == 0, output
+    assert "Checked 1 file" in output, output
+    peak_mb = usage.ru_maxrss / MAXRSS_PER_MB
+    assert peak_mb < LIMIT_MB, (
+        f"biome took {peak_mb:.0f} MB to check one file (limit {LIMIT_MB} MB). A rule that "
+        "scans the whole repo belongs in `quality:circular` (package.json), not in biome.json."
+    )
+
+
+def test_the_cycle_script_fails_on_a_cycle_the_main_config_leaves_off(tmp_path: Path) -> None:
+    """With the rule off, `--only` reports a cycle as a warning, which exits 0 on its own."""
+    script = json.loads((ROOT / "package.json").read_text())["scripts"]["quality:circular"]
+    (tmp_path / "biome.json").write_text(
+        '{"linter": {"rules": {"suspicious": {"noImportCycles": "off"}}}}'
+    )
+    (tmp_path / "a.ts").write_text('import { b } from "./b";\nexport const a = () => b;\n')
+    (tmp_path / "b.ts").write_text('import { a } from "./a";\nexport const b = () => a;\n')
+
+    run = subprocess.run(
+        [BIOME, *script.split()[1:]], cwd=tmp_path, capture_output=True, text=True, check=False
+    )
+
+    assert run.returncode != 0, run.stdout + run.stderr
+    assert "noImportCycles" in run.stdout + run.stderr
+
+
+def test_the_cycle_check_runs_on_a_pull_request() -> None:
+    assert nx_affected.checks()["ci:circular"].runs_on("pull_request", "feature")

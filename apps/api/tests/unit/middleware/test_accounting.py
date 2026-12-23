@@ -54,7 +54,7 @@ from app.services.cost_budget import (
     BudgetCheck,
     is_budget_wrapup_threshold,
 )
-from app.services.limit_upsell import LimitHitOrigin
+from app.services.limit_hits import LimitHitOrigin
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.billing import LimitWindow
 from shared.py.wide_events import log

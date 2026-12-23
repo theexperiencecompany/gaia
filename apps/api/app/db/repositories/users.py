@@ -1083,26 +1083,6 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         await self._rowcount(event)
         await self._refresh(user_id)
 
-    async def claim_limit_email_slot(self, user_id: str, *, stale_before: datetime) -> bool:
-        """Take the weekly limit-email slot; False when it is already taken.
-
-        One conditional UPDATE matches only a user whose marker is missing or older than
-        stale_before, so exactly one caller wins.
-        """
-        claimed = await self._set(
-            user_id,
-            {"last_limit_email_sent": _now()},
-            or_(
-                UserRow.last_limit_email_sent.is_(None),
-                UserRow.last_limit_email_sent < stale_before,
-            ),
-        )
-        return claimed is not None
-
-    async def release_limit_email_slot(self, user_id: str, previous: datetime | None) -> None:
-        """Put the weekly marker back after a claimed send failed, so the week is not burned."""
-        await self._set(user_id, {"last_limit_email_sent": previous})
-
     async def record_activity_tier_promotion(
         self, user_id: str, tier: str, lower_tiers: list[str]
     ) -> UserDocument | None:

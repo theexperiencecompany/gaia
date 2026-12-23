@@ -7,6 +7,7 @@ export default function SettingsLayout() {
   if (!session) return <Redirect href="/login" />;
   return (
     <Stack
+      key={session.user.id}
       screenOptions={{
         headerShown: false,
         contentStyle: { backgroundColor: colors.bg },

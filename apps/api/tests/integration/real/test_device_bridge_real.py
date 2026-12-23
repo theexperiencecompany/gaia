@@ -18,20 +18,25 @@ import asyncio
 from contextlib import suppress
 import json
 import re
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
+from uuid import uuid4
 
 from mcp.shared.exceptions import McpError
 import pytest
+from redis.asyncio import ConnectionPool, Redis
 
+from app.constants.device_bridge import DEVICE_REVOKE_CHANNEL
 from app.constants.log_tags import LogTag
+from app.db.redis import redis_cache
 import app.services.device.bridge as bridge_module
 from app.services.device.connection_manager import device_connection_manager
-from app.services.device.revoke_listener import start_revoke_listener, stop_revoke_listener
+from app.services.device.revoke_listener import device_revoke_listener
 import app.services.device.up_listener as up_listener_module
 from app.services.mcp.device_connector import DeviceConnector
 from tests.helpers import captured_wide_event
 
 FAKE_SERVER_KEY = "fake-server"
+ACTIVE_DEVICES = "app.services.device.revoke_listener.active_device_ids"
 LOCAL_EXIT = f"Local server '{FAKE_SERVER_KEY}' exited"
 
 
@@ -164,7 +169,7 @@ class TestSendDown:
 @pytest.mark.service
 class TestUpListenerDispatch:
     async def test_dispatch_routes_frames_by_session_id(self, real_redis):
-        up_listener_module.start_up_listener()
+        up_listener_module.device_up_listener.start()
         try:
             await asyncio.sleep(0.2)  # let the listener's subscribe() land first
             inbox_a = up_listener_module.register_up_session("session-a")
@@ -191,11 +196,11 @@ class TestUpListenerDispatch:
                 up_listener_module.unregister_up_session("session-a")
                 up_listener_module.unregister_up_session("session-b")
         finally:
-            await up_listener_module.stop_up_listener()
+            await up_listener_module.device_up_listener.stop()
 
     async def test_dispatch_ignores_a_frame_for_an_unregistered_session(self, real_redis):
         """An unmatched frame must be dropped, not raise — an uncaught exception would kill the shared listener loop for every session on the pod."""
-        up_listener_module.start_up_listener()
+        up_listener_module.device_up_listener.start()
         try:
             await asyncio.sleep(0.2)  # let the listener's subscribe() land first
             await bridge_module.publish_up_to_pod(
@@ -215,7 +220,7 @@ class TestUpListenerDispatch:
             finally:
                 up_listener_module.unregister_up_session("session-after")
         finally:
-            await up_listener_module.stop_up_listener()
+            await up_listener_module.device_up_listener.stop()
 
 
 @pytest.mark.service
@@ -225,19 +230,50 @@ class TestRevokeListener:
         socket_a, socket_b = AsyncMock(), AsyncMock()
         device_connection_manager.add(device_a, socket_a)
         device_connection_manager.add(device_b, socket_b)
-        start_revoke_listener()
         try:
-            await asyncio.sleep(0.2)  # let the listener's subscribe() land first
-            await bridge_module.request_revoke(device_a)
+            with patch(ACTIVE_DEVICES, AsyncMock(return_value={device_a, device_b})):
+                device_revoke_listener.start()
+                await asyncio.sleep(0.2)  # let the listener's subscribe() land first
+                await bridge_module.request_revoke(device_a)
 
-            await _wait_until(lambda: socket_a.close.await_count > 0)
+                await _wait_until(lambda: socket_a.close.await_count > 0)
 
             socket_a.close.assert_awaited_once_with(code=1008)
             socket_b.close.assert_not_awaited()
         finally:
             device_connection_manager.remove(device_a, socket_a)
             device_connection_manager.remove(device_b, socket_b)
-            await stop_revoke_listener()
+            await device_revoke_listener.stop()
+
+    async def test_a_revoke_sent_while_redis_had_dropped_the_listener_still_closes_the_socket(
+        self, real_redis
+    ):
+        socket = AsyncMock()
+        device_connection_manager.add("dev-missed", socket)
+        active = AsyncMock(return_value={"dev-missed"})
+        # A client with a name, so only its connection is dropped: CI's workers share this Redis.
+        name = f"revoke-listener-{uuid4().hex}"
+        pool = ConnectionPool(**real_redis.connection_pool.connection_kwargs)
+        pool.connection_kwargs["client_name"] = name
+        own = Redis(connection_pool=pool)
+        try:
+            with (
+                patch.object(redis_cache, "redis", own),
+                patch(ACTIVE_DEVICES, active),
+                patch("app.core.channel_listener.RESUBSCRIBE_SECONDS", 0.5),
+            ):
+                device_revoke_listener.start()
+                await _wait_until(lambda: active.await_count == 1)
+                [listening] = [c for c in await real_redis.client_list() if c["name"] == name]
+                active.return_value = set()
+                await real_redis.client_kill_filter(_id=listening["id"])
+                await real_redis.publish(DEVICE_REVOKE_CHANNEL, "dev-missed")
+
+                await _wait_until(lambda: socket.close.await_count > 0)
+        finally:
+            device_connection_manager.remove("dev-missed", socket)
+            await device_revoke_listener.stop()
+            await own.aclose()
 
 
 @pytest.mark.service
@@ -245,7 +281,7 @@ class TestDeviceConnectorRoundTrip:
     async def test_connect_initialize_and_clean_disconnect(self, real_redis):
         device_id = "dev-connector-1"
         await bridge_module.mark_online(device_id)
-        up_listener_module.start_up_listener()
+        up_listener_module.device_up_listener.start()
         daemon_task = asyncio.create_task(_fake_daemon(device_id, real_redis))
         await asyncio.sleep(0.2)  # let both subscribes land before connect() publishes
         connector = DeviceConnector(device_id, FAKE_SERVER_KEY)
@@ -264,7 +300,7 @@ class TestDeviceConnectorRoundTrip:
             daemon_task.cancel()
             with suppress(asyncio.CancelledError):
                 await daemon_task
-            await up_listener_module.stop_up_listener()
+            await up_listener_module.device_up_listener.stop()
 
     async def test_connect_raises_when_device_is_offline(self, real_redis):
         connector = DeviceConnector("dev-never-online", FAKE_SERVER_KEY)
@@ -276,7 +312,7 @@ class TestDeviceConnectorRoundTrip:
         """The daemon's mcp.error reached the session but the in-flight call still waited 120s."""
         device_id = "dev-connector-exit"
         await bridge_module.mark_online(device_id)
-        up_listener_module.start_up_listener()
+        up_listener_module.device_up_listener.start()
         daemon_task = asyncio.create_task(_fake_daemon(device_id, real_redis, exit_on_call=True))
         await asyncio.sleep(0.2)
         connector = DeviceConnector(device_id, FAKE_SERVER_KEY)
@@ -302,4 +338,4 @@ class TestDeviceConnectorRoundTrip:
             daemon_task.cancel()
             with suppress(asyncio.CancelledError):
                 await daemon_task
-            await up_listener_module.stop_up_listener()
+            await up_listener_module.device_up_listener.stop()

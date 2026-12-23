@@ -139,3 +139,12 @@
   tool: crosshair
   harm: 'medium - retries double-counting'
   status: 'unchecked'
+
+- id: 'external.channel_listener_catches_up'
+  rule: 'A process that lost its Redis subscription applies every change made meanwhile once it is subscribed again.'
+  source: 'apps/api/app/core/channel_listener.py:1'
+  code: 'apps/api/app/core/channel_listener.py'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - old settings or a removed device stay in use until a restart'
+  status: 'covered-by:verification/python-protocols/channel_catch_up'

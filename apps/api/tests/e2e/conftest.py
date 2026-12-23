@@ -3,8 +3,8 @@
 Uses the real GAIA manage_system_prompts_node and the
 real create_agent/State from app.override.langgraph_bigtool — only the LLM
 (BindableToolsFakeModel) is mocked. USE_REAL_SERVICES=1 (CI) backs the
-checkpointer/store with AsyncPostgresSaver/AsyncPostgresStore against real
-Postgres; USE_REAL_SERVICES=0 falls back to MemorySaver/InMemoryStore.
+checkpointer with AsyncPostgresSaver against real Postgres;
+USE_REAL_SERVICES=0 falls back to MemorySaver.
 
 If manage_system_prompts_node is deleted or mis-imported, every fixture
 here — and every test using them — fails.
@@ -66,6 +66,7 @@ from app.services.conversation.composition import build_runtime_ports
 from app.services.conversation.runtime import install_runtime_ports
 from app.utils.redis_utils import RedisPoolManager
 from shared.py.ids import new_object_id
+from tests._harness.context_sources import unhurried_context_sections
 from tests.conftest import FAKE_USER
 from tests.e2e._harness.background import drain_background_runs
 from tests.e2e._harness.graph_run import StreamingScriptedModel, streaming_model
@@ -184,22 +185,17 @@ async def memory_saver():
         yield MemorySaver()
 
 
+@pytest.fixture(autouse=True)
+def unhurried_context() -> Iterator[None]:
+    """Sections read real stores here, and a loaded runner overran their budgets and dropped them."""
+    with unhurried_context_sections():
+        yield
+
+
 @pytest.fixture
-async def in_memory_store():
-    """LangGraph store.
-
-    Returns AsyncPostgresStore backed by real Postgres when USE_REAL_SERVICES=1
-    (CI), otherwise falls back to in-process InMemoryStore.
-    """
-    if _USE_REAL_SERVICES:
-        from langgraph.store.postgres import AsyncPostgresStore
-
-        async with AsyncPostgresStore.from_conn_string(_POSTGRES_URL) as store:
-            async with pg_advisory_lock(_POSTGRES_URL):
-                await store.setup()
-            yield store
-    else:
-        yield InMemoryStore()
+def in_memory_store() -> InMemoryStore:
+    """LangGraph store; the app keeps none in Postgres, and its migrations drop those tables."""
+    return InMemoryStore()
 
 
 @pytest.fixture

@@ -346,6 +346,19 @@ def _jobs(event: str, tier: str = "fast") -> list[str]:
 
 
 @pytest.mark.usefixtures("ship_checks")
+def test_a_job_an_earlier_manual_run_passed_is_dropped_with_its_tasks() -> None:
+    """Coverage gates on the task, and has nothing to combine when test-python did not run."""
+    selection = nx_affected.Selection(tasks={"ci:ruff": [], "ci:test-mutation": [], "x:build": []})
+
+    published = nx_affected.outputs(
+        selection, "workflow_dispatch", None, "full", frozenset({"lint-python"})
+    )
+
+    assert json.loads(published["jobs"]) == ["test-mutation"]
+    assert json.loads(published["tasks"]) == ["ci:test-mutation", "x:build"]
+
+
+@pytest.mark.usefixtures("ship_checks")
 @pytest.mark.parametrize(
     ("event", "jobs"),
     [

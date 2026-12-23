@@ -13,6 +13,7 @@ from pathlib import Path
 import sys
 import time
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -1009,15 +1010,17 @@ def test_a_paced_reply_streams_one_word_per_chunk_spaced_by_the_pace() -> None:
     assert elapsed >= 0.06
 
 
-def test_an_unpaced_reply_streams_its_usual_pieces_without_sleeping() -> None:
-    async def collect() -> tuple[list[str], float]:
-        started = time.perf_counter()
-        lines = [line async for line in sse_lines("m", SayResponse(text="one two three"), 5)]
-        return lines, time.perf_counter() - started
+def test_an_unpaced_reply_streams_its_usual_pieces_without_sleeping(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sleep = AsyncMock()
+    monkeypatch.setattr(asyncio, "sleep", sleep)
 
-    lines, elapsed = asyncio.run(collect())
-    assert "".join(_content_pieces(lines)) == "one two three"
-    assert elapsed < 0.05
+    async def collect() -> list[str]:
+        return [line async for line in sse_lines("m", SayResponse(text="one two three"), 5)]
+
+    assert "".join(_content_pieces(asyncio.run(collect()))) == "one two three"
+    sleep.assert_not_awaited()
 
 
 # --------------------------------------------------------------------------- #
