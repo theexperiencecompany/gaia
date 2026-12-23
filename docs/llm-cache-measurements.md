@@ -194,8 +194,33 @@ provider (`apps/api/app/agents/context/slots.py`,
 - Gemini: langchain-google-genai moves every system message, wherever it sits,
   into `system_instruction` (verified against the installed adapter), so no
   content is lost; the per-turn blocks change that instruction each turn.
-- A change to the bound tool set or to a leading slot still costs one fully
-  cold call.
+- A change to a leading slot still costs one fully cold call. A change to the bound tool set
+  does too, except on OpenAI's own API (next section).
+
+## OpenAI breakpoints, one prefix for everyone (2026-12)
+
+gpt-5.6 and later reuse a request only up to a breakpoint an earlier one ended at. Until this
+change nothing ended at the static prompt, and a cache key per conversation kept two users
+apart anyway, so every run paid to write about 33K tokens the last run had just written.
+
+| Call (real request, live) | Before | After |
+|---|---|---|
+| A second user's first executor call | 33,177 written, $0.00415 | 32,818 read, $0.00037 |
+| The executor call after loading a tool | $0.00422 | $0.00040 |
+| A second user's first comms call | $0.0055 | 21,846 read, $0.0005 |
+| Comms' relay after the executor ran | $0.0056 | 22,252 read, $0.0005 |
+| A history fold (65K tokens) | $0.0058 | 64,679 read, $0.0029 |
+
+- The breakpoint follows the static prompt and lasts 12 hours: written once at 2.5x input,
+  against 1.25x after every half hour without a call.
+- A tool loaded mid-run goes in as an `additional_tools` item where it was loaded.
+- The relay lost its cache because the list of connected apps printed each app's tool count,
+  which grows when a run activates the app. The list no longer counts.
+- Folds came one after another because encrypted reasoning was counted as text, 5 to 15 times
+  its billed size, and because a fold took only the oldest turns. Replaying nine long runs: 34
+  folds became 19.
+- `tests/e2e/test_prompt_cache_prefix.py` fails when two users' requests differ before the
+  breakpoint, or a call stops extending the one before it.
 
 ## How it was measured
 
