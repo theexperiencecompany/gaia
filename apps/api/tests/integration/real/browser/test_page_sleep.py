@@ -29,9 +29,21 @@ addEventListener('blur', () => signs.push('blur'));
 </script>"""
 
 
+#: Two muted looping videos drawn from a canvas: one starts itself, the other waits for a click.
+_VIDEOS = b"""<!doctype html><title>ticking</title><canvas id="c"></canvas>
+<button style="position:fixed;left:0;top:0;width:200px;height:100px">play</button>
+<video id="own" muted loop autoplay></video><video id="clicked" muted loop></video><script>
+window.ticks = 0; window.started = 0;
+const pen = c.getContext('2d'); setInterval(() => { ticks++; pen.fillRect(ticks % 300, 0, 9, 9); }, 50);
+own.addEventListener('play', () => started++);
+own.srcObject = clicked.srcObject = c.captureStream(20);
+document.querySelector('button').onclick = () => clicked.play();
+</script>"""
+
+
 class _Site(http.server.BaseHTTPRequestHandler):
     def do_GET(self) -> None:
-        body = b"<p>frame</p>" if self.path == "/frame" else _PAGE
+        body = {"/frame": b"<p>frame</p>", "/videos": _VIDEOS}.get(self.path, _PAGE)
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
         self.send_header("Content-Length", str(len(body)))
@@ -141,3 +153,27 @@ async def test_a_sleeping_session_is_disposed_and_its_engine_stops_cleanly(
     await host.stop()
 
     assert not any(process.is_running() for process in processes)
+
+
+async def test_a_video_that_starts_itself_is_stopped_and_one_started_by_a_click_plays(
+    host: BrowserHost, site: str
+) -> None:
+    session = await _open(host, f"{site}videos")
+
+    async def stopped() -> bool:
+        return await _read(session, "started > 0 && own.paused") is True
+
+    await _until("the video that started itself was stopped", stopped)
+    for kind in ("mousePressed", "mouseReleased"):
+        await cdp_call(
+            session.mux,
+            "Input.dispatchMouseEvent",
+            {"type": kind, "x": 50, "y": 50, "button": "left", "clickCount": 1},
+            session_id=session.page_session,
+        )
+
+    async def plays() -> bool:
+        return await _read(session, "!clicked.paused && clicked.currentTime > 0") is True
+
+    await _until("the clicked video played", plays)
+    assert await _read(session, "own.paused") is True

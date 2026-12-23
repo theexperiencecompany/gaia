@@ -70,6 +70,15 @@ _ADMISSION_WAIT_SECONDS = 5.0
 # it when that connection drops, so no failure path can leave one behind.
 _CTX_OPTS: dict[str, Any] = {"disposeOnDetach": True}
 # The host only counts requests in flight, so the page's process buffers no response for it.
+# Muted videos start themselves and took 23% of ten agents' CPU; one started by a click plays.
+# The script lives in a world of its own, which the page cannot see.
+_NO_SELF_STARTING_VIDEO: dict[str, Any] = {
+    "worldName": "media",
+    "source": (
+        "addEventListener('play', ({target}) => {"
+        " if (target.muted && !navigator.userActivation.isActive) target.pause(); }, true)"
+    ),
+}
 _KEEP_NO_BODIES: dict[str, Any] = {"maxTotalBufferSize": 0, "maxResourceBufferSize": 0}
 
 
@@ -343,6 +352,12 @@ class BrowserHost:
         if storage_state:
             await seed_storage_state(mux, context_id, page_session, storage_state)
         if sleeper is not None:
+            await cdp_call(
+                mux,
+                "Page.addScriptToEvaluateOnNewDocument",
+                _NO_SELF_STARTING_VIDEO,
+                session_id=page_session,
+            )
             await cdp_call(mux, "Network.enable", _KEEP_NO_BODIES, session_id=page_session)
         return HostSession(
             session_id=uuid.uuid4().hex,
