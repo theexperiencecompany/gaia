@@ -432,14 +432,14 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         )
         stored = await self._one(statement)
         if stored is not None:
-            await self._after_write([stored], [])
+            await self._after_write([stored])
         return stored
 
     async def _refresh(self, user_id: str) -> UserDocument | None:
         """Read the user as this unit left it and refresh its cache on commit: a child write's tail."""
         stored = await self._fetch(user_id)
         if stored is not None:
-            await self._after_write([stored], [])
+            await self._after_write([stored])
         return stored
 
     async def _lock_user(self, user_id: str) -> None:
@@ -497,7 +497,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         )
         created = await self._one(claim)
         if created is not None:
-            await self._after_write([created], [])
+            await self._after_write([created])
             return created, True
         existing = await self._find_one(UserRow.email == canonical_email(doc.email))
         if existing is None:
