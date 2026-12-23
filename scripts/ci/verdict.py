@@ -969,6 +969,8 @@ class JUnitCase(NamedTuple):
     detail: str
     # The module never imported, so no test in it ran: pytest's own word for it.
     collection_failure: bool = False
+    # Setup, call and teardown.
+    seconds: float = 0.0
 
 
 # The <error> message pytest writes for a test module it could not import.
@@ -1020,9 +1022,29 @@ def _read_junit(path: str, path_prefix: str = "") -> list[JUnitCase]:
                 skipped=case.find("skipped") is not None,
                 detail=_junit_detail(text),
                 collection_failure=collection_failure,
+                seconds=float(case.get("time", "0")),
             )
         )
     return cases
+
+
+def _test_file(classname: str) -> str | None:
+    """Return the file a dotted JUnit classname (module, then classes) names, from the cwd."""
+    parts = classname.split(".")
+    for end in range(len(parts), 0, -1):
+        path = "/".join(parts[:end]) + ".py"
+        if Path(path).is_file():
+            return path
+    return None
+
+
+def _write_timings(cases: list[JUnitCase], out: Path) -> None:
+    """Write the seconds each test file took, which the next run's slice plan packs by."""
+    seconds: dict[str, float] = {}
+    for case in cases:
+        if path := _test_file(case.name.split("::", 1)[0]):
+            seconds[path] = seconds.get(path, 0.0) + case.seconds
+    out.write_text(json.dumps(seconds, sort_keys=True))
 
 
 # ---------------------------------------------------------------------------
@@ -1102,6 +1124,7 @@ def cmd_pytest_verdict(args: list[str]) -> int:
     # The merge queue's one retry of failures the diff cannot reach (pytest.sh slice).
     parser.add_argument("--retried", help="the retry's JUnit report")
     parser.add_argument("--run-id", default="", help="the run the retry happened in")
+    parser.add_argument("--timings", type=Path, help="where to write the seconds per test file")
     opts = parser.parse_args(args)
     if not opts.lane:
         parser.error("--lane is required")
@@ -1117,6 +1140,8 @@ def cmd_pytest_verdict(args: list[str]) -> int:
         )
         return 0
 
+    if opts.timings:
+        _write_timings(cases, opts.timings)
     broken = [c for c in cases if c.failed or c.errored]
     if opts.retried:
         _report_retry(opts, cases, broken)
