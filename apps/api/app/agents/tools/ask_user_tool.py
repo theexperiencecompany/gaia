@@ -60,13 +60,14 @@ async def ask_user(
     so_far: Annotated[
         str,
         "What the request asked for that you already have or did, in full, as finish_task's "
-        "result would give it: the answer, the list, what you created. The user reads it before "
-        "the question, and what you leave out is lost. Empty only when there is nothing yet.",
+        "result would give it: the answer, the list, what you created. In a chat the user reads it "
+        "before the question, and what you leave out is lost. Empty only when there is nothing yet.",
     ],
     question: Annotated[
         str,
         "One concrete question in the user's words, with what you already tried when that "
-        "helps them answer. Never two questions.",
+        "helps them answer. It must make sense read alone: a run nobody is watching sends only "
+        "the question. Never two questions.",
     ],
     about: Annotated[
         str,
