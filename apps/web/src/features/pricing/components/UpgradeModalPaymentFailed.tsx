@@ -19,8 +19,8 @@ export function UpgradeModalPaymentFailed({
 }: UpgradeModalPaymentFailedProps) {
   return (
     <ModalBody>
-      <div className="mb-2 flex flex-col items-center gap-1.5 text-center">
-        <h2 className="font-serif text-4xl font-normal tracking-tight">
+      <div className="mb-5 flex flex-col items-center gap-1.5 text-center">
+        <h2 className="font-serif text-4xl font-normal tracking-tight text-balance">
           {copy.heading}
         </h2>
         <p className="text-sm font-light text-zinc-400">{copy.body}</p>
@@ -28,7 +28,7 @@ export function UpgradeModalPaymentFailed({
       <RaisedButton className="w-full" color="#00bbff" onClick={onFix}>
         {copy.subscribeCta}
       </RaisedButton>
-      <div className="mx-auto mt-1">
+      <div className="mt-3 flex justify-center">
         <LogOutLink onLogout={onLogout} />
       </div>
     </ModalBody>

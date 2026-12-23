@@ -132,7 +132,7 @@ test.describe("subscription", { tags: ["payments"] }, () => {
     await app.open("/c");
     const wall = screen.getByRole("heading", PAYMENT_FAILED);
     await wall.waitFor();
-    await screen.getByRole("button", "Fix payment").click();
+    await screen.getByRole("dialog").getByRole("button", "Fix payment").click();
 
     await screen.getByRole("button", "Update payment method").waitFor();
     await expect(wall).toHaveCount(0);
