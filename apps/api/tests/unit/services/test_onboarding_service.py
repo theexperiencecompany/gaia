@@ -1291,6 +1291,9 @@ class TestSaveOnboardingAnswers:
                 "email": "user@example.com",
                 "id": sample_user_id,
                 "platform_links": {"telegram": {"id": "tg-1"}},
+                "onboarding": {
+                    "preferences": {"profession": "founder", "needs": ["inbox"], "language": "de"}
+                },
             }
         )
         answers = OnboardingAnswers(profession="founder", needs=[OnboardingNeed.INBOX])
@@ -1310,6 +1313,8 @@ class TestSaveOnboardingAnswers:
             [OnboardingNeed.INBOX],
             "telegram",
         )
+        # Stored by an earlier save; completion looks the question up by it too.
+        assert prefs.language == "de"
         # The task name is how this shows up in the wide event; unnamed, a stuck
         # prewarm is indistinguishable from every other background task.
         assert spawn.call_args.kwargs["name"] == f"prewarm_first_question:{sample_user_id}"
@@ -1376,6 +1381,24 @@ class TestSaveOnboardingAnswers:
 
         stored = mock_repo.update_onboarding_preferences.await_args.args[1]
         assert "heard_from" not in stored.model_dump(exclude_unset=True)
+
+    @pytest.mark.regression
+    async def test_a_save_changes_only_the_answers_it_carries(
+        self, mock_repo: MagicMock, sample_user_id: str
+    ) -> None:
+        mock_repo.update_onboarding_preferences.return_value = UserDocument(
+            email="user@example.com", id=sample_user_id
+        )
+        answers = OnboardingAnswers.model_validate({"profession": "founder", "needs": ["inbox"]})
+
+        with patch(f"{SERVICE}.spawn_background_task"), patch(f"{SERVICE}.capture"):
+            await save_onboarding_answers(sample_user_id, answers)
+
+        stored = mock_repo.update_onboarding_preferences.await_args.args[1]
+        assert stored.model_dump(exclude_unset=True) == {
+            "profession": "founder",
+            "needs": [OnboardingNeed.INBOX],
+        }
 
     async def test_no_answer_to_where_they_heard_of_gaia_sets_no_person_property(
         self, mock_repo: MagicMock, sample_user_id: str

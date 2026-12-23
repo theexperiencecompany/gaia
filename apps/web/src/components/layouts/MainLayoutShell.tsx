@@ -2,7 +2,7 @@
 
 import { useDrag } from "@use-gesture/react";
 import nextDynamic from "next/dynamic";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import HeaderManager from "@/components/layout/headers/HeaderManager";
 import StatusBanner from "@/components/layout/StatusBanner";
 import Sidebar from "@/components/layout/sidebar/MainSidebar";
@@ -31,6 +31,8 @@ import { useOwnDeviceChats } from "@/hooks/useOwnDeviceChats";
 import { usePathname } from "@/i18n/navigation";
 import ProvidersLayout from "@/layouts/ProvidersLayout";
 import SidebarLayout, { CustomSidebarTrigger } from "@/layouts/SidebarLayout";
+import { SidebarSkeleton } from "@/layouts/SidebarSkeleton";
+import { apiOrigin } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 import { useChatStoreSync } from "@/stores/chatStore";
 import { useLayoutSidebar } from "@/stores/layoutStore";
@@ -117,7 +119,8 @@ export function MainLayoutShell({ children }: { children: ReactNode }) {
   // account allowed to use it; until then only the routes an unpaid account
   // lives on render, so nothing behind the paywall is ever requested.
   const appSessionEnabled = useAppSessionEnabled();
-  const showPage = appSessionEnabled || UNPAID_APP_ROUTES.includes(pathname);
+  const onUnpaidRoute = UNPAID_APP_ROUTES.includes(pathname);
+  const showPage = appSessionEnabled || onUnpaidRoute;
   // Check if user needs onboarding
   useOnboardingGuard();
   useOwnDeviceChats();
@@ -176,6 +179,8 @@ export function MainLayoutShell({ children }: { children: ReactNode }) {
 
   return (
     <ProvidersLayout>
+      {/* Every app page starts by reading the API: open that connection while the scripts load. */}
+      <link rel="preconnect" href={apiOrigin} crossOrigin="use-credentials" />
       <TooltipProvider>
         <RightSidebarSlotProvider>
           <SidebarProvider
@@ -185,10 +190,12 @@ export function MainLayoutShell({ children }: { children: ReactNode }) {
           >
             <div className="relative flex h-screen w-full dark" ref={dragRef}>
               <SkipToContentLink />
-              {appSessionEnabled && (
+              {appSessionEnabled ? (
                 <SidebarLayout>
                   <Sidebar />
                 </SidebarLayout>
+              ) : (
+                !onUnpaidRoute && <SidebarSkeleton />
               )}
 
               <SidebarInset className="flex h-screen min-w-0 w-auto flex-col bg-primary-bg">
@@ -208,7 +215,10 @@ export function MainLayoutShell({ children }: { children: ReactNode }) {
                   id={MAIN_CONTENT_ID}
                   className="flex flex-1 flex-col overflow-hidden"
                 >
-                  {showPage ? children : <SuspenseLoader fullHeight />}
+                  {/* A page that reads the URL prerenders as this fallback, not as an empty shell. */}
+                  <Suspense fallback={<SuspenseLoader fullHeight />}>
+                    {showPage ? children : <SuspenseLoader fullHeight />}
+                  </Suspense>
                 </div>
               </SidebarInset>
 

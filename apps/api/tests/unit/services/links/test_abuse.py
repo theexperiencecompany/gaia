@@ -292,6 +292,20 @@ class TestReport:
         }
         assert seams.send_email.await_count == len(SUPPORT_EMAILS)
 
+    @pytest.mark.regression
+    async def test_a_trusted_reporter_completing_a_mixed_threshold_asks_for_a_review(
+        self, seams: Seams
+    ) -> None:
+        seams.reports.trusted_reporters.return_value = 1
+        seams.reports.signed_in_reporters.return_value = 3
+
+        await _report(_link(snapshot=_snapshot(RenderMode.FRAME_ACTIVE)))
+
+        seams.links.update.assert_not_awaited()
+        assert {c.args[0].subject for c in seams.send_email.await_args_list} == {
+            "A shared GAIA link needs review"
+        }
+
     async def test_a_suspended_link_is_not_suspended_again(self, seams: Seams) -> None:
         seams.reports.trusted_reporters.return_value = 10
 

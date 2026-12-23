@@ -11,6 +11,7 @@ miscopied it) reads as unavailable, never as nothing.
 import base64
 import binascii
 from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime
 import re
 
 from pydantic import ValidationError
@@ -22,6 +23,7 @@ from app.models.short_link_models import (
     LinkTarget,
     target_short_id,
 )
+from app.services.links.access import dead_state
 from app.services.links.urls import build_url
 from shared.py.wide_events import log
 
@@ -83,12 +85,13 @@ async def resolve_link_placeholders_many(user_id: str | None, texts: Sequence[st
     if user_id is None or not tokens:
         return list(texts)
     short_ids = {token: _token_short_id(token) for token in tokens}
+    now = datetime.now(UTC)
     live = {
         target_short_id(target): build_url(link.slug)
         for link in await short_link_repository.live_by_short_ids(
             user_id, [short_id for short_id in short_ids.values() if short_id is not None]
         )
-        if (target := link.live_target) is not None
+        if (target := link.live_target) is not None and dead_state(link, now) is None
     }
     urls: dict[str, str | None] = {}
     for token in sorted(tokens):

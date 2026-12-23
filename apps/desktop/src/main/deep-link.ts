@@ -5,7 +5,7 @@
  * callbacks triggered after the user authenticates in the system
  * browser.
  *
- * URL format: `gaia://auth/callback?token=<jwt>` (success)
+ * URL format: `gaia://auth/callback?token=<jwt>&nonce=<nonce>` (success)
  *             `gaia://auth/callback?error=<message>` (failure)
  *
  * @module deep-link
@@ -17,6 +17,7 @@ import { IPC } from "../ipc-channels";
 import { getApiOrigin } from "./api-origin";
 import { getAppOrigin } from "./server-config";
 import { getDesktopSettings } from "./settings";
+import { finishSignIn } from "./sign-in-nonce";
 
 /** Pause after storing the session cookie so the renderer's redirect
  * spinner paints before the main window navigates away. */
@@ -24,7 +25,7 @@ const AUTH_SPINNER_DELAY_MS = 1200;
 
 /**
  * Handle an incoming `gaia://` deep-link URL. On an `error` query param,
- * navigates to `/login?error=…`; on a `token`, stores a `wos_session` cookie on
+ * navigates to `/login?error=…`; on a `token` answering a sign-in this app started, stores a `wos_session` cookie on
  * the API origin and navigates to `/c`.
  */
 export async function handleDeepLink(
@@ -62,6 +63,10 @@ export async function handleDeepLink(
     }
 
     if (token) {
+      if (!finishSignIn(urlObj.searchParams.get("nonce"))) {
+        console.warn("[Main] Ignoring a sign-in this app did not start");
+        return;
+      }
       await storeSessionAndRedirect(token, mainWindow);
     }
   } catch (err) {
