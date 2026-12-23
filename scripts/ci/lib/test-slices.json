@@ -152,7 +152,7 @@
     },
     {
       "name": "integration-fonts",
-      "paths": "tests/integration/render/test_edition_fonts_render.py",
+      "paths": "tests/integration/render/test_edition_fonts_render.py tests/integration/render/test_edition_codes_scan.py tests/integration/render/test_edition_reading_system.py",
       "ignore": "",
       "packages": "",
       "services": "true",
@@ -168,21 +168,6 @@
     {
       "name": "integration-render",
       "paths": "tests/integration/render/test_edition_families_render.py",
-      "ignore": "",
-      "packages": "",
-      "services": "true",
-      "workers": "4",
-      "serial": "false",
-      "after": [],
-      "timeout_minutes": "20",
-      "engines": "false",
-      "chromium": "true",
-      "models": "false",
-      "contexts": "true"
-    },
-    {
-      "name": "integration-codes",
-      "paths": "tests/integration/render/test_edition_codes_scan.py tests/integration/render/test_edition_reading_system.py",
       "ignore": "",
       "packages": "",
       "services": "true",
