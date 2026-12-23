@@ -23,7 +23,8 @@ from app.services.integrations.integration_resolver import ResolvedIntegration
 # ---------------------------------------------------------------------------
 
 _FAKE_FRONTEND = "https://app.example.com"
-_MAGIC_LINK = "https://app.example.com/connect/abc123"
+_PLACEHOLDER_ID = "abcdefghij"
+_MAGIC_LINK = f"gaia-link:connect-{_PLACEHOLDER_ID}"
 
 
 # The identity the status lookup is expected to be asked about.
@@ -54,7 +55,7 @@ CHAT_RUN = {"conversation_id": "conv-1", "stream_id": "stream-1"}
 @contextmanager
 def _graph_run(
     category: str | None,
-    connect_url: str | None = _MAGIC_LINK,
+    connect_url: str | None = _PLACEHOLDER_ID,
     *,
     expired: bool = False,
     execution_mode: str | None = None,
@@ -95,7 +96,7 @@ def _graph_run(
             return_value=writer,
         ),
         patch(
-            "app.services.integrations.integration_checker.build_connect_link_url",
+            "app.services.integrations.integration_checker.connect_placeholder_id",
             AsyncMock(return_value=connect_url),
         ),
         patch("app.services.integrations.integration_checker.settings") as mock_settings,
@@ -309,21 +310,22 @@ class TestStandaloneMcpAuthorization:
     """OAuth MCP servers give bots the connect link; token-only servers say there is no URL."""
 
     @pytest.mark.regression
-    async def test_the_provider_authorization_url_never_reaches_the_model(self) -> None:
+    @pytest.mark.regression
+    async def test_no_url_reaches_the_model_on_any_surface(self) -> None:
         """Regression: the model retyped Firecrawl's state-bearing URL and broke the OAuth callback."""
         with _graph_run("ui"):
             ui_message = await request_integration_connection(
                 "posthog", "PostHog", "user1", mode=ConnectMode.RECONNECT
             )
         assert "do NOT include any URL" in ui_message
-        assert "authorize" not in ui_message
+        assert "https://" not in ui_message
 
         with _graph_run("bot"):
             bot_message = await request_integration_connection(
                 "posthog", "PostHog", "user1", mode=ConnectMode.RECONNECT
             )
         assert _MAGIC_LINK in bot_message
-        assert "authorize" not in bot_message
+        assert "https://" not in bot_message
 
     async def test_token_only_mcp_says_so_and_never_mints_a_connect_link(self) -> None:
         with (
@@ -467,9 +469,10 @@ class TestExactCopyPerBranch:
             )
         assert msg == (
             "The user's PostHog connection needs fresh authorization; they need to reconnect "
-            "to refresh access. The user is on a text-only platform (no UI). Include this URL "
-            "verbatim in your result so the comms agent can relay it to the user, and tell "
-            f"them it is valid for 1 hour: {_MAGIC_LINK}"
+            "to refresh access. The user is on a text-only platform (no UI). Give them this link "
+            f"to reconnect PostHog: {_MAGIC_LINK}. Write the gaia-link: placeholder exactly as "
+            "given (on its own or as a markdown link target); it becomes their connect link "
+            "when the reply is delivered."
         )
 
     async def test_bot_token_only(self) -> None:
@@ -498,9 +501,10 @@ class TestExactCopyPerBranch:
             )
         assert msg == (
             "The user's PostHog connection needs fresh authorization; they need to reconnect "
-            "to refresh access. The user is on a text-only platform (no UI). Include this URL "
-            "verbatim in your result so the comms agent can relay it to the user, and tell "
-            f"them it is valid for 1 hour: {_MAGIC_LINK}"
+            "to refresh access. The user is on a text-only platform (no UI). Give them this link "
+            f"to reconnect PostHog: {_MAGIC_LINK}. Write the gaia-link: placeholder exactly as "
+            "given (on its own or as a markdown link target); it becomes their connect link "
+            "when the reply is delivered."
         )
 
 
@@ -633,7 +637,7 @@ class TestAddAccountPrompt:
             )
 
         assert msg.startswith("The user wants to add another Gmail account;")
-        assert msg.endswith(f"valid for 1 hour: {_MAGIC_LINK}")
+        assert f"add another account to Gmail: {_MAGIC_LINK}." in msg
 
     async def test_a_bot_without_a_link_is_sent_to_the_integrations_page(self) -> None:
         with _graph_run("bot", connect_url=None):
@@ -703,17 +707,17 @@ class TestAccountReconnectPrompt:
         )
 
     async def test_a_bot_link_signs_that_account_back_in(self) -> None:
-        mint = AsyncMock(return_value=_MAGIC_LINK)
+        mint = AsyncMock(return_value=_PLACEHOLDER_ID)
         with (
             _graph_run("bot"),
-            patch("app.services.integrations.integration_checker.build_connect_link_url", mint),
+            patch("app.services.integrations.integration_checker.connect_placeholder_id", mint),
         ):
             msg = await request_integration_connection(
                 "gmail", "Gmail", "user1", mode=ConnectMode.RECONNECT, account=self._DEAD
             )
 
         mint.assert_awaited_once_with("user1", "gmail", "ca_work")
-        assert msg.endswith(f"valid for 1 hour: {_MAGIC_LINK}")
+        assert f"reconnect Gmail: {_MAGIC_LINK}." in msg
 
 
 class TestExactCopyPerMode:

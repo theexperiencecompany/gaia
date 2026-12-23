@@ -148,16 +148,16 @@ class TestConnectIntegration:
                 return_value=_writer(),
             ),
             patch(
-                "app.services.integrations.integration_checker.build_connect_link_url",
-                new=AsyncMock(return_value="https://app.example.com/connect/test-token"),
+                "app.services.integrations.integration_checker.connect_placeholder_id",
+                new=AsyncMock(return_value="testtoken0"),
             ),
         ):
             result = await tool_coroutine(connect_integration)(
                 config=_cfg(), integration_ids=["gmail"]
             )
 
-        # Bot platforms get the minted login-free connect link inline (verbatim).
-        assert "https://app.example.com/connect/test-token" in result
+        # Bot platforms get a connect placeholder; the link is swapped in on delivery.
+        assert "gaia-link:connect-testtoken0" in result
 
     @patch(f"{MODULE}.current_stream_writer")
     @patch(
@@ -169,9 +169,8 @@ class TestConnectIntegration:
     async def test_mcp_reconnect_on_a_chat_app_returns_the_login_free_connect_link(
         self, mock_check: AsyncMock, mock_gsw: MagicMock
     ) -> None:
-        """A chat-app user gets the one-hour connect link to relay, never the provider URL."""
+        """A chat-app user gets a connect placeholder to relay, never a URL."""
         mock_gsw.return_value = _writer()
-        connect_url = "https://heygaia.io/connect/abc123"
 
         with (
             patch(
@@ -183,16 +182,16 @@ class TestConnectIntegration:
                 return_value=_writer(),
             ),
             patch(
-                "app.services.integrations.integration_checker.build_connect_link_url",
-                new=AsyncMock(return_value=connect_url),
+                "app.services.integrations.integration_checker.connect_placeholder_id",
+                new=AsyncMock(return_value="abcdefghij"),
             ),
         ):
             result = await tool_coroutine(connect_integration)(
                 config=_cfg(), integration_ids=["posthog"], mode=ConnectMode.RECONNECT
             )
 
-        assert connect_url in result
-        assert "authorize" not in result
+        assert "gaia-link:connect-abcdefghij" in result
+        assert "https://" not in result
 
     @patch(f"{MODULE}.current_stream_writer")
     @patch(
@@ -212,7 +211,7 @@ class TestConnectIntegration:
 
         async def _link(user_id: str, integration_id: str, account_id: str | None) -> str | None:
             if (user_id, integration_id, account_id) == (FAKE_USER_ID, "gmail", None):
-                return "https://app.example.com/connect/for-this-user"
+                return "foruser000"
             return None
 
         with (
@@ -225,7 +224,7 @@ class TestConnectIntegration:
                 return_value=_writer(),
             ),
             patch(
-                "app.services.integrations.integration_checker.build_connect_link_url",
+                "app.services.integrations.integration_checker.connect_placeholder_id",
                 new=AsyncMock(side_effect=_link),
             ),
         ):
@@ -233,7 +232,7 @@ class TestConnectIntegration:
                 {"integration_ids": ["gmail"]}, config=_cfg()
             )
 
-        assert "https://app.example.com/connect/for-this-user" in result
+        assert "gaia-link:connect-foruser000" in result
         assert result.startswith("Gmail needs to be connected")
 
     @patch(f"{MODULE}.current_stream_writer")

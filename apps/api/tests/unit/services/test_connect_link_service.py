@@ -7,6 +7,7 @@ single-use consumption, and rejection of unknown/malformed codes.
 
 from collections.abc import Generator
 from contextlib import contextmanager
+import re
 from unittest.mock import AsyncMock, patch
 
 from pydantic import BaseModel, ValidationError
@@ -21,8 +22,10 @@ import app.services.connect_link_service as svc
 from app.services.connect_link_service import (
     ConnectLinkBinding,
     build_connect_link_url,
+    connect_placeholder_id,
     preview_connect_code,
     resolve_and_consume_connect_code,
+    resolve_connect_placeholders,
 )
 from app.services.integrations.integration_resolver import (
     IntegrationResolver,
@@ -52,9 +55,9 @@ def fake_store() -> Generator[dict[str, object], None, None]:
         except ValidationError:
             return None
 
-    async def _get(key: str, model: type[BaseModel] | None = None) -> object | None:
+    async def _get(key: str, model: type[object] | None = None) -> object | None:
         value = store.get(key)
-        if value is None or model is None:
+        if value is None or model is None or not issubclass(model, BaseModel):
             return value
         return model.model_validate(value)
 
@@ -210,3 +213,55 @@ class TestConnectLinkPreview:
 
     async def test_an_unknown_code_has_no_preview(self, fake_store: dict[str, object]) -> None:
         assert await preview_connect_code("nope") is None
+
+
+class TestConnectPlaceholder:
+    """A reply carries a placeholder id; the live single-use link is minted only where it is delivered."""
+
+    async def test_the_same_binding_always_gets_the_same_short_id(
+        self, fake_store: dict[str, object]
+    ) -> None:
+        first = await connect_placeholder_id("user1", "firecrawl")
+        again = await connect_placeholder_id("user1", "firecrawl")
+        other = await connect_placeholder_id("user1", "notion")
+
+        assert first == again
+        assert first is not None and re.fullmatch(r"[a-z2-7]{10}", first)
+        assert other != first
+
+    async def test_every_render_shows_one_link_while_its_code_is_unspent(
+        self, fake_store: dict[str, object]
+    ) -> None:
+        placeholder_id = await connect_placeholder_id("user1", "firecrawl", "acct_1")
+        assert placeholder_id is not None
+
+        first = (await resolve_connect_placeholders("user1", [placeholder_id]))[placeholder_id]
+        again = (await resolve_connect_placeholders("user1", [placeholder_id]))[placeholder_id]
+
+        assert first is not None and first == again
+        binding = await resolve_and_consume_connect_code(_code_from_url(first))
+        assert binding == ConnectLinkBinding(
+            user_id="user1", integration_id="firecrawl", account_id="acct_1"
+        )
+
+    async def test_a_spent_code_is_replaced_by_a_fresh_link(
+        self, fake_store: dict[str, object]
+    ) -> None:
+        placeholder_id = await connect_placeholder_id("user1", "firecrawl")
+        assert placeholder_id is not None
+        first = (await resolve_connect_placeholders("user1", [placeholder_id]))[placeholder_id]
+        await resolve_and_consume_connect_code(_code_from_url(first))
+
+        fresh = (await resolve_connect_placeholders("user1", [placeholder_id]))[placeholder_id]
+
+        assert fresh is not None and fresh != first
+
+    async def test_another_users_placeholder_names_no_link(
+        self, fake_store: dict[str, object]
+    ) -> None:
+        placeholder_id = await connect_placeholder_id("user1", "firecrawl")
+        assert placeholder_id is not None
+
+        assert await resolve_connect_placeholders("user2", [placeholder_id]) == {
+            placeholder_id: None
+        }

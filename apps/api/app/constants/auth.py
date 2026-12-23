@@ -22,6 +22,9 @@ CONNECT_LINK_CODE_BYTES = 12
 # Short window: a "click to connect now" link, not a saved bookmark. Keeps the
 # pool of live codes small and the leak/brute-force window tiny.
 CONNECT_LINK_TTL_MINUTES = 60
+# How long a reply's connect placeholder still opens a fresh link: past it, the reply reads
+# "(link unavailable)" and the user asks again.
+CONNECT_PLACEHOLDER_TTL_DAYS = 30
 
 # One-tap platform-linking code: 16 bytes -> 22 urlsafe-base64 chars, matched
 # by the adapters' trailing-#code regex. Changing this must update

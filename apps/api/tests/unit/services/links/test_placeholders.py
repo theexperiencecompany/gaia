@@ -23,6 +23,7 @@ from app.services.links import placeholders
 from app.services.links.placeholders import (
     PLACEHOLDER_PREFIX,
     UNAVAILABLE_LINK,
+    connect_placeholder,
     link_placeholder,
     releasable_end,
     resolve_link_placeholders,
@@ -215,3 +216,26 @@ async def test_a_link_that_expires_later_still_resolves(live: AsyncMock) -> None
     live.return_value = [link.model_copy(update={"expires_at": later})]
 
     assert UNAVAILABLE_LINK not in await resolve_link_placeholders(OWNER, f"See {TOKEN}")
+
+
+class TestConnectPlaceholders:
+    """A connect placeholder turns into its login-free connect link where the reply is delivered."""
+
+    async def test_resolves_to_the_live_connect_link(self) -> None:
+        link = "https://heygaia.io/connect/code123"
+        resolve = AsyncMock(return_value={"abcdefghij": link})
+        with patch.object(placeholders, "resolve_connect_placeholders", resolve):
+            text = await resolve_link_placeholders(
+                OWNER, f"[connect firecrawl]({connect_placeholder('abcdefghij')})."
+            )
+
+        resolve.assert_awaited_once_with(OWNER, ["abcdefghij"])
+        assert text == f"[connect firecrawl]({link})."
+
+    async def test_one_naming_no_link_reads_unavailable(self, warned: MagicMock) -> None:
+        resolve = AsyncMock(return_value={"abcdefghij": None})
+        with patch.object(placeholders, "resolve_connect_placeholders", resolve):
+            text = await resolve_link_placeholders(OWNER, connect_placeholder("abcdefghij"))
+
+        assert text == UNAVAILABLE_LINK
+        warned.assert_called_once()

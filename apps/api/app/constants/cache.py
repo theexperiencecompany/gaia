@@ -117,6 +117,10 @@ RUN_STOP_PREFIX = "run:stop:"
 STATE_KEY_PREFIX = "oauth_state"
 # Single-use login-free integration-connect codes: code -> {user_id, integration_id}.
 CONNECT_LINK_PREFIX = "connect_link"
+# A connect placeholder a reply carries -> the (user, integration, account) it opens a link for.
+CONNECT_PLACEHOLDER_PREFIX = "connect_link_placeholder"
+# A connect placeholder -> the live code its link shows, so every render of a reply shows one link.
+CONNECT_PLACEHOLDER_LIVE_PREFIX = "connect_link_placeholder_live"
 PLATFORM_LINK_TOKEN_PREFIX = "platform_link_token"  # nosec B105
 PLATFORM_LINK_TOKEN_TTL = TEN_MINUTES_TTL
 # Opposite direction to the token above: the WEB mints this at the

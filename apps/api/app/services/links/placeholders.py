@@ -4,8 +4,9 @@ A link's URL is a capability once its owner widens it, so it never enters a
 tool result, a checkpoint or a trace: the model is handed link_placeholder(...),
 a short id derived from the target, and copies it into its reply;
 resolve_link_placeholders replaces it with the target's live link where the reply
-is delivered. A token naming no live link by then (sharing stopped, or a model
-miscopied it) reads as unavailable, never as nothing.
+is delivered. A connect placeholder (connect_placeholder) stands for a login-free
+integration connect link the same way. A token naming no live link by then
+(sharing stopped, or a model miscopied it) reads as unavailable, never as nothing.
 """
 
 import base64
@@ -23,11 +24,14 @@ from app.models.short_link_models import (
     LinkTarget,
     target_short_id,
 )
+from app.services.connect_link_service import resolve_connect_placeholders
 from app.services.links.access import dead_state
 from app.services.links.urls import build_url
 from shared.py.wide_events import log
 
 PLACEHOLDER_PREFIX = "gaia-link:"
+#: What sets a connect placeholder's token apart from a short link's.
+_CONNECT_TOKEN_PREFIX = "connect-"
 #: What a reader sees where a placeholder names no live link.
 UNAVAILABLE_LINK = "(link unavailable)"
 _SHORT_ID = re.compile(rf"[a-z2-7]{{{SHORT_ID_LENGTH}}}")
@@ -47,6 +51,11 @@ _MARKDOWN_LINK = re.compile(rf"\[([^\]\n]*)\]\({PLACEHOLDER_PREFIX}([{_PLACEHOLD
 def link_placeholder(target: LinkTarget) -> str:
     """Return the stand-in for the target's link that a model may carry and repeat: the same for a target every time."""
     return PLACEHOLDER_PREFIX + target_short_id(target)
+
+
+def connect_placeholder(placeholder_id: str) -> str:
+    """Return the stand-in for a connect link, by the id connect_placeholder_id registered."""
+    return f"{PLACEHOLDER_PREFIX}{_CONNECT_TOKEN_PREFIX}{placeholder_id}"
 
 
 def _legacy_short_id(token: str) -> str | None:
@@ -84,6 +93,22 @@ async def resolve_link_placeholders_many(user_id: str | None, texts: Sequence[st
     tokens = {token for text in texts for token in _PLACEHOLDER.findall(text)}
     if user_id is None or not tokens:
         return list(texts)
+    connect_tokens = {token for token in tokens if token.startswith(_CONNECT_TOKEN_PREFIX)}
+    urls = await _short_link_urls(user_id, tokens - connect_tokens)
+    connect_urls = await resolve_connect_placeholders(
+        user_id, [token.removeprefix(_CONNECT_TOKEN_PREFIX) for token in connect_tokens]
+    )
+    for token in sorted(connect_tokens):
+        urls[token] = connect_urls[token.removeprefix(_CONNECT_TOKEN_PREFIX)]
+        if urls[token] is None:
+            log.warning("connect placeholder named no live link", user_id=user_id)
+    return [_with_urls(text, urls) for text in texts]
+
+
+async def _short_link_urls(user_id: str, tokens: set[str]) -> dict[str, str | None]:
+    """Return each short-link token's live URL, None (and a warning) where it names none."""
+    if not tokens:
+        return {}
     short_ids = {token: _token_short_id(token) for token in tokens}
     now = datetime.now(UTC)
     live = {
@@ -99,7 +124,7 @@ async def resolve_link_placeholders_many(user_id: str | None, texts: Sequence[st
         urls[token] = live.get(short_id) if short_id is not None else None
         if urls[token] is None:
             _warn_unavailable(user_id, token, short_id)
-    return [_with_urls(text, urls) for text in texts]
+    return urls
 
 
 def _with_urls(text: str, urls: Mapping[str, str | None]) -> str:
