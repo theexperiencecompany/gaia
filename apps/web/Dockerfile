@@ -56,7 +56,7 @@ COPY libs/wake-word/package.json   ./libs/wake-word/
 #        ghcr gaia-web:buildcache) and only
 #        re-runs when a manifest/lockfile changes.
 RUN --mount=type=cache,id=gaia-pnpm-store,target=/pnpm/store \
-    pnpm install --frozen-lockfile --store-dir /pnpm/store --filter "./apps/web..."
+    pnpm install --frozen-lockfile --store-dir /pnpm/store --filter "{./apps/web}..."
 
 # Copy source (.dockerignore excludes **/node_modules, **/.next, etc.)
 COPY . .
