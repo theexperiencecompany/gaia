@@ -1,5 +1,5 @@
 import { type Href, useRouter } from "expo-router";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useSessionStore } from "@/lib/session";
 import { AuthStatusScreen } from "./AuthStatusScreen";
 
@@ -34,36 +34,34 @@ export function SignInQuestion({
 }: SignInQuestionProps) {
   const router = useRouter();
   const currentEmail = useSessionStore((state) => state.session?.user.email);
-  const [isWorking, setIsWorking] = useState(underWay !== null);
+  const [attempt, setAttempt] = useState(underWay);
   const [failure, setFailure] = useState<string | null>(null);
-  const isShown = useRef(false);
+  const isWorking = attempt !== null;
   const error = refusal ?? failure;
 
-  // A slow answer to a link that has since been replaced must not move the newer one's screen.
-  const follow = async (attempt: Promise<unknown>) => {
-    setIsWorking(true);
-    try {
-      const session = await attempt;
-      if (!isShown.current) return;
-      if (session) router.replace(HOME);
-      else setIsWorking(false);
-    } catch (cause) {
-      if (!isShown.current) return;
-      setFailure(
-        cause instanceof Error
-          ? cause.message
-          : "Could not sign in. Please try again.",
-      );
-    }
-  };
-
   useEffect(() => {
-    isShown.current = true;
-    if (underWay) void follow(underWay);
+    if (!attempt) return;
+    // A slow answer to a link that has since been replaced must not move the newer one's screen.
+    let isShown = true;
+    attempt.then(
+      (session) => {
+        if (!isShown) return;
+        if (session) router.replace(HOME);
+        else setAttempt(null);
+      },
+      (cause: unknown) => {
+        if (!isShown) return;
+        setFailure(
+          cause instanceof Error
+            ? cause.message
+            : "Could not sign in. Please try again.",
+        );
+      },
+    );
     return () => {
-      isShown.current = false;
+      isShown = false;
     };
-  }, []);
+  }, [attempt, router]);
 
   if (error) {
     return (
@@ -87,7 +85,7 @@ export function SignInQuestion({
       title={isWorking ? "Signing you in" : title}
       message={isWorking ? workingMessage : `${message}${replaces}`}
       onBack={() => router.replace(HOME)}
-      onConfirm={() => void follow(signIn())}
+      onConfirm={() => setAttempt(signIn())}
     />
   );
 }
