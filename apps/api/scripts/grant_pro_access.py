@@ -23,7 +23,7 @@ from app.constants.payments import DEV_SUBSCRIPTION_PREFIX
 from app.db.postgresql import run_with_postgres
 from app.db.repositories.subscriptions import subscription_repository
 from app.db.repositories.users import user_repository
-from app.models.payment_models import SubscriptionStatus, SubscriptionUpdate
+from app.models.payment_models import Seller, SubscriptionStatus, SubscriptionUpdate
 from app.schemas.dev_schemas import SeedDevDataRequest
 from app.services.dev_service import seed_dev_data
 from app.services.payments.plan_cache import invalidate_plan_cache
@@ -41,7 +41,8 @@ async def revoke_pro(email: str) -> None:
     if user is None:
         print(f"Error: no user found with email '{email}'")
         return
-    revoked = await subscription_repository.apply_update_by_dodo_id(
+    revoked = await subscription_repository.apply_update_by_seller_id(
+        Seller.DODO,
         f"{DEV_SUBSCRIPTION_PREFIX}{user.id}",
         SubscriptionUpdate(status=SubscriptionStatus.CANCELLED.value),
         if_not_newer_than=datetime.now(UTC),

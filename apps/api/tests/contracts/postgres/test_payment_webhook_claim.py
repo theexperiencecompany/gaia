@@ -22,9 +22,10 @@ from tests.contracts.postgres.conftest import MakeUser
 
 from app.db.repositories.subscriptions import subscription_repository
 from app.db.repositories.users import user_repository
+from app.models.payment_models import Seller
 from app.models.webhook_models import (
     DodoWebhookPayload,
-    DodoWebhookProcessingResult,
+    PaymentDeliveryResult,
     WebhookProcessingStatus,
 )
 from app.services.payments import subscription_events
@@ -89,16 +90,14 @@ def effects() -> Iterator[dict[str, MagicMock]]:
         patch.object(subscription_events, "_after_activation", recorded["activation"]),
         patch.object(subscription_events, "_after_transition", recorded["transition"]),
         patch(
-            "app.services.payments.payment_webhook_service.schedule_account_sync",
+            "app.services.payments.webhook_delivery.schedule_account_sync",
             recorded["account_sync"],
         ),
     ):
         yield recorded
 
 
-async def _crash_during_the_write(
-    crash: BaseException, user_id: str
-) -> DodoWebhookProcessingResult:
+async def _crash_during_the_write(crash: BaseException, user_id: str) -> PaymentDeliveryResult:
     with patch.object(subscription_repository, "create_if_absent", AsyncMock(side_effect=crash)):
         return await payment_webhook_service.process_webhook(_delivery(user_id), "wh_crash")
 
@@ -231,7 +230,7 @@ async def test_the_cancel_path_keeps_every_timestamp_a_timestamp(
     """decisions.yaml suspected this path (model_dump(mode="json")) of writing string dates; it does not."""
     user_id = await make_user(new_object_id())
     await payment_webhook_service.process_webhook(_delivery(user_id), "wh_activate")
-    activated = await subscription_repository.get_by_dodo_id(DODO_ID)
+    activated = await subscription_repository.get_by_seller_id(Seller.DODO, DODO_ID)
     assert activated is not None and activated.updated_at is not None
     remote = Subscription.model_validate(
         {

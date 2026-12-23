@@ -1,5 +1,6 @@
 """Dodo's reading of a subscription, turned into the snapshot GAIA's billing writer takes."""
 
+from app.models.payment_models import Seller
 from app.models.subscription_snapshot import SubscriptionSnapshot
 from app.models.webhook_models import DodoSubscriptionData
 
@@ -8,6 +9,7 @@ def dodo_snapshot(data: DodoSubscriptionData) -> SubscriptionSnapshot:
     """Translate Dodo's payload; an owner it does not name is looked up by the payer's email."""
     reports_cancel = "cancel_at_next_billing_date" in data.model_fields_set
     return SubscriptionSnapshot(
+        seller=Seller.DODO,
         subscription_id=data.subscription_id,
         product_id=data.product_id,
         # "" is a metadata field Dodo kept blank, not a user.

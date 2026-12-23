@@ -5,6 +5,7 @@ from datetime import datetime
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    CheckConstraint,
     ForeignKey,
     Index,
     Integer,
@@ -79,18 +80,22 @@ class SubscriptionPlanRow(Base):
 
 
 class SubscriptionRow(Base):
-    """A user's Dodo subscription, kept current by the webhook reducer."""
+    """A user's subscription, sold by Dodo or Apple, kept current by the billing writer."""
 
     __tablename__ = "subscriptions"
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
-    dodo_subscription_id: Mapped[str] = mapped_column(
-        Text, nullable=False, **external_id(IdIssuer.DODO)
+    # Exactly one of the two is set, and says who sold it.
+    dodo_subscription_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.DODO))
+    apple_original_transaction_id: Mapped[str | None] = mapped_column(
+        Text, **external_id(IdIssuer.APPLE)
     )
     user_id: Mapped[str] = user_id_column()
     # The Dodo customer this subscription bills, persisted for portal sessions.
     customer_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.DODO))
-    product_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.DODO))
+    product_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.SELLER))
+    # What the next period is on, when a plan change waits for the renewal.
+    next_product_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.SELLER))
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="pending")
     quantity: Mapped[int | None] = mapped_column(Integer)
     currency: Mapped[str | None] = mapped_column(Text)
@@ -103,12 +108,18 @@ class SubscriptionRow(Base):
     )
     subscription_period_count: Mapped[int | None] = mapped_column(Integer)
     recurring_pre_tax_amount: Mapped[int | None] = mapped_column(Integer)
+    # What the buyer pays each period, tax included where the seller includes it.
+    price_amount: Mapped[int | None] = mapped_column(Integer)
     cancel_at_next_billing_date: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default="false"
     )
     next_billing_date: Mapped[datetime | None] = mapped_column(AwareDateTime())
     previous_billing_date: Mapped[datetime | None] = mapped_column(AwareDateTime())
     cancelled_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    # A failed renewal keeps Pro until then.
+    grace_until: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    # Bought in the seller's sandbox: it unlocks Pro and is no revenue.
+    is_test_purchase: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     last_event_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     discount_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.DODO))
     created_at: Mapped[datetime] = created_at_column()
@@ -119,6 +130,11 @@ class SubscriptionRow(Base):
         iso_currency(),
         one_of("status", members(SubscriptionStatus)),
         UniqueConstraint("dodo_subscription_id"),
+        UniqueConstraint("apple_original_transaction_id"),
+        CheckConstraint(
+            "num_nonnulls(dodo_subscription_id, apple_original_transaction_id) = 1",
+            name="one_seller",
+        ),
         Index("ix_subscriptions_user_id_status", "user_id", "status"),
         Index("ix_subscriptions_user_id_created_at", "user_id", "created_at"),
         Index("ix_subscriptions_status", "status"),
@@ -151,12 +167,12 @@ class ProcessedWebhookRow(Base):
 
     webhook_id: Mapped[str] = mapped_column(Text, nullable=False)
     event_type: Mapped[str] = mapped_column(
-        Text, nullable=False, **provider_vocabulary(IdIssuer.DODO)
+        Text, nullable=False, **provider_vocabulary(IdIssuer.SELLER)
     )
     status: Mapped[str] = mapped_column(Text, nullable=False)
     message: Mapped[str | None] = mapped_column(Text)
-    payment_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.DODO))
-    subscription_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.DODO))
+    payment_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.SELLER))
+    subscription_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.SELLER))
     processed_at: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
     # SET NULL, not CASCADE: the idempotency claim must outlive the account it billed.
     user_id: Mapped[str | None] = mapped_column(Text, ForeignKey(USERS_ID, ondelete="SET NULL"))

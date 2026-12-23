@@ -26,6 +26,8 @@ class IdIssuer(StrEnum):
 
     CHAT_PLATFORM = "chat platform"
     DODO = "Dodo"
+    APPLE = "App Store"
+    SELLER = "seller the row names"
     E2B = "E2B"
     BROWSER_HOST = "browser host"
     COMPOSIO = "Composio"

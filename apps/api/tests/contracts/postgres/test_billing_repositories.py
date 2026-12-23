@@ -23,6 +23,7 @@ from app.models.payment_models import (
     PlanDuration,
     PlanTier,
     ProcessedWebhookUpdate,
+    Seller,
     SubscriptionDocument,
     SubscriptionStatus,
     SubscriptionUpdate,
@@ -65,12 +66,12 @@ def _plan(name: str, amount: int, **overrides: object) -> PlanDocument:
 
 
 class TestSubscriptions:
-    async def test_get_by_dodo_id(self, make_user: MakeUser) -> None:
+    async def test_get_by_seller_id(self, make_user: MakeUser) -> None:
         user = await make_user(new_object_id())
         created = await subscriptions.create(_sub(user, "sub_x"))
 
-        assert await subscriptions.get_by_dodo_id("sub_x") == created
-        assert await subscriptions.get_by_dodo_id("missing") is None
+        assert await subscriptions.get_by_seller_id(Seller.DODO, "sub_x") == created
+        assert await subscriptions.get_by_seller_id(Seller.DODO, "missing") is None
 
     async def test_the_active_finders_ignore_other_statuses_and_other_users(
         self, make_user: MakeUser
@@ -123,7 +124,7 @@ class TestSubscriptions:
         await subscriptions.create(_sub(keeper, "s3"))
 
         assert await subscriptions.delete_all_for_user(lapsed) == 2
-        assert await subscriptions.get_by_dodo_id("s3") is not None
+        assert await subscriptions.get_by_seller_id(Seller.DODO, "s3") is not None
 
     async def test_get_latest_for_user_takes_the_newest_in_any_status(
         self, make_user: MakeUser
@@ -146,7 +147,7 @@ class TestSubscriptions:
         assert latest.status == SubscriptionStatus.ON_HOLD
         assert await subscriptions.get_latest_for_user(new_object_id()) is None
 
-    async def test_apply_update_by_dodo_id_writes_only_the_set_fields(
+    async def test_apply_update_by_seller_id_writes_only_the_set_fields(
         self, make_user: MakeUser
     ) -> None:
         user = await make_user(new_object_id())
@@ -154,11 +155,14 @@ class TestSubscriptions:
             _sub(user, "s", next_billing_date=datetime(2026, 6, 1, tzinfo=UTC))
         )
 
-        applied = await subscriptions.apply_update_by_dodo_id(
-            "s", SubscriptionUpdate(status=SubscriptionStatus.CANCELLED), if_not_newer_than=EVENT_AT
+        applied = await subscriptions.apply_update_by_seller_id(
+            Seller.DODO,
+            "s",
+            SubscriptionUpdate(status=SubscriptionStatus.CANCELLED),
+            if_not_newer_than=EVENT_AT,
         )
 
-        stored = await subscriptions.get_by_dodo_id("s")
+        stored = await subscriptions.get_by_seller_id(Seller.DODO, "s")
         assert applied is True
         assert stored is not None
         assert (stored.status, stored.next_billing_date) == (
@@ -168,14 +172,15 @@ class TestSubscriptions:
         assert stored.updated_at is not None and created.updated_at is not None
         assert stored.updated_at >= created.updated_at
 
-    async def test_apply_update_by_dodo_id_reports_a_missing_row_or_an_empty_update(
+    async def test_apply_update_by_seller_id_reports_a_missing_row_or_an_empty_update(
         self, make_user: MakeUser
     ) -> None:
         user = await make_user(new_object_id())
         await subscriptions.create(_sub(user, "s"))
 
         assert (
-            await subscriptions.apply_update_by_dodo_id(
+            await subscriptions.apply_update_by_seller_id(
+                Seller.DODO,
                 "missing",
                 SubscriptionUpdate(status=SubscriptionStatus.EXPIRED),
                 if_not_newer_than=EVENT_AT,
@@ -183,13 +188,13 @@ class TestSubscriptions:
             is False
         )
         assert (
-            await subscriptions.apply_update_by_dodo_id(
-                "s", SubscriptionUpdate(), if_not_newer_than=EVENT_AT
+            await subscriptions.apply_update_by_seller_id(
+                Seller.DODO, "s", SubscriptionUpdate(), if_not_newer_than=EVENT_AT
             )
             is False
         )
 
-    async def test_apply_update_by_dodo_id_refuses_a_row_carrying_a_newer_event(
+    async def test_apply_update_by_seller_id_refuses_a_row_carrying_a_newer_event(
         self, make_user: MakeUser
     ) -> None:
         """The guard is part of the UPDATE, not a check the caller is trusted to repeat."""
@@ -197,29 +202,31 @@ class TestSubscriptions:
         await subscriptions.create(_sub(user, "s", status="expired", last_event_at=EVENT_AT))
         older = EVENT_AT - timedelta(days=1)
 
-        refused = await subscriptions.apply_update_by_dodo_id(
+        refused = await subscriptions.apply_update_by_seller_id(
+            Seller.DODO,
             "s",
             SubscriptionUpdate(status=SubscriptionStatus.ACTIVE, last_event_at=older),
             if_not_newer_than=older,
         )
 
-        stored = await subscriptions.get_by_dodo_id("s")
+        stored = await subscriptions.get_by_seller_id(Seller.DODO, "s")
         assert refused is False
         assert stored is not None and stored.status == "expired"
 
-    async def test_apply_update_by_dodo_id_accepts_an_event_as_new_as_the_stored_one(
+    async def test_apply_update_by_seller_id_accepts_an_event_as_new_as_the_stored_one(
         self, make_user: MakeUser
     ) -> None:
         user = await make_user(new_object_id())
         await subscriptions.create(_sub(user, "s", status="expired", last_event_at=EVENT_AT))
 
-        applied = await subscriptions.apply_update_by_dodo_id(
+        applied = await subscriptions.apply_update_by_seller_id(
+            Seller.DODO,
             "s",
             SubscriptionUpdate(status=SubscriptionStatus.ACTIVE, last_event_at=EVENT_AT),
             if_not_newer_than=EVENT_AT,
         )
 
-        stored = await subscriptions.get_by_dodo_id("s")
+        stored = await subscriptions.get_by_seller_id(Seller.DODO, "s")
         assert applied is True
         assert stored is not None and stored.status == "active"
 
@@ -244,7 +251,7 @@ class TestSubscriptions:
         )
 
         assert created.discount_id == "dis_launch"
-        assert await subscriptions.get_by_dodo_id("s") == created
+        assert await subscriptions.get_by_seller_id(Seller.DODO, "s") == created
 
     def test_a_status_outside_the_enum_is_refused_before_it_reaches_the_table(self) -> None:
         with pytest.raises(ValidationError, match="status"):

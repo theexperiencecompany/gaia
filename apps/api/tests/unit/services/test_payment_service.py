@@ -37,6 +37,7 @@ from app.models.payment_models import (
     PlanResponse,
     PlanTier,
     PlanType,
+    Seller,
     SubscriptionDetails,
     SubscriptionDocument,
     SubscriptionStatus,
@@ -127,7 +128,7 @@ def mock_subscription_repository():
         mock_repo.get_latest_for_user = AsyncMock(return_value=None)
         mock_repo.list_for_user = AsyncMock(return_value=[])
         mock_repo.update = AsyncMock()
-        mock_repo.apply_update_by_dodo_id = AsyncMock(return_value=True)
+        mock_repo.apply_update_by_seller_id = AsyncMock(return_value=True)
         yield mock_repo
 
 
@@ -1222,6 +1223,10 @@ class TestGetCachedPlanType:
         status = await payment_service.get_user_subscription_status(FAKE_USER_ID)
 
         assert status.model_dump() == {
+            "seller": None,
+            "price": None,
+            "next_billing_cycle": None,
+            "also_paying": None,
             "user_id": FAKE_USER_ID,
             "current_plan": None,
             "subscription": None,
@@ -1429,7 +1434,7 @@ class TestVerifyPaymentCompletion:
     ):
         """The webhook-vs-redirect race: no local row yet, but Dodo reports the checkout paid+active — materialize it."""
         materialize_mocks.subscriptions.get_active_for_user = AsyncMock(return_value=None)
-        materialize_mocks.subscriptions.get_by_dodo_id = AsyncMock(return_value=None)
+        materialize_mocks.subscriptions.get_by_seller_id = AsyncMock(return_value=None)
         created = SubscriptionDocument.model_validate(
             {**SAMPLE_SUBSCRIPTION_DOC, "dodo_subscription_id": "sub_from_checkout"}
         )
@@ -1452,8 +1457,8 @@ class TestVerifyPaymentCompletion:
         materialize_mocks.checkouts.list_recent_for_user.assert_awaited_once_with(
             FAKE_USER_ID, limit=CHECKOUT_SESSION_SCAN_LIMIT
         )
-        materialize_mocks.subscriptions.get_by_dodo_id.assert_awaited_once_with(
-            "sub_from_checkout", lock=True
+        materialize_mocks.subscriptions.get_by_seller_id.assert_awaited_once_with(
+            Seller.DODO, "sub_from_checkout", lock=True
         )
         # A user who just paid is refused by the gate until the cached tier is
         # dropped, and the workflows paused when they lapsed only come back
@@ -1481,6 +1486,7 @@ class TestVerifyPaymentCompletion:
         materialize_mocks.track_activation.assert_called_once_with(
             UserId(FAKE_USER_ID),
             SubscriptionActivated(
+                seller="dodo",
                 subscription_id="sub_from_checkout",
                 plan_name="Pro",
                 product_id="prod_abc123",
@@ -1493,7 +1499,7 @@ class TestVerifyPaymentCompletion:
         )
         owed = [o.payload for c in materialize_mocks.owed.await_args_list for o in c.args[0]]
         assert (
-            SubscriptionWelcomeEmail(user_id=FAKE_USER_ID, dodo_subscription_id="sub_from_checkout")
+            SubscriptionWelcomeEmail(user_id=FAKE_USER_ID, subscription_id="sub_from_checkout")
             in owed
         )
 
@@ -1511,7 +1517,7 @@ class TestVerifyPaymentCompletion:
         materialize_mocks.subscriptions.get_latest_active_for_user = AsyncMock(
             side_effect=[None, existing]
         )
-        materialize_mocks.subscriptions.get_by_dodo_id = AsyncMock(return_value=existing)
+        materialize_mocks.subscriptions.get_by_seller_id = AsyncMock(return_value=existing)
         materialize_mocks.subscriptions.create_if_absent = AsyncMock()
         materialize_mocks.checkouts.list_recent_for_user = AsyncMock(
             return_value=[self._pending_checkout()]
@@ -1522,8 +1528,8 @@ class TestVerifyPaymentCompletion:
         result = await payment_service.verify_payment_completion(FAKE_USER_ID)
 
         assert result.payment_completed is True
-        materialize_mocks.subscriptions.get_by_dodo_id.assert_awaited_once_with(
-            "sub_from_checkout", lock=True
+        materialize_mocks.subscriptions.get_by_seller_id.assert_awaited_once_with(
+            Seller.DODO, "sub_from_checkout", lock=True
         )
         materialize_mocks.subscriptions.create_if_absent.assert_not_called()
         materialize_mocks.track_activation.assert_not_called()
@@ -1767,7 +1773,7 @@ class TestVerifyPaymentCompletion:
         """Dodo answers, but the subscription never went active (e.g. on_hold)."""
         mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
         mock_subscription_repository.get_latest_active_for_user = AsyncMock(return_value=None)
-        mock_subscription_repository.get_by_dodo_id = AsyncMock(return_value=None)
+        mock_subscription_repository.get_by_seller_id = AsyncMock(return_value=None)
         mock_subscription_repository.create = AsyncMock()
         mock_checkout_session_repository.list_recent_for_user = AsyncMock(
             return_value=[self._pending_checkout()]
@@ -1788,7 +1794,7 @@ class TestVerifyPaymentCompletion:
     ):
         """Metadata without a user id falls back to the customer email, the same rule the webhook uses to resolve ownership."""
         materialize_mocks.subscriptions.get_active_for_user = AsyncMock(return_value=None)
-        materialize_mocks.subscriptions.get_by_dodo_id = AsyncMock(return_value=None)
+        materialize_mocks.subscriptions.get_by_seller_id = AsyncMock(return_value=None)
         created = SubscriptionDocument.model_validate(
             {**SAMPLE_SUBSCRIPTION_DOC, "dodo_subscription_id": "sub_from_checkout"}
         )
@@ -1823,7 +1829,7 @@ class TestVerifyPaymentCompletion:
         """Metadata naming someone else means the subscription is not this user's, whatever their checkout session says."""
         mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
         mock_subscription_repository.get_latest_active_for_user = AsyncMock(return_value=None)
-        mock_subscription_repository.get_by_dodo_id = AsyncMock(return_value=None)
+        mock_subscription_repository.get_by_seller_id = AsyncMock(return_value=None)
         mock_subscription_repository.create = AsyncMock()
         mock_checkout_session_repository.list_recent_for_user = AsyncMock(
             return_value=[self._pending_checkout()]
@@ -2181,7 +2187,7 @@ class TestPlanForSubscription:
         assert log.get()["warnings"] == [
             {
                 "msg": "[PAYMENT] Could not resolve the plan behind a subscription",
-                "dodo_subscription_id": "sub_x",
+                "subscription_id": "sub_x",
                 "failure_reason": "plan_resolution_failed",
                 "error_type": "RuntimeError",
             }
@@ -2684,7 +2690,9 @@ class TestCustomerPortal:
 
         assert link.url == "https://portal.dodo.test/sess"
         mock_dodo_client.subscriptions.retrieve.assert_called_once_with("sub_1")
-        mock_subscription_repository.get_active_for_user.assert_awaited_once_with(FAKE_USER_ID)
+        mock_subscription_repository.get_active_for_user.assert_awaited_once_with(
+            FAKE_USER_ID, seller=Seller.DODO
+        )
         mock_subscription_repository.get_latest_for_user.assert_awaited_once_with(FAKE_USER_ID)
         mock_dodo_client.customers.customer_portal.create.assert_called_once_with("cus_9")
         update = mock_subscription_repository.update.await_args

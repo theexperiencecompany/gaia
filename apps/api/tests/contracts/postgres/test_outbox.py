@@ -240,7 +240,7 @@ def after_commit_effects() -> Iterator[None]:
     with (
         patch.object(subscription_events, "_after_activation", AsyncMock()),
         patch.object(subscription_events, "_after_transition", AsyncMock()),
-        patch("app.services.payments.payment_webhook_service.schedule_account_sync", MagicMock()),
+        patch("app.services.payments.webhook_delivery.schedule_account_sync", MagicMock()),
     ):
         yield
 

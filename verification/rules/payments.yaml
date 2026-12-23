@@ -327,6 +327,24 @@
   harm: 'high - a self-hoster paywalled by their own instance'
   status: 'covered-by:verification/python-protocols/scan_probes/money_scheduling/probe_plans_and_deployments.py'
 
+- id: 'payments.apple_signature_required'
+  rule: 'A purchase or notification counts only when Apple signed it, for this app and an environment this deployment accepts; an unsigned Xcode purchase counts only where dev tools are on.'
+  source: 'apps/api/app/services/payments/apple/signed_data.py:1'
+  code: 'apps/api/app/services/payments/apple/signed_data.py:103'
+  kind: permission
+  tool: crosshair
+  harm: 'high - a forged purchase would give Pro to anyone'
+  status: 'covered-by:apps/api/tests/unit/services/test_apple_signed_data.py'
+
+- id: 'payments.apple_token_names_its_buyer'
+  rule: 'The token on an Apple purchase reads back as exactly the user it was made for, and a UUID GAIA did not make names nobody.'
+  source: 'apps/api/app/services/payments/apple/account_token.py:1'
+  code: 'apps/api/app/services/payments/apple/account_token.py:30'
+  kind: boundary
+  tool: crosshair
+  harm: 'high - Pro unlocked on a stranger''s account and not the buyer''s'
+  status: 'covered-by:verification/python-contracts/billing/apple_token_props.py'
+
 - id: 'outbox.rolled_back_owes_nothing'
   rule: 'An outbox row written in a unit of work that rolls back never runs.'
   source: 'apps/api/tests/contracts/postgres/test_outbox.py:108'

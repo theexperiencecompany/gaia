@@ -138,7 +138,7 @@ class TestVerifyPaymentReconcilesWithDodo:
             service_repo.get_latest_active_for_user = AsyncMock(
                 side_effect=[None, _activated_row()]
             )
-            activation_repo.get_by_dodo_id = AsyncMock(return_value=None)
+            activation_repo.get_by_seller_id = AsyncMock(return_value=None)
             activation_repo.create_if_absent = AsyncMock()
 
             result = await service.verify_payment_completion(
@@ -344,10 +344,10 @@ class TestVerifyPaymentMaterializesFromTheCheckoutSession:
             service_repo.get_latest_active_for_user = AsyncMock(
                 side_effect=[None, _activated_row()]
             )
-            service_repo.get_by_dodo_id = AsyncMock(return_value=None)
+            service_repo.get_by_seller_id = AsyncMock(return_value=None)
             service_repo.create = AsyncMock(return_value=_activated_row())
             service_users.get = AsyncMock(return_value=None)
-            activation_repo.get_by_dodo_id = AsyncMock(return_value=None)
+            activation_repo.get_by_seller_id = AsyncMock(return_value=None)
             activation_repo.create_if_absent = AsyncMock()
 
             result = await service.verify_payment_completion(USER_ID)
@@ -394,9 +394,9 @@ class TestVerifyPaymentMaterializesFromTheCheckoutSession:
             service_repo.get_latest_active_for_user = AsyncMock(
                 side_effect=[None, _activated_row()]
             )
-            service_repo.get_by_dodo_id = AsyncMock(return_value=None)
+            service_repo.get_by_seller_id = AsyncMock(return_value=None)
             service_repo.create = AsyncMock(return_value=_activated_row())
-            activation_repo.get_by_dodo_id = AsyncMock(return_value=None)
+            activation_repo.get_by_seller_id = AsyncMock(return_value=None)
             activation_repo.create_if_absent = AsyncMock()
 
             result = await service.verify_payment_completion(USER_ID)
@@ -439,7 +439,7 @@ class TestVerifyPaymentMaterializesFromTheCheckoutSession:
             service_repo.get_latest_active_for_user = AsyncMock(
                 side_effect=[None, _activated_row()]
             )
-            activation_repo.get_by_dodo_id = AsyncMock(return_value=None)
+            activation_repo.get_by_seller_id = AsyncMock(return_value=None)
             activation_repo.create_if_absent = AsyncMock()
 
             async with captured_wide_event() as event:
@@ -511,11 +511,11 @@ class TestVerifyPaymentMaterializesFromTheCheckoutSession:
             service_repo.get_latest_active_for_user = AsyncMock(
                 side_effect=[None, _activated_row()]
             )
-            service_repo.get_by_dodo_id = AsyncMock(return_value=None)
+            service_repo.get_by_seller_id = AsyncMock(return_value=None)
             service_repo.create = AsyncMock(return_value=_activated_row())
             _set_user(service_users, SAMPLE_USER_DOC)
             _set_user(activation_users, SAMPLE_USER_DOC)
-            activation_repo.get_by_dodo_id = AsyncMock(return_value=None)
+            activation_repo.get_by_seller_id = AsyncMock(return_value=None)
             activation_repo.create_if_absent = AsyncMock()
 
             result = await service.verify_payment_completion(USER_ID)

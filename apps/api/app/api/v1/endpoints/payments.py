@@ -1,7 +1,4 @@
-"""
-Clean payment router for Dodo Payments integration.
-Single service approach - simple and maintainable.
-"""
+"""Payments: the catalogue, buying Pro from Dodo or Apple, and what the two report back."""
 
 import json
 from typing import cast
@@ -12,6 +9,13 @@ from app.api.v1.dependencies.oauth_dependencies import get_user_id
 from app.api.v1.middleware.rate_limiter import limiter
 from app.constants.log_tags import LogTag
 from app.constants.payments import PAYMENT_HISTORY_LIMIT
+from app.models.apple_purchase_models import (
+    ApplePurchaseResponse,
+    AppleWebhookPayload,
+    PrepareApplePurchaseRequest,
+    PreparedApplePurchase,
+    RecordApplePurchaseRequest,
+)
 from app.models.payment_models import (
     CreateCheckoutSessionRequest,
     CreateSubscriptionRequest,
@@ -25,18 +29,28 @@ from app.models.payment_models import (
     VerifyPaymentRequest,
 )
 from app.models.webhook_models import (
-    DodoWebhookAckResponse,
     DodoWebhookPayload,
+    PaymentDeliveryResult,
+    PaymentWebhookAckResponse,
     WebhookProcessingStatus,
 )
 from app.services.analytics_service import capture
+from app.services.payments.apple.purchases import (
+    prepare_purchase,
+    process_notification,
+    record_purchase,
+)
+from app.services.payments.apple.signed_data import (
+    AppleSignatureError,
+    AppleVerificationUnavailable,
+)
+from app.services.payments.charges import capture_checkout_started
 from app.services.payments.discount_codes import get_discount_codes
 from app.services.payments.payment_service import payment_service
 from app.services.payments.payment_webhook_service import payment_webhook_service
 from app.services.payments.webhook_metrics import PaymentWebhookRejection, observe_payment_webhook
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.billing import (
-    PaymentCheckoutStarted,
     SubscriptionCancellationRequested,
 )
 from shared.py.wide_events import log
@@ -103,14 +117,12 @@ async def create_subscription_endpoint(
             resource=str(subscription_data.product_id) if subscription_data.product_id else None,
             provider="dodo",
         )
-        capture(
-            UserId(user_id),
-            PaymentCheckoutStarted(
-                quantity=subscription_data.quantity,
-                source=subscription_data.source,
-                checkout_flow="redirect",
-                plan_id=subscription_data.product_id,
-            ),
+        capture_checkout_started(
+            user_id,
+            quantity=subscription_data.quantity,
+            source=subscription_data.source,
+            checkout_flow="redirect",
+            plan_id=subscription_data.product_id,
         )
         return result
     except HTTPException:
@@ -156,14 +168,12 @@ async def create_checkout_session_endpoint(
         resource=pro_checkout.plan.dodo_product_id,
         provider="dodo",
     )
-    capture(
-        UserId(user_id),
-        PaymentCheckoutStarted(
-            billing_cycle=payload.billing_cycle,
-            source=payload.source,
-            checkout_flow="overlay",
-            plan_id=pro_checkout.plan.dodo_product_id,
-        ),
+    capture_checkout_started(
+        user_id,
+        billing_cycle=payload.billing_cycle,
+        source=payload.source,
+        checkout_flow="overlay",
+        plan_id=pro_checkout.plan.dodo_product_id,
     )
     return pro_checkout.checkout
 
@@ -183,9 +193,7 @@ async def cancel_subscription_endpoint(
         result = await payment_service.cancel_subscription(user_id)
         log.set(
             payment={
-                "subscription_id": result.subscription.dodo_subscription_id
-                if result.subscription
-                else None,
+                "subscription_id": result.subscription.seller_id if result.subscription else None,
                 "status": result.subscription.status if result.subscription else None,
             }
         )
@@ -345,13 +353,61 @@ async def download_invoice_endpoint(
     )
 
 
+def _acknowledge(result: PaymentDeliveryResult) -> PaymentWebhookAckResponse:
+    """Answer a seller's delivery: 2xx keeps it done, anything else asks for it again."""
+    if result.status == WebhookProcessingStatus.FAILED:
+        # The state change never landed. Acknowledging would tell the seller the delivery is
+        # done and stop retries — for subscription.active, a paid user never activates.
+        # Logged at error, not info, or this reads as a success on every dashboard.
+        log.error(
+            f"{LogTag.PAYMENT} Webhook not acknowledged; asking the seller to redeliver",
+            event_type=result.event_type,
+            processing_status=result.status,
+            failure_reason=result.message,
+        )
+        raise HTTPException(status_code=503, detail=result.message)
+
+    if result.status == WebhookProcessingStatus.DEFERRED:
+        # Any non-2xx makes the seller redeliver; 409, not 5xx: GAIA is healthy, the delivery is early.
+        log.warning(
+            f"{LogTag.PAYMENT} Webhook deferred; asking the seller to redeliver once the activation lands",
+            event_type=result.event_type,
+            processing_status=result.status,
+            failure_reason=result.message,
+        )
+        raise HTTPException(status_code=409, detail=result.message)
+
+    if result.status == WebhookProcessingStatus.ABANDONED:
+        # Acknowledged, because a retry cannot land it — but at the level
+        # that gets it looked at: this is a paid user GAIA could not
+        # activate, or a billing change it could not record.
+        log.error(
+            f"{LogTag.PAYMENT} Webhook abandoned; the delivery cannot be completed by a retry",
+            event_type=result.event_type,
+            processing_status=result.status,
+            failure_reason=result.message,
+        )
+    else:
+        log.info(
+            f"{LogTag.PAYMENT} Webhook processed",
+            event_type=result.event_type,
+            processing_status=result.status,
+        )
+
+    return PaymentWebhookAckResponse(
+        event_type=result.event_type,
+        processing_status=result.status,
+        message=result.message,
+    )
+
+
 @router.post("/webhooks/dodo")
 async def handle_dodo_webhook(
     request: Request,
     webhook_id: str = Header(..., alias="webhook-id"),
     webhook_timestamp: str = Header(..., alias="webhook-timestamp"),
     webhook_signature: str = Header(..., alias="webhook-signature"),
-) -> DodoWebhookAckResponse:
+) -> PaymentWebhookAckResponse:
     """Handle incoming webhooks from Dodo Payments with signature verification."""
     # Set before signature verification so a rejected webhook — the event worth
     # seeing — still carries the payment context instead of emitting bare.
@@ -392,50 +448,7 @@ async def handle_dodo_webhook(
             event_type=result.event_type,
             processing_status=result.status,
         )
-        if result.status == WebhookProcessingStatus.FAILED:
-            # The state change never landed. Acknowledging would tell Dodo the delivery is
-            # done and stop retries — for subscription.active, a paid user never activates.
-            # Logged at error, not info, or this reads as a success on every dashboard.
-            log.error(
-                f"{LogTag.PAYMENT} Webhook not acknowledged; asking Dodo to redeliver",
-                event_type=result.event_type,
-                processing_status=result.status,
-                failure_reason=result.message,
-            )
-            raise HTTPException(status_code=503, detail=result.message)
-
-        if result.status == WebhookProcessingStatus.DEFERRED:
-            # Any non-2xx makes Dodo redeliver; 409, not 5xx: GAIA is healthy, the delivery is early.
-            log.warning(
-                f"{LogTag.PAYMENT} Webhook deferred; asking Dodo to redeliver once the activation lands",
-                event_type=result.event_type,
-                processing_status=result.status,
-                failure_reason=result.message,
-            )
-            raise HTTPException(status_code=409, detail=result.message)
-
-        if result.status == WebhookProcessingStatus.ABANDONED:
-            # Acknowledged, because a retry cannot land it — but at the level
-            # that gets it looked at: this is a paid user GAIA could not
-            # activate, or a billing change it could not record.
-            log.error(
-                f"{LogTag.PAYMENT} Webhook abandoned; the delivery cannot be completed by a retry",
-                event_type=result.event_type,
-                processing_status=result.status,
-                failure_reason=result.message,
-            )
-        else:
-            log.info(
-                f"{LogTag.PAYMENT} Webhook processed",
-                event_type=result.event_type,
-                processing_status=result.status,
-            )
-
-        return DodoWebhookAckResponse(
-            event_type=result.event_type,
-            processing_status=result.status,
-            message=result.message,
-        )
+        return _acknowledge(result)
 
     except HTTPException:
         raise
@@ -453,3 +466,83 @@ async def handle_dodo_webhook(
             error=str(e),
         )
         raise HTTPException(status_code=500, detail="Webhook processing failed") from e
+
+
+@router.post("/apple/prepare")
+@limiter.route("10/minute")
+async def prepare_apple_purchase_endpoint(
+    request: Request,  # noqa: ARG001 -- framework contract
+    payload: PrepareApplePurchaseRequest,
+    user_id: str = Depends(get_user_id),
+) -> PreparedApplePurchase:
+    """Return what the phone needs to open Apple's sheet; 409 when the user already pays."""
+    log.set(
+        user={"id": user_id},
+        payment={
+            "operation": "prepare_apple_purchase",
+            "billing_cycle": payload.billing_cycle,
+            "source": payload.source,
+        },
+    )
+    prepared = await prepare_purchase(user_id, payload.billing_cycle)
+    log.audit(
+        "app store purchase started", actor=user_id, resource=prepared.product_id, provider="apple"
+    )
+    capture_checkout_started(
+        user_id,
+        billing_cycle=payload.billing_cycle,
+        source=payload.source,
+        checkout_flow="app_store",
+        plan_id=prepared.product_id,
+    )
+    return prepared
+
+
+@router.post("/apple/transactions")
+@limiter.route("20/minute")
+async def record_apple_purchase_endpoint(
+    request: Request,  # noqa: ARG001 -- framework contract
+    payload: RecordApplePurchaseRequest,
+    user_id: str = Depends(get_user_id),
+) -> ApplePurchaseResponse:
+    """Take a purchase from the phone that made or restored it."""
+    log.set(user={"id": user_id}, payment={"operation": "record_apple_purchase"})
+    try:
+        recorded = await record_purchase(user_id, payload.signed_transaction)
+    except AppleSignatureError as error:
+        log.audit("app store purchase refused", actor=user_id, provider="apple", reason=str(error))
+        raise HTTPException(status_code=400, detail="Apple did not sign this purchase") from error
+    except AppleVerificationUnavailable as error:
+        log.warning(f"{LogTag.PAYMENT} Apple purchase not verified yet", error=str(error))
+        raise HTTPException(status_code=503, detail="Apple could not be reached") from error
+    log.audit(
+        "app store purchase recorded",
+        actor=user_id,
+        provider="apple",
+        outcome=recorded.outcome.value,
+    )
+    return recorded
+
+
+@router.post("/webhooks/apple")
+async def handle_apple_webhook(payload: AppleWebhookPayload) -> PaymentWebhookAckResponse:
+    """Handle an App Store server notification; Apple's signature is what authenticates it."""
+    log.set(payment={"operation": "webhook"})
+    try:
+        result = await process_notification(payload.signedPayload)
+    except AppleSignatureError as error:
+        observe_payment_webhook(PaymentWebhookRejection.INVALID_SIGNATURE)
+        log.warning(f"{LogTag.PAYMENT} Invalid webhook signature", error=str(error))
+        raise HTTPException(status_code=401, detail="Invalid webhook signature") from error
+    except AppleVerificationUnavailable as error:
+        log.warning(f"{LogTag.PAYMENT} Webhook not verified; asking for it again", error=str(error))
+        raise HTTPException(status_code=503, detail="Could not verify the signature") from error
+    observe_payment_webhook(result.status)
+    log.set_ns("payment", event_type=result.event_type)
+    log.audit(
+        "payment webhook processed",
+        actor="apple-webhook",
+        event_type=result.event_type,
+        processing_status=result.status,
+    )
+    return _acknowledge(result)

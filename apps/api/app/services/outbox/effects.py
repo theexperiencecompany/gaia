@@ -45,7 +45,7 @@ async def _send_welcome_email(payload: SubscriptionWelcomeEmail) -> None:
         user_email=user.email,
         user_id=payload.user_id,
         idempotency_key=PRO_SUBSCRIPTION_EMAIL_IDEMPOTENCY_KEY_TEMPLATE.format(
-            subscription_id=payload.dodo_subscription_id
+            subscription_id=payload.subscription_id
         ),
     )
 

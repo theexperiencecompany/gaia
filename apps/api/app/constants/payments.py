@@ -40,6 +40,9 @@ class SubscriptionWorkflowSync(StrEnum):
     RESUME_PAUSED = "resume_paused"
 
 
+#: Why GAIA cannot cancel or bill a subscription Apple sold.
+SOLD_BY_APPLE_MESSAGE = "Apple manages this subscription. Change or cancel it with Apple."
+
 NO_USER_MESSAGE = "Could not identify the user, so their billing state is unavailable."
 
 #: Everything a checkout opened outside production prefills. The country
