@@ -1257,6 +1257,7 @@ class TestASearchLoadsItsBestMatches:
     async def _load(
         self, hits: Sequence[str], bindable: set[str], doc: str = "## GMAIL_X doc"
     ) -> "retrieval._LoadedMatches":
+        docs = AsyncMock(return_value=[doc] if doc else [])
         registry = MagicMock()
         registry.get_tool_meta.side_effect = lambda name: (
             SimpleNamespace(tool=_RANKED[name]) if name in _RANKED else None
@@ -1265,12 +1266,13 @@ class TestASearchLoadsItsBestMatches:
         registry.get_category.side_effect = lambda name: SimpleNamespace(
             require_integration=name.isupper()
         )
-        with patch.object(
-            retrieval, "_render_proxied_docs", AsyncMock(return_value=[doc] if doc else [])
-        ):
-            return await retrieval._load_best_matches(
+        with patch.object(retrieval, "_render_proxied_docs", docs):
+            loaded = await retrieval._load_best_matches(
                 retrieval._RetrievalScope("u1", "general", True), registry, hits, bindable, set()
             )
+        # A user's own MCP tool is only readable as that user.
+        assert {call.args[0] for call in docs.await_args_list} <= {"u1"}
+        return loaded
 
     async def test_the_top_matches_load_in_rank_order_each_as_its_kind_is_used(self) -> None:
         loaded = await self._load(["send_note", "GMAIL_X", "tiny_tool"], set(_RANKED))
@@ -1287,6 +1289,57 @@ class TestASearchLoadsItsBestMatches:
             loaded = await self._load(list(_RANKED), set(_RANKED))
 
         assert loaded.bound == ["send_note", "make_chart", "tiny_tool"]
+
+    async def test_a_match_this_agent_cannot_call_does_not_stop_the_next(self) -> None:
+        loaded = await self._load(["send_note", "tiny_tool"], {"tiny_tool"})
+
+        assert loaded.bound == ["tiny_tool"]
+
+    @pytest.mark.parametrize(
+        ("bindable", "loaded"),
+        [(None, ["tiny_tool"]), ({"tiny_tool"}, ["tiny_tool"]), ({"other"}, [])],
+        ids=["the whole registry", "its own tools", "a tool it does not have"],
+    )
+    async def test_a_search_loads_only_what_its_agent_can_call_and_says_so(
+        self, bindable: set[str] | None, loaded: list[str]
+    ) -> None:
+        registry = MagicMock()
+        registry.get_tool_names.return_value = ["tiny_tool"]
+        registry.get_tool_meta.return_value = SimpleNamespace(
+            tool=_RANKED["tiny_tool"], destructive=False
+        )
+        registry.get_category_of_tool.return_value = "general"
+        registry.get_category.return_value = SimpleNamespace(
+            require_integration=False, is_delegated=False
+        )
+        store = search_store(
+            lambda _op: [
+                SimpleNamespace(key="tiny_tool", score=0.9, namespace=("general",), value={})
+            ]
+        )
+        search = retrieval.get_retrieve_tools_function(
+            include_subagents=False, bindable_tool_names=bindable
+        )
+        with (
+            patch.object(retrieval, "get_tool_registry", AsyncMock(return_value=registry)),
+            patch.object(retrieval, "_get_user_context", AsyncMock(return_value=({"general"}, {}))),
+            patch.object(
+                retrieval,
+                "_user_mcp_tools",
+                AsyncMock(return_value=retrieval._UserMcpTools(set(), {})),
+            ),
+        ):
+            result = await search(
+                store=store,
+                config={"configurable": {"user_id": "u1"}},
+                query="a tiny thing",
+                exact_tool_names=[],
+            )
+
+        assert result["tools_to_bind"] == loaded
+        assert ("Loaded, call directly by name now: tiny_tool." in result["response_text"]) is bool(
+            loaded
+        )
 
     async def test_the_cap_is_met_exactly(self) -> None:
         full = "d" * retrieval.SEARCH_LOADS_MAX_CHARS
@@ -1314,10 +1367,13 @@ class TestASearchLoadsItsBestMatches:
         registry.get_tool_meta.return_value = None
         text = retrieval._render_discovery_response(
             retrieval._RankedHits(
-                ["send_note", "GMAIL_X", "tiny_tool"],
-                3,
+                ["send_note", "tiny_tool", "GMAIL_X", "GMAIL_Y", "make_chart"],
+                5,
                 25,
-                retrieval._LoadedMatches(["send_note"], {"GMAIL_X": "## GMAIL_X doc"}),
+                retrieval._LoadedMatches(
+                    ["send_note", "tiny_tool"],
+                    {"GMAIL_X": "## GMAIL_X doc", "GMAIL_Y": "## GMAIL_Y doc"},
+                ),
             ),
             registry,
             {},
@@ -1326,11 +1382,11 @@ class TestASearchLoadsItsBestMatches:
             False,
         )
 
-        payload, _, docs = text.rpartition("\n\n")
-        assert docs == "## GMAIL_X doc"
+        payload, *docs = text.split("\n\n")
+        assert docs == ["## GMAIL_X doc", "## GMAIL_Y doc"]
         assert json.loads(payload)["next"] == (
-            "Loaded, call directly by name now: send_note. "
-            "Loaded, run via execute with the schemas below: GMAIL_X. "
+            "Loaded, call directly by name now: send_note, tiny_tool. "
+            "Loaded, run via execute with the schemas below: GMAIL_X, GMAIL_Y. "
             "Load any other listed with retrieve_tools(exact_tool_names=[...]): internal tools "
             "bind and are called by name, integration tools (ALLCAPS) return schemas to run via "
             "execute and are never bound. Act on integrations yourself."

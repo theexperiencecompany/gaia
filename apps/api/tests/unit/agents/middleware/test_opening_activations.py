@@ -27,16 +27,18 @@ def _activation(integration_id: str) -> list[AnyMessage]:
     ]
 
 
-async def _first_reply(opens_with: Sequence[str], thread: Sequence[AnyMessage]) -> AIMessage:
-    """Return what the model node gets back for a call on thread in a run handed opens_with."""
+async def _first_reply(opens_with: Sequence[str] | None, thread: Sequence[AnyMessage]) -> AIMessage:
+    """Return what the model node gets back for a call on thread in a run handed opens_with; None never set it."""
+    handed = {} if opens_with is None else {"opens_with": list(opens_with)}
     request = ModelRequest(
         model=MagicMock(),
         messages=list(thread),
-        state=cast("Any", {"messages": list(thread), "opens_with": list(opens_with)}),
+        state=cast("Any", {"messages": list(thread), **handed}),
     )
-    response = await OpeningActivationsMiddleware().awrap_model_call(
-        request, AsyncMock(return_value=MODELS_OWN)
-    )
+    model = AsyncMock(return_value=MODELS_OWN)
+    response = await OpeningActivationsMiddleware().awrap_model_call(request, model)
+    if response is MODELS_OWN:
+        model.assert_awaited_once_with(request)
     return cast("AIMessage", response.result[0])
 
 
@@ -50,6 +52,7 @@ async def test_a_run_s_first_step_activates_everything_it_was_handed_once() -> N
 
     assert _opened(reply) == ["gmail", "todos"]
     assert len({call["id"] for call in reply.tool_calls}) == 2
+    assert reply.content == ""
 
 
 async def test_an_app_an_earlier_request_loaded_is_not_loaded_again() -> None:
@@ -62,6 +65,7 @@ async def test_an_app_an_earlier_request_loaded_is_not_loaded_again() -> None:
     ("opens_with", "thread"),
     [
         pytest.param([], [TASK], id="handed nothing"),
+        pytest.param(None, [TASK], id="a graph that hands nothing over"),
         pytest.param(["gmail"], [TASK, AIMessage("working")], id="already under way"),
         pytest.param(["gmail"], [AIMessage("a thread with no request")], id="no request"),
         pytest.param(["gmail"], [*_activation("gmail"), TASK], id="everything still active"),
@@ -77,6 +81,6 @@ async def test_an_app_an_earlier_request_loaded_is_not_loaded_again() -> None:
     ],
 )
 async def test_every_other_step_is_the_models(
-    opens_with: list[str], thread: list[AnyMessage]
+    opens_with: list[str] | None, thread: list[AnyMessage]
 ) -> None:
     assert await _first_reply(opens_with, thread) is MODELS_OWN.result[0]

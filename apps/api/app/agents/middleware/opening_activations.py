@@ -37,7 +37,7 @@ class OpeningActivationsMiddleware(AgentMiddleware):
     async def awrap_model_call(
         self, request: ModelRequest, handler: ModelCallHandler
     ) -> ModelResponse:
-        state = cast("GaiaAgentState", request.state)
+        state: GaiaAgentState = cast("GaiaAgentState", request.state)
         opening = _to_open(state.get("opens_with", []), request.messages)
         if not opening:
             return await handler(request)

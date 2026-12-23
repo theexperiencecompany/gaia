@@ -894,12 +894,13 @@ async def _load_best_matches(
         proxied = _is_execute_routed(tool_registry, name, mcp_tool_names)
         meta = tool_registry.get_tool_meta(name)
         if proxied:
-            schema = "".join(await _render_proxied_docs(scope.user_id, [name]))
+            rendered = await _render_proxied_docs(scope.user_id, [name])
+            schema = rendered[0] if rendered else None
         elif meta is not None and name in bindable:
             schema = json.dumps(convert_to_openai_tool(meta.tool))
         else:
-            continue
-        if not schema or len(schema) > room:
+            schema = None
+        if schema is None or len(schema) > room:
             continue
         room -= len(schema)
         if proxied:
