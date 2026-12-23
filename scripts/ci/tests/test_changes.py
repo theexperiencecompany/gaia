@@ -632,7 +632,7 @@ def _affected(repo: Path, tmp_path: Path, **env: str) -> str:
     bin_dir = tmp_path / "python"
     bin_dir.mkdir()
     stub = bin_dir / "python3"
-    stub.write_text('#!/bin/sh\nshift\necho "$@"\n')
+    stub.write_text('#!/bin/sh\n[ "$1 $2" = "-m lib.nx_affected" ] && shift 2 && echo "$@"\n')
     stub.chmod(0o755)
     return subprocess.run(
         ["bash", str(SCRIPT), "affected"],
