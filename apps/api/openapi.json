@@ -6866,6 +6866,16 @@
             "description": "Frontend path to redirect after OAuth completes",
             "title": "Redirect Path",
             "type": "string"
+          },
+          "return_to": {
+            "default": "web",
+            "description": "Where the sign-in ends: the web page at redirect_path, or back in the phone app",
+            "enum": [
+              "web",
+              "phone"
+            ],
+            "title": "Return To",
+            "type": "string"
           }
         },
         "title": "ConnectIntegrationRequest",

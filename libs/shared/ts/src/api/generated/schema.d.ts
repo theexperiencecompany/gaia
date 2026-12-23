@@ -9643,6 +9643,13 @@ export interface components {
              * @default /integrations
              */
             redirect_path?: string;
+            /**
+             * Return To
+             * @description Where the sign-in ends: the web page at redirect_path, or back in the phone app
+             * @default web
+             * @enum {string}
+             */
+            return_to?: "web" | "phone";
         };
         /**
          * ConnectIntegrationResponse

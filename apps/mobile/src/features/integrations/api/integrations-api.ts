@@ -15,16 +15,16 @@ export async function fetchIntegrations(): Promise<MyIntegrationItem[]> {
 
 export const connectIntegration = (
   id: string,
-  request: ConnectIntegrationRequest,
+  request: Partial<ConnectIntegrationRequest>,
 ) =>
   api.post<ConnectIntegrationResponse>(
     `/integrations/connect/${encodeURIComponent(id.toLowerCase())}`,
-    request,
+    { ...request, return_to: "phone" },
   );
 
 /** Add a community integration to the user's own. */
 export const addIntegration = (id: string) =>
   api.post<AddIntegrationResponse>(
     `/integrations/public/${encodeURIComponent(id)}/add`,
-    {},
+    { return_to: "phone" },
   );

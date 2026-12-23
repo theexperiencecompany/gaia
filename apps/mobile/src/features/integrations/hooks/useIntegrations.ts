@@ -1,6 +1,8 @@
 import type { MyIntegrationItem } from "@gaia/shared/api/generated";
+import { readConnectReturn } from "@gaia/shared/utils/connectReturn";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as WebBrowser from "expo-web-browser";
+import { CONNECT_RETURN_URI } from "@/lib/constants";
 import {
   fetchIntegrations,
   addIntegration as postAdd,
@@ -34,9 +36,11 @@ export function useIntegrations() {
   } = useQuery({
     ...INTEGRATIONS_QUERY,
     staleTime: 30_000,
+    // A sign-in can finish while another app is in front.
+    refetchOnWindowFocus: true,
   });
 
-  /** Runs the service's own sign-in when it asks for one, then reads the result from the user's list. */
+  /** Runs the service's own sign-in over the app when it asks for one, then brings the user's list up to date. */
   const finish = async (
     id: string,
     started: {
@@ -45,10 +49,21 @@ export function useIntegrations() {
       toolsCount: number | null;
     },
   ): Promise<ConnectOutcome> => {
-    if (started.status === "redirect" && started.redirectUrl)
-      await WebBrowser.openBrowserAsync(started.redirectUrl);
-    const latest = await queryClient.fetchQuery(INTEGRATIONS_QUERY);
+    const signIn =
+      started.status === "redirect" && started.redirectUrl
+        ? await WebBrowser.openAuthSessionAsync(
+            started.redirectUrl,
+            CONNECT_RETURN_URI,
+          )
+        : null;
+    const latest = await queryClient.fetchQuery({
+      ...INTEGRATIONS_QUERY,
+      staleTime: 0,
+    });
+    if (signIn?.type === "success")
+      return { status: readConnectReturn(signIn.url), toolsCount: null };
     if (started.status === "redirect") {
+      // Closed by hand: the sign-in may still have finished first.
       const isConnected = latest.some(
         (item) => item.id === id && item.status === "connected",
       );

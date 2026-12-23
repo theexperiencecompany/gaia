@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from httpx import AsyncClient
 import pytest
 
+from app.constants.auth import MOBILE_CONNECT_RETURN_PATH
 from app.constants.integrations import IntegrationStatus
 from app.helpers.integration_helpers import ParsedIntegrationSlug
 from app.models.integration_models import (
@@ -357,7 +358,7 @@ class TestAddPublicIntegration:
 
             resp = await client.post(
                 f"{BASE}/public/integ3/add",
-                json={"redirect_path": "/settings", "bearer_token": "tok-1"},
+                json={"return_to": "phone", "bearer_token": "tok-1"},
             )
 
         assert resp.status_code == 200
@@ -369,7 +370,7 @@ class TestAddPublicIntegration:
             integration_id="integ3",
             integration_name="New Integ",
             requires_auth=False,
-            redirect_path="/settings",
+            redirect_path=MOBILE_CONNECT_RETURN_PATH,
             server_url="https://mcp.example.com",
             is_platform=False,
             bearer_token="tok-1",

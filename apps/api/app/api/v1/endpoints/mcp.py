@@ -40,7 +40,7 @@ from app.services.mcp.oauth_callback import (
     resolve_provider_error,
     sanitized_error_code,
 )
-from app.services.oauth.oauth_state_service import is_safe_redirect_path
+from app.services.oauth.oauth_state_service import connect_return_url, is_safe_redirect_path
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import McpConnectionTested
 from shared.py.wide_events import McpContext, log
@@ -164,7 +164,7 @@ class _McpCallback:
 
     def failure(self, error: str) -> str:
         return (
-            f"{self.frontend_url}{self.redirect_path}"
+            f"{connect_return_url(self.frontend_url, self.redirect_path)}"
             f"?id={self.integration_id}&status=failed&error={error}"
         )
 
@@ -293,5 +293,6 @@ async def mcp_oauth_callback(
         user_id=user_id,
     )
     return RedirectResponse(
-        url=f"{frontend_url}{redirect_path}?id={integration_id}&status=connected&name={quote(integration_name)}"
+        url=f"{connect_return_url(frontend_url, redirect_path)}"
+        f"?id={integration_id}&status=connected&name={quote(integration_name)}"
     )

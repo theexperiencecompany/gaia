@@ -13,6 +13,7 @@ from app.config.workos import get_workos_client
 from app.constants.auth import (
     DESKTOP_DEEP_LINK,
     DESKTOP_NONCE_MAX_LENGTH,
+    MOBILE_CONNECT_RETURN_PATH,
     MOBILE_DEEP_LINK,
     OAUTH_FLOW_DESKTOP,
     OAUTH_FLOW_MOBILE,
@@ -38,6 +39,7 @@ from app.services.oauth.composio_callback import (
 from app.services.oauth.metrics import OAuthCallbackOutcome, OAuthFlow, observe_oauth_callback
 from app.services.oauth.oauth_service import store_user_info
 from app.services.oauth.oauth_state_service import (
+    connect_return_url,
     is_safe_redirect_path,
     validate_and_consume_oauth_state,
 )
@@ -584,7 +586,8 @@ def _composio_failure(
     outcome: OAuthCallbackOutcome = OAuthCallbackOutcome.FAILED,
 ) -> RedirectResponse:
     observe_oauth_callback(OAuthFlow.INTEGRATION, outcome)
-    return RedirectResponse(url=f"{settings.FRONTEND_URL}{redirect_path}?oauth_error={error}")
+    destination = connect_return_url(settings.FRONTEND_URL, redirect_path)
+    return RedirectResponse(url=f"{destination}?oauth_error={error}")
 
 
 @router.get("/composio/callback", response_class=RedirectResponse)
@@ -616,6 +619,8 @@ async def composio_callback(
         return _composio_failure("/redirect", "invalid_state")
 
     redirect_path = state_data["redirect_path"]
+    # The web answers a broken callback on its own page; the phone has only the one way back.
+    broken_path = redirect_path if redirect_path == MOBILE_CONNECT_RETURN_PATH else "/redirect"
 
     # Handle failed connection early
     if status != "success":
@@ -653,10 +658,10 @@ async def composio_callback(
             error=str(e),
             exc_info=True,
         )
-        return _composio_failure("/redirect", "failed")
+        return _composio_failure(broken_path, "failed")
     if isinstance(outcome, ConnectionRejected):
         if outcome.reason in ("account_not_found", "user_missing"):
-            return _composio_failure("/redirect", "failed")
+            return _composio_failure(broken_path, "failed")
         return _composio_failure(
             redirect_path, "failed" if outcome.reason == "config_missing" else outcome.reason
         )
@@ -669,7 +674,7 @@ async def composio_callback(
     observe_oauth_callback(OAuthFlow.INTEGRATION, OAuthCallbackOutcome.OK)
     separator = "?" if "?" not in redirect_path else "&"
     return RedirectResponse(
-        url=f"{settings.FRONTEND_URL}{redirect_path}{separator}"
+        url=f"{connect_return_url(settings.FRONTEND_URL, redirect_path)}{separator}"
         f"oauth_success=true&integration={outcome.integration_id}"
         f"&{ACCOUNT_OUTCOME_PARAM}={outcome.outcome}"
     )
