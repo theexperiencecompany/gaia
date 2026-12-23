@@ -69,11 +69,12 @@ function toWatch(
   };
 }
 
-function atMoment(iso: string): TaskWhen {
+/** A one-time start is late only while it has not happened. */
+function atMoment(iso: string, hasStarted: boolean): TaskWhen {
   const moment = parseISO(iso);
   return {
     ...onDate(moment, format(moment, "HH:mm")),
-    overdue: moment < new Date(),
+    overdue: !hasStarted && moment < new Date(),
   };
 }
 
@@ -85,7 +86,9 @@ function whenOf(
   const read = (): TaskWhen => {
     switch (trigger.kind) {
       case "at":
-        return trigger.run_at ? atMoment(trigger.run_at) : NO_WHEN;
+        return trigger.run_at
+          ? atMoment(trigger.run_at, trigger.fire_count > 0)
+          : NO_WHEN;
       case "schedule": {
         const when = onSchedule(
           trigger.cron ?? "",
@@ -195,9 +198,10 @@ export function toTask(
     ...(due && task.assignee === "gaia" ? [due] : []),
   ];
   const checks = task.triggers
-    .filter((trigger) => trigger.set_by === "gaia" && trigger.next_fire_at)
-    .map((trigger) => trigger.next_fire_at ?? "")
-    .sort();
+    .flatMap((trigger) =>
+      trigger.set_by === "gaia" ? (trigger.next_fire_at ?? []) : [],
+    )
+    .sort((a, b) => a.localeCompare(b));
   return {
     ...panelOf(task, titleOf),
     id: task.id,

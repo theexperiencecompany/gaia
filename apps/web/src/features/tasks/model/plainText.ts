@@ -16,7 +16,6 @@ function blocksOf(node: Nodes): string[] {
 /** What GAIA wrote in markdown as one line of plain words, for a row it has to fit. */
 export function plainText(markdown: string): string {
   return blocksOf(parser.parse(markdown))
-    .map((block) => block.replace(/\s+/g, " ").trim())
-    .filter(Boolean)
+    .flatMap((block) => block.replace(/\s+/g, " ").trim() || [])
     .join(" ");
 }

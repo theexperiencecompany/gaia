@@ -126,6 +126,11 @@ class TestTask:
             ApprovalDetail(label="Priority", value="high")
         ]
 
+    @pytest.mark.parametrize(("who", "said"), [("user", "You"), ("gaia", "GAIA")])
+    def test_who_does_a_task_is_named_as_the_user_would(self, who: str, said: str) -> None:
+        described = describe("create_task", {"title": "Buy milk", "who": who})
+        assert described.details == [ApprovalDetail(label="Who does it", value=said)]
+
     def test_a_task_with_no_due_date_drops_the_when(self) -> None:
         assert headline_of("create_task", {"title": "Pay rent"}) == (
             f"Add {quoted('Pay rent')} to your tasks"

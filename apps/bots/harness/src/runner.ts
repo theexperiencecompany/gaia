@@ -27,6 +27,8 @@ const DEFAULT_API_PORT = "8000";
 
 /** How long a restart turn waits for the reply to reach its restartAfterSends-th message. */
 const RESTART_TRIGGER_TIMEOUT_MS = 60_000;
+/** How long a turn waited for by its assertions listens on for a delivery too many. */
+const QUIET_AFTER_PASS_MS = 10_000;
 
 /**
  * Resolves the API base URL: explicit arg → `GAIA_API_URL` → `API_PORT` on
@@ -150,12 +152,12 @@ async function taskFailures(
   const created = listed.tasks.filter(
     (task) => new Date(task.created_at) >= since,
   );
-  const failures = created
-    .filter((task) => assertion.noTasksTitled?.includes(task.title))
-    .map(
-      (task) =>
-        `a task titled ${JSON.stringify(task.title)} was created at ${task.created_at}`,
-    );
+  const unwanted = new Set(assertion.noTasksTitled);
+  const failures = created.flatMap((task) =>
+    unwanted.has(task.title)
+      ? `a task titled ${JSON.stringify(task.title)} was created at ${task.created_at}`
+      : [],
+  );
   if (assertion.createdTasks) {
     const got = created.map((task) => task.title).sort();
     const want = [...assertion.createdTasks].sort();
@@ -213,6 +215,28 @@ function settle(settleMs: number, cutShort: Promise<void>): Promise<void> {
       resolve();
     });
   });
+}
+
+/**
+ * {@link settle} for a turn that waits for a scheduled delivery: over once the turn's
+ * assertions hold and {@link QUIET_AFTER_PASS_MS} more have passed, so a second
+ * delivery still fails it, and settleMs is only how long it may take.
+ */
+export async function settleUntilPassed(
+  settleMs: number,
+  cutShort: Promise<void>,
+  transcript: TranscriptRecorder,
+  before: number,
+  expected: readonly ScenarioAssertion[],
+): Promise<void> {
+  const passed = transcript.until((events) =>
+    expected.every(
+      (assertion) =>
+        evaluateAssertion(events.slice(before), assertion).length === 0,
+    ),
+  );
+  await settle(settleMs, Promise.race([cutShort, passed]));
+  await settle(QUIET_AFTER_PASS_MS, cutShort);
 }
 
 /**
@@ -375,10 +399,17 @@ export async function runScenario(
       }
       // Settle BEFORE slicing: a late outbound delivery belongs to the turn
       // that caused it, and its assertions must be able to see it.
-      await settle(
-        turn.settleMs ?? settleMsOverride ?? scenario.settleMs ?? 0,
-        cutShort,
-      );
+      const settleMs =
+        turn.settleMs ?? settleMsOverride ?? scenario.settleMs ?? 0;
+      await (turn.settleUntilPassed
+        ? settleUntilPassed(
+            settleMs,
+            cutShort,
+            transcript,
+            before,
+            turn.expect ?? [],
+          )
+        : settle(settleMs, cutShort));
       const turnEvents = transcript.getEvents().slice(before);
       for (const assertion of turn.expect ?? []) {
         for (const failure of [

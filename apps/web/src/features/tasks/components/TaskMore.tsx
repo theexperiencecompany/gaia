@@ -18,8 +18,8 @@ import {
   PickProperty,
   Property,
 } from "@/features/tasks/components/Property";
+import { PRIORITIES } from "@/features/tasks/components/priorities";
 import { Section } from "@/features/tasks/components/Section";
-import { PRIORITIES } from "@/features/tasks/components/TaskFacts";
 import WhenEnds from "@/features/tasks/components/WhenEnds";
 import { isRepeating, takesPriority } from "@/features/tasks/model/taskModel";
 import type { ChatApp, Task } from "@/features/tasks/model/taskModel.types";
@@ -108,12 +108,12 @@ function StopsRow({ task, update }: { task: Task; update: Update }) {
   );
 }
 
+const NAMES = new Intl.ListFormat("en");
+
 /** Whether GAIA may change anything in the apps; the whole row switches it. */
 function ReadOnlyRow({ task, update }: { task: Task; update: Update }) {
   const isOn = task.isReadOnly;
-  const names = new Intl.ListFormat("en").format(
-    task.apps.map((app) => app.name),
-  );
+  const names = NAMES.format(task.apps.map((app) => app.name));
   return (
     <Tooltip delay={300}>
       <Tooltip.Trigger

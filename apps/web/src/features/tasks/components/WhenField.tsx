@@ -6,7 +6,7 @@ import { getLocalTimeZone, parseDate, Time } from "@internationalized/date";
 import { toneVariants } from "@shared/cards/tone";
 import { describeCron } from "@shared/utils/cron";
 import { useLocale } from "next-intl";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import { I18nProvider } from "react-aria-components";
 import { calendarVariants } from "@/components/shared/calendarVariants";
 import {
@@ -18,17 +18,14 @@ import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
 import { AppIcon } from "@/features/tasks/components/AppIcon";
 import EventPane from "@/features/tasks/components/EventPane";
+import { EDITOR_FIELD } from "@/features/tasks/components/editorField";
 import { PropertyRow } from "@/features/tasks/components/PropertyRow";
 import Segmented from "@/features/tasks/components/Segmented";
 import { TimezoneAutocomplete } from "@/features/tasks/components/TimezoneAutocomplete";
 import { WHEN_ICONS } from "@/features/tasks/components/taskIcons";
 import { WatchIcon } from "@/features/tasks/components/WatchIcon";
 import WhenEnds from "@/features/tasks/components/WhenEnds";
-import {
-  EDITOR_FIELD,
-  Field,
-  TextAction,
-} from "@/features/tasks/components/WhenParts";
+import { Field, TextAction } from "@/features/tasks/components/WhenParts";
 import { isRepeating } from "@/features/tasks/model/taskModel";
 import type {
   TaskWhen,
@@ -498,14 +495,14 @@ function WhenEditor({
   const [mode, setMode] = useState<Mode>(() => modeOf(when) ?? "date");
 
   // What each mode held before you switched away, so looking at another one loses nothing.
-  const [kept, setKept] = useState<Partial<Record<Mode, TaskWhen>>>({});
+  const kept = useRef<Partial<Record<Mode, TaskWhen>>>({});
 
   const choose = (next: Mode) => {
     if (next === mode) return;
     const current = modeOf(when);
-    if (current) setKept({ ...kept, [current]: when });
+    if (current) kept.current[current] = when;
     setMode(next);
-    const before = kept[next];
+    const before = kept.current[next];
     if (before) onChange(before);
     // Repeating has a sensible default, so choosing it sets it; a date and an event are picked.
     else if (next === "repeat" && when.kind !== "schedule") {

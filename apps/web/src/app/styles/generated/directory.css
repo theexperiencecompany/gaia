@@ -267,6 +267,7 @@
 @source "../../../features/use-cases/icons/TemplateIconParts.tsx";
 @source "../../../features/use-cases/icons/TemplateIcons.tsx";
 @source "../../../features/use-cases/lib/serverTemplatesApi.ts";
+@source "../../../features/use-cases/utils/templateAuthor.ts";
 @source "../../../lib/docs-links/data/alternative-links.ts";
 @source "../../../lib/docs-links/data/compare-links.ts";
 @source "../../../lib/docs-links/data/learn-links.ts";

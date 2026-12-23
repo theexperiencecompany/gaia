@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from tests.helpers import create_test_engine, worker_database_url
 
 from app.db.schema_migrations import CONNECTION_ATTRIBUTE, alembic_config
+from app.db.tables.rollback_log import LOG_CHANGE, MONGO_DOCUMENT_ID
 
 fill = import_module("app.db.migrations.versions.0026_fill_tasks")
 
@@ -830,3 +831,27 @@ async def test_going_back_names_the_todos_and_workflows_again(db: AsyncEngine) -
     ]
     assert await _rows(db, "SELECT id FROM todos") == [(todo,)]
     assert await _rows(db, "SELECT id FROM workflows ORDER BY 1") == [("wf_1",), ("wf_copy",)]
+
+
+_LOGGED = """
+SELECT c.relname FROM pg_trigger t
+JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_proc p ON p.oid = t.tgfoid
+WHERE p.proname = :change ORDER BY 1
+"""
+
+
+async def test_writes_are_logged_for_mongo_only_on_the_side_that_can_go_back_to_it(
+    db: AsyncEngine,
+) -> None:
+    async def logged() -> set[str]:
+        async with db.connect() as connection:
+            return set(await connection.scalars(text(_LOGGED), {"change": LOG_CHANGE}))
+
+    assert await logged() == set(MONGO_DOCUMENT_ID)
+    await _upgrade(db)
+    assert await logged() == set()
+    await _upgrade(db, BEFORE)
+    assert await logged() == set(MONGO_DOCUMENT_ID)
+    async with db.begin() as connection:
+        todo = await _todo(connection, 1)
+    assert (todo, "todos") in await _rows(db, "SELECT id, table_name FROM row_changes")

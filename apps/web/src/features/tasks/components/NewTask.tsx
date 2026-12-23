@@ -36,6 +36,7 @@ export function NewTodoRow({
         value={title}
         onChange={(event) => setTitle(event.target.value)}
         onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
           if (event.key === "Enter") commit();
           if (event.key === "Escape") onDone();
         }}

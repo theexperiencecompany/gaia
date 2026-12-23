@@ -1615,7 +1615,7 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
-    "cause": string;
+    "trigger_type": string;
     "is_system": boolean;
   };
   "task:reminder_rang": {

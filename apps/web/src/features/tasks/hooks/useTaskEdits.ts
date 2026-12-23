@@ -62,7 +62,7 @@ export function useTaskEdits(saved: Task): {
   const [draft, setDraft] = useState<Patch>({});
   const waiting = useRef<Patch>({});
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const queue = useRef(Promise.resolve());
+  const queue = useRef<Promise<void>>(undefined);
   const opened = useRef(saved);
 
   // A line typed here keeps the id it was given, so the field under the cursor is never swapped for another.
@@ -146,7 +146,9 @@ export function useTaskEdits(saved: Task): {
     const patch = waiting.current;
     if (Object.keys(patch).length === 0) return;
     waiting.current = {};
-    queue.current = queue.current.then(() => save(patch));
+    queue.current = (queue.current ?? Promise.resolve()).then(() =>
+      save(patch),
+    );
   }, [save]);
 
   const update = useCallback(

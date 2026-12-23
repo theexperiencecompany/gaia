@@ -9,7 +9,7 @@
       "workers": "5",
       "serial": "false",
       "after": [],
-      "timeout_minutes": "45",
+      "timeout_minutes": "20",
       "engines": "false",
       "chromium": "false"
     },
@@ -22,7 +22,7 @@
       "workers": "7",
       "serial": "false",
       "after": ["shared-suite"],
-      "timeout_minutes": "45",
+      "timeout_minutes": "20",
       "engines": "false",
       "chromium": "false"
     },
@@ -35,7 +35,7 @@
       "workers": "5",
       "serial": "false",
       "after": [],
-      "timeout_minutes": "45",
+      "timeout_minutes": "20",
       "engines": "false",
       "chromium": "false"
     },
@@ -48,7 +48,7 @@
       "workers": "5",
       "serial": "false",
       "after": [],
-      "timeout_minutes": "45",
+      "timeout_minutes": "20",
       "engines": "false",
       "chromium": "false"
     },
@@ -61,7 +61,7 @@
       "workers": "4",
       "serial": "false",
       "after": [],
-      "timeout_minutes": "45",
+      "timeout_minutes": "20",
       "engines": "false",
       "chromium": "true"
     },
@@ -74,7 +74,7 @@
       "workers": "4",
       "serial": "false",
       "after": [],
-      "timeout_minutes": "45",
+      "timeout_minutes": "20",
       "engines": "false",
       "chromium": "false"
     },
@@ -87,22 +87,35 @@
       "workers": "4",
       "serial": "false",
       "after": [],
-      "timeout_minutes": "45",
+      "timeout_minutes": "20",
       "engines": "false",
       "chromium": "false"
     },
     {
       "name": "integration-runtime",
       "paths": "tests/integration",
-      "ignore": "--ignore=tests/integration/real/test_device_bridge_e2e.py --ignore=tests/integration/real/browser --ignore=tests/integration/render/test_edition_families_render.py --ignore=tests/integration/render/test_edition_codes_scan.py --ignore=tests/integration/render/test_edition_reading_system.py --ignore=tests/integration/render/test_edition_fonts_render.py",
+      "ignore": "--ignore=tests/integration/real --ignore=tests/integration/render/test_edition_families_render.py --ignore=tests/integration/render/test_edition_codes_scan.py --ignore=tests/integration/render/test_edition_reading_system.py --ignore=tests/integration/render/test_edition_fonts_render.py",
       "node": "true",
       "services": "true",
       "workers": "4",
       "serial": "false",
       "after": [],
-      "timeout_minutes": "45",
+      "timeout_minutes": "20",
       "engines": "false",
       "chromium": "true"
+    },
+    {
+      "name": "integration-real",
+      "paths": "tests/integration/real",
+      "ignore": "--ignore=tests/integration/real/test_device_bridge_e2e.py --ignore=tests/integration/real/browser",
+      "node": "false",
+      "services": "true",
+      "workers": "4",
+      "serial": "false",
+      "after": [],
+      "timeout_minutes": "20",
+      "engines": "false",
+      "chromium": "false"
     },
     {
       "name": "integration-fonts",
@@ -113,20 +126,33 @@
       "workers": "4",
       "serial": "false",
       "after": [],
-      "timeout_minutes": "45",
+      "timeout_minutes": "20",
       "engines": "false",
       "chromium": "true"
     },
     {
       "name": "integration-render",
-      "paths": "tests/integration/render/test_edition_families_render.py tests/integration/render/test_edition_codes_scan.py tests/integration/render/test_edition_reading_system.py",
+      "paths": "tests/integration/render/test_edition_families_render.py",
       "ignore": "",
       "node": "false",
       "services": "true",
       "workers": "4",
       "serial": "false",
       "after": [],
-      "timeout_minutes": "45",
+      "timeout_minutes": "20",
+      "engines": "false",
+      "chromium": "true"
+    },
+    {
+      "name": "integration-codes",
+      "paths": "tests/integration/render/test_edition_codes_scan.py tests/integration/render/test_edition_reading_system.py",
+      "ignore": "",
+      "node": "false",
+      "services": "true",
+      "workers": "4",
+      "serial": "false",
+      "after": [],
+      "timeout_minutes": "20",
       "engines": "false",
       "chromium": "true"
     },
@@ -139,7 +165,7 @@
       "workers": "0",
       "serial": "true",
       "after": [],
-      "timeout_minutes": "45",
+      "timeout_minutes": "20",
       "engines": "false",
       "chromium": "false"
     },

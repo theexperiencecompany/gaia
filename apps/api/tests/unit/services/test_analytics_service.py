@@ -416,16 +416,16 @@ class TestUserActive:
     async def test_agent_work_never_marks_the_user_active(self, posthog_events):
         """A scheduled task running for an idle user is not that user being active."""
         with analytics_context(worker_context(Trigger.SCHEDULE)):
-            capture(USER_1, TaskRan(cause="schedule", is_system=False))
+            capture(USER_1, TaskRan(trigger_type="schedule", is_system=False))
         with analytics_context(_user_context(EntrySurface.WEB).acting_as(Actor.AGENT)):
-            capture(USER_1, TaskRan(cause="manual", is_system=False))
+            capture(USER_1, TaskRan(trigger_type="manual", is_system=False))
         await drain_at_most_once_sends()
 
         assert self._active_marks(posthog_events) == []
 
     async def test_a_task_the_user_runs_marks_them_active(self, posthog_events):
         with analytics_context(_user_context(EntrySurface.WEB)):
-            capture(USER_1, TaskRan(cause="manual", is_system=False))
+            capture(USER_1, TaskRan(trigger_type="manual", is_system=False))
             await drain_at_most_once_sends()
 
         assert [mark["distinct_id"] for mark in self._active_marks(posthog_events)] == [

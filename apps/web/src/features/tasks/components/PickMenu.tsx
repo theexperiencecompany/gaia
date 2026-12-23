@@ -27,6 +27,7 @@ export default function PickMenu({
   isMultiple: boolean;
   onPick: (id: string) => void;
 }) {
+  const chosen = new Set(selected);
   return (
     <Dropdown>
       <GaiaButton
@@ -58,7 +59,7 @@ export default function PickMenu({
               className="gap-2"
             >
               {option.label}
-              {selected.includes(option.id) && (
+              {chosen.has(option.id) && (
                 <Tick02Icon className="ml-auto size-4 text-zinc-400" />
               )}
             </Dropdown.Item>

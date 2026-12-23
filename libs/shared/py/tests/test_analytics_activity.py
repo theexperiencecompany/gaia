@@ -34,7 +34,7 @@ def test_the_active_user_action_counts_exactly_the_events_that_mark_a_day_active
     assert steps == {model.event for model in ACTIVE_USE_EVENTS}
 
 
-@pytest.mark.parametrize("event", [SUBMITTED, TaskRan(cause="manual", is_system=False)])
+@pytest.mark.parametrize("event", [SUBMITTED, TaskRan(trigger_type="manual", is_system=False)])
 def test_a_message_or_a_task_run_by_the_user_is_use(
     event: ChatMessageSubmitted | TaskRan,
 ) -> None:
@@ -42,7 +42,7 @@ def test_a_message_or_a_task_run_by_the_user_is_use(
 
 
 def test_the_same_event_done_by_the_agent_is_not() -> None:
-    assert not is_active_use(TaskRan(cause="schedule", is_system=False), AGENT)
+    assert not is_active_use(TaskRan(trigger_type="schedule", is_system=False), AGENT)
 
 
 def test_the_same_event_done_by_staff_impersonating_the_user_is_not() -> None:
