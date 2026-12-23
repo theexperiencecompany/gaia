@@ -317,7 +317,7 @@ rule/why/exact-fix/doc-pointer on failure (see `tools/lints/`).
 - Nx Cloud is disabled (`NX_NO_CLOUD=true`; plan exceeded — deliberate, don't
   re-enable). There is NO remote nx cache: each CI job recomputes everything.
   The Next.js compiler cache IS persisted (`actions/cache` on
-  `apps/web/.next/cache` in ci.yml ts-build-test + desktop-pr-build prepare).
+  `apps/web/.next/cache` in web-build.yml, the one job that builds the website).
 - `nx.json` `defaultBase` is `master` (the single base branch). CI passes
   explicit bases; `defaultBase` matters for local `nx affected` / mise tasks.
 - Every tool version has one declaration: Node in `.node-version`, pnpm in
@@ -351,10 +351,9 @@ rule/why/exact-fix/doc-pointer on failure (see `tools/lints/`).
   a broken metadata store and every suite then died after 30 vhost attempts.
 - Wall-clock per PR ≈ the slowest `test-python` slice; the slices run
   concurrently on separate runners, so the lane costs `max(slice)`, not their sum.
-- `pnpm install --filter <pkg>` does NOT meaningfully shrink installs here:
-  with our lockfile it still materializes the full virtual store (verified:
-  filtered install still unpacked `next`, ~1.4 GB). Don't reach for it as a
-  CI optimization.
+- `setup-node-pnpm`'s `filter` shrinks an install when it names a package and its
+  dependencies, braces included: on a hosted runner the whole workspace takes
+  35-55 s, `{./apps/web}...` 29-40 s and the bots 19-24 s (2026-12-23, 3 runs each).
 - Wall-clock perf assertions in tests must budget for shared-runner jitter
   (a 500ms bound flaked at 506ms; use order-of-magnitude tripwires, ~2x the
   observed worst case).
