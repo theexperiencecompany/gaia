@@ -3909,6 +3909,7 @@ class TestAStalledStreamFailsFastToTheFallback:
     """
 
     _DEADLINE = 0.2
+    _REPLY_DEADLINE = 0.6
     _CEILING = 5.0
     _ON_WORKERS_AI = RunnableConfig(configurable={"provider": "cloudflare"})
 
@@ -3920,6 +3921,9 @@ class TestAStalledStreamFailsFastToTheFallback:
         )
         monkeypatch.setattr(
             client_module, "LLM_CHUNK_IDLE_DEADLINE_SECONDS", self._DEADLINE, raising=False
+        )
+        monkeypatch.setattr(
+            client_module, "LLM_REPLY_DEADLINE_SECONDS", self._REPLY_DEADLINE, raising=False
         )
 
     async def _ask(self, llm: Runnable, **kwargs: Any) -> tuple[Any, float]:
@@ -3949,7 +3953,7 @@ class TestAStalledStreamFailsFastToTheFallback:
         assert requests_served[0] == 1
         assert REGISTRY.get_sample_value("gaia_llm_call_total", labels) == before + 1
         (downgrade,) = [r for r in records if "falling back" in r["message"]]
-        assert downgrade["extra"]["error_type"] == "LLMStreamStallError"
+        assert downgrade["extra"]["error_type"] == "LLMStallError"
         assert downgrade["extra"]["error_family"] == "timeout"
 
     @pytest.mark.regression
@@ -3970,7 +3974,7 @@ class TestAStalledStreamFailsFastToTheFallback:
             [sse_response(SilentAfterStream()) for _ in range(LLM_RETRY_MAX_ATTEMPTS)]
         )
 
-        with pytest.raises(llm_exceptions.LLMStreamStallError):
+        with pytest.raises(llm_exceptions.LLMStallError):
             await self._ask(llm)
 
         assert requests_served[0] == LLM_RETRY_MAX_ATTEMPTS
@@ -4000,13 +4004,57 @@ class TestAStalledStreamFailsFastToTheFallback:
 
         assert reply.content == "whole"
 
+    @pytest.mark.regression
+    async def test_an_unstreamed_call_that_never_answers_falls_back_within_its_own_deadline(
+        self,
+    ) -> None:
+        """Regression: a one-shot held the mail job 300 s, the whole call's ceiling, and it failed."""
+        reply_body = httpx.Response(200, json=_completion_body("too late"))
+        llm, requests_served = workers_ai_over([reply_body], streaming=False, delay=self._CEILING)
+
+        reply, elapsed = await self._ask(
+            llm, fallback=RunnableLambda(lambda _: AIMessage(content="fallback-ok"))
+        )
+
+        assert reply.content == "fallback-ok"
+        assert self._REPLY_DEADLINE <= elapsed < self._CEILING / 2
+        assert requests_served[0] == 1
+
+    @pytest.mark.regression
+    async def test_a_fallback_that_never_answers_is_asked_again(self) -> None:
+        """Regression: the first provider refused at once and the second hung, so nothing was left to try."""
+        answered = httpx.Response(200, json=_completion_body("second try"))
+        silent, _ = workers_ai_over([answered], streaming=False, delay=self._CEILING)
+        prompt, _ = workers_ai_over([answered], streaming=False)
+        attempts = iter([silent, prompt])
+
+        async def _second_provider(_: object) -> object:
+            return await next(attempts).ainvoke([HumanMessage(content="hi")])
+
+        def _refuses(_: object) -> object:
+            raise httpx.ConnectError("no credit")
+
+        started = time.monotonic()
+        reply = await ainvoke_llm(
+            RunnableLambda(_refuses),
+            [HumanMessage(content="hi")],
+            fallback=RunnableLambda(_refuses, _second_provider),
+            config=self._ON_WORKERS_AI,
+            options=LLMInvokeOptions(
+                timeout=self._CEILING * 2, max_attempts=1, meter_auxiliary=False
+            ),
+        )
+
+        assert cast(AIMessage, reply).content == "second try"
+        assert time.monotonic() - started < self._CEILING
+
     async def test_the_retry_wrapper_retries_a_stall_unless_told_not_to(self) -> None:
         """The fallback's own retries take the default: with no lane left, retrying is all it has."""
         llm, requests_served = workers_ai_over(
             [sse_response(SilentAfterStream()) for _ in range(LLM_RETRY_MAX_ATTEMPTS)]
         )
 
-        with pytest.raises(llm_exceptions.LLMStreamStallError):
+        with pytest.raises(llm_exceptions.LLMStallError):
             await with_llm_retry(llm).ainvoke([HumanMessage(content="hi")])
 
         assert requests_served[0] == LLM_RETRY_MAX_ATTEMPTS
@@ -4031,7 +4079,7 @@ class TestAStalledStreamFailsFastToTheFallback:
         assert sent.kwargs["stop"] == ["END"]
 
     def test_a_stall_is_a_timeout_that_is_retried_or_downgraded(self) -> None:
-        stall = llm_exceptions.LLMStreamStallError("silent")
+        stall = llm_exceptions.LLMStallError("silent")
 
         assert isinstance(stall, LLM_RETRYABLE_EXCEPTIONS)
         assert isinstance(stall, LLM_FALLBACK_EXCEPTIONS)
