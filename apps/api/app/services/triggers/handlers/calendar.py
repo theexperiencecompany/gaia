@@ -8,7 +8,7 @@ Handles all calendar-specific trigger logic including:
 """
 
 from collections.abc import Mapping
-from typing import ClassVar, Final
+from typing import ClassVar, Final, override
 
 from app.constants.log_tags import LogTag
 from app.db.repositories.workflows import workflow_repository
@@ -51,13 +51,16 @@ class CalendarTriggerHandler(TriggerHandler):
     }
 
     @property
+    @override
     def trigger_names(self) -> list[str]:
         return self.SUPPORTED_TRIGGERS
 
     @property
+    @override
     def event_types(self) -> set[str]:
         return self.SUPPORTED_EVENTS
 
+    @override
     def occurrence_key(self, event_type: str, data: Mapping[str, object]) -> str | None:
         """Key a starting-soon event by event and start, so one meeting fires once across calendars.
 
@@ -71,6 +74,7 @@ class CalendarTriggerHandler(TriggerHandler):
             return None
         return f"{event.event_id}:{event.start_time or event.start_timestamp}"
 
+    @override
     async def register(
         self,
         user_id: str,
@@ -159,6 +163,7 @@ class CalendarTriggerHandler(TriggerHandler):
         log.set_ns("trigger", result_count=len(trigger_ids))
         return trigger_ids
 
+    @override
     async def find_workflows(
         self, event_type: str, trigger_id: str, data: Mapping[str, object]
     ) -> list[Workflow]:

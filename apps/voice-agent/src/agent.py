@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 import os
 from pathlib import Path
 import time
-from typing import Any
+from typing import Any, cast
 
 from livekit import rtc
 from livekit.agents import (
@@ -123,25 +123,11 @@ class _SessionStats:
         return round(self.stt_latency_ms_total / self.stt_final_count, 2)
 
 
-def _register_session_logging(
-    ctx: JobContext,
-    session: AgentSession,
-    identity: dict[str, Any],
-    trace_id: str,
-    analytics: PostHogAnalytics,
-    user: UserId,
+def _register_speech_logging(
+    session: AgentSession[None], stats: _SessionStats, identity: dict[str, Any]
 ) -> None:
-    """Wire per-session lifecycle logging: user/agent state, STT, metrics, usage.
+    """Log who is speaking and what STT heard, accumulating the turn counters."""
 
-    identity carries the room/user/job fields onto every event so one Loki
-    filter reconstructs the session timeline; these callbacks fire outside the
-    entrypoint's context, so the fields are passed explicitly rather than bound.
-    trace_id is the entrypoint's, so the session-end event joins its
-    voice_session_start counterpart.
-    """
-    stats = _SessionStats()
-
-    @session.on("user_state_changed")
     def _on_user_state_changed(ev: UserStateChangedEvent) -> None:
         if ev.new_state == "speaking":
             stats.speaking_start = time.monotonic()
@@ -159,7 +145,8 @@ def _register_session_logging(
                 **identity,
             )
 
-    @session.on("user_input_transcribed")
+    session.on("user_state_changed", _on_user_state_changed)
+
     def _on_user_input_transcribed(ev: UserInputTranscribedEvent) -> None:
         stt_latency_ms = ms_since(stats.speaking_start or time.monotonic())
         if ev.is_final:
@@ -182,7 +169,8 @@ def _register_session_logging(
                 **identity,
             )
 
-    @session.on("agent_state_changed")
+    session.on("user_input_transcribed", _on_user_input_transcribed)
+
     def _on_agent_state_changed(ev: AgentStateChangedEvent) -> None:
         if ev.new_state == "thinking":
             log.debug(f"{LogTag.AGENT} agent thinking", phase="agent_thinking", **identity)
@@ -193,7 +181,8 @@ def _register_session_logging(
         elif ev.old_state == "speaking":
             log.debug(f"{LogTag.AGENT} agent speaking end", phase="agent_speaking_end", **identity)
 
-    @session.on("agent_false_interruption")
+    session.on("agent_state_changed", _on_agent_state_changed)
+
     def _on_agent_false_interruption(ev: AgentFalseInterruptionEvent) -> None:
         # Framework handles automatic resume when ev.resumed is True
         stats.false_interruptions += 1
@@ -204,7 +193,29 @@ def _register_session_logging(
             **identity,
         )
 
-    @session.on("error")
+    session.on("agent_false_interruption", _on_agent_false_interruption)
+
+
+def _register_session_logging(
+    ctx: JobContext,
+    session: AgentSession[None],
+    identity: dict[str, Any],
+    trace_id: str,
+    analytics: PostHogAnalytics,
+    user: UserId,
+) -> None:
+    """Wire per-session lifecycle logging: user/agent state, STT, metrics, usage.
+
+    identity carries the room/user/job fields onto every event so one Loki
+    filter reconstructs the session timeline; these callbacks fire outside the
+    entrypoint's context, so the fields are passed explicitly rather than bound.
+    trace_id is the entrypoint's, so the session-end event joins its
+    voice_session_start counterpart.
+    """
+    stats = _SessionStats()
+
+    _register_speech_logging(session, stats, identity)
+
     def _on_error(ev: ErrorEvent) -> None:
         log.error(
             f"{LogTag.AGENT} session error",
@@ -214,20 +225,24 @@ def _register_session_logging(
             **identity,
         )
 
+    session.on("error", _on_error)
+
     # close fires once per session, so it is the one place a session is counted.
-    @session.on("close")
     def _on_close(ev: CloseEvent) -> None:
         failed = ev.reason is CloseReason.ERROR
         VOICE_SESSION_TOTAL.labels(
             (VoiceSessionOutcome.ERROR if failed else VoiceSessionOutcome.OK).value
         ).inc()
 
+    session.on("close", _on_close)
+
     usage_collector = metrics.UsageCollector()
 
-    @session.on("metrics_collected")
     def _on_metrics_collected(ev: MetricsCollectedEvent) -> None:
         metrics.log_metrics(ev.metrics)
         usage_collector.collect(ev.metrics)
+
+    session.on("metrics_collected", _on_metrics_collected)
 
     async def log_session_end(reason: str) -> None:
         """Emit the session's aggregated turn stats and STT/TTS/LLM usage.
@@ -437,7 +452,7 @@ async def entrypoint(ctx: JobContext) -> None:
     #   voice_session_end   — the shutdown callback in _register_session_logging,
     #                         carrying turn stats and STT/TTS/LLM usage.
     # Per-turn events come from the wide_task boundary in llm.py.
-    analytics: PostHogAnalytics = ctx.proc.userdata["analytics"]
+    analytics = cast(PostHogAnalytics, ctx.proc.userdata["analytics"])
 
     async with log_context("voice_session_start", **identity):
         log.set(voice=VoiceContext(operation="session_start", room=ctx.room.name))
@@ -461,7 +476,7 @@ async def entrypoint(ctx: JobContext) -> None:
         # No LLM: each finished user turn is sent to the conversation, whose replies the
         # conversation speaks as they arrive. A send is durable, so nothing is generated
         # speculatively before the user's turn ends.
-        session: AgentSession = AgentSession(
+        session: AgentSession[None] = AgentSession(
             stt=deepgram.STT(model="nova-3", language="multi"),
             tts=tts,
             turn_detection=MultilingualModel(),
@@ -490,7 +505,6 @@ async def entrypoint(ctx: JobContext) -> None:
             allowed_backend_urls=frozenset(allowed_backends),
         )
 
-        @ctx.room.on("participant_connected")
         def _on_participant_connected(p: rtc.RemoteParticipant) -> None:
             log.info(
                 f"{LogTag.AGENT} participant joined",
@@ -505,7 +519,8 @@ async def entrypoint(ctx: JobContext) -> None:
                 update_credentials=True,
             )
 
-        @ctx.room.on("participant_metadata_changed")
+        ctx.room.on("participant_connected", _on_participant_connected)
+
         def _on_participant_metadata_changed(p: rtc.Participant, _old_md: str, new_md: str) -> None:
             # Only voice selection is mutable post-join; never credentials/backend/conversation.
             credentials.spawn(
@@ -514,6 +529,8 @@ async def entrypoint(ctx: JobContext) -> None:
                 p.identity,
                 update_credentials=False,
             )
+
+        ctx.room.on("participant_metadata_changed", _on_participant_metadata_changed)
 
         # session.start() runs ctx.connect() CONCURRENTLY with its own setup
         # (RoomIO, STT, noise cancellation, agent track) — the previous serial

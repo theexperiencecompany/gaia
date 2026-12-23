@@ -13,6 +13,7 @@ from dataclasses import replace
 import json
 from types import SimpleNamespace
 from typing import cast
+from unittest.mock import MagicMock
 
 from langchain_core.messages import AIMessage, ToolCall
 from langchain_core.tools import BaseTool
@@ -29,6 +30,7 @@ from app.services.hil.utils import (
     prior_tool_calls,
     raw_tool_call,
     recent_assistant_turns,
+    tool_description,
     tool_schema,
     unpack_tool_call,
     untrusted_fence,
@@ -342,3 +344,7 @@ class TestWhichMessagesAreTheAssistants:
 class TestToolObjects:
     def test_a_tool_object_without_args_reads_as_no_schema(self) -> None:
         assert tool_schema(cast(BaseTool, SimpleNamespace(name="x"))) is None
+
+
+def test_a_call_with_no_tool_or_no_description_has_an_empty_description() -> None:
+    assert (tool_description(None), tool_description(MagicMock(spec=[]))) == ("", "")

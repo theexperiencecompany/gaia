@@ -15,6 +15,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 import sys
+from typing import cast
 
 from app.db.repositories.analytics_ground_truth import analytics_ground_truth
 from app.db.repositories.subscriptions import subscription_repository
@@ -32,8 +33,7 @@ MERGE_HELP = (
 
 
 def _target(args: argparse.Namespace) -> TargetName:
-    target: TargetName = args.project
-    return target
+    return cast("TargetName", args.project)
 
 
 def cmd_reconcile(args: argparse.Namespace) -> int:
@@ -180,7 +180,7 @@ def _parser() -> argparse.ArgumentParser:
 def main() -> int:
     """Run the chosen command."""
     args = _parser().parse_args()
-    run: Callable[[argparse.Namespace], int] = args.run
+    run = cast("Callable[[argparse.Namespace], int]", args.run)
     return run(args)
 
 

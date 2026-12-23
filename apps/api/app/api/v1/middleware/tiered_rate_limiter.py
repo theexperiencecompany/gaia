@@ -130,7 +130,7 @@ class CostBudgetExceededException(RateLimitExceededException):
         *,
         period: RateLimitPeriod = RateLimitPeriod.DAY,
         message: str | None = None,
-    ):
+    ) -> None:
         if period is RateLimitPeriod.DAY and message is None:
             message = fixed_messages.DAILY_REFUSAL + (
                 fixed_messages.PRO_LIFTS_IT if plan_required else ""

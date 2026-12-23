@@ -44,7 +44,7 @@ async def refresh_scouts_task(_ctx: ArqJobContext, workflow_id: str, scheduled_f
     if occurrence_stamp(next_run) != scheduled_for:
         log.set_ns("scouts", refresh="stale")
         return f"refresh_scouts {workflow_id}: brief moved"
-    user = await user_repository.get(workflow.user_id)
+    user = await user_repository.get(workflow.owner_id)
     if user is None:
         raise LookupError(f"no user {workflow.user_id} to refresh scouts for")
     log.set(user_id=user.id)

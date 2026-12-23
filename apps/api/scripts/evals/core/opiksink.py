@@ -17,13 +17,14 @@ from http import HTTPStatus
 import json
 from pathlib import Path
 import re
-from typing import TYPE_CHECKING, NotRequired, TypedDict, Unpack
+from typing import TYPE_CHECKING, NotRequired, TypedDict, Unpack, cast
 import uuid
 
 from dotenv import load_dotenv
+from opik.evaluation.metrics.base_metric import BaseMetric
 
 from .journal import RunJournal
-from .types import Case, CaseTrace
+from .types import Case, CaseTrace, required
 
 # ``opik`` costs ~1.3s to import and is only needed to talk to the backend, so
 # every SDK import is function-local: id derivation (``trace_id_for``, the
@@ -153,7 +154,7 @@ def close_clients() -> None:
 class ExperimentOptions(TypedDict):
     """What to call the Opik experiment and how to score it (see finalize)."""
 
-    scoring_metrics: list[object]
+    scoring_metrics: list[BaseMetric]
     experiment_name: str
     tags: list[str]
     nb_samples: NotRequired[int | None]
@@ -340,7 +341,7 @@ def purge_case_traces(project: str) -> int:
     (ingest): a single trace delete costs ~3.5s on this backend.
     """
     ids = [
-        trace.id
+        required(trace.id)
         for trace in client(project).search_traces(project_name=project, max_results=_MAX_TRACES)
         # A trace's name is nullable, and an unnamed one used to abort the whole
         # backfill here — which is exactly how three projects ended up empty.
@@ -380,9 +381,11 @@ def delete_traces(project: str, trace_ids: list[str]) -> int:
 def set_description(project: str, description: str) -> None:
     opik_client = client(project)
     found = opik_client.rest_client.projects.find_projects(page=1, size=_MAX_PROJECTS, name=project)
-    for existing in found.content:
+    for existing in found.content or []:
         if existing.name == project:
-            opik_client.rest_client.projects.update_project(id=existing.id, description=description)
+            opik_client.rest_client.projects.update_project(
+                id=required(existing.id), description=description
+            )
             return
     raise LookupError(f"Opik project '{project}' does not exist — run the suite first")
 
@@ -392,4 +395,4 @@ def experiment_name(run_dir: Path) -> str | None:
     if not meta_file.exists():
         return None
     meta = json.loads(meta_file.read_text())
-    return meta.get("experiment_name")
+    return cast("str | None", meta.get("experiment_name"))

@@ -46,6 +46,7 @@ from app.constants.execute import EXECUTE_TOOL_NAME
 from app.override.langgraph_bigtool.utils import State
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.agents import ToolUsed
+from tests.helpers import at
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 
@@ -69,7 +70,7 @@ def _make_state(**overrides: Any) -> State:
         "todos": [],
     }
     defaults.update(overrides)
-    return State(**defaults)
+    return cast(State, defaults)
 
 
 def _write_ids(writes: list[MessageLikeRepresentation]) -> list[str | None]:
@@ -89,7 +90,7 @@ def _make_config(**overrides: Any) -> RunnableConfig:
         },
     }
     cfg.update(overrides)
-    return cfg  # type: ignore[return-value]  # fixture returns a plain dict as RunnableConfig
+    return cast(RunnableConfig, cfg)
 
 
 def _tool_request(
@@ -271,7 +272,7 @@ class TestMiddlewareExecutorInit:
         assert executor.middleware == []
 
     def test_with_middleware(self) -> None:
-        mw_list = [_NoOpMiddleware(), _BeforeModelMiddleware()]
+        mw_list: list[AgentMiddleware] = [_NoOpMiddleware(), _BeforeModelMiddleware()]
         executor = MiddlewareExecutor(mw_list)
         assert len(executor.middleware) == 2
 
@@ -523,7 +524,7 @@ class TestExecuteBeforeModelStateUpdates:
 
         result = await executor.execute_before_model(state, _make_config())
 
-        assert result.state["async_key"] == "from_async_before_model"
+        assert at(result.state, "async_key") == "from_async_before_model"
 
     @patch(
         "app.agents.middleware.executor.BigtoolRuntime.from_graph_context",
@@ -832,7 +833,7 @@ class TestWhatTheModelIsCalledWith:
         invoke_fn = AsyncMock(return_value=AIMessage(content="ok"))
 
         await MiddlewareExecutor([_FailingWrapModel()]).wrap_model_invocation(
-            MagicMock(spec=BaseChatModel), State(), _make_config(), None, [], invoke_fn
+            MagicMock(spec=BaseChatModel), cast(State, {}), _make_config(), None, [], invoke_fn
         )
 
         invoke_fn.assert_awaited_once_with([], [])

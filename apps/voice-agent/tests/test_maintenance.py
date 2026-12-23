@@ -15,7 +15,7 @@ from src.constants import MAINTENANCE_LINE
 from src.conversation import VoiceConversation
 from src.speech import ReplySpeech
 
-ROOM = SimpleNamespace(name="voice_u1", local_participant=None)
+ROOM = SimpleNamespace(name="voice_u1", isconnected=lambda: False)
 
 
 class SpokenLine:

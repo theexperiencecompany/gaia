@@ -18,8 +18,7 @@ from sqlalchemy import (
     not_,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.db.postgresql import Base
@@ -30,6 +29,8 @@ from app.db.tables.columns import (
     OnDelete,
     canonical_email,
     created_at_column,
+    jsonb,
+    mapped_column,
     media_type,
     members,
     not_blank,
@@ -103,7 +104,7 @@ class FileRow(Base):
     description: Mapped[str | None] = mapped_column(Text)
     page_wise_summary: Mapped[dict[str, object] | list[dict[str, object]] | str | None] = (
         mapped_column(
-            JSONB,
+            jsonb(),
             comment="The document's per-page summary as the summariser returned it, read and written whole",
         )
     )
@@ -345,7 +346,7 @@ class SupportRequestRow(Base):
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="open")
     created_at: Mapped[datetime] = created_at_column()
     attachments: Mapped[list[dict[str, object]]] = mapped_column(
-        JSONB,
+        jsonb(),
         nullable=False,
         server_default="[]",
         comment="SupportAttachment list uploaded with the request, written once and read whole",

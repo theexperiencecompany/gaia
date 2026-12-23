@@ -242,6 +242,7 @@ class TriggerHandler(ABC):
         owner_id: str,
         trigger_name: str,
         trigger_config: TriggerConfig,
+        /,
     ) -> list[str]:
         """Register triggers for whatever owns them.
 
@@ -384,7 +385,7 @@ class TriggerHandler(ABC):
 
     @abstractmethod
     async def find_workflows(
-        self, event_type: str, trigger_id: str, data: dict[str, object]
+        self, event_type: str, trigger_id: str, data: dict[str, object], /
     ) -> list[Workflow]:
         """Find workflows that match an incoming webhook event."""
 
@@ -399,7 +400,7 @@ class TriggerHandler(ABC):
         produce flat options override this returning list[TriggerOption].
         Empty when no dynamic options are available.
         """
-        return []
+        return list[TriggerOption]()
 
     async def process_event(
         self,
@@ -520,7 +521,7 @@ class TriggerHandler(ABC):
             GatedJob(
                 owner=GateOwner.WORKFLOW,
                 id=workflow.id,
-                user_id=workflow.user_id,
+                user_id=workflow.owner_id,
                 automation=automation_text(workflow.title, workflow.description),
             ),
             trigger_name=workflow.trigger_config.trigger_name or event_type,
@@ -539,13 +540,6 @@ class TriggerHandler(ABC):
     ) -> bool:
         """Queue a single matched workflow, now or when the user's quiet hours end. Returns True if it was queued."""
         try:
-            if workflow.id is None:
-                log.error(
-                    "trigger_workflow_missing_id",
-                    event_type=event_type,
-                    trigger_id=trigger_id,
-                )
-                return False
             occurrence = self.occurrence_key(event_type, data)
             if occurrence is not None and not await _claim_occurrence(workflow.id, occurrence):
                 log.info(
@@ -565,8 +559,8 @@ class TriggerHandler(ABC):
                 context[QUIET_HOURS_CONTEXT_KEY] = stamp
             if workflow.user_id not in signal_context_by_user:
                 try:
-                    signal_context_by_user[workflow.user_id] = await get_signal_matching_context(
-                        workflow.user_id
+                    signal_context_by_user[workflow.owner_id] = await get_signal_matching_context(
+                        workflow.owner_id
                     )
                 except Exception as e:
                     log.warning(
@@ -574,8 +568,9 @@ class TriggerHandler(ABC):
                         user_id=workflow.user_id,
                         error=str(e),
                     )
-                    signal_context_by_user[workflow.user_id] = ""
-            todos_context = signal_context_by_user[workflow.user_id]
+                    # Unmutated: any empty value means "no context", and only its truth is read.
+                    signal_context_by_user[workflow.owner_id] = ""  # pragma: no mutate
+            todos_context = signal_context_by_user[workflow.owner_id]
             if todos_context:
                 context["tracked_todos_context"] = todos_context
 
@@ -589,18 +584,18 @@ class TriggerHandler(ABC):
             buffered = False
             if isinstance(verdict, GateHold):
                 buffered = await hold_trigger_event(
-                    workflow.id, workflow.user_id, data, verdict.until, context
+                    workflow.id, workflow.owner_id, data, verdict.until, context
                 )
             elif window_seconds > 0 and isinstance(verdict, GateRun):
                 buffered = await buffer_trigger_event(
-                    workflow.id, workflow.user_id, data, window_seconds, context
+                    workflow.id, workflow.owner_id, data, window_seconds, context
                 )
             if buffered:
                 return True
 
             await WorkflowQueueService.queue_workflow_execution(
                 workflow.id,
-                workflow.user_id,
+                workflow.owner_id,
                 context={**context, "trigger_data": data},
                 defer_until=verdict.until if isinstance(verdict, GateHold) else None,
             )

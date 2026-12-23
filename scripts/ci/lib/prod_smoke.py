@@ -23,6 +23,7 @@ from pathlib import Path
 import sys
 import time
 import tomllib
+from typing import override
 import urllib.error
 import urllib.request
 
@@ -180,6 +181,7 @@ class Outcome:
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    @override
     def redirect_request(self, *_args: object, **_kwargs: object) -> None:
         return None
 

@@ -1,7 +1,7 @@
 """The gated tools whose call the user may edit before approving it, and the model each edit is."""
 
 from collections.abc import Mapping
-from typing import Final
+from typing import Final, cast
 
 from pydantic import BaseModel, JsonValue
 
@@ -19,5 +19,5 @@ def edited_args(tool_name: str, args: BaseModel) -> dict[str, JsonValue]:
     """Return the edit as the call's args; refuse it for a tool that takes no edits, or another tool's shape."""
     if EDITABLE_ARGS.get(tool_name) is not type(args):
         raise ApprovalArgsNotEditableError(tool_name)
-    dumped: dict[str, JsonValue] = args.model_dump(mode="json", exclude_none=True)
+    dumped = cast("dict[str, JsonValue]", args.model_dump(mode="json", exclude_none=True))
     return dumped

@@ -59,9 +59,7 @@ def to_agent_state(state: State) -> GaiaAgentState:
 
 
 @dataclass(frozen=True)
-class BigtoolRuntime(  # type: ignore[misc]  # Runtime IS frozen via _DC_KWARGS but mypy can't see it
-    Runtime[Any]
-):
+class BigtoolRuntime(Runtime[Any]):  # ty: ignore[invalid-frozen-dataclass-subclass]  # Runtime is frozen, through keyword arguments ty cannot read
     """
     Runtime adapter for langgraph_bigtool integration.
 

@@ -316,7 +316,7 @@ async def get_related_workflows(
                 id=row.id,
                 title=row.title,
                 description=row.description,
-                slug=row.slug,
+                slug=row.public_slug,
                 prompt=row.prompt,
                 steps=public_workflow_steps(row),
                 total_executions=row.total_executions,

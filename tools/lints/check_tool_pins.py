@@ -36,6 +36,7 @@ import re
 import subprocess
 import sys
 import tomllib
+from typing import cast
 
 from _common import Violation, report_rule
 import yaml
@@ -106,7 +107,7 @@ BIOME_CONFIGS = (
 #: tool -> exact version every surface must agree on.
 EXPECTED = {
     "biome": "2.6.2",
-    "uv": "0.12.23",
+    "uv": "0.14.0",
 }
 
 # Where each expectation must literally appear. Values are the module
@@ -223,7 +224,7 @@ def _pnpm_version() -> str | None:
     if not ROOT_PACKAGE_JSON.is_file():
         return None
     match = _PNPM_PACKAGE_MANAGER.search(ROOT_PACKAGE_JSON.read_text(encoding="utf-8"))
-    return match.group(1) if match else None
+    return cast("str", match.group(1)) if match else None
 
 
 def _pnpm_declaration_violation() -> Violation:
@@ -507,7 +508,7 @@ def _declared_in_mise(tool: str) -> str | None:
     """Return a tool's version from the root mise.toml [tools] table."""
     text = _executable_text(ROOT_MISE.read_text(encoding="utf-8"))
     match = re.search(rf'^{tool}\s*=\s*"(\d+\.\d+\.\d+)"', text, re.MULTILINE)
-    return match.group(1) if match else None
+    return cast("str", match.group(1)) if match else None
 
 
 def _mirror_violations(
@@ -776,8 +777,8 @@ UVX_SURFACES = (
 def _lint_group_tools() -> set[str]:
     """Return the tools the root pyproject's lint group locks, by distribution and command name."""
     group = tomllib.loads(ROOT_PYPROJECT.read_text(encoding="utf-8"))["dependency-groups"]["lint"]
-    names = {re.split(r"[=<>!~\[ ]", spec, maxsplit=1)[0] for spec in group}
-    return names | ({"lint-imports"} if "import-linter" in names else set())
+    names = {cast("str", re.split(r"[=<>!~\[ ]", spec, maxsplit=1)[0]) for spec in group}
+    return names | ({"lint-imports"} if "import-linter" in names else set[str]())
 
 
 def _uvx_violations() -> list[Violation]:
@@ -874,7 +875,7 @@ HOOK_CONFIGS = tuple(
 def _local_hook_entries(config: Path) -> list[tuple[int, str]]:
     """Return (line, decoded entry) for every hook under a `repo: local` in a prek config."""
     root = yaml.compose(config.read_text(encoding="utf-8"), Loader=yaml.SafeLoader)
-    out = []
+    out: list[tuple[int, str]] = []
     for repo in _mapping(root)["repos"].value:
         fields = _mapping(repo)
         if fields["repo"].value != "local":

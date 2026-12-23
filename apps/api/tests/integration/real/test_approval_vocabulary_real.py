@@ -13,7 +13,7 @@ from app.schemas.hil_schemas import BatchDecisionItem
 from app.services.hil import ledger_decide
 from shared.py.analytics.catalog.hil import HilDecisionSubmitted, HilRevoked
 from shared.py.approvals import ApprovalDecider, ApprovalOutcome
-from tests.helpers import drop_postgres_user, ensure_postgres_conversation
+from tests.helpers import drop_postgres_user, ensure_postgres_conversation, present
 from tests.integration.real.ledger_fixtures import Edges
 
 USER_ID = "65f1a2b3c4d5e6f708192a3b"
@@ -164,7 +164,9 @@ async def test_an_approve_all_racing_duplicate_calls_runs_the_action_once(edges:
     raced = await asyncio.gather(_approve_all(), *(_propose() for _ in range(4)))
     await _approve_all()
     asked = {*first, *raced[1:]}
-    await asyncio.gather(*(_redeem(approval_id) for approval_id in asked for _ in range(3)))
+    await asyncio.gather(
+        *(_redeem(present(approval_id)) for approval_id in asked for _ in range(3))
+    )
 
     edges.dispatch.assert_awaited_once()
     assert len(asked) == 1

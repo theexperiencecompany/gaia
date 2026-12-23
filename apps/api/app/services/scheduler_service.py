@@ -2,7 +2,7 @@
 
 from abc import ABC, abstractmethod
 from datetime import UTC, datetime, timedelta
-from typing import ClassVar, Protocol
+from typing import ClassVar, Protocol, cast
 
 from arq import ArqRedis, create_pool
 
@@ -249,9 +249,9 @@ class BaseSchedulerService(ABC):
         trigger_config (the zone the cron was authored against), which therefore
         wins. Both are read by name because only some subclasses declare them.
         """
-        trigger_config: TriggerConfigLike | None = getattr(task, "trigger_config", None)
+        trigger_config = cast(TriggerConfigLike | None, getattr(task, "trigger_config", None))
         trigger_timezone: str | None = trigger_config.timezone if trigger_config else None
-        return trigger_timezone or getattr(task, "timezone", None)
+        return trigger_timezone or cast("str | None", getattr(task, "timezone", None))
 
     async def reap_stale_executing(self) -> int:
         """Recover tasks wedged in EXECUTING past the staleness threshold.
@@ -340,12 +340,14 @@ class BaseSchedulerService(ABC):
         next_run: datetime,
     ) -> None:
         """Persist the next occurrence and re-enqueue the recurring task."""
+        if task.id is None:
+            raise ValueError("only a stored task can be rescheduled")
         rearm = TaskRearm(scheduled_at=next_run, occurrence_count=occurrence_count)
         await self.update_task_status(task.id, ScheduledTaskStatus.SCHEDULED, rearm)
         await self.reschedule_task(task.id, next_run)
         log.info("Rescheduled recurring task for", id=task.id, next_run=next_run)
 
-    def _build_job_args(self, task_id: str, _scheduled_at: datetime) -> tuple[object, ...]:
+    def _build_job_args(self, task_id: str, _scheduled_at: datetime, /) -> tuple[object, ...]:
         """Positional args passed to the ARQ job. Subclasses may add context.
 
         Heterogeneous by design — ARQ takes opaque *args and the workflow

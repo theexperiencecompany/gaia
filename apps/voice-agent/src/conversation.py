@@ -8,7 +8,7 @@ talks over a reply, the follower posts a barge-in naming it and how far into it 
 import asyncio
 from collections.abc import AsyncIterable, AsyncIterator
 import json
-from typing import Annotated, Protocol
+from typing import Annotated, Protocol, cast
 from urllib.parse import quote
 from uuid import uuid4
 
@@ -254,8 +254,10 @@ class VoiceConversation:
                 self._delta(reply_id, index, payload)
             case ConversationUpdatedFrame(description=description):
                 await self._send_room_text(description, CONVERSATION_DESCRIPTION_TOPIC)
+            case ScreenPatchFrame() | ReplyDeltaFrame() | _OtherFrame():
+                pass  # a patch of an item not held, or a frame voice has no use for
 
-    def _take(self, item: ReplyItem | ScreenItemHeader, after_seq: int) -> None:
+    def _take(self, item: object, after_seq: int) -> None:
         """Hold a reply the connection sent whole, so its patches apply, and speak it."""
         if isinstance(item, ReplyItem):
             self._held[item.id] = (item.model_dump(mode="json"), 0)
@@ -381,8 +383,7 @@ class VoiceConversation:
                     body=(await resp.text())[:500],
                 )
             await _raise_for_refusal(resp)
-            payload: dict[str, object] = await resp.json()
-            return payload
+            return cast("dict[str, object]", await resp.json())
 
     def _session(self) -> aiohttp.ClientSession:
         if self._http is None or self._http.closed:
@@ -405,7 +406,7 @@ class VoiceConversation:
         return self.room.name
 
     async def _send_room_text(self, text: str, topic: str) -> None:
-        if self.room.local_participant is not None:
+        if self.room.isconnected():
             await self.room.local_participant.send_text(text, topic=topic)
 
 

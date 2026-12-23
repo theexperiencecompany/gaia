@@ -109,7 +109,7 @@ class TestResolveTool:
         client = MagicMock()
         client.resolve_tool_owner = AsyncMock(return_value="notion-mcp")
         # ensure_connected is async on the real MCPClient — a sync mock here hid a
-        # missing await that mypy caught; keep the mock faithful.
+        # missing await that ty caught; keep the mock faithful.
         client.ensure_connected = AsyncMock(return_value=[mcp_tool])
         with (
             patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=_registry_with({}))),

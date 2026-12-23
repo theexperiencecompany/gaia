@@ -8,6 +8,7 @@ tool's own dispatch, formatting, analytics and resync are not.
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from langchain_core.runnables import RunnableConfig
 from pydantic import ValidationError
 import pytest
 
@@ -15,7 +16,7 @@ from app.agents.tools import account_tools
 from app.utils.errors import AppError
 
 MODULE = "app.agents.tools.account_tools"
-CONFIG = {"metadata": {"user_id": "user-1"}}
+CONFIG: RunnableConfig = {"metadata": {"user_id": "user-1"}}
 
 
 @pytest.fixture(autouse=True)

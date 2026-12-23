@@ -10,7 +10,7 @@ foreground/background streaming kwargs, so full-tool execution stays mocked.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import ExitStack, contextmanager
 from datetime import UTC, datetime, timedelta
 import json
@@ -24,7 +24,7 @@ from langchain_core.runnables import RunnableConfig
 import pytest
 from tests.e2e._harness.fake_sandbox import FakeAsyncSandbox
 from tests.e2e._harness.fake_todos import InMemoryTodos, with_watch
-from tests.helpers import acquire_yielding, fake_sandbox
+from tests.helpers import acquire_yielding, fake_sandbox, last_await
 import time_machine
 
 from app.agents.tools.coding.bash_tool import _setup_lab_run, bash, build_bash_tool
@@ -93,7 +93,7 @@ def _todo(**overrides: object) -> TodoDocument:
 @contextmanager
 def _lab_stack(
     sbx: AsyncMock, todos: AsyncMock, *, lab_enabled: bool = True, todo: TodoDocument | None = None
-) -> Iterator[AsyncMock]:
+) -> Generator[AsyncMock]:
     """Patched gates for a lab run (flag, code mode off, repo, seed inputs); yields the activity mock.
 
     The same todos double stands behind the tool's lookup and lab_runs' subscribe write.
@@ -283,12 +283,12 @@ class TestLabHappyPath:
             await bash.ainvoke(
                 {"command": "echo hi", "run_todo_id": "628b49d96dcde97a430dd4f5"}, config=CONFIG
             )
-        assert activity.await_args.args[:3] == (
+        assert last_await(activity).args[:3] == (
             "628b49d96dcde97a430dd4f5",
             USER_ID,
             TodoActivityEvent.WATCH_ADDED,
         )
-        assert activity.await_args.args[3]["sandbox_run"] == _subscribed_run_id(todos)
+        assert last_await(activity).args[3]["sandbox_run"] == _subscribed_run_id(todos)
 
     async def test_vanished_todo_at_subscribe_runs_nothing(self) -> None:
         sbx = fake_sandbox(AsyncMock(side_effect=[_ok("seeded"), _ok("hi")]))
@@ -677,8 +677,8 @@ class TestLabRuns:
         with patch(f"{LAB_RUNS}.store_subscription", new=store):
             result = await lab_runs.subscribe_todo_to_run(todo, "r1")
         assert result is stored
-        assert store.await_args.args[0] is todo
-        assert store.await_args.kwargs == {
+        assert last_await(store).args[0] is todo
+        assert last_await(store).kwargs == {
             "repaired": False,
             "activity": {"sandbox_run": "r1", "run_folder": str(run_dir("r1"))},
         }

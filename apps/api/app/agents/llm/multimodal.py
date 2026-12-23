@@ -15,6 +15,7 @@ from langchain_core.messages import is_data_content_block
 from pydantic import BaseModel, ConfigDict
 
 from app.constants.media import MEDIA_BLOCK_TOKEN_ESTIMATE
+from app.utils.narrowing import is_json_object
 
 # Chars a media block stands in for when estimating context from string length.
 _MEDIA_BLOCK_CHARS = MEDIA_BLOCK_TOKEN_ESTIMATE * 4
@@ -58,7 +59,7 @@ def image_content_block(base64_data: str, mime_type: str) -> ContentBlock:
 
 
 def is_media_block(block: object) -> TypeGuard[ContentBlock]:
-    return isinstance(block, dict) and is_data_content_block(block)
+    return is_json_object(block) and is_data_content_block(block)
 
 
 def media_blocks(content: MessageContent) -> list[ContentBlock]:

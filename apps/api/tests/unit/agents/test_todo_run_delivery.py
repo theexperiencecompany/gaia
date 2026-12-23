@@ -3,7 +3,7 @@
 The run through the step runs end to end in tests/integration/real/test_conversation_runtime_real.py.
 """
 
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -59,7 +59,7 @@ from shared.py.analytics.catalog.todos import TodosRunResultDelivered
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER, ReplyOutcome
 from tests.briefing_helpers import brief_loop_awake
 from tests.factories import closed_when_completed
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 from tests.unit.services.conversation.log_helpers import todo_run as typed_todo_run
 
 pytestmark = pytest.mark.unit
@@ -101,7 +101,7 @@ class _Seams:
     note: str = ""
 
     def entry(self) -> str:
-        return self.activity.await_args.args[3]
+        return last_await(self.activity).args[3]
 
     def event(self) -> TodosRunResultDelivered:
         return self.capture.call_args.args[1]
@@ -114,7 +114,7 @@ def _seams(
     write_up: str = "Deploy failed.",
     sent_on: object = None,
     daily_brief: SimpleNamespace | None = None,
-) -> Iterator[_Seams]:
+) -> Generator[_Seams]:
     target = MagicMock(return_value=InApp())
     notify = AsyncMock(side_effect=lambda request: _notified(request, sent_on, target()))
     seams = _Seams(
@@ -231,7 +231,7 @@ class TestALinkInTheWriteUp:
         ):
             await deliver(seams, SCHEDULED, "report")
 
-        body = seams.in_app.await_args.args[0].content.body
+        body = last_await(seams.in_app).args[0].content.body
         assert body == f"Deploy failed. [The log]({settings.SHORTLINK_BASE_URL}/loglink1234)"
 
 
@@ -243,7 +243,7 @@ class TestTheRunsMessageClassReachesThePipeline:
         with _seams(todo=_todo()) as seams:
             await deliver(seams, WATCHING, "report", message_class=message_class)
 
-        assert seams.in_app.await_args.args[0].message_class is message_class
+        assert last_await(seams.in_app).args[0].message_class is message_class
 
 
 class TestResultsThatReachNobody:
@@ -260,7 +260,7 @@ class TestResultsThatReachNobody:
         with _seams(todo=_todo(), sent_on=None) as seams:
             await deliver(seams, SCHEDULED, "report")
 
-        request = seams.in_app.await_args.args[0]
+        request = last_await(seams.in_app).args[0]
         assert request.user_id == USER_ID
         assert request.type is NotificationType.INFO
         assert request.content.title == "Watch the deploy"
@@ -283,7 +283,7 @@ class TestResultsThatReachNobody:
         with _seams(todo=_todo(), write_up=narrated, sent_on=None) as seams:
             await deliver(seams, SCHEDULED, "report")
 
-        assert seams.in_app.await_args.args[0].content.body == (
+        assert last_await(seams.in_app).args[0].content.body == (
             "Here's today's briefing.\n\nNeeds you\n- Sam: the lease, by Friday"
         )
 
@@ -327,7 +327,7 @@ class TestEveryReportReachesTheUserOnlyAsItsWriteUp:
         with _seams(todo=todo, write_up=self.WRITE_UP, sent_on=sent_on) as seams:
             await deliver(seams, WATCHING, self.REPORT)
 
-        request = seams.send.await_args.args[0]
+        request = last_await(seams.send).args[0]
         assert (request.content.body, request.message) == (self.WRITE_UP, self.WRITE_UP)
 
     async def test_a_finish_job_queued_with_the_old_report_form_still_sends_the_write_up(
@@ -339,7 +339,7 @@ class TestEveryReportReachesTheUserOnlyAsItsWriteUp:
                 _finished(report_form="as_written", result_text=self.REPORT, write_up=self.WRITE_UP)
             )
 
-        assert seams.send.await_args.args[0].message == self.WRITE_UP
+        assert last_await(seams.send).args[0].message == self.WRITE_UP
 
     async def test_its_write_up_can_still_keep_a_mail_todo_quiet(self) -> None:
         with _seams(todo=_thread_todo()) as seams:
@@ -396,7 +396,7 @@ class TestARunThatFoundNothingForTheUser:
     async def test_a_run_that_did_not_declare_it_is_still_left_to_comms(self) -> None:
         with _seams(todo=_thread_todo()) as seams:
             await deliver(seams, WATCHING, "Priya · pitch deck")
-        assert seams.in_app.await_args.args[0].content.body == "Deploy failed."
+        assert last_await(seams.in_app).args[0].content.body == "Deploy failed."
 
     async def test_any_todos_run_that_declares_it_sends_nothing(self) -> None:
         """A watch check with nothing for the user is never a message, whatever its todo's kind."""
@@ -430,7 +430,7 @@ class TestARunThatFoundNothingForTheUser:
             with patch.object(trd, "RedisPoolManager", MagicMock(get_pool=AsyncMock())):
                 await deliver(seams, WATCHING, self.NOTE, nothing_for_user=True)
 
-        assert queue.await_args.args[2].nothing_for_user is True
+        assert last_await(queue).args[2].nothing_for_user is True
 
 
 class TestARunThatAskedTheUser:
@@ -491,7 +491,7 @@ class TestAttribution:
         with _seams(todo=_todo(user_id=OWNER_ID)) as seams:
             await deliver(seams, SCHEDULED, "a\nlong\nreport")
 
-        todo_id, user_id, run_id, detail = seams.activity.await_args.args
+        todo_id, user_id, run_id, detail = last_await(seams.activity).args
         assert (todo_id, user_id, run_id) == ("d7071d09ca908f903e13d1b4", OWNER_ID, "s1")
         assert detail == 'outcome=delivered summary="a long report"'
 
@@ -539,7 +539,7 @@ class TestTheEventSaysWhereTheResultWasRouted:
         with _seams(todo=_todo()) as seams:
             await deliver(seams, SCHEDULED, "report")
 
-        sent = seams.in_app.await_args.args[0]
+        sent = last_await(seams.in_app).args[0]
         assert sent.id == notification_id(USER_ID, "todo_run", "s1")
 
 
@@ -705,7 +705,7 @@ def _finished(**fields: object) -> FinishedTodoRun:
 
 
 @contextmanager
-def _job_seams() -> Iterator[AsyncMock]:
+def _job_seams() -> Generator[AsyncMock]:
     """Queue finish jobs into a recorder and skip the store retry's backoff sleeps."""
     enqueue = AsyncMock()
     with (
@@ -719,9 +719,9 @@ def _job_seams() -> Iterator[AsyncMock]:
 
 def _queued(enqueue: AsyncMock, undone: str) -> FinishedTodoRun:
     """Return the payload of the one finish job queued, checking its key."""
-    _pool, task, payload = enqueue.await_args.args
+    _pool, task, payload = last_await(enqueue).args
     assert task == todo_constants.TODO_RUN_FINISH_TASK
-    assert enqueue.await_args.kwargs["_job_id"] == (
+    assert last_await(enqueue).kwargs["_job_id"] == (
         f"{todo_constants.TODO_RUN_FINISH_JOB_PREFIX}{payload.run_id}:{undone}"
     )
     return payload
@@ -747,7 +747,7 @@ class TestAFinishedRunIsNeverRunAgainForItsDelivery:
             await tracked_todo_tasks.finish_tracked_todo_run({"job_try": 2}, payload)
 
         seams.send.assert_awaited_once()
-        assert seams.send.await_args.args[0].message == "Deploy failed."
+        assert last_await(seams.send).args[0].message == "Deploy failed."
         assert seams.entry() == "outcome=delivered summary=report platform=telegram"
 
     async def test_an_entry_that_keeps_failing_is_written_by_its_job_without_a_second_send(
@@ -832,7 +832,7 @@ class TestABriefTodoFeedsTheMorningBrief:
             await deliver(seams, SCHEDULED, "report")
 
         seams.hold.assert_not_awaited()
-        assert seams.send.await_args.args[0].message == _DESK_FINDINGS
+        assert last_await(seams.send).args[0].message == _DESK_FINDINGS
         assert seams.event().outcome == "delivered"
 
     async def test_each_finding_is_held_as_one_brief_item_and_nothing_is_sent(self) -> None:

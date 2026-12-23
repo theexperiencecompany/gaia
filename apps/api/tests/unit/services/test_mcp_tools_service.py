@@ -12,6 +12,7 @@ from app.models.integration_models import (
     StoredIntegrationTool,
 )
 from app.services.mcp import mcp_tools_service
+from tests.helpers import last_await
 
 _MOD = "app.services.mcp.mcp_tools_service"
 
@@ -101,7 +102,7 @@ class TestStoreMcpToolsBatch:
             )
 
         mock_repo.store_tools_batch.assert_awaited_once()
-        (items,) = mock_repo.store_tools_batch.await_args.args
+        (items,) = last_await(mock_repo.store_tools_batch).args
         assert [(iid, [t.name for t in tools]) for iid, tools in items] == [
             ("i1", ["t1"]),
             ("i2", ["t2"]),
@@ -119,7 +120,7 @@ class TestStoreMcpToolsBatch:
                 [("i1", []), ("i2", [{"name": "", "description": "bad"}]), ("i3", [{"name": "t3"}])]
             )
 
-        (items,) = mock_repo.store_tools_batch.await_args.args
+        (items,) = last_await(mock_repo.store_tools_batch).args
         assert [iid for iid, _ in items] == ["i3"]
 
     async def test_skips_write_when_nothing_valid_remains(self):

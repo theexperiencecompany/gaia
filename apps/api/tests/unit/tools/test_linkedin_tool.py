@@ -262,7 +262,9 @@ class TestCreatePost:
         author_urn: MagicMock,
         upload_document: MagicMock,
     ) -> None:
-        with pytest.raises(ValueError, match="document_title is required"):
+        with pytest.raises(
+            ValueError, match=r"^document_title is required when document_url is provided$"
+        ):
             tools["CUSTOM_CREATE_POST"](
                 CreatePostInput(commentary="Doc", document_url="https://src/doc.pdf"),
                 EXECUTE_REQUEST,
@@ -281,7 +283,7 @@ class TestCreatePost:
     ) -> None:
         upload_document.return_value = None
 
-        with pytest.raises(RuntimeError, match="Failed to upload document"):
+        with pytest.raises(RuntimeError, match=r"^Failed to upload document to LinkedIn$"):
             tools["CUSTOM_CREATE_POST"](
                 CreatePostInput(
                     commentary="Doc", document_url="https://src/doc.pdf", document_title="t"
@@ -361,7 +363,7 @@ class TestCreatePost:
         author_urn: MagicMock,
         upload_image: MagicMock,
     ) -> None:
-        with pytest.raises(ValueError, match="Maximum 20 images"):
+        with pytest.raises(ValueError, match=r"^Maximum 20 images allowed in a carousel post$"):
             tools["CUSTOM_CREATE_POST"](
                 CreatePostInput(
                     commentary="Pics", image_urls=[f"https://src/{i}" for i in range(21)]
@@ -372,6 +374,24 @@ class TestCreatePost:
 
         upload_image.assert_not_called()
         proxy_full.assert_not_called()
+
+    def test_exactly_twenty_images_are_posted(
+        self,
+        tools: dict[str, Callable[..., Any]],
+        proxy_full: MagicMock,
+        author_urn: MagicMock,
+        upload_image: MagicMock,
+    ) -> None:
+        upload_image.return_value = "urn:li:image:1"
+
+        tools["CUSTOM_CREATE_POST"](
+            CreatePostInput(commentary="Pics", image_urls=[f"https://src/{i}" for i in range(20)]),
+            EXECUTE_REQUEST,
+            AUTH_CREDS,
+        )
+
+        assert upload_image.call_count == 20
+        proxy_full.assert_called_once()
 
     def test_image_upload_failure_names_the_url(
         self,

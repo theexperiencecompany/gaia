@@ -7,6 +7,7 @@ in flight. Both are silent in production, so they are pinned here.
 """
 
 from types import TracebackType
+from typing import cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -39,7 +40,7 @@ class _FakeCursor:
         if "FROM checkpoint_writes" in sql:
             (candidates,) = params
             assert isinstance(candidates, list)
-            self._rows = [(tid,) for tid in candidates if self.threads[tid]]
+            self._rows = [(tid,) for tid in cast("list[str]", candidates) if self.threads[tid]]
             return
         self._rows = [(tid,) for tid in self.threads if tid in params]
 

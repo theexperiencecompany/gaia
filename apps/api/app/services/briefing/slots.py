@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from itertools import zip_longest
 import re
+from typing import cast
 
 from app.agents.prompts import brief_check_prompts as says
 from app.constants.todos import TodoCompleter
@@ -515,7 +516,7 @@ def render_slots(text: str, values: SlotValues, links: Mapping[int, str]) -> str
         _fact(match.group(2), values)
         url = links.get(fact_id)
         if url is None or fact_id in linked:
-            return phrase
+            return cast("str", phrase)
         linked.add(fact_id)
         return f"[{phrase}]({url})"
 

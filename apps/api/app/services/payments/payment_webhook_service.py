@@ -295,6 +295,8 @@ class PaymentWebhookService:
                     event_type=event.type,
                     failure_reason=result.message,
                 )
+            case WebhookProcessingStatus.PROCESSED | WebhookProcessingStatus.IGNORED:
+                pass
         return result, event
 
     @staticmethod

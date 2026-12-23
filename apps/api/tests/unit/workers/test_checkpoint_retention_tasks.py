@@ -23,6 +23,7 @@ from app.workers.tasks.checkpoint_retention_tasks import (
     prune_checkpoint_versions,
     sweep_stale_spawn_threads,
 )
+from tests.helpers import unchecked
 
 _GREGORIAN_EPOCH = datetime(1582, 10, 15, tzinfo=UTC)
 
@@ -45,7 +46,7 @@ class FakeCursor:
     async def __aenter__(self) -> "FakeCursor":
         return self
 
-    async def __aexit__(self, *args: Any) -> None:
+    async def __aexit__(self, *args: object) -> None:
         return None
 
     async def execute(self, sql: str, params: Any = None) -> None:
@@ -62,7 +63,7 @@ class FakeConnection:
     async def __aenter__(self) -> "FakeConnection":
         return self
 
-    async def __aexit__(self, *args: Any) -> None:
+    async def __aexit__(self, *args: object) -> None:
         return None
 
     def cursor(self) -> FakeCursor:
@@ -107,7 +108,7 @@ class TestCheckpointWrittenAt:
     def test_ids_that_carry_no_timestamp_read_as_unknown_not_a_wrong_date(self) -> None:
         assert _checkpoint_written_at("7c9e6679-7425-40de-944b-e07fc1f90ae7") is None  # uuid4
         assert _checkpoint_written_at("not-a-uuid") is None
-        assert _checkpoint_written_at(None) is None
+        assert _checkpoint_written_at(unchecked(None)) is None
 
 
 class TestSweepStaleSpawnThreads:
@@ -157,7 +158,7 @@ class TestNightlyJobComposition:
         # The cron table wires the job; this pins that the job itself still calls
         # every phase — the stale-spawn sweep has no other trigger.
         pool, checkpointer = object(), object()
-        manager = SimpleNamespace(pool=pool, get_checkpointer=lambda: checkpointer)
+        manager = SimpleNamespace(get_pool=lambda: pool, get_checkpointer=lambda: checkpointer)
         orphan = AsyncMock(
             return_value={
                 "threads_total": 5,

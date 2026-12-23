@@ -7,7 +7,7 @@ missing-key tests rebind it per case. The pool redis-lock leg is neutralized
 to stay single-process while the in-process asyncio lock is still exercised.
 """
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 import contextlib
 from unittest.mock import AsyncMock
 
@@ -31,7 +31,7 @@ def _no_cross_replica_lock(monkeypatch: pytest.MonkeyPatch) -> None:
     """
 
     @contextlib.asynccontextmanager
-    async def _noop(user_id: str) -> AsyncIterator[None]:
+    async def _noop(user_id: str) -> AsyncGenerator[None]:
         yield
 
     monkeypatch.setattr(pool_module, "_redis_user_lock", _noop)

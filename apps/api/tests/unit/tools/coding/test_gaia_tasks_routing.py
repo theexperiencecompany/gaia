@@ -9,6 +9,7 @@ dev, where the disk projection does not exist.
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
+from langchain_core.runnables import RunnableConfig
 import pytest
 
 from app.agents.tools.coding import edit_tool, read_tool, write_tool
@@ -17,7 +18,7 @@ from app.models.todo_models import TodoDocument
 from app.services import gaia_task_files
 from shared.py.ids import is_object_id
 
-CONFIG = {"metadata": {"user_id": "user-1", "conversation_id": "conv-1"}}
+CONFIG: RunnableConfig = {"metadata": {"user_id": "user-1", "conversation_id": "conv-1"}}
 TODO_ID = "66f838cc8829054e5f10e407"
 FOLDER = f"fix-the-thing-{TODO_ID[-8:]}"
 CANVAS = "# Fix the thing\n\n## Current State\nWaiting on Rahul.\n"
@@ -27,7 +28,7 @@ FULL_CANVAS = "# Fix the thing" + SECTIONS
 RULED_CANVAS = FULL_CANVAS.replace(
     "## Standing rules\n", "## Standing rules\n- 2026-11-30: reply in English\n"
 ).replace("## Current State\n", "## Current State\nWaiting on Rahul.\n")
-BACKGROUND_CONFIG = {
+BACKGROUND_CONFIG: RunnableConfig = {
     "configurable": {"user_id": "user-1", "execution_mode": "background"},
     "metadata": {"user_id": "user-1", "conversation_id": "conv-1"},
 }

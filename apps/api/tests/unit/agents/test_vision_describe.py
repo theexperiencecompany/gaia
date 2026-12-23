@@ -27,6 +27,7 @@ from app.constants.llm import (
 )
 from app.constants.providers import HOSTED_ONE_SHOT_PROVIDERS, CredentialProviderName
 from app.services.providers.provider_credentials_service import resolved_configs
+from tests.helpers import last_await
 
 _MOD = "app.agents.llm.vision.describe"
 
@@ -90,11 +91,11 @@ class TestDescribeImage:
 
         assert result == "A sunny field with a red barn."
         mock_llm.assert_called_once()
-        messages = mock_ainvoke.await_args.args[1]
+        messages = last_await(mock_ainvoke).args[1]
         assert messages[0]["role"] == "user"
         assert messages[0]["content"][0] == {"type": "text", "text": PROMPT}
         assert messages[0]["content"][1] == image_content_block(IMAGE_B64, MIME)
-        assert mock_ainvoke.await_args.kwargs["label"] == "vision_fallback"
+        assert last_await(mock_ainvoke).kwargs["label"] == "vision_fallback"
 
     async def test_provider_failure_returns_none(self) -> None:
         with (
@@ -152,6 +153,6 @@ class TestTheCallIsBilledToTheUserAndNeverStreams:
         ):
             await describe_image(IMAGE_B64, MIME, PROMPT, user_id="user-1")
 
-        config = call.await_args.kwargs["config"]
+        config = last_await(call).kwargs["config"]
         assert config["configurable"]["user_id"] == "user-1"
         assert config["metadata"]["silent"] is True

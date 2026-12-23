@@ -9,7 +9,7 @@ live coverage live in the sibling suites.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -42,7 +42,7 @@ def _fake_local_sandbox(alive: bool = True, *, created: bool = False) -> Any:
 
 
 @contextmanager
-def _selfhost_no_key(*, local_code_sandbox: bool = True) -> Iterator[None]:
+def _selfhost_no_key(*, local_code_sandbox: bool = True) -> Generator[None]:
     """Flip settings to self-host with NO resolvable E2B credential."""
     with (
         patch.object(lifecycle.settings, "ENV", "selfhost"),

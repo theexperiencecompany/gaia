@@ -27,6 +27,7 @@ from app.agents.tools.desktop_tools import (
 )
 from app.constants.log_tags import LogTag
 from app.services.desktop.bridge import DesktopToolOutcome
+from tests.helpers import last_await
 from tests.tool_helpers import tool_coroutine
 
 MODULE = "app.agents.tools.desktop_tools"
@@ -119,8 +120,8 @@ class TestWriteClipboard:
 
         assert result == "Copied to the user's clipboard."
         action.assert_awaited_once()
-        assert action.await_args.kwargs["tool"] == "write_clipboard"
-        assert action.await_args.kwargs["params"] == {"text": "hi"}
+        assert last_await(action).kwargs["tool"] == "write_clipboard"
+        assert last_await(action).kwargs["params"] == {"text": "hi"}
 
     async def test_failure_returns_an_error_string(self) -> None:
         with patch(

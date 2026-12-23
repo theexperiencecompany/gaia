@@ -121,7 +121,7 @@ async def finish_started_delivery(user: UserDocument, clock: UserClock, kind: Br
     """
     stored = await briefing_repository.find_for_date(user.id, clock.today, kind)
     plan = stored.delivery if stored is not None else None
-    if plan is None or not plan.done or plan.completed_at is not None:
+    if stored is None or plan is None or not plan.done or plan.completed_at is not None:
         return False
     channels = await deliver_brief(user, stored)
     log.set_ns("briefing", resumed=True, channels=channels, pushed=plan.push)

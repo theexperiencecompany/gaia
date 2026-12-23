@@ -22,7 +22,7 @@ import subprocess
 import sys
 import tempfile
 import threading
-from typing import TypedDict
+from typing import TypedDict, cast
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 NX_JSON = REPO_ROOT / "nx.json"
@@ -192,7 +192,7 @@ def _graph() -> dict[str, Node]:
     with tempfile.TemporaryDirectory() as scratch:
         graph = Path(scratch) / "graph.json"
         _nx("graph", f"--file={graph}")
-        nodes: dict[str, Node] = json.loads(graph.read_text())["graph"]["nodes"]
+        nodes = cast("dict[str, Node]", json.loads(graph.read_text())["graph"]["nodes"])
     return nodes
 
 
@@ -243,7 +243,7 @@ def explain(targets: list[str], range_args: list[str], stdin: str | None = None)
         _nx("affected", "-t", *targets, f"--explain={written}", *range_args, stdin=stdin)
         explained = json.loads(written.read_text())
     assert isinstance(explained, dict)
-    affected: Reasons = explained["affected"]
+    affected = cast("Reasons", explained["affected"])
     return affected
 
 
@@ -393,7 +393,9 @@ def _run_many(tasks: list[str], parallel: int, report: OnDone) -> bool:
                 errors="replace",
                 check=False,
             )  # fmt: skip
-            found: dict[str, TaskResult] = json.loads(part.read_text()) if part.is_file() else {}
+            found = cast(
+                "dict[str, TaskResult]", json.loads(part.read_text()) if part.is_file() else {}
+            )
             for task in (f"{p}:{t}" for p in projects for t in targets):
                 # A task nx never started has no result: its run's output is all there is.
                 unstarted: TaskResult = {

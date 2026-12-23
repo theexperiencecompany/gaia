@@ -23,6 +23,7 @@ from app.models.integrations.composio_hooks import (
     RunnableConfigTransport,
 )
 from app.services.composio.account_scope import pin_connected_account
+from app.utils.callables import callable_name
 from shared.py.wide_events import log
 
 # An after-hook returns the call's new `data`, which the registry wraps back in
@@ -73,14 +74,16 @@ class ComposioHookRegistry:
         """Register a before_execute hook function."""
         self._before_hooks.append(hook_func)
         log.debug(
-            f"{LogTag.COMPOSIO} Registered before_execute hook", hook_func_name=hook_func.__name__
+            f"{LogTag.COMPOSIO} Registered before_execute hook",
+            hook_func_name=callable_name(hook_func),
         )
 
     def register_after_hook(self, hook_func: AfterHookFn) -> None:
         """Register an after_execute hook function."""
         self._after_hooks.append(hook_func)
         log.debug(
-            f"{LogTag.COMPOSIO} Registered after_execute hook", hook_func_name=hook_func.__name__
+            f"{LogTag.COMPOSIO} Registered after_execute hook",
+            hook_func_name=callable_name(hook_func),
         )
 
     def execute_before_hooks(
@@ -100,7 +103,7 @@ class ComposioHookRegistry:
             except Exception as e:
                 log.error(
                     f"{LogTag.COMPOSIO} Error executing before_execute hook for",
-                    hook_func_name=hook_func.__name__,
+                    hook_func_name=callable_name(hook_func),
                     tool=tool,
                     error=str(e),
                     error_type=type(e).__name__,
@@ -124,7 +127,7 @@ class ComposioHookRegistry:
             except Exception as e:
                 log.error(
                     f"{LogTag.COMPOSIO} Error executing after_execute hook for",
-                    hook_func_name=hook_func.__name__,
+                    hook_func_name=callable_name(hook_func),
                     tool=tool,
                     error=str(e),
                     error_type=type(e).__name__,
@@ -137,7 +140,7 @@ class ComposioHookRegistry:
         self._schema_modifiers.append(modifier_func)
         log.debug(
             f"{LogTag.COMPOSIO} Registered schema_modifier",
-            modifier_func_name=modifier_func.__name__,
+            modifier_func_name=callable_name(modifier_func),
         )
 
     def execute_schema_modifiers(self, tool: str, toolkit: str, schema: Tool) -> Tool:
@@ -149,7 +152,7 @@ class ComposioHookRegistry:
             except Exception as e:
                 log.error(
                     f"{LogTag.COMPOSIO} Error executing schema_modifier for",
-                    modifier_func_name=modifier_func.__name__,
+                    modifier_func_name=callable_name(modifier_func),
                     tool=tool,
                     error=str(e),
                     error_type=type(e).__name__,

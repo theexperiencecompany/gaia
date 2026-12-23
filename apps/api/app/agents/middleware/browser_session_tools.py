@@ -6,6 +6,8 @@ that never opened a browser never sees the tools that drive one.
 
 from __future__ import annotations
 
+from typing import override
+
 from langchain.agents.middleware import AgentMiddleware
 from langchain_core.messages import ToolMessage
 from langgraph.prebuilt.tool_node import ToolCallRequest
@@ -27,6 +29,7 @@ class _BoundTools(BaseModel):
 class BrowserSessionToolsMiddleware(AgentMiddleware):
     """Bind the browser's session tools once browser_open succeeds."""
 
+    @override
     async def awrap_tool_call(
         self, request: ToolCallRequest, handler: ToolCallHandler
     ) -> ToolMessage | Command[str]:
@@ -43,4 +46,4 @@ class BrowserSessionToolsMiddleware(AgentMiddleware):
         missing = [tool.value for tool in BROWSER_SESSION_TOOLS if tool not in bound]
         if not missing:
             return result
-        return Command(update={"messages": [result], "selected_tool_ids": missing})
+        return Command[str](update={"messages": [result], "selected_tool_ids": missing})

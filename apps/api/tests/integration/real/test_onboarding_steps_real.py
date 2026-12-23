@@ -38,7 +38,7 @@ from shared.py.analytics.catalog.onboarding import (
     OnboardingStep,
 )
 from shared.py.analytics.catalog.settings import SettingsPreferencesChanged
-from tests.helpers import stored_conversation
+from tests.helpers import present, stored_conversation
 from tests.unit.services.conversation.runtime_doubles import (
     RecordingAnalytics,
     RecordingEffects,
@@ -168,7 +168,7 @@ async def test_the_bot_link_landing_finishes_onboarding_once(captured: MagicMock
         c.args[1] for c in captured.call_args_list if isinstance(c.args[1], OnboardingCompleted)
     ]
     assert [c.linked_platform for c in completions] == ["telegram"]
-    seeded = await stored_conversation(onboarding.getting_started_conversation_id)
+    seeded = await stored_conversation(present(onboarding.getting_started_conversation_id))
     await conversation_repository.delete_all_for_user(USER_ID)
     assert seeded is not None
     assert "Telegram" in json.dumps(seeded["items"], default=str)

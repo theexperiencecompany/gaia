@@ -58,7 +58,7 @@ class IntegrationAccount(BaseModel):
     expired_at: datetime | None = None
     expired_reason: str | None = None
 
-    @computed_field  # type: ignore[prop-decorator]  # pydantic’s computed_field over @property trips mypy’s prop-decorator check
+    @computed_field
     @property
     def status(self) -> IntegrationAccountStatus:
         """Connected until the grant dies: expired exactly when expired_at is stamped."""
@@ -180,7 +180,7 @@ class Integration(ConnectionAuth, Document):
 
     # Configuration (one of these based on managed_by)
     mcp_config: MCPConfig | None = None
-    composio_config: ComposioConfigDoc | None = None
+    composio_config: ComposioConfigDoc | None = None  # ty: ignore[incompatible-mutable-override]  # the stored shape of the catalogue's config; nothing writes it through the base
 
     # Frontend display metadata
     tools: list[StoredIntegrationTool] = Field(
@@ -367,7 +367,7 @@ class CreateCustomIntegrationRequest(BaseModel):
     """Request to create a custom MCP integration."""
 
     name: str = Field(..., min_length=1, max_length=100)
-    # default= (not positional) so mypy's pydantic plugin treats these as
+    # default= (not positional) so the checker's pydantic plugin treats these as
     # optional at construction — callers may omit them.
     description: str | None = Field(default=None, max_length=500)
     category: str = Field(default="custom")

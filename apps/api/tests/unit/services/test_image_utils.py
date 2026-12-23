@@ -19,6 +19,7 @@ from app.services.image_utils import (
     generate_image,
 )
 from app.services.providers.provider_credentials_service import ProviderConfig
+from tests.helpers import last_await
 
 _MOD = "app.services.image_utils"
 USER = "507f1f77bcf86cd799439011"
@@ -111,12 +112,12 @@ class TestSelfHost:
         images.generate.assert_awaited_once_with(
             model="gpt-image-2", prompt="a cat", size="1024x1024"
         )
-        user_id, increment, _root = booked.await_args.args
+        user_id, increment, _root = last_await(booked).args
         assert user_id == USER
         # 12 text tokens at $5/1M plus 196 image tokens at $30/1M
         assert increment.cost == pytest.approx(0.00594)
-        assert booked.await_args.kwargs["charge_to_budget"] is False
-        doc = create.await_args.args[0]
+        assert last_await(booked).kwargs["charge_to_budget"] is False
+        doc = last_await(create).args[0]
         assert (doc.model_requested, doc.input_tokens, doc.output_tokens) == (
             "gpt-image-2",
             12,
@@ -142,7 +143,7 @@ class TestSelfHost:
                 await asyncio.sleep(0)
 
         booked.assert_not_awaited()
-        doc = create.await_args.args[0]
+        doc = last_await(create).args[0]
         assert (doc.status, doc.error_family, doc.user_id) == ("error", "no_usage", USER)
 
     async def test_an_empty_openai_reply_raises(self) -> None:

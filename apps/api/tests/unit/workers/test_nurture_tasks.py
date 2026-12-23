@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from app.workers.task_envelope import ArqJobContext
 from app.workers.tasks.nurture_tasks import run_nurture_sequence_task
 
 
@@ -19,10 +20,10 @@ class TestRunNurtureSequenceTask:
     """Tests for the run_nurture_sequence_task ARQ task."""
 
     @pytest.fixture
-    def ctx(self) -> dict:
+    def ctx(self) -> ArqJobContext:
         return {}
 
-    async def test_returns_service_verdict_verbatim(self, ctx):
+    async def test_returns_service_verdict_verbatim(self, ctx: ArqJobContext):
         with patch(
             "app.workers.tasks.nurture_tasks.run_nurture_sequence",
             new_callable=AsyncMock,
@@ -33,7 +34,7 @@ class TestRunNurtureSequenceTask:
         assert result == "nurture: sent 3 of 42 candidates"
         mock_service.assert_awaited_once()
 
-    async def test_delegates_to_service_with_no_arguments(self, ctx):
+    async def test_delegates_to_service_with_no_arguments(self, ctx: ArqJobContext):
         """The service must be awaited exactly once, with neither args nor kwargs."""
         with patch(
             "app.workers.tasks.nurture_tasks.run_nurture_sequence",
@@ -44,7 +45,7 @@ class TestRunNurtureSequenceTask:
 
         mock_service.assert_awaited_once_with()
 
-    async def test_skipped_verdict_passthrough(self, ctx):
+    async def test_skipped_verdict_passthrough(self, ctx: ArqJobContext):
         """The not-configured verdict produced by the service must surface unchanged."""
         with patch(
             "app.workers.tasks.nurture_tasks.run_nurture_sequence",
@@ -55,7 +56,7 @@ class TestRunNurtureSequenceTask:
 
         assert result == "skipped: email not configured"
 
-    async def test_zero_sent_verdict_passthrough(self, ctx):
+    async def test_zero_sent_verdict_passthrough(self, ctx: ArqJobContext):
         """Proves the task does not reformat or re-interpolate the verdict string."""
         with patch(
             "app.workers.tasks.nurture_tasks.run_nurture_sequence",
@@ -66,7 +67,7 @@ class TestRunNurtureSequenceTask:
 
         assert result == "nurture: sent 0 of 0 candidates"
 
-    async def test_service_exception_propagates(self, ctx):
+    async def test_service_exception_propagates(self, ctx: ArqJobContext):
         """A service failure must surface to the ARQ envelope, never be swallowed."""
         with patch(
             "app.workers.tasks.nurture_tasks.run_nurture_sequence",
@@ -78,7 +79,8 @@ class TestRunNurtureSequenceTask:
 
     async def test_ctx_is_unused_and_never_forwarded(self):
         """The ARQ ctx is accepted but must not affect the outcome or the service call."""
-        for ctx in [{}, {"redis": AsyncMock(), "job_id": "j1"}]:
+        variants: list[ArqJobContext] = [{}, {"redis": AsyncMock(), "job_id": "j1"}]
+        for ctx in variants:
             with patch(
                 "app.workers.tasks.nurture_tasks.run_nurture_sequence",
                 new_callable=AsyncMock,

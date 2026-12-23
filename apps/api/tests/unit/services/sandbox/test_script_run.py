@@ -45,7 +45,7 @@ from app.services.sandbox.script_run import (
 )
 from app.utils.errors import AppError
 from app.utils.output_limiter import DEFAULT_HEAD_BYTES, DEFAULT_TAIL_BYTES
-from tests.helpers import FAKE_SANDBOX_ID, acquire_yielding, fake_sandbox
+from tests.helpers import FAKE_SANDBOX_ID, acquire_yielding, fake_sandbox, last_await
 
 MODULE = "app.services.sandbox.script_run"
 USER_ID = "u1"
@@ -82,10 +82,10 @@ class TestRunForeground:
     async def test_the_script_runs_where_and_as_long_as_its_command_says(self) -> None:
         run = AsyncMock(return_value=SimpleNamespace(exit_code=0, stdout="ok", stderr=""))
         result, _ = await _run(run)
-        assert run.await_args.args == ("python job.py",)
-        assert run.await_args.kwargs["cwd"] == WORKSPACE_ROOT
-        assert run.await_args.kwargs["timeout"] == BASH_DEFAULT_TIMEOUT_SECONDS
-        assert run.await_args.kwargs["envs"] == {"GAIA_X": "1"}
+        assert last_await(run).args == ("python job.py",)
+        assert last_await(run).kwargs["cwd"] == WORKSPACE_ROOT
+        assert last_await(run).kwargs["timeout"] == BASH_DEFAULT_TIMEOUT_SECONDS
+        assert last_await(run).kwargs["envs"] == {"GAIA_X": "1"}
         assert result == ScriptExited(
             exit_code=0,
             stdout="ok",
@@ -178,7 +178,7 @@ class TestRunScript:
         run = AsyncMock(return_value=SimpleNamespace(exit_code=0, stdout="ok", stderr=""))
         await _run_script(run)
         claims = verify_sandbox_token(
-            run.await_args.kwargs["envs"]["GAIA_EXECUTE_TOKEN"], SandboxExecuteClaims
+            last_await(run).kwargs["envs"]["GAIA_EXECUTE_TOKEN"], SandboxExecuteClaims
         )
         assert claims.effect is None
         assert claims.app == AppRun(grant_id=GRANT_ID)
@@ -199,10 +199,10 @@ class TestRunScript:
         written = [call.args[0] for call in sbx.files.write.await_args_list]
         assert written[0] == f"{APP_RUN_LAYOUT.client_dir}/gaia.py"
         assert not any(path.startswith(WORKSPACE_ROOT) for path in written)
-        assert run.await_args.args == ("python job.py",)
-        assert run.await_args.kwargs["cwd"] == APP_RUN_LAYOUT.workdir
-        assert run.await_args.kwargs["envs"]["PYTHONPATH"] == APP_RUN_LAYOUT.client_dir
-        assert run.await_args.kwargs["timeout"] == BASH_DEFAULT_TIMEOUT_SECONDS
+        assert last_await(run).args == ("python job.py",)
+        assert last_await(run).kwargs["cwd"] == APP_RUN_LAYOUT.workdir
+        assert last_await(run).kwargs["envs"]["PYTHONPATH"] == APP_RUN_LAYOUT.client_dir
+        assert last_await(run).kwargs["timeout"] == BASH_DEFAULT_TIMEOUT_SECONDS
         assert result == ScriptExited(
             exit_code=0,
             stdout="ok",

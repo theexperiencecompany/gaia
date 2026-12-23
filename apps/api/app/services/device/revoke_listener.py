@@ -13,6 +13,7 @@ re-subscribes on a dropped connection instead of dying silently.
 import asyncio
 import contextlib
 import json
+from typing import cast
 
 from app.constants.device_bridge import (
     DEVICE_LISTENER_RESUBSCRIBE_SECONDS,
@@ -56,7 +57,10 @@ async def _consume() -> None:
     try:
         while True:
             message: PubSubMessage | None
-            message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)
+            message = cast(
+                "PubSubMessage | None",
+                await pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0),
+            )
             if message is None or message.get("type") != "message":
                 continue
             data = message["data"]

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from dataclasses import dataclass
 from pathlib import Path
 
 import librosa
@@ -62,10 +63,17 @@ def score_clip(
     return max(scores) if scores else 0.0
 
 
+@dataclass(frozen=True)
+class Scorer:
+    """The featurizer and classifier that score a clip."""
+
+    feat: Featurizer
+    cls: ort.InferenceSession
+    input_name: str
+
+
 def score_directory(
-    feat: Featurizer,
-    cls: ort.InferenceSession,
-    input_name: str,
+    scorer: Scorer,
     directory: Path,
     sample_n: int | None,
     desc: str,
@@ -81,7 +89,9 @@ def score_directory(
             audio, sr = sf.read(path, dtype="float32")
             if sr != SR:
                 audio = librosa.resample(audio, orig_sr=sr, target_sr=SR)
-            results.append((path.name, score_clip(feat, cls, audio, input_name)))
+            results.append(
+                (path.name, score_clip(scorer.feat, scorer.cls, audio, scorer.input_name))
+            )
         except Exception as exc:
             print(f"  ! {path.name}: {exc}")
     return results
@@ -115,7 +125,7 @@ def _score_buckets(
     for kind in ("positive", "hard_negative", "random_negative", "real_negative"):
         directory = data_dir / kind
         if directory.exists():
-            r = score_directory(feat, cls, input_name, directory, sample_n, kind)
+            r = score_directory(Scorer(feat, cls, input_name), directory, sample_n, kind)
             buckets[kind] = [s for _, s in r]
     return buckets
 

@@ -54,7 +54,9 @@ from app.services.triggers.subscription_validation import (
     ValidationOutcome,
     validate_conditions,
 )
+from tests.helpers import last_await
 from tests.integration_account_factories import make_integration_account, make_integration_record
+from tests.tool_helpers import tool_coroutine
 
 pytestmark = pytest.mark.unit
 
@@ -87,7 +89,7 @@ def _todo(**overrides: object) -> TodoDocument:
 
 class TestListTriggerFields:
     async def test_it_lists_fields_with_types_and_examples(self) -> None:
-        out = await list_trigger_fields.coroutine(trigger_name=GMAIL)  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        out = await tool_coroutine(list_trigger_fields)(trigger_name=GMAIL)
 
         assert "thread_id (string)" in out
         assert "Example:" in out
@@ -95,7 +97,7 @@ class TestListTriggerFields:
     async def test_it_says_what_is_not_matchable_and_why(self) -> None:
         # Without the reason an excluded field looks like an oversight, and the
         # model writes a condition against it anyway.
-        out = await list_trigger_fields.coroutine(trigger_name=GMAIL)  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        out = await tool_coroutine(list_trigger_fields)(trigger_name=GMAIL)
 
         # A standalone header line — not folded into a neighbouring token.
         assert "Not matchable:" in out.splitlines()
@@ -104,12 +106,12 @@ class TestListTriggerFields:
     async def test_the_field_block_is_newline_separated(self) -> None:
         # The catalog is one field per line; join them with anything but "\n" and
         # the whole block collapses into a single unreadable line.
-        out = await list_trigger_fields.coroutine(trigger_name=GMAIL)  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        out = await tool_coroutine(list_trigger_fields)(trigger_name=GMAIL)
 
         assert f"Matchable fields for {GMAIL}:\n  thread_id (string)" in out
 
     async def test_it_lists_the_operators_each_type_accepts(self) -> None:
-        out = await list_trigger_fields.coroutine(trigger_name="google_sheets_new_row")  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        out = await tool_coroutine(list_trigger_fields)(trigger_name="google_sheets_new_row")
 
         assert "greater_than" in out
         expected = "Operators by type: " + "; ".join(
@@ -122,7 +124,7 @@ class TestListTriggerFields:
         # Without the scope section the model cannot know a github trigger needs a
         # repo, so it subscribes with none and the registration is rejected. Both
         # lines are asserted verbatim: a garbled header or field line is useless.
-        out = await list_trigger_fields.coroutine(trigger_name="github_pr_event")  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        out = await tool_coroutine(list_trigger_fields)(trigger_name="github_pr_event")
         lines = out.splitlines()
 
         assert (
@@ -135,14 +137,14 @@ class TestListTriggerFields:
     async def test_an_account_level_trigger_shows_no_scope_section(self) -> None:
         # Gmail fires on the account itself; a scope section there would invite the
         # model to pass config the trigger has no field for.
-        out = await list_trigger_fields.coroutine(trigger_name=GMAIL)  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        out = await tool_coroutine(list_trigger_fields)(trigger_name=GMAIL)
 
         assert "Scope this watch with" not in out
 
     async def test_an_optional_scope_field_renders_without_the_required_marker(self) -> None:
         # calendar_ids is optional, so its line must NOT carry ', required' — the
         # exact line guards the required/optional branch of the render.
-        out = await list_trigger_fields.coroutine(trigger_name="calendar_event_starting_soon")  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        out = await tool_coroutine(list_trigger_fields)(trigger_name="calendar_event_starting_soon")
         lines = out.splitlines()
 
         assert (
@@ -151,7 +153,7 @@ class TestListTriggerFields:
         )
 
     async def test_an_unknown_trigger_returns_the_available_ones(self) -> None:
-        out = await list_trigger_fields.coroutine(trigger_name="nope")  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        out = await tool_coroutine(list_trigger_fields)(trigger_name="nope")
 
         assert "not a subscribable trigger" in out
         # The available triggers are listed comma-separated, not run together.
@@ -167,7 +169,7 @@ class TestSubscribe:
     async def test_it_registers_and_reports_the_subscription_id(self) -> None:
         register, subscription = self._register()
         with patch(f"{_MOD}.register_subscription", register):
-            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            out = await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(),
                 todo_id=TODO_ID,
                 trigger_name=GMAIL,
@@ -176,7 +178,7 @@ class TestSubscribe:
             )
 
         assert subscription.id in out
-        kwargs = register.await_args.kwargs
+        kwargs = last_await(register).kwargs
         # Every field the subscription is registered under — a swapped or dropped
         # one watches the wrong todo, user, trigger, or with the wrong policy.
         assert kwargs["todo_id"] == TODO_ID
@@ -209,7 +211,7 @@ class TestSubscribe:
     ) -> None:
         register, _ = self._register()
         with patch(f"{_MOD}.register_subscription", register):
-            await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(),
                 todo_id=TODO_ID,
                 trigger_name=GMAIL,
@@ -217,12 +219,12 @@ class TestSubscribe:
                 runs_only_when=runs_only_when,
             )
 
-        assert register.await_args.kwargs["gate"] == gate
+        assert last_await(register).kwargs["gate"] == gate
 
     async def test_a_one_shot_watch_is_registered_with_its_cap_and_deadline(self) -> None:
         register, _ = self._register()
         with patch(f"{_MOD}.register_subscription", register):
-            await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(),
                 todo_id=TODO_ID,
                 trigger_name=GMAIL,
@@ -231,13 +233,15 @@ class TestSubscribe:
                 expires_at="2099-12-02T23:00:00+05:30",
             )
 
-        assert register.await_args.kwargs["max_fires"] == 1
-        assert register.await_args.kwargs["expires_at"] == datetime(2099, 12, 2, 17, 30, tzinfo=UTC)
+        assert last_await(register).kwargs["max_fires"] == 1
+        assert last_await(register).kwargs["expires_at"] == datetime(
+            2099, 12, 2, 17, 30, tzinfo=UTC
+        )
 
     async def test_repeats_of_one_subject_are_registered_as_its_repeat_cooldown(self) -> None:
         register, _ = self._register()
         with patch(f"{_MOD}.register_subscription", register):
-            await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(),
                 todo_id=TODO_ID,
                 trigger_name=GMAIL,
@@ -246,7 +250,7 @@ class TestSubscribe:
                 ignore_repeats_for_hours=48,
             )
 
-        assert register.await_args.kwargs["repeat_cooldown"] == RepeatCooldown(
+        assert last_await(register).kwargs["repeat_cooldown"] == RepeatCooldown(
             key_fields=["thread_id"], seconds=172_800
         )
 
@@ -255,7 +259,7 @@ class TestSubscribe:
         # documented minimum a lie.
         register, _ = self._register()
         with patch(f"{_MOD}.register_subscription", register):
-            await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(),
                 todo_id=TODO_ID,
                 trigger_name=GMAIL,
@@ -264,14 +268,14 @@ class TestSubscribe:
                 ignore_repeats_for_hours=1,
             )
 
-        assert register.await_args.kwargs["repeat_cooldown"] == RepeatCooldown(
+        assert last_await(register).kwargs["repeat_cooldown"] == RepeatCooldown(
             key_fields=["thread_id"], seconds=3_600
         )
 
     async def test_a_year_is_the_longest_cooldown_and_is_accepted(self) -> None:
         register, _ = self._register()
         with patch(f"{_MOD}.register_subscription", register):
-            await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(),
                 todo_id=TODO_ID,
                 trigger_name=GMAIL,
@@ -280,7 +284,7 @@ class TestSubscribe:
                 ignore_repeats_for_hours=366 * 24,
             )
 
-        assert register.await_args.kwargs["repeat_cooldown"] == RepeatCooldown(
+        assert last_await(register).kwargs["repeat_cooldown"] == RepeatCooldown(
             key_fields=["thread_id"], seconds=366 * 24 * 3600
         )
 
@@ -289,7 +293,7 @@ class TestSubscribe:
         """Dispatch subtracts the hold from now; an absurd one walks off the calendar."""
         register, _ = self._register()
         with patch(f"{_MOD}.register_subscription", register):
-            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            out = await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(),
                 todo_id=TODO_ID,
                 trigger_name=GMAIL,
@@ -309,7 +313,7 @@ class TestSubscribe:
     ) -> None:
         register, _ = self._register()
         with patch(f"{_MOD}.register_subscription", register):
-            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            out = await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(),
                 todo_id=TODO_ID,
                 trigger_name=GMAIL,
@@ -325,7 +329,7 @@ class TestSubscribe:
         stored = _subscription(max_fires=1, expires_at=datetime(2099, 12, 2, 17, 30, tzinfo=UTC))
         register = AsyncMock(return_value=(stored, ValidationOutcome(), True))
         with patch(f"{_MOD}.register_subscription", register):
-            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            out = await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(), todo_id=TODO_ID, trigger_name=GMAIL, action="execute", max_fires=1
             )
 
@@ -344,7 +348,7 @@ class TestSubscribe:
         stored = _subscription(max_fires=1, expires_at=datetime(2026, 12, 2, 16, tzinfo=UTC))
         register = AsyncMock(return_value=(stored, ValidationOutcome(), False))
         with patch(f"{_MOD}.register_subscription", register):
-            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            out = await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(),
                 todo_id=TODO_ID,
                 trigger_name=GMAIL,
@@ -372,7 +376,7 @@ class TestSubscribe:
         stored = _subscription(**stored_lifetime)
         register = AsyncMock(return_value=(stored, ValidationOutcome(), False))
         with patch(f"{_MOD}.register_subscription", register):
-            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            out = await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(),
                 todo_id=TODO_ID,
                 trigger_name=GMAIL,
@@ -389,7 +393,7 @@ class TestSubscribe:
         stored = _subscription(expires_at=datetime(2099, 12, 2, 17, 30, tzinfo=UTC))
         register = AsyncMock(return_value=(stored, ValidationOutcome(), False))
         with patch(f"{_MOD}.register_subscription", register):
-            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            out = await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(),
                 todo_id=TODO_ID,
                 trigger_name=GMAIL,
@@ -403,7 +407,7 @@ class TestSubscribe:
     async def test_every_bad_argument_is_reported_at_once(self) -> None:
         register, _ = self._register()
         with patch(f"{_MOD}.register_subscription", register):
-            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            out = await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(),
                 todo_id=TODO_ID,
                 trigger_name=GMAIL,
@@ -422,7 +426,7 @@ class TestSubscribe:
     async def test_a_deadline_given_as_a_duration_counts_from_now(self) -> None:
         register, _ = self._register()
         with patch(f"{_MOD}.register_subscription", register):
-            await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(),
                 todo_id=TODO_ID,
                 trigger_name=GMAIL,
@@ -430,7 +434,7 @@ class TestSubscribe:
                 expires_at="4h",
             )
 
-        assert register.await_args.kwargs["expires_at"] == datetime(2026, 12, 2, 16, tzinfo=UTC)
+        assert last_await(register).kwargs["expires_at"] == datetime(2026, 12, 2, 16, tzinfo=UTC)
 
     @pytest.mark.parametrize(
         "expires_at", ["2020-01-01T00:00:00+00:00", "2099-12-02T23:00", "tonight"]
@@ -440,7 +444,7 @@ class TestSubscribe:
     ) -> None:
         register, _ = self._register()
         with patch(f"{_MOD}.register_subscription", register):
-            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            out = await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(),
                 todo_id=TODO_ID,
                 trigger_name=GMAIL,
@@ -457,7 +461,7 @@ class TestSubscribe:
         twin = _subscription()
         register = AsyncMock(return_value=(twin, ValidationOutcome(), False))
         with patch(f"{_MOD}.register_subscription", register):
-            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            out = await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(),
                 todo_id=TODO_ID,
                 trigger_name=GMAIL,
@@ -477,7 +481,7 @@ class TestSubscribe:
         twin = _subscription(gate=gate)
         register = AsyncMock(return_value=(twin, ValidationOutcome(), False))
         with patch(f"{_MOD}.register_subscription", register):
-            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            out = await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(),
                 todo_id=TODO_ID,
                 trigger_name=GMAIL,
@@ -518,7 +522,7 @@ class TestSubscribe:
                 "app.services.todos.account_refs.get_account_record", AsyncMock(return_value=record)
             ) as lookup,
         ):
-            await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(),
                 todo_id=TODO_ID,
                 trigger_name=GMAIL,
@@ -526,7 +530,7 @@ class TestSubscribe:
                 account="work",
             )
 
-        assert register.await_args.kwargs["account_id"] == "acct_work"
+        assert last_await(register).kwargs["account_id"] == "acct_work"
         lookup.assert_awaited_once_with(USER_ID, "gmail")
 
     async def test_an_account_the_user_does_not_have_watches_nothing(self) -> None:
@@ -538,7 +542,7 @@ class TestSubscribe:
                 "app.services.todos.account_refs.get_account_record", AsyncMock(return_value=record)
             ),
         ):
-            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            out = await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(),
                 todo_id=TODO_ID,
                 trigger_name=GMAIL,
@@ -552,30 +556,30 @@ class TestSubscribe:
     async def test_without_an_account_every_account_is_watched(self) -> None:
         register, _ = self._register()
         with patch(f"{_MOD}.register_subscription", register):
-            await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(), todo_id=TODO_ID, trigger_name=GMAIL, action="notify"
             )
 
-        assert register.await_args.kwargs["account_id"] is None
+        assert last_await(register).kwargs["account_id"] is None
 
     async def test_no_conditions_is_allowed(self) -> None:
         register, _ = self._register()
         with patch(f"{_MOD}.register_subscription", register):
-            await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(),
                 todo_id=TODO_ID,
                 trigger_name="slack_new_message",
                 action="notify",
             )
 
-        assert register.await_args.kwargs["conditions"] == []
+        assert last_await(register).kwargs["conditions"] == []
 
     async def test_a_calendar_window_is_passed_as_registration_config(self) -> None:
         # The reminder window is not a payload field — it decides which Composio
         # trigger is registered, so it cannot travel as a condition.
         register, _ = self._register()
         with patch(f"{_MOD}.register_subscription", register):
-            await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(),
                 todo_id=TODO_ID,
                 trigger_name="calendar_event_starting_soon",
@@ -583,7 +587,7 @@ class TestSubscribe:
                 scope={"minutes_before_start": 60},
             )
 
-        assert register.await_args.kwargs["trigger_data"] == {"minutes_before_start": 60}
+        assert last_await(register).kwargs["trigger_data"] == {"minutes_before_start": 60}
 
     async def test_a_boolean_scope_value_is_preserved_as_a_bool(self) -> None:
         # Calendar's include_all_day and Slack's exclude_* flags are booleans; the
@@ -591,7 +595,7 @@ class TestSubscribe:
         # missing from the scope union).
         register, _ = self._register()
         with patch(f"{_MOD}.register_subscription", register):
-            await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(),
                 todo_id=TODO_ID,
                 trigger_name="calendar_event_starting_soon",
@@ -599,7 +603,7 @@ class TestSubscribe:
                 scope={"include_all_day": True},
             )
 
-        passed = register.await_args.kwargs["trigger_data"]
+        passed = last_await(register).kwargs["trigger_data"]
         assert passed == {"include_all_day": True}
         assert passed["include_all_day"] is True
 
@@ -609,7 +613,7 @@ class TestSubscribe:
         # whole subscription is rejected (regression: scope had no way in).
         register, _ = self._register()
         with patch(f"{_MOD}.register_subscription", register):
-            await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(),
                 todo_id=TODO_ID,
                 trigger_name="github_pr_event",
@@ -618,7 +622,7 @@ class TestSubscribe:
                 conditions=[{"field_name": "number", "operator": "equals", "value": 1245}],
             )
 
-        assert register.await_args.kwargs["trigger_data"] == {
+        assert last_await(register).kwargs["trigger_data"] == {
             "repos": ["theexperiencecompany/gaia"]
         }
 
@@ -627,7 +631,7 @@ class TestSubscribe:
         # the account-level path stays "no trigger_data" rather than "empty config".
         register, _ = self._register()
         with patch(f"{_MOD}.register_subscription", register):
-            await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(),
                 todo_id=TODO_ID,
                 trigger_name=GMAIL,
@@ -635,14 +639,14 @@ class TestSubscribe:
                 scope={},
             )
 
-        assert register.await_args.kwargs["trigger_data"] is None
+        assert last_await(register).kwargs["trigger_data"] is None
 
     async def test_a_missing_required_scope_is_rejected_before_registration(self) -> None:
         # github needs repos; without it the tool refuses and never calls Composio,
         # instead of registering a watch against no resource.
         register = AsyncMock()
         with patch(f"{_MOD}.register_subscription", register):
-            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            out = await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(), todo_id=TODO_ID, trigger_name="github_pr_event", action="notify"
             )
 
@@ -653,7 +657,7 @@ class TestSubscribe:
     async def test_an_unknown_scope_key_is_rejected_before_registration(self) -> None:
         register = AsyncMock()
         with patch(f"{_MOD}.register_subscription", register):
-            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            out = await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(),
                 todo_id=TODO_ID,
                 trigger_name="github_pr_event",
@@ -669,7 +673,7 @@ class TestSubscribe:
         # model, space-separated (not run together or padded).
         register = AsyncMock()
         with patch(f"{_MOD}.register_subscription", register):
-            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            out = await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(),
                 todo_id=TODO_ID,
                 trigger_name="github_pr_event",
@@ -688,11 +692,11 @@ class TestSubscribe:
     async def test_no_calendar_window_sends_no_registration_config(self) -> None:
         register, _ = self._register()
         with patch(f"{_MOD}.register_subscription", register):
-            await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(), todo_id=TODO_ID, trigger_name=GMAIL, action="execute"
             )
 
-        assert register.await_args.kwargs["trigger_data"] is None
+        assert last_await(register).kwargs["trigger_data"] is None
 
     async def test_mechanical_repairs_are_reported_back(self) -> None:
         # Repairing silently teaches the model nothing; it sends the same wrong
@@ -711,7 +715,7 @@ class TestSubscribe:
             f"{_MOD}.register_subscription",
             AsyncMock(return_value=(_subscription(), repaired, True)),
         ):
-            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            out = await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(), todo_id=TODO_ID, trigger_name=GMAIL, action="execute"
             )
 
@@ -735,7 +739,7 @@ class TestSubscribe:
             f"{_MOD}.register_subscription",
             AsyncMock(return_value=(_subscription(), outcome, True)),
         ):
-            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            out = await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(), todo_id=TODO_ID, trigger_name=GMAIL, action="execute"
             )
 
@@ -745,7 +749,7 @@ class TestSubscribe:
     async def test_a_rejection_carries_the_catalog_so_the_retry_can_be_right(self) -> None:
         failure = SubscriptionError("'recipient_domain' is not a matchable field.")
         with patch(f"{_MOD}.register_subscription", AsyncMock(side_effect=failure)):
-            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            out = await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(),
                 todo_id=TODO_ID,
                 trigger_name=GMAIL,
@@ -760,7 +764,7 @@ class TestSubscribe:
     async def test_an_invalid_action_is_rejected_with_the_valid_ones(self) -> None:
         register = AsyncMock()
         with patch(f"{_MOD}.register_subscription", register):
-            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            out = await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(), todo_id=TODO_ID, trigger_name=GMAIL, action="explode"
             )
 
@@ -771,7 +775,7 @@ class TestSubscribe:
     async def test_an_invalid_match_mode_is_rejected_with_the_valid_ones(self) -> None:
         register = AsyncMock()
         with patch(f"{_MOD}.register_subscription", register):
-            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            out = await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(),
                 todo_id=TODO_ID,
                 trigger_name=GMAIL,
@@ -786,7 +790,7 @@ class TestSubscribe:
     async def test_an_invalid_operator_is_rejected_with_the_catalog(self) -> None:
         register = AsyncMock()
         with patch(f"{_MOD}.register_subscription", register):
-            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            out = await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(),
                 todo_id=TODO_ID,
                 trigger_name=GMAIL,
@@ -804,7 +808,7 @@ class TestSubscribe:
         # 'or value is None' arm of the guard is the only thing that catches it.
         register = AsyncMock()
         with patch(f"{_MOD}.register_subscription", register):
-            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            out = await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(),
                 todo_id=TODO_ID,
                 trigger_name=GMAIL,
@@ -820,7 +824,7 @@ class TestSubscribe:
         # it reaches typed-condition construction.
         register = AsyncMock()
         with patch(f"{_MOD}.register_subscription", register):
-            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            out = await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(),
                 todo_id=TODO_ID,
                 trigger_name=GMAIL,
@@ -834,7 +838,7 @@ class TestSubscribe:
     async def test_a_malformed_condition_is_rejected_not_raised(self) -> None:
         register = AsyncMock()
         with patch(f"{_MOD}.register_subscription", register):
-            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            out = await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(),
                 todo_id=TODO_ID,
                 trigger_name=GMAIL,
@@ -860,13 +864,13 @@ class TestSubscribe:
 
     async def test_no_user_id_is_refused(self) -> None:
         with pytest.raises(RunUserMissingError):
-            await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            await tool_coroutine(subscribe_todo_to_trigger)(
                 config=_config(None), todo_id=TODO_ID, trigger_name=GMAIL, action="execute"
             )
 
     async def test_a_config_with_no_metadata_is_refused(self) -> None:
         with pytest.raises(RunUserMissingError):
-            await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            await tool_coroutine(subscribe_todo_to_trigger)(
                 config={}, todo_id=TODO_ID, trigger_name=GMAIL, action="execute"
             )
 
@@ -875,7 +879,7 @@ class TestUnsubscribe:
     async def test_it_reports_what_stopped_being_watched(self) -> None:
         unregister = AsyncMock(return_value=_subscription())
         with patch(f"{_MOD}.unregister_subscription", unregister):
-            out = await unsubscribe_todo_from_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            out = await tool_coroutine(unsubscribe_todo_from_trigger)(
                 config=_config(), todo_id=TODO_ID, subscription_id="sub-1"
             )
 
@@ -886,7 +890,7 @@ class TestUnsubscribe:
 
     async def test_an_unknown_subscription_says_so(self) -> None:
         with patch(f"{_MOD}.unregister_subscription", AsyncMock(return_value=None)):
-            out = await unsubscribe_todo_from_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            out = await tool_coroutine(unsubscribe_todo_from_trigger)(
                 config=_config(), todo_id=TODO_ID, subscription_id="nope"
             )
 
@@ -894,13 +898,13 @@ class TestUnsubscribe:
 
     async def test_no_user_id_is_refused(self) -> None:
         with pytest.raises(RunUserMissingError):
-            await unsubscribe_todo_from_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            await tool_coroutine(unsubscribe_todo_from_trigger)(
                 config=_config(None), todo_id=TODO_ID, subscription_id="sub-1"
             )
 
     async def test_a_config_with_no_metadata_is_refused(self) -> None:
         with pytest.raises(RunUserMissingError):
-            await unsubscribe_todo_from_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            await tool_coroutine(unsubscribe_todo_from_trigger)(
                 config={}, todo_id=TODO_ID, subscription_id="sub-1"
             )
 

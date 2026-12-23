@@ -29,6 +29,7 @@ from app.models.calendar_models import (
     RecurrenceRule,
     SingleEventInput,
 )
+from tests.helpers import unchecked
 
 # ---------------------------------------------------------------------------
 # CalendarPreferencesUpdateRequest
@@ -46,7 +47,7 @@ class TestCalendarPreferencesUpdateRequest:
 
     def test_missing_field(self):
         with pytest.raises(ValidationError):
-            CalendarPreferencesUpdateRequest()
+            unchecked(CalendarPreferencesUpdateRequest)()
 
 
 # ---------------------------------------------------------------------------
@@ -148,7 +149,7 @@ class TestEventDeleteRequest:
 
     def test_missing_event_id(self):
         with pytest.raises(ValidationError):
-            EventDeleteRequest()
+            unchecked(EventDeleteRequest)()
 
 
 # ---------------------------------------------------------------------------
@@ -220,7 +221,7 @@ class TestRecurrenceRule:
 
     def test_invalid_frequency(self):
         with pytest.raises(ValidationError):
-            RecurrenceRule(frequency="HOURLY")
+            unchecked(RecurrenceRule)(frequency="HOURLY")
 
     def test_interval_must_be_ge_1(self):
         with pytest.raises(ValidationError):
@@ -232,7 +233,7 @@ class TestRecurrenceRule:
 
     def test_extra_fields_forbidden(self):
         with pytest.raises(ValidationError):
-            RecurrenceRule(frequency="DAILY", unknown_field="x")
+            unchecked(RecurrenceRule)(frequency="DAILY", unknown_field="x")
 
     def test_exclude_dates_valid(self):
         m = RecurrenceRule(frequency="DAILY", exclude_dates=["2025-01-01", "2025-06-15"])
@@ -410,7 +411,7 @@ class TestRecurrenceData:
     def test_extra_fields_forbidden(self):
         rule = RecurrenceRule(frequency="DAILY")
         with pytest.raises(ValidationError):
-            RecurrenceData(rrule=rule, unknown="x")
+            unchecked(RecurrenceData)(rrule=rule, unknown="x")
 
 
 # ---------------------------------------------------------------------------
@@ -445,7 +446,7 @@ class TestEventUpdateRequest:
 
     def test_missing_event_id(self):
         with pytest.raises(ValidationError):
-            EventUpdateRequest()
+            unchecked(EventUpdateRequest)()
 
 
 # ---------------------------------------------------------------------------
@@ -465,12 +466,12 @@ class TestBaseCalendarEvent:
         assert m.create_meeting_room is False
 
     def test_extra_fields_ignored(self):
-        m = BaseCalendarEvent(summary="Test", unknown_field="ignored")
+        m = unchecked(BaseCalendarEvent)(summary="Test", unknown_field="ignored")
         assert not hasattr(m, "unknown_field")
 
     def test_missing_summary(self):
         with pytest.raises(ValidationError):
-            BaseCalendarEvent()
+            unchecked(BaseCalendarEvent)()
 
 
 # ---------------------------------------------------------------------------
@@ -521,6 +522,16 @@ class TestEventCreateRequest:
                 start="2025-06-01T10:00:00",
                 end="2025-06-01T10:00:00",
             )
+
+    @pytest.mark.parametrize(
+        "times", [{}, {"start": "2025-06-01T10:00:00"}, {"end": "2025-06-01T10:00:00"}]
+    )
+    def test_a_timed_event_without_both_times_is_refused_as_invalid_input(
+        self, times: dict[str, str]
+    ) -> None:
+        """It used to crash with a TypeError, so the caller got a 500 instead of a 422."""
+        with pytest.raises(ValidationError, match="needs a start and an end"):
+            EventCreateRequest.model_validate({"summary": "Bad", **times})
 
     def test_invalid_time_format(self):
         with pytest.raises(ValidationError, match="must be in ISO format"):
@@ -618,7 +629,7 @@ class TestCreateEventInput:
 
     def test_missing_events(self):
         with pytest.raises(ValidationError):
-            CreateEventInput()
+            unchecked(CreateEventInput)()
 
 
 # ---------------------------------------------------------------------------
@@ -703,7 +714,7 @@ class TestFindEventInput:
 
     def test_missing_query(self):
         with pytest.raises(ValidationError):
-            FindEventInput()
+            unchecked(FindEventInput)()
 
 
 # ---------------------------------------------------------------------------
@@ -823,7 +834,7 @@ class TestAddRecurrenceInput:
 
     def test_invalid_frequency(self):
         with pytest.raises(ValidationError):
-            AddRecurrenceInput(event_id="evt1", frequency="HOURLY")
+            unchecked(AddRecurrenceInput)(event_id="evt1", frequency="HOURLY")
 
 
 _GOOGLE_EVENT: dict[str, object] = {
@@ -853,3 +864,10 @@ class TestGoogleCalendarEventResource:
             "Sam",
             1,
         )
+
+
+def test_a_timed_event_without_an_end_is_refused_in_these_words() -> None:
+    with pytest.raises(ValidationError) as refused:
+        EventCreateRequest(summary="Meeting", start="2026-01-01T10:00:00")
+
+    assert refused.value.errors()[0]["msg"] == "Value error, A timed event needs a start and an end"

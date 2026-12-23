@@ -7,11 +7,12 @@ sandbox filesystem.
 
 from unittest.mock import patch
 
+from langchain_core.runnables import RunnableConfig
 import pytest
 
 from app.agents.tools.coding import edit_tool, write_tool
 
-CONFIG = {"metadata": {"user_id": "user-1", "conversation_id": "conv-1"}}
+CONFIG: RunnableConfig = {"metadata": {"user_id": "user-1", "conversation_id": "conv-1"}}
 
 
 @pytest.mark.unit

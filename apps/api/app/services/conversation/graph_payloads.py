@@ -38,6 +38,7 @@ from app.services.links.placeholders import releasable_end
 from app.services.mcp.mcp_resource_fetcher import fetch_mcp_ui_resource
 from app.utils.errors import ShownReplyRetriedError
 from app.utils.message_breaks import shown_so_far, strip_partial_message_break
+from app.utils.narrowing import is_json_object
 from app.utils.tool_events import normalize_custom_event
 from shared.py.conversation_wire import ToolDataEntry
 from shared.py.wide_events import log
@@ -372,7 +373,7 @@ async def _custom(
     payload: object, state: GraphStreamState, user_id: str | None
 ) -> AsyncGenerator[StreamPayload]:
     """Handle one custom event: its payloads, then a subagent's deferred MCP App."""
-    if not isinstance(payload, dict):
+    if not is_json_object(payload):
         return
     for custom in payloads_of_custom(payload):
         yield custom

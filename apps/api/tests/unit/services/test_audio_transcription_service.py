@@ -20,6 +20,7 @@ from app.services.audio_transcription_service import (
     validate_audio_payload,
 )
 from app.services.providers.provider_credentials_service import ProviderConfig
+from tests.helpers import last_await
 
 USER = "507f1f77bcf86cd799439011"
 
@@ -202,11 +203,11 @@ class TestTranscriptionIsMetered:
         """Regression: whisper-1 calls were never metered, so voice-note spend reached no ledger."""
         booked, create = await self._transcribe(UsageDuration(seconds=4.0, type="duration"))
 
-        user_id, increment, _root = booked.await_args.args
+        user_id, increment, _root = last_await(booked).args
         assert user_id == USER
         assert increment.cost == pytest.approx(0.0004)  # 4 s at $0.006 a minute
-        assert booked.await_args.kwargs["charge_to_budget"] is False
-        doc = create.await_args.args[0]
+        assert last_await(booked).kwargs["charge_to_budget"] is False
+        doc = last_await(create).args[0]
         assert (doc.model_requested, doc.audio_seconds, doc.cost_source) == (
             "whisper-1",
             4.0,
@@ -223,12 +224,12 @@ class TestTranscriptionIsMetered:
     async def test_a_one_second_clip_is_billed(self) -> None:
         booked, _create = await self._transcribe(UsageDuration(seconds=1.0, type="duration"))
 
-        assert booked.await_args.args[1].cost == pytest.approx(0.0001)
+        assert last_await(booked).args[1].cost == pytest.approx(0.0001)
 
     async def test_a_reply_with_no_billed_seconds_is_a_no_usage_error_row(self) -> None:
         booked, create = await self._transcribe(None)
 
         booked.assert_not_awaited()
-        doc = create.await_args.args[0]
+        doc = last_await(create).args[0]
         assert (doc.status, doc.error_family, doc.cost_usd) == ("error", "no_usage", 0.0)
         assert doc.user_id == USER

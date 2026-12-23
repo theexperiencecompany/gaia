@@ -49,7 +49,7 @@ async def give_back_unhandled_events(
             *(await read_run_record(execution_id) if execution_id else []),
             *(failure.trace if isinstance(failure, WorkflowRunFailed) else []),
         ]
-        if await _acted(workflow.user_id, calls):
+        if await _acted(workflow.owner_id, calls):
             outcome = "kept_run_had_acted"
         elif await give_back_trigger_batch(
             batch.key, events, coalesce_window_seconds(workflow.trigger_config)

@@ -8,7 +8,6 @@ Note: Errors are raised as exceptions - Composio wraps responses automatically.
 
 import json
 
-from composio import Composio
 from composio.types import ExecuteRequestFn
 
 from app.constants.log_tags import LogTag
@@ -23,6 +22,7 @@ from app.models.integrations.google_drive import (
     GoogleDrivePermissionCreate,
 )
 from app.services.composio.account_scope import scoped_connected_account_id
+from app.services.composio.langchain_composio_service import ComposioClient
 from app.services.composio.proxy_client import ProxyRequest, proxy_request_sync
 from app.templates.docstrings.google_docs_tool_docs import (
     CUSTOM_CREATE_TOC as CUSTOM_CREATE_TOC_DOC,
@@ -95,7 +95,7 @@ def _share_doc(request: ShareDocInput, user_id: str) -> dict[str, object]:
 
 
 def _fetch_document_data(
-    composio: Composio,
+    composio: ComposioClient,
     document_id: str,
     credentials: CustomToolAuthCredentials,
 ) -> GoogleDocsDocument:
@@ -139,7 +139,7 @@ def _fetch_document_data(
 
 
 def _insert_toc_text(
-    composio: Composio,
+    composio: ComposioClient,
     request: CreateTOCInput,
     toc_text: str,
     credentials: CustomToolAuthCredentials,
@@ -166,7 +166,7 @@ def _insert_toc_text(
 
 
 def _create_toc(
-    composio: Composio,
+    composio: ComposioClient,
     request: CreateTOCInput,
     credentials: CustomToolAuthCredentials,
 ) -> dict[str, object]:
@@ -237,7 +237,7 @@ def _gather_recent_docs(user_id: str) -> dict[str, object]:
     return {"recent_docs": files, "doc_count": len(files)}
 
 
-def register_google_docs_custom_tools(composio: Composio) -> list[str]:
+def register_google_docs_custom_tools(composio: ComposioClient) -> list[str]:
     """Register Google Docs tools as Composio custom tools."""
 
     @composio.tools.custom_tool(toolkit="GOOGLEDOCS")

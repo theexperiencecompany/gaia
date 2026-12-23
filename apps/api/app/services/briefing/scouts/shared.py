@@ -11,6 +11,7 @@ person's name either. Placeholders ($steps, $item, $user, $account, $since) and 
 
 from collections.abc import Iterator, Mapping, Sequence
 import re
+from typing import cast
 
 from app.models.playbook_models import ForEachStep, ToolStep, is_ask_slot, is_time_slot
 from app.services.workflow.playbook.evaluator import PlaybookUser
@@ -74,7 +75,9 @@ def _pairs(value: object, key: str = "") -> Iterator[tuple[str, str]]:
             yield from _pairs(item, key)
     elif isinstance(value, str):
         yield key, value
-        yield from ((m.group("key"), m.group("value")) for m in _TEXT_PAIR.finditer(value))
+        yield from (
+            cast("tuple[str, str]", m.group("key", "value")) for m in _TEXT_PAIR.finditer(value)
+        )
     elif isinstance(value, int) and not isinstance(value, bool):
         yield key, str(value)
 

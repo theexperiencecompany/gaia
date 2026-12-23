@@ -1,9 +1,11 @@
 """Tests for LangchainProvider (app/services/composio/langchain_composio_service.py)."""
 
 import copy
+import inspect
 from typing import Any
 from unittest.mock import patch
 
+from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.runtime import Runtime
 from pydantic import BaseModel, ValidationError
@@ -12,6 +14,7 @@ import pytest
 from app.override.langgraph_bigtool.dynamic_tool_node import DynamicToolNode
 from app.services.composio.langchain_composio_service import LangchainProvider, StructuredTool
 from tests.factories import make_composio_tool
+from tests.helpers import at, present
 
 MODULE = "app.services.composio.langchain_composio_service"
 
@@ -87,9 +90,9 @@ class TestInvalidArgumentsReturnAFailure:
         result = self._tool().run({"recipient": "a@b.c", "count": "not-a-number"})
 
         assert isinstance(result, dict)
-        assert result["successful"] is False
-        assert result["data"] is None
-        assert "count" in result["error"]
+        assert at(result, "successful") is False
+        assert at(result, "data") is None
+        assert "count" in at(result, "error")
 
     def test_valid_arguments_still_run_the_tool(self) -> None:
         assert self._tool().run({"recipient": "a@b.c", "count": 2}) == "sent 2 to a@b.c"
@@ -104,6 +107,24 @@ class TestInvalidArgumentsReturnAFailure:
         tool = StructuredTool(name="search", description="Search.", func=search, args_schema=_Query)
 
         assert tool.run("invoices") == "searched invoices"
+
+    def test_the_callers_run_options_reach_the_tool_run(self) -> None:
+        started: list[list[str]] = []
+
+        class _Recorder(BaseCallbackHandler):
+            def on_tool_start(self, serialized: object, input_str: str, **kwargs: Any) -> None:
+                started.append(kwargs["tags"])
+
+        self._tool().run(
+            {"recipient": "a@b.c", "count": 2},
+            False,
+            "green",
+            "green",
+            [_Recorder()],
+            tags=["from-caller"],
+        )
+
+        assert started == [["from-caller"]]
 
     def test_a_validation_error_from_the_body_is_raised_not_blamed_on_the_arguments(self) -> None:
         sent: list[str] = []
@@ -192,7 +213,7 @@ class TestReservedKeywordArguments:
         """Called without LangChain (no args-schema parse), an object argument stays a plain dict."""
         wrapped, seen = self._wrap()
 
-        wrapped.func(pass_rs={"for_rs": "inbox"})
+        present(wrapped.func)(pass_rs={"for_rs": "inbox"})
 
         assert seen["pass"] == {"for": "inbox"}
 
@@ -357,6 +378,17 @@ class TestWhatTheWrapperForwardsAndRecords:
         self._action_func(execute_tool)(__runnable_config__=runnable_config)
 
         assert seen["__runnable_config__"] == {"metadata": {}}
+
+    def test_the_advertised_signature_lists_the_tool_parameters(self) -> None:
+        action = LangchainProvider()._wrap_action(
+            tool="GMAIL_SEND_EMAIL",
+            description="Send an email.",
+            schema_params={"properties": {"subject": {"type": "string"}}},
+            execute_tool=lambda slug, arguments: {},
+            renames={},
+        )
+
+        assert list(inspect.signature(action).parameters) == ["subject", "__runnable_config__"]
 
     def test_metadata_that_is_not_a_mapping_attributes_the_call_to_no_user(self) -> None:
         action_func = self._action_func(lambda _tool, _kwargs: {"successful": True, "data": {}})

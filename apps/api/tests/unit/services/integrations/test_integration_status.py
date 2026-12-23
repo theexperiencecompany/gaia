@@ -467,7 +467,7 @@ class TestGetAllIntegrationsStatus:
     ):
         """Custom integrations in Postgres not in OAUTH_INTEGRATIONS are still included."""
         mock_user_integration_repo.list_for_user = AsyncMock(
-            return_value=[_ui_doc("custom_tool", "connected")]
+            return_value=[_ui_doc("custom_tool", IntegrationStatus.CONNECTED)]
         )
 
         with patch(

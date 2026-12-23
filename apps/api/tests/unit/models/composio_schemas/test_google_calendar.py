@@ -7,6 +7,7 @@ from app.models.composio_schemas.google_calendar import (
     GoogleCalendarEventCreatedPayload,
     GoogleCalendarEventStartingSoonPayload,
 )
+from tests.helpers import unchecked
 
 
 class TestGoogleCalendarEventCreatedPayload:
@@ -31,7 +32,7 @@ class TestGoogleCalendarEventCreatedPayload:
 
     def test_wrong_type_end_time(self):
         with pytest.raises(ValidationError):
-            GoogleCalendarEventCreatedPayload(end_time=123)
+            unchecked(GoogleCalendarEventCreatedPayload)(end_time=123)
 
 
 class TestGoogleCalendarEventStartingSoonPayload:
@@ -63,7 +64,7 @@ class TestGoogleCalendarEventStartingSoonPayload:
 
     def test_wrong_type_attendees(self):
         with pytest.raises(ValidationError):
-            GoogleCalendarEventStartingSoonPayload(attendees=["not", "a", "dict"])
+            unchecked(GoogleCalendarEventStartingSoonPayload)(attendees=["not", "a", "dict"])
 
     def test_wrong_type_countdown(self):
         with pytest.raises(ValidationError):

@@ -60,7 +60,7 @@ def find_repo_root(files: Sequence[Path]) -> Path | None:
     """Walk up from the first scanned file to the nearest ancestor whose pyproject.toml configures ruff.
 
     A pyproject.toml with no ``[tool.ruff]`` table (this repo's own
-    apps/api/pyproject.toml, which carries only uv/mypy/coverage config) is
+    apps/api/pyproject.toml, which carries only uv/coverage config) is
     not ruff's project root -- matches ruff's own discovery, which keeps
     walking up past a config file that does not configure it.
     """

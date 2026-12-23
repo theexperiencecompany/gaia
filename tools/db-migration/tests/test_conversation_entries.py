@@ -1,9 +1,11 @@
 from datetime import UTC, datetime
+from typing import cast
 
 from bson import ObjectId
 from gaia_db_migration.mapping.conversations import ENTRY_SPEC, head_back
 from gaia_db_migration.spec import Quarantined
 import pytest
+from sqlalchemy.engine import RowMapping
 from tests.unit.services.conversation import log_helpers
 
 
@@ -57,7 +59,8 @@ def test_a_run_logged_with_the_legacy_notify_flag_moves_as_its_delivery(
 
     (row,) = ENTRY_SPEC.move(_stored(fired)).rows["conversation_entries"]
 
-    assert row["body"]["run"]["trigger"]["workflow_delivery"] == delivery
+    run = cast("dict[str, dict[str, object]]", row["body"])["run"]
+    assert cast("dict[str, object]", run["trigger"])["workflow_delivery"] == delivery
 
 
 def test_a_todo_run_logged_with_the_retired_report_form_moves_without_it() -> None:
@@ -67,7 +70,7 @@ def test_a_todo_run_logged_with_the_retired_report_form_moves_without_it() -> No
 
     (row,) = ENTRY_SPEC.move(document).rows["conversation_entries"]
 
-    assert "report_form" not in row["body"]["run"]
+    assert "report_form" not in cast("dict[str, dict[str, object]]", row["body"])["run"]
     _, expected = ENTRY_SPEC.expect(document)
     _, without = ENTRY_SPEC.expect(
         _stored(log_helpers.todo_woke("e-woke").model_dump(mode="json"), _id=document["_id"])
@@ -87,6 +90,6 @@ def test_a_head_goes_back_to_mongo_with_created_at_as_the_iso_text_the_previous_
         "workflow_id": None,
     }
 
-    stored = head_back({"conversation_id": "c-1", "createdAt": created}, row)
+    stored = head_back({"conversation_id": "c-1", "createdAt": created}, cast("RowMapping", row))
 
     assert stored["createdAt"] == "2026-03-07T09:41:12.334392+00:00"

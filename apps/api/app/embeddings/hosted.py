@@ -103,7 +103,8 @@ def _batches(texts: Sequence[str]) -> list[list[_Tokens]]:
             or batch_tokens + len(tokens) > HOSTED_EMBEDDING_MAX_REQUEST_TOKENS
         ):
             batches.append(batch)
-            batch, batch_tokens = [], 0
+            batch = []
+            batch_tokens = 0
         batch.append(tokens)
         batch_tokens += len(tokens)
     if batch:

@@ -15,6 +15,7 @@ from app.db.vector.tool_catalog import (
     index_tools_to_store,
     is_dynamic_subagent,
 )
+from tests.helpers import last_await
 
 
 def _tool(name: str, description: str) -> SimpleNamespace:
@@ -70,15 +71,15 @@ class TestIndexToolsToStore:
             [(_tool("send", "Send mail"), "gmail"), (_tool("draft", "Draft mail"), "gmail")]
         )
 
-        store, docs = seed.await_args.args
+        store, docs = last_await(seed).args
         assert isinstance(store, CatalogStore)
         assert [(doc.namespace, doc.key, doc.value) for doc in docs] == [
             (("gmail",), "send", {"description": "Send mail"}),
             (("gmail",), "draft", {"description": "Draft mail"}),
         ]
-        assert seed.await_args.kwargs["namespaces"] == ["gmail"]
-        assert seed.await_args.kwargs["lock_name"] == "gmail"
-        assert seed.await_args.kwargs["keep"] is is_dynamic_subagent
+        assert last_await(seed).kwargs["namespaces"] == ["gmail"]
+        assert last_await(seed).kwargs["lock_name"] == "gmail"
+        assert last_await(seed).kwargs["keep"] is is_dynamic_subagent
 
     async def test_two_namespaces_in_one_call_are_refused(self, seed: AsyncMock) -> None:
         with pytest.raises(ValueError, match="one namespace per call"):

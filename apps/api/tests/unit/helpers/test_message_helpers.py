@@ -1,5 +1,6 @@
 """Tests for app/helpers/message_helpers.py."""
 
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.messages import SystemMessage
@@ -28,6 +29,7 @@ from app.models.calendar_models import GoogleCalendarEventDateTime
 from app.models.message_models import FileData, SelectedCalendarEventData, SelectedWorkflowData
 from app.models.workflow_models import WorkflowStep
 from shared.py.conversation_wire import ReplyToMessageData
+from tests.helpers import unchecked
 
 
 class TestBuildCurrentTimeMessage:
@@ -90,7 +92,7 @@ class TestCreateSystemMessage:
     def test_unknown_agent_type_defaults_to_comms(self) -> None:
         msg = create_system_message(
             user_name="X",
-            agent_type="unknown",  # type: ignore[arg-type]  # out-of-Literal value exercises the unknown-agent branch
+            agent_type=unchecked("unknown"),
             source=ConversationSource.WEB,
         )
         comms = create_system_message(agent_type="comms", source=ConversationSource.WEB)
@@ -835,14 +837,14 @@ class TestUploadedFileLines:
 
     @staticmethod
     def _file(**overrides: object) -> FileData:
-        fields: dict[str, object] = {
+        fields: dict[str, Any] = {
             "fileId": "f1",
             "url": "u",
             "filename": "a.txt",
             "sandbox_path": "/mirrored/a.txt",
         }
         fields.update(overrides)
-        return FileData(**fields)  # type: ignore[arg-type]  # overrides are typed per-field by FileData
+        return FileData(**fields)
 
     def test_a_run_with_no_conversation_uses_the_relative_upload_dir(self) -> None:
         entry = _uploaded_file_lines(self._file(), None, True)

@@ -142,7 +142,7 @@ def test_production_from_env_full_valid_env_defaults_to_workos(monkeypatch):
         WORKOS_COOKIE_PASSWORD="a" * 32,
     )
 
-    settings_obj = Settings(**kwargs)
+    settings_obj = Settings.model_validate(kwargs)
 
     assert settings_obj.ENV == DeploymentKind.PRODUCTION
     assert settings_obj.AUTH_MODE == "workos"
@@ -157,7 +157,7 @@ def test_empty_workos_credential_rejected_under_workos_mode(field):
     kwargs[field] = ""
 
     with pytest.raises(ValidationError, match=f"{field} is required when AUTH_MODE=workos"):
-        Settings(_env_file=None, **kwargs)
+        Settings.model_validate({"_env_file": None, **kwargs})
 
 
 def test_local_mode_releases_workos_credentials():
@@ -166,7 +166,7 @@ def test_local_mode_releases_workos_credentials():
     kwargs = required_settings_stubs(DeploymentKind.SELFHOST)
     kwargs["AUTH_MODE"] = "local"
 
-    settings_obj = Settings(_env_file=None, **kwargs)
+    settings_obj = Settings.model_validate({"_env_file": None, **kwargs})
 
     assert settings_obj.AUTH_MODE == "local"
 
@@ -238,7 +238,7 @@ def test_selfhost_minimal_infra_only_construct():
     kwargs: dict[str, Any] = dict.fromkeys(_SELFHOST_INFRA_FIELDS, "x")
     kwargs["ENV"] = "selfhost"
 
-    settings_obj = Settings(_env_file=None, **kwargs)
+    settings_obj = Settings.model_validate({"_env_file": None, **kwargs})
 
     assert settings_obj.ENV == "selfhost"
     assert settings_obj.POSTGRES_URL == "x"
@@ -251,7 +251,7 @@ def test_selfhost_minimal_construct_with_local_auth():
     kwargs["ENV"] = "selfhost"
     kwargs["AUTH_MODE"] = "local"
 
-    settings_obj = Settings(_env_file=None, **kwargs)
+    settings_obj = Settings.model_validate({"_env_file": None, **kwargs})
 
     # No WorkOS credential was passed in, yet construction succeeds — the
     # validator releases the requirement under AUTH_MODE=local.
@@ -266,7 +266,7 @@ def test_selfhost_missing_postgres_url_raises(monkeypatch):
     kwargs["ENV"] = "selfhost"
 
     with pytest.raises(ValidationError, match="POSTGRES_URL"):
-        Settings(_env_file=None, **kwargs)
+        Settings.model_validate({"_env_file": None, **kwargs})
 
 
 def test_selfhost_has_no_telegram_bot_until_one_is_added(monkeypatch):
@@ -275,14 +275,19 @@ def test_selfhost_has_no_telegram_bot_until_one_is_added(monkeypatch):
     kwargs: dict[str, Any] = dict.fromkeys(_SELFHOST_INFRA_FIELDS, "x")
     kwargs["ENV"] = "selfhost"
 
-    assert Settings(_env_file=None, **kwargs).telegram_bot_username is None
+    assert Settings.model_validate({"_env_file": None, **kwargs}).telegram_bot_username is None
     kwargs["TELEGRAM_BOT_USERNAME"] = "my_gaia_bot"
-    assert Settings(_env_file=None, **kwargs).telegram_bot_username == "my_gaia_bot"
+    assert (
+        Settings.model_validate({"_env_file": None, **kwargs}).telegram_bot_username
+        == "my_gaia_bot"
+    )
 
 
 def test_gaia_cloud_falls_back_to_its_own_telegram_bot(monkeypatch):
     monkeypatch.delenv("TELEGRAM_BOT_USERNAME", raising=False)
-    settings_obj = Settings(_env_file=None, **required_settings_stubs(DeploymentKind.PRODUCTION))
+    settings_obj = Settings.model_validate(
+        {"_env_file": None, **required_settings_stubs(DeploymentKind.PRODUCTION)}
+    )
 
     assert settings_obj.telegram_bot_username == "heygaia_bot"
 

@@ -68,7 +68,7 @@ def affected(*args: str) -> set[str]:
         ("package.json", JS),
         ("uv.lock", PYTHON),
         ("libs/shared/py/__init__.py", PYTHON),
-        # shared-python's mypy runs in the API's environment; db-migration installs the API package.
+        # shared-python's type check runs in the API's environment; db-migration installs the API package.
         ("apps/api/pyproject.toml", {"api", "db-migration", "shared-python"}),
         ("apps/api/app/main.py", {"api", "db-migration"}),
         ("apps/voice-agent/pyproject.toml", {"voice-agent"}),

@@ -5,6 +5,7 @@ from datetime import UTC, date, datetime
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from tests.helpers import last_await
 from tests.unit.services.conversation.runtime_doubles import USER, Runtime
 import time_machine
 
@@ -130,7 +131,7 @@ async def test_a_user_with_no_briefings_conversation_gets_one_and_the_brief_land
 
     await post_brief_message(USER, "brief-1", "Two things wait on you.", None)
 
-    document = create.await_args.args[1]
+    document = last_await(create).args[1]
     assert (document.description, document.system_purpose) == ("Briefings", SystemPurpose.BRIEFING)
     # Created with the brief as its first entry, never as an empty chat.
     assert [n.id for n in await _notices(runtime, document.conversation_id)] == ["brief:brief-1"]

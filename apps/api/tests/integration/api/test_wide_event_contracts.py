@@ -4,7 +4,8 @@ import asyncio
 from contextlib import asynccontextmanager
 import datetime
 import json
-from typing import Any
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any, cast
 from unittest.mock import patch
 
 import anyio
@@ -19,6 +20,7 @@ from app.api.v1.middleware.timeout import RequestTimeoutMiddleware
 from app.core.app_factory import create_app
 from app.core.middleware import configure_middleware
 from app.models.user_models import AuthenticatedUser
+from app.utils.callables import callable_name
 from shared.py.logging import MAX_JSON_LINE_BYTES, _json_stdout_sink, env_context
 from shared.py.wide_events import (
     _event_state,
@@ -29,6 +31,9 @@ from shared.py.wide_events import (
     wide_task,
 )
 from tests.helpers import WideEventRecorder
+
+if TYPE_CHECKING:
+    from loguru import Message  # exists only in loguru's stub
 
 
 class _EmitRecorder:
@@ -62,7 +67,7 @@ def _app_with_logging() -> FastAPI:
 def test_app_code_cannot_clobber_the_service_identity(capsys):
     """env/service/commit must equal this process's infra identity even when app code sets those keys."""
     hijack = {"service": "HIJACKED", "env": "HIJACKED", "commit": "HIJACKED"}
-    _json_stdout_sink(type("M", (), {"record": _record(hijack)})())
+    _json_stdout_sink(_loguru_message(_record(hijack)))
     line = json.loads(capsys.readouterr().out.strip())
 
     identity = env_context()
@@ -245,7 +250,7 @@ def test_production_middleware_order_keeps_logging_outermost():
     """The wide-event boundaries must stay outermost, timeout inside them, WebSocket above HTTP."""
     app = FastAPI()
     configure_middleware(app)
-    names = [m.cls.__name__ for m in app.user_middleware]
+    names = [callable_name(m.cls) for m in app.user_middleware]
     # Starlette applies user_middleware[0] as the OUTERMOST layer.
     assert names[0] == "WebSocketWideEventMiddleware"
     assert names[1] == "LoggingMiddleware"
@@ -268,6 +273,11 @@ def test_braces_in_message_with_kwargs_do_not_raise():
 
 class _FakeRecord(dict):
     pass
+
+
+def _loguru_message(record: object) -> "Message":
+    """Return what a loguru sink is handed: a message carrying its record."""
+    return cast("Message", SimpleNamespace(record=record))
 
 
 def _record(extra: dict[str, Any]) -> dict[str, Any]:
@@ -298,7 +308,7 @@ def test_json_sink_is_total(hostile_extra, capsys):
     """Hostile values must degrade, never drop or corrupt the line."""
     circular: dict[str, Any] = {}
     circular["self"] = circular
-    _json_stdout_sink(type("M", (), {"record": _record({**hostile_extra, "circular": circular})})())
+    _json_stdout_sink(_loguru_message(_record({**hostile_extra, "circular": circular})))
     line = capsys.readouterr().out.strip()
     parsed = json.loads(line)
     assert parsed["level"] == "ERROR"

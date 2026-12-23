@@ -1,7 +1,7 @@
 """The root OAuth routes: metadata, resource metadata, registration, revocation and failures."""
 
 import base64
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
@@ -89,7 +89,7 @@ ACCESS_RECORD = AccessTokenRecord(
 
 
 @asynccontextmanager
-async def _served(routes: list[Route]) -> AsyncIterator[AsyncClient]:
+async def _served(routes: list[Route]) -> AsyncGenerator[AsyncClient]:
     transport = ASGITransport(app=Starlette(routes=routes), raise_app_exceptions=False)
     async with AsyncClient(transport=transport, base_url=ISSUER) as http:
         yield http

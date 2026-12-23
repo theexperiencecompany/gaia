@@ -1,7 +1,6 @@
 from dataclasses import dataclass
 
 from langchain_core.messages import AnyMessage, BaseMessage, HumanMessage, SystemMessage
-from langsmith import traceable
 from pydantic import BaseModel, ConfigDict
 
 from app.agents.llm.chatbot import chatbot
@@ -12,6 +11,7 @@ from app.models.user_models import AuthenticatedUser
 from app.services.conversation_service import (
     update_conversation_description,
 )
+from app.utils.traced import traced
 from shared.py.wide_events import log
 
 
@@ -73,13 +73,13 @@ async def _generate_description_from_message(
         return "New Chat"
 
 
-@traceable(name="Generate Conversation Description")
+@traced("Generate Conversation Description")
 async def generate_and_update_description(
     conversation_id: str,
     last_message: MessageDict | None,
     user: AuthenticatedUser,
-    selectedTool: str | None | None,
-    selectedWorkflow: SelectedWorkflowData | None | None = None,
+    selectedTool: str | None,
+    selectedWorkflow: SelectedWorkflowData | None = None,
 ) -> str:
     """Generate a description for an existing conversation and update it."""
     description = await _generate_description_from_message(

@@ -10,6 +10,7 @@ from app.models.payment_models import (
     PlanDuration,
     VerifyPaymentRequest,
 )
+from tests.helpers import unchecked
 
 # ---------------------------------------------------------------------------
 # CheckoutSource.return_path
@@ -53,7 +54,7 @@ class TestCreateSubscriptionRequest:
 class TestCreateCheckoutSessionRequest:
     def test_source_is_required(self) -> None:
         with pytest.raises(ValidationError) as exc_info:
-            CreateCheckoutSessionRequest()
+            unchecked(CreateCheckoutSessionRequest)()
 
         errors = exc_info.value.errors()
         assert [(error["loc"], error["type"]) for error in errors] == [(("source",), "missing")]
@@ -82,7 +83,7 @@ class TestVerifyPaymentRequest:
     def test_extra_fields_are_forbidden(self) -> None:
         """The client controls this body, so nothing beyond the hint is accepted."""
         with pytest.raises(ValidationError) as exc_info:
-            VerifyPaymentRequest(subscription_id="sub_1", user_id="someone_else")
+            unchecked(VerifyPaymentRequest)(subscription_id="sub_1", user_id="someone_else")
 
         assert [(error["loc"], error["type"]) for error in exc_info.value.errors()] == [
             (("user_id",), "extra_forbidden")

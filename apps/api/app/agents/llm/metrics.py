@@ -6,7 +6,7 @@ lane cannot be read off its config or client. Series are created at zero when th
 the worker start serving metrics, so the first failure after a restart is an increase.
 """
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from enum import StrEnum
 
@@ -84,7 +84,7 @@ def observe_llm_fallback(outcome: LLMFallbackOutcome) -> None:
 
 
 @contextmanager
-def fallback_leg() -> Iterator[None]:
+def fallback_leg() -> Generator[None]:
     """Count the fallback call inside the block as recovered when it returns, exhausted when it raises."""
     try:
         yield

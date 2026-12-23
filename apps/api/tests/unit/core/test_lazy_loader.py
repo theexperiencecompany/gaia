@@ -1,9 +1,10 @@
 """Tests for app/core/lazy_loader.py — LazyLoader, ProviderRegistry, lazy_provider."""
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 import inspect
 import threading
+from typing import Any
 from unittest.mock import patch
 import uuid
 
@@ -78,7 +79,7 @@ def _run_two_threaded_lock_race(
         strategy=MissingKeyStrategy.SILENT,
     )
     b_about_to_acquire = threading.Event()
-    loader._lock = _AcquireSignalingLock(b_about_to_acquire)  # type: ignore[assignment]  # test swaps the private lock for a signaling double
+    pytest.MonkeyPatch().setattr(loader, "_lock", _AcquireSignalingLock(b_about_to_acquire))
 
     first_result: list[bool | None] = []
     second_result: list[bool | None] = []
@@ -1187,7 +1188,7 @@ class TestLoaderShapeMismatch:
         async def build() -> int:
             return 1
 
-        pending: list[object] = []
+        pending: list[Coroutine[Any, Any, int]] = []
 
         def loader() -> object:
             coro = build()

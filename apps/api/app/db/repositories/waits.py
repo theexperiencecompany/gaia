@@ -9,6 +9,7 @@ claimed_by / claimed_at lease until it settles it.
 
 from collections.abc import Sequence
 from datetime import UTC, datetime
+from typing import override
 
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import ColumnElement, and_, delete, exists, func, or_, select, update as sql_update
@@ -87,6 +88,7 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
     uses_object_id = True
     composed_fields = frozenset({_SUBJECT, _WAITER})
 
+    @override
     def _document_columns(self) -> list[ColumnElement[object]]:
         return [
             *super()._document_columns(),
@@ -96,9 +98,11 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
             ),
         ]
 
+    @override
     def _row_values(self, doc: WaitDocument) -> dict[str, object]:
         return {**super()._row_values(doc), **_kind_columns(doc)}
 
+    @override
     def _to_model(self, row: RowMapping) -> WaitDocument:
         return WaitDocument.model_validate({name: row[name] for name in WaitDocument.model_fields})
 

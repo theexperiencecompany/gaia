@@ -6,9 +6,9 @@ the JuiceFS sandbox mirror, the summary LLM) are mocked at the same seams the
 production code uses.
 """
 
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 import contextlib
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, call, patch
 from uuid import UUID
@@ -23,6 +23,7 @@ from app.models.files_models import (
     DocumentSummaryModel,
     FileDocument,
     FileUpdate,
+    PageWiseSummary,
 )
 from app.schemas.file import UpdateFileRequest
 from app.services.blob_store import LocalBlobMeta
@@ -44,6 +45,7 @@ from app.utils.upload_validation import MAX_UPLOAD_BYTES
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.chat import ChatFileUploaded
 from shared.py.wide_events import FileContext
+from tests.helpers import at, last_await
 
 pytestmark = pytest.mark.usefixtures("cloudinary_configured")
 
@@ -182,7 +184,7 @@ def sample_document_summary_list() -> list[DocumentSummaryModel]:
 
 
 @contextlib.contextmanager
-def _summary(value: object) -> Iterator[AsyncMock]:
+def _summary(value: object) -> Generator[AsyncMock]:
     with patch(
         "app.services.files.service.generate_file_summary",
         new_callable=AsyncMock,
@@ -283,7 +285,7 @@ class TestFileServiceUpload:
                 conversation_id="conv-1",
             )
 
-        upload = mirror.await_args.kwargs["upload"]
+        upload = last_await(mirror).kwargs["upload"]
         assert isinstance(upload, UploadMirror)
         assert len(upload.file_id) == 36
         assert upload.filename == "report.pdf"
@@ -598,17 +600,33 @@ class TestProcessSummary:
         description, page_wise = process_summary(sample_document_summary_list)
         assert "Summary of page 1" in description
         assert "Summary of page 2" in description
+        assert description == "Summary of page 1. Summary of page 2. "
         assert isinstance(page_wise, list)
         assert len(page_wise) == 2
         assert page_wise[0]["summary"] == "Summary of page 1. "
-        assert page_wise[0]["data"]["page_number"] == 1
+        assert at(page_wise, 0, "data", "page_number") == 1
 
     def test_document_summary_model_input(self, sample_document_summary_model):
         description, page_wise = process_summary(sample_document_summary_model)
         assert description == "Summary of page 1"
         assert isinstance(page_wise, dict)
         assert page_wise["summary"] == "Summary of page 1"
-        assert page_wise["data"]["page_number"] == 1
+        assert at(page_wise, "data", "page_number") == 1
+
+    @pytest.mark.parametrize("as_list", [True, False], ids=["pages", "single"])
+    def test_stored_pages_hold_only_json_values(self, as_list: bool) -> None:
+        class _DatedSummary(DocumentSummaryModel):
+            read_on: date
+
+        dated = _DatedSummary(
+            data=DocumentPageModel(page_number=1, content="c"),
+            summary="s",
+            read_on=date(2026, 1, 2),
+        )
+
+        _, page_wise = process_summary([dated] if as_list else dated)
+
+        assert at(page_wise, *([0] if as_list else []), "read_on") == "2026-01-02"
 
     def test_invalid_type_raises_400(self):
         with pytest.raises(HTTPException) as exc_info:
@@ -964,10 +982,10 @@ class TestFileServiceUpdate:
                 update_data=UpdateFileRequest(filename="new.pdf"),
             )
 
-        update = mock_file_repo.apply_metadata_update.await_args.kwargs["update"]
+        update = last_await(mock_file_repo.apply_metadata_update).kwargs["update"]
         assert update.filename == "new.pdf"
         assert update.model_fields_set == {"filename"}
-        sidecar_kwargs = sidecar.await_args.kwargs
+        sidecar_kwargs = last_await(sidecar).kwargs
         assert sidecar_kwargs["user_id"] == USER_ID
         assert sidecar_kwargs["conversation_id"] == "conv-1"
         assert sidecar_kwargs["safe_filename"] == "f-1_old.pdf"
@@ -1002,7 +1020,7 @@ class TestFileServiceUpdate:
                 update_data=UpdateFileRequest(filename="new.pdf"),
             )
 
-        assert "page-body" in sidecar.await_args.kwargs["summary_md"]
+        assert "page-body" in last_await(sidecar).kwargs["summary_md"]
 
     @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
     async def test_ignores_non_allowlisted_fields(self, mock_del_cache, mock_file_repo):
@@ -1026,7 +1044,7 @@ class TestFileServiceUpdate:
             ),
         )
 
-        call = mock_file_repo.apply_metadata_update.await_args
+        call = last_await(mock_file_repo.apply_metadata_update)
         # The write is scoped to the caller's own user_id and keyed by file_id.
         assert call.args[0] == "f-1"
         assert call.kwargs["user_id"] == USER_ID
@@ -1345,7 +1363,7 @@ class TestFileServiceAttachUploads:
         mock_file_repo.get_by_file_id.assert_awaited_once_with("f-1", USER_ID)
         # The blob is located from Postgres, never from a request payload.
         store.read.assert_awaited_once_with(USER_ID, "pub-id", "https://cdn.example/table.png")
-        upload = mirror.await_args.kwargs["upload"]
+        upload = last_await(mirror).kwargs["upload"]
         assert isinstance(upload, UploadMirror)
         mirror.assert_awaited_once_with(
             user_id=USER_ID,
@@ -1657,7 +1675,7 @@ class TestAttachMirror:
         ):
             await FileService.attach_uploads(["f-1"], USER_ID, "conv-1")
 
-        upload = mirror.await_args.kwargs["upload"]
+        upload = last_await(mirror).kwargs["upload"]
         assert isinstance(upload, UploadMirror)
         mirror.assert_awaited_once_with(
             user_id=USER_ID,
@@ -1748,7 +1766,7 @@ class TestStoredSummary:
 
 class TestRenderSummaryMarkdown:
     def test_a_page_wise_summary_renders_each_page_in_order(self) -> None:
-        pages = [
+        pages: PageWiseSummary = [
             {"summary": " first gist ", "data": {"page_number": 1, "content": " first body "}},
             {"summary": "second gist", "data": {"page_number": 2, "content": "second body"}},
         ]

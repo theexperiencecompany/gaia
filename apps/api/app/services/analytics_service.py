@@ -1,12 +1,12 @@
 """Server-side PostHog capture: catalog events only, attributed to an AnalyticsId."""
 
 import asyncio
-from collections.abc import Iterator, Mapping
+from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
-from typing import TypeAlias
+from typing import TypeAlias, cast
 
 from posthog import Posthog
 
@@ -144,7 +144,7 @@ AnalyticsProperties: TypeAlias = Mapping[str, object]
 
 def _get_posthog_client() -> Posthog | None:
     """Get the PostHog client from providers."""
-    client: Posthog | None = providers.get(POSTHOG_PROVIDER_KEY)
+    client = cast("Posthog | None", providers.get(POSTHOG_PROVIDER_KEY))
     return client
 
 
@@ -251,7 +251,7 @@ def agent_run_lifecycle(
     user_id: str | None,
     run: AgentRunStarted,
     dedupe: Dedupe | None = None,
-) -> Iterator[AgentRunOutcome]:
+) -> Generator[AgentRunOutcome]:
     """Emit run_started, then exactly one of run_completed or run_failed, as the agent's work.
 
     A raised exception fails the run with its type as reason, a cancellation with

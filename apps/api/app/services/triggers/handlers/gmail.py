@@ -6,7 +6,7 @@ Handles the account-level Gmail triggers: new inbox messages and mail the user s
 
 from collections.abc import Mapping
 from types import MappingProxyType
-from typing import ClassVar, NamedTuple
+from typing import ClassVar, NamedTuple, override
 
 from pydantic import BaseModel, ValidationError
 
@@ -58,27 +58,33 @@ class GmailTriggerHandler(TriggerHandler):
     SUPPORTED_EVENTS: ClassVar[set[str]] = set(_EVENTS)
 
     @property
+    @override
     def trigger_names(self) -> list[str]:
         return self.SUPPORTED_TRIGGERS
 
     @property
+    @override
     def event_types(self) -> set[str]:
         return self.SUPPORTED_EVENTS
 
+    @override
     def trigger_names_for_event(self, event_type: str) -> list[str]:
         return [_EVENTS[event_type].trigger_name]
 
+    @override
     def event_signals(self, event_type: str, data: Mapping[str, object]) -> Mapping[str, object]:
         if _EVENTS[event_type].trigger_name != GMAIL_NEW_MESSAGE_TRIGGER_NAME:
             return {}
         return gmail_message_signals(data)
 
     @property
+    @override
     def registers_instances(self) -> bool:
         # Composio fires both Gmail triggers on the connected account (armed once
         # at connect), not on a per-owner instance — register() has no ids to return.
         return False
 
+    @override
     async def register(
         self,
         _user_id: str,
@@ -102,6 +108,7 @@ class GmailTriggerHandler(TriggerHandler):
         log.info(f"{LogTag.TRIGGER} Gmail trigger enabled", owner_id=owner_id)
         return []  # No explicit trigger IDs for Gmail
 
+    @override
     async def find_workflows(
         self, event_type: str, trigger_id: str, data: dict[str, object]
     ) -> list[Workflow]:

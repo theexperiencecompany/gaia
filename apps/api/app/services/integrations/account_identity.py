@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from typing import cast
 
 from pydantic import BaseModel, JsonValue
 
@@ -20,7 +21,7 @@ class _ToolResult(BaseModel):
 def _as_object(data: JsonValue) -> dict[str, JsonValue]:
     # Composio answers some profile tools with the body JSON-encoded as a string.
     if isinstance(data, str):
-        data = json.loads(data)
+        data = cast("JsonValue", json.loads(data))
     if not isinstance(data, dict):
         raise ValueError(f"profile response is {type(data).__name__}, not an object")
     return data

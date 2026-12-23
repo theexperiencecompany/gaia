@@ -13,7 +13,7 @@ ON DELETE says before they land. Deleted keys are deleted, cascading as each key
 import argparse
 import asyncio
 from collections import defaultdict
-from collections.abc import AsyncIterator, Collection, Mapping
+from collections.abc import AsyncGenerator, Collection, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from graphlib import TopologicalSorter
@@ -96,7 +96,7 @@ class Plan:
 
 
 @asynccontextmanager
-async def snapshot(url: str) -> AsyncIterator[Connection]:
+async def snapshot(url: str) -> AsyncGenerator[Connection]:
     """Open url read-only, every read in one snapshot: prod is read whole under the freeze."""
     async with await AsyncConnection.connect(url) as connection:
         await connection.set_isolation_level(IsolationLevel.REPEATABLE_READ)

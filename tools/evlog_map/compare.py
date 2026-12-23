@@ -21,12 +21,22 @@ a merge-base worktree at any location compares equal to the working tree.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import NotRequired, TypedDict, cast
 
 from facts import repo_relative
 from scan import MapResult, weighted_score
 
 # One discovered entry point: ``(score, sensitivity level, exempt)``.
 EntryStat = tuple[int, str, bool]
+
+
+class _BaselineEntry(TypedDict):
+    """One entry of a --json baseline, as far as the comparison reads it."""
+
+    file: str
+    score: int
+    sensitivity: NotRequired[dict[str, str]]
+    exempt: NotRequired[bool]
 
 
 def head_file_entries(result: MapResult) -> dict[str, list[EntryStat]]:
@@ -44,7 +54,7 @@ def baseline_file_entries(baseline: dict[str, object]) -> dict[str, list[EntrySt
     entries = baseline.get("entries")
     if not isinstance(entries, list):
         raise ValueError("baseline is not an evlog map --json output (no entries array)")
-    for entry in entries:
+    for entry in cast("list[_BaselineEntry]", entries):
         key = repo_relative(Path(str(entry["file"])))
         sensitivity = entry.get("sensitivity", {})
         by_file.setdefault(key, []).append(

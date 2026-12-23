@@ -5,6 +5,7 @@ Stubbed at seams: the link and connected-app revocations, the repositories that 
 the two stop calls, which park at "stop_w" / "stop_r" and then work or raise as the model says.
 """
 
+from collections.abc import Awaitable, Callable
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -28,7 +29,7 @@ async def replay(behaviour: Behaviour) -> None:
     async def scheduled(*_: object) -> list[object]:
         return [SimpleNamespace(id="rm")] if world["r"] != "stopped" else []
 
-    def stopper(item: str, gate: str):
+    def stopper(item: str, gate: str) -> Callable[..., Awaitable[None]]:
         async def stop(*_: object, **__: object) -> None:
             await scheduler.gate(gate)
             if not world["works"]:

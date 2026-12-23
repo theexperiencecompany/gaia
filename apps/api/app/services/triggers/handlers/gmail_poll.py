@@ -11,7 +11,7 @@ This handler is used by system workflows that should poll Gmail on a schedule
 rather than fire on every single incoming email.
 """
 
-from typing import ClassVar
+from typing import ClassVar, override
 
 from app.constants.log_tags import LogTag
 from app.db.repositories.workflows import workflow_repository
@@ -40,13 +40,16 @@ class GmailPollTriggerHandler(TriggerHandler):
     }
 
     @property
+    @override
     def trigger_names(self) -> list[str]:
         return self.SUPPORTED_TRIGGERS
 
     @property
+    @override
     def event_types(self) -> set[str]:
         return self.SUPPORTED_EVENTS
 
+    @override
     async def register(
         self,
         user_id: str,
@@ -84,6 +87,7 @@ class GmailPollTriggerHandler(TriggerHandler):
             composio_slug=composio_slug,
         )
 
+    @override
     async def find_workflows(
         self, event_type: str, trigger_id: str, _data: dict[str, object]
     ) -> list[Workflow]:

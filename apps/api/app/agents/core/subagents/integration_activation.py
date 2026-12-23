@@ -125,7 +125,9 @@ def _available_startup_tools(
 ) -> list[str]:
     """Return the subagent's declared startup tools that are available, warning with the rest."""
     config = subagent.config
-    declared = dict.fromkeys([*(config.auto_bind_tools or []), *(config.extra_initial_tools or [])])
+    declared = dict.fromkeys(
+        [*(config.auto_bind_tools or list[str]()), *(config.extra_initial_tools or list[str]())]
+    )
     kept = [name for name in declared if available(name)]
     if dropped := [name for name in declared if not available(name)]:
         log.warning(dropped_message, integration=subagent.id, dropped_tools=dropped)
@@ -486,7 +488,7 @@ def _reply(tool_call_id: str, loaded: IntegrationLoad) -> Command[str]:
     update: dict[str, object] = {"messages": [loaded.reply(tool_call_id)]}
     if loaded.bind:
         update["selected_tool_ids"] = loaded.bind
-    return Command(update=update)
+    return Command[str](update=update)
 
 
 async def load_integration(

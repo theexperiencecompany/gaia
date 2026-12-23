@@ -3,8 +3,7 @@
 from datetime import datetime
 
 from sqlalchemy import CheckConstraint, Index, Text, column
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped
 
 from app.db.postgresql import Base
 from app.db.tables.column_kinds import IdIssuer, external_id
@@ -12,8 +11,11 @@ from app.db.tables.columns import (
     AwareDateTime,
     EnumText,
     OnDelete,
+    array_of,
     created_at_column,
     each_one_of,
+    jsonb,
+    mapped_column,
     members,
     object_id,
     one_of,
@@ -45,7 +47,7 @@ class ConnectedAppGrantRow(Base):
         Text, nullable=False, **external_id(IdIssuer.OAUTH_CLIENT)
     )
     scopes: Mapped[list[ConnectedAppScope]] = mapped_column(
-        ARRAY(EnumText(ConnectedAppScope)), nullable=False
+        array_of(EnumText(ConnectedAppScope)), nullable=False
     )
     status: Mapped[ConnectedAppGrantStatus] = mapped_column(
         EnumText(ConnectedAppGrantStatus), nullable=False
@@ -93,7 +95,7 @@ class ConnectedAppCredentialRow(Base):
     user_id: Mapped[str] = user_id_column()
     grant_id: Mapped[str] = mapped_column(Text, nullable=False)
     scopes: Mapped[list[ConnectedAppScope]] = mapped_column(
-        ARRAY(EnumText(ConnectedAppScope)), nullable=False
+        array_of(EnumText(ConnectedAppScope)), nullable=False
     )
     status: Mapped[ConnectedAppGrantStatus] = mapped_column(
         EnumText(ConnectedAppGrantStatus), nullable=False
@@ -118,7 +120,7 @@ class ConnectedAppClientRow(Base):
 
     client_id: Mapped[str] = mapped_column(Text, primary_key=True)
     client_metadata: Mapped[dict[str, object]] = mapped_column(
-        JSONB,
+        jsonb(),
         nullable=False,
         comment="RFC 7591 client metadata, validated as OAuthClientMetadata on every read; never the secret",
     )

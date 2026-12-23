@@ -10,6 +10,7 @@ These tests cover the public surface exported from app.utils.search:
 Provider-level unit tests live in tests/unit/utils/search/.
 """
 
+import inspect
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.config.settings import settings
@@ -59,7 +60,7 @@ class TestPerformSearch:
         )
         mock_engine_cls.return_value.search = AsyncMock(return_value=response)
 
-        fn = perform_search.__wrapped__  # type: ignore[attr-defined]  # reaching the unwrapped original under functools.wraps
+        fn = inspect.unwrap(perform_search)
         result = await fn(query="hello", count=5)
 
         assert result.query == "hello"
@@ -74,7 +75,7 @@ class TestPerformSearch:
         """When all providers fail/skip, perform_search returns empty collections."""
         mock_engine_cls.return_value.search = AsyncMock(return_value=SearchResponse())
 
-        fn = perform_search.__wrapped__  # type: ignore[attr-defined]  # reaching the unwrapped original under functools.wraps
+        fn = inspect.unwrap(perform_search)
         result = await fn(query="empty", count=3)
 
         assert result.web == []
@@ -91,7 +92,7 @@ class TestPerformSearch:
         )
         mock_engine_cls.return_value.search = AsyncMock(return_value=response)
 
-        fn = perform_search.__wrapped__  # type: ignore[attr-defined]  # reaching the unwrapped original under functools.wraps
+        fn = inspect.unwrap(perform_search)
         result = await fn(query="q", count=1)
 
         item = result.web[0]
@@ -104,7 +105,7 @@ class TestPerformSearch:
         """SearchEngine.search is called with the exact query and count."""
         mock_engine_cls.return_value.search = AsyncMock(return_value=SearchResponse())
 
-        fn = perform_search.__wrapped__  # type: ignore[attr-defined]  # reaching the unwrapped original under functools.wraps
+        fn = inspect.unwrap(perform_search)
         await fn(query="pytest rocks", count=7)
 
         mock_engine_cls.return_value.search.assert_awaited_once_with("pytest rocks", 7)
@@ -121,7 +122,7 @@ class TestPerformSearch:
         )
         mock_engine_cls.return_value.search = AsyncMock(return_value=response)
 
-        fn = perform_search.__wrapped__  # type: ignore[attr-defined]  # reaching the unwrapped original under functools.wraps
+        fn = inspect.unwrap(perform_search)
         result = await fn(query="many", count=3)
 
         assert len(result.web) == 3
@@ -146,7 +147,7 @@ class TestSearchForResearch:
         )
         mock_engine_cls.return_value.search = AsyncMock(return_value=response)
 
-        fn = search_for_research.__wrapped__  # type: ignore[attr-defined]  # reaching the unwrapped original under functools.wraps
+        fn = inspect.unwrap(search_for_research)
         result = await fn(query="deep", count=5)
 
         assert len(result.results) == 1
@@ -158,7 +159,7 @@ class TestSearchForResearch:
     async def test_empty_response_returns_empty_results(self, mock_engine_cls: MagicMock) -> None:
         mock_engine_cls.return_value.search = AsyncMock(return_value=SearchResponse())
 
-        fn = search_for_research.__wrapped__  # type: ignore[attr-defined]  # reaching the unwrapped original under functools.wraps
+        fn = inspect.unwrap(search_for_research)
         result = await fn(query="nothing", count=5)
 
         assert result == ResearchSearchResult(results=[])
@@ -174,7 +175,7 @@ class TestSearchForResearch:
         )
         mock_engine_cls.return_value.search = AsyncMock(return_value=response)
 
-        fn = search_for_research.__wrapped__  # type: ignore[attr-defined]  # reaching the unwrapped original under functools.wraps
+        fn = inspect.unwrap(search_for_research)
         result = await fn(query="x", count=1)
 
         assert set(result.model_dump().keys()) == {"results"}
@@ -184,7 +185,7 @@ class TestSearchForResearch:
         """search_for_research defaults count to 5 when not supplied."""
         mock_engine_cls.return_value.search = AsyncMock(return_value=SearchResponse())
 
-        fn = search_for_research.__wrapped__  # type: ignore[attr-defined]  # reaching the unwrapped original under functools.wraps
+        fn = inspect.unwrap(search_for_research)
         await fn(query="default")
 
         mock_engine_cls.return_value.search.assert_awaited_once_with("default", 5)

@@ -24,6 +24,7 @@ from app.agents.core.nodes.manage_system_prompts import build_request, manage_sy
 from app.constants.llm import LLMProviderName
 from app.override.langgraph_bigtool.utils import PRUNED_MESSAGE_IDS_KEY, State
 from tests._harness.context_chain import bound_for
+from tests.helpers import at
 
 
 def _static(content: str) -> SystemMessage:
@@ -38,14 +39,11 @@ def _config(provider: str | None = None) -> RunnableConfig:
     cfg: dict[str, Any] = {"user_id": "u1", "thread_id": "t1"}
     if provider is not None:
         cfg.update(bound_for(LLMProviderName(provider)))
-    return cast(RunnableConfig, {"configurable": cfg})
+    return {"configurable": cfg}
 
 
 def _agent_config(agent_name: str) -> RunnableConfig:
-    return cast(
-        RunnableConfig,
-        {"configurable": {"user_id": "u1", "thread_id": "t1", "agent_name": agent_name}},
-    )
+    return {"configurable": {"user_id": "u1", "thread_id": "t1", "agent_name": agent_name}}
 
 
 def _store() -> MagicMock:
@@ -54,33 +52,33 @@ def _store() -> MagicMock:
 
 class TestManageSystemPrompts:
     def test_keeps_latest_static_prompt(self) -> None:
-        msgs = [
+        msgs: list[AnyMessage] = [
             _static("old prompt"),
             HumanMessage(content="hi"),
             _static("latest prompt"),
         ]
-        result = manage_system_prompts_node(cast(State, {"messages": msgs}), _config(), _store())
+        result = manage_system_prompts_node({"messages": msgs}, _config(), _store())
         assert [m.content for m in result["messages"]] == ["latest prompt", "hi"]
 
     def test_keeps_only_latest_dynamic_context(self) -> None:
-        msgs = [_dynamic("ctx1"), _dynamic("ctx2"), _dynamic("ctx3")]
-        result = manage_system_prompts_node(cast(State, {"messages": msgs}), _config(), _store())
+        msgs: list[AnyMessage] = [_dynamic("ctx1"), _dynamic("ctx2"), _dynamic("ctx3")]
+        result = manage_system_prompts_node({"messages": msgs}, _config(), _store())
         assert [m.content for m in result["messages"]] == ["ctx3"]
 
     def test_the_legacy_combined_marker_still_reads_as_stable_context(self) -> None:
-        msgs = [_dynamic("old", marker="memory_message"), _dynamic("new")]
-        result = manage_system_prompts_node(cast(State, {"messages": msgs}), _config(), _store())
+        msgs: list[AnyMessage] = [_dynamic("old", marker="memory_message"), _dynamic("new")]
+        result = manage_system_prompts_node({"messages": msgs}, _config(), _store())
         assert [m.content for m in result["messages"]] == ["new"]
 
     def test_leading_slots_lead_in_declaration_order(self) -> None:
-        msgs = [
+        msgs: list[AnyMessage] = [
             _dynamic("old ctx"),
             HumanMessage(content="q"),
             SystemMessage(content="onboarding", additional_kwargs={"onboarding_context": True}),
             _dynamic("new ctx"),
             _static("new main"),
         ]
-        result = manage_system_prompts_node(cast(State, {"messages": msgs}), _config(), _store())
+        result = manage_system_prompts_node({"messages": msgs}, _config(), _store())
         assert [m.content for m in result["messages"]] == ["new main", "new ctx", "onboarding", "q"]
 
     def test_empty_messages(self) -> None:
@@ -107,16 +105,16 @@ class TestManageSystemPrompts:
             _time_message("clock 2", "t2"),
         ]
 
-        result = manage_system_prompts_node(cast(State, {"messages": thread}), _config(), _store())
+        result = manage_system_prompts_node({"messages": thread}, _config(), _store())
 
         assert [m.id for m in result["messages"]] == [
             "s2", "r1", "h1", "t1", "a1", "tool1", "r2", "note", "h2", "t2",
         ]  # fmt: skip
-        assert result[PRUNED_MESSAGE_IDS_KEY] == ["s1"]
+        assert at(result, PRUNED_MESSAGE_IDS_KEY) == ["s1"]
 
     @pytest.mark.parametrize("provider", ["openai", "openrouter", "gemini", "custom"])
     def test_the_request_is_the_same_on_every_provider(self, provider: str) -> None:
-        msgs = [
+        msgs: list[AnyMessage] = [
             _static("prompt"),
             _dynamic("ctx"),
             _recall("mem"),
@@ -124,10 +122,8 @@ class TestManageSystemPrompts:
             AIMessage(content="reply"),
             HumanMessage(content="time", additional_kwargs={"time_context": True}),
         ]
-        unbound = manage_system_prompts_node(cast(State, {"messages": msgs}), _config(), _store())
-        bound = manage_system_prompts_node(
-            cast(State, {"messages": msgs}), _config(provider), _store()
-        )
+        unbound = manage_system_prompts_node({"messages": msgs}, _config(), _store())
+        bound = manage_system_prompts_node({"messages": msgs}, _config(provider), _store())
         assert [m.content for m in bound["messages"]] == [m.content for m in unbound["messages"]]
         assert [m.content for m in bound["messages"]] == [
             "prompt", "ctx", "mem", "hello", "reply", "time",
@@ -135,8 +131,8 @@ class TestManageSystemPrompts:
 
     def test_exception_is_logged_and_state_returned_unmodified(self) -> None:
         """An unexpected failure degrades to the untouched input state instead of crashing the graph, and the cause is logged."""
-        msgs = [HumanMessage(content="hello"), _static("latest prompt")]
-        state = cast(State, {"messages": msgs})
+        msgs: list[AnyMessage] = [HumanMessage(content="hello"), _static("latest prompt")]
+        state: State = {"messages": msgs}
         with (
             patch(
                 "app.agents.core.nodes.manage_system_prompts.slot_of",
@@ -166,7 +162,7 @@ class TestManageSystemPrompts:
             side_effect=[5.0, 5.5],
         ):
             manage_system_prompts_node(
-                cast(State, {"messages": [HumanMessage(content="hello")]}),
+                {"messages": [HumanMessage(content="hello")]},
                 _agent_config("span-test-agent"),
                 _store(),
             )
@@ -197,7 +193,7 @@ class TestPromptPruningWideEvent:
 
     def _pruning_for(self, msgs: list[AnyMessage]) -> _PromptPruning:
         with patch("app.agents.core.nodes.manage_system_prompts.log") as mock_log:
-            manage_system_prompts_node(cast(State, {"messages": msgs}), _config(), _store())
+            manage_system_prompts_node({"messages": msgs}, _config(), _store())
         return cast(_PromptPruning, mock_log.set.call_args.kwargs["prompt_pruning"])
 
     def test_slot_sizes_report_each_leading_slot_s_real_length(self) -> None:

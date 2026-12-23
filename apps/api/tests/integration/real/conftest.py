@@ -16,7 +16,15 @@ real-infra tests (tests/e2e/test_hil_*_e2e.py) import the same fixtures.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence
+from collections.abc import (
+    AsyncGenerator,
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Iterator,
+    Mapping,
+    Sequence,
+)
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -29,6 +37,7 @@ from arq.connections import ArqRedis
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 import psycopg
+from psycopg import sql
 import pytest
 from redis.asyncio import Redis
 from sqlalchemy import text
@@ -187,7 +196,7 @@ async def conversation_owners(pg_engine: AsyncEngine) -> AsyncIterator[Conversat
 
 
 @asynccontextmanager
-async def _device_bridge_lifespan(app: FastAPI) -> AsyncIterator[None]:
+async def _device_bridge_lifespan(app: FastAPI) -> AsyncGenerator[None]:
     """Run only the device-bridge listener startup, skipping the rest of unified_startup.
 
     Needs start_up_listener/start_revoke_listener for real (cross-pod Redis routing) without the eager stack (LLM providers, pgvector, RabbitMQ, reminders) unified_startup also brings up. Shutdown disposes and resets only postgresql_engine — a full unified_shutdown would tear down the process-wide scheduler/consumer singletons shared with unrelated tests, and dispose alone would leave the next test's aget() a closed engine bound to this test's dead event loop.
@@ -298,7 +307,7 @@ async def clean_bridge_tables(live_api_server: LiveApiServer) -> AsyncIterator[N
 
     yield
 
-    engine = await providers.aget("postgresql_engine")
+    engine = cast("AsyncEngine | None", await providers.aget("postgresql_engine"))
     if engine is None:
         return
     try:
@@ -425,8 +434,8 @@ async def fresh_database(postgres_url: str) -> AsyncIterator[str]:
     name = f"fresh_{uuid4().hex[:12]}"
     admin = await psycopg.AsyncConnection.connect(postgres_url, autocommit=True)
     try:
-        await admin.execute(f'CREATE DATABASE "{name}"')
+        await admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
         yield urlunsplit(urlsplit(postgres_url)._replace(path=f"/{name}"))
-        await admin.execute(f'DROP DATABASE "{name}" WITH (FORCE)')
+        await admin.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name)))
     finally:
         await admin.close()

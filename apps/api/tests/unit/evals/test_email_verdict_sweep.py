@@ -32,7 +32,7 @@ from scripts.evals.suites.trigger_gate import (
 from app.constants.desk_buckets import DeskBucket
 from app.models.jev_models import JevDecisionsResponse
 from app.utils.timezone import Timezone
-from tests.helpers import email_verdict_answers, trigger_gate_seams
+from tests.helpers import email_verdict_answers, present, trigger_gate_seams
 
 from .conftest import eval_config
 
@@ -190,7 +190,7 @@ async def test_the_live_suite_journals_the_request_it_sent_and_the_bucket_it_rea
         "account_notice",
         "urgent",
     ]
-    assert EmailVerdictSuite.extra[BUCKET_GATE](cases["mail-001"], run) == (
+    assert present(EmailVerdictSuite.extra[BUCKET_GATE])(cases["mail-001"], run) == (
         1.0 if cases["mail-001"].expected["bucket"] == "junk" else 0.0
     )
 
@@ -206,7 +206,7 @@ async def test_an_answer_out_of_range_is_journaled_unbucketed(
         )
 
     assert (run.end_state or {})["bucket"] == UNBUCKETED
-    assert EmailVerdictSuite.extra[BUCKET_GATE](cases["mail-001"], run) == 0.0
+    assert present(EmailVerdictSuite.extra[BUCKET_GATE])(cases["mail-001"], run) == 0.0
 
 
 async def test_a_jev_outage_in_the_live_suite_is_a_provider_error_not_a_bucket(

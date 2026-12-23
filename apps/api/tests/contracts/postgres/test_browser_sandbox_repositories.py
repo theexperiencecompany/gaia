@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 
 from cryptography.fernet import Fernet
+from playwright.sync_api import StorageState
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -117,7 +118,7 @@ class TestStoragePersistence:
         monkeypatch.setattr(storage_persistence, "_cipher", None)
 
     async def test_save_then_load_round_trips_and_encrypts_at_rest(self, pg_engine):
-        state = {
+        state: StorageState = {
             "cookies": [{"name": "session", "value": "s3cr3t-token", "domain": "example.com"}],
             "origins": [],
         }

@@ -222,9 +222,9 @@ async def _bind_to_this_browser(
 
 
 @router.post("/connect-link/preview")
-@limiter.limit("10/minute")
+@limiter.route("10/minute")
 async def connect_link_preview_endpoint(
-    request: Request,  # noqa: ARG001 -- slowapi's @limiter.limit requires request in the handler signature
+    request: Request,  # noqa: ARG001 -- slowapi's limit requires request in the handler signature
     body: ConnectLinkPreviewRequest,
 ) -> ConnectLinkPreviewResponse:
     """Show what a connect link connects, and for which account, without spending the code.
@@ -244,7 +244,7 @@ async def connect_link_preview_endpoint(
 @router.post(
     "/connect-link", response_class=RedirectResponse, status_code=status.HTTP_303_SEE_OTHER
 )
-@limiter.limit("10/minute")
+@limiter.route("10/minute")
 async def connect_link_endpoint(request: Request, code: Annotated[str, Form()]) -> RedirectResponse:
     """Login-free entry point for bot / non-UI users: spend the code, 303 into OAuth.
 

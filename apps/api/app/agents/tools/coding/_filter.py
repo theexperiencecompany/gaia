@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+from dataclasses import dataclass
 import resource
 import shutil
 import sys
@@ -93,20 +94,23 @@ def _cap(text: str, *, truncated: bool) -> str:
     return text
 
 
+@dataclass(frozen=True)
+class FilterSpec:
+    """One filter binary and how to read its outcome."""
+
+    binary: str
+    ok_returncodes: tuple[int, ...]
+    empty_message: str
+    error_label: str
+
+
 async def run_file_filter(
-    *,
-    config: RunnableConfig,
-    binary: str,
-    args: list[str],
-    path: str,
-    ok_returncodes: tuple[int, ...],
-    empty_message: str,
-    error_label: str,
+    *, config: RunnableConfig, args: list[str], path: str, spec: FilterSpec
 ) -> str:
     """Run ``binary args… <file>`` over ONE workspace file and return its output.
 
-    ``ok_returncodes`` lists non-error exit codes (e.g. grep returns 1 for "no
-    match"); ``empty_message`` is returned when the run succeeds with no output.
+    ``spec.ok_returncodes`` lists non-error exit codes (e.g. grep returns 1 for "no
+    match"); ``spec.empty_message`` is returned when the run succeeds with no output.
     """
     try:
         user_id = get_user_id(config)
@@ -115,20 +119,22 @@ async def run_file_filter(
         return f"Error: {e}"
 
     try:
-        program = _resolve_binary(binary)
+        program = _resolve_binary(spec.binary)
         target = await resolve_user_file(user_id, rel)
-        return await _run(program, args, str(target), ok_returncodes, empty_message, error_label)
+        return await _run(
+            program, args, str(target), spec.ok_returncodes, spec.empty_message, spec.error_label
+        )
     except FileNotFoundError as e:
         # Either the binary or the file is missing; the message says which.
         return f"Error: {e}"
     except Exception as e:
         log.error(
             f"{LogTag.SANDBOX} coding tool failed",
-            tool_name=error_label,
+            tool_name=spec.error_label,
             error_type=type(e).__name__,
             exc_info=True,
         )
-        return f"Error running {error_label}: {e}"
+        return f"Error running {spec.error_label}: {e}"
 
 
 async def _run(

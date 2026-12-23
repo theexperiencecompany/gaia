@@ -12,14 +12,15 @@ a throwaway key and the decorator only records the function.
 
 from __future__ import annotations
 
-import asyncio
 import importlib
 import inspect
+from typing import cast
 
 from composio import Composio
 import pytest
 
 from app.services.composio.custom_tools.registry import CustomToolsRegistry
+from app.services.composio.langchain_composio_service import ComposioClient
 
 # Imported for its side effect: app.patches installs the custom-tool schema
 # patches at import time, and the contracts asserted below depend on them.
@@ -35,7 +36,10 @@ REQUIRED_PARAMS = ["request", "execute_request", "auth_credentials"]
 @pytest.fixture(scope="module")
 def registered() -> tuple[dict, CustomToolsRegistry]:
     """Every custom tool the app registers, and the registry that did it."""
-    client = Composio(api_key="test-key-not-real")  # pragma: allowlist secret
+    client = cast(
+        "ComposioClient",
+        Composio(api_key="test-key-not-real"),  # pragma: allowlist secret
+    )
     registry = CustomToolsRegistry()
     registry.initialize(client)
     return client.tools._custom_tools.custom_tools_registry, registry
@@ -46,7 +50,7 @@ class TestNoToolIsAsync:
         """An async custom tool silently returns an un-awaited coroutine as success; the SDK's async guard covers only the tool-router path, not custom_tool."""
         tools, _ = registered
 
-        offenders = [slug for slug, tool in tools.items() if asyncio.iscoroutinefunction(tool.f)]
+        offenders = [slug for slug, tool in tools.items() if inspect.iscoroutinefunction(tool.f)]
 
         assert offenders == [], (
             "these custom tools are async; they will return an un-awaited "
@@ -61,7 +65,7 @@ class TestNoToolIsAsync:
             slug
             for slug, tool in tools.items()
             if inspect.isawaitable(getattr(tool.f, "func", None))
-            or asyncio.iscoroutinefunction(getattr(tool.f, "func", None))
+            or inspect.iscoroutinefunction(getattr(tool.f, "func", None))
         ]
 
         assert offenders == []
@@ -141,6 +145,9 @@ class TestRegistryAgreesWithReality:
         ]
 
         assert empty == [], f"toolkits that registered no custom tools: {empty}"
+
+    def test_a_registry_nobody_initialized_says_so(self):
+        assert CustomToolsRegistry().is_initialized is False
 
     def test_initialization_is_idempotent(self, registered):
         """Re-registering on repeat initialization would collide slugs with themselves and drift the count upward."""

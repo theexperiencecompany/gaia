@@ -13,7 +13,7 @@ run in: this machine's processes instead of E2B (sandbox.py).
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from arq.worker import Worker, func
@@ -46,7 +46,7 @@ async def start_app_services() -> None:
 
 
 @asynccontextmanager
-async def _api_lifespan(_app: FastAPI) -> AsyncIterator[None]:
+async def _api_lifespan(_app: FastAPI) -> AsyncGenerator[None]:
     await start_app_services()
     # Only the job that writes and sends a message the chat shows: the app's own worker also runs every cron.
     worker = Worker(

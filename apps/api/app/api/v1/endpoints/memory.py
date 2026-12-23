@@ -6,7 +6,7 @@ parameterized /{memory_id} routes so they never shadow each other.
 """
 
 from datetime import date, timedelta
-from typing import Annotated, cast
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 
@@ -116,7 +116,7 @@ async def search_memories(
     log.set(memory=MemoryContext(operation="recall", result_count=len(result.memories)))
     # Cacheable erases the wrapped function's return type; recall is declared
     # -> MemorySearchResult, so this is correct by construction.
-    return cast(MemorySearchResult, result)
+    return result
 
 
 @router.get("/overview")
