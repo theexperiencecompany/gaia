@@ -4,11 +4,11 @@ import {
   SquareLock01Icon,
   WavingHand01Icon,
 } from "@icons";
+import { TwitterIcon } from "@shared/cards/brand-icons";
 import {
   DiscordIcon,
   Github,
   LinkedinIcon,
-  TwitterIcon,
   WhatsappIcon,
 } from "@/components/shared/icons";
 import {

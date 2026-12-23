@@ -1,6 +1,6 @@
 """Tables nothing reads any more, kept in the database so a release can be rolled back.
 
-Tasks replaced todos, projects, reminders and workflows (migrations 0024 to 0027). The release
+Tasks replaced todos, projects, reminders and workflows (migrations 0025 to 0028). The release
 after that one drops these. row_changes was the way back to Mongo, which ended there too.
 """
 

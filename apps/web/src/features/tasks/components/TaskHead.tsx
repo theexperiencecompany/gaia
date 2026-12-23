@@ -2,9 +2,8 @@
 
 import { TextArea } from "@heroui/react";
 import type { TaskFlag } from "@shared/api/generated";
-
+import { toneVariants } from "@shared/cards/tone";
 import { inputVariants } from "@/components/shared/controlVariants";
-import { toneVariants } from "@/components/shared/tone";
 import { MetaChip } from "@/features/tasks/components/MetaChip";
 import { ReminderChip } from "@/features/tasks/components/ReminderChip";
 import TaskCheckbox from "@/features/tasks/components/TaskCheckbox";

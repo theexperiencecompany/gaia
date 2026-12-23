@@ -31,8 +31,6 @@ import { buildSupportTicketCards } from "./builders/support-ticket";
 import { buildTwitterSearchCards } from "./builders/twitter-search";
 import { buildTwitterUserCards } from "./builders/twitter-user";
 import { buildWeatherCards } from "./builders/weather";
-import { buildWorkflowCreatedCards } from "./builders/workflow-created";
-import { buildWorkflowDraftCards } from "./builders/workflow-draft";
 import { renderCardText } from "./render-text";
 import type { Card } from "./types";
 
@@ -51,8 +49,6 @@ interface CardToolDataMap {
   chart_data: Parameters<typeof buildChartCards>[0];
   device_onboarding_required: Parameters<typeof buildDeviceOnboardingCards>[0];
   device_approval_required: Parameters<typeof buildDeviceApprovalCards>[0];
-  workflow_draft: Parameters<typeof buildWorkflowDraftCards>[0];
-  workflow_created: Parameters<typeof buildWorkflowCreatedCards>[0];
   support_ticket_data: Parameters<typeof buildSupportTicketCards>[0];
 }
 
@@ -89,8 +85,6 @@ const CARD_TOOLS: { [K in CardToolName]: CardTool<CardToolDataMap[K]> } = {
   chart_data: { build: buildChartCards },
   device_onboarding_required: { build: buildDeviceOnboardingCards },
   device_approval_required: { build: buildDeviceApprovalCards },
-  workflow_draft: { build: buildWorkflowDraftCards },
-  workflow_created: { build: buildWorkflowCreatedCards },
   support_ticket_data: { build: buildSupportTicketCards },
 };
 

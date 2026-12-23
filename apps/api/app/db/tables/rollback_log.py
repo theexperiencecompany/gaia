@@ -1,4 +1,4 @@
-"""The change log that let the move from Mongo be undone: 0002 put it on, 0027 took it off.
+"""The change log that let the move from Mongo be undone: 0002 put it on, 0028 took it off.
 
 It logged, per written row, the Mongo document the row was part of: its own id, or for a table
 split out of a document, the parent's key (MONGO_DOCUMENT_ID). Only those migrations use it.

@@ -2,10 +2,9 @@
 
 import { Input } from "@heroui/react";
 import type { TaskCreateRequest } from "@shared/api/generated";
+import { toneVariants } from "@shared/cards/tone";
 import { useRef, useState } from "react";
-
 import { inputVariants } from "@/components/shared/controlVariants";
-import { toneVariants } from "@/components/shared/tone";
 import { WhenChip } from "@/features/tasks/components/WhenChip";
 import { useFocusAfterMenu } from "@/features/tasks/hooks/useFocusAfterMenu";
 import { readTodo, requestFrom } from "@/features/tasks/model/newTaskModel";

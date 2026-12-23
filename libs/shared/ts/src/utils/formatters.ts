@@ -147,3 +147,10 @@ export function formatFeatureName(feature?: string): string {
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join(" ");
 }
+
+/** "google-calendar" as "Google Calendar". */
+export function toTitleCase(text: string): string {
+  return text
+    .replace(/[-_]/g, " ")
+    .replace(/\w\S*/g, (word) => word.charAt(0).toUpperCase() + word.slice(1));
+}

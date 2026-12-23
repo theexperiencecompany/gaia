@@ -1,11 +1,8 @@
 import "./markdown.css";
+import { MESSAGE_REMARK_PLUGINS } from "@shared/markdown/plugins";
 import Image from "next/image";
 import type React from "react";
 import { useMemo } from "react";
-import remarkBreaks from "remark-breaks";
-import remarkGfm from "remark-gfm";
-import remarkSmartypants from "remark-smartypants";
-import remarkSupersub from "remark-supersub";
 import {
   type AllowedTags,
   type AnimateOptions,
@@ -18,7 +15,6 @@ import {
 import { ChatCodeBlock } from "@/features/chat/components/code-block/ChatCodeBlock";
 import CustomAnchor from "@/features/chat/components/code-block/CustomAnchor";
 import { useMathPlugins } from "@/features/chat/hooks/useMathPlugins";
-import { remarkBareListMarker } from "@/features/chat/utils/remarkBareListMarker";
 import { cn } from "@/lib/utils";
 import { useImageDialog } from "@/stores/uiStore";
 
@@ -41,17 +37,6 @@ const ANIMATION: AnimateOptions = {
   // Custom stagger disabled — fall back to streamdown's 40ms default.
   // stagger: 80,
 };
-
-// gfm is included explicitly: passing remarkPlugins replaces streamdown's default
-// set, so we restate it here alongside the GAIA flavors (line breaks, smart
-// punctuation, super/subscript).
-const REMARK_PLUGINS = [
-  remarkGfm,
-  remarkBreaks,
-  remarkSmartypants,
-  remarkSupersub,
-  remarkBareListMarker,
-];
 
 interface MarkdownImageProps {
   src?: string;
@@ -239,7 +224,7 @@ const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
     >
       <Streamdown
         components={mergedComponents}
-        remarkPlugins={REMARK_PLUGINS}
+        remarkPlugins={MESSAGE_REMARK_PLUGINS}
         plugins={mathPlugins}
         allowedTags={ALLOWED_TAGS}
         urlTransform={urlTransform}

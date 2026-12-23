@@ -259,24 +259,6 @@ describe("email_thread_data card", () => {
   });
 });
 
-describe("workflow_draft card", () => {
-  it("renders the create instruction as a native text block without duplicating textHint", () => {
-    const card = postedCard({
-      tool_name: "workflow_draft",
-      data: {
-        suggested_title: "Daily Digest",
-        trigger_type: "manual",
-        prompt: "Summarize inbox",
-      },
-    });
-    expect(card.textHint).toBeUndefined();
-    const rendered = renderCardText(card);
-    expect(rendered.match(/Reply \*\*create\*\* to set it up/g)).toHaveLength(
-      1,
-    );
-  });
-});
-
 describe("expandTimelineCard", () => {
   it("deduplicates grouped integration_connection_required entries", () => {
     const expanded = expandTimelineCard({

@@ -1,4 +1,5 @@
 import { buttonVariants } from "@heroui/react";
+import { faviconUrl } from "@shared/cards/favicon";
 import Image, { type ImageProps } from "next/image";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { HubPagination } from "@/components/seo/HubPagination";
@@ -6,7 +7,6 @@ import JsonLd from "@/components/seo/JsonLd";
 import { SiteLink } from "@/components/seo/SiteLink";
 import { getTranslatedCombos } from "@/features/integrations/data/getTranslatedCombo";
 import FinalSection from "@/features/landing/components/sections/FinalSection";
-import { faviconUrl } from "@/lib/favicon";
 import {
   hubCardLoading,
   hubPageCount,

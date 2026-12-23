@@ -1,11 +1,10 @@
 "use client";
 
 import { Spinner } from "@heroui/react";
+import { getExtension } from "@shared/cards/file-types";
 import Image from "next/image";
-
 import { AgentHtmlFrame } from "@/components/shared/AgentHtmlFrame";
 import MarkdownRenderer from "@/features/chat/components/interface/MarkdownRenderer";
-import { getExtension } from "@/features/chat/utils/fileExtension";
 
 export type ViewMode = "preview" | "source";
 

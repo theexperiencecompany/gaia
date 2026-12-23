@@ -330,6 +330,14 @@ class GoalContext(TypedDict, total=False):
     result_count: int
 
 
+class TaskTemplateContext(TypedDict, total=False):
+    """What a request reads or copies of the task templates Explore shows."""
+
+    operation: str  # "list"|"get"|"copy"
+    reference: str
+    integration_id: str | None
+
+
 class UserTaskContext(TypedDict, total=False):
     """What a request does to a task on the user's Tasks page; plain task is the background job's name."""
 
@@ -664,6 +672,7 @@ class WideEventFields(TypedDict, total=False):
     model: ModelContext
     conversation: ConversationContext
     user_task: UserTaskContext
+    task_template: TaskTemplateContext
     memory: MemoryContext
     calendar: CalendarContext
     goal: GoalContext

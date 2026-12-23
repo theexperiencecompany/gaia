@@ -2,11 +2,10 @@
 
 import { InputGroup } from "@heroui/react";
 import { ArrowUp02Icon } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import { useState } from "react";
-
 import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { toneVariants } from "@/components/shared/tone";
 
 /** One line to GAIA from inside a task: an answer to its question, or a question of yours. */
 export function MessageField({

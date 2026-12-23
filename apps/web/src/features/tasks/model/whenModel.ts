@@ -1,3 +1,4 @@
+import { describeCron } from "@shared/utils/cron";
 import { getTriggerDisplayInfoBySlug } from "@shared/workflows";
 import {
   addDays,
@@ -7,7 +8,6 @@ import {
   getDay,
   parseISO,
 } from "date-fns";
-import { describeCron } from "@/features/tasks/model/cronUtils";
 import type {
   EventExtras,
   TaskEnds,

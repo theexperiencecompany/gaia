@@ -1,3 +1,8 @@
+import {
+  type ConversationListState,
+  conversationListSlice,
+  selectConversationArtifacts,
+} from "@shared/conversation/live";
 import { useEffect } from "react";
 import { create } from "zustand";
 import type { IConversation } from "@/lib/db/chatDb";
@@ -6,7 +11,6 @@ import type {
   ReplyToMessageData,
   SelectedCalendarEventData,
 } from "@/stores/composerStore.types";
-import type { ArtifactData } from "@/types/features/toolDataTypes";
 import type { FileData } from "@/types/shared/fileTypes";
 
 // Optimistic message for new conversations (before conversation ID is assigned)
@@ -29,29 +33,11 @@ export interface OptimisticMessage {
   failed?: boolean;
 }
 
-interface ChatState {
-  conversations: IConversation[];
-  // Per-conversation artifact registry keyed by path, resolving a message's path references to
-  // full ArtifactData. Hydrated from IConversation.artifacts on load/sync, updated live by SSE,
-  // and persisted back to IndexedDB at end-of-stream.
-  artifactsByConversation: Record<string, Record<string, ArtifactData>>;
-  activeConversationId: string | null;
+interface ChatState extends ConversationListState {
   hydrationCompleted: boolean; // True when IndexedDB hydration is done
   // Single optimistic message for new conversations (not yet persisted to IndexedDB)
   // Only ONE optimistic message can exist at a time - enforced by using single object instead of array
   optimisticMessage: OptimisticMessage | null;
-  setConversations: (conversations: IConversation[]) => void;
-  upsertConversations: (conversations: readonly IConversation[]) => void;
-  updateConversation: (
-    conversationId: string,
-    updates: Partial<IConversation>,
-  ) => void;
-  removeConversation: (conversationId: string) => void;
-  /** Replace the artifact registries of the conversations named, in one write. */
-  setConversationArtifacts: (
-    artifactsByConversation: Readonly<Record<string, ArtifactData[]>>,
-  ) => void;
-  setActiveConversationId: (id: string | null) => void;
   setHydrationCompleted: (completed: boolean) => void;
   // Optimistic message management for new conversations (single message only)
   setOptimisticMessage: (message: OptimisticMessage | null) => void;
@@ -61,71 +47,11 @@ interface ChatState {
 }
 
 export const useChatStore = create<ChatState>((set) => ({
-  conversations: [],
-  artifactsByConversation: {},
-  activeConversationId: null,
+  ...conversationListSlice(set),
   hydrationCompleted: false, // Becomes true when IndexedDB hydration is done
   // Single optimistic message for new conversations (prevents IndexedDB pollution)
   // Only one message at a time - enforced by type
   optimisticMessage: null,
-
-  setConversations: (conversations) =>
-    set({ conversations: [...conversations] }),
-
-  upsertConversations: (incoming) =>
-    set((state) => {
-      const byId = new Map(
-        incoming.map((conversation) => [conversation.id, conversation]),
-      );
-      const conversations = state.conversations.map((existing) => {
-        const replacement = byId.get(existing.id);
-        byId.delete(existing.id);
-        return replacement ?? existing;
-      });
-      return { conversations: [...conversations, ...byId.values()] };
-    }),
-
-  updateConversation: (conversationId, updates) =>
-    set((state) => ({
-      conversations: state.conversations.map((conv) =>
-        conv.id === conversationId ? { ...conv, ...updates } : conv,
-      ),
-    })),
-
-  removeConversation: (conversationId) =>
-    set((state) => {
-      const conversations = state.conversations.filter(
-        (conversation) => conversation.id !== conversationId,
-      );
-
-      const activeConversationId =
-        state.activeConversationId === conversationId
-          ? null
-          : state.activeConversationId;
-
-      return { conversations, activeConversationId };
-    }),
-
-  // Server registry entries persist only per-file fields (path, size, mtime, content type) —
-  // the conversation id is the document key, not an element field. Stamp it back on as
-  // session_id so every map entry is complete ArtifactData (fetch URLs are built from it).
-  setConversationArtifacts: (artifactsByConversation) =>
-    set((state) => {
-      const next = { ...state.artifactsByConversation };
-      for (const [conversationId, artifacts] of Object.entries(
-        artifactsByConversation,
-      )) {
-        const registry: Record<string, ArtifactData> = {};
-        for (const artifact of artifacts) {
-          if (!artifact?.path) continue;
-          registry[artifact.path] = { ...artifact, session_id: conversationId };
-        }
-        next[conversationId] = registry;
-      }
-      return { artifactsByConversation: next };
-    }),
-
-  setActiveConversationId: (id) => set({ activeConversationId: id }),
 
   setHydrationCompleted: (completed) => set({ hydrationCompleted: completed }),
 
@@ -180,16 +106,9 @@ if (typeof window !== "undefined") {
   startHydration();
 }
 
-// Stable empty reference so conversations with no artifacts don't trigger
-// re-renders by returning a fresh object each call.
-const EMPTY_ARTIFACT_MAP: Record<string, ArtifactData> = {};
-
-/** Path→ArtifactData map for a conversation, for resolving message references. */
+/** Path→SessionFile map for a conversation, for resolving message references. */
 export const useConversationArtifacts = (conversationId: string) =>
-  useChatStore(
-    (state) =>
-      state.artifactsByConversation[conversationId] ?? EMPTY_ARTIFACT_MAP,
-  );
+  useChatStore(selectConversationArtifacts(conversationId));
 
 // Event-driven synchronization with IndexedDB
 // Hydration happens at module load (above), this just sets up event listeners

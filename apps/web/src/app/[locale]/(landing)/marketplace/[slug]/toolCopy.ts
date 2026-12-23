@@ -1,4 +1,4 @@
-import { formatToolName } from "@/features/chat/utils/chatUtils";
+import { formatToolName } from "@shared/utils";
 
 /** `Airtable` and `Google Drive` both reduce to the token their tool names start with. */
 function nameToken(name: string): string {

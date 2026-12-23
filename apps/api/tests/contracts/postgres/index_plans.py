@@ -48,17 +48,13 @@ UNJUDGED_FINDERS: Mapping[str, str] = {
     "UserRepository.find_named_with_email": "the one-shot derived-name cleanup script",
     "SupportRequestsRepository.delete_for_requester": "account deletion, by id or email",
     "UsageDailyRepository.latest_active_days": "the one-shot last_active_at backfill",
-    "WorkflowsRepository.replace_explore_templates": "the explore seed script",
     # Case-insensitive substring searches: no btree index answers '%term%'.
     "IntegrationsRepository.community_search": "substring search of public integration tools",
     "IntegrationsRepository.count_community_search": "substring search of public integration tools",
     "IntegrationsRepository.find_by_id_prefix_or_name": "case-insensitive id prefix or name",
-    "WorkflowsRepository.find_public_matching": "regex search of public templates",
-    "WorkflowsRepository.find_public_by_step_category": "regex search of public step categories",
-    "WorkflowsRepository.count_public_by_step_category": "regex search of public step categories",
-    # On empty tables the planner walks open todos instead of starting from
-    # ix_todo_trigger_subscriptions_expires_at, which serves the sweep's filter.
-    "TodosRepository.list_with_expired_subscriptions": "the trigger-expiry sweep's join order",
+    # On empty tables the planner walks every task instead of starting from
+    # ix_task_triggers' event indexes, which serve the filter.
+    "TaskTriggerRepository.listening": "one app event's listeners, by join order",
 }
 
 DriverParameters = Sequence[object] | Mapping[str, object]

@@ -2,18 +2,19 @@
 
 import { Chip, Separator } from "@heroui/react";
 import { CheckmarkCircle02Icon, ComputerIcon } from "@icons";
+import {
+  BRIDGE_UP_COMMAND,
+  normalizePairingCode,
+  PAIRING_CODE_LENGTH,
+  toApiPairingCode,
+} from "@shared/cards/pairing-code";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { separatorVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { toast } from "@/lib/toast";
 import { devicesApi } from "../api/devicesApi";
-import {
-  BRIDGE_UP_COMMAND,
-  DEVICE_APPROVED_REDIRECT_MS,
-  PAIRING_CODE_LENGTH,
-} from "../constants";
-import { normalizePairingCode, toApiPairingCode } from "../utils";
+import { DEVICE_APPROVED_REDIRECT_MS } from "../constants";
 import { DeviceSetupGuide } from "./DeviceSetupGuide";
 import { PairingCodeInput } from "./PairingCodeInput";
 

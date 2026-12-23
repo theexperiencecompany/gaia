@@ -9,7 +9,7 @@ import { RecapPage } from "./RecapPage";
 const { getRecap } = vi.hoisted(() => ({ getRecap: vi.fn() }));
 vi.mock("../api/browserApi", () => ({ browserApi: { getRecap } }));
 vi.mock("next/image", () => ({ default: () => null }));
-vi.mock("@/components/browser/RecapSlideshow", () => ({
+vi.mock("@shared/cards/RecapSlideshow", () => ({
   RecapSlideshow: () => <div data-testid="slideshow" />,
 }));
 vi.mock("@/features/chat/components/bubbles/bot/SearchedImageDialog", () => ({

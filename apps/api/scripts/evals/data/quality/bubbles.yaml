@@ -13,7 +13,7 @@
 #
 # 2. tool_card (always applied, ToolCard)
 #    Goes red when a streamed tool call has no `tool_name` or its `inputs` are
-#    not an object. This is the wire contract behind TOOL_RENDERERS: a card
+#    not an object. This is the wire contract behind CARD_RENDERERS: a card
 #    whose tool_name is missing renders nothing at all (see the bot bubbles
 #    CLAUDE.md "renderer returning null" gotcha). It can only fail when tool
 #    calls actually happen, so it is gated only alongside a tool_calls

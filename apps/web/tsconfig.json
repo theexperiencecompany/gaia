@@ -17,6 +17,8 @@
       "@/src": ["./src/*"],
       "@shared/*": ["../../libs/shared/ts/src/*"],
       "@shared-assets/*": ["../../libs/shared/assets/*"],
+      "@card-kit": ["./src/components/card-kit/index.tsx"],
+      "@card-kit/*": ["./src/components/card-kit/*"],
       "@icons": [
         "./node_modules/@theexperiencecompany/gaia-icons/dist/solid-rounded"
       ],
@@ -26,6 +28,7 @@
     }
   },
   "include": [
+    "../../libs/shared/ts/src/cards/**/*.tsx",
     "**/*.ts",
     "**/*.tsx",
     ".next/types/**/*.ts",

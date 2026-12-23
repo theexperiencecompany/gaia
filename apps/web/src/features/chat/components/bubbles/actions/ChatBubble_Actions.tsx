@@ -7,6 +7,7 @@ import {
   ThumbsDownIcon,
   ThumbsUpIcon,
 } from "@icons";
+import { replyQuote } from "@shared/conversation";
 import { useParams } from "next/navigation";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { chatApi } from "@/features/chat/api/chatApi";
@@ -38,14 +39,7 @@ export default function ChatBubble_Actions({
   const { setReplyToMessage } = useReplyToMessage();
 
   const handleReply = () => {
-    // Truncate content for preview (first 150 chars)
-    const truncatedContent =
-      text.length > 150 ? `${text.slice(0, 150)}...` : text;
-    setReplyToMessage({
-      id: message_id,
-      content: truncatedContent,
-      role: messageRole,
-    });
+    setReplyToMessage(replyQuote({ id: message_id, text, role: messageRole }));
   };
 
   const copyToClipboard = async () => {

@@ -8,20 +8,13 @@ import {
 } from "@mcp-ui/client";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { McpAppData } from "@shared/api/generated";
+import type {
+  McpAppHost,
+  McpDisplayMode,
+} from "@shared/cards/mcp-app-host.types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  callMCPAppTool,
-  listMCPPrompts,
-  listMCPResources,
-  listMCPResourceTemplates,
-  readMCPResource,
-} from "@/features/chat/api/mcpProxyApi";
 import { MCP_APP_INITIAL_HEIGHT_PX } from "@/features/chat/constants/mcpApp";
-import { sendMessage } from "@/features/chat/live/sendMessage";
 import { getBrowserTimezone } from "@/lib/timezone";
-import { sanitizeRedirectUrl } from "@/lib/url-safety";
-
-type DisplayMode = "inline" | "fullscreen";
 
 const HOST_CAPABILITIES = {
   openLinks: {},
@@ -33,26 +26,26 @@ const HOST_CAPABILITIES = {
 
 const HOST_INFO = { name: "GAIA", version: "1.0.0" } as const;
 
-const AVAILABLE_MODES: DisplayMode[] = ["inline", "fullscreen"];
-
 function getTheme(): "dark" | "light" {
   return document.documentElement.classList.contains("dark") ? "dark" : "light";
 }
 
-interface Props {
+interface MCPAppRendererProps {
   data: McpAppData;
+  /** The API and app this card is in; read once, as the bridge starts. */
+  host: McpAppHost;
+  displayModes: McpDisplayMode[];
 }
 
-export function MCPAppRenderer({ data }: Props) {
+export function MCPAppRenderer({
+  data,
+  host,
+  displayModes,
+}: MCPAppRendererProps) {
   const [appHeight, setAppHeight] = useState(MCP_APP_INITIAL_HEIGHT_PX);
-  const [displayMode, setDisplayMode] = useState<DisplayMode>("inline");
+  const [displayMode, setDisplayMode] = useState<McpDisplayMode>("inline");
   const [bridge, setBridge] = useState<AppBridge | null>(null);
   const bridgeRef = useRef<AppBridge | null>(null);
-
-  const dataRef = useRef(data);
-  useEffect(() => {
-    dataRef.current = data;
-  });
 
   const sandboxUrl = useMemo(
     () => new URL("/mcp-sandbox-proxy.html", window.location.origin),
@@ -78,7 +71,7 @@ export function MCPAppRenderer({ data }: Props) {
       locale: navigator.language,
       timeZone: getBrowserTimezone(),
       displayMode: "inline",
-      availableDisplayModes: AVAILABLE_MODES,
+      availableDisplayModes: displayModes,
     };
 
     const b = new AppBridge(null, HOST_INFO, HOST_CAPABILITIES, {
@@ -87,11 +80,7 @@ export function MCPAppRenderer({ data }: Props) {
 
     b.oncalltool = async (params) => {
       try {
-        const result = await callMCPAppTool(
-          dataRef.current.server_url,
-          params.name,
-          params.arguments ?? {},
-        );
+        const result = await host.callTool(params.name, params.arguments);
         const content = result.content.map((item) => {
           if (item && typeof item === "object") {
             const { annotations, ...rest } = item as Record<string, unknown>;
@@ -112,15 +101,7 @@ export function MCPAppRenderer({ data }: Props) {
     };
 
     b.onopenlink = async ({ url }) => {
-      const safeUrl = sanitizeRedirectUrl(url);
-      if (!safeUrl) return {};
-      const a = document.createElement("a");
-      a.href = safeUrl;
-      a.target = "_blank";
-      a.rel = "noopener noreferrer";
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
+      await host.openLink(url);
       return {};
     };
 
@@ -131,14 +112,13 @@ export function MCPAppRenderer({ data }: Props) {
         )
         .join(" ")
         .trim();
-      if (text) await sendMessage(text);
+      if (text) await host.sendMessage(text);
       return {};
     };
 
     b.onlistresources = async (params) => {
       try {
-        const r = await listMCPResources(
-          dataRef.current.server_url,
+        const r = await host.listResources(
           params?.cursor as string | undefined,
         );
         return { resources: r.resources, nextCursor: r.next_cursor };
@@ -151,8 +131,7 @@ export function MCPAppRenderer({ data }: Props) {
 
     b.onlistresourcetemplates = async (params) => {
       try {
-        const r = await listMCPResourceTemplates(
-          dataRef.current.server_url,
+        const r = await host.listResourceTemplates(
           params?.cursor as string | undefined,
         );
         return {
@@ -170,7 +149,7 @@ export function MCPAppRenderer({ data }: Props) {
 
     b.onreadresource = async (params, _extra) => {
       try {
-        const r = await readMCPResource(dataRef.current.server_url, params.uri);
+        const r = await host.readResource(params.uri);
         const contents = r.contents.flatMap(
           (
             item,
@@ -194,10 +173,7 @@ export function MCPAppRenderer({ data }: Props) {
 
     b.onlistprompts = async (params) => {
       try {
-        const r = await listMCPPrompts(
-          dataRef.current.server_url,
-          params?.cursor as string | undefined,
-        );
+        const r = await host.listPrompts(params?.cursor as string | undefined);
         return { prompts: r.prompts, nextCursor: r.next_cursor };
       } catch (err) {
         const message =
@@ -208,12 +184,12 @@ export function MCPAppRenderer({ data }: Props) {
 
     b.onrequestdisplaymode = async ({ mode }) => {
       const granted = (
-        AVAILABLE_MODES.includes(mode as DisplayMode) ? mode : "inline"
-      ) as DisplayMode;
+        displayModes.includes(mode as McpDisplayMode) ? mode : "inline"
+      ) as McpDisplayMode;
       setDisplayMode(granted);
       b.setHostContext({
         displayMode: granted,
-        availableDisplayModes: AVAILABLE_MODES,
+        availableDisplayModes: displayModes,
       });
       return { mode: granted };
     };
@@ -223,13 +199,7 @@ export function MCPAppRenderer({ data }: Props) {
         try {
           const url = new URL(logData.trim());
           if (url.protocol === "https:" || url.protocol === "http:") {
-            const a = document.createElement("a");
-            a.href = url.href;
-            a.target = "_blank";
-            a.rel = "noopener noreferrer";
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
+            void host.openLink(url.href);
             return;
           }
         } catch {

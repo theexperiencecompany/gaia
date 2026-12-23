@@ -6,7 +6,6 @@
 // ---------------------------------------------------------------------------
 
 import type {
-  ArtifactDataCard,
   CalendarEventDisplay,
   CalendarListCard,
   ContactCard,
@@ -21,7 +20,6 @@ import type {
   RedditDataCard,
   SearchResultItem,
   SubagentGroupCardData,
-  TodoCardData,
   TodoProgressCard,
   TodoProgressItem,
   TodoProgressSnapshot,
@@ -32,9 +30,8 @@ import type {
   TwitterSearchTweet,
   TwitterUserCard,
   WeatherReport,
-  WorkflowCreatedData,
-  WorkflowDraftData,
 } from "../api/generated";
+import type { ChartData } from "../tool-utils/chart-data";
 
 export type {
   RecurrenceData,
@@ -244,8 +241,6 @@ export type TodoProgressData = TodoProgressCard["data"];
 // Todo tool data (user's personal todos)
 // ---------------------------------------------------------------------------
 
-export type TodoToolData = TodoCardData;
-
 // ---------------------------------------------------------------------------
 // Documents & Code
 // ---------------------------------------------------------------------------
@@ -264,19 +259,7 @@ export interface CodeChartData {
   type?: string;
   title?: string;
   description?: string;
-  chart_data?: {
-    type: string;
-    title: string;
-    x_label: string;
-    y_label: string;
-    x_unit?: string | null;
-    y_unit?: string | null;
-    elements: Array<{
-      label: string;
-      value: number;
-      group: string;
-    }>;
-  };
+  chart_data?: ChartData;
 }
 
 export interface CodeData {
@@ -316,40 +299,6 @@ export interface GoogleDocsData {
 // ---------------------------------------------------------------------------
 // Workflows
 // ---------------------------------------------------------------------------
-
-export type { WorkflowCreatedData, WorkflowDraftData };
-
-// ---------------------------------------------------------------------------
-// Artifacts
-// ---------------------------------------------------------------------------
-
-/** One artifact_data event: a file the agent wrote, or one it removed. */
-export type ArtifactData = ArtifactDataCard["data"];
-
-// ---------------------------------------------------------------------------
-// Memory
-// ---------------------------------------------------------------------------
-
-export interface SharedMemoryData {
-  operation?: string;
-  status?: string;
-  results?: Array<{
-    id: string;
-    content: string;
-    relevance_score?: number;
-    metadata?: Record<string, unknown>;
-  }>;
-  memories?: Array<{
-    id: string;
-    content: string;
-    metadata?: Record<string, unknown>;
-    created_at?: string;
-  }>;
-  count?: number;
-  content?: string;
-  memory_id?: string;
-  error?: string;
-}
 
 // ---------------------------------------------------------------------------
 // Rate limit
@@ -405,7 +354,7 @@ export type ToolName =
   | "send_notification_data"
   | "google_docs_data"
   | "code_data"
-  | "todo_data"
+  | "task_data"
   | "integration_connection_required"
   | "integration_list_data"
   | "connection_status_data"
@@ -413,8 +362,6 @@ export type ToolName =
   | "tool_calls_data"
   | "twitter_search_data"
   | "twitter_user_data"
-  | "workflow_draft"
-  | "workflow_created"
   | "mcp_app"
   | "rate_limit_data"
   | "artifact_data"

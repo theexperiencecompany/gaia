@@ -1,8 +1,8 @@
 "use client";
 
 import { TextArea } from "@heroui/react";
+import { toneVariants } from "@shared/cards/tone";
 import { inputVariants } from "@/components/shared/controlVariants";
-import { toneVariants } from "@/components/shared/tone";
 import type { Mark, MarkKind } from "@/features/tasks/model/sentenceModel";
 import { cn } from "@/lib/utils";
 

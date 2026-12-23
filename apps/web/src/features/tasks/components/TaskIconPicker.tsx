@@ -1,12 +1,12 @@
 import { InputGroup, Popover, Tooltip } from "@heroui/react";
 import { Search01Icon } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import { type ReactNode, useMemo, useState } from "react";
 import {
   inputVariants,
   overlayVariants,
 } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { toneVariants } from "@/components/shared/tone";
 import {
   SUGGESTED_TASK_ICONS,
   searchTaskIcons,

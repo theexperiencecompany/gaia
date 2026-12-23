@@ -2,7 +2,6 @@
 
 import { Chip } from "@heroui/react";
 import {
-  ArrowDown01Icon,
   CalendarCheckOut01Icon,
   CheckmarkCircle02Icon,
   Delete02Icon,
@@ -12,12 +11,13 @@ import {
   Tag01Icon,
   ZapIcon,
 } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import { FIXED_LOCALE, formatDay } from "@shared/utils";
 import { formatDistanceToNow } from "date-fns";
 import { useMemo, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { ChevronDown } from "@/components/shared/icons";
 import { shapeVariants } from "@/components/shared/shape";
-import { toneVariants } from "@/components/shared/tone";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 import {
   DEMO_PROJECTS,
@@ -252,7 +252,7 @@ function DemoFieldChip({
     >
       {icon}
       {label && <span className="truncate">{label}</span>}
-      <ArrowDown01Icon width={12} height={12} className="shrink-0 opacity-50" />
+      <ChevronDown width={12} height={12} className="shrink-0 opacity-50" />
     </button>
   );
 }

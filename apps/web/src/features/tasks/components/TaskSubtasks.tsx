@@ -2,11 +2,10 @@
 
 import { Input } from "@heroui/react";
 import { Cancel01Icon, PlusSignIcon } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
-
 import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { toneVariants } from "@/components/shared/tone";
 import { SectionTitle } from "@/features/tasks/components/SectionTitle";
 import TaskCheckbox from "@/features/tasks/components/TaskCheckbox";
 import { needLabel } from "@/features/tasks/model/statusModel";

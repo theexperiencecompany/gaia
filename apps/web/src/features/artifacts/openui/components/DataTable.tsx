@@ -3,7 +3,6 @@ import {
   describeArtifactComponent,
 } from "@gaia/artifacts/specs";
 import { Input, Table, TextField } from "@heroui/react";
-import { ArrowDown01Icon, ArrowRight01Icon } from "@icons";
 import { defineComponent } from "@openuidev/react-lang";
 import type { z } from "zod";
 import {
@@ -11,6 +10,7 @@ import {
   tableVariants,
 } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { ChevronDown, ChevronRight } from "@/components/shared/icons";
 import { TABLE_FILTER_MIN_ROWS } from "../constants";
 import { GroundedText } from "../GroundedText";
 import { type TableRow as Row, useTableRows } from "../hooks/useTableRows";
@@ -41,9 +41,9 @@ function FirstCell({ row, isOpen, onToggle }: FirstCellProps) {
       onPress={onToggle}
     >
       {isOpen ? (
-        <ArrowDown01Icon className="size-4" />
+        <ChevronDown className="size-4" />
       ) : (
-        <ArrowRight01Icon className="size-4" />
+        <ChevronRight className="size-4" />
       )}
       {label}
     </GaiaButton>

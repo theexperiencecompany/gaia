@@ -1,13 +1,12 @@
-import { useCallback } from "react";
-
-import { chatApi } from "@/features/chat/api/chatApi";
-import type { UploadedFilePreview } from "@/features/chat/components/files/FilePreview";
 import {
   ALLOWED_FILE_TYPES,
   MAX_FILE_SIZE_BYTES,
   MAX_FILES,
   SUPPORTED_FILE_TYPES_LABEL,
-} from "@/features/chat/constants/files";
+} from "@shared/constants/attachments";
+import { useCallback } from "react";
+import { chatApi } from "@/features/chat/api/chatApi";
+import type { UploadedFilePreview } from "@/features/chat/components/files/FilePreview";
 import { currentConversationId } from "@/features/chat/utils/currentConversationId";
 import { toast } from "@/lib/toast";
 import { useComposerStore } from "@/stores/composerStore";

@@ -1,19 +1,37 @@
-// Base URL (Origin) - e.g. http://localhost:8000
-// Prioritize environment variable if set; fall back to localhost for
-// development so that API_BASE_URL is never the string "undefined/api/v1".
-export const API_ORIGIN =
-  process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:8000";
+export const APP_NAME = "GAIA";
 
-// API V1 URL - e.g. http://localhost:8000/api/v1
-export const API_BASE_URL = `${API_ORIGIN}/api/v1`;
+/** Origin the app talks to by default (Google login uses this cloud account path). */
+export const CLOUD_API_ORIGIN = (
+  process.env.EXPO_PUBLIC_API_URL ?? "https://api.heygaia.io"
+)
+  .trim()
+  .replace(/\/+$/, "")
+  .replace(/\/api\/v1$/, "");
 
-// Marketing pricing page — where a non-subscribed user goes when the backend
-// minted no personal checkout link. The rest of the app links to heygaia.io.
-export const PRICING_URL = "https://heygaia.io/pricing";
+const WEB_ORIGIN = (
+  process.env.EXPO_PUBLIC_WEB_URL ?? "https://heygaia.io"
+).replace(/\/+$/, "");
 
-// Tells the backend the request came from the mobile app, so the turn's
-// presence surface reads as mobile rather than web. Analytics has no mobile
-// entry surface yet, so it still reports these requests as web.
+/** The address of a web app path, such as "/marketplace". */
+export function webUrl(path: string): string {
+  return `${WEB_ORIGIN}${path}`;
+}
+
+export const AUTH_REDIRECT_URI = "gaiamobile://auth/callback";
+export const QR_AUTH_URL = "gaiamobile://auth/qr";
+
 export const CLIENT_TYPE_HEADERS: Readonly<Record<string, string>> = {
   "X-Client-Type": "mobile",
 };
+
+export function normalizeOrigin(origin: string): string {
+  return origin
+    .trim()
+    .replace(/\/+$/, "")
+    .replace(/\/api\/v1$/, "");
+}
+
+export function apiUrl(path: string, origin: string): string {
+  const cleanPath = path.startsWith("/") ? path : `/${path}`;
+  return `${normalizeOrigin(origin)}/api/v1${cleanPath}`;
+}

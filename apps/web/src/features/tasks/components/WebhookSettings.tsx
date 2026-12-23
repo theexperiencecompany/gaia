@@ -2,11 +2,10 @@
 
 import { InputGroup } from "@heroui/react";
 import { Copy01Icon, Tick02Icon } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import { useState } from "react";
-
 import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { toneVariants } from "@/components/shared/tone";
 import PickMenu from "@/features/tasks/components/PickMenu";
 import { Field, TextAction } from "@/features/tasks/components/WhenParts";
 import type {

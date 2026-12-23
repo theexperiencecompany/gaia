@@ -1,7 +1,9 @@
 import {
+  copyText,
   REPLY_OUTCOME,
   SCREEN_ITEM_KIND,
   type ScreenItem,
+  STOPPED_WORK,
   type StreamDraft,
 } from "@shared/conversation";
 import { useDeferredValue } from "react";
@@ -9,7 +11,7 @@ import { BASE_MESSAGE_SCHEMA } from "@/config/registries/baseMessageRegistry";
 import ChatBubbleBot from "@/features/chat/components/bubbles/bot/ChatBubbleBot";
 import type { ChatBubbleBotProps } from "@/types/features/chatBubbleTypes";
 import { NoticeLinks } from "./NoticeLinks";
-import { type RowActions, type RowLayout, STOPPED_WORK } from "./rows";
+import type { RowActions, RowLayout } from "./rows";
 
 type GaiaItem = Extract<ScreenItem, { kind: "reply" | "work" | "notice" }>;
 
@@ -27,8 +29,6 @@ type GaiaContent = Partial<
 };
 
 /** A GAIA bubble's text as one copy or search reads it: its bubbles, a blank line apart. */
-const copyText = (bubbles: readonly string[]) => bubbles.join("\n\n");
-
 function itemContent(item: GaiaItem, draft: StreamDraft | null): GaiaContent {
   switch (item.kind) {
     case SCREEN_ITEM_KIND.REPLY: {
@@ -117,7 +117,6 @@ export function GaiaRow({
       text={copyText(content.bubbles)}
       setImageData={actions.setImageData}
       setOpenImage={actions.setOpenImage}
-      onOpenMemoryModal={actions.onOpenMemoryModal}
       isConvoSystemGenerated={actions.isConvoSystemGenerated}
       systemPurpose={actions.systemPurpose}
       onRetry={retryFrom ? () => actions.onRetry(retryFrom) : undefined}

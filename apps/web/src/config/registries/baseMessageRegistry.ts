@@ -10,7 +10,6 @@ import type {
   TodoRunWake,
   ToolTimeline,
 } from "@shared/api/generated";
-import type { SharedMemoryData } from "@shared/chat";
 import type { SelectedCalendarEventData } from "@/stores/composerStore.types";
 import type { TodoProgressData } from "@/types/features/todoProgressTypes";
 import type { ImageData } from "@/types/features/toolDataTypes";
@@ -46,7 +45,6 @@ export const BASE_MESSAGE_SCHEMA = {
   error: undefined as string | null | undefined,
   // Core non-tool fields
   image_data: undefined as ImageData | null | undefined,
-  memory_data: undefined as SharedMemoryData | null | undefined,
   todo_progress: undefined as TodoProgressData | null | undefined,
   replyToMessage: undefined as
     | { id: string; content: string; role: "user" | "assistant" }

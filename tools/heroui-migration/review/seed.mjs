@@ -18,7 +18,6 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { API_BASE, DEFAULT_OUT, ONBOARDING_USER, REVIEW_USER, TIMEZONE } from "./config.mjs";
-import { EXTRA_TOOL_FIXTURES } from "./extra-tool-fixtures.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "..", "..", "..");
@@ -33,9 +32,7 @@ const API_TREE = resolve(arg("api-tree", REPO));
 
 
 const { TOOL_FIXTURES } = await import(join(API_TREE, "libs/shared/ts/src/chat/fixtures.ts"));
-const fixtureByName = new Map(
-  [...TOOL_FIXTURES, ...EXTRA_TOOL_FIXTURES].map((f) => [f.toolName, f]),
-);
+const fixtureByName = new Map(TOOL_FIXTURES.map((f) => [f.toolName, f]));
 
 async function call(method, path, { body, user = REVIEW_USER, ok = [200, 201, 204] } = {}) {
   const res = await fetch(API + path, {

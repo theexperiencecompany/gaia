@@ -9,6 +9,7 @@ import {
   Label,
 } from "@heroui/react";
 import { MoreHorizontalIcon, Unlink04Icon } from "@icons";
+import { connectedAsLabel, LINKED_PLATFORM_DETAILS } from "@shared/settings";
 import Image from "next/image";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LoadError } from "@/components/shared/LoadError";
@@ -23,9 +24,7 @@ import { OpenPlatformChatButton } from "@/features/settings/components/OpenPlatf
 import { SettingsPage } from "@/features/settings/components/ui/SettingsPage";
 import { SettingsRow } from "@/features/settings/components/ui/SettingsRow";
 import { SettingsSection } from "@/features/settings/components/ui/SettingsSection";
-import { LINKED_PLATFORM_DETAILS } from "@/features/settings/constants";
 import { usePlatformLinks } from "@/features/settings/hooks/usePlatformLinks";
-import { connectedAsLabel } from "@/features/settings/utils/platformLinkLabels";
 
 export default function LinkedAccountsSettings() {
   const {

@@ -3,9 +3,9 @@
 import { Chip, Kbd, Modal, TextArea } from "@heroui/react";
 import { Cancel01Icon, UserIcon } from "@icons";
 import type { TaskCreateRequest } from "@shared/api/generated";
+import { toneVariants } from "@shared/cards/tone";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-
 import {
   chipVariants,
   inputVariants,
@@ -13,7 +13,6 @@ import {
 } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
-import { toneVariants } from "@/components/shared/tone";
 import { AppIcon } from "@/features/tasks/components/AppIcon";
 import { PropertyRow } from "@/features/tasks/components/PropertyRow";
 import Segmented from "@/features/tasks/components/Segmented";

@@ -1,11 +1,11 @@
 "use client";
 
 import type { HandoffDecisionResponse } from "@shared/api/generated";
+import { HandoffDecision } from "@shared/cards/HandoffPrompt";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { LiveControl } from "@/features/browser/components/LiveControl";
 import { useLiveBrowser } from "@/features/browser/hooks/useLiveBrowser";
-import { HandoffDecision } from "@/features/chat/components/bubbles/bot/HandoffPrompt";
 import { LiveScreen } from "@/features/chat/components/bubbles/bot/LiveScreen";
 
 const settle = async (): Promise<HandoffDecisionResponse> => ({

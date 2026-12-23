@@ -1196,3 +1196,9 @@ html:has([data-artifact-print]),
 html:has([data-artifact-print]) body {
   background: #fff;
 }
+
+/* A view inside the phone app sits on the app's own background. */
+html:has([data-embed]),
+html:has([data-embed]) body {
+  background: transparent;
+}

@@ -1,12 +1,12 @@
 import { Chip } from "@heroui/react";
 import { StarAward01Icon } from "@icons";
 import type { TaskTemplateResponse } from "@shared/api/generated";
+import { toneVariants } from "@shared/cards/tone";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import { useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronUp } from "@/components/shared/icons";
-import { toneVariants } from "@/components/shared/tone";
 import TemplateCard from "@/features/use-cases/components/TemplateCard";
 import { useScrollContainer } from "../hooks/useScrollContainer";
 import { useUseCaseCategories } from "../hooks/useUseCaseCategories";

@@ -1,9 +1,9 @@
 "use client";
 
 import { Dropdown } from "@heroui/react";
-import { ArrowDown01Icon, Tick02Icon } from "@icons";
-
+import { Tick02Icon } from "@icons";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { ChevronDown } from "@/components/shared/icons";
 import { shapeVariants } from "@/components/shared/shape";
 
 /**
@@ -38,7 +38,7 @@ export default function PickMenu({
         className="h-9 w-52 min-w-0 justify-between gap-2 text-sm"
       >
         <span className="truncate">{summary}</span>
-        <ArrowDown01Icon className="size-4 shrink-0 opacity-60" />
+        <ChevronDown className="size-4 shrink-0 opacity-60" />
       </GaiaButton>
       <Dropdown.Popover
         placement="bottom end"

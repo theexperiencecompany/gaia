@@ -1,11 +1,10 @@
 "use client";
 
 import { TextArea } from "@heroui/react";
+import { toneVariants } from "@shared/cards/tone";
 import { useLayoutEffect, useRef, useState } from "react";
-
 import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { toneVariants } from "@/components/shared/tone";
 import { cn } from "@/lib/utils";
 
 /** Lines a note shows before the rest folds away; the folded height below is the same number. */

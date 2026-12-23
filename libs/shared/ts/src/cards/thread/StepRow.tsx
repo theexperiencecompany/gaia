@@ -1,0 +1,80 @@
+import { Box, Collapse, CompactMarkdown, Paragraph, Press } from "@card-kit";
+import { useState } from "react";
+import type { ToolCallEntry } from "../../chat";
+import { BrainIcon, ChevronDown } from "../brand-icons";
+import { ToolCallRow } from "./ToolCallRow";
+import type { StepCallbacks } from "./thread.types";
+
+/** A step where the model reasoned, laid out as a tool step is. */
+function ThinkingStepRow({
+  reasoning,
+  isLast,
+}: {
+  reasoning: string;
+  isLast: boolean;
+}) {
+  const [expanded, setExpanded] = useState(false);
+
+  return (
+    <Box className="flex items-stretch gap-2">
+      <Box className="flex flex-col items-center self-stretch">
+        <Box className="min-h-8 min-w-8 flex items-center justify-center shrink-0">
+          <BrainIcon width={21} height={21} className="text-zinc-500" />
+        </Box>
+        {!isLast && <Box className="w-px flex-1 bg-zinc-700 min-h-4" />}
+      </Box>
+
+      <Box className="flex-1 min-w-0">
+        <Press
+          className="w-full text-left group/think flex items-center min-h-8 cursor-pointer"
+          onPress={() => setExpanded((e) => !e)}
+        >
+          <Box className="flex items-center gap-1">
+            <Paragraph className="text-xs font-medium text-zinc-500 italic group-hover/think:text-zinc-300 transition-colors">
+              Thinking
+            </Paragraph>
+            <ChevronDown
+              className={`text-zinc-600 transition-transform duration-200 ${expanded ? "rotate-180" : ""}`}
+              width={14}
+              height={14}
+            />
+          </Box>
+        </Press>
+
+        <Collapse isOpen={expanded}>
+          <Box className="mt-2 mb-3 w-full sm:w-fit rounded-xl bg-zinc-800/50 p-3 text-[11px] text-zinc-400">
+            <CompactMarkdown content={reasoning} />
+          </Box>
+        </Collapse>
+      </Box>
+    </Box>
+  );
+}
+
+/** One step of the thread: a thinking block, or a tool call. */
+export function StepRow(
+  props: StepCallbacks & { call: ToolCallEntry; isLast: boolean },
+) {
+  const {
+    call,
+    pendingApprovalToolCallIds,
+    approvalOutcomeByToolCallId,
+    ...rowProps
+  } = props;
+  if ("reasoning" in call) {
+    return <ThinkingStepRow reasoning={call.reasoning} isLast={props.isLast} />;
+  }
+  const awaitingApproval =
+    !!call.tool_call_id && pendingApprovalToolCallIds.has(call.tool_call_id);
+  const approvalOutcome = call.tool_call_id
+    ? approvalOutcomeByToolCallId?.get(call.tool_call_id)
+    : undefined;
+  return (
+    <ToolCallRow
+      {...rowProps}
+      call={call}
+      awaitingApproval={awaitingApproval}
+      approvalOutcome={approvalOutcome}
+    />
+  );
+}

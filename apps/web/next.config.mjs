@@ -119,6 +119,8 @@ const nextConfig = {
     // doesn't emit chunks named [externals]_node:foo_*.js — the colon is illegal
     // on NTFS and breaks `next build` on Windows during standalone tracing (breaks the Electron Windows installer). See vercel/next.js#86194.
     resolveAlias: {
+      "@card-kit": "./src/components/card-kit/index.tsx",
+      "@card-kit/*": "./src/components/card-kit/*",
       "@icons": "@theexperiencecompany/gaia-icons/solid-rounded",
       // Wake-word ORT stays out of the Worker's server chunk (10MiB limit); the browser keeps it.
       ...(useCloudflareImageLoader

@@ -124,17 +124,10 @@ export type CalendarEvent = TimedEvent | SingleTimeEvent;
 /** `POST /calendar/event` body. */
 export type EventCreatePayload = EventCreateRequest;
 
-// Calendar types for conversation messages
-// Read-only: the create-event flow now runs through HIL approvals, but ~8 months
-// of stored conversations still restore this key, so old cards must still render.
-export type CalendarOptions = EventCreateRequest & {
-  calendar_name?: string;
-  background_color?: string;
-};
-
 export type {
   CalendarDeleteOptions,
   CalendarEditOptions,
   CalendarFetchData,
   CalendarListFetchData,
+  CalendarOptions,
 } from "@shared/chat";

@@ -1,10 +1,10 @@
 // Shared tool-data fixtures consumed by the web and mobile gallery pages.
 // Each entry in `TOOL_FIXTURES` is the exact shape the production chat
-// TOOL_RENDERERS receive. Changing a fixture here changes both gallery sides.
+// CARD_RENDERERS receive. Changing a fixture here changes both gallery sides.
 
-import type { TodoResponse } from "../api/generated";
+import type { TaskCardData, TaskResponse } from "../api/generated";
+import type { ToolPayloadMap } from "../tool-utils/tool-data-map.types";
 import type {
-  ArtifactData,
   CalendarDeleteOptions,
   CalendarEditOptions,
   CalendarFetchData,
@@ -21,18 +21,16 @@ import type {
   PeopleSearchData,
   RateLimitData,
   RedditData,
-  SearchResults,
-  SharedMemoryData,
   TodoProgressData,
-  TodoToolData,
   ToolCallEntry,
-  ToolName,
   TwitterSearchData,
   TwitterUserData,
   WeatherData,
-  WorkflowCreatedData,
-  WorkflowDraftData,
 } from "./types";
+
+/** A small histogram, so the code card has a real picture to show. */
+const CHART_PICTURE =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAeAAAAEsCAMAAAAsIJBoAAADAFBMVEUYGBsAu/8/P0YAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAXsRdeAAACE0lEQVR42u3csQ2AMAxFQTv7D80CIKRIiNi+16bjcPsjJEmSJEmSJEmSJEmSJEmSJEmSJEmSJEmSJEmSJEmSJEmSJEmSJEmSJEnS4Fab8r7Vqsm/6gOwGwYswAIswAIswIABAxZgARZgARZgAQYswAKs3xB33wRYgAVYgAEDBgwYMGDAAizAAizAgAEDBgxYgAVYgAUYMGDAgAELsAALsAALMGDAgAEDDovvJ666775ZfHfBAizAAgwYMGDAgAEDFmABFmABBgwYMODWiPABAwYswAIMGDBgwIABAwYMWIAFWIABAwYMGDBgwIABC7AAAwYMGDBgwIABAxZgARZgwIABAwYMGLAAC7AAx6zF9/xg1T27rMG7YBcMGDBgwIAFWIABAwYMGDBgwIABC7AAAwYMGDBgwBDhAwYMWIABAwYMGDBgwIABAwYMEDBgwIABAwYMGDBgwIABAxZgwIABAwYMGDBgwIABCzBgwIABAwYMGDBgwIABAw6L73nQqntWWoN3wS4YMGDAgAELMGDAgAEDBgwRPmDAgAEDBgwYMGDAgAEDBgwYMGDAgAEDBgwYMGDAgAEDBgwYMGDAgAEDBgwYMGDAgCEOxYcI2BtgwIABAwYMGDBgwIABQwQMGDBgiPABAwYMGEZ5YB+8LX6fBfbub6UW3yVJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkt67ACWdcchsltmgAAAAAElFTkSuQmCC";
 
 // ---------------------------------------------------------------------------
 // Weather
@@ -118,10 +116,13 @@ const weatherFixture: WeatherData = {
 // Search
 // ---------------------------------------------------------------------------
 
-const searchResultsFixture: SearchResults = {
+const searchResultsFixture: ToolPayloadMap["search_results"] = {
   query: "latest react native 0.77 features",
+  elapsed_time: 0.82,
+  request_id: "req-fixture",
   response_time: 0.82,
-  status: "complete",
+  result_count: { web: 3, images: 3, videos: 0 },
+  videos: [],
   web: [
     {
       title: "React Native 0.77 Release Notes",
@@ -449,147 +450,61 @@ const calendarListFixture: CalendarListFetchData[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// Todos
+// Tasks
 // ---------------------------------------------------------------------------
 
-const FIXTURE_USER_ID = "user-fixture";
-const FIXTURE_CREATED_AT = "2026-04-15T09:00:00Z";
-
-/** A stored todo as the API returns it; each fixture overrides only what it shows. */
-function fixtureTodo(
-  todo: Pick<TodoResponse, "id" | "title" | "completed" | "priority"> &
-    Partial<TodoResponse>,
-): TodoResponse {
+function fakeTask(
+  task: Pick<TaskResponse, "id" | "title" | "assignee"> & Partial<TaskResponse>,
+): TaskResponse {
   return {
+    apps: [],
     completed_at: null,
-    created_at: FIXTURE_CREATED_AT,
+    created_at: "2026-12-20T09:00:00Z",
     delivery: "now",
-    description: null,
-    due_date: null,
-    due_date_timezone: null,
-    expires_at: null,
-    gaia_retry_count: 0,
-    labels: [],
-    parent_todo_id: null,
-    pending_approval: null,
-    project_id: null,
-    reads_only_from_apps: false,
-    recurrence: null,
-    references: [],
-    scheduled_at: null,
-    sub_todo_count: 0,
-    subtasks: [],
-    trigger_subscriptions: [],
-    updated_at: FIXTURE_CREATED_AT,
-    user_id: FIXTURE_USER_ID,
-    vfs_path: null,
-    workflow_categories: [],
-    workflow_id: null,
-    ...todo,
+    delivery_channel: null,
+    due_at: null,
+    due_on: null,
+    due_time: null,
+    flags: [],
+    icon: null,
+    icon_color: null,
+    is_reminder: false,
+    is_repeating: false,
+    latest_run: null,
+    needs: null,
+    parent_id: null,
+    parent_title: null,
+    pause_reason: null,
+    priority: "none",
+    progress: { done: 0, total: 0 },
+    run_count: 0,
+    state: "open",
+    triggers: [],
+    waiting_for: null,
+    ...task,
   };
 }
 
-const todoFixture: TodoToolData = {
-  action: "list",
-  message: "Here are your active todos",
-  stats: {
-    total: 18,
-    completed: 7,
-    pending: 11,
-    overdue: 2,
-  },
-  counts: {
-    inbox: 3,
-    today: 4,
-    upcoming: 5,
-    overdue: 2,
-    completed: 7,
-  },
-  summary: null,
-  project_completion: { "proj-1": 40, "proj-2": 25 },
-  projects: [
-    {
-      id: "proj-1",
-      user_id: FIXTURE_USER_ID,
-      name: "Mobile parity",
-      color: "#00bbff",
-      todo_count: 8,
-      created_at: FIXTURE_CREATED_AT,
-      updated_at: FIXTURE_CREATED_AT,
-    },
-    {
-      id: "proj-2",
-      user_id: FIXTURE_USER_ID,
-      name: "Personal",
-      color: "#f59e0b",
-      todo_count: 4,
-      created_at: FIXTURE_CREATED_AT,
-      updated_at: FIXTURE_CREATED_AT,
-    },
-  ],
-  todos: [
-    fixtureTodo({
-      id: "todo-1",
-      title: "Ship mobile tool gallery",
-      description:
-        "Gallery page at /dev/tool-gallery rendering every tool card with shared fixtures.",
-      completed: false,
+const taskFixture: TaskCardData = {
+  action: "listed",
+  tasks: [
+    fakeTask({
+      id: "task-1",
+      title: "Call the dentist",
+      assignee: "user",
       priority: "high",
-      labels: ["mobile", "chat"],
-      due_date: "2026-04-17",
-      project_id: "proj-1",
-      subtasks: [
-        {
-          id: "s1",
-          title: "Fixtures in @gaia/shared",
-          completed: true,
-          created_at: FIXTURE_CREATED_AT,
-        },
-        {
-          id: "s2",
-          title: "Web gallery page",
-          completed: true,
-          created_at: FIXTURE_CREATED_AT,
-        },
-        {
-          id: "s3",
-          title: "Mobile gallery page",
-          completed: false,
-          created_at: FIXTURE_CREATED_AT,
-        },
-        {
-          id: "s4",
-          title: "Screenshot diff pass",
-          completed: false,
-          created_at: FIXTURE_CREATED_AT,
-        },
-      ],
+      is_reminder: true,
+      due_at: "2027-01-05T09:30:00Z",
+      due_on: "2027-01-05",
+      due_time: "15:00:00",
     }),
-    fixtureTodo({
-      id: "todo-2",
-      title: "Migrate mobile chat storage to SQLite",
-      description:
-        "Replace AsyncStorage with op-sqlite + Drizzle. Mirror web's Dexie schema.",
-      completed: false,
-      priority: "medium",
-      labels: ["mobile", "infra"],
-      due_date: "2026-04-22",
-      project_id: "proj-1",
-    }),
-    fixtureTodo({
-      id: "todo-3",
-      title: "Book flights for team offsite",
-      completed: false,
-      priority: "low",
-      labels: ["travel"],
-      project_id: "proj-2",
-    }),
-    fixtureTodo({
-      id: "todo-4",
-      title: "Refill espresso beans",
-      completed: true,
-      priority: "none",
-      project_id: "proj-2",
+    fakeTask({ id: "task-2", title: "Buy oat milk", assignee: "user" }),
+    fakeTask({
+      id: "task-3",
+      title: "Send the weekly numbers to the team",
+      assignee: "gaia",
+      state: "waiting",
+      waiting_for: "Priya's reply",
     }),
   ],
 };
@@ -648,7 +563,7 @@ print(f"mean={data.mean():.3f} std={data.std():.3f}")`,
   charts: [
     {
       id: "chart-1",
-      url: "https://example.com/chart.png",
+      url: CHART_PICTURE,
       text: "Sample distribution",
       type: "bar",
       title: "Sample distribution",
@@ -671,24 +586,14 @@ print(f"mean={data.mean():.3f} std={data.std():.3f}")`,
   ],
 };
 
-const artifactFixture: ArtifactData[] = [
-  {
-    event: "upsert",
-    session_id: "conv-fixture",
-    path: "/artifacts/gaia/mobile-parity-plan.pdf",
-    content_type: "application/pdf",
-    size_bytes: 382_104,
-    mtime: 1713369600,
-  },
-  {
-    event: "upsert",
-    session_id: "conv-fixture",
-    path: "/artifacts/gaia/analytics.csv",
-    content_type: "text/csv",
-    size_bytes: 18_422,
-    mtime: 1713369600,
-  },
-];
+const artifactFixture: ToolPayloadMap["artifact_data"] = {
+  event: "upsert",
+  session_id: "conv-fixture",
+  path: "/artifacts/gaia/mobile-parity-plan.pdf",
+  content_type: "application/pdf",
+  size_bytes: 382_104,
+  mtime: 1713369600,
+};
 
 // ---------------------------------------------------------------------------
 // Twitter
@@ -763,7 +668,7 @@ const redditFixture: RedditData = {
       id: "p1",
       title:
         "What's the best way to structure a React Native monorepo in 2026?",
-      author: "u/dev_curious",
+      author: "dev_curious",
       subreddit: "reactnative",
       score: 412,
       num_comments: 88,
@@ -776,7 +681,7 @@ const redditFixture: RedditData = {
     {
       id: "p2",
       title: "Anyone tried op-sqlite + Drizzle yet?",
-      author: "u/ts_fan",
+      author: "ts_fan",
       subreddit: "reactnative",
       score: 188,
       num_comments: 34,
@@ -792,117 +697,109 @@ const redditFixture: RedditData = {
 // Integrations
 // ---------------------------------------------------------------------------
 
-const integrationConnectionFixture: Record<string, unknown> = {
-  integration_id: "gcal",
-  integration_name: "Google Calendar",
-  icon_url:
-    "https://www.google.com/calendar/images/ext/calendar_ext_favicon.png",
-  connect_url: "/integrations/connect/gcal",
-};
+const integrationConnectionFixture: ToolPayloadMap["integration_connection_required"] =
+  {
+    integration_id: "googlecalendar",
+    integration_name: "Google Calendar",
+    expired: false,
+    add_account: false,
+    connected_accounts: [],
+    reconnect_account: null,
+  };
 
-const integrationListFixture: Record<string, unknown> = {
-  hasSuggestions: true,
-  message: "Based on what you use, these would help GAIA the most.",
+const integrationListFixture: ToolPayloadMap["integration_list_data"] = {
   suggested: [
     {
       id: "gmail",
       name: "Gmail",
+      slug: "gmail",
       description: "Read and send email on your behalf.",
-      icon_url:
-        "https://ssl.gstatic.com/images/branding/product/1x/gmail_2020q4_48dp.png",
-    },
-    {
-      id: "gcal",
-      name: "Google Calendar",
-      description: "Create, edit, and query calendar events.",
-      icon_url:
-        "https://www.google.com/calendar/images/ext/calendar_ext_favicon.png",
+      category: "communication",
+      iconUrl: null,
+      authType: "oauth",
+      relevanceScore: 0.9,
     },
     {
       id: "linear",
       name: "Linear",
+      slug: "linear",
       description: "Create issues and track work.",
-      icon_url: "https://linear.app/favicon.ico",
+      category: "productivity",
+      iconUrl: null,
+      authType: "oauth",
+      relevanceScore: 0.9,
     },
     {
       id: "notion",
       name: "Notion",
+      slug: "notion",
       description: "Read and update your Notion workspace.",
-      icon_url: "https://www.notion.so/images/favicon.ico",
+      category: "productivity",
+      iconUrl: null,
+      authType: "oauth",
+      relevanceScore: 0.9,
     },
   ],
-};
-
-// ---------------------------------------------------------------------------
-// Workflows
-// ---------------------------------------------------------------------------
-
-const workflowDraftFixture: WorkflowDraftData = {
-  suggested_title: "Weekday morning brief",
-  suggested_description:
-    "Every weekday at 8am, summarize today's calendar, top emails, and overdue todos.",
-  prompt:
-    "Give me a morning brief: today's calendar, the 3 most important unread emails, and any overdue tasks.",
-  trigger_type: "schedule",
-  trigger_slug: null,
-  cron_expression: "0 8 * * 1-5",
-  integration_ids: [],
-  delivery: "brief",
-  runs_only_when: null,
-  direct_create: false,
-};
-
-const workflowCreatedFixture: WorkflowCreatedData = {
-  id: "wf-001",
-  title: "Weekday morning brief",
-  description: "Every weekday at 8am, summarize today's calendar and tasks.",
-  trigger_config: {
-    type: "schedule",
-    cron_expression: "0 8 * * 1-5",
-    timezone: null,
-    trigger_name: null,
-  },
-  integration_ids: [],
-  activated: true,
 };
 
 // ---------------------------------------------------------------------------
 // Misc
 // ---------------------------------------------------------------------------
 
-const supportTicketFixture: Record<string, unknown>[] = [
+const supportTicketFixture: ToolPayloadMap["support_ticket_data"] = [
   {
-    id: "tkt-501",
+    type: "support",
     title: "Can't connect Notion integration",
-    type: "bug",
-    status: "open",
-    priority: "high",
     description:
       "OAuth flow returns a 500 after clicking Authorize. Repro on iOS + Android.",
-    created_at: "2026-04-16T14:00:00Z",
+    user_name: "Sarah Chen",
+    user_email: "sarah@example.com",
   },
 ];
 
-const notificationFixture: Record<string, unknown> = {
+const notificationFixture: ToolPayloadMap["notification_data"] = {
   notifications: [
     {
       id: "n1",
-      title: "Deployment succeeded",
-      body: "gaia-mobile build 1042 is live.",
-      type: "deploy",
+      user_id: "user-fixture",
+      type: "success",
+      source: "workflow_completed",
+      status: "delivered",
       created_at: "2026-04-17T10:05:00Z",
+      content: {
+        title: "Weekly report finished",
+        body: "Your workflow sent the report to 4 people.",
+      },
     },
     {
       id: "n2",
-      title: "New message from Sarah",
-      body: "Looking great! One small nit on the weather card…",
-      type: "email",
+      user_id: "user-fixture",
+      type: "warning",
+      source: "integration_expired",
+      status: "read",
       created_at: "2026-04-17T09:47:00Z",
+      read_at: "2026-04-17T09:50:00Z",
+      content: {
+        title: "Reconnect Notion",
+        body: "Notion signed GAIA out, so 2 workflows are paused.",
+        actions: [
+          {
+            id: "reconnect",
+            label: "Reconnect",
+            type: "redirect",
+            style: "primary",
+            requires_confirmation: false,
+            executed: false,
+            disabled: false,
+            config: { redirect: { url: "/integrations?id=notion" } },
+          },
+        ],
+      },
     },
   ],
 };
 
-const sendNotificationFixture: Record<string, unknown> = {
+const sendNotificationFixture: ToolPayloadMap["send_notification_data"] = {
   success: true,
   notification_id: "notif-7f3a",
   title: "GAIA",
@@ -920,19 +817,49 @@ const rateLimitFixture: RateLimitData = {
   message: null,
 };
 
-const memoryFixture: SharedMemoryData = {
-  operation: "search",
-  status: "ok",
-  count: 2,
-  results: [
+const memoryBase = {
+  category_path: "",
+  created_at: "2026-04-10T09:00:00Z",
+  entities: [],
+  forget_after: null,
+  forget_reason: null,
+  importance: 0.6,
+  is_forgotten: false,
+  is_latest: true,
+  kind: "fact",
+  mentioned_at: null,
+  occurred_end: null,
+  occurred_start: null,
+  parent_id: null,
+  previous_content: null,
+  relation_type: null,
+  root_id: null,
+  source_conversation_id: null,
+  source_type: "conversation",
+  updated_at: null,
+  version: 1,
+} as const;
+
+const memoryFixture: ToolPayloadMap["memory_data"] = {
+  action: "search",
+  query: "work preferences",
+  folder: null,
+  message: "Found 2 memories",
+  memories: [
     {
+      ...memoryBase,
+      entities: [],
       id: "mem-1",
-      content: "Dhruv's preferred chart palette starts with #00bbff.",
+      category_path: "work/preferences",
+      content: "Prefers meetings after 11am and keeps Fridays free.",
       relevance_score: 0.91,
     },
     {
+      ...memoryBase,
+      entities: [{ id: "e1", name: "Sarah", entity_type: "person" }],
       id: "mem-2",
-      content: "Mobile chat parity is the current north-star project.",
+      category_path: "work/people",
+      content: "Sarah runs the design reviews.",
       relevance_score: 0.82,
     },
   ],
@@ -1046,30 +973,109 @@ const toolCallsFixture: ToolCallEntry[] = [
   },
 ];
 
-const connectionStatusFixture: Record<string, unknown> = {
-  integrations: [
-    { id: "gmail", name: "Gmail", connected: true },
-    { id: "gcal", name: "Google Calendar", connected: true },
-    { id: "notion", name: "Notion", connected: false },
-    { id: "linear", name: "Linear", connected: true },
+const approvalFixture: ToolPayloadMap["approval_request"] = {
+  approval_id: "approval-1",
+  tool_call_id: "call-approval-1",
+  gated_tool_name: "GMAIL_SEND_EMAIL",
+  integration_name: "gmail",
+  status: "waiting",
+  outcome: null,
+  feedback: null,
+  auto_reason: null,
+  args_preview: { to: "sarah@example.com", subject: "Friday review" },
+  description: {
+    action: "Send",
+    headline: "Send an email to sarah@example.com",
+    details: [
+      { label: "To", value: "sarah@example.com" },
+      { label: "Subject", value: "Friday review" },
+      {
+        label: "Message",
+        value: "Hi Sarah, can we move the review to 3pm on Friday?",
+        expandable: true,
+      },
+    ],
+  },
+};
+
+const calendarOptionsFixture: ToolPayloadMap["calendar_options"] = [
+  {
+    summary: "Design review",
+    description: "Walk through the new onboarding.",
+    is_all_day: false,
+    start: "2026-04-20T15:00:00Z",
+    end: "2026-04-20T15:45:00Z",
+    calendar_name: "Work",
+    background_color: "#4285f4",
+  },
+];
+
+const connectOptionsFixture: ToolPayloadMap["connect_options"] = {
+  options: [
+    {
+      label: "Connect Gmail",
+      href: "/integrations?id=gmail",
+      integration_id: "gmail",
+    },
+    {
+      label: "See all integrations",
+      href: "/integrations",
+      integration_id: null,
+    },
   ],
 };
 
-const chartDataFixture: Record<string, unknown>[] = [
-  {
-    type: "bar",
-    title: "Weekly commits",
-    x_label: "Day",
-    y_label: "Commits",
-    elements: [
-      { label: "Mon", value: 12, group: "a" },
-      { label: "Tue", value: 18, group: "a" },
-      { label: "Wed", value: 9, group: "a" },
-      { label: "Thu", value: 22, group: "a" },
-      { label: "Fri", value: 15, group: "a" },
-    ],
+const deviceOnboardingFixture: ToolPayloadMap["device_onboarding_required"] = {
+  message: "Connect your computer so GAIA can work with files on it.",
+  install_commands: {
+    npm: "npm install -g @heygaia/cli",
+    pnpm: "pnpm add -g @heygaia/cli",
+    bun: "bun add -g @heygaia/cli",
   },
-];
+  pair_command: "gaia bridge pair",
+  up_command: "gaia bridge up",
+  docs_url: "https://docs.heygaia.io",
+};
+
+const deviceApprovalFixture: ToolPayloadMap["device_approval_required"] = {
+  code: "K7QF-2M9X",
+  message: "A computer is asking to connect to your account.",
+  approve_url: "/settings/devices?code=K7QF-2M9X",
+};
+
+const screenshotFixture: ToolPayloadMap["screenshot_data"] = {
+  thumbnail:
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAUCAIAAABj86gYAAAAIElEQVR42mMwdgylKWIYtWDUglELRi0YtWDUglELiEEAIyT2kMqA5WwAAAAASUVORK5CYII=",
+  width: 1440,
+  height: 900,
+};
+
+const artifactDoneFixture: ToolPayloadMap["artifact_done"] = {
+  artifact_id: "artifact-1",
+  kind: "dashboard",
+  status: "ready",
+  stream_id: "stream-1",
+  title: "Atlas launch week dashboard",
+};
+
+const briefingFixture: ToolPayloadMap["briefing_data"] = {
+  briefing_id: "briefing-1",
+  date: "2026-12-14",
+  edition: null,
+  edition_name: null,
+  headline: "Three meetings before lunch, and the lease needs your signature",
+  kind: "daily",
+  needs_you_count: 2,
+  stamp_city_name: "San Francisco",
+};
+
+const browserTaskFixture: ToolPayloadMap["browser_task_data"] = {
+  kind: "result",
+  status: "completed",
+  success: true,
+  summary: "Booked a table for two at 8pm on Friday.",
+  steps: 7,
+};
 
 // ---------------------------------------------------------------------------
 // Registry
@@ -1079,12 +1085,14 @@ const chartDataFixture: Record<string, unknown>[] = [
  * Display metadata for a fixture — used by gallery pages to render section
  * headers alongside the actual tool card.
  */
-export interface ToolFixture<T = unknown> {
-  toolName: ToolName;
-  label: string;
-  description: string;
-  data: T;
-}
+export type ToolFixture = {
+  [Name in keyof ToolPayloadMap]: {
+    toolName: Name;
+    label: string;
+    description: string;
+    data: ToolPayloadMap[Name];
+  };
+}[keyof ToolPayloadMap];
 
 export const TOOL_FIXTURES: readonly ToolFixture[] = [
   {
@@ -1167,10 +1175,10 @@ export const TOOL_FIXTURES: readonly ToolFixture[] = [
     data: calendarListFixture,
   },
   {
-    toolName: "todo_data",
-    label: "Todos",
-    description: "Todo list with priorities, projects, stats, and subtasks.",
-    data: todoFixture,
+    toolName: "task_data",
+    label: "Tasks",
+    description: "Tasks GAIA made, changed or found, each opening on its page.",
+    data: taskFixture,
   },
   {
     toolName: "todo_progress",
@@ -1227,24 +1235,6 @@ export const TOOL_FIXTURES: readonly ToolFixture[] = [
     data: integrationListFixture,
   },
   {
-    toolName: "connection_status_data",
-    label: "Connection status",
-    description: "Summary of connected / disconnected integrations.",
-    data: connectionStatusFixture,
-  },
-  {
-    toolName: "workflow_draft",
-    label: "Workflow draft",
-    description: "Proposed workflow awaiting user confirmation.",
-    data: workflowDraftFixture,
-  },
-  {
-    toolName: "workflow_created",
-    label: "Workflow created",
-    description: "Confirmation that a workflow was saved.",
-    data: workflowCreatedFixture,
-  },
-  {
     toolName: "support_ticket_data",
     label: "Support ticket",
     description: "Created or updated support ticket.",
@@ -1287,15 +1277,63 @@ export const TOOL_FIXTURES: readonly ToolFixture[] = [
     data: toolCallsFixture,
   },
   {
-    toolName: "chart_data",
-    label: "Chart",
-    description: "Standalone chart data.",
-    data: chartDataFixture,
+    toolName: "approval_request",
+    label: "Approval",
+    description: "An action waiting for the user's yes.",
+    data: approvalFixture,
+  },
+  {
+    toolName: "calendar_options",
+    label: "New events",
+    description: "Events a stored chat drafted for the calendar.",
+    data: calendarOptionsFixture,
+  },
+  {
+    toolName: "connect_options",
+    label: "Connect options",
+    description: "Links offered in place of a missing integration.",
+    data: connectOptionsFixture,
+  },
+  {
+    toolName: "device_onboarding_required",
+    label: "Connect a computer",
+    description: "Commands that pair the user's computer.",
+    data: deviceOnboardingFixture,
+  },
+  {
+    toolName: "device_approval_required",
+    label: "Approve a computer",
+    description: "A pairing code waiting for approval.",
+    data: deviceApprovalFixture,
+  },
+  {
+    toolName: "screenshot_data",
+    label: "Screen capture",
+    description: "What GAIA saw on the desktop.",
+    data: screenshotFixture,
+  },
+  {
+    toolName: "artifact_done",
+    label: "Artifact",
+    description: "A finished dashboard, report or plan.",
+    data: artifactDoneFixture,
+  },
+  {
+    toolName: "briefing_data",
+    label: "Briefing",
+    description: "The morning brief, folded until opened.",
+    data: briefingFixture,
+  },
+  {
+    toolName: "browser_task_data",
+    label: "Browser task",
+    description: "What GAIA did in a browser.",
+    data: browserTaskFixture,
   },
 ];
 
-export function getFixture<K extends ToolName>(
-  toolName: K,
+export function getFixture(
+  toolName: ToolFixture["toolName"],
 ): ToolFixture | undefined {
-  return TOOL_FIXTURES.find((f) => f.toolName === toolName);
+  return TOOL_FIXTURES.find((fixture) => fixture.toolName === toolName);
 }

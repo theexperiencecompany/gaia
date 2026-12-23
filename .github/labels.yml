@@ -72,3 +72,6 @@
 - name: "flaky-test"
   color: "FBCA04"
   description: "Set by CI on the issue it keeps for a test that passed only on its rerun"
+- name: "ci-slower"
+  color: "D93F0B"
+  description: "Set by CI on the issue it keeps for a CI or deploy step that got slower"

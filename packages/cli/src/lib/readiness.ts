@@ -19,7 +19,7 @@ import type { CLIStore } from "../ui/store.js";
 import { delay } from "./flow-utils.js";
 
 /** How often pending targets are re-probed. */
-export const READINESS_INTERVAL_MS = 5_000;
+export const READINESS_INTERVAL_MS = 1_000;
 
 /**
  * Total budget across all targets. First boots run database migrations and

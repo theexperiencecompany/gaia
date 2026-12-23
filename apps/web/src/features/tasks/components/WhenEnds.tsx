@@ -2,10 +2,9 @@
 
 import { DateField, InputGroup } from "@heroui/react";
 import { parseDate, today } from "@internationalized/date";
+import { toneVariants } from "@shared/cards/tone";
 import { addDays, format } from "date-fns";
-
 import { inputVariants } from "@/components/shared/controlVariants";
-import { toneVariants } from "@/components/shared/tone";
 import PickMenu from "@/features/tasks/components/PickMenu";
 import Segmented from "@/features/tasks/components/Segmented";
 import { EDITOR_FIELD, Field } from "@/features/tasks/components/WhenParts";

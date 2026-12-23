@@ -2,11 +2,10 @@
 
 import { Input, Tooltip } from "@heroui/react";
 import { ArrowUp02Icon, StopCircleIcon } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import { type ComponentType, type ReactNode, useState } from "react";
-
 import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { toneVariants } from "@/components/shared/tone";
 
 /** One line to GAIA, in the place the buttons were; Escape or leaving it empty brings them back. */
 function AskLine({

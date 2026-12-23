@@ -1,7 +1,7 @@
 "use client";
 
-import { ArrowLeft01Icon } from "@icons";
 import { useParams } from "next/navigation";
+import { ChevronLeft } from "@/components/shared/icons";
 
 import { LinkButton } from "@/components/shared/LinkButton";
 import { useConversationRow } from "@/features/chat/hooks/useConversationList";
@@ -19,7 +19,7 @@ export function TaskChatBackLink() {
 
   return (
     <LinkButton href={`${TASKS_PATH}/${taskId}`} size="sm" variant="ghost">
-      <ArrowLeft01Icon className="size-4" />
+      <ChevronLeft className="size-4" />
       Back to task
     </LinkButton>
   );

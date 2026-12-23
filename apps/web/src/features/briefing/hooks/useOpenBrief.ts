@@ -2,12 +2,11 @@
 
 import { useOverlayState } from "@heroui/react";
 import type { BriefingView } from "@shared/api/generated";
+import type { FoldedBriefSummary } from "@shared/cards/brief";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isNotFound } from "@/lib/api/errorMessage";
-
 import { briefingQuery } from "../api/briefingApi";
-import type { FoldedBriefSummary } from "../utils/briefCard";
 import {
   type EditionHold,
   type EditionLayout,

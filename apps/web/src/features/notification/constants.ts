@@ -1,4 +1,3 @@
-import type { NotificationChannel } from "@gaia/shared/api/generated";
 import {
   BOT_PLATFORM_ICONS,
   BOT_PLATFORM_LABELS,
@@ -23,26 +22,7 @@ export const NOTIFICATION_PLATFORM_LABELS: Record<
 export const NOTIFICATION_PLATFORM_ICONS: Record<NotificationPlatform, string> =
   BOT_PLATFORM_ICONS;
 
-// Channel-level maps extend the platform maps with the channels that are not bot
-// platforms: the always-available in-app channel (delivered over WebSocket) and
-// email (delivered to the account address).
-export type { NotificationChannel } from "@gaia/shared/api/generated";
-
-export const NOTIFICATION_CHANNEL_LABELS: Record<NotificationChannel, string> =
-  {
-    ...NOTIFICATION_PLATFORM_LABELS,
-    inapp: "In-app",
-    email: "Email",
-  };
-
-export const NOTIFICATION_CHANNEL_ICONS: Record<NotificationChannel, string> = {
-  ...NOTIFICATION_PLATFORM_ICONS,
-  inapp: "/images/logos/macos.webp",
-  email: "/images/icons/macos/mail.webp",
-};
-
-export function isNotificationChannel(
-  value: string,
-): value is NotificationChannel {
-  return Object.hasOwn(NOTIFICATION_CHANNEL_LABELS, value);
-}
+export {
+  NOTIFICATION_CHANNEL_ICONS,
+  NOTIFICATION_CHANNEL_LABELS,
+} from "@shared/constants/channels";

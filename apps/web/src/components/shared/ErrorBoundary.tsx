@@ -1,7 +1,8 @@
 "use client";
 
-import { ArrowLeft01Icon, Home01Icon } from "@icons";
+import { Home01Icon } from "@icons";
 import React from "react";
+import { ChevronLeft } from "@/components/shared/icons";
 import { track } from "@/lib/analytics";
 import { reportToSentry } from "@/lib/observability/reportToSentry";
 
@@ -82,7 +83,7 @@ class ErrorBoundary extends React.Component<
               className="flex gap-2 rounded-lg bg-white p-2 px-3 font-medium text-black transition-colors hover:bg-[#ffffff86]"
               onClick={() => window.history.back()}
             >
-              <ArrowLeft01Icon width={20} /> Back
+              <ChevronLeft width={20} /> Back
             </button>
           </div>
         </div>

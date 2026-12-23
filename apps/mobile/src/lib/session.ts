@@ -1,0 +1,45 @@
+import { create } from "zustand";
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  name: string;
+  picture?: string | null;
+}
+
+/**
+ * One signed-in identity against one API origin. `token` is sent as `Authorization: Bearer`:
+ * the phone's own device token after a QR sign-in, the sealed WorkOS session after Google.
+ */
+export interface Session {
+  origin: string;
+  token: string;
+  user: UserProfile;
+}
+
+export type SessionStatus = "loading" | "signedOut" | "signedIn";
+
+interface SessionState {
+  status: SessionStatus;
+  session: Session | null;
+  setLoading: () => void;
+  setSession: (session: Session) => void;
+  setUser: (user: UserProfile) => void;
+  setSignedOut: () => void;
+}
+
+export const useSessionStore = create<SessionState>((set) => ({
+  status: "loading",
+  session: null,
+  setLoading: () => set({ status: "loading" }),
+  setSession: (session) => set({ status: "signedIn", session }),
+  setUser: (user) =>
+    set((state) =>
+      state.session ? { session: { ...state.session, user } } : state,
+    ),
+  setSignedOut: () => set({ status: "signedOut", session: null }),
+}));
+
+export function currentSession(): Session | null {
+  return useSessionStore.getState().session;
+}

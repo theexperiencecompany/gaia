@@ -246,13 +246,12 @@ export function createLiveConversationStore<Send extends QueuedSend>() {
   const liveConversation = (conversationId: string): LiveConversation<Send> =>
     useLiveConversationStore.getState().conversations[conversationId] ?? empty;
 
-  /** The live state of one conversation; the empty view for one not opened. */
-  const useLiveConversation = (
-    conversationId: string | null,
-  ): LiveConversation<Send> =>
-    useLiveConversationStore((state) =>
-      conversationId ? state.conversations[conversationId] : undefined,
-    ) ?? empty;
+  /** Selects one conversation's live state; the empty view for one not opened. */
+  const selectLiveConversation =
+    (conversationId: string | null) =>
+    (state: LiveConversationState<Send>): LiveConversation<Send> =>
+      (conversationId ? state.conversations[conversationId] : undefined) ??
+      empty;
 
-  return { useLiveConversationStore, liveConversation, useLiveConversation };
+  return { useLiveConversationStore, liveConversation, selectLiveConversation };
 }

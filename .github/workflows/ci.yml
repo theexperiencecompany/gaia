@@ -1744,9 +1744,7 @@ jobs:
     # always() suppresses the implicit success() check, which returns false
     # when any ancestor lane was skipped. Every master run reaches the deploy
     # plan, so a gate failure still reaches the orphan guardrail.
-    # fortress-image: production runs gaia-fortress at the apps tag, so the
-    # rollout waits for that image to exist (a skipped build still lets it run).
-    needs: [quality-gate, build-images, fortress-image]
+    needs: [quality-gate, build-images]
     if: ${{ always() && github.ref == 'refs/heads/master' }}
     uses: ./.github/workflows/build.yml
     permissions: *release-permissions
@@ -1763,19 +1761,6 @@ jobs:
       postgres_image_tag: ${{ needs.build-images.outputs.postgres_tag }}
       docker_release_result: ${{ needs.build-images.outputs.docker_release_result }}
     secrets: inherit # pragma: allowlist secret
-  # Outside build-images so it builds beside the quality gate, not inside the
-  # build.yml call; trigger-build needs it, so no deploy rolls gaia:<apps_tag>
-  # before gaia-fortress:<apps_tag> exists.
-  fortress-image:
-    needs: [build-images]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/master' && needs.build-images.outputs.apps_tag != '' }}
-    uses: ./.github/workflows/fortress-image.yml
-    permissions:
-      contents: read
-      packages: write
-    with:
-      apps_tag: ${{ needs.build-images.outputs.apps_tag }}
-
   # ── Master only: ship the web bundle web-build built, behind the gate ─────
   # A red gate or a failed build deploys nothing, and the run stays red, so the
   # next master run's nx base still holds the web change and ships it then.

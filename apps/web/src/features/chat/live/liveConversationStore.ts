@@ -20,8 +20,10 @@ export interface LocalSend {
 
 export type LiveConversation = SharedLiveConversation<LocalSend>;
 
-export const {
-  useLiveConversationStore,
-  liveConversation,
-  useLiveConversation,
-} = createLiveConversationStore<LocalSend>();
+const store = createLiveConversationStore<LocalSend>();
+
+export const { useLiveConversationStore, liveConversation } = store;
+
+/** The live state of one conversation; the empty view for one not opened. */
+export const useLiveConversation = (conversationId: string | null) =>
+  useLiveConversationStore(store.selectLiveConversation(conversationId));

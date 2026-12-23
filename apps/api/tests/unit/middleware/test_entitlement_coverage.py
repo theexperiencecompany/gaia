@@ -203,7 +203,7 @@ def test_allowlist_snapshot(gated_app: FastAPI) -> None:
         "/api/v1/notifications/unsubscribe",
         "/api/v1/oauth/client-metadata.json",
         "/api/v1/oauth/composio/callback",
-        "/api/v1/oauth/login/google/mobile",
+        "/api/v1/oauth/login/provider/mobile",
         "/api/v1/oauth/login/workos",
         "/api/v1/oauth/login/workos/desktop",
         "/api/v1/oauth/login/workos/mobile",

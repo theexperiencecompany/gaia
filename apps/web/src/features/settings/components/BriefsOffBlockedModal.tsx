@@ -2,10 +2,10 @@
 
 import { BRIEF_FREE_DELIVERIES, type BriefFreeDelivery } from "@gaia/shared";
 import { Modal } from "@heroui/react";
+import type { BriefsOffBlock } from "@shared/settings";
 import { useState } from "react";
 import { modalVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import type { BriefsOffBlock } from "@/features/briefing";
 import { DeliverySegments } from "@/features/settings/components/DeliverySegments";
 
 interface BriefsOffBlockedModalProps {

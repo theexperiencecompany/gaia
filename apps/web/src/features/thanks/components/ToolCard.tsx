@@ -3,10 +3,10 @@
 import { Tooltip } from "@heroui/react";
 import { GlobalIcon } from "@icons";
 import type { URLResponse } from "@shared/api/generated";
+import { toneVariants } from "@shared/cards/tone";
 import Image from "next/image";
 import { memo, useRef, useState } from "react";
 import tinycolor from "tinycolor2";
-import { toneVariants } from "@/components/shared/tone";
 import { type Tool, toolFaviconUrl } from "@/data/tools";
 
 interface ToolCardProps {

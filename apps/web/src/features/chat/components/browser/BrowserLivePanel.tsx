@@ -7,27 +7,27 @@ import {
   SquareArrowUpRight02Icon,
   SquareLock02Icon,
 } from "@icons";
+import { BrowserStatusChip } from "@shared/cards/BrowserStatusChip";
+import type { BrowserCardPhase } from "@shared/cards/browser-task";
+import { faviconUrl } from "@shared/cards/favicon";
+import { HandoffDecision } from "@shared/cards/HandoffPrompt";
 import { HANDOFF_TAKE_OVER } from "@shared/conversation/browser-cards.types";
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { browserApi } from "@/features/browser/api/browserApi";
-import { BrowserStatusChip } from "@/features/browser/components/BrowserStatusChip";
 import {
   LiveControl,
   type LiveControlState,
 } from "@/features/browser/components/LiveControl";
 import { useLiveBrowser } from "@/features/browser/hooks/useLiveBrowser";
 import { useLiveView } from "@/features/browser/hooks/useLiveView";
-import type { BrowserCardPhase } from "@/features/browser/types";
 import { useStopStream } from "@/features/chat/hooks/useStopStream";
-import { faviconUrl } from "@/lib/favicon";
 import type {
   BrowserHandoffDecision,
   BrowserHandoffSnapshot,
 } from "@/types/features/browserTaskTypes";
-import { HandoffDecision } from "../bubbles/bot/HandoffPrompt";
 import { LiveScreen } from "../bubbles/bot/LiveScreen";
 
 // The tab's surface color — the cove curves and the toolbar must all be

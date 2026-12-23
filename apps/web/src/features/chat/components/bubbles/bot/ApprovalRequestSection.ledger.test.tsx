@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 
+import { ApprovalRequestCard } from "@shared/cards/ApprovalRequestCard";
 import type { ApprovalRequestData } from "@shared/chat";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { chatApi } from "@/features/chat/api/chatApi";
-import ApprovalRequestSection from "@/features/chat/components/bubbles/bot/ApprovalRequestSection";
 import { toast } from "@/lib/toast";
 
 vi.mock("@/features/chat/api/chatApi", () => ({
@@ -50,7 +50,7 @@ describe("ApprovalRequestSection ledger UX", () => {
 
   it("leads with the server's headline and labelled details, raw arguments behind a tap", () => {
     render(
-      <ApprovalRequestSection
+      <ApprovalRequestCard
         data={card({ auto_reason: "GAIA isn't sure you asked for this." })}
       />,
     );
@@ -69,7 +69,7 @@ describe("ApprovalRequestSection ledger UX", () => {
 
   it("shows every argument when the server has no labelled details", () => {
     render(
-      <ApprovalRequestSection
+      <ApprovalRequestCard
         data={card({
           description: {
             action: "Run a tool",
@@ -86,7 +86,7 @@ describe("ApprovalRequestSection ledger UX", () => {
   });
 
   it("names the action it will stop asking about", () => {
-    render(<ApprovalRequestSection data={card()} />);
+    render(<ApprovalRequestCard data={card()} />);
     fireEvent.click(
       screen.getByRole("button", { name: /more approval options/i }),
     );
@@ -94,16 +94,12 @@ describe("ApprovalRequestSection ledger UX", () => {
   });
 
   it("shows how long ago the card was asked", () => {
-    render(
-      <ApprovalRequestSection data={card({ asked_at: askedAgo(172800) })} />,
-    );
+    render(<ApprovalRequestCard data={card({ asked_at: askedAgo(172800) })} />);
     expect(screen.getByText("asked 2d ago")).toBeDefined();
   });
 
   it("asks in place before submitting a day-old approval", async () => {
-    render(
-      <ApprovalRequestSection data={card({ asked_at: askedAgo(259200) })} />,
-    );
+    render(<ApprovalRequestCard data={card({ asked_at: askedAgo(259200) })} />);
     fireEvent.click(screen.getByRole("button", { name: /^approve$/i }));
     // Re-confirm appears; nothing submitted yet.
     expect(screen.getByText(/still want this/i)).toBeDefined();
@@ -115,7 +111,7 @@ describe("ApprovalRequestSection ledger UX", () => {
   });
 
   it("submits immediately on approve tap — no waiting room", async () => {
-    render(<ApprovalRequestSection data={card({ asked_at: askedAgo(5) })} />);
+    render(<ApprovalRequestCard data={card({ asked_at: askedAgo(5) })} />);
     fireEvent.click(screen.getByRole("button", { name: /^approve$/i }));
     // No "Sending your approval" interstitial, no cancel button.
     expect(screen.queryByText(/sending your approval/i)).toBeNull();
@@ -127,7 +123,7 @@ describe("ApprovalRequestSection ledger UX", () => {
 
   it("sends the note typed on the card with an approve, as the change to make", async () => {
     // Regression: the note was dropped on Approve, so the call ran as it stood.
-    render(<ApprovalRequestSection data={card({ asked_at: askedAgo(5) })} />);
+    render(<ApprovalRequestCard data={card({ asked_at: askedAgo(5) })} />);
     fireEvent.change(screen.getByRole("textbox"), {
       target: { value: "  change the subject to Q4  " },
     });
@@ -145,7 +141,7 @@ describe("ApprovalRequestSection ledger UX", () => {
     vi.mocked(chatApi.postApprovalDecision)
       .mockReset()
       .mockResolvedValueOnce({ success: false, outcome: null });
-    render(<ApprovalRequestSection data={card({ asked_at: askedAgo(5) })} />);
+    render(<ApprovalRequestCard data={card({ asked_at: askedAgo(5) })} />);
     fireEvent.click(screen.getByRole("button", { name: /^approve$/i }));
     await vi.waitFor(() =>
       expect(chatApi.postApprovalDecision).toHaveBeenCalledWith("ap_1", {
@@ -171,14 +167,14 @@ describe("ApprovalRequestSection ledger UX", () => {
 
 describe("ApprovalRequestSection always-allow menu", () => {
   it("offers always-allow on a card the user can waive", () => {
-    render(<ApprovalRequestSection data={card()} />);
+    render(<ApprovalRequestCard data={card()} />);
     expect(
       screen.getByRole("button", { name: /more approval options/i }),
     ).toBeDefined();
   });
 
   it("hides always-allow on a card that asks every time", () => {
-    render(<ApprovalRequestSection data={card({ always_asks: true })} />);
+    render(<ApprovalRequestCard data={card({ always_asks: true })} />);
     expect(
       screen.queryByRole("button", { name: /more approval options/i }),
     ).toBeNull();

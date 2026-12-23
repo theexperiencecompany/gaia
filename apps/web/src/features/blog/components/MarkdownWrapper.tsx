@@ -1,5 +1,6 @@
 "use client";
 
+import { getFaviconUrl } from "@shared/cards/favicon";
 import Image from "next/image";
 import type React from "react";
 import { useEffect } from "react";
@@ -10,10 +11,8 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import remarkSmartypants from "remark-smartypants";
 import remarkSupersub from "remark-supersub";
-
 import CodeBlock from "@/features/chat/components/code-block/CodeBlock";
 import CustomAnchor from "@/features/chat/components/code-block/CustomAnchor";
-import { getFaviconUrl } from "@/lib/favicon";
 import { getImageDimensions } from "@/lib/imageDimensions";
 import { cn } from "@/lib/utils";
 import { useImageDialog } from "@/stores/uiStore";

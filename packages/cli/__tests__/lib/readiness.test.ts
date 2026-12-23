@@ -45,7 +45,7 @@ const TARGETS = [
 
 describe("waitForServices", () => {
   it("uses a 5s poll interval within a 5 minute budget", () => {
-    expect(READINESS_INTERVAL_MS).toBe(5_000);
+    expect(READINESS_INTERVAL_MS).toBe(1_000);
     expect(READINESS_TIMEOUT_MS).toBe(5 * 60_000);
   });
 
@@ -105,7 +105,7 @@ describe("waitForServices", () => {
 
     const seen: string[][] = [];
     const promise = waitForServices([...TARGETS], {
-      timeoutMs: 10_000,
+      timeoutMs: READINESS_INTERVAL_MS * 2,
       intervalMs: READINESS_INTERVAL_MS,
       onProgress: (pendingLabels) => seen.push([...pendingLabels]),
     });

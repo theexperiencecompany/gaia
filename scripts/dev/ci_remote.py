@@ -75,6 +75,7 @@ import yaml
 sys.path.insert(0, str(__file__.rsplit("/", 1)[0]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))
 from gaia_gh import PR_NUMBER_RE, current_branch, eprint, exit_code, parse_repo, resolve_pr
+from lib.ci_speed import ISSUE_LABEL, LANDED_HEADING, TITLE_PREFIX
 from lib.github import GitHub, GitHubError, field_of
 from lib.mutation_report import failures_beside_runner_fault, runner_fault, split_shard_log
 
@@ -1358,6 +1359,38 @@ def render_failures(report: dict, verbose: bool) -> None:
             print()
 
 
+def fetch_slower(repo: Repo) -> list[dict]:
+    """Return the open issues speed.py keeps for CI and deploy steps that got slower."""
+    issues = repo.github.get_list(repo.api(f"issues?labels={ISSUE_LABEL}&state=open&per_page=50"))
+    slower = []
+    for issue in issues:
+        body = str(issue.get("body") or "")
+        slower.append(
+            {
+                "step": str(issue["title"]).removeprefix(TITLE_PREFIX),
+                "summary": body.partition("\n")[0],
+                "landed": [
+                    line.removeprefix("- ")
+                    for line in body.partition(LANDED_HEADING)[2].splitlines()
+                    if line.startswith("- ")
+                ],
+                "url": str(issue["html_url"]),
+            }
+        )
+    return slower
+
+
+def render_slower(report: dict) -> None:
+    if not report["slower"]:
+        return
+    print("CI GOT SLOWER  (fix it if your change landed when it started)")
+    for slow in report["slower"]:
+        print(f"  {slow['step']}: {slow['summary']}  {slow['url']}")
+        for subject in slow["landed"]:
+            print(f"    landed then: {subject}")
+    print()
+
+
 def render_pending(report: dict) -> None:
     early = {c["name"] for c in early_failures(report)}
     pending = [
@@ -1501,6 +1534,7 @@ def render(report: dict, verbose: bool) -> None:
     print()
     render_failures(report, verbose)
     render_pending(report)
+    render_slower(report)
     render_stack(report["stack"], (report["pr"] or {}).get("number", 0))
     if report["advice"]:
         print("ADVICE")
@@ -1611,6 +1645,7 @@ def snapshot_once(repo: Repo, target: Target, with_stack: bool) -> tuple[dict, i
         "fallback_tails": tails,
         "sources": sources,
         "stack": stack_rows,
+        "slower": fetch_slower(repo),
         "unresolved_thread_count": unresolved,
         "thread_count_total": thread_total,
         "threads_truncated": thread_total > 100,
@@ -1700,6 +1735,7 @@ def compact_report(report: dict) -> dict:
         "verdicts": verdicts,
         "shards": shards,
         "fallback_tails": tails,
+        "slower": report["slower"],
         "advice": report["advice"],
         "truncated": report["truncated"],
     }

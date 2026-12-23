@@ -1,4 +1,4 @@
-"""0024 to 0027 on real Postgres: awkward todos, workflows and reminders, the task each becomes, and the way back."""
+"""0025 to 0028 on real Postgres: awkward todos, workflows and reminders, the task each becomes, and the way back."""
 
 from __future__ import annotations
 
@@ -17,9 +17,9 @@ from tests.helpers import create_test_engine, worker_database_url
 
 from app.db.schema_migrations import CONNECTION_ATTRIBUTE, alembic_config
 
-fill = import_module("app.db.migrations.versions.0025_fill_tasks")
+fill = import_module("app.db.migrations.versions.0026_fill_tasks")
 
-BEFORE = "0023_brief_app_preferences"
+BEFORE = "0024_mobile_devices"
 LA = "6812f0b3c9a14e2b7d5a9b01"
 CALL_1 = "6812f0b3c9a14e2b7d5a9c01"
 CALL_2 = "6812f0b3c9a14e2b7d5a9c02"
@@ -603,7 +603,7 @@ async def test_a_move_that_loses_anything_changes_nothing(db: AsyncEngine) -> No
         todo = await _todo(connection, 1)
         await _workflow(connection, "wf_1")
     without_workflows = tuple(s for s in fill._FILL if s != fill._WORKFLOWS)
-    await _upgrade(db, "0024_tasks")
+    await _upgrade(db, "0025_tasks")
     with pytest.raises(DBAPIError, match="workflows not moved: 1"):
         await _run_each(db, without_workflows)
     assert await _task(db, todo) is None

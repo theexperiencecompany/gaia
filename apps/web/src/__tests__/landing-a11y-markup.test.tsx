@@ -201,7 +201,11 @@ describe("landing markup accessibility", () => {
         !file.endsWith("layout.tsx") &&
         /<main\b/.test(readFileSync(path.join(appDir, file), "utf8")),
     );
-    expect(pagesWithMain).toEqual(["[locale]/dev/files/page.dev.tsx"]);
+    // connect-phone sits outside [locale], under a bare layout with no shell.
+    expect(pagesWithMain.sort()).toEqual([
+      "[locale]/dev/files/page.dev.tsx",
+      "connect-phone/ConnectPhoneLanding.tsx",
+    ]);
   });
 
   it("keeps the app layout to a single main", () => {

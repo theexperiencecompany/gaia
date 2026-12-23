@@ -1,645 +1,300 @@
-import * as Linking from "expo-linking";
-import { memo, type ReactNode, useCallback, useState } from "react";
+import { parseMessage } from "@gaia/shared/markdown/parse";
+import { Image } from "expo-image";
+import { useRouter } from "expo-router";
+import type { List, ListItem, Paragraph, RootContent, Table } from "mdast";
 import {
-  Image,
-  Text as RNText,
-  type StyleProp,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
   type TextStyle,
   View,
 } from "react-native";
-import Animated, { FadeIn } from "react-native-reanimated";
-import { WebView } from "react-native-webview";
-import {
-  type Block,
-  blockKey,
-  decodeEntities,
-  type InlineSegment,
-  type ListItem,
-  listItemKey,
-  parseBlocks,
-  repairStreamingMarkdown,
-  segmentKey,
-  type TableAlignment,
-} from "@/components/ui/markdown-parser";
-import {
-  CodeBlock,
-  InlineCode,
-} from "@/features/chat/components/code-block/CodeBlock";
-import { colors } from "@/lib/design-tokens";
-import { useResponsive } from "@/lib/responsive";
+import { Tick02Icon } from "@/components/icons";
+import { CodeBlock } from "@/features/chat/components/code-block/CodeBlock";
+import { fileSource } from "@/lib/api";
+import { colors, fonts } from "@/ui/theme";
+import { Inline } from "./markdown-inline";
 
-// -- Theme constants ----------------------------------------------------------
+const DEFAULT_SIZE = 16;
+const HEADING_SIZES = [25, 21, 19, 17, 17, 17] as const;
 
-const COLORS = {
-  text: colors.white,
-  muted: colors.zinc400,
-  blockquoteBorder: colors.zinc700,
-  hrColor: colors.zinc700,
-  linkColor: colors.brand,
-} as const;
-
-export interface MarkdownRendererProps {
+interface MarkdownRendererProps {
   content: string;
-  /**
-   * While streaming, incomplete markdown is repaired before parsing (unclosed
-   * fences/bold/etc.) so literal markers never flash mid-token.
-   */
   isStreaming?: boolean;
+  /** Body text color; defaults to the chat foreground. */
+  color?: string;
+  fontSize?: number;
 }
 
-// -- Rendering components -----------------------------------------------------
+type BodyStyle = TextStyle & { fontSize: number };
 
-function useBodyTextStyle() {
-  const { fontSize } = useResponsive();
-  return {
-    color: COLORS.text,
-    fontSize: fontSize.base,
-    lineHeight: Math.round(fontSize.base * 1.5),
-  } as const;
+interface BlockProps<Node> {
+  node: Node;
+  textStyle: BodyStyle;
 }
 
-function MarkdownImage({ url, alt }: { url: string; alt: string }) {
-  const [failed, setFailed] = useState(false);
-  const bodyStyle = useBodyTextStyle();
-  if (failed) {
-    return (
-      <RNText style={[bodyStyle, { color: COLORS.linkColor }]}>
-        {alt || url}
-      </RNText>
-    );
-  }
+const nodeKey = ({ type, position }: RootContent | ListItem) =>
+  `${type}-${position?.start.offset}`;
+
+function Picture({ url, alt }: { url: string; alt?: string | null }) {
+  const router = useRouter();
   return (
-    <Image
-      source={{ uri: url }}
-      accessibilityLabel={alt}
-      resizeMode="cover"
-      style={{
-        width: "100%",
-        height: 180,
-        borderRadius: 12,
-        marginVertical: 6,
-        backgroundColor: "#1c1c1f",
-      }}
-      onError={() => setFailed(true)}
-    />
-  );
-}
-
-function InlineContent({
-  segments,
-  style,
-}: {
-  segments: InlineSegment[];
-  /** Applied to the root text node; nested segments inherit font/color. */
-  style?: StyleProp<TextStyle>;
-}) {
-  const bodyStyle = useBodyTextStyle();
-  const handleLinkPress = useCallback((url: string) => {
-    void Linking.openURL(url);
-  }, []);
-
-  return (
-    <RNText style={[bodyStyle, style]}>
-      {segments.map((seg, idx) => {
-        const key = segmentKey(seg, idx);
-        switch (seg.type) {
-          case "text":
-            return <RNText key={key}>{seg.text}</RNText>;
-          case "bold":
-            return (
-              <RNText key={key} style={{ fontWeight: "700" }}>
-                {seg.text}
-              </RNText>
-            );
-          case "italic":
-            return (
-              <RNText key={key} style={{ fontStyle: "italic" }}>
-                {seg.text}
-              </RNText>
-            );
-          case "boldItalic":
-            return (
-              <RNText
-                key={key}
-                style={{ fontWeight: "700", fontStyle: "italic" }}
-              >
-                {seg.text}
-              </RNText>
-            );
-          case "code":
-            return <InlineCode key={key}>{seg.text}</InlineCode>;
-          case "link":
-            return (
-              <RNText
-                key={key}
-                style={{
-                  color: COLORS.linkColor,
-                  textDecorationLine: "underline",
-                }}
-                onPress={() => handleLinkPress(seg.url)}
-              >
-                {seg.text}
-              </RNText>
-            );
-          case "image":
-            return <MarkdownImage key={key} url={seg.url} alt={seg.alt} />;
-          case "strikethrough":
-            return (
-              <RNText key={key} style={{ textDecorationLine: "line-through" }}>
-                {seg.text}
-              </RNText>
-            );
-          case "mathInline":
-            return <MathBlock key={key} code={seg.text} inline />;
-          default:
-            return null;
-        }
-      })}
-    </RNText>
-  );
-}
-
-function HeadingBlock({
-  level,
-  segments,
-}: {
-  level: number;
-  segments: InlineSegment[];
-}) {
-  const { fontSize: responsiveFontSize } = useResponsive();
-
-  // Heading sizes mapped to design-system token scale
-  const sizeMap: Record<number, number> = {
-    1: responsiveFontSize["2xl"], // 24px — h1 in a chat bubble shouldn't be display-size
-    2: responsiveFontSize.xl, // 20px
-    3: responsiveFontSize.lg, // 18px
-    4: responsiveFontSize.base, // 16px
-    5: responsiveFontSize.base, // 16px
-    6: responsiveFontSize.sm, // 12px
-  };
-  const marginTopMap: Record<number, number> = {
-    1: 24,
-    2: 20,
-    3: 16,
-    4: 12,
-    5: 8,
-    6: 8,
-  };
-  const marginBottomMap: Record<number, number> = {
-    1: 12,
-    2: 10,
-    3: 8,
-    4: 6,
-    5: 4,
-    6: 4,
-  };
-  const fontSize = sizeMap[level] ?? responsiveFontSize.base;
-  const marginTop = marginTopMap[level] ?? 8;
-  const marginBottom = marginBottomMap[level] ?? 4;
-
-  return (
-    <View style={{ marginTop, marginBottom }}>
-      <InlineContent
-        segments={segments}
-        style={{
-          fontSize,
-          fontWeight: "700",
-          lineHeight: Math.round(fontSize * 1.25),
-        }}
-      />
-    </View>
-  );
-}
-
-function BlockquoteBlock({ segments }: { segments: InlineSegment[] }) {
-  return (
-    <View
-      style={{
-        borderLeftWidth: 3,
-        borderLeftColor: COLORS.blockquoteBorder,
-        paddingLeft: 12,
-        paddingVertical: 6,
-        marginVertical: 6,
-        backgroundColor: "rgba(63,63,70,0.35)",
-        borderRadius: 4,
-      }}
+    <Pressable
+      accessibilityRole="imagebutton"
+      accessibilityLabel={alt || "Image"}
+      onPress={() => router.push({ pathname: "/image", params: { url } })}
     >
-      <InlineContent
-        segments={segments}
-        style={{ color: COLORS.muted, fontStyle: "italic" }}
+      <Image
+        source={fileSource(url)}
+        contentFit="cover"
+        style={styles.picture}
       />
-    </View>
+    </Pressable>
   );
 }
 
-function ListBlock({
-  ordered,
-  start,
-  items,
-}: {
-  ordered: boolean;
-  start: number;
-  items: ListItem[];
-}) {
-  const bodyStyle = useBodyTextStyle();
+function ParagraphBlock({ node, textStyle }: BlockProps<Paragraph>) {
+  const [only, ...rest] = node.children;
+  if (only?.type === "image" && rest.length === 0)
+    return <Picture url={only.url} alt={only.alt} />;
   return (
-    <View style={{ marginVertical: 4, paddingLeft: 8 }}>
-      {items.map((item, idx) => {
-        const marker = ordered ? `${start + idx}.` : null;
-        return (
-          <View
-            key={listItemKey(item, idx)}
-            style={{ flexDirection: "row", marginBottom: 6, paddingRight: 8 }}
-          >
-            {item.task ? (
-              <View style={{ width: 24, paddingTop: 3 }}>
-                {/* Checkbox drawn with views, not glyph text */}
-                <View
-                  style={{
-                    width: 16,
-                    height: 16,
-                    borderRadius: 4,
-                    borderWidth: 1.5,
-                    borderColor: item.checked ? COLORS.linkColor : COLORS.muted,
-                    backgroundColor: item.checked
-                      ? COLORS.linkColor
-                      : "transparent",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  {item.checked ? (
-                    <View
-                      style={{
-                        width: 8,
-                        height: 4,
-                        borderLeftWidth: 2,
-                        borderBottomWidth: 2,
-                        borderColor: colors.black,
-                        transform: [{ rotate: "-45deg" }, { translateY: -1 }],
-                      }}
-                    />
-                  ) : null}
-                </View>
-              </View>
-            ) : marker ? (
-              <RNText style={{ ...bodyStyle, color: COLORS.muted, width: 24 }}>
-                {marker}
-              </RNText>
-            ) : (
+    <Text style={textStyle} selectable>
+      <Inline nodes={node.children} fontSize={textStyle.fontSize} />
+    </Text>
+  );
+}
+
+function TableBlock({ node }: { node: Table }) {
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={styles.tableScroll}
+    >
+      <View style={styles.table}>
+        {node.children.map((row, rowIndex) => (
+          <View key={row.position?.start.offset} style={styles.tableRow}>
+            {row.children.map((cell, column) => (
               <View
-                style={{
-                  width: 24,
-                  alignItems: "center",
-                  paddingTop: Math.round(bodyStyle.fontSize * 0.55),
-                }}
+                key={cell.position?.start.offset}
+                style={[
+                  styles.cell,
+                  rowIndex === 0 && styles.headCell,
+                  rowIndex < node.children.length - 1 && styles.cellDivider,
+                ]}
               >
-                <View
-                  style={{
-                    width: 4,
-                    height: 4,
-                    borderRadius: 2,
-                    backgroundColor: COLORS.muted,
-                  }}
-                />
+                <Text
+                  style={[
+                    styles.cellText,
+                    rowIndex === 0 && { fontFamily: fonts.semibold },
+                    { textAlign: node.align?.[column] ?? "left" },
+                  ]}
+                >
+                  <Inline
+                    nodes={cell.children}
+                    fontSize={styles.cellText.fontSize}
+                  />
+                </Text>
               </View>
-            )}
-            <View style={{ flex: 1 }}>
-              <RenderBlocks blocks={item.blocks} />
-            </View>
-          </View>
-        );
-      })}
-    </View>
-  );
-}
-
-function TableCellText({
-  value,
-  bold,
-  align,
-}: {
-  value: string;
-  bold?: boolean;
-  align: TableAlignment;
-}) {
-  const bodyStyle = useBodyTextStyle();
-  return (
-    <RNText
-      style={[
-        bodyStyle,
-        bold ? { fontWeight: "600" } : null,
-        { textAlign: align ?? "left" },
-      ]}
-    >
-      {decodeEntities(value)}
-    </RNText>
-  );
-}
-
-function TableBlock({
-  alignments,
-  rows,
-}: {
-  alignments: TableAlignment[];
-  rows: string[][];
-}) {
-  const [header, ...body] = rows;
-  if (!header) return null;
-
-  // Table cells are positional data with no natural identity, so stable keys
-  // are derived from positions up front — outside JSX — keeping the render
-  // map free of raw array indices.
-  const columns = alignments.map((align, i) => ({
-    id: `col-${i}`,
-    align: align ?? null,
-  }));
-  const headerRow = header.map((value, i) => ({ id: `h-${i}`, value }));
-  const bodyRows = body.map((cells, i) => ({
-    id: `row-${i}`,
-    cells: columns.map((col, c) => ({
-      id: `${col.id}-${c}`,
-      value: cells[c] ?? "",
-      align: col.align,
-    })),
-  }));
-
-  return (
-    <View
-      style={{
-        marginVertical: 8,
-        borderRadius: 12,
-        overflow: "hidden",
-        backgroundColor: "#1f1f23",
-      }}
-    >
-      {/* Header row */}
-      <View style={{ flexDirection: "row", backgroundColor: colors.zinc800 }}>
-        {headerRow.map((cell, i) => (
-          <View
-            key={cell.id}
-            style={{ flex: 1, paddingHorizontal: 10, paddingVertical: 8 }}
-          >
-            <TableCellText value={cell.value} bold align={columns[i].align} />
+            ))}
           </View>
         ))}
       </View>
-      {/* Body rows */}
-      {bodyRows.map((row) => (
-        <View
-          key={row.id}
-          style={{
-            flexDirection: "row",
-            borderTopWidth: 1,
-            borderTopColor: "rgba(63,63,70,0.5)",
-          }}
-        >
-          {row.cells.map((cell) => (
-            <View
-              key={cell.id}
-              style={{ flex: 1, paddingHorizontal: 10, paddingVertical: 8 }}
-            >
-              <TableCellText value={cell.value} align={cell.align} />
-            </View>
-          ))}
+    </ScrollView>
+  );
+}
+
+function ListMarker({
+  list,
+  item,
+  index,
+  textStyle,
+}: {
+  list: List;
+  item: ListItem;
+  index: number;
+  textStyle: BodyStyle;
+}) {
+  if (typeof item.checked === "boolean")
+    return (
+      <View style={[styles.marker, { height: textStyle.lineHeight }]}>
+        <View style={[styles.checkbox, item.checked && styles.checked]}>
+          {item.checked && <Tick02Icon size={11} color="#000000" />}
+        </View>
+      </View>
+    );
+  if (list.ordered)
+    return (
+      <Text style={[textStyle, styles.number]}>
+        {`${(list.start ?? 1) + index}.`}
+      </Text>
+    );
+  return (
+    <View style={[styles.marker, { height: textStyle.lineHeight }]}>
+      <View style={styles.bullet} />
+    </View>
+  );
+}
+
+function ListBlock({ node, textStyle }: BlockProps<List>) {
+  return (
+    <View style={styles.list}>
+      {node.children.map((item, index) => (
+        <View key={nodeKey(item)} style={styles.item}>
+          <ListMarker
+            list={node}
+            item={item}
+            index={index}
+            textStyle={textStyle}
+          />
+          <View style={styles.itemBody}>
+            {item.children.map((child) => (
+              <Block key={nodeKey(child)} node={child} textStyle={textStyle} />
+            ))}
+          </View>
         </View>
       ))}
     </View>
   );
 }
 
-function HorizontalRule() {
-  return (
-    <View
-      style={{
-        height: 1,
-        backgroundColor: COLORS.hrColor,
-        marginVertical: 16,
-      }}
-    />
-  );
-}
-
-// -- Mermaid and Math components ----------------------------------------------
-
-function MermaidBlock({ code }: { code: string }) {
-  const [height, setHeight] = useState(200);
-
-  const html = `<!DOCTYPE html>
-<html>
-<head>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
-  <style>
-    body { background: #1e1e2e; margin: 0; padding: 12px; font-family: sans-serif; }
-    .mermaid { background: transparent; }
-    svg { max-width: 100%; }
-  </style>
-</head>
-<body>
-  <div class="mermaid">${code.replace(/`/g, "\\`").replace(/<\/script>/g, "<\\/script>")}</div>
-  <script>
-    mermaid.initialize({
-      theme: 'dark',
-      startOnLoad: true,
-      themeVariables: { background: '#1e1e2e', primaryColor: '#00bbff' }
-    });
-    setTimeout(() => {
-      const h = document.body.scrollHeight;
-      window.ReactNativeWebView.postMessage(JSON.stringify({ height: h }));
-    }, 500);
-  </script>
-</body>
-</html>`;
-
-  return (
-    <View
-      style={{
-        marginVertical: 8,
-        borderRadius: 8,
-        overflow: "hidden",
-        backgroundColor: "#1e1e2e",
-      }}
-    >
-      <WebView
-        source={{ html }}
-        style={{ height, backgroundColor: "#1e1e2e" }}
-        scrollEnabled={false}
-        onMessage={(event) => {
-          try {
-            const data = JSON.parse(event.nativeEvent.data);
-            if (data.height) setHeight(Math.max(data.height, 100));
-          } catch {
-            /* ignore: web content may post non-JSON messages */
-          }
-        }}
-        originWhitelist={["*"]}
-        javaScriptEnabled
-      />
-    </View>
-  );
-}
-
-function MathBlock({ code, inline }: { code: string; inline?: boolean }) {
-  const [height, setHeight] = useState(inline ? 24 : 60);
-
-  const html = `<!DOCTYPE html>
-<html>
-<head>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16/dist/katex.min.css">
-  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16/dist/katex.min.js"></script>
-  <style>
-    body { background: transparent; margin: 0; padding: ${inline ? 0 : 8}px; font-size: 15px; color: #e4e4e7; }
-    .katex { color: #e4e4e7; }
-  </style>
-</head>
-<body>
-  <div id="math"></div>
-  <script defer>
-    document.addEventListener("DOMContentLoaded", function() {
-      try {
-        katex.render(${JSON.stringify(code)}, document.getElementById("math"), {
-          displayMode: ${!inline},
-          throwOnError: false,
-        });
-        setTimeout(() => {
-          window.ReactNativeWebView.postMessage(JSON.stringify({ height: document.body.scrollHeight }));
-        }, 100);
-      } catch(e) {
-        document.getElementById("math").innerText = ${JSON.stringify(code)};
-        window.ReactNativeWebView.postMessage(JSON.stringify({ height: document.body.scrollHeight }));
-      }
-    });
-  </script>
-</body>
-</html>`;
-
-  return (
-    <WebView
-      source={{ html }}
-      style={{
-        height,
-        backgroundColor: "transparent",
-        marginVertical: inline ? 0 : 4,
-      }}
-      scrollEnabled={false}
-      onMessage={(event) => {
-        try {
-          const data = JSON.parse(event.nativeEvent.data);
-          if (data.height) setHeight(Math.max(data.height, inline ? 20 : 40));
-        } catch {
-          /* ignore: web content may post non-JSON messages */
-        }
-      }}
-      originWhitelist={["*"]}
-      javaScriptEnabled
-    />
-  );
-}
-
-// -- Block dispatcher ---------------------------------------------------------
-
-function renderSingleBlock(
-  block: Block,
-  idx: number,
-  total: number,
-): ReactNode {
-  const key = blockKey(block, idx);
-  switch (block.type) {
+function Block({ node, textStyle }: BlockProps<RootContent>) {
+  switch (node.type) {
     case "paragraph":
+      return <ParagraphBlock node={node} textStyle={textStyle} />;
+    case "heading": {
+      const fontSize = HEADING_SIZES[node.depth - 1];
       return (
-        <View
-          key={key}
-          style={{
-            marginTop: 0,
-            marginBottom: idx < total - 1 ? 12 : 0,
-          }}
+        <Text
+          selectable
+          style={[
+            styles.heading,
+            { fontSize, lineHeight: Math.round(fontSize * 1.3) },
+          ]}
         >
-          <InlineContent segments={block.segments} />
+          <Inline nodes={node.children} fontSize={fontSize} />
+        </Text>
+      );
+    }
+    case "code":
+      return <CodeBlock language={node.lang ?? ""} code={node.value} />;
+    case "math":
+      return (
+        <View style={styles.math}>
+          <Text style={styles.mathText}>{node.value}</Text>
         </View>
       );
-    case "heading":
-      return (
-        <HeadingBlock key={key} level={block.level} segments={block.segments} />
-      );
-    case "codeBlock":
-      if (block.language === "mermaid") {
-        return <MermaidBlock key={key} code={block.code} />;
-      }
-      return (
-        <CodeBlock key={key} language={block.language} code={block.code} />
-      );
     case "blockquote":
-      return <BlockquoteBlock key={key} segments={block.segments} />;
+      return (
+        <View style={styles.quote}>
+          {node.children.map((child) => (
+            <Block
+              key={nodeKey(child)}
+              node={child}
+              textStyle={{ ...textStyle, color: colors.textSecondary }}
+            />
+          ))}
+        </View>
+      );
     case "list":
-      return (
-        <ListBlock
-          key={key}
-          ordered={block.ordered}
-          start={block.start}
-          items={block.items}
-        />
-      );
+      return <ListBlock node={node} textStyle={textStyle} />;
     case "table":
-      return (
-        <TableBlock key={key} alignments={block.alignments} rows={block.rows} />
-      );
-    case "hr":
-      return <HorizontalRule key={key} />;
-    case "mathBlock":
-      return <MathBlock key={key} code={block.code} />;
+      return <TableBlock node={node} />;
+    case "thematicBreak":
+      return <View style={styles.rule} />;
     default:
       return null;
   }
 }
 
-function RenderBlocks({
-  blocks,
-  animateEntry = false,
-}: {
-  blocks: Block[];
-  /** Fade in freshly mounted blocks — enabled only while streaming. */
-  animateEntry?: boolean;
-}) {
+/** A message's markdown, read by the same rules as on the web and drawn natively. */
+export function MarkdownRenderer({
+  content,
+  isStreaming = false,
+  color = colors.text,
+  fontSize = DEFAULT_SIZE,
+}: MarkdownRendererProps) {
+  const { children } = parseMessage(content, isStreaming);
+  if (children.length === 0) return null;
+  const textStyle = {
+    color,
+    fontFamily: fonts.regular,
+    fontSize,
+    lineHeight: Math.round(fontSize * 1.55),
+  };
   return (
-    <View>
-      {blocks.map((block, idx) => {
-        const rendered = renderSingleBlock(block, idx, blocks.length);
-        if (!animateEntry || rendered == null) return rendered;
-        return (
-          <Animated.View
-            key={blockKey(block, idx)}
-            entering={FadeIn.duration(180)}
-          >
-            {rendered}
-          </Animated.View>
-        );
-      })}
+    <View style={styles.root}>
+      {children.map((node) => (
+        <Block key={nodeKey(node)} node={node} textStyle={textStyle} />
+      ))}
     </View>
   );
 }
 
-// -- Main component -----------------------------------------------------------
-
-function MarkdownRendererInner({
-  content,
-  isStreaming,
-}: MarkdownRendererProps) {
-  const source = isStreaming ? repairStreamingMarkdown(content) : content;
-  if (!source || source.trim() === "") {
-    return null;
-  }
-
-  const blocks = parseBlocks(source.split("\n"));
-
-  if (blocks.length === 0) {
-    return null;
-  }
-
-  return <RenderBlocks blocks={blocks} animateEntry={!!isStreaming} />;
-}
-
-const MarkdownRenderer = memo(MarkdownRendererInner);
-
-export { MarkdownRenderer };
+const styles = StyleSheet.create({
+  root: { gap: 8 },
+  picture: {
+    width: "100%",
+    height: 190,
+    borderRadius: 14,
+    marginVertical: 6,
+    backgroundColor: colors.surface,
+  },
+  heading: {
+    color: colors.text,
+    fontFamily: fonts.semibold,
+    marginTop: 6,
+    marginBottom: 2,
+  },
+  tableScroll: { marginVertical: 6 },
+  table: {
+    borderWidth: 1,
+    borderColor: colors.hairline,
+    borderRadius: 12,
+    overflow: "hidden",
+  },
+  tableRow: { flexDirection: "row" },
+  // One width for every cell, so the columns line up from row to row.
+  cell: { width: 150, paddingHorizontal: 10, paddingVertical: 7 },
+  headCell: { backgroundColor: colors.surface },
+  cellDivider: { borderBottomWidth: 1, borderBottomColor: colors.hairline },
+  cellText: { color: colors.text, fontFamily: fonts.regular, fontSize: 13 },
+  list: { gap: 4 },
+  item: { flexDirection: "row", alignItems: "flex-start" },
+  itemBody: { flex: 1, gap: 4 },
+  marker: { width: 22, justifyContent: "center" },
+  number: { width: 26, color: colors.textSecondary, fontFamily: fonts.medium },
+  bullet: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+    marginLeft: 4,
+    backgroundColor: colors.textSecondary,
+  },
+  checkbox: {
+    width: 15,
+    height: 15,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    borderColor: colors.textMuted,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  checked: { backgroundColor: colors.accent, borderColor: colors.accent },
+  math: {
+    backgroundColor: colors.surface,
+    borderRadius: 12,
+    padding: 12,
+    marginVertical: 6,
+  },
+  mathText: { color: "#cfe6ff", fontFamily: fonts.mono, fontSize: 14 },
+  quote: {
+    borderLeftWidth: 3,
+    borderLeftColor: colors.accentBorder,
+    paddingLeft: 12,
+    marginVertical: 4,
+    gap: 8,
+  },
+  rule: { height: 1, backgroundColor: colors.hairline, marginVertical: 12 },
+});

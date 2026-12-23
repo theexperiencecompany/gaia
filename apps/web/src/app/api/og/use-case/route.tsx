@@ -105,9 +105,12 @@ function ToolCategoryIcon({
           role="img"
           aria-label={category}
         >
-          {iconPathData.paths.map((d, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: SVG paths are static and won't reorder
-            <path key={`${category}-path-${i}`} d={d} />
+          {iconPathData.paths.map((shape) => (
+            <path
+              key={shape.d}
+              d={shape.d}
+              fillRule={shape.evenOdd ? "evenodd" : undefined}
+            />
           ))}
         </svg>
       ) : (

@@ -2,10 +2,9 @@
 
 import { InputGroup } from "@heroui/react";
 import { Cancel01Icon, Search01Icon } from "@icons";
-
+import { toneVariants } from "@shared/cards/tone";
 import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { toneVariants } from "@/components/shared/tone";
 import { cn } from "@/lib/utils";
 
 /** A 36px search box; Escape or the clear button empties it. */

@@ -1,18 +1,12 @@
 "use client";
 
 import { InputGroup, TextArea } from "@heroui/react";
-import {
-  ArrowDown01Icon,
-  Search01Icon,
-  Tick02Icon,
-  ViewIcon,
-  WebhookIcon,
-} from "@icons";
+import { Search01Icon, Tick02Icon, ViewIcon, WebhookIcon } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import { type ReactNode, useState } from "react";
-
 import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { toneVariants } from "@/components/shared/tone";
+import { ChevronDown } from "@/components/shared/icons";
 import { AppIcon } from "@/features/tasks/components/AppIcon";
 import EventSettings, {
   firstTriggerData,
@@ -80,7 +74,7 @@ function Chosen({
         <span title={name} className="truncate">
           {name}
         </span>
-        <ArrowDown01Icon className="ml-auto size-4 shrink-0 opacity-60" />
+        <ChevronDown className="ml-auto size-4 shrink-0 opacity-60" />
       </GaiaButton>
     </Field>
   );

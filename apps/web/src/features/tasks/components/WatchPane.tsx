@@ -2,11 +2,10 @@
 
 import { InputGroup, Spinner, TextArea } from "@heroui/react";
 import { ArrowUp02Icon, BubbleChatIcon, ViewOffIcon } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import { useRef, useState } from "react";
-
 import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { toneVariants } from "@/components/shared/tone";
 import WatchProposal, {
   WatchProposalSkeleton,
 } from "@/features/tasks/components/WatchProposal";

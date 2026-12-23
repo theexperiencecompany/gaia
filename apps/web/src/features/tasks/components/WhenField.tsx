@@ -3,10 +3,11 @@
 import { Calendar, Input, Popover, Separator, TimeField } from "@heroui/react";
 import { FilterHorizontalIcon, WebhookIcon } from "@icons";
 import { getLocalTimeZone, parseDate, Time } from "@internationalized/date";
+import { toneVariants } from "@shared/cards/tone";
+import { describeCron } from "@shared/utils/cron";
 import { useLocale } from "next-intl";
 import { type ReactNode, useMemo, useState } from "react";
 import { I18nProvider } from "react-aria-components";
-
 import { calendarVariants } from "@/components/shared/calendarVariants";
 import {
   inputVariants,
@@ -15,7 +16,6 @@ import {
 } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
-import { toneVariants } from "@/components/shared/tone";
 import { AppIcon } from "@/features/tasks/components/AppIcon";
 import EventPane from "@/features/tasks/components/EventPane";
 import { PropertyRow } from "@/features/tasks/components/PropertyRow";
@@ -29,7 +29,6 @@ import {
   Field,
   TextAction,
 } from "@/features/tasks/components/WhenParts";
-import { describeCron } from "@/features/tasks/model/cronUtils";
 import { isRepeating } from "@/features/tasks/model/taskModel";
 import type {
   TaskWhen,

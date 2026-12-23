@@ -1,7 +1,6 @@
 "use client";
 
-import { dayName, TODAY, YESTERDAY } from "@shared/utils";
-import { subDays } from "date-fns";
+import { conversationSections } from "@shared/conversation/live";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -11,46 +10,14 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import Spinner from "@/components/ui/spinner";
-import { useConversationList } from "@/features/chat/hooks/useConversationList";
 import { useInfiniteConversations } from "@/features/chat/hooks/useInfiniteConversations";
 import { useSyncStatus } from "@/hooks/useBackgroundSync";
-import type { IConversation } from "@/lib/db/chatDb";
 import { cn } from "@/lib/utils";
+import { useChatStore } from "@/stores/chatStore";
 import { ChatTab } from "./ChatTab";
 import { accordionItemStyles } from "./constants";
 
-const getTimeFrame = (date: Date): string => {
-  const named = dayName(date);
-  if (named === TODAY || named === YESTERDAY) return named;
-
-  const daysAgo7 = subDays(new Date(), 7);
-  const daysAgo30 = subDays(new Date(), 30);
-
-  if (date >= daysAgo7) return "Previous 7 days";
-  if (date >= daysAgo30) return "Previous 30 days";
-
-  return "All time";
-};
-
-const timeFramePriority = (timeFrame: string): number => {
-  switch (timeFrame) {
-    case TODAY:
-      return 0;
-    case YESTERDAY:
-      return 1;
-    case "Previous 7 days":
-      return 2;
-    case "Previous 30 days":
-      return 3;
-    case "All time":
-      return 4;
-    default:
-      return 5;
-  }
-};
-
 export default function ChatsList() {
-  const { conversations: apiConversations } = useConversationList();
   const { initialSyncCompleted } = useSyncStatus();
   const { loadMoreConversations, isLoadingMore, hasMore, totalPages } =
     useInfiniteConversations();
@@ -58,82 +25,26 @@ export default function ChatsList() {
   // Sentinel element ref for IntersectionObserver
   const sentinelRef = useRef<HTMLDivElement>(null);
 
-  const conversations: IConversation[] = useMemo(() => {
-    return apiConversations.map((conv) => ({
-      id: conv.conversation_id,
-      title: conv.description || "Untitled conversation",
-      description: conv.description,
-      userId: conv.user_id,
-      starred: conv.starred ?? false,
-      isSystemGenerated: conv.is_system_generated ?? false,
-      systemPurpose: conv.system_purpose ?? null,
-      isUnread: conv.is_unread ?? false,
-      awaitingApproval: conv.awaiting_approval ?? false,
-      createdAt: new Date(conv.createdAt),
-      updatedAt: conv.updatedAt
-        ? new Date(conv.updatedAt)
-        : new Date(conv.createdAt),
-    }));
-  }, [apiConversations]);
-
-  const { systemConversations, starredConversations, sortedTimeFrames } =
-    useMemo(() => {
-      const system = conversations.filter(
-        (conversation) => conversation.isSystemGenerated === true,
-      );
-
-      const regular = conversations.filter(
-        (conversation) => conversation.isSystemGenerated !== true,
-      );
-
-      const starred = regular.filter((conversation) => conversation.starred);
-
-      const grouped = regular.reduce(
-        (acc, conversation) => {
-          const timeFrame = getTimeFrame(conversation.createdAt);
-
-          if (!acc[timeFrame]) {
-            acc[timeFrame] = [];
-          }
-          acc[timeFrame].push(conversation);
-
-          return acc;
-        },
-        {} as Record<string, IConversation[]>,
-      );
-
-      const sorted = Object.entries(grouped).toSorted(
-        ([timeFrameA], [timeFrameB]) =>
-          timeFramePriority(timeFrameA) - timeFramePriority(timeFrameB),
-      );
-
-      return {
-        systemConversations: system,
-        starredConversations: starred,
-        sortedTimeFrames: sorted,
-      };
-    }, [conversations]);
+  const conversations = useChatStore((state) => state.conversations);
+  const sections = useMemo(
+    () => conversationSections(conversations),
+    [conversations],
+  );
 
   // Show loading only when there are no cached conversations and hydration hasn't completed
   const isLoading = conversations.length === 0 && !initialSyncCompleted;
 
   // Every section starts expanded; only the ones the user closed stay closed.
   const [collapsedSections, setCollapsedSections] = useState<string[]>([]);
-  const sections = useMemo(
-    () => [
-      ...(systemConversations.length > 0 ? ["system-conversations"] : []),
-      ...(starredConversations.length > 0 ? ["starred-chats"] : []),
-      ...sortedTimeFrames.map(([timeFrame]) =>
-        timeFrame.toLowerCase().replace(/\s+/g, "-"),
-      ),
-    ],
-    [systemConversations, starredConversations, sortedTimeFrames],
-  );
   const collapsed = new Set(collapsedSections);
-  const openAccordions = sections.filter((section) => !collapsed.has(section));
+  const openAccordions = sections.flatMap(({ label }) =>
+    collapsed.has(label) ? [] : [label],
+  );
   const setOpenAccordions = (open: string[]) => {
     const opened = new Set(open);
-    setCollapsedSections(sections.filter((section) => !opened.has(section)));
+    setCollapsedSections(
+      sections.flatMap(({ label }) => (opened.has(label) ? [] : [label])),
+    );
   };
 
   // Direct scroll listener for infinite scroll - throttled with requestAnimationFrame
@@ -197,10 +108,10 @@ export default function ChatsList() {
             value={openAccordions}
             onValueChange={setOpenAccordions}
           >
-            {/* System-generated conversations */}
-            {systemConversations.length > 0 && (
+            {sections.map(({ label, conversations: chats }) => (
               <AccordionItem
-                value="system-conversations"
+                key={label}
+                value={label}
                 className={accordionItemStyles.item}
               >
                 <AccordionTrigger
@@ -209,105 +120,24 @@ export default function ChatsList() {
                     "hover:text-zinc-500",
                   )}
                 >
-                  Created by GAIA
+                  {label}
                 </AccordionTrigger>
                 <AccordionContent className={accordionItemStyles.content}>
                   <div className={accordionItemStyles.chatContainer}>
-                    {systemConversations
-                      .toSorted(
-                        (a: IConversation, b: IConversation) =>
-                          b.createdAt.getTime() - a.createdAt.getTime(),
-                      )
-                      .map((conversation: IConversation) => (
-                        <ChatTab
-                          key={conversation.id}
-                          id={conversation.id}
-                          name={conversation.title || "System Actions"}
-                          starred={conversation.starred ?? false}
-                          isSystemGenerated={
-                            conversation.isSystemGenerated ?? false
-                          }
-                          systemPurpose={
-                            conversation.systemPurpose ?? undefined
-                          }
-                          isUnread={conversation.isUnread ?? false}
-                          hasPendingApproval={
-                            conversation.awaitingApproval ?? false
-                          }
-                        />
-                      ))}
-                  </div>
-                </AccordionContent>
-              </AccordionItem>
-            )}
-
-            {/* Starred conversations */}
-            {starredConversations.length > 0 && (
-              <AccordionItem
-                value="starred-chats"
-                className={accordionItemStyles.item}
-              >
-                <AccordionTrigger
-                  className={cn(
-                    accordionItemStyles.trigger,
-                    "hover:text-zinc-500",
-                  )}
-                >
-                  Starred Chats
-                </AccordionTrigger>
-                <AccordionContent className={accordionItemStyles.content}>
-                  <div className="-mr-4 flex w-full flex-col">
-                    {starredConversations.map((conversation: IConversation) => (
+                    {chats.map((conversation) => (
                       <ChatTab
                         key={conversation.id}
                         id={conversation.id}
-                        name={conversation.title || "New chat"}
+                        name={conversation.description || conversation.title}
                         starred={conversation.starred ?? false}
-                        isUnread={conversation.isUnread ?? false}
-                        hasPendingApproval={
-                          conversation.awaitingApproval ?? false
+                        isSystemGenerated={
+                          conversation.isSystemGenerated ?? false
                         }
+                        systemPurpose={conversation.systemPurpose ?? undefined}
+                        isUnread={conversation.isUnread ?? false}
+                        hasPendingApproval={conversation.awaitingApproval}
                       />
                     ))}
-                  </div>
-                </AccordionContent>
-              </AccordionItem>
-            )}
-
-            {/* Grouped Conversations by Time Frame */}
-            {sortedTimeFrames.map(([timeFrame, conversationsGroup]) => (
-              <AccordionItem
-                key={timeFrame}
-                value={timeFrame.toLowerCase().replace(/\s+/g, "-")}
-                className={accordionItemStyles.item}
-              >
-                <AccordionTrigger
-                  className={cn(
-                    accordionItemStyles.trigger,
-                    "hover:text-zinc-500",
-                  )}
-                >
-                  {timeFrame}
-                </AccordionTrigger>
-                <AccordionContent className={accordionItemStyles.content}>
-                  <div className={accordionItemStyles.chatContainer}>
-                    {conversationsGroup
-                      .toSorted(
-                        (a: IConversation, b: IConversation) =>
-                          b.createdAt.getTime() - a.createdAt.getTime(),
-                      )
-                      .map((conversation: IConversation) => (
-                        <ChatTab
-                          key={conversation.id}
-                          id={conversation.id}
-                          name={conversation.title || "New chat"}
-                          starred={conversation.starred ?? false}
-                          isUnread={conversation.isUnread ?? false}
-                          hasPendingApproval={
-                            conversation.awaitingApproval ?? false
-                          }
-                        />
-                      ))}
                   </div>
                 </AccordionContent>
               </AccordionItem>

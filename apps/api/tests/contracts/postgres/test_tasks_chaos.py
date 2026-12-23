@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import asyncio
 from collections import Counter
-from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 import os
 from random import Random
+from types import MethodType
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -36,7 +36,6 @@ from app.services.tasks.engine.finishing import begin
 from app.services.tasks.engine.pausing import pause_for
 from app.services.tasks.engine.starting import run_now
 from app.services.tasks.reading import require_task
-from app.utils.callables import callable_name
 from app.utils.errors import AppError
 
 #: Set TASK_CHAOS_LIVES to play more lives than the usual ones.
@@ -134,7 +133,7 @@ class Life:
         self.sent = 0
 
     async def step(self) -> None:
-        moves: list[tuple[int, Callable[[], Awaitable[object]]]] = [
+        moves: list[tuple[int, MethodType]] = [
             (3, self.make),
             (2, self.make_watch),
             (6, self.web_changes),
@@ -154,7 +153,7 @@ class Life:
             (3, self.everything_at_once),
         ]
         ((_, move),) = self.dice.choices(moves, weights=[weight for weight, _ in moves])
-        self.told.append(callable_name(move))
+        self.told.append(move.__name__)
         try:
             await move()
         except AppError as refused:
