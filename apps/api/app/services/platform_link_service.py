@@ -307,12 +307,9 @@ async def _connect_through_link(user_id: str, platform: str) -> InitiatePlatform
     if link is None:
         raise create_error(
             message=f"Couldn't start linking {platform.capitalize()}. Please try again.",
-            why="the link could not be stored",
             status_code=503,
         )
-    return InitiatePlatformConnectResponse(
-        auth_url=link, auth_type="oauth", instructions=None, action_link=None
-    )
+    return InitiatePlatformConnectResponse(auth_url=link, auth_type="oauth")
 
 
 async def start_platform_connect(

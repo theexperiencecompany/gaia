@@ -120,7 +120,6 @@ async def _redirect_to_connect_link(
         integration_id=integration_id,
         name=integration_name,
         redirect_url=link,
-        message="OAuth authentication required",
     )
 
 
