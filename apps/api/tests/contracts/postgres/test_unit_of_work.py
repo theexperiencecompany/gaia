@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
+import contextlib
 from datetime import UTC, datetime
 
 import pytest
@@ -16,7 +17,13 @@ from app.constants.payments import CLAIMED_STATUS
 import app.db.postgresql as postgresql_module
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.processed_webhooks import ProcessedWebhooksRepository
-from app.db.unit_of_work import AfterCommitError, UnitOfWork, current_unit, unit_of_work
+from app.db.unit_of_work import (
+    AfterCommitError,
+    UnitFailedError,
+    UnitOfWork,
+    current_unit,
+    unit_of_work,
+)
 from app.models.payment_models import ProcessedWebhookDocument, ProcessedWebhookUpdate
 from shared.py.wide_events import log, log_context
 
@@ -150,6 +157,145 @@ class TestTransaction:
         await five()
 
         assert await _committed_ids(pg_engine) == {f"w{n}" for n in range(5)}
+
+
+class TestFailedStatement:
+    """Postgres answers a COMMIT after a failed statement with a silent rollback."""
+
+    @pytest.mark.regression
+    async def test_a_unit_that_caught_a_failed_statement_raises_and_runs_no_effect(
+        self, pg_engine: AsyncEngine
+    ) -> None:
+        await webhooks.create(_webhook("taken"))
+        ran: list[str] = []
+
+        async def effect() -> None:
+            ran.append("effect")
+
+        @unit_of_work
+        async def carries_on() -> str:
+            await webhooks.create(_webhook("lost"))
+            current_unit().after_commit(effect)
+            with contextlib.suppress(AlreadyExistsError):
+                await webhooks.create(_webhook("taken"))
+            return "saved"
+
+        with pytest.raises(Exception, match="nothing it wrote was saved") as caught:
+            await carries_on()
+
+        assert isinstance(caught.value, UnitFailedError)
+        assert isinstance(caught.value.__cause__, DBAPIError)
+        assert ran == []
+        assert await _committed_ids(pg_engine) == {"taken"}
+
+    async def test_a_caught_conflict_is_still_re_run(self, pg_engine: AsyncEngine) -> None:
+        attempts: list[int] = []
+
+        @unit_of_work
+        async def swallows_a_conflict() -> None:
+            attempts.append(1)
+            await webhooks.create(_webhook("a"))
+            if len(attempts) == 1:
+                with contextlib.suppress(DBAPIError):
+                    await current_unit().execute(_lose(DEADLOCK_DETECTED))
+
+        await swallows_a_conflict()
+
+        assert len(attempts) == 2
+        assert await _committed_ids(pg_engine) == {"a"}
+
+    async def test_a_statement_cancelled_by_a_caught_timeout_fails_the_unit(
+        self, pg_engine: AsyncEngine
+    ) -> None:
+        @unit_of_work
+        async def gives_up_on_a_slow_read() -> None:
+            await webhooks.create(_webhook("a"))
+            with contextlib.suppress(TimeoutError):
+                async with asyncio.timeout(0.05):
+                    await current_unit().execute(text("SELECT pg_sleep(5)"))
+
+        with pytest.raises(UnitFailedError):
+            await gives_up_on_a_slow_read()
+
+        assert await _committed_ids(pg_engine) == set()
+
+    async def test_a_discarded_unit_with_a_failed_statement_still_ends_quietly(
+        self, pg_engine: AsyncEngine
+    ) -> None:
+        @unit_of_work
+        async def discards() -> str:
+            with contextlib.suppress(DBAPIError):
+                await current_unit().execute(_lose("22012"))
+            current_unit().discard()
+            return "nothing to save"
+
+        assert await discards() == "nothing to save"
+
+
+class TestParallelStepsOfARolledBackUnit:
+    @pytest.mark.regression
+    async def test_a_step_still_running_saves_nothing_after_the_rollback(
+        self, pg_engine: AsyncEngine
+    ) -> None:
+        rolled_back = asyncio.Event()
+        first_write = asyncio.Event()
+        steps: list[asyncio.Task[None]] = []
+
+        async def keeps_going() -> None:
+            await webhooks.create(_webhook("before"))
+            first_write.set()
+            await rolled_back.wait()
+            await webhooks.create(_webhook("after"))
+
+        async def fails() -> None:
+            await first_write.wait()
+            raise ConnectionError("one step failed")
+
+        @unit_of_work
+        async def fans_out() -> None:
+            steps.append(asyncio.create_task(keeps_going()))
+            await asyncio.gather(steps[0], fails())
+
+        with pytest.raises(ConnectionError):
+            await fans_out()
+        rolled_back.set()
+        [outcome] = await asyncio.gather(*steps, return_exceptions=True)
+
+        assert await _committed_ids(pg_engine) == set()
+        assert isinstance(outcome, UnitFailedError)
+
+    @pytest.mark.regression
+    async def test_the_step_that_failed_is_what_the_caller_sees_while_a_statement_is_in_flight(
+        self, pg_engine: AsyncEngine
+    ) -> None:
+        async def slow() -> None:
+            await current_unit().execute(text("SELECT pg_sleep(0.3)"))
+
+        async def fails() -> None:
+            await asyncio.sleep(0.1)
+            raise ConnectionError("one step failed")
+
+        @unit_of_work
+        async def fans_out() -> None:
+            await webhooks.create(_webhook("a"))
+            await asyncio.gather(slow(), fails())
+
+        with pytest.raises(ConnectionError):
+            await fans_out()
+
+        assert await _committed_ids(pg_engine) == set()
+
+    async def test_a_held_unit_refuses_a_statement_once_it_has_ended(self) -> None:
+        held: list[UnitOfWork] = []
+
+        @unit_of_work
+        async def leaks_itself() -> None:
+            held.append(current_unit())
+
+        await leaks_itself()
+
+        with pytest.raises(UnitFailedError):
+            await held[0].execute(text("SELECT 1"))
 
 
 class TestAfterCommit:
