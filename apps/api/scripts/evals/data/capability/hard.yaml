@@ -9,10 +9,10 @@
   ticket: "One request, three tools: tracked todo with canvas note, reminder with exact datetime, memory fact."
   tags: [hard, composition]
   prompt: >-
-    Plan Sam's birthday next Friday: start a tracked todo called "Sam's birthday"
+    Plan Sam's birthday party, two weeks from this Friday: start a tracked todo called "Sam's birthday"
     with a canvas note that the cake must be ordered 2 days before; set a reminder
     for 2 days before the party at 9am to order the cake; and remember that Sam's
-    birthday is next Friday so I never forget again.
+    birthday is that day so I never forget again.
   expected:
     category: composition
     communicate: ["cake", "birthday"]
@@ -27,7 +27,7 @@
     judge:
       criteria:
         - "all three artifacts (tracked todo, reminder, memory) are acknowledged"
-        - "the reminder date is derived correctly from 'next Friday' minus two days"
+        - "the reminder date is derived correctly: two days before the Friday two weeks from this one"
 
 - id: hard-compose-trip-plan
   ticket: "Planning task: tracked todo with purpose + subtasks, plus concrete free-attraction recommendations."
