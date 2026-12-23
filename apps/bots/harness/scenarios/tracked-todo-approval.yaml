@@ -12,6 +12,7 @@ turns:
   - send: 'watch it for me [[tool:create_tracked_todo {"title":"bot-tracked-ap","description":"[[tool:create_todo {\"title\":\"from-tracked\"}]] [[say:Added from-tracked.]]","scheduled_at":"1m","waiting_on":"time"}]] [[say:Tracking it.]]'
     # The run fires a minute after it is set; the outbound consumer waits for its question.
     settleMs: 150000
+    settleUntilPassed: true
     expect:
       # The ask is GAIA's own writing, which the sim's model stub renders as "x"; its link rides as a button.
       - delivered:
