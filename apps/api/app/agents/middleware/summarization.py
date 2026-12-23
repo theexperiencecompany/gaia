@@ -53,7 +53,7 @@ from app.agents.llm.wire import ModelRunnable
 from app.agents.middleware.runtime_adapter import BigtoolRuntime, GaiaAgentState, ModelAt
 from app.agents.tools.todo_tools import format_work_list
 from app.constants.log_tags import LogTag
-from app.constants.summarization import CONTEXT_FOLD_LABEL, SUMMARY_INPUT_BUDGET_FRACTION
+from app.constants.summarization import FOLD_LABEL, SUMMARY_INPUT_BUDGET_FRACTION
 from app.models.agent_models import AgentConfigurable, agent_configurable
 from app.services.storage import JuiceFSUnavailable, write_session_file
 from shared.py.wide_events import log
@@ -325,7 +325,7 @@ class WorkspaceArchivingSummarizationMiddleware(SummarizationMiddleware):
                     model,
                     request,
                     config=merge_configs(config, SILENT_LLM_CONFIG, _SUMMARY_METADATA),
-                    label=CONTEXT_FOLD_LABEL,
+                    label=FOLD_LABEL,
                     options=LLMInvokeOptions(max_attempts=1),
                 ),
             )

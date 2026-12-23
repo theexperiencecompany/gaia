@@ -7,8 +7,9 @@ WORKER_FOLD_KEEP_TOKENS = 16_000
 # Share of the model's input window the summary request's messages may fill; the rest covers
 # the tool schemas and the estimate's error.
 SUMMARY_INPUT_BUDGET_FRACTION = 0.80
-# What a fold's summary call is named in the LLM ledger.
-CONTEXT_FOLD_LABEL = "context_fold"
+# What a fold's summary call, and a tool output's digest, are named in the LLM ledger.
+FOLD_LABEL = "history_fold"
+DIGEST_LABEL = "tool_digest"
 # Comms' foldable history; the prompt slots (~34K in a real chat) and the open request
 # never count. Once a turn settles past this its oldest turns fold into the rolling
 # summary in the background (a ~64K request → ~50K).

@@ -182,6 +182,9 @@ class AgentConfigurable(TypedDict, total=False):
     execute_call_id: str | None
     active_todo_id: str | None
     execution_mode: ExecutionMode
+    #: True for a comms turn that reports a todo or workflow run, which no one asked for in
+    #: a chat. It has no exchange to continue, so it offers no follow-up suggestions.
+    reports_automation: bool
     #: Set by the subagent runner on a run it drives in segments: the step limit
     #: ends a segment, not the run, so the model is never told it is out of steps.
     segmented: bool
@@ -291,6 +294,7 @@ class AgentConfigurableView(BaseModel):
     plan_type: str | None = None
     workflow_id: str | None = None
     apps_read_only: bool = False
+    reports_automation: bool = False
     workflow_title: str = ""
     workflow_delivery: WorkflowDelivery = WorkflowDelivery.NOW
     workflow_message_class: ProactiveMessageClass = ProactiveMessageClass.ROUTINE

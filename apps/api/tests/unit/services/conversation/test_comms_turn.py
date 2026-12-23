@@ -502,6 +502,26 @@ async def test_finished_work_in_a_conversation_with_no_head_is_refused_not_answe
     seams.turn_context.assert_not_awaited()
 
 
+@pytest.mark.parametrize(
+    ("home", "waking", "reports"),
+    [
+        (ConversationSource.BACKGROUND, finished("w6", "t1"), True),
+        (ConversationSource.WORKFLOW_SYSTEM, finished("w6", "t1"), True),
+        (ConversationSource.TELEGRAM, finished("w6", "t1"), False),
+        (ConversationSource.BACKGROUND, _said("u1", ConversationSource.WEB), False),
+    ],
+    ids=["todo_report", "workflow_report", "chat_result", "reply_to_a_todo_report"],
+)
+async def test_only_a_report_no_chat_asked_for_is_an_automations(
+    seams: Seams, home: ConversationSource, waking: Entry, reports: bool
+) -> None:
+    seams.conversations.get_source.return_value = home
+
+    turn = await build_comms_turn(CLAIM, _batch(6, [waking]))
+
+    assert turn.config["configurable"]["reports_automation"] is reports
+
+
 async def test_an_asked_for_reply_and_its_handed_off_result_stay_in_the_chat_the_user_wrote_from(
     seams: Seams,
 ) -> None:
