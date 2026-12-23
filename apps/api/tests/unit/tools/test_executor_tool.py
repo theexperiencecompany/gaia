@@ -38,6 +38,7 @@ from app.agents.core.subagents.subagent_runner import compose_executor_brief
 from app.agents.tools import executor_tool
 from app.agents.tools.executor_tool import (
     NOTHING_NEW_ASKED,
+    NotHandedError,
     call_executor,
     cancel_executor,
     tools,
@@ -502,7 +503,10 @@ class TestQuestionAnsweringHandoff:
 
     @pytest.mark.parametrize(
         "dispatched",
-        [AsyncMock(side_effect=RuntimeError("redis down")), AsyncMock(return_value=None)],
+        [
+            AsyncMock(side_effect=RuntimeError("redis down")),
+            AsyncMock(side_effect=NotHandedError("stopped")),
+        ],
         ids=["failed", "stopped"],
     )
     async def test_an_answer_no_run_took_leaves_the_question_open(
@@ -512,10 +516,11 @@ class TestQuestionAnsweringHandoff:
         dispatched: AsyncMock,
     ) -> None:
         open_questions[CONVERSATION_ID] = _question("Which night works, Tuesday or Wednesday?")
-        if dispatched.side_effect is None:
-            dispatched.return_value = executor_tool._NOT_STARTED_STOPPED
 
-        with patch.object(executor_tool, "_dispatch_executor", dispatched):
+        with (
+            patch.object(executor_tool, "_dispatch_executor", dispatched),
+            pytest.raises(NotHandedError),
+        ):
             await call_executor_with(
                 config=await turn_config(user_request="tuesday please"), task="book it"
             )
@@ -601,10 +606,10 @@ class TestCallExecutorDispatch:
         config["configurable"]["conversation_step"] = {**step, "asked": False}
         mock_log = MagicMock()
         monkeypatch.setattr(executor_tool, "log", mock_log)
-        response = await call_executor_with(config=config, task="check my Gmail inbox")
+        with pytest.raises(NotHandedError, match=re.escape(NOTHING_NEW_ASKED)):
+            await call_executor_with(config=config, task="check my Gmail inbox")
         await drain_background_tasks()
 
-        assert response == NOTHING_NEW_ASKED
         mock_log.warning.assert_called_once_with(
             f"{LogTag.TOOL} call_executor refused: the attempt only reports finished work",
             conversation_id=CONVERSATION_ID,
@@ -669,9 +674,10 @@ class TestCallExecutorDispatch:
         monkeypatch.setattr(executor_tool, "record_work_started", AsyncMock(return_value=False))
         open_ledger("run-1", {1: "m-handed"})
         try:
-            await call_executor_with(
-                config=await turn_config(comms_run="run-1"), task="x", for_messages=[1]
-            )
+            with pytest.raises(NotHandedError, match="the user stopped this request"):
+                await call_executor_with(
+                    config=await turn_config(comms_run="run-1"), task="x", for_messages=[1]
+                )
 
             assert spawned_runs == []
             assert drain("run-1") == []
@@ -750,9 +756,9 @@ class TestCallExecutorDispatch:
     async def test_missing_thread_id_refuses_instead_of_running_unanchored(
         self, fake_redis: AsyncRedisCommands, spawned_runs: list[dict[str, Any]]
     ) -> None:
-        response = await call_executor_with(config=RunnableConfig(configurable={}), task="x")
+        with pytest.raises(NotHandedError, match="conversation context unavailable"):
+            await call_executor_with(config=RunnableConfig(configurable={}), task="x")
 
-        assert response == "Internal error: conversation context unavailable. Please try again."
         assert spawned_runs == []
         assert await fake_redis.keys(f"{EXECUTOR_BUSY_PREFIX}*") == []
 
@@ -915,7 +921,8 @@ class TestCallExecutorLockContention:
         record = AsyncMock(wraps=record_work_started)
         monkeypatch.setattr(executor_tool, "record_work_started", record)
 
-        await call_executor_with(config=await turn_config(), task="x")
+        with pytest.raises(NotHandedError, match="the user stopped this request"):
+            await call_executor_with(config=await turn_config(), task="x")
 
         assert redirect_budget == []
         assert record.await_args is not None
@@ -1040,9 +1047,9 @@ class TestCallExecutorFailures:
 
         monkeypatch.setattr(executor_tool, "mark_executor_spawned", explode)
 
-        response = await call_executor_with(config=await turn_config(), task="x")
+        with pytest.raises(NotHandedError, match="^Error starting task: session registry down$"):
+            await call_executor_with(config=await turn_config(), task="x")
 
-        assert response == "Error starting task: session registry down"
         assert await fake_redis.get(LOCK_KEY) is None
         assert spawned_runs == []
 
@@ -1061,9 +1068,9 @@ class TestCallExecutorFailures:
 
         monkeypatch.setattr(ExecutorInbox, "append", explode)
 
-        response = await call_executor_with(config=await turn_config("stream-2"), task="b")
+        with pytest.raises(NotHandedError, match="^Error starting task: redis write failed$"):
+            await call_executor_with(config=await turn_config("stream-2"), task="b")
 
-        assert response == "Error starting task: redis write failed"
         assert await fake_redis.get(LOCK_KEY) == "stream-1:live-task"
 
 

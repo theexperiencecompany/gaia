@@ -12,7 +12,7 @@ from typing import Annotated
 from uuid import uuid4
 
 from langchain_core.runnables import RunnableConfig
-from langchain_core.tools import InjectedToolCallId, tool
+from langchain_core.tools import InjectedToolCallId, ToolException, tool
 
 from app.agents.core.background.executor_channel import ExecutorInbox
 from app.agents.core.background.executor_queue import (
@@ -96,6 +96,10 @@ async def _acquire_lock_through_redirect(
         await asyncio.sleep(REDIRECT_CANCEL_POLL_S)
         waited += REDIRECT_CANCEL_POLL_S
     return False
+
+
+class NotHandedError(ToolException):
+    """The work was not handed to the executor; the message says what the model does instead."""
 
 
 @tool
@@ -187,7 +191,7 @@ async def call_executor(
 
     if not conversation_id:
         log.error(f"{LogTag.TOOL} call_executor: missing thread_id in configurable")
-        return "Internal error: conversation context unavailable. Please try again."
+        raise NotHandedError("Internal error: conversation context unavailable. Please try again.")
     user_id = get_user_id(config)
     step: StepTurnRef = configurable["conversation_step"]
     # Checked before dispatch, closed only once handed: a failed hand-off still owes them.
@@ -199,7 +203,7 @@ async def call_executor(
             f"{LogTag.TOOL} call_executor refused: the attempt only reports finished work",
             conversation_id=conversation_id,
         )
-        return NOTHING_NEW_ASKED
+        raise NotHandedError(NOTHING_NEW_ASKED)
     task_id = str(uuid4())
     # Read off the configurable, never a tool argument: asking the comms model to
     # re-transcribe the request corrupted 3 of 4 recipient addresses on a pasted
@@ -257,18 +261,19 @@ async def call_executor(
             user_id=user_id,
             handoff=tool_call_id,
         )
+    except NotHandedError:
+        raise
     except Exception as e:
         log.error(f"{LogTag.TOOL} Error dispatching executor", error=str(e))
         # Release only if this dispatch's acquire holds the lock: an unconditional
         # delete here freed a FOREIGN lock when failure hit the queue branch,
         # letting a second concurrent executor start in the same conversation.
         await release_lock_if_owned(conversation_id, configurable.get("stream_id"), task_id)
-        return f"Error starting task: {e!s}"
-    if dispatched != _NOT_STARTED_STOPPED:
-        close(config, Closing.HANDED, for_messages)
-        # Answered only once the answer reached a run; a dispatch that failed leaves it open.
-        if question is not None:
-            await close_question(question, "reply")
+        raise NotHandedError(f"Error starting task: {e!s}") from e
+    close(config, Closing.HANDED, for_messages)
+    # Answered only once the answer reached a run; a dispatch that failed leaves it open.
+    if question is not None:
+        await close_question(question, "reply")
     return dispatched
 
 
@@ -290,7 +295,8 @@ async def _question_answered_by(
     return None
 
 
-# Naming a message that is not open (NotOpenError) is the model's to correct: a result, not a raise.
+# A refusal (a message not open, work that was not handed over) is the model's to act on: a failed
+# result, never a raise, so the acknowledgement written beside the call does not end the turn.
 call_executor.handle_tool_error = True
 
 
@@ -377,7 +383,7 @@ async def _dispatch_executor(
                 joins=held_task_id,
                 handoff=handoff,
             ):
-                return _NOT_STARTED_STOPPED
+                raise NotHandedError(_NOT_STARTED_STOPPED)
             # The live run is past its opening step, so it activates these itself.
             needs = ", ".join(configurable.get("integration_ids") or [])
             await ExecutorInbox(conversation_id).append(
@@ -406,7 +412,7 @@ async def _dispatch_executor(
         handoff=handoff,
     ):
         await release_lock_if_owned(conversation_id, stream_id, task_id)
-        return _NOT_STARTED_STOPPED
+        raise NotHandedError(_NOT_STARTED_STOPPED)
 
     if stream_id:
         mark_executor_spawned(stream_id)

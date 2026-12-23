@@ -12,6 +12,7 @@ from app.agents.core import agent_utils
 from app.agents.tools.core.registry import init_tool_registry
 from app.constants.chat import ConversationSource
 from app.constants.comms import REACT_TOOL_NAME, STAY_SILENT_TOOL_NAME
+from app.constants.general import CALL_EXECUTOR_NAME
 from app.core.lazy_loader import providers
 from app.db.repositories.short_links import short_link_repository
 from app.models.conversation_frame_models import (
@@ -134,6 +135,19 @@ async def test_a_turn_ending_call_is_the_answer_and_its_outcome(
     mapper = CommsEventMapper("u-1", WEB_RUN)
     assert ModelOutput(has_tool_calls=False) in await mapper.map(event)
     assert (await mapper.finish())[-1] == Finished(outcome=outcome)
+
+
+async def test_the_words_beside_a_hand_off_are_the_reply(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(agent_utils, "get_tool_registry", AsyncMock())
+    mapper = CommsEventMapper("u-1", WEB_RUN)
+
+    events = await mapper.map(ending(CALL_EXECUTOR_NAME, "looking now", task="check mail"))
+
+    assert ModelOutput(has_tool_calls=False) in events
+    finished = (await mapper.finish())[-1]
+    assert isinstance(finished, Finished)
+    assert isinstance(finished.outcome, Replied)
+    assert finished.outcome.text == "looking now"
 
 
 @pytest.mark.parametrize(

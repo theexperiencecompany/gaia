@@ -18,6 +18,7 @@ from app.agents.core.comms_ledger import (
 from app.agents.prompts.comms_prompts import COMMS_AGENT_PROMPT
 from app.agents.tools.comms_turn_tools import (
     AnsweredArgs,
+    HandedArgs,
     ReactArgs,
     answered,
     react,
@@ -29,6 +30,7 @@ from app.agents.tools.comms_turn_tools import (
 from app.constants.chat import ConversationSource
 from app.constants.comms import ANSWERED_TOOL_NAME, REACT_TOOL_NAME, STAY_SILENT_TOOL_NAME
 from app.constants.conversation import LOG_SEQ
+from app.constants.general import CALL_EXECUTOR_NAME
 from app.constants.reactions import TELEGRAM_REACTION_PALETTE, THANKS_REACTION_EMOJI
 from tests.tool_helpers import tool_coroutine
 
@@ -232,3 +234,32 @@ def test_an_attachment_only_call_with_null_handles_ends_the_turn() -> None:
     assert turn_ending(AIMessage(content="Here.", tool_calls=[call]), {"configurable": {}}) == (
         AnsweredArgs(attach=["summary.md"])
     )
+
+
+HAND_OFF = ToolCall(name=CALL_EXECUTOR_NAME, args={"task": "check mail"}, id="h")
+
+
+def test_a_hand_off_worded_beside_its_call_ends_the_turn() -> None:
+    message = AIMessage(content="looking now", tool_calls=[HAND_OFF])
+
+    assert turn_ending(message, {}) == HandedArgs()
+
+
+def test_a_hand_off_with_no_words_goes_back_for_its_acknowledgement() -> None:
+    reacted = ToolCall(name=REACT_TOOL_NAME, args={"emoji": "👍", "message_id": 1}, id="r")
+
+    assert turn_ending(AIMessage(content="", tool_calls=[HAND_OFF]), {}) is None
+    assert turn_ending(AIMessage(content=" ", tool_calls=[HAND_OFF, reacted]), {}) is None
+
+
+def test_a_hand_off_beside_a_lookup_goes_on_to_read_it() -> None:
+    lookup = ToolCall(name="web_search_tool", args={"query": "x"}, id="w")
+
+    assert turn_ending(AIMessage(content="on it", tool_calls=[HAND_OFF, lookup]), {}) is None
+
+
+def test_an_answer_and_a_hand_off_in_one_message_end_the_turn_as_the_answer() -> None:
+    named = ToolCall(name=ANSWERED_TOOL_NAME, args={"message_ids": [6]}, id="a")
+    message = AIMessage(content="36. Comparing those now.", tool_calls=[named, HAND_OFF])
+
+    assert turn_ending(message, {}) == AnsweredArgs(message_ids=[6])
