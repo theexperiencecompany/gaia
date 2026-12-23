@@ -5,12 +5,13 @@ so a payload that verifies is Apple's word whoever delivered it. One Apple made 
 app, or for an environment this deployment does not accept, is refused like a forged one.
 """
 
+from base64 import b64decode
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import cache
 from pathlib import Path
-from typing import Final, TypeVar
+from typing import Any, Final, TypeVar, override
 
 from appstoreserverlibrary.models.AutoRenewStatus import AutoRenewStatus
 from appstoreserverlibrary.models.Environment import Environment
@@ -24,6 +25,9 @@ from appstoreserverlibrary.signed_data_verifier import (
     VerificationException,
     VerificationStatus,
 )
+from cryptography import x509
+from cryptography.hazmat.primitives.asymmetric.ec import EllipticCurvePublicKey
+import jwt
 
 from app.config.settings import settings
 from app.constants.apple_purchases import APPLE_BUNDLE_ID, APPLE_DEV_BUNDLE_ID
@@ -72,6 +76,34 @@ class _SignedNotice:
     renewal: JWSRenewalInfoDecodedPayload | None
 
 
+class _LocalStoreVerifier(SignedDataVerifier):
+    """Reads what Xcode's local test store signed, checked against the one certificate named in settings.
+
+    The library itself skips the signature of an Xcode payload, so anyone could write one.
+    """
+
+    def __init__(self, certificate: str, bundle_id: str) -> None:
+        super().__init__(
+            [], enable_online_checks=False, environment=Environment.XCODE, bundle_id=bundle_id
+        )
+        self._key = _public_key(certificate)
+
+    @override
+    def _decode_signed_object(self, signed_obj: str) -> dict[str, Any]:
+        try:
+            return jwt.decode(signed_obj, self._key, algorithms=["ES256"])
+        except jwt.InvalidTokenError as error:
+            # Not this store's: Apple's own verifiers judge it next.
+            raise VerificationException(VerificationStatus.INVALID_ENVIRONMENT) from error
+
+
+def _public_key(certificate: str) -> EllipticCurvePublicKey:
+    key = x509.load_der_x509_certificate(b64decode(certificate)).public_key()
+    if not isinstance(key, EllipticCurvePublicKey):
+        raise ValueError("APPLE_LOCAL_STORE_CERTIFICATE does not hold an elliptic curve key")
+    return key
+
+
 def _root_certificates() -> list[bytes]:
     return [_ROOT_CERTIFICATE.read_bytes()]
 
@@ -92,14 +124,18 @@ def _accepted_verifiers() -> list[SignedDataVerifier]:
     """Return a verifier for each environment and app this deployment takes Apple's word about."""
     if settings.APPLE_APP_ID is None:
         raise AppleSignatureError("Apple purchases are not set up on this deployment")
-    environments = [Environment.PRODUCTION, Environment.SANDBOX]
     bundles = [APPLE_BUNDLE_ID]
+    verifiers: list[SignedDataVerifier] = []
     if settings.deployment.dev_tools:
-        # The library does not check an Xcode payload's signature: anyone can write one. It goes
-        # first because every other verifier takes the missing signature for a forged one.
-        environments.insert(0, Environment.XCODE)
         bundles.append(APPLE_DEV_BUNDLE_ID)
-    return [_verifier(environment, bundle) for environment in environments for bundle in bundles]
+        if certificate := settings.APPLE_LOCAL_STORE_CERTIFICATE:
+            # First, because Apple's own verifiers take its signature for a forged one.
+            verifiers += [_LocalStoreVerifier(certificate, bundle) for bundle in bundles]
+    return verifiers + [
+        _verifier(environment, bundle)
+        for environment in (Environment.PRODUCTION, Environment.SANDBOX)
+        for bundle in bundles
+    ]
 
 
 def _verified(read: Callable[[SignedDataVerifier], _T]) -> _T:
