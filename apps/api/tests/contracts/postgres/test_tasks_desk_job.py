@@ -455,7 +455,7 @@ async def test_only_mail_worth_reading_is_read_with_its_words(gmail: Mailbox) ->
     worth = gmail.receive("t-priya", NOW - HOUR)
     counted = gmail.receive("t-shop", NOW - HOUR, labels=("CATEGORY_PROMOTIONS",))
     own = gmail.send("t-mine", NOW - HOUR)
-    gmail.sorts = [_sorted({})]
+    gmail.sorts = [_sorted({}, {})]
 
     await _morning(await _desk())
 
