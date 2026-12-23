@@ -39,6 +39,7 @@ from app.models.hil_models import ApprovalLedgerDocument
 from app.services.conversation.log import accept
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.work_log import (
+    Carried,
     WorkReport,
     logged_decision,
     record_work_carried,
@@ -180,7 +181,7 @@ async def _start_ask(call: AppCall, conversation_id: str, task_id: str, headline
             origin=f"connected app {call.app.name} (grant {call.app.grant_id})",
         ),
     )
-    if not await record_work_carried(conversation_id, call.user_id, task_id, detached=True):
+    if not await record_work_carried(conversation_id, call.user_id, task_id, how=Carried.DETACHED):
         raise RuntimeError(f"the Connected apps chat refused the ask of {call.app.grant_id}")
 
 

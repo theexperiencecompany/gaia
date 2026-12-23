@@ -11,7 +11,8 @@ from collections.abc import Callable
 
 from langchain_core.messages.ai import InputTokenDetails, UsageMetadata
 from langchain_openai.chat_models import base
-from pydantic import BaseModel, ConfigDict
+
+from app.models.openai_usage_models import OpenAIInputDetails
 
 #: LangChain's own name for tokens written to the cache.
 CACHE_WRITE_DETAIL = "cache_creation"
@@ -28,21 +29,6 @@ Converter = Callable[..., UsageMetadata]
 _originals: dict[str, Converter] = {}
 
 
-class _WriteLifetimes(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
-    ttl_12h_tokens: int | None = None
-
-
-class _InputDetails(BaseModel):
-    """The cache-write counts of an OpenAI usage block's input details."""
-
-    model_config = ConfigDict(extra="ignore")
-
-    cache_write_tokens: int | None = None
-    cache_write_tokens_details: _WriteLifetimes | None = None
-
-
 def _keeping_cache_writes(name: str) -> Converter:
     """Wrap one converter so the metadata it returns also carries the block's cache writes."""
     details_key = _CONVERTERS[name]
@@ -51,13 +37,12 @@ def _keeping_cache_writes(name: str) -> Converter:
         oai_token_usage: dict[str, object], service_tier: str | None = None
     ) -> UsageMetadata:
         metadata = _originals[name](oai_token_usage, service_tier)
-        details = _InputDetails.model_validate(oai_token_usage.get(details_key) or {})
+        details = OpenAIInputDetails.model_validate(oai_token_usage.get(details_key) or {})
         if details.cache_write_tokens is None:
             return metadata
-        lifetimes = details.cache_write_tokens_details or _WriteLifetimes()
         written: dict[str, int] = {
             CACHE_WRITE_DETAIL: details.cache_write_tokens,
-            CACHE_WRITE_12H_DETAIL: lifetimes.ttl_12h_tokens or 0,
+            CACHE_WRITE_12H_DETAIL: details.cache_write_12h_tokens,
         }
         kept: InputTokenDetails = metadata.get("input_token_details") or InputTokenDetails()
         # LangChain documents provider keys here and declares only its own.

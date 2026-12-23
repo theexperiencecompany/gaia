@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, computed_field, model_validator
 from app.constants.llm import CostChannel
 from app.constants.llm_ledger import CacheBreak, LlmJob, LlmStep
 from app.models.document_models import StoredDocument
-from app.models.field_types import FiniteFloat, Int32
+from app.models.field_types import FiniteFloat, Int32, UsdCost
 
 #: Where cost_usd came from. "estimated": the counts themselves are ours, not the provider's.
 #: "unpriced": nobody has a price for it, so cost_usd is 0 and the real cost is unknown.
@@ -90,7 +90,7 @@ class LLMCallDocument(StoredDocument):
     reasoning_tokens: Int32 = 0
     #: Seconds of audio an audio model billed; 0 for every token-priced call.
     audio_seconds: FiniteFloat = 0.0
-    cost_usd: FiniteFloat = 0.0
+    cost_usd: UsdCost = 0.0
     #: Who says what the call cost: the provider, our price table, an estimate, or nobody.
     cost_source: CostSource
     #: OpenRouter's generation id — the spot-audit handle back to the upstream.
@@ -121,7 +121,8 @@ class LLMCallDocument(StoredDocument):
     conversation_id: str | None = None
     #: The wrapped checkpoint thread when the call ran on a child lane.
     lane_thread: str | None = None
-    #: The agent tree this call belongs to; ``None`` for work not bounded by one.
+    #: The message, to-do run or fire the call was spent on, through the reply that delivers its
+    #: work (the newest one's, for a reply that delivers several); None for work bounded by none.
     root_request_id: str | None = None
     workflow_id: str | None = None
     workflow_execution_id: str | None = None
@@ -181,7 +182,7 @@ class Repricing(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     id: str
-    cost_usd: FiniteFloat
+    cost_usd: UsdCost
     cache_write_tokens: Int32
 
 

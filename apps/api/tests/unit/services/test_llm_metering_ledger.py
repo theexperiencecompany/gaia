@@ -78,7 +78,8 @@ CONTEXT = LLMCallContext(
     finish_reason="stop",
     channel=ConversationSource.WEB,
     user_id="u1",
-    root_request_id="req-1",
+    root_request_id="own",
+    booked_request_id="req-1",
     job=LlmJob.EMAIL_THREAD,
     step=LlmStep.TOOL_STEP,
 )

@@ -29,6 +29,7 @@ from app.db.tables.columns import (
     USERS_ID,
     AwareDateTime,
     OnDelete,
+    UsdAmount,
     created_at_column,
     jsonb,
     literal_members,
@@ -77,9 +78,7 @@ class LLMCallRow(Base):
         Numeric(asdecimal=False), nullable=False, server_default="0"
     )
     # Exact in the database so a sum over a month never drifts; read back as a float.
-    cost_usd: Mapped[float] = mapped_column(
-        Numeric(asdecimal=False), nullable=False, server_default="0"
-    )
+    cost_usd: Mapped[float] = mapped_column(UsdAmount(), nullable=False, server_default="0")
     cost_source: Mapped[str] = mapped_column(Text, nullable=False)
     generation_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.MODEL_PROVIDER))
     finish_reason: Mapped[str | None] = mapped_column(
@@ -88,6 +87,8 @@ class LLMCallRow(Base):
     error_family: Mapped[str | None] = mapped_column(Text)
     conversation_id: Mapped[str | None] = mapped_column(Text)
     lane_thread: Mapped[str | None] = mapped_column(Text)
+    # The message, to-do run or fire the call was spent on, through the reply that delivers its
+    # work. A reply delivering the work of several names the newest.
     root_request_id: Mapped[str | None] = mapped_column(Text, **process_id(Process.HTTP_REQUEST))
     workflow_id: Mapped[str | None] = mapped_column(Text)
     workflow_execution_id: Mapped[str | None] = mapped_column(Text)

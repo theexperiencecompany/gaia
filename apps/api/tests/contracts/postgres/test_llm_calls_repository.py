@@ -7,6 +7,7 @@ can answer three months later, and a call with no user is still a row, never a d
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 
 import pytest
 from sqlalchemy import text
@@ -134,7 +135,7 @@ class TestCreate:
             800,
             90,
             40,
-            pytest.approx(0.0037),
+            Decimal("0.0037"),
             "provider",
             "gen-abc123",
             CONVERSATION,
@@ -187,6 +188,20 @@ class TestCreate:
         stored = await repo.create(_doc(**named))
 
         assert stored.model_dump(include=set(named)) == named
+
+    @pytest.mark.regression
+    async def test_a_cost_is_stored_as_the_decimal_it_means(self, repo, pg_engine):
+        """A float was stored with its whole binary expansion, 0.0058716999999999996626."""
+        stored = await repo.create(_doc(cost_usd=0.0058717))
+        await repo.insert_backfilled([_doc(cost_usd=0.1 + 0.2, backfill_key="k")])
+
+        costs = "SELECT cost_usd::text FROM llm_calls ORDER BY cost_usd"
+        assert await _rows(pg_engine, costs) == [("0.0058717",), ("0.3",)]
+
+        await repo.reprice([Repricing(id=stored.id, cost_usd=1.2642e-05, cache_write_tokens=0)])
+
+        assert await _rows(pg_engine, costs) == [("0.000012642",), ("0.3",)]
+        assert (await repo.get(stored.id)).cost_usd == 1.2642e-05
 
     async def test_a_system_lane_call_with_no_user_is_still_recorded(self, repo, pg_engine):
         await repo.create(_doc(agent_name="memory_consolidation", background=True))
@@ -249,7 +264,7 @@ class TestBackfillIdempotency:
         assert created == 1
         assert await _rows(
             pg_engine, "SELECT backfill_key, cost_usd FROM llm_calls ORDER BY 1"
-        ) == [("key-a", pytest.approx(0.01)), ("key-b", pytest.approx(0.02))]
+        ) == [("key-a", Decimal("0.01")), ("key-b", Decimal("0.02"))]
 
     async def test_live_rows_without_a_key_never_conflict(self, repo, pg_engine):
         await repo.insert_backfilled([_doc(user_id=USER), _doc(user_id=USER)])
@@ -275,7 +290,7 @@ class TestRunIds:
         assert await _rows(
             pg_engine,
             ("SELECT conversation_id, workflow_id, workflow_execution_id, cost_usd FROM llm_calls"),
-        ) == [(None, None, None, pytest.approx(0.02))]
+        ) == [(None, None, None, Decimal("0.02"))]
 
     async def test_a_thread_that_is_no_conversation_is_stored_as_none(self, repo, pg_engine):
         """A brief scout runs its agent under a made-up thread id that names no conversation."""

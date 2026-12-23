@@ -20,17 +20,20 @@ from app.constants.conversation import (
     WORK_UNRECORDED_REPORT,
 )
 from app.constants.db import TRANSIENT_STORE_RETRY_ATTEMPTS
+from app.constants.llm_ledger import LlmJob
 from app.db.repositories.errors import RepositoryError
 from app.db.repositories.retry import TRANSIENT_STORE_RETRY
 from app.models.agent_config import StepTurnRef
 from app.models.conversation_frame_models import EntryFrame
 from app.models.conversation_log_models import (
     Entry,
+    LoggedEntry,
     MadeInApp,
     StopBy,
     StopRequested,
     WorkFinished,
     WorkOutcome,
+    WorkRequest,
     WorkStarted,
 )
 from app.models.work_cancel_models import WorkCancelled
@@ -39,7 +42,9 @@ from app.services.conversation.log import accept
 from app.services.conversation.ports import Alongside, Appended
 from app.services.conversation.runtime import install_runtime_ports
 from app.services.conversation.work_log import (
+    Carried,
     Continuing,
+    HandOff,
     WorkReport,
     approvals_awaited_by,
     record_approval_requested,
@@ -49,6 +54,7 @@ from app.services.conversation.work_log import (
     record_work_finished,
     record_work_lost,
     record_work_started,
+    request_of_work,
     work_of_run,
 )
 from app.workers.config.worker_settings import ARQ_BACKSTOP_GRACE_SECONDS
@@ -95,7 +101,7 @@ async def test_started_work_is_logged_with_the_step_it_answers_and_published(
     step = await step_answering(rt, "u1", "u2")
     rt.frames.published.clear()
     rt.frames.conversations.clear()
-    assert await record_work_started(step, CONVERSATION, USER, "t1", handoff="call-1")
+    assert await record_work_started(step, CONVERSATION, USER, "t1", handoff=HandOff(card="call-1"))
     expected = WorkStarted(
         id="work:t1", task_id="t1", cause_through=2, answers=("u1", "u2"), handoff="call-1"
     )
@@ -459,10 +465,34 @@ async def test_work_that_carries_on_ended_work_names_it_and_answers_nothing_new(
     )
 
 
+async def test_the_request_a_work_is_booked_under_is_read_back_off_its_start(
+    rt: Runtime, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Long after it ended: an approval can wait for days."""
+    booked = WorkRequest(request_id="the-message", job=LlmJob.CHAT)
+    await record_work_carried(CONVERSATION, USER, "t1", request=booked)
+    await record_work_carried(CONVERSATION, USER, "t0")
+    entries = await rt.entries()
+
+    async def read_log(
+        conversation_id: str, *, user_id: str, ids: Sequence[str]
+    ) -> list[LoggedEntry] | None:
+        if (conversation_id, user_id) != (CONVERSATION, USER):
+            return None
+        return [logged for logged in entries if logged.entry.id in ids]
+
+    monkeypatch.setattr(work_log.conversation_log_repository, "read_log", read_log)
+
+    assert await request_of_work(CONVERSATION, USER, "t1") == booked
+    assert await request_of_work(CONVERSATION, USER, "t0") is None
+    assert await request_of_work(CONVERSATION, USER, "never-logged") is None
+    assert await request_of_work("gone", USER, "t1") is None
+
+
 async def test_carried_work_with_no_cause_is_caused_by_everything_logged(rt: Runtime) -> None:
     await accept(rt.ports, CONVERSATION, USER, user("u1"))
     await accept(rt.ports, CONVERSATION, USER, user("u2"))
-    assert await record_work_carried(CONVERSATION, USER, "t1", detached=True, exclusive=True)
+    assert await record_work_carried(CONVERSATION, USER, "t1", how=Carried.ALONE)
     assert (await rt.entries())[-1].entry == WorkStarted(
         id="work:t1", task_id="t1", cause_through=2, cause_from=2, detached=True, exclusive=True
     )
@@ -473,7 +503,7 @@ async def test_carried_work_in_an_empty_conversation_starts_and_a_later_stop_can
     rt: Runtime,
 ) -> None:
     # Sentry GAIA-BACKEND-49K: a playbook replay into a brand-new workflow conversation.
-    assert await record_work_carried(CONVERSATION, USER, "t1", detached=True, exclusive=True)
+    assert await record_work_carried(CONVERSATION, USER, "t1", how=Carried.ALONE)
     assert (await rt.entries())[-1].entry == WorkStarted(
         id="work:t1", task_id="t1", cause_through=0, cause_from=0, detached=True, exclusive=True
     )
@@ -487,7 +517,7 @@ async def test_carried_work_answering_a_cause_names_it(rt: Runtime) -> None:
     await accept(rt.ports, CONVERSATION, USER, user("u1"))
     cause = (await accept(rt.ports, CONVERSATION, USER, user("u2"))).appended.logged
     await accept(rt.ports, CONVERSATION, USER, user("u3"))
-    assert await record_work_carried(CONVERSATION, USER, "t1", cause, detached=True, exclusive=True)
+    assert await record_work_carried(CONVERSATION, USER, "t1", cause, how=Carried.ALONE)
     assert (await rt.entries())[-1].entry == WorkStarted(
         id="work:t1",
         task_id="t1",
@@ -562,7 +592,7 @@ async def test_a_run_on_its_own_detached_stream_is_its_own_work(
     rt: Runtime, busy_lock: fakeredis.aioredis.FakeRedis
 ) -> None:
     await accept(rt.ports, CONVERSATION, USER, user("u1"))
-    assert await record_work_carried(CONVERSATION, USER, "stream-1", detached=True)
+    assert await record_work_carried(CONVERSATION, USER, "stream-1", how=Carried.DETACHED)
     assert await work_of_run(CONVERSATION, USER, "stream-1") == "stream-1"
 
 

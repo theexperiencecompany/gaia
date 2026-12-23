@@ -17,6 +17,8 @@ from app.constants.llm_ledger import (
     LlmJob,
     LlmStep,
 )
+from app.models.agent_config import AgentConfigurable
+from app.models.conversation_log_models import WorkRequest
 from app.services.analytics_service import AIFeature
 from app.services.llm_attribution import (
     _JOB_OF_FEATURE,
@@ -33,6 +35,7 @@ from app.services.llm_attribution import (
     job_of,
     step_of,
     subject_of,
+    work_request,
 )
 from shared.py.wide_events import log
 
@@ -239,6 +242,7 @@ def test_a_call_is_named_by_everything_its_run_says() -> None:
         conversation_id=CONVERSATION,
         thread_id=f"executor_{CONVERSATION}",
         root_request_id="req-1",
+        booked_request_id="req-1",
         workflow_id="wf-1",
         channel=BackgroundCostChannel.WORKFLOW,
         cause_seq=7,
@@ -247,10 +251,40 @@ def test_a_call_is_named_by_everything_its_run_says() -> None:
     )
 
 
+def test_a_run_serving_another_requests_work_is_booked_there_and_still_counted_as_itself() -> None:
+    run = EnclosingRun(
+        configurable={
+            "root_request_id": "own",
+            "booked_request_id": "the-message",
+            "job": LlmJob.BRIEF,
+        },
+        metadata=_RunMetadata(),
+    )
+
+    named = call_run(run, background=False)
+
+    assert (named.root_request_id, named.booked_request_id) == ("own", "the-message")
+    assert work_request(run.configurable) == WorkRequest(request_id="the-message", job=LlmJob.BRIEF)
+
+
+@pytest.mark.parametrize(
+    "run", [{}, {"root_request_id": "req-1"}, {"job": "chat"}], ids=["neither", "no-job", "no-id"]
+)
+def test_a_run_missing_its_request_or_its_job_books_no_work(run: AgentConfigurable) -> None:
+    assert work_request(run) is None
+
+
+def test_a_helpers_config_keeps_the_request_its_run_is_booked_under() -> None:
+    with _run(root_request_id="own", booked_request_id="the-message") as context:
+        config = context.run(call_config, "follow_up_actions", metered_config(USER))
+
+    assert config["configurable"]["booked_request_id"] == "the-message"
+
+
 def test_a_run_that_says_nothing_names_nothing() -> None:
     run = EnclosingRun(configurable={"conversation_id": ""}, metadata=_RunMetadata())
 
-    assert call_run(run, background=False) == CallRun(*[None] * 9)
+    assert call_run(run, background=False) == CallRun(*[None] * 10)
     assert call_run(run, background=True).channel is BackgroundCostChannel.SYSTEM
 
 

@@ -401,6 +401,20 @@ def _stamp_langfuse(
         metadata["langfuse_tags"] = effective_tags
 
 
+def _inherit_stamps(configurable: AgentConfigurable, inherited: AgentConfigurableView) -> None:
+    """Copy what a comms turn stamped on its own run after building it, which every run below it carries whole."""
+    if booked := inherited.booked_request_id:
+        configurable["booked_request_id"] = booked
+    if workflow_id := inherited.workflow_id:
+        configurable["workflow_id"] = workflow_id
+        configurable["workflow_title"] = inherited.workflow_title
+        configurable["workflow_delivery"] = inherited.workflow_delivery
+        configurable["workflow_message_class"] = inherited.workflow_message_class
+    # No run a connected app's ask starts may widen its tools.
+    if grant_id := inherited.connected_app_grant_id:
+        configurable["connected_app_grant_id"] = grant_id
+
+
 async def build_agent_config(
     *,
     identity: AgentIdentity,
@@ -604,17 +618,7 @@ async def build_agent_config(
     if turn.apps_read_only or inherited.apps_read_only:
         configurable["apps_read_only"] = True
 
-    # A workflow fire stamps its workflow on the comms configurable; the executor
-    # and its spawned subagents inherit it whole, the way root_request_id is.
-    if workflow_id := inherited.workflow_id:
-        configurable["workflow_id"] = workflow_id
-        configurable["workflow_title"] = inherited.workflow_title
-        configurable["workflow_delivery"] = inherited.workflow_delivery
-        configurable["workflow_message_class"] = inherited.workflow_message_class
-
-    # Inherited the same way: no run a connected app's ask starts may widen its tools.
-    if grant_id := inherited.connected_app_grant_id:
-        configurable["connected_app_grant_id"] = grant_id
+    _inherit_stamps(configurable, inherited)
 
     metadata: dict[str, object] = {
         "user_id": acting_user.user_id,

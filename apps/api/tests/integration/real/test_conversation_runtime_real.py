@@ -235,6 +235,8 @@ from app.services.conversation.sweeper import sweep_conversations
 from app.services.conversation.tool_cards import fold_cards
 from app.services.conversation.work_deltas import WorkDeltas, work_payloads
 from app.services.conversation.work_log import (
+    Carried,
+    HandOff,
     WorkReport,
     record_approval_decided,
     record_approval_requested,
@@ -258,6 +260,8 @@ from app.services.hil.open_items import (
     open_items,
 )
 from app.services.hil.prompts import INSTANT_DENY_FACT
+from app.services.llm_attribution import CallSubject, calling_with, work_request
+from app.services.llm_metering import recorded_call
 from app.services.notification.orchestrator import Notified
 from app.services.notification_service import notification_service
 from app.services.providers.provider_credentials_service import ProviderConfig
@@ -318,6 +322,7 @@ from tests.e2e._harness.graph_run import call as graph_call, comms_graph
 from tests.factories import stable_object_id
 from tests.helpers import item_text, last_await, present, shown_items
 from tests.integration.real.ledger_fixtures import Edges
+from tests.model_wire import LedgerRecorder
 from tests.unit.services.conversation.log_helpers import described, workflow_run
 from tests.unit.services.conversation.runtime_doubles import ScriptedApprovals
 from tests.unit.services.conversation.test_comms_runner import (
@@ -417,7 +422,13 @@ class Rig:
 
     async def start_work(self, task_id: str) -> bool:
         """Do what call_executor does inside the attempt running now."""
-        return await record_work_started(self.step(), self.conversation_id, self.user_id, task_id)
+        return await record_work_started(
+            self.step(),
+            self.conversation_id,
+            self.user_id,
+            task_id,
+            handoff=HandOff(request=work_request(agent_configurable(get_config()))),
+        )
 
 
 class RigFactory(Protocol):
@@ -1897,7 +1908,7 @@ async def test_a_ledger_approval_is_held_by_the_logged_work_its_run_belongs_to(
         await work_of_run(rig.conversation_id, rig.user_id, "stream-1")
     await real_redis.set(f"{EXECUTOR_BUSY_PREFIX}{rig.conversation_id}", "stream-1:t1")
     held_by = await work_of_run(rig.conversation_id, rig.user_id, "stream-1")
-    assert await record_work_carried(rig.conversation_id, rig.user_id, "bg-1", detached=True)
+    assert await record_work_carried(rig.conversation_id, rig.user_id, "bg-1", how=Carried.DETACHED)
     detached = await work_of_run(rig.conversation_id, rig.user_id, "bg-1")
     await real_redis.set(f"{EXECUTOR_BUSY_PREFIX}{rig.conversation_id}", "stream-2:t-legacy")
     with pytest.raises(LookupError):
@@ -2659,9 +2670,13 @@ def _hand_off_work(
     """Do what call_executor and its executor do: start work, record its call, finish it."""
 
     async def work() -> None:
-        claim, batch, _turn = turns.built[-1]
+        claim, batch, turn = turns.built[-1]
         assert await record_work_started(
-            step_turn_ref(claim, batch), rig.conversation_id, rig.user_id, "t1"
+            step_turn_ref(claim, batch),
+            rig.conversation_id,
+            rig.user_id,
+            "t1",
+            handoff=HandOff(request=work_request(agent_configurable(turn.config))),
         )
         await append_call(execution_id, _CALL)
         await record_work_finished(
@@ -2772,6 +2787,41 @@ async def test_a_fire_hands_its_work_to_the_executor_through_call_executor(
     assert (str(handed.content)[:22], handed.status) == ("Handed to the executor", "success")
     assert [work.answers for work in await rig.of(WorkStarted)] == [("workflow:exec_h",)]
     assert last_await(notified).args[3] == "Three unread: rent, dentist, flights"
+
+
+@pytest.mark.service
+@pytest.mark.regression
+@pytest.mark.usefixtures("tool_registry")
+async def test_one_message_is_one_request_in_the_ledger_through_the_reply_delivering_its_work(
+    rig_for: RigFactory, llm_ledger: LedgerRecorder
+) -> None:
+    """Regression: 52 messages were booked as 103 requests, the delivering reply as one of its own."""
+    hand_off = AIMessage(
+        content="",
+        tool_calls=[graph_call("call_executor", {"task": "t", "for_messages": [1]})],
+    )
+    model = gated(hand_off, "on it", "It is booked", model=_RecordedModel)
+    rig = await rig_for(model, build_turn=build_comms_turn)
+    finishes = _fake_executor("booked")
+
+    async def executor(run: ExecutorRun, task: str, configurable: AgentConfigurable) -> None:
+        with calling_with({"configurable": dict(configurable)}):
+            async with recorded_call("gpt-6-luna", CallSubject("executor_agent", agent_step=True)):
+                pass
+        await finishes(run, task, configurable)
+
+    with patch.object(executor_tool, "run_executor_background", executor):
+        await rig.send("m1", "book it")
+        await rig.settle()
+
+    said = [reply.text for reply in await rig.of(Reply) if reply.text]
+    assert said == ["on it", "It is booked"]
+    rows = await llm_ledger.rows()
+    agents = [row.agent_name for row in rows]
+    assert agents.count("comms_agent") == 3
+    assert agents.count("executor_agent") == 1
+    [request] = {row.root_request_id for row in rows}
+    assert request is not None
 
 
 @pytest.mark.service

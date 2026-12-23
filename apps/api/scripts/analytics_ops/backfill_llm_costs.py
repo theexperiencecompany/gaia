@@ -16,7 +16,11 @@ Three corrections, each only to rows the recorder did not write (their job is NU
 Lost and estimated calls are never charged. Correcting a price moves no budget: the allowance is
 counted in Redis as calls happen. PostHog is not told, so reconcile differs for these windows.
 
-Dry run by default. Run it inside the API container, on its own settings.
+Dry run by default. Run it inside the API container, on its own settings:
+
+    python -m scripts.analytics_ops.backfill_llm_costs [--apply SNAPSHOT]
+
+It is no subcommand of analytics_ops: that loads the PostHog checker, which the image does not ship.
 """
 
 from __future__ import annotations
@@ -30,6 +34,7 @@ from datetime import UTC, date, datetime, time, timedelta
 import hashlib
 import json
 from pathlib import Path
+import sys
 
 from app.config.model_pricing import BilledTokens, calculate_token_cost, rate_card
 from app.constants.llm import UNKNOWN_MODEL_NAME
@@ -418,20 +423,18 @@ async def _backfill(snapshot: Path | None) -> None:
     print(f"repriced {repriced} rows and added {inserted}; old prices in {snapshot}")
 
 
-def run(args: argparse.Namespace) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     """Plan the corrections, and with --apply write them."""
-    asyncio.run(run_with_postgres(_backfill(args.apply)))
-    return 0
-
-
-def add_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
-    """Register the backfill-llm-costs command."""
-    text = (__doc__ or "").partition("\n")[0]
-    command = sub.add_parser("backfill-llm-costs", help=text, description=text)
-    command.add_argument(
+    parser = argparse.ArgumentParser(description=(__doc__ or "").partition("\n")[0])
+    parser.add_argument(
         "--apply",
         type=Path,
         metavar="SNAPSHOT",
         help="write the corrections, after saving every old price to this new JSONL file",
     )
-    command.set_defaults(run=run)
+    asyncio.run(run_with_postgres(_backfill(parser.parse_args(argv).apply)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

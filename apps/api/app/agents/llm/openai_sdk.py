@@ -16,7 +16,6 @@ from openai.types.responses import (
     ResponseUsage,
 )
 from openai.types.shared import ReasoningEffort
-from pydantic import BaseModel, ConfigDict
 
 from app.agents.llm.prompt_shape import PromptShape
 from app.constants.llm import (
@@ -26,6 +25,7 @@ from app.constants.llm import (
     OPENAI_IMAGE_SIZE,
     WHISPER_MODEL_NAME,
 )
+from app.models.openai_usage_models import OpenAIInputDetails
 from app.services.llm_attribution import CallSubject
 from app.services.llm_metering import CallOwner, ModelAnswer, TokenUsage, recorded_call
 
@@ -60,22 +60,6 @@ class ResponseRequest:
     reasoning_effort: ReasoningEffort
     max_output_tokens: int
     prompt_cache_key: str
-
-
-class _CacheWriteLifetimes(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
-    ttl_12h_tokens: int | None = None
-
-
-class _InputDetails(BaseModel):
-    """A usage block's input details; the SDK's own type is older than the cache-write counts."""
-
-    model_config = ConfigDict(extra="ignore")
-
-    cached_tokens: int | None = None
-    cache_write_tokens: int | None = None
-    cache_write_tokens_details: _CacheWriteLifetimes | None = None
 
 
 async def create_image(access: OpenAIAccess, prompt: str, *, user_id: str) -> str | None:
@@ -159,8 +143,7 @@ async def _noting_usage(
 
 def _token_usage(usage: ResponseUsage) -> TokenUsage:
     reported = usage.input_tokens_details
-    details = _InputDetails.model_validate(reported.model_dump() if reported else {})
-    lifetimes = details.cache_write_tokens_details or _CacheWriteLifetimes()
+    details = OpenAIInputDetails.model_validate(reported.model_dump() if reported else {})
     reasoning = usage.output_tokens_details
     return TokenUsage(
         input_tokens=usage.input_tokens,
@@ -168,5 +151,5 @@ def _token_usage(usage: ResponseUsage) -> TokenUsage:
         cached_tokens=details.cached_tokens or 0,
         reasoning_tokens=reasoning.reasoning_tokens if reasoning else 0,
         cache_write_tokens=details.cache_write_tokens or 0,
-        cache_write_12h_tokens=lifetimes.ttl_12h_tokens or 0,
+        cache_write_12h_tokens=details.cache_write_12h_tokens,
     )

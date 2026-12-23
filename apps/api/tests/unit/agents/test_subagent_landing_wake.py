@@ -50,6 +50,7 @@ async def spawned(conversation_runtime: Runtime) -> AsyncIterator[AsyncMock]:
     with (
         patch.object(redis_cache, "redis", client),
         patch.object(er, "record_work_carried", AsyncMock(return_value=True)),
+        patch.object(er, "request_of_work", AsyncMock(return_value=None)),
         patch.object(er, "_spawn_detached_run") as spawn,
     ):
         yield spawn

@@ -26,6 +26,7 @@ from app.models.conversation_log_models import WorkOutcome
 from app.services.conversation.tool_cards import fold_cards
 from app.services.conversation.work_deltas import work_cards
 from app.services.conversation.work_log import (
+    Carried,
     WorkReport,
     record_work_carried,
     record_work_finished,
@@ -40,7 +41,9 @@ async def open_folded_stream(stream_id: str, *, conversation_id: str, user_id: s
     """
     alive = await keep_alive(conversation_id, build_lock_value(None, stream_id))
     try:
-        carried = await record_work_carried(conversation_id, user_id, stream_id, detached=True)
+        carried = await record_work_carried(
+            conversation_id, user_id, stream_id, how=Carried.DETACHED
+        )
     except Exception:
         alive.cancel()
         raise

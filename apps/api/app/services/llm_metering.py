@@ -263,8 +263,10 @@ class LLMCallContext:
     charge_to_budget: bool
     #: Whose work it was; None for shared work that is nobody's.
     user_id: str | None = None
-    #: One id for the whole user turn, which the per-request token ceiling counts by.
+    #: The run's own request, which the per-request token ceiling counts by.
     root_request_id: str | None = None
+    #: The request the row is booked under; see AgentConfigurable.booked_request_id.
+    booked_request_id: str | None = None
     #: The model the provider says answered (``extract_message_model``).
     model_served: str | None = None
     #: The serving UPSTREAM when the response names one — see
@@ -351,6 +353,7 @@ def call_context(
         charge_to_budget=charged,
         user_id=made_in.user_id,
         root_request_id=made_in.root_request_id,
+        booked_request_id=made_in.booked_request_id,
         conversation_id=owner.conversation_id or made_in.conversation_id,
         thread_id=made_in.thread_id,
         workflow_id=made_in.workflow_id,
@@ -502,7 +505,7 @@ def _build_ledger_document(call: _PricedCall, context: LLMCallContext) -> LLMCal
         generation_id=context.generation_id,
         conversation_id=context.conversation_id or lane.conversation_id,
         lane_thread=lane.lane_thread,
-        root_request_id=context.root_request_id,
+        root_request_id=context.booked_request_id,
         workflow_id=context.workflow_id,
         workflow_execution_id=current_workflow_execution_id(),
         job_id=worker.job_id,

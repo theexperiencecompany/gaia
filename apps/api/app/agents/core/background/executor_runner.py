@@ -81,6 +81,7 @@ from app.constants.executor import (
     EXECUTOR_ERROR_NO_ANSWER,
     EXECUTOR_ERROR_PREP_FAILED,
 )
+from app.constants.llm_ledger import LlmJob
 from app.constants.log_tags import LogTag
 from app.db.repositories.conversations import conversation_repository
 from app.helpers.agent_helpers import recent_conversation, recent_user_messages
@@ -91,7 +92,7 @@ from app.models.agent_models import (
     run_analytics_context,
 )
 from app.models.conversation_frame_models import ToolDataEvent
-from app.models.conversation_log_models import MadeInApp, WorkOutcome
+from app.models.conversation_log_models import MadeInApp, WorkOutcome, WorkRequest
 from app.models.user_models import AuthenticatedUser
 from app.override.langgraph_bigtool.utils import State
 from app.services.analytics_service import agent_run_lifecycle
@@ -105,6 +106,7 @@ from app.services.conversation.work_log import (
     WorkReport,
     record_work_carried,
     record_work_finished,
+    request_of_work,
 )
 from app.services.latency_metrics import (
     observe_executor_active,
@@ -114,6 +116,7 @@ from app.services.latency_metrics import (
     observe_executor_ttft,
     span,
 )
+from app.services.llm_attribution import work_request
 from app.utils.background_tasks import spawn_background_task
 from app.utils.errors import ConversationNotFoundError
 from app.utils.redis_utils import RedisPoolManager
@@ -908,11 +911,13 @@ async def _prepare_executor_run(
     task_id: str,
     *,
     workflow_execution_id: str | None = None,
+    carries_on: WorkRequest | None = None,
 ) -> PreparedQueuedTask | None:
     """Claim the conversation and materialize a detached run for the task, its work on the log.
 
     Built from the user alone, never a caller's configurable; a chat run adds its conversation's
     surface and the user's recent turns, so auto mode can ground its calls; a workflow's run never.
+    Its calls are booked under carries_on, the work it continues, else under a request of its own.
     None means another run holds the conversation (or Redis is down).
     """
     configurable: AgentConfigurable = {
@@ -926,6 +931,12 @@ async def _prepare_executor_run(
     # The run's owner as build_run_item records it: a wake from inside a workflow carries no
     # id, yet the run is the workflow's, and a workflow's run never borrows the chat's words.
     workflow_execution_id = workflow_execution_id or current_workflow_execution_id()
+    booked = carries_on or WorkRequest(
+        request_id=str(uuid4()),
+        job=LlmJob.CHAT if workflow_execution_id is None else LlmJob.WORKFLOW,
+    )
+    configurable["booked_request_id"] = booked.request_id
+    configurable["job"] = booked.job
     if workflow_execution_id is None:
         # What a live run inherits from comms; metering books a run without it as "system".
         source = await conversation_repository.get_source(conversation_id, user_id=user.user_id)
@@ -972,12 +983,26 @@ async def _start_executor_run(
     """
     task_id = str(uuid4())
     prepared = await _prepare_executor_run(
-        conversation_id, user, task, task_id, workflow_execution_id=workflow_execution_id
+        conversation_id,
+        user,
+        task,
+        task_id,
+        workflow_execution_id=workflow_execution_id,
+        carries_on=(
+            None
+            if continues is None
+            else await request_of_work(conversation_id, user.user_id, continues)
+        ),
     )
     if prepared is None:
         return False
-    carries_on = None if continues is None else Continuing(continues)
-    if not await record_work_carried(conversation_id, user.user_id, task_id, carries_on):
+    if not await record_work_carried(
+        conversation_id,
+        user.user_id,
+        task_id,
+        None if continues is None else Continuing(continues),
+        request=work_request(prepared.configurable),
+    ):
         await release_lock_if_owned(conversation_id, prepared.run.stream_id, task_id)
         teardown_session(prepared.run.stream_id)
         return False

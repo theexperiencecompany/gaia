@@ -46,11 +46,13 @@ from app.models.ownership_models import ExecutorIntent
 from app.models.wait_models import WaitDocument
 from app.models.work_cancel_models import WorkCancelled
 from app.services.conversation.work_log import (
+    HandOff,
     approvals_awaited_by,
     record_gaia_stop,
     record_work_started,
 )
 from app.services.hil.open_items import chat_question_answered
+from app.services.llm_attribution import work_request
 from app.services.question_service import close_question
 from app.services.workflow.execution_service import get_last_run_brief
 from app.services.workflow.playbook.check import playbook_check_brief
@@ -367,7 +369,7 @@ async def _dispatch_executor(
                 user_id,
                 task_id,
                 joins=held_task_id,
-                handoff=handoff,
+                handoff=HandOff(card=handoff, request=work_request(configurable)),
             ):
                 return _NOT_STARTED_STOPPED
             await ExecutorInbox(conversation_id).append(task_id, task)
@@ -391,7 +393,7 @@ async def _dispatch_executor(
         conversation_id,
         user_id,
         task_id,
-        handoff=handoff,
+        handoff=HandOff(card=handoff, request=work_request(configurable)),
     ):
         await release_lock_if_owned(conversation_id, stream_id, task_id)
         return _NOT_STARTED_STOPPED

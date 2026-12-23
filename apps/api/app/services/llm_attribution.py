@@ -40,6 +40,7 @@ from app.constants.llm_ledger import (
     LlmStep,
 )
 from app.models.agent_config import AgentConfigurable, StepTurnRef, agent_configurable
+from app.models.conversation_log_models import WorkRequest
 from app.services.analytics_service import AIFeature
 from shared.py.wide_events import log
 
@@ -173,6 +174,7 @@ _IDENTITY_KEYS: Final = (
     "conversation_id",
     "thread_id",
     "root_request_id",
+    "booked_request_id",
     "workflow_id",
     "active_todo_id",
     "conversation_source",
@@ -233,7 +235,10 @@ class CallRun:
     user_id: str | None
     conversation_id: str | None
     thread_id: str | None
+    #: The run's own, which the per-request token ceiling counts by.
     root_request_id: str | None
+    #: The one its calls are booked under: its own, unless it serves another request's work.
+    booked_request_id: str | None
     workflow_id: str | None
     channel: CostChannel | None
     cause_seq: int | None
@@ -288,11 +293,24 @@ def call_run(run: EnclosingRun, *, background: bool, user_id: str | None = None)
         conversation_id=_named(configurable.get("conversation_id")),
         thread_id=_named(configurable.get("thread_id")),
         root_request_id=_named(configurable.get("root_request_id")),
+        booked_request_id=_booked_request_id(configurable),
         workflow_id=_named(configurable.get("workflow_id")),
         channel=resolve_channel(configurable, background=background),
         cause_seq=resolve_cause_seq(configurable),
         step_index=run.metadata.langgraph_step,
         provider=_named(configurable.get("provider")),
+    )
+
+
+def _booked_request_id(configurable: AgentConfigurable) -> str | None:
+    return _named(configurable.get("booked_request_id") or configurable.get("root_request_id"))
+
+
+def work_request(configurable: AgentConfigurable) -> WorkRequest | None:
+    """Return what work the run starts is booked under: the run's own request and job; None when it names neither."""
+    request_id, job = _booked_request_id(configurable), _run_job(configurable)
+    return (
+        None if request_id is None or job is None else WorkRequest(request_id=request_id, job=job)
     )
 
 

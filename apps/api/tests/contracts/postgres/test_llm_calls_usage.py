@@ -311,7 +311,7 @@ class TestAgainstTheBudgetWindows:
                     model_name="deepseek/deepseek-v4-flash",
                     usage=usage,
                     provider_cost=0.02,
-                    context=replace(context, root_request_id=request),
+                    context=replace(context, booked_request_id=request),
                 )
             await asyncio.gather(*background_tasks._background_tasks)
 

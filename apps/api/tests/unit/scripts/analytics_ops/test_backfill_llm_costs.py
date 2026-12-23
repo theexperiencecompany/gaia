@@ -5,13 +5,16 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 import json
+import os
 from pathlib import Path
+import subprocess
+import sys
 from typing import Any, override
 from unittest.mock import AsyncMock, patch
 
 import httpx
 import pytest
-from scripts.analytics_ops import __main__ as cli, backfill_llm_costs as module
+from scripts.analytics_ops import backfill_llm_costs as module
 from scripts.analytics_ops.backfill_llm_costs import (
     SAMPLED_STEPS,
     Correction,
@@ -20,6 +23,7 @@ from scripts.analytics_ops.backfill_llm_costs import (
     apply,
     corrected,
     estimate,
+    main,
     make_plan,
     not_in_ledger,
     rebuilt_row,
@@ -553,15 +557,25 @@ def _planned(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
     return writes
 
 
-def _command(monkeypatch: pytest.MonkeyPatch, *args: str) -> int:
-    monkeypatch.setattr("sys.argv", ["analytics_ops", "backfill-llm-costs", *args])
-    return cli.main()
+@pytest.mark.regression
+def test_the_command_starts_in_the_image_which_ships_no_posthog_checker(tmp_path: Path) -> None:
+    """As a subcommand of analytics_ops it failed on import in the production container."""
+    started = subprocess.run(
+        [sys.executable, "-m", "scripts.analytics_ops.backfill_llm_costs", "--help"],
+        env={**os.environ, "GAIA_REPO_ROOT": str(tmp_path)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert started.returncode == 0, started.stderr
+    assert "--apply SNAPSHOT" in started.stdout
 
 
 def test_a_run_without_apply_writes_nothing(
-    _planned: AsyncMock, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    _planned: AsyncMock, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert _command(monkeypatch) == 0
+    assert main([]) == 0
 
     _planned.assert_not_awaited()
     shown = capsys.readouterr().out
@@ -570,10 +584,7 @@ def test_a_run_without_apply_writes_nothing(
 
 
 def test_apply_saves_the_old_prices_before_it_writes(
-    _planned: AsyncMock,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    tmp_path: Path,
+    _planned: AsyncMock, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     snapshot = tmp_path / "old.jsonl"
     saved: list[bool] = []
@@ -584,7 +595,7 @@ def test_apply_saves_the_old_prices_before_it_writes(
 
     _planned.side_effect = write
 
-    assert _command(monkeypatch, "--apply", str(snapshot)) == 0
+    assert main(["--apply", str(snapshot)]) == 0
 
     assert saved == [True]
     assert "repriced 2 rows and added 3" in capsys.readouterr().out

@@ -37,6 +37,7 @@ from app.constants.llm import UNATTENDED_CHANNELS
 from app.db.live_parents import live_parents
 from app.db.repositories.postgres_base import PostgresRepository
 from app.db.tables.automation import WorkflowExecutionRow, WorkflowRow
+from app.db.tables.columns import exact_usd
 from app.db.tables.conversations import ConversationRow
 from app.db.tables.usage import LLMCallRow
 from app.db.typed_sql import typed_sql
@@ -190,7 +191,7 @@ class LLMCallsRepository(PostgresRepository[LLMCallDocument, LLMCallUpdate]):
             return 0
         corrected = (
             values(column("id"), column("cost_usd"), column("cache_write_tokens"))
-            .data([(price.id, price.cost_usd, price.cache_write_tokens) for price in prices])
+            .data([(p.id, exact_usd(p.cost_usd), p.cache_write_tokens) for p in prices])
             .alias()
         )
         return await self._rowcount(

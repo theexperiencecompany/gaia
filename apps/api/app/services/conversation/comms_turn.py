@@ -1,5 +1,6 @@
 """The production turn of a comms attempt: its run config and the system prompt, context and clock around its inputs."""
 
+from collections.abc import Sequence
 from typing import Literal, cast
 from uuid import uuid4
 
@@ -37,11 +38,13 @@ from app.models.agent_config import AgentConfigurable
 from app.models.agent_models import agent_user_context
 from app.models.conversation_log_models import (
     Batch,
+    FinishedWork,
     StepClaim,
     UserMessage,
     WorkFinished,
     WorkflowFired,
     WorkflowRun,
+    WorkRequest,
 )
 from app.models.trigger_gate_models import QuietHoursBypass
 from app.services.conversation.comms_input import work_cards_note, work_files_note
@@ -116,6 +119,8 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
                 runtime_ports().log, claim.conversation_id, claim.user_id, batch.start
             )
         )
+        finished = await _finished_work(claim, batch)
+        delivers = _delivers(batch, finished)
         config = await build_agent_config(
             identity=AgentIdentity(
                 conversation_id=claim.conversation_id,
@@ -139,12 +144,14 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
                 writing_style=writing_style,
                 workflow_id=fired.workflow.id if fired else None,
                 # A user writing in a todo's chat is chatting, whatever the todo is about.
-                job=LlmJob.CHAT if said else None,
+                job=LlmJob.CHAT if said else delivers.job if delivers else None,
                 presence=presence,
             ),
         )
         configurable = cast(AgentConfigurable, config[CONF])
         configurable["conversation_step"] = step_turn_ref(claim, batch)
+        if delivers is not None:
+            configurable["booked_request_id"] = delivers.request_id
         # Whoever spoke last, a turn in a conversation an app opened serves that app's asks.
         if grant_id := await conversation_repository.connected_app_grant_id(
             claim.conversation_id, user_id=claim.user_id
@@ -160,7 +167,7 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
             config=config,
             opening=[*context.chain, *(m for m in (context.presence,) if m is not None)],
             closing=[
-                *await _decided_note(claim, batch),
+                *await _decided_note(finished),
                 *await _delivery_note(claim, batch, source),
                 context.clock,
             ],
@@ -183,18 +190,25 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
         )
 
 
-async def _decided_note(claim: StepClaim, batch: Batch) -> list[AnyMessage]:
-    """Tell a reply which of its finished work's requests the user already answered, so it never asks them again."""
+async def _finished_work(claim: StepClaim, batch: Batch) -> list[FinishedWork]:
+    """Return the finished work the batch reports, oldest first."""
     seqs = {logged.seq for logged in batch.waking if isinstance(logged.entry, WorkFinished)}
     if not seqs:
         return []
     state = await runtime_ports().log.state(claim.conversation_id, claim.user_id)
-    decided = [
-        approval_id
-        for work in state.finished_work
-        if work.seq in seqs
-        for approval_id in work.decided_approvals
-    ]
+    return [work for work in state.finished_work if work.seq in seqs]
+
+
+def _delivers(batch: Batch, finished: Sequence[FinishedWork]) -> WorkRequest | None:
+    """Return the request the attempt only delivers work for, the newest one's of several; None when it answers one of its own."""
+    if not all(isinstance(logged.entry, WorkFinished) for logged in batch.waking):
+        return None
+    return next((work.request for work in reversed(finished) if work.request is not None), None)
+
+
+async def _decided_note(finished: Sequence[FinishedWork]) -> list[AnyMessage]:
+    """Tell a reply which of its finished work's requests the user already answered, so it never asks them again."""
+    decided = [approval_id for work in finished for approval_id in work.decided_approvals]
     rows = [await approval_ledger_repository.get_by_approval_id(approval) for approval in decided]
     lines = [
         DECIDED_APPROVAL_LINE.format(summary=row.summary, outcome=row.outcome)

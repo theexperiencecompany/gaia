@@ -142,6 +142,10 @@ class AgentConfigurable(TypedDict, total=False):
     #: ``build_agent_config`` call and inherited by every child agent, so the
     #: accounting middleware's token ceiling binds across the tree.
     root_request_id: str | None
+    #: The request the run is booked under in the ledger, when that is not its own: it delivers
+    #: or carries on work another request started. The ceiling and the loop guard still count the
+    #: run by its own root_request_id, so a reply is never refused for what its work spent.
+    booked_request_id: str | None
     #: The run tree's AnalyticsContext dump, acting as the agent: stamped at the
     #: root from what started the turn and inherited whole, so a queued or
     #: resumed run is still attributed to it. Read via run_analytics_context.
@@ -275,6 +279,7 @@ class AgentConfigurableView(BaseModel):
     user_preferences: dict[str, object] | None = None
     writing_style: dict[str, object] | None = None
     root_request_id: str | None = None
+    booked_request_id: str | None = None
     analytics_context: AnalyticsContext | None = None
     presence: PresenceSnapshot | None = None
     lane: LaneConfig | None = None

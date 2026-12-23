@@ -36,12 +36,19 @@ from app.constants.cache import (
 )
 from app.constants.chat import ConversationSource
 from app.constants.executor import EXECUTOR_CARRY_TASK
+from app.constants.llm_ledger import LlmJob
 from app.constants.log_tags import LogTag
 from app.models.agent_models import InboxEntry
-from app.models.conversation_log_models import ConversationState, Reply, UserMessage
+from app.models.conversation_log_models import (
+    ConversationState,
+    Reply,
+    UserMessage,
+    WorkRequest,
+)
 from app.models.user_models import AuthenticatedUser
+from app.services.llm_attribution import work_request
 from shared.py.wide_events import log
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 from tests.unit.services.conversation.log_helpers import settled
 from tests.unit.services.conversation.runtime_doubles import Runtime
 
@@ -57,7 +64,10 @@ TASK = "summarize the thread"
 @pytest.fixture(autouse=True)
 def _carried_work_is_logged(conversation_runtime: Runtime) -> Iterator[AsyncMock]:
     """Accept every carry run's WorkStarted on the conversation log; the refusal has its own test."""
-    with patch.object(er, "record_work_carried", AsyncMock(return_value=True)) as logged:
+    with (
+        patch.object(er, "record_work_carried", AsyncMock(return_value=True)) as logged,
+        patch.object(er, "request_of_work", AsyncMock(return_value=None)),
+    ):
         yield logged
 
 
@@ -508,3 +518,50 @@ class TestARunTheLogRefuses:
         (run,) = prepared
         assert get_session(run.run.stream_id) is None
         assert await get_lock_holder(CONVERSATION) is None
+
+
+class TestWhatACarryRunIsBookedUnder:
+    """One message's cost runs on through the approval it waited for."""
+
+    @pytest.mark.regression
+    async def test_a_run_continuing_work_is_booked_under_what_started_it(
+        self, fake_redis, _carried_work_is_logged: AsyncMock
+    ) -> None:
+        """An approved email booked its send as a new chat, whatever the work it came from was."""
+        asked = WorkRequest(request_id="the-message", job=LlmJob.EMAIL_THREAD)
+        found = AsyncMock(return_value=asked)
+        with (
+            patch.object(er, "request_of_work", found),
+            patch.object(er, "_spawn_detached_run") as spawn,
+        ):
+            await er._start_executor_run(
+                CONVERSATION, AuthenticatedUser(user_id="u1"), TASK, continues="t-asked"
+            )
+
+        found.assert_awaited_once_with(CONVERSATION, "u1", "t-asked")
+        assert last_await(_carried_work_is_logged).kwargs["request"] == asked
+        assert work_request(spawn.call_args.args[0].configurable) == asked
+
+    @pytest.mark.parametrize(
+        ("execution_id", "job"), [(None, LlmJob.CHAT), ("exec-1", LlmJob.WORKFLOW)]
+    )
+    async def test_a_run_continuing_nothing_known_opens_a_request_of_its_own(
+        self,
+        fake_redis,
+        _carried_work_is_logged: AsyncMock,
+        execution_id: str | None,
+        job: LlmJob,
+    ) -> None:
+        with patch.object(er, "_spawn_detached_run") as spawn:
+            await er._start_executor_run(
+                CONVERSATION,
+                AuthenticatedUser(user_id="u1"),
+                TASK,
+                workflow_execution_id=execution_id,
+            )
+
+        booked = work_request(spawn.call_args.args[0].configurable)
+        assert booked is not None
+        assert UUID(booked.request_id)
+        assert booked.job is job
+        assert last_await(_carried_work_is_logged).kwargs["request"] == booked
