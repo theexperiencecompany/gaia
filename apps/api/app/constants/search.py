@@ -25,6 +25,13 @@ CRAWL4AI_SINGLE_TOTAL_TIMEOUT_SECONDS = 35.0
 # full-page scroll. Without it, a heavy page is cut off mid-extraction.
 CRAWL4AI_PROCESSING_MARGIN_SECONDS = 45.0
 
+# Obscura's share of a batch's time; Chrome gets the rest for the pages Obscura failed.
+CRAWL_OBSCURA_TIME_SHARE = 0.5
+# Obscura reading less raw markdown than this off a page may have missed it: Chrome reads it too.
+CRAWL_THIN_PAGE_CHARS = 200
+# Chrome's reading replaces a thin one only when it is this many times longer.
+CRAWL_CHROME_MIN_GAIN = 2
+
 # Deep research crawl batch settings
 DEEP_RESEARCH_CRAWL4AI_BATCH_TIMEOUT_SECONDS = 120.0
 DEEP_RESEARCH_CRAWL4AI_SEMAPHORE_COUNT = 5

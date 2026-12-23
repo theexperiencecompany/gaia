@@ -3,7 +3,7 @@ from collections import defaultdict, deque
 from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 import contextlib
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Any, Protocol, cast
 from urllib.parse import urlsplit, urlunsplit
 
@@ -19,9 +19,13 @@ from app.constants.search import (
     CRAWL4AI_CLOSE_TIMEOUT_SECONDS,
     CRAWL4AI_PROCESSING_MARGIN_SECONDS,
     CRAWL4AI_WAIT_UNTIL,
+    CRAWL_CHROME_MIN_GAIN,
+    CRAWL_OBSCURA_TIME_SHARE,
+    CRAWL_THIN_PAGE_CHARS,
 )
 from app.utils.background_tasks import spawn_background_task
 from app.utils.concurrency import loop_bound_semaphore
+from app.utils.crawl_chrome_hosts import needs_chrome, remember_needs_chrome
 from app.utils.crawl_obscura import crawl_obscura
 from app.utils.crawl_proxy import crawl_egress_proxy_url
 from app.utils.url_safety import assert_public_http_url, assert_safe_url_shape
@@ -65,6 +69,20 @@ class CrawlBatchParams:
     thorough: bool = False
 
 
+@dataclass
+class _Fetched:
+    """What one engine read off a batch of URLs."""
+
+    contents: dict[str, str] = field(default_factory=dict)
+    errors: dict[str, str] = field(default_factory=dict)
+    #: Characters of raw markdown read off each URL, before any relevance filter or cap.
+    read_chars: dict[str, int] = field(default_factory=dict)
+
+    def missed(self, url: str) -> bool:
+        """Whether this engine failed the URL or read next to nothing off it."""
+        return url not in self.contents or self.read_chars[url] < CRAWL_THIN_PAGE_CHARS
+
+
 def _build_markdown_generator(content_query: str | None = None) -> DefaultMarkdownGenerator:
     """Build a markdown generator tuned for clean, LLM-ready output.
 
@@ -91,7 +109,7 @@ def _build_markdown_generator(content_query: str | None = None) -> DefaultMarkdo
 def _build_run_config(params: CrawlBatchParams) -> CrawlerRunConfig:
     """Build a crawl run config.
 
-    thorough scrolls the whole page, waits for late JS/animations, and enables magic (overlay handling + light stealth) to capture lazy-loaded content — several times slower, so batch crawls (deep research) leave it off. networkidle is deliberately not used: it hangs on SPAs with persistent connections.
+    thorough scrolls the whole page, waits for late JS/animations, and enables magic (light stealth) to capture lazy-loaded content — several times slower, so batch crawls (deep research) leave it off. networkidle is deliberately not used: it hangs on SPAs with persistent connections.
     """
     kwargs: dict[str, Any] = {
         "page_timeout": params.page_timeout_ms,
@@ -100,7 +118,9 @@ def _build_run_config(params: CrawlBatchParams) -> CrawlerRunConfig:
         "markdown_generator": _build_markdown_generator(params.content_query),
         "excluded_tags": _EXCLUDED_TAGS,
         "word_count_threshold": 10,
-        "remove_overlay_elements": True,
+        # crawl4ai's overlay remover deletes any large absolutely positioned element,
+        # which on Wikipedia is the article itself.
+        "remove_overlay_elements": False,
         "verbose": False,
     }
     if params.thorough:
@@ -163,17 +183,22 @@ def _spawn_shielded_close(crawler: AsyncWebCrawler, context_name: str) -> asynci
 
 
 @asynccontextmanager
-async def managed_crawler(*, context_name: str = "crawl4ai") -> AsyncGenerator[AsyncWebCrawler]:
-    """Yield a started AsyncWebCrawler for the active engine, whose teardown survives cancellation.
+async def managed_crawler(
+    *, context_name: str = "crawl4ai", on_chrome: bool = False
+) -> AsyncGenerator[AsyncWebCrawler]:
+    """Yield a started AsyncWebCrawler for the active engine, or for Chromium when on_chrome.
 
-    async with AsyncWebCrawler runs close() inside __aexit__, so a CancelledError
-    mid-close orphans the Playwright driver subprocess (~50-130 MB each).
-    Detaching close() as its own task keeps the caller's cancellation from
-    interrupting it; browser_reaper is the backstop for anything that slips through.
+    close() runs detached: a CancelledError landing inside AsyncWebCrawler's own
+    __aexit__ orphans the Playwright driver (~50-130 MB each). browser_reaper is
+    the backstop for anything that slips through.
     """
     async with contextlib.AsyncExitStack() as engine_hold:
         # The crawl Obscura is held for the crawler's life, so it is never replaced under it.
-        cdp_url = await engine_hold.enter_async_context(crawl_obscura()) if _is_obscura() else None
+        cdp_url = (
+            await engine_hold.enter_async_context(crawl_obscura())
+            if _is_obscura() and not on_chrome
+            else None
+        )
         proxy_url = await crawl_egress_proxy_url()
         crawler = AsyncWebCrawler(config=_browser_config(cdp_url, proxy_url=proxy_url))
 
@@ -323,6 +348,13 @@ def _extract_content_or_error(
     return None, str(error_message or f"{context_name} returned empty content")
 
 
+def _raw_chars(result: object) -> int:
+    """Length of everything the engine read off the page, before any relevance filter."""
+    markdown = getattr(result, "markdown", None)
+    raw = markdown if isinstance(markdown, str) else getattr(markdown, "raw_markdown", None)
+    return len(raw.strip()) if isinstance(raw, str) else 0
+
+
 async def _recover_with_single_url_crawls(
     urls: Sequence[str],
     params: CrawlBatchParams,
@@ -392,8 +424,9 @@ async def _batch_fetch_per_url(
     *,
     run_config: CrawlerRunConfig,
     params: CrawlBatchParams,
-) -> tuple[dict[str, str], dict[str, str]]:
-    """Fetch each URL with its own crawler and context, concurrently (the Obscura path).
+    on_chrome: bool = False,
+) -> _Fetched:
+    """Fetch each URL with its own crawler and context, concurrently.
 
     Concurrency is bounded by semaphore_count and the process-wide browser cap;
     each URL by a page-derived timeout; the whole batch by total_timeout_seconds,
@@ -410,13 +443,15 @@ async def _batch_fetch_per_url(
         ),
     )
     sem = asyncio.Semaphore(max(1, params.semaphore_count))
-    contents: dict[str, str] = {}
-    errors: dict[str, str] = {}
+    fetched = _Fetched()
+    contents, errors = fetched.contents, fetched.errors
 
     async def fetch(url: str) -> None:
         async with sem, get_browser_semaphore():
             try:
-                async with managed_crawler(context_name=context_name) as crawler:
+                async with managed_crawler(
+                    context_name=context_name, on_chrome=on_chrome
+                ) as crawler:
                     result = await asyncio.wait_for(
                         crawler.arun(url=url, config=run_config), timeout=per_url_timeout
                     )
@@ -440,6 +475,7 @@ async def _batch_fetch_per_url(
             )
             if content is not None:
                 contents[url] = content
+                fetched.read_chars[url] = _raw_chars(result)
             elif error is not None:
                 errors[url] = error
 
@@ -452,7 +488,50 @@ async def _batch_fetch_per_url(
         for url in urls:
             if url not in contents and url not in errors:
                 errors[url] = f"{context_name} batch timed out after {total_timeout_seconds:.0f}s"
-    return contents, errors
+    return fetched
+
+
+async def _fetch_obscura_then_chrome(
+    urls: Sequence[str], *, run_config: CrawlerRunConfig, params: CrawlBatchParams
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Read each URL on Obscura, and on Chrome the ones it misses or is known to miss."""
+    deadline = asyncio.get_running_loop().time() + params.total_timeout_seconds
+    known = await asyncio.gather(*(needs_chrome(url) for url in urls))
+    on_obscura = [url for url, chrome in zip(urls, known) if not chrome]
+    first = _Fetched()
+    if on_obscura:
+        share = params.total_timeout_seconds * CRAWL_OBSCURA_TIME_SHARE
+        first = await _batch_fetch_per_url(
+            on_obscura, run_config=run_config, params=replace(params, total_timeout_seconds=share)
+        )
+    missed = [url for url in urls if first.missed(url)]
+    left = deadline - asyncio.get_running_loop().time()
+    if not missed or left <= 0:
+        return first.contents, first.errors
+
+    second = await _batch_fetch_per_url(
+        missed,
+        run_config=run_config,
+        params=replace(params, total_timeout_seconds=left),
+        on_chrome=True,
+    )
+    gained = [
+        url
+        for url in missed
+        if second.read_chars.get(url, 0)
+        >= max(1, first.read_chars.get(url, 0) * CRAWL_CHROME_MIN_GAIN)
+    ]
+    # Only a site Obscura just missed: renewing a known one would never let Obscura try it again.
+    await asyncio.gather(*(remember_needs_chrome(url) for url in gained if url in on_obscura))
+    log.set_ns(
+        "crawl",
+        obscura_tried=len(on_obscura),
+        chrome_tried=len(missed),
+        chrome_gained=len(gained),
+    )
+    contents = {**first.contents, **{url: second.contents[url] for url in gained}}
+    errors = {**first.errors, **second.errors}
+    return contents, {url: error for url, error in errors.items() if url not in contents}
 
 
 def _map_results_to_urls(
@@ -548,12 +627,11 @@ async def batch_fetch_with_crawl4ai(
     urls: Sequence[str],
     params: CrawlBatchParams,
 ) -> tuple[dict[str, str], dict[str, str]]:
-    """Fetch multiple URLs with crawl4ai.
+    """Fetch multiple URLs with crawl4ai: Chromium in one arun_many, Obscura a crawler per URL.
 
-    Chromium runs them through one crawler's arun_many; Obscura fans out to one
-    crawler and context per URL instead, since arun_many's shared-context mode
-    breaks on Obscura. Pass content_query to rank content by relevance (BM25)
-    instead of returning full raw markdown; pass thorough for richer captures.
+    Chrome then reads what Obscura missed. Pass content_query to rank content by
+    relevance (BM25) instead of returning full raw markdown; pass thorough for
+    richer captures.
     """
     if not urls:
         return {}, {}
@@ -577,7 +655,7 @@ async def batch_fetch_with_crawl4ai(
     # context break per-page evaluation) but drives concurrent contexts cleanly.
     # Verified: arun_many fails 3/4 URLs on Obscura, per-URL crawlers succeed 4/4.
     if _is_obscura():
-        contents, fetch_errors = await _batch_fetch_per_url(
+        contents, fetch_errors = await _fetch_obscura_then_chrome(
             urls, run_config=run_config, params=params
         )
         return contents, {**errors, **fetch_errors}
