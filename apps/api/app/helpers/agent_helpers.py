@@ -203,11 +203,10 @@ def background_authorization(
     execution_mode: str,
     workflow_title: str = "",
     workflow_description: str = "",
-    todo_title: str = "",
 ) -> list[str]:
     """Append a background run's schedule text as standing authorization.
 
-    A scheduled workflow/todo is a standing directive, so its human-written
+    A scheduled workflow is a standing directive, so its human-written
     display fields (title, description ONLY) authorize like a live turn's words —
     the judge grounds calls against them verbatim. Step lists and execution
     prompts may be LLM-generated and never authorize; interactive runs pass through.
@@ -223,9 +222,6 @@ def background_authorization(
             + (f": {title}" if title else "")
             + (f". {description}" if description else "")
         )
-    label = todo_title.strip()
-    if label and not any(label in turn for turn in turns):
-        extra.append(f"Tracked todo: {label}")
     if not extra:
         return turns
     return turns + [clip_text(text, HIL_JUDGE_MAX_TURN_CHARS) for text in extra]

@@ -321,6 +321,9 @@ def _question(asked_at: datetime, todo_id: str = "d7071d09ca908f903e13d1b4") -> 
     )
 
 
+#: A todo whose title code wrote, which counts as asked for whatever chat it came from.
+_CODES_OWN = {"external_ref": ExternalRef(source=ExternalRefSource.APP_LEARNER, id="apps")}
+
 QUESTION_TEXT = "Share the Hospitality Program Tasks database with GAIA?"
 
 
@@ -330,7 +333,10 @@ def _answered() -> TriggerOrigin:
         subscription_id="3187f6f0c9a8a087131fdcd8",
         trigger_name=QUESTION_ANSWERED_TRIGGER,
         payload=QuestionAnsweredPayload(
-            conversation_id=TODO_CHAT_ID, question=QUESTION_TEXT, answer="Use Tasks."
+            conversation_id=TODO_CHAT_ID,
+            question=QUESTION_TEXT,
+            answer="Use Tasks.",
+            in_their_words=True,
         ).model_dump(),
     )
 
@@ -1796,6 +1802,8 @@ class TestAnAnswerContinuesTheRunThatAsked:
         assert request.conversation_id == TODO_CHAT_ID
         assert request.fresh_thread is False
         assert request.task == question_answered_brief(QUESTION_TEXT, "Use Tasks.")
+        # Nobody is known to have asked for the todo, so the answer is all they said.
+        assert request.their_words == ("Use Tasks.",)
 
     async def test_any_other_wake_starts_a_new_run(self):
         met = TriggerOrigin(
@@ -5100,7 +5108,7 @@ class TestResumeTrackedTodo:
 
     async def test_continues_the_parked_conversation_not_a_fresh_one(self) -> None:
         """The parked run's thread holds its reasoning and partial results — a fresh uuid would orphan all of it."""
-        run = await self._resume(_ResumeJob("conv-parked", "Send briefing"))
+        run = await self._resume(_ResumeJob("conv-parked", "Send briefing"), doc=_doc(**_CODES_OWN))
 
         assert run.result == "resumed:d7071d09ca908f903e13d1b4"
         request = last_await(run.agent).args[0]
@@ -5108,6 +5116,7 @@ class TestResumeTrackedTodo:
         # Its own thread too: a reset would drop the very thread it continues.
         assert request.fresh_thread is False
         assert request.user is run.user
+        assert request.their_words == ("Tracked todo: Check the deploy",)
         run = request.todo_run
         assert (run.todo_id, run.trigger_type, run.runs_once, run.title, run.message_class) == (
             "d7071d09ca908f903e13d1b4",
@@ -5738,7 +5747,7 @@ class TestContinueTrackedTodo:
 
     async def test_it_resumes_the_paused_run_and_frees_the_todos_lock(self) -> None:
         pool, agent, paused = _pool(), AsyncMock(), _paused_run()
-        with self._patched(pool, agent, doc=_doc(user_id="user-7")):
+        with self._patched(pool, agent, doc=_doc(user_id="user-7", **_CODES_OWN)):
             result = await continue_tracked_todo({}, paused)
 
         assert result == f"continued:{_paused_run().todo_id}"
@@ -5756,6 +5765,7 @@ class TestContinueTrackedTodo:
             False,
         )
         assert request.user.user_id == "user-7"
+        assert request.their_words == ("Tracked todo: Check the deploy",)
         assert pool.set.await_args.args[0] == RUN_LOCK_KEY.format(todo_id=_paused_run().todo_id)
         pool.delete.assert_awaited_once_with(RUN_LOCK_KEY.format(todo_id=_paused_run().todo_id))
 
