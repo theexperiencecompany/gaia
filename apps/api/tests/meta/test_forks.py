@@ -189,19 +189,33 @@ def test_b():
     assert "Timeout" in done.stdout
 
 
+MEASURES_ITS_OWN = """
+    import coverage
+    own = coverage.Coverage(data_file=None)
+    own.start()
+    own.stop()
+"""
+
+
 @pytest.mark.unit
-@pytest.mark.parametrize("context", [(), ("--cov-context=test",)], ids=["plain", "contexts"])
-def test_coverage_counts_what_every_worker_ran(tmp_path: Path, context: tuple[str, ...]) -> None:
+@pytest.mark.parametrize(
+    ("before", "context"),
+    [("", ()), ("", ("--cov-context=test",)), (MEASURES_ITS_OWN, ())],
+    ids=["plain", "contexts", "a test measures its own"],
+)
+def test_coverage_counts_what_every_worker_ran(
+    tmp_path: Path, before: str, context: tuple[str, ...]
+) -> None:
     lines = "\n".join(f"def f{n}():\n    return {n}" for n in range(12))
     suite = _suite(
         tmp_path,
-        """
+        f"""
 import pytest
 import measured
 
 @pytest.mark.parametrize("n", range(12))
-def test_it(n):
-    assert getattr(measured, f"f{n}")() == n
+def test_it(n):{before}
+    assert getattr(measured, f"f{{n}}")() == n
 """,
     )
     (suite / "measured.py").write_text(lines + "\ndef never():\n    return 1\n")

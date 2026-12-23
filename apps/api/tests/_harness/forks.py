@@ -24,6 +24,7 @@ from _pytest.capture import CaptureManager
 from _pytest.reports import TestReport
 from _pytest.terminal import TerminalReporter
 from _pytest.tmpdir import TempPathFactory
+from coverage import Coverage
 import pytest
 
 #: Chunks per worker: few enough that a module's fixtures are reused, enough to end together.
@@ -188,6 +189,7 @@ def _work(
     code = 1
     try:
         _become_worker(session.config, name, count, parent)
+        coverage = _own_coverage(session.config)
         indexes = _indexes(work)
         current = next(indexes, None)
         while current is not None:
@@ -198,7 +200,9 @@ def _work(
             item.config.hook.pytest_runtest_protocol(item=item, nextitem=upcoming)
             parent.send(Finished())
             current = following
-        _save_coverage(session.config)
+        if coverage is not None:
+            coverage.stop()
+            coverage.save()
         code = 0
     except BaseException:  # the one place left to say why, before the process is gone
         parent.send(Broke(traceback.format_exc()))
@@ -239,10 +243,22 @@ def _tmp_factory(config: pytest.Config) -> TempPathFactory:
     return factory
 
 
-def _save_coverage(config: pytest.Config) -> None:
-    """Write what this worker traced beside the parent's file, which pytest-cov then combines."""
+def _own_coverage(config: pytest.Config) -> Coverage | None:
+    """Measure this worker in a session of its own, as coverage does after any fork.
+
+    The inherited one is dropped the moment a test starts another. pytest-cov combines
+    what each worker saves beside the parent's file.
+    """
     plugin = config.pluginmanager.get_plugin("_cov")
     controller = getattr(plugin, "cov_controller", None)
-    if controller is not None:
-        controller.cov.stop()
-        controller.cov.save()
+    if controller is None:
+        return None
+    controller.cov.stop()
+    controller.cov = Coverage(
+        source=controller.cov_source,
+        branch=controller.cov_branch,
+        data_suffix=True,
+        config_file=controller.cov_config,
+    )
+    controller.cov.start()
+    return cast("Coverage", controller.cov)
