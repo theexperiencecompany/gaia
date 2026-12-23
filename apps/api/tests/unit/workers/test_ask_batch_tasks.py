@@ -25,7 +25,11 @@ from app.constants.notifications import (
 )
 from app.constants.waits import AskAnnouncement, WaitCondition, WaiterKind
 from app.constants.workflows import WorkflowDelivery
-from app.models.notification.details_models import AsksNotification, QuestionNotification
+from app.models.notification.details_models import (
+    AsksNotification,
+    BrowserStepNotification,
+    QuestionNotification,
+)
 from app.models.notification.notification_models import notification_id
 from app.models.tell_models import (
     AccountSignedOut,
@@ -463,6 +467,9 @@ async def test_a_sign_in_and_the_question_about_it_are_one_item(world: World) ->
 
     tell = _tell(world)
     assert [f.kind for f in tell.facts] == ["browser"]
+    assert tell.details == BrowserStepNotification(
+        kind=NotificationKind.BROWSER_STEP, conversation_id="chat-1"
+    )
     assert world.announced == [wid(1)]
     assert world.handoffs == {}
 

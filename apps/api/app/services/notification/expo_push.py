@@ -75,7 +75,7 @@ def _expo_message(message: PushMessage) -> dict[str, object]:
         "tag": same,
         **({"threadId": message.data.conversation_id} if message.data.conversation_id else {}),
         "ttl": message.ttl_seconds,
-        "data": message.data.model_dump(mode="json", exclude_none=True),
+        "data": message.data.model_dump(exclude_none=True),
     }
 
 
