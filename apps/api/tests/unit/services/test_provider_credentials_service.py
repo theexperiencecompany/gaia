@@ -10,6 +10,7 @@ the runtime-config subscriber runs when another pod's update arrives.
 import json
 import time
 from typing import Any
+from unittest.mock import patch
 
 from cryptography.fernet import Fernet
 import pytest
@@ -827,3 +828,20 @@ class TestCacheLifecycle:
         service_module.invalidate_locally(CredentialProviderName.GEMINI)
 
         assert runs == ["ran"]
+
+
+async def test_several_changed_providers_are_all_dropped_but_refresh_the_consumers_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    refreshes: list[int] = []
+    changed = (CredentialProviderName.GEMINI, CredentialProviderName.OPENROUTER)
+    monkeypatch.setattr(service_module, "_local_invalidation_hooks", [lambda: refreshes.append(1)])
+    monkeypatch.setattr(service_module, "_cache", dict.fromkeys(changed, (0.0, None)))
+    with patch.object(service_module.providers, "reset") as reset:
+        service_module.invalidate_locally(*changed)
+
+    assert service_module._cache == {}
+    assert [call.args[0] for call in reset.call_args_list] == [
+        service_module.PROVIDER_SPECS[provider].registry_key for provider in changed
+    ]
+    assert refreshes == [1]

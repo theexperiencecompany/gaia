@@ -103,7 +103,7 @@ async def replay(behaviour: Behaviour) -> None:
         patch.object(channel_listener, "RESUBSCRIBE_SECONDS", 0),
         patch.object(runtime_config_subscriber, "load_user_toolkits", load_user_toolkits),
         patch.object(runtime_config_subscriber, "load_instance_toolkits", AsyncMock()),
-        patch.object(runtime_config_subscriber, "invalidate_locally", lambda _provider: None),
+        patch.object(runtime_config_subscriber, "invalidate_locally", lambda *_providers: None),
     ):
         await scheduler.spawn(LISTENER, runtime_config_subscriber.runtime_config_listener.run())
         try:

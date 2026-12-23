@@ -19,12 +19,15 @@ from contextlib import suppress
 import json
 import re
 from unittest.mock import AsyncMock, patch
+from uuid import uuid4
 
 from mcp.shared.exceptions import McpError
 import pytest
+from redis.asyncio import ConnectionPool, Redis
 
 from app.constants.device_bridge import DEVICE_REVOKE_CHANNEL
 from app.constants.log_tags import LogTag
+from app.db.redis import redis_cache
 import app.services.device.bridge as bridge_module
 from app.services.device.connection_manager import device_connection_manager
 from app.services.device.revoke_listener import device_revoke_listener
@@ -248,21 +251,29 @@ class TestRevokeListener:
         socket = AsyncMock()
         device_connection_manager.add("dev-missed", socket)
         active = AsyncMock(return_value={"dev-missed"})
+        # A client with a name, so only its connection is dropped: CI's workers share this Redis.
+        name = f"revoke-listener-{uuid4().hex}"
+        pool = ConnectionPool(**real_redis.connection_pool.connection_kwargs)
+        pool.connection_kwargs["client_name"] = name
+        own = Redis(connection_pool=pool)
         try:
             with (
+                patch.object(redis_cache, "redis", own),
                 patch(ACTIVE_DEVICES, active),
                 patch("app.core.channel_listener.RESUBSCRIBE_SECONDS", 0.5),
             ):
                 device_revoke_listener.start()
                 await _wait_until(lambda: active.await_count == 1)
-                assert await real_redis.execute_command("CLIENT", "KILL", "TYPE", "pubsub") >= 1
+                [listening] = [c for c in await real_redis.client_list() if c["name"] == name]
                 active.return_value = set()
-                assert await real_redis.publish(DEVICE_REVOKE_CHANNEL, "dev-missed") == 0
+                await real_redis.client_kill_filter(_id=listening["id"])
+                await real_redis.publish(DEVICE_REVOKE_CHANNEL, "dev-missed")
 
                 await _wait_until(lambda: socket.close.await_count > 0)
         finally:
             device_connection_manager.remove("dev-missed", socket)
             await device_revoke_listener.stop()
+            await own.aclose()
 
 
 @pytest.mark.service

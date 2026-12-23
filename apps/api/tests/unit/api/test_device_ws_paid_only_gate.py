@@ -114,7 +114,7 @@ async def test_a_user_who_just_paid_connects_off_the_row_not_the_stale_cache() -
         ),
         patch("app.decorators.entitlements.invalidate_plan_cache", new_callable=AsyncMock),
         patch(f"{MODULE}.device_connection_manager"),
-        patch(f"{MODULE}.close_revoked", new_callable=AsyncMock),
+        patch(f"{MODULE}.close_revoked", new_callable=AsyncMock, return_value=[]),
         patch(f"{MODULE}.mark_online", new_callable=AsyncMock),
         patch(f"{MODULE}.mark_offline", new_callable=AsyncMock),
         patch(f"{MODULE}._down_relay", _subscribed_relay),

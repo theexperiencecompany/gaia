@@ -43,12 +43,13 @@ async def _dispatch_revoke(device_id: str) -> None:
             await websocket.close(code=1008)
 
 
-async def close_revoked(device_ids: list[str]) -> None:
-    """Close this pod's socket of each device in device_ids that is no longer active."""
+async def close_revoked(device_ids: list[str]) -> list[str]:
+    """Close this pod's socket of each device in device_ids that is no longer active; return those."""
     active = await active_device_ids(device_ids)
-    for device_id in device_ids:
-        if device_id not in active:
-            await _dispatch_revoke(device_id)
+    revoked = [device_id for device_id in device_ids if device_id not in active]
+    for device_id in revoked:
+        await _dispatch_revoke(device_id)
+    return revoked
 
 
 async def _close_revokes_missed() -> None:

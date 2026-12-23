@@ -57,3 +57,10 @@ async def test_a_revoke_nobody_heard_closes_the_socket_on_the_next_subscribe(
     await _listen_once([], active={"dev-active"})
 
     _assert_only_the_revoked_one_closed(sockets)
+
+
+async def test_the_check_says_which_devices_it_closed(sockets: dict[str, AsyncMock]) -> None:
+    with patch(f"{MODULE}.active_device_ids", AsyncMock(return_value={"dev-active"})):
+        assert await revoke_listener.close_revoked(["dev-active", "dev-revoked"]) == ["dev-revoked"]
+
+    _assert_only_the_revoked_one_closed(sockets)

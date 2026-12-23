@@ -92,7 +92,7 @@ async def _run_handler(ws, relay, enqueue, receive=None, **replaced):
             **{
                 "_heartbeat": AsyncMock(),
                 "mark_online": AsyncMock(),
-                "close_revoked": AsyncMock(),
+                "close_revoked": AsyncMock(return_value=[]),
                 **replaced,
             },
         ),
@@ -487,6 +487,7 @@ async def test_a_revoke_during_the_dial_is_checked_once_the_socket_is_registered
 
     async def close_revoked(device_ids):
         order.append(device_ids)
+        return []
 
     async def relay(websocket, device_id, sessions, ready=None):
         order.append("relay")
@@ -531,3 +532,21 @@ async def test_a_socket_whose_revoke_check_fails_is_closed_and_forgotten() -> No
 
     assert [w["error"] for w in event["warnings"]] == ["db away"]
     ws.close.assert_awaited_once_with()
+
+
+async def test_a_device_revoked_during_the_dial_is_not_shown_online_or_warmed_up() -> None:
+    ws, mark_online, enqueue, relay = _socket(), AsyncMock(), AsyncMock(), AsyncMock()
+
+    async with captured_wide_event() as event:
+        receive = await _run_handler(
+            ws,
+            relay,
+            enqueue,
+            close_revoked=AsyncMock(return_value=["d1"]),
+            mark_online=mark_online,
+        )
+
+    for skipped in (mark_online, enqueue, relay, receive):
+        skipped.assert_not_called()
+    ws.close.assert_awaited_once_with()
+    assert event["disconnect_reason"] == "device_revoked"

@@ -129,7 +129,9 @@ async def device_ws(websocket: WebSocket) -> None:
     tasks: list[asyncio.Task[None]] = []
     try:
         # A revoke since the check above found no socket here to close.
-        await close_revoked([device_id])
+        if await close_revoked([device_id]):
+            log.set(disconnect_reason="device_revoked")
+            return
         # last_seen_at was just written by the token exchange (rotate_refresh_token)
         # that immediately precedes every dial; presence lives in Redis, so no
         # second Postgres write here.

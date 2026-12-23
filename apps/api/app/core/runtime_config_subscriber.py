@@ -93,8 +93,7 @@ async def _apply_update(data: str | bytes) -> None:
 
 async def _reload_everything() -> None:
     """Re-read all runtime configuration: a missed update names no scope, and a built client never expires."""
-    for provider in CredentialProviderName:
-        invalidate_locally(provider)
+    invalidate_locally(*CredentialProviderName)
     invalidate_auth_config_cache()
     await load_instance_toolkits()
     await load_user_toolkits()

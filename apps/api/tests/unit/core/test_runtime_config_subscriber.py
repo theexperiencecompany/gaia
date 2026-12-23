@@ -26,8 +26,8 @@ def applied(monkeypatch) -> list[str]:
     """
     calls: list[str] = []
 
-    def _record(provider: str) -> None:
-        calls.append(provider)
+    def _record(*providers: str) -> None:
+        calls.extend(providers)
 
     monkeypatch.setattr(subscriber_module, "invalidate_locally", _record)
     return calls
