@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowRight02Icon, SparklesIcon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import * as m from "motion/react-m";
 import { useRouter } from "next/navigation";
 import { GaiaButton } from "@/components/shared/GaiaButton";
@@ -20,7 +21,7 @@ export function StarterPromptsCard({ prompts }: StarterPromptsCardProps) {
     <m.div
       variants={CARD_VARIANTS}
       transition={CARD_TRANSITION}
-      className="w-full rounded-2xl bg-card p-4"
+      className={surfaceVariants({ className: "w-full" })}
     >
       <div className="mb-3 flex items-center gap-2">
         <SparklesIcon size={14} className="text-ink-faint" />

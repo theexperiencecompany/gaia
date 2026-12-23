@@ -10,6 +10,7 @@ import {
 } from "@icons";
 import { BROWSER_STATUS_META } from "@shared/cards/browser-task";
 import { RecapSlideshow } from "@shared/cards/RecapSlideshow";
+import { surfaceVariants } from "@shared/cards/surface";
 import { formatRelativeDate } from "@shared/utils";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -167,7 +168,11 @@ function TaskRow({
   return (
     <>
       <div
-        className={`group flex items-center gap-3 rounded-2xl bg-panel p-2.5 transition-colors ${hasRecap ? "cursor-pointer hover:bg-card-hover" : ""}`}
+        className={surfaceVariants({
+          tone: "panel",
+          size: "sm",
+          className: `group flex items-center gap-3 transition-colors ${hasRecap ? "cursor-pointer hover:bg-card-hover" : ""}`,
+        })}
         onClick={openRecap}
         onKeyDown={openRecap && ((e) => e.key === "Enter" && openRecap())}
         role={hasRecap ? "button" : undefined}
@@ -226,7 +231,14 @@ export function BrowserTaskHistory() {
           <Skeleton className="h-16 w-full rounded-2xl" />
         </div>
       ) : error ? (
-        <div className="flex flex-col items-center gap-3 rounded-2xl bg-panel p-6 text-center text-sm text-ink-muted">
+        <div
+          className={surfaceVariants({
+            tone: "panel",
+            size: "lg",
+            className:
+              "flex flex-col items-center gap-3 text-center text-sm text-ink-muted",
+          })}
+        >
           <span>Couldn&apos;t load your browser tasks.</span>
           <GaiaButton
             size="sm"
@@ -237,7 +249,14 @@ export function BrowserTaskHistory() {
           </GaiaButton>
         </div>
       ) : tasks.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-3 rounded-2xl bg-panel p-8 text-center">
+        <div
+          className={surfaceVariants({
+            tone: "panel",
+            size: "lg",
+            className:
+              "flex flex-col items-center justify-center gap-3 text-center",
+          })}
+        >
           <div className="rounded-full bg-inset p-3">
             <AiWebBrowsingIcon className="size-5 text-ink-faint" />
           </div>

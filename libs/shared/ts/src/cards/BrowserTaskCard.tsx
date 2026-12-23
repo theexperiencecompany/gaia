@@ -20,6 +20,7 @@ import { BrowserStatusChip } from "./BrowserStatusChip";
 import { BrowserStepRow } from "./BrowserStepRow";
 import { HandoffPrompt } from "./HandoffPrompt";
 import { RecapSlideshow } from "./RecapSlideshow";
+import { surfaceVariants } from "./surface";
 import { useBrowserTask } from "./useBrowserTask";
 
 const accordionStyles = accordionVariants({ density: "compact" });
@@ -106,7 +107,7 @@ export function BrowserTaskCard({ data, emittedAt }: BrowserTaskCardProps) {
   );
 
   return (
-    <Box className="w-full max-w-lg rounded-2xl bg-card p-4">
+    <Box className={surfaceVariants({ className: "w-full max-w-lg" })}>
       {panel}
       <Box className="flex items-center gap-2">
         <AiWebBrowsingIcon className="size-4 text-ink-muted" />

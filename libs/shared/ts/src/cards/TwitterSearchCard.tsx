@@ -15,6 +15,7 @@ import type {
 import { formatCompactNumber } from "../utils/formatters";
 import { TwitterIcon } from "./brand-icons";
 import { CollapsibleList } from "./CollapsibleList";
+import { surfaceVariants } from "./surface";
 
 const formatDate = (dateStr?: string) => {
   if (!dateStr) return "";
@@ -38,7 +39,10 @@ function TwitterCard({ tweet }: { tweet: TwitterSearchTweet }) {
   return (
     <ExternalLink
       href={`https://twitter.com/${author.username}/status/${tweet.id}`}
-      className="group relative flex w-full cursor-pointer flex-col gap-2 rounded-3xl bg-card p-4 text-left transition-colors hover:bg-card-hover"
+      className={surfaceVariants({
+        className:
+          "group relative flex w-full cursor-pointer flex-col gap-2 text-left transition-colors hover:bg-card-hover",
+      })}
     >
       {/* Author Row */}
       <Box className="flex items-start gap-3">

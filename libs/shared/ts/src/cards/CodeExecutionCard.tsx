@@ -11,6 +11,7 @@ import {
 import { SourceCodeCircleIcon } from "@icons";
 import type { CodeData } from "../chat";
 import { CodeCharts } from "./CodeCharts";
+import { surfaceVariants } from "./surface";
 
 const accordionStyles = accordionVariants({ density: "compact" });
 
@@ -42,7 +43,13 @@ function Printed({ output, error }: CodeData) {
     .join("\n");
   if (!printed && !failures) return null;
   return (
-    <Box className="flex items-start justify-between gap-2 rounded-2xl bg-inset p-3">
+    <Box
+      className={surfaceVariants({
+        tone: "inset",
+        size: "sm",
+        className: "flex items-start justify-between gap-2",
+      })}
+    >
       <Box className="min-w-0 flex-1 space-y-2 py-1 font-mono text-xs leading-relaxed">
         {printed ? (
           <Text className="block whitespace-pre-wrap text-ink">{printed}</Text>
@@ -65,7 +72,9 @@ function Printed({ output, error }: CodeData) {
 export function CodeExecutionCard({ code_data }: { code_data: CodeData }) {
   const { code, language, charts } = code_data;
   return (
-    <Box className="w-full max-w-xl space-y-3 rounded-3xl bg-card p-4">
+    <Box
+      className={surfaceVariants({ className: "w-full max-w-xl space-y-3" })}
+    >
       <Box className="flex items-center justify-between gap-2">
         <Box className="flex items-center gap-2">
           <SourceCodeCircleIcon

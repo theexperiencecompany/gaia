@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 
 const TOUCHPOINTS = [
@@ -14,7 +15,7 @@ const TALKING_POINTS = [
 
 export default function MeetingPrepCard() {
   return (
-    <div className="rounded-2xl bg-card p-4">
+    <div className={surfaceVariants()}>
       <div className="mb-0.5 flex items-center gap-2">
         {getToolCategoryIcon("googlecalendar", {
           width: 14,

@@ -7672,6 +7672,37 @@
       }
     },
     {
+      "event": "settings:theme_changed",
+      "class": "SettingsThemeChanged",
+      "owner": "web",
+      "domain": "settings",
+      "description": "A user picked a theme in Settings; it is kept on the device, so the API never sees it.",
+      "previous_names": [],
+      "budget_per_user_day": 50,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": null,
+      "properties": {
+        "additionalProperties": false,
+        "description": "A user picked a theme in Settings; it is kept on the device, so the API never sees it.",
+        "properties": {
+          "theme": {
+            "enum": [
+              "system",
+              "light",
+              "dark"
+            ],
+            "title": "Theme",
+            "type": "string"
+          }
+        },
+        "required": [
+          "theme"
+        ],
+        "title": "SettingsThemeChanged",
+        "type": "object"
+      }
+    },
+    {
       "event": "short_link:access_changed",
       "class": "ShortLinkAccessChanged",
       "owner": "server",

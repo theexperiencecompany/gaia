@@ -2,6 +2,7 @@
 
 import { Chip } from "@heroui/react";
 import { Folder01Icon, HardDriveIcon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import type { ProtectedFolder } from "@shared/desktop-tools";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { PROTECTED_FOLDERS, useFileAccess } from "../hooks/useFileAccess";
@@ -22,7 +23,13 @@ export function FileAccessSection() {
   const { access, busy, requestFolder, openFullDiskAccess } = useFileAccess();
 
   return (
-    <div className="mt-2 rounded-2xl bg-panel p-3">
+    <div
+      className={surfaceVariants({
+        tone: "panel",
+        size: "sm",
+        className: "mt-2",
+      })}
+    >
       <div className="text-sm font-medium">File access</div>
       <p className="mt-1 text-xs text-ink-faint">
         Commands GAIA runs on this Mac can read and write files. macOS blocks

@@ -9,6 +9,7 @@
 
 import { Chip, Skeleton } from "@heroui/react";
 import { CircleArrowUpRight02Icon, ConnectIcon, KeyIcon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import {
   CONNECT_ACTION_LABEL,
   integrationConnectionState,
@@ -67,7 +68,7 @@ export function IntegrationsStep({ status, catalog }: IntegrationsStepProps) {
 
   return (
     <m.div className="flex w-full flex-col gap-3" {...MOTION_FADE_UP}>
-      <div className="w-full rounded-2xl bg-card p-4">
+      <div className={surfaceVariants({ className: "w-full" })}>
         <StepSectionHeader
           icon={<ConnectIcon className="size-4" />}
           title="Your apps"
@@ -81,7 +82,13 @@ export function IntegrationsStep({ status, catalog }: IntegrationsStepProps) {
           }
         />
         {needsSetupCount > 0 && (
-          <div className="mb-3 flex items-center justify-between gap-3 rounded-2xl bg-inset p-3">
+          <div
+            className={surfaceVariants({
+              tone: "inset",
+              size: "sm",
+              className: "mb-3 flex items-center justify-between gap-3",
+            })}
+          >
             <p className="text-xs text-ink-muted">
               {needsSetupCount} apps, like Gmail and GitHub,{" "}
               {hasComposioKey
@@ -120,7 +127,11 @@ export function IntegrationsStep({ status, catalog }: IntegrationsStepProps) {
               return (
                 <div
                   key={integration.id}
-                  className="flex min-h-12 items-center gap-3 rounded-2xl bg-inset p-3"
+                  className={surfaceVariants({
+                    tone: "inset",
+                    size: "sm",
+                    className: "flex min-h-12 items-center gap-3",
+                  })}
                 >
                   <span className="shrink-0">
                     <IntegrationIcon
@@ -154,7 +165,7 @@ export function IntegrationsStep({ status, catalog }: IntegrationsStepProps) {
         )}
       </div>
 
-      <div className="w-full rounded-2xl bg-card p-4">
+      <div className={surfaceVariants({ className: "w-full" })}>
         <StepSectionHeader
           icon={<KeyIcon className="size-4" />}
           title="Tool keys"

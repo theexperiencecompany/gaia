@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 
 const PIPELINE_ITEMS = [
@@ -41,7 +42,7 @@ const PIPELINE_ITEMS = [
 
 export default function BDPipelineCard() {
   return (
-    <div className="rounded-2xl bg-card p-4">
+    <div className={surfaceVariants()}>
       <div className="mb-1 flex items-center gap-2">
         {getToolCategoryIcon("hubspot", {
           width: 14,
@@ -56,7 +57,10 @@ export default function BDPipelineCard() {
 
       <div className="space-y-2">
         {PIPELINE_ITEMS.map((item) => (
-          <div key={item.id} className="rounded-xl bg-inset p-3">
+          <div
+            key={item.id}
+            className={surfaceVariants({ tone: "inset", size: "sm" })}
+          >
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium text-ink">
                 {item.company}: {item.value}

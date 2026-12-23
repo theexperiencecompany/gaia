@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import type { GuideData } from "@/features/guides/data/guidesData.types";
 
 type GuideSteps = NonNullable<GuideData["steps"]>;
@@ -11,7 +12,7 @@ export function GuideStepList({ steps }: { readonly steps: GuideSteps }) {
       </h2>
       <ol className="space-y-4">
         {steps.items.map((step, index) => (
-          <li key={step.name} className="rounded-2xl bg-card p-5">
+          <li key={step.name} className={surfaceVariants()}>
             <h3 className="mb-2 text-lg font-medium text-ink-strong">
               {index + 1}. {step.name}
             </h3>
@@ -25,7 +26,7 @@ export function GuideStepList({ steps }: { readonly steps: GuideSteps }) {
 
 export function GuideLimitList({ limits }: { readonly limits: GuideLimits }) {
   return (
-    <section className="mb-16 rounded-3xl bg-card p-8">
+    <section className={surfaceVariants({ size: "lg", className: "mb-16" })}>
       <h2 className="mb-4 text-2xl font-semibold text-ink-strong">
         {limits.heading}
       </h2>

@@ -659,7 +659,7 @@ const DummySlashCommandDropdown: React.FC<DummySlashCommandDropdownProps> = ({
                           </span>
                           <div className="flex items-center gap-2">
                             {selectedCategory === "all" && (
-                              <span className="rounded-full bg-ink-ghost px-2 py-0.5 text-xs text-ink capitalize">
+                              <span className="rounded-full bg-control-hover px-2 py-0.5 text-xs text-ink capitalize">
                                 {tool.category.replace("_", " ")}
                               </span>
                             )}

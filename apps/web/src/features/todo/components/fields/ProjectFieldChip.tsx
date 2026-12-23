@@ -2,7 +2,6 @@
 
 import { Folder02Icon } from "@icons";
 import type { Project } from "@/types/features/todoTypes";
-
 import BaseFieldChip from "./BaseFieldChip";
 import FieldChipOption from "./FieldChipOption";
 
@@ -10,14 +9,12 @@ interface ProjectFieldChipProps {
   value?: string;
   projects: Project[];
   onChange: (projectId: string) => void;
-  className?: string;
 }
 
 export default function ProjectFieldChip({
   value,
   projects,
   onChange,
-  className,
 }: ProjectFieldChipProps) {
   const selectedProject = projects.find((project) => project.id === value);
   const displayValue = selectedProject?.name;
@@ -44,7 +41,6 @@ export default function ProjectFieldChip({
       placeholder="Project"
       icon={selectedProject ? undefined : <Folder02Icon size={14} />}
       variant={selectedProject ? "primary" : "default"}
-      className={className}
     >
       {({ onClose }) => (
         <div className="p-1">

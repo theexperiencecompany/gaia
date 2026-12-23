@@ -12,6 +12,7 @@ import {
   Spinner,
 } from "@heroui/react";
 import { Alert01Icon, Copy01Icon, RefreshIcon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useState } from "react";
 import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
@@ -196,7 +197,13 @@ function ShareSettingsForm({
         </RadioGroup>
 
         {link && (
-          <div className="flex flex-col gap-2 rounded-2xl bg-panel p-3">
+          <div
+            className={surfaceVariants({
+              tone: "panel",
+              size: "sm",
+              className: "flex flex-col gap-2",
+            })}
+          >
             <InputGroup className={inputVariants({ size: "sm" })}>
               <InputGroup.Input aria-label="Link" readOnly value={link.url} />
               <InputGroup.Suffix>

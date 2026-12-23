@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import {
   forwardRef,
   type ReactNode,
@@ -71,7 +72,13 @@ export const MentionList = forwardRef<MentionListHandle, MentionListProps>(
     if (items.length === 0) return null;
 
     return (
-      <ul className="max-h-52 w-64 overflow-y-auto rounded-2xl bg-panel p-1 shadow-floating">
+      <ul
+        className={surfaceVariants({
+          tone: "panel",
+          pad: "none",
+          className: "max-h-52 w-64 overflow-y-auto p-1 shadow-floating",
+        })}
+      >
         {items.map((name, idx) => (
           <li key={name}>
             <button

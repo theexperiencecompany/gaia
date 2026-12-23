@@ -1,9 +1,10 @@
 import { Alert01Icon, ArrowRight02Icon, CheckmarkCircle02Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 
 export default function OneOnOnePrepCard() {
   return (
-    <div className="rounded-2xl bg-card p-4">
+    <div className={surfaceVariants()}>
       <div className="mb-0.5 flex items-center gap-2">
         {getToolCategoryIcon("googlecalendar", {
           width: 14,

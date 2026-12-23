@@ -1,6 +1,7 @@
 "use client";
 
 import { Chip } from "@heroui/react";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
@@ -71,7 +72,13 @@ export function BuiltinSkillsList({ query }: Readonly<BuiltinSkillsListProps>) {
 
   if (error) {
     return (
-      <div className="flex flex-col items-center gap-3 rounded-2xl bg-panel px-6 py-12 text-center">
+      <div
+        className={surfaceVariants({
+          tone: "panel",
+          pad: "none",
+          className: "flex flex-col items-center gap-3 px-6 py-12 text-center",
+        })}
+      >
         <p className="text-sm text-ink-muted">Couldn't load built-in skills.</p>
         <GaiaButton
           size="sm"

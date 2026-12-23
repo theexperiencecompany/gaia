@@ -53,10 +53,9 @@ export default function TodoList({
   return (
     <div className="flex w-full justify-center">
       <div
+        className="relative w-full"
         style={{
           height: `${virtualizer.getTotalSize()}px`,
-          position: "relative",
-          width: "100%",
         }}
       >
         {virtualizer.getVirtualItems().map((virtualItem) => {
@@ -66,11 +65,8 @@ export default function TodoList({
               key={virtualItem.key}
               data-index={virtualItem.index}
               ref={virtualizer.measureElement}
+              className="absolute top-0 left-0 w-full"
               style={{
-                position: "absolute",
-                top: 0,
-                left: 0,
-                width: "100%",
                 transform: `translateY(${virtualItem.start}px)`,
               }}
             >

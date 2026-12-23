@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import { useInView } from "motion/react";
 import * as m from "motion/react-m";
 import { useRef } from "react";
@@ -57,7 +58,11 @@ export default function VoiceDemo() {
     <div ref={ref} className="w-full select-none">
       {/* Waveform */}
       <m.div
-        className="rounded-2xl bg-panel py-4 px-6 flex items-center justify-center gap-1 mb-4"
+        className={surfaceVariants({
+          tone: "panel",
+          pad: "none",
+          className: "py-4 px-6 flex items-center justify-center gap-1 mb-4",
+        })}
         initial={{ opacity: 0, y: 12 }}
         animate={isInView ? { opacity: 1, y: 0 } : { opacity: 0, y: 12 }}
         transition={{ duration: 0.4, ease: "easeOut" }}
@@ -107,7 +112,11 @@ export default function VoiceDemo() {
               className={
                 line.role === "user"
                   ? "text-accent bg-accent-soft rounded-xl px-3 py-2 text-xs max-w-[80%]"
-                  : "text-ink-body bg-card rounded-xl px-3 py-2 text-xs max-w-[80%]"
+                  : surfaceVariants({
+                      size: "sm",
+                      pad: "none",
+                      className: "max-w-[80%] px-3 py-2 text-xs text-ink-body",
+                    })
               }
             >
               {line.text}

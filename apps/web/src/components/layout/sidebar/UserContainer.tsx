@@ -25,7 +25,7 @@ export default function UserContainer() {
         inset="tight"
       >
         <div className="flex items-center gap-3">
-          <Avatar className="size-7 rounded-full bg-black">
+          <Avatar className="size-7 bg-black">
             <AvatarImage src={user?.picture ?? undefined} alt="User Avatar" />
             <AvatarFallback>
               <Image

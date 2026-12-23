@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowRight02Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import Link from "next/link";
 import FAQAccordion from "@/components/seo/FAQAccordion";
 import { LinkButton } from "@/components/shared/LinkButton";
@@ -28,7 +29,13 @@ export function IntegrationRichContent({
   return (
     <div className="space-y-12 mt-4">
       {howItWorks.length > 0 && (
-        <section className="rounded-3xl bg-glass backdrop-blur-md p-8 space-y-6">
+        <section
+          className={surfaceVariants({
+            tone: "panel",
+            size: "lg",
+            className: "space-y-6",
+          })}
+        >
           <div>
             <h2 className="text-2xl font-medium text-foreground mb-2">
               How it works
@@ -58,7 +65,13 @@ export function IntegrationRichContent({
       )}
 
       {faqs.length > 0 && (
-        <section className="rounded-3xl bg-glass backdrop-blur-md p-8 space-y-4">
+        <section
+          className={surfaceVariants({
+            tone: "panel",
+            size: "lg",
+            className: "space-y-4",
+          })}
+        >
           <div>
             <h2 className="text-2xl font-medium text-foreground mb-2">
               Frequently asked questions
@@ -72,7 +85,13 @@ export function IntegrationRichContent({
       )}
 
       {/* Section 4: Related integrations CTA */}
-      <section className="rounded-3xl bg-panel p-8 space-y-4">
+      <section
+        className={surfaceVariants({
+          tone: "panel",
+          size: "lg",
+          className: "space-y-4",
+        })}
+      >
         <h2 className="text-2xl font-medium text-foreground">
           GAIA connects this integration with your entire stack
         </h2>

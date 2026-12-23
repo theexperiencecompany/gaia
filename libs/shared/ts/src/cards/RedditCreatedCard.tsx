@@ -6,6 +6,7 @@ import type {
 } from "../api/generated";
 import { RedditIcon } from "./brand-icons";
 import { CollapsibleList } from "./CollapsibleList";
+import { surfaceVariants } from "./surface";
 
 interface RedditCreatedCardProps {
   posts?: RedditCardPostCreated[];
@@ -27,7 +28,12 @@ export function RedditCreatedCard({
   ];
 
   const content = (
-    <Box className="w-full max-w-2xl rounded-3xl bg-card p-3 text-ink-strong">
+    <Box
+      className={surfaceVariants({
+        size: "sm",
+        className: "w-full max-w-2xl text-ink-strong",
+      })}
+    >
       <ScrollShadow className="max-h-100 divide-y divide-line-strong">
         {allItems.map((item) => (
           <Box key={item.data.id} className="space-y-3 p-3">

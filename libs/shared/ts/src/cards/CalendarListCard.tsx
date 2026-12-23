@@ -8,6 +8,7 @@ import {
 import { GoogleCalendarIcon } from "./brand-icons";
 import { CollapsibleList } from "./CollapsibleList";
 import { DEFAULT_EVENT_COLOR, groupFetchedByDay } from "./calendar-events";
+import { surfaceVariants } from "./surface";
 
 interface CalendarListProps {
   events?: CalendarFetchDataCard["data"] | null;
@@ -20,7 +21,11 @@ export function CalendarListCard({
 }: CalendarListProps) {
   if (events && events.length > 0) {
     const content = (
-      <Box className="w-full max-w-md rounded-3xl bg-card p-4 text-ink-strong">
+      <Box
+        className={surfaceVariants({
+          className: "w-full max-w-md text-ink-strong",
+        })}
+      >
         <ScrollShadow className="mt-2 max-h-100 space-y-3">
           {groupFetchedByDay(events).map(([dateString, dayEvents]) => (
             <Box key={dateString} className="space-y-3">

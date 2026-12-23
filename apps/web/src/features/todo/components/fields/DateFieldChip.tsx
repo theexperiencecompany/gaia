@@ -15,7 +15,6 @@ import FieldChipOption from "./FieldChipOption";
 interface DateFieldChipProps {
   value?: string; // ISO date string
   onChange: (date?: string, timezone?: string) => void;
-  className?: string;
   timezone?: string; // User's preferred timezone
 }
 
@@ -25,7 +24,6 @@ const formatDisplayDate = (dateString: string) =>
 export default function DateFieldChip({
   value,
   onChange,
-  className,
   timezone,
 }: DateFieldChipProps) {
   // Use user's preferred timezone or fallback to browser timezone
@@ -62,7 +60,6 @@ export default function DateFieldChip({
       placeholder="Due date"
       icon={<CalendarIcon width={18} height={18} />}
       variant={value ? "success" : "default"}
-      className={className}
     >
       {({ onClose }) => (
         <div className="p-1">

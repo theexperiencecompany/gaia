@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { measureWindow, mergeMeasures } from "./theme.mjs";
 import { API_BASE, CLOCK_OFFSET_MS, LOCALE, ONBOARDING_USER, TIMEZONE } from "./config.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -73,7 +74,7 @@ export function captureTime(seed) {
  * One browser context per (viewport, user). `log` collects what the guard
  * blocked and what the network cache missed, so the manifest can show it.
  */
-export async function newContext(browser, { vp, user, seed, cacheDir, log }) {
+export async function newContext(browser, { vp, user, seed, cacheDir, log, theme = "dark" }) {
   const ctx = await browser.newContext({
     viewport: { width: vp.width, height: vp.height },
     deviceScaleFactor: vp.deviceScaleFactor,
@@ -81,7 +82,7 @@ export async function newContext(browser, { vp, user, seed, cacheDir, log }) {
     hasTouch: vp.hasTouch,
     locale: LOCALE,
     timezoneId: TIMEZONE,
-    colorScheme: "dark",
+    colorScheme: theme,
     reducedMotion: "reduce",
     serviceWorkers: "block",
   });
@@ -122,8 +123,16 @@ export async function newContext(browser, { vp, user, seed, cacheDir, log }) {
 
 /** Close a context without waiting on route handlers still in flight, which would otherwise wedge the close and the run. */
 export async function closeContext(ctx) {
-  await ctx.unrouteAll({ behavior: "ignoreErrors" });
-  await ctx.close();
+  await within(CLOSE_TIMEOUT_MS, ctx.unrouteAll({ behavior: "ignoreErrors" }).then(() => ctx.close()));
+}
+
+const CLOSE_TIMEOUT_MS = 10_000;
+
+/** Chromium can hang on its way out with every shot already on disk; the run goes on without waiting for it. */
+export async function within(ms, closing) {
+  let timer;
+  await Promise.race([closing, new Promise((resolve) => { timer = setTimeout(resolve, ms); })]);
+  clearTimeout(timer);
 }
 
 /** Third-party GETs are fetched once and replayed from disk, so both builds and both runs see the same bytes. */
@@ -229,12 +238,14 @@ async function domSettled(page, quietMs = 300, capMs = 3000) {
 /**
  * The full page as a user scrolls through it: one viewport per slice, each section in view while it
  * is shot (so in-view mounts and reveals are captured, not blank), stitched top to bottom. Fixed and
- * sticky chrome appears once, in the first slice. Returns the page height and whether it was cut.
+ * sticky chrome appears once, in the first slice. Returns the page height, whether it was cut, and
+ * what theme.mjs measured in each window when `measure` is on.
  */
-export async function shootFullPage(page, vp, file, maxHeight) {
+export async function shootFullPage(page, vp, file, maxHeight, { measure = false } = {}) {
   const total = await page.evaluate(() => document.documentElement.scrollHeight);
   const height = Math.min(total, maxHeight);
   const slices = [];
+  const measures = [];
   for (let y = 0; y < height; y += vp.height) {
     const top = Math.min(y, Math.max(0, total - vp.height));
     await page.evaluate((t) => window.scrollTo(0, t), top);
@@ -251,6 +262,7 @@ export async function shootFullPage(page, vp, file, maxHeight) {
     }
     const shot = PNG.sync.read(await page.screenshot({ animations: "disabled", caret: "hide" }));
     slices.push({ shot, offset: y - top, y, h: Math.min(vp.height, height - y) });
+    if (measure) measures.push(await measureWindow(page));
   }
   const scale = slices[0].shot.width / vp.width;
   const out = new PNG({ width: slices[0].shot.width, height: Math.round(height * scale) });
@@ -259,7 +271,36 @@ export async function shootFullPage(page, vp, file, maxHeight) {
   }
   writeFileSync(file, PNG.sync.write(out));
   await page.evaluate(() => window.scrollTo(0, 0));
-  return { height: total, truncated: total > maxHeight };
+  if (measure) measures.push(...(await measureInnerScroll(page)));
+  return { height: total, truncated: total > maxHeight, measured: measure ? mergeMeasures(measures) : undefined };
+}
+
+/** Enough to reach the end of every settings page and the seeded chat. */
+const MAX_INNER_WINDOWS = 12;
+
+/** App screens scroll inside a panel, so everything below its first window is measured window by window. */
+async function measureInnerScroll(page) {
+  const windows = await page.evaluate(() => {
+    let best = null;
+    for (const el of document.querySelectorAll("body *")) {
+      if (!/(auto|scroll)/.test(getComputedStyle(el).overflowY) || el.scrollHeight - el.clientHeight < 80) continue;
+      if (!best || el.clientHeight * el.clientWidth > best.clientHeight * best.clientWidth) best = el;
+    }
+    best?.setAttribute("data-review-scroller", "");
+    return best ? Math.ceil(best.scrollHeight / best.clientHeight) - 1 : 0;
+  });
+  const measures = [];
+  for (let i = 1; i <= Math.min(windows, MAX_INNER_WINDOWS); i += 1) {
+    await page.evaluate((n) => {
+      const el = document.querySelector("[data-review-scroller]");
+      if (el) el.scrollTop = n * el.clientHeight;
+    }, i);
+    await domSettled(page);
+    await imagesAndFonts(page);
+    await finishAnimations(page);
+    measures.push(await measureWindow(page));
+  }
+  return measures;
 }
 
 async function imagesAndFonts(page) {

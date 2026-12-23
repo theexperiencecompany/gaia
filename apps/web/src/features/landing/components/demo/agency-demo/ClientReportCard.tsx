@@ -4,6 +4,7 @@ import {
   Loading03Icon,
   Target02Icon,
 } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 
 const COMPLETED_ITEMS = [
@@ -24,7 +25,7 @@ const NEXT_WEEK_ITEMS = [
 
 export default function ClientReportCard() {
   return (
-    <div className="rounded-2xl bg-card p-4">
+    <div className={surfaceVariants()}>
       <div className="flex items-center gap-2">
         {getToolCategoryIcon("gmail", {
           width: 14,
@@ -39,7 +40,13 @@ export default function ClientReportCard() {
         </span>
       </div>
 
-      <div className="mt-3 rounded-xl bg-inset p-3">
+      <div
+        className={surfaceVariants({
+          tone: "inset",
+          size: "sm",
+          className: "mt-3",
+        })}
+      >
         <p className="mb-2 text-xs text-ink-muted">
           Project: Website Redesign, Phase 2
           <br />

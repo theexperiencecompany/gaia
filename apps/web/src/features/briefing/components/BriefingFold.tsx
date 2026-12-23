@@ -2,6 +2,7 @@
 
 import { ArrowExpand01Icon } from "@icons";
 import { briefPath, type FoldedBriefSummary } from "@shared/cards/brief";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { LetterModal, LetterSheet } from "@/components/shared/LetterModal";
@@ -78,10 +79,7 @@ export function BriefingFold({
             )}
           </>
         ) : (
-          <LetterSheet
-            style={{ width: BRIEF_LETTER_WIDTH }}
-            className="rounded-2xl shadow-modal"
-          >
+          <LetterSheet style={{ width: BRIEF_LETTER_WIDTH }} isLifted>
             {opened?.kind === "text" ? (
               <BriefingEdition
                 payload={opened.briefing.payload}
@@ -95,7 +93,11 @@ export function BriefingFold({
                 onRetry={retry}
               />
             ) : (
-              <p className="rounded-2xl bg-card p-4 text-sm text-ink-muted">
+              <p
+                className={surfaceVariants({
+                  className: "text-sm text-ink-muted",
+                })}
+              >
                 This brief isn&apos;t available anymore.
               </p>
             )}

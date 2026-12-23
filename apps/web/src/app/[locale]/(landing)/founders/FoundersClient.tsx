@@ -9,11 +9,11 @@ import {
   PIPELINE_MESSAGES,
   PROACTIVE_MESSAGES,
 } from "@/features/landing/components/demo/founders-demo/foundersDemoConstants";
-import Hero from "@/features/landing/components/demo/founders-demo/Hero";
 import SectionHeader from "@/features/landing/components/demo/founders-demo/SectionHeader";
 import SlackDemo from "@/features/landing/components/demo/founders-demo/SlackDemo";
 import WorkflowsDemo from "@/features/landing/components/demo/founders-demo/WorkflowsDemo";
 import FinalSection from "@/features/landing/components/sections/FinalSection";
+import { PersonaHero } from "@/features/landing/components/sections/PersonaHero";
 import { FOUNDERS_FAQS } from "@/features/landing/data/personaFaqs";
 
 const SlackIcon = () => (
@@ -29,7 +29,14 @@ const SlackIcon = () => (
 export default function FoundersClient() {
   return (
     <div className="w-full">
-      <Hero />
+      <PersonaHero
+        audience="For Founders"
+        title="Your startup runs on 20 tools."
+        titleSecondLine="Now it runs on one."
+      >
+        GAIA connects to your inbox, Slack, calendar, CRM, and the rest of your
+        tools, then does the grunt work for you, automatically.
+      </PersonaHero>
 
       {/* Proactive AI — saves time, acts without being asked */}
       <section className="flex flex-col items-center px-6 py-20 text-center sm:py-28">

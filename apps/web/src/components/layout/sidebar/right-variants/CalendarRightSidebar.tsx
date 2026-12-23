@@ -230,7 +230,7 @@ const RecurrenceSelector: React.FC<RecurrenceSelectorProps> = ({
                   : [...customRecurrenceDays, day.value];
                 onCustomRecurrenceDaysChange(newDays);
               }}
-              className={`flex size-9 items-center justify-center rounded-full text-sm font-medium transition-colors ${customRecurrenceDays.includes(day.value) ? "bg-tag-blue text-white" : "bg-chip text-ink-muted hover:bg-tint"}`}
+              className={`flex size-9 items-center justify-center rounded-full text-sm font-medium transition-colors ${customRecurrenceDays.includes(day.value) ? "bg-tag-blue text-white" : "bg-panel text-ink-muted hover:bg-tint"}`}
             >
               {day.label}
             </button>
@@ -318,7 +318,7 @@ const EventDetailsAccordion: React.FC<EventDetailsAccordionProps> = ({
         Additional Details
       </AccordionTrigger>
       <AccordionContent>
-        <div className="space-y-3 rounded-lg bg-chip p-4">
+        <div className="space-y-3 rounded-lg bg-panel p-4">
           {event.created && (
             <div className="flex items-center justify-between text-sm">
               <span className="text-ink-faint">Created</span>
@@ -365,7 +365,7 @@ const DeleteEventButton: React.FC<DeleteEventButtonProps> = ({
     type="button"
     onClick={onConfirmDelete}
     disabled={disabled}
-    className="cursor-pointer rounded-lg bg-chip p-2.5 text-danger transition-[background-color,transform] hover:bg-danger-soft active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+    className="cursor-pointer rounded-lg bg-panel p-2.5 text-danger transition-[background-color,transform] hover:bg-danger-soft active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
     aria-label="Delete event"
   >
     <Delete02Icon className="size-4" />
@@ -509,7 +509,7 @@ export const EventSidebar: React.FC<EventSidebarProps> = ({
 
           {/* Recurrence Info (only for existing recurring events) */}
           {!isCreating && selectedEvent?.recurrence && (
-            <div className="rounded-lg border border-line bg-chip p-3">
+            <div className="rounded-lg border border-line bg-panel p-3">
               <div className="flex items-center gap-2 text-sm">
                 <RepeatIcon className="size-4 text-ink-faint" />
                 <span className="font-medium text-ink-muted">

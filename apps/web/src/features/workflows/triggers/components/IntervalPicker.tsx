@@ -12,6 +12,7 @@
 "use client";
 
 import { ListBox, NumberField, Select, Tabs } from "@heroui/react";
+import { surfaceVariants } from "@shared/cards/surface";
 import { toneVariants } from "@shared/cards/tone";
 import { useState } from "react";
 import { fieldVariants } from "@/components/shared/fieldVariants";
@@ -99,7 +100,15 @@ export function IntervalPicker({
         }}
         className="w-full"
       >
-        <Tabs.List aria-label="Interval" className="rounded-xl bg-panel p-1">
+        <Tabs.List
+          aria-label="Interval"
+          className={surfaceVariants({
+            tone: "panel",
+            size: "sm",
+            pad: "none",
+            className: "p-1",
+          })}
+        >
           {presets.map((p) => (
             <Tabs.Tab
               key={String(p)}

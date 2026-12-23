@@ -10,6 +10,8 @@ export const chipVariants = tv({
   variants: {
     isSelected: { true: "gaia-chip-selected", false: "" },
     isBordered: { true: "gaia-chip-bordered", false: "" },
+    /** Keeps a chip readable on a GlowBackdrop in light. */
+    isOnGlow: { true: "gaia-chip-on-glow", false: "" },
     hue: {
       default: "",
       secondary: "gaia-hue-secondary",
@@ -18,6 +20,7 @@ export const chipVariants = tv({
   defaultVariants: {
     isSelected: false,
     isBordered: false,
+    isOnGlow: false,
     hue: "default",
   },
 });
@@ -60,7 +63,7 @@ export const sliderVariants = tv({
  * A text field's size (sm is v2's 32px field on a TextField root or Input), its
  * fill and its placeholder colour. variant goes on the Input, TextArea, InputGroup
  * or Select.Trigger itself: bare drops fill, inset and ring; transparent drops only
- * the fill; underlined is v2's focus underline; translucent and subtle are zinc-800
+ * the fill; underlined is v2's focus underline; translucent and subtle are card
  * at 50% and 30% (lifting on hover). placeholder takes the tone scale (tone.ts).
  */
 export const inputVariants = tv({
@@ -103,7 +106,7 @@ export const separatorVariants = tv({
 
 /**
  * An overlay's surface on Popover.Content, Tooltip.Content, Select.Popover or
- * Dropdown.Popover: raised is v2's zinc-800 off a zinc-900 page, secondary the
+ * Dropdown.Popover: raised is v2's card off a panel page, secondary the
  * #1a1a1a sidebar surface; accent, foreground and danger are v2's coloured
  * tooltips (color="primary" | "foreground" | "danger"), arrow included.
  * backdrop opaque dims the page behind it (v2's backdrop="opaque").

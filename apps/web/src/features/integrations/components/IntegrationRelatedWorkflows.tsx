@@ -2,6 +2,7 @@
 
 import { Skeleton } from "@heroui/react";
 import { CircleArrowUpRightIcon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import UnifiedWorkflowCard from "@/features/workflows/components/shared/UnifiedWorkflowCard";
@@ -85,7 +86,13 @@ export function IntegrationRelatedWorkflows({
 
   if (variant === "section") {
     return (
-      <section className="rounded-3xl bg-glass backdrop-blur-md p-8 space-y-6">
+      <section
+        className={surfaceVariants({
+          tone: "panel",
+          size: "lg",
+          className: "space-y-6",
+        })}
+      >
         <div>
           <h2 className="text-2xl font-medium text-foreground mb-2">
             Workflows that use this integration

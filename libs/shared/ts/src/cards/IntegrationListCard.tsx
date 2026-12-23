@@ -15,6 +15,7 @@ import { type ReactNode, useState } from "react";
 import type { SuggestedIntegrationCard } from "../api/generated";
 import { CollapsibleList } from "./CollapsibleList";
 import { IntegrationRow, SuggestedIntegrationRow } from "./IntegrationListRows";
+import { surfaceVariants } from "./surface";
 
 const accordionStyles = accordionVariants({ density: "compact" });
 
@@ -123,7 +124,11 @@ export function IntegrationListCard({
       label="Integration"
       isCollapsible={true}
     >
-      <Box className="w-full max-w-2xl rounded-3xl bg-card p-4 text-ink-strong">
+      <Box
+        className={surfaceVariants({
+          className: "w-full max-w-2xl text-ink-strong",
+        })}
+      >
         <Accordion
           allowsMultipleExpanded
           expandedKeys={expandedKeys}

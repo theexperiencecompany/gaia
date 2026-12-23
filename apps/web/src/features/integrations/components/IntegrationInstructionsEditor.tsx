@@ -3,6 +3,7 @@
 import { Skeleton } from "@heroui/react";
 import { NoteEditIcon } from "@icons";
 import type { MyIntegrationItem } from "@shared/api/generated";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useState } from "react";
 import { IconTile } from "@/components/shared/IconTile";
 import { ChevronRight } from "@/components/shared/icons";
@@ -31,7 +32,13 @@ export const IntegrationInstructionsEditor = ({
 
   if (instructions.isLoading) {
     return (
-      <div className="flex w-full items-center gap-3 rounded-2xl bg-panel p-3">
+      <div
+        className={surfaceVariants({
+          tone: "panel",
+          size: "sm",
+          className: "flex w-full items-center gap-3",
+        })}
+      >
         <Skeleton className="size-9 rounded-xl" />
         <div className="flex-1 space-y-1.5">
           <Skeleton className="h-3.5 w-32 rounded-lg" />
@@ -46,7 +53,12 @@ export const IntegrationInstructionsEditor = ({
       <button
         type="button"
         onClick={onOpen}
-        className="group flex w-full cursor-pointer items-center gap-3 rounded-2xl bg-panel p-3 text-left transition-colors hover:bg-card-hover"
+        className={surfaceVariants({
+          tone: "panel",
+          size: "sm",
+          className:
+            "group flex w-full cursor-pointer items-center gap-3 text-left transition-colors hover:bg-card-hover",
+        })}
       >
         <IconTile tone="accent">
           <NoteEditIcon className="size-5 text-accent" />

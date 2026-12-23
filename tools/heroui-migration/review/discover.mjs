@@ -16,7 +16,7 @@
  * the shared header/footer/nav/sidebar are captured once per chrome, on the first route.
  * Output: review/states.json (committed, so a rerun replays the same states).
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, closeContext, load, networkQuiet, newContext, OVERLAY_SELECTOR, stepLocator } from "./browser.mjs";
@@ -224,15 +224,13 @@ try {
   await browser.close();
 }
 
-// A route that failed discovery never reaches states.json: the committed file stays as it was.
+// A route that failed keeps the states the committed file has for it, and still fails the run by name.
 const failed = Object.entries(found).filter(([, s]) => !Array.isArray(s));
-if (failed.length) {
-  console.error(`${failed.length} routes failed discovery, ${STATES_FILE} left unchanged: ${failed.map(([k, s]) => `${k} (${s.error})`).join(", ")}`);
-  process.exit(1);
-}
+const committed = existsSync(STATES_FILE) ? JSON.parse(readFileSync(STATES_FILE, "utf8")) : {};
+for (const [key] of failed) found[key] = committed[key];
 
 // Shared chrome (header, nav, sidebar, footer) is reviewed once per chrome, on its first route in inventory order.
-const states = ONLY || KINDS ? JSON.parse(readFileSync(STATES_FILE, "utf8")) : {};
+const states = ONLY || KINDS ? committed : {};
 const seenChrome = new Set();
 for (const t of inventory.targets) {
   let list = found[t.key] ?? states[t.key];
@@ -257,3 +255,7 @@ const ordered = Object.fromEntries(Object.keys(states).sort().map((k) => [k, sta
 writeFileSync(STATES_FILE, `${JSON.stringify(ordered, null, 2)}\n`);
 const totalStates = Object.values(ordered).reduce((n, s) => n + (Array.isArray(s) ? s.length : 0), 0);
 console.log(`${totalStates} states over ${Object.keys(ordered).length} routes -> ${STATES_FILE}`);
+if (failed.length) {
+  console.error(`${failed.length} routes failed discovery and keep their committed states: ${failed.map(([k]) => k).join(", ")}`);
+  process.exit(1);
+}

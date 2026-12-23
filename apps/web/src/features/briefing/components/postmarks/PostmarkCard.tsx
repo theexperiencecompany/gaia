@@ -1,4 +1,5 @@
 import type { Postmark } from "@shared/api/generated";
+import { surfaceVariants } from "@shared/cards/surface";
 import { FIXED_LOCALE, formatDate } from "@shared/utils";
 import { parseISO } from "date-fns";
 import Image from "next/image";
@@ -10,7 +11,13 @@ interface PostmarkCardProps {
 /** A stamp's details: its art, its city, and the morning it arrived. */
 export function PostmarkCard({ postmark }: PostmarkCardProps) {
   return (
-    <div className="flex items-center gap-3 rounded-2xl bg-card p-2 pr-4 shadow-floating shadow-black/40">
+    <div
+      className={surfaceVariants({
+        size: "sm",
+        pad: "none",
+        className: "flex items-center gap-3 p-2 pr-4 shadow-floating",
+      })}
+    >
       <Image
         src={postmark.stamp_url}
         // served by this deployment's API, which the optimizer refuses on a private IP (self-host, local)

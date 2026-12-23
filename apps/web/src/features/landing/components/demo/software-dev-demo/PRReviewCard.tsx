@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 
 const PR_ITEMS = [
@@ -41,7 +42,7 @@ const PR_ITEMS = [
 
 export default function PRReviewCard() {
   return (
-    <div className="rounded-2xl bg-card p-4">
+    <div className={surfaceVariants()}>
       <div className="mb-3 flex items-center justify-between">
         <div className="flex items-center gap-2">
           {getToolCategoryIcon("github", {
@@ -57,7 +58,10 @@ export default function PRReviewCard() {
       </div>
       <div className="space-y-2">
         {PR_ITEMS.map((item) => (
-          <div key={item.id} className="rounded-xl bg-inset p-3">
+          <div
+            key={item.id}
+            className={surfaceVariants({ tone: "inset", size: "sm" })}
+          >
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium text-accent">
                 {item.branch}{" "}

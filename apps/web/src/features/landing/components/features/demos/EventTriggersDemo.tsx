@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowRight02Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useInView } from "motion/react";
 import * as m from "motion/react-m";
 import { useRef } from "react";
@@ -53,7 +54,10 @@ export default function EventTriggersDemo() {
             delay: index * 0.1,
             ease: [0.22, 1, 0.36, 1],
           }}
-          className="rounded-2xl bg-card p-3 flex items-center gap-3"
+          className={surfaceVariants({
+            size: "sm",
+            className: "flex items-center gap-3",
+          })}
         >
           {/* Source icon */}
           <div className="shrink-0">

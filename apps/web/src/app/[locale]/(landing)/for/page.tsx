@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import "../../../styles/marketing.css";
 import { CircleArrowRight02Icon } from "@icons";
 import type { Metadata } from "next";
@@ -160,7 +161,11 @@ export default async function PersonasHubPage({ params }: PageProps) {
                 <SiteLink
                   key={persona.slug}
                   href={`/for/${persona.slug}`}
-                  className="group flex flex-col gap-2 rounded-3xl bg-card p-5 transition-colors hover:bg-card-hover"
+                  className={surfaceVariants({
+                    size: "lg",
+                    className:
+                      "group flex flex-col gap-2 transition-colors hover:bg-card-hover",
+                  })}
                 >
                   <h2 className="text-base font-semibold text-ink-strong transition-colors group-hover:text-accent">
                     {persona.role}

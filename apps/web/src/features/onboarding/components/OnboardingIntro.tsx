@@ -3,6 +3,7 @@
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { GlowBackdrop } from "@/components/ui/GlowBackdrop";
 import { EASE_OUT_QUART } from "../constants/motion";
 
 const CHAR_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
@@ -134,20 +135,24 @@ export function OnboardingIntro({ onComplete }: OnboardingIntroProps) {
   return (
     <m.div
       aria-hidden
-      className="pointer-events-none fixed inset-0 z-top flex items-center justify-center overflow-hidden bg-black"
+      className="pointer-events-none fixed inset-0 z-top flex items-center justify-center overflow-hidden bg-page"
       initial={{ opacity: 1 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0, filter: "blur(8px)" }}
       transition={{ duration: INTRO_EXIT_DURATION, ease: EASE_OUT_QUART }}
     >
       <m.div
-        className="absolute inset-0 bg-bands bg-center bg-cover"
+        className="absolute inset-0"
         initial={{ opacity: 0, scale: 1.04 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 1.4, ease: EASE_OUT_QUART }}
-      />
+      >
+        <GlowBackdrop glow="bandsLow">
+          <div className="h-full w-full bg-bands bg-center bg-cover" />
+        </GlowBackdrop>
+      </m.div>
 
-      <div className="relative z-10 px-8 text-center font-serif font-bold text-white leading-display tracking-tighter">
+      <div className="relative z-10 px-8 text-center font-serif font-bold text-ink-strong leading-display tracking-tighter">
         <AnimatePresence mode="wait">
           {scene === 1 && (
             <m.h1

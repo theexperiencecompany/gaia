@@ -11,6 +11,7 @@ import {
   TextField,
 } from "@heroui/react";
 import { Github01Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useState } from "react";
 import { modalVariants } from "@/components/shared/controlVariants";
 import { fieldVariants } from "@/components/shared/fieldVariants";
@@ -105,7 +106,9 @@ function InstructionsField({
           className="font-mono text-xs"
         />
       ) : (
-        <div className="min-h-44 rounded-xl bg-panel p-4">
+        <div
+          className={surfaceVariants({ tone: "panel", className: "min-h-44" })}
+        >
           {value.trim() ? (
             <MarkdownRenderer content={value} hideCodeToolbar />
           ) : (

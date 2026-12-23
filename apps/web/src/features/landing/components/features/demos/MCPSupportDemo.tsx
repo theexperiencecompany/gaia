@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import { AnimatePresence, useInView } from "motion/react";
 import * as m from "motion/react-m";
 import { useEffect, useRef, useState } from "react";
@@ -60,11 +61,18 @@ export default function MCPSupportDemo() {
   }, [inView]);
 
   return (
-    <div ref={ref} className="rounded-2xl bg-card p-4">
+    <div ref={ref} className={surfaceVariants()}>
       {/* Server URL input row */}
       <div className="mb-3 flex items-center gap-2">
         <span className="shrink-0 text-xs text-ink-faint">Server URL</span>
-        <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl bg-inset px-3 py-2">
+        <div
+          className={surfaceVariants({
+            tone: "inset",
+            size: "sm",
+            pad: "none",
+            className: "flex min-w-0 flex-1 items-center gap-2 px-3 py-2",
+          })}
+        >
           <span className="flex-1 truncate font-mono text-xs text-ink-body">
             {SERVER_URL}
           </span>
@@ -83,7 +91,12 @@ export default function MCPSupportDemo() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.25, ease }}
-            className="mb-3 flex items-center gap-2 rounded-xl bg-inset px-3 py-2.5"
+            className={surfaceVariants({
+              tone: "inset",
+              size: "sm",
+              pad: "none",
+              className: "mb-3 flex items-center gap-2 px-3 py-2.5",
+            })}
           >
             <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-line-strong border-t-accent" />
             <span className="text-xs text-ink-muted">
@@ -112,7 +125,14 @@ export default function MCPSupportDemo() {
             </div>
 
             {/* Tools list */}
-            <div className="rounded-xl bg-inset px-3">
+            <div
+              className={surfaceVariants({
+                tone: "inset",
+                size: "sm",
+                pad: "none",
+                className: "px-3",
+              })}
+            >
               {MCP_TOOLS.map((tool) => (
                 <div
                   key={tool.id}

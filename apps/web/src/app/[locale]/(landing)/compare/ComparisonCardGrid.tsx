@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import { SiteLink } from "@/components/seo/SiteLink";
 import { VersusLogos } from "@/components/seo/VersusLogos";
 import type { ComparisonData } from "@/features/comparisons/data/comparisonsData";
@@ -29,7 +30,11 @@ export function ComparisonCardGrid({
         <SiteLink
           key={comparison.slug}
           href={`/compare/${comparison.slug}`}
-          className="group flex flex-col gap-3 rounded-3xl bg-card p-5 transition-colors hover:bg-card-hover"
+          className={surfaceVariants({
+            size: "lg",
+            className:
+              "group flex flex-col gap-3 transition-colors hover:bg-card-hover",
+          })}
         >
           <VersusLogos
             name={comparison.name}

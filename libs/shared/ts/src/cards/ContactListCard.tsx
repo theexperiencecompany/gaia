@@ -3,6 +3,7 @@ import { Call02Icon, Mail01Icon } from "@icons";
 import type { ContactData } from "../chat";
 import { Gmail } from "./brand-icons";
 import { CollapsibleList } from "./CollapsibleList";
+import { surfaceVariants } from "./surface";
 
 interface ContactListCardProps {
   contacts: ContactData[];
@@ -16,7 +17,12 @@ export function ContactListCard({ contacts }: ContactListCardProps) {
       label="Contact"
       isCollapsible={true}
     >
-      <Box className="w-full max-w-2xl rounded-3xl bg-card p-3 text-ink-strong">
+      <Box
+        className={surfaceVariants({
+          size: "sm",
+          className: "w-full max-w-2xl text-ink-strong",
+        })}
+      >
         {/* Contact List */}
         <ScrollShadow className="max-h-100 divide-y divide-line-strong">
           {contacts.map((contact) => (

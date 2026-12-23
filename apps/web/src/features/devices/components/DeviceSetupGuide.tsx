@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import { CLI_INSTALL_COMMANDS } from "@shared/cli/command-manifest";
 import CopyButton from "@/components/ui/CopyButton";
 import { BRIDGE_ADD_COMMAND, BRIDGE_CLI_NAME } from "../constants";
@@ -31,7 +32,14 @@ const SETUP_STEPS: SetupStep[] = [
 
 function CommandRow({ command }: { command: string }) {
   return (
-    <div className="flex items-center gap-2 rounded-xl bg-panel py-1 pr-1 pl-3">
+    <div
+      className={surfaceVariants({
+        tone: "panel",
+        size: "sm",
+        pad: "none",
+        className: "flex items-center gap-2 py-1 pr-1 pl-3",
+      })}
+    >
       <code className="min-w-0 flex-1 truncate font-mono text-xs text-ink-body">
         {command}
       </code>

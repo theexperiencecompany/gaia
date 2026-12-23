@@ -29,7 +29,7 @@ export function RateLimitCard({ data }: RateLimitCardProps) {
   } = useRateLimitCard(data);
 
   return (
-    <Box className="flex w-full max-w-md flex-col gap-0 rounded-3xl bg-glass backdrop-blur-lg overflow-hidden">
+    <Box className="flex w-full max-w-md flex-col gap-0 rounded-3xl bg-panel overflow-hidden">
       {/* Header */}
       <Box className="flex items-start justify-between gap-3 p-4 pb-3">
         <Box className="flex items-center gap-3">

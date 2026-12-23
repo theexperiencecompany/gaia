@@ -188,7 +188,7 @@ export function MainLayoutShell({ children }: { children: ReactNode }) {
             onOpenChange={handleOpenChange}
             defaultOpen={defaultOpen}
           >
-            <div className="relative flex h-screen w-full dark" ref={dragRef}>
+            <div className="relative flex h-screen w-full" ref={dragRef}>
               <SkipToContentLink />
               {appSessionEnabled ? (
                 <SidebarLayout>

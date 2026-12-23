@@ -28,6 +28,7 @@ export { Markdown } from "./markdown";
 export { Avatar, Picture } from "./media";
 export { Collapse, PopIn } from "./motion";
 export { Popup } from "./popup";
+export { pickedInk } from "./pickedInk";
 export { OptionToggle, Press } from "./press";
 export { ProgressBar } from "./progress-bar";
 export { ScrollShadow } from "./scroll-shadow";

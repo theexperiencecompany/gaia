@@ -9,6 +9,7 @@ import {
   RedoIcon,
 } from "@icons";
 import type { DeviceServerView } from "@shared/bridge-core/ipc.types";
+import { surfaceVariants } from "@shared/cards/surface";
 import { overlayVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import type { UseBridge } from "../hooks/useBridge";
@@ -90,7 +91,13 @@ function ServerRow({
   disabled: boolean;
 }) {
   return (
-    <div className="flex items-center gap-2 rounded-2xl bg-panel p-3 text-sm">
+    <div
+      className={surfaceVariants({
+        tone: "panel",
+        size: "sm",
+        className: "flex items-center gap-2 text-sm",
+      })}
+    >
       {server.type === "filesystem" ? (
         <Folder01Icon className="size-4 text-ink-muted" />
       ) : (
@@ -146,7 +153,7 @@ export function ThisMacCard({
   const noun = platform === "darwin" ? "this Mac" : "this computer";
 
   return (
-    <div className="rounded-2xl bg-card p-4">
+    <div className={surfaceVariants()}>
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-3">
           <ComputerIcon className="mt-0.5 size-5 text-ink-muted" />

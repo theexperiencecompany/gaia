@@ -1,6 +1,7 @@
 "use client";
 
 import { Alert01Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import * as m from "motion/react-m";
 import { CARD_TRANSITION, CARD_VARIANTS } from "./doneMotion";
 
@@ -10,7 +11,7 @@ export function SkippedProviderCard() {
     <m.div
       variants={CARD_VARIANTS}
       transition={CARD_TRANSITION}
-      className="w-full rounded-2xl bg-card p-6"
+      className={surfaceVariants({ size: "lg", className: "w-full" })}
     >
       <div className="flex gap-3">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-warning-soft">

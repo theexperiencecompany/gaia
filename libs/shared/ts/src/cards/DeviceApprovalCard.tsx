@@ -4,6 +4,7 @@ import { CheckmarkCircle02Icon, ComputerIcon } from "@icons";
 import { useState } from "react";
 import type { DeviceApprovalCard as DeviceApproval } from "../api/generated";
 import { BRIDGE_UP_COMMAND } from "./pairing-code";
+import { surfaceVariants } from "./surface";
 
 interface DeviceApprovalCardProps {
   device_approval_required: DeviceApproval;
@@ -33,7 +34,11 @@ export function DeviceApprovalCard({
 
   if (approvedName) {
     return (
-      <Box className="w-fit max-w-md rounded-2xl bg-card p-4 text-ink-strong">
+      <Box
+        className={surfaceVariants({
+          className: "w-fit max-w-md text-ink-strong",
+        })}
+      >
         <Box className="flex items-start gap-3">
           <CheckmarkCircle02Icon
             width={22}
@@ -56,7 +61,11 @@ export function DeviceApprovalCard({
   }
 
   return (
-    <Box className="w-full max-w-sm rounded-2xl bg-card p-4 text-ink-strong">
+    <Box
+      className={surfaceVariants({
+        className: "w-full max-w-sm text-ink-strong",
+      })}
+    >
       <Box className="flex flex-col gap-3">
         <Box className="flex items-start gap-3">
           <Box className="shrink-0 pt-0.5">
@@ -70,7 +79,13 @@ export function DeviceApprovalCard({
           </Box>
         </Box>
 
-        <Box className="flex items-center justify-between gap-3 rounded-2xl bg-inset p-3">
+        <Box
+          className={surfaceVariants({
+            tone: "inset",
+            size: "sm",
+            className: "flex items-center justify-between gap-3",
+          })}
+        >
           <Chip variant="soft" color="accent" className="font-mono">
             {code}
           </Chip>

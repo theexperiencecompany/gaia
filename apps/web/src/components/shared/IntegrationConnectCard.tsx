@@ -1,7 +1,8 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import type React from "react";
-
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
+import { cn } from "@/lib/utils";
 
 interface IntegrationConnectCardProps {
   icon: React.ReactNode;
@@ -34,7 +35,14 @@ export const IntegrationConnectCard: React.FC<IntegrationConnectCardProps> = ({
 
   return (
     <div
-      className={`flex flex-col items-center justify-center gap-1 ${outlined ? "rounded-3xl border border-dashed border-line-strong bg-panel p-4" : ""}`}
+      className={cn(
+        "flex flex-col items-center justify-center gap-1",
+        outlined &&
+          surfaceVariants({
+            tone: "panel",
+            className: "border border-dashed border-line-strong",
+          }),
+      )}
     >
       <div className="mb-2">{icon}</div>
       <div className="text-center">

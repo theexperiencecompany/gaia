@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import { useInView } from "motion/react";
 import * as m from "motion/react-m";
 import { useRef } from "react";
@@ -9,7 +10,7 @@ import { cn } from "@/lib/utils";
 
 function EmailsWidget() {
   return (
-    <div className="h-full rounded-2xl bg-card p-4">
+    <div className={surfaceVariants({ className: "h-full" })}>
       <p className="text-xs text-ink-faint">Unread Emails</p>
       <p className="mt-1 text-3xl font-semibold text-ink">12</p>
       <p className="mt-1 text-xs text-ink-faint">3 flagged</p>
@@ -21,13 +22,13 @@ function EmailsWidget() {
 
 function CalendarWidget() {
   return (
-    <div className="h-full rounded-2xl bg-card p-4">
+    <div className={surfaceVariants({ className: "h-full" })}>
       <p className="text-xs text-ink-faint">Today's Events</p>
       <div className="mt-2 space-y-2">
-        <div className="rounded-2xl bg-inset p-3">
+        <div className={surfaceVariants({ tone: "inset", size: "sm" })}>
           <p className="text-sm text-ink">10:00 Standup · 30m</p>
         </div>
-        <div className="rounded-2xl bg-inset p-3">
+        <div className={surfaceVariants({ tone: "inset", size: "sm" })}>
           <p className="text-sm text-ink">3:00 PM Demo · 45m</p>
         </div>
       </div>
@@ -41,7 +42,7 @@ const TODO_ITEMS = ["Review PR #47", "Send Q1 report", "Update roadmap"];
 
 function TodosWidget() {
   return (
-    <div className="h-full rounded-2xl bg-card p-4">
+    <div className={surfaceVariants({ className: "h-full" })}>
       <p className="text-xs text-ink-faint">Tasks Due Today</p>
       <div className="mt-2 space-y-2">
         {TODO_ITEMS.map((item) => (
@@ -59,7 +60,7 @@ function TodosWidget() {
 
 function WorkflowsWidget() {
   return (
-    <div className="h-full rounded-2xl bg-card p-4">
+    <div className={surfaceVariants({ className: "h-full" })}>
       <p className="text-xs text-ink-faint">Active Workflows</p>
       <div className="mt-2 flex items-center gap-2">
         <span className="relative flex h-2 w-2">
@@ -76,14 +77,14 @@ function WorkflowsWidget() {
 
 function RecentChatsWidget() {
   return (
-    <div className="h-full rounded-2xl bg-card p-4">
+    <div className={surfaceVariants({ className: "h-full" })}>
       <p className="text-xs text-ink-faint">Recent Conversations</p>
       <div className="mt-2 space-y-2">
-        <div className="rounded-2xl bg-inset p-3">
+        <div className={surfaceVariants({ tone: "inset", size: "sm" })}>
           <p className="text-sm text-ink">GitHub PR summary</p>
           <p className="mt-0.5 text-xs text-ink-faint">2h ago</p>
         </div>
-        <div className="rounded-2xl bg-inset p-3">
+        <div className={surfaceVariants({ tone: "inset", size: "sm" })}>
           <p className="text-sm text-ink">Q1 budget analysis</p>
           <p className="mt-0.5 text-xs text-ink-faint">5h ago</p>
         </div>

@@ -8,7 +8,6 @@ import BaseFieldChip from "./BaseFieldChip";
 interface RecurrenceFieldChipProps {
   value?: string;
   onChange: (value: string | undefined) => void;
-  className?: string;
 }
 
 const RECURRENCE_OPTIONS: { label: string; value: string | undefined }[] = [
@@ -27,7 +26,6 @@ const RECURRENCE_LABELS: Record<string, string> = {
 export default function RecurrenceFieldChip({
   value,
   onChange,
-  className,
 }: Readonly<RecurrenceFieldChipProps>) {
   const displayValue = value ? (RECURRENCE_LABELS[value] ?? value) : undefined;
 
@@ -38,7 +36,6 @@ export default function RecurrenceFieldChip({
       placeholder="No recurrence"
       icon={<RepeatIcon width={18} height={18} />}
       variant={value ? "secondary" : "default"}
-      className={className}
     >
       {({ onClose }) => (
         <div className="p-1">

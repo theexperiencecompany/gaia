@@ -2,6 +2,7 @@
 
 import { Slider, Switch } from "@heroui/react";
 import { Moon02Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { toneVariants } from "@shared/cards/tone";
 import { formatHour } from "@shared/utils";
 import { sliderVariants } from "@/components/shared/controlVariants";
@@ -44,7 +45,13 @@ export function QuietHoursSettings() {
         title="Quiet hours"
         description={QUIET_HOURS_DESCRIPTION}
       />
-      <div className="rounded-2xl bg-panel px-4 pt-3.5 pb-6">
+      <div
+        className={surfaceVariants({
+          tone: "panel",
+          pad: "none",
+          className: "px-4 pt-3.5 pb-6",
+        })}
+      >
         <div className="flex items-center gap-3">
           <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-tag-indigo-soft">
             <Moon02Icon className="size-4 text-tag-indigo" />

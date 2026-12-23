@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import { RichContentRenderer } from "@/features/chat/components/interface/RichContentRenderer";
 import { ExecutionStatusBadge } from "@/features/workflows/components/ExecutionStatusBadge";
 import type { PublicWorkflowRun } from "@/types/features/shortLinkTypes";
@@ -22,7 +23,7 @@ export function PublicWorkflowRunView({ view }: { view: PublicWorkflowRun }) {
           {view.workflow_title}
         </h1>
       </div>
-      <div className="rounded-2xl bg-card p-4">
+      <div className={surfaceVariants()}>
         {view.status === "running" ? (
           <p className="text-sm text-ink-muted">
             This run is still finishing. Check back in a moment.

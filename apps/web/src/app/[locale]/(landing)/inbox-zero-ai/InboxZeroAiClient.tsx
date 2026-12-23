@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import { useInView } from "motion/react";
 import * as m from "motion/react-m";
 import { useRef } from "react";
@@ -155,7 +156,10 @@ export default function InboxZeroAiClient() {
             <AnimatedCard
               key={point}
               delay={i * 0.08}
-              className="flex items-start gap-3 rounded-2xl bg-panel p-5"
+              className={surfaceVariants({
+                tone: "panel",
+                className: "flex items-start gap-3",
+              })}
             >
               <span className="mt-0.5 shrink-0 text-danger">✕</span>
               <p className="text-lg leading-relaxed text-ink-body">{point}</p>
@@ -176,7 +180,11 @@ export default function InboxZeroAiClient() {
             <AnimatedCard
               key={item.number}
               delay={i * 0.08}
-              className="flex gap-5 rounded-2xl bg-panel p-6"
+              className={surfaceVariants({
+                tone: "panel",
+                size: "lg",
+                className: "flex gap-5",
+              })}
             >
               <span className="shrink-0 font-mono text-3xl font-bold text-ink-ghost">
                 {item.number}
@@ -258,7 +266,10 @@ export default function InboxZeroAiClient() {
             <li key={step.name}>
               <AnimatedCard
                 delay={index * 0.1}
-                className="flex items-start gap-4 rounded-2xl bg-panel p-5"
+                className={surfaceVariants({
+                  tone: "panel",
+                  className: "flex items-start gap-4",
+                })}
               >
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-tag-violet-soft text-sm font-semibold text-tag-violet">
                   {index + 1}
@@ -291,7 +302,13 @@ export default function InboxZeroAiClient() {
             { id: "slack", label: "Slack" },
           ]}
         />
-        <AnimatedCard className="w-full max-w-3xl rounded-3xl bg-panel p-8 text-left">
+        <AnimatedCard
+          className={surfaceVariants({
+            tone: "panel",
+            size: "lg",
+            className: "w-full max-w-3xl text-left",
+          })}
+        >
           <div className="mb-4 flex flex-wrap gap-2">
             {["Gmail (personal)", "Google Workspace", "G Suite"].map(
               (label) => (

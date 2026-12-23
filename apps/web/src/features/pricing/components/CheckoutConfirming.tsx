@@ -1,6 +1,7 @@
 "use client";
 
 import { Spinner } from "@heroui/react";
+import { surfaceVariants } from "@shared/cards/surface";
 
 interface CheckoutConfirmingProps {
   /** Past the visible budget: the webhook is late, so say so rather than
@@ -13,7 +14,12 @@ interface CheckoutConfirmingProps {
  *  not the overlay's own events — is what stands between paying and paid. */
 export function CheckoutConfirming({ isLate }: CheckoutConfirmingProps) {
   return (
-    <div className="flex flex-col items-center gap-3 rounded-2xl bg-panel p-5 text-center">
+    <div
+      className={surfaceVariants({
+        tone: "panel",
+        className: "flex flex-col items-center gap-3 text-center",
+      })}
+    >
       <Spinner size="sm" />
       <p className="text-sm font-normal">Confirming your payment…</p>
       {isLate && (

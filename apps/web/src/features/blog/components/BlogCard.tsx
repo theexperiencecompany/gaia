@@ -1,4 +1,5 @@
 import { Chip } from "@heroui/react";
+import { surfaceVariants } from "@shared/cards/surface";
 import { FIXED_LOCALE, formatDate } from "@shared/utils";
 import { parseISO } from "date-fns";
 import Image from "next/image";
@@ -31,7 +32,12 @@ export function BlogCard({
   return (
     <Link href={`/blog/${blog.slug}`} className="block">
       <div
-        className={`group flex h-full flex-col overflow-hidden rounded-3xl bg-panel p-5 transition-all hover:bg-tint ${isLarge ? "p-1" : "p-0"} `}
+        className={surfaceVariants({
+          tone: "panel",
+          size: "lg",
+          pad: "none",
+          className: `group flex h-full flex-col overflow-hidden transition-all hover:bg-tint ${isLarge ? "p-1" : ""}`,
+        })}
       >
         {blog.image && image && (
           <div className="relative mb-6 aspect-video">

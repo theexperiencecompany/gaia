@@ -2,6 +2,7 @@ import { Box, Collapse, CompactMarkdown, Paragraph, Press } from "@card-kit";
 import { useState } from "react";
 import type { ToolCallEntry } from "../../chat";
 import { BrainIcon, ChevronDown } from "../brand-icons";
+import { surfaceVariants } from "../surface";
 import { ToolCallRow } from "./ToolCallRow";
 import type { StepCallbacks } from "./thread.types";
 
@@ -42,7 +43,13 @@ function ThinkingStepRow({
         </Press>
 
         <Collapse isOpen={expanded}>
-          <Box className="mt-2 mb-3 w-full sm:w-fit rounded-xl bg-panel p-3 text-2xs text-ink-muted">
+          <Box
+            className={surfaceVariants({
+              tone: "panel",
+              size: "sm",
+              className: "mt-2 mb-3 w-full sm:w-fit text-2xs text-ink-muted",
+            })}
+          >
             <CompactMarkdown content={reasoning} />
           </Box>
         </Collapse>

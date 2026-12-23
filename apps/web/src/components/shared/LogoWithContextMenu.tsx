@@ -9,6 +9,7 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useState } from "react";
+import { GaiaWordmark } from "@/components/shared/GaiaWordmark";
 import { LinkButton } from "@/components/shared/LinkButton";
 import {
   ContextMenu,
@@ -201,8 +202,7 @@ export function LogoWithContextMenu({
           className={className}
         >
           <div className="transition-transform duration-200 hover:scale-102">
-            <Image
-              src="/images/logos/text_w_logo_white.webp"
+            <GaiaWordmark
               alt="GAIA Logo"
               width={width}
               height={height}

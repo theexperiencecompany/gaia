@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import { AnimatePresence, useInView } from "motion/react";
 import * as m from "motion/react-m";
 import { useEffect, useRef, useState } from "react";
@@ -154,7 +155,10 @@ export default function SkillsDemo() {
   }
 
   return (
-    <div ref={containerRef} className="rounded-2xl bg-card px-4">
+    <div
+      ref={containerRef}
+      className={surfaceVariants({ pad: "none", className: "px-4" })}
+    >
       {SKILLS.map((skill, index) => (
         <SkillRow
           key={skill.id}

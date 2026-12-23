@@ -14,6 +14,7 @@ import {
   WorkflowSquare05Icon,
   ZapIcon,
 } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { toneVariants } from "@shared/cards/tone";
 import { FIXED_LOCALE, formatDay } from "@shared/utils";
 import { useInView } from "motion/react";
@@ -242,7 +243,12 @@ function DemoWorkflowsCard() {
           return (
             <div
               key={workflow.id}
-              className="flex cursor-pointer items-center gap-3 rounded-2xl bg-panel p-3 transition-colors hover:bg-card-hover"
+              className={surfaceVariants({
+                tone: "panel",
+                size: "sm",
+                className:
+                  "flex cursor-pointer items-center gap-3 transition-colors hover:bg-card-hover",
+              })}
             >
               <div className="relative flex h-10 shrink-0 items-center justify-center">
                 <div className="flex min-h-8 items-center -space-x-1.5">

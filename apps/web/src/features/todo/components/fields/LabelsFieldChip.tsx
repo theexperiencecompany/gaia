@@ -12,13 +12,11 @@ import FieldChipOption from "./FieldChipOption";
 interface LabelsFieldChipProps {
   value: string[];
   onChange: (labels: string[]) => void;
-  className?: string;
 }
 
 export default function LabelsFieldChip({
   value = [],
   onChange,
-  className,
 }: LabelsFieldChipProps) {
   const [newLabel, setNewLabel] = useState("");
 
@@ -48,7 +46,6 @@ export default function LabelsFieldChip({
       placeholder="Labels"
       icon={<Tag01Icon width={18} height={18} />}
       variant={value.length > 0 ? "primary" : "default"}
-      className={className}
     >
       {({ onClose }) => (
         <div className="p-1">

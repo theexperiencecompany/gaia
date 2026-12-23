@@ -2,6 +2,7 @@
 
 import { Chip, Modal, useOverlayState } from "@heroui/react";
 import { Fire02Icon, Share08Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import type { ActivityDay, UsageActivity } from "@shared/types";
 import { formatCompactNumber, formatDateUTC } from "@shared/utils";
 import confetti from "canvas-confetti";
@@ -21,7 +22,7 @@ import { shareActivityCard } from "./shareActivityCard";
 import { buildTweetText, openTweetIntent } from "./shareTweet";
 
 const ACCENT = "#00bbff";
-const EMPTY = "#27272a";
+const EMPTY = "var(--color-card)";
 
 /** Five-step activity ramp (empty → full accent). Cell coloring and the
  *  Less/More legend both read this so they can never disagree. */
@@ -192,7 +193,13 @@ export function ActivityBadge({
 
   if (!tier) {
     return (
-      <div className="flex w-44 shrink-0 flex-col items-center justify-start gap-1 rounded-2xl bg-panel p-4 text-center">
+      <div
+        className={surfaceVariants({
+          tone: "panel",
+          className:
+            "flex w-44 shrink-0 flex-col items-center justify-start gap-1 text-center",
+        })}
+      >
         <Medal tier="locked" className="size-28 opacity-80" />
         <p className="mt-1 text-sm font-semibold text-ink-muted">Top 25%</p>
         <p className="text-2xs leading-tight text-ink-ghost">
@@ -317,7 +324,7 @@ export function UsageHeatmap({ activity }: { activity: UsageActivity }) {
   if (!columns.length) return null;
 
   return (
-    <section className="rounded-2xl bg-panel p-5">
+    <section className={surfaceVariants({ tone: "panel" })}>
       <div className="mb-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <p className="text-base font-semibold text-ink-strong">

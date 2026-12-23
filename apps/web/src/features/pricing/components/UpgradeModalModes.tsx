@@ -1,6 +1,7 @@
 "use client";
 
 import { Chip, ModalBody, Tabs } from "@heroui/react";
+import { surfaceVariants } from "@shared/cards/surface";
 import type { ReactNode } from "react";
 import { chipVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
@@ -120,7 +121,7 @@ export function UpgradeModalOffer({
       {discountBanner}
 
       {proPlan && (
-        <div className="rounded-2xl bg-panel p-5">
+        <div className={surfaceVariants({ tone: "panel" })}>
           <div className="flex flex-col gap-2">
             {proPlan.features.map((feature) => (
               <div

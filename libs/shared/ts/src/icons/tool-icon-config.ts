@@ -487,7 +487,7 @@ export const toolIconConfigs: Record<string, ToolIconConfig> = {
   },
   general: {
     icon: "ToolsIcon",
-    bgColor: "bg-ink-faint backdrop-blur",
+    bgColor: "bg-control",
     iconColor: "text-ink-muted",
     bgColorRaw: "rgba(113, 113, 122, 0.2)",
     iconColorRaw: "#a1a1aa",
@@ -674,7 +674,7 @@ export const toolIconConfigs: Record<string, ToolIconConfig> = {
   },
   unknown: {
     icon: "ToolsIcon",
-    bgColor: "bg-ink-faint backdrop-blur",
+    bgColor: "bg-control",
     iconColor: "text-ink-muted",
     bgColorRaw: "rgba(113, 113, 122, 0.2)",
     iconColorRaw: "#a1a1aa",

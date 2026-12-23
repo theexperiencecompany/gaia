@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import { SiteLink } from "@/components/seo/SiteLink";
 import type { ComboSectionProps } from "./ComboSections";
 
@@ -14,7 +15,9 @@ function LinkCard({
   return (
     <SiteLink
       href={href}
-      className="group rounded-2xl bg-card p-5 transition-colors hover:bg-card-hover"
+      className={surfaceVariants({
+        className: "group transition-colors hover:bg-card-hover",
+      })}
     >
       <h3 className="mb-2 text-lg font-medium text-ink-strong transition-colors group-hover:text-accent">
         {title}

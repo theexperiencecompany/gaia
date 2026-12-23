@@ -2,13 +2,17 @@ import { Box, Button, Chip, Paragraph, Skeleton, Spinner } from "@card-kit";
 import { ArtifactProgram, useArtifact, useArtifactViewer } from "@card-kit/app";
 import { Alert01Icon, SquareArrowExpand01Icon } from "@icons";
 import type { ArtifactCardData } from "../chat";
+import { surfaceVariants } from "./surface";
 
 interface ArtifactCardProps {
   card: ArtifactCardData;
 }
 
-const NOTICE_CLASSES =
-  "flex items-center gap-2 rounded-2xl bg-inset p-3 text-sm";
+const NOTICE_CLASSES = surfaceVariants({
+  tone: "inset",
+  size: "sm",
+  className: "flex items-center gap-2 text-sm",
+});
 
 function failureMessage(card: ArtifactCardData): string {
   return card.reason === "truncated"
@@ -65,7 +69,7 @@ export function ArtifactCard({ card }: ArtifactCardProps) {
           role="status"
           aria-label={`Loading ${card.kind}`}
           aria-busy="true"
-          className="rounded-2xl bg-inset p-3"
+          className={surfaceVariants({ tone: "inset", size: "sm" })}
         >
           <Skeleton className="h-64 w-full rounded-2xl" />
         </Box>
@@ -79,7 +83,7 @@ export function ArtifactCard({ card }: ArtifactCardProps) {
   };
 
   return (
-    <Box className="w-full max-w-2xl rounded-2xl bg-card p-4">
+    <Box className={surfaceVariants({ className: "w-full max-w-2xl" })}>
       <Box className="mb-3 flex items-center gap-3">
         <Chip size="sm" variant="soft">
           <Chip.Label className="capitalize">{card.kind}</Chip.Label>

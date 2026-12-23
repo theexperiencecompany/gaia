@@ -1,6 +1,7 @@
 "use client";
 
 import { Download01Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useInView } from "motion/react";
 import * as m from "motion/react-m";
 import { useRef } from "react";
@@ -86,7 +87,7 @@ export default function MarketplaceDemo() {
           initial={{ opacity: 0, y: 16 }}
           animate={inView ? { opacity: 1, y: 0 } : { opacity: 0, y: 16 }}
           transition={{ duration: 0.4, delay: index * 0.08, ease: "easeOut" }}
-          className="rounded-2xl bg-card p-4 flex flex-col gap-2.5"
+          className={surfaceVariants({ className: "flex flex-col gap-2.5" })}
         >
           {/* Header */}
           <div className="flex items-start gap-3">

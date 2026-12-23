@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import { AnimatePresence, useInView } from "motion/react";
 import * as m from "motion/react-m";
 import { useEffect, useRef, useState } from "react";
@@ -223,10 +224,21 @@ export default function DeepResearchDemo() {
   return (
     <div
       ref={ref}
-      className="flex flex-col gap-3 overflow-hidden rounded-3xl bg-panel p-5"
+      className={surfaceVariants({
+        tone: "panel",
+        size: "lg",
+        className: "flex flex-col gap-3 overflow-hidden",
+      })}
     >
       {/* Search query */}
-      <div className="rounded-xl bg-raised px-3 py-2.5">
+      <div
+        className={surfaceVariants({
+          tone: "raised",
+          size: "sm",
+          pad: "none",
+          className: "px-3 py-2.5",
+        })}
+      >
         <p className="text-xs text-ink-faint">Research query</p>
         <p className="mt-0.5 text-sm font-medium text-ink">{SEARCH_QUERY}</p>
       </div>

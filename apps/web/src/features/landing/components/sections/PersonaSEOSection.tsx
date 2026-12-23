@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import FAQAccordion from "@/components/seo/FAQAccordion";
 
 interface Feature {
@@ -47,7 +48,10 @@ export default function PersonaSEOSection({
         {stats.map((stat) => (
           <div
             key={stat.label}
-            className="rounded-2xl bg-panel p-5 text-center"
+            className={surfaceVariants({
+              tone: "panel",
+              className: "text-center",
+            })}
           >
             <p className="mb-1 text-2xl font-semibold text-accent">
               {stat.value}
@@ -66,7 +70,10 @@ export default function PersonaSEOSection({
           {painPoints.map((point) => (
             <div
               key={point}
-              className="flex items-start gap-3 rounded-2xl bg-panel p-5"
+              className={surfaceVariants({
+                tone: "panel",
+                className: "flex items-start gap-3",
+              })}
             >
               <span className="mt-0.5 shrink-0 text-danger">✕</span>
               <p className="leading-relaxed text-ink-body">{point}</p>
@@ -82,7 +89,10 @@ export default function PersonaSEOSection({
         </h2>
         <div className="grid gap-6 md:grid-cols-2">
           {features.map((feature) => (
-            <div key={feature.title} className="rounded-3xl bg-panel p-6">
+            <div
+              key={feature.title}
+              className={surfaceVariants({ tone: "panel", size: "lg" })}
+            >
               <h3 className="mb-3 text-lg font-medium text-success">
                 {feature.title}
               </h3>
@@ -115,7 +125,10 @@ export default function PersonaSEOSection({
             <a
               key={relatedRole.href}
               href={relatedRole.href}
-              className="group rounded-2xl bg-panel p-5 transition-colors hover:bg-card-hover"
+              className={surfaceVariants({
+                tone: "panel",
+                className: "group transition-colors hover:bg-card-hover",
+              })}
             >
               <h3 className="mb-2 text-base font-medium text-ink-strong transition-colors group-hover:text-accent">
                 {relatedRole.label}

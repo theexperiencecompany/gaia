@@ -1,6 +1,7 @@
 "use client";
 
 import { CheckmarkCircle02Icon, Tick02Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import * as m from "motion/react-m";
 import { ProviderFavicon } from "@/features/settings/components/providers/ProviderFavicon";
 import type { CatalogProvider } from "@/features/settings/utils/providerCatalog";
@@ -18,7 +19,10 @@ export function ReadyCard({ connectedLlmCards }: ReadyCardProps) {
     <m.div
       variants={CARD_VARIANTS}
       transition={CARD_TRANSITION}
-      className="w-full rounded-2xl bg-card p-6 text-center"
+      className={surfaceVariants({
+        size: "lg",
+        className: "w-full text-center",
+      })}
     >
       <m.div
         initial={{ opacity: 0, scale: 0.6, rotate: -12 }}

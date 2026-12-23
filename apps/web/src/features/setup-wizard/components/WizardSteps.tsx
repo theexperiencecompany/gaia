@@ -4,6 +4,7 @@ import { Chip } from "@heroui/react";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import { useState } from "react";
+import { GlowBackdrop } from "@/components/ui/GlowBackdrop";
 import {
   type ProviderCatalog,
   providersApi,
@@ -97,10 +98,12 @@ export function WizardSteps({
 
   return (
     <div className="fixed inset-0 z-nav flex flex-col bg-page backdrop-blur-2xl">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 z-0 bg-bands bg-center bg-cover opacity-40"
-      />
+      <GlowBackdrop glow="bandsLow" className="opacity-40">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 z-0 bg-bands bg-center bg-cover opacity-40"
+        />
+      </GlowBackdrop>
 
       <div className="relative z-10">
         <WizardStepper currentStep={stepIndex} totalSteps={steps.length} />

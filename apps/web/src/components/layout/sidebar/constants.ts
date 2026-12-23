@@ -1,8 +1,3 @@
-// Shared accordion styles for sidebar components
-export const accordionItemStyles = {
-  item: "my-1 flex min-h-fit w-full flex-col items-start justify-start overflow-hidden border-none py-1",
-  trigger:
-    "w-full px-2 pt-0 pb-1 text-xs text-ink-ghost font-normal hover:no-underline hover:text-ink-ghost",
-  content: "w-full p-0!",
-  chatContainer: "flex w-full flex-col gap-1",
-};
+/** A section heading in a sidebar list. */
+export const SIDEBAR_HEADING_CLASS =
+  "w-full px-2 pt-0 pb-1 text-xs font-normal text-ink-ghost";

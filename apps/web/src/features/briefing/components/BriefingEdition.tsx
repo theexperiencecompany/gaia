@@ -8,6 +8,7 @@ import type {
   EditionLeftOut,
   UncomposedItem,
 } from "@shared/api/generated";
+import { surfaceVariants } from "@shared/cards/surface";
 import { formatClockTime } from "@shared/utils";
 import Image from "next/image";
 import Link from "next/link";
@@ -106,7 +107,7 @@ function ItemGroup({
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-2xl bg-panel p-3">
+    <section className={surfaceVariants({ tone: "panel", size: "sm" })}>
       <p className="mb-2 truncate text-xs text-ink-faint" title={title}>
         {title}
       </p>
@@ -133,7 +134,7 @@ export function BriefingText({
   const uncomposed = letterOnly ? [] : pool;
   const undrawn = letterOnly ? [] : undrawnLines(payload);
   return (
-    <article className="w-full rounded-2xl bg-card p-4">
+    <article className={surfaceVariants({ className: "w-full" })}>
       <p className="mb-3 text-sm font-semibold text-ink">{payload.headline}</p>
       {payload.message && (
         <MarkdownRenderer
@@ -281,7 +282,7 @@ function OnYourRadar({ items }: { items: UncomposedItem[] }) {
     <section
       aria-labelledby="brief-on-your-radar"
       className={cn(
-        "mx-auto w-full rounded-2xl bg-panel p-4",
+        surfaceVariants({ tone: "panel", className: "mx-auto w-full" }),
         BRIEF_PAGE_COLUMN_CLASS,
       )}
     >
@@ -298,7 +299,7 @@ function OnYourRadar({ items }: { items: UncomposedItem[] }) {
           <PoolItemRow
             key={`${item.app}-${item.todo_id ?? item.title}`}
             item={item}
-            className="rounded-xl bg-raised px-3 py-2.5"
+            className={surfaceVariants({ tone: "raised", size: "sm" })}
           />
         ))}
       </ul>
@@ -324,7 +325,7 @@ export function BriefingEdition({
       <div className="w-full space-y-4">
         <p
           role="status"
-          className="rounded-2xl bg-card p-4 text-sm text-ink-muted"
+          className={surfaceVariants({ className: "text-sm text-ink-muted" })}
         >
           This edition's picture didn't load, so here is the brief as text.
         </p>

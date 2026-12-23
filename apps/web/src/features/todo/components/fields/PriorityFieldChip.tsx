@@ -9,7 +9,6 @@ import FieldChipOption from "./FieldChipOption";
 interface PriorityFieldChipProps {
   value?: Priority;
   onChange: (priority: Priority) => void;
-  className?: string;
 }
 
 const priorityOptions = [
@@ -22,7 +21,6 @@ const priorityOptions = [
 export default function PriorityFieldChip({
   value = Priority.NONE,
   onChange,
-  className,
 }: PriorityFieldChipProps) {
   const selectedOption = priorityOptions.find(
     (option) => option.value === value,
@@ -38,7 +36,6 @@ export default function PriorityFieldChip({
       placeholder="Priority"
       icon={<Flag02Icon width={18} height={18} />}
       variant={variant}
-      className={className}
     >
       {({ onClose }) => (
         <div className="p-1">

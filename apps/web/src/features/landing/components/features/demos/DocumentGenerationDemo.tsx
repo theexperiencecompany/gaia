@@ -1,6 +1,7 @@
 "use client";
 
 import { DocumentAttachmentIcon, Download02Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { IconTile } from "@/components/shared/IconTile";
 import ChatDemo from "../../demo/founders-demo/ChatDemo";
 import type { ChatMessage } from "../../demo/founders-demo/types";
@@ -25,8 +26,8 @@ const DOCUMENT_TOOLS: ToolStep[] = [
 
 function DocumentCard() {
   return (
-    <div className="rounded-2xl bg-card p-4">
-      <div className="rounded-2xl bg-inset p-3">
+    <div className={surfaceVariants()}>
+      <div className={surfaceVariants({ tone: "inset", size: "sm" })}>
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3">
             <IconTile>
@@ -48,7 +49,13 @@ function DocumentCard() {
           </div>
           <button
             type="button"
-            className="flex shrink-0 items-center gap-1.5 rounded-xl bg-raised px-3 py-1.5 text-xs font-medium text-ink-body transition-all duration-200 hover:bg-tint active:scale-95"
+            className={surfaceVariants({
+              tone: "raised",
+              size: "sm",
+              pad: "none",
+              className:
+                "flex shrink-0 items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-ink-body transition-all duration-200 hover:bg-tint active:scale-95",
+            })}
           >
             <Download02Icon className="h-3.5 w-3.5" />
             Download

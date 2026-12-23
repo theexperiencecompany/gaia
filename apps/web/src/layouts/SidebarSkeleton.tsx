@@ -14,7 +14,7 @@ export function SidebarSkeleton() {
     <Sidebar
       variant="sidebar"
       collapsible="offcanvas"
-      className="sidebar border-none!"
+      className="sidebar"
       aria-hidden="true"
     >
       <SidebarHeader className="pb-0">

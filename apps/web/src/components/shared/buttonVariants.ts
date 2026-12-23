@@ -72,11 +72,11 @@ const GAIA_BUTTON_FILLS = {
   "default-soft":
     "bg-default-soft text-default-soft-foreground hover:opacity-90 active:opacity-90",
   "success-soft":
-    "bg-success-soft text-success-soft-foreground hover:opacity-90 active:opacity-90",
+    "bg-success-soft text-success hover:opacity-90 active:opacity-90",
   "warning-soft":
-    "bg-warning-soft text-warning-soft-foreground hover:opacity-90 active:opacity-90",
+    "bg-warning-soft text-warning hover:opacity-90 active:opacity-90",
   "accent-soft":
-    "bg-accent-soft text-accent-soft-foreground hover:opacity-90 active:opacity-90",
+    "bg-accent-soft text-accent hover:opacity-90 active:opacity-90",
   // GAIA's quiet fills, each lifting on the row hover
   panel: "bg-panel text-ink-muted hover:bg-tint",
   inset: "bg-inset text-ink-muted hover:bg-tint",
@@ -87,7 +87,7 @@ const GAIA_BUTTON_FILLS = {
   text: "h-auto min-h-0 min-w-0 bg-transparent px-2 py-1 hover:bg-transparent active:bg-transparent",
   // a control laid over a picture: a frosted dark disc that reads on any image
   scrim:
-    "bg-black/50 text-white backdrop-blur hover:bg-black/65 active:bg-black/65",
+    "on-media bg-black/50 text-white backdrop-blur hover:bg-black/65 active:bg-black/65",
 } as const;
 
 type GaiaButtonFill = keyof typeof GAIA_BUTTON_FILLS;

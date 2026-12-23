@@ -381,10 +381,22 @@
         "!apps/web/src/app/api/og/**",
         "!**/__tests__/**"
       ],
-      "plugins": [
-        "./config/biome-rules/no-shade-class.grit",
-        "./config/biome-rules/no-faded-surface.grit"
-      ]
+      "plugins": ["./config/biome-rules/no-faded-surface.grit"]
+    },
+    {
+      "includes": [
+        "apps/web/src/**",
+        "libs/shared/ts/src/cards/**",
+        "!libs/shared/ts/src/cards/WeatherCard.tsx",
+        "!apps/web/src/components/ui/**",
+        "!apps/web/src/components/shared/tabsVariants.ts",
+        "!apps/web/src/app/api/og/**",
+        "!apps/web/src/app/**/dev/**",
+        "!apps/web/src/features/landing/components/iphone/**",
+        "!apps/web/src/features/landing/components/features/demos/MobileDemo.tsx",
+        "!**/__tests__/**"
+      ],
+      "plugins": ["./config/biome-rules/no-handmade-card.grit"]
     },
     {
       "includes": [

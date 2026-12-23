@@ -2,6 +2,7 @@
 
 import { Spinner, Tooltip } from "@heroui/react";
 import { Mic02Icon, MicOff02Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useEffect } from "react";
 import { useHeyGaia } from "../hooks/useHeyGaia";
 
@@ -56,7 +57,7 @@ export function WakeWordIndicator({
   return (
     <Tooltip>
       <Tooltip.Trigger>
-        <div className="rounded-2xl bg-card p-2">
+        <div className={surfaceVariants({ size: "sm" })}>
           <StatusIcon state={state} enabled={enabled} />
         </div>
       </Tooltip.Trigger>

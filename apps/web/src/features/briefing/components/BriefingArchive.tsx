@@ -4,6 +4,7 @@ import { Skeleton } from "@heroui/react";
 import { News01Icon } from "@icons";
 import type { BriefCard } from "@shared/api/generated";
 import { foldedBrief } from "@shared/cards/brief";
+import { surfaceVariants } from "@shared/cards/surface";
 import { BRIEFINGS_SETTINGS_PATH } from "@shared/constants/routes";
 import { formatDate } from "@shared/utils";
 import {
@@ -83,7 +84,13 @@ function WeekHeader({ start }: { start: Date }) {
 /** No brief has arrived yet: what this page will hold, and where to set when they come. */
 function ArchiveEmpty() {
   return (
-    <div className="flex flex-col items-center gap-3 rounded-2xl bg-panel px-6 py-14 text-center">
+    <div
+      className={surfaceVariants({
+        tone: "panel",
+        pad: "none",
+        className: "flex flex-col items-center gap-3 px-6 py-14 text-center",
+      })}
+    >
       <IconTile size="md">
         <News01Icon className="size-5 text-ink-muted" />
       </IconTile>

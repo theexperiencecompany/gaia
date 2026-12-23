@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import type { DocsGuideLink } from "@/lib/docs-links";
 
 interface DocsGuidesSectionProps {
@@ -26,7 +27,9 @@ export default function DocsGuidesSection({
           <a
             key={guide.url}
             href={guide.url}
-            className="group rounded-2xl bg-card p-5 transition-colors hover:bg-card-hover"
+            className={surfaceVariants({
+              className: "group transition-colors hover:bg-card-hover",
+            })}
           >
             <h3 className="mb-2 text-lg font-medium text-ink-strong transition-colors group-hover:text-accent">
               {guide.title}

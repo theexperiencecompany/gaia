@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import "../../../../styles/content.css";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -184,7 +185,9 @@ function AlternativeArticle({
           {data.painPoints.map((point) => (
             <li
               key={point}
-              className="flex items-start gap-3 rounded-2xl bg-card p-4 text-ink-body"
+              className={surfaceVariants({
+                className: "flex items-start gap-3 text-ink-body",
+              })}
             >
               <span className="mt-0.5 text-danger shrink-0">&#x2212;</span>
               <span>{point}</span>
@@ -194,7 +197,7 @@ function AlternativeArticle({
       </section>
 
       {/* GAIA fit score */}
-      <section className="mb-16 rounded-3xl bg-card p-8">
+      <section className={surfaceVariants({ size: "lg", className: "mb-16" })}>
         <h2 className="mb-2 text-2xl font-semibold text-ink-strong">
           {t("alternatives.how_well_replace", { name: data.name })}
         </h2>
@@ -261,7 +264,9 @@ function AlternativeArticle({
           {data.migrationSteps.map((step, index) => (
             <li
               key={step}
-              className="flex items-start gap-4 rounded-2xl bg-card p-5"
+              className={surfaceVariants({
+                className: "flex items-start gap-4",
+              })}
             >
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-success-soft text-sm font-semibold text-success">
                 {index + 1}
@@ -282,7 +287,9 @@ function AlternativeArticle({
 
       {/* Connect CTA: only rendered when the marketplace page exists */}
       {marketplacePath && (
-        <section className="mb-16 rounded-3xl bg-card p-8">
+        <section
+          className={surfaceVariants({ size: "lg", className: "mb-16" })}
+        >
           <h2 className="mb-3 flex items-center gap-2.5 text-2xl font-semibold text-ink-strong">
             <BrandIcon name={data.name} slug={data.slug} size={22} decorative />
             <span>Connect {data.name} to GAIA</span>

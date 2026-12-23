@@ -2,6 +2,7 @@
 
 import { Spinner } from "@heroui/react";
 import { Download01Icon, File01Icon, LinkSquare02Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { formatFileSize } from "@shared/utils";
 import Image from "next/image";
 
@@ -178,7 +179,13 @@ export function PublicWorkspaceFileView({
 }: LinkViewProps<"workspace_file">) {
   return (
     <article className="flex flex-col gap-3">
-      <header className="sticky top-0 z-10 flex items-center justify-between gap-4 rounded-2xl bg-card px-4 py-3">
+      <header
+        className={surfaceVariants({
+          pad: "none",
+          className:
+            "sticky top-0 z-10 flex items-center justify-between gap-4 px-4 py-3",
+        })}
+      >
         <div className="min-w-0">
           <h1 className="truncate text-base font-medium text-ink-strong">
             {view.filename}

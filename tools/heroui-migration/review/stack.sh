@@ -38,9 +38,10 @@ wait_http() { # url pid what timeout_s
 stop_pidfile() { local f="$RUN/$1.pid"; [ -f "$f" ] || return 0; local p; p=$(cat "$f"); kill "$p" 2>/dev/null || true; pkill -P "$p" 2>/dev/null || true; rm -f "$f"; }
 
 cmd_tree() {
-  local label="$1" ref="$2" dest="$REVIEW_HOME/$1"
+  local label="$1" ref dest="$REVIEW_HOME/$1"
   web_port "$label" >/dev/null
-  git -C "$GIT_SOURCE" rev-parse --verify --quiet "$ref^{commit}" >/dev/null || die "$ref is not a commit in $GIT_SOURCE (fetch it or apply a bundle first)"
+  # Resolved here, in the source: HEAD inside an existing review tree is that tree's own old commit.
+  ref=$(git -C "$GIT_SOURCE" rev-parse --verify --quiet "$2^{commit}") || die "$2 is not a commit in $GIT_SOURCE (fetch it or apply a bundle first)"
   # -f: a build rewrites apps/web/src/lib/image-dimensions.generated.json; these trees hold no work to keep.
   if [ -d "$dest" ]; then git -C "$dest" checkout -q -f --detach "$ref"; else git -C "$GIT_SOURCE" worktree add -q --detach "$dest" "$ref"; fi
   cd "$dest"
@@ -60,6 +61,9 @@ cmd_api() {
   # The bypass never calls WorkOS, but settings refuse to boot without its keys.
   printf 'WORKOS_API_KEY=review-unused\nWORKOS_CLIENT_ID=review-unused\nWORKOS_COOKIE_PASSWORD=review-unused-cookie-password-32chars-min\n' >> "$tree/apps/api/.env"
   stop_pidfile stub; stop_pidfile api
+  # The API refuses to boot on a database without its schema.
+  (cd "$tree/apps/api" && ENV=development uv run --group backend python -m scripts.post_deploy --apply > "$RUN/migrate.log" 2>&1) \
+    || { tail -20 "$RUN/migrate.log"; die "migrating the review database failed (log: $RUN/migrate.log)"; }
   # The API venv already carries the stub's two deps (fastapi, uvicorn), so no network install.
   (cd "$tree" && LLM_STUB_PORT=$STUB_PORT exec .venv/bin/python tools/llm-stub/server.py > "$RUN/stub.log" 2>&1) & echo $! > "$RUN/stub.pid"
   (
@@ -69,8 +73,13 @@ cmd_api() {
       HOST="http://localhost:$API_PORT" FRONTEND_URL="http://localhost:$(web_port before)"
     # The rate limiter keys on the client address; browser.mjs gives every page load its own (X-Forwarded-For),
     # so ten parallel review browsers on 127.0.0.1 are ten visitors, not one visitor drawing 429 toasts.
-    exec uv run --group backend uvicorn app.main:app --host 127.0.0.1 --port $API_PORT --log-level warning \
-      --proxy-headers --forwarded-allow-ips 127.0.0.1
+    # A signed-in user is limited by account, and every review browser is the same account: that ceiling is lifted here.
+    exec uv run --group backend python -c "
+import app.constants.request_limits as limits
+limits.SIGNED_IN_USER_PER_MINUTE = 1_000_000
+import uvicorn
+uvicorn.run('app.main:app', host='127.0.0.1', port=$API_PORT, log_level='warning', proxy_headers=True, forwarded_allow_ips='127.0.0.1')
+"
   ) > "$RUN/api.log" 2>&1 & echo $! > "$RUN/api.pid"
   wait_http "http://127.0.0.1:$API_PORT/health" "$(cat "$RUN/api.pid")" api 600
   echo "api up on :$API_PORT (bypass user $REVIEW_USER, sim LLM on :$STUB_PORT)"

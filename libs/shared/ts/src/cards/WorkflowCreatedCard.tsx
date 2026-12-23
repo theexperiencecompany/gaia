@@ -2,6 +2,7 @@ import { Box, Button, Chip, Paragraph, Text } from "@card-kit";
 import { useWorkflowEditor } from "@card-kit/app";
 import { CheckmarkCircle02Icon, FlowIcon, PencilEdit01Icon } from "@icons";
 import type { WorkflowCreatedData } from "../chat";
+import { surfaceVariants } from "./surface";
 import { WorkflowTriggerChip } from "./WorkflowTriggerChip";
 
 interface WorkflowCreatedCardProps {
@@ -14,7 +15,12 @@ export function WorkflowCreatedCard({ workflow }: WorkflowCreatedCardProps) {
 
   return (
     <>
-      <Box className="group relative z-1 flex w-full max-w-md flex-col gap-3 rounded-3xl bg-glass p-4 outline-1 outline-line backdrop-blur-lg">
+      <Box
+        className={surfaceVariants({
+          tone: "panel",
+          className: "group relative z-1 flex w-full max-w-md flex-col gap-3",
+        })}
+      >
         <Box className="flex items-start justify-between gap-3">
           <Box className="flex items-center gap-3">
             <Box className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-success-soft">

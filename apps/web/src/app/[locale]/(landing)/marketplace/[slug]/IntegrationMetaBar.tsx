@@ -7,6 +7,7 @@ import {
   Tag01Icon,
   UserCircle02Icon,
 } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { formatDistanceToNow } from "date-fns";
 import Image from "next/image";
 import type { ReactNode } from "react";
@@ -24,7 +25,14 @@ const AUTH_TYPE_LABELS: Record<"oauth" | "bearer", string> = {
 
 function MetaCard({ children }: { children: ReactNode }) {
   return (
-    <div className="flex items-center gap-2 rounded-xl bg-glass backdrop-blur-md px-4 py-3">
+    <div
+      className={surfaceVariants({
+        tone: "panel",
+        size: "sm",
+        pad: "none",
+        className: "flex items-center gap-2 px-4 py-3",
+      })}
+    >
       {children}
     </div>
   );

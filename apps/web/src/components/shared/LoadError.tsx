@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { cn } from "@/lib/utils";
 
@@ -35,7 +36,11 @@ export function LoadError({
   return (
     <div
       className={cn(
-        "flex flex-col items-center gap-3 rounded-2xl bg-panel p-10 text-center",
+        surfaceVariants({
+          tone: "panel",
+          size: "lg",
+          className: "flex flex-col items-center gap-3 text-center",
+        }),
         className,
       )}
     >

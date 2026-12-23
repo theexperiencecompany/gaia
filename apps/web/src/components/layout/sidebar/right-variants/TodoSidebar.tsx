@@ -63,7 +63,7 @@ export const TodoSidebar: React.FC<TodoSidebarProps> = ({
 
   return (
     <div className="flex h-full flex-col">
-      <SidebarContent className="flex-1 overflow-y-auto pl-6 pr-3 outline-0">
+      <SidebarContent className="flex-1 overflow-y-auto pl-6 pr-3">
         <div className="space-y-4 pt-4">
           <TodoSidebarTitle
             title={todo.title}

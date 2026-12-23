@@ -72,11 +72,7 @@ export default function ComposerLeft({
             />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent
-          align="end"
-          side="top"
-          className="w-fit gap-2 rounded-xl border-none bg-inset p-1 text-ink-strong outline-2! outline-line!"
-        >
+        <DropdownMenuContent align="end" side="top" className="w-fit">
           {dropdownItems.map((item) => (
             <Tooltip key={item.id}>
               <Tooltip.Trigger>
@@ -93,10 +89,9 @@ export default function ComposerLeft({
                     else if (item.action) item.action();
                   }}
                   className={cn(
-                    "cursor-pointer rounded-lg px-3 py-2",
-                    currentMode === item.id
-                      ? "bg-accent-soft text-accent focus:bg-accent-soft"
-                      : "focus:bg-tint focus:text-white",
+                    "cursor-pointer",
+                    currentMode === item.id &&
+                      "bg-accent-soft text-accent focus:bg-accent-soft focus:text-accent",
                   )}
                 >
                   <div className="flex w-full items-center justify-between gap-3">

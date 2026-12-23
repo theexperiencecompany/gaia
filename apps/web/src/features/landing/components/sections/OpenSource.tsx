@@ -1,4 +1,5 @@
 import { Avatar, AvatarGroup } from "@heroui/react";
+import { surfaceVariants } from "@shared/cards/surface";
 import Image from "next/image";
 import Link from "next/link";
 import { lazy, Suspense, useEffect, useState } from "react";
@@ -102,7 +103,14 @@ export default function OpenSource() {
       id="opensource-section"
       className="flex flex-col items-center justify-center gap-10 px-4 sm:px-6 lg:px-8"
     >
-      <div className="flex w-full max-w-7xl flex-col items-center justify-center rounded-2xl bg-panel px-4 py-6 outline-1 outline-line sm:rounded-3xl sm:p-8 lg:rounded-4xl lg:p-10">
+      <div
+        className={surfaceVariants({
+          tone: "panel",
+          size: "lg",
+          className:
+            "flex w-full max-w-7xl flex-col items-center justify-center lg:p-10",
+        })}
+      >
         <LargeHeader
           headingText="Your data stays yours"
           subHeadingText="GAIA is fully open source. Run it on your own server, audit every line of code, and never worry about your data being sold or misused."

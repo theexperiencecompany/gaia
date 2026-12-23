@@ -21,9 +21,8 @@ import { useTodoData } from "@/features/todo/hooks/useTodoData";
 import { priorityTextColors } from "@/features/todo/utils/priorityColors";
 import { usePathname } from "@/i18n/navigation";
 import { track } from "@/lib/analytics";
-import { cn } from "@/lib/utils";
 import { Priority } from "@/types/features/todoTypes";
-import { accordionItemStyles } from "../constants";
+import { SIDEBAR_HEADING_CLASS } from "../constants";
 
 const HighPriorityIcon = () => (
   <Flag02Icon
@@ -118,7 +117,7 @@ function SidebarSection({
     <div className="pb-1">
       {title && (
         <div className="mb-1 flex items-center justify-between">
-          <span className={cn(accordionItemStyles.trigger)}>{title}</span>
+          <span className={SIDEBAR_HEADING_CLASS}>{title}</span>
           {action}
         </div>
       )}

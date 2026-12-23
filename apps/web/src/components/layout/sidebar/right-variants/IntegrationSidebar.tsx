@@ -2,6 +2,7 @@
 
 import { Chip, Skeleton } from "@heroui/react";
 import type { MyIntegrationItem } from "@shared/api/generated";
+import { surfaceVariants } from "@shared/cards/surface";
 import { toneVariants } from "@shared/cards/tone";
 import nextDynamic from "next/dynamic";
 import { useState } from "react";
@@ -113,7 +114,12 @@ export const IntegrationSidebar: React.FC<IntegrationSidebarProps> = ({
             {integration.description}
           </p>
           {integration.origin === "instance" && (
-            <p className="rounded-2xl bg-card p-3 text-xs text-ink-muted">
+            <p
+              className={surfaceVariants({
+                size: "sm",
+                className: "text-xs text-ink-muted",
+              })}
+            >
               Added from the Composio catalog by this instance&apos;s admin.
               GAIA can use all of its tools, but it has no triggers, so
               workflows cannot start from its events.

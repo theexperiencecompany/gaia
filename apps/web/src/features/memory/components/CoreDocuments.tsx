@@ -4,6 +4,7 @@ import { Separator, Skeleton, Tabs, TextArea } from "@heroui/react";
 import { FileEmpty02Icon, PencilEdit02Icon } from "@icons";
 import type { MemoryDocType, MemoryDocument } from "@shared/api/generated";
 import { CORE_DOCUMENTS } from "@shared/cards/core-documents";
+import { surfaceVariants } from "@shared/cards/surface";
 import { formatDistanceToNow } from "date-fns";
 import { type ReactNode, useEffect, useState, useTransition } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
@@ -178,7 +179,7 @@ export function CoreDocuments() {
         </Tabs.ListContainer>
       </Tabs>
 
-      <div className="rounded-2xl bg-card px-5 py-4">
+      <div className={surfaceVariants({ pad: "none", className: "px-5 py-4" })}>
         {/* Description row */}
         {meta?.description && (
           <p className="text-sm text-ink-body">{meta.description}</p>

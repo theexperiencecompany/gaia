@@ -53,7 +53,7 @@ function opensBrief(action: NotificationActionView, briefingId: string) {
 
 export function NotificationCard({
   notification,
-  tone = "raised",
+  tone = "card",
   clampBody = false,
   onMarkAsRead,
   onRefresh,
@@ -69,9 +69,7 @@ export function NotificationCard({
   const isUnread = notification.status === "delivered";
 
   return (
-    <Box
-      className={surfaceVariants({ tone, className: "w-full rounded-2xl p-4" })}
-    >
+    <Box className={surfaceVariants({ tone, className: "w-full" })}>
       <Box className="min-w-0">
         <Box className="flex min-h-6 items-center gap-2">
           {/* w-0 keeps the title's length out of the panel scroller's width, so a long one truncates */}

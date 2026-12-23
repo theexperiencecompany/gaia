@@ -1,6 +1,7 @@
 "use client";
 
 import { Renderer } from "@openuidev/react-lang";
+import { surfaceVariants } from "@shared/cards/surface";
 import { normalizeOpenUICode } from "@shared/utils";
 import { type JSX, useMemo, useState } from "react";
 import ErrorBoundary from "@/components/shared/ErrorBoundary";
@@ -65,7 +66,11 @@ export function OpenUIPlayground(): JSX.Element {
             onChange={(e) => setCode(e.target.value)}
             spellCheck={false}
             aria-label="OpenUI code editor"
-            className="h-full min-h-0 w-full resize-none overflow-auto rounded-2xl bg-inset p-4 font-mono text-xs leading-relaxed text-ink-body outline-none ring-1 ring-line focus:ring-line-strong"
+            className={surfaceVariants({
+              tone: "inset",
+              className:
+                "h-full min-h-0 w-full resize-none overflow-auto font-mono text-xs leading-relaxed text-ink-body outline-none ring-1 ring-line focus:ring-line-strong",
+            })}
           />
           {/* Output framed like a real bot message: chat background, GAIA
               avatar, an intro bubble, then the OpenUI rendered OUTSIDE the

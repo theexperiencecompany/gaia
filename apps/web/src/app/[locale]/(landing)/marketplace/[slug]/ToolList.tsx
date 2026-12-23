@@ -1,6 +1,7 @@
 "use client";
 
 import { ScrollShadow } from "@heroui/react";
+import { surfaceVariants } from "@shared/cards/surface";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 
@@ -84,7 +85,12 @@ export function ToolList({
             // content-visibility skips layout and paint for cards scrolled out of the box.
             <div
               key={key}
-              className="rounded-xl bg-panel p-3 [content-visibility:auto] [contain-intrinsic-size:auto_88px]"
+              className={surfaceVariants({
+                tone: "panel",
+                size: "sm",
+                className:
+                  "[content-visibility:auto] [contain-intrinsic-size:auto_88px]",
+              })}
             >
               <p className="font-medium text-ink">{label}</p>
               {description ? (

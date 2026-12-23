@@ -4,11 +4,12 @@ import {
   CheckListIcon,
   CheckmarkCircle02Icon,
 } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 
 export default function StakeholderUpdateCard() {
   return (
-    <div className="rounded-2xl bg-card p-4">
+    <div className={surfaceVariants()}>
       <div className="mb-3 flex items-center gap-2">
         {getToolCategoryIcon("gmail", {
           width: 14,
@@ -23,7 +24,7 @@ export default function StakeholderUpdateCard() {
         </span>
       </div>
 
-      <div className="rounded-xl bg-inset p-3">
+      <div className={surfaceVariants({ tone: "inset", size: "sm" })}>
         <p className="flex items-center gap-1 text-xs font-medium text-ink">
           <CheckListIcon width={12} height={12} className="text-ink-muted" />
           This Week in Product

@@ -1,13 +1,16 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import type { PublicWorkflowStep } from "@/types/features/workflowTypes";
 import WorkflowSteps from "../shared/WorkflowSteps";
 
 // Shared surface for every "steps" card (tabbed Steps/History panel, read-only
 // previews) so they never drift in background/radius. `lg:h-full` (not
 // `h-full`) so a vertically stacked layout grows to content and the page scrolls.
-export const STEPS_CARD_SURFACE =
-  "flex min-h-0 w-full flex-col overflow-hidden rounded-2xl bg-panel p-4 lg:h-full";
+export const STEPS_CARD_SURFACE = surfaceVariants({
+  tone: "panel",
+  className: "flex min-h-0 w-full flex-col overflow-hidden lg:h-full",
+});
 
 interface WorkflowStepsPreviewCardProps {
   steps: PublicWorkflowStep[];

@@ -1,6 +1,7 @@
 "use client";
 
 import { CheckmarkCircleIcon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import type { PublicIntegrationResponse } from "@/features/integrations/types";
 
 interface IntegrationUseCasesProps {
@@ -12,7 +13,13 @@ export function IntegrationUseCases({ integration }: IntegrationUseCasesProps) {
   if (useCases.length === 0) return null;
 
   return (
-    <section className="rounded-3xl bg-glass backdrop-blur-md p-8 space-y-6">
+    <section
+      className={surfaceVariants({
+        tone: "panel",
+        size: "lg",
+        className: "space-y-6",
+      })}
+    >
       <div>
         <h2 className="text-2xl font-medium text-foreground mb-2">
           What you can do with GAIA

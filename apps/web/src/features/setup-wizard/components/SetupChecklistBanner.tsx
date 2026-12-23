@@ -10,6 +10,7 @@
 "use client";
 
 import { Cancel01Icon, Wrench01Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import * as m from "motion/react-m";
 import { useEffect, useMemo, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
@@ -116,7 +117,12 @@ export function SetupChecklistBanner({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
     >
-      <div className="w-full max-w-2xl rounded-2xl bg-card px-3 py-2">
+      <div
+        className={surfaceVariants({
+          pad: "none",
+          className: "w-full max-w-2xl px-3 py-2",
+        })}
+      >
         <div className="flex items-center gap-3">
           <Wrench01Icon size={16} className="shrink-0 text-ink-muted" />
           {isSingle ? (
@@ -155,7 +161,12 @@ export function SetupChecklistBanner({
             {visible.map((item) => (
               <li
                 key={item.key}
-                className="flex items-center gap-1 rounded-xl bg-inset py-1.5 pr-1.5 pl-3"
+                className={surfaceVariants({
+                  tone: "inset",
+                  size: "sm",
+                  pad: "none",
+                  className: "flex items-center gap-1 py-1.5 pr-1.5 pl-3",
+                })}
               >
                 <ChecklistLine item={item} />
                 <DismissButton

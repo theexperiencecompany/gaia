@@ -13,7 +13,8 @@
  * Writes <out>/seed-state.json: the ids the route inventory binds dynamic
  * segments to, and seededAt, which the capture clock is pinned relative to.
  */
-import { execFileSync } from "node:child_process";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -114,16 +115,14 @@ function chatMessages(group, base) {
     if (!fixture) throw new Error(`no fixture for tool card ${toolName}`);
     messages.push({
       type: "user",
-      response: `Show me the ${fixture.label.toLowerCase()}.`,
-      date: at(minute--),
-      message_id: `${base}-u${i}`,
+      text: `Show me the ${fixture.label.toLowerCase()}.`,
+      id: `${base}-u${i}`,
     });
     messages.push({
       type: "bot",
-      response: `Here is the ${fixture.label.toLowerCase()}.`,
-      date: at(minute--),
-      message_id: `${base}-b${i}`,
-      tool_data: [{ tool_name: toolName, data: fixture.data, timestamp: at(minute) }],
+      text: `Here is the ${fixture.label.toLowerCase()}.`,
+      id: `${base}-b${i}`,
+      tool_data: [{ tool_name: toolName, data: fixture.data, timestamp: at(minute--) }],
     });
   });
   return messages;
@@ -138,6 +137,18 @@ async function resetUser(email, { ownsWorkflows }) {
     for (const w of workflows) await call("DELETE", `/workflows/${w.id}`, { user: email });
   }
   await dev("DELETE", `/users/${encodeURIComponent(email)}`, undefined, [200, 404]);
+}
+
+/** Run one of this folder's Python seeds inside the API environment, for what no endpoint can write. */
+async function runInApi(script, args, input = "") {
+  const child = spawn("uv", ["run", "--group", "backend", "python", join(HERE, script), ...args], {
+    cwd: join(API_TREE, "apps/api"),
+    stdio: ["pipe", "inherit", "inherit"],
+    env: { ...process.env, ENV: "development", LOG_LEVEL: "ERROR", PYTHONPATH: join(API_TREE, "apps/api") },
+  });
+  child.stdin.end(input);
+  const [code] = await once(child, "exit");
+  if (code !== 0) throw new Error(`${script} exited ${code}`);
 }
 
 async function seedReviewUser() {
@@ -193,27 +204,27 @@ async function seedReviewUser() {
   }
 
   const conversations = {};
+  const chats = [];
   let n = 1;
   for (const group of CHAT_GROUPS) {
     const id = uuid(n++);
-    await call("POST", "/conversations", { body: { conversation_id: id, description: group.title } });
-    await call("PUT", `/conversations/${id}/messages`, { body: { conversation_id: id, messages: chatMessages(group, `seed-${group.key}`) } });
+    await call("POST", "/conversations", { body: { conversation_id: id, description: group.title, source: "web" } });
+    chats.push({ conversation_id: id, messages: chatMessages(group, `seed-${group.key}`) });
     conversations[group.key] = id;
   }
   const textId = uuid(n++);
-  await call("POST", "/conversations", { body: { conversation_id: textId, description: "Weekly plan" } });
-  await call("PUT", `/conversations/${textId}/messages`, {
-    body: {
-      conversation_id: textId,
-      messages: [
-        { type: "user", response: "What should I focus on this week?", date: at(30), message_id: "seed-text-u0" },
-        { type: "bot", response: MARKDOWN_REPLY, date: at(29), message_id: "seed-text-b0", follow_up_actions: ["Add these as todos", "Block focus time"] },
-      ],
-    },
+  await call("POST", "/conversations", { body: { conversation_id: textId, description: "Weekly plan", source: "web" } });
+  chats.push({
+    conversation_id: textId,
+    messages: [
+      { type: "user", text: "What should I focus on this week?", id: "seed-text-u0" },
+      { type: "bot", text: MARKDOWN_REPLY, id: "seed-text-b0", follow_up_actions: ["Add these as todos", "Block focus time"] },
+    ],
   });
+  await runInApi("seed_messages.py", [user.id, seededAt.toISOString()], JSON.stringify(chats));
   conversations.text = textId;
   await call("PUT", `/conversations/${textId}/star`, { body: { starred: true } });
-  await call("PUT", `/conversations/${textId}/messages/seed-text-b0/pin`, { body: { pinned: true } });
+  await call("PUT", `/conversations/${textId}/messages/seed-text-u0/pin`, { body: { pinned: true } });
 
   const workflows = {};
   const STEPS = [
@@ -229,7 +240,7 @@ async function seedReviewUser() {
   let useCaseSlug = null;
   for (const w of WORKFLOWS) {
     const created = await call("POST", "/workflows", {
-      body: { title: w.title, description: w.description, prompt: `${w.description} Keep it short.`, trigger_config: w.trigger, steps: STEPS, notify_on_completion: true },
+      body: { title: w.title, description: w.description, prompt: `${w.description} Keep it short.`, trigger_config: w.trigger, steps: STEPS, delivery: "now" },
     });
     const workflow = created.workflow ?? created;
     workflows[w.key] = workflow.id;
@@ -249,11 +260,7 @@ async function seedOnboardingUser() {
 const review = await seedReviewUser();
 const onboarding = await seedOnboardingUser();
 
-execFileSync(
-  "uv",
-  ["run", "--group", "backend", "python", join(HERE, "seed_notifications.py"), review.userId, seededAt.toISOString()],
-  { cwd: join(API_TREE, "apps/api"), stdio: "inherit", env: { ...process.env, LOG_LEVEL: "ERROR", PYTHONPATH: join(API_TREE, "apps/api") } },
-);
+await runInApi("seed_notifications.py", [review.userId, seededAt.toISOString()]);
 
 const state = {
   seededAt: seededAt.toISOString(),

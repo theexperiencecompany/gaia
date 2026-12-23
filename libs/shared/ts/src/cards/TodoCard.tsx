@@ -10,9 +10,12 @@ import type {
   TodoStats,
 } from "../api/generated";
 import type { TodoUpdate } from "../types";
+import { surfaceVariants } from "./surface";
 import { TodoRow } from "./TodoRow";
 
-const CARD = "mt-3 w-fit rounded-2xl rounded-bl-none bg-card p-4 min-w-100";
+const CARD = surfaceVariants({
+  className: "mt-3 w-fit min-w-100 rounded-bl-none",
+});
 
 function StatTile({
   value,
@@ -24,7 +27,13 @@ function StatTile({
   color: string;
 }) {
   return (
-    <Box className="rounded-xl bg-inset p-3 text-center">
+    <Box
+      className={surfaceVariants({
+        tone: "inset",
+        size: "sm",
+        className: "text-center",
+      })}
+    >
       <Paragraph className={`text-xl font-semibold ${color}`}>
         {value}
       </Paragraph>
@@ -82,7 +91,12 @@ function TodoProjectsView({
         {projects.map((project) => (
           <Press
             key={project.id}
-            className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl bg-inset p-3 text-left hover:bg-tint"
+            className={surfaceVariants({
+              tone: "inset",
+              size: "sm",
+              className:
+                "flex w-full cursor-pointer items-center justify-between gap-3 text-left hover:bg-tint",
+            })}
             onPress={() => openPath(`/todos/project/${project.id}`)}
           >
             <Box className="flex items-center gap-3">
@@ -172,7 +186,12 @@ export function TodoCard({ card }: { card: TodoCardData }) {
   if (todos?.length) return <TodoList todos={todos} projects={projects} />;
   if (action === "list")
     return (
-      <Box className="mt-3 w-fit min-w-75 rounded-2xl rounded-bl-none bg-card p-6 text-center">
+      <Box
+        className={surfaceVariants({
+          size: "lg",
+          className: "mt-3 w-fit min-w-75 rounded-bl-none text-center",
+        })}
+      >
         <CheckmarkCircle02Icon className="mx-auto h-8 w-8 text-ink-ghost" />
         <Paragraph className="mt-2 text-sm text-ink-body">
           No tasks found
@@ -186,7 +205,9 @@ export function TodoCard({ card }: { card: TodoCardData }) {
     );
   if (message && !todos && !stats && !projects)
     return (
-      <Box className="mt-3 w-fit rounded-2xl rounded-bl-none bg-card p-4">
+      <Box
+        className={surfaceVariants({ className: "mt-3 w-fit rounded-bl-none" })}
+      >
         <Box className="flex items-center gap-2">
           <CheckmarkCircle02Icon
             className={`h-4 w-4 ${action === "delete" ? "text-danger" : "text-success"}`}

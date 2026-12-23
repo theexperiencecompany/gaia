@@ -2,6 +2,7 @@ import { Box, Picture, Text } from "@card-kit";
 import { ComputerIcon } from "@icons";
 import type React from "react";
 import type { ScreenshotCard as ScreenshotData } from "../api/generated";
+import { surfaceVariants } from "./surface";
 
 /** Fallback intrinsic size when the capture omits its dimensions. */
 const FALLBACK_WIDTH = 1280;
@@ -18,7 +19,7 @@ export const ScreenshotCard: React.FC<ScreenshotCardProps> = ({
   if (!screenshot_data?.thumbnail) return null;
 
   return (
-    <Box className="max-w-sm rounded-2xl bg-card p-4">
+    <Box className={surfaceVariants({ className: "max-w-sm" })}>
       <Box className="mb-3 flex items-center gap-2">
         <ComputerIcon className="size-4 text-ink-muted" />
         <Text className="text-sm text-ink-muted">Looked at your screen</Text>

@@ -8,6 +8,7 @@ import {
   SquareArrowUpRight02Icon,
 } from "@icons";
 import type { LiveSurface } from "@shared/cards/browser-task";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useState } from "react";
 import { modalVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
@@ -43,7 +44,7 @@ export function LivePreview({
   );
 
   return (
-    <div className="rounded-2xl bg-inset p-3">
+    <div className={surfaceVariants({ tone: "inset", size: "sm" })}>
       <div className="mb-2 flex items-center gap-1.5 px-0.5">
         <EyeIcon className="size-3.5 text-ink-muted" />
         <span className="text-xs font-medium text-ink-body">Live preview</span>
@@ -137,7 +138,14 @@ export function LivePreview({
                   )}
                 </div>
                 {currentTask && (
-                  <div className="mx-auto w-full max-w-6xl shrink-0 rounded-2xl bg-inset px-4 py-3 text-sm">
+                  <div
+                    className={surfaceVariants({
+                      tone: "inset",
+                      pad: "none",
+                      className:
+                        "mx-auto w-full max-w-6xl shrink-0 px-4 py-3 text-sm",
+                    })}
+                  >
                     <ShimmerText text={currentTask} />
                   </div>
                 )}

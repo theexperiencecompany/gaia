@@ -1,4 +1,5 @@
 import { Alert01Icon, ArrowRight02Icon, CheckmarkCircle02Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 
 const YESTERDAY_ITEMS = [
@@ -37,7 +38,7 @@ const BLOCKER_ITEMS = [
 
 export default function StandupCard() {
   return (
-    <div className="rounded-2xl bg-card p-4">
+    <div className={surfaceVariants()}>
       <div className="mb-3 flex items-center gap-2">
         {getToolCategoryIcon("github", {
           width: 14,

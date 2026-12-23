@@ -2,6 +2,7 @@
 
 import { Input, Label, Link, Modal, TextField } from "@heroui/react";
 import { ArrowRight02Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { toneVariants } from "@shared/cards/tone";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
@@ -136,7 +137,14 @@ export function LoginForm({ safeReturnUrl }: LoginFormProps) {
                     the host that runs GAIA:
                   </p>
                   <div className="relative">
-                    <pre className="overflow-x-auto rounded-xl bg-panel p-3 pr-11 text-xs text-ink">
+                    <pre
+                      className={surfaceVariants({
+                        tone: "panel",
+                        size: "sm",
+                        pad: "none",
+                        className: "overflow-x-auto p-3 pr-11 text-xs text-ink",
+                      })}
+                    >
                       {RESET_CMD}
                     </pre>
                     <CopyButton

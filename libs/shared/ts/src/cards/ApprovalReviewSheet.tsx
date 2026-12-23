@@ -10,6 +10,7 @@ import {
 } from "../chat/approvals";
 import { isSettledOutcome } from "../chat/batchOutcome";
 import { flattenArgsPreview } from "../utils/argsPreview";
+import { surfaceVariants } from "./surface";
 
 interface SheetDecision {
   decision: ApprovalDecision;
@@ -148,7 +149,7 @@ export function ApprovalReviewSheet({
                 <Box
                   key={item.approval_id}
                   data-testid="sheet-row"
-                  className="rounded-2xl bg-inset p-3"
+                  className={surfaceVariants({ tone: "inset", size: "sm" })}
                 >
                   <Box className="text-sm leading-snug text-ink">
                     {item.description.headline}

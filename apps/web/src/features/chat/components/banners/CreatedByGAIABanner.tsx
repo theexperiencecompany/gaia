@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import Image from "next/image";
 
 interface CreatedByGAIABannerProps {
@@ -16,7 +17,13 @@ export default function CreatedByGAIABanner({
 
   return (
     <div className="mx-auto mb-6 max-w-4xl">
-      <div className="rounded-3xl border-1 border-line bg-panel p-10">
+      <div
+        className={surfaceVariants({
+          tone: "panel",
+          size: "lg",
+          className: "border-1 border-line",
+        })}
+      >
         <div className="flex flex-col items-center justify-center">
           <Image
             alt="GAIA Logo"

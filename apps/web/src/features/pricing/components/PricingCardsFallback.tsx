@@ -1,6 +1,7 @@
 "use client";
 
 import { Skeleton } from "@heroui/react";
+import { surfaceVariants } from "@shared/cards/surface";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 
 /** The cards a loading grid stands in for: Pro, then Enterprise beside it. */
@@ -54,7 +55,12 @@ export function PricingCardsFallback({
   }
 
   return (
-    <div className="mx-auto w-full max-w-sm rounded-2xl bg-card p-8 text-center">
+    <div
+      className={surfaceVariants({
+        size: "lg",
+        className: "mx-auto w-full max-w-sm text-center",
+      })}
+    >
       <p className="text-sm text-ink-muted">
         No pricing plans available at the moment.
       </p>

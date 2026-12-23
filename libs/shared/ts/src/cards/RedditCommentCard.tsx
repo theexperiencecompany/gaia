@@ -4,6 +4,7 @@ import type { RedditCardComment } from "../api/generated";
 import { formatCompactNumber } from "../utils/formatters";
 import { CollapsibleList } from "./CollapsibleList";
 import { formatPostTime } from "./reddit-format";
+import { surfaceVariants } from "./surface";
 
 interface RedditCommentCardProps {
   comments?: RedditCardComment[] | null;
@@ -30,7 +31,12 @@ export function RedditCommentCard({
         {comments.map((comment) => (
           <Box
             key={comment.id}
-            className="rounded-xl border border-line-strong bg-inset p-3 transition-colors hover:border-line-strong"
+            className={surfaceVariants({
+              tone: "inset",
+              size: "sm",
+              className:
+                "border border-line-strong transition-colors hover:border-line-strong",
+            })}
           >
             <Box className="space-y-2">
               {/* Author & Meta */}

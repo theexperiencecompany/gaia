@@ -60,7 +60,7 @@ import type { ComponentType, SVGProps } from "react";
 import type { OptionValue } from "./options.types";
 
 export interface OptionTint {
-  /** Resting look: translucent pastel fill, tinted text and icon. */
+  /** Resting look: translucent pastel fill, tinted text and icon. Solid in light: a see-through pastel is mud on the blue. */
   idle: string;
   /** Picked look: solid pastel fill, dark text and icon. */
   active: string;

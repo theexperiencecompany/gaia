@@ -1,6 +1,7 @@
 import dynamic from "next/dynamic";
 import type { CSSProperties } from "react";
 import React from "react";
+import { type Theme, useTheme } from "@/lib/theme/theme";
 
 // Dynamic import for syntax highlighter - only load specific language
 const PrismAsyncLight = dynamic(
@@ -16,12 +17,12 @@ const PrismAsyncLight = dynamic(
 );
 
 // Dynamic import for the theme - split separately
-const loadVscDarkPlusTheme = async () => {
+const loadCodeTheme = async (theme: Theme) => {
   // The ESM style module nests the token map under `default`; unwrap it so
   // PrismAsyncLight receives the actual theme rather than the namespace object.
-  const mod = await import(
-    "react-syntax-highlighter/dist/esm/styles/prism/vsc-dark-plus"
-  );
+  const mod = await (theme === "light"
+    ? import("react-syntax-highlighter/dist/esm/styles/prism/vs")
+    : import("react-syntax-highlighter/dist/esm/styles/prism/vsc-dark-plus"));
   return mod.default;
 };
 
@@ -49,13 +50,14 @@ const MermaidCode: React.FC<MermaidCodeProps> = ({
   children,
   syntaxHighlighterProps,
 }) => {
+  const pageTheme = useTheme();
   const [theme, setTheme] = React.useState<{
     [key: string]: CSSProperties;
   } | null>(null);
 
   React.useEffect(() => {
     let cancelled = false;
-    loadVscDarkPlusTheme()
+    loadCodeTheme(pageTheme)
       .then((style) => {
         if (cancelled) return;
         // The style module is loosely typed upstream; assert the runtime shape
@@ -68,7 +70,7 @@ const MermaidCode: React.FC<MermaidCodeProps> = ({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [pageTheme]);
 
   if (!theme) {
     return (

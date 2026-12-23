@@ -106,7 +106,7 @@ const MemoDemoTodosView = memo(DemoTodosView);
 
 const UserAvatar = memo(function UserAvatar() {
   return (
-    <Avatar className="relative bottom-18 rounded-full border border-line bg-black">
+    <Avatar className="relative bottom-18 bg-black">
       <AvatarImage
         src="https://avatars.githubusercontent.com/u/64796509?v=3&s=56"
         alt="User"
@@ -122,7 +122,7 @@ const UserAvatar = memo(function UserAvatar() {
 
 const AryanAvatar = memo(function AryanAvatar() {
   return (
-    <Avatar className="relative bottom-18 rounded-full border border-line bg-black">
+    <Avatar className="relative bottom-18 bg-black">
       <AvatarImage
         src="https://avatars.githubusercontent.com/u/64796509?v=3&s=56"
         alt="Aryan"

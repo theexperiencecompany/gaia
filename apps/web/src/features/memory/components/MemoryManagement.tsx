@@ -12,6 +12,7 @@ import {
   Note01Icon,
 } from "@icons";
 import type { MemoryOverviewResponse } from "@shared/api/generated";
+import { surfaceVariants } from "@shared/cards/surface";
 import dynamic from "next/dynamic";
 import type { ComponentType } from "react";
 import { useCallback, useEffect, useState } from "react";
@@ -100,7 +101,12 @@ export default function MemoryManagement({
     <div className={`flex h-full flex-col gap-4 ${className}`}>
       <MemoryDocsBanner />
 
-      <div className="flex items-center rounded-2xl bg-card px-5 py-4">
+      <div
+        className={surfaceVariants({
+          pad: "none",
+          className: "flex items-center px-5 py-4",
+        })}
+      >
         {stats.map((stat, index) => (
           <div key={stat.label} className="flex items-center">
             {index > 0 && (

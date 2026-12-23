@@ -1,5 +1,6 @@
 import { buttonVariants } from "@heroui/react";
 import { faviconUrl } from "@shared/cards/favicon";
+import { surfaceVariants } from "@shared/cards/surface";
 import Image, { type ImageProps } from "next/image";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { HubPagination } from "@/components/seo/HubPagination";
@@ -197,7 +198,11 @@ export async function AutomateHub({ locale, page }: AutomateHubProps) {
                 <SiteLink
                   key={combo.slug}
                   href={`/automate/${combo.slug}`}
-                  className="group flex flex-col gap-3 rounded-3xl bg-card p-5 transition-colors hover:bg-card-hover"
+                  className={surfaceVariants({
+                    size: "lg",
+                    className:
+                      "group flex flex-col gap-3 transition-colors hover:bg-card-hover",
+                  })}
                 >
                   <div className="flex items-center -space-x-2">
                     <ToolFavicon
@@ -234,7 +239,12 @@ export async function AutomateHub({ locale, page }: AutomateHubProps) {
         />
 
         {/* CTA */}
-        <div className="mt-8 rounded-3xl bg-card p-8 text-center">
+        <div
+          className={surfaceVariants({
+            size: "lg",
+            className: "mt-8 text-center",
+          })}
+        >
           <h2 className="mb-3 text-2xl font-semibold text-ink-strong">
             {t("dont_see_your_combo")}
           </h2>

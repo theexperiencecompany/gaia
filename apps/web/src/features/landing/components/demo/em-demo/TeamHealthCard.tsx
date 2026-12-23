@@ -1,4 +1,5 @@
 import { Alert01Icon, ArrowUp02Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 
 const METRICS = [
@@ -66,7 +67,7 @@ const TEAM_MEMBERS = [
 
 export default function TeamHealthCard() {
   return (
-    <div className="rounded-2xl bg-card p-4">
+    <div className={surfaceVariants()}>
       <div className="mb-3 flex items-center gap-2">
         {getToolCategoryIcon("linear", {
           width: 14,
@@ -100,7 +101,7 @@ export default function TeamHealthCard() {
         <p className="mb-1 text-3xs font-medium uppercase tracking-wide text-ink-faint">
           Team status
         </p>
-        <div className="rounded-xl bg-inset p-3">
+        <div className={surfaceVariants({ tone: "inset", size: "sm" })}>
           {TEAM_MEMBERS.map((member) => (
             <div
               key={member.id}

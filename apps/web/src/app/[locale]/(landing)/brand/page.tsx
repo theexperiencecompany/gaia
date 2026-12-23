@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import "../../../styles/marketing.css";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -123,7 +124,7 @@ export default function BrandPage() {
                   </ul>
                 </div>
 
-                <div className="rounded-3xl bg-card p-4">
+                <div className={surfaceVariants()}>
                   <p className="mb-3">
                     <strong className="text-ink-body">Important:</strong>{" "}
                     {BRAND_LEGAL_NOTICE}

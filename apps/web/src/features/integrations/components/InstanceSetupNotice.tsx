@@ -1,6 +1,7 @@
 "use client";
 
 import { Chip, Tooltip } from "@heroui/react";
+import { surfaceVariants } from "@shared/cards/surface";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { COMPOSIO_SETUP_PATH } from "@/features/settings/api/composioSetupApi";
@@ -42,7 +43,7 @@ export function InstanceSetupNotice() {
 export function InstanceSetupCallout({ name }: { name: string }) {
   const role = useCurrentUser()?.role;
   return (
-    <div className="flex flex-col gap-3 rounded-2xl bg-card p-4">
+    <div className={surfaceVariants({ className: "flex flex-col gap-3" })}>
       <div>
         <p className="text-sm font-medium text-ink">
           {name} isn&apos;t set up on this instance

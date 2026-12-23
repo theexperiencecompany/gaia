@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import type { ReactNode } from "react";
 import FAQAccordion from "@/components/seo/FAQAccordion";
 import InlineCode from "@/components/ui/InlineCode";
@@ -12,7 +13,13 @@ function GuideSection({
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-3xl bg-panel p-6 sm:p-8">
+    <section
+      className={surfaceVariants({
+        tone: "panel",
+        size: "lg",
+        className: "sm:p-8",
+      })}
+    >
       <h2 className="mb-5 font-serif text-3xl font-medium text-ink-strong">
         {title}
       </h2>

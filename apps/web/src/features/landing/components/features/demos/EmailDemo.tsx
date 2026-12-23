@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 import ChatDemo from "../../demo/founders-demo/ChatDemo";
 import type { ChatMessage } from "../../demo/founders-demo/types";
@@ -24,7 +25,7 @@ const EMAIL_TOOLS: ToolStep[] = [
 
 function DraftReplyCard() {
   return (
-    <div className="rounded-2xl bg-card p-4 w-fit min-w-100">
+    <div className={surfaceVariants({ className: "w-fit min-w-100" })}>
       <div className="mb-3 flex items-center gap-2">
         {getToolCategoryIcon("gmail", {
           width: 16,
@@ -35,7 +36,13 @@ function DraftReplyCard() {
           Draft reply ready to send
         </span>
       </div>
-      <div className="rounded-2xl bg-inset p-3 space-y-2">
+      <div
+        className={surfaceVariants({
+          tone: "inset",
+          size: "sm",
+          className: "space-y-2",
+        })}
+      >
         <div className="flex items-baseline gap-2">
           <span className="text-xs text-ink-faint w-14 shrink-0">To</span>
           <span className="text-sm text-ink">sarah.chen@sequoiacap.com</span>
@@ -87,7 +94,7 @@ const EMAIL_SUMMARIES = [
 
 function EmailSummaryCard() {
   return (
-    <div className="rounded-2xl bg-card p-4 w-fit min-w-100">
+    <div className={surfaceVariants({ className: "w-fit min-w-100" })}>
       <div className="mb-3 flex items-center gap-2">
         {getToolCategoryIcon("gmail", {
           width: 16,
@@ -100,7 +107,10 @@ function EmailSummaryCard() {
       </div>
       <div className="space-y-2">
         {EMAIL_SUMMARIES.map((email) => (
-          <div key={email.id} className="rounded-2xl bg-inset p-3">
+          <div
+            key={email.id}
+            className={surfaceVariants({ tone: "inset", size: "sm" })}
+          >
             <div className="flex items-center justify-between gap-2 mb-1">
               <span className="text-sm font-medium text-ink">
                 {email.sender}

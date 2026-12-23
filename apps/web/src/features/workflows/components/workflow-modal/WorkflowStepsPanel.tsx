@@ -48,7 +48,7 @@ export default function WorkflowStepsPanel({
   if (!workflow?.steps || workflow.steps.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-10 text-center">
-        <div className="rounded-full bg-chip p-3">
+        <div className="rounded-full bg-panel p-3">
           <RedoIcon className="h-5 w-5 text-ink-faint" />
         </div>
         <div>

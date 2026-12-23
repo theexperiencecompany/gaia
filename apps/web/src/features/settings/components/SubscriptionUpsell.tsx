@@ -1,6 +1,7 @@
 "use client";
 
 import { Chip } from "@heroui/react";
+import { surfaceVariants } from "@shared/cards/surface";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { paywallCopyFor } from "@/features/pricing/constants";
 import { SettingsPage } from "@/features/settings/components/ui/SettingsPage";
@@ -22,7 +23,13 @@ export function SubscriptionUpsell({
   return (
     <SettingsPage>
       {/* Plan summary header */}
-      <div className="rounded-2xl bg-panel px-5 py-4">
+      <div
+        className={surfaceVariants({
+          tone: "panel",
+          pad: "none",
+          className: "px-5 py-4",
+        })}
+      >
         <div className="flex items-center justify-between">
           <div>
             <p className="text-xs font-medium text-ink-faint">Current Plan</p>

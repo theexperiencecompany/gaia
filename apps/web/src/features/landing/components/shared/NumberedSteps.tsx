@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import type { ReactNode } from "react";
 
 interface NumberedStep {
@@ -15,7 +16,10 @@ export default function NumberedSteps({
       {steps.map((step, index) => (
         <li
           key={step.name}
-          className="flex items-start gap-4 rounded-2xl bg-panel p-5"
+          className={surfaceVariants({
+            tone: "panel",
+            className: "flex items-start gap-4",
+          })}
         >
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-success-soft text-sm font-semibold text-success">
             {index + 1}

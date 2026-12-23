@@ -2,6 +2,7 @@
 
 import { Skeleton } from "@heroui/react";
 import { CancelIcon, ZapIcon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useEffect, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { RaisedButton } from "@/components/ui/raised-button";
@@ -46,7 +47,7 @@ export function SidebarPromo({
 
   return (
     <div
-      className={`flex flex-col justify-center transition-all duration-200 group/pricingsidebar ${isCollapsed ? "w-full px-1 mb-2 mt-1" : "mb-2 h-fit w-fit rounded-2xl bg-card p-4 pt-1"}`}
+      className={`flex flex-col justify-center transition-all duration-200 group/pricingsidebar ${isCollapsed ? "w-full px-1 mb-2 mt-1" : surfaceVariants({ className: "mb-2 h-fit w-fit pt-1" })}`}
     >
       {!isCollapsed && (
         <>

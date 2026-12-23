@@ -28,7 +28,7 @@ export default function GeneratedImageSheet({
 
   return (
     <Sheet open={openImage} onOpenChange={setOpenImage}>
-      <SheetContent className="flex max-w-(--breakpoint-sm) min-w-fit flex-col items-center rounded-3xl! border-none bg-inset px-5 py-3 text-ink-strong">
+      <SheetContent className="flex max-w-(--breakpoint-sm) min-w-fit flex-col items-center bg-inset px-5 py-3 text-ink-strong">
         <div className="relative mt-3 flex aspect-square w-full sm:w-screen sm:max-w-(--breakpoint-sm)">
           {imageData?.src && (
             <Image

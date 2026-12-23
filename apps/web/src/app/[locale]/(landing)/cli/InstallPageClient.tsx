@@ -1,6 +1,7 @@
 "use client";
 
 import { Tabs, Tooltip } from "@heroui/react";
+import { surfaceVariants } from "@shared/cards/surface";
 import { CLI_INSTALL_COMMANDS } from "@shared/cli/command-manifest";
 import Image from "next/image";
 import Link from "next/link";
@@ -37,7 +38,14 @@ function CodeBlock({ code }: { code: string }) {
   };
 
   return (
-    <div className="relative flex items-center gap-2 rounded-2xl bg-panel p-1 px-4 hover:bg-tint transition-colors">
+    <div
+      className={surfaceVariants({
+        tone: "panel",
+        pad: "none",
+        className:
+          "relative flex items-center gap-2 p-1 px-4 hover:bg-tint transition-colors",
+      })}
+    >
       <Tooltip closeDelay={0}>
         <Tooltip.Trigger className="flex-1">
           <button

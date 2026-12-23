@@ -8,6 +8,7 @@ import {
   PAIRING_CODE_LENGTH,
   toApiPairingCode,
 } from "@shared/cards/pairing-code";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { separatorVariants } from "@/components/shared/controlVariants";
@@ -61,7 +62,12 @@ export function ApproveDeviceForm() {
 
   if (approved) {
     return (
-      <div className="flex flex-col items-center gap-4 rounded-2xl bg-card p-8 text-center">
+      <div
+        className={surfaceVariants({
+          size: "lg",
+          className: "flex flex-col items-center gap-4 text-center",
+        })}
+      >
         <CheckmarkCircle02Icon className="size-10 text-success" />
         <div className="flex flex-col gap-1">
           <h2 className="text-lg font-medium">Device paired</h2>
@@ -82,7 +88,9 @@ export function ApproveDeviceForm() {
   }
 
   return (
-    <div className="flex flex-col rounded-2xl bg-card p-6">
+    <div
+      className={surfaceVariants({ size: "lg", className: "flex flex-col" })}
+    >
       <header className="flex gap-3.5 pb-5">
         <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-inset">
           <ComputerIcon className="size-5 text-ink-body" />

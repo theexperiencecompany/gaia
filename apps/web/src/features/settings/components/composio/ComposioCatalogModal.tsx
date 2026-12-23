@@ -2,6 +2,7 @@
 
 import { InputGroup, ListBox, Modal, Select, Skeleton } from "@heroui/react";
 import { Search01Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useDeferredValue, useState } from "react";
 import { modalVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
@@ -107,7 +108,14 @@ export function ComposioCatalogModal({
                   </div>
 
                   <div className="grid min-h-105 grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-                    <div className="flex max-h-120 flex-col gap-1 overflow-y-auto rounded-2xl bg-panel p-2">
+                    <div
+                      className={surfaceVariants({
+                        tone: "panel",
+                        size: "sm",
+                        className:
+                          "flex max-h-120 flex-col gap-1 overflow-y-auto",
+                      })}
+                    >
                       {catalog.isLoading &&
                         LIST_SKELETON_KEYS.map((key) => (
                           <Skeleton
@@ -148,7 +156,7 @@ export function ComposioCatalogModal({
                       )}
                     </div>
 
-                    <div className="rounded-2xl bg-card p-4">
+                    <div className={surfaceVariants()}>
                       {selected ? (
                         <ComposioToolkitDetail key={selected} slug={selected} />
                       ) : (

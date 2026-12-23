@@ -2,6 +2,7 @@
 
 import { Skeleton } from "@heroui/react";
 import { Clock04Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { formatDuration, formatRelativeDate } from "@shared/utils";
 import { useRouter } from "next/navigation";
 import { useLocale } from "next-intl";
@@ -36,7 +37,11 @@ function ExecutionItem({ execution }: { execution: WorkflowExecution }) {
 
   return (
     <div
-      className={`flex items-center justify-between rounded-2xl bg-panel p-3 transition-colors hover:bg-card-hover ${isClickable ? "cursor-pointer" : ""}`}
+      className={surfaceVariants({
+        tone: "panel",
+        size: "sm",
+        className: `flex items-center justify-between transition-colors hover:bg-card-hover ${isClickable ? "cursor-pointer" : ""}`,
+      })}
       onClick={isClickable ? handleViewClick : undefined}
       onKeyDown={
         isClickable
@@ -103,7 +108,7 @@ export default function WorkflowExecutionHistory({
   if (executions.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-8 text-center">
-        <div className="mb-3 rounded-full bg-chip p-3">
+        <div className="mb-3 rounded-full bg-panel p-3">
           <Clock04Icon className="h-5 w-5 text-ink-faint" />
         </div>
         <p className="text-sm text-ink-muted">No executions yet</p>

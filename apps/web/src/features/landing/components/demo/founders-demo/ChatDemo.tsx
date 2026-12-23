@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import { useInView } from "motion/react";
 import * as m from "motion/react-m";
 import { useEffect, useRef, useState } from "react";
@@ -98,7 +99,11 @@ export default function ChatDemo({
   return (
     <div
       ref={ref}
-      className="flex h-full flex-col overflow-hidden rounded-3xl bg-panel p-3 sm:p-5 text-left"
+      className={surfaceVariants({
+        tone: "panel",
+        size: "sm",
+        className: "flex h-full flex-col overflow-hidden sm:p-5 text-left",
+      })}
       style={{ minHeight }}
     >
       <div

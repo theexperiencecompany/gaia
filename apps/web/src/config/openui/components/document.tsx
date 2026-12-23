@@ -1,6 +1,7 @@
 "use client";
 
 import { defineComponent } from "@openuidev/react-lang";
+import { surfaceVariants } from "@shared/cards/surface";
 import dynamic from "next/dynamic";
 import React from "react";
 import type { z } from "zod";
@@ -15,8 +16,8 @@ const TextDocumentEditor = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="rounded-2xl bg-card p-4 text-ink">
-        <div className="rounded-2xl bg-inset p-3">
+      <div className={surfaceVariants({ className: "text-ink" })}>
+        <div className={surfaceVariants({ tone: "inset", size: "sm" })}>
           <div className="h-32 animate-pulse rounded bg-chip" />
         </div>
       </div>

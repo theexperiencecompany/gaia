@@ -1,5 +1,6 @@
 import { Kbd, TextArea, Tooltip } from "@heroui/react";
 import { ArrowUp02Icon, AttachmentIcon, PlusSignIcon, ToolsIcon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import type React from "react";
 import { useRef, useState } from "react";
 import {
@@ -126,7 +127,11 @@ const DummyComposer: React.FC<{
         {/* Main Composer */}
         <div
           ref={composerRef}
-          className={`relative z-2 rounded-3xl bg-card px-1 pt-1 pb-2 ${fullWidth ? "w-full" : "searchbar"}`}
+          className={surfaceVariants({
+            size: "lg",
+            pad: "none",
+            className: `relative z-2 px-1 pt-1 pb-2 ${fullWidth ? "w-full" : "searchbar"}`,
+          })}
         >
           {/* Textarea Input */}
           <form
@@ -178,12 +183,8 @@ const DummyComposer: React.FC<{
                     />
                   </ShadcnButton>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  align="end"
-                  side="top"
-                  className="w-fit gap-2 rounded-xl border-none bg-inset p-1 text-ink-strong outline-2! outline-line!"
-                >
-                  <DropdownMenuItem className="cursor-pointer rounded-lg px-3 py-2 focus:bg-tint focus:text-ink-strong">
+                <DropdownMenuContent align="end" side="top" className="w-fit">
+                  <DropdownMenuItem className="cursor-pointer">
                     <Tooltip>
                       <Tooltip.Trigger className="w-full">
                         <div className="flex w-full items-center justify-between gap-3">

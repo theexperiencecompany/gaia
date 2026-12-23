@@ -5,7 +5,6 @@ import { Cancel01Icon } from "@icons";
 import { AnimatePresence, useReducedMotion, type Variants } from "motion/react";
 import * as m from "motion/react-m";
 import type { CSSProperties, ReactNode } from "react";
-
 import { modalVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LETTER_CONTROL_PROPS } from "@/components/shared/letterControlProps";
@@ -15,6 +14,7 @@ import {
   LETTER_OPEN_TRANSITION,
   LETTER_REDUCED_TRANSITION,
 } from "@/components/shared/letterMotion";
+import { cn } from "@/lib/utils";
 
 /**
  * A sheet tilts and settles onto the screen, then leaves by fading and
@@ -82,13 +82,20 @@ function backdropVariants(
 }
 
 interface LetterSheetProps {
+  /** A sheet that stands alone: rounded, on the modal shadow. */
+  isLifted?: boolean;
   className?: string;
   style?: CSSProperties;
   children: ReactNode;
 }
 
 /** A sheet that tilts and settles onto the screen, then leaves by fading and shrinking in place. */
-export function LetterSheet({ className, style, children }: LetterSheetProps) {
+export function LetterSheet({
+  className,
+  style,
+  isLifted = false,
+  children,
+}: LetterSheetProps) {
   const motion = useReducedMotion() ? "reduced" : "full";
   return (
     <m.div
@@ -96,7 +103,7 @@ export function LetterSheet({ className, style, children }: LetterSheetProps) {
       animate="enter"
       exit="exit"
       variants={LETTER_SHEET_VARIANTS[motion]}
-      className={className}
+      className={cn(isLifted && "rounded-2xl shadow-modal", className)}
       style={style}
     >
       {children}

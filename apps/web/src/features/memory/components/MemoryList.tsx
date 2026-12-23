@@ -2,6 +2,7 @@
 
 import { InputGroup, Skeleton, TextField } from "@heroui/react";
 import { AiBrain01Icon, PlusSignIcon, Search01Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useMemoryList } from "@shared/settings";
 import { useCallback, useState } from "react";
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
@@ -137,7 +138,12 @@ export function MemoryList({ onChanged }: MemoryListProps) {
           }
         />
       ) : (
-        <div className="overflow-hidden rounded-2xl bg-card py-1">
+        <div
+          className={surfaceVariants({
+            pad: "none",
+            className: "overflow-hidden py-1",
+          })}
+        >
           {memories.map((memory) => (
             <MemoryRow
               key={memory.id}

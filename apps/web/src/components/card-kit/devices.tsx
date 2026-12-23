@@ -1,4 +1,5 @@
 import { CheckmarkCircle02Icon, ComputerIcon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import type { ReactNode } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { useBridge } from "@/features/devices/hooks/useBridge";
@@ -18,7 +19,13 @@ function DesktopEnableCard({ platform }: { platform: NodeJS.Platform | null }) {
 
   if (status.paired && status.running) {
     return (
-      <div className="flex items-start gap-2 rounded-2xl bg-inset p-3">
+      <div
+        className={surfaceVariants({
+          tone: "inset",
+          size: "sm",
+          className: "flex items-start gap-2",
+        })}
+      >
         <CheckmarkCircle02Icon
           width={18}
           height={18}
@@ -33,7 +40,13 @@ function DesktopEnableCard({ platform }: { platform: NodeJS.Platform | null }) {
   }
 
   return (
-    <div className="flex flex-col gap-2 rounded-2xl bg-inset p-3">
+    <div
+      className={surfaceVariants({
+        tone: "inset",
+        size: "sm",
+        className: "flex flex-col gap-2",
+      })}
+    >
       <div className="flex items-center gap-2">
         <ComputerIcon width={18} height={18} className="text-accent" />
         <p className="text-sm font-medium text-ink">Connect {noun}</p>

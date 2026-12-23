@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import { formatJsonLikeString, normalizeValue } from "@shared/utils";
 import type { Components } from "streamdown";
 import MarkdownRenderer from "@/features/chat/components/interface/MarkdownRenderer";
@@ -86,14 +87,27 @@ export function CompactMarkdown({ content }: CompactMarkdownProps) {
         : JSON.stringify(data, null, 2);
 
     return (
-      <pre className="bg-inset rounded-xl p-3 max-h-60 overflow-y-auto text-xs text-ink-muted whitespace-pre-wrap wrap-break-word w-fit max-w-prose">
+      <pre
+        className={surfaceVariants({
+          tone: "inset",
+          size: "sm",
+          className:
+            "max-h-60 overflow-y-auto text-xs text-ink-muted whitespace-pre-wrap wrap-break-word w-fit max-w-prose",
+        })}
+      >
         {displayText}
       </pre>
     );
   }
 
   return (
-    <div className="bg-inset rounded-xl p-3 max-h-60 overflow-y-auto w-fit max-w-prose">
+    <div
+      className={surfaceVariants({
+        tone: "inset",
+        size: "sm",
+        className: "max-h-60 overflow-y-auto w-fit max-w-prose",
+      })}
+    >
       <MarkdownRenderer
         content={String(data)}
         className="text-xs text-ink-muted leading-relaxed"

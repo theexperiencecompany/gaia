@@ -11,6 +11,7 @@ import { useState } from "react";
 import type { SearchResultItem } from "../api/generated";
 import { faviconUrl } from "./favicon";
 import { safeUrl } from "./safeUrl";
+import { surfaceVariants } from "./surface";
 
 const FAVICON_PX = 64;
 
@@ -67,7 +68,7 @@ function Row({ link: { url, title, content } }: { link: LinkRow }) {
 /** Web pages in one panel: the site, the title and a line or two of what it says. */
 export function LinkRows({ links }: { links: LinkRow[] }) {
   return (
-    <Box className="w-full rounded-3xl bg-card p-2">
+    <Box className={surfaceVariants({ size: "sm", className: "w-full" })}>
       {links.map((link) => (
         <Row key={link.url + link.title} link={link} />
       ))}

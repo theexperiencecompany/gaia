@@ -1,6 +1,7 @@
 "use client";
 
 import { Tick01Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import ChatDemo from "../../demo/founders-demo/ChatDemo";
 import type { ChatMessage } from "../../demo/founders-demo/types";
 import type { ToolStep } from "../../demo/types";
@@ -28,7 +29,7 @@ const OUTPUT_ROWS = [
 
 function CodeOutputCard() {
   return (
-    <div className="rounded-2xl bg-card p-4">
+    <div className={surfaceVariants()}>
       {/* Header */}
       <div className="mb-3 flex items-center gap-2">
         <div className="flex h-5 w-5 items-center justify-center rounded bg-tag-green-soft">
@@ -44,7 +45,13 @@ function CodeOutputCard() {
       </div>
 
       {/* Code panel */}
-      <div className="mb-2 rounded-2xl bg-inset p-3 font-mono text-2xs leading-relaxed">
+      <div
+        className={surfaceVariants({
+          tone: "inset",
+          size: "sm",
+          className: "mb-2 font-mono text-2xs leading-relaxed",
+        })}
+      >
         <div>
           <span className="text-tag-blue">import</span>{" "}
           <span className="text-ink-body">pandas</span>{" "}
@@ -92,7 +99,13 @@ function CodeOutputCard() {
       </div>
 
       {/* Output panel */}
-      <div className="space-y-1 rounded-2xl bg-inset p-3 font-mono text-2xs">
+      <div
+        className={surfaceVariants({
+          tone: "inset",
+          size: "sm",
+          className: "space-y-1 font-mono text-2xs",
+        })}
+      >
         <div className="mb-1 flex items-center justify-between text-3xs text-ink-faint">
           <span>region</span>
           <span>revenue</span>

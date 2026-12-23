@@ -101,7 +101,7 @@ export default function MarkdownWrapper({ content }: { content: string }) {
           ),
           blockquote: ({ ...props }) => (
             <blockquote
-              className="my-6 border-l-2 border-t-0 border-ink-muted bg-ink-body py-4 pl-5 not-italic"
+              className="my-6 border-l-2 border-t-0 border-ink-muted bg-panel py-4 pl-5 not-italic"
               {...props}
             />
           ),

@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 
 const HANDLED_ITEMS = [
@@ -38,7 +39,7 @@ const FALLBACK_ICONS: Record<string, React.ReactNode> = {
 
 export default function AgencyProactiveCard() {
   return (
-    <div className="rounded-2xl bg-card p-4">
+    <div className={surfaceVariants()}>
       <div className="mb-3 flex items-center justify-between">
         <span className="text-2xs font-medium text-ink-muted">
           Handled while you were in client calls

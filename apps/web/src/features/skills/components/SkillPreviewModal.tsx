@@ -1,6 +1,7 @@
 "use client";
 
 import { Modal } from "@heroui/react";
+import { surfaceVariants } from "@shared/cards/surface";
 import { modalVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { IconTile } from "@/components/shared/IconTile";
@@ -70,7 +71,7 @@ export function SkillPreviewModal({
                     </p>
                   )}
                   {skill.body && (
-                    <div className="rounded-xl bg-panel p-4">
+                    <div className={surfaceVariants({ tone: "panel" })}>
                       <MarkdownRenderer content={skill.body} hideCodeToolbar />
                     </div>
                   )}

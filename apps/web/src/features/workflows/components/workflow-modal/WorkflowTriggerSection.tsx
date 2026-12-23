@@ -1,5 +1,6 @@
 import { Tabs } from "@heroui/react";
 import { Clock01Icon, Cursor02Icon, FlashIcon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { PanelRowGroup } from "@/components/shared/PanelRowGroup";
 import { tabsVariants } from "@/components/shared/tabsVariants";
 import { getUserHomeTimezone } from "@/lib/timezone";
@@ -167,7 +168,12 @@ export default function WorkflowTriggerSection({
       >
         <Tabs.List
           aria-label="Trigger type"
-          className="w-full rounded-xl bg-panel p-1"
+          className={surfaceVariants({
+            tone: "panel",
+            size: "sm",
+            pad: "none",
+            className: "w-full p-1",
+          })}
         >
           {visibleTabs.map((tab) => (
             <Tabs.Tab

@@ -1,6 +1,7 @@
 import { Box, Paragraph, Picture, Press, Text } from "@card-kit";
 import { useOpenImage } from "@card-kit/app";
 import type { BrowserStepSnapshot } from "../conversation/browser-cards.types";
+import { surfaceVariants } from "./surface";
 
 /** "820ms" under a second, "6.8s" above: the same rounding a person does. */
 function formatStepDuration(ms: number): string {
@@ -11,7 +12,7 @@ export function BrowserStepRow({ step }: { step: BrowserStepSnapshot }) {
   const openImage = useOpenImage();
   const { screenshot } = step;
   return (
-    <Box className="rounded-2xl bg-inset p-3">
+    <Box className={surfaceVariants({ tone: "inset", size: "sm" })}>
       <Box className="flex items-start gap-2.5">
         <Box className="mt-px flex size-5 shrink-0 items-center justify-center rounded-full bg-chip text-xs font-medium text-ink-muted">
           {step.index}

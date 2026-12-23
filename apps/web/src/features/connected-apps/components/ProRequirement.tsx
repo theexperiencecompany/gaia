@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { useDeployment } from "@/features/settings/hooks/useSetupStatus";
 import { useUpgradeModalStore } from "@/stores/upgradeModalStore";
@@ -22,7 +23,13 @@ export function ProRequirement({ requiresUpgrade }: ProRequirementProps) {
   }
 
   return (
-    <div className="flex items-center justify-between gap-3 rounded-2xl bg-panel p-3">
+    <div
+      className={surfaceVariants({
+        tone: "panel",
+        size: "sm",
+        className: "flex items-center justify-between gap-3",
+      })}
+    >
       <p className="text-sm text-ink-body">
         Connected apps are part of GAIA Pro. Upgrade to connect this app.
       </p>

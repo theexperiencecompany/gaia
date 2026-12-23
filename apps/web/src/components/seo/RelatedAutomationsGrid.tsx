@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import type { ImageProps } from "next/image";
 import type { ComponentProps } from "react";
 import { ComboAppIcons } from "@/components/seo/ComboAppIcons";
@@ -26,7 +27,10 @@ function ComboCard({
   return (
     <SiteLink
       href={`/automate/${combo.slug}`}
-      className="group flex flex-col gap-2 rounded-2xl bg-card p-5 transition-colors hover:bg-card-hover"
+      className={surfaceVariants({
+        className:
+          "group flex flex-col gap-2 transition-colors hover:bg-card-hover",
+      })}
     >
       <span className="flex items-center gap-3">
         <ComboAppIcons apps={comboAppsOf(combo)} loading={loading} />

@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import ChatDemo from "@/features/landing/components/demo/founders-demo/ChatDemo";
 import type { ChatMessage } from "@/features/landing/components/demo/founders-demo/types";
 
@@ -13,7 +14,7 @@ const MILESTONES = [
 
 function RoadmapCard() {
   return (
-    <div className="rounded-2xl bg-card p-4 w-fit min-w-70">
+    <div className={surfaceVariants({ className: "w-fit min-w-70" })}>
       <p className="text-sm font-semibold text-ink mb-3">
         Marathon Roadmap: June
       </p>
@@ -30,7 +31,13 @@ function RoadmapCard() {
                 <div className="mt-1 h-4 w-px bg-control" />
               )}
             </div>
-            <div className="rounded-xl bg-inset p-3 flex-1">
+            <div
+              className={surfaceVariants({
+                tone: "inset",
+                size: "sm",
+                className: "flex-1",
+              })}
+            >
               <p className="text-xs font-medium text-ink">{milestone.label}</p>
             </div>
           </div>

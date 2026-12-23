@@ -3,6 +3,7 @@
 import { Checkbox, Separator } from "@heroui/react";
 import { CheckmarkCircle02Icon } from "@icons";
 import type { ConsentPromptResponse } from "@shared/api/generated";
+import { surfaceVariants } from "@shared/cards/surface";
 import { separatorVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ACCESS_LABELS } from "../constants";
@@ -33,13 +34,21 @@ export function ConsentCard({
   const { app } = prompt;
 
   return (
-    <div className="flex flex-col rounded-2xl bg-card p-6">
+    <div
+      className={surfaceVariants({ size: "lg", className: "flex flex-col" })}
+    >
       <AppIdentityHeader app={app} />
 
       <Separator className={separatorVariants({ surface: "raised" })} />
 
       <div className="flex flex-col gap-3 py-5">
-        <div className="flex flex-col gap-1 rounded-2xl bg-inset p-3">
+        <div
+          className={surfaceVariants({
+            tone: "inset",
+            size: "sm",
+            className: "flex flex-col gap-1",
+          })}
+        >
           <div className="flex items-center gap-2">
             <CheckmarkCircle02Icon className="size-4 text-success" />
             <span className="text-sm font-medium">Read your GAIA</span>
@@ -51,7 +60,13 @@ export function ConsentCard({
         </div>
 
         {canOfferWrite && (
-          <div className="flex flex-col gap-1 rounded-2xl bg-inset p-3">
+          <div
+            className={surfaceVariants({
+              tone: "inset",
+              size: "sm",
+              className: "flex flex-col gap-1",
+            })}
+          >
             <Checkbox
               isSelected={allowWrite}
               onChange={onAllowWriteChange}

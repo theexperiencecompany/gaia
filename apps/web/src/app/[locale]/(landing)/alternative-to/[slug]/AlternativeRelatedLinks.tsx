@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import type { getTranslations } from "next-intl/server";
 import { SiteLink } from "@/components/seo/SiteLink";
 import { VersusLogos } from "@/components/seo/VersusLogos";
@@ -30,7 +31,10 @@ export function AlternativeRelatedLinks({
               <SiteLink
                 key={alt.slug}
                 href={`/alternative-to/${alt.slug}`}
-                className="group flex flex-col gap-3 rounded-2xl bg-card p-5 transition-colors hover:bg-card-hover"
+                className={surfaceVariants({
+                  className:
+                    "group flex flex-col gap-3 transition-colors hover:bg-card-hover",
+                })}
               >
                 <VersusLogos name={alt.name} slug={alt.slug} loading="lazy" />
                 <h3 className="text-base font-medium text-ink-strong group-hover:text-accent">
@@ -53,7 +57,10 @@ export function AlternativeRelatedLinks({
               <SiteLink
                 key={comp.slug}
                 href={`/compare/${comp.slug}`}
-                className="group flex flex-col gap-3 rounded-2xl bg-card p-5 transition-colors hover:bg-card-hover"
+                className={surfaceVariants({
+                  className:
+                    "group flex flex-col gap-3 transition-colors hover:bg-card-hover",
+                })}
               >
                 <VersusLogos name={comp.name} slug={comp.slug} loading="lazy" />
                 <h3 className="text-base font-medium text-ink-strong group-hover:text-accent">

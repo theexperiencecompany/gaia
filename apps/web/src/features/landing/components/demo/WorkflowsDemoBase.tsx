@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import { AnimatePresence, useInView } from "motion/react";
 import * as m from "motion/react-m";
 import type { ReactNode } from "react";
@@ -65,11 +66,15 @@ export function WorkflowsDemoBase({
   return (
     <div
       ref={ref}
-      className="flex flex-col overflow-hidden rounded-3xl bg-panel p-5 text-left"
+      className={surfaceVariants({
+        tone: "panel",
+        size: "lg",
+        className: "flex flex-col overflow-hidden text-left",
+      })}
       style={{ maxHeight: 420 }}
     >
       <div className="min-h-0 flex-1 overflow-y-auto no-scrollbar">
-        <div className="mb-5 rounded-2xl bg-raised p-4">
+        <div className={surfaceVariants({ tone: "raised", className: "mb-5" })}>
           <div className="mb-1.5 flex items-center justify-between">
             <span className="text-sm font-medium text-ink">{title}</span>
             <AnimatePresence mode="wait">
@@ -118,7 +123,12 @@ export function WorkflowsDemoBase({
                     initial={{ opacity: 0, x: -10 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ duration: 0.3, ease }}
-                    className="flex items-center gap-3 rounded-xl bg-raised px-3 py-2.5"
+                    className={surfaceVariants({
+                      tone: "raised",
+                      size: "sm",
+                      pad: "none",
+                      className: "flex items-center gap-3 px-3 py-2.5",
+                    })}
                   >
                     <div className="flex h-5.5 w-5.5 shrink-0 items-center justify-center">
                       {getToolCategoryIcon(step.category, {

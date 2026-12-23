@@ -150,7 +150,7 @@ export const NaturalLanguageDateInput: React.FC<
             </InputGroup.Suffix>
           </InputGroup>
         </div>
-        <PopoverContent className="w-auto overflow-hidden rounded-2xl border-0 bg-card p-0 shadow-floating">
+        <PopoverContent className="w-auto overflow-hidden p-0">
           <div className="p-3">
             <Calendar
               mode="single"
@@ -335,7 +335,7 @@ export const NaturalLanguageDateRangeInput: React.FC<
             </InputGroup.Suffix>
           </InputGroup>
         </div>
-        <PopoverContent className="w-auto overflow-hidden rounded-2xl border-0 bg-card p-1 shadow-floating">
+        <PopoverContent className="w-auto overflow-hidden p-1">
           <Calendar
             mode="range"
             selected={range}

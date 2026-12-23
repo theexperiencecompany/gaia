@@ -1,4 +1,5 @@
 import { SparklesIcon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import Link from "next/link";
 import { BrandIcon } from "./BrandIcon";
 
@@ -46,7 +47,10 @@ export function PickCard({
   headingLevel: Heading,
 }: PickCardProps) {
   return (
-    <section id={id} className="scroll-mt-32 rounded-3xl bg-card p-8">
+    <section
+      id={id}
+      className={surfaceVariants({ size: "lg", className: "scroll-mt-32" })}
+    >
       {(rankLabel || sponsoredLabel) && (
         <p className="mb-1 flex items-center gap-3 text-sm text-ink-faint">
           {rankLabel && <span>{rankLabel}</span>}

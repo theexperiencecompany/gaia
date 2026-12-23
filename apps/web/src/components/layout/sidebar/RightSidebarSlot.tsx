@@ -121,8 +121,8 @@ export default function RightSidebarSlot() {
         style={{
           width: "380px",
           transform: sheetOpen ? "translateX(0)" : "translateX(100%)",
-          pointerEvents: sheetOpen ? "auto" : "none",
         }}
+        inert={!sheetOpen}
         aria-hidden={!sheetOpen}
       >
         {isSheet && closeButton}
@@ -132,11 +132,10 @@ export default function RightSidebarSlot() {
       {/* Artifact mode */}
       {isArtifact && (
         <aside
-          className="relative flex h-full min-h-0 shrink-0 flex-col border-l border-line bg-sunken transition-[width,min-width] duration-300 ease-in-out"
+          className="relative flex h-full min-h-0 shrink-0 flex-col overflow-hidden border-l border-line bg-sunken transition-[width,min-width] duration-300 ease-in-out"
           style={{
             width: isOpen ? artifactWidth : "0px",
             minWidth: isOpen ? artifactWidth : "0px",
-            overflow: "hidden",
           }}
         >
           <Slot className="flex h-full min-h-0 flex-col overflow-hidden" />
@@ -146,11 +145,10 @@ export default function RightSidebarSlot() {
       {/* Sidebar mode */}
       {isSidebar && (
         <aside
-          className="relative flex min-h-0 shrink-0 flex-col bg-sidebar transition-[width,min-width] duration-300 ease-in-out"
+          className="relative flex min-h-0 shrink-0 flex-col overflow-hidden bg-sidebar transition-[width,min-width] duration-300 ease-in-out"
           style={{
             width: isOpen ? sidebarWidth : "0px",
             minWidth: isOpen ? sidebarWidth : "0px",
-            overflow: "hidden",
           }}
         >
           {closeButton}

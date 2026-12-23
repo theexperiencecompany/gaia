@@ -22,6 +22,7 @@ import {
   Search01Icon,
 } from "@icons";
 import { faviconUrl } from "@shared/cards/favicon";
+import { surfaceVariants } from "@shared/cards/surface";
 import { toneVariants } from "@shared/cards/tone";
 import { formatRelativeDate } from "@shared/utils";
 import Image from "next/image";
@@ -157,7 +158,13 @@ function LoginRow({
   const exp = expiresIn(login.expires_at);
 
   return (
-    <div className="group flex items-center justify-between gap-3 rounded-2xl bg-panel p-3">
+    <div
+      className={surfaceVariants({
+        tone: "panel",
+        size: "sm",
+        className: "group flex items-center justify-between gap-3",
+      })}
+    >
       <div className="min-w-0">
         <div className="flex items-center gap-2">
           {faviconFailed ? (
@@ -328,7 +335,14 @@ export function SavedLogins() {
           <Skeleton className="h-14 w-full rounded-2xl" />
         </div>
       ) : error ? (
-        <div className="flex flex-col items-center gap-3 rounded-2xl bg-panel p-6 text-center text-sm text-ink-muted">
+        <div
+          className={surfaceVariants({
+            tone: "panel",
+            size: "lg",
+            className:
+              "flex flex-col items-center gap-3 text-center text-sm text-ink-muted",
+          })}
+        >
           <span>Couldn&apos;t load your saved sites.</span>
           <GaiaButton
             size="sm"
@@ -339,7 +353,14 @@ export function SavedLogins() {
           </GaiaButton>
         </div>
       ) : logins.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-3 rounded-2xl bg-panel p-8 text-center">
+        <div
+          className={surfaceVariants({
+            tone: "panel",
+            size: "lg",
+            className:
+              "flex flex-col items-center justify-center gap-3 text-center",
+          })}
+        >
           <div className="rounded-full bg-inset p-3">
             <GlobalIcon className="size-5 text-ink-faint" />
           </div>

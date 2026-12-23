@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 import ChatDemo from "../../demo/founders-demo/ChatDemo";
 import type { ChatMessage } from "../../demo/founders-demo/types";
@@ -24,8 +25,8 @@ const CONTACTS_TOOLS: ToolStep[] = [
 
 function ContactCard() {
   return (
-    <div className="rounded-2xl bg-card p-4">
-      <div className="rounded-2xl bg-inset p-3">
+    <div className={surfaceVariants()}>
+      <div className={surfaceVariants({ tone: "inset", size: "sm" })}>
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-control text-sm font-semibold text-ink">

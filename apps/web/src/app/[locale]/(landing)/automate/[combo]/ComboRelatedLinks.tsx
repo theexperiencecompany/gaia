@@ -1,10 +1,11 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import { LinkButton } from "@/components/shared/LinkButton";
 import type { ComboSectionProps } from "./ComboSections";
 
 export function ComboMoreLink({ t }: Pick<ComboSectionProps, "t">) {
   return (
     <section className="mb-16">
-      <div className="rounded-3xl bg-card p-8">
+      <div className={surfaceVariants({ size: "lg" })}>
         <h2 className="mb-3 text-2xl font-semibold text-ink-strong">
           {t("automate.explore_more_combos")}
         </h2>

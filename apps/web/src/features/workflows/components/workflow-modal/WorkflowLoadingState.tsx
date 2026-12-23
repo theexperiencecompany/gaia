@@ -1,5 +1,6 @@
 import { Spinner } from "@heroui/react";
 import { AlertCircleIcon, CheckmarkCircle02Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import type { Workflow } from "../../api/workflowApi";
 import WorkflowSteps from "../shared/WorkflowSteps";
@@ -92,7 +93,13 @@ export default function WorkflowLoadingState({
         {workflow?.steps && workflow.steps.length > 0 && (
           <div className="space-y-3">
             <h4 className="text-sm font-medium text-ink">Generated steps</h4>
-            <div className="max-h-48 overflow-y-auto rounded-2xl bg-panel p-3">
+            <div
+              className={surfaceVariants({
+                tone: "panel",
+                size: "sm",
+                className: "max-h-48 overflow-y-auto",
+              })}
+            >
               <WorkflowSteps steps={workflow.steps} />
             </div>
           </div>

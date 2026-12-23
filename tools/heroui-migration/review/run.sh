@@ -3,6 +3,7 @@
 #
 #   run.sh before <git-ref>   seed the API, build + capture v2 (twice), write review.html
 #   run.sh after  <git-ref>   build + capture v3 (twice), change log, full review.html
+#   run.sh theme            capture the after build in light, fail on anything light makes hard to see
 #   run.sh report             recompare and re-render from existing captures
 #   run.sh publish            serve $REVIEW_OUT on $PUBLISH_ADDR:$PUBLISH_PORT
 #
@@ -36,7 +37,9 @@ ensure_browser() {
 
 capture_twice() {
   local label="$1"
-  for run in 1 2; do node "$HERE/capture.mjs" --label "$label" --run "$run" --out "$OUT" --workers "$WORKERS"; done
+  local measure=()
+  [ "$label" = after ] && measure=(--measure)
+  for run in 1 2; do node "$HERE/capture.mjs" --label "$label" --run "$run" --out "$OUT" --workers "$WORKERS" ${measure[@]+"${measure[@]}"}; done
 }
 
 report() {
@@ -67,10 +70,7 @@ cmd_before() {
   git -C "$REVIEW_HOME/before" rev-parse HEAD > "$OUT/before.sha"
   node "$HERE/inventory.mjs" --tree "$REVIEW_HOME/before" --out "$OUT"
   bash "$STACK" stop before; bash "$STACK" serve before
-  if [ "${REDISCOVER:-}" = 1 ] || ! node -e '
-    const s = require(process.argv[1]); const inv = require(process.argv[2]);
-    process.exit(inv.targets.every((t) => Array.isArray(s[t.key])) ? 0 : 1);' "$HERE/states.json" "$OUT/inventory.json" 2>/dev/null; then
-    [ -f "$HERE/states.json" ] || echo '{}' > "$HERE/states.json"
+  if [ "${REDISCOVER:-}" = 1 ] || [ ! -f "$HERE/states.json" ]; then
     node "$HERE/discover.mjs" --out "$OUT"
   fi
   rm -rf "$OUT/shots/before"
@@ -95,10 +95,20 @@ cmd_after() {
   publish
 }
 
+cmd_theme() {
+  [ -d "$OUT/shots/after/run1" ] || die "capture the after side first: run.sh after <ref>"
+  ensure_browser
+  bash "$STACK" stop after; bash "$STACK" serve after
+  rm -rf "$OUT/shots/light"
+  node "$HERE/capture.mjs" --label light --run 1 --out "$OUT" --workers "$WORKERS" --measure
+  node "$HERE/theme-report.mjs" --out "$OUT"
+}
+
 sub="${1:-}"; shift || true
 case "$sub" in
   before|after) [ $# -eq 1 ] || die "usage: run.sh $sub <git-ref>"; "cmd_$sub" "$1" ;;
+  theme) cmd_theme ;;
   report) report ;;
   publish) publish ;;
-  *) die "usage: run.sh before <ref> | after <ref> | report | publish" ;;
+  *) die "usage: run.sh before <ref> | after <ref> | theme | report | publish" ;;
 esac

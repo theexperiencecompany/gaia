@@ -140,6 +140,7 @@
 @source "../../../components/card-kit/notifications.tsx";
 @source "../../../components/card-kit/OptionToggle.tsx";
 @source "../../../components/card-kit/panels.tsx";
+@source "../../../components/card-kit/pickedInk.ts";
 @source "../../../components/card-kit/press.tsx";
 @source "../../../components/card-kit/ProgressBar.tsx";
 @source "../../../components/card-kit/sheets.tsx";
@@ -158,6 +159,7 @@
 @source "../../../components/navigation/NavbarLinks.tsx";
 @source "../../../components/navigation/NavbarMenu.tsx";
 @source "../../../components/navigation/SkipToContentLink.tsx";
+@source "../../../components/navigation/StatusBadge.tsx";
 @source "../../../components/seo/BrandIcon.tsx";
 @source "../../../components/seo/FAQAccordion.tsx";
 @source "../../../components/seo/JsonLd.tsx";
@@ -175,6 +177,7 @@
 @source "../../../components/shared/GaiaButton.tsx";
 @source "../../../components/shared/GaiaListBoxItem.tsx";
 @source "../../../components/shared/GaiaSelectValue.tsx";
+@source "../../../components/shared/GaiaWordmark.tsx";
 @source "../../../components/shared/HydrateOnVisible.tsx";
 @source "../../../components/shared/icons.tsx";
 @source "../../../components/shared/IconTile.tsx";
@@ -205,6 +208,7 @@
 @source "../../../components/ui/context-menu.tsx";
 @source "../../../components/ui/CopyButton.tsx";
 @source "../../../components/ui/dropdown-menu.tsx";
+@source "../../../components/ui/GlowBackdrop.tsx";
 @source "../../../components/ui/GrainOverlay.tsx";
 @source "../../../components/ui/InlineCode.tsx";
 @source "../../../components/ui/map.tsx";
@@ -259,6 +263,8 @@
 @source "../../../lib/db/chatDb.ts";
 @source "../../../lib/electron/api.ts";
 @source "../../../lib/pageMarkdown/markdownPath.ts";
+@source "../../../lib/theme/bootScript.ts";
+@source "../../../lib/theme/theme.ts";
 @source "../../../services/api/notifications.ts";
 @source "../../../types/features/calendarTypes.ts";
 @source "../../../types/features/notificationTypes.ts";
@@ -757,6 +763,7 @@
 @source "../../../features/landing/components/sections/FinalSection.tsx";
 @source "../../../features/landing/components/sections/MemorySection.tsx";
 @source "../../../features/landing/components/sections/OpenSource.tsx";
+@source "../../../features/landing/components/sections/PersonaHero.tsx";
 @source "../../../features/landing/components/sections/PricingSection.tsx";
 @source "../../../features/landing/components/sections/Productivity.tsx";
 @source "../../../features/landing/components/sections/RunsYourDaySection.tsx";
@@ -882,7 +889,6 @@
 @source "../../../features/landing/components/demo/em-demo/TeamHealthCard.tsx";
 @source "../../../features/landing/components/demo/founders-demo/ChatDemo.tsx";
 @source "../../../features/landing/components/demo/founders-demo/foundersDemoConstants.tsx";
-@source "../../../features/landing/components/demo/founders-demo/Hero.tsx";
 @source "../../../features/landing/components/demo/founders-demo/IntegrationStrip.tsx";
 @source "../../../features/landing/components/demo/founders-demo/InvestorMetricsCard.tsx";
 @source "../../../features/landing/components/demo/founders-demo/MorningBriefingCard.tsx";

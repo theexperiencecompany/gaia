@@ -9,6 +9,7 @@ import {
   TextField,
 } from "@heroui/react";
 import { CheckmarkCircle02Icon, Delete02Icon, Link01Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useState } from "react";
 import { inputVariants } from "@/components/shared/controlVariants";
 import { fieldVariants } from "@/components/shared/fieldVariants";
@@ -63,7 +64,13 @@ export function ComposioToolkitDetail({ slug }: ComposioToolkitDetailProps) {
 
       <p className="text-sm text-ink-muted">{toolkit.description}</p>
 
-      <div className="rounded-2xl bg-panel p-3 text-sm text-ink-muted">
+      <div
+        className={surfaceVariants({
+          tone: "panel",
+          size: "sm",
+          className: "text-sm text-ink-muted",
+        })}
+      >
         {authSetupNote(detail)}
         {toolkit.status !== "built_in" && detail.auth_scheme !== null && (
           <span className="mt-2 block text-ink-faint">

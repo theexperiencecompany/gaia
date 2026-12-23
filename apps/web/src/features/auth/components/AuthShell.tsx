@@ -1,8 +1,7 @@
 "use client";
 
-import Image from "next/image";
 import { type ReactNode, useState } from "react";
-
+import { GaiaWordmark } from "@/components/shared/GaiaWordmark";
 import HeroImage from "@/features/landing/components/hero/HeroImage";
 import {
   getTimeOfDay,
@@ -25,7 +24,10 @@ export function AuthShell({ title, subtitle, children }: AuthShellProps) {
   const [timeOfDay] = useState<TimeOfDay>(() => getTimeOfDay());
 
   return (
-    <div className="relative flex min-h-screen w-full items-center justify-center">
+    <div
+      data-photo-hero
+      className="on-media relative flex min-h-screen w-full items-center justify-center bg-black"
+    >
       <div className="fixed inset-0 z-0 opacity-60">
         <HeroImage timeOfDay={timeOfDay} />
       </div>
@@ -33,13 +35,7 @@ export function AuthShell({ title, subtitle, children }: AuthShellProps) {
       <div className="relative z-10 w-full max-w-md px-6">
         <div className="flex flex-col rounded-3xl bg-ink p-8 backdrop-blur-lg">
           <div className="mb-6 flex justify-center">
-            <Image
-              src="/images/logos/text_w_logo_white.webp"
-              alt="GAIA"
-              width={120}
-              height={36}
-              priority
-            />
+            <GaiaWordmark alt="GAIA" width={120} height={36} priority />
           </div>
 
           <h1 className="mb-1 text-center text-2xl font-semibold text-ink-strong">

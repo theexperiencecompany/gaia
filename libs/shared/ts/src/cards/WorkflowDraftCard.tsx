@@ -3,6 +3,7 @@ import { DraftEditor } from "@card-kit/app";
 import { FlowIcon, PencilEdit01Icon } from "@icons";
 import { useState } from "react";
 import type { DraftedWorkflow } from "../api/generated";
+import { surfaceVariants } from "./surface";
 import { WorkflowTriggerChip } from "./WorkflowTriggerChip";
 import type { DraftApproval } from "./workflow-draft";
 
@@ -22,7 +23,13 @@ export function WorkflowDraftCard({ draft, approval }: WorkflowDraftCardProps) {
   return (
     <>
       {showCard && (
-        <Box className="group relative z-1 flex w-full max-w-md flex-col gap-3 rounded-3xl border border-dashed border-warning-soft bg-glass p-4 backdrop-blur-lg transition-colors hover:bg-card-hover">
+        <Box
+          className={surfaceVariants({
+            tone: "panel",
+            className:
+              "group relative z-1 flex w-full max-w-md flex-col gap-3 border border-dashed border-warning-soft transition-colors hover:bg-card-hover",
+          })}
+        >
           <Chip
             size="sm"
             variant="soft"

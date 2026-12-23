@@ -1,6 +1,7 @@
 "use client";
 
 import { PlusSignIcon, PuzzleIcon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useMemo } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { IconTile } from "@/components/shared/IconTile";
@@ -140,7 +141,14 @@ function EmptyState({
   onCreate: () => void;
 }>) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-2xl bg-panel px-6 py-14 text-center">
+    <div
+      className={surfaceVariants({
+        tone: "panel",
+        pad: "none",
+        className:
+          "flex flex-col items-center justify-center px-6 py-14 text-center",
+      })}
+    >
       <IconTile size="md" className="mb-3">
         <PuzzleIcon className="size-6 text-ink-faint" />
       </IconTile>

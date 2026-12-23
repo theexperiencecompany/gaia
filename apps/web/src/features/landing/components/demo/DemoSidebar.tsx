@@ -122,7 +122,7 @@ const ChatsSidebarContent = memo(function ChatsSidebarContent() {
         <AccordionItem
           key={group}
           value={group}
-          className="my-1 flex min-h-fit w-full flex-col items-start justify-start overflow-hidden border-none py-1"
+          className="my-1 flex min-h-fit w-full flex-col items-start justify-start overflow-hidden py-1"
         >
           <AccordionTrigger className="min-h-7 w-full px-2 pb-1 pt-0 text-xs font-normal text-ink-ghost hover:text-ink-ghost hover:no-underline">
             {group}
@@ -495,7 +495,7 @@ const DemoSidebar = memo(function DemoSidebar({
               className="flex w-full items-center justify-between gap-3 rounded-2xl bg-transparent px-2 py-1 transition-colors hover:bg-tint cursor-pointer"
             >
               <div className="flex items-center gap-2.5">
-                <Avatar className="size-7 shrink-0 rounded-full bg-black">
+                <Avatar className="size-7 shrink-0 bg-black">
                   <AvatarImage
                     src="https://avatars.githubusercontent.com/u/64796509?v=3&s=56"
                     alt=""

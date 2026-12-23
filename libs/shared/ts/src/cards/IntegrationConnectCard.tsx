@@ -20,6 +20,7 @@ import {
   PROMPT_ACTION_LABEL,
 } from "../utils/integrationStatus";
 import { CollapsibleList } from "./CollapsibleList";
+import { surfaceVariants } from "./surface";
 import { useInlineConnect } from "./useInlineConnect";
 
 interface IntegrationConnectCardProps {
@@ -146,7 +147,12 @@ function ConnectPanel({
   const failed = phase === "failed";
 
   return (
-    <Box className="w-fit max-w-2xl rounded-3xl bg-panel p-4 text-ink-strong">
+    <Box
+      className={surfaceVariants({
+        tone: "panel",
+        className: "w-fit max-w-2xl text-ink-strong",
+      })}
+    >
       <Box className="flex flex-col gap-3">
         <Box className="flex items-start gap-3">
           <Box className="shrink-0 pt-0.5">
@@ -249,7 +255,12 @@ export function IntegrationConnectCard({
       ) : (
         // Catalog still loading: header from the streamed name + spinner, rather
         // than flashing empty until the integrations snapshot resolves.
-        <Box className="flex w-fit items-center gap-3 rounded-3xl bg-panel p-4 text-ink-strong">
+        <Box
+          className={surfaceVariants({
+            tone: "panel",
+            className: "flex w-fit items-center gap-3 text-ink-strong",
+          })}
+        >
           <Spinner size="sm" />
           <Text className="text-sm font-medium">
             {integration_name ?? "Integration"}

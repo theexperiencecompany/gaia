@@ -1,3 +1,5 @@
+import { surfaceVariants } from "@shared/cards/surface";
+
 const CLIENTS = [
   {
     id: "pf-1",
@@ -51,7 +53,7 @@ const STATUS_DOT_COLORS: Record<string, string> = {
 
 export default function PortfolioBriefCard() {
   return (
-    <div className="rounded-2xl bg-card p-4">
+    <div className={surfaceVariants()}>
       <div className="mb-3 flex items-center justify-between">
         <span className="text-sm font-medium text-ink">
           Portfolio Brief: Thursday, March 6

@@ -12,6 +12,7 @@ import {
   groupByDay,
   startDay,
 } from "./calendar-events";
+import { surfaceVariants } from "./surface";
 
 interface CalendarDeleteCardProps {
   calendar_delete_options: CalendarDeleteOptions[];
@@ -65,7 +66,11 @@ export function CalendarDeleteCard({
   );
 
   return (
-    <Box className="w-full max-w-md rounded-3xl bg-card p-4 text-ink-strong">
+    <Box
+      className={surfaceVariants({
+        className: "w-full max-w-md text-ink-strong",
+      })}
+    >
       <ScrollShadow className="mt-2 max-h-100 space-y-3">
         {groupByDay(calendar_delete_options, (event) =>
           startDay(event.start),

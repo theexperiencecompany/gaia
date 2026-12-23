@@ -143,10 +143,9 @@ export default function ChatBubbleUser({
   return (
     <div
       className={cn(
-        "group flex w-full justify-end gap-3",
+        "group flex w-full justify-end gap-3 [contain-intrinsic-size:0_80px] [content-visibility:auto]",
         isGroupedWithPrev && "mt-1.5",
       )}
-      style={{ contentVisibility: "auto", containIntrinsicSize: "0 80px" }}
     >
       <div className="flex flex-col items-end gap-1">
         {/* Bubble content + avatar aligned at bottom */}
@@ -193,7 +192,7 @@ export default function ChatBubbleUser({
           {!hideAvatar && (
             <div className="min-w-10">
               {!isGroupedWithNext && (
-                <Avatar className="rounded-full bg-black">
+                <Avatar className=" bg-black">
                   <AvatarImage
                     src={user?.picture ?? undefined}
                     alt="User Avatar"

@@ -10,14 +10,18 @@
 "use client";
 
 import { Skeleton } from "@heroui/react";
+import { surfaceVariants } from "@shared/cards/surface";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import type { TriggerConnectionPromptProps } from "./types";
 
-const PROMPT_CLASS =
-  "flex items-center justify-between gap-3 rounded-2xl border border-dashed border-line-strong bg-panel px-4 py-3";
+const PROMPT_CLASS = surfaceVariants({
+  tone: "panel",
+  className:
+    "flex items-center justify-between gap-3 border border-dashed border-line-strong",
+});
 
 export function TriggerConnectionPrompt({
   integrationId,

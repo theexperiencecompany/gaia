@@ -425,10 +425,9 @@ const SlashCommandDropdown: React.FC<SlashCommandDropdownProps> = ({
             <div className="py-2">
               {/* Single virtualized container for everything */}
               <div
+                className="relative w-full"
                 style={{
                   height: `${rowVirtualizer.getTotalSize()}px`,
-                  width: "100%",
-                  position: "relative",
                 }}
               >
                 {rowVirtualizer.getVirtualItems().map((virtualRow) => {

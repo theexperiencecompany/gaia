@@ -15,6 +15,7 @@ import {
   StarIcon,
 } from "@icons";
 import type { IntegrationAccountResponse } from "@shared/api/generated";
+import { surfaceVariants } from "@shared/cards/surface";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 
 interface IntegrationAccountRowProps {
@@ -38,7 +39,12 @@ export function IntegrationAccountRow({
   const isExpired = account.status === "expired";
 
   return (
-    <div className="flex items-center gap-2 rounded-2xl bg-card px-3 py-2">
+    <div
+      className={surfaceVariants({
+        pad: "none",
+        className: "flex items-center gap-2 px-3 py-2",
+      })}
+    >
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm text-ink">{account.displayName}</span>
         {account.nickname && (

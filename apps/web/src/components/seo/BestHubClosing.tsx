@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import Link from "next/link";
 import FAQAccordion from "@/components/seo/FAQAccordion";
 import { canonicalHref } from "@/lib/canonicalLinks";
@@ -6,7 +7,7 @@ import { BrandIcon } from "./BrandIcon";
 
 export function BestHubPick({ config }: BestHubConfigProps) {
   return (
-    <section className="mb-16 rounded-3xl bg-card p-8">
+    <section className={surfaceVariants({ size: "lg", className: "mb-16" })}>
       <h2 className="mb-4 flex items-center gap-2.5 text-2xl font-semibold text-ink-strong">
         <BrandIcon name="GAIA" slug="gaia" size={24} decorative />
         <span>Our pick: GAIA</span>

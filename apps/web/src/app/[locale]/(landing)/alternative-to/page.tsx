@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import "../../../styles/content.css";
 import type { Metadata } from "next";
 import type { ImageProps } from "next/image";
@@ -78,7 +79,11 @@ function AlternativeCard({
   return (
     <SiteLink
       href={`/alternative-to/${alt.slug}`}
-      className="group flex flex-col gap-3 rounded-3xl bg-card p-5 transition-colors hover:bg-card-hover"
+      className={surfaceVariants({
+        size: "lg",
+        className:
+          "group flex flex-col gap-3 transition-colors hover:bg-card-hover",
+      })}
     >
       <VersusLogos name={alt.name} slug={alt.slug} loading={loading} />
       <h3 className="text-lg font-medium text-ink-strong transition-colors group-hover:text-accent">
@@ -181,7 +186,12 @@ export default async function AlternativesHubPage({ params }: PageProps) {
           ))}
         </div>
 
-        <section className="mt-20 rounded-3xl bg-card p-8 text-center">
+        <section
+          className={surfaceVariants({
+            size: "lg",
+            className: "mt-20 text-center",
+          })}
+        >
           <h2 className="mb-3 text-2xl font-semibold text-ink-strong">
             {t("dont_see_your_tool")}
           </h2>

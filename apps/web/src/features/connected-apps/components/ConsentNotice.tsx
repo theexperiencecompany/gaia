@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import type { ReactNode } from "react";
 
 interface ConsentNoticeProps {
@@ -8,7 +9,12 @@ interface ConsentNoticeProps {
 
 export function ConsentNotice({ icon, title, body }: ConsentNoticeProps) {
   return (
-    <div className="flex flex-col items-center gap-3 rounded-2xl bg-card p-8 text-center">
+    <div
+      className={surfaceVariants({
+        size: "lg",
+        className: "flex flex-col items-center gap-3 text-center",
+      })}
+    >
       {icon}
       <h2 className="text-lg font-medium">{title}</h2>
       <p className="text-pretty text-sm text-ink-muted">{body}</p>

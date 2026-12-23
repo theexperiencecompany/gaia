@@ -34,26 +34,30 @@ export const PIE_PALETTE = [
   "#f472b6",
 ];
 
+/** A translucent step over whatever is behind it: white in dark, ink in light. */
+const overlay = (percent: number) =>
+  `color-mix(in srgb, var(--color-ink-strong) ${percent}%, transparent)`;
+
 export const gaiaOpenUITheme = createTheme({
   // ── Surfaces ────────────────────────────────────────────────────────────
   background: "var(--color-panel)",
   foreground: "var(--color-card)", // Card "card" surface (outer)
   popoverBackground: "var(--color-card)",
   sunk: "var(--color-inset)", // Card "sunk" well (nested)
-  sunkLight: "rgba(255,255,255,0.02)",
-  sunkDeep: "rgba(255,255,255,0.08)",
-  elevatedLight: "rgba(255,255,255,0.04)",
-  elevated: "rgba(255,255,255,0.06)",
-  elevatedStrong: "rgba(255,255,255,0.12)",
-  elevatedIntense: "rgba(255,255,255,0.24)",
+  sunkLight: overlay(2),
+  sunkDeep: overlay(8),
+  elevatedLight: overlay(4),
+  elevated: overlay(6),
+  elevatedStrong: overlay(12),
+  elevatedIntense: overlay(24),
   overlay: "rgba(0,0,0,0.6)",
 
   // ── Text ────────────────────────────────────────────────────────────────
   textNeutralPrimary: "var(--color-ink)",
   textNeutralSecondary: "var(--color-ink-muted)",
   textNeutralTertiary: "var(--color-ink-faint)",
-  textNeutralLink: "#00bbff",
-  textBrand: "#00bbff",
+  textNeutralLink: "var(--text-color-accent)",
+  textBrand: "var(--text-color-accent)",
   textAccentPrimary: "#000000", // text on a primary (#00bbff) fill
 
   // ── Brand / interactive ─────────────────────────────────────────────────
@@ -63,14 +67,14 @@ export const gaiaOpenUITheme = createTheme({
   interactiveAccentDisabled: "rgba(0,187,255,0.4)",
 
   // ── Status (text + tinted backgrounds + emphasis borders) ───────────────
-  textSuccessPrimary: "#34d399", // emerald-400
-  textAlertPrimary: "#fbbf24", // amber-400
-  textDangerPrimary: "#f87171", // red-400
-  textInfoPrimary: "#60a5fa", // blue-400
-  successBackground: "rgba(52,211,153,0.12)",
-  alertBackground: "rgba(251,191,36,0.16)",
-  dangerBackground: "rgba(248,113,113,0.12)",
-  infoBackground: "rgba(96,165,250,0.12)",
+  textSuccessPrimary: "var(--text-color-success)",
+  textAlertPrimary: "var(--text-color-warning)",
+  textDangerPrimary: "var(--text-color-danger)",
+  textInfoPrimary: "var(--text-color-tag-blue)",
+  successBackground: "var(--color-success-soft)",
+  alertBackground: "var(--color-warning-soft)",
+  dangerBackground: "var(--color-danger-soft)",
+  infoBackground: "var(--color-tag-blue-soft)",
   borderSuccessEmphasis: "#34d399",
   borderAlertEmphasis: "#fbbf24",
   borderDangerEmphasis: "#f87171",
@@ -86,7 +90,7 @@ export const gaiaOpenUITheme = createTheme({
   borderInteractiveSelected: "#00bbff",
 
   // ── Chat ────────────────────────────────────────────────────────────────
-  chatUserResponseBg: "rgba(255,255,255,0.08)",
+  chatUserResponseBg: overlay(8),
   chatUserResponseText: "var(--color-ink)",
 
   // ── Typography (GAIA fonts via next/font CSS variables) ──────────────────

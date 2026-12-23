@@ -13,6 +13,7 @@ import type { EmailThreadData } from "../chat";
 import { FIXED_LOCALE, formatInboxTime, YESTERDAY } from "../utils/dateUtils";
 import { Gmail } from "./brand-icons";
 import { parseEmail } from "./parseEmail";
+import { surfaceVariants } from "./surface";
 
 const accordionStyles = accordionVariants({ variant: "light" });
 
@@ -53,7 +54,11 @@ export function EmailThreadCard({
 }) {
   return (
     <Box
-      className={`mx-auto w-full rounded-2xl bg-card p-3 py-0 text-ink-strong transition-colors duration-300`}
+      className={surfaceVariants({
+        pad: "none",
+        className:
+          "mx-auto w-full p-3 py-0 text-ink-strong transition-colors duration-300",
+      })}
     >
       <Accordion
         className={accordionStyles.base()}

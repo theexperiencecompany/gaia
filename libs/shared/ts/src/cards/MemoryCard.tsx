@@ -23,6 +23,7 @@ import { useState } from "react";
 import type { MemoryEntry } from "../api/generated";
 import type { MemoryData } from "../chat";
 import { CORE_DOCUMENTS } from "./core-documents";
+import { surfaceVariants } from "./surface";
 
 interface MemoryCardProps {
   readonly items: MemoryData[];
@@ -72,7 +73,13 @@ function MemoryRow({ memory }: Readonly<{ memory: MemoryEntry }>) {
   const ts = memory.updated_at ?? memory.created_at ?? memory.mentioned_at;
   const rel = relativeDate(ts);
   return (
-    <Box className="flex flex-col gap-0.5 rounded-2xl bg-inset p-3">
+    <Box
+      className={surfaceVariants({
+        tone: "inset",
+        size: "sm",
+        className: "flex flex-col gap-0.5",
+      })}
+    >
       <Paragraph className="text-sm leading-snug text-ink">
         {memory.content}
       </Paragraph>
@@ -165,7 +172,7 @@ function SearchSection({
           ))}
         </Box>
       ) : (
-        <Box className="rounded-2xl bg-inset p-3">
+        <Box className={surfaceVariants({ tone: "inset", size: "sm" })}>
           <Paragraph className="text-xs text-ink-faint">
             Nothing found for this query
           </Paragraph>
@@ -226,7 +233,10 @@ function JournalSection({
       </Box>
       <Box className="flex flex-col gap-1.5">
         {item.episodes.map((ep) => (
-          <Box key={ep.date} className="rounded-2xl bg-inset p-3">
+          <Box
+            key={ep.date}
+            className={surfaceVariants({ tone: "inset", size: "sm" })}
+          >
             <Paragraph className="mb-1.5 text-xs font-medium text-ink-muted">
               {ep.date}
             </Paragraph>
@@ -282,7 +292,7 @@ function DocumentSection({
           </Chip>
         )}
       </Box>
-      <Box className="rounded-2xl bg-inset p-3">
+      <Box className={surfaceVariants({ tone: "inset", size: "sm" })}>
         <Markdown
           content={expanded ? doc.content : preview}
           className="text-sm"

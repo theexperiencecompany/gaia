@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import type { getTranslations } from "next-intl/server";
 import { BrandIcon } from "@/components/seo/BrandIcon";
 import { LinkCard } from "@/components/seo/LinkCard";
@@ -57,7 +58,9 @@ export function CompareRelatedSections({
               <SiteLink
                 key={comp.slug}
                 href={`/compare/${comp.slug}`}
-                className="group rounded-2xl bg-card p-5 transition-colors hover:bg-card-hover"
+                className={surfaceVariants({
+                  className: "group transition-colors hover:bg-card-hover",
+                })}
               >
                 <h3 className="mb-1 flex items-center gap-2 text-base font-medium text-ink-strong group-hover:text-accent">
                   <BrandIcon
@@ -94,7 +97,9 @@ export function CompareRelatedSections({
               <SiteLink
                 key={persona.slug}
                 href={`/for/${persona.slug}`}
-                className="group rounded-2xl bg-card p-5 transition-colors hover:bg-card-hover"
+                className={surfaceVariants({
+                  className: "group transition-colors hover:bg-card-hover",
+                })}
               >
                 <h3 className="mb-2 text-base font-medium text-ink-strong group-hover:text-accent">
                   {t("comparisons.gaia_for_persona", { role: persona.role })}

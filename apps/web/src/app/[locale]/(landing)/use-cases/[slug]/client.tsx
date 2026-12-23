@@ -2,6 +2,7 @@
 
 import { ONE_CLICK_WORKFLOW_DELIVERY } from "@gaia/shared";
 import { PlayIcon, UserCircle02Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { getToolDisplayName } from "@shared/icons";
 import { formatCompactNumber } from "@shared/utils";
 import Image from "next/image";
@@ -398,7 +399,13 @@ export default function UseCaseDetailClient({
         }
         detailedContent={
           workflowPrompt ? (
-            <div className="h-full rounded-3xl bg-panel p-6">
+            <div
+              className={surfaceVariants({
+                tone: "panel",
+                size: "lg",
+                className: "h-full",
+              })}
+            >
               <div className="mb-2 text-sm font-medium text-ink-faint">
                 Prompt
               </div>
@@ -411,7 +418,14 @@ export default function UseCaseDetailClient({
         steps={
           steps && steps.length > 0 ? (
             <div className="w-fit shrink-0">
-              <div className="sticky top-8 rounded-3xl bg-panel p-6 pb-2">
+              <div
+                className={surfaceVariants({
+                  tone: "panel",
+                  size: "lg",
+                  pad: "none",
+                  className: "sticky top-8 p-6 pb-2",
+                })}
+              >
                 <h2 className="mb-2 text-sm font-medium text-ink-faint">
                   Steps
                 </h2>

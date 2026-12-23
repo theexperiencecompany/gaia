@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import { ProseParagraphs } from "@/components/seo/ProseParagraphs";
 import type { ComboSectionProps } from "./ComboSections";
 
@@ -28,7 +29,9 @@ export function ComboUseCases({ data, t }: ComboSectionProps) {
         {data.useCases.map((useCase, index) => (
           <div
             key={useCase.title}
-            className="rounded-2xl bg-card p-5 transition-colors hover:bg-card-hover"
+            className={surfaceVariants({
+              className: "transition-colors hover:bg-card-hover",
+            })}
           >
             <div className="mb-3 flex items-start gap-3">
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-sm font-semibold text-accent">

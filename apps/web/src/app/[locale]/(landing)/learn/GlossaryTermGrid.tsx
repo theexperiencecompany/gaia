@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import { SiteLink } from "@/components/seo/SiteLink";
 import type { GlossaryTerm } from "@/features/glossary/data/glossaryData";
 
@@ -16,7 +17,11 @@ export function GlossaryTermGrid({
         <SiteLink
           key={term.slug}
           href={`/learn/${term.slug}`}
-          className="group flex flex-col gap-2 rounded-3xl bg-card p-5 transition-colors hover:bg-card-hover"
+          className={surfaceVariants({
+            size: "lg",
+            className:
+              "group flex flex-col gap-2 transition-colors hover:bg-card-hover",
+          })}
         >
           <Heading className="mb-2 text-lg font-semibold text-ink-strong transition-colors group-hover:text-accent">
             {term.term}

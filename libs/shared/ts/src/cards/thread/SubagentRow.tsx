@@ -11,6 +11,7 @@ import {
 import { useState } from "react";
 import type { ToolCallEntry } from "../../chat";
 import { ChevronDown } from "../brand-icons";
+import { surfaceVariants } from "../surface";
 import { WaitingForApprovalPill } from "./approval-marks";
 import { OutputTruncatedNote } from "./OutputTruncatedNote";
 import { StepRow } from "./StepRow";
@@ -65,7 +66,11 @@ function SubagentTextBlock({
 }) {
   return (
     <Box
-      className={`${className} text-2xs bg-panel rounded-xl p-3 w-full sm:w-fit`}
+      className={surfaceVariants({
+        tone: "panel",
+        size: "sm",
+        className: `${className} text-2xs w-full sm:w-fit`,
+      })}
     >
       <Text className="text-ink-faint font-medium mb-0.5 block">{title}</Text>
       <CompactMarkdown content={content} />

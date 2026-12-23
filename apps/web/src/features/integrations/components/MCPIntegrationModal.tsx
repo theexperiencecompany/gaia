@@ -10,6 +10,7 @@ import {
   TextField,
 } from "@heroui/react";
 import { ConnectIcon, KeyIcon, PuzzleIcon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { fieldVariants } from "@/components/shared/fieldVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
@@ -231,7 +232,13 @@ export const MCPIntegrationModal: React.FC<MCPIntegrationModalProps> = ({
                   </Description>
                 </TextField>
 
-                <p className="rounded-2xl bg-panel p-3 text-xs text-ink-muted">
+                <p
+                  className={surfaceVariants({
+                    tone: "panel",
+                    size: "sm",
+                    className: "text-xs text-ink-muted",
+                  })}
+                >
                   GAIA connects to MCP servers over HTTP (streamable HTTP or
                   SSE). Servers started as a command (stdio) can&apos;t be added
                   here: run one with its HTTP transport or behind an HTTP bridge

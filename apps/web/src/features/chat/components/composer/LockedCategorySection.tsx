@@ -1,4 +1,5 @@
 import { SquareLock01Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import type React from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
@@ -40,7 +41,12 @@ export const LockedCategorySection: React.FC<LockedCategorySectionProps> = ({
 
   return (
     <div className="mx-2 mt-4 mb-2">
-      <div className="flex items-center justify-between rounded-xl bg-card p-2">
+      <div
+        className={surfaceVariants({
+          size: "sm",
+          className: "flex items-center justify-between",
+        })}
+      >
         <div className="flex items-center gap-3">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-danger-soft">
             <SquareLock01Icon className="h-4 w-4 text-danger" />

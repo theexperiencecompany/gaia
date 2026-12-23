@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import { SlackDemoBase } from "@/features/landing/components/demo/SlackDemoBase";
 
 export default function SlackBotDemo() {
@@ -18,30 +19,54 @@ export default function SlackBotDemo() {
       <p className="text-sm text-ink-body">
         Here&apos;s your weekly metrics summary:
       </p>
-      <div className="rounded-2xl bg-card p-4">
+      <div className={surfaceVariants()}>
         <p className="mb-3 text-sm font-semibold text-ink">
           Weekly Metrics: Mar 17 to 23
         </p>
         <div className="space-y-2">
-          <div className="flex items-center justify-between rounded-xl bg-inset p-3">
+          <div
+            className={surfaceVariants({
+              tone: "inset",
+              size: "sm",
+              className: "flex items-center justify-between",
+            })}
+          >
             <span className="text-xs text-ink-muted">Active Users</span>
             <span className="text-xs font-semibold text-success">
               +12% &nbsp;4,821
             </span>
           </div>
-          <div className="flex items-center justify-between rounded-xl bg-inset p-3">
+          <div
+            className={surfaceVariants({
+              tone: "inset",
+              size: "sm",
+              className: "flex items-center justify-between",
+            })}
+          >
             <span className="text-xs text-ink-muted">Revenue</span>
             <span className="text-xs font-semibold text-success">
               +8% &nbsp;$34,200
             </span>
           </div>
-          <div className="flex items-center justify-between rounded-xl bg-inset p-3">
+          <div
+            className={surfaceVariants({
+              tone: "inset",
+              size: "sm",
+              className: "flex items-center justify-between",
+            })}
+          >
             <span className="text-xs text-ink-muted">Churn Rate</span>
             <span className="text-xs font-semibold text-warning">
               2.1% &nbsp;-0.3pp
             </span>
           </div>
-          <div className="flex items-center justify-between rounded-xl bg-inset p-3">
+          <div
+            className={surfaceVariants({
+              tone: "inset",
+              size: "sm",
+              className: "flex items-center justify-between",
+            })}
+          >
             <span className="text-xs text-ink-muted">Support Tickets</span>
             <span className="text-xs font-semibold text-ink-body">
               142 resolved

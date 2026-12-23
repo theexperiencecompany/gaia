@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import { getTranslations } from "next-intl/server";
 
 import { BrandIcon } from "@/components/seo/BrandIcon";
@@ -45,7 +46,9 @@ export async function RelatedComparisonsGrid({
           <SiteLink
             key={href}
             href={href}
-            className="group rounded-2xl bg-card p-5 transition-colors hover:bg-card-hover"
+            className={surfaceVariants({
+              className: "group transition-colors hover:bg-card-hover",
+            })}
           >
             <h3 className="mb-1 flex items-center gap-2 text-base font-medium text-ink-strong group-hover:text-accent">
               <BrandIcon

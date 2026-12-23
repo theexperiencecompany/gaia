@@ -86,11 +86,7 @@ export function BotBubbleFooter({
 
       <div
         ref={actionsRef}
-        className={`flex flex-col transition-all ${rowClass}`}
-        style={{
-          opacity: disableActions ? 1 : 0,
-          visibility: disableActions ? "visible" : "hidden",
-        }}
+        className={`flex flex-col transition-all ${rowClass} ${disableActions ? "" : "invisible opacity-0"}`}
       >
         {date && !disableActions && (
           <span

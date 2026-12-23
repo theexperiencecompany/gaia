@@ -132,8 +132,6 @@ function DesktopDownloadButton({
   const meta = OS_META[os];
   const available = desktopDownloads[os].filter((v) => v.downloadUrl);
   const buttonVariant = isPrimary ? "default-solid" : "default-soft";
-  // Mac's apple.svg is dark; invert it on the light default-soft buttons.
-  const invertIcon = os === "mac" && !isPrimary;
   const iconSize = getImageDimensions(meta.icon);
 
   const icon = (
@@ -146,11 +144,7 @@ function DesktopDownloadButton({
         sizes="16px"
         // The desktop buttons sit in the page's first section.
         loading="eager"
-        className={
-          invertIcon
-            ? "absolute inset-0 h-full w-full object-contain filter invert"
-            : "absolute inset-0 h-full w-full object-contain"
-        }
+        className="absolute inset-0 h-full w-full object-contain"
       />
     </div>
   );

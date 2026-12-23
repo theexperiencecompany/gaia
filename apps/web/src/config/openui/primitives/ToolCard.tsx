@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import type React from "react";
 import { cn } from "@/lib/utils";
 
@@ -31,7 +32,7 @@ export function ToolCard({
   return (
     <div
       className={cn(
-        "rounded-2xl bg-card p-4 w-full",
+        surfaceVariants({ className: "w-full" }),
         SIZE_MAX_W[size],
         className,
       )}

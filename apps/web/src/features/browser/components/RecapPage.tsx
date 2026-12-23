@@ -4,6 +4,7 @@ import { Skeleton } from "@heroui/react";
 import { AiWebBrowsingIcon } from "@icons";
 import { ApiError } from "@shared/api";
 import { RecapSlideshow } from "@shared/cards/RecapSlideshow";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useQuery } from "@tanstack/react-query";
 import Image from "next/image";
 import { useMemo } from "react";
@@ -54,13 +55,25 @@ export function RecapPage({ code }: { code: string }) {
         <span className="text-sm text-ink-faint">Browser recap</span>
       </header>
       <main className="flex flex-1 items-start justify-center px-3.5 pb-6">
-        <div className="w-full max-w-4xl rounded-2xl bg-raised p-4">
+        <div
+          className={surfaceVariants({
+            tone: "raised",
+            className: "w-full max-w-4xl",
+          })}
+        >
           {recap.isPending ? (
             <Skeleton className="aspect-[16/10] w-full rounded-2xl" />
           ) : shots.length > 0 && !isGone ? (
             <RecapSlideshow shots={shots} enableKeyboard />
           ) : (
-            <div className="flex flex-col items-center gap-2 rounded-2xl bg-inset px-6 py-16 text-center">
+            <div
+              className={surfaceVariants({
+                tone: "inset",
+                pad: "none",
+                className:
+                  "flex flex-col items-center gap-2 px-6 py-16 text-center",
+              })}
+            >
               <AiWebBrowsingIcon className="size-6 text-ink-faint" />
               <p className="text-sm font-medium text-ink">
                 This recap is no longer available

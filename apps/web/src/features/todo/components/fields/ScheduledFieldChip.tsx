@@ -11,14 +11,12 @@ import BaseFieldChip from "./BaseFieldChip";
 interface ScheduledFieldChipProps {
   value?: string; // ISO datetime string
   onChange: (scheduledAt?: string) => void;
-  className?: string;
   timezone?: string; // User's preferred timezone
 }
 
 export default function ScheduledFieldChip({
   value,
   onChange,
-  className,
   timezone,
 }: Readonly<ScheduledFieldChipProps>) {
   // Use user's preferred timezone or fallback to browser timezone
@@ -116,7 +114,6 @@ export default function ScheduledFieldChip({
       placeholder="Schedule"
       icon={<Clock01Icon width={18} height={18} />}
       variant={value ? "primary" : "default"}
-      className={className}
     >
       {({ onClose }) => (
         <div className="p-1">

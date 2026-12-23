@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import "../../../../styles/marketing.css";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -129,7 +130,9 @@ async function RelatedRoles({
           <SiteLink
             key={role.slug}
             href={`/for/${role.slug}`}
-            className="group rounded-2xl bg-card p-5 transition-colors hover:bg-card-hover"
+            className={surfaceVariants({
+              className: "group transition-colors hover:bg-card-hover",
+            })}
           >
             <h3 className="text-lg font-medium text-ink-strong transition-colors group-hover:text-accent">
               {t("ai_assistant_for", { role: role.role })}
@@ -269,7 +272,9 @@ export default async function PersonaPage({ params }: PageProps) {
             {data.painPoints.map((point) => (
               <div
                 key={point}
-                className="flex items-start gap-3 rounded-2xl bg-card p-5"
+                className={surfaceVariants({
+                  className: "flex items-start gap-3",
+                })}
               >
                 <span className="mt-0.5 shrink-0 text-danger">&#x2212;</span>
                 <p className="leading-relaxed text-ink-body">{point}</p>
@@ -285,7 +290,10 @@ export default async function PersonaPage({ params }: PageProps) {
           </h2>
           <div className="grid gap-6 md:grid-cols-2">
             {data.howGaiaHelps.map((feature) => (
-              <div key={feature.title} className="rounded-3xl bg-card p-6">
+              <div
+                key={feature.title}
+                className={surfaceVariants({ size: "lg" })}
+              >
                 <h3 className="mb-3 text-lg font-medium text-success">
                   {feature.title}
                 </h3>
@@ -339,7 +347,9 @@ export default async function PersonaPage({ params }: PageProps) {
           <div className="grid gap-4 sm:grid-cols-2">
             <SiteLink
               href="/compare"
-              className="group rounded-2xl bg-card p-5 transition-colors hover:bg-card-hover"
+              className={surfaceVariants({
+                className: "group transition-colors hover:bg-card-hover",
+              })}
             >
               <h3 className="mb-2 text-lg font-medium text-ink-strong transition-colors group-hover:text-accent">
                 {t("personas.see_how_compares")}
@@ -350,7 +360,9 @@ export default async function PersonaPage({ params }: PageProps) {
             </SiteLink>
             <SiteLink
               href="/learn"
-              className="group rounded-2xl bg-card p-5 transition-colors hover:bg-card-hover"
+              className={surfaceVariants({
+                className: "group transition-colors hover:bg-card-hover",
+              })}
             >
               <h3 className="mb-2 text-lg font-medium text-ink-strong transition-colors group-hover:text-accent">
                 {t("personas.learn_ai_concepts")}

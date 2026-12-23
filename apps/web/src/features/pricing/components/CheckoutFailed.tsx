@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 
 import { CHECKOUT_DECLINED_COPY } from "../constants";
@@ -14,7 +15,12 @@ interface CheckoutFailedProps {
  *  subscription: the card was declined, or nothing landed inside the budget. */
 export function CheckoutFailed({ declined, onRetry }: CheckoutFailedProps) {
   return (
-    <div className="flex flex-col items-center gap-3 rounded-2xl bg-panel p-5 text-center">
+    <div
+      className={surfaceVariants({
+        tone: "panel",
+        className: "flex flex-col items-center gap-3 text-center",
+      })}
+    >
       <p className="text-sm font-normal">
         {declined
           ? CHECKOUT_DECLINED_COPY.heading

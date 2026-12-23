@@ -71,11 +71,7 @@ export default function SidebarLayout({ children }: SidebarLayoutProps) {
   const { isMac } = usePlatform();
 
   return (
-    <Sidebar
-      variant="sidebar"
-      collapsible="offcanvas"
-      className="sidebar border-none!"
-    >
+    <Sidebar variant="sidebar" collapsible="offcanvas" className="sidebar">
       {/* In the desktop app the window chrome owns the top-left corner:
           no logo, and on macOS extra top padding clears the traffic
           lights (hiddenInset title bar, lights at y=16). The empty strip

@@ -6,6 +6,7 @@ import {
   NOTIFICATION_CHANNEL_ICONS,
   NOTIFICATION_CHANNEL_LABELS,
 } from "../constants/channels";
+import { surfaceVariants } from "./surface";
 
 interface SentNotificationCardProps {
   send_notification_data: SentNotificationData;
@@ -25,7 +26,12 @@ export function SentNotificationCard({
         Notification sent
       </Box>
 
-      <Box className="flex items-center gap-3 rounded-3xl bg-card p-3.5 shadow-modal shadow-black/40">
+      <Box
+        className={surfaceVariants({
+          size: "sm",
+          className: "flex items-center gap-3 shadow-modal shadow-black/40",
+        })}
+      >
         {isDelivered ? (
           <Box className="flex shrink-0 -space-x-2">
             {shownChannels.map((channel, index) => {

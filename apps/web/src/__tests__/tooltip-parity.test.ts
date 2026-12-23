@@ -72,7 +72,7 @@ it("a tooltip lifts on v2's shadow and its arrow has no stroke", async () => {
     "box-shadow: var(--gaia-shadow-small)",
   );
   expect(await unlayeredValue("--gaia-shadow-small")).toBe(
-    "0 0 5px 0 rgb(0 0 0 / 0.05), 0 2px 10px 0 rgb(0 0 0 / 0.2), inset 0 0 1px 0 rgb(255 255 255 / 0.15)",
+    "var(--shadow-raised)",
   );
   expect(gaiaDeclarations('.tooltip [data-slot="overlay-arrow"]')).toContain(
     "stroke: transparent",

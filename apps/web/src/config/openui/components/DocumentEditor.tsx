@@ -203,7 +203,7 @@ export function TextDocumentView(props: z.infer<typeof textDocumentSchema>) {
           <div
             className={[
               "h-4 w-px",
-              copied ? "bg-success-soft" : "bg-ink-ghost",
+              copied ? "bg-success-soft" : "bg-control-hover",
             ].join(" ")}
           />
 

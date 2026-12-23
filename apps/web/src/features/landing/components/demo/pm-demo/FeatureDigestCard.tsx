@@ -1,9 +1,10 @@
 import { ArrowRight02Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 
 export default function FeatureDigestCard() {
   return (
-    <div className="rounded-2xl bg-card p-4">
+    <div className={surfaceVariants()}>
       <div className="mb-3 flex items-center gap-2">
         {getToolCategoryIcon("linear", {
           width: 14,
@@ -18,7 +19,13 @@ export default function FeatureDigestCard() {
         </span>
       </div>
 
-      <div className="rounded-xl bg-inset p-3 space-y-0.5">
+      <div
+        className={surfaceVariants({
+          tone: "inset",
+          size: "sm",
+          className: "space-y-0.5",
+        })}
+      >
         {/* Group 1: API & Integrations */}
         <div className="pb-2.5">
           <div className="flex items-center gap-1.5 mb-0.5">

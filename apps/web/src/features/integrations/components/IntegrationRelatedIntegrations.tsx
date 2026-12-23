@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import { SiteLink } from "@/components/seo/SiteLink";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 import { marketplacePath } from "@/features/integrations/lib/marketplaceSlug";
@@ -15,7 +16,13 @@ export function IntegrationRelatedIntegrations({
   if (integrations.length === 0) return null;
 
   return (
-    <section className="space-y-4 rounded-3xl bg-glass p-8 backdrop-blur-md">
+    <section
+      className={surfaceVariants({
+        tone: "panel",
+        size: "lg",
+        className: "space-y-4",
+      })}
+    >
       <h2 className="text-2xl font-medium text-foreground">
         Related integrations
       </h2>
@@ -24,7 +31,12 @@ export function IntegrationRelatedIntegrations({
           <li key={integration.integrationId}>
             <SiteLink
               href={marketplacePath(integration.slug)}
-              className="flex h-full items-start gap-3 rounded-2xl bg-raised p-3 transition-colors hover:bg-card-hover"
+              className={surfaceVariants({
+                tone: "raised",
+                size: "sm",
+                className:
+                  "flex h-full items-start gap-3 transition-colors hover:bg-card-hover",
+              })}
             >
               {getToolCategoryIcon(
                 integration.integrationId,

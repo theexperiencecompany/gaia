@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 
 const FOLLOWUP_ITEMS = [
@@ -29,7 +30,7 @@ const FOLLOWUP_ITEMS = [
 
 export default function FollowUpQueueCard() {
   return (
-    <div className="rounded-2xl bg-card p-4">
+    <div className={surfaceVariants()}>
       <div className="mb-3 flex items-center gap-2">
         {getToolCategoryIcon("gmail", {
           width: 16,
@@ -42,7 +43,10 @@ export default function FollowUpQueueCard() {
       </div>
       <div className="space-y-2">
         {FOLLOWUP_ITEMS.map((item) => (
-          <div key={item.id} className="rounded-xl bg-inset p-3">
+          <div
+            key={item.id}
+            className={surfaceVariants({ tone: "inset", size: "sm" })}
+          >
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium text-ink">
                 {item.company}: {item.contact}

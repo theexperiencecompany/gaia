@@ -1,6 +1,7 @@
 import { Box } from "@card-kit";
 import type { CalendarListFetchData } from "../chat";
 import { DEFAULT_EVENT_COLOR } from "./calendar-events";
+import { surfaceVariants } from "./surface";
 
 interface CalendarNamesCardProps {
   calendars: CalendarListFetchData[];
@@ -10,7 +11,11 @@ interface CalendarNamesCardProps {
 export function CalendarNamesCard({ calendars }: CalendarNamesCardProps) {
   const items = calendars.filter((calendar) => calendar.name);
   return (
-    <Box className="w-full max-w-md rounded-2xl bg-card p-4 text-ink-strong">
+    <Box
+      className={surfaceVariants({
+        className: "w-full max-w-md text-ink-strong",
+      })}
+    >
       <Box className="text-xs font-medium text-ink-muted">Calendars</Box>
       {items.length === 0 ? (
         <Box className="mt-2 text-xs text-ink-faint">
@@ -21,7 +26,11 @@ export function CalendarNamesCard({ calendars }: CalendarNamesCardProps) {
           {items.map((calendar) => (
             <Box
               key={calendar.id || calendar.name}
-              className="flex items-start gap-2 rounded-2xl bg-inset p-3"
+              className={surfaceVariants({
+                tone: "inset",
+                size: "sm",
+                className: "flex items-start gap-2",
+              })}
             >
               <Box
                 aria-hidden

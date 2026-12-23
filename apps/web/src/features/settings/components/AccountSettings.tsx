@@ -7,6 +7,7 @@ import {
   PencilEdit02Icon,
   UserCircle02Icon,
 } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useQueryClient } from "@tanstack/react-query";
 import Image from "next/image";
 import type React from "react";
@@ -155,7 +156,12 @@ export default function AccountSection({
             <button
               type="button"
               onClick={() => setIsEditing(true)}
-              className="group flex w-full items-center justify-between rounded-xl bg-card px-3 py-2.5 text-sm text-ink-strong transition-colors duration-200 hover:bg-tint"
+              className={surfaceVariants({
+                size: "sm",
+                pad: "none",
+                className:
+                  "group flex w-full items-center justify-between px-3 py-2.5 text-sm text-ink-strong transition-colors duration-200 hover:bg-tint",
+              })}
             >
               <span>
                 {user?.name || (user?.user_id ? "Add your name" : "Loading...")}

@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import { AnimatePresence, useInView } from "motion/react";
 import * as m from "motion/react-m";
 import { useEffect, useRef, useState } from "react";
@@ -35,7 +36,7 @@ export default function CustomIntegrationsDemo() {
   }, [inView]);
 
   return (
-    <div ref={ref} className="rounded-2xl bg-card p-5 w-full">
+    <div ref={ref} className={surfaceVariants({ className: "w-full" })}>
       <AnimatePresence mode="wait">
         {stage !== "success" ? (
           <m.div

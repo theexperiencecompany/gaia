@@ -36,10 +36,7 @@ export function OptionToggle({
           {children}
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        className="w-40 border-line-strong bg-card text-ink-strong"
-      >
+      <DropdownMenuContent align="end" className="w-40">
         <DropdownMenuLabel>{title}</DropdownMenuLabel>
         <DropdownMenuSeparator className="bg-control" />
         <div className="px-2 py-2">

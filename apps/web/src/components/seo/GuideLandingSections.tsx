@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import { PageBreadcrumbs } from "@/components/seo/PageBreadcrumbs";
 import type {
   GuideData,
@@ -15,7 +16,7 @@ export function GuideHeader({ guide }: { readonly guide: GuideData }) {
         <h1 className="mb-6 font-serif text-5xl font-normal text-ink-strong md:text-6xl">
           {guide.heading}
         </h1>
-        <div className="rounded-3xl bg-card p-8">
+        <div className={surfaceVariants({ size: "lg" })}>
           <p className="text-xl leading-relaxed text-ink">{guide.answer}</p>
         </div>
       </header>

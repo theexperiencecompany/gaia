@@ -9,6 +9,7 @@ import {
   Link04Icon,
 } from "@icons";
 import { BRIDGE_UP_COMMAND } from "@shared/cards/pairing-code";
+import { surfaceVariants } from "@shared/cards/surface";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import {
   BRIDGE_ADD_COMMAND,
@@ -34,7 +35,7 @@ function DeviceRow({
   isRevoking: boolean;
 }) {
   return (
-    <div className="rounded-2xl bg-card p-4">
+    <div className={surfaceVariants()}>
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-3">
           <ComputerIcon className="mt-0.5 size-5 text-ink-muted" />
@@ -71,7 +72,11 @@ function DeviceRow({
           {device.servers.map((server) => (
             <div
               key={server.integration_id}
-              className="flex items-center gap-2 rounded-2xl bg-inset p-3 text-sm"
+              className={surfaceVariants({
+                tone: "inset",
+                size: "sm",
+                className: "flex items-center gap-2 text-sm",
+              })}
             >
               {server.server_key === "filesystem" ? (
                 <Folder01Icon className="size-4 text-ink-muted" />
@@ -85,7 +90,13 @@ function DeviceRow({
       )}
 
       {!device.online && (
-        <div className="mt-3 flex flex-col gap-2 rounded-2xl bg-inset p-3 text-sm">
+        <div
+          className={surfaceVariants({
+            tone: "inset",
+            size: "sm",
+            className: "mt-3 flex flex-col gap-2 text-sm",
+          })}
+        >
           <p className="text-pretty text-ink-muted">
             This device is offline. Run{" "}
             <span className="font-mono text-ink">{BRIDGE_UP_COMMAND}</span> on
@@ -130,7 +141,13 @@ function PairedDevices({
 
   if (error) {
     return (
-      <div className="flex flex-col items-center gap-3 rounded-2xl bg-card p-6 text-center text-sm text-ink-muted">
+      <div
+        className={surfaceVariants({
+          size: "lg",
+          className:
+            "flex flex-col items-center gap-3 text-center text-sm text-ink-muted",
+        })}
+      >
         <span>Couldn&apos;t load your devices.</span>
         <GaiaButton
           size="sm"
@@ -148,7 +165,12 @@ function PairedDevices({
     // beneath it needs no "install the CLI" nudge — only the pure-web view does.
     if (showThisMac) return null;
     return (
-      <div className="rounded-2xl bg-card p-6 text-center text-sm text-ink-muted">
+      <div
+        className={surfaceVariants({
+          size: "lg",
+          className: "text-center text-sm text-ink-muted",
+        })}
+      >
         No devices paired yet. Install the{" "}
         <span className="font-mono">{BRIDGE_CLI_NAME}</span> CLI and run{" "}
         <span className="font-mono">{BRIDGE_ADD_COMMAND}</span> to connect your

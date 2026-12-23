@@ -67,24 +67,12 @@
           "backface-visibility",
           "clip-path",
           "offset-*",
-          "position",
-          "display",
-          "pointer-events",
-          "overflow*",
-          "object-*",
           "aspect-ratio",
-          "visibility",
-          "content-visibility",
-          "contain-intrinsic-size",
-          "color-scheme",
-          "overscroll-behavior",
-          "vertical-align",
           "padding-left",
           "padding-bottom",
-          "margin*",
           "filter"
         ],
-        "allowDynamicIdentifiers": ["vscDarkPlus", "theme"]
+        "allowDynamicIdentifiers": ["codeTheme", "theme"]
       }
     ],
     "shadcn/no-unknown-classes": [
@@ -117,9 +105,7 @@
               "layout",
               "spacing",
               "color",
-              "shape",
               "typography",
-              "effects",
               "motion",
               "electron-drag",
               "no-scrollbar",
@@ -146,10 +132,22 @@
           {
             "pattern": "Icon$",
             "allow": ["layout", "color"]
+          },
+          {
+            "pattern": "^(AgentHtmlFrame|GlowBackdrop)$",
+            "allow": [
+              "layout",
+              "opacity-*",
+              "rounded-2xl",
+              "border-0",
+              "bg-white",
+              "bg-transparent"
+            ]
           }
         ]
       }
-    ]
+    ],
+    "shadcn/require-static-classes": "error"
   },
   "overrides": [
     {
@@ -180,14 +178,14 @@
       ],
       "rules": {
         "shadcn/no-restyle": "off",
-        "shadcn/no-arbitrary-values": "off"
+        "shadcn/no-arbitrary-values": "off",
+        "shadcn/require-static-classes": "off"
       }
     },
     {
       "files": [
         "apps/web/src/app/api/og/**",
         "apps/web/src/components/ui/holo-card/**",
-        "apps/web/src/components/seo/**",
         "apps/web/src/features/landing/components/iphone/**",
         "apps/web/src/features/landing/components/features/demos/DiscordBotDemo.tsx",
         "apps/web/src/features/landing/components/features/demos/TelegramBotDemo.tsx",
@@ -211,7 +209,9 @@
     {
       "files": [
         "apps/web/src/components/ui/{blur-stack,shine-border,GrainOverlay,chart}.tsx",
-        "apps/web/src/features/landing/components/shared/TextSoftBlurIn.tsx"
+        "apps/web/src/features/landing/components/shared/TextSoftBlurIn.tsx",
+        "apps/web/src/features/theme-tweaker/**",
+        "apps/web/src/components/seo/BrandIcon.tsx"
       ],
       "rules": {
         "shadcn/no-inline-styles": "off"

@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import { useInView } from "motion/react";
 import * as m from "motion/react-m";
 import { useRef } from "react";
@@ -91,7 +92,13 @@ export default function CalendarDemo() {
   const isInView = useInView(ref, { once: true, margin: "-60px" });
 
   return (
-    <div ref={ref} className="rounded-2xl bg-panel p-4 w-full select-none">
+    <div
+      ref={ref}
+      className={surfaceVariants({
+        tone: "panel",
+        className: "w-full select-none",
+      })}
+    >
       {/* Week header */}
       <div className="grid grid-cols-[40px_repeat(5,1fr)] mb-2">
         <div />

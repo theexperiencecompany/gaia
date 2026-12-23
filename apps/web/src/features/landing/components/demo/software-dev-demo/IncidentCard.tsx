@@ -1,3 +1,5 @@
+import { surfaceVariants } from "@shared/cards/surface";
+
 const TIMELINE_ITEMS = [
   {
     id: "inc-1",
@@ -27,7 +29,7 @@ const TIMELINE_ITEMS = [
 
 export default function IncidentCard() {
   return (
-    <div className="rounded-2xl bg-card p-4">
+    <div className={surfaceVariants()}>
       <div className="mb-3 flex items-center justify-between">
         <span className="text-2xs font-medium text-ink-body">
           P1 Incident: /api/payments/webhook

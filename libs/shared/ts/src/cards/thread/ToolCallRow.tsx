@@ -12,6 +12,7 @@ import { PuzzleIcon } from "@icons";
 import { useState } from "react";
 import type { ToolCallsDataEntryData } from "../../api/generated";
 import { ChevronDown } from "../brand-icons";
+import { surfaceVariants } from "../surface";
 import { ApprovalOutcomeChip, WaitingForApprovalPill } from "./approval-marks";
 import { BashProgramTile } from "./BashProgramTile";
 import { HttpMethodChip, HttpRequestTile } from "./HttpRequestTile";
@@ -135,7 +136,13 @@ function ToolCallDetails({
 }) {
   return (
     <Collapse isOpen={expanded && display.hasDetails}>
-      <Box className="mt-2 space-y-2 text-2xs bg-panel rounded-xl p-3 mb-3 w-full sm:w-fit">
+      <Box
+        className={surfaceVariants({
+          tone: "panel",
+          size: "sm",
+          className: "mt-2 space-y-2 text-2xs mb-3 w-full sm:w-fit",
+        })}
+      >
         {display.hasInputs && (
           <Box className="flex flex-col">
             <Text className="text-ink-faint font-medium mb-1">Input</Text>

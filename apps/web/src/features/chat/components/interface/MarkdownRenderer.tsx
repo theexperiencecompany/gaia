@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import "./markdown.css";
 import { MESSAGE_REMARK_PLUGINS } from "@shared/markdown/plugins";
 import Image from "next/image";
@@ -111,7 +112,7 @@ function buildMarkdownComponents(
     ),
     blockquote: ({ ...props }) => (
       <blockquote
-        className="my-2 border-ink-muted bg-ink-body py-3 pl-4 italic"
+        className="my-2 border-ink-muted bg-panel py-3 pl-4 italic"
         {...props}
       />
     ),
@@ -123,7 +124,13 @@ function buildMarkdownComponents(
     img: MarkdownImageNode,
     pre: ({ ...props }) => <pre className="font-serif! text-wrap" {...props} />,
     table: ({ ...props }) => (
-      <div className="markdown-table my-4 overflow-x-auto rounded-3xl bg-inset p-3">
+      <div
+        className={surfaceVariants({
+          tone: "inset",
+          size: "sm",
+          className: "markdown-table my-4 overflow-x-auto",
+        })}
+      >
         <table
           className="min-w-full border-separate border-spacing-0 text-sm"
           {...props}

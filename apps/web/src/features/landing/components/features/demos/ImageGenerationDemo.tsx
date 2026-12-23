@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import { AnimatePresence, useInView } from "motion/react";
 import * as m from "motion/react-m";
 import Image from "next/image";
@@ -105,7 +106,11 @@ export default function ImageGenerationDemo() {
   return (
     <div
       ref={ref}
-      className="flex flex-col overflow-hidden rounded-3xl bg-panel p-5 text-left"
+      className={surfaceVariants({
+        tone: "panel",
+        size: "lg",
+        className: "flex flex-col overflow-hidden text-left",
+      })}
       style={{ minHeight: 300 }}
     >
       {/* User message bubble */}

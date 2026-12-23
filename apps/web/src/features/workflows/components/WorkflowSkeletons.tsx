@@ -1,8 +1,14 @@
 import { Skeleton } from "@heroui/react";
+import { surfaceVariants } from "@shared/cards/surface";
 
 const WorkflowCardSkeleton = () => {
   return (
-    <div className="relative z-1 flex h-full min-h-fit w-full flex-col gap-2 rounded-3xl outline-1 bg-card outline-line p-4">
+    <div
+      className={surfaceVariants({
+        className:
+          "relative z-1 flex h-full min-h-fit w-full flex-col gap-2 outline-1 outline-line",
+      })}
+    >
       <div className="flex items-start justify-between">
         <div className="flex min-h-8 items-center gap-2">
           <Skeleton className="h-8 w-8 rounded-lg" />

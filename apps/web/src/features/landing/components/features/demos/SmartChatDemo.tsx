@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 import ChatDemo from "../../demo/founders-demo/ChatDemo";
 import type { ChatMessage } from "../../demo/founders-demo/types";
@@ -52,7 +53,7 @@ const PR_ITEMS = [
 
 function GitHubPRSummaryCard() {
   return (
-    <div className="rounded-2xl bg-card p-4">
+    <div className={surfaceVariants()}>
       <div className="mb-3 flex items-center gap-2">
         <div className="flex h-4 w-4 shrink-0 items-center justify-center">
           {getToolCategoryIcon("github", {
@@ -67,7 +68,10 @@ function GitHubPRSummaryCard() {
       </div>
       <div className="space-y-2">
         {PR_ITEMS.map((pr) => (
-          <div key={pr.id} className="rounded-2xl bg-inset p-3">
+          <div
+            key={pr.id}
+            className={surfaceVariants({ tone: "inset", size: "sm" })}
+          >
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-ink">

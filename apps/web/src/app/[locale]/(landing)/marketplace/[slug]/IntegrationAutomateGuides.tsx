@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import Link from "next/link";
 
 export interface AutomateCombo {
@@ -15,7 +16,13 @@ export function IntegrationAutomateGuides({
   combos,
 }: IntegrationAutomateGuidesProps) {
   return (
-    <section className="space-y-6 rounded-3xl bg-glass p-8 backdrop-blur-md">
+    <section
+      className={surfaceVariants({
+        tone: "panel",
+        size: "lg",
+        className: "space-y-6",
+      })}
+    >
       <div>
         <h2 className="mb-2 text-2xl font-medium text-foreground">
           Automate this integration with other tools
@@ -29,7 +36,11 @@ export function IntegrationAutomateGuides({
           <Link
             key={combo.slug}
             href={`/automate/${combo.slug}`}
-            className="group rounded-3xl bg-raised p-4 transition-colors select-none hover:bg-card-hover"
+            className={surfaceVariants({
+              tone: "raised",
+              className:
+                "group transition-colors select-none hover:bg-card-hover",
+            })}
           >
             <h3 className="mb-1 text-base font-medium text-ink group-hover:text-accent">
               {combo.toolA} + {combo.toolB}

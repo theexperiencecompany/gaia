@@ -158,7 +158,7 @@ export default function UnifiedWorkflowCard(props: UnifiedWorkflowCardProps) {
 
   const cardContent = (
     <div
-      className={`group relative z-1 flex h-full min-h-fit w-full flex-col gap-2 rounded-3xl outline-1 ${useBlurEffect ? "bg-glass outline-line backdrop-blur-lg" : "bg-glass outline-line"} p-4 transition-all select-none ${isClickable ? "cursor-pointer hover:bg-tint" : ""}`}
+      className={`group relative z-1 flex h-full min-h-fit w-full flex-col gap-2 rounded-3xl ${useBlurEffect ? "bg-glass backdrop-blur-lg" : "bg-panel"} p-4 transition-all select-none ${isClickable ? "cursor-pointer hover:bg-tint" : ""}`}
       onClick={href ? undefined : handleCardClick}
       onKeyDown={
         !href && isClickable

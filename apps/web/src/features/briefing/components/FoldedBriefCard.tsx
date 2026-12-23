@@ -56,7 +56,9 @@ function Preview({
     <div
       className={surfaceVariants({
         tone: NESTED_TONE[tone],
-        className: "rounded-[10px] p-1.5",
+        size: "sm",
+        pad: "none",
+        className: "p-1.5",
       })}
     >
       <div className="relative aspect-[3/2] overflow-hidden rounded-sm transition-[filter] duration-200 ease-out group-hover:brightness-110">
@@ -84,7 +86,7 @@ function Preview({
 /** A brief folded to a letter: its edition's masthead, then the date, what it said, and the edition. */
 export function FoldedBriefCard({
   brief,
-  tone = "raised",
+  tone = "card",
   showsWaiting = true,
   trigger,
 }: FoldedBriefCardProps) {
@@ -101,8 +103,8 @@ export function FoldedBriefCard({
       aria-label={`Open brief: ${brief.headline}`}
       aria-describedby={`${id}-meta ${id}-foot`}
       className={cn(
-        "group relative flex h-full w-full min-w-0 flex-col items-stretch justify-start gap-0 rounded-2xl p-1.5 text-left whitespace-normal transition-[scale] duration-200 ease-out after:pointer-events-none after:absolute after:inset-0 after:rounded-2xl after:bg-tint after:transition-colors after:duration-200 after:ease-out hover:after:bg-tint active:scale-97",
-        surfaceVariants({ tone }),
+        "group relative flex h-full w-full min-w-0 flex-col items-stretch justify-start gap-0 p-1.5 text-left whitespace-normal transition-[scale] duration-200 ease-out after:pointer-events-none after:absolute after:inset-0 after:rounded-2xl after:bg-transparent after:transition-colors after:duration-200 after:ease-out hover:after:bg-tint active:scale-97",
+        surfaceVariants({ tone, pad: "none" }),
       )}
     >
       <Preview imageUrl={brief.imageUrl} tone={tone} />

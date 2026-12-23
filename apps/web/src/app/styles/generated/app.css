@@ -153,6 +153,7 @@
 @source "../../../components/card-kit/notifications.tsx";
 @source "../../../components/card-kit/OptionToggle.tsx";
 @source "../../../components/card-kit/panels.tsx";
+@source "../../../components/card-kit/pickedInk.ts";
 @source "../../../components/card-kit/press.tsx";
 @source "../../../components/card-kit/ProgressBar.tsx";
 @source "../../../components/card-kit/sheets.tsx";
@@ -182,6 +183,7 @@
 @source "../../../components/shared/GaiaButton.tsx";
 @source "../../../components/shared/GaiaListBoxItem.tsx";
 @source "../../../components/shared/GaiaSelectValue.tsx";
+@source "../../../components/shared/GaiaWordmark.tsx";
 @source "../../../components/shared/icons.tsx";
 @source "../../../components/shared/IconTile.tsx";
 @source "../../../components/shared/IntegrationConnectCard.tsx";
@@ -216,6 +218,7 @@
 @source "../../../components/ui/context-menu.tsx";
 @source "../../../components/ui/CopyButton.tsx";
 @source "../../../components/ui/dropdown-menu.tsx";
+@source "../../../components/ui/GlowBackdrop.tsx";
 @source "../../../components/ui/input-otp.tsx";
 @source "../../../components/ui/input.tsx";
 @source "../../../components/ui/map.tsx";
@@ -301,6 +304,9 @@
 @source "../../../lib/observability/reportToSentry.ts";
 @source "../../../lib/observability/sentryClient.ts";
 @source "../../../lib/pageMarkdown/markdownPath.ts";
+@source "../../../lib/theme/bootScript.ts";
+@source "../../../lib/theme/roleColor.ts";
+@source "../../../lib/theme/theme.ts";
 @source "../../../lib/websocket/useWebSocketConnection.ts";
 @source "../../../lib/websocket/WebSocketManager.ts";
 @source "../../../services/api/notifications.ts";
@@ -934,6 +940,7 @@
 @source "../../../features/settings/api/usageApi.ts";
 @source "../../../features/settings/api/voiceApi.ts";
 @source "../../../features/settings/components/AccountSettings.tsx";
+@source "../../../features/settings/components/AppearanceSettings.tsx";
 @source "../../../features/settings/components/BriefChannelChips.tsx";
 @source "../../../features/settings/components/BriefingEditionsSettings.tsx";
 @source "../../../features/settings/components/BriefingScheduleSettings.tsx";

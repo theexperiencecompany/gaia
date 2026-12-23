@@ -17,6 +17,7 @@ import {
 import { useEffect, useMemo, useRef } from "react";
 import type { TodoProgressData, TodoProgressItem } from "../chat";
 import { toTitleCase } from "../utils/formatters";
+import { surfaceVariants } from "./surface";
 
 const accordionStyles = accordionVariants({ density: "compact" });
 
@@ -162,7 +163,12 @@ function SingleSourceCard({
   const progressColor = getProgressColor(pct);
 
   return (
-    <Box className="mt-2 mb-2 animate-scale-in rounded-3xl bg-glass backdrop-blur-xl p-4 w-full max-w-96">
+    <Box
+      className={surfaceVariants({
+        tone: "panel",
+        className: "mt-2 mb-2 animate-scale-in w-full max-w-96",
+      })}
+    >
       <Box className="flex items-center justify-between mb-2">
         <Text className="text-xs font-medium text-ink-muted">
           {getSourceLabel(source)}
@@ -209,7 +215,13 @@ function MultiSourceAccordion({
   }, [todo_progress]);
 
   return (
-    <Box className="mt-2 mb-2 animate-scale-in rounded-2xl bg-glass backdrop-blur-xl p-1 w-full max-w-96">
+    <Box
+      className={surfaceVariants({
+        tone: "panel",
+        pad: "none",
+        className: "mt-2 mb-2 animate-scale-in p-1 w-full max-w-96",
+      })}
+    >
       <Accordion defaultExpandedKeys={[defaultExpandedKey]}>
         {activeSources.map((source) => {
           const todos = todo_progress[source].todos;

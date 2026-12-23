@@ -555,19 +555,20 @@ export function FooterWordmark() {
           fades in an un-blended white copy of the same dots on top, so the
           wave reads as white as it travels. `relative` (no z-index) keeps
           both blending against the footer wallpaper — a stacking context here
-          would isolate them and kill the blend entirely. */}
+          would isolate them and kill the blend entirely. Light inverts the
+          dots, so the same blend deepens the glow instead of brightening it. */}
       <div className="relative">
         {/* Reserved aspect ratio prevents layout shift before the first draw. */}
         <canvas
           ref={canvasRef}
           aria-hidden
-          className="block w-full mix-blend-overlay"
+          className="block w-full mix-blend-overlay light:invert"
           style={{ aspectRatio: "23 / 4" }}
         />
         <canvas
           ref={glowRef}
           aria-hidden
-          className="pointer-events-none absolute inset-0 block h-full w-full"
+          className="pointer-events-none absolute inset-0 block h-full w-full light:invert"
         />
       </div>
     </>

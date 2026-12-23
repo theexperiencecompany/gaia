@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import { itemText } from "@shared/conversation";
 import { formatMessageTime } from "@shared/utils";
 import Link from "next/link";
@@ -10,7 +11,11 @@ export const PinCard: React.FC<PinCardProps> = ({ item, conversation_id }) => {
   return (
     <Link
       key={item.id}
-      className="relative flex h-full max-h-48.75 min-h-37.5 flex-col gap-2 overflow-hidden rounded-xl bg-card p-3 transition-colors hover:bg-tint"
+      className={surfaceVariants({
+        size: "sm",
+        className:
+          "relative flex h-full max-h-48.75 min-h-37.5 flex-col gap-2 overflow-hidden transition-colors hover:bg-tint",
+      })}
       href={{
         pathname: `/c/${conversation_id}`,
         query: { messageId: item.id },

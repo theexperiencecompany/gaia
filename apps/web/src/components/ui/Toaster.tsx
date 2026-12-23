@@ -17,16 +17,17 @@ export function Toaster({ position = "top-right" }: ToasterProps) {
       <SileoToaster
         position={position}
         options={{
+          // The pill is dark in both themes, so what sits on it is on-media.
           fill: "#262626",
           // Sileo auto-expands the description panel by default (autopilot).
           // We want the collapsed pill until the user hovers — hover-expansion
           // is built into sileo and unaffected by this flag.
           autopilot: false,
           styles: {
-            title: "text-ink-strong! truncate max-w-2xl",
-            description: "text-ink-body!",
-            badge: "bg-tint!",
-            button: "bg-tint! hover:bg-tint!",
+            title: "on-media text-ink-strong! truncate max-w-2xl",
+            description: "on-media text-ink-body!",
+            badge: "on-media bg-tint!",
+            button: "on-media bg-tint! hover:bg-control!",
           },
         }}
       />

@@ -1,6 +1,7 @@
 "use client";
 
 import { Cancel01Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useQuery } from "@tanstack/react-query";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -60,7 +61,14 @@ export function NotificationConnectBanner({
   if (variant === "compact") {
     return (
       <div className="w-full px-3">
-        <div className="flex w-full items-center justify-between gap-3 rounded-2xl bg-panel px-3 py-2">
+        <div
+          className={surfaceVariants({
+            tone: "panel",
+            pad: "none",
+            className:
+              "flex w-full items-center justify-between gap-3 px-3 py-2",
+          })}
+        >
           <div className="flex min-w-0 items-center gap-3">
             {platformIconStack(26)}
             <span className="min-w-0 text-xs text-ink-muted">
@@ -97,7 +105,12 @@ export function NotificationConnectBanner({
   }
 
   return (
-    <div className="flex items-center justify-between gap-4 rounded-2xl bg-panel p-4">
+    <div
+      className={surfaceVariants({
+        tone: "panel",
+        className: "flex items-center justify-between gap-4",
+      })}
+    >
       <div className="flex items-center gap-4">
         {platformIconStack(32)}
         <div>

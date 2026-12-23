@@ -22,8 +22,8 @@
     "extract-blog": "node scripts/extract-blog-data.mjs",
     "image-dimensions": "node scripts/generate-image-dimensions.mjs",
     "test": "vitest run",
-    "prebuild": "npm run extract-icons && npm run extract-blog && npm run sync-wake-word-runtime && npm run image-dimensions && npm run area-css -- --check",
-    "predev": "bash ../../scripts/dev/require-worktree-env.sh && npm run sync-wake-word-runtime && npm run area-css && node scripts/clean-corrupt-dev-manifest.mjs",
+    "prebuild": "npm run extract-icons && npm run extract-blog && npm run sync-wake-word-runtime && npm run image-dimensions && npm run area-css -- --check && npm run image-tones -- --check",
+    "predev": "bash ../../scripts/dev/require-worktree-env.sh && npm run sync-wake-word-runtime && npm run area-css && npm run image-tones && node scripts/clean-corrupt-dev-manifest.mjs",
     "dev": "next dev --turbopack --port=${WEB_PORT:-3000}",
     "build": "npm run type-check && next build",
     "start": "next start",
@@ -44,7 +44,8 @@
     "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",
     "doctor": "npx react-doctor@0.9.12",
     "audit:css": "node scripts/audit-tailwind-classes.mjs",
-    "area-css": "node scripts/generate-area-css.mjs"
+    "area-css": "node scripts/generate-area-css.mjs",
+    "image-tones": "node scripts/generate-image-tones.mjs"
   },
   "dependencies": {
     "@gaia/artifacts": "workspace:*",

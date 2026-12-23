@@ -163,7 +163,7 @@ function HeroGauge({
           </R.RadialBarChart>
         </ChartContainer>
       ) : (
-        <div className="aspect-square size-full rounded-full bg-chip" />
+        <div className="aspect-square size-full rounded-full bg-panel" />
       )}
       {/* Pace tick: where usage "should" be at an even burn. Amber if ahead of it. */}
       {showPace && (
@@ -669,7 +669,7 @@ function Trend({
             </R.AreaChart>
           </ChartContainer>
         ) : (
-          <div className="aspect-[16/6] w-full rounded-lg bg-chip" />
+          <div className="aspect-[16/6] w-full rounded-lg bg-panel" />
         ))}
     </section>
   );

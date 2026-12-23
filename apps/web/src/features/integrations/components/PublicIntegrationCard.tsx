@@ -7,6 +7,7 @@ import {
   GitForkIcon,
   UserCircle02Icon,
 } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { formatDistanceToNow } from "date-fns";
 import Image from "next/image";
 import Link from "next/link";
@@ -35,7 +36,12 @@ export const PublicIntegrationCard: React.FC<PublicIntegrationCardProps> = ({
 }) => {
   return (
     <Link href={marketplacePath(integration.slug)}>
-      <div className="group relative flex h-full min-h-fit w-full flex-col gap-3 rounded-3xl bg-card p-4 outline-1 outline-line transition-colors select-none cursor-pointer hover:bg-card-hover">
+      <div
+        className={surfaceVariants({
+          className:
+            "group relative flex h-full min-h-fit w-full flex-col gap-3 outline-1 outline-line transition-colors select-none cursor-pointer hover:bg-card-hover",
+        })}
+      >
         <div className="flex items-start gap-3">
           <div className="flex h-10 w-10 aspect-square shrink-0 items-center justify-center rounded-xl p-0">
             <IntegrationIcon
@@ -137,7 +143,12 @@ export const PublicIntegrationCard: React.FC<PublicIntegrationCardProps> = ({
 // Skeleton component for loading state
 const PublicIntegrationCardSkeleton: React.FC = () => {
   return (
-    <div className="relative flex h-full min-h-fit w-full flex-col gap-3 rounded-3xl bg-card p-4 outline-1 outline-line">
+    <div
+      className={surfaceVariants({
+        className:
+          "relative flex h-full min-h-fit w-full flex-col gap-3 outline-1 outline-line",
+      })}
+    >
       <div className="flex items-start gap-3">
         <Skeleton className="h-10 w-10 shrink-0 rounded-xl" />
         <div className="flex flex-1 flex-col gap-2 min-w-0">

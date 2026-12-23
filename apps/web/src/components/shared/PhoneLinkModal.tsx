@@ -1,6 +1,7 @@
 "use client";
 
 import { FieldError, Input, Modal, TextField } from "@heroui/react";
+import { surfaceVariants } from "@shared/cards/surface";
 import { E164_PHONE_PATTERN } from "@shared/settings";
 import { useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
@@ -24,7 +25,13 @@ interface PhoneLinkModalProps {
 
 function CopyableValue({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-xl bg-card px-3 py-2">
+    <div
+      className={surfaceVariants({
+        size: "sm",
+        pad: "none",
+        className: "flex items-center justify-between gap-3 px-3 py-2",
+      })}
+    >
       <div className="min-w-0">
         <p className="text-xs text-ink-faint">{label}</p>
         <p className="truncate font-medium text-sm text-ink">{value}</p>

@@ -2,6 +2,7 @@
 
 import { Chip, Spinner } from "@heroui/react";
 import { Clock01Icon, Tag01Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { formatDistanceToNow } from "date-fns";
 import Link from "next/link";
 import { GaiaButton } from "@/components/shared/GaiaButton";
@@ -41,7 +42,10 @@ export function SubTodosSection({
       )}
       <ul className="flex flex-col gap-2">
         {subTodos?.map((subTodo) => (
-          <li key={subTodo.id} className="rounded-2xl bg-card px-3 py-2">
+          <li
+            key={subTodo.id}
+            className={surfaceVariants({ pad: "none", className: "px-3 py-2" })}
+          >
             <Link
               href={`/todos?todoId=${subTodo.id}`}
               className="text-sm text-ink hover:underline"

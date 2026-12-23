@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import dynamic from "next/dynamic";
 import type React from "react";
 import { type ReactNode, useState } from "react";
@@ -13,7 +14,12 @@ import DownloadButton from "./DownloadButton";
 const StandardCodeBlock = dynamic(() => import("./StandardCodeBlock"), {
   ssr: false,
   loading: () => (
-    <pre className="my-2 overflow-x-auto rounded-xl bg-inset p-4 text-xs text-ink-muted" />
+    <pre
+      className={surfaceVariants({
+        tone: "inset",
+        className: "my-2 overflow-x-auto text-xs text-ink-muted",
+      })}
+    />
   ),
 });
 

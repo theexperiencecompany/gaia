@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowUpRight01Icon, Tick02Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import Link from "next/link";
 import ComparisonTable from "@/components/seo/ComparisonTable";
 import FAQAccordion from "@/components/seo/FAQAccordion";
@@ -149,7 +150,10 @@ function TitledCardGrid({ cards }: { readonly cards: readonly TitledCard[] }) {
   return (
     <div className="grid gap-4 text-left sm:grid-cols-2">
       {cards.map((card) => (
-        <div key={card.title} className="rounded-2xl bg-panel p-6">
+        <div
+          key={card.title}
+          className={surfaceVariants({ tone: "panel", size: "lg" })}
+        >
           <h3 className="mb-2 text-lg font-semibold text-ink-strong">
             {card.title}
           </h3>
@@ -219,7 +223,7 @@ export default function OpenSourceAIClient() {
           description="An assistant reads your email and acts in your accounts. Being able to read its code and choose where it runs changes how far you can trust it."
         />
         <div className="w-full max-w-3xl">
-          <div className="rounded-3xl bg-panel p-8">
+          <div className={surfaceVariants({ tone: "panel", size: "lg" })}>
             <div className="space-y-6 text-left">
               {openSourceReasons.map((reason) => (
                 <div key={reason.title}>
@@ -300,13 +304,21 @@ export default function OpenSourceAIClient() {
           <div className="mt-6 flex flex-wrap items-center gap-4">
             <Link
               href="/cli"
-              className="inline-flex items-center gap-2 rounded-2xl bg-card px-5 py-3 text-sm font-medium text-ink-strong transition hover:bg-card-hover"
+              className={surfaceVariants({
+                pad: "none",
+                className:
+                  "inline-flex items-center gap-2 px-5 py-3 text-sm font-medium text-ink-strong transition hover:bg-card-hover",
+              })}
             >
               Install guide
             </Link>
             <Link
               href="https://github.com/theexperiencecompany/gaia"
-              className="inline-flex items-center gap-2 rounded-2xl bg-card px-5 py-3 text-sm font-medium text-ink-strong transition hover:bg-card-hover"
+              className={surfaceVariants({
+                pad: "none",
+                className:
+                  "inline-flex items-center gap-2 px-5 py-3 text-sm font-medium text-ink-strong transition hover:bg-card-hover",
+              })}
               target="_blank"
               rel="noopener noreferrer"
             >

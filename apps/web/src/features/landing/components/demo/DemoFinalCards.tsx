@@ -5,6 +5,7 @@ import {
   Flag02Icon,
   ZapIcon,
 } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 import { FOUNDER_EMAIL } from "./demoConstants";
 import EmailComposeCard from "./EmailComposeCardLoader";
@@ -18,7 +19,12 @@ function WorkflowCard() {
     { icon: "slack", label: "Posted to Slack", count: "#engineering-standup" },
   ];
   return (
-    <div className="w-full max-w-sm rounded-2xl bg-panel p-4">
+    <div
+      className={surfaceVariants({
+        tone: "panel",
+        className: "w-full max-w-sm",
+      })}
+    >
       <div className="mb-3 flex items-center gap-2">
         <ZapIcon width={16} height={16} className="text-accent" />
         <span className="text-sm font-medium text-ink">
@@ -92,7 +98,10 @@ function SocialContentCard() {
       {posts.map((p) => (
         <div
           key={p.platform}
-          className="flex w-full flex-col gap-2.5 rounded-xl border border-line-strong bg-panel p-4"
+          className={surfaceVariants({
+            tone: "panel",
+            className: "flex w-full flex-col gap-2.5 border border-line-strong",
+          })}
         >
           {/* Author row */}
           <div className="flex items-center gap-2.5">
@@ -177,7 +186,11 @@ function StudyTasksCard() {
   };
 
   return (
-    <div className="w-fit min-w-105 rounded-2xl rounded-bl-none bg-card p-4">
+    <div
+      className={surfaceVariants({
+        className: "w-fit min-w-105 rounded-bl-none",
+      })}
+    >
       <div className="mb-3 flex items-center justify-between">
         <span className="text-sm text-ink">Finals Study Plan</span>
         <span className="text-xs text-ink-faint">5 tasks · Added to Todos</span>
@@ -186,7 +199,11 @@ function StudyTasksCard() {
         {tasks.map((t) => (
           <div
             key={t.label}
-            className="cursor-pointer rounded-xl bg-inset p-3 transition-colors hover:bg-tint"
+            className={surfaceVariants({
+              tone: "inset",
+              size: "sm",
+              className: "cursor-pointer transition-colors hover:bg-tint",
+            })}
           >
             <div className="flex items-start gap-3">
               {/* Circular checkbox matching TodoSection */}
@@ -253,7 +270,7 @@ function MorningBriefingCard() {
   return (
     <div className="flex w-full max-w-sm flex-col gap-2">
       {/* Calendar section — matches chat calendar card styling */}
-      <div className="w-full rounded-3xl bg-card p-4 text-ink-strong">
+      <div className={surfaceVariants({ className: "w-full text-ink-strong" })}>
         <div className="mb-2 flex items-center justify-between">
           <span className="text-xs font-medium text-ink-muted">
             Today's meetings

@@ -2,7 +2,10 @@
 
 import { Popover } from "@heroui/react";
 import { useState } from "react";
-import { GaiaButton } from "@/components/shared/GaiaButton";
+import {
+  GaiaButton,
+  type GaiaButtonVariant,
+} from "@/components/shared/GaiaButton";
 import { ChevronDown } from "@/components/shared/icons";
 import { cn } from "@/lib/utils";
 
@@ -22,19 +25,18 @@ interface BaseFieldChipProps {
   children:
     | React.ReactNode
     | ((props: { onClose: () => void }) => React.ReactNode);
-  className?: string;
 }
 
 type FieldChipVariant = NonNullable<BaseFieldChipProps["variant"]>;
 
-const VALUE_CLASS: Record<FieldChipVariant, string> = {
-  default: "",
-  secondary: "",
-  primary: "bg-tag-blue-soft text-tag-blue",
-  success: "bg-success-soft text-success",
-  warning: "bg-warning-soft text-warning",
-  danger: "bg-danger-soft text-danger",
-};
+const VALUE_VARIANT = {
+  default: "tertiary",
+  secondary: "tertiary",
+  primary: "accent-soft",
+  success: "success-soft",
+  warning: "warning-soft",
+  danger: "danger-soft",
+} as const satisfies Record<FieldChipVariant, GaiaButtonVariant>;
 
 export default function BaseFieldChip({
   label,
@@ -44,13 +46,10 @@ export default function BaseFieldChip({
   variant = "default",
   onOpenChange,
   children,
-  className,
 }: BaseFieldChipProps) {
   const [isOpen, setIsOpen] = useState(false);
 
   const hasValue = value !== undefined && value !== null && value !== "";
-
-  const valueClass = hasValue ? VALUE_CLASS[variant] : "";
 
   return (
     <Popover
@@ -61,16 +60,12 @@ export default function BaseFieldChip({
       }}
     >
       <GaiaButton
-        variant="tertiary"
-        tone={hasValue ? "ink" : "faint"}
+        variant={hasValue ? VALUE_VARIANT[variant] : "tertiary"}
+        tone={hasValue ? "default" : "faint"}
         hoverTone={hasValue ? "none" : "muted"}
         size="sm"
         aria-label={`${label} selection. Current value: ${hasValue ? (typeof value === "string" ? value : "selected") : "none selected"}`}
-        className={cn(
-          "h-8 min-w-0 gap-1 font-normal transition-all",
-          valueClass,
-          className,
-        )}
+        className="h-8 min-w-0 gap-1 font-normal transition-all"
       >
         {icon}
         <span className="max-w-30 truncate">

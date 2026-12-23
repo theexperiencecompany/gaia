@@ -7,6 +7,7 @@ import {
   MessageMultiple01Icon,
   SourceCodeCircleIcon,
 } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useInView } from "motion/react";
 import * as m from "motion/react-m";
 import { useEffect, useRef, useState } from "react";
@@ -52,7 +53,7 @@ export default function ProactiveAIDemo() {
     <div ref={ref} className="flex items-center justify-center p-4">
       <m.div
         key={animationKey}
-        className="rounded-2xl bg-card p-5 w-full max-w-sm"
+        className={surfaceVariants({ className: "w-full max-w-sm" })}
         initial={{ opacity: 0, y: 32 }}
         animate={isInView ? { opacity: 1, y: 0 } : { opacity: 0, y: 32 }}
         transition={{ duration: 0.4, ease: [0.25, 0.1, 0.25, 1] }}

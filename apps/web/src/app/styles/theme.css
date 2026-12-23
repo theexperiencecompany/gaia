@@ -1,3 +1,4 @@
+
 /* Shared design tokens. Imported by base and every Tailwind entry. */
 @import "../../../../../libs/shared/ts/src/styles/colors.css";
 
@@ -10,17 +11,13 @@
     Menlo, Consolas, "DejaVu Sans Mono", monospace;
 
   /* Colors */
-  --normal-bg: var(--color-page);
   --color-white: #ffffff;
-  --color-white-foreground: #000000;
+
 
   --color-ring: hsl(var(--ring));
 
   /* Border radius */
   --radius: 0.5rem;
-  --border-radius-lg: var(--radius);
-  --border-radius-md: calc(var(--radius) - 2px);
-  --border-radius-sm: calc(var(--radius) - 4px);
 
   /* Landing display type, and the tracked-out capitals of a printed label. */
   --text-display: clamp(2.8rem, 8.3vw, 5rem);
@@ -49,45 +46,10 @@
   /* Animations */
   --animate-shine: shine 1s linear infinite;
   --animate-shine-border: shine-border var(--duration, 14s) infinite linear;
-  --animate-orbit: orbit calc(var(--duration) * 1s) linear infinite;
-  --animate-grid: grid 15s linear infinite;
   --animate-accordion-down: accordion-down 0.2s ease-out;
   --animate-accordion-up: accordion-up 0.2s ease-out;
   --animate-shimmer: shimmer 2s linear infinite;
-  --animate-shake: shake 0.7s ease-in-out;
   --animate-icon-sway: icon-sway 3.2s ease-in-out infinite;
   --animate-scale-in: scale-in 0.4s ease-out forwards;
   --animate-caret-blink: caret-blink 1.25s ease-out infinite;
-}
-
-/* A colour somebody picked (a calendar, a project, a workflow icon) reaches an element as
-   style={{ "--picked": color }}. --picked-ink-share says how much of it words keep. */
-@theme {
-  --picked-ink-share: 100%;
-}
-@utility bg-picked {
-  background-color: var(--picked);
-}
-@utility bg-picked-soft {
-  background-color: color-mix(in oklab, var(--picked) var(--picked-share, 20%), transparent);
-}
-@utility text-picked {
-  color: color-mix(in oklab, var(--picked) var(--picked-ink-share), black);
-}
-@utility border-picked {
-  border-color: var(--picked);
-}
-
-/* The bright sweep over dim text that marks work in progress. */
-@utility text-shimmer {
-  background-image: linear-gradient(
-    90deg,
-    color-mix(in oklab, var(--color-ink-strong) 30%, transparent) 20%,
-    var(--color-ink-strong) 50%,
-    color-mix(in oklab, var(--color-ink-strong) 30%, transparent) 80%
-  );
-  background-size: 200% 100%;
-  background-clip: text;
-  color: transparent;
-  animation: var(--animate-shine);
 }

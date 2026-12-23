@@ -2,6 +2,7 @@
 
 import { Kbd, Modal, Tabs } from "@heroui/react";
 import type { MyIntegrationItem } from "@shared/api/generated";
+import { surfaceVariants } from "@shared/cards/surface";
 import { toneVariants } from "@shared/cards/tone";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 // The renderer takes streamdown's Components, not react-markdown's: the two are
@@ -232,7 +233,12 @@ export const IntegrationInstructionsModal = ({
                 </Tabs.Panel>
 
                 <Tabs.Panel id="preview" className="px-0 pb-0">
-                  <div className="min-h-60 rounded-2xl bg-raised p-4">
+                  <div
+                    className={surfaceVariants({
+                      tone: "raised",
+                      className: "min-h-60",
+                    })}
+                  >
                     {value.trim() ? (
                       <MarkdownRenderer
                         content={previewContent}

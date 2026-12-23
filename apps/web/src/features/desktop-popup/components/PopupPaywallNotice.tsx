@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { useUpgradeModalStore } from "@/stores/upgradeModalStore";
 import { usePopupCheckout } from "../hooks/usePopupCheckout";
@@ -20,7 +21,7 @@ export default function PopupPaywallNotice() {
   if (!open) return null;
 
   return (
-    <div className="flex flex-col gap-3 rounded-2xl bg-card p-4">
+    <div className={surfaceVariants({ className: "flex flex-col gap-3" })}>
       <div className="flex flex-col gap-1">
         <p className="font-medium text-sm text-ink">GAIA is paid only</p>
         <p className="text-xs text-ink-muted">

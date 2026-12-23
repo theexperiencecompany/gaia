@@ -7,8 +7,7 @@ import { GaiaButton } from "@/components/shared/GaiaButton";
 import Spinner from "@/components/ui/spinner";
 import CalendarSelector from "@/features/calendar/components/CalendarSelector";
 import { useSharedCalendar } from "@/features/calendar/hooks/useSharedCalendar";
-import { cn } from "@/lib/utils";
-import { accordionItemStyles } from "../constants";
+import { SIDEBAR_HEADING_CLASS } from "../constants";
 
 export default function CalendarSidebar() {
   const router = useRouter();
@@ -56,7 +55,7 @@ export default function CalendarSidebar() {
       </Tooltip>
 
       <div>
-        <div className={cn(accordionItemStyles.trigger)}>Your Calendars</div>
+        <div className={SIDEBAR_HEADING_CLASS}>Your Calendars</div>
 
         {calendars.length > 0 && selectedCalendars.length === 0 && (
           <div className="flex justify-center mt-2 mb-1">

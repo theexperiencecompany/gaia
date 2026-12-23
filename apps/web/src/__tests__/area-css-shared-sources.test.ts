@@ -25,7 +25,7 @@ describe("area sheets compile @shared class strings", () => {
   it.each(["directory", "app"])(
     "%s.css styles the Reddit tool icon colour",
     async (area) => {
-      expect(await compiled(area)).toContain(String.raw`.text-reddit`);
+      expect(await compiled(area)).toContain(".text-reddit");
     },
   );
 });

@@ -1,16 +1,17 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import ChatDemo from "@/features/landing/components/demo/founders-demo/ChatDemo";
 import type { ChatMessage } from "@/features/landing/components/demo/founders-demo/types";
 
 function ReminderConfirmationCard() {
   return (
-    <div className="rounded-2xl bg-card p-4 w-fit min-w-75">
+    <div className={surfaceVariants({ className: "w-fit min-w-75" })}>
       <p className="text-sm font-semibold text-ink mb-3">
         Review sales pipeline
       </p>
       <div className="space-y-2">
-        <div className="rounded-2xl bg-inset p-3">
+        <div className={surfaceVariants({ tone: "inset", size: "sm" })}>
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs text-ink-faint">Schedule</span>

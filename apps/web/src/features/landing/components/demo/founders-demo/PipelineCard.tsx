@@ -1,4 +1,5 @@
 import { CheckmarkBadge01Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 
 const PIPELINE_ITEMS = [
@@ -27,7 +28,7 @@ const PIPELINE_ITEMS = [
 
 export default function PipelineCard() {
   return (
-    <div className="rounded-2xl bg-card p-4">
+    <div className={surfaceVariants()}>
       <div className="mb-3 flex items-center justify-between">
         <div className="flex items-center gap-2">
           {getToolCategoryIcon("hubspot", {
@@ -42,7 +43,10 @@ export default function PipelineCard() {
       </div>
       <div className="space-y-2">
         {PIPELINE_ITEMS.map((item) => (
-          <div key={item.id} className="rounded-xl bg-inset p-3">
+          <div
+            key={item.id}
+            className={surfaceVariants({ tone: "inset", size: "sm" })}
+          >
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium text-ink">
                 {item.company}

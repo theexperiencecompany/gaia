@@ -3,6 +3,7 @@
 import { Skeleton, Spinner } from "@heroui/react";
 import { Folder01Icon } from "@icons";
 import type { MemoryEntry, MemoryTreeNode } from "@shared/api/generated";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useCallback, useEffect, useState } from "react";
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
 import { ChevronRight } from "@/components/shared/icons";
@@ -65,7 +66,12 @@ export function MemoryTree({ onChanged }: MemoryTreeProps) {
   }
 
   return (
-    <div className="overflow-hidden rounded-2xl bg-card py-1">
+    <div
+      className={surfaceVariants({
+        pad: "none",
+        className: "overflow-hidden py-1",
+      })}
+    >
       {tree.map((node) => (
         <TreeFolder key={node.path} node={node} depth={0} actions={actions} />
       ))}

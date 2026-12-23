@@ -3,6 +3,7 @@
 import { Tooltip } from "@heroui/react";
 import { CheckmarkBadge01Icon } from "@icons";
 import { ScrollArea } from "@radix-ui/react-scroll-area";
+import { surfaceVariants } from "@shared/cards/surface";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import { useState } from "react";
@@ -40,7 +41,11 @@ export default function DemoNotificationsPopover({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8, scale: 0.96 }}
             transition={{ duration: 0.15, ease }}
-            className="absolute right-2 top-12 z-menu w-96 overflow-hidden rounded-2xl border border-line-strong bg-card p-0 shadow-floating"
+            className={surfaceVariants({
+              pad: "none",
+              className:
+                "absolute right-2 top-12 z-menu w-96 overflow-hidden border border-line-strong p-0 shadow-floating",
+            })}
           >
             {/* Tabs — mirrors HeroUI Tabs underlined */}
             <div className="flex w-full border-b border-line-strong">
@@ -65,7 +70,13 @@ export default function DemoNotificationsPopover({
             <ScrollArea className="h-[50vh] w-full">
               <div className="w-full space-y-2 p-3">
                 {shown.map((n) => (
-                  <div key={n.id} className="w-full rounded-2xl bg-inset p-4">
+                  <div
+                    key={n.id}
+                    className={surfaceVariants({
+                      tone: "inset",
+                      className: "w-full",
+                    })}
+                  >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">

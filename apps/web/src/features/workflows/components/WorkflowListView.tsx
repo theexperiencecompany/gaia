@@ -7,6 +7,7 @@ import {
   WorkflowSquare05Icon,
   ZapIcon,
 } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useRouter } from "next/navigation";
 import { memo, useCallback, useMemo } from "react";
 import type { CardAction } from "@/features/chat/components/interface/BaseCardView";
@@ -31,7 +32,12 @@ const WorkflowRow = memo(
     return (
       <button
         type="button"
-        className="flex w-full cursor-pointer items-center gap-3 rounded-2xl bg-panel p-3 text-left transition-colors hover:bg-card-hover"
+        className={surfaceVariants({
+          tone: "panel",
+          size: "sm",
+          className:
+            "flex w-full cursor-pointer items-center gap-3 text-left transition-colors hover:bg-card-hover",
+        })}
         onClick={handleClick}
       >
         {/* Stacked Icons matching workflow cards */}

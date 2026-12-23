@@ -1,4 +1,11 @@
-import { Box, Chip, shapeVariants, Text, toneVariants } from "@card-kit";
+import {
+  Box,
+  Chip,
+  pickedInk,
+  shapeVariants,
+  Text,
+  toneVariants,
+} from "@card-kit";
 import {
   AiBrainIcon,
   AlertCircleIcon,
@@ -66,7 +73,9 @@ function MetaChip({
         style={tint ? { color: tint } : undefined}
       />
       <Chip.Label>
-        <Text style={tint ? { color: tint } : undefined}>{children}</Text>
+        <Text style={tint ? { color: pickedInk(tint) } : undefined}>
+          {children}
+        </Text>
       </Chip.Label>
     </Chip>
   );

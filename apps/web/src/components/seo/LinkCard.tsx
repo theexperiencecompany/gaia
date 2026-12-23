@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import type { ReactNode } from "react";
 import { SiteLink } from "@/components/seo/SiteLink";
 import { cn } from "@/lib/utils";
@@ -15,7 +16,9 @@ export function LinkCard({ href, title, description, clamp }: LinkCardProps) {
   return (
     <SiteLink
       href={href}
-      className="group rounded-2xl bg-card p-5 transition-colors hover:bg-card-hover"
+      className={surfaceVariants({
+        className: "group transition-colors hover:bg-card-hover",
+      })}
     >
       <h3 className="mb-2 text-lg font-medium text-ink-strong transition-colors group-hover:text-accent">
         {title}

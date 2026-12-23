@@ -7,6 +7,7 @@ import { isSettledOutcome } from "../chat/batchOutcome";
 import { ApprovalRequestCard } from "./ApprovalRequestCard";
 import { ApprovalReviewSheet } from "./ApprovalReviewSheet";
 import { DraftedWorkflowCard } from "./DraftedWorkflowCard";
+import { surfaceVariants } from "./surface";
 import { CREATE_DRAFTED_WORKFLOW_TOOL } from "./workflow-draft";
 
 function isDraft(item: ApprovalRequestData): boolean {
@@ -56,7 +57,11 @@ export function ApprovalGroupCard({ items }: ApprovalGroupCardProps) {
   return (
     <Box className="flex w-full max-w-2xl flex-col gap-3">
       {pending.length > 1 && (
-        <Box className="flex w-full items-center gap-3 rounded-2xl bg-card p-4">
+        <Box
+          className={surfaceVariants({
+            className: "flex w-full items-center gap-3",
+          })}
+        >
           <ShieldIcon width={18} className="shrink-0 text-warning" />
           <Box className="min-w-0 flex-1 text-sm text-ink">
             {pending.length} actions need your approval

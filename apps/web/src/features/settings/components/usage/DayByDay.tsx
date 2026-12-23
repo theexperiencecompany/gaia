@@ -216,7 +216,7 @@ function DayChart({
   const R = useRecharts();
   if (!R) {
     // Same-box placeholder for the moment before the chart chunk arrives.
-    return <div className="mt-3 h-28 w-full rounded-lg bg-chip" />;
+    return <div className="mt-3 h-28 w-full rounded-lg bg-panel" />;
   }
 
   const isTokens = metric === "tokens";

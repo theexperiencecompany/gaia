@@ -11,6 +11,7 @@ import { useOpenImage } from "@card-kit/app";
 import { ChartIcon, Image02Icon } from "@icons";
 import { useState } from "react";
 import type { CodeChartData } from "../chat";
+import { surfaceVariants } from "./surface";
 
 const TITLE_CLASS = "text-sm font-medium text-ink";
 
@@ -25,7 +26,14 @@ function ChartPictures({ charts, onError }: ChartPicturesProps) {
   return (
     <Box className="space-y-3">
       {charts.map((chart) => (
-        <Box key={chart.id} className="space-y-2 rounded-2xl bg-inset p-3">
+        <Box
+          key={chart.id}
+          className={surfaceVariants({
+            tone: "inset",
+            size: "sm",
+            className: "space-y-2",
+          })}
+        >
           {chart.title && (
             <Heading className={TITLE_CLASS}>{chart.title}</Heading>
           )}
@@ -55,7 +63,14 @@ function DrawnCharts({ charts }: { charts: CodeChartData[] }) {
       {charts.map(
         (chart) =>
           chart.chart_data && (
-            <Box key={chart.id} className="space-y-2 rounded-2xl bg-inset p-3">
+            <Box
+              key={chart.id}
+              className={surfaceVariants({
+                tone: "inset",
+                size: "sm",
+                className: "space-y-2",
+              })}
+            >
               {chart.title && (
                 <Heading className={TITLE_CLASS}>{chart.title}</Heading>
               )}

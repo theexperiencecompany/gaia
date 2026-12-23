@@ -14,6 +14,7 @@ import { NotificationIcon } from "@icons";
 import { useMemo, useState } from "react";
 import type { NotificationView } from "../api/generated";
 import { NotificationCard } from "./NotificationCard";
+import { surfaceVariants } from "./surface";
 
 const accordionStyles = accordionVariants({ variant: "light" });
 
@@ -96,7 +97,13 @@ export function NotificationListCard({
     useReadable(notifications);
 
   return (
-    <Box className="mx-auto w-full rounded-2xl bg-card p-3 py-0 text-ink-strong transition-colors duration-300">
+    <Box
+      className={surfaceVariants({
+        pad: "none",
+        className:
+          "mx-auto w-full p-3 py-0 text-ink-strong transition-colors duration-300",
+      })}
+    >
       <Accordion
         className={accordionStyles.base()}
         defaultExpandedKeys={["notifications"]}

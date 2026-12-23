@@ -1,4 +1,5 @@
 import { ArrowRight02Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 
 const METRICS = [
@@ -41,7 +42,7 @@ const TO_IMPROVE = [
 
 export default function SprintReportCard() {
   return (
-    <div className="rounded-2xl bg-card p-4">
+    <div className={surfaceVariants()}>
       <div className="flex items-center gap-2">
         {getToolCategoryIcon("notion", {
           width: 14,
@@ -76,7 +77,13 @@ export default function SprintReportCard() {
               What went well
             </p>
           </div>
-          <div className="rounded-xl bg-inset p-3 space-y-1">
+          <div
+            className={surfaceVariants({
+              tone: "inset",
+              size: "sm",
+              className: "space-y-1",
+            })}
+          >
             {WENT_WELL.map((item) => (
               <p
                 key={item}
@@ -100,7 +107,13 @@ export default function SprintReportCard() {
               What to improve
             </p>
           </div>
-          <div className="rounded-xl bg-inset p-3 space-y-1">
+          <div
+            className={surfaceVariants({
+              tone: "inset",
+              size: "sm",
+              className: "space-y-1",
+            })}
+          >
             {TO_IMPROVE.map((item) => (
               <p
                 key={item}

@@ -1,6 +1,7 @@
 "use client";
 
 import { Modal, Skeleton, Tabs } from "@heroui/react";
+import { surfaceVariants } from "@shared/cards/surface";
 import { type ReactNode, useEffect, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
@@ -45,7 +46,10 @@ function Surface({
 }) {
   return (
     <section
-      className={`flex flex-col gap-3 rounded-2xl p-4 ${glass ? "bg-panel" : "bg-card"}`}
+      className={surfaceVariants({
+        tone: glass ? "panel" : "card",
+        className: "flex flex-col gap-3",
+      })}
     >
       {label && <p className="text-xs text-ink-faint">{label}</p>}
       {children}
@@ -56,7 +60,14 @@ function Surface({
 /** One line, never wrapped: a long code scrolls sideways rather than breaking. */
 function CommandBlock({ command }: { command: string }) {
   return (
-    <div className="flex items-center gap-2 rounded-xl bg-panel py-2 pr-2 pl-3">
+    <div
+      className={surfaceVariants({
+        tone: "panel",
+        size: "sm",
+        pad: "none",
+        className: "flex items-center gap-2 py-2 pr-2 pl-3",
+      })}
+    >
       <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap text-accent text-xs">
         {command}
       </code>
@@ -75,7 +86,14 @@ function CodeStatus({
   onAction: () => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-xl bg-panel p-3 text-sm text-ink-muted">
+    <div
+      className={surfaceVariants({
+        tone: "panel",
+        size: "sm",
+        className:
+          "flex items-center justify-between gap-3 text-sm text-ink-muted",
+      })}
+    >
       <span>{text}</span>
       <GaiaButton size="sm" onPress={onAction} variant="primary">
         {action}

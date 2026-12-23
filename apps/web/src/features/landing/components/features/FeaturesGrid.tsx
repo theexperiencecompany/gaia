@@ -9,10 +9,12 @@ import {
   TextField,
 } from "@heroui/react";
 import { ArrowRight02Icon, Search01Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import type { Easing, Variants } from "motion/react";
 import * as m from "motion/react-m";
 import Link from "next/link";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { GlowBackdrop } from "@/components/ui/GlowBackdrop";
 import ProgressiveImage from "@/components/ui/ProgressiveImage";
 import LazyMotionProvider from "@/features/landing/components/LazyMotionProvider";
 import FinalSection from "@/features/landing/components/sections/FinalSection";
@@ -63,13 +65,15 @@ export function FeaturesGrid({ children }: { children?: ReactNode }) {
       {/* Hero */}
       <section className="relative flex flex-col items-center justify-center overflow-hidden px-6 pb-20 pt-32 text-center">
         <div className="absolute inset-0 -z-10">
-          <ProgressiveImage
-            webpSrc="/images/wallpapers/bands_gradient_1.webp"
-            alt="Gradient background"
-            className="object-cover"
-            shouldHaveInitialFade
-            priority
-          />
+          <GlowBackdrop glow="bands">
+            <ProgressiveImage
+              webpSrc="/images/wallpapers/bands_gradient_1.webp"
+              alt="Gradient background"
+              className="object-cover"
+              shouldHaveInitialFade
+              priority
+            />
+          </GlowBackdrop>
         </div>
 
         <m.div
@@ -180,7 +184,11 @@ export function FeaturesGrid({ children }: { children?: ReactNode }) {
                     >
                       <Link
                         href={`/features/${feature.slug}`}
-                        className="flex h-full flex-col rounded-2xl bg-panel p-5 transition-colors hover:bg-card-hover"
+                        className={surfaceVariants({
+                          tone: "panel",
+                          className:
+                            "flex h-full flex-col transition-colors hover:bg-card-hover",
+                        })}
                       >
                         <div className="flex items-center justify-between">
                           <div

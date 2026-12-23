@@ -1,6 +1,7 @@
 "use client";
 
 import { File01Icon, FileUploadIcon, Upload01Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 
@@ -26,7 +27,11 @@ export function FileDropModal({
           transition={{ duration: 0.2 }}
         >
           <m.div
-            className="w-full max-w-md rounded-2xl border-2 border-dashed border-accent bg-card p-8 shadow-modal"
+            className={surfaceVariants({
+              size: "lg",
+              className:
+                "w-full max-w-md border-2 border-dashed border-accent shadow-modal",
+            })}
             initial={{ scale: 0.9, y: 10 }}
             animate={{ scale: 1, y: 0 }}
             exit={{ scale: 0.9, y: 10 }}

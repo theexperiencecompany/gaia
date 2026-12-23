@@ -17,6 +17,7 @@ import type { TwitterUserCard as TwitterUserData } from "../api/generated";
 import { formatCompactNumber } from "../utils/formatters";
 import { TwitterIcon } from "./brand-icons";
 import { CollapsibleList } from "./CollapsibleList";
+import { surfaceVariants } from "./surface";
 
 const formatJoinDate = (dateStr?: string) => {
   if (!dateStr) return "";
@@ -35,7 +36,13 @@ function Profile({ user }: { user: TwitterUserData }) {
   const metrics = user.public_metrics || {};
 
   return (
-    <Box className="group relative flex w-full flex-col gap-3 rounded-2xl bg-inset p-4 transition-colors hover:bg-tint">
+    <Box
+      className={surfaceVariants({
+        tone: "inset",
+        className:
+          "group relative flex w-full flex-col gap-3 transition-colors hover:bg-tint",
+      })}
+    >
       {/* Stretched over the card, so a press anywhere opens the profile. */}
       <ExternalLink
         href={`https://twitter.com/${user.username}`}

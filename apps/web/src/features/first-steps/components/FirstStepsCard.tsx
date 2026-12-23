@@ -1,6 +1,7 @@
 "use client";
 
 import { Rocket01Icon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import BaseCardView from "@/features/chat/components/interface/BaseCardView";
 import { FirstStepRow } from "@/features/first-steps/components/FirstStepRow";
 import { useFirstStepAction } from "@/features/first-steps/hooks/useFirstStepAction";
@@ -33,7 +34,11 @@ export function FirstStepsCard() {
             key={step.key}
             step={step}
             onActivate={runStep}
-            className="rounded-3xl bg-panel p-3 hover:bg-card-hover"
+            className={surfaceVariants({
+              tone: "panel",
+              size: "sm",
+              className: "hover:bg-card-hover",
+            })}
           />
         ))}
       </div>

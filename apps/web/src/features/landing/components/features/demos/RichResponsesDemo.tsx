@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import { useInView } from "motion/react";
 import * as m from "motion/react-m";
 import { useRef } from "react";
@@ -102,8 +103,7 @@ function AvatarListPreview() {
       {AVATAR_COLORS.map(({ id, color }, i) => (
         <div
           key={id}
-          className={`h-6 w-6 rounded-full border-2 border-line ${color}`}
-          style={{ marginLeft: i === 0 ? 0 : -8 }}
+          className={`h-6 w-6 rounded-full border-2 border-line ${i === 0 ? "" : "-ml-2"} ${color}`}
         />
       ))}
     </div>
@@ -156,7 +156,10 @@ export default function RichResponsesDemo() {
           initial={{ opacity: 0, y: 12 }}
           animate={inView ? { opacity: 1, y: 0 } : { opacity: 0, y: 12 }}
           transition={{ duration: 0.3, delay: i * 0.08, ease: "easeOut" }}
-          className="rounded-xl bg-card p-3 flex flex-col gap-2"
+          className={surfaceVariants({
+            size: "sm",
+            className: "flex flex-col gap-2",
+          })}
         >
           <span className="text-xs font-medium text-ink-muted mb-1">
             {card.label}

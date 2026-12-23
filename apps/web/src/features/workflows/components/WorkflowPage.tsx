@@ -2,6 +2,7 @@
 
 import { useOverlayState } from "@heroui/react";
 import { type IconProps, RedoIcon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { useRouter, useSearchParams } from "next/navigation";
 import React, {
   type ReactElement,
@@ -86,7 +87,15 @@ function renderGrid<T extends { id: string }>(
 
   if (items.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center space-y-4 rounded-3xl bg-panel border-dashed border-2 border-line py-16">
+      <div
+        className={surfaceVariants({
+          tone: "panel",
+          size: "lg",
+          pad: "none",
+          className:
+            "flex flex-col items-center justify-center space-y-4 border-dashed border-2 border-line py-16",
+        })}
+      >
         <div className="text-center">
           <h3 className="text-lg font-medium text-ink-body">{emptyTitle}</h3>
           <p className="mt-2 text-sm text-ink-faint">{emptyDescription}</p>

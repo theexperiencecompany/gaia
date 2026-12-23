@@ -1,5 +1,6 @@
 "use client";
 
+import { surfaceVariants } from "@shared/cards/surface";
 import Image from "next/image";
 import Link from "next/link";
 import { LinkButton } from "@/components/shared/LinkButton";
@@ -48,7 +49,13 @@ function BotCard({
   setupCommand,
 }: BotConfig) {
   return (
-    <div className="@container flex flex-col items-start gap-5 rounded-3xl bg-panel p-4 text-left group hover:bg-tint transition">
+    <div
+      className={surfaceVariants({
+        tone: "panel",
+        className:
+          "@container flex flex-col items-start gap-5 text-left group hover:bg-tint transition",
+      })}
+    >
       <div className="flex w-full items-start gap-2 flex-col">
         <div className="relative h-15 w-15 shrink-0 group-hover:scale-110 group-hover:-rotate-10 transition duration-100">
           <Image

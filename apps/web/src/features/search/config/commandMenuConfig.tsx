@@ -179,7 +179,7 @@ export const COMMAND_MENU_STYLES = {
   item: "mx-2 flex cursor-pointer items-center gap-3 rounded-lg px-2.5 py-3 text-sm text-ink-faint transition-all duration-200 hover:bg-tint aria-selected:bg-tint aria-selected:text-ink-body!",
   separator: "mx-3 h-px bg-panel",
   itemShortcut:
-    "inline-flex h-5 items-center gap-0.5 rounded-md bg-chip px-1.5 font-mono text-3xs font-medium text-ink-faint",
+    "inline-flex h-5 items-center gap-0.5 rounded-md bg-panel px-1.5 font-mono text-3xs font-medium text-ink-faint",
   flexOne: "flex-1",
   contentWrapper: "min-w-0 flex-1",
   resultTitle: "truncate text-sm",

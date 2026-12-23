@@ -1,0 +1,190 @@
+/*
+ * What a colour role does beyond its one property (values: libs/shared/ts/src/styles/colors.css).
+ * An icon keeps the full colour where words take the readable one: the icon that carries the
+ * class, and an icon sitting directly beside the words.
+ */
+@utility text-accent {
+  &:is(svg),
+  & > svg:not([class*="text-"]) {
+    color: var(--color-accent);
+  }
+}
+@utility text-success {
+  &:is(svg),
+  & > svg:not([class*="text-"]) {
+    color: var(--color-success);
+  }
+}
+@utility text-warning {
+  &:is(svg),
+  & > svg:not([class*="text-"]) {
+    color: var(--color-warning);
+  }
+}
+@utility text-danger {
+  &:is(svg),
+  & > svg:not([class*="text-"]) {
+    color: var(--color-danger);
+  }
+}
+@utility text-reddit {
+  &:is(svg),
+  & > svg:not([class*="text-"]) {
+    color: var(--color-reddit);
+  }
+}
+@utility text-x-blue {
+  &:is(svg),
+  & > svg:not([class*="text-"]) {
+    color: var(--color-x-blue);
+  }
+}
+@utility text-whatsapp {
+  &:is(svg),
+  & > svg:not([class*="text-"]) {
+    color: var(--color-whatsapp);
+  }
+}
+@utility text-tag-red {
+  &:is(svg),
+  & > svg:not([class*="text-"]) {
+    color: var(--color-tag-red);
+  }
+}
+@utility text-tag-orange {
+  &:is(svg),
+  & > svg:not([class*="text-"]) {
+    color: var(--color-tag-orange);
+  }
+}
+@utility text-tag-yellow {
+  &:is(svg),
+  & > svg:not([class*="text-"]) {
+    color: var(--color-tag-yellow);
+  }
+}
+@utility text-tag-green {
+  &:is(svg),
+  & > svg:not([class*="text-"]) {
+    color: var(--color-tag-green);
+  }
+}
+@utility text-tag-teal {
+  &:is(svg),
+  & > svg:not([class*="text-"]) {
+    color: var(--color-tag-teal);
+  }
+}
+@utility text-tag-cyan {
+  &:is(svg),
+  & > svg:not([class*="text-"]) {
+    color: var(--color-tag-cyan);
+  }
+}
+@utility text-tag-blue {
+  &:is(svg),
+  & > svg:not([class*="text-"]) {
+    color: var(--color-tag-blue);
+  }
+}
+@utility text-tag-indigo {
+  &:is(svg),
+  & > svg:not([class*="text-"]) {
+    color: var(--color-tag-indigo);
+  }
+}
+@utility text-tag-violet {
+  &:is(svg),
+  & > svg:not([class*="text-"]) {
+    color: var(--color-tag-violet);
+  }
+}
+@utility text-tag-fuchsia {
+  &:is(svg),
+  & > svg:not([class*="text-"]) {
+    color: var(--color-tag-fuchsia);
+  }
+}
+@utility text-tag-pink {
+  &:is(svg),
+  & > svg:not([class*="text-"]) {
+    color: var(--color-tag-pink);
+  }
+}
+
+/* A surface decides what stands out on it. On the page a field, chip or well takes the card grey;
+   inside a card or panel it turns white in light, and dark keeps its own step. HeroUI's field
+   names are resolved at the root, so each surface restates them. */
+@utility bg-card {
+  --color-input: light-dark(#ffffff, #27272a);
+  --field-background: light-dark(#ffffff, #27272a);
+  --gaia-field-translucent: light-dark(#ffffff, #27272a);
+}
+@utility bg-panel {
+  --color-input: light-dark(#ffffff, #27272a);
+  --field-background: light-dark(#ffffff, #27272a);
+  --gaia-field-translucent: light-dark(#ffffff, #27272a);
+}
+@utility bg-sidebar {
+  --color-control: light-dark(#eae7e3, #3f3f46);
+  --default: light-dark(#eae7e3, #3f3f46);
+  --color-card: light-dark(#ffffff, #27272a);
+  --color-input: light-dark(#ffffff, #27272a);
+  --field-background: light-dark(#ffffff, #27272a);
+  --gaia-field-translucent: light-dark(#ffffff, #27272a);
+}
+@utility bg-inset {
+  --color-input: light-dark(#ece9e5, #27272a);
+  --field-background: light-dark(#ece9e5, #27272a);
+  --gaia-field-translucent: light-dark(#ece9e5, #27272a);
+}
+@utility bg-raised {
+  --color-input: light-dark(#ece9e5, #27272a);
+  --field-background: light-dark(#ece9e5, #27272a);
+  --gaia-field-translucent: light-dark(#ece9e5, #27272a);
+}
+
+/* Onboarding: GAIA's bubbles are white on the sky. */
+@utility bg-sky {
+  --chat-bubble: light-dark(#ffffff, #27272a);
+}
+
+/* A colour somebody picked (a calendar, a project, a workflow icon) reaches an element as
+   style={{ "--picked": color }}. Words deepen in light; the icon keeps the colour. */
+@utility bg-picked {
+  background-color: var(--picked);
+}
+@utility bg-picked-soft {
+  background-color: color-mix(
+    in oklab,
+    var(--picked) var(--picked-share, 20%),
+    light-dark(white, transparent)
+  );
+}
+@utility text-picked {
+  color: light-dark(
+    color-mix(in oklab, var(--picked) 60%, black),
+    var(--picked)
+  );
+  &:is(svg),
+  & > svg:not([class*="text-"]) {
+    color: var(--picked);
+  }
+}
+@utility border-picked {
+  border-color: var(--picked);
+}
+
+/* The bright sweep over dim text that marks work in progress. */
+@utility text-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--color-ink-strong) 30%, transparent) 20%,
+    var(--color-ink-strong) 50%,
+    color-mix(in oklab, var(--color-ink-strong) 30%, transparent) 80%
+  );
+  background-size: 200% 100%;
+  background-clip: text;
+  color: transparent;
+  animation: var(--animate-shine);
+}

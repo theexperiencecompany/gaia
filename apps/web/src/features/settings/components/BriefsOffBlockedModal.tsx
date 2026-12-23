@@ -2,6 +2,7 @@
 
 import { BRIEF_FREE_DELIVERIES, type BriefFreeDelivery } from "@gaia/shared";
 import { Modal } from "@heroui/react";
+import { surfaceVariants } from "@shared/cards/surface";
 import type { BriefsOffBlock } from "@shared/settings";
 import { useState } from "react";
 import { modalVariants } from "@/components/shared/controlVariants";
@@ -91,7 +92,11 @@ function BriefsOffChoices({
           {block.workflows.map((workflow) => (
             <li
               key={workflow.id}
-              className="flex flex-col gap-2 rounded-2xl bg-card p-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+              className={surfaceVariants({
+                size: "sm",
+                className:
+                  "flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4",
+              })}
             >
               <span className="line-clamp-2 min-w-0 text-sm font-medium text-ink">
                 {workflow.title}

@@ -8,6 +8,7 @@ import {
   UserGroupIcon,
   ZapIcon,
 } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { IconTile } from "@/components/shared/IconTile";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
@@ -86,7 +87,13 @@ function DemoWorkflowCard({
   creatorName?: string;
 }) {
   return (
-    <div className="group relative z-1 flex h-full min-h-fit w-full flex-col gap-2 rounded-3xl bg-panel p-4 transition-all select-none cursor-pointer hover:bg-card-hover">
+    <div
+      className={surfaceVariants({
+        tone: "panel",
+        className:
+          "group relative z-1 flex h-full min-h-fit w-full flex-col gap-2 transition-all select-none cursor-pointer hover:bg-card-hover",
+      })}
+    >
       <div className="flex items-start justify-between">
         <div className="flex items-center gap-2">
           <DemoWorkflowIcons steps={steps} iconSize={25} maxIcons={3} />

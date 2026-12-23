@@ -22,6 +22,7 @@ import {
   PAIRING_CODE_LENGTH,
   toApiPairingCode,
 } from "./pairing-code";
+import { surfaceVariants } from "./surface";
 
 const PACKAGE_MANAGERS = ["npm", "pnpm", "bun"] as const;
 type PackageManager = (typeof PACKAGE_MANAGERS)[number];
@@ -40,7 +41,7 @@ function StepCard({
   children: ReactNode;
 }) {
   return (
-    <Box className="rounded-2xl bg-inset p-3">
+    <Box className={surfaceVariants({ tone: "inset", size: "sm" })}>
       <Box className="flex items-center gap-2">
         <Box className="flex size-5 shrink-0 items-center justify-center rounded-full bg-chip text-2xs font-medium text-ink-muted tabular-nums">
           {index}
@@ -174,7 +175,11 @@ export function DeviceOnboardingCard({
       label="Connect a device"
       isCollapsible={true}
     >
-      <Box className="w-fit max-w-2xl rounded-2xl bg-card p-4 text-ink-strong">
+      <Box
+        className={surfaceVariants({
+          className: "w-fit max-w-2xl text-ink-strong",
+        })}
+      >
         <Box className="flex flex-col gap-3">
           <Box className="flex items-start gap-3">
             <Box className="shrink-0 pt-0.5">

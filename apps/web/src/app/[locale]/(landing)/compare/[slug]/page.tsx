@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import "../../../../styles/content.css";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -248,7 +249,9 @@ export default async function ComparisonPage({ params }: PageProps) {
         </div>
 
         {/* Verdict */}
-        <section className="mb-16 rounded-3xl bg-card p-8">
+        <section
+          className={surfaceVariants({ size: "lg", className: "mb-16" })}
+        >
           <h2 className="mb-4 text-2xl font-semibold text-ink-strong">
             {t("comparisons.the_verdict")}
           </h2>
@@ -260,7 +263,9 @@ export default async function ComparisonPage({ params }: PageProps) {
 
         {/* Connect CTA: only rendered when the marketplace page exists */}
         {marketplacePath && (
-          <section className="mb-16 rounded-3xl bg-card p-8">
+          <section
+            className={surfaceVariants({ size: "lg", className: "mb-16" })}
+          >
             <h2 className="mb-3 flex items-center gap-2.5 text-2xl font-semibold text-ink-strong">
               <BrandIcon
                 name={data.name}

@@ -907,11 +907,16 @@ const cardVariants = tv({
 
 ## Dark / Light Mode
 
-Class-based: `.dark` on `<html>`. Tailwind `dark:` modifier works everywhere.
+Every screen works in both themes, and a component never asks which one it is in. Each colour role holds its light and its dark value on one line, `--color-card: light-dark(#f2f0ed, #27272a)`, in `libs/shared/ts/src/styles/colors.css`, for web and mobile alike. A visitor gets the theme their device is set to, on every page; Settings, Preferences overrides it for that device.
+
+- **Words and icons**: words read `--text-color-*`, which light darkens; the icon beside them keeps the full colour (`apps/web/src/app/styles/roles.css`).
+- **On a photo or solid black**: put `on-media` on the area. Everything inside keeps its dark colours.
+- **A colour somebody picked** (calendar, project): `style={{ "--picked": color }}` with `bg-picked`, `bg-picked-soft`, `text-picked`.
+- **A canvas** cannot read a variable: `roleColor("card")` from `@/lib/theme/roleColor`.
 
 - **Layout surfaces** → `bg-background text-foreground` (auto-switches via CSS vars)
 - **Cards** → `bg-card` / `bg-inset`, no `dark:` needed
-- **Explicit overrides** → `dark:bg-input/30` etc. only when CSS variables don't cover it
+- **`dark:` and `light:`** only for a different picture or layout, never for a colour
 - Brand cyan (`#00bbff`) is the same in both modes
 
 ## Scrollbars

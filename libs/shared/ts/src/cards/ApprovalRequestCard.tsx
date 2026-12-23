@@ -23,13 +23,20 @@ import {
 import { endAfterDecision } from "../utils/approvalSettle";
 import { flattenArgsPreview } from "../utils/argsPreview";
 import { ShieldAlertIcon } from "./brand-icons";
+import { surfaceVariants } from "./surface";
 
 /** Labelled facts in the card's inner panel. */
 function detailRows(
   rows: readonly ApprovalRequestData["description"]["details"][number][],
 ) {
   return (
-    <Box className="mt-3 space-y-2 rounded-2xl bg-inset p-3">
+    <Box
+      className={surfaceVariants({
+        tone: "inset",
+        size: "sm",
+        className: "mt-3 space-y-2",
+      })}
+    >
       {rows.map((detail) => (
         <Box key={detail.label} className="text-xs">
           <Box className="mb-0.5 text-2xs text-ink-faint">{detail.label}</Box>
@@ -53,7 +60,13 @@ function ArgsPreview({ args }: { args: Record<string, unknown> }) {
   if (rows.length === 0) return null;
   let lastGroup: string | null = null;
   return (
-    <Box className="mt-2 space-y-2 rounded-2xl bg-inset p-3">
+    <Box
+      className={surfaceVariants({
+        tone: "inset",
+        size: "sm",
+        className: "mt-2 space-y-2",
+      })}
+    >
       {rows.map((row) => {
         const showGroup = row.group !== null && row.group !== lastGroup;
         lastGroup = row.group;
@@ -148,7 +161,11 @@ export function ApprovalRequestCard({
 
   if (phase === "reconfirm") {
     return (
-      <Box className="w-full max-w-md rounded-2xl bg-card p-4 text-ink-strong">
+      <Box
+        className={surfaceVariants({
+          className: "w-full max-w-md text-ink-strong",
+        })}
+      >
         <Box className="text-sm leading-snug text-ink">
           {`Asked ${formatApprovalAge(ageSeconds).replace("asked ", "")} ago — still want this?`}
         </Box>
@@ -179,7 +196,11 @@ export function ApprovalRequestCard({
   }
 
   return (
-    <Box className="w-full max-w-md rounded-2xl bg-card p-4 text-ink-strong">
+    <Box
+      className={surfaceVariants({
+        className: "w-full max-w-md text-ink-strong",
+      })}
+    >
       <Box className="flex items-start gap-2.5">
         <Box className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-inset">
           {integrationIcon ?? (

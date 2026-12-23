@@ -375,7 +375,7 @@ function SupportRequestModal({
                           <AttachmentPreview file={file} />
 
                           {/* Overlay with file info */}
-                          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 transition-opacity group-hover:opacity-100">
+                          <div className="on-media absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 transition-opacity group-hover:opacity-100">
                             <div className="absolute right-2 bottom-2 left-2">
                               <p className="truncate text-xs font-medium text-ink-strong">
                                 {file.name}

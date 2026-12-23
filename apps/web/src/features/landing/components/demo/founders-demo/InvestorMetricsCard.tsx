@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 
 const METRICS = [
@@ -8,7 +9,7 @@ const METRICS = [
 
 export default function InvestorMetricsCard() {
   return (
-    <div className="rounded-2xl bg-card p-4">
+    <div className={surfaceVariants()}>
       <div className="mb-3 flex items-center gap-2">
         {getToolCategoryIcon("googlesheets", {
           width: 16,
@@ -21,7 +22,10 @@ export default function InvestorMetricsCard() {
       </div>
       <div className="grid grid-cols-3 gap-2.5">
         {METRICS.map((m) => (
-          <div key={m.label} className="rounded-xl bg-inset p-2.5">
+          <div
+            key={m.label}
+            className={surfaceVariants({ tone: "inset", size: "sm" })}
+          >
             <p className="text-3xs text-ink-faint">{m.label}</p>
             <p className="text-sm font-medium text-ink-strong">{m.value}</p>
             <p className="mt-0.5 text-3xs text-success">

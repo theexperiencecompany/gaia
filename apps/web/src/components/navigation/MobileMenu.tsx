@@ -137,7 +137,7 @@ export default function MobileMenu() {
           <Menu01Icon color="foreground" />
         </div>
       </SheetTrigger>
-      <SheetContent className="z-top w-full overflow-y-auto! border-none bg-sunken backdrop-blur-2xl text-foreground dark">
+      <SheetContent className="z-top w-full overflow-y-auto! bg-sunken">
         <SheetHeader>
           <SheetTitle>
             <VisuallyHidden.Root>Menu</VisuallyHidden.Root>

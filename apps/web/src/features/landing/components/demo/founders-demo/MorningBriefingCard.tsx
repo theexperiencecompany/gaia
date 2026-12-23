@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 
 const BRIEFING_ITEMS = [
@@ -25,7 +26,7 @@ const BRIEFING_ITEMS = [
 
 export default function MorningBriefingCard() {
   return (
-    <div className="rounded-2xl bg-card p-4">
+    <div className={surfaceVariants()}>
       <div className="mb-3 flex items-center gap-2">
         <span className="text-2xs font-medium text-ink-muted">
           Prioritized by urgency

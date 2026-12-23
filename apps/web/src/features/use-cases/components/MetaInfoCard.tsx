@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import type { ReactNode } from "react";
 
 interface MetaInfoCardProps {
@@ -12,7 +13,13 @@ export default function MetaInfoCard({
   value,
 }: MetaInfoCardProps) {
   return (
-    <div className="flex items-center gap-2.5 rounded-2xl bg-panel px-4 py-2">
+    <div
+      className={surfaceVariants({
+        tone: "panel",
+        pad: "none",
+        className: "flex items-center gap-2.5 px-4 py-2",
+      })}
+    >
       {icon}
       <div className="flex flex-col">
         <span className="text-xs text-ink-faint">{label}</span>

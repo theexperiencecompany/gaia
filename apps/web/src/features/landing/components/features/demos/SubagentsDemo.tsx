@@ -1,6 +1,7 @@
 "use client";
 
 import { ChatBotIcon } from "@icons";
+import { surfaceVariants } from "@shared/cards/surface";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 import ChatDemo from "../../demo/founders-demo/ChatDemo";
 import type { ChatMessage } from "../../demo/founders-demo/types";
@@ -34,7 +35,7 @@ const REVIEWED_PRS = [
 
 function GitHubAgentCard() {
   return (
-    <div className="rounded-2xl bg-card p-4">
+    <div className={surfaceVariants()}>
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <div className="flex h-7 w-7 items-center justify-center rounded-xl bg-tag-blue-soft">
@@ -64,7 +65,10 @@ function GitHubAgentCard() {
       </div>
       <div className="space-y-2">
         {REVIEWED_PRS.map((pr) => (
-          <div key={pr.id} className="rounded-2xl bg-inset p-3">
+          <div
+            key={pr.id}
+            className={surfaceVariants({ tone: "inset", size: "sm" })}
+          >
             <div className="flex items-center justify-between gap-2">
               <p className="truncate text-sm font-medium text-ink">
                 {pr.title}

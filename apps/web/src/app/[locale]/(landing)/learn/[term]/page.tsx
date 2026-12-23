@@ -1,3 +1,4 @@
+import { surfaceVariants } from "@shared/cards/surface";
 import "../../../../styles/content.css";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -169,7 +170,7 @@ export default async function GlossaryTermPage({ params }: PageProps) {
           <h1 className="mb-6 font-serif text-5xl font-normal text-ink-strong md:text-6xl">
             {data.term}
           </h1>
-          <div className="rounded-3xl bg-card p-8">
+          <div className={surfaceVariants({ size: "lg" })}>
             <p className="text-xl leading-relaxed text-ink">
               {data.definition}
             </p>
@@ -188,7 +189,9 @@ export default async function GlossaryTermPage({ params }: PageProps) {
         </section>
 
         {/* How GAIA Uses It */}
-        <section className="mb-16 rounded-3xl bg-card p-8">
+        <section
+          className={surfaceVariants({ size: "lg", className: "mb-16" })}
+        >
           <h2 className="mb-4 text-2xl font-semibold text-success">
             {t("glossary.how_gaia_uses")} {data.term}
           </h2>

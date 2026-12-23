@@ -17,6 +17,7 @@ import {
   HANDOFF_TAKE_OVER,
 } from "../conversation/browser-cards.types";
 import type { LiveSurface } from "./browser-task";
+import { surfaceVariants } from "./surface";
 import {
   type PostHandoffDecision,
   type SettledHandoffStatus,
@@ -96,7 +97,7 @@ export function HandoffPrompt({
   const { screen, pageUrl } = useHandoffView(handoff, surface);
 
   return (
-    <Box className="rounded-2xl bg-inset p-3.5">
+    <Box className={surfaceVariants({ tone: "inset", size: "sm" })}>
       <Box className="flex items-center gap-2">
         <Icon className="size-4 shrink-0 text-accent" />
         <Paragraph className="text-sm font-semibold text-ink">
