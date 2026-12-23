@@ -320,7 +320,6 @@ class TestLinkAccount:
             "imessage number unregistered", actor=sample_user_id, provider="imessage"
         )
 
-    @pytest.mark.regression
     async def test_a_registered_number_photon_keeps_after_another_links_stays_tracked(
         self, mock_repo, mock_pending_repo, sample_user_id
     ):
@@ -635,7 +634,6 @@ class TestUnlinkAccount:
         assert mock_unregister.await_count == 1
         assert mock_unregister.await_args.args[0] == "+15551234567"
 
-    @pytest.mark.regression
     async def test_every_number_photon_would_not_release_stays_tracked(
         self, mock_repo, mock_pending_repo, sample_user_id
     ):
@@ -770,7 +768,6 @@ class TestRegisterPendingImessageNumber:
         mock_unregister.assert_not_awaited()
         mock_pending_repo.record.assert_awaited_once()
 
-    @pytest.mark.regression
     async def test_a_failed_release_keeps_both_numbers_recorded(
         self, mock_pending_repo, sample_user_id
     ):
