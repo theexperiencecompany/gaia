@@ -315,7 +315,7 @@ async def test_a_billing_change_that_rolls_back_owes_nothing(
 
     with patch.object(
         subscription_repository,
-        "create",
+        "create_if_absent",
         AsyncMock(side_effect=RuntimeError("database went away")),
     ):
         await payment_webhook_service.process_webhook(_delivery(user_id), "wh_outbox_crash")
