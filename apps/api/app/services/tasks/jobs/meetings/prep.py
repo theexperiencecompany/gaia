@@ -14,6 +14,7 @@ from app.agents.prompts.meeting_prompts import (
 from app.constants.email import FREEMAIL_DOMAINS
 from app.constants.integrations import GMAIL_INTEGRATION_ID
 from app.constants.meetings import (
+    MEETING_BRIEF_LABEL,
     MEETING_BRIEF_MAX_WORDS,
     MEETING_DESCRIPTION_MAX_CHARS,
     MEETING_MAIL_BACK,
@@ -45,7 +46,6 @@ from app.services.tasks.jobs.shape import Job, JobRun, Nothing, Writer
 from app.utils.general_utils import clip_text
 from app.utils.search import perform_search
 
-MEETING_BRIEF_LABEL = "meeting_brief"
 SOLO = "Nobody else is in it"
 _ATTEMPTS = 3
 _LINK = re.compile(r"https?://[^\s)>\]]+")

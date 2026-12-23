@@ -34,3 +34,6 @@ MEETING_TASKS_READ: Final[int] = 200
 MEETING_DESCRIPTION_MAX_CHARS: Final[int] = 1_500
 #: A briefing is read on the way in.
 MEETING_BRIEF_MAX_WORDS: Final[int] = 180
+
+#: What writing one is booked under.
+MEETING_BRIEF_LABEL: Final[str] = "meeting_brief"
