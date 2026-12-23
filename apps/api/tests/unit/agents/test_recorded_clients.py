@@ -298,7 +298,6 @@ def _words(text: str, usage: tuple[int, int] | None = None) -> AIMessageChunk:
 class _Script(BaseChatModel):
     """Answers with fixed chunks and notes what each request was handed."""
 
-    model: str = "scripted-model"
     chunks: list[AIMessageChunk]
     handed: list[dict[str, Any]] = Field(default_factory=list)
 
@@ -330,6 +329,8 @@ class _Script(BaseChatModel):
 
 class _RecordedScript(RecordedChatModel, _Script):
     """The script, recorded."""
+
+    model: str = "scripted-model"
 
 
 @pytest.mark.usefixtures("llm_ledger")
@@ -415,7 +416,7 @@ async def test_a_client_that_names_no_model_is_said_to_have_none(
     llm_ledger: LedgerRecorder,
 ) -> None:
     class _Nameless(RecordedChatModel, _Script):
-        model: Any = None
+        """Keeps its model under a name of its own, as LangChain's fakes do."""
 
     await _Nameless(chunks=[_words("ok", usage=(10, 1))]).ainvoke("hi")
 

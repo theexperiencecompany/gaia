@@ -21,7 +21,7 @@ from datetime import UTC, datetime, timedelta
 from functools import partial
 import json
 import time
-from typing import Any, Protocol, TypeVar
+from typing import Any, Literal, Protocol, TypeVar
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
@@ -1014,6 +1014,9 @@ WORK_TURN = _Budget(postgres=46, postgres_before_text=21, redis=32, redis_before
 
 class _RecordedModel(RecordedChatModel, GatedModel):
     """A scripted model that writes its ledger rows, as every production client does."""
+
+    # The recorder's _astream makes any model look like it streams, and this one cannot.
+    disable_streaming: bool | Literal["tool_calling"] = True
 
 
 @contextmanager

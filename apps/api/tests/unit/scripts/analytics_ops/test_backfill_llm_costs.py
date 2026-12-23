@@ -6,9 +6,10 @@ from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, override
 from unittest.mock import AsyncMock, patch
 
+import httpx
 import pytest
 from scripts.analytics_ops import __main__ as cli, backfill_llm_costs as module
 from scripts.analytics_ops.backfill_llm_costs import (
@@ -25,7 +26,7 @@ from scripts.analytics_ops.backfill_llm_costs import (
     sampled,
     write_snapshot,
 )
-from scripts.analytics_ops.langfuse_calls import SeenCall
+from scripts.analytics_ops.langfuse_calls import LangfuseCalls, SeenCall
 
 from app.constants.llm_ledger import LlmJob, LlmStep
 from app.db.repositories.llm_calls import llm_calls_repository
@@ -409,16 +410,19 @@ def test_the_sample_is_agent_steps_only_and_the_same_every_time() -> None:
 # --- the plan ------------------------------------------------------------------------ #
 
 
-class _Langfuse:
+class _Langfuse(LangfuseCalls):
     """Holds the steps it is given, and the lost calls."""
 
     def __init__(self, held: list[SeenCall], lost: list[SeenCall]) -> None:
+        super().__init__(httpx.AsyncClient())
         self.held = held
         self.lost_calls = lost
 
+    @override
     async def lost(self, start: datetime, end: datetime) -> list[SeenCall]:
         return [call for call in self.lost_calls if start <= call.started_at < end]
 
+    @override
     async def around(self, start: datetime, end: datetime) -> list[SeenCall]:
         return [call for call in self.held if start <= call.started_at < end]
 
@@ -454,7 +458,7 @@ async def test_the_plan_covers_every_day_up_to_the_recorder(ledger: list[LLMCall
     ledger.extend([held, missed, down, after])
     langfuse = _Langfuse([_step_seen(held)], [_seen()])
 
-    plan = await make_plan(langfuse)  # ty: ignore[invalid-argument-type]
+    plan = await make_plan(langfuse)
 
     assert [each.id for each in plan.corrections] == [held.id, missed.id, down.id]
     assert [row.step for row in plan.rebuilt] == [LlmStep.FOLD]
@@ -472,7 +476,7 @@ async def test_a_ledger_the_recorder_always_wrote_needs_nothing(
 ) -> None:
     monkeypatch.setattr(llm_calls_repository, "before_recorder", AsyncMock(return_value=None))
 
-    assert await make_plan(_Langfuse([], [])) == Plan()  # ty: ignore[invalid-argument-type]
+    assert await make_plan(_Langfuse([], [])) == Plan()
 
 
 def _plan() -> Plan:

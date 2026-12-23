@@ -1313,6 +1313,56 @@ class TestFallbackHandover:
         # What the recorder names the fallback's row by rides along too.
         assert forwarded["metadata"] == {"llm_label": "model", "llm_agent_step": False}
 
+    @pytest.mark.parametrize("own_config", [True, False], ids=["its-own-config", "the-runs"])
+    @pytest.mark.parametrize("agent_step", [True, False], ids=["agent-step", "helper"])
+    async def test_both_legs_tell_the_recorder_whose_work_the_call_is(
+        self, agent_step: bool, own_config: bool
+    ) -> None:
+        """An agent's step is charged to the user and a helper's is not, whichever model answered."""
+        primary = TestAinvokeLlm._runnable(side_effect=ConnectionError("provider down"))
+        fallback = self._bindable_runnable(AIMessage(content="fallback-ok"))
+        lane = RunnableConfig(configurable={"provider": "gemini"}) if own_config else None
+
+        await ainvoke_llm(
+            primary,
+            [HumanMessage(content="hi")],
+            fallback=fallback,
+            label="executor_agent",
+            options=LLMInvokeOptions(
+                max_attempts=1, meter_auxiliary=not agent_step, fallback_config=lane
+            ),
+        )
+
+        for leg in (primary, fallback):
+            assert leg.ainvoke.call_args.kwargs["config"]["metadata"] == {
+                "llm_label": "executor_agent",
+                "llm_agent_step": agent_step,
+            }
+
+    @pytest.mark.parametrize("own_config", [True, False], ids=["its-own-config", "the-runs"])
+    @pytest.mark.parametrize("agent_step", [True, False], ids=["agent-step", "helper"])
+    def test_both_legs_of_a_sync_call_do_too(self, agent_step: bool, own_config: bool) -> None:
+        primary = TestTheSyncFallback._failing_primary()
+        fallback = self._bindable_runnable(AIMessage(content="fallback-ok"))
+        fallback.invoke = MagicMock(return_value=AIMessage(content="fallback-ok"))
+        lane = RunnableConfig(configurable={"provider": "gemini"}) if own_config else None
+
+        invoke_llm(
+            primary,
+            "hi",
+            fallback=fallback,
+            label="executor_agent",
+            options=LLMInvokeOptions(
+                max_attempts=1, meter_auxiliary=not agent_step, fallback_config=lane
+            ),
+        )
+
+        for leg in (primary, fallback):
+            assert leg.invoke.call_args.kwargs["config"]["metadata"] == {
+                "llm_label": "executor_agent",
+                "llm_agent_step": agent_step,
+            }
+
     @patch("app.agents.llm.client.log")
     async def test_the_downgrade_warning_names_the_call_that_fell_back(
         self, mock_log: MagicMock

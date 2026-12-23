@@ -7,8 +7,9 @@ Covers:
 - close_postgresql_db: disposal when initialized, error handling
 """
 
+import asyncio
 from collections.abc import Callable, Iterable, Iterator
-from contextlib import suppress
+from contextlib import nullcontext, suppress
 import json
 from operator import attrgetter
 from pathlib import Path
@@ -25,6 +26,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from app.agents.core.graph_builder.checkpointer_manager import CheckpointerManager
 from app.config.settings import Settings, settings
 from app.constants.log_tags import LogTag
+from app.db import postgresql
 from app.db.postgresql import (
     Base,
     TimedQueuePool,
@@ -35,9 +37,11 @@ from app.db.postgresql import (
     get_postgresql_engine,
     init_postgresql_engine,
     postgres_json,
+    run_with_postgres,
     without_nul,
 )
 from app.db.schema_migrations import upgrade_to_head
+from app.utils.background_tasks import spawn_background_task
 
 #: PlanetScale PgBouncer's server connections per role and database (pscale branch parameters).
 PGBOUNCER_DEFAULT_POOL_SIZE = 20
@@ -656,3 +660,36 @@ class TestCreatePostgresEngine:
             statement, parameters = listener(None, None, statement, parameters, None, False)
 
         assert (statement, parameters) == ("SELECT 1", ("a\ufffdb", {"k": ["c\ufffd"]}))
+
+
+class TestRunWithPostgres:
+    """What a standalone script runs its work through."""
+
+    @pytest.mark.regression
+    @pytest.mark.parametrize("fails", [False, True], ids=["work-done", "work-failed"])
+    async def test_what_the_work_detached_is_written_before_the_engine_closes(
+        self, monkeypatch: pytest.MonkeyPatch, fails: bool
+    ) -> None:
+        """A script's model calls spawn their ledger rows, and asyncio.run cancelled every one of them."""
+        order: list[str] = []
+
+        async def insert() -> None:
+            await asyncio.sleep(0.01)
+            order.append("row written")
+
+        async def work() -> str:
+            spawn_background_task(insert())
+            if fails:
+                raise ValueError("the work failed")
+            return "result"
+
+        async def close() -> None:
+            order.append("engine closed")
+
+        monkeypatch.setattr(postgresql, "init_postgresql_engine", lambda: order.append("engine"))
+        monkeypatch.setattr(postgresql, "close_postgresql_db", close)
+
+        with pytest.raises(ValueError, match="the work failed") if fails else nullcontext():
+            assert await run_with_postgres(work()) == "result"
+
+        assert order == ["engine", "row written", "engine closed"]

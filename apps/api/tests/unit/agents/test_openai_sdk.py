@@ -99,6 +99,18 @@ async def test_a_model_that_reports_no_cache_writes_wrote_none(
     assert row.cost_usd == pytest.approx((3_500 * 0.10 + 1_500 * 0.01 + 70 * 0.50) / 1_000_000)
 
 
+async def test_writes_kept_for_the_default_time_are_all_at_the_default_rate(
+    wire: ModelWire, llm_ledger: LedgerRecorder
+) -> None:
+    wire.usage = USAGE
+
+    await _stream(wire)
+
+    assert (await llm_ledger.row()).cost_usd == pytest.approx(
+        (500 * 0.10 + 1_500 * 0.01 + 3_000 * 0.125 + 70 * 0.50) / 1_000_000
+    )
+
+
 async def test_the_prompt_is_measured_under_the_requests_own_model_and_cache_key(
     wire: ModelWire, llm_ledger: LedgerRecorder, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -153,16 +153,24 @@ async def test_a_catalog_embedding_writes_its_row_on_our_own_count(
     monkeypatch: pytest.MonkeyPatch, llm_ledger: LedgerRecorder, indexing: bool, text: str
 ) -> None:
     """Gemini reports no usage for an embedding, so the row says the counts are an estimate."""
-    for method, answer in (("aembed_documents", [_VECTOR]), ("aembed_query", _VECTOR)):
-        monkeypatch.setattr(GoogleGenerativeAIEmbeddings, method, AsyncMock(return_value=answer))
+    documents, query = AsyncMock(return_value=[_VECTOR, _VECTOR]), AsyncMock(return_value=_VECTOR)
+    monkeypatch.setattr(GoogleGenerativeAIEmbeddings, "aembed_documents", documents)
+    monkeypatch.setattr(GoogleGenerativeAIEmbeddings, "aembed_query", query)
     embeddings = RetryingGeminiEmbeddings(
         model=GEMINI_EMBEDDING_MODEL, google_api_key=SecretStr("k")
     )
 
     if indexing:
-        await embeddings.aembed_documents([text, text])
+        options = {
+            "batch_size": 7,
+            "task_type": "retrieval_document",
+            "titles": ["a", "b"],
+            "output_dimensionality": 2,
+        }
+        assert await embeddings.aembed_documents([text, text], **options) == [_VECTOR, _VECTOR]
+        documents.assert_awaited_once_with([text, text], **options)
     else:
-        await embeddings.aembed_query(text)
+        assert await embeddings.aembed_query(text) == _VECTOR
 
     row = await llm_ledger.row()
     tokens = max(1, len(text) * (2 if indexing else 1) // 4)

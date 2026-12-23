@@ -18,11 +18,8 @@ from sqlalchemy import (
     ColumnClause,
     ColumnElement,
     Date,
-    Integer,
-    Numeric,
     Select,
     Subquery,
-    Text,
     column,
     func,
     literal,
@@ -38,7 +35,7 @@ from sqlalchemy.orm import InstrumentedAttribute
 from app.constants.general import EXECUTOR_THREAD_PREFIX, SPAWN_THREAD_PREFIX
 from app.constants.llm import UNATTENDED_CHANNELS
 from app.db.live_parents import live_parents
-from app.db.repositories.postgres_base import ASCENDING, PostgresRepository
+from app.db.repositories.postgres_base import PostgresRepository
 from app.db.tables.automation import WorkflowExecutionRow, WorkflowRow
 from app.db.tables.conversations import ConversationRow
 from app.db.tables.usage import LLMCallRow
@@ -183,24 +180,19 @@ class LLMCallsRepository(PostgresRepository[LLMCallDocument, LLMCallUpdate]):
         return past.first, past.recorded
 
     async def made_between(self, start: datetime, end: datetime) -> list[LLMCallDocument]:
-        """Return every user's calls from start until end, oldest first."""
-        return await self._find(
-            LLMCallRow.created_at >= start,
-            LLMCallRow.created_at < end,
-            sort=[("created_at", ASCENDING)],
-        )
+        """Return every user's calls from start until end, in no order."""
+        return await self._find(LLMCallRow.created_at >= start, LLMCallRow.created_at < end)
 
     @unit_of_work
     async def reprice(self, prices: Sequence[Repricing]) -> int:
         """Correct the price of stored calls; returns how many were."""
         if not prices:
             return 0
-        corrected = values(
-            column("id", Text), column("cost_usd", Numeric), column("cache_write_tokens", Integer)
+        corrected = (
+            values(column("id"), column("cost_usd"), column("cache_write_tokens"))
+            .data([(price.id, price.cost_usd, price.cache_write_tokens) for price in prices])
+            .alias()
         )
-        corrected = corrected.data(
-            [(price.id, price.cost_usd, price.cache_write_tokens) for price in prices]
-        ).alias("corrected")
         return await self._rowcount(
             update(LLMCallRow)
             .where(LLMCallRow.id == corrected.c.id)

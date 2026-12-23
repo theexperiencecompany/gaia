@@ -1,21 +1,27 @@
 """What a provider's test request tells the user, whatever shape its error body has, and the row it leaves."""
 
 from collections.abc import Iterator
+import json
 from unittest.mock import AsyncMock
 
 import httpx
 import pytest
 import respx
 
+from app.constants.llm import LLMProviderName
 from app.constants.llm_ledger import LlmJob, LlmStep
-from app.constants.providers import CredentialProviderName, ProviderTestFailure
+from app.constants.providers import (
+    LLM_MODEL_PROFILES,
+    CredentialProviderName,
+    ProviderTestFailure,
+)
 from app.services.providers import provider_probe_service
 from app.services.providers.provider_credentials_service import ProviderConfig
 from app.services.providers.provider_probe_service import _wire_error_reason, probe_provider
 from tests.model_wire import LedgerRecorder
 
 _CHAT = "https://api.openai.com/v1/chat/completions"
-_KEY = ProviderConfig(api_key="sk-secret", base_url=None, model="gpt-6-luna")
+_KEY = ProviderConfig(api_key="plain-secret", base_url=None, model="gpt-6-luna")
 
 
 @pytest.fixture
@@ -48,6 +54,13 @@ async def test_an_accepted_key_writes_the_row_of_the_reply_it_paid_for(
     probe = await probe_provider(CredentialProviderName.OPENAI, _KEY)
 
     assert (probe.ok, probe.detail) == (True, "Connected to OpenAI")
+    request = chat.calls.last.request
+    assert request.headers["Authorization"] == "Bearer plain-secret"
+    assert json.loads(request.content) == {
+        "model": "gpt-6-luna",
+        "messages": [{"role": "user", "content": "Reply with OK."}],
+        "max_completion_tokens": 16,
+    }
     row = await llm_ledger.row()
     assert (row.job, row.step, row.agent_name, row.model_requested) == (
         LlmJob.APP_SETUP,
@@ -62,6 +75,20 @@ async def test_an_accepted_key_writes_the_row_of_the_reply_it_paid_for(
         0,
     )
     assert (row.cost_source, row.charge_to_budget) == ("table", False)
+
+
+async def test_a_key_saved_with_no_model_is_tried_on_the_one_its_chats_would_use(
+    chat: respx.Route, llm_ledger: LedgerRecorder
+) -> None:
+    chat.mock(return_value=httpx.Response(200, json={"usage": {"prompt_tokens": 9}}))
+
+    await probe_provider(
+        CredentialProviderName.OPENAI, ProviderConfig(api_key="plain-secret", base_url=None)
+    )
+
+    expected = LLM_MODEL_PROFILES[LLMProviderName.OPENAI].chat
+    assert json.loads(chat.calls.last.request.content)["model"] == expected
+    assert (await llm_ledger.row()).model_requested == expected
 
 
 @pytest.mark.parametrize("body", ['{"choices": []}', "OK"], ids=["no-usage", "not-json"])
@@ -112,7 +139,9 @@ async def test_a_refused_key_is_a_failed_call_and_not_a_lost_one(
     detail: str,
 ) -> None:
     """A mistyped key once logged an error saying its spend was unknown."""
-    chat.mock(return_value=httpx.Response(status, json={"error": {"message": "Bad key sk-secret"}}))
+    chat.mock(
+        return_value=httpx.Response(status, json={"error": {"message": "Bad key plain-secret"}})
+    )
 
     probe = await probe_provider(CredentialProviderName.OPENAI, _KEY)
 

@@ -315,6 +315,30 @@ async def test_a_reply_with_no_cache_write_counts_is_priced_as_plain_input(
     assert line["cache_write_tokens"] == 0
 
 
+async def test_writes_with_no_lifetime_are_priced_at_the_default_one(
+    llm_ledger: LedgerRecorder,
+) -> None:
+    usage = TokenUsage(
+        input_tokens=3_000,
+        output_tokens=0,
+        cached_tokens=0,
+        reasoning_tokens=0,
+        cache_write_tokens=3_000,
+    )
+
+    await _answered(STEP_RUN, ModelAnswer(usage=usage))
+
+    assert (await llm_ledger.row()).cost_usd == 0.000375
+
+
+async def test_a_helper_with_a_job_of_its_own_keeps_it_inside_a_run(
+    llm_ledger: LedgerRecorder,
+) -> None:
+    await _answered(STEP_RUN, ModelAnswer(usage=USAGE), subject=CallSubject("memory:extract"))
+
+    assert (await llm_ledger.row()).job is LlmJob.MEMORY
+
+
 async def test_counts_of_our_own_are_said_to_be_estimates(llm_ledger: LedgerRecorder) -> None:
     await _answered(HELPER_RUN, ModelAnswer(usage=USAGE, estimated=True))
 
@@ -430,6 +454,18 @@ async def test_a_failed_step_is_an_error_row_that_costs_and_explains_nothing(
     explained.assert_not_awaited()
     [line] = [call.kwargs for call in logged.call_args_list if call.args == ("llm_call",)]
     assert (line["status"], line["error_type"]) == ("error", "TimeoutError")
+
+
+async def test_a_step_that_reported_no_usage_leaves_its_threads_prompt_unexplained(
+    llm_ledger: LedgerRecorder, explained: AsyncMock
+) -> None:
+    """Its row has no counts to compare, and the next step must meet the last answered one's."""
+    silent = TokenUsage(input_tokens=0, output_tokens=0, cached_tokens=0, reasoning_tokens=0)
+
+    await _answered(STEP_RUN, ModelAnswer(usage=silent), shape=lambda: SHAPE)
+
+    assert (await llm_ledger.row()).error_family == "no_usage"
+    explained.assert_not_awaited()
 
 
 async def test_an_unattributed_failure_is_reported_with_its_model(
