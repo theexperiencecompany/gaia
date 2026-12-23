@@ -834,7 +834,12 @@ async def test_several_changed_providers_are_all_dropped_but_refresh_the_consume
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     refreshes: list[int] = []
-    changed = (CredentialProviderName.GEMINI, CredentialProviderName.OPENROUTER)
+    registry_keys = {
+        name: spec.registry_key for name, spec in service_module.PROVIDER_SPECS.items()
+    }
+    without_client = next(name for name, key in registry_keys.items() if key is None)
+    # First, so stopping at it would leave the others' clients on the old key.
+    changed = (without_client, CredentialProviderName.GEMINI, CredentialProviderName.OPENROUTER)
     monkeypatch.setattr(service_module, "_local_invalidation_hooks", [lambda: refreshes.append(1)])
     monkeypatch.setattr(service_module, "_cache", dict.fromkeys(changed, (0.0, None)))
     with patch.object(service_module.providers, "reset") as reset:
@@ -842,6 +847,7 @@ async def test_several_changed_providers_are_all_dropped_but_refresh_the_consume
 
     assert service_module._cache == {}
     assert [call.args[0] for call in reset.call_args_list] == [
-        service_module.PROVIDER_SPECS[provider].registry_key for provider in changed
+        registry_keys[CredentialProviderName.GEMINI],
+        registry_keys[CredentialProviderName.OPENROUTER],
     ]
     assert refreshes == [1]
