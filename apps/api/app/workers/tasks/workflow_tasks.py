@@ -119,7 +119,6 @@ from app.services.conversation.ports import EntryRejected
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.tell_queue import tell_user
 from app.services.conversation.work_log import (
-    Carried,
     WorkReport,
     record_work_carried,
     record_work_finished,
@@ -2231,7 +2230,7 @@ async def execute_workflow_as_playbook(
     task_id = f"{PLAYBOOK_REPLAY_STREAM_ID_PREFIX}{uuid4().hex}"
     # Caused by its fire, so a Stop logged after the fire refuses the replay before any call.
     if not await record_work_carried(
-        conversation_id, user_id, task_id, fired.appended.logged, how=Carried.ALONE
+        conversation_id, user_id, task_id, fired.appended.logged, detached=True, exclusive=True
     ):
         raise PlaybookReplayRefused(workflow.id)
     alive = await keep_alive(conversation_id, build_lock_value(None, task_id))

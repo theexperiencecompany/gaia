@@ -73,7 +73,7 @@ from app.models.workflow_models import (
 )
 from app.services.conversation.outcome import EntryOutcome
 from app.services.conversation.ports import EntryRejected
-from app.services.conversation.work_log import Carried, WorkReport
+from app.services.conversation.work_log import WorkReport
 from app.services.conversation_service import OpenedConversation
 from app.services.workflow.conversation_service import build_selected_workflow_data
 from app.services.workflow.execution_service import (
@@ -3213,11 +3213,11 @@ class TestTheReplayIsLoggedAsOneUnitOfWork:
             )
         ]
 
-    async def test_the_replay_takes_a_task_of_its_own_that_runs_alone(self) -> None:
+    async def test_the_replay_takes_its_own_detached_exclusive_task(self) -> None:
         harness = await self._replay(PlaybookRunResult(ok=True, text="Agenda sent."))
 
         assert last_await(harness.work_started).args[:2] == ("conv_1", USER_ID)
-        assert last_await(harness.work_started).kwargs == {"how": Carried.ALONE}
+        assert last_await(harness.work_started).kwargs == {"detached": True, "exclusive": True}
         task_id = last_await(harness.work_started).args[2]
         assert task_id.startswith(PLAYBOOK_REPLAY_STREAM_ID_PREFIX)
         assert UUID(task_id.removeprefix(PLAYBOOK_REPLAY_STREAM_ID_PREFIX)).version == 4

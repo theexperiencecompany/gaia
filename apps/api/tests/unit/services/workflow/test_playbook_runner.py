@@ -64,7 +64,7 @@ from app.models.workflow_execution_models import (
 )
 from app.override.langgraph_bigtool.create_agent import create_agent as real_create_agent
 from app.services.conversation.runtime import install_runtime_ports
-from app.services.conversation.work_log import Carried, record_work_carried
+from app.services.conversation.work_log import record_work_carried
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
 from app.services.workflow.playbook.dry_run import DRY_RUN_READ_TOOLS, DryRun
 from app.services.workflow.playbook.evaluator import (
@@ -434,7 +434,9 @@ async def test_a_ledger_gated_call_stops_the_replay_pending_without_invoking_the
     install_runtime_ports(runtime.ports)
     await runtime.log.append("conv_1", USER_ID, user("m1"))
     # A replay runs as logged work in its conversation; the gate files its approval under it.
-    assert await record_work_carried("conv_1", USER_ID, "playbook_test", how=Carried.ALONE)
+    assert await record_work_carried(
+        "conv_1", USER_ID, "playbook_test", detached=True, exclusive=True
+    )
     with (
         patch(f"{GATE}.approval_ledger_repository", ledger),
         patch(f"{GATE}.new_approval_id", return_value="ap_ledger01"),

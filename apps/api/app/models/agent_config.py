@@ -142,9 +142,9 @@ class AgentConfigurable(TypedDict, total=False):
     #: ``build_agent_config`` call and inherited by every child agent, so the
     #: accounting middleware's token ceiling binds across the tree.
     root_request_id: str | None
-    #: The request the run is booked under in the ledger, when that is not its own: it delivers
-    #: or carries on work another request started. The ceiling and the loop guard still count the
-    #: run by its own root_request_id, so a reply is never refused for what its work spent.
+    #: The log entry that asked for the run, which its calls are booked under in the ledger
+    #: (services/conversation/request_booking.py). Never what the token ceiling or the loop guard
+    #: counts by: the reply that delivers work must not be refused for what the work spent.
     booked_request_id: str | None
     #: The run tree's AnalyticsContext dump, acting as the agent: stamped at the
     #: root from what started the turn and inherited whole, so a queued or

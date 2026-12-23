@@ -121,8 +121,9 @@ class LLMCallDocument(StoredDocument):
     conversation_id: str | None = None
     #: The wrapped checkpoint thread when the call ran on a child lane.
     lane_thread: str | None = None
-    #: The message, to-do run or fire the call was spent on, through the reply that delivers its
-    #: work (the newest one's, for a reply that delivers several); None for work bounded by none.
+    #: The message, to-do wake or fire the call was spent on, through the reply that delivers its
+    #: work (services/conversation/request_booking.py); a run's own id where nothing logged asked
+    #: for it, and None for work bounded by no run.
     root_request_id: str | None = None
     workflow_id: str | None = None
     workflow_execution_id: str | None = None

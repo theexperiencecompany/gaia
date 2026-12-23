@@ -4,7 +4,6 @@ import asyncio
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from enum import StrEnum
 
 from redis.exceptions import RedisError
 
@@ -32,8 +31,8 @@ from app.models.conversation_log_models import (
     StopRequested,
     WorkFinished,
     WorkOutcome,
-    WorkRequest,
     WorkStarted,
+    work_entry_id,
 )
 from app.models.work_cancel_models import WorkCancelled
 from app.services.conversation.log import accept, publish_appended, run_effect
@@ -52,14 +51,6 @@ class WorkNotCancelled(Exception):
     """A Stop was logged but the work it covers could not be cancelled."""
 
 
-@dataclass(frozen=True)
-class HandOff:
-    """How a turn hands work over: the tool call its card shows, and what the turn itself is booked under."""
-
-    card: str | None = None
-    request: WorkRequest | None = None
-
-
 async def record_work_started(
     step: StepTurnRef,
     conversation_id: str,
@@ -67,7 +58,7 @@ async def record_work_started(
     task_id: str,
     *,
     joins: str | None = None,
-    handoff: HandOff = HandOff(),
+    handoff: str | None = None,
 ) -> bool:
     """Append WorkStarted under the step's claim; False when the log refuses it, so nothing dispatches.
 
@@ -76,14 +67,13 @@ async def record_work_started(
     ports = runtime_ports()
     claim = StepClaim(conversation_id=conversation_id, user_id=user_id, epoch=step["epoch"])
     entry = WorkStarted(
-        id=f"work:{task_id}",
+        id=work_entry_id(task_id),
         task_id=task_id,
         cause_through=step["cause_through"],
         cause_from=step["batch_start"],
         answers=tuple(step["answers"]),
         joins=joins,
-        handoff=handoff.card,
-        request=handoff.request,
+        handoff=handoff,
     )
     try:
         appended = await ports.log.append_fenced(claim, entry)
@@ -356,44 +346,42 @@ class Continuing:
     task_id: str
 
 
-class Carried(StrEnum):
-    """How work started outside a step runs beside its conversation."""
-
-    #: The step narrates how it ended.
-    NARRATED = "narrated"
-    #: Its result lands in another run (a subagent's), so its finish wakes nothing.
-    DETACHED = "detached"
-    #: Detached, and never beside other work or a fire (a playbook replay).
-    ALONE = "alone"
-
-
 async def record_work_carried(
     conversation_id: str,
     user_id: str,
     task_id: str,
     cause: LoggedEntry | Continuing | None = None,
     *,
-    how: Carried = Carried.NARRATED,
-    request: WorkRequest | None = None,
+    detached: bool = False,
+    exclusive: bool = False,
 ) -> bool:
     """Append WorkStarted for work started outside a step, answering a logged cause, else caused by everything logged so far.
 
-    False when a Stop since refuses it, or other work refuses work that runs alone, so nothing dispatches.
+    False when a Stop since refuses it, or other work refuses exclusive work, so nothing dispatches; the
+    step narrates its WorkFinished unless the work is detached (a subagent, a replay).
     """
     ports = runtime_ports()
-    answered = isinstance(cause, LoggedEntry)
-    through = cause.seq if answered else (await ports.log.state(conversation_id, user_id)).head
-    entry = WorkStarted(
-        id=f"work:{task_id}",
-        task_id=task_id,
-        cause_through=through,
-        cause_from=through,
-        answers=(cause.entry.id,) if answered else (),
-        detached=how is not Carried.NARRATED,
-        exclusive=how is Carried.ALONE,
-        continues=cause.task_id if isinstance(cause, Continuing) else None,
-        request=request,
-    )
+    if isinstance(cause, LoggedEntry):
+        entry = WorkStarted(
+            id=work_entry_id(task_id),
+            task_id=task_id,
+            cause_through=cause.seq,
+            cause_from=cause.seq,
+            answers=(cause.entry.id,),
+            detached=detached,
+            exclusive=exclusive,
+        )
+    else:
+        state = await ports.log.state(conversation_id, user_id)
+        entry = WorkStarted(
+            id=work_entry_id(task_id),
+            task_id=task_id,
+            cause_through=state.head,
+            cause_from=state.head,
+            detached=detached,
+            exclusive=exclusive,
+            continues=None if cause is None else cause.task_id,
+        )
     try:
         await accept(ports, conversation_id, user_id, entry)
     except EntryRejected as refused:
@@ -405,15 +393,6 @@ async def record_work_carried(
         )
         return False
     return True
-
-
-async def request_of_work(conversation_id: str, user_id: str, task_id: str) -> WorkRequest | None:
-    """Return what a logged task is booked under, running or long ended; None for one that kept none."""
-    logged = await conversation_log_repository.read_log(
-        conversation_id, user_id=user_id, ids=[f"work:{task_id}"]
-    )
-    started = [item.entry for item in logged or () if isinstance(item.entry, WorkStarted)]
-    return started[0].request if started else None
 
 
 async def record_gaia_stop(

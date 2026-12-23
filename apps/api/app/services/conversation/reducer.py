@@ -202,7 +202,6 @@ def _start_work(state: ConversationState, seq: int, entry: WorkStarted) -> Trans
         pending_approvals=(),
         detached=entry.detached,
         exclusive=entry.exclusive,
-        request=entry.request,
     )
     return Transition(state=state.model_copy(update={"work": (*running, work)}), effects=())
 
@@ -223,7 +222,6 @@ def _join_work(state: ConversationState, entry: WorkStarted, joins: str) -> Tran
             update={
                 "answers": tuple(dict.fromkeys((*item.answers, *entry.answers))),
                 "joined": (*item.joined, entry.task_id),
-                "request": entry.request or item.request,
             }
         )
         if item.task_id == joins
@@ -321,7 +319,6 @@ def _report_finished(
         cause_from=live.cause_from,
         answers=live.answers,
         decided_approvals=live.decided_approvals,
-        request=live.request,
     )
     awaiting = state.model_copy(update={"finished_work": (*state.finished_work, result)})
     return Transition(state=_wake(awaiting, seq), effects=(*effects, KickStep()))

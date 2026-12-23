@@ -22,7 +22,6 @@ from app.constants.conversation import (
     DECIDED_APPROVALS_NOTE,
     WORKFLOW_RUN_REQUEST,
 )
-from app.constants.llm_ledger import LlmJob
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.conversations import conversation_repository
 from app.helpers.agent_helpers import (
@@ -44,13 +43,13 @@ from app.models.conversation_log_models import (
     WorkFinished,
     WorkflowFired,
     WorkflowRun,
-    WorkRequest,
 )
 from app.models.trigger_gate_models import QuietHoursBypass
 from app.services.conversation.comms_input import work_cards_note, work_files_note
 from app.services.conversation.comms_runner import CommsTurn, step_turn_ref
 from app.services.conversation.log_store_base import not_found
 from app.services.conversation.reply_analytics import UNPROMPTED, spoken_context
+from app.services.conversation.request_booking import booking_of_turn
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.todo_wake import todo_runs_reported
 from app.services.conversation.turns_before import turns_before
@@ -120,7 +119,7 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
             )
         )
         finished = await _finished_work(claim, batch)
-        delivers = _delivers(batch, finished)
+        booked = await booking_of_turn(claim, batch, finished)
         config = await build_agent_config(
             identity=AgentIdentity(
                 conversation_id=claim.conversation_id,
@@ -143,15 +142,13 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
                 user_preferences=user_preferences,
                 writing_style=writing_style,
                 workflow_id=fired.workflow.id if fired else None,
-                # A user writing in a todo's chat is chatting, whatever the todo is about.
-                job=LlmJob.CHAT if said else delivers.job if delivers else None,
+                job=booked.job,
                 presence=presence,
             ),
         )
         configurable = cast(AgentConfigurable, config[CONF])
         configurable["conversation_step"] = step_turn_ref(claim, batch)
-        if delivers is not None:
-            configurable["booked_request_id"] = delivers.request_id
+        configurable["booked_request_id"] = booked.request_id
         # Whoever spoke last, a turn in a conversation an app opened serves that app's asks.
         if grant_id := await conversation_repository.connected_app_grant_id(
             claim.conversation_id, user_id=claim.user_id
@@ -197,13 +194,6 @@ async def _finished_work(claim: StepClaim, batch: Batch) -> list[FinishedWork]:
         return []
     state = await runtime_ports().log.state(claim.conversation_id, claim.user_id)
     return [work for work in state.finished_work if work.seq in seqs]
-
-
-def _delivers(batch: Batch, finished: Sequence[FinishedWork]) -> WorkRequest | None:
-    """Return the request the attempt only delivers work for, the newest one's of several; None when it answers one of its own."""
-    if not all(isinstance(logged.entry, WorkFinished) for logged in batch.waking):
-        return None
-    return next((work.request for work in reversed(finished) if work.request is not None), None)
 
 
 async def _decided_note(finished: Sequence[FinishedWork]) -> list[AnyMessage]:

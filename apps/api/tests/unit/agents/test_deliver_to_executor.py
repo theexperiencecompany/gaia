@@ -39,14 +39,9 @@ from app.constants.executor import EXECUTOR_CARRY_TASK
 from app.constants.llm_ledger import LlmJob
 from app.constants.log_tags import LogTag
 from app.models.agent_models import InboxEntry
-from app.models.conversation_log_models import (
-    ConversationState,
-    Reply,
-    UserMessage,
-    WorkRequest,
-)
+from app.models.conversation_log_models import ConversationState, Reply, UserMessage
 from app.models.user_models import AuthenticatedUser
-from app.services.llm_attribution import work_request
+from app.services.conversation.request_booking import Booking
 from shared.py.wide_events import log
 from tests.helpers import captured_wide_event, last_await
 from tests.unit.services.conversation.log_helpers import settled
@@ -64,10 +59,7 @@ TASK = "summarize the thread"
 @pytest.fixture(autouse=True)
 def _carried_work_is_logged(conversation_runtime: Runtime) -> Iterator[AsyncMock]:
     """Accept every carry run's WorkStarted on the conversation log; the refusal has its own test."""
-    with (
-        patch.object(er, "record_work_carried", AsyncMock(return_value=True)) as logged,
-        patch.object(er, "request_of_work", AsyncMock(return_value=None)),
-    ):
+    with patch.object(er, "record_work_carried", AsyncMock(return_value=True)) as logged:
         yield logged
 
 
@@ -524,14 +516,13 @@ class TestWhatACarryRunIsBookedUnder:
     """One message's cost runs on through the approval it waited for."""
 
     @pytest.mark.regression
-    async def test_a_run_continuing_work_is_booked_under_what_started_it(
-        self, fake_redis, _carried_work_is_logged: AsyncMock
+    async def test_a_run_continuing_work_is_booked_under_what_asked_for_it(
+        self, fake_redis
     ) -> None:
         """An approved email booked its send as a new chat, whatever the work it came from was."""
-        asked = WorkRequest(request_id="the-message", job=LlmJob.EMAIL_THREAD)
-        found = AsyncMock(return_value=asked)
+        found = AsyncMock(return_value=Booking("conv-1:todo:run_1", LlmJob.EMAIL_THREAD))
         with (
-            patch.object(er, "request_of_work", found),
+            patch.object(er, "booking_of_work", found),
             patch.object(er, "_spawn_detached_run") as spawn,
         ):
             await er._start_executor_run(
@@ -539,29 +530,17 @@ class TestWhatACarryRunIsBookedUnder:
             )
 
         found.assert_awaited_once_with(CONVERSATION, "u1", "t-asked")
-        assert last_await(_carried_work_is_logged).kwargs["request"] == asked
-        assert work_request(spawn.call_args.args[0].configurable) == asked
+        run = spawn.call_args.args[0].configurable
+        assert (run["booked_request_id"], run["job"]) == ("conv-1:todo:run_1", LlmJob.EMAIL_THREAD)
 
-    @pytest.mark.parametrize(
-        ("execution_id", "job"), [(None, LlmJob.CHAT), ("exec-1", LlmJob.WORKFLOW)]
-    )
-    async def test_a_run_continuing_nothing_known_opens_a_request_of_its_own(
-        self,
-        fake_redis,
-        _carried_work_is_logged: AsyncMock,
-        execution_id: str | None,
-        job: LlmJob,
+    async def test_a_run_continuing_nothing_is_a_request_of_its_own(
+        self, fake_redis, _carried_work_is_logged: AsyncMock
     ) -> None:
+        """Named by its own work, as the turn that delivers it will find it."""
         with patch.object(er, "_spawn_detached_run") as spawn:
-            await er._start_executor_run(
-                CONVERSATION,
-                AuthenticatedUser(user_id="u1"),
-                TASK,
-                workflow_execution_id=execution_id,
-            )
+            await er._start_executor_run(CONVERSATION, AuthenticatedUser(user_id="u1"), TASK)
 
-        booked = work_request(spawn.call_args.args[0].configurable)
-        assert booked is not None
-        assert UUID(booked.request_id)
-        assert booked.job is job
-        assert last_await(_carried_work_is_logged).kwargs["request"] == booked
+        run = spawn.call_args.args[0].configurable
+        task_id = last_await(_carried_work_is_logged).args[2]
+        assert run["booked_request_id"] == f"{CONVERSATION}:work:{task_id}"
+        assert "job" not in run

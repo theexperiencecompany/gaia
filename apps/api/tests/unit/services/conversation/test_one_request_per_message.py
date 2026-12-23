@@ -35,26 +35,26 @@ from app.models.conversation_log_models import (
     Entry,
     LoggedEntry,
     UserMessage,
+    WorkflowFired,
     WorkOutcome,
-    WorkRequest,
 )
 from app.models.payment_models import PlanType
 from app.services import llm_metering
-from app.services.conversation import comms_turn, work_log
+from app.services.conversation import comms_turn, request_booking, work_log
 from app.services.conversation.comms_turn import build_comms_turn
-from app.services.conversation.runtime import install_runtime_ports
 from app.services.conversation.work_log import (
-    HandOff,
+    Continuing,
     WorkReport,
+    record_work_carried,
     record_work_finished,
     record_work_started,
 )
 from app.services.delivery.chat_channel import InApp
-from app.services.llm_attribution import CallSubject, calling_with, work_request
+from app.services.llm_attribution import CallSubject, calling_with
 from app.services.llm_metering import TokenUsage, recorded_call
 from tests.factories import make_authenticated_user
 from tests.model_wire import LedgerRecorder
-from tests.unit.services.conversation.log_helpers import todo_run
+from tests.unit.services.conversation.log_helpers import fired, todo_run
 from tests.unit.services.conversation.runtime_doubles import CONVERSATION, USER, Runtime
 
 LANE = ModelLane(
@@ -80,10 +80,21 @@ def conversations() -> Iterator[MagicMock]:
 
 
 @pytest.fixture
-def chat(conversations: MagicMock, fake_redis: object) -> Iterator[Runtime]:
+def todo_job() -> Iterator[AsyncMock]:
+    """Answer which job a stored todo or workflow is."""
+    named = AsyncMock()
+    with (
+        patch.object(request_booking, "job_of_run", named),
+        patch.object(agent_helpers, "job_of_run", named),
+    ):
+        yield named
+
+
+@pytest.fixture
+def chat(
+    conversations: MagicMock, fake_redis: object, conversation_runtime: Runtime
+) -> Iterator[Runtime]:
     """Return an empty chat on the in-memory log, whose turns the production builder builds."""
-    runtime = Runtime()
-    install_runtime_ports(runtime.ports)
     context = TurnContext(chain=[], presence=None, clock=HumanMessage(content="clock"))
     user = make_authenticated_user(user_id=USER, name="Priya", timezone="UTC")
     lane = AsyncMock(return_value=(LANE, PlanType.PRO))
@@ -96,7 +107,7 @@ def chat(conversations: MagicMock, fake_redis: object) -> Iterator[Runtime]:
         patch.object(agent_helpers, "resolve_lane", lane),
         patch.object(work_log, "reconcile_artifacts", AsyncMock(return_value=())),
     ):
-        yield runtime
+        yield conversation_runtime
 
 
 async def _log(chat: Runtime, entry: Entry) -> LoggedEntry:
@@ -118,19 +129,18 @@ async def _turn_on(chat: Runtime, *waking: LoggedEntry) -> AgentConfigurable:
     return agent_configurable(cast(RunnableConfig, turn.config))
 
 
-def _own(run: AgentConfigurable) -> WorkRequest:
-    """Return what a chat turn is booked under when it serves no other request's work."""
-    return WorkRequest(request_id=run["root_request_id"] or "", job=LlmJob.CHAT)
+def _message(entry_id: str) -> str:
+    return f"{CONVERSATION}:{entry_id}"
 
 
-async def _start(
-    chat: Runtime, run: AgentConfigurable, task_id: str, joins: str | None = None
-) -> None:
+def _booked(run: AgentConfigurable) -> tuple[str | None, LlmJob | None]:
+    return run.get("booked_request_id"), run.get("job")
+
+
+async def _start(run: AgentConfigurable, task_id: str, joins: str | None = None) -> None:
     """Hand the turn's work off, as call_executor logs it."""
     step = run["conversation_step"]
-    assert await record_work_started(
-        step, CONVERSATION, USER, task_id, joins=joins, handoff=HandOff(request=work_request(run))
-    )
+    assert await record_work_started(step, CONVERSATION, USER, task_id, joins=joins)
 
 
 async def _finish(chat: Runtime, task_id: str) -> LoggedEntry:
@@ -186,12 +196,12 @@ async def _embedding() -> None:
 
 @pytest.mark.regression
 async def test_one_message_is_one_request_through_the_reply_that_delivers_its_work(
-    chat: Runtime, llm_ledger: LedgerRecorder, budget: AsyncMock
+    chat: Runtime, llm_ledger: LedgerRecorder
 ) -> None:
     """Regression: 52 messages were 103 requests, so a chat message read as half its cost."""
     asked = await _turn_on(chat, await _say(chat, "u1"))
     await _call(asked, _step)
-    await _start(chat, asked, "t1")
+    await _start(asked, "t1")
     await _call(await _executor_of(asked), _step)
     delivering = await _turn_on(chat, await _finish(chat, "t1"))
     for make in (_step, _follow_ups, _learning, _embedding):
@@ -199,8 +209,7 @@ async def test_one_message_is_one_request_through_the_reply_that_delivers_its_wo
 
     rows = await llm_ledger.rows()
     assert len(rows) == 6
-    assert len({row.root_request_id for row in rows}) == 1
-    assert {row.root_request_id for row in rows} == {asked["root_request_id"]}
+    assert {row.root_request_id for row in rows} == {_message("u1")}
     assert {row.job for row in rows if row.agent_name == "agent"} == {LlmJob.CHAT}
 
 
@@ -210,7 +219,7 @@ async def test_the_reply_that_delivers_work_has_a_token_ceiling_of_its_own(
 ) -> None:
     """Counted on the message's, work stopped for its size could never be delivered."""
     asked = await _turn_on(chat, await _say(chat, "u1"))
-    await _start(chat, asked, "t1")
+    await _start(asked, "t1")
     await _call(await _executor_of(asked), _step)
     delivering = await _turn_on(chat, await _finish(chat, "t1"))
     await _call(delivering, _step)
@@ -220,56 +229,84 @@ async def test_the_reply_that_delivers_work_has_a_token_ceiling_of_its_own(
     assert counted_by[0] != counted_by[1]
 
 
-async def test_a_reply_that_also_answers_a_new_message_is_that_messages(chat: Runtime) -> None:
-    asked = await _turn_on(chat, await _say(chat, "u1"))
-    await _start(chat, asked, "t1")
-    both = await _turn_on(chat, await _finish(chat, "t1"), await _say(chat, "u2"))
+async def test_a_retried_turn_is_the_same_request(chat: Runtime) -> None:
+    said = await _say(chat, "u1")
 
-    assert work_request(both) == _own(both)
-    assert both["root_request_id"] != asked["root_request_id"]
+    first, second = await _turn_on(chat, said), await _turn_on(chat, said)
+
+    assert first["root_request_id"] != second["root_request_id"]
+    assert _booked(first) == _booked(second) == (_message("u1"), LlmJob.CHAT)
+
+
+async def test_a_reply_that_also_answers_a_new_message_is_that_messages(chat: Runtime) -> None:
+    await _start(await _turn_on(chat, await _say(chat, "u1")), "t1")
+    finished = await _finish(chat, "t1")
+
+    newer_last = await _turn_on(chat, finished, await _say(chat, "u2"))
+
+    assert _booked(newer_last) == (_message("u2"), LlmJob.CHAT)
+
+
+async def test_a_message_that_came_before_the_work_finished_is_still_the_request(
+    chat: Runtime,
+) -> None:
+    await _start(await _turn_on(chat, await _say(chat, "u1")), "t1")
+    said = await _say(chat, "u2")
+
+    both = await _turn_on(chat, said, await _finish(chat, "t1"))
+
+    assert _booked(both) == (_message("u2"), LlmJob.CHAT)
 
 
 async def test_a_reply_delivering_the_work_of_two_messages_is_the_newest_ones(
     chat: Runtime,
 ) -> None:
-    first = await _turn_on(chat, await _say(chat, "u1"))
-    await _start(chat, first, "t1")
-    second = await _turn_on(chat, await _say(chat, "u2"))
-    await _start(chat, second, "t2")
+    await _start(await _turn_on(chat, await _say(chat, "u1")), "t1")
+    await _start(await _turn_on(chat, await _say(chat, "u2")), "t2")
+
     delivering = await _turn_on(chat, await _finish(chat, "t1"), await _finish(chat, "t2"))
 
-    assert work_request(delivering) == work_request(second)
+    assert _booked(delivering) == (_message("u2"), LlmJob.CHAT)
 
 
 async def test_work_handed_to_a_running_task_is_delivered_as_the_newer_messages(
     chat: Runtime,
 ) -> None:
-    first = await _turn_on(chat, await _say(chat, "u1"))
-    await _start(chat, first, "t1")
-    second = await _turn_on(chat, await _say(chat, "u2"))
-    await _start(chat, second, "t2", joins="t1")
+    await _start(await _turn_on(chat, await _say(chat, "u1")), "t1")
+    await _start(await _turn_on(chat, await _say(chat, "u2")), "t2", joins="t1")
+
     delivering = await _turn_on(chat, await _finish(chat, "t1"))
 
-    assert work_request(delivering) == work_request(second)
+    assert _booked(delivering) == (_message("u2"), LlmJob.CHAT)
 
 
-async def test_work_logged_before_it_kept_its_request_is_delivered_under_a_new_one(
-    chat: Runtime,
-) -> None:
-    asked = await _turn_on(chat, await _say(chat, "u1"))
-    await record_work_started(asked["conversation_step"], CONVERSATION, USER, "t1")
+async def test_work_carried_on_after_an_approval_is_still_the_messages(chat: Runtime) -> None:
+    """Twice over: the run an approval starts can ask for another."""
+    await _start(await _turn_on(chat, await _say(chat, "u1")), "t1")
+    await _finish(chat, "t1")
+    await record_work_carried(CONVERSATION, USER, "t2", Continuing("t1"))
+    await _finish(chat, "t2")
+    await record_work_carried(CONVERSATION, USER, "t3", Continuing("t2"))
+
+    delivering = await _turn_on(chat, await _finish(chat, "t3"))
+
+    assert _booked(delivering) == (_message("u1"), LlmJob.CHAT)
+
+
+async def test_work_nothing_logged_asked_for_is_a_request_of_its_own(chat: Runtime) -> None:
+    await record_work_carried(CONVERSATION, USER, "t1")
+
     delivering = await _turn_on(chat, await _finish(chat, "t1"))
 
-    assert "booked_request_id" not in delivering
-    assert work_request(delivering) == _own(delivering)
+    assert _booked(delivering) == (f"{CONVERSATION}:work:t1", LlmJob.CHAT)
 
 
 async def test_a_todos_run_and_the_turn_reporting_it_are_one_request(
-    chat: Runtime, conversations: MagicMock
+    chat: Runtime, conversations: MagicMock, todo_job: AsyncMock
 ) -> None:
     """An email thread's run is delivered by a later turn of the todo's own chat."""
-    conversations.get_todo_id.return_value = "todo-1"
-    booked = WorkRequest(request_id="the-run", job=LlmJob.EMAIL_THREAD)
+    conversations.get_todo_id.return_value = "todo_1"
+    todo_job.return_value = LlmJob.EMAIL_THREAD
     request = TodoRunRequest(
         user=make_authenticated_user(user_id=USER, name="Priya", timezone="UTC"),
         todo_run=todo_run(),
@@ -278,21 +315,25 @@ async def test_a_todos_run_and_the_turn_reporting_it_are_one_request(
         fresh_thread=True,
     )
 
-    await _log_the_wake(request, "t1", booked)
+    await _log_the_wake(request, "t1")
     with patch.object(comms_turn, "write_up_note", AsyncMock(return_value="write it up")):
         delivering = await _turn_on(chat, await _finish(chat, "t1"))
 
-    assert work_request(delivering) == booked
+    assert _booked(delivering) == (f"{CONVERSATION}:todo:run_1", LlmJob.EMAIL_THREAD)
+    todo_job.assert_awaited_with(USER, workflow_id=None, todo_id="todo_1")
 
 
-async def test_a_workflows_delivery_is_the_workflows_and_not_a_chat(chat: Runtime) -> None:
+async def test_a_workflows_delivery_is_the_workflows_and_not_a_chat(
+    chat: Runtime, todo_job: AsyncMock
+) -> None:
     """The turn that delivers it names no workflow, so it read as a chat message of its own."""
-    booked = WorkRequest(request_id="fire-1", job=LlmJob.MEETING_PREP)
-    asked = await _turn_on(chat, await _say(chat, "u1"))
-    await record_work_started(
-        asked["conversation_step"], CONVERSATION, USER, "t1", handoff=HandOff(request=booked)
-    )
+    todo_job.return_value = LlmJob.MEETING_PREP
+    fire = await _log(chat, fired("workflow:exec_a"))
+    await _start(await _turn_on(chat, fire), "t1")
+
     delivering = await _turn_on(chat, await _finish(chat, "t1"))
 
-    assert work_request(delivering) == booked
-    assert work_request(await _executor_of(delivering)) == booked
+    assert _booked(delivering) == (f"{CONVERSATION}:workflow:exec_a", LlmJob.MEETING_PREP)
+    assert _booked(await _executor_of(delivering)) == _booked(delivering)
+    assert isinstance(fire.entry, WorkflowFired)
+    todo_job.assert_awaited_with(USER, workflow_id=fire.entry.run.workflow.id, todo_id=None)

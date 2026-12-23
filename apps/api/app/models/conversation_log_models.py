@@ -6,7 +6,6 @@ from typing import Annotated, Literal
 from pydantic import AwareDatetime, BaseModel, Field, JsonValue, model_validator
 
 from app.constants.chat import ConversationSource
-from app.constants.llm_ledger import LlmJob
 from app.constants.notifications import ProactiveMessageClass
 from app.constants.waits import WaitCondition
 from app.models.chat_models import ReactionBy
@@ -225,14 +224,9 @@ class Notice(_Entry):
     links: tuple[NoticeLink, ...] = ()
 
 
-class WorkRequest(BaseModel):
-    """What the work's model calls are booked under in the ledger; the reply delivering it, and work continuing it, book there too."""
-
-    model_config = WIRE_CONFIG
-
-    # The root_request_id of the run that started it.
-    request_id: str = Field(min_length=1)
-    job: LlmJob
+def work_entry_id(task_id: str) -> str:
+    """Return the id a task's WorkStarted is logged under."""
+    return f"work:{task_id}"
 
 
 class WorkStarted(_Entry):
@@ -256,8 +250,6 @@ class WorkStarted(_Entry):
     exclusive: bool = False
     # The tool call id of the comms hand-off card that started it; the work's bubble carries that card.
     handoff: str | None = None
-    # None on work logged before it was kept.
-    request: WorkRequest | None = None
 
 
 class ApprovalRequested(_Entry):
@@ -491,8 +483,6 @@ class LiveWork(BaseModel):
     decided_approvals: tuple[str, ...] = ()
     # A later work continues it (WorkStarted.continues) while it still runs: that work reports.
     taken_over: bool = False
-    # Its own, or that of the task last handed to it.
-    request: WorkRequest | None = None
 
 
 class FinishedWork(BaseModel):
@@ -507,7 +497,6 @@ class FinishedWork(BaseModel):
     answers: tuple[str, ...]
     # Approvals the work asked that the user answered before its result reached them.
     decided_approvals: tuple[str, ...] = ()
-    request: WorkRequest | None = None
 
 
 # Fields a stored state may still carry from before their removal (extra keys are forbidden).

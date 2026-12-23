@@ -73,7 +73,6 @@ from app.services.conversation import runtime
 from app.services.conversation.log import accept
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.work_log import (
-    Carried,
     record_approval_requested,
     record_work_carried,
     record_work_started,
@@ -238,7 +237,7 @@ async def stopping(
     await accept(ports, CONVERSATION_ID, user_id, user("m1"))
     assert await record_work_carried(CONVERSATION_ID, user_id, running)
     for task_id in detached:
-        assert await record_work_carried(CONVERSATION_ID, user_id, task_id, how=Carried.DETACHED)
+        assert await record_work_carried(CONVERSATION_ID, user_id, task_id, detached=True)
     for approval_id in approvals:
         await record_approval_requested(
             CONVERSATION_ID,

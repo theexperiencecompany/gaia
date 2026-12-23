@@ -32,7 +32,6 @@ from app.agents.core.background.todo_run import (
 from app.agents.core.background.todo_run_delivery import FinishedTodoRun
 from app.agents.llm.lane import AgentRole
 from app.constants.cache import BACKGROUND_EXECUTOR_WAIT_TIMEOUT
-from app.constants.llm_ledger import LlmJob
 from app.constants.log_tags import LogTag
 from app.constants.notifications import ProactiveMessageClass
 from app.constants.todos import CONTINUE_TRACKED_TODO_TASK
@@ -46,7 +45,6 @@ from app.models.conversation_log_models import (
     TodoWoke,
     WorkFinished,
     WorkOutcome,
-    WorkRequest,
 )
 from app.models.user_models import AuthenticatedUser, OnboardingSubdocument
 from app.services.checkpoint_thread_reset import ThreadReset
@@ -109,9 +107,7 @@ class _Seams:
         self.order.append("reset")
         return ThreadReset(2, 0)
 
-    def _wake(
-        self, _request: TodoRunRequest, task_id: str, _booked: WorkRequest | None
-    ) -> LoggedEntry:
+    def _wake(self, _request: TodoRunRequest, task_id: str) -> LoggedEntry:
         self.order.append("wake")
         self.task_ids.append(task_id)
         return WOKE
@@ -124,12 +120,7 @@ class _Seams:
 def seams() -> Iterator[_Seams]:
     found = _Seams([])
     ports = SimpleNamespace(log=SimpleNamespace(state=found.state))
-    configurable = {
-        "user_id": "user-1",
-        "stream_id": "s",
-        "root_request_id": "root-run",
-        "job": LlmJob.TODO,
-    }
+    configurable = {"user_id": "user-1", "stream_id": "s", "root_request_id": "root-run"}
     with ExitStack() as stack:
         stack.enter_context(patch.object(todo_run, "reset_conversation_threads", found.reset))
         stack.enter_context(patch.object(todo_run, "release_lock_if_owned", found.release))
@@ -175,8 +166,9 @@ async def test_the_run_is_logged_as_started_only_once_the_chat_is_its_own(seams:
         await run_todo_on_executor(replace(REQUEST, on_started=started))
 
     assert seams.order == ["started", "wake", "run"]
-    # The run's work goes on the log under the run's own request, for the turn that reports it.
-    assert last_await(seams.wake).args[2] == WorkRequest(request_id="root-run", job=LlmJob.TODO)
+    # Its calls are booked under its wake, where the turn that reports it will be too.
+    configurable = last_await(run).kwargs["configurable"]
+    assert configurable["booked_request_id"] == "run-conv:todo:run_1"
     dispatched = last_await(run).kwargs["run"]
     assert dispatched.task_id == seams.task_ids[0]
     assert UUID(dispatched.task_id).version == 4
@@ -666,14 +658,14 @@ class TestARunThatFinishedHandsItsResultOn:
 
         assert names == [todo_run.TODO_EXECUTOR_TASK_NAME]
         assert live_session == [True]
-        assert last_await(seams.wake).args[:2] == (REQUEST, seams.task_ids[-1])
+        assert last_await(seams.wake).args == (REQUEST, seams.task_ids[-1])
         kwargs = last_await(run_executor).kwargs
         assert kwargs["task"] == REQUEST.task
         assert kwargs["configurable"] == {
             "user_id": "user-1",
             "stream_id": "s",
             "root_request_id": "root-run",
-            "job": LlmJob.TODO,
+            "booked_request_id": "run-conv:todo:run_1",
         }
         run = kwargs["run"]
         task_id = seams.task_ids[-1]

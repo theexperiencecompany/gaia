@@ -87,8 +87,8 @@ class LLMCallRow(Base):
     error_family: Mapped[str | None] = mapped_column(Text)
     conversation_id: Mapped[str | None] = mapped_column(Text)
     lane_thread: Mapped[str | None] = mapped_column(Text)
-    # The message, to-do run or fire the call was spent on, through the reply that delivers its
-    # work. A reply delivering the work of several names the newest.
+    # The message, to-do wake or fire the call was spent on, as conversation:log entry, through the
+    # reply that delivers its work; the newest one's, when a reply delivers several.
     root_request_id: Mapped[str | None] = mapped_column(Text, **process_id(Process.HTTP_REQUEST))
     workflow_id: Mapped[str | None] = mapped_column(Text)
     workflow_execution_id: Mapped[str | None] = mapped_column(Text)

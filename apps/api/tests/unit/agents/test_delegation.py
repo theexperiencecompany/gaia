@@ -52,7 +52,6 @@ from app.models.conversation_log_models import (
 from app.services.conversation import work_log
 from app.services.conversation.runtime import install_runtime_ports
 from app.services.conversation.tool_cards import FoldedCards
-from app.services.conversation.work_log import Carried
 from app.utils import background_tasks
 from shared.py.conversation_wire import ImageData, ToolDataEntry
 from shared.py.wide_events import log
@@ -434,7 +433,7 @@ class TestABackgroundRunOwnsItsStream:
             await _drain()
 
         (own,) = last_await(carried).args[2:]
-        carried.assert_awaited_once_with(CONVERSATION, "u1", own, how=Carried.DETACHED)
+        carried.assert_awaited_once_with(CONVERSATION, "u1", own, detached=True)
         opened.assert_called_once_with(own, RunKind.QUEUED)
         assert last_await(finished).args[:3] == (CONVERSATION, "u1", own)
 

@@ -235,8 +235,6 @@ from app.services.conversation.sweeper import sweep_conversations
 from app.services.conversation.tool_cards import fold_cards
 from app.services.conversation.work_deltas import WorkDeltas, work_payloads
 from app.services.conversation.work_log import (
-    Carried,
-    HandOff,
     WorkReport,
     record_approval_decided,
     record_approval_requested,
@@ -260,7 +258,7 @@ from app.services.hil.open_items import (
     open_items,
 )
 from app.services.hil.prompts import INSTANT_DENY_FACT
-from app.services.llm_attribution import CallSubject, calling_with, work_request
+from app.services.llm_attribution import CallSubject, calling_with
 from app.services.llm_metering import recorded_call
 from app.services.notification.orchestrator import Notified
 from app.services.notification_service import notification_service
@@ -427,7 +425,6 @@ class Rig:
             self.conversation_id,
             self.user_id,
             task_id,
-            handoff=HandOff(request=work_request(agent_configurable(get_config()))),
         )
 
 
@@ -1908,7 +1905,7 @@ async def test_a_ledger_approval_is_held_by_the_logged_work_its_run_belongs_to(
         await work_of_run(rig.conversation_id, rig.user_id, "stream-1")
     await real_redis.set(f"{EXECUTOR_BUSY_PREFIX}{rig.conversation_id}", "stream-1:t1")
     held_by = await work_of_run(rig.conversation_id, rig.user_id, "stream-1")
-    assert await record_work_carried(rig.conversation_id, rig.user_id, "bg-1", how=Carried.DETACHED)
+    assert await record_work_carried(rig.conversation_id, rig.user_id, "bg-1", detached=True)
     detached = await work_of_run(rig.conversation_id, rig.user_id, "bg-1")
     await real_redis.set(f"{EXECUTOR_BUSY_PREFIX}{rig.conversation_id}", "stream-2:t-legacy")
     with pytest.raises(LookupError):
@@ -2670,13 +2667,12 @@ def _hand_off_work(
     """Do what call_executor and its executor do: start work, record its call, finish it."""
 
     async def work() -> None:
-        claim, batch, turn = turns.built[-1]
+        claim, batch, _turn = turns.built[-1]
         assert await record_work_started(
             step_turn_ref(claim, batch),
             rig.conversation_id,
             rig.user_id,
             "t1",
-            handoff=HandOff(request=work_request(agent_configurable(turn.config))),
         )
         await append_call(execution_id, _CALL)
         await record_work_finished(
@@ -2820,8 +2816,7 @@ async def test_one_message_is_one_request_in_the_ledger_through_the_reply_delive
     agents = [row.agent_name for row in rows]
     assert agents.count("comms_agent") == 3
     assert agents.count("executor_agent") == 1
-    [request] = {row.root_request_id for row in rows}
-    assert request is not None
+    assert {row.root_request_id for row in rows} == {f"{rig.conversation_id}:m1"}
 
 
 @pytest.mark.service

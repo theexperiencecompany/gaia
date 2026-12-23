@@ -40,7 +40,6 @@ from app.constants.llm_ledger import (
     LlmStep,
 )
 from app.models.agent_config import AgentConfigurable, StepTurnRef, agent_configurable
-from app.models.conversation_log_models import WorkRequest
 from app.services.analytics_service import AIFeature
 from shared.py.wide_events import log
 
@@ -304,14 +303,6 @@ def call_run(run: EnclosingRun, *, background: bool, user_id: str | None = None)
 
 def _booked_request_id(configurable: AgentConfigurable) -> str | None:
     return _named(configurable.get("booked_request_id") or configurable.get("root_request_id"))
-
-
-def work_request(configurable: AgentConfigurable) -> WorkRequest | None:
-    """Return what work the run starts is booked under: the run's own request and job; None when it names neither."""
-    request_id, job = _booked_request_id(configurable), _run_job(configurable)
-    return (
-        None if request_id is None or job is None else WorkRequest(request_id=request_id, job=job)
-    )
 
 
 def _named(value: object) -> str | None:

@@ -32,7 +32,7 @@ from app.models.execute_models import (
 )
 from app.models.hil_models import ApprovalLedgerDocument, ApprovalProposal
 from app.models.mail_models import DraftEmail
-from app.services.conversation.work_log import Carried, WorkReport
+from app.services.conversation.work_log import WorkReport
 from app.services.hil.connected_app import AppCall, AppPending, app_call_verdict
 from app.services.hil.draft_send import SentDraft, draft_digest
 from app.services.hil.fingerprint import approval_fingerprint
@@ -323,7 +323,7 @@ class TestAnAsk:
                 origin="connected app Claude (grant grant-claude)",
             ),
         )
-        world.carried.assert_awaited_once_with(CHAT_ID, USER_ID, row.task_id, how=Carried.DETACHED)
+        world.carried.assert_awaited_once_with(CHAT_ID, USER_ID, row.task_id, detached=True)
         announced = world.announced_approval()
         assert announced.description.headline == f"{HEADLINE} as {WORK_ACCOUNT}"
         assert announced == GatedApproval(
