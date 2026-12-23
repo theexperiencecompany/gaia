@@ -25,7 +25,7 @@ work behind a runner's setup.
   with the same outcomes, including "cannot run on base" for a test tree that
   does not collect there), `web-e2e-screen` and `bot-harness-e2e` (the
   screen-over-time e2e flows and the bot harness scenarios on the sim stack, when
-  their target's inputs changed; two shards each, every shard on its own stack;
+  their target's inputs changed; in shards, every shard on its own stack;
   their nx `events` leave out `pull_request`, so a regression there ejects the PR
   from the queue), `scan`, `docker-image`, `coverage` and `selfhost-e2e` (the
   `gaia up` + e2e journey, `selfhost-e2e.yml`; merge queue and dispatch

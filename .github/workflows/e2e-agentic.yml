@@ -55,8 +55,6 @@ jobs:
               filter: "{./apps/web}..."
           - name: Install Python and start the services
             uses: ./.github/actions/setup-python-test-env
-            with:
-              node: "false"
 
       # The e2e runner transpiles without checking. This is the only gate that
       # sees a broken fixture or locator contract before the browser runs.

@@ -408,7 +408,6 @@ jobs:
       - uses: ./.github/actions/setup-python-test-env
         with:
           services: "false"
-          node: "false"
 
       # Grafana's alert rules are managed objects, not Prometheus rule files; the
       # extractor derives a rule file from the single source of truth, then pint
@@ -498,7 +497,6 @@ jobs:
       - uses: ./.github/actions/setup-python-test-env
         with:
           services: "false"
-          node: "false"
 
       # TLC, the TLA+ model checker the protocol models run on, is a Java program.
       - name: Set up Java for TLC
@@ -580,7 +578,6 @@ jobs:
       - uses: ./.github/actions/setup-python-test-env
         with:
           services: "false"
-          node: "false"
 
       # Every check detect picked for this job, through nx (tools/ci/project.json and
       # the code projects' targets); a failed check's status is posted as it fails.
@@ -650,7 +647,6 @@ jobs:
       - uses: ./.github/actions/setup-python-test-env
         with:
           services: "false"
-          node: "false"
       # Every check here but go-connect needs node_modules: the bots scanner uses
       # the TS compiler API.
       - uses: ./.github/actions/setup-node-pnpm
@@ -763,7 +759,6 @@ jobs:
       - uses: ./.github/actions/setup-python-test-env
         with:
           services: "false"
-          node: "false"
       - uses: ./.github/actions/setup-node-pnpm
       - name: Run this job's checks through nx
         continue-on-error: true
@@ -983,7 +978,6 @@ jobs:
       - uses: ./.github/actions/setup-python-test-env
         with:
           services: "false"
-          node: "false"
       # semgrep (dataflow SAST bandit cannot do) and trivy (CVEs and secrets in the
       # tracked tree) are `audit.sh semgrep` / `audit.sh trivy`: pinned images, the
       # one command ci:local runs too.
@@ -1074,7 +1068,7 @@ jobs:
       SLICE_NAME: ${{ matrix.slice }}
       SLICE_PATHS: ${{ fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].paths }}
       SLICE_IGNORE: ${{ fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].ignore }}
-      SLICE_NODE: ${{ fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].node }}
+      SLICE_PACKAGES: ${{ fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].packages }}
       SLICE_SERVICES: ${{ fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].services }}
       SLICE_ENGINES: ${{ fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].engines }}
       SLICE_CHROMIUM: ${{ fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].chromium }}
@@ -1108,12 +1102,18 @@ jobs:
           # Commits and trees only; a diff or the base worktree fetches the blobs it
           # reads. Every blob of every branch took 25-35 s here.
           filter: blob:none
-      - uses: ./.github/actions/setup-python-test-env
-        with:
-          node: ${{ env.SLICE_NODE }}
-          services: ${{ env.SLICE_SERVICES }}
-          chromium: ${{ env.SLICE_CHROMIUM }}
-          models: ${{ env.SLICE_MODELS }}
+      - parallel:
+          - name: Install the Node packages this slice runs
+            if: env.SLICE_PACKAGES != ''
+            uses: ./.github/actions/setup-node-pnpm
+            with:
+              filter: ${{ env.SLICE_PACKAGES }}
+          - name: Install Python and start the services
+            uses: ./.github/actions/setup-python-test-env
+            with:
+              services: ${{ env.SLICE_SERVICES }}
+              chromium: ${{ env.SLICE_CHROMIUM }}
+              models: ${{ env.SLICE_MODELS }}
       # An engine slice runs real browser hosts: Chrome from the runner image and
       # Obscura as the obscura-bin job built it. A missing binary fails the slice.
       - name: Fetch the Obscura binaries the obscura-bin job built
@@ -1328,8 +1328,6 @@ jobs:
               filter: ${{ env.PACKAGES }}
           - name: Install Python and start the services
             uses: ./.github/actions/setup-python-test-env
-            with:
-              node: "false"
       - parallel:
           - name: Install the e2e browser
             if: env.SUITE == 'web:e2e-screen'
@@ -1581,8 +1579,6 @@ jobs:
       # of those reads node_modules or loads the embedding models.
       - uses: ./.github/actions/setup-python-test-env
         if: env.SHARD_POOL == 'services'
-        with:
-          node: "false"
       # Any other shard installs the way the lint lanes do. No services are
       # started, so nothing claims a test-services lane.
       - uses: ./.github/actions/setup-uv
@@ -1734,7 +1730,6 @@ jobs:
       - uses: ./.github/actions/setup-python-test-env
         with:
           services: "false"
-          node: "false"
           models: "true"
 
   # ── Quality gate (the one required check) ────────────────────────────────

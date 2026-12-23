@@ -1,11 +1,9 @@
 name: Setup Python test environment
 description: >
   Prepare the runner to execute the API pytest suite against live services:
-  install Node + pnpm deps (the device-bridge e2e tests drive the real
-  `gaia bridge` CLI via tsx; the artifact-validator tests build its bundle) when requested, sync Python deps with uv, install
-  headless Chromium when requested, and start
-  PostgreSQL/Redis/RabbitMQ containers on the local Docker
-  daemon.
+  sync Python deps with uv, install headless Chromium when requested, and start
+  PostgreSQL/Redis/RabbitMQ containers on the local Docker daemon. A job that also
+  needs Node runs setup-node-pnpm beside it.
 
 inputs:
   services:
@@ -13,15 +11,6 @@ inputs:
       Start the Postgres/Redis/RabbitMQ containers. tests/unit + tests/meta pass without any of them
       (verified: 10,542 passed, 0 errors, no containers), so the unit lane
       passes "false" and skips ~30-40s of boot plus four containers' RAM.
-    required: false
-    default: "true"
-  node:
-    description: >
-      Install Node + pnpm deps. tests/integration/real/test_device_bridge_e2e.py
-      drives the real `gaia bridge` CLI via tsx, and
-      tests/integration/services/test_openui_artifact_validate.py builds the
-      validator bundle with esbuild; a lane that runs neither should pass "false"
-      and skip ~45s warm / minutes cold.
     required: false
     default: "true"
   models:
@@ -55,10 +44,6 @@ runs:
         nohup bash scripts/ci/test-services.sh up > "$LOG" 2>&1 < /dev/null &
         echo "$!" > "${RUNDIR}/gaia-test-services-${RUNNER_INDEX:-0}.start.pid"
         echo "services starting in background (pid $!, log $LOG)"
-
-    - name: Setup Node.js + pnpm
-      if: inputs.node == 'true'
-      uses: ./.github/actions/setup-node-pnpm
 
     - uses: ./.github/actions/setup-uv
 

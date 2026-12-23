@@ -2,8 +2,7 @@
 # selfhost.sh — the self-host stack an end-to-end lane boots and drives.
 #
 # Subcommands:
-#   prepare        Free runner disk for two image builds and record this
-#                  checkout as the CLI's install, so `gaia up` boots it. The
+#   prepare        Record this checkout as the CLI's install, so `gaia up` boots it. The
 #                  record goes in the lane's own CLI config dir (GAIA_CONFIG_DIR),
 #                  never the developer's ~/.gaia.
 #   prebuild       Start building the images from this checkout in the background, so
@@ -32,7 +31,7 @@
 # Env contract:
 #   every command  RUNNER_TEMP: the lane's CLI config dir is $RUNNER_TEMP/gaia-config
 #                  (.selfhost-e2e/gaia-config in the checkout without it).
-#   prepare        GITHUB_ACTIONS (frees disk only on a runner).
+#   prepare        GITHUB_ACTIONS (installs system packages only on a runner).
 #   stub           LLM_STUB_PORT (default 9797), OUT_DIR, GITHUB_OUTPUT.
 #   up             IMAGE_TAG (optional: pull gaia + gaia-web at that tag; empty
 #                  builds both images from this checkout), WEB_URL (default
@@ -68,11 +67,7 @@ _service_container() {
 cmd_prepare() {
 
   if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
-    # The API (Rust + Python) and web (Next.js) image builds outgrow the stock
-    # runner's free disk; these toolchains are never used by this lane.
-    # In the background: deleting them took 90 s, and the build fills the disk slower.
     df -h /
-    nohup sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL >/dev/null 2>&1 &
     # What `gaia up` serves gaia.local with, and would stop to install itself.
     nohup sudo sh -c 'apt-get update -qq && apt-get install -y -qq avahi-utils' >/dev/null 2>&1 &
   fi

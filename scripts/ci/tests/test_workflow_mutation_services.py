@@ -64,7 +64,7 @@ def test_a_services_shard_skips_node_and_the_embedding_models(
     # loads the local models: the composite's defaults cost ~60 s per shard for nothing.
     composite = _step(shard_steps, "uses", "./.github/actions/setup-python-test-env")
 
-    assert composite.get("with", {}).get("node") == "false"
+    assert not [step for step in shard_steps if "setup-node-pnpm" in str(step.get("uses"))]
     assert composite.get("with", {}).get("models", "false") == "false"
 
 

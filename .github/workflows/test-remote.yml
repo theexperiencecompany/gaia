@@ -48,9 +48,9 @@ jobs:
       # Before the services boot: a typo is a one-second failure, not a four-minute one.
       - name: Validate the test paths
         run: bash scripts/ci/pytest.sh files --validate-only
+      - uses: ./.github/actions/setup-node-pnpm
       - uses: ./.github/actions/setup-python-test-env
         with:
-          node: "true"
           services: "true"
           chromium: "true"
           models: "true"
