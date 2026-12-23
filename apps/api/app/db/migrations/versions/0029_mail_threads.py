@@ -88,7 +88,8 @@ def downgrade() -> None:
 
 
 def _last_day_index(where: str) -> None:
-    op.drop_index("ix_tasks_expires_at", table_name="tasks")
+    # One small table, in the release's own transaction: nothing waits on the lock for long.
+    op.execute("-- squawk-ignore require-concurrent-index-deletion\nDROP INDEX ix_tasks_expires_at")
     op.create_index("ix_tasks_expires_at", "tasks", ["expires_at"], postgresql_where=sa.text(where))
 
 

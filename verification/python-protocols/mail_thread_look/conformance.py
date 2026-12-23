@@ -82,8 +82,8 @@ class _Replay:
             ),
         )
         await self.db.execute(
-            "INSERT INTO task_triggers (id, task_id, user_id, kind, set_by, trigger_name, integration_id)"
-            " VALUES ($1, $2, $3, 'event', 'gaia', 'gmail_new_message', 'gmail')",
+            "INSERT INTO task_triggers (id, task_id, user_id, kind, set_by, trigger_name)"
+            " VALUES ($1, $2, $3, 'event', 'gaia', 'gmail_new_message')",
             HEARS,
             made.id,
             USER_ID,
