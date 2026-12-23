@@ -40,8 +40,9 @@ from app.services.email.models import EmailMessage
 from app.services.notification import email_templates
 from app.services.notification.channels import email as email_module
 from app.services.notification.channels.email import EmailChannelAdapter, PlainEmail
-from app.services.notification.unsubscribe import _SALT
+from app.services.notification.unsubscribe import _SALT, build_unsubscribe_url
 from app.services.notification_service import EMAIL_RENDERERS
+from tests.helpers import last_await
 
 _USER_ID = "c6c289e49e9c05b214586038"
 _UNSUB_SECRET = "test-unsub-secret"
@@ -196,7 +197,7 @@ def _mock_send() -> AsyncMock:
 
 def _sent_body(send: AsyncMock) -> dict[str, Any]:
     """Return the last message, keyed the way the provider's API names its fields."""
-    (message,) = send.await_args.args
+    (message,) = last_await(send).args
     assert isinstance(message, EmailMessage)
     return {
         "from": message.sender,
@@ -585,3 +586,12 @@ class TestDeliverFailures:
 
         with pytest.raises(RuntimeError, match="provider down"):
             await _adapter().deliver(_content(), _USER_ID)
+
+
+def test_an_unsubscribe_link_cannot_be_signed_without_its_secret(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "EMAIL_UNSUBSCRIBE_SECRET", None)
+
+    with pytest.raises(RuntimeError, match=r"^EMAIL_UNSUBSCRIBE_SECRET is not set$"):
+        build_unsubscribe_url("u-1")

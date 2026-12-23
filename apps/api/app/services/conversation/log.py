@@ -8,6 +8,7 @@ from app.models.conversation_log_models import (
     Effect,
     Entry,
     KickStep,
+    Preempt,
     StartAck,
     StopBrowser,
     WithdrawApprovals,
@@ -98,4 +99,6 @@ async def run_effect(
             await effects.withdraw_approvals(conversation_id, user_id, effect)
         case StartAck(message_id=message_id):
             await effects.start_ack(conversation_id, user_id, message_id)
+        case Preempt():
+            pass
     return None

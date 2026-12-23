@@ -237,12 +237,12 @@ class TestReturnValue:
 
     async def test_a_retried_model_attempt_is_not_part_of_the_answer(self):
         """A retried call streams each attempt under its own message id in one node run; only the last one counts."""
-        node_run = {"langgraph_checkpoint_ns": "agent:7f3"}
+        node_run = "agent:7f3"
         _, outcome, _ = await run_subagent(
             flat(
                 message(
                     _announcing("run-1", "Let me fetch the mail.", "GMAIL_FETCH_MESSAGES"),
-                    **node_run,
+                    langgraph_checkpoint_ns=node_run,
                 ),
                 tool_message("3 unread", tool_call_id="tc_1", name="GMAIL_FETCH_MESSAGES"),
                 message(

@@ -17,9 +17,66 @@ Design philosophy: find what breaks, not what passes.
 
 from __future__ import annotations
 
+from typing import NotRequired, TypedDict
+
 _ACK = "Got it."
 
-SCENARIOS: list[dict] = [
+
+class Turn(TypedDict):
+    role: str
+    content: str
+    day_offset: NotRequired[int]
+
+
+class Probe(TypedDict):
+    query: str
+    must_contain: list[str]
+    must_not_contain: list[str]
+    description: str
+    is_negative: NotRequired[bool]
+
+
+class Scenario(TypedDict):
+    id: str
+    category: str
+    turns: list[Turn]
+    probes: list[Probe]
+
+
+class ProbeResult(TypedDict):
+    scenario_id: str
+    category: str
+    probe: str
+    description: str
+    passed: bool
+    latency_s: float
+    recalled_text: str
+    must_contain: list[str]
+    must_not_contain: list[str]
+    missing_terms: list[str]
+    forbidden_found: list[str]
+    is_negative: bool
+
+
+class LmeTurn(TypedDict):
+    role: str
+    content: str
+    has_answer: NotRequired[bool]
+
+
+class LmeItem(TypedDict):
+    """One LongMemEval question, as its dataset file holds it."""
+
+    question_id: str
+    question_type: str
+    question: str
+    question_date: str
+    answer: object
+    haystack_dates: list[str]
+    haystack_sessions: list[list[LmeTurn]]
+
+
+SCENARIOS: list[Scenario] = [
     # ─────────────────────────────────────────────────────────────────────────
     # CATEGORY 1: SINGLE_HOP — basic factual recall
     # ─────────────────────────────────────────────────────────────────────────

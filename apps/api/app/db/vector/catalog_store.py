@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 import hashlib
 import json
 import re
-from typing import cast
+from typing import cast, override
 
 from langchain_core.embeddings import Embeddings
 from langgraph.store.base import (
@@ -175,10 +175,12 @@ class CatalogStore(BaseStore):
         super().__init__()
         self._unembedded: dict[DocKey, _WaitingDoc] = {}
 
+    @override
     def batch(self, ops: Iterable[Op]) -> list[Result]:
         """Not supported: the store's engine is bound to the running event loop."""
         raise NotImplementedError("CatalogStore is async only; use abatch")
 
+    @override
     async def abatch(self, ops: Iterable[Op]) -> list[Result]:
         """Run get and search ops, then apply the puts; list_namespaces is not supported.
 

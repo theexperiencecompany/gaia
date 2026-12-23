@@ -8,7 +8,7 @@ production build_comms_graph and CheckpointerManager, and PostgreSQL checkpointi
 for real, so deleting any of them fails these tests immediately.
 """
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 import contextlib
 
 # ---------------------------------------------------------------------------
@@ -21,6 +21,7 @@ from uuid import uuid4
 
 from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from langgraph.store.base import BaseStore
@@ -68,7 +69,7 @@ COMMS_GRAPH_NODES = {
 # ---------------------------------------------------------------------------
 
 
-def _thread_config(extra: dict[str, Any] | None = None) -> dict:
+def _thread_config(extra: dict[str, Any] | None = None) -> RunnableConfig:
     """Return a LangGraph config dict with a unique thread_id and user_id."""
     configurable: dict[str, Any] = {
         "thread_id": str(uuid4()),
@@ -162,7 +163,7 @@ def _recording_hook(name: str, real: Callable, calls: list[str]) -> Callable:
 
 
 @contextlib.contextmanager
-def _record_hook_execution(names: list[str]) -> Iterator[list[str]]:
+def _record_hook_execution(names: list[str]) -> Generator[list[str]]:
     """Patch the named hooks with recording wrappers, in whichever module resolves them.
 
     Patched where each is looked up (pre_model_hooks or build_graph), because

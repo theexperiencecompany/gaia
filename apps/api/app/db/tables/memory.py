@@ -7,6 +7,7 @@ memory, and core documents. The dense vectors live in sibling pgvector tables.
 
 from datetime import date, datetime
 import re
+import typing
 from typing import Any
 import uuid
 
@@ -27,7 +28,7 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.dialects.postgresql import TSVECTOR, UUID
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, relationship
 from sqlalchemy.sql import func
 
 from app.constants.memory import (
@@ -47,11 +48,13 @@ from app.db.tables.columns import (
     AwareDateTime,
     OnDelete,
     created_at_column,
+    mapped_column,
     members,
     one_of,
     owned_reference,
     owner_key,
     updated_at_column,
+    vector,
 )
 
 # Weighted FTS document: content carries weight A, the category folder path
@@ -111,7 +114,7 @@ class MemoryRecord(Base):
     #: The conversation the memory was learned from, while it exists.
     source_conversation_id: Mapped[str | None] = mapped_column(Text, nullable=True)
     importance: Mapped[float] = mapped_column(
-        Float, default=DEFAULT_MEMORY_IMPORTANCE, nullable=False
+        Float(), default=DEFAULT_MEMORY_IMPORTANCE, nullable=False
     )
     search_tsv: Mapped[Any] = mapped_column(
         TSVECTOR,
@@ -170,7 +173,7 @@ class MemoryEmbedding(Base):
     user_id: Mapped[str] = mapped_column(
         Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
     )
-    embedding: Mapped[list[float]] = mapped_column(Vector(), nullable=False)
+    embedding: Mapped[list[float]] = mapped_column(vector(), nullable=False)
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
@@ -282,8 +285,9 @@ class MemoryEpisode(Base):
         Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
     )
     date: Mapped[date] = mapped_column(Date, nullable=False)
-    entries: Mapped[list["MemoryEpisodeEntry"]] = relationship(
-        order_by="MemoryEpisodeEntry.id", lazy="selectin", viewonly=True
+    entries: Mapped[list["MemoryEpisodeEntry"]] = typing.cast(
+        'Mapped[list["MemoryEpisodeEntry"]]',
+        relationship(order_by="MemoryEpisodeEntry.id", lazy="selectin", viewonly=True),
     )
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = created_at_column()
@@ -326,7 +330,7 @@ class MemoryEpisodeEmbedding(Base):
     user_id: Mapped[str] = mapped_column(
         Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
     )
-    embedding: Mapped[list[float]] = mapped_column(Vector(), nullable=False)
+    embedding: Mapped[list[float]] = mapped_column(vector(), nullable=False)
     created_at: Mapped[datetime] = created_at_column()
 
     __table_args__ = (
@@ -350,7 +354,7 @@ class MemoryConversationChunk(Base):
     #: The user's local date the conversation happened.
     date: Mapped[date] = mapped_column(Date, nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
-    embedding: Mapped[list[float]] = mapped_column(Vector(), nullable=False)
+    embedding: Mapped[list[float]] = mapped_column(vector(), nullable=False)
     created_at: Mapped[datetime] = created_at_column()
 
     __table_args__ = (

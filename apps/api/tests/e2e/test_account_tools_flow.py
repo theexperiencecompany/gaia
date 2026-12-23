@@ -15,6 +15,7 @@ or core/mutations.py fails these tests.
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 import pytest
 
@@ -202,6 +203,7 @@ class TestAccountToolsThroughGraph:
         )
 
         [tool_msg] = _tool_messages(result["messages"])
+        assert isinstance(tool_msg.content, str)
         assert tool_msg.content.startswith("Error:")
         assert "Invalid timezone 'Mars/Olympus_Mons'" in tool_msg.content
         _patched_seams.update_prefs.assert_not_awaited()
@@ -262,7 +264,8 @@ class TestHILWiring:
         assert "manage_linked_account" not in hil_constants.ALWAYS_ASK_TOOLS
 
     async def test_resolve_policy_asks_for_settings_even_when_hil_is_off(self, real_tool_registry):
-        request = SimpleNamespace(
+        request = MagicMock(
+            spec=ToolCallRequest,
             tool_call={"id": "c1", "name": "update_preferences", "args": {"timezone": "UTC"}},
             state={"messages": []},
         )

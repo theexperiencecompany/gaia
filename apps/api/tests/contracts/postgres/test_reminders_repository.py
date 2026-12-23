@@ -13,7 +13,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
-from tests.helpers import ensure_postgres_conversation
+from tests.helpers import ensure_postgres_conversation, present
 
 from app.db.repositories.reminders import RemindersRepository
 from app.models.reminder_models import (
@@ -65,6 +65,12 @@ async def _count(engine: AsyncEngine, user_id: str) -> int:
     )
     assert isinstance(count, int)
     return count
+
+
+async def _stop_after(repo: RemindersRepository, reminder_id: str) -> datetime | None:
+    reminder = await repo.get(reminder_id)
+    assert reminder is not None
+    return reminder.stop_after
 
 
 async def _age(engine: AsyncEngine, reminder_ids: list[str], at: datetime) -> None:
@@ -338,7 +344,7 @@ class TestRemindersScheduler:
         for skew in (-1, 1):
             assert (
                 await repo.claim_for_execution(
-                    rem.id, expected_scheduled_at=expected + timedelta(seconds=skew)
+                    rem.id, expected_scheduled_at=present(expected) + timedelta(seconds=skew)
                 )
                 is False
             )
@@ -562,10 +568,10 @@ async def test_only_cutoffs_the_retired_default_set_are_cleared(
     await _sql(pg_engine, "UPDATE reminders SET created_at = :at", at=created)
 
     assert await clear_default_reminder_cutoffs(apply=False) == 2
-    assert (await repo.get(ids["default"])).stop_after == cutoffs["default"]
+    assert await _stop_after(repo, ids["default"]) == cutoffs["default"]
     assert await clear_default_reminder_cutoffs(apply=True) == 2
 
-    left = {name: (await repo.get(reminder_id)).stop_after for name, reminder_id in ids.items()}
+    left = {name: await _stop_after(repo, reminder_id) for name, reminder_id in ids.items()}
     assert left == {**cutoffs, "default": None}
-    assert (await repo.get(paused.id)).stop_after is None
-    assert (await repo.get(finished.id)).stop_after == cutoffs["default"]
+    assert await _stop_after(repo, paused.id) is None
+    assert await _stop_after(repo, finished.id) == cutoffs["default"]

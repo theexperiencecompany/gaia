@@ -6,7 +6,7 @@ the loop guard. Replaced: the model (a ScriptedWorker), the tools, and the conte
 checkpointer, workspace and HIL-preference seams.
 """
 
-from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from types import SimpleNamespace
@@ -234,7 +234,7 @@ async def spawn_harness(
     execution_mode: str = "background",
     saver: BaseCheckpointSaver | None = None,
     context_tokens: int = 0,
-) -> AsyncIterator[SpawnHarness]:
+) -> AsyncGenerator[SpawnHarness]:
     """Wire the executor's real spawner over tools, the seams patched; saver defaults to in-memory."""
     saver = saver or InMemorySaver()
     registry = {t.name: t for t in tools}

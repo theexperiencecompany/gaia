@@ -9,7 +9,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped
 
 from app.db.postgresql import Base
 from app.db.tables.column_kinds import IdIssuer, provider_vocabulary
@@ -20,6 +20,7 @@ from app.db.tables.columns import (
     EnumText,
     OnDelete,
     created_at_column,
+    mapped_column,
     members,
     one_of,
     owned_reference,

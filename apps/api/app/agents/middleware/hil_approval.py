@@ -5,6 +5,8 @@ the gate's one adapter. The gate in app/services/hil/gate.py decides and never
 executes, so a blocked call is one the handler is simply not asked to run.
 """
 
+from typing import override
+
 from langchain.agents.middleware import AgentMiddleware
 from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.messages import ToolMessage
@@ -17,6 +19,7 @@ from app.services.hil.stamps import stamped_request
 class HILApprovalMiddleware(AgentMiddleware):
     """Middleware-chain adapter that puts regular tool calls to the HIL gate first."""
 
+    @override
     async def awrap_tool_call(
         self, request: ToolCallRequest, handler: Handler
     ) -> ToolMessage | Command[str]:

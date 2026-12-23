@@ -1,7 +1,7 @@
 import asyncio
 from collections.abc import ItemsView, Iterator, KeysView, Mapping, Sequence, ValuesView
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, cast, override
 
 from langchain_core.tools import BaseTool
 
@@ -11,6 +11,7 @@ from app.constants.browser import BROWSER_TOOL_CATEGORY, BrowserTool
 from app.constants.log_tags import LogTag
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
 from app.models.execute_models import ToolEffect
+from app.models.mcp_config import ComposioConfig, SubAgentConfig
 from app.models.oauth_models import OAuthIntegration
 from app.services.mcp.mcp_tools_service import RawToolMetadata, store_mcp_tools_batch
 from shared.py.wide_events import log
@@ -51,10 +52,11 @@ class DynamicToolDict(Mapping[str, BaseTool]):
     to be accessible to the agent.
     """
 
-    def __init__(self, registry: "ToolRegistry"):
+    def __init__(self, registry: "ToolRegistry") -> None:
         self._registry = registry
         self._extra_tools: dict[str, BaseTool] = {}
 
+    @override
     def __getitem__(self, key: str) -> BaseTool:
         # Check extra tools first (like activate_integration)
         if key in self._extra_tools:
@@ -65,6 +67,7 @@ class DynamicToolDict(Mapping[str, BaseTool]):
             return tool_dict[key]
         raise KeyError(key)
 
+    @override
     def __iter__(self) -> Iterator[str]:
         seen = set()
         for key in self._extra_tools:
@@ -76,11 +79,13 @@ class DynamicToolDict(Mapping[str, BaseTool]):
                 seen.add(key)
                 yield key
 
+    @override
     def __len__(self) -> int:
         return len(
             set(self._extra_tools.keys()) | set(self._registry._get_tool_dict_internal().keys())
         )
 
+    @override
     def __contains__(self, key: object) -> bool:
         return key in self._extra_tools or key in self._registry._get_tool_dict_internal()
 
@@ -88,18 +93,21 @@ class DynamicToolDict(Mapping[str, BaseTool]):
         """Add extra tools (like activate_integration) that aren't in the registry."""
         self._extra_tools.update(other)
 
+    @override
     def values(self) -> ValuesView[BaseTool]:
         """Return all tool values for ToolNode initialization."""
         all_tools = dict(self._registry._get_tool_dict_internal())
         all_tools.update(self._extra_tools)
         return all_tools.values()
 
+    @override
     def keys(self) -> KeysView[str]:
         """Return all tool names (registry + extras) as a KeysView."""
         all_tools = dict(self._registry._get_tool_dict_internal())
         all_tools.update(self._extra_tools)
         return all_tools.keys()
 
+    @override
     def items(self) -> ItemsView[str, BaseTool]:
         """Return all (name, tool) pairs from the registry plus extras."""
         all_tools = dict(self._registry._get_tool_dict_internal())
@@ -134,7 +142,7 @@ class Tool:
         is_core: bool = False,
         destructive: bool | None = None,
         effect: ToolEffect | None = None,
-    ):
+    ) -> None:
         self.tool = tool
         self.name = name or tool.name
         self.is_core = is_core
@@ -226,7 +234,7 @@ class ToolCategory:
         self,
         name: str,
         options: CategoryOptions | None = None,
-    ):
+    ) -> None:
         options = options or CategoryOptions()
         self.name = name
         self.space = options.space
@@ -297,7 +305,7 @@ class ToolCategory:
 class ToolInfo:
     """Metadata for a tool."""
 
-    def __init__(self, tool: BaseTool, space: str):
+    def __init__(self, tool: BaseTool, space: str) -> None:
         self.tool = tool
         self.space = space
 
@@ -838,27 +846,31 @@ class ToolRegistry:
         # and refuse connect, so indexing their toolkits only spends startup on
         # Composio round trips for tools nobody can reach.
         integrations = [
-            integration
+            (integration, composio_config, subagent_config)
             for integration in (all_integrations() if only is None else only)
             if (
                 integration.available
                 and integration.managed_by == "composio"
-                and integration.composio_config
-                and integration.subagent_config
-                and integration.subagent_config.has_subagent
+                and (composio_config := integration.composio_config)
+                and (subagent_config := integration.subagent_config)
+                and subagent_config.has_subagent
             )
         ]
 
         catalog_batch: list[tuple[str, list[RawToolMetadata]]] = []
         total = 0
 
-        async def load_metadata(integration: OAuthIntegration) -> None:
+        async def load_metadata(
+            integration: OAuthIntegration,
+            composio_config: ComposioConfig,
+            subagent_config: SubAgentConfig,
+        ) -> None:
             """Load tool metadata (setups, inputs) for the provider catalog."""
             nonlocal total
-            toolkit = integration.composio_config.toolkit
-            space = integration.subagent_config.tool_space
-            specific = integration.subagent_config.specific_tools
-            exclude = set(integration.subagent_config.exclude_tools or [])
+            toolkit = composio_config.toolkit
+            space = subagent_config.tool_space
+            specific = subagent_config.specific_tools
+            exclude = set(subagent_config.exclude_tools or [])
             try:
                 raw_tools = await composio_service.get_raw_tools_metadata(
                     tool_kit=toolkit, specific_tools=specific
@@ -903,13 +915,13 @@ class ToolRegistry:
         # return_exceptions so one toolkit's failure can't abort the whole
         # population run and leave the catalog half-indexed.
         results = await asyncio.gather(
-            *[load_metadata(i) for i in integrations], return_exceptions=True
+            *[load_metadata(*i) for i in integrations], return_exceptions=True
         )
-        for integration, result in zip(integrations, results):
+        for (_, composio_config, _), result in zip(integrations, results):
             if isinstance(result, Exception):
                 log.error(
                     f"{LogTag.TOOL} Catalog metadata population failed",
-                    toolkit=integration.composio_config.toolkit,
+                    toolkit=composio_config.toolkit,
                     error_type=type(result).__name__,
                 )
 

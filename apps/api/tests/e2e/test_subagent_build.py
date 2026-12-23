@@ -13,8 +13,9 @@ Gmail subagent that builds with none of its Gmail tools looks healthy and can do
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
+from langchain_core.tools import BaseTool
 import pytest
 
 from app.agents.core.subagents import base_subagent
@@ -24,6 +25,7 @@ from app.agents.core.subagents.base_subagent import (
 )
 from app.agents.tools.execute.dispatch import ToolExecutionResult
 from tests.factories import make_tool_call
+from tests.helpers import last_await
 
 pytestmark = pytest.mark.e2e
 
@@ -76,7 +78,7 @@ class TestScopedToolDict:
     async def test_the_execute_proxy_is_confined_to_this_subagent_s_tools(self, registry):
         """Execute resolves names globally, so the unscoped instance would let a Gmail subagent run any registered tool — the guard retrieve_tools returns ("They belong to the main executor") becomes advice it can route around."""
         scoped, _ = build_scoped_tool_dict(registry, "gmail", True)
-        scoped["a_tool_added_later"] = object()
+        scoped["a_tool_added_later"] = MagicMock(spec=BaseTool)
 
         with patch(
             "app.agents.tools.execute.execute_tool.dispatch_tool",
@@ -90,7 +92,7 @@ class TestScopedToolDict:
                 config={"configurable": {"user_id": "u1"}},
             )
 
-        passed = dispatch.await_args.kwargs["space"].tool_names
+        passed = last_await(dispatch).kwargs["space"].tool_names
         assert "SLACK_SEND_MESSAGE" not in passed
         assert {"read", "bash", "a_tool_added_later"} <= passed
 
@@ -106,7 +108,11 @@ class TestDeclaredToolResolution:
     """resolve_declared_tools is the one place a declaration meets reality."""
 
     def test_declared_tools_that_exist_are_kept_in_order(self):
-        scoped = {"a": object(), "b": object(), "c": object()}
+        scoped: dict[str, BaseTool] = {
+            "a": MagicMock(spec=BaseTool),
+            "b": MagicMock(spec=BaseTool),
+            "c": MagicMock(spec=BaseTool),
+        }
 
         assert resolve_declared_tools(["c", "a"], scoped, provider="gmail", kind="auto_bind") == [
             "c",
@@ -115,7 +121,7 @@ class TestDeclaredToolResolution:
 
     def test_a_missing_declaration_is_reported_not_swallowed(self):
         """The warning must name the provider and the missing tools, since the cause is always upstream — a category that never registered, or a renamed tool slug."""
-        scoped = {"read": object()}
+        scoped: dict[str, BaseTool] = {"read": MagicMock(spec=BaseTool)}
 
         with patch.object(base_subagent, "log") as mock_log:
             kept = resolve_declared_tools(
@@ -129,7 +135,7 @@ class TestDeclaredToolResolution:
         assert kwargs.get("missing_tools") == sorted(GMAIL_AUTO_BIND)
 
     def test_a_partially_missing_declaration_reports_only_what_is_missing(self):
-        scoped = {"GMAIL_FETCH_MESSAGES": object()}
+        scoped: dict[str, BaseTool] = {"GMAIL_FETCH_MESSAGES": MagicMock(spec=BaseTool)}
 
         with patch.object(base_subagent, "log") as mock_log:
             kept = resolve_declared_tools(
@@ -145,18 +151,23 @@ class TestDeclaredToolResolution:
         """Most subagents declare no auto-bind set at all; that is normal."""
         with patch.object(base_subagent, "log") as mock_log:
             assert (
-                resolve_declared_tools(None, {"read": object()}, provider="x", kind="auto_bind")
+                resolve_declared_tools(
+                    None, {"read": MagicMock(spec=BaseTool)}, provider="x", kind="auto_bind"
+                )
                 == []
             )
             assert (
-                resolve_declared_tools([], {"read": object()}, provider="x", kind="auto_bind") == []
+                resolve_declared_tools(
+                    [], {"read": MagicMock(spec=BaseTool)}, provider="x", kind="auto_bind"
+                )
+                == []
             )
 
         assert not mock_log.warning.called
 
     def test_everything_resolving_is_not_a_warning(self):
         """Control: without it, warning unconditionally would satisfy the tests above."""
-        scoped = {name: object() for name in GMAIL_AUTO_BIND}
+        scoped: dict[str, BaseTool] = {name: MagicMock(spec=BaseTool) for name in GMAIL_AUTO_BIND}
 
         with patch.object(base_subagent, "log") as mock_log:
             kept = resolve_declared_tools(

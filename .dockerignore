@@ -5,7 +5,6 @@ __pycache__
 *.pyo
 *.egg-info
 .pytest_cache
-.mypy_cache
 .ruff_cache
 
 # Node
@@ -55,6 +54,5 @@ selfhost-e2e
 **/__pycache__
 **/*.pyc
 **/.pytest_cache
-**/.mypy_cache
 **/.ruff_cache
 **/.venv

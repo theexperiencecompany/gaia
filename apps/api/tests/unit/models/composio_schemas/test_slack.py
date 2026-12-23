@@ -7,6 +7,7 @@ from app.models.composio_schemas.slack import (
     SlackChannelCreatedPayload,
     SlackReceiveMessagePayload,
 )
+from tests.helpers import unchecked
 
 
 class TestSlackReceiveMessagePayload:
@@ -33,7 +34,7 @@ class TestSlackReceiveMessagePayload:
 
     def test_wrong_type_attachments(self):
         with pytest.raises(ValidationError):
-            SlackReceiveMessagePayload(attachments=["not", "a", "dict"])
+            unchecked(SlackReceiveMessagePayload)(attachments=["not", "a", "dict"])
 
 
 class TestSlackChannelCreatedPayload:

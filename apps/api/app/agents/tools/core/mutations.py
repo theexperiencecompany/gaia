@@ -13,6 +13,7 @@ set by ``ALWAYS_ASK_TOOLS`` (app.constants.hil), never inside the wrapper.
 """
 
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 
 from langchain_core.runnables.config import RunnableConfig
 from langchain_core.tools import BaseTool, tool
@@ -33,6 +34,14 @@ def user_id_from_config(config: RunnableConfig | None) -> str | None:
     return (user_id or "").strip() or None
 
 
+@dataclass(frozen=True)
+class AfterSuccess:
+    """What a successful mutation also does: refresh a projection, capture an event."""
+
+    resync: Callable[[str], None] | None = None
+    event: ServerEvent | None = None
+
+
 def define_mutation_tool(
     *,
     name: str,
@@ -40,17 +49,18 @@ def define_mutation_tool(
     description: str,
     args_model: type[BaseModel],
     apply: Callable[..., Awaitable[str]],
-    resync: Callable[[str], None] | None = None,
-    event: ServerEvent | None = None,
+    after: AfterSuccess | None = None,
 ) -> BaseTool:
     """Build a state-changing tool around ``apply``.
 
     ``apply(user_id, **args)`` runs the real mutation through the owning
     service/repository and returns the agent-facing confirmation text; raise
-    ``AppError`` (or anything else) to fail the call loud. ``event`` is captured
-    only on success. ``resync`` schedules the owning area's projection refresh,
+    ``AppError`` (or anything else) to fail the call loud. ``after.event`` is
+    captured only on success. ``after.resync`` schedules the owning area's projection refresh,
     fire-and-forget.
     """
+
+    follow_up = after or AfterSuccess()
 
     @tool(name, description=description, args_schema=args_model)
     async def _mutation(config: RunnableConfig, **kwargs: object) -> str:
@@ -72,10 +82,10 @@ def define_mutation_tool(
             )
             return f"Error: {name} did not complete ({type(e).__name__})."
 
-        if event is not None:
-            capture(UserId(user_id), event)
-        if resync is not None:
-            resync(user_id)
+        if follow_up.event is not None:
+            capture(UserId(user_id), follow_up.event)
+        if follow_up.resync is not None:
+            follow_up.resync(user_id)
         return result
 
     return _mutation
@@ -86,4 +96,4 @@ def mutation_failure_text(error: AppError) -> str:
     return f"Error: {error.message}" + (f" Fix: {error.fix}" if error.fix else "")
 
 
-__all__ = ["define_mutation_tool", "mutation_failure_text", "user_id_from_config"]
+__all__ = ["AfterSuccess", "define_mutation_tool", "mutation_failure_text", "user_id_from_config"]

@@ -15,12 +15,13 @@ record_interruption closes that gap after the run has stopped:
 Provider validity is app.agents.llm.transcript's job, not this module's.
 """
 
+from collections.abc import Set as AbstractSet
 from typing import TypedDict, cast
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolCall, ToolMessage
 from langchain_core.runnables import RunnableConfig
-from langgraph.graph.state import CompiledStateGraph
 
+from app.agents.core.graph_manager import CompiledAgentGraph
 from app.agents.core.thread_writes import with_message_ids
 from app.constants.log_tags import LogTag
 from app.models.agent_models import AgentConfigurable, agent_configurable
@@ -87,7 +88,7 @@ def build_interruption_messages(messages: list[AnyMessage]) -> list[AnyMessage]:
     return [*backfill, marker]
 
 
-def _calls_any(message: AIMessage, call_ids: set[str | None]) -> bool:
+def _calls_any(message: AIMessage, call_ids: AbstractSet[str | None]) -> bool:
     tool_calls: list[ToolCall] = message.tool_calls
     return any(tc["id"] in call_ids for tc in tool_calls)
 
@@ -98,13 +99,13 @@ class _GraphValues(TypedDict, total=False):
     messages: list[AnyMessage]
 
 
-async def _thread(graph: CompiledStateGraph, config: RunnableConfig) -> list[AnyMessage]:
+async def _thread(graph: CompiledAgentGraph, config: RunnableConfig) -> list[AnyMessage]:
     state = await graph.aget_state(config)
-    values: _GraphValues = cast("_GraphValues", state.values or {}) if state else {}
+    values: _GraphValues = cast("_GraphValues", state.values or {})
     return values.get("messages", [])
 
 
-async def record_interruption(graph: CompiledStateGraph, config: RunnableConfig) -> None:
+async def record_interruption(graph: CompiledAgentGraph, config: RunnableConfig) -> None:
     """Write the interruption record into the thread's checkpoint.
 
     Must be called after the cancelled run has actually stopped (the astream

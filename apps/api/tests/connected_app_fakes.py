@@ -1,6 +1,6 @@
 """In-memory connected-app repositories: the finders the services call, with the predicates the SQL applies."""
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Final
@@ -269,7 +269,7 @@ class InMemoryConnectedAppClients:
 
 
 @contextmanager
-def serving_at(host: str) -> Iterator[None]:
+def serving_at(host: str) -> Generator[None]:
     """Serve the app at host, with the connected-apps addresses cached from it rebuilt on entry and exit."""
     with patch.object(settings, "HOST", host):
         authorization_server_addresses.cache_clear()

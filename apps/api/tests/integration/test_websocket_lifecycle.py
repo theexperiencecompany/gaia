@@ -11,7 +11,7 @@ mock WebSocket objects at the I/O boundary.
 
 import asyncio
 import json
-from typing import Any
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import fakeredis.aioredis
@@ -20,7 +20,7 @@ import pytest
 from app.constants.websocket import WEBSOCKET_BROADCAST_CHANNEL
 from app.core import websocket_broadcast_listener as listener
 from app.core.websocket_manager import WebSocketManager
-from app.db.redis import redis_cache
+from app.db.redis import AsyncRedisCommands, redis_cache
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -34,7 +34,7 @@ def _make_ws(*, closed: bool = False) -> AsyncMock:
     ws.close = AsyncMock()
     # Give each mock a unique id so set hashing works
     ws.__hash__ = MagicMock(return_value=id(ws))
-    ws.__eq__ = lambda self, other: self is other
+    ws.configure_mock(__eq__=lambda self, other: self is other)
     return ws
 
 
@@ -57,7 +57,7 @@ async def fake_redis():
     """Point redis_cache at an in-process Redis with real pub/sub semantics."""
     client = fakeredis.aioredis.FakeRedis(decode_responses=True)
     original = redis_cache.redis
-    redis_cache.redis = client
+    redis_cache.redis = cast(AsyncRedisCommands, client)
     yield client
     redis_cache.redis = original
     await client.aclose()

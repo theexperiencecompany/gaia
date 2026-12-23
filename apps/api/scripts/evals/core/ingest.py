@@ -17,30 +17,17 @@ Three things make this safe to actually run:
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
-from typing import cast
 
 from . import ingest_check, opiksink
 from .journal import RunJournal
 from .providers import EvalConfig
-from .runner import RUNS_DIR, SUITE_REGISTRY, Suite
+from .runner import RUNS_DIR, SUITE_REGISTRY, project_of
 from .seed import SEEDABLE_STATUSES, seed
-
-
-def _project_of(entry: Callable[[EvalConfig], Suite]) -> str:
-    """Return the Opik project a registered suite writes to.
-
-    SUITE_REGISTRY is annotated as a factory callable but actually holds the
-    Suite *classes*, which carry project as a class attribute. Narrowing once
-    here keeps the assumption in a single place; the real fix is to annotate the
-    registry as dict[str, type[Suite]] in runner.py.
-    """
-    return str(cast(type[Suite], entry).project)
-
+from .types import required
 
 #: Pilot stage 1: the smallest suite there is, so a broken rebuild is caught on
 #: three cases instead of two thousand.
@@ -83,7 +70,7 @@ def survey(runs_dir: Path = RUNS_DIR) -> list[RunInfo]:
             RunInfo(
                 run_id=run_dir.name,
                 suite=suite_name,
-                project=_project_of(suite),
+                project=project_of(suite),
                 cases=len(cases),
                 excluded=meta.get("excluded"),
                 status=str(meta.get("status") or "finished"),
@@ -104,7 +91,7 @@ def ingestable(runs: list[RunInfo]) -> list[RunInfo]:
 
 
 def suite_projects() -> dict[str, str]:
-    return {name: _project_of(suite) for name, suite in SUITE_REGISTRY.items()}
+    return {name: project_of(suite) for name, suite in SUITE_REGISTRY.items()}
 
 
 def teardown(base_url: str, *, dry_run: bool) -> list[str]:
@@ -124,7 +111,7 @@ def teardown(base_url: str, *, dry_run: bool) -> list[str]:
         return names
     client = opiksink.client("default")
     found = client.rest_client.projects.find_projects(page=1, size=200)
-    ids = [p.id for p in found.content if p.name in set(names)]
+    ids = [required(p.id) for p in found.content or [] if p.name in set(names)]
     if ids:
         client.rest_client.projects.delete_projects_batch(ids=ids)
     for name in names:
@@ -167,26 +154,33 @@ def verify(
     return not findings, ingest_check.render(all_facts, findings, unversioned)
 
 
+@dataclass(frozen=True)
+class Stage:
+    label: str
+    run_ids: set[str] | None
+    projects: set[str] | None
+
+
 def _stage(
     cfg: EvalConfig,
     base_url: str,
-    label: str,
-    run_ids: set[str] | None,
-    projects: set[str] | None,
+    stage: Stage,
     runs_dir: Path,
     *,
     dry_run: bool,
 ) -> bool:
-    count = "every run" if run_ids is None else f"{len(run_ids)} run(s)"
-    print(f"\n[ingest] === stage: {label} — {count} ===")
+    count = "every run" if stage.run_ids is None else f"{len(stage.run_ids)} run(s)"
+    print(f"\n[ingest] === stage: {stage.label} — {count} ===")
     if dry_run:
         print(f"[ingest] would seed {count}")
         return True
-    seed(cfg, runs_dir, only_runs=run_ids)
-    ok, report = verify(base_url, runs_dir, projects)
+    seed(cfg, runs_dir, only_runs=stage.run_ids)
+    ok, report = verify(base_url, runs_dir, stage.projects)
     print(report)
     if not ok:
-        print(f"[ingest] stage {label!r} FAILED verification — stopping before the next stage")
+        print(
+            f"[ingest] stage {stage.label!r} FAILED verification — stopping before the next stage"
+        )
     return ok
 
 
@@ -230,18 +224,18 @@ def rebuild(
         chosen = runs_in[:limit] if limit else runs_in
         return {r.run_id for r in chosen}, {r.project for r in chosen}
 
-    stages: list[tuple[str, set[str], set[str]]] = []
+    stages: list[Stage] = []
     if pilot:
         first_runs, first_projects = stage_for(PILOT_FIRST_SUITE)
         second_runs, second_projects = stage_for(PILOT_SECOND_SUITE, PILOT_SECOND_LIMIT)
-        stages.append((f"pilot 1 · {PILOT_FIRST_SUITE}", first_runs, first_projects))
-        stages.append((f"pilot 2 · {PILOT_SECOND_SUITE}", second_runs, second_projects))
-    stages.append(("full", {r.run_id for r in usable}, {r.project for r in usable}))
+        stages.append(Stage(f"pilot 1 · {PILOT_FIRST_SUITE}", first_runs, first_projects))
+        stages.append(Stage(f"pilot 2 · {PILOT_SECOND_SUITE}", second_runs, second_projects))
+    stages.append(Stage("full", {r.run_id for r in usable}, {r.project for r in usable}))
 
-    for label, run_ids, projects in stages:
-        if not run_ids:
-            print(f"[ingest] stage {label!r}: no runs on disk, skipping")
+    for stage in stages:
+        if not stage.run_ids:
+            print(f"[ingest] stage {stage.label!r}: no runs on disk, skipping")
             continue
-        if not _stage(cfg, base_url, label, run_ids, projects, runs_dir, dry_run=dry_run):
+        if not _stage(cfg, base_url, stage, runs_dir, dry_run=dry_run):
             return 1
     return 0

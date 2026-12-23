@@ -28,6 +28,7 @@ from app.models.short_link_models import RecordTarget, ShortLink, ShortLinkTarge
 from app.services.links.placeholders import LINK_NOTE, link_placeholder
 from app.services.openui_artifacts.create import ArtifactCreationError
 from app.services.openui_artifacts.generate import ArtifactRequest
+from tests.helpers import last_await
 
 _TOOL = "app.agents.tools.artifact_tool"
 CONFIG = RunnableConfig(
@@ -167,7 +168,7 @@ class TestCreateArtifact:
         ):
             result = await artifact_tool.create_artifact.ainvoke(ARGS, config=CONFIG)
 
-        request: ArtifactRequest = create.await_args.args[0]
+        request: ArtifactRequest = last_await(create).args[0]
         assert request == ArtifactRequest(
             kind=ArtifactKind.REPORT,
             brief="revenue is up 12%",
@@ -176,7 +177,7 @@ class TestCreateArtifact:
             today=date(2026, 11, 4),
             interactive=False,
         )
-        assert create.await_args.args[1] == "Q3 plan"
+        assert last_await(create).args[1] == "Q3 plan"
         link.assert_awaited_once_with(
             "user-1", RecordTarget(type=ShortLinkTargetType.OPENUI_ARTIFACT, id="a1")
         )
@@ -219,7 +220,7 @@ class TestCreateArtifact:
         ):
             await artifact_tool.create_artifact.ainvoke(INTERACTIVE_ARGS, config=CONFIG)
 
-        assert create.await_args.args[0].interactive is True
+        assert last_await(create).args[0].interactive is True
 
     async def test_artifacts_are_not_interactive_unless_asked(self, writer: MagicMock) -> None:
         with (
@@ -234,7 +235,7 @@ class TestCreateArtifact:
                 config=CONFIG, kind=ArtifactKind.REPORT, title="Q3 plan", brief="revenue is up 12%"
             )
 
-        assert create.await_args.args[0].interactive is False
+        assert last_await(create).args[0].interactive is False
 
     async def test_a_failed_artifact_is_announced_failed_and_its_problems_listed(
         self, writer: MagicMock

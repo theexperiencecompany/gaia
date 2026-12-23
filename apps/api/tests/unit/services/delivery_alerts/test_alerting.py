@@ -5,7 +5,7 @@ client, the user repository, the distributed lock and the ARQ enqueue.
 """
 
 import asyncio
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncGenerator, Iterator
 import contextlib
 from datetime import UTC, datetime, timedelta
 from typing import ClassVar
@@ -13,7 +13,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import fakeredis.aioredis
 import pytest
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, present
 import time_machine
 
 from app.constants.delivery_alerts import (
@@ -70,7 +70,7 @@ class FakeLock:
         FakeLock.made.append(self)
 
     @contextlib.asynccontextmanager
-    async def hold(self) -> AsyncIterator[bool]:
+    async def hold(self) -> AsyncGenerator[bool]:
         yield FakeLock.held
 
 
@@ -315,7 +315,7 @@ class TestReportingToTheWorker:
         ):
             await queue_delivery_failure(_failure(envelope_id="env-1"))
 
-        (queued_on, task, payload), _ = enqueue.await_args
+        (queued_on, task, payload), _ = present(enqueue.await_args)
         assert (queued_on, task) == (pool, RECORD_DELIVERY_FAILURE_TASK)
         await record_delivery_failure({}, payload)
         assert slack.replies[0][1].envelope_id == "env-1"

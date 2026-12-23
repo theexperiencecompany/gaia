@@ -9,6 +9,7 @@ from collections.abc import Iterator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from tests.helpers import last_await
 
 from app.constants.notifications import NotificationKind, ProactiveMessageClass
 from app.models.chat_models import ConversationSource
@@ -60,7 +61,7 @@ async def test_a_fired_reminder_is_one_notification_keyed_by_its_occurrence(
 ) -> None:
     await _deliver_reminder(_reminder(occurrence_count=3, source_conversation_id="conv-1"))
 
-    (request,) = notify.await_args.args
+    (request,) = last_await(notify).args
     assert request.id == notification_id(USER_ID, "reminder", REMINDER_ID, "3")
     assert request.content.title == "Water the plants"
     # Regression: code wrapped the title in bold markup, which Telegram showed as asterisks.
@@ -185,5 +186,5 @@ async def test_a_reminder_without_a_body_is_its_title_alone(notify: AsyncMock) -
         _reminder(payload=StaticReminderPayload(title="Stretch your back", body=""))
     )
 
-    (request,) = notify.await_args.args
+    (request,) = last_await(notify).args
     assert request.message == "Stretch your back"

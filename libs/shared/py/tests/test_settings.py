@@ -43,7 +43,7 @@ class TestBaseAppSettingsDefaults:
     def test_env_accepts_selfhost(self):
         # Self-hosted deployments boot every app with ENV=selfhost; without it
         # in the shared Literal each app would have to widen it per-subclass,
-        # which is an incompatible override under mypy.
+        # which is an incompatible override.
 
         with patch.dict(os.environ, {"ENV": "selfhost"}, clear=True):
             settings = BaseAppSettings()
@@ -62,7 +62,7 @@ class TestBaseAppSettingsDefaults:
     def test_extra_fields_allowed(self):
         with patch.dict(os.environ, {}, clear=True):
             settings = BaseAppSettings(CUSTOM_FIELD="hello")
-        assert settings.CUSTOM_FIELD == "hello"
+        assert settings.model_extra == {"CUSTOM_FIELD": "hello"}
 
 
 # ---------------------------------------------------------------------------
@@ -149,7 +149,7 @@ class TestCommonSettingsDefaults:
     def test_extra_fields_allowed(self):
         with patch.dict(os.environ, {}, clear=True):
             settings = CommonSettings(SOME_EXTRA="value")
-        assert settings.SOME_EXTRA == "value"
+        assert settings.model_extra == {"SOME_EXTRA": "value"}
 
 
 # ---------------------------------------------------------------------------

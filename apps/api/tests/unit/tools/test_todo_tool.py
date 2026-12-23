@@ -1,10 +1,11 @@
 """Unit tests for app.agents.tools.todo_tool."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, tzinfo
 import inspect
-from typing import Any, ClassVar, NamedTuple, cast
+from typing import Any, ClassVar, NamedTuple, Self, cast
 from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool, StructuredTool
 from pydantic import ValidationError
 import pytest
@@ -37,7 +38,7 @@ from app.models.todo_models import (
 from app.services.todos.errors import TodoNotFoundError
 from app.services.todos.todo_bulk_service import BulkCompletion
 from app.utils.timezone import Timezone
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await, present
 from tests.tool_helpers import tool_coroutine
 
 # Module-level patch: check_and_increment must return a plain dict, not an AsyncMock, so
@@ -66,13 +67,13 @@ class _UTCOnlyDateTime(datetime):
     """
 
     @classmethod
-    def now(cls, tz: datetime | None = None) -> datetime:  # type: ignore[override]  # mirrors datetime.now's optional-tz signature deliberately
+    def now(cls, tz: tzinfo | None = None) -> Self:
         if tz is None:
             return cls(2026, 6, 14, 20, 0)  # naive local read: previous day
         return cls(2026, 6, 15, 2, 0, tzinfo=UTC)
 
 
-def _make_config(user_id: str = FAKE_USER_ID) -> dict[str, Any]:
+def _make_config(user_id: str = FAKE_USER_ID) -> RunnableConfig:
     """Return a minimal RunnableConfig-like dict naming the run user and their IST home zone."""
     return {
         "configurable": {"user_id": user_id, "user_timezone": "Asia/Kolkata"},
@@ -231,7 +232,7 @@ class TestCreateTodo:
 
         from app.agents.tools.todo_tool import create_todo
 
-        result = await create_todo.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(create_todo)(
             config=_make_config(),
             title="Buy groceries",
         )
@@ -239,7 +240,7 @@ class TestCreateTodo:
         assert result["error"] is None
         assert result["todo"]["title"] == "Buy groceries"
         mock_service.assert_awaited_once()
-        created, owner = mock_service.await_args.args
+        created, owner = last_await(mock_service).args
         assert created.title == "Buy groceries"
         assert owner == FAKE_USER_ID
 
@@ -263,7 +264,7 @@ class TestCreateTodo:
         ):
             from app.agents.tools.todo_tool import create_todo
 
-            result = await create_todo.coroutine(config=config, title="Call the bank")  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            result = await tool_coroutine(create_todo)(config=config, title="Call the bank")
 
         assert result["todo"]["title"] == "Call the bank"
         queue.assert_not_called()
@@ -279,7 +280,7 @@ class TestCreateTodo:
 
         from app.agents.tools.todo_tool import create_todo
 
-        result = await create_todo.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(create_todo)(
             config=_make_config(),
             title="Buy groceries",
         )
@@ -305,7 +306,7 @@ class TestCreateTodo:
 
         from app.agents.tools.todo_tool import create_todo
 
-        result = await create_todo.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(create_todo)(
             config=_make_config(),
             title="Detailed task",
             description="A detailed description",
@@ -339,10 +340,10 @@ class TestListTodos:
 
         from app.agents.tools.todo_tool import list_todos
 
-        await list_todos.coroutine(config=_make_config(), overdue=True)  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        await tool_coroutine(list_todos)(config=_make_config(), overdue=True)
 
-        assert mock_service.await_args.kwargs["overdue"] is True
-        assert mock_service.await_args.kwargs["day_window"] == _IST_WINDOW
+        assert last_await(mock_service).kwargs["overdue"] is True
+        assert last_await(mock_service).kwargs["day_window"] == _IST_WINDOW
 
     @patch(f"{MODULE}.current_stream_writer")
     @patch(f"{MODULE}.get_all_todos_service", new_callable=AsyncMock)
@@ -357,7 +358,7 @@ class TestListTodos:
 
         from app.agents.tools.todo_tool import list_todos
 
-        result = await list_todos.coroutine(config=_make_config())  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(list_todos)(config=_make_config())
 
         assert result["error"] is None
         assert result["count"] == 3
@@ -375,7 +376,7 @@ class TestListTodos:
 
         from app.agents.tools.todo_tool import list_todos
 
-        await list_todos.coroutine(config=_make_config(), limit=200)  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        await tool_coroutine(list_todos)(config=_make_config(), limit=200)
 
         # Service should be called with limit=100 (capped)
         call_kwargs = mock_service.call_args
@@ -392,7 +393,7 @@ class TestListTodos:
 
         from app.agents.tools.todo_tool import list_todos
 
-        result = await list_todos.coroutine(config=_make_config())  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(list_todos)(config=_make_config())
 
         assert "Error listing todos" in result["error"]
         assert result["todos"] == []
@@ -409,7 +410,7 @@ class TestListTodos:
 
         from app.agents.tools.todo_tool import list_todos
 
-        result = await list_todos.coroutine(config=_make_config())  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(list_todos)(config=_make_config())
 
         assert result["error"] is None
         assert result["count"] == 0
@@ -437,7 +438,7 @@ class TestUpdateTodo:
 
         from app.agents.tools.todo_tool import update_todo
 
-        result = await update_todo.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(update_todo)(
             config=_make_config(),
             todo_id="todo-1",
             title="Updated Title",
@@ -459,7 +460,7 @@ class TestUpdateTodo:
 
         from app.agents.tools.todo_tool import update_todo
 
-        result = await update_todo.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(update_todo)(
             config=_make_config(),
             todo_id="todo-1",
             completed=True,
@@ -479,7 +480,7 @@ class TestUpdateTodo:
 
         from app.agents.tools.todo_tool import update_todo
 
-        result = await update_todo.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(update_todo)(
             config=_make_config(),
             todo_id="todo-1",
             title="New Title",
@@ -511,7 +512,7 @@ class TestDeleteTodo:
 
         from app.agents.tools.todo_tool import delete_todo
 
-        result = await delete_todo.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(delete_todo)(
             config=_make_config(),
             todo_id="todo-1",
         )
@@ -531,7 +532,7 @@ class TestDeleteTodo:
 
         from app.agents.tools.todo_tool import delete_todo
 
-        result = await delete_todo.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(delete_todo)(
             config=_make_config(),
             todo_id="nonexistent",
         )
@@ -670,7 +671,7 @@ class TestSemanticSearchTodos:
 
         from app.agents.tools.todo_tool import semantic_search_todos
 
-        result = await semantic_search_todos.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(semantic_search_todos)(
             config=_make_config(),
             query="tasks related to shopping",
         )
@@ -691,7 +692,7 @@ class TestSemanticSearchTodos:
 
         from app.agents.tools.todo_tool import semantic_search_todos
 
-        await semantic_search_todos.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        await tool_coroutine(semantic_search_todos)(
             config=_make_config(),
             query="anything",
             limit=100,
@@ -726,7 +727,7 @@ class TestGetTodoStatistics:
 
         from app.agents.tools.todo_tool import get_todo_statistics
 
-        result = await get_todo_statistics.coroutine(config=_make_config())  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(get_todo_statistics)(config=_make_config())
 
         assert result["error"] is None
         assert result["stats"]["total"] == 10
@@ -765,11 +766,11 @@ class TestGetTodayTodos:
 
         from app.agents.tools.todo_tool import get_today_todos
 
-        result = await get_today_todos.coroutine(config=_make_config())  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(get_today_todos)(config=_make_config())
 
         assert result["error"] is None
         assert result["count"] == 1
-        (user_arg, start, end), _ = mock_service.await_args
+        (user_arg, start, end), _ = present(mock_service.await_args)
         assert user_arg == FAKE_USER_ID
         assert start == _IST_TODAY_START
         assert end == _IST_TODAY_START + timedelta(days=1, microseconds=-1)
@@ -785,7 +786,7 @@ class TestGetTodayTodos:
 
         from app.agents.tools.todo_tool import get_today_todos
 
-        result = await get_today_todos.coroutine(config=_make_config())  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(get_today_todos)(config=_make_config())
 
         assert "Error getting today's todos" in result["error"]
         assert result["todos"] == []
@@ -811,7 +812,7 @@ class TestGetUpcomingTodos:
 
         from app.agents.tools.todo_tool import get_upcoming_todos
 
-        result = await get_upcoming_todos.coroutine(config=_make_config())  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(get_upcoming_todos)(config=_make_config())
 
         assert result["error"] is None
         assert result["count"] == 2
@@ -829,14 +830,14 @@ class TestGetUpcomingTodos:
 
         from app.agents.tools.todo_tool import get_upcoming_todos
 
-        result = await get_upcoming_todos.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(get_upcoming_todos)(
             config=_make_config(),
             days=14,
         )
 
         assert result["error"] is None
         assert result["count"] == 0
-        (user_arg, start, end), _ = mock_service.await_args
+        (user_arg, start, end), _ = present(mock_service.await_args)
         assert user_arg == FAKE_USER_ID
         tomorrow_start = _IST_TODAY_START + timedelta(days=1)
         assert start == tomorrow_start
@@ -864,7 +865,7 @@ class TestCreateProject:
 
         from app.agents.tools.todo_tool import create_project
 
-        result = await create_project.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(create_project)(
             config=_make_config(),
             name="New Project",
         )
@@ -899,7 +900,7 @@ class TestListProjects:
 
         from app.agents.tools.todo_tool import list_projects
 
-        result = await list_projects.coroutine(config=_make_config())  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(list_projects)(config=_make_config())
 
         assert result["error"] is None
         assert result["count"] == 1
@@ -926,13 +927,13 @@ class TestUpdateProject:
 
         from app.agents.tools.todo_tool import update_project
 
-        result = await update_project.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(update_project)(
             config=_make_config(), project_id="proj-1", name="Renamed"
         )
 
         assert result["error"] is None
         assert result["project"]["name"] == "Renamed"
-        project_id, request, user_id = mock_service.await_args.args
+        project_id, request, user_id = last_await(mock_service).args
         assert (project_id, request.name, user_id) == ("proj-1", "Renamed", FAKE_USER_ID)
 
 
@@ -962,7 +963,7 @@ class TestDeleteProject:
 
         from app.agents.tools.todo_tool import delete_project
 
-        result = await delete_project.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(delete_project)(
             config=_make_config(),
             project_id="proj-1",
         )
@@ -989,7 +990,7 @@ class TestDeleteProject:
 
         from app.agents.tools.todo_tool import delete_project
 
-        result = await delete_project.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(delete_project)(
             config=_make_config(),
             project_id="nonexistent",
         )
@@ -1020,7 +1021,7 @@ class TestGetTodosByLabel:
 
         from app.agents.tools.todo_tool import get_todos_by_label
 
-        result = await get_todos_by_label.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(get_todos_by_label)(
             config=_make_config(),
             label="work",
         )
@@ -1050,7 +1051,7 @@ class TestGetAllLabels:
 
         from app.agents.tools.todo_tool import get_all_labels
 
-        result = await get_all_labels.coroutine(config=_make_config())  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(get_all_labels)(config=_make_config())
 
         assert result["error"] is None
         assert len(result["labels"]) == 3
@@ -1088,7 +1089,7 @@ class TestBulkCompleteTodos:
 
         from app.agents.tools.todo_tool import bulk_complete_todos
 
-        result = await bulk_complete_todos.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(bulk_complete_todos)(
             config=_make_config(),
             todo_ids=["t1", "t2", "t3"],
         )
@@ -1110,7 +1111,7 @@ class TestBulkCompleteTodos:
 
         from app.agents.tools.todo_tool import bulk_complete_todos
 
-        result = await bulk_complete_todos.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(bulk_complete_todos)(
             config=_make_config(), todo_ids=["t1", "t2", "t3"]
         )
 
@@ -1139,7 +1140,7 @@ class TestBulkMoveTodos:
 
         from app.agents.tools.todo_tool import bulk_move_todos
 
-        result = await bulk_move_todos.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(bulk_move_todos)(
             config=_make_config(),
             todo_ids=["t1"],
             project_id="proj-2",
@@ -1172,7 +1173,7 @@ class TestBulkDeleteTodos:
 
         from app.agents.tools.todo_tool import bulk_delete_todos
 
-        result = await bulk_delete_todos.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(bulk_delete_todos)(
             config=_make_config(),
             todo_ids=["t1", "t2"],
         )
@@ -1193,7 +1194,7 @@ class TestBulkDeleteTodos:
 
         from app.agents.tools.todo_tool import bulk_delete_todos
 
-        result = await bulk_delete_todos.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(bulk_delete_todos)(
             config=_make_config(),
             todo_ids=["t1"],
         )
@@ -1232,7 +1233,7 @@ class TestAddChecklistItem:
         mock_update.return_value = updated
 
         async with captured_wide_event() as event:
-            result = await add_checklist_item.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            result = await tool_coroutine(add_checklist_item)(
                 config=_make_config(), todo_id="todo-1", title="Buy milk"
             )
 
@@ -1248,7 +1249,7 @@ class TestAddChecklistItem:
                 )
             }
         )
-        todo_id, update_data, user_id = mock_update.await_args.args
+        todo_id, update_data, user_id = last_await(mock_update).args
         assert (todo_id, user_id) == ("todo-1", FAKE_USER_ID)
         assert [(s.title, s.completed) for s in update_data.subtasks] == [
             ("Existing", True),
@@ -1264,7 +1265,7 @@ class TestAddChecklistItem:
     ) -> None:
         mock_get_todo.side_effect = RuntimeError("db down")
 
-        result = await add_checklist_item.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(add_checklist_item)(
             config=_make_config(), todo_id="todo-1", title="Buy milk"
         )
 
@@ -1291,7 +1292,7 @@ class TestUpdateChecklistItem:
         mock_update.return_value = updated
 
         async with captured_wide_event() as event:
-            result = await update_checklist_item.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            result = await tool_coroutine(update_checklist_item)(
                 config=_make_config(),
                 todo_id="todo-1",
                 item_id="sub-1",
@@ -1331,7 +1332,7 @@ class TestUpdateChecklistItem:
     ) -> None:
         mock_get_todo.return_value = _make_todo_response(subtasks=[])
 
-        result = await update_checklist_item.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(update_checklist_item)(
             config=_make_config(), todo_id="todo-1", item_id="nonexistent"
         )
 
@@ -1346,7 +1347,7 @@ class TestUpdateChecklistItem:
     ) -> None:
         mock_get_todo.side_effect = RuntimeError("db down")
 
-        result = await update_checklist_item.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(update_checklist_item)(
             config=_make_config(), todo_id="todo-1", item_id="sub-1", completed=True
         )
 
@@ -1373,7 +1374,7 @@ class TestDeleteChecklistItem:
         mock_update.return_value = updated
 
         async with captured_wide_event() as event:
-            result = await delete_checklist_item.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            result = await tool_coroutine(delete_checklist_item)(
                 config=_make_config(), todo_id="todo-1", item_id="sub-1"
             )
 
@@ -1404,7 +1405,7 @@ class TestDeleteChecklistItem:
     ) -> None:
         mock_get_todo.return_value = _make_todo_response(subtasks=[])
 
-        result = await delete_checklist_item.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(delete_checklist_item)(
             config=_make_config(), todo_id="todo-1", item_id="nonexistent"
         )
 
@@ -1419,7 +1420,7 @@ class TestDeleteChecklistItem:
     ) -> None:
         mock_get_todo.side_effect = RuntimeError("db down")
 
-        result = await delete_checklist_item.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(delete_checklist_item)(
             config=_make_config(), todo_id="todo-1", item_id="sub-1"
         )
 
@@ -1476,7 +1477,7 @@ class TestGetTodosSummary:
 
         from app.agents.tools.todo_tool import get_todos_summary
 
-        result = await get_todos_summary.coroutine(config=_make_config())  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(get_todos_summary)(config=_make_config())
 
         expected = {
             "today": pages.bucket("today", has_more=True),
@@ -1533,7 +1534,7 @@ class TestGetTodosSummary:
 
         from app.agents.tools.todo_tool import get_todos_summary
 
-        result = await get_todos_summary.coroutine(config=_make_config())  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(get_todos_summary)(config=_make_config())
 
         assert result["summary"]["next_deadline"] is None
         mock_todo_responses.assert_not_awaited()
@@ -1549,7 +1550,7 @@ class TestGetTodosSummary:
 
         from app.agents.tools.todo_tool import get_todos_summary
 
-        result = await get_todos_summary.coroutine(config=_make_config())  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+        result = await tool_coroutine(get_todos_summary)(config=_make_config())
 
         assert "Error getting todos summary" in result["error"]
         assert result["summary"] is None
@@ -1646,7 +1647,7 @@ class TestAnIdThatMatchesNoTodoNamesTheOneMeant:
         mock_list.return_value = _users_todos()
 
         async with captured_wide_event() as event:
-            result = await cast(StructuredTool, todo_tool_module.update_todo).coroutine(
+            result = await present(cast(StructuredTool, todo_tool_module.update_todo).coroutine)(
                 config=_make_config(), todo_id=_MISCOPIED, title="x"
             )
 
@@ -1675,7 +1676,7 @@ class TestAnIdThatMatchesNoTodoNamesTheOneMeant:
         mock_list.return_value = _users_todos()
 
         async with captured_wide_event() as event:
-            result = await cast(StructuredTool, todo_tool_module.delete_todo).coroutine(
+            result = await present(cast(StructuredTool, todo_tool_module.delete_todo).coroutine)(
                 config=_make_config(), todo_id=_MISCOPIED
             )
 
@@ -1709,9 +1710,9 @@ class TestAnIdThatMatchesNoTodoNamesTheOneMeant:
         mock_list.return_value = [_make_todo_response(id=_REAL, title="renew car insurance")]
 
         async with captured_wide_event() as event:
-            result = await cast(StructuredTool, todo_tool_module.bulk_delete_todos).coroutine(
-                config=_make_config(), todo_ids=[_SIBLING, _MISCOPIED, unrelated]
-            )
+            result = await present(
+                cast(StructuredTool, todo_tool_module.bulk_delete_todos).coroutine
+            )(config=_make_config(), todo_ids=[_SIBLING, _MISCOPIED, unrelated])
 
         assert result == {
             "success": False,

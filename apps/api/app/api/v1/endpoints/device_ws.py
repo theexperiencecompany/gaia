@@ -14,7 +14,7 @@ import asyncio
 import contextlib
 import json
 import time
-from typing import TypedDict
+from typing import TypedDict, cast
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, status
 from fastapi.exceptions import WebSocketException
@@ -228,7 +228,7 @@ async def _receive_loop(
         raw = await websocket.receive_text()
         state["last_recv"] = time.monotonic()
         try:
-            frame: BridgeFrame = json.loads(raw)
+            frame: BridgeFrame = cast("BridgeFrame", json.loads(raw))
         except json.JSONDecodeError:
             log.warning(f"{LogTag.API} Device sent malformed frame", device_id=device_id)
             continue
@@ -297,7 +297,10 @@ async def _down_relay(
     try:
         while True:
             message: PubSubMessage | None
-            message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)
+            message = cast(
+                "PubSubMessage | None",
+                await pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0),
+            )
             if message is None or message.get("type") != "message":
                 continue
             data = message["data"]

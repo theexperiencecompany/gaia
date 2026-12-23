@@ -22,7 +22,7 @@ from app.services.browser.storage_persistence import (
     load_storage_state,
     save_storage_state,
 )
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, present, unchecked
 
 
 class _Profiles:
@@ -75,7 +75,7 @@ async def test_save_then_load_round_trips_encrypted(profiles: _Profiles) -> None
     assert '"sid"' not in blob
 
     loaded = await load_storage_state("u1", "example.com")
-    assert loaded["cookies"][0]["name"] == "sid"
+    assert present(loaded)["cookies"][0]["name"] == "sid"
 
 
 def test_domain_candidates_walk_up_to_the_registrable_pair() -> None:
@@ -228,17 +228,17 @@ class TestCookieAppliesToHost:
 @pytest.mark.unit
 class TestSplitStorageStateByHost:
     def test_apex_site_keyed_by_its_host(self) -> None:
-        state = {
+        state: StorageState = {
             "cookies": [{"name": "s", "value": "1", "domain": ".github.com"}],
             "origins": [{"origin": "https://github.com", "localStorage": []}],
         }
-        slices = sp.split_storage_state_by_host(state)  # type: ignore[arg-type]  # passes a plain dict literal in place of the StorageState TypedDict
+        slices = sp.split_storage_state_by_host(state)
         assert set(slices) == {"github.com"}
         assert slices["github.com"]["cookies"][0]["name"] == "s"
         assert slices["github.com"]["origins"][0]["origin"] == "https://github.com"
 
     def test_shared_domain_cookie_lands_in_every_subdomain_slice(self) -> None:
-        state = {
+        state: StorageState = {
             "cookies": [
                 {"name": "SID", "value": "shared", "domain": ".google.com"},
                 {"name": "host_only", "value": "acc", "domain": "accounts.google.com"},
@@ -248,7 +248,7 @@ class TestSplitStorageStateByHost:
                 {"origin": "https://mail.google.com", "localStorage": []},
             ],
         }
-        slices = sp.split_storage_state_by_host(state)  # type: ignore[arg-type]  # passes a plain dict literal in place of the StorageState TypedDict
+        slices = sp.split_storage_state_by_host(state)
         assert set(slices) == {"google.com", "accounts.google.com", "mail.google.com"}
 
         # The shared .google.com session cookie must be seeded on every host a
@@ -264,36 +264,36 @@ class TestSplitStorageStateByHost:
 
     def test_export_with_no_cookies_key_still_splits_its_origins(self) -> None:
         """Still yield an origin's slice when a localStorage-only export omits cookies entirely."""
-        state = {"origins": [{"origin": "https://github.com", "localStorage": []}]}
+        state: StorageState = {"origins": [{"origin": "https://github.com", "localStorage": []}]}
 
-        slices = sp.split_storage_state_by_host(state)  # type: ignore[arg-type]  # passes a plain dict literal in place of the StorageState TypedDict
+        slices = sp.split_storage_state_by_host(state)
 
         assert set(slices) == {"github.com"}
         assert slices["github.com"]["cookies"] == []
 
     def test_export_with_no_origins_key_still_splits_its_cookies(self) -> None:
         """A cookies-only export omits origins entirely."""
-        state = {"cookies": [{"name": "s", "value": "1", "domain": ".github.com"}]}
+        state: StorageState = {"cookies": [{"name": "s", "value": "1", "domain": ".github.com"}]}
 
-        slices = sp.split_storage_state_by_host(state)  # type: ignore[arg-type]  # passes a plain dict literal in place of the StorageState TypedDict
+        slices = sp.split_storage_state_by_host(state)
 
         assert set(slices) == {"github.com"}
         assert slices["github.com"]["origins"] == []
 
     def test_entries_missing_their_domain_or_origin_are_ignored(self) -> None:
         """Neither crash the split nor create a junk slice for a cookie with no domain or an origin entry with no origin URL."""
-        state = {
+        state: StorageState = {
             "cookies": [
                 {"name": "good", "value": "1", "domain": "github.com"},
                 {"name": "orphan", "value": "2"},
             ],
             "origins": [
                 {"origin": "https://github.com", "localStorage": []},
-                {"localStorage": []},
+                unchecked({"localStorage": []}),  # an origin with no name
             ],
         }
 
-        slices = sp.split_storage_state_by_host(state)  # type: ignore[arg-type]  # passes a plain dict literal in place of the StorageState TypedDict
+        slices = sp.split_storage_state_by_host(state)
 
         assert set(slices) == {"github.com"}
         assert [c["name"] for c in slices["github.com"]["cookies"]] == ["good"]
@@ -352,14 +352,14 @@ class TestImportBrowserProfile:
             "upsert_storage_state_blob",
             AsyncMock(side_effect=lambda u, d, b, prov=None: saved.__setitem__((u, d), b)),
         )
-        state = {
+        state: StorageState = {
             "cookies": [
                 {"name": "a", "value": "1", "domain": ".github.com"},
                 {"name": "b", "value": "2", "domain": ".x.com"},
             ],
             "origins": [],
         }
-        imported = await sp.import_browser_profile("user-1", state)  # type: ignore[arg-type]  # passes a plain dict literal in place of the StorageState TypedDict
+        imported = await sp.import_browser_profile("user-1", state)
 
         assert {host for host, _ in imported} == {"github.com", "x.com"}
         assert {d for _, d in saved} == {"github.com", "x.com"}
@@ -367,7 +367,7 @@ class TestImportBrowserProfile:
     async def test_records_provenance_on_each_host(self, monkeypatch: pytest.MonkeyPatch) -> None:
         upsert = AsyncMock()
         monkeypatch.setattr(browser_profile_repository, "upsert_storage_state_blob", upsert)
-        state = {
+        state: StorageState = {
             "cookies": [
                 {"name": "a", "value": "1", "domain": ".github.com"},
                 {"name": "b", "value": "2", "domain": ".x.com"},
@@ -376,7 +376,7 @@ class TestImportBrowserProfile:
         }
         await sp.import_browser_profile(
             "user-1",
-            state,  # type: ignore[arg-type]  # passes a plain dict literal in place of the StorageState TypedDict
+            state,
             source_browser="Arc",
             source_ip="203.0.113.7",
         )

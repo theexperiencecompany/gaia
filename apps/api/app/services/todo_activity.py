@@ -176,7 +176,9 @@ def _waiting_entry(update: WaitingFieldChanges) -> ActivityFacts | None:
     """Return the facts of the waiting fields an update set, or None when it set none."""
     if "waiting_on" not in update.model_fields_set:
         return None
-    return {"waiting_on": update.waiting_on.value} if update.waiting_on else {}
+    if update.waiting_on:
+        return {"waiting_on": update.waiting_on.value}
+    return dict[str, str]()
 
 
 def _schedule_field_entries(

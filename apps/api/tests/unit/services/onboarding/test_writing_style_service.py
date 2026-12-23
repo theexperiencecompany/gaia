@@ -7,6 +7,8 @@ by one structured LLM call; both seams are faked, everything between them
 
 from unittest.mock import AsyncMock, patch
 
+from tests.helpers import last_await
+
 from app.agents.prompts.onboarding_prompts import WRITING_STYLE_PROMPT
 from app.constants.email import SENT_EMAIL_QUERY
 from app.models.mail_models import GmailMessagesResponse
@@ -70,14 +72,14 @@ class TestLearnWritingStyle:
         ):
             await learn_writing_style(USER, profession="lawyer")
 
-        assert llm.await_args.args == (
+        assert last_await(llm).args == (
             WritingStyleOutput,
             WRITING_STYLE_PROMPT.format(
                 profession="lawyer",
                 email_samples="\n---\n".join(LONG_BODY + f" ({i})" for i in range(5)),
             ),
         )
-        assert llm.await_args.kwargs == {
+        assert last_await(llm).kwargs == {
             "label": "onboarding_writing_style",
             "config": {"configurable": {"user_id": USER}},
         }
@@ -113,7 +115,7 @@ class TestLearnWritingStyle:
         ):
             await learn_writing_style(USER)
 
-        prompt: str = llm.await_args.args[1]
+        prompt: str = last_await(llm).args[1]
         assert "(29)" in prompt
         assert "(30)" not in prompt
 

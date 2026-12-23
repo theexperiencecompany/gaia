@@ -17,6 +17,7 @@ from tests.contracts.postgres.conftest import MakeUser
 import time_machine
 
 from app.config.rate_limits import RateLimitPeriod
+from app.constants.chat import ConversationSource
 from app.constants.llm import BackgroundCostChannel
 from app.db.repositories.llm_calls import DailyUsage, LLMCallsRepository
 from app.db.unit_of_work import current_unit, unit_of_work
@@ -44,7 +45,7 @@ async def repo(make_user: MakeUser) -> LLMCallsRepository:
     return LLMCallsRepository()
 
 
-def _call(user: str = USER, at: datetime = NOON, **overrides: object) -> LLMCallDocument:
+def _call(user: str | None = USER, at: datetime = NOON, **overrides: object) -> LLMCallDocument:
     fields: dict[str, object] = {
         "created_at": at,
         "user_id": user,
@@ -297,7 +298,10 @@ class TestAgainstTheBudgetWindows:
             input_tokens=1200, output_tokens=300, cached_tokens=800, reasoning_tokens=40
         )
         context = LLMCallContext(
-            agent_name="comms_agent", background=False, charge_to_budget=True, channel="web"
+            agent_name="comms_agent",
+            background=False,
+            charge_to_budget=True,
+            channel=ConversationSource("web"),
         )
         with time_machine.travel(NOON, tick=False):
             for request in ("req-1", "req-1", "req-2"):

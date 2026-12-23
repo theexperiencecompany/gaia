@@ -30,7 +30,7 @@ from app.services.mcp.mcp_utils import (
     wrap_tools_with_null_filter,
 )
 from app.utils import errors
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, unchecked
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -237,7 +237,7 @@ class TestWrapToolWithNullFilter:
         async def async_callback() -> None:
             pass
 
-        wrapped = wrap_tool_with_null_filter(tool, on_connection_error=async_callback)  # type: ignore[arg-type]  # stub callback narrows the declared callable signature
+        wrapped = wrap_tool_with_null_filter(tool, on_connection_error=unchecked(async_callback))
         with pytest.raises(TypeError, match="synchronous callable"):
             await wrapped._arun()
 

@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import Enum
 from types import NoneType
-from typing import Generic, TypeVar, get_args
+from typing import Generic, TypeVar, cast, get_args
 
 from bson import ObjectId
 from pydantic import BaseModel
@@ -102,7 +102,9 @@ class Shape(Generic[TDoc]):
 class _RepositoryMove(Generic[TDoc, TUpdate]):
     """One collection moved through its repository: parse, rows, read-back and export-back."""
 
-    def __init__(self, repository: _PostgresBase[TDoc, TUpdate], rules: Rules, shape: Shape[TDoc]):
+    def __init__(
+        self, repository: _PostgresBase[TDoc, TUpdate], rules: Rules, shape: Shape[TDoc]
+    ) -> None:
         self.repository = repository
         self.shape = shape
         self.model: type[TDoc] = repository.document_model
@@ -261,7 +263,8 @@ def stored_document(doc: BaseModel, row_id: str | None) -> RawDocument:
     dumped = plain(doc.model_dump(by_alias=True))
     if not isinstance(dumped, dict):
         raise TypeError(f"{type(doc).__name__} did not dump to a document")
-    return dumped if row_id is None else {**dumped, "_id": mongo_id(row_id)}
+    document = cast("RawDocument", dumped)
+    return document if row_id is None else {**document, "_id": mongo_id(row_id)}
 
 
 def _id_time(row_id: str) -> datetime | None:

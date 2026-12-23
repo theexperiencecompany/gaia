@@ -1,6 +1,7 @@
 """Webpage fetch failover behaviour and the httpx engine's HTML->markdown parse."""
 
 from collections.abc import Callable
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -345,3 +346,26 @@ async def test_httpx_fetcher_replaces_invalid_utf8_bytes() -> None:
         markdown = await HttpxFetcher().fetch("https://example.com/invalid-utf8")
 
     assert "bad \ufffd byte" in markdown
+
+
+async def test_a_firecrawl_scrape_without_a_key_names_it() -> None:
+    with pytest.raises(RuntimeError, match=r"^FIRECRAWL_API_KEY is not set$"):
+        await FirecrawlFetcher(None).fetch("https://example.com")
+
+
+def _firecrawl_returning(document: object) -> FirecrawlFetcher:
+    fetcher = FirecrawlFetcher("fc-key")
+    fetcher._client = MagicMock(scrape=MagicMock(return_value=document))
+    return fetcher
+
+
+async def test_a_firecrawl_scrape_returns_the_pages_markdown() -> None:
+    fetcher = _firecrawl_returning(SimpleNamespace(markdown="# Title"))
+
+    assert await fetcher.fetch("https://example.com") == "# Title"
+
+
+@pytest.mark.parametrize("document", [SimpleNamespace(markdown=""), SimpleNamespace()])
+async def test_a_firecrawl_scrape_without_markdown_fails_the_fetch(document: object) -> None:
+    with pytest.raises(FetchError, match="firecrawl returned no markdown"):
+        await _firecrawl_returning(document).fetch("https://example.com")

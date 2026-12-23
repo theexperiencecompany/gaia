@@ -6,8 +6,8 @@ capture the inner functions, then invoke them directly with mock auth_credential
 """
 
 from collections.abc import Callable
-from datetime import UTC, datetime
-from typing import Any
+from datetime import UTC, datetime, tzinfo
+from typing import Any, Self
 from unittest.mock import MagicMock, patch
 
 from langchain_core.runnables import RunnableConfig
@@ -15,6 +15,7 @@ import pytest
 import time_machine
 
 from app.models.common_models import GatherContextInput
+from app.utils.callables import callable_name
 
 # ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -35,7 +36,7 @@ def _make_capturing_composio() -> tuple[MagicMock, dict[str, Callable[..., Any]]
 
     def _custom_tool(**kwargs: Any) -> Callable[..., Any]:
         def wrapper(fn: Callable[..., Any]) -> Callable[..., Any]:
-            captured[fn.__name__] = fn
+            captured[callable_name(fn)] = fn
             return fn
 
         return wrapper
@@ -48,7 +49,7 @@ class _UTCOnlyDateTime(datetime):
     """datetime stand-in whose local-time now(None) reads the previous day, so an overdue check that computes "today" off a non-UTC clock fails these boundary assertions deterministically."""
 
     @classmethod
-    def now(cls, tz: datetime | None = None) -> datetime:  # type: ignore[override]  # mirrors datetime.now's optional-tz signature deliberately
+    def now(cls, tz: tzinfo | None = None) -> Self:
         if tz is None:
             return cls(2026, 6, 14, 20, 0)  # naive local read: previous day
         return cls(2026, 6, 15, 2, 0, tzinfo=UTC)

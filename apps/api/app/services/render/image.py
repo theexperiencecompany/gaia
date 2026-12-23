@@ -3,6 +3,7 @@
 import asyncio
 from dataclasses import dataclass
 import io
+from typing import cast
 
 from PIL import Image, ImageChops, ImageStat
 from playwright.async_api import FloatRect, Page
@@ -160,7 +161,7 @@ async def _fold_px(page: Page, options: ImageRenderOptions, clip: FloatRect | No
     """
     if options.fold_selector is None:
         return None
-    page_top: float | None = await page.evaluate(_FOLD_TOP_SCRIPT, options.fold_selector)
+    page_top = cast("float | None", await page.evaluate(_FOLD_TOP_SCRIPT, options.fold_selector))
     if page_top is None:
         return None
     top = page_top - (clip["y"] if clip else 0) - FOLD_CLEARANCE_PX
@@ -173,7 +174,7 @@ async def _paper_px(
     """Return the marked paper's box in image pixels before any trim, or None without a marker."""
     if options.paper_selector is None:
         return None
-    box: list[float] | None = await page.evaluate(_PAPER_BOX_SCRIPT, options.paper_selector)
+    box = cast("list[float] | None", await page.evaluate(_PAPER_BOX_SCRIPT, options.paper_selector))
     if box is None:
         return None
     left, top, right, bottom = box

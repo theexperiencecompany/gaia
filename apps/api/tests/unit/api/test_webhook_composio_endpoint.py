@@ -26,7 +26,7 @@ from app.services.composio.webhook_metrics import (
     create_composio_webhook_series,
 )
 from app.services.integrations.integration_expiry import AccountExpired
-from tests.helpers import series_labels
+from tests.helpers import last_await, series_labels
 from tests.integration_account_factories import EXPIRED_AT
 
 ENDPOINT = "/api/v1/webhook/composio"
@@ -513,7 +513,7 @@ class TestDeliveryGuards:
         verify.assert_awaited_once()
         # The real request, not a placeholder: the signature is computed over this
         # delivery's headers and body.
-        assert verify.await_args.args[0].url.path == ENDPOINT
+        assert last_await(verify).args[0].url.path == ENDPOINT
 
     async def test_the_delivery_id_claims_a_dedupe_key_that_expires(
         self, unauthed_client: AsyncClient
@@ -727,7 +727,7 @@ class TestBackgroundTriggerProcessing:
         await _endpoint()._process_webhook_event(handler, event)
 
         account_name.assert_awaited_once_with("user-1", "GMAIL_NEW_GMAIL_MESSAGE", "ca_personal")
-        assert handler.process_event.await_args.kwargs["data"] == {
+        assert last_await(handler.process_event).kwargs["data"] == {
             "payload": 1,
             "gaia_account_id": "acct_home",
             "gaia_account": "me@gmail.com",
@@ -773,7 +773,7 @@ class TestBackgroundTriggerProcessing:
 
         await _endpoint()._process_webhook_event(handler, event)
 
-        assert handler.process_event.await_args.kwargs["trigger_id"] == "uuid-1"
+        assert last_await(handler.process_event).kwargs["trigger_id"] == "uuid-1"
 
 
 def _webhook_count(metric: str, outcome: str) -> float:

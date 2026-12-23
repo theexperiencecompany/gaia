@@ -7,7 +7,7 @@ and flag reads, activity writes, analytics and the ARQ queue itself.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import ExitStack, contextmanager
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -21,7 +21,7 @@ SECRET = "test-secret-" + "x" * 32
 
 
 @contextmanager
-def lab_world(todos: InMemoryTodos) -> Iterator[AsyncMock]:
+def lab_world(todos: InMemoryTodos) -> Generator[AsyncMock]:
     """Patch the leaves of the run path onto todos; yields the queue mock."""
     enqueue = AsyncMock()
     with ExitStack() as stack:

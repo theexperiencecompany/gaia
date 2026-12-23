@@ -279,6 +279,15 @@ def _capture_transition(
                     billing_interval=data.payment_frequency_interval,
                 ),
             )
+        case (
+            SubscriptionEventKind.ACTIVATED
+            | SubscriptionEventKind.CANCELLED
+            | SubscriptionEventKind.EXPIRED
+            | SubscriptionEventKind.FAILED
+            | SubscriptionEventKind.ON_HOLD
+            | SubscriptionEventKind.PLAN_CHANGED
+        ):
+            pass
 
 
 def paid_person_properties(
@@ -485,7 +494,9 @@ async def apply_subscription_event(event: SubscriptionEvent) -> SubscriptionEven
             subscription_id=data.subscription_id,
             event_at=event.occurred_at.strftime(EVENT_TIME_FORMAT),
             # Guarded by ``_is_stale``: a row with no last event is never stale.
-            row_last_event_at=as_utc(row.last_event_at).strftime(EVENT_TIME_FORMAT),
+            row_last_event_at=as_utc(row.last_event_at).strftime(EVENT_TIME_FORMAT)
+            if row.last_event_at is not None
+            else None,
         )
         return SubscriptionEventResult(SubscriptionEventOutcome.STALE, row.user_id)
 

@@ -450,7 +450,7 @@ async def retain(
             # ``retain``'s signature stays ``list[dict[str, str]]`` because the same
             # list goes to the extractor; the turns are exactly ``TranscriptTurn``.
             user_id,
-            cast(list[TranscriptTurn], messages),
+            cast(list[TranscriptTurn], messages),  # ty: ignore[disjoint-cast]  # each turn is a plain dict with exactly these keys
             conversation_id=conversation_id,
             local_now=local_now,
         )
@@ -739,7 +739,8 @@ async def _store_conversation_chunks(
         nonlocal current, current_len
         if current:
             chunks.append("\n".join(current))
-            current, current_len = [], 0
+            current = []
+            current_len = 0
 
     for message in messages:
         content = message.get("content", "")

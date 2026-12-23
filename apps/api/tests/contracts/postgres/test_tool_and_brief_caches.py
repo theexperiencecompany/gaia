@@ -33,8 +33,11 @@ OTHER = "6812f0b3c9a14e2b7d5a91cd"
 START = datetime(2026, 10, 20, 7, 0, tzinfo=UTC)
 CLASSIFIER = f"openai:gpt-test:{'a' * 64}"
 OTHER_CLASSIFIER = f"openai:gpt-test:{'b' * 64}"
-SCHEMA_V1 = {"type": "object", "properties": {"a": {"type": "string"}}}
-SCHEMA_V2 = {"type": "object", "properties": {"a": {"type": "string"}, "b": {"type": "integer"}}}
+SCHEMA_V1: dict[str, object] = {"type": "object", "properties": {"a": {"type": "string"}}}
+SCHEMA_V2: dict[str, object] = {
+    "type": "object",
+    "properties": {"a": {"type": "string"}, "b": {"type": "integer"}},
+}
 
 pytestmark = pytest.mark.usefixtures("pg_engine")
 

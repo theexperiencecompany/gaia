@@ -165,7 +165,7 @@ def generate_skill_md(
         metadata=metadata or {},
     )
 
-    frontmatter: dict = {
+    frontmatter: dict[str, object] = {
         "name": name,
         "description": description,
         "target": target,

@@ -119,9 +119,9 @@ async def write_up_note(run: TodoRun) -> str:
 
     Read when the reply is written, so the todo's rules and its runs so far are current.
     """
-    async for attempt in TRANSIENT_STORE_RETRY.copy():
-        with attempt:
-            todo = await todo_repository.get_by_id(run.todo_id)
+    todo: TodoDocument | None = await TRANSIENT_STORE_RETRY.copy()(
+        todo_repository.get_by_id, run.todo_id
+    )
     return tracked_todo_delivery_note(
         run.title,
         _canvas_section(todo, CANVAS_STANDING_RULES_SECTION, STANDING_RULES_MAX_CHARS),
@@ -202,9 +202,9 @@ async def _send_once(finished: FinishedTodoRun) -> tuple[str, str] | None:
 
     None when there is no entry to write: the todo is gone, or this run already finished.
     """
-    async for attempt in TRANSIENT_STORE_RETRY.copy():
-        with attempt:
-            todo = await todo_repository.get_by_id(finished.todo_id)
+    todo: TodoDocument | None = await TRANSIENT_STORE_RETRY.copy()(
+        todo_repository.get_by_id, finished.todo_id
+    )
     if todo is None:
         log.warning(
             f"{LogTag.AGENT} todo run finished for a deleted todo", todo_id=finished.todo_id

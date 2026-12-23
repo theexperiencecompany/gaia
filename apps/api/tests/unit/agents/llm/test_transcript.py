@@ -1,8 +1,16 @@
 """provider_transcript: every tool call reaches a provider followed by exactly its results."""
 
+from collections.abc import Sequence
 from typing import Any
 
-from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages import (
+    AIMessage,
+    AnyMessage,
+    BaseMessage,
+    HumanMessage,
+    SystemMessage,
+    ToolMessage,
+)
 from langchain_core.prompt_values import ChatPromptValue, StringPromptValue
 import pytest
 
@@ -24,10 +32,12 @@ def _result(call_id: str, content: str = "found") -> ToolMessage:
     return ToolMessage(content=content, tool_call_id=call_id)
 
 
-def _shape(messages: list[AnyMessage]) -> list[tuple[str, str | None]]:
-    return [
-        (type(m).__name__, m.tool_call_id if isinstance(m, ToolMessage) else None) for m in messages
-    ]
+def _shape(messages: Sequence[object]) -> list[tuple[str, str | None]]:
+    shape: list[tuple[str, str | None]] = []
+    for m in messages:
+        assert isinstance(m, BaseMessage)
+        shape.append((type(m).__name__, m.tool_call_id if isinstance(m, ToolMessage) else None))
+    return shape
 
 
 def _reshaped(moved: int = 0, unfinished: int = 0, dropped: int = 0) -> list[dict[str, Any]]:
@@ -250,7 +260,11 @@ class TestProviderInput:
         shaped = provider_input(prompt)
 
         assert isinstance(shaped, list)
-        assert _shape(shaped) == [("AIMessage", None), ("ToolMessage", "a"), ("HumanMessage", None)]
+        assert _shape(shaped) == [
+            ("AIMessage", None),
+            ("ToolMessage", "a"),
+            ("HumanMessage", None),
+        ]
 
     def test_a_prompt_string_passes_through(self) -> None:
         assert provider_input("summarise this") == "summarise this"

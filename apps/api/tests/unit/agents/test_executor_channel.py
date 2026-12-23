@@ -43,7 +43,7 @@ from app.override.langgraph_bigtool.utils import (
     pop_injected_messages,
 )
 from app.services.cost_budget import get_request_tokens, record_model_call_usage
-from tests.helpers import captured_wide_event
+from tests.helpers import at, captured_wide_event
 
 CONVERSATION = "conv-1"
 FIRST_TURN_REQUEST = "root-req-first-turn"
@@ -63,7 +63,7 @@ RUN_CONFIG: RunnableConfig = {
 
 def _state(*messages: AnyMessage) -> State:
     """Build a graph state holding just these messages, the only key the drain reads."""
-    return cast(State, {"messages": list(messages)})
+    return {"messages": list(messages)}
 
 
 #: Pre-model hooks never read the store; the hook chain still hands one over.
@@ -272,7 +272,7 @@ class TestInbox:
             _state(*(as_interjection(entry) for entry in first)), CONFIG, STORE
         )
 
-        injected = result[INJECTED_MESSAGES_KEY]
+        injected = at(result, INJECTED_MESSAGES_KEY)
         assert len(injected) == 2
         assert "then check my email" in injected[1].content
 
@@ -494,7 +494,7 @@ class TestDrainHook:
 
         result = await drain_inbox_hook(_state(), CONFIG, STORE)
 
-        injected = [m.content for m in result[INJECTED_MESSAGES_KEY]]
+        injected = [m.content for m in at(result, INJECTED_MESSAGES_KEY)]
         assert "first thing" in injected[0]
         assert "second thing" in injected[1]
 

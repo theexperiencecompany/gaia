@@ -31,6 +31,7 @@ from app.services.device.device_auth import create_device_token, verify_device_t
 from app.services.refresh_credential import hash_refresh_token
 from app.services.voice_service import list_voices, set_user_voice
 from app.utils.errors import AppError
+from tests.helpers import last_await, present
 
 pytestmark = pytest.mark.e2e
 
@@ -183,7 +184,8 @@ class TestDevicePairingHandshake:
             assert first_poll.status == "approved"
             # The daemon gets the credential the row was created with.
             assert (
-                hash_refresh_token(first_poll.refresh_token) == session.added[0].refresh_token_hash
+                hash_refresh_token(present(first_poll.refresh_token))
+                == session.added[0].refresh_token_hash
             )
 
             # The daemon consumes the approval — a second poll finds nothing.
@@ -214,7 +216,7 @@ class TestWebsocketFanout:
             await manager.broadcast_to_user(USER_ID, {"type": "ping"})
 
         redis.publish.assert_awaited_once()
-        channel, payload = redis.publish.await_args.args
+        channel, payload = last_await(redis.publish).args
         body = json.loads(payload)
         assert body["user_id"] == USER_ID
         assert body["message"] == {"type": "ping"}

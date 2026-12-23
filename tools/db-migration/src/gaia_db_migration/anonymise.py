@@ -16,7 +16,7 @@ import random
 import re
 import secrets
 import string
-from typing import Any
+from typing import Any, cast
 
 from faker.providers.lorem.en_US import Provider as LoremProvider
 
@@ -81,7 +81,7 @@ class Anonymiser:
         if isinstance(value, Mapping):
             return {
                 self._key(key, path, policy): self._value(child, f"{path}.{key}", policy)
-                for key, child in value.items()
+                for key, child in cast("Mapping[str, object]", value).items()
             }
         if isinstance(value, list):
             element_path = f"{path}{ARRAY_MARKER}"

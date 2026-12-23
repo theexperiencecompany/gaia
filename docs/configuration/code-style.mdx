@@ -25,7 +25,7 @@ Most style is enforced by tools, so you rarely need to remember it: the commit h
 
 ## Python
 
-- [Ruff](https://docs.astral.sh/ruff/) lints and formats, [mypy](https://mypy-lang.org) checks types. Run `mise run lint:py` and `mise run type-check`.
+- [Ruff](https://docs.astral.sh/ruff/) lints and formats, [ty](https://docs.astral.sh/ty/) checks types. Run `mise run lint:py` and `mise run type-check`.
 - Every function has full type annotations. Don't add `Any` or bare `dict`/`list` to a file that has none.
 - Imports go at the top of the file, never inside a function.
 - A docstring is one imperative summary line, plus only what the signature doesn't already say. No `Args:` entry that repeats a parameter's name or type.

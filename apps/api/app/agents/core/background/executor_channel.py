@@ -219,7 +219,7 @@ def _decode(raw: bytes | memoryview | str) -> InboxEntry | None:
     """
     try:
         text = decode_raw_item(raw)
-        payload: _StoredInboxEntry = json.loads(text)
+        payload: _StoredInboxEntry = cast("_StoredInboxEntry", json.loads(text))
         return InboxEntry(
             id=payload["id"],
             text=payload["text"],

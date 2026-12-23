@@ -37,7 +37,7 @@ from app.models.conversation_models import (
 )
 from tests.conftest import FAKE_USER
 from tests.factories import make_reply_item
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 CONV_SERVICE = "app.api.v1.endpoints.conversations"
 
@@ -105,7 +105,7 @@ class TestListConversations:
         body = resp.json()
         assert "conversations" in body
         assert body["page"] == 1
-        assert mock_list.await_args.kwargs == {"page": 1, "limit": 10}
+        assert last_await(mock_list).kwargs == {"page": 1, "limit": 10}
         mock_log.set.assert_any_call(
             user={"id": FAKE_USER.user_id},
             conversation={"operation": "list", "page": 1, "limit": 10},
@@ -127,7 +127,7 @@ class TestListConversations:
 
         assert resp.status_code == 200
         assert resp.json()["page"] == 2
-        assert mock_list.await_args.kwargs == {"page": 2, "limit": 5}
+        assert last_await(mock_list).kwargs == {"page": 2, "limit": 5}
 
     async def test_list_invalid_page(self, client: AsyncClient):
         resp = await client.get("/api/v1/conversations?page=0")
@@ -174,8 +174,8 @@ class TestGetConversation:
         )
         # The lookup is scoped to the path id AND the caller — either dropped
         # would serve another user's conversation or nothing at all.
-        assert mock_get.await_args.args == ("conv_123", FAKE_USER)
-        assert mock_get.await_args.kwargs == {}
+        assert last_await(mock_get).args == ("conv_123", FAKE_USER)
+        assert last_await(mock_get).kwargs == {}
         body = resp.json()
         assert body["conversation_id"] == "conv_123"
         assert (body["items"], body["has_older"], body["state"]["head"]) == ([], False, 0)

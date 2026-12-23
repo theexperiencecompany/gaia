@@ -8,7 +8,8 @@ from collections.abc import Hashable
 from datetime import date
 from typing import Annotated, TypeVar
 
-from pydantic import AfterValidator, BeforeValidator, Field, StringConstraints
+from pydantic import AfterValidator, BeforeValidator, Field, JsonValue, StringConstraints
+from pydantic_core import to_jsonable_python
 
 from app.utils.email_utils import canonical_email
 from shared.py.ids import OBJECT_ID_PATTERN
@@ -73,3 +74,8 @@ def first_of_each_id(ids: list[_IdT]) -> list[_IdT]:
 
 #: Ids a child table keys one row each, in order; a repeat names a row already there.
 DistinctIds = Annotated[list[str], AfterValidator(first_of_each_id)]
+
+#: Any JSON value. What is handed in is made JSON first, a datetime as its text, as a dump would.
+WireJson = Annotated[JsonValue, BeforeValidator(to_jsonable_python)]
+#: A JSON object whose keys its sender owns.
+WireJsonObject = Annotated[dict[str, JsonValue], BeforeValidator(to_jsonable_python)]

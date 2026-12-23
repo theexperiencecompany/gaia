@@ -14,7 +14,7 @@ from app.models.trigger_configs import GmailPollInboxConfig, TriggerConfigData
 from app.models.workflow_models import TriggerConfig, TriggerType, Workflow, WorkflowStep
 from app.services.triggers.base import TriggerHandler, _log_event_timing
 from app.services.triggers.trigger_gate import GateRun
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 
 class _StubHandler(TriggerHandler):
@@ -248,7 +248,7 @@ class TestQueueOneWorkflowDispatch:
 
         assert queued is True
         buffer.assert_awaited_once()
-        assert buffer.await_args.args[3] == 1
+        assert last_await(buffer).args[3] == 1
         queue.assert_not_awaited()
 
 
@@ -301,14 +301,14 @@ class TestTodoDispatchHandoff:
 
         assert result["status"] == "success"
         enqueue.assert_awaited_once()
-        assert enqueue.await_args.args[1] == "dispatch_todo_subscriptions"
+        assert last_await(enqueue).args[1] == "dispatch_todo_subscriptions"
 
     async def test_the_handoff_carries_the_handlers_trigger_names_and_payload(self):
         enqueue = AsyncMock()
 
         await self._process(workflows=[], enqueue=enqueue)
 
-        args = enqueue.await_args.args
+        args = last_await(enqueue).args
         assert args[2] == self._handler().trigger_names
         assert args[3] == "tid-1"
         assert args[4] == "user-1"

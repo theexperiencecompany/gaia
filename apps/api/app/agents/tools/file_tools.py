@@ -181,7 +181,7 @@ def _construct_content(documents: list[FileDocument], similar_documents: list[Do
                     content += f"Page Number: {target_page_number}\n"
                     content += f"Description: {page_text or ''}\n\n"
                     break
-        elif isinstance(document_content, dict):
+        else:
             _page_number, page_text = _page_fields(cast(_PageRecord, document_content))
             content += f"Document ID: {document_id}\n"
             content += f"Description: {page_text or 'Description not available!'}\n\n"

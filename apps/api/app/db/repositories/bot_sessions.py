@@ -8,6 +8,7 @@ delivery columns and the bot_session_owed_reactions rows, in the one statement t
 
 from collections.abc import Sequence
 from datetime import datetime
+from typing import override
 
 from sqlalchemy import (
     ColumnClause,
@@ -29,6 +30,7 @@ from sqlalchemy.engine import RowMapping
 
 from app.db.repositories.postgres_base import ASCENDING, PostgresRepository
 from app.db.tables.conversations import BotSessionOwedReactionRow, BotSessionRow
+from app.db.typed_sql import typed_sql
 from app.db.unit_of_work import unit_of_work
 from app.models.bot_models import (
     BotDelivery,
@@ -66,7 +68,7 @@ def _owed_reactions_subquery() -> ColumnElement[object]:
     reaction = func.jsonb_build_object(
         "message_id", _Reaction.message_id, "emoji", _Reaction.emoji, "owed_at", _Reaction.owed_at
     )
-    return (
+    return typed_sql(
         select(func.jsonb_agg(reaction))
         .where(_Reaction.session_id == _OUTER_SESSION_ID)
         .scalar_subquery()
@@ -87,6 +89,7 @@ class BotSessionsRepository(PostgresRepository[BotSessionDocument, BotSessionUpd
     auto_stamp_timestamps = False
     composed_fields = frozenset({_DELIVERY})
 
+    @override
     def _document_columns(self) -> list[ColumnElement[object]]:
         return [
             *super()._document_columns(),
@@ -94,6 +97,7 @@ class BotSessionsRepository(PostgresRepository[BotSessionDocument, BotSessionUpd
             _owed_reactions_subquery(),
         ]
 
+    @override
     def _to_model(self, row: RowMapping) -> BotSessionDocument:
         fields: dict[str, object] = {
             name: row[name]

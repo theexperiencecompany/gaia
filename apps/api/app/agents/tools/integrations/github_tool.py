@@ -1,6 +1,5 @@
 """GitHub tools using Composio custom tool infrastructure."""
 
-from composio import Composio
 from composio.types import ExecuteRequestFn
 
 from app.constants.log_tags import LogTag
@@ -12,6 +11,7 @@ from app.models.integrations.github import (
     GitHubNotification,
     GitHubNotificationList,
 )
+from app.services.composio.langchain_composio_service import ComposioClient
 from app.utils.context_utils import execute_tool
 from shared.py.wide_events import log
 
@@ -21,7 +21,7 @@ def _passthrough(items: list[GitHubIssue] | list[GitHubNotification]) -> list[di
     return [item.model_dump(mode="json", exclude_unset=True) for item in items]  # pragma: no mutate
 
 
-def register_github_custom_tools(composio: Composio) -> list[str]:
+def register_github_custom_tools(composio: ComposioClient) -> list[str]:
     """Register GitHub tools as Composio custom tools."""
 
     @composio.tools.custom_tool(toolkit="GITHUB")

@@ -1,5 +1,6 @@
 from collections.abc import Mapping
 from datetime import UTC, date, datetime, timedelta
+from typing import cast
 
 from fastapi import HTTPException
 
@@ -350,9 +351,9 @@ async def get_calendar_events(
     seen_event_ids: set[str] = set()
     calendars_truncated: list[str] = []
     calendars_failed: list[str] = []
-    fetch_every_page = fetch_all or not max_results
+    page_size = None if fetch_all else max_results or None
 
-    if fetch_every_page:
+    if page_size is None:
         log.info(
             "Fetching ALL events for calendars in date range",
             selected_cal_objs_count=len(selected_cal_objs),
@@ -360,7 +361,7 @@ async def get_calendar_events(
 
     for cal in selected_cal_objs:
         try:
-            if fetch_every_page:
+            if page_size is None:
                 result = await fetch_all_calendar_events(cal.id, user_id, time_min, time_max)
                 events = result.items
                 if result.truncated:
@@ -368,7 +369,7 @@ async def get_calendar_events(
                     log.warning("Calendar was truncated", calendar_id=cal.id, user_id=user_id)
             else:
                 page = await fetch_calendar_events(
-                    cal.id, user_id, None, time_min, time_max, max_results
+                    cal.id, user_id, None, time_min, time_max, page_size
                 )
                 events = page.items
                 if page.nextPageToken:
@@ -795,13 +796,16 @@ def _merge_event_bounds(
 
 def _bound_patch(
     bound: GoogleCalendarEventDateTime, stored: GoogleCalendarEventDateTime | None
-) -> dict[str, str | None]:
+) -> dict[str, object]:
     """Return the start/end to patch in, clearing each stored key it no longer has.
 
     A patch merges into the stored bound: an event moved between timed and all-day would keep both kinds.
     """
-    old = stored.model_dump() if stored else {}
-    return {**dict.fromkeys(old), **bound.model_dump(exclude_none=True)}
+    old = cast("dict[str, object]", stored.model_dump()) if stored else {}
+    return {
+        **dict.fromkeys(old),
+        **cast("dict[str, object]", bound.model_dump(exclude_none=True)),
+    }
 
 
 async def update_calendar_event(
@@ -828,9 +832,10 @@ async def update_calendar_event(
         existing_event.end or GoogleCalendarEventDateTime(),
     )
 
-    body: dict[str, object] = GoogleCalendarEventWrite(
+    write = GoogleCalendarEventWrite(
         summary=event.summary, description=event.description, recurrence=recurrence_rules
-    ).model_dump(exclude_none=True)
+    )
+    body = cast("dict[str, object]", write.model_dump(exclude_none=True))
     if bounds is not None:
         start, end = bounds
         body["start"] = _bound_patch(start, existing_event.start)

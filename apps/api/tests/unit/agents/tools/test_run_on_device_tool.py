@@ -7,11 +7,14 @@ readable message instead of raising.
 """
 
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from typing import cast
+from unittest.mock import AsyncMock, MagicMock, patch
 
+from langchain_core.runnables import RunnableConfig
 import pytest
 
 from app.agents.tools.integration_tool import _full_disk_access_hint, run_on_device
+from app.db.tables.devices import Device
 from app.services.mcp.device_exec import DeviceExecError
 from tests.helpers import captured_wide_event
 
@@ -19,8 +22,8 @@ _MODULE = "app.agents.tools.integration_tool"
 _CONFIG = {"configurable": {"user_id": "u1"}}
 
 
-def _device(device_id: str, client: str | None = None) -> SimpleNamespace:
-    return SimpleNamespace(id=device_id, client=client)
+def _device(device_id: str, client: str | None = None) -> MagicMock:
+    return MagicMock(spec=Device, id=device_id, client=client)
 
 
 def _result(exit_code=0, stdout="", stderr="", truncated=False) -> SimpleNamespace:
@@ -28,7 +31,9 @@ def _result(exit_code=0, stdout="", stderr="", truncated=False) -> SimpleNamespa
 
 
 async def _run(device_id="dev-1", command="ls", config=_CONFIG):
-    return await run_on_device.ainvoke({"device_id": device_id, "command": command}, config=config)
+    return await run_on_device.ainvoke(
+        {"device_id": device_id, "command": command}, config=cast(RunnableConfig, config)
+    )
 
 
 async def test_runs_command_and_formats_output():

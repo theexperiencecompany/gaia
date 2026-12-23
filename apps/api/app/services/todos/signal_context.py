@@ -8,6 +8,7 @@ both sides can depend on it.
 """
 
 import re
+from typing import cast
 
 from app.constants.todos import GAIA_TRACKED_LABEL
 from app.db.repositories.todos import todo_repository
@@ -30,7 +31,7 @@ async def _extract_canvas_key_details(doc: TodoDocument, user_id: str) -> str:
     if not canvas:
         return ""
     match = _KEY_DETAILS_RE.search(canvas)
-    return match.group(1).strip() if match else ""
+    return cast("str", match.group(1).strip() if match else "")
 
 
 def _format_signal_entry(doc: TodoDocument, key_details: str) -> str:

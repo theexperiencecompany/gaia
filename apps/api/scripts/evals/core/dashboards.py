@@ -61,7 +61,7 @@ from datetime import UTC, datetime, timedelta
 import json
 import math
 import time
-from typing import Literal
+from typing import Literal, cast
 
 import opik
 from opik.rest_api.types.breakdown_config_public import BreakdownConfigPublic
@@ -72,6 +72,7 @@ from opik.rest_api.types.trace_filter_public import TraceFilterPublic
 from pydantic import BaseModel, ConfigDict, Field
 
 from .seed import PROJECT_DESCRIPTIONS
+from .types import required
 
 # Mirrors DASHBOARD_VERSION in the served frontend bundle.
 DASHBOARD_VERSION = 4
@@ -319,6 +320,28 @@ class Suite:
         return self.cases - sum(self.categories.values())
 
 
+@dataclass(frozen=True)
+class ChartQuery:
+    """What a chart counts and how its bars are broken down."""
+
+    metric_type: str
+    kind: ChartKind = "bar"
+    filters: list[dict[str, str]] | None = None
+    score: str | None = None
+    group_by: str | None = None
+    group_field: str = "metadata"
+
+
+@dataclass(frozen=True)
+class Placement:
+    """A chart's cell on the board grid."""
+
+    x: int
+    y: int
+    w: int = 3
+    h: int = 5
+
+
 class Panels:
     """Widget factory bound to one project, so panel definitions stay readable."""
 
@@ -344,42 +367,27 @@ class Panels:
         }
         return Widget(self._id(slug), title, "project_stats_card", config, x, y, w, 2)
 
-    def chart(
-        self,
-        slug: str,
-        title: str,
-        metric_type: str,
-        x: int,
-        y: int,
-        *,
-        w: int = 3,
-        h: int = 5,
-        kind: ChartKind = "bar",
-        filters: list[dict[str, str]] | None = None,
-        score: str | None = None,
-        group_by: str | None = None,
-        group_field: str = "metadata",
-    ) -> Widget:
+    def chart(self, slug: str, title: str, query: ChartQuery, at: Placement) -> Widget:
         """Return one grouped whole-period total per bar.
 
-        group_by names a trace-metadata key; group_field swaps that for a
+        query.group_by names a trace-metadata key; group_field swaps that for a
         built-in breakdown (error_type, name, model). aggregateTotal is
         always set, and a FEEDBACK_SCORES chart always selects one score —
         together these make the frontend show one total instead of one point per day.
         """
-        breakdown: dict[str, object] = {"field": group_field, "aggregateTotal": True}
-        if group_by is not None:
-            breakdown["metadataKey"] = group_by
+        breakdown: dict[str, object] = {"field": query.group_field, "aggregateTotal": True}
+        if query.group_by is not None:
+            breakdown["metadataKey"] = query.group_by
         config: dict[str, object] = {
             "projectId": self.suite.project_id,
-            "metricType": metric_type,
-            "chartType": kind,
-            "traceFilters": CASE_FILTER if filters is None else filters,
+            "metricType": query.metric_type,
+            "chartType": query.kind,
+            "traceFilters": CASE_FILTER if query.filters is None else query.filters,
             "breakdown": breakdown,
         }
-        if score is not None:
-            config["feedbackScores"] = [score]
-        return Widget(self._id(slug), title, "project_metrics", config, x, y, w, h)
+        if query.score is not None:
+            config["feedbackScores"] = [query.score]
+        return Widget(self._id(slug), title, "project_metrics", config, at.x, at.y, at.w, at.h)
 
 
 def markdown(wid: str, content: str, x: int, y: int, w: int) -> Widget:
@@ -667,11 +675,8 @@ def suite_panels(suite: Suite, panels: Panels, row: int) -> list[Widget]:
         panels.chart(
             "verdicts",
             "How did the cases end? (count per verdict — click a bar for those traces)",
-            "TRACE_COUNT",
-            0,
-            row,
-            w=3,
-            group_by="status",
+            ChartQuery("TRACE_COUNT", group_by="status"),
+            Placement(0, row, w=3),
         )
     )
     if len(suite.category_scores) >= 2:
@@ -679,13 +684,13 @@ def suite_panels(suite: Suite, panels: Panels, row: int) -> list[Widget]:
             panels.chart(
                 "score-by-category",
                 f"Which category is weakest? (mean `{primary}`, 0–1, higher is better)",
-                "FEEDBACK_SCORES",
-                3,
-                row,
-                w=3,
-                filters=_category_filter(),
-                score=primary,
-                group_by="category",
+                ChartQuery(
+                    "FEEDBACK_SCORES",
+                    filters=_category_filter(),
+                    score=primary,
+                    group_by="category",
+                ),
+                Placement(3, row, w=3),
             )
         )
     row += 5
@@ -695,12 +700,8 @@ def suite_panels(suite: Suite, panels: Panels, row: int) -> list[Widget]:
             panels.chart(
                 "failed-by-category",
                 "Where are the wrong answers? (count of FAILED cases per category)",
-                "TRACE_COUNT",
-                0,
-                row,
-                w=3,
-                filters=_category_filter(FAILED),
-                group_by="category",
+                ChartQuery("TRACE_COUNT", filters=_category_filter(FAILED), group_by="category"),
+                Placement(0, row, w=3),
             )
         )
     if suite.fault_types:
@@ -708,12 +709,10 @@ def suite_panels(suite: Suite, panels: Panels, row: int) -> list[Widget]:
             panels.chart(
                 "faults",
                 "What actually broke? (count of ERRORED cases per exception type)",
-                "TRACE_COUNT",
-                3,
-                row,
-                w=3,
-                filters=_status_filter(ERRORED),
-                group_field="error_type",
+                ChartQuery(
+                    "TRACE_COUNT", filters=_status_filter(ERRORED), group_field="error_type"
+                ),
+                Placement(3, row, w=3),
             )
         )
     row += 5
@@ -723,12 +722,8 @@ def suite_panels(suite: Suite, panels: Panels, row: int) -> list[Widget]:
             panels.chart(
                 "score-per-run",
                 f"Did a run regress? (mean `{primary}` per run id, 0–1)",
-                "FEEDBACK_SCORES",
-                0,
-                row,
-                w=3,
-                score=primary,
-                group_by="run_id",
+                ChartQuery("FEEDBACK_SCORES", score=primary, group_by="run_id"),
+                Placement(0, row, w=3),
             )
         )
     if len(suite.model_scores) >= 2:
@@ -736,12 +731,8 @@ def suite_panels(suite: Suite, panels: Panels, row: int) -> list[Widget]:
             panels.chart(
                 "score-per-model",
                 f"Is one model dragging? (mean `{primary}` per model, 0–1)",
-                "FEEDBACK_SCORES",
-                3,
-                row,
-                w=3,
-                score=primary,
-                group_by="model",
+                ChartQuery("FEEDBACK_SCORES", score=primary, group_by="model"),
+                Placement(3, row, w=3),
             )
         )
     return widgets
@@ -914,26 +905,25 @@ def _shared_board_sections(board: Board, suites: list[Suite]) -> list[Section]:
             panels.chart(
                 "verdicts",
                 f"{suite.label}: how did the cases end? (count per verdict)",
-                "TRACE_COUNT",
-                0,
-                guide.h,
-                w=3,
-                group_by="status",
+                ChartQuery("TRACE_COUNT", group_by="status"),
+                Placement(0, guide.h, w=3),
             ),
         ]
         if len(suite.category_scores) >= 2:
             widgets.append(
                 panels.chart(
                     "score-by-category",
-                    f"{suite.label}: which category is weakest? "
-                    f"(mean `{suite.primary_scorer}`, 0–1)",
-                    "FEEDBACK_SCORES",
-                    3,
-                    guide.h,
-                    w=3,
-                    filters=_category_filter(),
-                    score=suite.primary_scorer,
-                    group_by="category",
+                    (
+                        f"{suite.label}: which category is weakest? "
+                        f"(mean `{suite.primary_scorer}`, 0–1)"
+                    ),
+                    ChartQuery(
+                        "FEEDBACK_SCORES",
+                        filters=_category_filter(),
+                        score=suite.primary_scorer,
+                        group_by="category",
+                    ),
+                    Placement(3, guide.h, w=3),
                 )
             )
         # An error panel is the one thing allowed past the budget: a suite whose
@@ -943,12 +933,10 @@ def _shared_board_sections(board: Board, suites: list[Suite]) -> list[Section]:
                 panels.chart(
                     "faults",
                     f"{suite.label}: what actually broke? (ERRORED cases per exception type)",
-                    "TRACE_COUNT",
-                    0,
-                    guide.h + 5,
-                    w=6,
-                    filters=_status_filter(ERRORED),
-                    group_field="error_type",
+                    ChartQuery(
+                        "TRACE_COUNT", filters=_status_filter(ERRORED), group_field="error_type"
+                    ),
+                    Placement(0, guide.h + 5, w=6),
                 )
             )
         sections.append(
@@ -1056,7 +1044,7 @@ def read_suite(client: opik.Opik, project: str, project_id: str) -> Suite:
         from_time=start,
         to_time=end,
     )
-    values = {s.name: s.value for s in stats.stats or []}
+    values = {required(s.name): s.value for s in stats.stats or []}
     cases = int(_number(values.get("trace_count")))
     # The percentiles arrive as one `duration` stat holding p50/p90/p99, which is
     # also how the stat card reads `duration.p50`.
@@ -1161,9 +1149,13 @@ def _upsert(
             name=name, description=description, config=config, type="multi_project"
         )
     dashboards.update_dashboard(
-        existing.id, name=name, description=description, config=config, type="multi_project"
+        required(existing.id),
+        name=name,
+        description=description,
+        config=config,
+        type="multi_project",
     )
-    return dashboards.get_dashboard_by_id(existing.id)
+    return dashboards.get_dashboard_by_id(required(existing.id))
 
 
 def _delete_others(client: opik.Opik, keep: set[str]) -> list[str]:
@@ -1179,7 +1171,7 @@ def _delete_others(client: opik.Opik, keep: set[str]) -> list[str]:
         if d.name not in keep
     ]
     for dashboard in stale:
-        dashboards.delete_dashboard(dashboard.id)
+        dashboards.delete_dashboard(required(dashboard.id))
     return [d.name for d in stale if d.name]
 
 
@@ -1227,7 +1219,7 @@ class StoredPanel(BaseModel):
             "type": widget.get("type"),
         }
         if isinstance(config, dict):
-            flat.update(config)
+            flat.update(cast("dict[str, object]", config))
             breakdown = config.get("breakdown")
             if isinstance(breakdown, dict):
                 flat["breakdown_field"] = breakdown.get("field") or ""
@@ -1303,8 +1295,8 @@ def verify(client: opik.Opik, names: set[str]) -> list[PanelCheck]:
     for summary in dashboards.find_dashboards(page=1, size=PAGE_SIZE).content or []:
         if summary.name not in names:
             continue
-        board = dashboards.get_dashboard_by_id(summary.id)
-        config = board.config if isinstance(board.config, dict) else {}
+        board = dashboards.get_dashboard_by_id(required(summary.id))
+        config = board.config
         for section in config.get("sections") or []:
             for widget in section.get("widgets") or []:
                 panel = StoredPanel.parse(widget)
@@ -1351,7 +1343,9 @@ def build(client: opik.Opik | None = None) -> None:
     if not projects:
         raise RuntimeError("no gaia-* projects in Opik — run a suite first")
 
-    suites = {name: read_suite(opik_client, name, pid) for name, pid in sorted(projects.items())}
+    suites = {
+        name: read_suite(opik_client, name, required(pid)) for name, pid in sorted(projects.items())
+    }
     for suite in suites.values():
         print(
             f"[dashboards] read {suite.project:<18} {suite.cases:>4} cases · "

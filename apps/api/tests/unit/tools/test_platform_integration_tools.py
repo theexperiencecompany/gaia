@@ -20,6 +20,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from app.models.common_models import GatherContextInput
+from app.utils.callables import callable_name
 from app.utils.errors import AppError
 
 FAKE_USER_ID = "user-123"
@@ -34,7 +35,7 @@ def _make_capturing_composio() -> tuple[MagicMock, dict[str, Callable[..., Any]]
 
     def _custom_tool(**kwargs: Any) -> Callable[..., Any]:
         def wrapper(fn: Callable[..., Any]) -> Callable[..., Any]:
-            captured[fn.__name__] = fn
+            captured[callable_name(fn)] = fn
             return fn
 
         return wrapper

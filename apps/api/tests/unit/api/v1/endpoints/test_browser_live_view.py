@@ -10,7 +10,7 @@ import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 import time
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any, Self, cast
 
 import fakeredis.aioredis
 from fastapi import FastAPI, Request, Response, WebSocket, status
@@ -174,7 +174,7 @@ class _HostStream(_Observed):
         self.dialed.append((url, max_size))
         return self
 
-    async def __aenter__(self) -> _HostStream:
+    async def __aenter__(self) -> Self:
         self.opened = True
         await self._record()
         return self

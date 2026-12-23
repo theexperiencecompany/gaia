@@ -916,7 +916,7 @@ COUNTER_BUMP_DIFF = (
 def test_replay_applies_a_method_mutant_at_the_methods_indent(
     diff: str, hint: int, before: str, after: str
 ) -> None:
-    patched, line = report_lib.apply_hunk(COUNTER_SOURCE.splitlines(), diff, hint)
+    patched, line = report_lib.apply_hunk(list[str](COUNTER_SOURCE.splitlines()), diff, hint)
 
     assert patched == COUNTER_SOURCE.replace(before, after).splitlines()
     assert line == hint
@@ -947,13 +947,13 @@ def test_replay_keeps_each_replacement_lines_own_indent_in_a_mixed_removal_run()
         '+bXX"""'
     )
 
-    patched, _ = report_lib.apply_hunk(source.splitlines(), diff, 3)
+    patched, _ = report_lib.apply_hunk(list[str](source.splitlines()), diff, 3)
 
     assert patched == source.replace("a\nb", "XXa\nbXX").splitlines()
 
 
 def test_replay_breaks_a_tie_by_the_edited_line_not_the_block_start() -> None:
-    source = "a\nb\nc\nd\n\nclass K:\n    a\n    b\n    c\n    d\n".splitlines()
+    source = list[str]("a\nb\nc\nd\n\nclass K:\n    a\n    b\n    c\n    d\n".splitlines())
     diff = "--- app/k.py\n+++ app/k.py\n@@ -1,4 +1,4 @@\n a\n b\n c\n-d\n+D"
 
     patched, line = report_lib.apply_hunk(source, diff, 4)

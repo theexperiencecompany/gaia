@@ -3,8 +3,6 @@ Clean workflow API router for GAIA workflow system.
 Provides CRUD operations, execution, and status endpoints.
 """
 
-from typing import cast
-
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from app.api.v1.dependencies.oauth_dependencies import (
@@ -167,8 +165,8 @@ async def create_workflow(
 
 
 @router.get("/workflows", response_model=WorkflowListResponse)
-@limiter.limit("100/minute")
-@limiter.limit("1000/hour")
+@limiter.route("100/minute")
+@limiter.route("1000/hour")
 async def list_workflows(
     request: Request,  # noqa: ARG001 -- slowapi requires request in the handler signature
     user: AuthenticatedUser = Depends(get_current_user),
@@ -242,7 +240,7 @@ async def execute_workflow(
 
 
 @router.get("/workflows/{workflow_id}/executions", response_model=WorkflowExecutionsResponse)
-@limiter.limit("100/minute")
+@limiter.route("100/minute")
 async def get_workflow_executions(
     request: Request,  # noqa: ARG001 -- framework contract
     workflow_id: str,
@@ -267,9 +265,7 @@ async def get_workflow_executions(
         )
         log.set(
             workflow=WorkflowContext(
-                result_count=len(result.executions)
-                if hasattr(result, "executions") and result.executions is not None
-                else None,
+                result_count=len(result.executions),
             ),
             outcome="success",
         )
@@ -699,8 +695,8 @@ async def unpublish_workflow(
 
 
 @router.get("/workflows/explore", response_model=PublicWorkflowsResponse)
-@limiter.limit("500/minute")
-@limiter.limit("5000/hour")
+@limiter.route("500/minute")
+@limiter.route("5000/hour")
 async def get_explore_workflows(
     request: Request,  # noqa: ARG001 -- framework contract
     limit: int = 25,
@@ -713,7 +709,7 @@ async def get_explore_workflows(
         log.set_ns("workflow", result_count=len(result.workflows))
         # Cacheable erases the wrapped function's return type; get_explore_workflows
         # is declared -> PublicWorkflowsResponse, so this is correct by construction.
-        return cast(PublicWorkflowsResponse, result)
+        return result
     except Exception as e:
         log.error(
             f"{LogTag.WORKFLOW} Error fetching explore workflows",
@@ -727,8 +723,8 @@ async def get_explore_workflows(
 
 
 @router.get("/workflows/community", response_model=PublicWorkflowsResponse)
-@limiter.limit("500/minute")
-@limiter.limit("5000/hour")
+@limiter.route("500/minute")
+@limiter.route("5000/hour")
 async def get_public_workflows(
     request: Request,  # noqa: ARG001 -- framework contract
     limit: int = 20,
@@ -743,7 +739,7 @@ async def get_public_workflows(
         log.set_ns("workflow", result_count=len(result.workflows))
         # Cacheable erases the wrapped function's return type; get_community_workflows
         # is declared -> PublicWorkflowsResponse, so this is correct by construction.
-        return cast(PublicWorkflowsResponse, result)
+        return result
     except Exception as e:
         log.error(
             f"{LogTag.WORKFLOW} Error fetching public workflows",
@@ -757,8 +753,8 @@ async def get_public_workflows(
 
 
 @router.get("/workflows/public/{workflow_ref}", response_model=WorkflowResponse)
-@limiter.limit("500/minute")
-@limiter.limit("5000/hour")
+@limiter.route("500/minute")
+@limiter.route("5000/hour")
 async def get_public_workflow(request: Request, workflow_ref: str) -> WorkflowResponse:  # noqa: ARG001 -- contract
     """Get a public workflow by ID (wf_xxx) or slug."""
     lookup_mode = "id" if workflow_ref.startswith("wf_") else "slug"
@@ -852,8 +848,8 @@ async def generate_workflow_prompt_endpoint(
 
 
 @router.get("/workflows/{workflow_id}", response_model=WorkflowResponse)
-@limiter.limit("500/minute")
-@limiter.limit("5000/hour")
+@limiter.route("500/minute")
+@limiter.route("5000/hour")
 async def get_workflow(
     request: Request,  # noqa: ARG001 -- slowapi requires request in the handler signature
     workflow_id: str,

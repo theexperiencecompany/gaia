@@ -22,13 +22,14 @@ from app.models.workflow_execution_models import (
 )
 from app.models.workflow_models import IntegrationRef
 from app.workers.tasks.workflow_tasks import execute_workflow_by_id
+from tests.helpers import last_await
 from tests.workflow_run_ledger import RunLedger
 
 MODULE = "app.workers.tasks.workflow_tasks"
 PAUSE_MODULE = "app.services.workflow.integration_pause"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 ARMED_FOR = datetime(2026, 12, 8, 9, 0, tzinfo=UTC)
-SCHEDULED = {"trigger_type": "schedule", "scheduled_for": ARMED_FOR.timestamp()}
+SCHEDULED: dict[str, object] = {"trigger_type": "schedule", "scheduled_for": ARMED_FOR.timestamp()}
 QUESTION = WaitDocument(
     id="3187f6f0c9a8a087131fdcd8",
     user_id=USER_ID,
@@ -54,6 +55,7 @@ class _Seams:
         workflow = MagicMock()
         workflow.id = "wf-1"
         workflow.user_id = USER_ID
+        workflow.owner_id = USER_ID
         workflow.title = "Morning roadmap digest"
         workflow.steps = []
         workflow.recurrence = "0 9 * * *"
@@ -188,4 +190,4 @@ async def test_a_fire_nothing_refuses_runs_and_leaves_no_skipped_run(
 
     seams.run.assert_awaited_once()
     run_ledger.skipped.assert_not_awaited()
-    assert seams.create_execution.await_args.kwargs["scheduled_for"] == ARMED_FOR
+    assert last_await(seams.create_execution).kwargs["scheduled_for"] == ARMED_FOR

@@ -72,7 +72,7 @@ async def test_an_open_that_failed_binds_nothing() -> None:
 
 async def test_another_tool_s_result_and_a_command_pass_through() -> None:
     other = _result(BrowserTool.CLOSE)
-    wrapped: Command[str] = Command(update={"messages": [_result()]})
+    wrapped: Command[str] = Command[str](update={"messages": [_result()]})
 
     assert await _run(other, _request([])) is other
     assert await _run(wrapped, _request([])) is wrapped

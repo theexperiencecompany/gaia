@@ -4,6 +4,7 @@ Single service approach - simple and maintainable.
 """
 
 import json
+from typing import cast
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 
@@ -44,9 +45,9 @@ router = APIRouter()
 
 
 @router.get("/plans", response_model=list[PlanResponse])
-@limiter.limit("30/minute")
+@limiter.route("30/minute")
 # evlog-map-disable-next-line audit -- read-only plan catalog lookup, no state change to audit
-async def get_plans_endpoint(request: Request, active_only: bool = True) -> list[PlanResponse]:  # noqa: ARG001 -- slowapi's @limiter.limit requires request in the handler signature
+async def get_plans_endpoint(request: Request, active_only: bool = True) -> list[PlanResponse]:  # noqa: ARG001 -- slowapi's limit requires request in the handler signature
     """Get all available subscription plans."""
     log.set(payment={"operation": "get_plans"})
     try:
@@ -61,7 +62,7 @@ async def get_plans_endpoint(request: Request, active_only: bool = True) -> list
 
 
 @router.get("/discount-codes")
-@limiter.limit("60/minute")
+@limiter.route("60/minute")
 # evlog-map-disable-next-line audit -- read-only settings lookup, no state change to audit
 async def get_discount_codes_endpoint(
     request: Request,  # noqa: ARG001 -- framework contract
@@ -73,7 +74,7 @@ async def get_discount_codes_endpoint(
 
 
 @router.post("/subscriptions")
-@limiter.limit("5/minute")
+@limiter.route("5/minute")
 async def create_subscription_endpoint(
     request: Request,  # noqa: ARG001 -- framework contract
     subscription_data: CreateSubscriptionRequest,
@@ -126,7 +127,7 @@ async def create_subscription_endpoint(
 
 
 @router.post("/checkout-session")
-@limiter.limit("5/minute")
+@limiter.route("5/minute")
 async def create_checkout_session_endpoint(
     request: Request,  # noqa: ARG001 -- framework contract
     payload: CreateCheckoutSessionRequest,
@@ -168,7 +169,7 @@ async def create_checkout_session_endpoint(
 
 
 @router.post("/subscriptions/cancel", response_model=UserSubscriptionStatus)
-@limiter.limit("5/minute")
+@limiter.route("5/minute")
 async def cancel_subscription_endpoint(
     request: Request,  # noqa: ARG001 -- framework contract
     user_id: str = Depends(get_user_id),
@@ -208,7 +209,7 @@ async def cancel_subscription_endpoint(
 
 
 @router.post("/verify-payment", response_model=PaymentVerificationResponse)
-@limiter.limit("20/minute")
+@limiter.route("20/minute")
 async def verify_payment_endpoint(
     request: Request,  # noqa: ARG001 -- framework contract
     body: VerifyPaymentRequest = VerifyPaymentRequest(),
@@ -236,7 +237,7 @@ async def verify_payment_endpoint(
 
 
 @router.get("/subscription-status", response_model=UserSubscriptionStatus)
-@limiter.limit("60/minute")
+@limiter.route("60/minute")
 # evlog-map-disable-next-line audit -- read-only subscription status lookup, no state change to audit
 async def get_subscription_status_endpoint(
     request: Request,  # noqa: ARG001 -- framework contract
@@ -260,7 +261,7 @@ async def get_subscription_status_endpoint(
 
 
 @router.post("/customer-portal", response_model=CustomerPortalLink)
-@limiter.limit("10/minute")
+@limiter.route("10/minute")
 async def create_customer_portal_endpoint(
     request: Request,  # noqa: ARG001 -- framework contract
     user_id: str = Depends(get_user_id),
@@ -284,7 +285,7 @@ async def create_customer_portal_endpoint(
 
 
 @router.get("/payment-history", response_model=list[PaymentHistoryEntry])
-@limiter.limit("60/minute")
+@limiter.route("60/minute")
 # evlog-map-disable-next-line audit -- read-only charge history lookup, no state change to audit
 async def get_payment_history_endpoint(
     request: Request,  # noqa: ARG001 -- framework contract
@@ -308,7 +309,7 @@ async def get_payment_history_endpoint(
 
 
 @router.get("/invoices/{payment_id}", response_class=Response)
-@limiter.limit("20/minute")
+@limiter.route("20/minute")
 async def download_invoice_endpoint(
     request: Request,  # noqa: ARG001 -- framework contract
     payment_id: str,
@@ -378,7 +379,7 @@ async def handle_dodo_webhook(
         # Raw provider payload: process_webhook validates it into DodoWebhookEvent
         # and answers with a processing result rather than raising, so the reply
         # below is driven by what GAIA managed to do with the event.
-        webhook_data: DodoWebhookPayload = json.loads(payload)
+        webhook_data = cast("DodoWebhookPayload", json.loads(payload))
 
         # Process the webhook with idempotency check using webhook_id
         result = await payment_webhook_service.process_webhook(webhook_data, webhook_id)

@@ -60,7 +60,7 @@ from shared.py.analytics.context import (
     current_analytics_context,
     worker_context,
 )
-from tests.helpers import captured_wide_event, trigger_gate_seams
+from tests.helpers import captured_wide_event, last_await, trigger_gate_seams
 
 _DISPATCH = "app.services.triggers.subscription_dispatch"
 
@@ -849,7 +849,7 @@ class TestRepeatClaimReleasedWhenNothingRan:
                 await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, _REPEAT_SUBJECT)
         await asyncio.sleep(0)
 
-        assert buffer.await_args.args[0] == TODO_ID
+        assert last_await(buffer).args[0] == TODO_ID
         held.assert_awaited_once_with(TODO_ID)
         self._assert_gave_back_the_slot(deps, watch)
 

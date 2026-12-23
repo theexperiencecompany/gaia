@@ -37,7 +37,7 @@ from app.schemas.errors import ErrorEnvelope
 from app.services.sandbox import execute_token
 from app.services.sandbox.execute_token import AppRun, ExecuteGrant, mint_execute_token
 from app.utils.errors import AppError
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 pytestmark = pytest.mark.usefixtures("no_stored_home_timezone")
 
@@ -121,7 +121,7 @@ class TestSandboxExecuteRoute:
             response = await sandbox_execute(_payload(), authorization=f"Bearer {token}")
         assert response.ok is True
         assert response.output == [{"id": "m1"}]
-        kwargs = dispatch.await_args.kwargs
+        kwargs = last_await(dispatch).kwargs
         assert kwargs["user_id"] == USER_ID
         assert kwargs["tool_name"] == "GMAIL_FETCH_EMAILS"
         assert kwargs["config"]["configurable"]["user_id"] == USER_ID
@@ -148,7 +148,7 @@ class TestSandboxExecuteRoute:
         ):
             await sandbox_execute(_payload(), authorization=f"Bearer {token}")
 
-        configurable = dispatch.await_args.kwargs["config"]["configurable"]
+        configurable = last_await(dispatch).kwargs["config"]["configurable"]
         assert configurable["user_timezone"] == "Asia/Kolkata"
 
     async def test_a_scoped_token_cannot_reach_another_agents_tools(self) -> None:
@@ -597,7 +597,7 @@ class TestSandboxExecuteRecord:
         with patch(f"{MODULE}.dispatch_tool", new=_ok_dispatch()) as dispatch:
             await sandbox_execute(_payload(), authorization=_bearer())
 
-        kwargs = dispatch.await_args.kwargs
+        kwargs = last_await(dispatch).kwargs
         assert kwargs["data"] == {"max_results": 3}
         assert kwargs["space"] == ToolSpace(
             effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL, integration_only=True
@@ -613,7 +613,7 @@ class TestSandboxExecuteRecord:
                 authorization=_bearer(app=CLAUDE),
             )
 
-        kwargs = dispatch.await_args.kwargs
+        kwargs = last_await(dispatch).kwargs
         assert kwargs["space"] == ToolSpace(
             effect=AllowedEffect.READ_WRITE, exposure=Exposure.EXTERNAL, app=CLAUDE
         )
@@ -636,7 +636,7 @@ class TestSandboxExecuteRecord:
         with patch(f"{MODULE}.dispatch_tool", new=_ok_dispatch()) as dispatch:
             await sandbox_execute(_payload(), authorization=f"Bearer {token}")
 
-        assert dispatch.await_args.kwargs["space"].tool_names == {"GMAIL_SEND_EMAIL"}
+        assert last_await(dispatch).kwargs["space"].tool_names == {"GMAIL_SEND_EMAIL"}
 
     async def test_an_agent_scripts_idempotency_key_is_refused_before_dispatch(
         self, fake_redis: fakeredis.aioredis.FakeRedis

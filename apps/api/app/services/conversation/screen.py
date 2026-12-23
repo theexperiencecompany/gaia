@@ -121,7 +121,10 @@ def _is_handoff(card: ToolDataEntry) -> bool:
 def work_root(started: Mapping[str, WorkStarted], task_id: str) -> str:
     """Return the task whose item task_id belongs to, through any chain of hand-overs and continuations."""
     seen = {task_id}
-    while (work := started.get(task_id)) and (link := work.joins or work.continues) in started:
+    while work := started.get(task_id):
+        link = work.joins or work.continues
+        if link is None or link not in started:
+            break
         task_id = link
         if task_id in seen:
             break
@@ -185,6 +188,8 @@ class _Log:
                     read.handoffs.update(
                         (call_id, card) for card in cards if (call_id := handoff_call_id(card))
                     )
+                case BargeIn() | WorkflowFired() | TodoWoke() | Notice() | WaitMet():
+                    pass
         return read
 
     def decide(self, decision: ApprovalDecided) -> None:

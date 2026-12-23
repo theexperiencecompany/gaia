@@ -15,7 +15,7 @@ from typing import TypedDict
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.runnables import RunnableConfig, RunnableLambda
-from langgraph.graph import START, StateGraph
+from langgraph.graph import START
 import pytest
 
 from app.agents.tools.execute.dispatch import dispatch_config_for
@@ -24,6 +24,7 @@ from app.models.agent_models import (
     current_run_config,
     current_stream_writer,
 )
+from tests.helpers import state_graph
 
 
 @pytest.fixture(autouse=True)
@@ -70,7 +71,7 @@ def _write_card(_state: _StreamState) -> _StreamState:
 
 @pytest.mark.unit
 def test_inside_a_graph_run_the_writer_reaches_the_custom_stream() -> None:
-    graph: StateGraph[_StreamState, None, _StreamState, _StreamState] = StateGraph(_StreamState)
+    graph = state_graph(_StreamState)
     graph.add_node("write", RunnableLambda(_write_card))
     graph.add_edge(START, "write")
 

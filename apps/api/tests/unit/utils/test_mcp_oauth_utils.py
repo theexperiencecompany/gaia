@@ -32,6 +32,7 @@ from app.utils.mcp_oauth_utils import (
     validate_oauth_endpoints,
     validate_pkce_support,
 )
+from tests.helpers import present
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -842,7 +843,7 @@ class TestParseOauthErrorResponse:
         )
         result = parse_oauth_error_response(response)
 
-        assert len(result["error_description"]) == 500
+        assert len(present(result["error_description"])) == 500
 
     def test_json_parse_error_in_outer_try(self) -> None:
         """Top-level json() raises even with JSON content-type."""

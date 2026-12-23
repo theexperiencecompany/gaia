@@ -3,6 +3,9 @@
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from tests.helpers import last_await
+from tests.tool_helpers import tool_coroutine
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -41,7 +44,7 @@ class TestGatherContext:
 
         from app.agents.tools.context_tool import gather_context
 
-        result = await gather_context.coroutine(
+        result = await tool_coroutine(gather_context)(
             config=_make_config(),
             providers=None,
             date=None,
@@ -52,7 +55,7 @@ class TestGatherContext:
         assert result["_performance"]["providers_attempted"] == 2
         assert result["_performance"]["providers_succeeded"] == 2
         mock_resolve.assert_awaited_once()
-        assert mock_resolve.await_args.args[:2] == (None, FAKE_USER_ID)
+        assert last_await(mock_resolve).args[:2] == (None, FAKE_USER_ID)
 
     @patch(f"{MODULE}.fetch_all_providers")
     @patch(f"{MODULE}.resolve_providers", new_callable=AsyncMock)
@@ -67,7 +70,7 @@ class TestGatherContext:
 
         from app.agents.tools.context_tool import gather_context
 
-        result = await gather_context.coroutine(
+        result = await tool_coroutine(gather_context)(
             config=_make_config(),
             providers=["slack"],
             date="2026-01-15",
@@ -90,7 +93,7 @@ class TestGatherContext:
 
         from app.agents.tools.context_tool import gather_context
 
-        result = await gather_context.coroutine(
+        result = await tool_coroutine(gather_context)(
             config=_make_config(),
         )
 
@@ -112,7 +115,7 @@ class TestGatherContext:
 
         from app.agents.tools.context_tool import gather_context
 
-        result = await gather_context.coroutine(
+        result = await tool_coroutine(gather_context)(
             config=_make_config(),
         )
 
@@ -134,7 +137,7 @@ class TestGatherContext:
 
         from app.agents.tools.context_tool import gather_context
 
-        result = await gather_context.coroutine(
+        result = await tool_coroutine(gather_context)(
             config=_make_config(),
         )
 

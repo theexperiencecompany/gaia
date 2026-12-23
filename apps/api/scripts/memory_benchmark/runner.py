@@ -14,14 +14,16 @@ from __future__ import annotations
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta, tzinfo
 import time
+from typing import Self, override
 import unittest.mock
 import uuid
 
 from app.constants.memory import MemorySourceType
 from app.memory import ingestion
 from app.memory.engine import memory_engine
+from app.models.memory_models import MemorySearchResult
 
-from .dataset import SCENARIOS
+from .dataset import SCENARIOS, Probe, ProbeResult, Scenario
 
 BASE_DATE = datetime(2026, 1, 10, 12, 0, 0, tzinfo=UTC)  # base "today" for all runs
 
@@ -41,8 +43,10 @@ def _make_fake_datetime(target: datetime) -> type:
 
     class _FakeDatetime(datetime):
         @classmethod
-        def now(cls, tz: tzinfo | None = None) -> datetime:  # type: ignore[override]  # fake-clock subclass intentionally widens now() to the base class
-            return target.replace(tzinfo=tz) if tz is not None else target
+        @override
+        def now(cls, tz: tzinfo | None = None) -> Self:
+            zone = tz if tz is not None else target.tzinfo
+            return cls.combine(target.date(), target.time(), zone)
 
     return _FakeDatetime
 
@@ -62,22 +66,12 @@ async def _retain_at(
         )
 
 
-def _extract_text(result: object) -> str:
-    """Pull plain text out of a MemorySearchResult (or any fallback)."""
-    if hasattr(result, "memories"):
-        return " | ".join(m.content for m in result.memories)
-    if isinstance(result, list):
-        parts = []
-        for item in result:
-            if hasattr(item, "content"):
-                parts.append(item.content)
-            elif isinstance(item, str):
-                parts.append(item)
-        return " | ".join(parts)
-    return str(result)
+def _extract_text(result: MemorySearchResult) -> str:
+    """Pull plain text out of a MemorySearchResult."""
+    return " | ".join(m.content for m in result.memories)
 
 
-def _score_probe(recalled_text: str, probe: dict) -> tuple[bool, list[str], list[str]]:
+def _score_probe(recalled_text: str, probe: Probe) -> tuple[bool, list[str], list[str]]:
     """Return (passed, missing_terms, forbidden_found)."""
     lower = recalled_text.lower()
 
@@ -95,10 +89,10 @@ def _score_probe(recalled_text: str, probe: dict) -> tuple[bool, list[str], list
     return passed, missing, forbidden
 
 
-async def run_scenario(scenario: dict) -> list[dict]:
+async def run_scenario(scenario: Scenario) -> list[ProbeResult]:
     """Run one scenario end-to-end with an isolated user_id."""
     user_id = str(uuid.uuid4())
-    results: list[dict] = []
+    results: list[ProbeResult] = []
 
     try:
         # ── Ingestion phase ──────────────────────────────────────────────
@@ -180,14 +174,14 @@ async def run_scenario(scenario: dict) -> list[dict]:
 
 
 async def run_all_scenarios(
-    scenarios: list[dict] | None = None,
+    scenarios: list[Scenario] | None = None,
     max_scenarios: int = MAX_SCENARIOS,
-) -> list[dict]:
+) -> list[ProbeResult]:
     """Run all (or a capped subset of) scenarios sequentially and return results."""
     pool = scenarios if scenarios is not None else SCENARIOS
     pool = pool[:max_scenarios]
 
-    all_results: list[dict] = []
+    all_results: list[ProbeResult] = []
     total = len(pool)
     for idx, scenario in enumerate(pool, 1):
         print(f"  [{idx:02d}/{total:02d}] {scenario['id']} ({scenario['category']}) …", flush=True)

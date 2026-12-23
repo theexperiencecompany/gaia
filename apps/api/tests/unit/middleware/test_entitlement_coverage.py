@@ -33,6 +33,7 @@ from app.decorators.entitlements import SubscriptionRequiredException
 from app.models.payment_models import PlanType
 from app.models.user_models import AuthenticatedUser
 from tests.conftest import FAKE_USER, _create_test_app
+from tests.helpers import last_await
 
 pytestmark = pytest.mark.unit
 
@@ -469,7 +470,7 @@ async def test_the_gate_names_the_route_the_router_dispatches_to(
         for method, path in concrete:
             gate.reset_mock()
             await gated_client.request(method, path)
-            feature = gate.await_args.kwargs["feature"]
+            feature = last_await(gate).kwargs["feature"]
             if feature != path:
                 mislabelled.append((method, path, feature))
 

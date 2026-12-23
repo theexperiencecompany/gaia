@@ -4,7 +4,7 @@ Pydantic rejects field names with a leading underscore, so the model is shown
 _id as id. The server still requires _id, and used to receive id instead.
 """
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 import contextlib
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -49,7 +49,7 @@ def _underscored_app() -> Starlette:
         await manager.handle_request(scope, receive, send)
 
     @contextlib.asynccontextmanager
-    async def _lifespan(_app: Starlette) -> AsyncIterator[None]:
+    async def _lifespan(_app: Starlette) -> AsyncGenerator[None]:
         async with manager.run():
             yield
 

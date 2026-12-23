@@ -1,6 +1,6 @@
 """A fake Postgres session seam for unit tests that pin the SQL a store builds."""
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -10,7 +10,7 @@ from sqlalchemy.sql import ClauseElement
 
 
 @contextmanager
-def patched_session(target: str, session: MagicMock) -> Iterator[MagicMock]:
+def patched_session(target: str, session: MagicMock) -> Generator[MagicMock]:
     """Patch the session factory at target so entering its context yields session."""
     ctx = MagicMock()
     ctx.__aenter__ = AsyncMock(return_value=session)

@@ -6,7 +6,7 @@ before/after hooks for data processing, and frontend streaming via writer.
 """
 
 from dataclasses import dataclass
-from typing import TypedDict
+from typing import TypedDict, cast
 
 from composio.types import Tool, ToolExecuteParams, ToolExecutionResponse
 
@@ -124,7 +124,10 @@ class _AuthoredTweet:
 
 def _metrics_payload(obj: TwitterHookTweet | TwitterHookUser) -> dict[str, int]:
     """Return public_metrics exactly as X sent it, or {} when it was not requested."""
-    return obj.public_metrics.model_dump(exclude_unset=True) if obj.public_metrics else {}
+    return cast(
+        "dict[str, int]",
+        obj.public_metrics.model_dump(exclude_unset=True) if obj.public_metrics else {},
+    )
 
 
 def _author_identity(author: TwitterHookUser | None) -> dict[str, object]:

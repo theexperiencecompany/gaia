@@ -7,6 +7,7 @@ returns a SQLAlchemy expression over todos and its child tables.
 from collections.abc import Sequence
 from datetime import datetime
 import json
+from typing import cast as typing_cast
 
 from pydantic_core import to_jsonable_python
 from sqlalchemy import (
@@ -37,6 +38,7 @@ from app.db.tables.productivity import (
     TodoTriggerSubscriptionRow,
     TodoWatchRepeatClaimRow,
 )
+from app.db.typed_sql import typed_sql
 from app.models.todo_models import ExternalRef, SearchMode, TodoDayWindow, TodoSearchParams
 from app.models.trigger_subscription_models import TriggerSubscription, TriggerSubscriptionStatus
 
@@ -69,7 +71,7 @@ def _child_column(
     """Return a child row's column, a watch's gate with its skips put back."""
     if row is Watch and name == "gate":
         return WATCH_SKIPS.composed(Watch.gate, Watch.gate_skipped_count, [Watch.todo_id, Watch.id])
-    column: ColumnElement[object] = getattr(row, name)
+    column = typing_cast("ColumnElement[object]", getattr(row, name))
     return column
 
 
@@ -80,7 +82,7 @@ def child_object(
     pairs: list[object] = []
     for name in fields:
         pairs.extend((name, _child_column(row, name)))
-    return func.jsonb_build_object(*pairs)
+    return typed_sql(func.jsonb_build_object(*pairs))
 
 
 def children_json(
@@ -90,7 +92,7 @@ def children_json(
     label: str,
 ) -> ColumnElement[object]:
     """Return the todo's child rows as one ordered JSON array, NULL when it has none."""
-    return (
+    return typed_sql(
         select(func.jsonb_agg(aggregate_order_by(child_object(row, fields), *order)))
         .where(row.todo_id == OUTER_TODO_ID)
         .scalar_subquery()
@@ -100,7 +102,7 @@ def children_json(
 
 def referenced_ids(label: str) -> ColumnElement[object]:
     """Return the ids of the todos this one references, in the order given, NULL when it has none."""
-    return (
+    return typed_sql(
         select(func.array_agg(aggregate_order_by(Reference.referenced_todo_id, Reference.position)))
         .where(Reference.todo_id == OUTER_TODO_ID)
         .scalar_subquery()
@@ -110,7 +112,7 @@ def referenced_ids(label: str) -> ColumnElement[object]:
 
 def desk_cursors(label: str) -> ColumnElement[object]:
     """Return the Inbox desk's account cursors as one JSON object by account, NULL when it has none."""
-    return (
+    return typed_sql(
         select(func.jsonb_object_agg(DeskAccount.account, DeskAccount.processed_at))
         .where(DeskAccount.todo_id == OUTER_TODO_ID)
         .scalar_subquery()
@@ -120,7 +122,7 @@ def desk_cursors(label: str) -> ColumnElement[object]:
 
 def desk_questions(label: str) -> ColumnElement[object]:
     """Return the Inbox desk's questions as one JSON object of ISO day by question, NULL when none."""
-    return (
+    return typed_sql(
         select(func.jsonb_object_agg(DeskQuestion.question, cast(DeskQuestion.asked_on, Text)))
         .where(DeskQuestion.todo_id == OUTER_TODO_ID)
         .scalar_subquery()
@@ -255,7 +257,7 @@ def _date_filters(params: TodoSearchParams) -> dict[str, ColumnElement[bool]]:
 
 
 def count_where(*where: ColumnElement[bool]) -> ColumnElement[int]:
-    return func.count().filter(*where)
+    return typed_sql(func.count().filter(*where))
 
 
 def counts_by(
@@ -269,7 +271,7 @@ def counts_by(
         .correlate(None)
         .subquery()
     )
-    return (
+    return typed_sql(
         select(func.coalesce(func.jsonb_object_agg(grouped.c.key, grouped.c.n), JSON_EMPTY_OBJECT))
         .correlate(None)
         .scalar_subquery()
@@ -293,7 +295,7 @@ def top_labels(user_id: str, limit: int) -> ColumnElement[object]:
     pair = func.jsonb_build_object("name", counted.c.name, "count", counted.c.count)
     # no mutate: repeats the order of the subquery it reads
     ordered = aggregate_order_by(pair, counted.c.count.desc(), counted.c.name)  # pragma: no mutate
-    return (
+    return typed_sql(
         select(func.coalesce(func.jsonb_agg(ordered), JSON_EMPTY_ARRAY))
         .correlate(None)
         .scalar_subquery()
@@ -305,8 +307,9 @@ def top_labels(user_id: str, limit: int) -> ColumnElement[object]:
 
 def watch_values(todo_id: str, subscription: TriggerSubscription) -> dict[str, object]:
     """Return the todo_trigger_subscriptions row values of subscription on todo_id."""
-    # no mutate: gate and the json fields are overwritten right after
-    values = subscription.model_dump(exclude={*WATCH_JSON_FIELDS, "gate"})  # pragma: no mutate
+    # Unmutated: gate and the json fields are overwritten right after.
+    plain = subscription.model_dump(exclude={*WATCH_JSON_FIELDS, "gate"})  # pragma: no mutate
+    values = typing_cast("dict[str, object]", plain)
     as_json = subscription.model_dump(mode="json", include=set(WATCH_JSON_FIELDS))
     values.update({name: null() if value is None else value for name, value in as_json.items()})
     gate = subscription.gate

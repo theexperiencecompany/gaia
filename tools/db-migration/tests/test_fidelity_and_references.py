@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from datetime import UTC, date, datetime
 
 from bson import ObjectId
@@ -203,7 +204,7 @@ def test_a_duplicate_a_set_collapses_is_named() -> None:
 class _Call(BaseModel):
     error_family: str | None = None
 
-    @computed_field  # type: ignore[prop-decorator]  # pydantic’s computed_field over @property trips mypy’s prop-decorator check
+    @computed_field
     @property
     def status(self) -> str:
         return "ok" if self.error_family is None else "error"
@@ -243,7 +244,7 @@ OWNED_KEYS = (
 )
 
 
-def link(target: dict[str, object]) -> dict[str, object]:
+def link(target: Mapping[str, object]) -> dict[str, object]:
     return {"slug": "s1", "user_id": "u1", "target": target}
 
 
@@ -353,7 +354,7 @@ def test_a_nested_notification_reference_clears_by_removing_its_key() -> None:
 NOTIFICATIONS = next(spec for spec in SPECS if spec.collection == "notifications")
 
 
-def notification(details: dict[str, object]) -> dict[str, object]:
+def notification(details: Mapping[str, object]) -> dict[str, object]:
     return {
         "_id": ObjectId(),
         "id": "n1",

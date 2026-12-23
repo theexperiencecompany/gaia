@@ -5,9 +5,10 @@ an agent run) and read by the capture functions, which fail when nothing bound
 it, so an event can never leave unattributed.
 """
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
+from typing import cast
 
 from pydantic import BaseModel, ConfigDict
 
@@ -38,7 +39,7 @@ class AnalyticsContext(BaseModel):
 
     def to_properties(self) -> dict[str, object]:
         """Return the properties every attributed event is stamped with."""
-        properties: dict[str, object] = self.attribution.model_dump(mode="json")
+        properties = cast("dict[str, object]", self.attribution.model_dump(mode="json"))
         if self.posthog_session_id:
             properties[POSTHOG_SESSION_PROPERTY] = self.posthog_session_id
         return properties
@@ -70,7 +71,7 @@ def bound_analytics_context() -> AnalyticsContext | None:
 
 
 @contextmanager
-def analytics_context(context: AnalyticsContext) -> Iterator[AnalyticsContext]:
+def analytics_context(context: AnalyticsContext) -> Generator[AnalyticsContext]:
     """Bind context for the block, and for every task spawned inside it."""
     token = _current.set(context)
     try:

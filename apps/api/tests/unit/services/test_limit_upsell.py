@@ -6,7 +6,7 @@ workflow run the user never initiated) sends the workflows-paused note. Both
 carry the origin on the analytics event, and paid plans get no side effects.
 """
 
-from collections.abc import AsyncIterator, Coroutine
+from collections.abc import AsyncGenerator, Coroutine
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any
@@ -47,7 +47,7 @@ class _Seams:
 
 
 @asynccontextmanager
-async def _patched_seams() -> AsyncIterator[_Seams]:
+async def _patched_seams() -> AsyncGenerator[_Seams]:
     with (
         patch(f"{MODULE}.capture") as capture,
         patch(f"{MODULE}.send_limit_reached_email", new_callable=AsyncMock) as upsell,

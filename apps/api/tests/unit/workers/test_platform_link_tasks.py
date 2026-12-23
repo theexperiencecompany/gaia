@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.workers.tasks.platform_link_tasks import sweep_abandoned_imessage_registrations
+from tests.helpers import last_await
 
 _MOD = "app.workers.tasks.platform_link_tasks"
 
@@ -37,5 +38,5 @@ class TestSweepAbandonedImessageRegistrations:
         with patch(f"{_MOD}.reap_abandoned_imessage_registrations", reap):
             await sweep_abandoned_imessage_registrations({})
 
-        (now,) = reap.await_args.args
+        (now,) = last_await(reap).args
         assert now.tzinfo is UTC

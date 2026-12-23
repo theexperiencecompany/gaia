@@ -4,7 +4,7 @@ Reminder models for task scheduling system.
 
 from datetime import UTC, datetime, timedelta
 import re
-from typing import NamedTuple
+from typing import NamedTuple, override
 
 from pydantic import (
     BaseModel,
@@ -98,10 +98,12 @@ class ReminderModel(BaseScheduledTask):
         return self
 
     @property
+    @override
     def recurrence(self) -> str | None:
         return self.repeat
 
     @property
+    @override
     def due_at(self) -> datetime | None:
         return self.scheduled_at
 
@@ -441,7 +443,7 @@ class ReminderDocument(ReminderModel, StoredDocument):
 
     # Resolve the ReminderModel.id (str | None) vs StoredDocument.id (str) diamond:
     # a stored reminder always carries its id.
-    id: UnassignedObjectIdStr = ""
+    id: UnassignedObjectIdStr = ""  # ty: ignore[incompatible-mutable-override]  # a stored reminder always has its id
 
 
 class ReminderUpdate(BaseModel):

@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from tests.helpers import last_await
 
 from app.constants.integrations import IntegrationStatus
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
@@ -595,7 +596,7 @@ class TestReconcile:
             ("other-user", "slack"),
             ("other-user", "gmail"),
         }
-        kwargs = mock_repo.list_unverified.await_args.kwargs
+        kwargs = last_await(mock_repo.list_unverified).kwargs
         assert kwargs["limit"] == 7
         assert before - timedelta(hours=1) <= kwargs["before"] <= after - timedelta(hours=1)
         assert kwargs["before"].tzinfo is UTC
@@ -626,7 +627,7 @@ class TestReconcile:
             after = datetime.now(UTC)
 
         assert verified == 0
-        kwargs = mock_repo.list_unverified.await_args.kwargs
+        kwargs = last_await(mock_repo.list_unverified).kwargs
         assert kwargs["limit"] == 500
         assert kwargs["exclude"] == []
         assert before - timedelta(hours=12) <= kwargs["before"] <= after - timedelta(hours=12)
