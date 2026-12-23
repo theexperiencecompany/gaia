@@ -7,6 +7,7 @@ import pytest
 from app.constants.hil import ASK_CREDENTIAL, ASK_NO_REQUEST, PermissionScope
 from app.models.jev_models import JevDecisionsResponse
 from app.services.hil.intent import (
+    NO_REQUEST_REASON,
     AssistantTurns,
     AutoContext,
     AutoHistory,
@@ -76,7 +77,7 @@ async def test_a_judge_that_agrees_does_not_let_it_run() -> None:
     # Neither its agreeing nor a contained effect counts beside a permission for something else.
     covers_no_call = {"type": "choice", "choice": "none", "confidence": 1.0}
     other = await _decide(_Judge(standing=covers_no_call), MAY_SEND)
-    assert (other.outcome, other.user_reason) == ("ask", ASK_NO_REQUEST)
+    assert other == IntentDecision("ask", NO_REQUEST_REASON, user_reason=ASK_NO_REQUEST)
 
     asked_for = await _decide(_Judge(), words=("email the office for the spare key",))
     assert asked_for.outcome == "accept"
