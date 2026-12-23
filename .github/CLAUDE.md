@@ -317,6 +317,12 @@ rule/why/exact-fix/doc-pointer on failure (see `tools/lints/`).
 
 ## Known constraints & facts (measured 2026-07)
 
+- **Everything has a time limit, set near its real time.** Each ci.yml job's `timeout-minutes` is
+  about twice its slowest of 40 green runs (`test_workflow_time_limits.py` holds them at 20 or
+  under); one backend test gets 30 s, 90 s with services (`pytest.sh slice`); the commit hook's
+  lints get 4 s of CPU (`tools/lints/test_run_staged.py`); `speed.py` opens an issue when a step,
+  a batch, a deploy or a PR's wait from shipped to merged gets slower. Fix what is slow; do not
+  raise a limit to get green.
 - Branch protection targets `quality-gate` and `Validate PR Title`
   (pr-title.yml; it runs on a merge group and passes there, since the title
   was validated on the PR), not individual lanes — lanes can be added/removed
