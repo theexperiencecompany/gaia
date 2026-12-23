@@ -84,7 +84,7 @@ async def change_draft(
 
 def _is_answered(ours: SavedDraft, decision: MailDecision, facts: MailFacts) -> bool:
     """Whether nobody waits for a draft any more: all is done, or the user answered in words of their own."""
-    if decision.state is ThreadState.WAITING_FOR_REPLY:
+    if decision.state is ThreadState.WAITING_FOR_REPLY or facts.newest.is_own:
         # A nudge answers the user's own last message; anything else was a reply now sent.
         return ours.draft_for != facts.newest.id
     return decision.state is ThreadState.DONE

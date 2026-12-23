@@ -38,6 +38,7 @@ _NOTHING_MORE = MailDecision(
     reply_needs=ReplyNeeds.NOTHING,
     draft=DraftChange.KEEP,
     draft_text="",
+    announced_but_missing="",
     question="",
     tell_now=False,
     message="",

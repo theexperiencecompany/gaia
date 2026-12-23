@@ -382,6 +382,7 @@ def _decision(**said: object) -> MailDecision:
             "reply_needs": "nothing",
             "draft": "write",
             "draft_text": "Thursday works.",
+            "announced_but_missing": "",
             "question": "",
             "tell_now": False,
             "message": "",
@@ -441,7 +442,7 @@ def _decision(**said: object) -> MailDecision:
 def test_an_answer_that_contradicts_itself_goes_back_with_the_problem_named(
     said: dict[str, object], problem: str
 ) -> None:
-    assert problems_with(_decision(**said), _facts()) == [problem]
+    assert problems_with(_decision(**said), _facts(), signs_as="Sam Keller") == [problem]
 
 
 @pytest.mark.parametrize(
@@ -470,18 +471,83 @@ def test_an_answer_that_contradicts_itself_goes_back_with_the_problem_named(
 def test_an_answer_that_holds_is_kept(
     said: dict[str, object], standing: DraftStanding, nudge_due: bool
 ) -> None:
-    assert problems_with(_decision(**said), _facts(standing=standing, nudge_due=nudge_due)) == []
+    facts = _facts(standing=standing, nudge_due=nudge_due)
+    assert problems_with(_decision(**said), facts, signs_as="Sam Keller") == []
 
 
 def test_a_question_that_is_still_open_need_not_be_asked_again() -> None:
     said = _decision(draft="keep", reply_needs="their_answer")
-    assert problems_with(said, replace(_facts(), open_question="Which day?")) == []
+    assert problems_with(said, replace(_facts(), open_question="Which day?"), signs_as=None) == []
+
+
+#: The newest message is the user's own, and it promised something for a later day.
+PROMISED = replace(_facts(), newest=_newest(own=True))
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        {"draft_text": "I will send the numbers on Friday."},
+        {"draft": "keep", "question": "Are the numbers ready?", "reply_needs": "their_answer"},
+    ],
+)
+def test_a_user_who_wrote_last_is_neither_drafted_for_nor_asked(said: dict[str, object]) -> None:
+    """Regression: a promise the user had just sent was drafted to the same person again."""
+    assert problems_with(_decision(**said), PROMISED, signs_as="Me") == [
+        "the user wrote last, so nobody waits for a reply from you to write or ask about: keep or "
+        "remove the draft, and leave question empty"
+    ]
+
+
+@pytest.mark.parametrize("reply_needs", ["nothing", "their_answer"])
+def test_what_the_user_promised_is_owed_with_no_draft(reply_needs: str) -> None:
+    said = _decision(draft="keep", reply_needs=reply_needs)
+    assert problems_with(said, PROMISED, signs_as="Me") == []
+
+
+@pytest.mark.parametrize(
+    "why", [{"nudge_due": True}, {"answers": ("It is ready",)}, {"was_asked_for": True}]
+)
+def test_there_may_be_something_new_to_say_after_the_users_own_message(
+    why: dict[str, object],
+) -> None:
+    assert problems_with(_decision(), replace(PROMISED, **why), signs_as="Me") == []
+
+
+@pytest.mark.parametrize(
+    ("draft_text", "holds"),
+    [
+        ("Hi Ana,\n\nHere is what you asked for:\n\nSam", False),
+        ("Hola Ana:\n\nAquí tienes lo que pediste:\n\nUn saludo,\nSam Keller", False),
+        ("Hi Ana,\n\nHere is what you asked for:", False),
+        ("Dear Ana:\n\nThe hall is free.\n\nSam", True),
+        ("Two dates work:\n- 9 March\nSam", True),
+        ("The total is 480 euros: 12 seats at 40.\nSam", True),
+    ],
+)
+def test_a_draft_never_announces_what_is_not_there(draft_text: str, holds: bool) -> None:
+    found = problems_with(_decision(draft_text=draft_text), _facts(), signs_as="Sam Keller")
+    assert found == (
+        []
+        if holds
+        else ["draft_text announces something and then ends: put it in, or write no draft"]
+    )
+
+
+def test_a_draft_that_says_a_file_is_with_it_goes_back() -> None:
+    said = _decision(draft_text="The plan is attached.", announced_but_missing="the plan, attached")
+    assert problems_with(said, _facts(), signs_as="Sam") == [
+        "draft_text announces what is not in it (the plan, attached): write only what is there, or "
+        "ask the user for the rest"
+    ]
+    unwritten = _decision(draft="keep", state="done", announced_but_missing="the plan")
+    assert problems_with(unwritten, _facts(), signs_as="Sam") == []
 
 
 @pytest.mark.parametrize("why", [{"answers": ("The second floor",)}, {"was_asked_for": True}])
 def test_a_done_thread_is_told_to_a_user_who_answered_or_asked(why: dict[str, object]) -> None:
     said = _decision(state="done", draft="keep", tell_now=True, message="All settled")
-    assert problems_with(said, replace(_facts(), **why)) == []
+    assert problems_with(said, replace(_facts(), **why), signs_as=None) == []
 
 
 def test_the_thread_is_written_out_saying_whose_each_message_is() -> None:

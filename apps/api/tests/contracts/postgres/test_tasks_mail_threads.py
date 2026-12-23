@@ -7,7 +7,7 @@ from collections.abc import AsyncIterator
 from datetime import UTC, date, datetime, time, timedelta
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, MagicMock, Mock
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -44,9 +44,11 @@ from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.repositories.tasks import task_repository
 from app.db.repositories.waits import wait_repository
 from app.models.agent_config import AgentConfigurableView
+from app.models.brief_candidate_models import MustShowReason
 from app.models.chat_models import ConversationSource
 from app.models.conversation_log_models import Notice
 from app.models.external_ref_models import ExternalRef, ExternalRefSource
+from app.models.integration_models import IntegrationAccount
 from app.models.mail_thread_models import MailThread
 from app.models.notification.details_models import TaskNotification
 from app.models.notification.notification_models import (
@@ -74,6 +76,10 @@ from app.schemas.tasks import (
     TaskCreateRequest,
     TaskUpdateRequest,
 )
+from app.services.briefing.candidates.tracked import waiting_candidates
+from app.services.briefing.clock import UserClock
+from app.services.briefing.fact_pool.must_show import must_show_reason
+from app.services.briefing.work import read_work
 from app.services.canvas_markdown import CANVAS_TEMPLATE, section_body
 from app.services.conversation_service import get_or_create_task_conversation
 from app.services.delivery.chat_channel import ChatChannel
@@ -507,6 +513,41 @@ async def test_a_look_reads_the_thread_as_its_user_and_knows_all_that_is_known(
     assert mail_facts.written_times([free]) in prompt_read
 
 
+@pytest.mark.parametrize(
+    ("account", "in_copy"),
+    [
+        (make_integration_account("ca_1", label="Me@Acme.dev"), ["al@y.co"]),
+        # Nothing says which address is theirs, so nobody is left out.
+        (make_integration_account("ca_1", label="Work"), ["me@acme.dev", "al@y.co"]),
+    ],
+)
+async def test_a_thread_in_no_named_account_is_in_the_users_main_one(
+    db: AsyncEngine,
+    gmail: Mailbox,
+    monkeypatch: pytest.MonkeyPatch,
+    account: IntegrationAccount,
+    in_copy: list[str],
+) -> None:
+    record = make_integration_record(account, user_id=ME)
+    monkeypatch.setattr(mail_facts, "get_account_record", AsyncMock(return_value=record))
+    task = await _follow()
+    gmail.says = [decision()]
+    await _hear(db, task, gmail.receive(THREAD, NOW, headers={"To": "me@acme.dev, al@y.co"}))
+    await _run(task)
+    ((_, sent),) = gmail.writes
+    assert sent["cc"] == in_copy
+
+
+async def test_a_task_whose_user_is_gone_is_a_fault(
+    db: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    task = await _task(await _follow())
+    run = await run_now(ME, task.id, NOW)
+    monkeypatch.setattr(jobs_running.user_repository, "get", AsyncMock(return_value=None))
+    with pytest.raises(LookupError, match=f"^task {task.id} belongs to no user$"):
+        await do_the_work(task, run, [])
+
+
 async def test_a_look_the_user_planned_tells_them_and_one_tried_again_after_its_nudge_does_not(
     db: AsyncEngine, gmail: Mailbox
 ) -> None:
@@ -535,6 +576,42 @@ async def test_a_thread_deleted_between_two_reads_is_let_go(
     run = await _run(task)
     assert (run.status, run.summary) == ("success", mail_facts.GONE)
     assert (await _task(task)).completed_by is TaskCompleter.SYSTEM
+
+
+async def test_a_promise_the_user_made_gets_no_draft_and_is_in_the_brief_on_its_day(
+    db: AsyncEngine, gmail: Mailbox
+) -> None:
+    """Regression: GAIA drafted the promise the user had just sent, to the person they sent it to."""
+    task = await _follow()
+    gmail.says = [decision(draft="write", draft_text="Which numbers do you need?")]
+    await _hear(db, task, gmail.receive(THREAD, NOW - HOUR, body="Can you send the numbers?"))
+    await _run(task)
+    assert len(gmail.drafts(THREAD)) == 1
+
+    friday = (NOW + 3 * DAY).astimezone(ZONE).date()
+    repeats = decision(draft="write", draft_text="I will send them on Friday.", act_by=friday)
+    owed = decision(
+        draft="keep", act_by=friday, now_true=f"You promised Priya the numbers by {friday}."
+    )
+    gmail.says = [repeats, owed]
+    await _hear(db, task, gmail.send(THREAD, NOW, body="I will send them on Friday."))
+    await _run(task)
+
+    # What was drafted for the message they answered themselves goes, and nothing takes its place.
+    assert gmail.tools_used == [CREATE, DELETE]
+    assert gmail.drafts(THREAD) == []
+    assert (await _kept(task)).draft is None
+    stored = await _task(task)
+    assert (stored.flags, stored.due_on) == ([TaskFlag.NEEDS_REPLY], friday)
+    # No look of its own that day: their brief must say it, however often it did before.
+    assert await _looks(task) == []
+    work = (await read_work(ME, NOW - DAY)).tracked_work(NOW - DAY)
+    (item,) = waiting_candidates(work)
+    assert item.detail == f"You promised Priya the numbers by {friday}."
+    that_morning = datetime.combine(friday, time(7), tzinfo=ZONE)
+    shown_before = item.model_copy(update={"memory": MagicMock(), "moved": False})
+    assert must_show_reason(shown_before, UserClock(ZONE, that_morning)) is MustShowReason.DUE_TODAY
+    assert stored.expires_at is not None and stored.expires_at > that_morning + DAY
 
 
 async def test_a_silent_thread_tells_nobody(db: AsyncEngine, gmail: Mailbox) -> None:
