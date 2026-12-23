@@ -26,6 +26,11 @@ class TestCheckoutSourceReturnPath:
             CheckoutSource.PAYMENT_RETRY: "/payment/success",
             CheckoutSource.CHECKOUT_RESUME: "/payment/success",
             CheckoutSource.ONBOARDING: "/onboarding?checkout=returned",
+            # The phone buys from Apple; a page to return to is never opened for it.
+            CheckoutSource.MOBILE_LIMIT_CARD: "/payment/success",
+            CheckoutSource.MOBILE_ONBOARDING: "/payment/success",
+            CheckoutSource.MOBILE_PAYWALL: "/payment/success",
+            CheckoutSource.MOBILE_SETTINGS: "/payment/success",
         }
 
     def test_the_value_carried_over_the_wire_also_resolves(self) -> None:

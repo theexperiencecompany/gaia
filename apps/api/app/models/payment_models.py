@@ -370,6 +370,8 @@ class SubscriptionUpdate(BaseModel):
     discount_id: str | None = None
     next_product_id: str | None = None
     price_amount: Int32 | None = None
+    payment_frequency_interval: str | None = None
+    subscription_period_interval: str | None = None
     grace_until: datetime | None = None
 
 

@@ -1,5 +1,4 @@
 import type {
-  CheckoutSource as AnyCheckoutSource,
   CreateCheckoutSessionRequest,
   CreateSubscriptionRequest,
   CreateSubscriptionResponse,
@@ -21,9 +20,6 @@ import { api } from "@/lib/api/typed";
 import type { RequestOrigin } from "@/lib/api/typed.types";
 
 export type Plan = PlanResponse;
-
-/** Where on the web a checkout was started; the phone's own places never start one here. */
-export type CheckoutSource = Exclude<AnyCheckoutSource, `mobile_${string}`>;
 
 export type Subscription = SubscriptionDocument;
 

@@ -20,7 +20,7 @@ from tests.contracts.postgres.test_payment_webhook_claim import _delivery, _rows
 
 from app.config.deployment import DeploymentKind, baseline_profile
 from app.models.apple_purchase_models import ApplePurchaseOutcome
-from app.models.payment_models import PlanDuration, Seller, SubscriptionPrice
+from app.models.payment_models import PlanDuration, PlanTier, Seller, SubscriptionPrice
 from app.models.webhook_models import WebhookProcessingStatus
 from app.services.payments.apple import products, purchases
 from app.services.payments.apple.account_token import account_token
@@ -45,10 +45,12 @@ def captured() -> Iterator[MagicMock]:
         patch("app.services.payments.webhook_delivery.schedule_account_sync", MagicMock()),
         patch("app.services.payments.subscription_events.track_subscription_event") as track,
         patch("app.services.payments.subscription_events.identify_user"),
-        patch("app.services.payments.subscription_events.invalidate_plan_cache", AsyncMock()),
+        patch(
+            "app.services.payments.subscription_events.invalidate_plan_cache", AsyncMock()
+        ) as written,
         patch.object(purchases, "invalidate_plan_cache", AsyncMock()) as dropped,
     ):
-        capture.tracked, capture.dropped = track, dropped
+        capture.tracked, capture.written, capture.dropped = track, written, dropped
         yield capture
 
 
@@ -237,6 +239,7 @@ async def test_a_sandbox_purchase_unlocks_pro_and_is_no_revenue(
     ]
     captured.assert_not_called()
     captured.tracked.assert_not_called()
+    await _notify(apple, user_id, "REFUND", 2, status=5, environment="Sandbox")
     paid = "SELECT count(*) FROM outbox WHERE effect = 'paid_person_sync'"
     assert await _rows(pg_engine, paid) == [(0,)]
 
@@ -419,3 +422,91 @@ async def test_a_confirmed_purchase_drops_the_plan_the_buyer_was_read_as(
     user_id = await make_user(new_object_id())
     await purchases.record_purchase(user_id, apple.sign(_bought(user_id)))
     captured.dropped.assert_awaited_once_with(user_id)
+
+
+async def test_a_yearly_plan_that_starts_at_the_renewal_is_what_the_status_then_says(
+    pg_engine: AsyncEngine, make_user: MakeUser, apple: FakeApple
+) -> None:
+    user_id = await make_user(new_object_id())
+    await _notify(apple, user_id, "SUBSCRIBED", 1)
+    await _notify(
+        apple,
+        user_id,
+        "DID_RENEW",
+        2,
+        productId=YEARLY,
+        price=339_990,
+        purchaseDate=ms(ENDS),
+        expiresDate=ms(ENDS + timedelta(days=365)),
+    )
+
+    catalogue = [
+        MagicMock(plan_type=tier, duration=cycle, dodo_product_id="web")
+        for tier, cycle in (
+            (PlanTier.ENTERPRISE, PlanDuration.YEARLY),
+            (PlanTier.PRO, PlanDuration.MONTHLY),
+            (PlanTier.PRO, PlanDuration.YEARLY),
+        )
+    ]
+    billing = DodoPaymentService()
+    with (
+        patch.object(billing, "get_plans", AsyncMock(return_value=catalogue)),
+        patch("app.services.payments.payment_service.UserSubscriptionStatus") as status,
+    ):
+        await billing.get_user_subscription_status(user_id)
+
+    said = status.call_args.kwargs
+    assert said["current_plan"] is catalogue[2]
+    assert said["price"] == SubscriptionPrice(
+        amount=33_999, currency="USD", billing_cycle=PlanDuration.YEARLY
+    )
+    assert (said["seller"], said["also_paying"]) == (Seller.APPLE, None)
+    period = "SELECT product_id, subscription_period_interval FROM subscriptions"
+    assert await _rows(pg_engine, period) == [(YEARLY, "Year")]
+
+
+async def test_a_change_of_cycle_waiting_for_the_renewal_is_said_before_it_happens(
+    make_user: MakeUser, apple: FakeApple
+) -> None:
+    user_id = await make_user(new_object_id())
+    to_yearly = renewal_info(autoRenewProductId=YEARLY)
+    await _notify(apple, user_id, "SUBSCRIBED", 1, renewal=to_yearly)
+
+    billing = DodoPaymentService()
+    with patch.object(billing, "get_plans", AsyncMock(return_value=[])):
+        status = await billing.get_user_subscription_status(user_id)
+
+    assert status.next_billing_cycle is PlanDuration.YEARLY
+
+
+async def test_one_first_heard_of_after_its_renewal_was_turned_off_is_set_to_end(
+    pg_engine: AsyncEngine, make_user: MakeUser, apple: FakeApple
+) -> None:
+    user_id = await make_user(new_object_id())
+    off = renewal_info(autoRenewStatus=0)
+
+    await _notify(apple, user_id, "SUBSCRIBED", 1, renewal=off)
+
+    assert await _rows(pg_engine, STATE) == [("active", True, False, None)]
+
+
+async def test_the_paid_state_is_owed_for_the_seller_that_charged(
+    pg_engine: AsyncEngine, make_user: MakeUser, apple: FakeApple
+) -> None:
+    user_id = await make_user(new_object_id())
+    await _notify(apple, user_id, "SUBSCRIBED", 1)
+    await _notify(apple, user_id, "REFUND", 2, status=5)
+
+    owed = (
+        "SELECT payload->>'seller', payload->>'subscription_id' FROM outbox"
+        " WHERE effect = 'paid_person_sync'"
+    )
+    assert await _rows(pg_engine, owed) == [("apple", "2000000001")]
+
+
+async def test_a_sandbox_purchase_drops_the_plan_its_buyer_was_read_as(
+    make_user: MakeUser, apple: FakeApple, captured: MagicMock
+) -> None:
+    user_id = await make_user(new_object_id())
+    await _notify(apple, user_id, "SUBSCRIBED", 1, environment="Sandbox")
+    captured.written.assert_awaited_once_with(user_id)
