@@ -25,6 +25,8 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Toaster } from "sonner-native";
 import { ActionSheetHost } from "@/components/card-kit/show-actions";
 import { restoreSession, verifySession } from "@/features/auth/auth-store";
+import { usePurchaseUpdates } from "@/features/billing/purchases";
+import { useSellsPro } from "@/features/billing/usePlanOptions";
 import { queryClient } from "@/lib/query-client";
 import { useSessionStore } from "@/lib/session";
 import { colors } from "@/ui/theme";
@@ -33,6 +35,12 @@ SplashScreen.preventAutoHideAsync().catch(() => undefined);
 SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined);
 
 const HEROUI = { devInfo: { stylingPrinciples: false } };
+
+/** Mounted inside the query client, which decides whether this server sells anything. */
+function PurchaseUpdates() {
+  usePurchaseUpdates(useSellsPro());
+  return null;
+}
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
@@ -102,7 +110,9 @@ export default function RootLayout() {
                 options={{ presentation: "modal" }}
               />
               <Stack.Screen name="file" options={{ presentation: "modal" }} />
+              <Stack.Screen name="plans" options={{ presentation: "modal" }} />
             </Stack>
+            <PurchaseUpdates />
             <StatusBar style="light" />
             <ActionSheetHost />
             <Toaster theme="dark" position="top-center" />

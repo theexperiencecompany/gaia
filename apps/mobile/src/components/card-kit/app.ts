@@ -18,6 +18,8 @@ import type { TodoUpdate } from "@gaia/shared/types";
 import { useRouter } from "expo-router";
 import { Linking } from "react-native";
 import { toast } from "sonner-native";
+import { useOpenPlans } from "@/features/billing/useOpenPlans";
+import { useSellsPro } from "@/features/billing/usePlanOptions";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import { api, apiRequest } from "@/lib/api";
 import { webUrl } from "@/lib/constants";
@@ -121,9 +123,14 @@ export function useOpenImage() {
   return (url: string) => router.push({ pathname: "/image", params: { url } });
 }
 
-/** Nothing is sold here until the App Store purchase ships, and Apple bars pointing at the web's. */
+/** Sold in the App Store only where the server sells it there; nothing points at the web's. */
 export function usePlans() {
-  return { areSold: false, open: (_source: "rate_limit_card") => undefined };
+  const areSold = useSellsPro();
+  const openPlans = useOpenPlans();
+  return {
+    areSold,
+    open: (_source: "rate_limit_card") => openPlans("mobile_limit_card"),
+  };
 }
 
 /** The catalog gives these events to the web alone, so the phone sends none. */

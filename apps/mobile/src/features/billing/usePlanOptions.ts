@@ -1,0 +1,79 @@
+import type { PlanDuration, PlanResponse } from "@gaia/shared/api/generated";
+import { currencyExponent, formatMoney } from "@gaia/shared/utils";
+import { useQuery } from "@tanstack/react-query";
+import { api, getApiOrigin } from "@/lib/api";
+import { useSessionStore } from "@/lib/session";
+import { HAS_STORE, readProducts, type StoreProduct } from "./store";
+
+const MONTHS_A_YEAR = 12;
+
+/** One way to pay for Pro, priced by the store. */
+export interface PlanOption {
+  cycle: PlanDuration;
+  /** The amount charged each period: "$33.99". */
+  price: string;
+  /** What a yearly plan comes to a month: "$28.33". */
+  monthly: string | null;
+}
+
+function monthlyShare({ price, currency }: StoreProduct): string | null {
+  if (price === null) return null;
+  const minorUnits = 10 ** currencyExponent(currency);
+  return formatMoney(
+    Math.round((price / MONTHS_A_YEAR) * minorUnits),
+    currency,
+  );
+}
+
+/** The plans this server sells in the App Store; none on a self-hosted server or on Android. */
+function useSoldPlans() {
+  const isSignedIn = useSessionStore(({ status }) => status === "signedIn");
+  return useQuery({
+    queryKey: ["plans", getApiOrigin()],
+    queryFn: () => api.get<PlanResponse[]>("/payments/plans"),
+    enabled: HAS_STORE && isSignedIn,
+    staleTime: Number.POSITIVE_INFINITY,
+    select: (plans) => plans.filter((plan) => plan.apple_product_id),
+  });
+}
+
+export function useSellsPro(): boolean {
+  return Boolean(useSoldPlans().data?.length);
+}
+
+/** The offer: what Pro includes, and the store's price for each cycle. */
+export function usePlanOptions() {
+  const plans = useSoldPlans();
+  const ids = (plans.data ?? []).flatMap(
+    ({ apple_product_id }) => apple_product_id ?? [],
+  );
+  const products = useQuery({
+    queryKey: ["store", "products", ids],
+    queryFn: async () => {
+      const found = await readProducts(ids);
+      if (found.length < ids.length)
+        throw new Error("the store does not sell every plan");
+      return found;
+    },
+    enabled: ids.length > 0,
+  });
+  const options = (plans.data ?? []).flatMap((plan): PlanOption[] => {
+    const product = products.data?.find(
+      ({ id }) => id === plan.apple_product_id,
+    );
+    if (!product) return [];
+    return [
+      {
+        cycle: plan.duration,
+        price: product.displayPrice,
+        monthly: plan.duration === "yearly" ? monthlyShare(product) : null,
+      },
+    ];
+  });
+  return {
+    features: plans.data?.[0]?.features ?? [],
+    options: options.sort((a) => (a.cycle === "monthly" ? -1 : 1)),
+    isError: plans.isError || products.isError,
+    retry: () => void (plans.isError ? plans.refetch() : products.refetch()),
+  };
+}

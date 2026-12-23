@@ -1,7 +1,10 @@
 import { View } from "react-native";
 import { Text } from "@/components/card-kit/elements";
 import { Spinner } from "@/components/card-kit/loading";
+import { useOpenPlans } from "@/features/billing/useOpenPlans";
 import { usePlan, usePlanActions } from "@/features/billing/usePlan";
+import { useSellsPro } from "@/features/billing/usePlanOptions";
+import { useRestore } from "@/features/billing/useRestore";
 import { SettingsGroup } from "@/features/settings/components/SettingsGroup";
 import { SettingsRow } from "@/features/settings/components/SettingsRow";
 import { SettingsScreen } from "@/features/settings/components/SettingsScreen";
@@ -11,7 +14,10 @@ import {
 } from "@/features/settings/components/SettingsStates";
 
 export default function PlanRoute() {
-  const { plan, isError, refetch } = usePlan();
+  const { plan, status, isError, refetch } = usePlan();
+  const sellsPro = useSellsPro();
+  const openPlans = useOpenPlans();
+  const { restore, isRestoring } = useRestore();
   const { run, isCancelling } = usePlanActions();
 
   const renderPlan = () => {
@@ -51,6 +57,23 @@ export default function PlanRoute() {
                 />
               );
             })}
+          </SettingsGroup>
+        )}
+        {sellsPro && (
+          <SettingsGroup>
+            {status?.plan_type !== "pro" && plan.actions.length === 0 && (
+              <SettingsRow
+                label="See plans"
+                pushes
+                onPress={() => openPlans("mobile_settings")}
+              />
+            )}
+            <SettingsRow
+              label="Restore purchases"
+              isDisabled={isRestoring}
+              trailing={isRestoring ? <Spinner size="sm" /> : undefined}
+              onPress={restore}
+            />
           </SettingsGroup>
         )}
       </>

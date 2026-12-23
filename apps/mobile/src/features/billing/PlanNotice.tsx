@@ -1,12 +1,16 @@
 import { View } from "react-native";
 import { Button } from "@/components/card-kit/button";
 import { Text } from "@/components/card-kit/elements";
+import { useOpenPlans } from "./useOpenPlans";
 import { usePlan, usePlanActions } from "./usePlan";
+import { useSellsPro } from "./usePlanOptions";
 
 /** The line above the composer when a plan needs attention: no Pro, or a payment that failed. */
 export function PlanNotice() {
   const { plan, status } = usePlan();
   const { run } = usePlanActions();
+  const sellsPro = useSellsPro();
+  const openPlans = useOpenPlans();
   if (!plan || !status) return null;
   const isPaying = status.plan_type === "pro";
   if (isPaying && !plan.problem) return null;
@@ -14,6 +18,11 @@ export function PlanNotice() {
   const fix = plan.problem
     ? plan.actions.find(({ kind }) => kind === "apple")
     : undefined;
+  const button = fix
+    ? { label: fix.label, press: () => run(fix) }
+    : !isPaying && sellsPro
+      ? { label: "See plans", press: () => openPlans("mobile_paywall") }
+      : null;
   return (
     <View
       testID="plan-notice"
@@ -22,14 +31,14 @@ export function PlanNotice() {
       <Text className="flex-1 text-sm text-zinc-400">
         {plan.problem ?? "You'll need GAIA Pro to chat."}
       </Text>
-      {fix ? (
+      {button ? (
         <Button
           variant="secondary"
           size="sm"
           shape="pill"
-          onPress={() => run(fix)}
+          onPress={button.press}
         >
-          <Text>{fix.label}</Text>
+          <Text>{button.label}</Text>
         </Button>
       ) : null}
     </View>

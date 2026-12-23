@@ -67,6 +67,7 @@
         }
       ],
       "expo-sqlite",
+      "expo-iap",
       [
         "expo-image-picker",
         {
