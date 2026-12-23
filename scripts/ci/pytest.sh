@@ -73,7 +73,11 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 #     in the services tier, whose integration slice installs Chromium.
 #   * bridge is serial (workers 0): the device-bridge e2e TRUNCATEs a shared
 #     Postgres table, which another xdist worker's fixture would wipe mid-test.
-#   * node: only bridge drives the real `gaia bridge` CLI via tsx.
+#   * contexts "false" (unit): coverage on sys.monitoring, which keeps no per-test
+#     map, so the queue's unmapped retry never applies: a flaky unit test gets fixed.
+#   * packages: the pnpm filter of the Node packages a slice runs, "" for none: bridge
+#     the real `gaia bridge` CLI, integration-runtime the artifact validator it builds,
+#     browser the real bot.
 #   * browser runs 2 workers, each booting a whole stack (API, two hosts, and the
 #     real bot, gaia-sim serve, which needs node). The bot is the one consumer of
 #     its outbound queue, as in production, so each worker's stack is on its own
@@ -172,6 +176,8 @@ cmd_slice() {
   local CACHE="$SCRATCH/pytest-cache-$SLICE"
   rm -rf "$CACHE"
   EXTRA+=(-o "cache_dir=$CACHE")
+  # Under pytest.ini's 300 s: a test stuck where that cannot interrupt it still says where.
+  EXTRA+=(-o faulthandler_timeout=240)
   # The retry below runs without coverage: it must not erase the slice's data.
   local RETRY_EXTRA=(${EXTRA[@]+"${EXTRA[@]}"})
   # Coverage only where something reads it: the master gate and the test-impact

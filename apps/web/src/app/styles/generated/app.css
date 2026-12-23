@@ -469,6 +469,9 @@
 @source "../../../../../../libs/shared/ts/src/markdown/math.ts";
 @source "../../../../../../libs/shared/ts/src/markdown/plugins.ts";
 @source "../../../../../../libs/shared/ts/src/markdown/remarkBareListMarker.ts";
+@source "../../../../../../libs/shared/ts/src/onboarding/copy.ts";
+@source "../../../../../../libs/shared/ts/src/onboarding/options.ts";
+@source "../../../../../../libs/shared/ts/src/onboarding/questions.ts";
 @source "../../../../../../libs/shared/ts/src/settings/briefingSchedule.ts";
 @source "../../../../../../libs/shared/ts/src/settings/briefsOffBlock.ts";
 @source "../../../../../../libs/shared/ts/src/settings/channels.ts";
@@ -506,6 +509,7 @@
 @source "../../../../../../libs/shared/ts/src/utils/cron.ts";
 @source "../../../../../../libs/shared/ts/src/utils/dateUtils.ts";
 @source "../../../../../../libs/shared/ts/src/utils/emoji.ts";
+@source "../../../../../../libs/shared/ts/src/utils/firstName.ts";
 @source "../../../../../../libs/shared/ts/src/utils/formatters.ts";
 @source "../../../../../../libs/shared/ts/src/utils/formatToolName.ts";
 @source "../../../../../../libs/shared/ts/src/utils/greetingUtils.ts";
@@ -614,7 +618,6 @@
 @source "../../../features/auth/hooks/useLoginModal.ts";
 @source "../../../features/auth/hooks/useLogout.ts";
 @source "../../../features/auth/hooks/useOnboardingGuard.ts";
-@source "../../../features/auth/utils/firstName.ts";
 @source "../../../features/auth/utils/loginHref.ts";
 @source "../../../features/auth/utils/sessionHint.ts";
 @source "../../../features/auth/utils/signupCta.ts";
@@ -858,10 +861,8 @@
 @source "../../../features/onboarding/components/OnboardingShell.tsx";
 @source "../../../features/onboarding/constants/bubbleDefaults.ts";
 @source "../../../features/onboarding/constants/index.ts";
-@source "../../../features/onboarding/constants/messages.ts";
 @source "../../../features/onboarding/constants/motion.ts";
 @source "../../../features/onboarding/constants/noop.ts";
-@source "../../../features/onboarding/constants/options.ts";
 @source "../../../features/onboarding/constants/optionStyle.ts";
 @source "../../../features/onboarding/constants/platformPreviewMessages.ts";
 @source "../../../features/onboarding/effects/useOnboardingPersistence.ts";
@@ -874,12 +875,7 @@
 @source "../../../features/onboarding/hooks/useOnboardingSubmission.ts";
 @source "../../../features/onboarding/hooks/useReportFirstChatOpened.ts";
 @source "../../../features/onboarding/hooks/useTypedLines.ts";
-@source "../../../features/onboarding/state/derive.ts";
-@source "../../../features/onboarding/state/initial.ts";
-@source "../../../features/onboarding/state/messages.ts";
-@source "../../../features/onboarding/state/paceStore.ts";
 @source "../../../features/onboarding/state/persist.ts";
-@source "../../../features/onboarding/state/reducer.ts";
 @source "../../../features/onboarding/utils/welcomeLanguage.ts";
 @source "../../../features/pins/api/pinsApi.ts";
 @source "../../../features/pins/components/PinCard.tsx";
@@ -1160,6 +1156,17 @@
 @source "../../../../../../libs/shared/ts/src/cards/thread/tool-call-display.ts";
 @source "../../../../../../libs/shared/ts/src/cards/thread/ToolCallRow.tsx";
 @source "../../../../../../libs/shared/ts/src/cards/thread/ToolThread.tsx";
+@source "../../../../../../libs/shared/ts/src/onboarding/hooks/useAnswersSave.ts";
+@source "../../../../../../libs/shared/ts/src/onboarding/hooks/useOnboardingPersistence.ts";
+@source "../../../../../../libs/shared/ts/src/onboarding/hooks/useStepReports.ts";
+@source "../../../../../../libs/shared/ts/src/onboarding/hooks/useSubmission.ts";
+@source "../../../../../../libs/shared/ts/src/onboarding/hooks/useTypedLines.ts";
+@source "../../../../../../libs/shared/ts/src/onboarding/state/derive.ts";
+@source "../../../../../../libs/shared/ts/src/onboarding/state/initial.ts";
+@source "../../../../../../libs/shared/ts/src/onboarding/state/messages.ts";
+@source "../../../../../../libs/shared/ts/src/onboarding/state/paceStore.ts";
+@source "../../../../../../libs/shared/ts/src/onboarding/state/persist.ts";
+@source "../../../../../../libs/shared/ts/src/onboarding/state/reducer.ts";
 @source "../../[locale]/(desktop)/desktop-popup/layout.tsx";
 @source "../../[locale]/(desktop)/desktop-popup/page.tsx";
 @source "../../[locale]/(desktop)/wake-listener/page.tsx";

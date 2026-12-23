@@ -5,6 +5,7 @@ deactivation also unregisters the workflow's Composio trigger upstream, not
 just flips a local flag.
 """
 
+from collections.abc import Iterator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -30,7 +31,32 @@ def _workflow(workflow_id: str, *, activated: bool = True, is_public: bool = Fal
     return w
 
 
+@pytest.fixture(autouse=True)
+def subscriptions() -> Iterator[MagicMock]:
+    """Stand in for the user's subscriptions: none is active, as after the last one lapsed."""
+    with patch(f"{MODULE}.subscription_repository") as repo:
+        repo.get_active_for_user = AsyncMock(return_value=None)
+        yield repo
+
+
 class TestDeactivateWorkflowsForLapsedSubscription:
+    async def test_someone_still_paying_through_another_subscription_keeps_running(
+        self, subscriptions: MagicMock
+    ) -> None:
+        subscriptions.get_active_for_user.return_value = MagicMock()
+        with (
+            patch(f"{MODULE}.workflow_repository") as repo,
+            patch(f"{MODULE}.WorkflowService") as service,
+        ):
+            repo.find_activated_for_user = AsyncMock(return_value=[_workflow("wf-1")])
+            service.deactivate_workflow = AsyncMock()
+
+            deactivated = await deactivate_workflows_for_lapsed_subscription(USER_ID)
+
+        assert deactivated == 0
+        service.deactivate_workflow.assert_not_awaited()
+        subscriptions.get_active_for_user.assert_awaited_once_with(USER_ID)
+
     async def test_a_public_template_stays_live_when_its_owner_lapses(self) -> None:
         """Pausing a public template on its owner's billing event would break every copier's marketplace listing; dry run and execute must list the same set."""
         template = _workflow("tmpl", is_public=True)

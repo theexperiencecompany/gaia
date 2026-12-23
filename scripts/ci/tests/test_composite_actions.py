@@ -25,6 +25,7 @@ import re
 import subprocess
 from typing import Any
 
+from doc_shape import job_steps
 import pytest
 import yaml
 
@@ -80,14 +81,14 @@ def _jobs_using_local_composites() -> list[tuple[str, str, dict[str, Any]]]:
         (filename, name, job)
         for filename, workflow in _workflows()
         for name, job in workflow.get("jobs", {}).items()
-        if any(LOCAL_COMPOSITE.match(str(s.get("uses", ""))) for s in job.get("steps", []))
+        if any(LOCAL_COMPOSITE.match(str(s.get("uses", ""))) for s in job_steps(job))
     ]
 
 
 def test_a_local_composite_needs_a_checkout_before_it() -> None:
     # It is a path in the working tree, not something the runner can fetch.
     for filename, name, job in _jobs_using_local_composites():
-        steps = job["steps"]
+        steps = job_steps(job)
         first_composite = next(
             i for i, s in enumerate(steps) if LOCAL_COMPOSITE.match(str(s.get("uses", "")))
         )
@@ -118,12 +119,12 @@ def test_a_job_pinned_to_another_revision_only_uses_composites_that_exist_there(
     for filename, name, job in _jobs_using_local_composites():
         pinned = [
             s
-            for s in job["steps"]
+            for s in job_steps(job)
             if "actions/checkout" in str(s.get("uses", "")) and (s.get("with") or {}).get("ref")
         ]
         if not pinned:
             continue
-        for step in job["steps"]:
+        for step in job_steps(job):
             uses = str(step.get("uses", ""))
             if not LOCAL_COMPOSITE.match(uses):
                 continue

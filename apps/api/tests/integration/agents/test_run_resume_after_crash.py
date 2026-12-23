@@ -22,7 +22,6 @@ from app.agents.tools.execute.resolver import ResolvedTool
 from app.models.agent_models import agent_configurable
 from tests.integration.agents.spawn_run import (
     SPAWN_CALL_ID,
-    SPAWN_THREAD_ID,
     ScriptedWorker,
     Turn,
     finish,
@@ -69,8 +68,6 @@ async def test_a_run_killed_mid_call_resumes_without_redoing_any_effect(
     fake_redis: object, memory_saver: BaseCheckpointSaver
 ) -> None:
     del fake_redis
-    # A real Postgres checkpointer outlives a run: start the spawn's thread empty.
-    await memory_saver.adelete_thread(SPAWN_THREAD_ID)
     effects: list[int] = []
     in_flight = asyncio.Event()
     hang = asyncio.Event()

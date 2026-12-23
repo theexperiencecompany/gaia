@@ -558,7 +558,7 @@ run = "bash scripts/ci/test-services.sh exec -- bash scripts/dev/db-gates.sh che
 [tasks."db:lint"]
 description = "Lint the SQL of every migration after the baseline (alembic upgrade --sql, offline) with squawk for locking and safety hazards; fails when the SQL cannot be generated. The baseline only re-creates the tables that predate Alembic, as they are"
 env = { LOG_LEVEL = "ERROR" }
-run = "bash scripts/ci/test-services.sh exec -- bash scripts/dev/db-gates.sh lint"
+run = "bash scripts/dev/db-gates.sh lint"
 
 [tasks."db:schema-lint"]
 description = "Migrate a scratch database beside this machine's test-services lane database from empty to head, lint it with tbls, then check every table has a primary key, every JSONB column a comment, every Mongo-born table its rollback triggers, pg-index-health and each role's timeouts"

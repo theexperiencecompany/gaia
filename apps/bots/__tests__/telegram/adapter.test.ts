@@ -172,6 +172,7 @@ vi.mock("@gaia/shared/bots", async () => {
       // reads the bot_event the adapter really prints.
       withWideEvent: vi.fn(real.withWideEvent),
       recordBotFailure: vi.fn(real.recordBotFailure),
+      retryTransientPlatformCall: real.retryTransientPlatformCall,
     },
   });
 });
@@ -1945,6 +1946,21 @@ describe("TelegramAdapter - update runner", () => {
       expect(mockRun).toHaveBeenCalledWith(mockBotInstance, expect.anything()),
     );
     expect(mockBotStart).not.toHaveBeenCalled();
+  });
+
+  it("boots through a network failure on its first call to Telegram", async () => {
+    vi.useFakeTimers();
+    mockGetMe.mockRejectedValueOnce(
+      new Error("Network request for 'getMe' failed!"),
+    );
+    const adapter = new TelegramAdapter() as unknown as Lifecycle;
+
+    const booted = expect(adapter.initialize()).resolves.toBeUndefined();
+    await vi.runAllTimersAsync();
+    await booted;
+    vi.useRealTimers();
+
+    expect(mockGetMe).toHaveBeenCalledTimes(2);
   });
 
   it("keeps each chat's updates in order by sequentializing on the chat id", async () => {

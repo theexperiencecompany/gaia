@@ -19,10 +19,7 @@ import {
   Tooltip,
 } from "@heroui/react";
 import { SparklesIcon } from "@icons";
-import * as m from "motion/react-m";
-import { memo } from "react";
-import { inputVariants } from "@/components/shared/controlVariants";
-import { shapeVariants } from "@/components/shared/shape";
+import type { OptionValue } from "@shared/onboarding/options.types";
 import {
   heardFromOptions,
   isListedProfession,
@@ -38,10 +35,13 @@ import {
   PROFESSION_MAX_LENGTH,
   professionOptions,
   ROLE_PHRASES,
-} from "../constants";
+} from "@shared/onboarding/questions";
+import * as m from "motion/react-m";
+import { memo } from "react";
+import { inputVariants } from "@/components/shared/controlVariants";
+import { shapeVariants } from "@/components/shared/shape";
 import { EASE_OUT_QUART } from "../constants/motion";
 import { OPTION_STYLE } from "../constants/optionStyle";
-import type { OptionValue } from "../constants/options.types";
 import { OnboardingCTAButton } from "./OnboardingCTAButton";
 
 interface ProfessionModeProps {

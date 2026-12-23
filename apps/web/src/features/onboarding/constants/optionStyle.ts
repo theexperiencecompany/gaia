@@ -55,9 +55,8 @@ import {
   WorkflowSquare01Icon,
   YoutubeIcon,
 } from "@icons";
+import type { OptionValue } from "@shared/onboarding/options.types";
 import type { ComponentType, SVGProps } from "react";
-
-import type { OptionValue } from "./options.types";
 
 export interface OptionTint {
   /** Resting look: translucent pastel fill, tinted text and icon. Solid in light: a see-through pastel is mud on the blue. */

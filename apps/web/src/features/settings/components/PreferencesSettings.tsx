@@ -2,6 +2,7 @@
 
 import { ListBox, Select } from "@heroui/react";
 import { RESPONSE_STYLES } from "@shared/constants/preferences";
+import { professionOptions } from "@shared/onboarding/options";
 import { useQueryClient } from "@tanstack/react-query";
 import { type Key, useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -16,7 +17,6 @@ import {
   patchCurrentUser,
   useCurrentUser,
 } from "@/features/auth/hooks/useCurrentUser";
-import { professionOptions } from "@/features/onboarding/constants/options";
 import { AppearanceSettings } from "@/features/settings/components/AppearanceSettings";
 import { CustomResponseStyleInput } from "@/features/settings/components/CustomResponseStyleInput";
 import { HilApprovalMode } from "@/features/settings/components/HilApprovalMode";
