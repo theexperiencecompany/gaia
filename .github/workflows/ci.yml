@@ -62,6 +62,10 @@ on:
         description: Check the branch as a merge-queue run against this one would (master), its changed modules' mutation included, before it is queued. Empty runs every check, changed or not
         type: string
         default: ""
+      only:
+        description: 'With base: run only these checks, a JSON list of names as GitHub shows them (["test-python (unit-a)"]). The merge queue uses it to find which PR of a failed batch broke a check'
+        type: string
+        default: ""
 
 # Per-SHA group, deliberately not per PR. A per-PR group with
 # cancel-in-progress makes the new push WAIT until the old run has finished
@@ -74,11 +78,12 @@ on:
 #
 # A manual run takes one of three lines instead, and waits there for the run before it
 # (`queue: max` keeps every waiting run). Manual runs took 62% of all machine time on
-# 2026-12-23, and merge batches waited minutes behind them. Not on master: that one deploys.
+# 2026-12-23, and merge batches waited minutes behind them. Not on master: that one deploys. Nor
+# the merge queue's own (`only`): every queued PR waits for its answer.
 concurrency:
-  group: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/master' && format('ci-manual-{0}', (endsWith(github.run_number, '0') || endsWith(github.run_number, '1') || endsWith(github.run_number, '2')) && 1 || (endsWith(github.run_number, '3') || endsWith(github.run_number, '4') || endsWith(github.run_number, '5')) && 2 || 3) || format('ci-{0}-{1}', github.head_ref || github.ref, github.sha) }}
-  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/master' }}
-  queue: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/master' && 'max' || 'single' }}
+  group: ${{ github.event_name == 'workflow_dispatch' && !inputs.only && github.ref != 'refs/heads/master' && format('ci-manual-{0}', (endsWith(github.run_number, '0') || endsWith(github.run_number, '1') || endsWith(github.run_number, '2')) && 1 || (endsWith(github.run_number, '3') || endsWith(github.run_number, '4') || endsWith(github.run_number, '5')) && 2 || 3) || format('ci-{0}-{1}', github.head_ref || github.ref, github.sha) }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' || inputs.only != '' || github.ref == 'refs/heads/master' }}
+  queue: ${{ github.event_name == 'workflow_dispatch' && !inputs.only && github.ref != 'refs/heads/master' && 'max' || 'single' }}
 
 permissions:
   contents: read
@@ -89,8 +94,9 @@ env:
   # merge branch is a merge-queue run, so it is `merge_group`, exactly like
   # GitHub's own queue. Scripts read CI_EVENT (falling back to
   # GITHUB_EVENT_NAME off this workflow); job-level conditions, which cannot
-  # read env, read detect's ci_event output.
-  CI_EVENT: ${{ startsWith(github.ref, 'refs/heads/gitea-mq/') && 'merge_group' || github.event_name }}
+  # read env, read detect's ci_event output. So is a run limited to some checks: the queue
+  # started it to repeat what failed there.
+  CI_EVENT: ${{ (startsWith(github.ref, 'refs/heads/gitea-mq/') || inputs.only) && 'merge_group' || github.event_name }}
   # The branch a queue run lands on (a gitea-mq branch always targets master), or the one
   # a manual run was told to compare with: without one it has no diff and mutates nothing.
   QUEUE_BASE_REF: ${{ github.event.merge_group.base_ref || (startsWith(github.ref, 'refs/heads/gitea-mq/') && 'refs/heads/master') || inputs.base || '' }}
@@ -232,6 +238,7 @@ jobs:
       - name: Read the test-python slice matrices
         id: slices
         env:
+          ONLY_CHECKS: ${{ inputs.only }}
           CI_TIER: ${{ steps.tier.outputs.tier }}
           TEST_TIMINGS_DIR: ${{ runner.temp }}/test-timings
         run: bash scripts/ci/pytest.sh slices >> "$GITHUB_OUTPUT"
@@ -254,7 +261,7 @@ jobs:
       # A second manual run of a branch starts only what failed or what the new commits reach.
       - name: Skip the jobs this branch's earlier manual runs passed
         id: passed-jobs
-        if: github.event_name == 'workflow_dispatch' && inputs.base != ''
+        if: github.event_name == 'workflow_dispatch' && inputs.base != '' && inputs.only == ''
         # Through env, never inline: a branch name is whatever its author typed.
         env:
           GH_TOKEN: ${{ github.token }}
@@ -265,6 +272,7 @@ jobs:
         id: affected
         env:
           PASSED_JOBS: ${{ steps.passed-jobs.outputs.passed_jobs }}
+          ONLY_CHECKS: ${{ inputs.only }}
           GAIA_PR_BASE: ${{ steps.base.outputs.base_ref }}
           # verified keeps only what a deploy ships and what only a master push publishes.
           CI_TIER: ${{ steps.tier.outputs.tier }}
@@ -1140,7 +1148,7 @@ jobs:
     strategy:
       fail-fast: false
       # All at once, but 4 at a time on a manual run, which leaves machines for the queue.
-      max-parallel: ${{ github.event_name == 'workflow_dispatch' && 4 || 24 }}
+      max-parallel: ${{ github.event_name == 'workflow_dispatch' && !inputs.only && 4 || 24 }}
       matrix:
         # scripts/ci/lib/test-slices.json, cut to this run's tier by
         # `pytest.sh slices`.
@@ -1365,7 +1373,7 @@ jobs:
     timeout-minutes: 18
     strategy:
       fail-fast: false
-      max-parallel: ${{ github.event_name == 'workflow_dispatch' && 2 || 5 }}
+      max-parallel: ${{ github.event_name == 'workflow_dispatch' && !inputs.only && 2 || 5 }}
       matrix:
         shard: [1, 2, 3, 4, 5]
     env:
@@ -1458,7 +1466,7 @@ jobs:
     timeout-minutes: 16
     strategy:
       fail-fast: false
-      max-parallel: ${{ github.event_name == 'workflow_dispatch' && 2 || 5 }}
+      max-parallel: ${{ github.event_name == 'workflow_dispatch' && !inputs.only && 2 || 5 }}
       matrix:
         shard: [1, 2, 3, 4, 5]
     env:
@@ -1499,8 +1507,9 @@ jobs:
     needs: [detect, test-python]
     # No `!cancelled()`: with a slice red there is no complete data to combine.
     # Not the browser slice: it is advisory and traces nothing (it covered 128
-    # lines no other slice did, 0.1 point of 117,937, batch run 50671348095).
-    if: contains(fromJSON(needs.detect.outputs.tasks), 'api:test') && github.event_name != 'pull_request'
+    # lines no other slice did, 0.1 point of 117,937, batch run 50671348095). Nor on a run
+    # limited to some checks: a few slices never reach the floor.
+    if: contains(fromJSON(needs.detect.outputs.tasks), 'api:test') && github.event_name != 'pull_request' && !inputs.only
     runs-on: ubuntu-24.04
     env:
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
@@ -1628,7 +1637,7 @@ jobs:
       # makes starts at once. 6 was sized for the old 20-job pool, where shards
       # waited a p90 of 19 min for a runner; the Team plan's 60 hold a batch's
       # ~23 other jobs beside the 24 shards a plan can make. A manual run takes 4 at a time.
-      max-parallel: ${{ github.event_name == 'workflow_dispatch' && 4 || 24 }}
+      max-parallel: ${{ github.event_name == 'workflow_dispatch' && !inputs.only && 4 || 24 }}
       matrix:
         shard: ${{ fromJSON(needs.detect.outputs.mutation_shards) }}
     steps:
