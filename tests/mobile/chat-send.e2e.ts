@@ -27,6 +27,7 @@ describe("Sending a chat message", () => {
       .getByRole("button", "Open")
       .tap({ timeout: 2_000 })
       .catch(() => undefined);
+    await screen.getByTestId("qr-login-screen-confirm").tap();
     await expect(screen.getByTestId("chat-screen")).toBeVisible();
 
     const message =

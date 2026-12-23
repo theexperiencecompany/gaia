@@ -17,7 +17,7 @@ import sys
 import tempfile
 from typing import Any
 
-from doc_shape import mapping
+from doc_shape import job_steps, mapping
 from lib import nx_affected
 import pytest
 import yaml
@@ -103,7 +103,7 @@ def test_no_workflow_step_repeats_a_checks_command(jobs: dict[str, Any]) -> None
     copies = [
         (name, s.get("name"))
         for name, job in jobs.items()
-        for s in job.get("steps", [])
+        for s in job_steps(job)
         if str(s.get("run", "")).strip() in commands
     ]
     assert copies == []
@@ -387,7 +387,7 @@ def test_no_job_carries_task_files_in_its_environment() -> None:
     assert "outputs.task_files" not in text
     jobs = mapping(yaml.safe_load(text))["jobs"]
     for name, job in jobs.items():
-        steps = job.get("steps", [])
+        steps = job_steps(job)
         runs = [i for i, st in enumerate(steps) if "runner.py run-job" in str(st.get("run", ""))]
         if runs:
             fetch = [
@@ -419,7 +419,7 @@ def test_every_grouped_job_uploads_the_record_reuse_plan_reads() -> None:
     grouped = [
         name
         for name, job in jobs.items()
-        if any("runner.py run-job" in str(step.get("run", "")) for step in job.get("steps", []))
+        if any("runner.py run-job" in str(step.get("run", "")) for step in job_steps(job))
     ]
     assert grouped
     for name in grouped:

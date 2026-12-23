@@ -25,7 +25,7 @@
       ],
       "metadata": {
         "ci": {
-          "job": "verify-python",
+          "job": "verify-contracts",
           "check": "python-contracts",
           "area": "python"
         }
