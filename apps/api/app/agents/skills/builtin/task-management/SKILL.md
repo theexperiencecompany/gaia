@@ -1,14 +1,17 @@
 ---
 name: task-management
-description: Manage and create tasks across various integrations (Gaia Todos, Todoist, Google Tasks, Asana, ClickUp, Linear, Trello, etc.)
+description: Put tasks in an outside task app (Todoist, Google Tasks, Asana, ClickUp, Linear, Trello) the user names or prefers. The user's own GAIA todos need no skill
 target: executor
 ---
 
 # Task Management
 
 ## When to Use
-- User asks to "create a task", "add a todo", "list my tasks"
-- User mentions specific task apps like Todoist, Google Tasks, Asana, ClickUp, Linear, Trello, etc.
+- User mentions a specific task app like Todoist, Google Tasks, Asana, ClickUp, Linear, Trello, etc.
+- What you know of the user says they keep their tasks in one of them
+
+"Add a todo" and "my tasks" with no app named mean the user's own GAIA todos: activate `todos` and
+do it, without this skill.
 
 ## Strategy / Important Rules
 1. **Determine User Preference:**

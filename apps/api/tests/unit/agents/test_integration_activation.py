@@ -1184,7 +1184,7 @@ def test_another_tools_artifact_never_reads_as_an_activation() -> None:
         artifact={"activated_integration": ["not", "a", "string"]},
     )
 
-    assert integration_activation._still_active([foreign], "gmail") is False
+    assert integration_activation.still_active([foreign], "gmail") is False
 
 
 def test_only_registry_backed_integrations_are_registered() -> None:

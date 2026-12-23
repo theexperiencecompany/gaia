@@ -538,9 +538,8 @@ class ToolRegistry:
                 destructive_tools={"delete_todo", "bulk_delete_todos", "delete_project"},
             ),
         )
-        # Reminder tools are executor-direct (no reminders subagent): a non-delegated
-        # category in the general space, so the executor discovers them through
-        # retrieve_tools like any other general tool (not statically bound).
+        # A non-delegated category in the general space: activating "reminders" binds these, and
+        # a search finds them without it.
         self._add_category(
             "reminders",
             tools=[*reminder_tool.tools],

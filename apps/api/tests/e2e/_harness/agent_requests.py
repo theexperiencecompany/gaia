@@ -113,12 +113,18 @@ async def agent_requests(
     *,
     asker: Asker = ADA,
     loaded: Sequence[str] = (),
+    opens_with: Sequence[str] = (),
     follow_ups: Sequence[Sequence[AnyMessage]] = (),
 ) -> list[dict[str, Any]]:
     """Return every request body one thread of tier sends: a first run, then one per follow_ups entry."""
     api = RecordedResponsesApi(script)
     seed = await seed_only(tier, user=asker.user, sources=asker.knows, query=asker.query)
-    first: dict[str, Any] = {"messages": seed, "todos": [], "selected_tool_ids": list(loaded)}
+    first: dict[str, Any] = {
+        "messages": seed,
+        "todos": [],
+        "selected_tool_ids": list(loaded),
+        "opens_with": list(opens_with),
+    }
     async with _graph(tier, api.model()) as graph:
         for state in (first, *({"messages": list(messages)} for messages in follow_ups)):
             user_id = asker.user.user_id

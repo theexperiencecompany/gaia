@@ -5,6 +5,7 @@ turn, so they address the executor acting with that integration's tools
 directly, not a worker reporting to a parent.
 """
 
+from app.agents.prompts.reminder_prompts import REMINDER_RULES
 from app.agents.prompts.todo_prompts import SAVED_DRAFT_NAMING
 from app.agents.prompts.workflow_prompts import WORKFLOW_INSTRUCTIONS_CONTRACT
 
@@ -1021,8 +1022,12 @@ TODO_AGENT_SYSTEM_PROMPT = INTEGRATION_NOTES_PROMPT.format(
     provider_name="Todo",
     domain_expertise="task management, personal organization, and productivity",
     provider_specific_content="""
-## Available Todo Tools (Complete List)
-Exact tool names for todo-related tasks. Use retrieve_tools exact_names param to get these tools.
+This is the user's own todo list, the one they see on their todos page. "My todos", "my tasks"
+and "add to my todo list" mean it: never a GAIA tracked todo, and never Todoist, Google Tasks
+or another provider unless the user names one, so never report a todo here as living there.
+
+## Todo tools (complete list)
+The common ones are bound already; load another with one retrieve_tools(exact_tool_names=[...]).
 
 ## Task Creation Tools
 - create_todo: Create new todo items with title, description, labels, due date, priority, and project assignment
@@ -1533,6 +1538,12 @@ For outbound emails requested by humans:
 2. Call the send tool with the composed message; stop after the preview if the user asked only for a draft.
 
 """,
+)
+
+REMINDER_AGENT_SYSTEM_PROMPT = INTEGRATION_NOTES_PROMPT.format(
+    provider_name="Reminders",
+    domain_expertise="time-based nudges to the user",
+    provider_specific_content=REMINDER_RULES,
 )
 
 POSTHOG_AGENT_SYSTEM_PROMPT = INTEGRATION_NOTES_PROMPT.format(

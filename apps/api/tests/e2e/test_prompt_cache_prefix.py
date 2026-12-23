@@ -103,6 +103,20 @@ async def test_the_next_turn_on_a_thread_extends_the_last_one(
     _assert_extends(before, after)
 
 
+async def test_a_run_handed_an_app_makes_its_first_call_holding_the_apps_tools() -> None:
+    """Regression: a run told to use an app spent a search and an activation to reach its tools."""
+    (plain, *_) = await agent_requests(AgentTier.EXECUTOR, [DONE])
+
+    (first, *_) = await agent_requests(AgentTier.EXECUTOR, [DONE], opens_with=["reminders"])
+
+    # The same opening as any run's, then the activation, its notes and the tools it loaded.
+    assert first["input"][: len(plain["input"])] == plain["input"]
+    call, reply, loaded = first["input"][len(plain["input"]) :]
+    assert json.loads(call["arguments"]) == {"integration_id": "reminders"}
+    assert "It does NOT run the agent" in json.dumps(reply)
+    assert "create_reminder_tool" in [tool["name"] for tool in loaded["tools"]]
+
+
 async def test_a_spawn_is_offered_its_parents_tools_after_the_prefix_every_spawn_shares() -> None:
     (body, *_) = await agent_requests(
         AgentTier.SPAWN, [DONE], loaded=["get_weather", "fetch_webpages"]
