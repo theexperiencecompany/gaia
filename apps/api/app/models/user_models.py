@@ -230,16 +230,19 @@ class OnboardingPreferences(BaseModel):
     @field_validator("language", mode="before")
     @classmethod
     def validate_language(cls, v: object) -> object:
+        """Keep only the primary subtag of a browser locale."""
         return clean_language(v) if isinstance(v, str) else v
 
     @field_validator("other_need")
     @classmethod
     def validate_other_need(cls, v: str | None) -> str | None:
+        """Tidy what the user typed; nothing left reads as no answer."""
         return clean_other_need(v)
 
     @field_validator("profession")
     @classmethod
     def validate_profession(cls, v: str | None) -> str | None:
+        """Tidy the profession; an empty one reads as unset."""
         # Empty string normalises to None: "unset", not "set to nothing".
         if v is None or v == "":
             return None
@@ -248,6 +251,7 @@ class OnboardingPreferences(BaseModel):
     @field_validator("response_style")
     @classmethod
     def validate_response_style(cls, v: str | None) -> str | None:
+        """Trim the style, which may be a preset or the user's own words; an empty one reads as unset."""
         if v is not None and v != "":
             valid_styles = {"brief", "detailed", "casual", "professional"}
             v = v.strip()
@@ -291,6 +295,7 @@ class OnboardingAnswers(BaseModel):
     @field_validator("language", mode="before")
     @classmethod
     def validate_language(cls, v: object) -> object:
+        """Keep only the primary subtag of a browser locale."""
         return clean_language(v) if isinstance(v, str) else v
 
     @field_validator("needs", mode="before")
@@ -306,15 +311,18 @@ class OnboardingAnswers(BaseModel):
     @field_validator("profession")
     @classmethod
     def validate_profession(cls, v: str) -> str:
+        """Tidy the profession, refusing one with nothing in it."""
         return clean_profession(v)
 
     @field_validator("other_need")
     @classmethod
     def validate_other_need(cls, v: str | None) -> str | None:
+        """Tidy what the user typed; nothing left reads as no answer."""
         return clean_other_need(v)
 
     @model_validator(mode="after")
     def require_an_answer_to_q2(self) -> "OnboardingAnswers":
+        """Refuse a wizard run that skipped Q2."""
         # Q2 is answered by a pick or by typed words; an empty Q2 leaves the
         # first message with nothing to ask about.
         if not self.needs and not self.other_need:
@@ -323,6 +331,7 @@ class OnboardingAnswers(BaseModel):
 
     @model_validator(mode="after")
     def role_needs_match_the_profession(self) -> "OnboardingAnswers":
+        """Refuse a need that is only offered to another role."""
         # A role pair is only ever shown to its role, so a mismatch is a client
         # bug or a replayed request, and the playbooks would coach the wrong job.
         for need in self.needs:
