@@ -13,6 +13,7 @@ from unittest.mock import MagicMock, patch
 from dodopayments.types import Subscription
 from pydantic import JsonValue
 import pytest
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser, await_lock_wait
 from tests.contracts.postgres.test_payment_webhook_claim import (
@@ -166,3 +167,18 @@ async def test_two_activations_at_once_are_both_accepted_and_leave_one_row(
     assert await _rows(pg_engine, STATE) == [("active", "10:02")]
     welcomes = "SELECT count(*) FROM outbox WHERE effect = 'subscription_welcome_email'"
     assert await _rows(pg_engine, welcomes) == [(1,)]
+
+
+async def test_reading_a_subscription_waits_for_nobody_unless_asked_to(
+    pg_engine: AsyncEngine, make_user: MakeUser
+) -> None:
+    """A page reading the plan must not hang behind a webhook that is still deciding."""
+    user_id = await make_user(new_object_id())
+    await _deliver(user_id, "subscription.active", 0)
+
+    async with pg_engine.begin() as webhook:
+        await webhook.execute(text("SELECT 1 FROM subscriptions FOR UPDATE"))
+        async with asyncio.timeout(5):
+            row = await subscription_repository.get_by_dodo_id(DODO_ID)
+
+    assert row is not None and row.user_id == user_id
