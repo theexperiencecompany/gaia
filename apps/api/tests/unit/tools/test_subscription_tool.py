@@ -137,6 +137,8 @@ class TestGetSubscriptionDetails:
         ):
             result = await _get_subscription_details(config=_cfg())
 
+        # No catalogue row names this plan, so its type does.
+        assert result.startswith("Plan: Pro\n")
         assert result.endswith("  - 2026-03-14 1000 JPY (succeeded)")
 
     async def test_pro_user_gets_price_renewal_and_charges(self) -> None:
