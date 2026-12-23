@@ -532,12 +532,16 @@ const config: KnipConfig = {
       entry: [
         // The tla CLI loads each model by glob and calls its exported actions and invariants.
         "**/*.tla.ts",
+        // check.sh names it in `node --import`, and knip reads no shell script.
+        "loader/register.mjs",
         // Probes and bug repros are run by hand with node (their header names the command).
         "**/*.probe.mts",
         "**/*.repro.mts",
         // loader/register.mjs serves each stand-in to GAIA code by file path, not by import.
         "shims/*.ts",
       ],
+      // check.sh runs its cli.js by path.
+      ignoreDependencies: ["tla"],
       includeEntryExports: false,
     },
 

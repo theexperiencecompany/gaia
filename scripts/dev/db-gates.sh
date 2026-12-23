@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # The Postgres schema gates, run under `test-services.sh exec` so a worktree with no
 # apps/api/.env has every setting the app's import chain needs, and each gate gets the lane's
-# own database (`mise db:check`, `db:lint`, `db:schema-lint`, `db:splinter`, `db:plpgsql-check`;
-# the nx targets api:db-* run the same commands, which is how CI runs them).
+# own database; `lint` reads no database, so it runs without (`mise db:check`, `db:lint`,
+# `db:schema-lint`, `db:splinter`, `db:plpgsql-check`; the nx targets api:db-* run the same
+# commands, which is how CI runs them).
 #
 #   check          migrate the lane's Postgres to head, then `alembic check` (models and
 #                  migrations agree), then schema_parity.py for what alembic check skips:

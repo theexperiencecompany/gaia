@@ -36,9 +36,11 @@ pytestmark = pytest.mark.asyncio(loop_scope="package")
 _PAGE: ViewportSize = {"width": 540, "height": 900}
 
 # The page's own skin plus one skin per axis option, each rendered by the template itself.
-_SKINS_JS = """() => {
+# Air Mail's 85 city stamps read the same whatever the brief says, so one brief draws them all.
+_SKINS_JS = """(everyCity) => {
   const t = TEMPLATES.find((x) => x.id === FAMILY);
-  window.__skins = [skin, ...Object.entries(t.axes).flatMap(([axis, opts]) => opts.map((o) => ({ ...skin, [axis]: o })))];
+  const axes = Object.entries(t.axes).filter(([axis]) => everyCity || axis !== "city");
+  window.__skins = [skin, ...axes.flatMap(([axis, opts]) => opts.map((o) => ({ ...skin, [axis]: o })))];
   return window.__skins.length;
 }"""
 _DRAW_JS = """async (i) => {
@@ -99,12 +101,12 @@ async def _system_fonts(page: Page, cdp: CDPSession) -> dict[str, int]:
     return used
 
 
-async def _check_every_skin(page: Page, family: EditionFamily) -> list[str]:
+async def _check_every_skin(page: Page, family: EditionFamily, *, every_city: bool) -> list[str]:
     cdp = await page.context.new_cdp_session(page)
     await cdp.send("DOM.enable")
     await cdp.send("CSS.enable")
     failures: list[str] = []
-    for i in range(await page.evaluate(_SKINS_JS)):
+    for i in range(await page.evaluate(_SKINS_JS, every_city)):
         await page.evaluate(_DRAW_JS, i)
         unresolved = await page.evaluate(_UNRESOLVED_JS, list(EDITION_FAMILIES[family]))
         failures += [f"skin {i}: {line}" for line in unresolved]
@@ -125,7 +127,7 @@ async def test_every_glyph_comes_from_an_embedded_font(
         await rendering.page.set_content(
             _render_html(family, _as_rendered(family, payload)), wait_until="networkidle"
         )
-        failures = await _check_every_skin(rendering.page, family)
+        failures = await _check_every_skin(rendering.page, family, every_city=payload is _DAILY)
 
     assert not rendering.script_errors, rendering.script_errors
     assert not failures, "\n".join(failures)
@@ -141,7 +143,7 @@ async def test_every_composed_block_draws_from_an_embedded_font(
     html = EXPLORER_RENDERER[family](payload, link=_LINK, edition_no=287)
     async with chromium_page(_PAGE) as rendering:
         await rendering.page.set_content(html, wait_until="networkidle")
-        failures = await _check_every_skin(rendering.page, family)
+        failures = await _check_every_skin(rendering.page, family, every_city=False)
 
     assert not rendering.script_errors, rendering.script_errors
     assert not failures, "\n".join(failures)

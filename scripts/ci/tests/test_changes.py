@@ -625,3 +625,40 @@ def test_a_base_refresh_with_no_timeout_command_fails_loudly(repo: Path, tmp_pat
 
     assert proc.returncode != 0
     assert "timeout" in proc.stderr
+
+
+def _affected(repo: Path, tmp_path: Path, **env: str) -> str:
+    """Run `affected` with nx_affected.py replaced by an echo of the range it was given."""
+    bin_dir = tmp_path / "python"
+    bin_dir.mkdir()
+    stub = bin_dir / "python3"
+    stub.write_text('#!/bin/sh\nshift\necho "$@"\n')
+    stub.chmod(0o755)
+    return subprocess.run(
+        ["bash", str(SCRIPT), "affected"],
+        cwd=repo,
+        env={**GIT_ENV, "PATH": f"{bin_dir}:{GIT_ENV['PATH']}", **env},
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+
+
+def test_a_dispatch_against_a_base_checks_only_what_the_branch_reaches(
+    repo: Path, tmp_path: Path
+) -> None:
+    """Regression: `-f base=master` ran every job; eight such runs filled all 60 machines for an hour."""
+    base = subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "HEAD"],
+        capture_output=True, text=True, check=True, env=GIT_ENV,
+    ).stdout.strip()  # fmt: skip
+    (repo / "app.py").write_text("x = 2\n")
+    _git(repo, "commit", "-qam", "change")
+
+    said = _affected(repo, tmp_path, CI_EVENT="workflow_dispatch", GAIA_PR_BASE="master")
+
+    assert said == f"--base {base} --head HEAD"
+
+
+def test_a_dispatch_with_no_base_checks_everything(repo: Path, tmp_path: Path) -> None:
+    assert _affected(repo, tmp_path, CI_EVENT="workflow_dispatch") == "--all"

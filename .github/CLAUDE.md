@@ -25,7 +25,7 @@ work behind a runner's setup.
   with the same outcomes, including "cannot run on base" for a test tree that
   does not collect there), `web-e2e-screen` and `bot-harness-e2e` (the
   screen-over-time e2e flows and the bot harness scenarios on the sim stack, when
-  their target's inputs changed; two shards each, every shard on its own stack;
+  their target's inputs changed; in shards, every shard on its own stack;
   their nx `events` leave out `pull_request`, so a regression there ejects the PR
   from the queue), `scan`, `docker-image`, `coverage` and `selfhost-e2e` (the
   `gaia up` + e2e journey, `selfhost-e2e.yml`; merge queue and dispatch
@@ -38,7 +38,7 @@ work behind a runner's setup.
   and a tier that runs no test-python never starts the job.
 - **Verified tier: master deploys the commit the queue tested.** GitHub
   fast-forwards master to the group commit it tested, so a master push whose SHA
-  has a green `merge_group` run of ci.yml (`verdict.py queue-verified`, its one
+  has a queue run of ci.yml whose gate passed (`verdict.py queue-verified`, its one
   owner; an unreadable API means the full tier, never verified) runs no check
   lane: `nx_affected.outputs` keeps only what a deploy job waits on
   (`SHIPPED_TASKS`: the web bundle and the usercontent Worker) and the
@@ -50,11 +50,11 @@ work behind a runner's setup.
   on a verified push: a merge-queue run's caches are scoped to its
   `gh-readonly-queue` ref and no PR can restore them.
 - **Grouped jobs.** Every check inside `lint-node`, `lint-python`,
-  `verify-python`, `lint-mixed`, `scan`, `ts-build-test` and `web-test` is an
+  `verify-python`, `verify-contracts`, `lint-mixed`, `test-harness`, `scan`, `ts-build-test` and `web-test` is an
   nx target whose `metadata.ci` names its job, its status (`check`, `area`) and
   any `events`/`branch` it is limited to: `tools/ci/project.json` for the
   repo-wide checks, the code projects' own targets for `api:type-check`,
-  `web:build` and the like. The job runs its checks in one
+  `cli:build` and the like. The job runs its checks in one
   `runner.py run-job <job>` step and `verdict.py post-statuses --job <job>`
   posts each check that did not pass as a `ci / <area> / <check>` commit status
   linked to the job (skipped on a dispatch, fork and Dependabot PRs, whose token
@@ -117,7 +117,7 @@ Four layers, from cheap to precise, all decided in the one `detect` job:
 1. **The tier** — a PR push never starts a full-tier job (see above).
 2. **Affected nx tasks** — `changes.sh affected` asks `nx affected
    --explain` once (base: the PR's merge-base with `base_ref`, or
-   `nrwl/nx-set-shas` on every other event; every task on a dispatch). Every
+   `nrwl/nx-set-shas` on every other event; every task on a dispatch with no `base` input). Every
    check is an nx target and its `inputs` ARE the files that check reads.
    `detect` publishes `tasks` (`<project>:<target>`), and from each target's
    `metadata.ci.job` (filtered by its `events`/`branch` for this run) `jobs`
@@ -179,7 +179,8 @@ which reads the slice's impact map and the diff from the map's commit; when
 none of them is in the diff's selection, `pytest.sh slice` reruns exactly
 those in one fresh serial process. The slice passes only if they all pass,
 and its verdict names each `RETRIED` test with the run, so the flake still
-gets fixed. A PR push never retries; neither do the browser and bridge slices
+gets fixed. A PR push never retries; neither do the unit slices (they trace with
+sys.monitoring, which keeps no per-test map), the browser and bridge slices
 (no map), a diff that reaches the whole slice, a collection error, or any
 audit or scan lane.
 
@@ -317,7 +318,7 @@ rule/why/exact-fix/doc-pointer on failure (see `tools/lints/`).
 - Nx Cloud is disabled (`NX_NO_CLOUD=true`; plan exceeded — deliberate, don't
   re-enable). There is NO remote nx cache: each CI job recomputes everything.
   The Next.js compiler cache IS persisted (`actions/cache` on
-  `apps/web/.next/cache` in ci.yml ts-build-test + desktop-pr-build prepare).
+  `apps/web/.next/cache` in web-build.yml, the one job that builds the website).
 - `nx.json` `defaultBase` is `master` (the single base branch). CI passes
   explicit bases; `defaultBase` matters for local `nx affected` / mise tasks.
 - Every tool version has one declaration: Node in `.node-version`, pnpm in
@@ -351,10 +352,9 @@ rule/why/exact-fix/doc-pointer on failure (see `tools/lints/`).
   a broken metadata store and every suite then died after 30 vhost attempts.
 - Wall-clock per PR ≈ the slowest `test-python` slice; the slices run
   concurrently on separate runners, so the lane costs `max(slice)`, not their sum.
-- `pnpm install --filter <pkg>` does NOT meaningfully shrink installs here:
-  with our lockfile it still materializes the full virtual store (verified:
-  filtered install still unpacked `next`, ~1.4 GB). Don't reach for it as a
-  CI optimization.
+- `setup-node-pnpm`'s `filter` shrinks an install when it names a package and its
+  dependencies, braces included: on a hosted runner the whole workspace takes
+  35-55 s, `{./apps/web}...` 29-40 s and the bots 19-24 s (2026-12-23, 3 runs each).
 - Wall-clock perf assertions in tests must budget for shared-runner jitter
   (a 500ms bound flaked at 506ms; use order-of-magnitude tripwires, ~2x the
   observed worst case).
