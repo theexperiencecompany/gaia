@@ -42,6 +42,7 @@ export {
   handleWorkflowList,
 } from "./commands";
 export { sendChunked } from "./delivery";
+export { retryTransientPlatformCall } from "./delivery-errors";
 export type { BotFailureReason } from "./failure-reasons";
 export {
   BOT_FAILURE_REASON,
