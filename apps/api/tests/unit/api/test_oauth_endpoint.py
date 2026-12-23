@@ -253,7 +253,7 @@ class TestLoginWorkOSMobile:
 
         assert response.json() == {"url": "https://workos.example.com/provider"}
         assert authorize.call_args.kwargs["provider"] == workos_provider
-        assert authorize.call_args.kwargs["state"] == mock_store.await_args.args[0]
+        assert authorize.call_args.kwargs["state"] == last_await(mock_store).args[0]
 
     @patch("app.api.v1.endpoints.oauth.get_workos_client")
     async def test_an_unknown_provider_is_refused(

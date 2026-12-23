@@ -18,7 +18,7 @@ from app.models.device_token_models import PlatformType
 from app.models.mobile_device_models import MobileDeviceLink
 from app.utils.mobile_device_tokens import hash_mobile_device_token, is_mobile_device_token
 from tests.conftest import FAKE_USER
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 pytestmark = pytest.mark.unit
 
@@ -105,7 +105,7 @@ class TestQrSignIn:
         with patch(_RECORD_LINK, AsyncMock()) as record_link:
             response = await client.post(_CLAIM_URL, json={"code": code, **phone})
 
-        assert record_link.await_args.args[0] == MobileDeviceLink(
+        assert last_await(record_link).args[0] == MobileDeviceLink(
             user_id=FAKE_USER.user_id,
             device_id="install-2",
             name="Work phone",
@@ -141,7 +141,7 @@ class TestQrSignIn:
         assert response.status_code == 200
         token = response.json()["token"]
         assert is_mobile_device_token(token)
-        assert record_link.await_args.args[0].token_hash == hash_mobile_device_token(token)
+        assert last_await(record_link).args[0].token_hash == hash_mobile_device_token(token)
 
     async def test_a_phone_that_could_not_be_linked_gets_no_credential(
         self, client: AsyncClient, fake_redis: FakeRedis
