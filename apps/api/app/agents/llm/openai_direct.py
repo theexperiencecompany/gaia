@@ -12,7 +12,7 @@ list that opens the request (docs/llm-cache-measurements.md).
 
 from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
 import re
-from typing import Literal, NotRequired, TypedDict, cast, override
+from typing import Literal, TypedDict, cast, override
 from urllib.parse import urlparse
 
 from langchain_core.callbacks import AsyncCallbackManagerForLLMRun, CallbackManagerForLLMRun
@@ -84,7 +84,7 @@ class _Opening(TypedDict):
     """The parts of a request the prompt cache matches first, and this module shapes."""
 
     input: list[_InputItem]
-    tools: NotRequired[list[_OfferedTool]]
+    tools: list[_OfferedTool]
 
 
 #: Marks the end of the prefix every user shares. Kept 12 hours: it changes only on a deploy, so
@@ -121,7 +121,7 @@ def _loaded_here(item: _InputItem) -> list[str] | None:
 
 def _place_loaded_tools(request: _Opening) -> None:
     """Move each tool a stand-in names out of the tools list, to that stand-in's place in the input."""
-    offered: list[_OfferedTool] = request.get("tools", [])
+    offered: list[_OfferedTool] = request["tools"]
     by_name = {tool.get("name"): tool for tool in offered}
     moved: set[str | None] = set()
     shaped: list[_InputItem] = []

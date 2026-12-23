@@ -283,6 +283,13 @@ class TestFollowUpActionsNode:
                 "app.agents.core.nodes.follow_up_actions_node.current_stream_writer",
                 return_value=writer,
             ),
+            # Everything past the skip works, so only the skip keeps the model from being asked.
+            patch(
+                "app.agents.core.nodes.follow_up_actions_node.get_user_integration_capabilities",
+                new=AsyncMock(
+                    return_value=integration_models.UserIntegrationCapabilities(tool_names=[])
+                ),
+            ),
             patch("app.agents.core.nodes.follow_up_actions_node.ainvoke_structured", new=model),
         ):
             result = await follow_up_actions_node(state, config, _make_store())

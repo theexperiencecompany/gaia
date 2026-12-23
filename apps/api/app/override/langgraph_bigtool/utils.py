@@ -114,6 +114,9 @@ class State(_StateMessages, total=False):
     # The running request's successful work calls a fold took out of messages
     # (WorkRecord), so the outcome review still counts them.
     work_log: Annotated[list[WorkRecord], _replace_todos]
+    # Integrations the run was handed before it began, which its first step activates; the
+    # run's input sets it, so a later run on the same thread opens with its own.
+    opens_with: list[str]
     intent: str | None
     integration_usernames: dict[str, str]
     # Message ids summarization never folds; comms sets its open requests each run.

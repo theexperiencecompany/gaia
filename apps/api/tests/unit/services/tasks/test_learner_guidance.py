@@ -20,7 +20,7 @@ class TestAnAccountThatCouldNotBeSavedIsReadAgain:
     def _steps() -> tuple[str, str]:
         guidance = APP_LEARNER_RUN_GUIDANCE.format(ref_id=APP_LEARNER_REF_ID)
         learn = guidance.split("2. An account", 1)[0]
-        checkpoint = guidance.split("4. Rewrite", 1)[1].split("5. Of all", 1)[0]
+        checkpoint = guidance.split("4. Build your record", 1)[1].split("5. Of all", 1)[0]
         return learn, checkpoint
 
     def test_the_run_selects_an_account_marked_for_retry(self) -> None:

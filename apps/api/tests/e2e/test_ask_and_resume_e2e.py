@@ -52,7 +52,7 @@ from app.workers.tasks.task_run_tasks import execute_task_run
 from app.workers.tasks.wait_tasks import resume_waiter
 from tests.e2e._harness.background import drain_background_runs
 from tests.e2e._harness.graph_run import ToolCall, call
-from tests.e2e._harness.scripts import executor_run
+from tests.e2e._harness.scripts import task_run
 from tests.e2e._harness.step_stack import OpenStack, Stack, entries_of, replayed
 
 QUESTION = "Share the Hospitality Program Tasks database with GAIA, or tell me which one to use?"
@@ -225,7 +225,7 @@ async def test_your_reply_continues_the_run_that_asked_and_it_finishes(
     task_id = await _daily_task(owner)
     comms = [ASKED_ALOUD, _answer_item(ANSWER), PASSED_ON, NARRATED]
 
-    async with open_stack(executor=[_ask(), *executor_run(SYNCED)], comms=comms) as stack:
+    async with open_stack(executor=[_ask(), *task_run(SYNCED)], comms=comms) as stack:
         chat = await _run(owner, task_id)
         told = await _tell_the_asks(owner)
         asked = entries_of(await replayed(chat, owner.user_id), WorkFinished)
@@ -268,7 +268,7 @@ async def test_connecting_the_app_it_named_answers_the_question(
 ) -> None:
     task_id = await _daily_task(owner)
     async with open_stack(
-        executor=[_ask(resume_when_connected="notion"), *executor_run(SYNCED)],
+        executor=[_ask(resume_when_connected="notion"), *task_run(SYNCED)],
         comms=[ASKED_ALOUD, NARRATED],
     ) as stack:
         chat = await _run(owner, task_id)
@@ -293,7 +293,7 @@ async def test_a_reply_in_telegram_reaches_the_run_that_asked(
 ) -> None:
     task_id = await _daily_task(owner)
     async with open_stack(
-        executor=[_ask(), *executor_run(SYNCED)],
+        executor=[_ask(), *task_run(SYNCED)],
         comms=[ASKED_ALOUD, _answer_item(ANSWER), PASSED_ON, NARRATED],
     ) as stack:
         with _told_in_telegram():
@@ -315,7 +315,7 @@ async def test_with_two_open_questions_the_answer_reaches_only_the_task_it_names
 ) -> None:
     first, second = await _daily_task(owner), await _daily_task(owner)
     async with open_stack(
-        executor=[_ask(), _ask(OTHER_QUESTION), *executor_run(SYNCED)],
+        executor=[_ask(), _ask(OTHER_QUESTION), *task_run(SYNCED)],
         comms=[ASKED_ALOUD, ASKED_ALOUD, _answer_item("the work one"), PASSED_ON, NARRATED],
     ) as stack:
         with _told_in_telegram():

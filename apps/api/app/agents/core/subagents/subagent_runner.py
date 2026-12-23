@@ -140,6 +140,7 @@ class SubagentInitialState(TypedDict, total=False):
     intent: str | None
     integration_usernames: dict[str, str]
     selected_tool_ids: list[str]
+    opens_with: list[str]
 
 
 @dataclass(frozen=True)
@@ -1128,29 +1129,17 @@ async def prepare_executor_execution(
         user_name=configurable.get("user_name"),
     )
 
-    # When comms provides a known tool_category, hint the executor to go straight
-    # to activate_integration(...) and skip the catalog discovery call — removes
-    # one redundant round-trip where comms already knows the category.
+    # The app of the tool the user picked opens with those the run was handed.
     enhanced_task = task
+    opens_with = list(configurable.get("integration_ids") or [])
     tool_category = configurable.get("tool_category")
     selected_tool = configurable.get("selected_tool")
-    resolved_category = get_subagent_by_id(tool_category) if tool_category else None
-    if tool_category and resolved_category:
-        tool_hint = f"the '{selected_tool}' tool" if selected_tool else "the user's request"
-        enhanced_task = (
-            f"{task}\n\n"
-            f"DIRECT EXECUTION HINT: This request should be handled by "
-            f"'{tool_category}'. Skip retrieve_tools discovery and directly "
-            f'call activate_integration(integration_id="{tool_category}"), then '
-            f"act on {tool_hint} yourself with its tools."
-        )
-        log.set(
-            executor_prep={
-                "direct_hint_applied": True,
-                "tool_category": tool_category,
-                "selected_tool": selected_tool,
-            }
-        )
+    if tool_category and (picked := get_subagent_by_id(tool_category)):
+        opens_with.append(picked.id)
+        if selected_tool:
+            enhanced_task = (
+                f"{task}\n\nThe user picked the '{selected_tool}' tool for this: use it."
+            )
 
     # Surface uploaded files so the executor (which holds the file tools) can act
     # on them directly, rather than depending on comms to hand-copy paths —
@@ -1162,7 +1151,7 @@ async def prepare_executor_execution(
         ):
             enhanced_task = f"{enhanced_task}\n\n{files_block}"
 
-    # The unenhanced task keeps the DIRECT EXECUTION HINT out of semantic search;
+    # The unenhanced task keeps the picked tool and the notification rules out of semantic search;
     # request_query lets the executor reuse the recall comms made on the same message.
     messages = await build_initial_messages(
         system_message=system_message,
@@ -1187,6 +1176,7 @@ async def prepare_executor_execution(
             "messages": messages,
             "todos": [],
             "selected_tool_ids": list(PLAYBOOK_TOOL_NAMES) if asks_for_playbook(task) else [],
+            "opens_with": opens_with,
         },
         user_id=user_id,
         stream_id=stream_id,

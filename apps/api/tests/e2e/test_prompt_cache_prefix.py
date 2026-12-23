@@ -18,7 +18,16 @@ import pytest
 from app.agents.context.tiers import AgentTier
 from tests._harness.context_chain import FIXED_NOW, seed_only
 from tests._harness.openai_responses import Turn
-from tests.e2e._harness.agent_requests import ADA, AGENTS, BO, DONE, Asker, agent_requests, load
+from tests.e2e._harness.agent_requests import (
+    ADA,
+    AGENTS,
+    BO,
+    DONE,
+    Asker,
+    agent_requests,
+    load,
+    resumed_requests,
+)
 from tests.e2e._harness.graph_run import call
 
 pytestmark = pytest.mark.e2e
@@ -101,6 +110,33 @@ async def test_the_next_turn_on_a_thread_extends_the_last_one(
     before, after = bodies[1], bodies[-1]
     assert "the work is finished" in json.dumps(after["input"])
     _assert_extends(before, after)
+
+
+async def test_a_run_cut_off_and_resumed_goes_on_from_the_request_it_had() -> None:
+    """A long run pauses at its time slot and resumes from its checkpoint, loaded tools included."""
+    script = [load("get_weather"), load("fetch_webpages"), DONE]
+
+    whole = await agent_requests(AgentTier.EXECUTOR, script)
+    resumed = await resumed_requests(AgentTier.EXECUTOR, script, cut_after=2)
+
+    assert len(resumed) == len(whole)
+    assert [body["tools"] for body in resumed] == [body["tools"] for body in whole]
+    for earlier, later in pairwise(resumed):
+        _assert_extends(earlier, later)
+
+
+async def test_a_run_handed_an_app_makes_its_first_call_holding_the_apps_tools() -> None:
+    """Regression: a run told to use an app spent a search and an activation to reach its tools."""
+    (plain, *_) = await agent_requests(AgentTier.EXECUTOR, [DONE])
+
+    (first, *_) = await agent_requests(AgentTier.EXECUTOR, [DONE], opens_with=["reminders"])
+
+    # The same opening as any run's, then the activation, its notes and the tools it loaded.
+    assert first["input"][: len(plain["input"])] == plain["input"]
+    call, reply, loaded = first["input"][len(plain["input"]) :]
+    assert json.loads(call["arguments"]) == {"integration_id": "reminders"}
+    assert "It does NOT run the agent" in json.dumps(reply)
+    assert "create_reminder_tool" in [tool["name"] for tool in loaded["tools"]]
 
 
 async def test_a_spawn_is_offered_its_parents_tools_after_the_prefix_every_spawn_shares() -> None:

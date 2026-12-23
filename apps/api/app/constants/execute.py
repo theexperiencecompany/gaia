@@ -11,6 +11,9 @@ EXECUTE_TOOL_NAME = "execute"
 # The tool that loads an integration into a run; the executor graph, the display
 # formatter and the blocked-run claim check all name it.
 ACTIVATE_INTEGRATION_TOOL_NAME = "activate_integration"
+#: Tool call id prefix of the activations a run opens with: it was handed them, so they are no
+#: work of its own.
+OPENING_CALL_ID_PREFIX = "call_opening_"
 # Names the account an execute result came from, when the user has several on that integration.
 RAN_AS_ACCOUNT_KEY = "ran_as_account"
 
@@ -129,3 +132,9 @@ DOC_CREATE_CLAIM_KEY_PREFIX = "execute:doc-create:"
 DOC_CREATE_CLAIM_TTL_SECONDS = 7 * 86_400
 # The Google Docs creates the guard covers.
 DOC_CREATE_TOOLS = frozenset({"GOOGLEDOCS_CREATE_DOCUMENT", "GOOGLEDOCS_CREATE_DOCUMENT_MARKDOWN"})
+
+# A search loads its best matches at once: the right tool ranked first in 12 of 13 live searches,
+# and a second call to load it costs more than carrying this much schema (characters, about 4 a
+# token) for the rest of a run.
+SEARCH_LOADS_MAX_TOOLS = 3
+SEARCH_LOADS_MAX_CHARS = 6_000

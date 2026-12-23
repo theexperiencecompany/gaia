@@ -255,7 +255,7 @@ async def create_task(
     builds_on: Annotated[MaybeTexts, "Ids of earlier tasks whose lessons it should read"] = None,
     done_when: Annotated[
         MaybeTexts,
-        "For gaia: what must be true for it to be done, checkable: 'the feature is live for users'",
+        "For gaia: what must be true for it to be done: 'the feature is live for users'",
     ] = None,
     evidence: Annotated[
         MaybeText, "Where proof of that shows up: an app, a thread, a page, the user's word"
@@ -263,8 +263,8 @@ async def create_task(
     notes: Annotated[MaybeText, "For gaia: what to remember already (ids, state)"] = None,
     email_thread: Annotated[
         MaybeText,
-        "The Gmail thread id when it is about one: it starts on every message there. A thread has "
-        "one task, so a second returns the first",
+        "The Gmail thread id when it is about one: it starts on every message there. A second task "
+        "for a thread returns its first",
     ] = None,
     email_account: Annotated[MaybeText, "The thread's Gmail account, if they have several"] = None,
     flags: Annotated[Flags, "What the thread asks for or waits on"] = None,
@@ -278,8 +278,7 @@ async def create_task(
     - "remind me to call mum at 6", "in 20 minutes": who=user, due, remind. "Every weekday at 11":
       starts=[schedule] and remind.
     - "every Monday send me my meetings", "when a client emails, draft a reply": who=gaia, starts.
-    - "tell me when this drops below 40", "when a story about Postgres is here": who=gaia,
-      starts=[watch] alone.
+    - "tell me when this drops below 40": who=gaia, starts=[watch] alone.
     - "email Rahul and follow up if he goes quiet": send it, then who=gaia, email_thread,
       waits_on=event, check_again='3d'.
 

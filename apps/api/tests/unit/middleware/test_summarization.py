@@ -1546,6 +1546,18 @@ def test_a_thought_counts_as_the_tokens_it_was_billed_not_as_its_encrypted_text(
     "message",
     [
         pytest.param(_thought(None), id="a thought with no reported count"),
+        pytest.param(
+            _thought(None).model_copy(
+                update={
+                    "usage_metadata": {"input_tokens": 9, "output_tokens": 9, "total_tokens": 18}
+                }
+            ),
+            id="a thought with no breakdown of its output",
+        ),
+        pytest.param(
+            _thought(None).model_copy(update={"usage_metadata": None}),
+            id="a thought with no usage at all",
+        ),
         pytest.param(AIMessage([{"type": "text", "text": "plain words"}]), id="blocks, no thought"),
         pytest.param(HumanMessage([{"type": "text", "text": "a question"}]), id="a user's blocks"),
         pytest.param(AIMessage("plain words"), id="plain text"),

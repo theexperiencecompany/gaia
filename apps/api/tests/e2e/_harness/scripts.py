@@ -21,15 +21,22 @@ REPORT = "Deploy is green: all 3 checks passed."
 WAITING = "Waiting on your approval to draw the deploy's flowchart."
 DRAWN = "Drew the deploy's flowchart."
 SKIPPED = "Skipped the flowchart, as you declined it."
+_DRAW = (
+    call("retrieve_tools", {"exact_tool_names": ["create_flowchart"]}, call_id="tc_find"),
+    call("create_flowchart", FLOWCHART, call_id="tc_flow"),
+)
 
 
 def executor_run(report: str) -> list[Any]:
     """One executor run: find the tool, use it, report."""
-    return [
-        call("retrieve_tools", {"exact_tool_names": ["create_flowchart"]}, call_id="tc_find"),
-        call("create_flowchart", FLOWCHART, call_id="tc_flow"),
-        report,
-    ]
+    return [*_DRAW, report]
+
+
+def task_run(report: str) -> list[Any]:
+    """One run of a repeating task: the same work, ended with the record every such run leaves."""
+    record = {"log": "Synced the tasks", "now_true": "All tasks are synced."}
+    ended = {"result": report, "outcome": "schedule", "record": record}
+    return [*_DRAW, call("finish_task", ended, call_id="tc_end")]
 
 
 class PromptReadingModel(StreamingScriptedModel):

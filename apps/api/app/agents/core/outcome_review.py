@@ -31,6 +31,7 @@ from app.constants.agents import (
     TASK_WAKES_AGAIN_TAG,
     OutcomeState,
 )
+from app.constants.execute import OPENING_CALL_ID_PREFIX
 from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
 from app.constants.hil import HIL_STATUS_KWARG
 from app.constants.llm import (
@@ -78,7 +79,7 @@ def is_successful_work(message: AnyMessage) -> bool:
 
 
 def _live_work(messages: Sequence[AnyMessage]) -> list[_Work]:
-    """Return the work calls among messages whose results came back without error, in order."""
+    """Return the run's own work calls among messages whose results came back without error, in order."""
     results = {
         m.tool_call_id: (
             extract_text_content(m.content),
@@ -90,6 +91,7 @@ def _live_work(messages: Sequence[AnyMessage]) -> list[_Work]:
         if isinstance(m, ToolMessage)
         and is_successful_work(m)
         and m.additional_kwargs.get(LOOP_GUARD_POINTER_KWARG) is not True
+        and not m.tool_call_id.startswith(OPENING_CALL_ID_PREFIX)
     }
     work: list[_Work] = []
     for message in messages:

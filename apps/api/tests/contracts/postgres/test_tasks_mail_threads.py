@@ -1218,6 +1218,8 @@ async def test_the_agent_starts_on_what_was_left_with_nothing_else_to_do(
     (request,) = asked
     assert request.task.startswith("Make a payment link\n\n")
     assert "Execute this task" not in request.task
+    # What its mail needs is in its hands from the first step.
+    assert request.integration_ids == ["gmail"]
 
 
 async def test_the_morning_read_goes_on_past_users_whose_morning_it_is_not(

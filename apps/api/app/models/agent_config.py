@@ -178,6 +178,9 @@ class AgentConfigurable(TypedDict, total=False):
     #: The execute call a proxied tool runs under: a tool that takes its own call id runs as it.
     execute_call_id: str | None
     active_task_id: str | None
+    #: Integrations the executor run this starts opens holding, set by whoever starts it. Read
+    #: once, by prepare_executor_execution: no child run inherits it.
+    integration_ids: list[str]
     execution_mode: ExecutionMode
     #: True for a comms turn that reports a task's run, which no one asked for in
     #: a chat. It has no exchange to continue, so it offers no follow-up suggestions.

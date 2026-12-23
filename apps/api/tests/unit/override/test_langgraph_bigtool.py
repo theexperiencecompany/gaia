@@ -51,6 +51,7 @@ from app.constants.comms import REACT_TOOL_NAME
 from app.constants.general import FINISH_TASK_NAME
 from app.constants.llm import (
     AGENT_RECURSION_LIMIT,
+    FINISH_BESIDE_OTHER_CALLS,
     FINISH_GATE_REFUSAL,
     LANE_FIELD_ID,
     LLM_LABEL_METADATA_KEY,
@@ -983,6 +984,43 @@ class TestShouldContinue:
 # ---------------------------------------------------------------------------
 # reject_unbound_tools
 # ---------------------------------------------------------------------------
+
+
+class TestAFinishBesideOtherCalls:
+    """Regression: a finish in the same step as other calls ended the run, and they never ran."""
+
+    @staticmethod
+    def _route(*names: str) -> Any:
+        builder = create_agent(
+            _make_llm(), _make_tool_registry(dummy_tool_a), tools_config=_BINDS_TOOL_A
+        )
+        calls = [ToolCall(name=name, args={}, id=name) for name in names]
+        route = builder.branches["agent"]["should_continue"].path
+        assert isinstance(route, RunnableCallable) and route.func is not None
+        state = _make_state(messages=[HumanMessage(content="go"), AIMessage("", tool_calls=calls)])
+        return route.func(state, _make_config(), store=MagicMock())
+
+    def test_the_other_calls_run_and_the_finish_is_told_to_come_back_alone(self) -> None:
+        finish, tool_run = self._route(FINISH_TASK_NAME, "dummy_tool_a")
+
+        assert finish.node == FINISH_TASK_NAME
+        assert finish.arg["refusal"] == FINISH_BESIDE_OTHER_CALLS
+        assert [call["name"] for call in finish.arg["calls"]] == [FINISH_TASK_NAME]
+        assert (tool_run.node, tool_run.arg["tool_call"]["name"]) == ("tools", "dummy_tool_a")
+
+    def test_an_unknown_tool_beside_a_finish_is_answered_too(self) -> None:
+        finish, rejected = self._route(FINISH_TASK_NAME, "ghost_tool")
+
+        assert finish.arg["refusal"] == FINISH_BESIDE_OTHER_CALLS
+        assert (rejected.node, [call["name"] for call in rejected.arg]) == (
+            REJECT_UNBOUND_TOOLS_NODE,
+            ["ghost_tool"],
+        )
+
+    def test_a_finish_alone_ends_the_run(self) -> None:
+        finish = self._route(FINISH_TASK_NAME)
+
+        assert (finish.node, finish.arg["refusal"]) == (FINISH_TASK_NAME, None)
 
 
 class TestRejectUnboundTools:

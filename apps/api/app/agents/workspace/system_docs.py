@@ -178,7 +178,8 @@ def integration_skills_block(subagent_id: str) -> str:
     base = f"/workspace/integrations/{subagent_id}/agent/skills"
     lines = [f"## Available skills for {subagent_id}"]
     lines.append(
-        f"Read `{base}/<slug>/skill.md` before invoking the underlying tool. Use "
+        f"Read `{base}/<slug>/skill.md` before invoking the underlying tool, unless this "
+        "integration's notes say when a skill is worth reading: then follow them. Use "
         "the exact path shown for each skill below; do not rewrite it. The body is "
         "the full recipe; the description below is a one-line trigger so you know "
         "which file to cat."
