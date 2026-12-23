@@ -277,7 +277,7 @@ class DocumentProcessor:
                     page_number=position + 1,
                     content=chunk,
                 ),
-                summary=summarized.text,
+                summary=cast(BaseMessage, summarized).text,
             )
             for (position, chunk), summarized in zip(numbered, summarized_chunks, strict=True)
         ]

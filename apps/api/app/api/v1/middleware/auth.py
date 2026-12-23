@@ -1,6 +1,7 @@
 """WorkOS session auth middleware + get_current_user dependency."""
 
 from collections.abc import Awaitable, Callable
+from typing import override
 
 from fastapi import Request, Response
 from posthog import identify_context, new_context
@@ -162,6 +163,7 @@ class PostHogRequestContextMiddleware(BaseHTTPMiddleware):
     activity; a client's automatic request is the agent's.
     """
 
+    @override
     async def dispatch(
         self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
@@ -326,6 +328,7 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
             return True
         return any(path == p or path.startswith(p.rstrip("/") + "/") for p in self._exclude_prefix)
 
+    @override
     async def dispatch(
         self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:

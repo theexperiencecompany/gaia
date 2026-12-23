@@ -15,7 +15,7 @@ Subcommands:
                       still going: a retarget (pr-title.yml) re-scopes CI
                       without a run of its own on `edited`.
   parallel [flag]     Emit parallelism sized from this runner's CPU/RAM.
-                      Flags: --nx --pytest --pytest-n --ruff --mypy --docker
+                      Flags: --nx --pytest --pytest-n --ruff --docker
                       --env (default) --json.
   run-job JOB         Run JOB's checks detect selected (nx tasks whose target's
                       metadata.ci.job is JOB, minus the reused) through nx,
@@ -44,6 +44,7 @@ import re
 import subprocess
 import sys
 import time
+from typing import cast
 import urllib.parse
 
 from lib import nx_affected
@@ -99,7 +100,7 @@ def workflow_file() -> str:
     match = WORKFLOW_FILE.fullmatch(ref)
     if match is None:
         raise Die(f"GITHUB_WORKFLOW_REF {ref!r} names no .github/workflows file")
-    return match.group(1)
+    return cast("str", match.group(1))
 
 
 def head_branch() -> str:
@@ -193,7 +194,7 @@ def _queue_entries(gh: GitHub, repo: str, branch: str) -> list[Json]:
 
 def _entry_head(entry: Json) -> str | None:
     head = entry.get("headCommit")
-    return field_of(head, "oid", str) if isinstance(head, dict) else None
+    return field_of(cast("Json", head), "oid", str) if isinstance(head, dict) else None
 
 
 def _cancel_dead_merge_groups(gh: GitHub, repo: str, run_id: int) -> None:
@@ -395,7 +396,6 @@ class Parallelism:
             "PYTEST_XDIST": self.pytest,
             "PYTEST_XDIST_N": self.pytest_n,
             "RUFF_JOBS": self.nproc,
-            "MYPY_JOBS": self.nproc,
             "DOCKER_JOBS": self.docker,
             "NPROC": self.nproc,
             "MEM_GB": self.mem_gb,
@@ -411,7 +411,6 @@ class Parallelism:
             "pytest_xdist": self.pytest,
             "pytest_xdist_n": self.pytest_n,
             "ruff_jobs": self.nproc,
-            "mypy_jobs": self.nproc,
             "docker_jobs": self.docker,
         }
         return json.dumps(doc, separators=(",", ":"))
@@ -455,7 +454,6 @@ def cmd_parallel(args: list[str]) -> int:
         "--pytest": lambda p: p.pytest,
         "--pytest-n": lambda p: p.pytest_n,
         "--ruff": lambda p: p.nproc,
-        "--mypy": lambda p: p.nproc,
         "--docker": lambda p: p.docker,
         "--env": Parallelism.env,
         "--json": Parallelism.as_json,
@@ -478,8 +476,8 @@ def cmd_run_job(args: list[str]) -> int:
     if len(args) != 1:
         raise Die("usage: runner.py run-job <job>")
     job = args[0]
-    planned: list[str] = json.loads(os.environ.get("JOB_TASKS") or "{}").get(job, [])
-    reused: dict[str, str] = json.loads(os.environ.get("REUSED") or "{}")
+    planned = cast("list[str]", json.loads(os.environ.get("JOB_TASKS") or "{}").get(job, []))
+    reused = cast("dict[str, str]", json.loads(os.environ.get("REUSED") or "{}"))
     results_file = Path(env_required("RESULTS_FILE"))
     known = nx_affected.checks()
     tasks = [

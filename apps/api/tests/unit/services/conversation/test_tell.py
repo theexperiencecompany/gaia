@@ -55,6 +55,7 @@ from app.services.notification_service import notification_service
 from app.utils.redis_utils import RedisPoolManager
 from app.workers.tasks.tell_tasks import tell_user_job
 from tests.factories import stable_object_id
+from tests.helpers import last_await
 from tests.unit.services.conversation.runtime_doubles import Runtime
 
 pytestmark = pytest.mark.unit
@@ -262,9 +263,9 @@ async def test_the_user_reads_only_what_the_model_wrote_from_the_facts(
         "todo-chat",
     )
     # The comms voice writes it, metered to the user; never a template to fill.
-    schema, prompt = writer.await_args.args
+    schema, prompt = last_await(writer).args
     assert schema is WrittenTell
-    assert writer.await_args.kwargs == {"label": TELL_TASK, "config": metered_config(USER_ID)}
+    assert last_await(writer).kwargs == {"label": TELL_TASK, "config": metered_config(USER_ID)}
     # One fact and one turn per line, the whole window from its oldest turn to the newest.
     assert f"{APPROVAL.model_dump_json()}\n{QUESTION.model_dump_json()}" in prompt
     # The links ride as buttons the delivery layer attaches; the writer only hears they exist.
@@ -411,7 +412,7 @@ async def test_a_fact_of_no_conversation_is_routed_by_the_pipeline_with_its_kind
     [request] = sent
     assert (request.channels, request.conversation_id) == ([], None)
     assert (request.type, request.priority) == (NotificationType.SUCCESS, 2)
-    assert "The conversation these come from" not in writer.await_args.args[1]
+    assert "The conversation these come from" not in last_await(writer).args[1]
 
 
 def test_every_tell_outcome_exists_at_zero_before_the_first_one() -> None:

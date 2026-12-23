@@ -175,7 +175,7 @@ async def process_onboarding_intelligence(user_id: str) -> None:
         profession=(onboarding.preferences.profession if onboarding.preferences else None)
         or "",  # pragma: no mutate — the default for a missing answer
         user_email=user.email,
-        clarify_answers=cast(list[ClarifyAnswerRecord], onboarding.clarify_answers),
+        clarify_answers=cast(list[ClarifyAnswerRecord], onboarding.clarify_answers),  # ty: ignore[disjoint-cast]  # the stored answers are plain dicts with exactly these keys
     )
 
     inbox_ctx = InboxScanContext()

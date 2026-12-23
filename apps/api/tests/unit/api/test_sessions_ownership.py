@@ -7,6 +7,7 @@ from httpx import AsyncClient
 import pytest
 
 from tests.conftest import FAKE_USER, FAKE_USER_2
+from tests.helpers import last_await, present
 
 _MODULE = "app.api.v1.endpoints.sessions"
 
@@ -75,4 +76,4 @@ async def test_the_owner_reaches_their_workspace(
 
     assert resp.status_code == 200, resp.text
     called = {"list_artifacts": listed, "list_user_uploaded": uploads}.get(storage, resolve)
-    assert called.await_args.args[:2] == (FAKE_USER.user_id, "conv-own")
+    assert last_await(present(called)).args[:2] == (FAKE_USER.user_id, "conv-own")

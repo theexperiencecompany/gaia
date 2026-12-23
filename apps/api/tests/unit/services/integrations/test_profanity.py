@@ -5,6 +5,7 @@ import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from tests.helpers import last_await
 
 from app.agents.llm.exceptions import LLMNotConfiguredError
 from app.services.integrations import profanity
@@ -69,10 +70,10 @@ class TestTheModelsVerdictDecides:
         ):
             await contains_profanity(name="My Tool")
 
-        assert invoke.await_args.args[0] is model.with_structured_output.return_value
+        assert last_await(invoke).args[0] is model.with_structured_output.return_value
         model.with_structured_output.assert_called_once_with(profanity._ModerationResult)
-        assert invoke.await_args.kwargs["label"] == "profanity"
-        assert invoke.await_args.kwargs["options"].max_attempts == 1
+        assert last_await(invoke).kwargs["label"] == "profanity"
+        assert last_await(invoke).kwargs["options"].max_attempts == 1
         assert deadlines == [profanity._MODERATION_TIMEOUT_SECONDS]
 
 

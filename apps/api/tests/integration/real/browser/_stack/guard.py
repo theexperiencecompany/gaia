@@ -48,7 +48,7 @@ def _die_with(parent_pid: int) -> None:
         _kill_the_group(_PARENT_DIED, None)
 
 
-# Defined only on macOS: Linux has no kqueue, and the platform check lets mypy skip it there.
+# Defined only on macOS: Linux has no kqueue, and the platform check lets ty skip it there.
 if sys.platform == "darwin":
 
     def _watch_on_kqueue(parent_pid: int) -> None:

@@ -35,7 +35,7 @@ from app.services.oauth.metrics import (
 )
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import IntegrationConnected
-from tests.helpers import series_labels, session_set_cookies
+from tests.helpers import last_await, series_labels, session_set_cookies
 
 OAUTH_BASE = "/api/v1/oauth"
 FRONTEND = settings.FRONTEND_URL
@@ -518,7 +518,7 @@ class TestWorkOSCallback:
         )
 
         assert response.status_code == 307
-        assert mock_store.await_args.kwargs["external_side_effects"] is False
+        assert last_await(mock_store).kwargs["external_side_effects"] is False
         mock_log.audit.assert_called_once_with(
             "impersonation started",
             actor="staff@heygaia.io",
@@ -569,7 +569,7 @@ class TestWorkOSCallback:
 
         await client.get(f"{OAUTH_BASE}/workos/callback?code=abc&state=xyz", follow_redirects=False)
 
-        assert mock_store.await_args.kwargs["auth_method"] == "GoogleOAuth"
+        assert last_await(mock_store).kwargs["auth_method"] == "GoogleOAuth"
 
     @patch("app.api.v1.endpoints.oauth.redis_cache")
     async def test_web_callback_no_code(self, mock_redis: MagicMock, client: AsyncClient):
@@ -888,10 +888,10 @@ class TestComposioCallback:
             response.headers["location"]
             == f"{FRONTEND}/integrations?oauth_success=true&integration=gmail&account_outcome=added"
         )
-        assert completed_connection.await_args.args == ("acc1",)
-        assert completed_connection.await_args.kwargs["expected_user_id"] == USER_ID
+        assert last_await(completed_connection).args == ("acc1",)
+        assert last_await(completed_connection).kwargs["expected_user_id"] == USER_ID
         assert isinstance(
-            completed_connection.await_args.kwargs["background_tasks"], BackgroundTasks
+            last_await(completed_connection).kwargs["background_tasks"], BackgroundTasks
         )
         route_log.set.assert_called_once_with(
             operation="composio_callback", oauth={"provider": "composio", "status": "success"}
@@ -1422,3 +1422,31 @@ class TestOAuthStateHelpers:
     async def test_an_oversized_desktop_nonce_is_refused(self, client: AsyncClient):
         response = await client.get(f"{OAUTH_BASE}/login/workos/desktop?nonce={'n' * 65}")
         assert response.status_code == 422
+
+
+@pytest.mark.parametrize("flow", ["mobile", "desktop", "web"])
+@pytest.mark.parametrize("password", ["cookie-secret", None])
+async def test_a_login_callback_seals_the_session_with_the_cookie_password_or_names_it(
+    flow: str, password: str | None, client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "WORKOS_COOKIE_PASSWORD", password)
+    path = "workos/callback" if flow == "web" else f"workos/{flow}/callback"
+    with (
+        patch("app.api.v1.endpoints.oauth.redis_cache") as redis,
+        patch("app.api.v1.endpoints.oauth.get_workos_client") as workos,
+        patch("app.api.v1.endpoints.oauth.store_user_info", new_callable=AsyncMock) as store,
+        patch("app.api.v1.endpoints.oauth.log") as log,
+    ):
+        redis.client = AsyncMock()
+        redis.client.getdel.return_value = "gaiamobile://auth/callback"
+        authenticate = workos.return_value.user_management.authenticate_with_code
+        authenticate.return_value = _mock_auth_response()
+        store.return_value = (USER_ID, False)
+        await client.get(f"{OAUTH_BASE}/{path}?code=abc&state=xyz", follow_redirects=False)
+
+    if password is None:
+        assert log.error.call_args.kwargs["error"] == "WORKOS_COOKIE_PASSWORD is not set"
+    else:
+        authenticate.assert_called_once_with(
+            code="abc", session={"seal_session": True, "cookie_password": password}
+        )

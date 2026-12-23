@@ -36,14 +36,16 @@ async def type_into_focus(host: BrowserHost, session: HostSession, text: str, si
         inspector = PageInspector(session.mux)
         try:
             located = await inspector.focused(page_session)
-            page = urlsplit(located.element.document_url) if located is not None else None
+            not_on_site = FieldNotOnSiteError(f"the focused field is not on {site}")
+            if located is None:
+                raise not_on_site
+            page = urlsplit(located.element.document_url)
             if (
-                page is None
-                or page.scheme != _SECURE_SCHEME
+                page.scheme != _SECURE_SCHEME
                 or page.hostname is None
                 or not on_site(page.hostname, site)
             ):
-                raise FieldNotOnSiteError(f"the focused field is not on {site}")
+                raise not_on_site
             if typed_by_gaia_only(located.element) is None:
                 raise FieldNotForSecretError(NOT_A_SECRET_FIELD)
             await cdp_call(

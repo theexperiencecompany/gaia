@@ -1,5 +1,7 @@
 """DuckDuckGo Lite scrape — keyless, always-available last resort."""
 
+from typing import override
+
 from bs4 import BeautifulSoup
 import httpx
 from pydantic import BaseModel, ConfigDict
@@ -35,10 +37,12 @@ class DuckDuckGoProvider(SearchProvider):
     name = "duckduckgo"
     monthly_free_limit = None
 
+    @override
     def is_configured(self) -> bool:
         """Return True unconditionally — no credentials required."""
         return True
 
+    @override
     async def search(self, query: str, count: int) -> SearchResponse:
         """Scrape DuckDuckGo Lite and map results to the shared shape."""
         async with httpx.AsyncClient(

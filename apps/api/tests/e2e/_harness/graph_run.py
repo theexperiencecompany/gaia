@@ -11,10 +11,10 @@ Assertions go through :class:GraphRun, never through raw event tuples.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Iterable, Mapping, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Iterable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-from typing import Any, TypedDict
+from typing import Any, TypedDict, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
@@ -37,7 +37,7 @@ from app.agents.core.graph_builder import build_graph as _build_graph
 from app.agents.tools import ask_user_tool as _ask_user_tool
 from app.constants.general import ASK_USER_TOOL_NAME
 from app.models import integration_models
-from tests.helpers import BindableToolsFakeModel
+from tests.helpers import BindableToolsFakeModel, at
 
 #: The node that runs the LLM. Only its updates carry the model's own decisions.
 AGENT_NODE = "agent"
@@ -368,10 +368,10 @@ class CallAllToolsModel(RecordingFakeModel):
 
 @asynccontextmanager
 async def executor_graph(
-    script: Sequence[Mapping[str, object] | str],
+    script: Sequence[Mapping[str, object] | Sequence[Mapping[str, object]] | str | BaseMessage],
     store: InMemoryStore | None = None,
     model: RecordingFakeModel | None = None,
-) -> AsyncIterator[Any]:
+) -> AsyncGenerator[Any]:
     """Build the REAL executor graph, with only the model and the I/O seams replaced.
 
     Patched: get_catalog_store (InjectedStore rejects a MagicMock; exact_tool_names never
@@ -412,7 +412,7 @@ async def comms_graph(
     store: InMemoryStore | None = None,
     model: RecordingFakeModel | None = None,
     checkpointer_manager: Any | None = None,
-) -> AsyncIterator[Any]:
+) -> AsyncGenerator[Any]:
     """Build the REAL comms graph, with only the model and the external edges replaced.
 
     Three tools, the pre-model hooks and both end-graph hooks are the real
@@ -510,10 +510,10 @@ def _record_update(run: GraphRun, node: str, update: object) -> None:
     if not isinstance(update, dict):
         return
     if "selected_tool_ids" in update:
-        run.selected.append(list(update["selected_tool_ids"]))
+        run.selected.append(list(at(update, "selected_tool_ids")))
     if update.get("todos"):
-        run.todos = list(update["todos"])
-    for message in update.get("messages", []) or []:
+        run.todos = list(at(update, "todos"))
+    for message in cast("list[BaseMessage]", update.get("messages", []) or []):
         run.events.append(NodeMessage(node=node, message=message))
 
 

@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from http import HTTPStatus
 import json
 from pathlib import Path
+from typing import cast, override
 from urllib.parse import urlparse
 
 import httpx
@@ -101,6 +102,7 @@ class Finding:
     rule: str
     detail: str
 
+    @override
     def __str__(self) -> str:
         return f"  {self.project:<20} {self.rule:<22} {self.detail}"
 
@@ -141,8 +143,7 @@ def _api(base_url: str, path: str, **query: object) -> dict[str, object]:
         timeout=120,
     )
     response.raise_for_status()
-    loaded: dict[str, object] = response.json()
-    return loaded
+    return cast("dict[str, object]", response.json())
 
 
 def api_base(url_override: str) -> str:
@@ -195,7 +196,11 @@ def _all_traces(base_url: str, project: str) -> list[dict[str, object]]:
         chunk = data.get("content") or []
         if not isinstance(chunk, list):
             return out
-        out.extend(item for item in chunk if isinstance(item, dict))
+        out.extend(
+            cast("dict[str, object]", item)
+            for item in cast("list[object]", chunk)
+            if isinstance(item, dict)
+        )
         total = int(str(data.get("total") or 0))
         if len(chunk) < _PAGE or len(out) >= total:
             return out
@@ -323,6 +328,29 @@ def journal_missing_app_version(
     return dict(unknown)
 
 
+def _missing_metadata_findings(facts: ProjectFacts, unversioned_cases: int) -> list[Finding]:
+    found: list[Finding] = []
+    for key, count in sorted(facts.missing_metadata.items()):
+        if key not in BEST_EFFORT_METADATA:
+            found.append(
+                Finding(facts.name, "missing metadata", f"{count} case traces carry no {key!r}")
+            )
+            continue
+        # Only the excess over what the journals themselves cannot supply is a
+        # defect; the rest is reported as `unstamped` in the table, not hidden.
+        unexplained = count - unversioned_cases
+        if unexplained > 0:
+            found.append(
+                Finding(
+                    facts.name,
+                    "metadata not propagated",
+                    f"{unexplained} case traces carry no {key!r} even though their run.json "
+                    f"records one — the value exists and did not reach the trace",
+                )
+            )
+    return found
+
+
 def check(
     facts: ProjectFacts, expected_cases: int | None, unversioned_cases: int = 0
 ) -> list[Finding]:
@@ -354,24 +382,7 @@ def check(
                 f"{facts.duplicate_keys} redundant traces for a (case, run) that already exists",
             )
         )
-    for key, count in sorted(facts.missing_metadata.items()):
-        if key not in BEST_EFFORT_METADATA:
-            found.append(
-                Finding(facts.name, "missing metadata", f"{count} case traces carry no {key!r}")
-            )
-            continue
-        # Only the excess over what the journals themselves cannot supply is a
-        # defect; the rest is reported as `unstamped` in the table, not hidden.
-        unexplained = count - unversioned_cases
-        if unexplained > 0:
-            found.append(
-                Finding(
-                    facts.name,
-                    "metadata not propagated",
-                    f"{unexplained} case traces carry no {key!r} even though their run.json "
-                    f"records one — the value exists and did not reach the trace",
-                )
-            )
+    found += _missing_metadata_findings(facts, unversioned_cases)
     if facts.starved_traces:
         found.append(
             Finding(

@@ -28,7 +28,7 @@ from app.services.search_service import search_messages
 from app.utils.log_identifiers import user_text_shape
 from shared.py.conversation_wire import ReplyItem
 from tests.factories import make_reply_item
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 FAKE_USER_ID = "507f1f77bcf86cd799439011"
 
@@ -241,4 +241,4 @@ async def test_a_found_reply_shows_its_link_read_under_the_searching_user(
     [message] = results.messages
     assert isinstance(message.item, ReplyItem)
     assert message.item.bubbles == (f"the plan {build_url('ab12cd')}",)
-    assert live.await_args.args[0] == FAKE_USER_ID
+    assert last_await(live).args[0] == FAKE_USER_ID

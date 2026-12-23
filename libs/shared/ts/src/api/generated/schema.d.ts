@@ -6619,7 +6619,7 @@ export interface components {
         ActionExecutionResponse: {
             /** Data */
             data?: {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["JsonValue"];
             } | null;
             /** Message */
             message: string;
@@ -6777,7 +6777,7 @@ export interface components {
             method?: "GET" | "POST" | "PUT" | "DELETE";
             /** Payload */
             payload?: {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["JsonValue"];
             } | null;
             /** Success Message */
             success_message?: string | null;
@@ -7315,10 +7315,7 @@ export interface components {
             /** Email Memory Processed At */
             email_memory_processed_at?: string | null;
             first_steps?: components["schemas"]["FirstStepsState"] | null;
-            /** Hil Preferences */
-            hil_preferences?: {
-                [key: string]: unknown;
-            } | null;
+            hil_preferences?: components["schemas"]["HILPreferences"] | null;
             /** Impersonated */
             impersonated?: boolean | null;
             impersonator?: components["schemas"]["Impersonator"] | null;
@@ -9120,7 +9117,7 @@ export interface components {
             channel_type: components["schemas"]["NotificationChannel"] | ("push" | "conversation");
             /** Config */
             config?: {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["JsonValue"];
             };
             /**
              * Enabled
@@ -9158,7 +9155,7 @@ export interface components {
          * @description User notification channel preferences.
          *
          *     One field per ``USER_CONFIGURABLE_CHANNELS`` member; the fields are spelled out
-         *     so FastAPI and mypy see real types, and a unit test pins the set against the
+         *     so FastAPI and ty see real types, and a unit test pins the set against the
          *     enum so the two cannot drift.
          */
         ChannelPreferences: {
@@ -11898,9 +11895,9 @@ export interface components {
             filename: string;
             /** Page Wise Summary */
             page_wise_summary?: {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["JsonValue"];
             }[] | {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["JsonValue"];
             } | string | null;
             /** Public Id */
             public_id?: string | null;
@@ -12541,6 +12538,26 @@ export interface components {
          * @enum {string}
          */
         HeardFrom: "friend" | "twitter" | "linkedin" | "youtube" | "tiktok" | "instagram" | "reddit" | "product_hunt" | "hacker_news" | "google" | "ai_assistant" | "newsletter" | "podcast" | "github" | "discord" | "somewhere_else";
+        /**
+         * HILPreferences
+         * @description Stored on the user document under ``hil_preferences``.
+         */
+        HILPreferences: {
+            /**
+             * Mode
+             * @default auto
+             * @enum {string}
+             */
+            mode?: "always_allow" | "always_ask" | "auto";
+            /** Never Auto Tools */
+            never_auto_tools?: string[];
+            /** Standing Permissions */
+            standing_permissions?: components["schemas"]["StandingPermission"][];
+            /** Tool Overrides */
+            tool_overrides?: {
+                [key: string]: boolean;
+            };
+        };
         /**
          * HILPreferencesResponse
          * @description A user's HIL preferences as returned by the preferences endpoints.
@@ -13838,7 +13855,7 @@ export interface components {
             next_cursor?: string | null;
             /** Prompts */
             prompts: {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["JsonValue"];
             }[];
         };
         /**
@@ -13858,7 +13875,7 @@ export interface components {
         MCPProxyResourceReadResponse: {
             /** Contents */
             contents: {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["JsonValue"];
             }[];
         };
         /**
@@ -13880,7 +13897,7 @@ export interface components {
             next_cursor?: string | null;
             /** Resources */
             resources: {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["JsonValue"];
             }[];
         };
         /**
@@ -13902,7 +13919,7 @@ export interface components {
             next_cursor?: string | null;
             /** Resource Templates */
             resource_templates: {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["JsonValue"];
             }[];
         };
         /**
@@ -13929,7 +13946,7 @@ export interface components {
         MCPProxyToolCallResponse: {
             /** Content */
             content: {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["JsonValue"];
             }[];
             /**
              * Is Error
@@ -14777,7 +14794,7 @@ export interface components {
             component: string;
             /** Props */
             props?: {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["JsonValue"];
             };
         };
         /** MultiURLResponse */
@@ -15108,7 +15125,7 @@ export interface components {
             email_subject?: string | null;
             /** Rich Content */
             rich_content?: {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["JsonValue"];
             } | null;
             /** Title */
             title: string;
@@ -17964,8 +17981,7 @@ export interface components {
             error?: components["schemas"]["DispatchError"] | null;
             /** Ok */
             ok: boolean;
-            /** Output */
-            output?: unknown;
+            output?: components["schemas"]["JsonValue"];
             /** Resolved Name */
             resolved_name: string;
         };
@@ -20637,7 +20653,7 @@ export interface components {
             description: string;
             /** Input Schema */
             input_schema: {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["JsonValue"];
             };
             /**
              * Observed Call Count
@@ -20646,11 +20662,11 @@ export interface components {
             observed_call_count?: number;
             /** Observed Output Schema */
             observed_output_schema?: {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["JsonValue"];
             } | null;
             /** Provider Output Schema */
             provider_output_schema?: {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["JsonValue"];
             } | null;
             /** Tool Name */
             tool_name: string;
@@ -20954,7 +20970,7 @@ export interface components {
              * @description Registration-time knobs the payload cannot express (a calendar's minutes_before_start). Persisted so a resync rebuilds the trigger with the user's original config instead of resetting to defaults.
              */
             trigger_data: {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["JsonValue"];
             };
             /** Trigger Name */
             trigger_name: string;
@@ -23168,6 +23184,7 @@ export type HandoffMode = components['schemas']['HandoffMode'];
 export type HandoffStatus = components['schemas']['HandoffStatus'];
 export type HealthResponse = components['schemas']['HealthResponse'];
 export type HeardFrom = components['schemas']['HeardFrom'];
+export type HILPreferences = components['schemas']['HILPreferences'];
 export type HILPreferencesResponse = components['schemas']['HILPreferencesResponse'];
 export type HistoryFeatureUsage = components['schemas']['HistoryFeatureUsage'];
 export type HistoryUsagePeriod = components['schemas']['HistoryUsagePeriod'];

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from github_fake import FakeGitHub, Reply, Request
 from lib import output_findings
@@ -57,7 +57,7 @@ def _writes(api: FakeGitHub) -> list[Request]:
 
 def _body(request: Request) -> dict[str, Any]:
     assert isinstance(request.body, dict)
-    return request.body
+    return cast("dict[str, Any]", request.body)
 
 
 def test_only_a_test_that_passed_on_its_rerun_is_flaky() -> None:

@@ -4,6 +4,7 @@ from collections.abc import Mapping, Sequence
 import copy
 from dataclasses import replace
 from datetime import datetime
+from typing import cast
 
 from pydantic import BaseModel, ValidationError
 from pymongo.database import Database
@@ -93,7 +94,7 @@ def conversation_metadata(document: RawDocument) -> RawDocument:
     metadata = document.get("metadata")
     if not isinstance(metadata, Mapping):
         return document
-    unknown = set(metadata) - METADATA_COPIES - {"workflow_id"}
+    unknown = set(cast("Mapping[str, object]", metadata)) - METADATA_COPIES - {"workflow_id"}
     if unknown:
         raise Quarantined(f"metadata: unknown keys {sorted(unknown)}")
     return {**document, "metadata": {"workflow_id": metadata.get("workflow_id")}}
@@ -372,7 +373,7 @@ async def _export_entries(keys: Sequence[DocumentKey]) -> Mapping[DocumentKey, R
         if not isinstance(entry, dict):
             raise TypeError("an entry did not dump to a document")
         document: RawDocument = {
-            **entry,
+            **cast("RawDocument", entry),
             "_id": mongo_id(str(row["id"])),
             "conversation_id": row["conversation_id"],
             "user_id": row["user_id"],

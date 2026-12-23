@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# mypy: ignore-errors -- dev eval script; typing not maintained here
 """
 Does a user who just paid get value, in their language, from a GAIA they can trust?
 
@@ -26,6 +25,7 @@ import os
 from pathlib import Path
 import sys
 import time
+from typing import cast
 
 backend_dir = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(backend_dir))
@@ -231,7 +231,7 @@ def _transcript(row: Row) -> str:
 
 async def _read_welcome(client: httpx.AsyncClient, api_url: str) -> tuple[str, Welcome]:
     status = (await client.get(f"{api_url}/api/v1/onboarding/status", timeout=30.0)).json()
-    conversation_id = status.get("getting_started_conversation_id") or ""
+    conversation_id = cast("str", status.get("getting_started_conversation_id") or "")
     if not conversation_id:
         raise SystemExit(f"onboarding completed without a welcome thread: {status}")
     payload = (

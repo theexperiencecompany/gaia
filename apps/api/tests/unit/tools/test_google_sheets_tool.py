@@ -372,6 +372,27 @@ class TestShareSpreadsheet:
                 ),
             )
 
+    def test_an_unexpected_failure_is_listed_beside_the_successful_shares(
+        self, tools: Any, api: Any
+    ) -> None:
+        api.failing_recipients = {"bad@x.com": TimeoutError("connection reset")}
+
+        result = _call(
+            tools,
+            "CUSTOM_SHARE_SPREADSHEET",
+            ShareSpreadsheetInput(
+                spreadsheet_id=SPREADSHEET,
+                recipients=[
+                    ShareRecipient(email="ok@x.com"),
+                    ShareRecipient(email="bad@x.com", role="reader"),
+                ],
+            ),
+        )
+
+        assert result["errors"] == [
+            {"email": "bad@x.com", "role": "reader", "error": "connection reset"}
+        ]
+
     def test_total_failure_raises_rather_than_reporting_success(self, tools: Any, api: Any) -> None:
         # A response of "shared with 0 of 2" would otherwise read to the agent
         # as a successful call.
@@ -449,6 +470,23 @@ class TestCreatePivotTable:
         batch = next(c for c in api.calls if c.endpoint.endswith(":batchUpdate"))
         assert batch.endpoint == f"{SHEETS_API_BASE}/{SPREADSHEET}:batchUpdate"
         assert batch.method == "POST"
+
+    def test_every_lookup_reads_the_requested_spreadsheet_as_the_user(
+        self, tools: Any, api: Any
+    ) -> None:
+        result = _call(tools, "CUSTOM_CREATE_PIVOT_TABLE", _pivot(columns=["Product"]))
+
+        header_row = f"{SHEETS_API_BASE}/{SPREADSHEET}/values/Data!1:1"
+        assert [c.endpoint for c in api.calls] == [
+            f"{SHEETS_API_BASE}/{SPREADSHEET}",
+            f"{SHEETS_API_BASE}/{SPREADSHEET}",
+            header_row,
+            header_row,
+            header_row,
+            f"{SHEETS_API_BASE}/{SPREADSHEET}:batchUpdate",
+        ]
+        assert {c.user_id for c in api.calls} == {AUTH["user_id"]}
+        assert result["spreadsheet_id"] == SPREADSHEET
 
     def test_column_groupings_are_included_when_requested(self, tools: Any, api: Any) -> None:
         _call(tools, "CUSTOM_CREATE_PIVOT_TABLE", _pivot(columns=["Product"]))
@@ -884,7 +922,7 @@ class TestAddConditionalFormat:
             _call(tools, "CUSTOM_ADD_CONDITIONAL_FORMAT", _format(condition_values=None))
 
     def test_value_based_requires_a_condition(self, tools: Any, api: Any) -> None:
-        with pytest.raises(ValueError, match="condition required for value_based"):
+        with pytest.raises(ValueError, match=r"^condition required for value_based$"):
             _call(tools, "CUSTOM_ADD_CONDITIONAL_FORMAT", _format(condition=None))
 
     def test_unknown_condition_is_rejected_by_the_schema(self) -> None:
@@ -895,7 +933,13 @@ class TestAddConditionalFormat:
     # "highlight cells over 100" without naming a colour reported success and
     # changed nothing on the sheet.
     def test_rule_with_no_formatting_is_rejected(self, tools: Any, api: Any) -> None:
-        with pytest.raises(ValueError, match="At least one of background_color"):
+        with pytest.raises(
+            ValueError,
+            match=(
+                r"^At least one of background_color, text_color, bold or italic "
+                r"is required to format matching cells$"
+            ),
+        ):
             _call(tools, "CUSTOM_ADD_CONDITIONAL_FORMAT", _format(background_color=None))
 
     def test_text_colour_becomes_a_foreground_text_format(self, tools: Any, api: Any) -> None:
@@ -960,7 +1004,7 @@ class TestAddConditionalFormat:
         }
 
     def test_custom_formula_requires_a_formula(self, tools: Any, api: Any) -> None:
-        with pytest.raises(ValueError, match="formula required for custom_formula"):
+        with pytest.raises(ValueError, match=r"^formula required for custom_formula$"):
             _call(
                 tools,
                 "CUSTOM_ADD_CONDITIONAL_FORMAT",
@@ -1018,7 +1062,7 @@ class TestAddConditionalFormat:
         self, tools: Any, api: Any, colors: dict[str, str]
     ) -> None:
         with pytest.raises(
-            ValueError, match="min_color and max_color are required for color_scale"
+            ValueError, match=r"^min_color and max_color are required for color_scale$"
         ):
             _call(
                 tools,
@@ -1432,3 +1476,30 @@ class TestWriteTools:
         assert [c.endpoint for c in api.calls if c.endpoint.endswith(":batchUpdate")] == [
             f"{SHEETS_API_BASE}/{SPREADSHEET}:batchUpdate"
         ]
+
+
+@pytest.mark.parametrize(
+    ("name", "build"),
+    [
+        ("CUSTOM_SET_DATA_VALIDATION", _validation),
+        ("CUSTOM_ADD_CONDITIONAL_FORMAT", _format),
+        ("CUSTOM_CREATE_CHART", _chart),
+    ],
+)
+def test_sheet_names_are_looked_up_in_the_requested_spreadsheet(
+    tools: Any, api: Any, name: str, build: Any
+) -> None:
+    _call(tools, name, build())
+
+    lookups = [c.endpoint for c in api.calls if c.method == "GET"]
+    assert set(lookups) == {f"{SHEETS_API_BASE}/{SPREADSHEET}"}
+
+
+def test_a_two_column_chart_uses_the_first_column_as_the_domain(tools: Any, api: Any) -> None:
+    _call(tools, "CUSTOM_CREATE_CHART", _chart(data_range="A1:B10"))
+
+    basic = _chart_request(api)["spec"]["basicChart"]
+    domain = basic["domains"][0]["domain"]["sourceRange"]["sources"][0]
+    series = basic["series"][0]["series"]["sourceRange"]["sources"][0]
+    assert (domain["startColumnIndex"], domain["endColumnIndex"]) == (0, 1)
+    assert (series["startColumnIndex"], series["endColumnIndex"]) == (1, 2)

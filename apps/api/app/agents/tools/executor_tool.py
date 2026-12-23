@@ -337,7 +337,6 @@ async def _dispatch_executor(
                 "starting it again. The results are on the way."
             )
 
-    if not acquired:
         # A same-turn redirect (cancel + call_executor together) races the
         # cancel: wait for it to free the lock and run live in the same turn's
         # card instead of queuing. Only waits when a cancel is in flight.

@@ -19,7 +19,7 @@ import asyncio
 from collections.abc import Mapping, Sequence
 import json
 import os
-from typing import Final
+from typing import Final, cast
 
 import httpx
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
@@ -31,7 +31,7 @@ from app.constants.trigger_gates import (
     TRIGGER_GATE_QUESTION_KEY,
     TRIGGER_GATE_SKIP_PROBABILITY,
 )
-from app.models.jev_models import JevDecisionsResponse
+from app.models.jev_models import JevChoiceAnswer, JevDecisionsResponse
 from app.models.trigger_gate_models import AuthoredGate
 from app.services.hil.jev_client import post_decisions
 from app.services.triggers.gmail_signals import gmail_gate_view
@@ -49,6 +49,7 @@ from scripts.evals.suites.authored_gate import (
     AuthoringPath,
     CreationRequest,
     RecordedGate,
+    Split,
     authoring_tools,
     gate_of,
     job_of,
@@ -91,8 +92,7 @@ async def _chat(client: httpx.AsyncClient, messages: list[Message], path: Author
         },
     )
     resp.raise_for_status()
-    message: Message = resp.json()["choices"][0]["message"]
-    return message
+    return cast("Message", resp.json()["choices"][0]["message"])
 
 
 async def _workflow_turns(client: httpx.AsyncClient, messages: list[Message]) -> str:
@@ -104,7 +104,10 @@ async def _workflow_turns(client: httpx.AsyncClient, messages: list[Message]) ->
         if not isinstance(calls, list) or not calls:
             return str(reply.get("content") or "")
         found = json.dumps({"status": "success", "triggers": list(TRIGGER_CATALOG)})
-        messages += [{"role": "tool", "tool_call_id": c["id"], "content": found} for c in calls]
+        messages += [
+            {"role": "tool", "tool_call_id": c["id"], "content": found}
+            for c in cast("list[dict[str, object]]", calls)
+        ]
     raise RuntimeError("the workflow subagent never stopped calling tools")
 
 
@@ -120,7 +123,7 @@ async def _author_workflow(client: httpx.AsyncClient, request: CreationRequest) 
         messages.append({"role": "user", "content": CLARIFICATION})
         parsed = parse_subagent_response(await _workflow_turns(client, messages))
     if parsed.draft is None:
-        raise RuntimeError(f"{request['id']}: no finalized draft: {parsed.raw_response[:400]}")
+        raise RuntimeError(f"{request['id']}: no finalized draft: {parsed.raw_response!s:.400}")
     return AuthoredRule(
         request_id=request["id"],
         rule=parsed.draft.runs_only_when,
@@ -138,7 +141,8 @@ async def _author_todo(client: httpx.AsyncClient, request: CreationRequest) -> A
     calls = reply.get("tool_calls")
     if not isinstance(calls, list) or not calls:
         raise RuntimeError(f"{request['id']}: the todo never subscribed: {reply}")
-    rule = json.loads(calls[0]["function"]["arguments"]).get("runs_only_when")
+    call = cast("list[dict[str, dict[str, str]]]", calls)[0]
+    rule = json.loads(call["function"]["arguments"]).get("runs_only_when")
     return AuthoredRule(
         request_id=request["id"],
         rule=rule if isinstance(rule, str) and rule else None,
@@ -212,7 +216,7 @@ def report() -> None:
     """Print JEV's skips of wanted and unwanted mail; the CI regrade adds decide_gate's free runs."""
     requests = {r["id"]: r for r in load_requests()}
     rules = load_rules()
-    tally: dict[tuple[str, str], list[int]] = {}
+    tally: dict[Split, list[int]] = {}
     for row in load_recorded():
         request = requests[row["request_id"]]
         authored = gate_of(rules[request["id"]])
@@ -220,7 +224,10 @@ def report() -> None:
             raise ValueError(f"{request['id']} has recorded answers but no condition")
         wanted = labelled(request)[row["mail_id"]]
         answer = JevDecisionsResponse.model_validate(row["response"])
-        p_skip = skip_probability(authored, answer.answers[TRIGGER_GATE_QUESTION_KEY])
+        choice = answer.answers[TRIGGER_GATE_QUESTION_KEY]
+        if not isinstance(choice, JevChoiceAnswer):
+            raise TypeError(f"{request['id']}: the gate question was not answered with a choice")
+        p_skip = skip_probability(authored, choice)
         skipped = p_skip >= TRIGGER_GATE_SKIP_PROBABILITY
         counts = tally.setdefault(request["split"], [0, 0, 0, 0])
         counts[0 if wanted else 2] += 1

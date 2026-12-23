@@ -30,7 +30,7 @@ from app.services.briefing.errors import BriefingGenerationError
 from app.services.system_workflows.runs import SYSTEM_RUNS
 from app.workers.tasks.workflow_tasks import execute_workflow_by_id
 from tests.factories import make_user_id
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 MODULE = "app.workers.tasks.workflow_tasks"
 RUNS = "app.services.system_workflows.definitions.briefing_runs"
@@ -212,7 +212,7 @@ class TestTheFireTakesTheBriefingPath:
 
         await _fire(harness, pipelines)
 
-        assert harness.complete_execution.await_args.kwargs == {
+        assert last_await(harness.complete_execution).kwargs == {
             "execution_id": "exec_1",
             "status": "success",
             "summary": BRIEFING_SUMMARY,
@@ -228,7 +228,7 @@ class TestTheFireTakesTheBriefingPath:
 
         await _fire(harness, pipelines)
 
-        summary = harness.complete_execution.await_args.kwargs["summary"]
+        summary = last_await(harness.complete_execution).kwargs["summary"]
         assert summary == BRIEFING_RUN_SUMMARIES[BriefingRunOutcome.DORMANT]
         assert summary != BRIEFING_SUMMARY
 
@@ -313,8 +313,8 @@ class TestAFailedBrief:
         )
 
         notify.assert_not_awaited()
-        assert harness.complete_execution.await_args.kwargs["status"] == "failed"
-        assert harness.complete_execution.await_args.kwargs["error_message"] == (
+        assert last_await(harness.complete_execution).kwargs["status"] == "failed"
+        assert last_await(harness.complete_execution).kwargs["error_message"] == (
             "the prose contradicts its items"
         )
 

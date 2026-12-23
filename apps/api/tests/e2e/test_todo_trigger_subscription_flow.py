@@ -31,7 +31,7 @@ from app.models.trigger_subscription_models import (
 from tests.e2e._harness.fake_todos import with_watch
 from tests.e2e.conftest import build_gaia_test_graph
 from tests.factories import stable_object_id
-from tests.helpers import BindableToolsFakeModel
+from tests.helpers import BindableToolsFakeModel, last_await
 
 _SERVICE = "app.services.triggers.subscription_service"
 USER_ID = "507f1f77bcf86cd799439011"
@@ -140,7 +140,7 @@ class TestSubscribeThroughTheGraph:
         assert "is now watching" in result.content
         assert "Repaired automatically" in result.content
 
-        stored = add_subscription.await_args.kwargs["subscription"]
+        stored = last_await(add_subscription).kwargs["subscription"]
         assert stored.conditions[0].field_name == "thread_id"
         assert stored.action is SubscriptionAction.EXECUTE
         # Gmail registers no per-todo instance, so dispatch must find it by user.
@@ -220,7 +220,7 @@ class TestSubscribeThroughTheGraph:
 
         accepted = _tool_message(messages, "call-good")
         assert "is now watching" in accepted.content
-        assert add_subscription.await_args.kwargs["subscription"].conditions[0].field_name == (
+        assert last_await(add_subscription).kwargs["subscription"].conditions[0].field_name == (
             "sender"
         )
 

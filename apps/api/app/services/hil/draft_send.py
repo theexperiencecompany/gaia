@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import cast
 
 from app.constants.hil import GMAIL_SEND_DRAFT_TOOL
 from app.constants.log_tags import LogTag
@@ -44,7 +45,10 @@ async def read_sent_draft(user_id: str, call: GatedCall) -> SentDraft | None:
 
 def _draft_fields(draft: DraftEmail) -> dict[str, object]:
     """Extract only the shown non-default draft fields used in both prompt and digest."""
-    return draft.model_dump(include=set(_SHOWN_DRAFT_FIELDS), exclude_defaults=True)
+    return cast(
+        "dict[str, object]",
+        draft.model_dump(include=set(_SHOWN_DRAFT_FIELDS), exclude_defaults=True),
+    )
 
 
 def shown_args(call: GatedCall, sent: SentDraft | None) -> Mapping[str, object]:

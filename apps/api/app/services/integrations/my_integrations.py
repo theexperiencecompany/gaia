@@ -8,7 +8,6 @@ tools are fetched on demand via get_integration_tools.
 """
 
 import asyncio
-from typing import cast
 
 from app.config.oauth_config import get_integration_by_id
 from app.constants.cache import MY_INTEGRATIONS_SNAPSHOT_KEY, ONE_DAY_TTL
@@ -56,10 +55,7 @@ async def get_my_integrations(user_id: str) -> MyIntegrationsResponse:
 
 async def get_my_integrations_snapshot(user_id: str) -> MyIntegrationsResponse:
     """Return the cached catalog from Postgres without external status checks."""
-    snapshot = cast(
-        MyIntegrationsResponse,
-        await _get_cached_my_integrations_snapshot(user_id),
-    )
+    snapshot = await _get_cached_my_integrations_snapshot(user_id)
     return await _flag_instance_setup(snapshot)
 
 

@@ -96,7 +96,7 @@ from shared.py.analytics.catalog.todos import (
     TodosUpdated,
 )
 from shared.py.ids import new_object_id
-from tests.helpers import UNKNOWN_USER_ID, captured_wide_event, users_get
+from tests.helpers import UNKNOWN_USER_ID, captured_wide_event, last_await, unchecked, users_get
 
 #: An owner id that names no GAIA user.
 NOT_A_USER_ID = "system"
@@ -425,7 +425,7 @@ class TestCreateTodo:
     ):
         mock_todo_repo.create = AsyncMock(return_value=_make_todo_doc(project_id=FAKE_INBOX_ID))
         await TodoService.create_todo(TodoModel(title="Buy milk", workflow_id="wf1"), FAKE_USER_ID)
-        assert mock_todo_repo.create.await_args.args[0].workflow_id == "wf1"
+        assert last_await(mock_todo_repo.create).args[0].workflow_id == "wf1"
 
     async def test_a_tracked_todo_cannot_be_created_with_a_workflow(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync, mock_workflow_queue
@@ -528,7 +528,7 @@ class TestCreateTodoWithExternalRef:
     ):
         mock_todo_repo.create = AsyncMock(return_value=_make_todo_doc())
         await TodoService.create_todo(TodoModel(title="Reply"), FAKE_USER_ID, external_ref=_THREAD)
-        assert mock_todo_repo.create.await_args.args[0].external_ref == _THREAD
+        assert last_await(mock_todo_repo.create).args[0].external_ref == _THREAD
 
     async def test_a_taken_ref_raises_with_the_open_todo_that_holds_it(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
@@ -576,7 +576,7 @@ class TestCreateSubTodo:
             TodoModel(title="Reply"), FAKE_USER_ID, parent_todo_id=_PARENT
         )
 
-        assert mock_todo_repo.create.await_args.args[0].parent_todo_id == _PARENT
+        assert last_await(mock_todo_repo.create).args[0].parent_todo_id == _PARENT
 
     def test_a_client_cannot_name_a_parent_on_the_create_request(self):
         """Only the tracked-todo service sets a parent, after validating it."""
@@ -640,8 +640,8 @@ class TestSubTodoCounts:
             TodoSearchParams(mode=SearchMode.TEXT, page=1, per_page=50, parent_todo_id=_PARENT),
         )
 
-        assert mock_todo_repo.list_page.await_args.kwargs["inbox_project_id"] is None
-        assert mock_todo_repo.list_page.await_args.kwargs["params"].parent_todo_id == _PARENT
+        assert last_await(mock_todo_repo.list_page).kwargs["inbox_project_id"] is None
+        assert last_await(mock_todo_repo.list_page).kwargs["params"].parent_todo_id == _PARENT
 
 
 class TestGetTodo:
@@ -732,7 +732,7 @@ class TestListTodos:
         await TodoService.list_todos(FAKE_USER_ID, TodoSearchParams(mode=SearchMode.TEXT))
 
         mock_project_repo.get_or_create_inbox.assert_awaited_once_with(FAKE_USER_ID)
-        assert mock_todo_repo.list_page.await_args.kwargs["inbox_project_id"] == FAKE_INBOX_ID
+        assert last_await(mock_todo_repo.list_page).kwargs["inbox_project_id"] == FAKE_INBOX_ID
 
     async def test_an_overdue_list_is_not_scoped_to_the_inbox(
         self, mock_todo_repo, mock_project_repo, mock_workflow_repo
@@ -743,7 +743,7 @@ class TestListTodos:
         await TodoService.list_todos(FAKE_USER_ID, params)
 
         mock_project_repo.get_or_create_inbox.assert_not_awaited()
-        assert mock_todo_repo.list_page.await_args.kwargs["inbox_project_id"] is None
+        assert last_await(mock_todo_repo.list_page).kwargs["inbox_project_id"] is None
 
     async def test_stats_are_computed_on_the_users_day(
         self, mock_todo_repo, mock_project_repo, mock_workflow_repo
@@ -815,7 +815,7 @@ class TestListTodos:
 
         mock_vector_utils["vector_search"].assert_not_awaited()
         mock_vector_utils["hybrid_search"].assert_not_awaited()
-        searched = mock_todo_repo.list_page.await_args.kwargs["params"]
+        searched = last_await(mock_todo_repo.list_page).kwargs["params"]
         assert (searched.q, searched.mode, searched.parent_todo_id) == (
             "reply",
             SearchMode.TEXT,
@@ -1018,7 +1018,7 @@ class TestUpdateTodo:
         mock_todo_repo.update = AsyncMock(return_value=legacy)
         labels = [GAIA_TRACKED_LABEL, "errands"]
         await TodoService.update_todo(FAKE_TODO_ID, TodoUpdateRequest(labels=labels), FAKE_USER_ID)
-        assert mock_todo_repo.update.await_args.kwargs["update"].labels == labels
+        assert last_await(mock_todo_repo.update).kwargs["update"].labels == labels
 
     async def test_relabelling_a_linked_classic_todo_is_allowed(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync, mock_workflow_repo
@@ -1029,7 +1029,7 @@ class TestUpdateTodo:
         await TodoService.update_todo(
             FAKE_TODO_ID, TodoUpdateRequest(labels=["errands"]), FAKE_USER_ID
         )
-        assert mock_todo_repo.update.await_args.kwargs["update"].labels == ["errands"]
+        assert last_await(mock_todo_repo.update).kwargs["update"].labels == ["errands"]
 
     async def test_a_link_refused_after_the_check_is_a_conflict(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
@@ -1066,7 +1066,7 @@ class TestUpdateTodo:
             FAKE_TODO_ID, TodoUpdateRequest(recurrence=rrule), FAKE_USER_ID
         )
 
-        assert mock_todo_repo.update.await_args.kwargs["update"].recurrence == rrule
+        assert last_await(mock_todo_repo.update).kwargs["update"].recurrence == rrule
 
     @pytest.mark.parametrize(
         ("recurrence", "message"),
@@ -1103,7 +1103,7 @@ class TestUpdateTodo:
             FAKE_TODO_ID, TodoUpdateRequest(recurrence="every_1h"), FAKE_USER_ID
         )
 
-        assert mock_todo_repo.update.await_args.kwargs["update"].recurrence == "every_1h"
+        assert last_await(mock_todo_repo.update).kwargs["update"].recurrence == "every_1h"
 
     async def test_updates_and_returns(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
@@ -1173,7 +1173,7 @@ class TestUpdateTodo:
 
         await TodoService.update_todo(FAKE_TODO_ID, TodoUpdateRequest(completed=True), FAKE_USER_ID)
 
-        written = mock_todo_repo.update.await_args.kwargs["update"]
+        written = last_await(mock_todo_repo.update).kwargs["update"]
         assert written.completed_by is TodoCompleter.USER
         assert written.completed_at == _COMPLETED_AT
 
@@ -1615,7 +1615,7 @@ class TestBulkCompleteRunsTheTrackedLifecycle:
             summary="Completed via bulk operation",
             by=TodoCompleter.USER,
         )
-        assert mock_todo_repo.bulk_update.await_args.args[1] == ["148de9c5a7a44d19e56cd9ae"]
+        assert last_await(mock_todo_repo.bulk_update).args[1] == ["148de9c5a7a44d19e56cd9ae"]
         assert sorted(result.success) == ["148de9c5a7a44d19e56cd9ae", "e3b98a4da31a127d4bde6e43"]
         assert mock_todo_repo.find_by_ids.await_args_list == [
             call(FAKE_USER_ID, ["e3b98a4da31a127d4bde6e43", "148de9c5a7a44d19e56cd9ae"]),
@@ -1890,7 +1890,7 @@ class TestBulkOps:
             todo_ids=["ca978112ca1bbdcafac231b3"], updates=TodoUpdateRequest(labels=labels)
         )
         await TodoService.bulk_update_todos(req, FAKE_USER_ID)
-        assert mock_todo_repo.bulk_update.await_args.args[2].labels == labels
+        assert last_await(mock_todo_repo.bulk_update).args[2].labels == labels
 
     async def test_bulk_update_holds_a_selected_tracked_todos_schedule_to_the_rule(
         self, mock_todo_repo, mock_project_repo
@@ -1926,7 +1926,7 @@ class TestBulkOps:
             todo_ids=["ca978112ca1bbdcafac231b3"], updates=TodoUpdateRequest(recurrence=rrule)
         )
         await TodoService.bulk_update_todos(req, FAKE_USER_ID)
-        assert mock_todo_repo.bulk_update.await_args.args[2].recurrence == rrule
+        assert last_await(mock_todo_repo.bulk_update).args[2].recurrence == rrule
 
     async def test_bulk_update_may_set_other_labels(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
@@ -1936,7 +1936,7 @@ class TestBulkOps:
             todo_ids=["ca978112ca1bbdcafac231b3"], updates=TodoUpdateRequest(labels=["work"])
         )
         await TodoService.bulk_update_todos(req, FAKE_USER_ID)
-        assert mock_todo_repo.bulk_update.await_args.args[2].labels == ["work"]
+        assert last_await(mock_todo_repo.bulk_update).args[2].labels == ["work"]
 
     async def test_bulk_update_no_fields_is_noop(self, mock_todo_repo, mock_project_repo):
         req = BulkUpdateRequest(todo_ids=["ca978112ca1bbdcafac231b3"], updates=TodoUpdateRequest())
@@ -2064,7 +2064,7 @@ class TestProjectServiceWrites:
         )
 
         mock_project_repo.get_or_create_inbox.assert_awaited_once_with(FAKE_USER_ID)
-        stored = mock_project_repo.create.await_args.args[0]
+        stored = last_await(mock_project_repo.create).args[0]
         assert (
             stored.user_id,
             stored.name,
@@ -2451,7 +2451,7 @@ class TestTodoUpdateCannotLinkAWorkflow:
     def test_the_generic_update_rejects_workflow_id(self):
         """Only link_workflow may write workflow_id, so it cannot bypass the tracked-todo guard."""
         with pytest.raises(ValidationError):
-            TodoUpdate(workflow_id="wf1")
+            unchecked(TodoUpdate)(workflow_id="wf1")
 
 
 class TestReopenUnderItsParent:
@@ -2924,7 +2924,7 @@ class TestReopenWatchesTheRefAgain:
             )
 
         register.assert_awaited_once()
-        assert register.await_args.kwargs["trigger_name"] == GMAIL_EMAIL_SENT_TRIGGER_NAME
+        assert last_await(register).kwargs["trigger_name"] == GMAIL_EMAIL_SENT_TRIGGER_NAME
 
     async def test_a_reopen_that_does_not_land_removes_only_the_watch_it_added(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync

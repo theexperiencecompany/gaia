@@ -24,6 +24,7 @@ from app.services.delivery.chat_channel import ChatChannel
 from app.services.outbound_delivery import OutboundResult
 from app.utils.redis_utils import RedisPoolManager
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
+from tests.helpers import last_await
 
 USER = AuthenticatedUser(user_id="user-1", email="u@gaia.local")
 CHANNEL = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-7")
@@ -46,7 +47,7 @@ class _Posted:
 
     @property
     def notice(self) -> Notice:
-        conversation_id, user_id, entry = self.accept.await_args.args[1:]
+        conversation_id, user_id, entry = last_await(self.accept).args[1:]
         assert (conversation_id, user_id) == ("dm-conv", "user-1")
         assert isinstance(entry, Notice)
         return entry
@@ -84,7 +85,7 @@ async def _post(
 async def test_the_message_goes_to_the_users_dm_session() -> None:
     posted = await _post()
 
-    assert posted.session.await_args.kwargs == {
+    assert last_await(posted.session).kwargs == {
         "platform": "telegram",
         "platform_user_id": "tg-7",
         "channel_id": None,
@@ -98,7 +99,7 @@ async def test_it_is_logged_as_one_notice_keyed_by_the_callers_id() -> None:
 
     assert posted.returned is OutboundResult.PUBLISHED
     posted.accept.assert_awaited_once()
-    assert posted.accept.await_args.args[0] is posted.ports.return_value
+    assert last_await(posted.accept).args[0] is posted.ports.return_value
     assert posted.notice == Notice(
         id="notice:n-1", text=TEXT, origin="notification from ai_agent", image_url=None
     )
@@ -198,7 +199,7 @@ class TestQuietHours:
 
         assert result is OutboundResult.DEFERRED
         publish.assert_not_awaited()
-        (pool, task, message) = enqueue.await_args.args
+        (pool, task, message) = last_await(enqueue).args
         assert pool is POOL
         assert task == DEFERRED_CHAT_MESSAGE_TASK
         assert message == platform_chat.DeferredChatMessage(
@@ -212,10 +213,10 @@ class TestQuietHours:
                 message_class=ProactiveMessageClass.ROUTINE,
             ),
         )
-        assert enqueue.await_args.kwargs["_defer_until"] == datetime(2026, 10, 15, 8, tzinfo=UTC)
+        assert last_await(enqueue).kwargs["_defer_until"] == datetime(2026, 10, 15, 8, tzinfo=UTC)
         assert re.fullmatch(
             f"{DEFERRED_CHAT_MESSAGE_JOB_PREFIX}[0-9a-f]{{32}}",
-            enqueue.await_args.kwargs["_job_id"],
+            last_await(enqueue).kwargs["_job_id"],
         )
 
     async def test_a_held_message_keeps_its_image_for_the_morning(self) -> None:
@@ -223,7 +224,7 @@ class TestQuietHours:
             NIGHT_UTC, ProactiveMessageClass.ROUTINE, image_url=IMAGE_URL
         )
 
-        assert enqueue.await_args.args[2].message.image_url == IMAGE_URL
+        assert last_await(enqueue).args[2].message.image_url == IMAGE_URL
 
     async def test_the_users_own_window_and_clock_decide(self) -> None:
         # 12:00 UTC is 17:30 in Kolkata, inside a 17-19 window that ends 13:30 UTC.
@@ -235,7 +236,7 @@ class TestQuietHours:
         result, enqueue, _ = await self._post_at(NOON_UTC, ProactiveMessageClass.ROUTINE, user)
 
         assert result is OutboundResult.DEFERRED
-        assert enqueue.await_args.kwargs["_defer_until"] == datetime(
+        assert last_await(enqueue).kwargs["_defer_until"] == datetime(
             2026, 10, 14, 13, 30, tzinfo=UTC
         )
 
@@ -287,7 +288,7 @@ class TestQuietHours:
             NIGHT_UTC + timedelta(minutes=20), ProactiveMessageClass.ROUTINE
         )
 
-        assert first.await_args.kwargs["_job_id"] == second.await_args.kwargs["_job_id"]
+        assert last_await(first).kwargs["_job_id"] == last_await(second).kwargs["_job_id"]
 
     async def test_another_message_or_release_time_is_another_job(self) -> None:
         _, first, _ = await self._post_at(NIGHT_UTC, ProactiveMessageClass.ROUTINE)
@@ -304,6 +305,6 @@ class TestQuietHours:
         )
 
         job_ids = {
-            enqueue.await_args.kwargs["_job_id"] for enqueue in (first, other_text, other_release)
+            last_await(enqueue).kwargs["_job_id"] for enqueue in (first, other_text, other_release)
         }
         assert len(job_ids) == 3

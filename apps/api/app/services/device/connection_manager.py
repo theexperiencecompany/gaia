@@ -25,7 +25,7 @@ class DeviceConnectionManager:
         return cast("DeviceConnectionManager", cls._instance)
 
     def __init__(self) -> None:
-        # _connections is set in __new__; annotate for mypy.
+        # _connections is set in __new__; annotate for ty.
         self._connections: dict[str, WebSocket]
 
     def add(self, device_id: str, websocket: WebSocket) -> None:

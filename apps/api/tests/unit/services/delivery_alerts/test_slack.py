@@ -2,11 +2,19 @@
 
 from datetime import UTC, datetime
 from typing import Any
+from unittest.mock import AsyncMock, patch
+
+import pytest
 
 from app.constants.delivery_alerts import DELIVERY_INCIDENT_THREAD_LIMIT, DeliveryFailureKind
 from app.schemas.delivery_failures import DeliveryFailure
 from app.services.delivery_alerts.incidents import Incident
-from app.services.delivery_alerts.slack import AlertRecipient, render_incident, render_occurrence
+from app.services.delivery_alerts.slack import (
+    AlertRecipient,
+    get_delivery_alerts_slack,
+    render_incident,
+    render_occurrence,
+)
 
 AT = datetime(2026, 10, 22, 15, 40, tzinfo=UTC)
 AT_EPOCH = 1792683600
@@ -126,3 +134,13 @@ class TestRenderOccurrence:
             f"<!date^{AT_EPOCH}^{{time_secs}}|{AT_ISO}>"
             " · a group channel · message `wamid.X` · via whatsapp-bot"
         )
+
+
+@pytest.mark.parametrize("poster", [object(), None], ids=["configured", "unconfigured"])
+async def test_the_poster_is_whatever_the_provider_holds(poster: object | None) -> None:
+    with patch(
+        "app.services.delivery_alerts.slack.providers.aget", AsyncMock(return_value=poster)
+    ) as aget:
+        assert await get_delivery_alerts_slack() is poster
+
+    aget.assert_awaited_once_with("delivery_alerts_slack")

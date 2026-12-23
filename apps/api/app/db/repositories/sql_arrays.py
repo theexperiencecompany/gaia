@@ -7,6 +7,8 @@ from sqlalchemy import ARRAY, ColumnElement, Text, cast, column, func, literal, 
 from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.orm import QueryableAttribute
 
+from app.db.typed_sql import typed_sql
+
 #: A text[] column, nullable or not.
 TextArray = TypeVar("TextArray", list[str], list[str] | None)
 TEXT_EMPTY_ARRAY = cast(literal("{}"), ARRAY(Text))
@@ -35,4 +37,4 @@ def appended_unique(
         .where(func.coalesce(~array.any(fresh.c.value), True))
         .scalar_subquery()
     )
-    return func.array_cat(array, missing)
+    return typed_sql(func.array_cat(array, missing))

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from typing import cast
 
+from botocore.client import BaseClient
 from botocore.exceptions import EndpointConnectionError
 import pytest
 
@@ -17,6 +19,7 @@ from app.constants.files import (
     S3AddressingStyle,
 )
 from app.services.blob_store import (
+    S3Blob,
     S3BlobStore,
     blob_store,
     ensure_blob_store_ready,
@@ -237,7 +240,7 @@ class TestBootProbe:
         def unreachable(**_kwargs: object) -> object:
             raise EndpointConnectionError(endpoint_url=ENDPOINT)
 
-        bucket.put_object = unreachable  # type: ignore[method-assign]  # why: simulate the network failing under the real store
+        bucket.put_object = unreachable
 
         with pytest.raises(AppError) as raised:
             await S3BlobStore(bucket, BUCKET, ENDPOINT).verify_bucket()
@@ -275,15 +278,15 @@ class TestSelection:
 
         assert isinstance(store, S3BlobStore)
         assert (store.bucket, store.endpoint_url) == (BUCKET, ENDPOINT)
-        meta = store.client.meta  # type: ignore[attr-defined]  # why: boto3's generated client, outside the narrow protocol
+        meta = cast(BaseClient, store.client).meta  # the store types only the calls it makes
         config = meta.config
         assert (meta.endpoint_url, meta.region_name) == (ENDPOINT, "auto")
         assert (
-            config.signature_version,
-            config.s3,
-            config.connect_timeout,
-            config.read_timeout,
-            config.retries,
+            vars(config)["signature_version"],
+            vars(config)["s3"],
+            vars(config)["connect_timeout"],
+            vars(config)["read_timeout"],
+            vars(config)["retries"],
         ) == (
             "s3v4",
             {"addressing_style": "path"},
@@ -319,7 +322,9 @@ class TestSelection:
         await _put(store, "u1", "upload", BlobKind.CHAT_UPLOAD)
         await _put(store, "u1", "avatar", BlobKind.AVATAR)
 
-        assert (await open_readable_blob("u1", "u1", "upload")).content == b"bytes"
+        blob = await open_readable_blob("u1", "u1", "upload")
+        assert isinstance(blob, S3Blob)
+        assert blob.content == b"bytes"
         assert (await open_readable_blob("u2", "u1", "avatar")).kind is BlobKind.AVATAR
         with pytest.raises(AppError) as raised:
             await open_readable_blob("u2", "u1", "upload")

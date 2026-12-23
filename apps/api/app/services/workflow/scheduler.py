@@ -1,6 +1,7 @@
 """Workflow scheduler extending BaseSchedulerService for robust scheduling."""
 
 from datetime import UTC, datetime, timedelta
+from typing import override
 
 from arq import ArqRedis
 
@@ -60,10 +61,12 @@ class WorkflowScheduler(BaseSchedulerService):
 
     kind = ScheduledTaskKind.WORKFLOW
 
+    @override
     def get_job_name(self) -> str:
         """Get the ARQ job name for workflow processing."""
         return EXECUTE_WORKFLOW_TASK
 
+    @override
     async def _enqueue_task(self, task_id: str, scheduled_at: datetime) -> bool:
         """Enqueue a fire on the queue its workflow declares, and the work it starts ahead of itself."""
         workflow = await workflow_repository.get(task_id)
@@ -101,6 +104,7 @@ class WorkflowScheduler(BaseSchedulerService):
         )
         log.set_ns("workflow", run_ahead="enqueued" if job is not None else "already_enqueued")
 
+    @override
     def _build_job_args(
         self, task_id: str, scheduled_at: datetime
     ) -> tuple[str, dict[str, object]]:
@@ -119,6 +123,7 @@ class WorkflowScheduler(BaseSchedulerService):
             },
         )
 
+    @override
     async def claim_task_for_execution(
         self, task_id: str, expected_occurrence: datetime | None = None
     ) -> bool:
@@ -133,6 +138,7 @@ class WorkflowScheduler(BaseSchedulerService):
             task_id, expected_next_run=expected_occurrence
         )
 
+    @override
     async def get_task(self, task_id: str, user_id: str | None = None) -> Workflow | None:
         """Get a workflow by ID, or None if not found."""
         try:
@@ -149,6 +155,7 @@ class WorkflowScheduler(BaseSchedulerService):
             )
             return None
 
+    @override
     async def execute_task(self, task: BaseScheduledTask) -> TaskExecutionResult:
         """Execute a workflow task via the BaseSchedulerService interface.
 
@@ -184,6 +191,7 @@ class WorkflowScheduler(BaseSchedulerService):
                 outcome=TaskOutcome.FAILED, message=f"Workflow execution failed: {e!s}"
             )
 
+    @override
     async def pause_for_reason(self, task: BaseScheduledTask, reason: DeactivationReason) -> None:
         """Deactivate the workflow with reason: a workflow's liveness is activated, not status."""
         if not task.id:
@@ -193,6 +201,7 @@ class WorkflowScheduler(BaseSchedulerService):
 
         await WorkflowService.deactivate_workflow(task.id, task.user_id, reason=reason)
 
+    @override
     async def update_task_status(
         self,
         task_id: str,
@@ -236,6 +245,7 @@ class WorkflowScheduler(BaseSchedulerService):
             )
             return False
 
+    @override
     async def get_pending_task(self, current_time: datetime) -> list[BaseScheduledTask]:
         """Return recurring (cron) workflows that are due and activated.
 
@@ -333,6 +343,7 @@ class WorkflowScheduler(BaseSchedulerService):
             )
             return False
 
+    @override
     async def find_stale_executing(self, cutoff: datetime) -> list[BaseScheduledTask]:
         """Activated workflows wedged in EXECUTING since before cutoff.
 

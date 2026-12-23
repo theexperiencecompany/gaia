@@ -1,6 +1,5 @@
 """HubSpot tools using Composio custom tool infrastructure."""
 
-from composio import Composio
 from composio.types import ExecuteRequestFn
 
 from app.constants.log_tags import LogTag
@@ -12,13 +11,14 @@ from app.models.integrations.hubspot import (
     HubSpotDeal,
     HubSpotDealsPage,
 )
+from app.services.composio.langchain_composio_service import ComposioClient
 from app.services.composio.proxy_client import ProxyRequest, proxy_request_sync
 from shared.py.wide_events import log
 
 HUBSPOT_TOOLKIT = "HUBSPOT"
 
 
-def register_hubspot_custom_tools(composio: Composio) -> list[str]:
+def register_hubspot_custom_tools(composio: ComposioClient) -> list[str]:
     """Register HubSpot tools as Composio custom tools."""
 
     @composio.tools.custom_tool(toolkit="HUBSPOT")

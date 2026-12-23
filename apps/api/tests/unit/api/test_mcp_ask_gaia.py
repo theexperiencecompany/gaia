@@ -28,6 +28,7 @@ from shared.py.analytics.catalog.attribution import Actor
 from shared.py.analytics.context import current_analytics_context
 from shared.py.conversation_wire import ReplyOutcome
 from tests.connected_app_mcp import mcp_client_session
+from tests.helpers import present
 from tests.unit.services.conversation.log_helpers import asked, settled, started
 from tests.unit.services.conversation.runtime_doubles import Runtime
 
@@ -141,7 +142,7 @@ async def test_the_ask_tools_are_listed_and_only_the_status_read_is_read_only() 
     assert {"conversation_id", "idempotency_key"} <= set(
         listed["ask_gaia"].inputSchema["properties"]
     )
-    assert listed["ask_gaia_status"].annotations.readOnlyHint is True
+    assert present(listed["ask_gaia_status"].annotations).readOnlyHint is True
     assert listed["ask_gaia_status"].inputSchema["required"] == ["conversation_id", "seq"]
 
 

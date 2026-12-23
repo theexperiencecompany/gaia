@@ -230,6 +230,15 @@ def test_matching_fields_and_columns_are_clean(tmp_path: Path) -> None:
     assert repository_mapping.check([table, model]) == []
 
 
+def test_a_column_named_by_keyword_backs_the_field_of_that_name(tmp_path: Path) -> None:
+    table, model = _mapped_tree(
+        tmp_path,
+        columns="    text_: Mapped[str] = mapped_column(Text, name='text')\n",
+        fields="    text: str\n",
+    )
+    assert repository_mapping.check([table, model]) == []
+
+
 def test_a_composed_field_needs_no_column_of_its_own(tmp_path: Path) -> None:
     table, model = _mapped_tree(
         tmp_path,

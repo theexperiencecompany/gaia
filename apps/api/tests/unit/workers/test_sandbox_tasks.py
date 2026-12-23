@@ -12,6 +12,7 @@ import pytest
 
 from app.config.settings import settings
 from app.workers.tasks.sandbox_tasks import sweep_idle_sandboxes
+from tests.helpers import last_await
 
 MODULE = "app.workers.tasks.sandbox_tasks"
 
@@ -48,7 +49,7 @@ class TestSweepIdleSandboxes:
         assert mark_dead.await_count == 2
         assert {c.args[0] for c in mark_dead.await_args_list} == {"u1", "u2"}
 
-        cutoff = find.await_args.kwargs["cutoff"]
+        cutoff = last_await(find).kwargs["cutoff"]
         expected_lower = before - timedelta(days=1)
         expected_upper = after - timedelta(days=1)
         assert (

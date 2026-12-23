@@ -286,16 +286,16 @@ name — is in `scripts/ci/CLAUDE.md` under "The verdict contract".
 ## Suppression hygiene (every inline suppression carries its why)
 
 The `suppression-hygiene` lane is stateless: there is no baseline. A suppression
-(`# noqa` / `# type: ignore` / `// biome-ignore`) may only exist inline, at the
+(`# noqa` / `# ty: ignore[rule]` / `// biome-ignore`) may only exist inline, at the
 offending line, WITH a written reason on that same line —
 `tools/lints/check_suppressions.py` fails at the exact line otherwise. Staleness
-is hunted by the compilers themselves: mypy's `warn_unused_ignores` flags dead
-`# type: ignore`, ruff's RUF100 flags dead `# noqa`, and biome's
+is hunted by the compilers themselves: ty's `unused-ignore-comment` flags dead
+`# ty: ignore`, ruff's RUF100 flags dead `# noqa`, and biome's
 `suppressions/unused` diagnostic for dead `// biome-ignore` is gated in the
 biome lane. Reproduce locally:
 `python3 tools/lints/check_suppressions.py` (add paths to scope). Escape hatches
-in `pyproject.toml` (`[tool.ruff.lint] ignore`, `per-file-ignores`, weakening
-mypy overrides) must each carry a why-comment beside them — checked by
+in `pyproject.toml` (`[tool.ruff.lint] ignore`, `per-file-ignores`, a ty rule
+below error) must each carry a why-comment beside them — checked by
 `tools/lints/check_ignore_whys.py`; see `tools/lints/README.md#ignore-whys`.
 
 ## Log readability (for humans AND agents)

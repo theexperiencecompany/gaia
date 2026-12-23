@@ -305,12 +305,12 @@ async def request_integration_connection(
     # None means no runnable context at all (e.g. the dev direct-invocation
     # endpoints), so there is no stream for a card to travel on. A run shows
     # one card per integration however many calls hit the gap.
-    if source_category is not None and first_ask:
+    if run is not None and source_category is not None and first_ask:
         waited = await wait_for_user(
             run, user_id, WaitCondition.INTEGRATION_CONNECTED, integration_id, integration_name
         )
         # Nobody watches a background run's card: its sign-in goes to the user with the other asks.
-        if waited is not None and run is not None and run.execution_mode == "background":
+        if waited is not None and run.execution_mode == "background":
             await queue_for_ask_batch(waited)
         card = IntegrationConnectionData(
             integration_id=integration_id,

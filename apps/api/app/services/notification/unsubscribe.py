@@ -10,12 +10,15 @@ from __future__ import annotations
 from itsdangerous import BadSignature, URLSafeSerializer
 
 from app.config.settings import settings
+from app.utils.configured import configured
 
 _SALT = "email-unsubscribe"
 
 
 def _serializer() -> URLSafeSerializer:
-    return URLSafeSerializer(settings.EMAIL_UNSUBSCRIBE_SECRET, salt=_SALT)
+    return URLSafeSerializer(
+        configured(settings.EMAIL_UNSUBSCRIBE_SECRET, "EMAIL_UNSUBSCRIBE_SECRET"), salt=_SALT
+    )
 
 
 def build_unsubscribe_url(user_id: str) -> str:

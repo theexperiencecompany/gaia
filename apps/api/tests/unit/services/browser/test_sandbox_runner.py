@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 import json
 import re
@@ -83,7 +83,7 @@ class _Handle:
     async def send_stdin(self, data: str) -> None:
         self.stdin.append(json.loads(data))
         step = self._script.pop(0) if self._script else ""
-        if callable(step):
+        if not isinstance(step, str):
             step(self)
         elif step == "EXIT":
             self.exit()
@@ -149,7 +149,7 @@ def sandbox(monkeypatch: pytest.MonkeyPatch) -> Callable[..., _Sandbox]:
         fake = _Sandbox(cells, **kw)
 
         @asynccontextmanager
-        async def _acquire(user_id: str) -> AsyncIterator[_Sandbox]:
+        async def _acquire(user_id: str) -> AsyncGenerator[_Sandbox]:
             assert user_id == "u1"
             yield fake
 
@@ -418,7 +418,7 @@ async def test_the_local_docker_sandbox_cannot_run_the_browser(
     local = LocalDockerSandbox.__new__(LocalDockerSandbox)
 
     @asynccontextmanager
-    async def _acquire(_user_id: str) -> AsyncIterator[LocalDockerSandbox]:
+    async def _acquire(_user_id: str) -> AsyncGenerator[LocalDockerSandbox]:
         yield local
 
     monkeypatch.setattr(sandbox_runner, "acquire_sandbox", _acquire)

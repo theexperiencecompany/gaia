@@ -103,7 +103,7 @@ async def _count(
     pool: AsyncConnectionPool[AsyncConnection[TupleRow]], sql: str, thread: str
 ) -> int:
     async with pool.connection() as conn, conn.cursor() as cur:
-        await cur.execute(sql, {"thread": thread, "delta": CHECKPOINT_MESSAGES_CHANNEL})
+        await cur.execute(sql.encode(), {"thread": thread, "delta": CHECKPOINT_MESSAGES_CHANNEL})
         row = await cur.fetchone()
     assert row is not None
     return int(row[0])

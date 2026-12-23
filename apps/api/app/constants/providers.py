@@ -111,11 +111,10 @@ OVERRIDE_PROVIDERS: tuple[LLMProviderName, ...] = ()
 
 # The order configured providers are taken in: the default chat lane, its
 # fallback, and (outside production) every one-shot role after its hosted provider.
-LLM_PROVIDER_PRIORITY: tuple[LLMProviderName, ...] = (
-    *OVERRIDE_PROVIDERS,
-    *(
-        provider
-        for provider in (
+LLM_PROVIDER_PRIORITY: tuple[LLMProviderName, ...] = tuple(
+    dict.fromkeys(
+        (
+            *OVERRIDE_PROVIDERS,
             LLMProviderName.OPENAI,
             LLMProviderName.OPENROUTER,
             LLMProviderName.GEMINI,
@@ -123,8 +122,7 @@ LLM_PROVIDER_PRIORITY: tuple[LLMProviderName, ...] = (
             LLMProviderName.CUSTOM,
             LLMProviderName.CLOUDFLARE,
         )
-        if provider not in OVERRIDE_PROVIDERS
-    ),
+    )
 )
 
 # Where a failing lane on a provider goes instead of the next one in priority order.

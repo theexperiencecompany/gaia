@@ -110,7 +110,7 @@ import subprocess
 import sys
 import time
 import tomllib
-from typing import NamedTuple, TypedDict
+from typing import NamedTuple, TypedDict, cast
 import zipfile
 
 from lib import nx_affected, output_findings, test_slices
@@ -554,7 +554,7 @@ def _is_member(lane: str, family: str) -> bool:
 def _load_verdicts(directory: Path) -> dict[str, VerdictDoc]:
     found: dict[str, VerdictDoc] = {}
     for path in sorted(directory.rglob("*.json")):
-        doc: VerdictDoc = json.loads(path.read_text())
+        doc = cast("VerdictDoc", json.loads(path.read_text()))
         found[doc["lane"]] = doc
     return found
 
@@ -938,7 +938,7 @@ _TRACEBACK_LOCATION = re.compile(r"^(?P<file>\S+\.py):(?P<line>\d+): ", re.MULTI
 
 
 def _location_from_traceback(text: str) -> tuple[str, int] | None:
-    matches = _TRACEBACK_LOCATION.findall(text)
+    matches = cast("list[tuple[str, str]]", _TRACEBACK_LOCATION.findall(text))
     if not matches:
         return None
     file_path, line = matches[-1]
@@ -977,7 +977,7 @@ COLLECTION_FAILURE = "collection failure"
 
 def _first_tree_location(text: str) -> tuple[str, int] | None:
     """Return the first rootdir-relative frame: the test tree's own line, not the base code below it."""
-    for file_path, line in _TRACEBACK_LOCATION.findall(text):
+    for file_path, line in cast("list[tuple[str, str]]", _TRACEBACK_LOCATION.findall(text)):
         if not file_path.startswith("/"):
             return file_path, int(line)
     return None
@@ -996,9 +996,9 @@ def _read_junit(path: str, path_prefix: str = "") -> list[JUnitCase]:
     # subcommand runs under a plain python3 that has no defusedxml.
     from defusedxml.ElementTree import parse as parse_xml
 
-    root = parse_xml(path).getroot()
+    report = parse_xml(path)
     cases: list[JUnitCase] = []
-    for case in root.iter("testcase"):
+    for case in report.iter("testcase"):
         problems = [n for tag in ("failure", "error") for n in case.iter(tag)]
         text = "\n".join(p.text or p.get("message", "") for p in problems)
         collection_failure = any(p.get("message") == COLLECTION_FAILURE for p in problems)
@@ -1220,6 +1220,7 @@ def _read_regression_run(
 
     Raises OSError for a missing report only when no log can say why.
     """
+    cases: list[JUnitCase]
     try:
         cases = _read_junit(junit, path_prefix)
     except OSError:
@@ -1305,12 +1306,12 @@ def _added_by_this_pr(error: str, head: list[Path], base: list[Path]) -> str | N
     """Name what ``error`` says base lacks when the PR's own source defines it, else None."""
     named = _IMPORTED_NAME.search(error) or _MODULE_ATTRIBUTE.search(error)
     if named:
-        module, name = named["module"], named["name"]
+        module, name = cast("str", named["module"]), cast("str", named["name"])
         added = _provides(head, module, name) and not _provides(base, module, name)
         return name if added else None
     missing = _MISSING_MODULE.search(error)
     if missing:
-        module = missing["module"]
+        module = cast("str", missing["module"])
         added = _module_source(head, module) is not None and _module_source(base, module) is None
         return module if added else None
     return None
@@ -1601,11 +1602,13 @@ def report_failed_check(
 
 
 def _obj(value: object) -> Json:
-    return value if isinstance(value, dict) else {}
+    return cast("Json", value) if isinstance(value, dict) else {}
 
 
 def _objs(value: object) -> list[Json]:
-    return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+    if not isinstance(value, list):
+        return []
+    return [cast("Json", item) for item in cast("list[object]", value) if isinstance(item, dict)]
 
 
 def _sarif_findings(doc: Json) -> list[Finding]:
@@ -1899,9 +1902,10 @@ def cmd_post_statuses(args: list[str]) -> int:
         help="this job's check-run id (`job.check_run_id`): what statuses link to",
     )
     opts = parser.parse_args(args)
-    reused: dict[str, str] = json.loads(opts.reused or "{}")
-    raw: dict[str, nx_affected.TaskResult] = (
-        json.loads(opts.results.read_text()) if opts.results.is_file() else {}
+    reused = cast("dict[str, str]", json.loads(opts.reused or "{}"))
+    raw = cast(
+        "dict[str, nx_affected.TaskResult]",
+        json.loads(opts.results.read_text()) if opts.results.is_file() else {},
     )
     results = {task: result["status"] for task, result in raw.items()}
     steps = dict(pair.split("=", 1) for pair in opts.step)
@@ -2375,7 +2379,7 @@ def cmd_flaky_issues(args: list[str]) -> int:
     if not report_path.exists():
         print(f"flaky-issues: no report at {report_path} — the slice never reached its flake gate")
         return 0
-    flaky: list[FlakyTest] = json.loads(report_path.read_text())
+    flaky = cast("list[FlakyTest]", json.loads(report_path.read_text()))
     if not flaky:
         print("flaky-issues: no flaky tests this run")
         return 0

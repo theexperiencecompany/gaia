@@ -12,6 +12,7 @@ from urllib.parse import urlsplit, urlunsplit
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 import psycopg
+from psycopg import sql
 import pytest
 from scripts.schema_db import plpgsql_check, splinter, violations
 from sqlalchemy import Engine, create_engine
@@ -48,8 +49,10 @@ def planted() -> Iterator[psycopg.Connection[tuple[object, ...]]]:
     name = urlsplit(url).path.lstrip("/")
     admin_url = urlunsplit(urlsplit(url)._replace(path="/postgres"))
     with psycopg.connect(admin_url, autocommit=True) as admin:
-        admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
-        admin.execute(f'CREATE DATABASE "{name}"')
+        admin.execute(
+            sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name))
+        )
+        admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
     with psycopg.connect(url, autocommit=True) as conn:
         for statement in USERS:
             conn.execute(statement)
@@ -142,7 +145,7 @@ def test_a_table_breaking_no_rule_reports_nothing(
     planted: psycopg.Connection[tuple[object, ...]],
 ) -> None:
     for statement in OWNED:
-        planted.execute(statement)
+        planted.execute(statement.encode())
     assert _rule_violations(planted) == []
 
 
@@ -232,7 +235,7 @@ def test_each_rule_reports_its_planted_violation(
     expected: str,
 ) -> None:
     for statement in statements:
-        planted.execute(statement)
+        planted.execute(statement.encode())
     assert [v for v in _rule_violations(planted) if v.startswith(expected)] != [], _rule_violations(
         planted
     )

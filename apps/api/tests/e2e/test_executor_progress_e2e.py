@@ -30,7 +30,6 @@ from app.agents.core.background.executor_queue import build_lock_value
 from app.agents.core.background.session import ExecutorRun, RunKind, create_session
 from app.agents.core.subagents.subagent_runner import (
     SubagentExecutionContext,
-    SubagentInitialState,
 )
 from app.constants.cache import EXECUTOR_BUSY_PREFIX, EXECUTOR_BUSY_TTL
 from app.constants.general import EXECUTOR_THREAD_PREFIX
@@ -97,10 +96,7 @@ def _context(graph: Any) -> SubagentExecutionContext:
         ),
         configurable=configurable,
         integration_id="executor",
-        initial_state=cast(
-            SubagentInitialState,
-            {"messages": [HumanMessage(content="archive this week's promo emails")]},
-        ),
+        initial_state={"messages": [HumanMessage(content="archive this week's promo emails")]},
         user_id=USER_ID,
         stream_id=STREAM,
     )

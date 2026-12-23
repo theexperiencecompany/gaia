@@ -22,6 +22,7 @@ from shared.py.analytics import UserId
 from shared.py.analytics.catalog import billing
 from shared.py.analytics.catalog.billing import PaywallBlocked
 from tests import helpers
+from tests.helpers import at
 
 pytestmark = pytest.mark.unit
 
@@ -193,8 +194,8 @@ class TestRequireActiveSubscription:
             with pytest.raises(SubscriptionRequiredException) as exc_info:
                 await require_active_subscription(USER_ID, feature="chat")
 
-        assert exc_info.value.detail["discount_code"] == "SAVE20"
-        assert exc_info.value.detail["checkout_url"] is None
+        assert at(exc_info.value.detail, "discount_code") == "SAVE20"
+        assert at(exc_info.value.detail, "checkout_url") is None
 
     async def test_block_is_captured_against_the_blocked_users_own_profile(
         self, fake_redis

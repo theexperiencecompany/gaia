@@ -5,7 +5,6 @@ asks for, and is unit tested. mapping.py lists, per collection, the ones it appl
 A shape a rewrite cannot fix raises Quarantined with a reason naming fields, never values.
 """
 
-from collections.abc import Callable
 from datetime import UTC, datetime
 
 from bson import ObjectId
@@ -98,9 +97,4 @@ def default_fields(**defaults: object) -> Normaliser:
         return {**document, **filled} if filled else document
 
     rewrite.__name__ = f"default_fields({', '.join(defaults)})"
-    return rewrite
-
-
-def named(name: str, rewrite: Callable[[RawDocument], RawDocument]) -> Normaliser:
-    rewrite.__name__ = name
     return rewrite

@@ -17,6 +17,7 @@ from pathlib import Path
 import re
 import shlex
 import time
+from typing import cast
 
 from e2b import AsyncSandbox, CommandExitException
 from e2b.sandbox_async.commands.command_handle import AsyncCommandHandle
@@ -203,7 +204,7 @@ async def _cell(sbx: AsyncSandbox, session_id: str, code: str, answer: Answerer)
         async with asyncio.timeout(deadline):
             line: RunnerOutput = await _next_line(lines, exited)
             while "ask" in line:
-                await _send(handle, await answer(line["ask"]))
+                await _send(handle, await answer(cast(Asked, line["ask"])))
                 line = await _next_line(lines, exited)
     except TimeoutError as exc:
         raise BrowserUnavailableError(

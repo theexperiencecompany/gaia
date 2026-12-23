@@ -7,9 +7,10 @@ model's own call_executor for the request, then the step right after the hand-of
 """
 
 import re
-from typing import Any, cast
+from typing import Any
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langgraph.store.memory import InMemoryStore
 import pytest
 
 from app.agents.core.graph_builder.build_graph import comms_tools
@@ -20,6 +21,7 @@ from app.constants.chat import ConversationSource
 from app.constants.comms import REACT_TOOL_NAME, STAY_SILENT_TOOL_NAME
 from app.constants.conversation import MESSAGE_HANDLE, REACTION_NOTE
 from app.constants.general import CALL_EXECUTOR_NAME
+from app.override.langgraph_bigtool.utils import State
 from tests._harness.context_chain import comms_turn_messages
 from tests.model_onboarding.test_comms_executor_status import _model
 
@@ -51,8 +53,8 @@ async def _after_hand_off(
     if reacted is not None:
         at = next(i for i, message in enumerate(built) if request in str(message.content))
         built.insert(at + 1, HumanMessage(content=REACTION_NOTE.format(emoji=reacted)))
-    ordered = manage_system_prompts_node(cast(Any, {"messages": built}), config, None)
-    first = cast(AIMessage, await model.ainvoke(ordered["messages"]))
+    ordered = manage_system_prompts_node(State(messages=[*built]), config, InMemoryStore())
+    first = await model.ainvoke(ordered["messages"])
     calls = [call for call in first.tool_calls if call["name"] == CALL_EXECUTOR_NAME]
     if not calls:
         pytest.fail(f"the model did not dispatch the request: {first.content!r}")
@@ -61,8 +63,8 @@ async def _after_hand_off(
         AIMessage(content="", tool_calls=[calls[0]]),
         ToolMessage(content=handoff_message(TASK_ID), tool_call_id=calls[0]["id"]),
     ]
-    ordered = manage_system_prompts_node(cast(Any, {"messages": thread}), config, None)
-    return cast(AIMessage, await model.ainvoke(ordered["messages"]))
+    ordered = manage_system_prompts_node(State(messages=[*thread]), config, InMemoryStore())
+    return await model.ainvoke(ordered["messages"])
 
 
 @pytest.mark.parametrize("attempt", range(REPEATS))

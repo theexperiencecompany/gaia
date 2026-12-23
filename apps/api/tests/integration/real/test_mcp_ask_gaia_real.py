@@ -23,6 +23,7 @@ from shared.py.analytics.catalog.auth import UserActive
 from shared.py.analytics.catalog.chat import ChatMessageSubmitted
 from shared.py.conversation_wire import ReplyOutcome
 from tests.connected_app_mcp import mcp_client_session
+from tests.helpers import at
 from tests.integration.real.conftest import ConversationOwners
 
 pytestmark = pytest.mark.service
@@ -112,8 +113,8 @@ async def test_an_ask_is_an_mcp_chat_message_whose_settled_reply_the_status_call
     [submitted] = [e for e in captured if e["event"] == ChatMessageSubmitted.event]
     properties = submitted["properties"]
     assert isinstance(properties, dict)
-    assert (properties["source"], properties["is_new_conversation"]) == ("mcp", True)
-    assert (properties["actor"], properties["surface"]) == ("user", "mcp")
+    assert (at(properties, "source"), at(properties, "is_new_conversation")) == ("mcp", True)
+    assert (at(properties, "actor"), at(properties, "surface")) == ("user", "mcp")
     [active] = [e for e in captured if e["event"] == UserActive.event]
     assert active["distinct_id"] == user_id
 

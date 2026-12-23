@@ -1,5 +1,5 @@
 import secrets
-from typing import Annotated, cast
+from typing import Annotated
 from urllib.parse import quote, quote_plus, urlencode, urlsplit
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
@@ -42,6 +42,7 @@ from app.services.oauth.oauth_state_service import (
     validate_and_consume_oauth_state,
 )
 from app.utils.auth_utils import set_session_cookie
+from app.utils.configured import configured
 from app.utils.mcp_oauth_utils import get_client_metadata_document_url
 from shared.py.wide_events import OAuthContext, log
 
@@ -69,7 +70,7 @@ async def _consume_login_state(flow: str, state: str | None) -> str | None:
     if not state:
         return None
     value = await redis_cache.client.getdel(_login_state_key(flow, state))
-    return cast(str | None, value)
+    return value
 
 
 def _validate_mobile_redirect(redirect_uri: str | None) -> str:
@@ -161,7 +162,7 @@ async def _get_and_delete_mobile_redirect(state: str) -> str | None:
     """Atomically consume the mobile redirect URI stored for a login state."""
     uri = await redis_cache.client.getdel(f"mobile_redirect:{state}")
     # RedisCache.client is constructed with decode_responses=True, so this is a str (or None).
-    return cast(str | None, uri)
+    return uri
 
 
 @router.get("/login/workos/mobile")
@@ -280,7 +281,9 @@ async def workos_mobile_callback(
             code=code,
             session={
                 "seal_session": True,
-                "cookie_password": settings.WORKOS_COOKIE_PASSWORD,
+                "cookie_password": configured(
+                    settings.WORKOS_COOKIE_PASSWORD, "WORKOS_COOKIE_PASSWORD"
+                ),
             },
         )
 
@@ -401,7 +404,9 @@ async def workos_desktop_callback(
             code=code,
             session={
                 "seal_session": True,
-                "cookie_password": settings.WORKOS_COOKIE_PASSWORD,
+                "cookie_password": configured(
+                    settings.WORKOS_COOKIE_PASSWORD, "WORKOS_COOKIE_PASSWORD"
+                ),
             },
         )
 
@@ -494,7 +499,9 @@ async def workos_callback(
             code=code,
             session={
                 "seal_session": True,
-                "cookie_password": settings.WORKOS_COOKIE_PASSWORD,
+                "cookie_password": configured(
+                    settings.WORKOS_COOKIE_PASSWORD, "WORKOS_COOKIE_PASSWORD"
+                ),
             },
         )
 

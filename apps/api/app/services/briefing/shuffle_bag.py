@@ -8,7 +8,7 @@ edition family, the Air Mail stamp city and the painting are drawn this way; the
 is the small ShuffleBag persisted per user.
 """
 
-from collections.abc import Callable, Mapping, Set
+from collections.abc import Callable, Mapping, Set as AbstractSet
 from itertools import pairwise
 import random
 
@@ -24,7 +24,7 @@ def _pool(weights: Mapping[str, int]) -> list[str]:
 
 
 def _rules(
-    *, previous: list[str] | None, last: str | None, eligible: Set[str]
+    *, previous: list[str] | None, last: str | None, eligible: AbstractSet[str]
 ) -> list[Callable[[list[str]], bool]]:
     """Return what a new pass's order must satisfy, most important first."""
     return [
@@ -41,7 +41,7 @@ def _shuffle(
     *,
     previous: list[str] | None,
     last: str | None,
-    eligible: Set[str],
+    eligible: AbstractSet[str],
 ) -> list[str]:
     order = _pool(weights)
     rules = _rules(previous=previous, last=last, eligible=eligible)
@@ -55,7 +55,7 @@ def _shuffle(
     raise ValueError(f"No order of {dict(weights)} opens on an eligible member")
 
 
-def _next_eligible(state: ShuffleBag, eligible: Set[str]) -> ShuffleBag | None:
+def _next_eligible(state: ShuffleBag, eligible: AbstractSet[str]) -> ShuffleBag | None:
     """Swap the pass's next eligible member into today's slot; None when none is left."""
     for slot in range(state.index, len(state.order)):
         if state.order[slot] in eligible:
@@ -70,7 +70,7 @@ def draw(
     weights: Mapping[str, int],
     rng: random.Random,
     *,
-    eligible: Set[str] | None = None,
+    eligible: AbstractSet[str] | None = None,
 ) -> tuple[str, ShuffleBag]:
     """Today's member and the state to persist for tomorrow.
 

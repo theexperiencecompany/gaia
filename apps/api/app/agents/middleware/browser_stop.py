@@ -8,6 +8,7 @@ ends with the stop's one message, which is its answer.
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from typing import override
 
 from langchain.agents.middleware.types import AgentMiddleware, ModelRequest, ModelResponse
 from langchain_core.messages import AIMessage, ToolMessage
@@ -22,6 +23,7 @@ from app.services.browser.run_stop import stop_run
 class BrowserStopMiddleware(AgentMiddleware):
     """End the executor's run with the browser's stop message instead of calling its model."""
 
+    @override
     async def awrap_model_call(
         self,
         request: ModelRequest,

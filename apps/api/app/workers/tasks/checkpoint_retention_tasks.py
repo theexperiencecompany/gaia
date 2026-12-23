@@ -213,7 +213,7 @@ async def sweep_orphan_threads(
             await cur.execute(
                 "SELECT count(*) FROM checkpoints WHERE thread_id = ANY(%s)", (orphans,)
             )
-            checkpoints_deleted = (await cur.fetchone())[0]
+            checkpoints_deleted = cast(TupleRow, await cur.fetchone())[0]
 
     for tid in orphans:
         await checkpointer.adelete_thread(tid)
@@ -421,7 +421,7 @@ async def prune_checkpoint_versions(_ctx: ArqJobContext) -> str:
     """Nightly: sweep orphaned and stale-spawn threads, prune versions, strip superseded state."""
 
     manager = await get_checkpointer_manager()
-    pool = manager.pool
+    pool = manager.get_pool()
     checkpointer = manager.get_checkpointer()
 
     orphan: OrphanSweepSummary = await sweep_orphan_threads(pool, checkpointer)

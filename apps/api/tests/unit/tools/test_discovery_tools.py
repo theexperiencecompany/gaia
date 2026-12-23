@@ -5,7 +5,7 @@ writer); the tools themselves always run for real, so a dropped field or a
 broken cap goes red here.
 """
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Any
 from unittest.mock import AsyncMock, patch
@@ -54,7 +54,7 @@ def _row(title: str, description: str, **extra: Any) -> PublicWorkflowRow:
 
 
 @contextmanager
-def _public_workflows(rows: list[PublicWorkflowRow]) -> Iterator[AsyncMock]:
+def _public_workflows(rows: list[PublicWorkflowRow]) -> Generator[AsyncMock]:
     find = AsyncMock(return_value=rows)
     with (
         patch(

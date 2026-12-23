@@ -47,6 +47,7 @@ class TestTheCommsTurnAnsweringADeliveredResult:
     async def test_the_delivered_result_with_its_todo_id_precedes_the_reply(self) -> None:
         texts = [text_of(message) for message in await _comms_reply_to_the_delivery()]
 
+        assert isinstance(DELIVERED.content, str)
         assert texts.index(DELIVERED.content) < texts.index(FEEDBACK)
 
 

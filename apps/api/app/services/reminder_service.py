@@ -3,6 +3,7 @@
 from datetime import UTC, datetime
 import hashlib
 import json
+from typing import override
 
 from app.constants.reminders import (
     REMINDER_CREATE_LOCK_ACQUIRE_TIMEOUT_SECONDS,
@@ -69,6 +70,7 @@ class ReminderScheduler(BaseSchedulerService):
 
     kind = ScheduledTaskKind.REMINDER
 
+    @override
     def get_job_name(self) -> str:
         """Get the ARQ job name for reminder processing."""
         return "process_reminder"
@@ -173,6 +175,7 @@ class ReminderScheduler(BaseSchedulerService):
             capture(UserId(user_id), ReminderPaused())
         return paused
 
+    @override
     async def cancel_task(self, task_id: str, user_id: str) -> bool:
         """Cancel the user's reminder; True when one was cancelled."""
         cancelled = await super().cancel_task(task_id, user_id)
@@ -286,12 +289,14 @@ class ReminderScheduler(BaseSchedulerService):
 
     # Implementation of abstract methods from BaseSchedulerService
 
+    @override
     async def get_task(self, task_id: str, user_id: str | None = None) -> BaseScheduledTask | None:
         """Get a reminder by ID (owner-scoped when user_id is given)."""
         if user_id:
             return await reminder_repository.get_for_user(task_id, user_id)
         return await reminder_repository.get(task_id)
 
+    @override
     async def execute_task(self, task: BaseScheduledTask) -> TaskExecutionResult:
         """Execute a reminder task."""
         try:
@@ -317,16 +322,19 @@ class ReminderScheduler(BaseSchedulerService):
                 outcome=TaskOutcome.FAILED, message=f"Failed to execute reminder: {e!s}"
             )
 
+    @override
     async def pause_for_reason(self, task: BaseScheduledTask, reason: DeactivationReason) -> None:
         """Pause the reminder with a system reason, so the resume that owns reason can find it."""
         if not task.id:
             raise ValueError("Reminder must have an ID to pause")
         await reminder_repository.set_status(task.id, ReminderStatus.PAUSED, pause_reason=reason)
 
+    @override
     async def find_stale_executing(self, cutoff: datetime) -> list[BaseScheduledTask]:
         """Reminders wedged in EXECUTING since before cutoff."""
         return list(await reminder_repository.find_stale_executing(cutoff))
 
+    @override
     async def claim_task_for_execution(
         self, task_id: str, expected_occurrence: datetime | None = None
     ) -> bool:
@@ -335,6 +343,7 @@ class ReminderScheduler(BaseSchedulerService):
             task_id, expected_scheduled_at=expected_occurrence
         )
 
+    @override
     def _build_job_args(self, task_id: str, scheduled_at: datetime) -> tuple[object, ...]:
         """Stamp the occurrence this job is armed for, so a stale job can be rejected.
 
@@ -343,6 +352,7 @@ class ReminderScheduler(BaseSchedulerService):
         """
         return (task_id, occurrence_stamp(scheduled_at))
 
+    @override
     async def update_task_status(
         self,
         task_id: str,
@@ -361,6 +371,7 @@ class ReminderScheduler(BaseSchedulerService):
             scheduled_at=scheduled_at,
         )
 
+    @override
     async def get_pending_task(self, current_time: datetime) -> list[BaseScheduledTask]:
         """Reminders that are scheduled and due (scheduled_at <= now).
 

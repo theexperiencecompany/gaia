@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# mypy: ignore-errors -- dev eval script; typing not maintained here
 """
 Read GAIA's chat quality from the USER's seat, with a difficult user played by a model.
 
@@ -40,6 +39,7 @@ from pathlib import Path
 import re
 import sys
 import time
+from typing import cast
 
 try:
     from app.config.secrets import inject_infisical_secrets
@@ -427,7 +427,7 @@ def _structural_errors(code: str) -> tuple[list[str], list[str]]:
             errors.append(f"unbalanced-{name}")
     if not re.search(r"\broot\s*=", code):
         errors.append("no-root-assignment")
-    components = re.findall(r"\b([A-Z][A-Za-z0-9]+)\s*\(", code)
+    components = cast("list[str]", re.findall(r"\b([A-Z][A-Za-z0-9]+)\s*\(", code))
     if not components:
         errors.append("no-component-call")
     if OPENUI_VOCABULARY:
@@ -1092,9 +1092,9 @@ def _print_totals(
         print(
             f"  clean turns:         {len(clean)}/{len(scored)}  {100.0 * len(clean) / len(scored):.0f}%"
         )
-    judged = [c for c in conversations if c.comeback]
+    judged = [c.comeback for c in conversations if c.comeback]
     if judged:
-        back = sum(1 for c in judged if c.comeback.would_come_back)
+        back = sum(1 for comeback in judged if comeback.would_come_back)
         print(f"  would come back:     {back}/{len(judged)}  {100.0 * back / len(judged):.0f}%")
     else:
         print("  would come back:     n/a (no conversation graded)")
@@ -1137,7 +1137,8 @@ def _print_worst_turns(scored: list[Graded]) -> None:
         print(f"    user:   {row.turn.message}")
         print(f"    tools:  {', '.join(row.turn.tools) or 'none'}")
         print(f"    failed: {', '.join(row.failed)}")
-        print(f"    note:   {row.verdict.note}")
+        if row.verdict:
+            print(f"    note:   {row.verdict.note}")
         print(f"    reply:  {row.turn.reply}")
 
 

@@ -11,7 +11,7 @@ the thread still works if the lane later changes to one that can see pixels.
 """
 
 import asyncio
-from typing import Any, TypedDict, cast
+from typing import Any
 
 from langchain_core.messages import ToolMessage
 from langchain_core.runnables import RunnableConfig
@@ -31,13 +31,6 @@ from app.models.agent_models import AgentConfigurable, agent_configurable
 from shared.py.wide_events import log
 
 
-class _MediaBlock(TypedDict):
-    """The keys describe_image reads off a media block."""
-
-    base64: str
-    mime_type: str
-
-
 async def describe_tool_media(
     message: ToolMessage,
     config: RunnableConfig,
@@ -48,7 +41,7 @@ async def describe_tool_media(
     pixels directly, or descriptions already attached — matching
     compact_tool_output's keep-as-is contract.
     """
-    blocks: list[_MediaBlock] = cast("list[_MediaBlock]", media_blocks(message.content))
+    blocks = media_blocks(message.content)
     if not blocks:
         return None
     if message.additional_kwargs.get(MEDIA_DESCRIPTIONS_KEY):

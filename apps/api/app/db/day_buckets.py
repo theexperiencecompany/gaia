@@ -9,16 +9,20 @@ from datetime import datetime
 
 from sqlalchemy import ColumnElement, SQLColumnExpression, func, literal
 
+from app.db.typed_sql import typed_sql
+
 
 def day_of(
-    moment: SQLColumnExpression[datetime], day_starts: Sequence[datetime]
+    moment: SQLColumnExpression[datetime] | SQLColumnExpression[datetime | None],
+    day_starts: Sequence[datetime],
 ) -> ColumnElement[int]:
     """Return the 1-based day of the window a moment falls on; 0 before it, past the last day after it."""
-    return func.width_bucket(moment, literal(list(day_starts)))
+    return typed_sql(func.width_bucket(moment, literal(list(day_starts))))
 
 
 def in_window(
-    moment: SQLColumnExpression[datetime], day_starts: Sequence[datetime]
+    moment: SQLColumnExpression[datetime] | SQLColumnExpression[datetime | None],
+    day_starts: Sequence[datetime],
 ) -> ColumnElement[bool]:
     """Return whether a moment falls on one of the window's days."""
     return (moment >= day_starts[0]) & (moment < day_starts[-1])

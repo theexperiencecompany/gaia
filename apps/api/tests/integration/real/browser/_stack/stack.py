@@ -63,6 +63,7 @@ from app.utils.redis_utils import RedisPoolManager
 from shared.py.ids import new_object_id
 from tests.helpers import (
     pick_free_port,
+    present,
     recreate_migrated_database,
     worker_database_url,
     worker_rabbitmq_url,
@@ -172,7 +173,7 @@ class BrowserStack:
         # in this one's Redis.
         self.database_url = worker_database_url("browser")
         # And its own vhost: the bot is the one consumer of the outbound queue, as in production.
-        self.rabbitmq_url = worker_rabbitmq_url(settings.RABBITMQ_URL)
+        self.rabbitmq_url = worker_rabbitmq_url(present(settings.RABBITMQ_URL))
         self.api_port = pick_free_port()
         self.proxy_port = pick_free_port()
         #: One key for both hosts: the API presents the same BROWSER_HOST_KEY to each.
@@ -503,7 +504,9 @@ class BrowserStack:
             if holder is not None:
                 holding = f"the busy lock, held by {holder}"
             elif open_work:
-                holding = f"work started and never finished: {sorted(open_work)}"
+                holding = (
+                    f"work started and never finished: {sorted(str(task) for task in open_work)}"
+                )
             elif not await self.bot.drained(_DRAIN_SLICE_SECONDS):
                 holding = "the bot, still answering or with deliveries queued"
             else:
@@ -517,7 +520,7 @@ class BrowserStack:
             f"{self.logs()}"
         )
 
-    async def _open_work(self, conversation_id: str) -> set[str]:
+    async def _open_work(self, conversation_id: str) -> set[str | None]:
         """Return the task ids of work the conversation log shows started and not finished; detached work (a subagent, a replay) logs no finish."""
         if self.engine is None:
             raise RuntimeError("the stack's Postgres engine is made when it starts")

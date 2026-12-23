@@ -50,7 +50,7 @@ async def drop_expired_tool_outputs(_ctx: ArqJobContext) -> str:
     while page := await tool_output_retention_repository.list_unswept(
         cutoff, TOOL_OUTPUT_DROP_PAGE, excluding=passed_over
     ):
-        cut = {entry.id: _cut(entry) for entry in page}
+        cut: dict[str, EntryCards] = {entry.id: _cut(entry) for entry in page}
         written = await tool_output_retention_repository.store_cut(list(cut.values()))
         if not written:
             # Every entry of the page changed since it was read: the read and the write disagree.
@@ -74,5 +74,5 @@ async def drop_expired_tool_outputs(_ctx: ArqJobContext) -> str:
 
 def _cut(entry: EntryCards) -> EntryCards:
     # Stored cards are the ToolDataEntry dicts the log wrote; read raw so no key is lost.
-    cards = dropped_outputs(cast(list[ToolDataEntry], entry.tool_data))
+    cards = dropped_outputs(cast(list[ToolDataEntry], entry.tool_data))  # ty: ignore[disjoint-cast]  # stored cards are the plain dicts the log wrote
     return entry.model_copy(update={"tool_data": [dict(card) for card in cards]})

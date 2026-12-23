@@ -17,6 +17,7 @@ import hashlib
 import json
 import re
 import secrets
+from typing import cast
 
 from app.models.workflow_execution_models import RecordedCall, build_result_digest, parse_result
 from app.services.workflow.playbook.placeholders import PLACEHOLDER_TOKEN
@@ -141,7 +142,7 @@ class Anonymiser:
         if isinstance(value, dict):
             return {
                 (self.text(key) if "@" in key else key): self.value(item)
-                for key, item in value.items()
+                for key, item in cast("dict[str, object]", value).items()
             }
         return value
 

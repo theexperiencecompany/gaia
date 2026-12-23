@@ -25,6 +25,7 @@ from app.services.runtime.config_updates import (
     COMPOSIO_AUTH_CONFIGS_SCOPE,
     RUNTIME_CONFIG_CHANNEL,
 )
+from tests.helpers import present
 
 SLACK = get_integration_by_id("slack")
 
@@ -59,7 +60,7 @@ def store(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeInstanceSettings]:
 def _catalog_id(integration_id: str) -> str:
     integration = get_integration_by_id(integration_id)
     assert integration is not None and integration.composio_config is not None
-    return integration.composio_config.auth_config_id
+    return present(integration.composio_config.auth_config_id)
 
 
 async def test_selfhost_resolves_nothing_from_gaias_catalog(

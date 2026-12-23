@@ -27,7 +27,7 @@ from tests.briefing_run_world import (
     stored_brief,
     with_block,
 )
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, present
 
 from app.agents.prompts.briefing_prompts import VoiceSituation
 from app.constants.briefing import BriefForm, BriefingKind
@@ -90,7 +90,7 @@ class TestTheDailyRunReads:
         lookback = world.voice_prompt.call_args.kwargs["blocks"].lookback
         assert "The user finished: Done after it" in lookback
         assert "Done before it" not in lookback
-        assert world.stored().tallies.done_by_you == 1
+        assert present(world.stored().tallies).done_by_you == 1
 
     async def test_every_read_is_for_this_user_and_the_last_local_day(self, world: World) -> None:
         await run_brief(USER, BriefingKind.DAILY)

@@ -13,11 +13,12 @@ Nothing else asserted that they run in order.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.override.langgraph_bigtool.agent_config import HookConfig
 from app.override.langgraph_bigtool.hooks import execute_hooks
+from app.override.langgraph_bigtool.utils import State
 
 
 def _recorder(name: str, calls: list[str]):
@@ -52,7 +53,7 @@ class TestExecuteHooks:
         calls: list[str] = []
         hooks = [_recorder("a", calls), _recorder("b", calls)]
 
-        state = await execute_hooks(hooks, {"messages": ["start"]}, {}, MagicMock())
+        state = await execute_hooks(hooks, cast(State, {"messages": ["start"]}), {}, MagicMock())
 
         assert state["messages"] == ["start", "a", "b"]
 
@@ -67,7 +68,7 @@ class TestExecuteHooks:
         assert state["messages"] == ["async", "sync"]
 
     async def test_no_hooks_returns_the_state_untouched(self):
-        original = {"messages": ["only"]}
+        original = cast(State, {"messages": ["only"]})  # stand-ins, not messages
 
         assert await execute_hooks(None, original, {}, MagicMock()) is original
         assert await execute_hooks([], original, {}, MagicMock()) is original

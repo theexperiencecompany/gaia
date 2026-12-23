@@ -56,4 +56,4 @@ def _copy_also_copy_files() -> None:
             shutil.copytree(path, destination, dirs_exist_ok=True, copy_function=_link)
 
 
-mutmut_main.copy_also_copy_files = _copy_also_copy_files
+vars(mutmut_main)["copy_also_copy_files"] = _copy_also_copy_files

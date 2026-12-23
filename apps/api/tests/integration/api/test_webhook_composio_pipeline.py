@@ -20,6 +20,7 @@ from app.models.workflow_models import TriggerConfig, TriggerType, Workflow, Wor
 from app.services.triggers.batching import PER_EMAIL_FALLBACK_WINDOW_SECONDS
 from app.services.workflow.queue_service import WorkflowQueueService
 from shared.py.wide_events import spawn_logged_task
+from tests.helpers import last_await
 
 ENDPOINT = "/api/v1/webhook/composio"
 MODULE = "app.api.v1.endpoints.webhook_composio"
@@ -230,7 +231,7 @@ class TestTriggerDeliveryToQueuedExecution:
         assert response.json()["message"] == "Webhook accepted"
 
         buffer.assert_awaited_once()
-        workflow_id, user_id, data, window_seconds, context = buffer.await_args.args
+        workflow_id, user_id, data, window_seconds, context = last_await(buffer).args
         assert workflow_id == WORKFLOW_ID
         assert user_id == USER_ID
         assert data["payload"]["message_id"] == "msg-1"
@@ -279,7 +280,7 @@ class TestTriggerDeliveryToQueuedExecution:
 
         # No workflow matched, and the event still reached the todo side.
         enqueue.assert_awaited_once()
-        _pool, task_name, trigger_names, trigger_id, user_id, payload = enqueue.await_args.args
+        _pool, task_name, trigger_names, trigger_id, user_id, payload = last_await(enqueue).args
         assert task_name == "dispatch_todo_subscriptions"
         # Inbound mail must never wake a watch on the user's sent mail.
         assert trigger_names == ["gmail_new_message"]
@@ -320,7 +321,7 @@ class TestTriggerDeliveryToQueuedExecution:
         assert response.json()["message"] == "Webhook accepted"
         find_by_user.assert_awaited_once_with(USER_ID, ["gmail_email_sent"])
         enqueue.assert_awaited_once()
-        _pool, task_name, trigger_names, trigger_id, user_id, payload = enqueue.await_args.args
+        _pool, task_name, trigger_names, trigger_id, user_id, payload = last_await(enqueue).args
         assert task_name == "dispatch_todo_subscriptions"
         assert trigger_names == ["gmail_email_sent"]
         assert trigger_id == "ti_sent_nano"
@@ -365,7 +366,7 @@ class TestTriggerDeliveryToQueuedExecution:
 
         assert response.status_code == 200
         buffer.assert_awaited_once()
-        workflow_id, _user_id, data, window_seconds, _context = buffer.await_args.args
+        workflow_id, _user_id, data, window_seconds, _context = last_await(buffer).args
         assert workflow_id == WORKFLOW_ID
         assert data["thread_id"] == "thread-1"
         assert window_seconds == PER_EMAIL_FALLBACK_WINDOW_SECONDS
@@ -499,7 +500,7 @@ class TestConnectionExpiryDelivery:
         assert response.status_code == 200
         assert response.json()["message"] == "Connection event accepted"
 
-        saved = repository.save_accounts.await_args.kwargs
+        saved = last_await(repository.save_accounts).kwargs
         assert saved["status"] == "expired"
         assert [a.status for a in saved["accounts"]] == ["expired"]
         pause.assert_awaited_once_with(USER_ID, "googlecalendar")
@@ -507,7 +508,7 @@ class TestConnectionExpiryDelivery:
         pause_watches.assert_awaited_once_with(
             USER_ID, "googlecalendar", record.accounts[0].id, integration_expired=True
         )
-        user_id, integration_id, expired, paused, reason = announce.await_args.args
+        user_id, integration_id, expired, paused, reason = last_await(announce).args
         assert (user_id, integration_id, paused, reason) == (
             USER_ID,
             "googlecalendar",

@@ -37,7 +37,7 @@
     "type-check": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "uv run --project apps/api --frozen --group backend --group dev --with-editable \"tools/db-migration[anonymise]\" mypy --strict tools/db-migration/src"
+        "command": "uv run --project apps/api --frozen --group backend --group dev --with-editable \"tools/db-migration[anonymise]\" bash -c 'ty check --extra-search-path $(python -c \"import faker, os; print(os.path.dirname(faker.__path__[0]))\") --output-format concise tools/db-migration'"
       },
       "cache": true,
       "inputs": [
@@ -53,7 +53,7 @@
       "metadata": {
         "ci": {
           "job": "lint-python",
-          "check": "mypy-db-migration",
+          "check": "types-db-migration",
           "area": "python"
         }
       }

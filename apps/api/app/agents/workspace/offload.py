@@ -9,7 +9,7 @@ read path — no content parsing.
 from __future__ import annotations
 
 import json
-from typing import Literal, NamedTuple, TypedDict
+from typing import Literal, NamedTuple, TypedDict, cast
 
 from langchain_core.messages import ToolMessage
 
@@ -19,6 +19,7 @@ from app.constants.offload import (
     OFFLOAD_KEY,
     QUERY_JSON_TOOL_NAME,
 )
+from app.utils.narrowing import is_json_array, is_json_object
 
 
 class OffloadInfo(TypedDict):
@@ -39,11 +40,14 @@ def read_offload(message: ToolMessage) -> OffloadInfo | None:
     kwargs = getattr(message, "additional_kwargs", None)
     if not isinstance(kwargs, dict):
         return None
-    # Read off the wire, so the declared shape is only trusted once path checks out.
-    info: OffloadInfo | None = kwargs.get(OFFLOAD_KEY)
-    if isinstance(info, dict) and isinstance(info.get("path"), str):
-        return info
-    return None
+    info: object = kwargs.get(OFFLOAD_KEY)
+    match info:
+        # Read off the wire, so the declared shape is only trusted once path checks out.
+        case {"path": str()}:
+            offload = cast("OffloadInfo", info)
+        case _:
+            offload = None
+    return offload
 
 
 def _is_json_object(line: str) -> bool:
@@ -80,11 +84,12 @@ class OffloadRecords(NamedTuple):
 
 def _records_in(value: object, path: str) -> OffloadRecords | None:
     """Descend a JSON object to its single list of objects, when every other field is a scalar."""
-    if isinstance(value, list):
-        if value and all(isinstance(item, dict) for item in value):
-            return OffloadRecords(records=value, metadata={})
+    if is_json_array(value):
+        records = [item for item in value if is_json_object(item)]
+        if value and len(records) == len(value):
+            return OffloadRecords(records=records, metadata={})
         return None
-    if not isinstance(value, dict):
+    if not is_json_object(value):
         return None
     scalars: dict[str, JSONScalar] = {}
     nested: list[tuple[str, object]] = []

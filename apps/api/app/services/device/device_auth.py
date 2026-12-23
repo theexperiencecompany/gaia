@@ -15,6 +15,7 @@ from app.constants.device_bridge import (
     DEVICE_TOKEN_EXPIRY_MINUTES,
 )
 from app.schemas.device.responses import DeviceTokenClaims
+from app.utils.configured import configured
 
 _SECRET = settings.AGENT_SECRET
 
@@ -31,7 +32,7 @@ def create_device_token(device_id: str, user_id: str) -> tuple[str, int]:
         "iat": now,
         "exp": now + timedelta(seconds=expires_in),
     }
-    token = jwt.encode(payload, _SECRET, algorithm=JWT_ALGORITHM)
+    token = jwt.encode(payload, configured(_SECRET, "AGENT_SECRET"), algorithm=JWT_ALGORITHM)
     return token, expires_in
 
 
@@ -55,7 +56,7 @@ def verify_device_token(token: str) -> DeviceTokenClaims | None:
         payload = _DeviceTokenPayload.model_validate(
             jwt.decode(
                 token,
-                _SECRET,
+                configured(_SECRET, "AGENT_SECRET"),
                 algorithms=[JWT_ALGORITHM],
                 audience=DEVICE_TOKEN_AUDIENCE,
             )

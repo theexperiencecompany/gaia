@@ -117,7 +117,7 @@ def test_a_finding_message_may_contain_colons(tmp_path: Path) -> None:
     _emit(
         tmp_path,
         "--lane",
-        "mypy",
+        "types-api",
         "--status",
         "fail",
         "--summary",
@@ -125,7 +125,7 @@ def test_a_finding_message_may_contain_colons(tmp_path: Path) -> None:
         "--finding",
         "app/x.py:9:error: Incompatible return value type (got: int)",
     )
-    (found,) = _read(tmp_path, "mypy")["findings"]
+    (found,) = _read(tmp_path, "types-api")["findings"]
     assert found["message"] == "error: Incompatible return value type (got: int)"
 
 
@@ -164,7 +164,7 @@ def test_a_skip_annotates_as_a_warning_not_an_error(
     _emit(
         tmp_path,
         "--lane",
-        "python-mypy",
+        "types-api",
         "--status",
         "skip",
         "--summary",
@@ -220,7 +220,7 @@ def test_consolidate_lets_a_skipped_lane_report_nothing(tmp_path: Path) -> None:
     # CANNOT write a verdict. Demanding one would red every TS-only PR.
     _emit(tmp_path, "--lane", "biome", "--status", "pass", "--summary", "ok")
 
-    assert _consolidate(tmp_path, "biome=success,python-mypy=skipped") == 0
+    assert _consolidate(tmp_path, "biome=success,types-api=skipped") == 0
 
 
 def test_a_timed_out_lane_is_not_reported_as_a_failure(

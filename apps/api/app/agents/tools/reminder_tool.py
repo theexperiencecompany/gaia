@@ -2,7 +2,7 @@
 
 from datetime import datetime
 import json
-from typing import Annotated
+from typing import Annotated, cast
 
 from langchain_core.runnables.config import RunnableConfig
 from langchain_core.tools import tool
@@ -168,7 +168,7 @@ async def get_reminder_tool(
 
         reminder = await reminder_scheduler.get_reminder(reminder_id, user_id)
         if reminder:
-            return reminder.model_dump(mode="json")
+            return cast("dict[str, object]", reminder.model_dump(mode="json"))
         return {"error": "Reminder not found"}
     except Exception as e:
         log.exception(f"{LogTag.TOOL} Exception occurred while getting reminder")

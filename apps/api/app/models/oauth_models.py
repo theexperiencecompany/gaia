@@ -119,7 +119,7 @@ class OAuthIntegration(ConnectionAuth, BaseModel):
     #: Ids this integration was stored under before a rename; old connection records carry them.
     legacy_ids: list[str] = []
     managed_by: ManagedBy
-    composio_config: ComposioConfig | None = None
+    composio_config: ComposioConfig | None = None  # ty: ignore[incompatible-mutable-override]  # the catalogue's own config; nothing writes it through the base
     mcp_config: MCPConfig | None = None
     # Error codes this MCP server puts in a tool result's body for a token it rejects
     # (PostHog: INVALID_API_KEY), where another server would answer 401.

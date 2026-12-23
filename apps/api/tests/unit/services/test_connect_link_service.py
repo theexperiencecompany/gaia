@@ -5,7 +5,7 @@ resolution is the security boundary. These tests probe minting, atomic
 single-use consumption, and rejection of unknown/malformed codes.
 """
 
-from collections.abc import Generator, Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from unittest.mock import AsyncMock, patch
 
@@ -166,7 +166,7 @@ def _resolved(icon_url: str | None) -> ResolvedIntegration:
 
 
 @contextmanager
-def _lookups(resolved: ResolvedIntegration | None, owner: UserDocument | None) -> Iterator[None]:
+def _lookups(resolved: ResolvedIntegration | None, owner: UserDocument | None) -> Generator[None]:
     """Resolve the integration, and find a user only under the link owner's id."""
 
     async def _user(user_id: str) -> UserDocument | None:

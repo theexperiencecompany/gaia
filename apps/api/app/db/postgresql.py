@@ -10,7 +10,7 @@ import json
 import re
 import ssl
 import time
-from typing import TypeVar, cast
+from typing import TypeVar, cast, override
 from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 
 from sqlalchemy import MetaData, event
@@ -150,6 +150,7 @@ def create_postgres_engine(url: str, **options: object) -> AsyncEngine:
 class TimedQueuePool(AsyncAdaptedQueuePool):
     """The app engine's pool, reporting how long each checkout waited for a connection."""
 
+    @override
     def _do_get(self) -> ConnectionPoolEntry:
         started = time.perf_counter()
         try:

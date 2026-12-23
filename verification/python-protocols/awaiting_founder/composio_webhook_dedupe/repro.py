@@ -8,6 +8,7 @@ and spawn_logged_task (records that the expiry was handed off instead of running
 """
 
 import asyncio
+from collections.abc import Coroutine
 import json
 import os
 from pathlib import Path
@@ -74,9 +75,9 @@ async def main() -> None:
     lookup = AsyncMock(side_effect=[ConnectionError("database blip"), None])
     handed_off: list[str] = []
 
-    def spawn(name: str, coroutine: object, **_: object) -> None:
+    def spawn(name: str, coroutine: Coroutine[object, object, object], **_: object) -> None:
         handed_off.append(name)
-        coroutine.close()  # type: ignore[attr-defined] -- a coroutine; the repro only counts the hand-off
+        coroutine.close()  # the repro only counts the hand-off
 
     with (
         patch.object(endpoint, "verify_composio_webhook_signature", AsyncMock()),

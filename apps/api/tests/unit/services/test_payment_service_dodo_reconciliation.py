@@ -28,7 +28,7 @@ from app.models.payment_models import (
     SubscriptionStatus,
 )
 from app.services.payments.payment_service import DodoPaymentService
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 from tests.unit.services.conftest import SAMPLE_USER_DOC, _set_user
 
 SERVICE_MODULE = "app.services.payments.payment_service"
@@ -159,7 +159,7 @@ class TestVerifyPaymentReconcilesWithDodo:
         ]
         # The row was written by the shared activation, not by a second
         # implementation living in the verification path.
-        created = activation_repo.create.await_args.args[0]
+        created = last_await(activation_repo.create).args[0]
         assert created.dodo_subscription_id == DODO_SUBSCRIPTION_ID
         assert created.user_id == USER_ID
         assert created.status == "active"
@@ -365,7 +365,7 @@ class TestVerifyPaymentMaterializesFromTheCheckoutSession:
         )
         # The row is written by the shared activation, not by a second
         # implementation living in the verification path.
-        created = activation_repo.create.await_args.args[0]
+        created = last_await(activation_repo.create).args[0]
         assert created.dodo_subscription_id == DODO_SUBSCRIPTION_ID
         assert created.user_id == USER_ID
         service_repo.create.assert_not_awaited()

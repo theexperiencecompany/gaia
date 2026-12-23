@@ -51,6 +51,7 @@ def _run(
     # fixed system path. CHANGED_FILES is set explicitly per case so a value
     # leaking in from the surrounding lane cannot silently rescope the gate.
     env = {"PATH": os.environ["PATH"], "CHANGED_FILES": changed_files or ""}
+    assert NODE is not None
     return subprocess.run(
         [NODE, str(CHECKS), *args],
         cwd=repo,
@@ -335,6 +336,7 @@ def _stub_generators(tmp_path: Path, openapi: str, types: str) -> dict[str, str]
 
 
 def _run_env(repo: Path, env: dict[str, str], *args: str) -> subprocess.CompletedProcess[str]:
+    assert NODE is not None
     return subprocess.run(
         [NODE, str(CHECKS), *args], cwd=repo, capture_output=True, text=True, check=False, env=env
     )
@@ -1310,6 +1312,7 @@ def _run_uninstalled(repo: Path, *args: str) -> subprocess.CompletedProcess[str]
         repo / "scripts" / "ci",
         ignore=shutil.ignore_patterns("tests", "__pycache__"),
     )
+    assert NODE is not None
     return subprocess.run(
         [NODE, str(repo / "scripts" / "ci" / "checks.mjs"), *args],
         cwd=repo,

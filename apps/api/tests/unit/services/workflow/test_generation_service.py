@@ -10,6 +10,7 @@ so every branch is provable without touching a model.
 
 from dataclasses import dataclass
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -1107,15 +1108,14 @@ class TestGenerateWorkflowPrompt:
 
     @staticmethod
     def _output(**kwargs) -> GeneratedPromptOutput:
-        return GeneratedPromptOutput(
-            **{
-                "instructions": "Fetch the unread mail and summarize it.",
-                "trigger_type": "manual",
-                "cron_expression": None,
-                "trigger_name": None,
-                **kwargs,
-            }
-        )
+        fields: dict[str, Any] = {
+            "instructions": "Fetch the unread mail and summarize it.",
+            "trigger_type": "manual",
+            "cron_expression": None,
+            "trigger_name": None,
+            **kwargs,
+        }
+        return GeneratedPromptOutput(**fields)
 
     async def _run(self, request, output, user_id="user-1"):
         metered = _llm_plumbing()

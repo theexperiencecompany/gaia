@@ -7,11 +7,11 @@ limiter raised. Both are asserted directly — the decorator's consumers only
 ever exercise the pass-through path, so nothing else runs this code.
 """
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager, nullcontext
 from datetime import UTC, datetime
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from fastapi import HTTPException
@@ -36,6 +36,7 @@ from app.models.user_models import AuthenticatedUser
 from app.services.limit_upsell import LimitHitOrigin
 from app.services.turn_timings import TurnPhase, TurnStep, begin_turn_timings
 from shared.py.analytics import UserId
+from tests.helpers import last_await, present
 
 RESET_AT = datetime(2026, 3, 1, 12, 0, tzinfo=UTC)
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
@@ -74,9 +75,9 @@ class TestBuildRateLimitCard:
             )
         )
 
-        stamped = datetime.fromisoformat(card["tool_data"]["timestamp"])
+        stamped = datetime.fromisoformat(present(card["tool_data"]["timestamp"]))
         assert stamped.utcoffset() is not None  # never a naive local time
-        assert stamped.utcoffset().total_seconds() == 0
+        assert present(stamped.utcoffset()).total_seconds() == 0
 
     def test_an_explicit_message_travels_with_the_card(self) -> None:
         card = rl.build_rate_limit_card(
@@ -268,7 +269,7 @@ class TestAllowedCallRecordsTheContext:
             ),
         ):
             await decorated(config={"metadata": {"user_id": USER_ID}})
-        return rl.rate_limit_context.get()
+        return present(rl.rate_limit_context.get())
 
     async def test_a_non_enum_plan_is_stringified_into_the_context(self) -> None:
         context = await self._run_allowed("legacy_plan")
@@ -431,7 +432,9 @@ class TestSystemBypass:
         decorated = rl.with_rate_limiting(feature_key="generate_image", bypass_for_system=True)(
             tool
         )
-        token = rl.user_context.set({"user_id": USER_ID, "initiator": initiator})
+        token = rl.user_context.set(
+            cast(rl.UserRateLimitContext, {"user_id": USER_ID, "initiator": initiator})
+        )
         try:
             with (
                 patch(
@@ -501,12 +504,12 @@ class TestTieredRateLimitMetersUnderItsOrigin:
     async def test_a_background_decorator_meters_a_background_hit(self) -> None:
         mock_check = await self._call(LimitHitOrigin.BACKGROUND)
 
-        assert mock_check.await_args.kwargs["origin"] is LimitHitOrigin.BACKGROUND
+        assert last_await(mock_check).kwargs["origin"] is LimitHitOrigin.BACKGROUND
 
     async def test_an_undeclared_origin_meters_as_interactive(self) -> None:
         mock_check = await self._call(None)
 
-        assert mock_check.await_args.kwargs["origin"] is LimitHitOrigin.INTERACTIVE
+        assert last_await(mock_check).kwargs["origin"] is LimitHitOrigin.INTERACTIVE
 
 
 class TestTieredRateLimitCallerResolution:
@@ -578,7 +581,7 @@ class TestTieredRateLimitCallerResolution:
 
 
 @contextmanager
-def _budget_of(spent: float, plan: PlanType) -> Iterator[MagicMock]:
+def _budget_of(spent: float, plan: PlanType) -> Generator[MagicMock]:
     """Run the real budget comparison against a mocked spend.
 
     Yields the upsell seam so a test can assert what the wall booked.
@@ -676,7 +679,7 @@ class TestDailyCostBudget:
 
 
 @contextmanager
-def _spend_of(*, day: float, month: float, plan: PlanType) -> Iterator[None]:
+def _spend_of(*, day: float, month: float, plan: PlanType) -> Generator[None]:
     """Run the real gate against a per-window spend."""
 
     async def _get_cost(user_id: str, period: RateLimitPeriod) -> float:
@@ -780,7 +783,7 @@ class TestMonthlyCostBudget:
 
 
 @contextmanager
-def _turn_charge(spent: float, quota: AsyncMock) -> Iterator[MagicMock]:
+def _turn_charge(spent: float, quota: AsyncMock) -> Generator[MagicMock]:
     """Charge a turn against a mocked quota and spend; yields the seams in the order they ran."""
     ran = MagicMock()
     ran.plan = AsyncMock(return_value=PlanType.FREE)
@@ -862,12 +865,12 @@ class TestToolPlanLabelling:
     async def test_an_allowed_call_records_the_enum_plans_value(self) -> None:
         await self._run(PlanType.PRO)
 
-        assert rl.get_current_rate_limit_info()["user_plan"] == PlanType.PRO.value
+        assert present(rl.get_current_rate_limit_info())["user_plan"] == PlanType.PRO.value
 
     async def test_an_allowed_call_stringifies_a_non_enum_plan(self) -> None:
         await self._run("legacy_plan")
 
-        assert rl.get_current_rate_limit_info()["user_plan"] == "legacy_plan"
+        assert present(rl.get_current_rate_limit_info())["user_plan"] == "legacy_plan"
 
     async def test_the_refusal_card_carries_the_blocked_users_plan(self) -> None:
         writer = MagicMock()
@@ -1138,3 +1141,35 @@ class TestTieredRateLimitStepTiming:
             await decorated()
 
         assert list(timings.steps) == [(TurnPhase.INGRESS, TurnStep.RATE_LIMIT)]
+
+
+class TestLimitHitNamesItsCallerAndTool:
+    async def test_the_refusal_is_logged_against_the_caller(self) -> None:
+        with patch("app.decorators.rate_limiting.log") as log:
+            with pytest.raises(rl.LangChainRateLimitError):
+                await _call_blocked_tool(RateLimitExceededException(feature="generate_image"))
+
+        assert log.warning.call_args.kwargs["user_id"] == USER_ID
+
+    async def test_a_tool_with_no_feature_key_is_metered_under_its_name(self) -> None:
+        decorated = rl.with_rate_limiting()(_limited_tool)
+        with (
+            patch(
+                "app.decorators.rate_limiting.payment_service.get_cached_plan_type",
+                new=AsyncMock(return_value=PlanType.PRO),
+            ),
+            patch(
+                "app.decorators.rate_limiting.tiered_limiter.check_and_increment",
+                new=AsyncMock(return_value={}),
+            ) as check,
+        ):
+            await decorated(config={"metadata": {"user_id": USER_ID}})
+
+        assert last_await(check).kwargs["feature_key"] == "_limited_tool"
+
+    def test_decorating_a_tool_without_config_names_it(self) -> None:
+        async def configless() -> None:
+            return None
+
+        with pytest.raises(RuntimeError, match="applied to 'configless'"):
+            rl.with_rate_limiting()(configless)

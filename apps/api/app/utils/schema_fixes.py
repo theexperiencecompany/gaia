@@ -4,10 +4,13 @@ Some MCP servers return schemas with edge cases that cause conversion issues.
 This module provides utilities to normalize schemas before conversion.
 """
 
+from typing import cast
+
 from mcp.types import Tool
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.constants.log_tags import LogTag
+from app.utils.narrowing import is_json_array, is_json_object
 from shared.py.wide_events import log
 
 
@@ -20,7 +23,7 @@ def normalize_schema_refs(schema: object) -> object:
     isinstance guard below is real, load-bearing code.
     """
     log.set(operation="normalize_schema_refs")
-    if not isinstance(schema, dict):
+    if not is_json_object(schema):
         return schema
 
     schema = schema.copy()
@@ -32,9 +35,10 @@ def normalize_schema_refs(schema: object) -> object:
     elif "definitions" in schema:
         defs_key = "definitions"
 
-    if defs_key and schema[defs_key]:
+    # cast: untrusted JSON; a non-object here raises below, and patch_tool_schema keeps the original.
+    if defs_key and (defs := cast("dict[str, object]", schema[defs_key])):
         # Check if any keys are numeric strings
-        numeric_keys = [k for k in schema[defs_key] if k.isdigit()]
+        numeric_keys = [k for k in defs if k.isdigit()]
 
         if numeric_keys:
             log.warning(
@@ -43,10 +47,10 @@ def normalize_schema_refs(schema: object) -> object:
             )
 
             # Create new definitions with prefixed keys
-            new_defs = {}
-            key_mapping = {}
+            new_defs: dict[str, object] = {}
+            key_mapping: dict[str, str] = {}
 
-            for old_key, value in schema[defs_key].items():
+            for old_key, value in defs.items():
                 if old_key.isdigit():
                     new_key = f"Def{old_key}"
                     new_defs[new_key] = value
@@ -81,7 +85,7 @@ def _update_refs_recursive(obj: object, key_mapping: dict[str, str], defs_key: s
         key_mapping: Mapping of old keys to new keys
         defs_key: The definitions key ('$defs' or 'definitions')
     """
-    if isinstance(obj, dict):
+    if is_json_object(obj):
         # Check if this object has a $ref
         if "$ref" in obj:
             ref = _SchemaRef.model_validate(obj).ref
@@ -97,7 +101,7 @@ def _update_refs_recursive(obj: object, key_mapping: dict[str, str], defs_key: s
         for value in obj.values():
             _update_refs_recursive(value, key_mapping, defs_key)
 
-    elif isinstance(obj, list):
+    elif is_json_array(obj):
         # Recurse into list items
         for item in obj:
             _update_refs_recursive(item, key_mapping, defs_key)

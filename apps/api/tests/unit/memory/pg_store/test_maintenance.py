@@ -5,7 +5,7 @@ statements are compiled against the Postgres dialect so the liveness and
 expiry scoping is pinned to exact SQL.
 """
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -20,7 +20,7 @@ USER = "user-1"
 
 
 @contextmanager
-def _patched_memory_session(session: MagicMock) -> Iterator[MagicMock]:
+def _patched_memory_session(session: MagicMock) -> Generator[MagicMock]:
     """Patch maintenance.memory_session so async with yields session."""
     ctx = MagicMock()
     ctx.__aenter__ = AsyncMock(return_value=session)

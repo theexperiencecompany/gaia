@@ -9,11 +9,11 @@ to any row of a document marks that document, whether or not the parent row chan
 from datetime import datetime
 
 from sqlalchemy import BigInteger, Identity, Index, Text, UniqueConstraint, func
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped
 
 from app.db.postgresql import Base
 from app.db.tables.column_kinds import Reader, own_handle, recorded_fact
-from app.db.tables.columns import AwareDateTime
+from app.db.tables.columns import AwareDateTime, mapped_column
 
 LOG_CHANGE = "rollback_log_change"
 

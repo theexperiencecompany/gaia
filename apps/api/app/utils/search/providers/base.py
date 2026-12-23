@@ -1,6 +1,7 @@
 """The provider abstraction behind the search waterfall."""
 
 from abc import ABC, abstractmethod
+from typing import override
 
 from app.constants.providers import CredentialProviderName
 from app.models.web_search_models import SearchResponse
@@ -43,6 +44,7 @@ class CredentialSearchProvider(SearchProvider):
         """Return the field of a resolved config this backend dials with: its API key."""
         return config.api_key
 
+    @override
     def is_configured(self) -> bool:
         """Report whether the store or env holds this provider's credential."""
         config = resolved_config(CredentialProviderName(self.name))

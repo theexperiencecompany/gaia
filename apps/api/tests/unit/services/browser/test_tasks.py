@@ -23,6 +23,7 @@ from app.services.browser.tasks import (
     record_browser_task,
     site_waiting_on_user,
 )
+from tests.helpers import last_await
 from tests.unit.services.browser.conftest import record
 
 
@@ -83,7 +84,7 @@ async def test_a_released_browser_is_recorded_with_every_field(
         BrowserEnd.PAUSED,
     )
 
-    saved = mock_create.await_args.args[0]
+    saved = last_await(mock_create).args[0]
     assert (saved.user_id, saved.conversation_id, saved.task, saved.session_id) == (
         "u1",
         "c1",
@@ -114,7 +115,7 @@ async def test_a_browser_with_no_photos_and_no_surface_records_empty_lists_and_n
 
     await record_browser_task("c1", record("sess1"), _result(), BrowserEnd.CLOSED)
 
-    saved = mock_create.await_args.args[0]
+    saved = last_await(mock_create).args[0]
     assert (saved.step_goals, saved.step_screenshots, saved.source) == ([], [], None)
     assert saved.handoff_domain is None
 
@@ -294,7 +295,7 @@ async def test_a_pause_after_the_sites_blocked_step_was_answered_holds_no_rerun(
 
     await record_browser_task("c1", released, _result(), BrowserEnd.PAUSED)
 
-    row = create.await_args.args[0]
+    row = last_await(create).args[0]
     monkeypatch.setattr(browser_task_repository, "latest_handoff_on", AsyncMock(return_value=row))
     monkeypatch.setattr(tasks, "last_login_saved_on", AsyncMock(return_value=None))
     assert await site_waiting_on_user("u1", "https://shopify.com/cart", "run-2") is None

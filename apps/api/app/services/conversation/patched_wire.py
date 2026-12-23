@@ -7,15 +7,19 @@ always against a copy the same connection delivered.
 
 from __future__ import annotations
 
+from typing import cast
+
 from pydantic import JsonValue
 
 from app.models.conversation_frame_models import RetractFrame
 from app.models.conversation_screen_models import (
+    ConversationUpdatedFrame,
     ScreenFrame,
     ScreenInsertFrame,
     ScreenItem,
     ScreenStreamFrame,
     ScreenUpdateFrame,
+    StateFrame,
 )
 from app.models.conversation_send_models import ConversationEvent
 from app.services.conversation.item_changes import changes_between
@@ -30,11 +34,11 @@ from shared.py.conversation_wire import (
 
 #: Sent once, folded, as the item's timeline.
 _UNFOLDED = {"tool_data"}
-_NO_TIMELINE: JsonValue = ToolTimeline().model_dump(mode="json")
+_NO_TIMELINE = cast("JsonValue", ToolTimeline().model_dump(mode="json"))
 
 
 def _json(item: ScreenItem) -> JsonValue:
-    return item.model_dump(mode="json", exclude=_UNFOLDED)
+    return cast("JsonValue", item.model_dump(mode="json", exclude=_UNFOLDED))
 
 
 class PatchedWire:
@@ -78,6 +82,8 @@ class PatchedWire:
                 ).model_dump_json()
             case RetractFrame(attempt_id=attempt_id):
                 self._timelines.pop(attempt_id, None)
+            case ScreenPatchFrame() | ReplyDeltaFrame() | StateFrame() | ConversationUpdatedFrame():
+                pass
         return ConversationEvent(frame=frame).model_dump_json()
 
     def _take(self, item: ScreenItem, patches: int = 0) -> None:

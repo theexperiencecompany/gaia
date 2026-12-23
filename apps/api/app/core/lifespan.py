@@ -2,6 +2,7 @@ import asyncio
 from collections.abc import AsyncGenerator, MutableMapping
 from contextlib import asynccontextmanager
 import signal
+from typing import cast
 
 from fastapi import FastAPI
 from posthog import Posthog
@@ -148,7 +149,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             services_ready = await unified_startup()
             install_runtime_ports(build_runtime_ports())
             if settings.POSTHOG_PROJECT_TOKEN and settings.POSTHOG_HOST:
-                posthog_client = providers.get(POSTHOG_PROVIDER_KEY)
+                posthog_client = cast("Posthog | None", providers.get(POSTHOG_PROVIDER_KEY))
             start_browser_reaper()
             start_revoke_listener()
             start_up_listener()
