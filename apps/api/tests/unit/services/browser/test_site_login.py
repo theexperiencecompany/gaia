@@ -170,8 +170,9 @@ async def test_another_users_hand_off_is_refused_and_a_settled_one_is_gone(
         ("https://shop.com/login?next=1", "https://shop.com/", "https://shop.com/login?next=1"),
         ("https://auth.shop.com/x?state=1", "https://app.shop.com/", "https://app.shop.com/"),
         ("https://shop.com/login", None, "https://shop.com/login"),
+        ("https://www.shop.com/login", "https://shop.com", "https://www.shop.com/login"),
     ],
-    ids=["same-host", "separate-sign-in-host", "no-start"],
+    ids=["same-host", "separate-sign-in-host", "no-start", "www-is-the-same-site"],
 )
 def test_the_phone_opens_a_page_that_works_in_a_fresh_browser(
     handed_over_on: str, start: str | None, opened: str

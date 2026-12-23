@@ -25,7 +25,7 @@ from app.services.browser.live import update_record
 from app.services.browser.registry import get_handoff_entry
 from app.services.browser.storage_persistence import save_storage_state, storage_state_for_host
 from app.services.browser.store import BrowserRecord, load_record
-from app.utils.sites import host_of, on_site, registrable_domain
+from app.utils.sites import host_of, on_site, registrable_domain, site_of
 from shared.py.wide_events import log
 
 _SECURE_SCHEME = "https"
@@ -42,7 +42,7 @@ def sign_in_page(handed_over_on: str, start_url: str | None) -> str:
     A separate sign-in host (auth.openai.com) holds state of the browser that was sent
     there, so a phone starts where the task did and is sent to its own.
     """
-    if start_url is not None and host_of(start_url) != host_of(handed_over_on):
+    if start_url is not None and site_of(start_url) != site_of(handed_over_on):
         return start_url
     return handed_over_on
 
