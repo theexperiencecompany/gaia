@@ -213,8 +213,6 @@ export default async function IntegrationPage({ params }: Props) {
 
   return (
     <>
-      {/* Many integration logos come from this host. */}
-      <link rel="preconnect" href="https://cdn.jsdelivr.net" />
       <JsonLd
         data={[
           webPageSchema,
@@ -223,6 +221,8 @@ export default async function IntegrationPage({ params }: Props) {
           ...contentSchemas,
         ]}
       />
+      {/* Many integration logos come from this host. */}
+      <link rel="preconnect" href="https://cdn.jsdelivr.net" />
       <WorkflowIconElementsProvider
         icons={workflowIconElements(relatedWorkflows)}
       >
