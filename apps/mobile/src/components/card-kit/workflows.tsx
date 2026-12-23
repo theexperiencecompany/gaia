@@ -38,9 +38,8 @@ export function DraftEditor({
       onOpenChange(false);
     } catch {
       toast.error(APPROVAL_COPY.submitFailed);
-    } finally {
-      setDeciding(null);
     }
+    setDeciding(null);
   };
 
   return (

@@ -1,7 +1,7 @@
 import { Box, LinkButton, Picture, Text } from "@card-kit";
 import type React from "react";
 import type { GoogleDocsData } from "../chat";
-import { formatDate } from "../utils";
+import { formatDate } from "../utils/dateUtils";
 
 interface GoogleDocsCardProps {
   google_docs_data: GoogleDocsData;

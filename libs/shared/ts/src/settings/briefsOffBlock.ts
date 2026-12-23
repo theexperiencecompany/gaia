@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ApiError } from "../api";
+import { ApiError } from "../api/apiError";
 import type {
   BriefDeliveryWorkflow,
   BriefDeliveryWorkflowsConflict,

@@ -1465,3 +1465,9 @@ export const TOOL_FIXTURES: readonly ToolFixture[] = [
     data: browserTaskFixture,
   },
 ];
+
+export function getFixture(
+  toolName: ToolFixture["toolName"],
+): ToolFixture | undefined {
+  return TOOL_FIXTURES.find((fixture) => fixture.toolName === toolName);
+}

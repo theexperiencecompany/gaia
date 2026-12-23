@@ -8,7 +8,7 @@ export {
   BOT_PLATFORM_LABELS,
 } from "@shared/constants/channels";
 
-export { BOT_AUTH_COMMAND } from "@shared/settings";
+export { BOT_AUTH_COMMAND } from "@shared/settings/platformLinks";
 
 export type { BotPlatform };
 

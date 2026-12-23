@@ -1,7 +1,6 @@
 import { CameraView, useCameraPermissions } from "expo-camera";
-import * as ExpoLinking from "expo-linking";
 import { useRouter } from "expo-router";
-import { useCallback, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
   ActivityIndicator,
   Linking,
@@ -12,6 +11,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { completeQrLogin } from "@/features/auth/auth-store";
+import { parseQrPayload } from "@/features/auth/qr-payload";
 import { ApiError } from "@/lib/api";
 import { CLOUD_API_ORIGIN } from "@/lib/constants";
 import { BackButton } from "@/ui/BackButton";
@@ -20,20 +20,6 @@ import { haptics } from "@/ui/haptics";
 import { colors, fonts, radii } from "@/ui/theme";
 
 type Phase = "scanning" | "working" | "error";
-
-/** Reads `code` and `api` from a connect-phone URL or `gaiamobile://auth/qr` link. */
-export function parseQrPayload(
-  data: string,
-): { code: string; api?: string } | null {
-  const parsed = ExpoLinking.parse(data.trim());
-  const rawCode = parsed.queryParams?.code;
-  const rawApi = parsed.queryParams?.api;
-  const code = typeof rawCode === "string" ? rawCode.trim() : "";
-  if (!code) return null;
-  const api =
-    typeof rawApi === "string" && rawApi.trim() ? rawApi.trim() : undefined;
-  return { code, api };
-}
 
 /** In-app scanner for the QR shown on Settings → Link mobile. */
 export default function ScanQrScreen() {
@@ -45,40 +31,37 @@ export default function ScanQrScreen() {
   const [notice, setNotice] = useState<string | null>(null);
   const busyRef = useRef(false);
 
-  const handleScanned = useCallback(
-    ({ data }: { data: string }) => {
-      if (busyRef.current) return;
-      const payload = parseQrPayload(data);
-      if (!payload) return;
-      busyRef.current = true;
-      setPhase("working");
-      setMessage(null);
-      setNotice(null);
-      haptics.tap();
-      void completeQrLogin(payload.api ?? CLOUD_API_ORIGIN, payload.code)
-        .then(() => {
-          haptics.success();
-          router.replace("/");
-        })
-        .catch((cause: unknown) => {
-          busyRef.current = false;
-          haptics.error();
-          // Expired code: the web QR refreshes itself, so keep the camera live for the new code.
-          if (cause instanceof ApiError && cause.status === 410) {
-            setPhase("scanning");
-            setNotice("That code expired. Scan the new one.");
-            return;
-          }
-          setPhase("error");
-          setMessage(
-            cause instanceof Error
-              ? cause.message
-              : "This QR code could not be used. Scan a fresh one.",
-          );
-        });
-    },
-    [router],
-  );
+  const handleScanned = ({ data }: { data: string }) => {
+    if (busyRef.current) return;
+    const payload = parseQrPayload(data);
+    if (!payload) return;
+    busyRef.current = true;
+    setPhase("working");
+    setMessage(null);
+    setNotice(null);
+    haptics.tap();
+    void completeQrLogin(payload.api ?? CLOUD_API_ORIGIN, payload.code)
+      .then(() => {
+        haptics.success();
+        router.replace("/");
+      })
+      .catch((cause: unknown) => {
+        busyRef.current = false;
+        haptics.error();
+        // Expired code: the web QR refreshes itself, so keep the camera live for the new code.
+        if (cause instanceof ApiError && cause.status === 410) {
+          setPhase("scanning");
+          setNotice("That code expired. Scan the new one.");
+          return;
+        }
+        setPhase("error");
+        setMessage(
+          cause instanceof Error
+            ? cause.message
+            : "This QR code could not be used. Scan a fresh one.",
+        );
+      });
+  };
 
   const scanning = phase === "scanning";
   const granted = permission?.granted === true;

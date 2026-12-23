@@ -1,6 +1,6 @@
 import { USAGE_WARN_THRESHOLD } from "../constants/usage";
 import type { FeatureUsage, UsageSummary } from "../types";
-import { formatDate, formatTime } from "../utils";
+import { formatDate, formatTime } from "../utils/dateUtils";
 
 export type Period = "day" | "month";
 

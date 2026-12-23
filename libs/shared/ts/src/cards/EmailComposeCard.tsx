@@ -323,6 +323,7 @@ function RecipientSheet({
         : [...prev, email],
     );
 
+  const drafted = new Set(draftEmails);
   return (
     <FormSheet
       title={activeFieldConfig ? `${activeFieldConfig.label} recipients` : ""}
@@ -334,7 +335,7 @@ function RecipientSheet({
       {activeSuggestions.length > 0 && (
         <Box className="flex flex-wrap gap-2">
           {activeSuggestions.map((email) => {
-            const isSelected = draftEmails.includes(email);
+            const isSelected = drafted.has(email);
             return (
               <Press key={email} onPress={() => toggle(email)}>
                 <Chip

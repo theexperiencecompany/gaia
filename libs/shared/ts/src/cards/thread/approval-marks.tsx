@@ -1,6 +1,6 @@
 import { Box, Chip, Text } from "@card-kit";
-import type { ApprovalLabels } from "../../chat";
-import { approvalLabel } from "../../chat";
+import type { ApprovalLabels } from "../../chat/approvals";
+import { approvalLabel } from "../../chat/approvals";
 import { ShieldAlertIcon } from "../brand-icons";
 import type { ApprovalReceipt } from "./thread.types";
 

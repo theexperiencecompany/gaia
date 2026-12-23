@@ -1,7 +1,6 @@
 import type { OpenUIArtifactResponse } from "@gaia/shared/api/generated";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
-import { useMemo } from "react";
 import { api } from "@/lib/api";
 import { WebEmbed } from "./web-embed";
 
@@ -28,10 +27,7 @@ export function ArtifactProgram({
   program,
   isStreaming,
 }: ArtifactProgramProps) {
-  const data = useMemo(
-    () => ({ program, isStreaming, density: "card" as const }),
-    [program, isStreaming],
-  );
+  const data = { program, isStreaming, density: "card" as const };
   return <WebEmbed view="artifact" data={data} />;
 }
 

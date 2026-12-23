@@ -9,7 +9,7 @@ import {
 import { track } from "@card-kit/app";
 import { ArrowUp02Icon, BubbleChatIcon } from "@icons";
 import type { RedditCardSearchPost } from "../api/generated";
-import { formatCompactNumber } from "../utils";
+import { formatCompactNumber } from "../utils/formatters";
 import { RedditIcon } from "./brand-icons";
 import { CollapsibleList } from "./CollapsibleList";
 import { formatPostTime } from "./reddit-format";

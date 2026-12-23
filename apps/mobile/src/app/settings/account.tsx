@@ -55,13 +55,18 @@ export default function AccountRoute() {
   const user = useSessionStore((state) => state.session?.user);
   const setUser = useSessionStore((state) => state.setUser);
   const { data: account } = useQuery(accountQuery);
+  const cache = useQueryClient();
+  const refreshAccount = () =>
+    cache.invalidateQueries({ queryKey: accountQuery.queryKey });
   const [name, setName] = useState<string | null>(null);
   const { mutate: saveName } = useMutation({
     mutationFn: profileApi.updateName,
+    onSuccess: refreshAccount,
     onError: () => toast.error("Couldn't change your name"),
   });
   const { mutate: savePhoto, isPending: isSavingPhoto } = useMutation({
     mutationFn: profileApi.updatePicture,
+    onSuccess: refreshAccount,
     onError: () => toast.error("Couldn't change your photo"),
   });
   if (!user) return null;

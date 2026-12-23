@@ -10,7 +10,7 @@ interface TabPanelsProps {
 }
 
 export function TabPanels({ "aria-label": label, tabs }: TabPanelsProps) {
-  const [selectedId, setSelectedId] = useState(tabs[0]?.id);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = tabs.find((tab) => tab.id === selectedId) ?? tabs[0];
   return (
     <Box className="gap-3">

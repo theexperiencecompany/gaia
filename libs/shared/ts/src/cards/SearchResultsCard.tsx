@@ -50,10 +50,10 @@ export function SearchResultsCard({
 
 function ImageResults({ images }: { images: string[] }) {
   const openImage = useOpenImage();
-  const [broken, setBroken] = useState<readonly string[]>([]);
+  const [broken, setBroken] = useState<ReadonlySet<string>>(new Set());
   const [startIndex, setStartIndex] = useState(0);
 
-  const working = images.filter((url) => !broken.includes(url));
+  const working = images.filter((url) => !broken.has(url));
   if (working.length === 0) return null;
 
   const shown = working.slice(startIndex, startIndex + IMAGES_SHOWN);
@@ -74,7 +74,7 @@ function ImageResults({ images }: { images: string[] }) {
           index={index}
           isAlone={shown.length === 1}
           onPress={() => openImage(url)}
-          onError={() => setBroken((prev) => [...prev, url])}
+          onError={() => setBroken((prev) => new Set(prev).add(url))}
         />
       ))}
       {working.length > IMAGES_SHOWN && (

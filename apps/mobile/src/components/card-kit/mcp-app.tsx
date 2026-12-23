@@ -5,7 +5,6 @@ import type {
   McpProxyRoutes,
 } from "@gaia/shared/cards/mcp-app-host.types";
 import type { EmbedCall } from "@gaia/shared/embed/protocol.types";
-import { useMemo } from "react";
 import { Linking } from "react-native";
 import { useAppendToInput } from "@/features/chat/draft-store";
 import { api } from "@/lib/api";
@@ -44,17 +43,13 @@ function perform(host: McpAppHost, call: EmbedCall): Promise<unknown> {
 export function McpApp({ data }: { data: McpAppData }) {
   const { server_url } = data;
   const appendToInput = useAppendToInput();
-  const host = useMemo(
-    () =>
-      createMcpAppHost({ server_url }, routes, {
-        openLink: async (url) => {
-          if (/^(?:https?|mailto):/.test(url)) await Linking.openURL(url);
-        },
-        // The user sends it themselves: the card does not know its conversation.
-        sendMessage: async (text) => appendToInput(text),
-      }),
-    [server_url, appendToInput],
-  );
+  const host = createMcpAppHost({ server_url }, routes, {
+    openLink: async (url) => {
+      if (/^(?:https?|mailto):/.test(url)) await Linking.openURL(url);
+    },
+    // The user sends it themselves: the card does not know its conversation.
+    sendMessage: async (text) => appendToInput(text),
+  });
   return (
     <WebEmbed
       view="mcp-app"

@@ -1,7 +1,7 @@
 import { Chip } from "@card-kit";
 import { Calendar03Icon, Clock01Icon, FlashIcon } from "@icons";
 import type { TriggerConfig } from "../api/generated";
-import { describeCron } from "../utils";
+import { describeCron } from "../utils/cron";
 
 /** The integration event's first words: GMAIL_NEW_GMAIL_MESSAGE reads "Gmail New". */
 function eventLabel(slug: string): string {

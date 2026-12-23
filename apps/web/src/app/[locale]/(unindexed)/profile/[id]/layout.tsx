@@ -1,4 +1,4 @@
-import { getHouseImage, normalizeHouse } from "@shared/settings";
+import { getHouseImage, normalizeHouse } from "@shared/settings/houses";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { PublicHoloCardData } from "@/features/onboarding/api/holoCardApi";

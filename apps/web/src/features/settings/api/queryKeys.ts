@@ -1,4 +1,4 @@
-import { settingsKeys } from "@shared/settings";
+import { settingsKeys } from "@shared/settings/queries";
 
 /** Canonical React Query keys for the self-host /setup endpoints. */
 export const setupKeys = {

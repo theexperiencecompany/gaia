@@ -1,4 +1,8 @@
-import { STAMP_HEIGHT, STAMP_OUTLINE, STAMP_WIDTH } from "@shared/settings";
+import {
+  STAMP_HEIGHT,
+  STAMP_OUTLINE,
+  STAMP_WIDTH,
+} from "@shared/settings/stampSheet";
 
 /** A city still to collect: the stamp's perforated silhouette, in the album's grid. */
 export function StampBlank() {

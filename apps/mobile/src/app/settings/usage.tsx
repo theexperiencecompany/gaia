@@ -10,10 +10,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { View } from "react-native";
 import { Text } from "@/components/card-kit/elements";
-import {
-  AllowanceRing,
-  usageColor,
-} from "@/features/settings/components/AllowanceRing";
+import { AllowanceRing } from "@/features/settings/components/AllowanceRing";
 import { SettingsGroup } from "@/features/settings/components/SettingsGroup";
 import { SettingsRow } from "@/features/settings/components/SettingsRow";
 import { SettingsScreen } from "@/features/settings/components/SettingsScreen";
@@ -22,6 +19,7 @@ import {
   SettingsSkeleton,
 } from "@/features/settings/components/SettingsStates";
 import { activityQuery, usageQuery } from "@/features/settings/settings-api";
+import { usageColor } from "@/features/settings/usage-color";
 
 const TOOLS_SHOWN = 6;
 

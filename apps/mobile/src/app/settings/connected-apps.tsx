@@ -64,9 +64,8 @@ function AppRow({ app }: { app: MyIntegrationItem }) {
         `Couldn't connect ${app.name}`,
         error instanceof Error ? { description: error.message } : undefined,
       );
-    } finally {
-      setIsConnecting(false);
     }
+    setIsConnecting(false);
   };
 
   return (

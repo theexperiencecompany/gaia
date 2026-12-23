@@ -26,10 +26,9 @@ export function HourSheet({
       title={title}
       isOpen={isOpen}
       selected={selected}
-      choices={HOURS.filter((hour) => hour !== excluded).map((hour) => ({
-        value: hour,
-        label: formatHour(hour),
-      }))}
+      choices={HOURS.flatMap((hour) =>
+        hour === excluded ? [] : [{ value: hour, label: formatHour(hour) }],
+      )}
       onSelect={onSelect}
       onClose={onClose}
     />

@@ -1,4 +1,4 @@
-import { getHouseImage } from "@shared/settings";
+import { getHouseImage } from "@shared/settings/houses";
 import type React from "react";
 import { useId, useRef, useState } from "react";
 import Tilt from "react-parallax-tilt";

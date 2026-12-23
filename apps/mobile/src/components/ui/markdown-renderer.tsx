@@ -2,7 +2,6 @@ import { parseMessage } from "@gaia/shared/markdown/parse";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import type { List, ListItem, Paragraph, RootContent, Table } from "mdast";
-import { memo, useMemo } from "react";
 import {
   Pressable,
   ScrollView,
@@ -209,16 +208,14 @@ function Block({ node, textStyle }: BlockProps<RootContent>) {
   }
 }
 
-function MessageMarkdown({
+/** A message's markdown, read by the same rules as on the web and drawn natively. */
+export function MarkdownRenderer({
   content,
   isStreaming = false,
   color = colors.text,
   fontSize = DEFAULT_SIZE,
 }: MarkdownRendererProps) {
-  const { children } = useMemo(
-    () => parseMessage(content, isStreaming),
-    [content, isStreaming],
-  );
+  const { children } = parseMessage(content, isStreaming);
   if (children.length === 0) return null;
   const textStyle = {
     color,
@@ -234,15 +231,6 @@ function MessageMarkdown({
     </View>
   );
 }
-
-/** A message's markdown, read by the same rules as on the web and drawn natively. */
-export const MarkdownRenderer = memo(MessageMarkdown);
-
-/** Whether the content is running text, whose bubble can hug it; a list, table or code block needs the full width. */
-export const isPlainText = (content: string): boolean =>
-  parseMessage(content).children.every(
-    ({ type }) => type === "paragraph" || type === "heading",
-  );
 
 const styles = StyleSheet.create({
   root: { gap: 8 },

@@ -72,7 +72,7 @@ export {
   isSettledOutcome,
 } from "./batchOutcome";
 export type { ToolFixture } from "./fixtures";
-export { TOOL_FIXTURES } from "./fixtures";
+export { getFixture, TOOL_FIXTURES } from "./fixtures";
 export type {
   StreamToolDataEntry,
   TodoProgressSnapshot,

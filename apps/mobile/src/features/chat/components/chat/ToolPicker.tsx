@@ -4,7 +4,7 @@ import { type ToolSection, toolSections } from "@gaia/shared/tool-utils";
 import { formatToolName } from "@gaia/shared/utils";
 import { FlashList } from "@shopify/flash-list";
 import { useRouter } from "expo-router";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -96,14 +96,10 @@ export function ToolPicker({ isOpen, onClose, onPick }: ToolPickerProps) {
   const [search, setSearch] = useState("");
   const [openApp, setOpenApp] = useState<string | null>(null);
   const { data, isPending, isError, refetch } = useTools(isOpen);
-  const rows = useMemo(
-    () =>
-      pickerRows(
-        toolSections(data?.tools ?? [], search),
-        openApp,
-        search.trim() !== "",
-      ),
-    [data, search, openApp],
+  const rows = pickerRows(
+    toolSections(data?.tools ?? [], search),
+    openApp,
+    search.trim() !== "",
   );
 
   const close = () => {

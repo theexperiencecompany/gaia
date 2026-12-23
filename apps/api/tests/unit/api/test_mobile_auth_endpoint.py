@@ -4,11 +4,21 @@ import json
 from unittest.mock import AsyncMock, patch
 
 from fakeredis.aioredis import FakeRedis
-from httpx import AsyncClient
+from httpx import AsyncClient, Response
 import pytest
 
+from app.api.v1.endpoints.mobile_auth import (
+    QR_TTL_SECONDS,
+    QrClaimRequest,
+    claim_qr_login,
+    create_qr_login,
+)
 from app.constants.auth import WOS_SESSION_COOKIE
+from app.models.device_token_models import PlatformType
+from app.models.mobile_device_models import MobileDeviceLink
 from app.utils.mobile_device_tokens import hash_mobile_device_token, is_mobile_device_token
+from tests.conftest import FAKE_USER
+from tests.helpers import captured_wide_event
 
 pytestmark = pytest.mark.unit
 
@@ -17,6 +27,8 @@ _CLAIM_URL = "/api/v1/mobile-auth/qr/claim"
 _RECORD_LINK = "app.api.v1.endpoints.mobile_auth.mobile_devices_repository.record_link"
 _WEB_SESSION = "sealed-web-session"
 _PHONE = {"device_id": "install-1", "device_name": "Test iPhone", "platform": "ios"}
+# 24 random bytes in unpadded base64.
+_CODE_LENGTH = 32
 
 
 async def _new_code(client: AsyncClient) -> str:
@@ -27,6 +39,11 @@ async def _new_code(client: AsyncClient) -> str:
     return str(response.json()["code"])
 
 
+def _refusal(response: Response) -> dict[str, str]:
+    body = response.json()
+    return {"code": body["code"], "message": body["message"]}
+
+
 class TestQrSignIn:
     async def test_the_stored_code_never_holds_the_web_session(
         self, client: AsyncClient, fake_redis: FakeRedis
@@ -35,6 +52,83 @@ class TestQrSignIn:
 
         [key] = await fake_redis.keys("mobile_qr_login:*")
         assert _WEB_SESSION not in json.dumps(str(await fake_redis.get(key)))
+
+    async def test_a_code_is_24_random_bytes_and_lives_two_minutes(
+        self, client: AsyncClient, fake_redis: FakeRedis
+    ) -> None:
+        code = await _new_code(client)
+
+        assert len(code) == _CODE_LENGTH
+        [key] = await fake_redis.keys("mobile_qr_login:*")
+        assert 0 < await fake_redis.ttl(key) <= QR_TTL_SECONDS
+
+    @pytest.mark.parametrize(
+        ("profile", "shown"),
+        [
+            (
+                {"name": "Sam Rivera", "email": "sam@example.test", "picture": "https://p.test/s"},
+                {"name": "Sam Rivera", "email": "sam@example.test", "picture": "https://p.test/s"},
+            ),
+            (
+                {"name": None, "email": None, "picture": None},
+                {"name": "", "email": "", "picture": None},
+            ),
+        ],
+    )
+    async def test_the_phone_is_told_who_it_signed_in_as(
+        self,
+        fake_redis: FakeRedis,
+        profile: dict[str, str | None],
+        shown: dict[str, str | None],
+    ) -> None:
+        minted = await create_qr_login(FAKE_USER.model_copy(update=profile))
+
+        with patch(_RECORD_LINK, AsyncMock()):
+            claimed = await claim_qr_login(
+                QrClaimRequest.model_validate({"code": minted.code, **_PHONE})
+            )
+
+        assert claimed.user.model_dump() == {"user_id": FAKE_USER.user_id, **shown}
+
+    async def test_the_link_holds_everything_the_phone_said_about_itself(
+        self, client: AsyncClient, fake_redis: FakeRedis
+    ) -> None:
+        phone = {
+            "device_id": "install-2",
+            "device_name": "Work phone",
+            "device_model": "Pixel 9",
+            "platform": "android",
+            "os_version": "17",
+        }
+        code = await _new_code(client)
+
+        with patch(_RECORD_LINK, AsyncMock()) as record_link:
+            response = await client.post(_CLAIM_URL, json={"code": code, **phone})
+
+        assert record_link.await_args.args[0] == MobileDeviceLink(
+            user_id=FAKE_USER.user_id,
+            device_id="install-2",
+            name="Work phone",
+            model="Pixel 9",
+            platform=PlatformType.ANDROID,
+            os_version="17",
+            token_hash=hash_mobile_device_token(response.json()["token"]),
+        )
+
+    async def test_minting_and_claiming_name_the_account_in_the_log(
+        self, fake_redis: FakeRedis
+    ) -> None:
+        async with captured_wide_event() as minting:
+            minted = await create_qr_login(FAKE_USER)
+            mint_event = dict(minting)
+        with patch(_RECORD_LINK, AsyncMock()):
+            async with captured_wide_event() as claiming:
+                await claim_qr_login(QrClaimRequest.model_validate({"code": minted.code, **_PHONE}))
+                claim_event = dict(claiming)
+
+        account = {"id": FAKE_USER.user_id}
+        assert (mint_event["operation"], mint_event["user"]) == ("mobile_qr_create", account)
+        assert (claim_event["operation"], claim_event["user"]) == ("mobile_qr_claim", account)
 
     async def test_a_claim_returns_the_token_whose_hash_was_linked(
         self, client: AsyncClient, fake_redis: FakeRedis
@@ -70,6 +164,11 @@ class TestQrSignIn:
             second = await client.post(_CLAIM_URL, json={"code": code, **_PHONE})
 
         assert (first.status_code, second.status_code) == (200, 410)
+        assert _refusal(second) == {
+            "code": "qr_code_expired",
+            "message": "This QR code has expired or was already used. "
+            "Refresh it on the web and scan again.",
+        }
 
     async def test_a_phone_that_does_not_identify_itself_is_refused(
         self, client: AsyncClient, fake_redis: FakeRedis

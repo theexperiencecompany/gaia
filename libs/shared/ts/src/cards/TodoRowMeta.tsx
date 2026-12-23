@@ -13,9 +13,9 @@ import {
 import { formatDistanceToNow } from "date-fns";
 import type { ComponentProps, ComponentType, ReactNode } from "react";
 import { isTrackedTodo } from "../todos/tracked";
-import type { Project, Todo } from "../types";
-import { Priority } from "../types";
-import { FIXED_LOCALE, formatDay } from "../utils";
+import type { Project, Todo } from "../types/todo";
+import { Priority } from "../types/todo";
+import { FIXED_LOCALE, formatDay } from "../utils/dateUtils";
 
 const PRIORITY_CHIP_CLASS: Record<Priority, string> = {
   [Priority.HIGH]: "text-red-400 bg-red-400/10",

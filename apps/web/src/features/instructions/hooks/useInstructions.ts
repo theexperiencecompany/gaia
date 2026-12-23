@@ -1,4 +1,4 @@
-import { useInstructionsDraft } from "@shared/settings";
+import { useInstructionsDraft } from "@shared/settings/instructions";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
 

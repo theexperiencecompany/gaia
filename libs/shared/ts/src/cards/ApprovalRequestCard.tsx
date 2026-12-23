@@ -9,18 +9,19 @@ import {
 } from "@card-kit";
 import { approvalsApi, toast } from "@card-kit/app";
 import { useMemo, useState } from "react";
+import { APPROVAL_COPY } from "../chat/approvalCopy";
 import type {
   ApprovalDecision,
   ApprovalRequestData,
   ApprovalScope,
-} from "../chat";
+} from "../chat/approvals";
 import {
-  APPROVAL_COPY,
   approvalAgeSeconds,
   formatApprovalAge,
   RECONFIRM_AGE_SECONDS,
-} from "../chat";
-import { endAfterDecision, flattenArgsPreview } from "../utils";
+} from "../chat/approvals";
+import { endAfterDecision } from "../utils/approvalSettle";
+import { flattenArgsPreview } from "../utils/argsPreview";
 import { ShieldAlertIcon } from "./brand-icons";
 
 /** Labelled facts in the card's inner panel. */

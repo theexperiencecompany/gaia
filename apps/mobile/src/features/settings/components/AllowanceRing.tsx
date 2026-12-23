@@ -1,21 +1,12 @@
-import {
-  USAGE_DANGER_THRESHOLD,
-  USAGE_WARN_THRESHOLD,
-} from "@gaia/shared/constants/usage";
 import { StyleSheet, Text, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 import { colors, fonts } from "@/ui/theme";
+import { usageColor } from "../usage-color";
 
 const SIZE = 92;
 const STROKE = 9;
 const RADIUS = (SIZE - STROKE) / 2;
 const LENGTH = 2 * Math.PI * RADIUS;
-
-/** Blue while there is room, amber near the limit, red at it. */
-export function usageColor(percent: number): string {
-  if (percent >= USAGE_DANGER_THRESHOLD) return colors.danger;
-  return percent >= USAGE_WARN_THRESHOLD ? "#ffb224" : colors.accent;
-}
 
 /** How much of an allowance is used, as a ring around the number. */
 export function AllowanceRing({ percent }: { percent: number }) {

@@ -7,7 +7,7 @@ import type {
   WorkflowDraftData,
 } from "../api/generated";
 import { isNotificationChannel } from "../constants/channels";
-import { WORKFLOW_DELIVERIES } from "../workflows";
+import { WORKFLOW_DELIVERIES } from "../workflows/delivery";
 
 /** The API's gated tool that creates a drafted workflow; its approval renders as the draft card. */
 export const CREATE_DRAFTED_WORKFLOW_TOOL = "create_drafted_workflow";

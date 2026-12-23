@@ -1,30 +1,37 @@
-import { useEffect, useRef } from "react";
-import { Animated, StyleSheet, Text, View } from "react-native";
+import { useEffect } from "react";
+import { StyleSheet, Text, View } from "react-native";
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from "react-native-reanimated";
 import { colors, fonts } from "@/ui/theme";
 
+const DIM = 0.25;
+/** Every dot's cycle, whatever its delay, so the three stay in step. */
+const REST_MS = 300;
+
 function Dot({ delay }: { delay: number }) {
-  const opacity = useRef(new Animated.Value(0.25)).current;
+  const opacity = useSharedValue(DIM);
   useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.delay(delay),
-        Animated.timing(opacity, {
-          toValue: 1,
-          duration: 380,
-          useNativeDriver: true,
-        }),
-        Animated.timing(opacity, {
-          toValue: 0.25,
-          duration: 420,
-          useNativeDriver: true,
-        }),
-        Animated.delay(300 - delay),
-      ]),
+    opacity.set(
+      withRepeat(
+        withSequence(
+          withDelay(delay, withTiming(1, { duration: 380 })),
+          withTiming(DIM, { duration: 420 }),
+          withDelay(REST_MS - delay, withTiming(DIM, { duration: 0 })),
+        ),
+        -1,
+      ),
     );
-    loop.start();
-    return () => loop.stop();
+    return () => cancelAnimation(opacity);
   }, [delay, opacity]);
-  return <Animated.View style={[styles.dot, { opacity }]} />;
+  const style = useAnimatedStyle(() => ({ opacity: opacity.get() }));
+  return <Animated.View style={[styles.dot, style]} />;
 }
 
 /** Pulsing three-dot indicator with the server's live status line. */

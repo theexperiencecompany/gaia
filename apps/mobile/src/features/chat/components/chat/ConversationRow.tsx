@@ -1,5 +1,4 @@
 import type { ConversationRecord } from "@gaia/shared/conversation/live";
-import { memo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { haptics } from "@/ui/haptics";
 import { colors, fonts } from "@/ui/theme";
@@ -14,7 +13,7 @@ interface ConversationRowProps {
 const WAITING = "#fbbf24";
 
 /** A chat by its name; a dot says it is unread, or waiting for an answer. */
-export const ConversationRow = memo(function ConversationRow({
+export function ConversationRow({
   conversation,
   isActive,
   onPress,
@@ -56,7 +55,7 @@ export const ConversationRow = memo(function ConversationRow({
       )}
     </Pressable>
   );
-});
+}
 
 const styles = StyleSheet.create({
   row: {

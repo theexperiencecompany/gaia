@@ -16,7 +16,6 @@ import { getUserTimezone } from "@gaia/shared/api/timezone";
 import { normalizeCategoryName } from "@gaia/shared/icons";
 import type { TodoUpdate } from "@gaia/shared/types";
 import { useRouter } from "expo-router";
-import { useMemo } from "react";
 import { Linking } from "react-native";
 import { toast } from "sonner-native";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
@@ -88,16 +87,14 @@ export const supportApi = {
 
 export function useIntegrationLookup() {
   const { integrations } = useIntegrations();
-  return useMemo(() => {
-    const byId = new Map(
-      integrations.map((item) => [normalizeCategoryName(item.id), item]),
-    );
-    const find = (id: string) => byId.get(normalizeCategoryName(id));
-    return {
-      getIntegrationName: (id: string) => find(id)?.name,
-      getIntegrationIconUrl: (id: string) => find(id)?.iconUrl,
-    };
-  }, [integrations]);
+  const byId = new Map(
+    integrations.map((item) => [normalizeCategoryName(item.id), item]),
+  );
+  const find = (id: string) => byId.get(normalizeCategoryName(id));
+  return {
+    getIntegrationName: (id: string) => find(id)?.name,
+    getIntegrationIconUrl: (id: string) => find(id)?.iconUrl,
+  };
 }
 
 export async function updateTodo(id: string, updates: TodoUpdate) {

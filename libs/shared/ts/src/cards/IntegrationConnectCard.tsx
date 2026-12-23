@@ -18,7 +18,7 @@ import {
   type ConnectionPromptState,
   connectionPromptState,
   PROMPT_ACTION_LABEL,
-} from "../utils";
+} from "../utils/integrationStatus";
 import { CollapsibleList } from "./CollapsibleList";
 import { useInlineConnect } from "./useInlineConnect";
 

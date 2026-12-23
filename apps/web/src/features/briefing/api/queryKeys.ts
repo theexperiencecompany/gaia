@@ -1,4 +1,4 @@
-import { settingsKeys } from "@shared/settings";
+import { settingsKeys } from "@shared/settings/queries";
 
 /** Canonical React Query keys for the user's briefs and their settings. */
 export const briefingKeys = {

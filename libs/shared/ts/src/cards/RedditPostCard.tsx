@@ -2,7 +2,7 @@ import { Box, Chip, ExternalLink, Heading, Paragraph, Text } from "@card-kit";
 import { track } from "@card-kit/app";
 import { ArrowUp02Icon, BubbleChatIcon, LinkSquare02Icon } from "@icons";
 import type { RedditCardPost } from "../api/generated";
-import { formatCompactNumber } from "../utils";
+import { formatCompactNumber } from "../utils/formatters";
 import { formatPostTime } from "./reddit-format";
 
 interface RedditPostCardProps {

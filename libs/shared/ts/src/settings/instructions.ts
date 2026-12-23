@@ -7,7 +7,7 @@ import {
   editInstructions,
   type InstructionsEdit,
   viewInstructionsDraft,
-} from "../utils";
+} from "../utils/instructionsDraft";
 
 interface InstructionsPorts {
   saved: InstructionsResponse | undefined;

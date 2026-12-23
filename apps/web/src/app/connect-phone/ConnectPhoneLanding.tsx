@@ -3,7 +3,7 @@
 import { Link } from "@heroui/react";
 import Image from "next/image";
 import { useEffect, useMemo, useRef } from "react";
-import { buttonVariants } from "@/components/shared/buttonVariants";
+import { LinkButton } from "@/components/shared/LinkButton";
 
 interface ConnectPhoneLandingProps {
   code: string | null;
@@ -41,14 +41,6 @@ export function ConnectPhoneLanding({
     return () => window.clearTimeout(timer);
   }, [deepLink]);
 
-  const buttonClass = buttonVariants({
-    variant: "primary",
-    size: "lg",
-    fullWidth: true,
-    // Link sets its own text colour, which would win over the button's.
-    className: "text-accent-foreground",
-  });
-
   return (
     <main
       data-testid="connect-phone-landing"
@@ -74,13 +66,15 @@ export function ConnectPhoneLanding({
 
       {deepLink ? (
         <div className="flex w-full max-w-sm flex-col items-center gap-4">
-          <Link
+          <LinkButton
             href={deepLink}
             data-testid="connect-phone-open-app"
-            className={buttonClass}
+            variant="primary"
+            size="lg"
+            fullWidth
           >
             Open GAIA
-          </Link>
+          </LinkButton>
           <p
             data-testid="connect-phone-install-steps"
             className="text-pretty text-sm text-zinc-500"

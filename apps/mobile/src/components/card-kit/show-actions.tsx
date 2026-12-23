@@ -18,7 +18,7 @@ export function showActions(actions: MenuAction[], onClose: () => void) {
 
 /** Draws the open menu over everything; mounted once, at the root. */
 export function ActionSheetHost() {
-  const { sheet } = useSheet();
+  const sheet = useSheet((state) => state.sheet);
   const insets = useSafeAreaInsets();
   const close = () => {
     useSheet.setState({ sheet: null });

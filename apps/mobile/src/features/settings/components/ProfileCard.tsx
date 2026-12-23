@@ -126,19 +126,19 @@ export function ProfileCard({ card }: { card: Card }) {
   const front = useAnimatedStyle(() => ({
     transform: [
       { perspective: PERSPECTIVE },
-      { rotateY: `${interpolate(turn.value, [0, 1], [0, 180])}deg` },
+      { rotateY: `${interpolate(turn.get(), [0, 1], [0, 180])}deg` },
     ],
   }));
   const back = useAnimatedStyle(() => ({
     transform: [
       { perspective: PERSPECTIVE },
-      { rotateY: `${interpolate(turn.value, [0, 1], [180, 360])}deg` },
+      { rotateY: `${interpolate(turn.get(), [0, 1], [180, 360])}deg` },
     ],
   }));
   const flip = () => {
     haptics.tap();
     setIsFlipped(!isFlipped);
-    turn.value = withSpring(isFlipped ? 0 : 1, { damping: 18, stiffness: 110 });
+    turn.set(withSpring(isFlipped ? 0 : 1, { damping: 18, stiffness: 110 }));
   };
   return (
     <Pressable

@@ -12,7 +12,7 @@ import type {
   TwitterSearchCard as TwitterSearchData,
   TwitterSearchTweet,
 } from "../api/generated";
-import { formatCompactNumber } from "../utils";
+import { formatCompactNumber } from "../utils/formatters";
 import { TwitterIcon } from "./brand-icons";
 import { CollapsibleList } from "./CollapsibleList";
 

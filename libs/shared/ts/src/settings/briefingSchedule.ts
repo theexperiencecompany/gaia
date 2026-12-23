@@ -5,7 +5,7 @@ import type {
   DailyBriefSettings,
   WeeklyBriefSettings,
 } from "../api/generated";
-import { formatClockTime, formatDate } from "../utils";
+import { formatClockTime, formatDate } from "../utils/dateUtils";
 import type { BriefFreeDelivery } from "../workflows";
 import { type BriefsOffBlock, readBriefsOffBlock } from "./briefsOffBlock";
 import type { SettingsCache } from "./ports";

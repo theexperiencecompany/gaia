@@ -9,7 +9,7 @@ import {
 import { useIntegrationLookup } from "@card-kit/app";
 import { isTrackedTodo } from "../todos/tracked";
 import type { Priority, Project, Todo, TodoUpdate } from "../types";
-import { FIXED_LOCALE, formatDate } from "../utils";
+import { FIXED_LOCALE, formatDate } from "../utils/dateUtils";
 import { ChevronRight } from "./brand-icons";
 import { TodoRowMeta } from "./TodoRowMeta";
 import { TodoTitle } from "./TodoTitle";
@@ -26,10 +26,11 @@ export interface TodoRowProps {
 
 const MAX_CATEGORY_ICONS = 3;
 
+const tilt = (index: number) => (index % 2 === 0 ? "8deg" : "-8deg");
+
 /** The apps a todo's workflow uses, fanned out on the row's right edge. */
 function WorkflowCategoryIcons({ categories }: { categories: string[] }) {
   const { getIntegrationIconUrl } = useIntegrationLookup();
-  const tilt = (index: number) => (index % 2 === 0 ? "8deg" : "-8deg");
   return (
     <Box className="flex min-h-8 items-center -space-x-1.5 self-center">
       {categories.slice(0, MAX_CATEGORY_ICONS).map((category, index) => (
