@@ -179,8 +179,6 @@ class TaskDocumentKind(StrEnum):
     CANVAS = "canvas"
     ACTIVITY = "activity"
     LOG = "log"
-    #: How far a task has read each app it watches, and what it has still to handle.
-    SOURCES = "sources"
 
 
 class RunCause(StrEnum):

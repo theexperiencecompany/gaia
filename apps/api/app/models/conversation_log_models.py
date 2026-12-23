@@ -11,6 +11,7 @@ from app.constants.waits import WaitCondition
 from app.models.chat_models import ReactionBy
 from app.models.hil_models import ApprovalDescription
 from app.models.message_models import FileData, SelectedCalendarEventData, SelectedWorkflowData
+from app.models.task_record_models import RunRecord
 from app.models.todo_wake_models import TodoRunWake
 from app.models.workflow_models import TriggerType
 from shared.py.analytics.catalog.attribution import Attribution
@@ -304,6 +305,8 @@ class WorkFinished(_Entry):
     continued_by_decision: bool = False
     # The run ended waiting on the user's answer to its question (ask_user).
     awaits_decision: bool = False
+    # How a run of a task leaves it, for the engine that closes the run; no reply reads it.
+    record: RunRecord | None = None
     # Read only: an entry logged before ask_user, whose run ended blocked on the user.
     blocked: bool = False
 

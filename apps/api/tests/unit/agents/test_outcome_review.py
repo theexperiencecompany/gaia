@@ -16,18 +16,22 @@ from app.agents.core.outcome_review import (
     record_folded_work,
     review_outcome,
     review_state,
-    task_left_asleep,
     work_calls,
 )
-from app.agents.prompts import task_run_prompts
-from app.agents.prompts.task_run_prompts import TASK_REARM_BRIEF
-from app.agents.tools.finish_task_tool import finish_task
+from app.agents.prompts.task_run_prompts import (
+    TASK_REARM_BRIEF,
+    TASK_STAYS_BRIEF,
+    TASK_WAKES_AGAIN_BRIEF,
+)
+from app.agents.tools.finish_task_tool import finish_executor_run
 from app.agents.tools.step_tools import Step
 from app.constants.agents import OutcomeState
 from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
 from app.constants.hil import HIL_STATUS_KWARG
 from app.constants.llm import LOOP_GUARD_POINTER_KWARG
+from app.models.task_record_models import RunRecord
 from app.override.langgraph_bigtool.utils import State
+from tests.helpers import load_llm_stub_module
 
 pytestmark = pytest.mark.unit
 
@@ -46,15 +50,26 @@ def _call(
     ]
 
 
-def _finish(outcome: str | None) -> list[AnyMessage]:
+def _finish(outcome: str | None, record: object = None) -> list[AnyMessage]:
     args: dict[str, Any] = {"result": "report"}
     if outcome is not None:
         args["outcome"] = outcome
+    if record is not None:
+        args["record"] = record
     return _call(FINISH_TASK_NAME, args, "finish")
 
 
 #: The problem a run that spent its task's check without setting another is fed back.
-LEFT_ASLEEP = "the task was left open with no next check, so nothing will look at it again"
+LEFT_ASLEEP = (
+    "the record leaves the task open with no next check, so nothing will look at it again: "
+    "say done or check_again"
+)
+#: The least a run of a task leaves the next one.
+RECORD: dict[str, Any] = {"log": "Looked", "now_true": "Still open."}
+NO_RECORD = (
+    "a run of a task ends with finish_task and its record: log, now_true, and done or check_again "
+    "when nothing else starts the task again"
+)
 
 
 def _task() -> HumanMessage:
@@ -305,7 +320,7 @@ class TestTheRunSaysItFoundNothingForTheUser:
         )
 
     def test_the_tool_takes_the_argument_the_review_reads(self) -> None:
-        assert finish_task.args["nothing_for_user"]["type"] == "boolean"
+        assert finish_executor_run.args["nothing_for_user"]["type"] == "boolean"
 
 
 class TestReviewRun:
@@ -444,10 +459,10 @@ class TestAFoldKeepsTheWorkItRemoves:
             message.id = f"step-{index}"
         folded = record_folded_work([request, *steps], steps, kept=[])
 
-        after_fold = State(messages=[request, *_finish("schedule")], work_log=folded)
+        ended = [request, *_finish("schedule", RECORD)]
 
-        assert review_state(after_fold) == OutcomeReview(OutcomeState.SCHEDULE, None)
-        assert review_state(State(messages=[request, *_finish("schedule")])).problem == LEFT_ASLEEP
+        assert review_state(State(messages=ended, work_log=folded)).verified
+        assert review_state(State(messages=ended)).problem == LEFT_ASLEEP
 
     def test_done_with_several_open_items_names_each_one(self) -> None:
         todos: list[Step] = [
@@ -466,19 +481,76 @@ def _record_call(name: str) -> ToolCall:
     return {"name": name, "args": {}, "id": f"{name}-1", "type": "tool_call"}
 
 
-class TestATaskIsNeverLeftAsleep:
-    """Seen in real use: tasks run once with no next check stayed open forever.
+def _briefed(brief: str, request_id: str | None = None) -> HumanMessage:
+    return HumanMessage(content=f"Execute this task: ship it\n\n{brief}", id=request_id)
 
-    Creating one without a next step is refused in code, so only a run that spent its
-    scheduled check can leave a task asleep.
-    """
 
-    BRIEFED = HumanMessage(content=f"Execute the scheduled task: ship it\n\n{TASK_REARM_BRIEF}")
+BRIEFS = [TASK_REARM_BRIEF, TASK_WAKES_AGAIN_BRIEF, TASK_STAYS_BRIEF]
+READ = _call("read", {"path": "canvas.md"}, "c1")
 
-    def test_a_run_that_only_reads_must_close_or_rearm_the_task(self) -> None:
-        asleep = [self.BRIEFED, *_call("read", {"path": "canvas.md"}, "c1"), *_finish("done")]
 
-        assert review_outcome(asleep) == OutcomeReview(OutcomeState.DONE, LEFT_ASLEEP)
+class TestARunOfATaskEndsWithARecord:
+    """What a run does not record is gone: the next one starts from an empty thread."""
+
+    @pytest.mark.parametrize("brief", BRIEFS, ids=["rearm", "wakes again", "stays"])
+    def test_ending_without_one_is_sent_back(self, brief: str) -> None:
+        ended = [_briefed(brief), *READ, *_finish("done")]
+
+        assert review_outcome(ended) == OutcomeReview(OutcomeState.DONE, NO_RECORD)
+
+    @pytest.mark.parametrize("brief", BRIEFS, ids=["rearm", "wakes again", "stays"])
+    def test_a_plain_reply_is_sent_back_for_one(self, brief: str) -> None:
+        state = State(messages=[_briefed(brief), *READ, AIMessage(content="shipped")])
+
+        assert finish_gate(state) == NO_RECORD
+
+    def test_the_record_is_read_whole(self) -> None:
+        said = {**RECORD, "details": {"pr": "12"}, "check_again": "3d", "waits_on": "event"}
+
+        review = review_outcome([_briefed(TASK_REARM_BRIEF), *_finish("schedule", said)])
+
+        assert review.record == RunRecord.model_validate(said)
+        assert review.verified
+
+    @pytest.mark.parametrize(
+        ("wrong", "why"),
+        [
+            ({"now_true": "Open."}, "the record cannot be read: log: Field required"),
+            ({**RECORD, "log": ""}, "log: String should have at least 1 character"),
+            ({**RECORD, "check_again": "soon"}, "'soon' is not a time. Pass an ISO datetime"),
+            ({**RECORD, "check_again": "9999999999w"}, "is not a time"),
+            ({**RECORD, "summary": "x"}, "summary: Extra inputs are not permitted"),
+            ("Still open.", "should be a valid dictionary"),
+            ({**RECORD, "done": "live", "check_again": "3d"}, "says both done and check_again"),
+        ],
+        ids=[
+            "a part",
+            "an empty line",
+            "no time",
+            "no such time",
+            "a word of its own",
+            "text",
+            "both",
+        ],
+    )
+    def test_one_that_cannot_be_kept_says_why(self, wrong: object, why: str) -> None:
+        review = review_outcome([_briefed(TASK_REARM_BRIEF), *READ, *_finish("done", wrong)])
+
+        assert review.problem is not None and why in review.problem
+        assert review.record is None
+
+    def test_a_run_of_no_task_has_none_to_give(self) -> None:
+        review = review_outcome([_task(), *READ, *_finish("done", RECORD)])
+
+        assert review.problem is not None and "this is not one" in review.problem
+
+    def test_one_beside_a_claim_nothing_backs_is_not_kept(self) -> None:
+        review = review_outcome(
+            [_briefed(TASK_REARM_BRIEF), *_finish("done", {**RECORD, "done": "It is live"})]
+        )
+
+        assert review.problem == "done was declared but no work call succeeded"
+        assert review.record is None
 
     def test_a_run_that_asks_the_user_leaves_its_task_to_the_answer(self) -> None:
         ask = _call(ASK_USER_TOOL_NAME, {"question": "Share the database?"}, "a1")
@@ -486,70 +558,64 @@ class TestATaskIsNeverLeftAsleep:
             content="Share the database?", tool_call_id="a1", name=ASK_USER_TOOL_NAME
         )
 
-        review = review_outcome([self.BRIEFED, *_call("read", {}, "c1"), *ask])
+        review = review_outcome([_briefed(TASK_REARM_BRIEF), *READ, *ask])
 
         assert review == OutcomeReview(None, None, asked="Share the database?")
 
+    def test_a_run_wound_down_in_plain_text_carries_no_problem(self) -> None:
+        """It could not call finish_task any more; comms must not call its work unverified."""
+        ended = [_briefed(TASK_REARM_BRIEF), *READ, AIMessage(content="Out of time.")]
+
+        assert review_outcome(ended) == OutcomeReview(None, None)
+
+
+class TestATaskIsNeverLeftAsleep:
+    """Seen in real use: tasks run once with no next check stayed open forever.
+
+    Creating one without a next step is refused in code, so only a run that spent its
+    scheduled check can leave a task asleep.
+    """
+
+    def _ended(self, *work: AnyMessage, **said: object) -> str | None:
+        return review_outcome(
+            [_briefed(TASK_REARM_BRIEF), *READ, *work, *_finish("done", {**RECORD, **said})]
+        ).problem
+
+    def test_a_record_that_says_neither_is_sent_back(self) -> None:
+        assert self._ended() == LEFT_ASLEEP
+
+    @pytest.mark.parametrize("said", [{"done": "It is live"}, {"check_again": "3d"}])
+    def test_done_or_a_next_look_ends_the_run(self, said: dict[str, str]) -> None:
+        assert self._ended(**said) is None
+
     @pytest.mark.parametrize(
-        "ending",
+        ("name", "args"),
         [
             ("update_task", {"task_id": "t", "check_again": "3d", "waits_on": "time"}),
             ("start_task_when", {"task_id": "t", "start": {"every": "daily"}}),
-            ("complete_task", {"task_id": "t", "summary": "done"}),
+            ("complete_task", {"task_id": "t", "outcome": "done"}),
         ],
     )
-    def test_closing_it_or_setting_its_next_check_ends_the_run_cleanly(
-        self, ending: tuple[str, dict[str, Any]]
+    def test_so_does_a_call_that_wakes_or_finishes_it(
+        self, name: str, args: dict[str, Any]
     ) -> None:
-        name, args = ending
-        delegation = [self.BRIEFED, *_call(name, args, "c1"), *_finish("ask")]
-
-        assert task_left_asleep(delegation) is None
+        assert self._ended(*_call(name, args, "c2")) is None
 
     @pytest.mark.parametrize(
-        "not_a_next_check",
+        ("name", "args"),
         [
             ("start_task_when", {"task_id": "t"}),
-            ("bash", {"command": "run", "run_task_id": "t"}),
+            ("bash", {"command": "run", "task_id": "t"}),
             ("update_task", {"task_id": "t", "priority": "high"}),
         ],
     )
-    def test_an_unrelated_edit_is_not_a_next_check(
-        self, not_a_next_check: tuple[str, dict[str, Any]]
-    ) -> None:
-        name, args = not_a_next_check
-        delegation = [self.BRIEFED, *_call(name, args, "c1"), *_finish("ask")]
-
-        assert task_left_asleep(delegation) is not None
+    def test_an_unrelated_edit_is_not_a_next_check(self, name: str, args: dict[str, Any]) -> None:
+        assert self._ended(*_call(name, args, "c2")) == LEFT_ASLEEP
 
     def test_a_failed_next_check_does_not_count(self) -> None:
-        delegation = [
-            self.BRIEFED,
-            *_call("update_task", {"task_id": "t", "check_again": "3d"}, "c1", error=True),
-            *_finish("ask"),
-        ]
+        failed = _call("update_task", {"task_id": "t", "check_again": "3d"}, "c2", error=True)
 
-        assert task_left_asleep(delegation) is not None
-
-    def test_a_delegation_that_does_not_open_with_its_task_is_never_flagged(self) -> None:
-        assert task_left_asleep([*_call("read", {"path": "canvas.md"}, "c1")]) is None
-        assert task_left_asleep([]) is None
-
-    def test_an_unbriefed_run_is_never_flagged(self) -> None:
-        """Creating a task with no next step is refused by the tool itself, not judged here."""
-        assert task_left_asleep([_task(), *_call("create_task", {}, "c1")]) is None
-        assert task_left_asleep([_task(), *_call("create_task", {"title": "t"}, "c1")]) is None
-
-    def test_a_plain_text_ending_that_strands_a_task_still_reports_why(self) -> None:
-        review = review_outcome([self.BRIEFED, *_call("read", {"path": "canvas.md"}, "c1")])
-
-        assert review == OutcomeReview(None, LEFT_ASLEEP)
-
-
-def _wakes_again_task() -> HumanMessage:
-    return HumanMessage(
-        content=f"Execute the scheduled task: call mom\n\n{task_run_prompts.TASK_WAKES_AGAIN_BRIEF}"
-    )
+        assert self._ended(*failed) == LEFT_ASLEEP
 
 
 class TestARunOfATaskThatWakesAgain:
@@ -559,19 +625,28 @@ class TestARunOfATaskThatWakesAgain:
     completion nudge sent the run back, and it reminded the user again.
     """
 
-    def test_schedule_is_backed_by_the_wake_the_task_already_has(self) -> None:
-        review = review_outcome(
-            [
-                _wakes_again_task(),
-                *_call("send_notification", {"title": "Call mom"}, "c1"),
-                *_finish("schedule"),
-            ]
-        )
-
-        assert review.verified
+    @pytest.mark.parametrize("brief", [TASK_WAKES_AGAIN_BRIEF, TASK_STAYS_BRIEF])
+    def test_schedule_is_backed_by_the_wake_the_task_already_has(self, brief: str) -> None:
+        assert review_outcome([_briefed(brief), *_finish("schedule", RECORD)]).verified
 
     def test_done_still_needs_a_work_call(self) -> None:
-        assert not review_outcome([_wakes_again_task(), *_finish("done")]).verified
+        review = review_outcome([_briefed(TASK_WAKES_AGAIN_BRIEF), *_finish("done", RECORD)])
+
+        assert review.problem == "done was declared but no work call succeeded"
+
+    def test_a_listening_task_can_be_finished(self) -> None:
+        said = {**RECORD, "done": "The reply came"}
+
+        assert review_outcome(
+            [_briefed(TASK_WAKES_AGAIN_BRIEF), *READ, *_finish("done", said)]
+        ).verified
+
+    def test_one_run_never_finishes_a_task_that_repeats(self) -> None:
+        said = {**RECORD, "done": "Today's digest is sent"}
+
+        review = review_outcome([_briefed(TASK_STAYS_BRIEF), *READ, *_finish("done", said)])
+
+        assert review.problem == "this task stays after a run, so its record cannot say done"
 
     def test_an_unbriefed_run_still_needs_a_task_for_schedule(self) -> None:
         review = review_outcome(
@@ -582,33 +657,7 @@ class TestARunOfATaskThatWakesAgain:
             ]
         )
 
-        assert review.problem is not None
-
-
-class TestAPlainStopOfABriefedTask:
-    """The finish gate holds a plain-text stop to the task's next check, folded work included."""
-
-    REQUEST = HumanMessage(
-        content=f"Execute the scheduled task: ship it\n\n{TASK_REARM_BRIEF}", id="request-1"
-    )
-
-    def _folded(self, name: str, args: dict[str, Any]) -> list[WorkRecord]:
-        steps = _call(name, args, "c1")
-        for index, message in enumerate(steps):
-            message.id = f"step-{index}"
-        return record_folded_work([self.REQUEST, *steps], steps, kept=[])
-
-    def test_a_rearm_a_fold_took_away_still_lets_it_stop(self) -> None:
-        folded = self._folded("update_task", {"check_again": "3d"})
-        state = State(messages=[self.REQUEST, AIMessage(content="shipped")], work_log=folded)
-
-        assert finish_gate(state) is None
-
-    def test_work_with_no_next_check_is_refused_as_leaving_it_asleep(self) -> None:
-        folded = self._folded("search", {"q": "x"})
-        state = State(messages=[self.REQUEST, AIMessage(content="shipped")], work_log=folded)
-
-        assert finish_gate(state) == LEFT_ASLEEP
+        assert review.problem == "schedule was declared but no task of yours was left to wake you"
 
 
 def _read_call(args: dict[str, Any], *, account: str | None = None) -> tuple[str, dict[str, Any]]:
@@ -720,3 +769,16 @@ class TestAnEarlierResult:
         assert earlier_result(state, *_read_call({"id": "t1"})) == SavedResult(
             "the thread", folded=False, later_tools=frozenset()
         )
+
+
+@pytest.mark.parametrize("brief", BRIEFS, ids=["rearm", "wakes again", "stays"])
+def test_the_scripted_models_ending_of_a_tasks_run_passes_the_real_gate(brief: str) -> None:
+    """The stub drives sim stacks; an ending the gate refuses would send its runs back forever."""
+    stub = load_llm_stub_module("directives")
+    asked = _briefed(f"[[say:Nothing new.]]\n{brief}")
+
+    end = stub.resolve_response(
+        [{"role": "user", "content": asked.content}], frozenset({FINISH_TASK_NAME})
+    )
+
+    assert review_outcome([asked, *_call(end.name, end.args, "f")]).verified

@@ -8,14 +8,18 @@ from typing import Annotated, Final, Literal, ParamSpec
 
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
+from pydantic import WithJsonSchema
 
 from app.agents.tools.task_inputs import (
+    MaybeText,
+    MaybeTexts,
     StartInput,
     Starts,
     read_check,
     read_due,
     read_start,
     read_time,
+    words_of,
 )
 from app.agents.tools.task_wording import Shown, show_match, show_row, show_task
 from app.agents.tools.trigger_fields import render_catalog
@@ -43,6 +47,7 @@ from app.models.agent_models import current_stream_writer, get_user_id, read_age
 from app.models.short_link_models import RecordTarget, ShortLinkTargetType
 from app.models.task_card_models import TaskCardAction, TaskCardData
 from app.models.task_models import NextStep, TaskDocument, TaskExtras, TaskExtrasUpdate
+from app.models.task_record_models import TaskRecord
 from app.models.tool_card_registry import tool_card
 from app.schemas.tasks import (
     AtTriggerInput,
@@ -61,7 +66,8 @@ from app.services.tasks.account_refs import owned_gmail_thread_ref
 from app.services.tasks.engine.jobs import enqueue_run
 from app.services.tasks.engine.starting import run_now
 from app.services.tasks.errors import rule_broken
-from app.services.tasks.notes import add_to_activity, first_canvas
+from app.services.tasks.notes import first_canvas
+from app.services.tasks.record import change_rules, keep_record
 from app.services.tasks.state import is_repeating
 from app.services.tasks.threads import Opening, open_thread
 from app.services.workflow.trigger_search import TriggerSearchService
@@ -74,23 +80,38 @@ _WRITES: Final = "task_operations"
 _LIST_MAX: Final = 50
 _SEARCH_MAX: Final = 10
 _EVENTS_MAX: Final = 15
+_RULES_ARE_THE_USERS: Final = (
+    "Standing rules hold only the user's own words, and nobody is in this run. Say what you "
+    "noticed in the record"
+)
 #: Who a task is for, as the tools say it.
 Who = Literal["user", "gaia"]
 CheckAgain = Annotated[
-    str | None,
-    "When GAIA looks at this again if nothing wakes it sooner: '4h', '3d', '1w' or an ISO time, "
-    "at most two weeks out (look again then and set the next). Hours when urgent, days for normal "
-    "work. For what should happen at a time the user gave, use starts instead.",
+    MaybeText,
+    "When GAIA looks at it again if nothing wakes it sooner: '4h', '3d', '1w' or ISO, two weeks at "
+    "most. A time the user gave is a start instead",
 ]
 WaitsOn = Annotated[
     WaitingOn | None,
-    "With check_again: event (a reply or change starts it; check_again is the backup), time "
-    "(nothing outside to wait for), sub_todos (its subtasks do the work), unplanned (noted, no "
-    "plan yet).",
+    words_of(WaitingOn),
+    "With check_again: event (a reply or change starts it), time, sub_todos, or unplanned (no plan "
+    "yet)",
 ]
 WaitingFor = Annotated[
-    str | None,
-    "What it waits for, as the user reads it on the task: 'Rahul to reply about the contract'.",
+    MaybeText, "With check_again, as the user reads it: 'Rahul to reply about the contract'"
+]
+Tells = Annotated[TaskDelivery | None, words_of(TaskDelivery)]
+TellOn = Annotated[
+    NotificationChannel | None, words_of(NotificationChannel), "Only when they named the app"
+]
+MaybeWho = Annotated[Who | None, WithJsonSchema({"type": "string", "enum": ["user", "gaia"]})]
+States = Annotated[
+    list[TaskState] | None,
+    WithJsonSchema({"type": "array", "items": {"enum": [each.value for each in TaskState]}}),
+]
+Flags = Annotated[
+    list[TaskFlag] | None,
+    WithJsonSchema({"type": "array", "items": {"enum": [each.value for each in TaskFlag]}}),
 ]
 
 
@@ -163,10 +184,7 @@ def _refuse_invented_rules(
     """Refuse a subtask a background run opens with rules no user gave; its parent's bind it already."""
     is_alone = run.execution_mode == "background"
     if is_alone and part_of and section_body(notes, CANVAS_STANDING_RULES_SECTION):
-        raise rule_broken(
-            "Standing rules hold only the user's own words, and nobody is in this run. Put what "
-            "you noticed under Context"
-        )
+        raise rule_broken(_RULES_ARE_THE_USERS)
 
 
 async def _the_same_already(user_id: str, request: TaskCreateRequest) -> TaskDocument | None:
@@ -198,119 +216,76 @@ async def _the_same_already(user_id: str, request: TaskCreateRequest) -> TaskDoc
 @_tells_refusals
 async def create_task(
     config: RunnableConfig,
-    title: Annotated[
-        str,
-        "Short and plain: 'Call the dentist', 'Contract with Rahul'. Never its date, time or "
-        "priority: those change, and have their own place.",
-    ],
+    title: Annotated[str, "Short and plain: 'Call the dentist'. Never its date, time or priority"],
     who: Annotated[
-        Who,
-        "Who does it. user: something they do themselves, a to-do or a reminder. gaia: something "
-        "GAIA does, now, later, again and again, or when something happens.",
+        Who, "user: something they do themselves. gaia: something GAIA does, now or later"
     ],
     details: Annotated[
-        str | None,
-        "For gaia: what to do each time, complete enough to work from alone, in plain words and "
-        "with no tool names. Keep the fields, format and time window they asked for; leave out when "
-        "it starts and where the result goes, which starts and tells hold. For user: only what they "
-        "said beyond the title and the date, or nothing.",
+        MaybeText,
+        "For gaia: what to do each time, complete enough to work from alone, with the fields, format "
+        "and time window they asked for. For user: only what they said beyond title and date",
     ] = None,
     due: Annotated[
-        str | None,
-        "The day it is due, '2026-10-02', or with a time, '2026-10-02T17:00', on the user's clock. "
-        "How long from now when they said it so: '30m', '2h', '3d'.",
+        MaybeText,
+        "The day, '2026-10-02', or with a time, '2026-10-02T17:00', on the user's clock; or '2h' "
+        "from now",
     ] = None,
     remind: Annotated[
-        bool,
-        "For who=user: ring at the due time, or each time it repeats, wherever the user is. For "
-        "every 'remind me'.",
+        bool, "For user: ring at the due time, or each time it repeats. For every 'remind me'"
     ] = False,
     starts: Starts = None,
     check_again: CheckAgain = None,
     waits_on: WaitsOn = None,
     waiting_for: WaitingFor = None,
-    only_when_asked: Annotated[
-        bool, "For who=gaia: nothing starts it but the user, from its page or by asking"
-    ] = False,
+    only_when_asked: Annotated[bool, "For gaia: only the user starts it"] = False,
     tells: Annotated[
-        TaskDelivery | None,
-        "How the user hears of each result of a gaia task. now: as soon as it has something worth "
-        "telling. brief: in their next daily brief. silent: only on the task itself. Set it from "
-        "what they said; otherwise leave it out.",
+        Tells,
+        "How the user hears of each result: now, brief (their next daily brief) or silent. Only "
+        "from what they said",
     ] = None,
-    tell_on: Annotated[
-        NotificationChannel | None, "Only when they named the app to be told or reminded on"
-    ] = None,
+    tell_on: TellOn = None,
     apps: Annotated[
-        list[str] | None,
-        "Ids of the connected apps a gaia task needs, e.g. ['gmail']. It waits for one that is "
-        "not connected yet, so offer to connect it.",
+        MaybeTexts,
+        "Ids of the apps it needs, ['gmail']. It waits for one not connected yet: offer to connect it",
     ] = None,
-    priority: Annotated[Priority, "Only when they said how important it is"] = Priority.NONE,
-    checklist: Annotated[list[str] | None, "Its steps, when they gave some"] = None,
+    priority: Annotated[Priority, words_of(Priority), "Only when they said"] = Priority.NONE,
+    checklist: Annotated[MaybeTexts, "Its steps, when they gave some"] = None,
     part_of: Annotated[
-        str | None,
-        "Id of the task this is a piece of. A subtask follows that task's Standing rules, reports "
-        "to it rather than to the user, and is finished with it. One level only.",
+        MaybeText, "Id of the task it is a piece of, which hears its results and ends it"
     ] = None,
-    builds_on: Annotated[
-        list[str] | None, "Ids of earlier tasks whose lessons its runs should read"
-    ] = None,
+    builds_on: Annotated[MaybeTexts, "Ids of earlier tasks whose lessons it should read"] = None,
     done_when: Annotated[
-        list[str] | None,
-        "For who=gaia: what must be true for it to be done, each checkable: 'the feature is live "
-        "for users', not 'work on it'. Every run checks them.",
+        MaybeTexts,
+        "For gaia: what must be true for it to be done, checkable: 'the feature is live for users'",
     ] = None,
     evidence: Annotated[
-        str | None,
-        "Where proof of that shows up and how a run reads it: a connected app, a thread, a page, "
-        "the user's word.",
+        MaybeText, "Where proof of that shows up: an app, a thread, a page, the user's word"
     ] = None,
-    notes: Annotated[
-        str | None,
-        "Its first canvas.md, when there is something to remember already: key ids, state, context",
-    ] = None,
+    notes: Annotated[MaybeText, "For gaia: what to remember already (ids, state)"] = None,
     email_thread: Annotated[
-        str | None,
-        "The Gmail thread id when it is about one thread. The task then starts on every message in "
-        "it, and a thread has one task: if it has one already, that one comes back.",
+        MaybeText,
+        "The Gmail thread id when it is about one: it starts on every message there. A thread has "
+        "one task, so a second returns the first",
     ] = None,
-    email_account: Annotated[
-        str | None, "With email_thread: the Gmail account it is in, when the user has several"
-    ] = None,
-    flags: Annotated[
-        list[TaskFlag] | None, "With email_thread: what the thread asks for or waits on"
-    ] = None,
-    worth_until: Annotated[
-        str | None,
-        "When it stops mattering whether or not it is done (ISO or '2w'): 'did the parcel arrive'. "
-        "Not the due date.",
-    ] = None,
-    reads_only: Annotated[
-        bool,
-        "For who=gaia: it may only read from the user's apps; anything that changes one is refused",
-    ] = False,
+    email_account: Annotated[MaybeText, "The thread's Gmail account, if they have several"] = None,
+    flags: Annotated[Flags, "What the thread asks for or waits on"] = None,
+    worth_until: Annotated[MaybeText, "When it stops mattering, done or not: ISO or '2w'"] = None,
+    reads_only: Annotated[bool, "For gaia: it may change nothing in the user's apps"] = False,
 ) -> Answer:
     """Put something on the user's Tasks page: a to-do, a reminder, or work GAIA does for them.
 
-    One place holds all of it. Read the request for who acts and when:
-    - "add milk to my list", "I need to renew my passport by Friday": who=user, due.
-    - "remind me to call mum at 6": who=user, due with the time, remind=true. "In 20 minutes": due='20m'.
-    - "remind me to stretch every weekday at 11": who=user, remind=true, starts=[schedule].
+    It is where their tasks live unless they name another app, so never ask which one to use.
+    - "add milk to my list", "renew my passport by Friday": who=user, due.
+    - "remind me to call mum at 6", "in 20 minutes": who=user, due, remind. "Every weekday at 11":
+      starts=[schedule] and remind.
     - "every Monday send me my meetings", "when a client emails, draft a reply": who=gaia, starts.
-    - "tell me when this drops below 40", "let me know if they put new dates up", "when a story
-      about Postgres is on this page": who=gaia, starts=[watch] and nothing else.
-    - "email Rahul and follow up if he goes quiet": send it now, then who=gaia, email_thread,
+    - "tell me when this drops below 40", "when a story about Postgres is here": who=gaia,
+      starts=[watch] alone.
+    - "email Rahul and follow up if he goes quiet": send it, then who=gaia, email_thread,
       waits_on=event, check_again='3d'.
-    - "after the report is done, post it to Slack": who=gaia, starts=[task].
 
-    Make one for GAIA when it has to come back to something: work that repeats or waits, a promise
-    to follow up, anything it changed in an app that the user may ask about later. Work you finish
-    now and nobody will ask about needs none. One task per effort: search_tasks first, and change
-    the one there is.
-
-    A gaia task always has something that starts it, or a time to look again; only_when_asked is
-    for one the user starts. When a detail that changes the outcome is missing, ask_user.
+    search_tasks first, and change the one there is. A gaia task needs starts, check_again or
+    only_when_asked. When a detail that changes the outcome is missing, ask_user.
     """
     user_id = get_user_id(config)
     run = read_agent_configurable(config)
@@ -385,12 +360,12 @@ def _about_thread(*, was_open: bool, came_back: bool) -> str:
     if was_open:
         return (
             "Nothing was made: this thread has an open task already. Change that one with "
-            "update_task and its canvas.md."
+            "update_task."
         )
     if came_back:
         return (
-            "This thread's finished task is open again, with its history. Bring its canvas.md's "
-            "Current State up to date; your notes were not written."
+            "This thread's finished task is open again, with its history. Your notes were not "
+            "written: say where it stands now with update_task's record."
         )
     return "Created."
 
@@ -411,6 +386,9 @@ class _Edit:
     tick_steps: Sequence[str]
     remove_steps: Sequence[str]
     builds_on: Sequence[str]
+    record: TaskRecord | None
+    add_rule: str | None
+    drop_rule: str | None
 
 
 @unit_of_work
@@ -438,6 +416,21 @@ async def _apply(user_id: str, task_id: str, zone: str, edit: _Edit) -> None:
         await writing.remove_checklist_item(user_id, task_id, line_id)
     if edit.builds_on:
         await writing.build_on(user_id, task_id, edit.builds_on)
+    if edit.add_rule or edit.drop_rule or edit.record is not None:
+        await _keep_notes(await reading.require_task(user_id, task_id), zone, edit)
+
+
+@unit_of_work
+async def _keep_notes(task: TaskDocument, zone: str, edit: _Edit) -> None:
+    if task.assignee is not TaskAssignee.GAIA:
+        raise rule_broken(
+            "Only a task GAIA does has notes and rules; for the user's own, use details"
+        )
+    now = datetime.now(UTC)
+    if edit.add_rule or edit.drop_rule:
+        await change_rules(task, zone, now, add=edit.add_rule, drop=edit.drop_rule)
+    if edit.record is not None:
+        await keep_record(task, edit.record, now)
 
 
 @tool
@@ -445,46 +438,48 @@ async def _apply(user_id: str, task_id: str, zone: str, edit: _Edit) -> None:
 @_tells_refusals
 async def update_task(
     config: RunnableConfig,
-    task_id: Annotated[str, "The task, by the id a task tool or your context gave"],
-    title: str | None = None,
-    details: Annotated[str | None, "Replaces what it says; '' clears it"] = None,
-    who: Annotated[Who | None, "Hand it over: to GAIA, or back to the user"] = None,
-    due: Annotated[str | None, "A day or a day and time, as in create_task; '' clears it"] = None,
+    task_id: str,
+    title: MaybeText = None,
+    details: Annotated[MaybeText, "Replaces it; '' clears it"] = None,
+    who: Annotated[MaybeWho, "Hand it over"] = None,
+    due: Annotated[MaybeText, "As in create_task; '' clears it"] = None,
     remind: bool | None = None,
     check_again: CheckAgain = None,
     waits_on: WaitsOn = None,
     waiting_for: WaitingFor = None,
-    paused: Annotated[bool | None, "True switches it off until false switches it back on"] = None,
-    reopen: Annotated[bool, "Open a finished task again"] = False,
-    tells: Annotated[
-        TaskDelivery | None, "How the user hears of it: now, brief or silent; only if they ask"
-    ] = None,
-    tell_on: Annotated[NotificationChannel | None, "Only when they named the app"] = None,
-    apps: Annotated[list[str] | None, "Replaces the apps it needs"] = None,
-    priority: Priority | None = None,
-    add_steps: Annotated[list[str] | None, "New checklist lines"] = None,
-    tick_steps: Annotated[list[str] | None, "Ids of checklist lines that are done"] = None,
-    remove_steps: Annotated[list[str] | None, "Ids of checklist lines to take away"] = None,
-    part_of: Annotated[str | None, "Make it a subtask of this task"] = None,
-    builds_on: Annotated[list[str] | None, "More earlier tasks its runs should read"] = None,
-    flags: Annotated[
-        list[TaskFlag] | None, "Replaces what its mail thread asks for; [] clears it"
-    ] = None,
-    worth_until: Annotated[str | None, "When it stops mattering; '' clears it"] = None,
+    paused: Annotated[bool | None, "Off until set back to false"] = None,
+    reopen: bool = False,
+    tells: Annotated[Tells, "Only when they ask to hear of it another way"] = None,
+    tell_on: TellOn = None,
+    apps: Annotated[MaybeTexts, "Replaces them all"] = None,
+    priority: Annotated[Priority | None, words_of(Priority)] = None,
+    add_steps: Annotated[MaybeTexts, "Checklist lines"] = None,
+    tick_steps: Annotated[MaybeTexts, "Ids of checklist lines"] = None,
+    remove_steps: Annotated[MaybeTexts, "Ids of checklist lines"] = None,
+    part_of: Annotated[MaybeText, "Id of its new parent"] = None,
+    builds_on: Annotated[MaybeTexts, "Ids of earlier tasks to add"] = None,
+    flags: Annotated[Flags, "Replaces them all"] = None,
+    worth_until: Annotated[MaybeText, "When it stops mattering; '' clears it"] = None,
     reads_only: bool | None = None,
+    record: Annotated[
+        TaskRecord | None, "For a task of GAIA's; its own run gives one in finish_task"
+    ] = None,
+    add_rule: Annotated[
+        MaybeText,
+        "A new Standing rule: how the user wants it to behave from now on, in their words",
+    ] = None,
+    drop_rule: Annotated[
+        MaybeText, "Words of the one Standing rule the user took back, or that add_rule replaces"
+    ] = None,
 ) -> Answer:
-    """Change a task. Only what you pass changes.
-
-    When it starts is start_task_when and stop_starting_task. Finishing it is complete_task. What
-    GAIA knows about it is canvas.md and activity.md in its folder: edit those files.
-
-    A run of a task that nothing else will start again ends by finishing it, or with check_again
-    here.
-    """
+    """Change a task. Only what you pass changes; when it starts is start_task_when."""
     user_id = get_user_id(config)
     zone = await _zone(user_id)
+    run = read_agent_configurable(config)
     if who == TaskAssignee.GAIA:
-        _refuse_for_an_outside_app(read_agent_configurable(config))
+        _refuse_for_an_outside_app(run)
+    if (add_rule or drop_rule) and run.execution_mode == "background":
+        raise rule_broken(_RULES_ARE_THE_USERS)
     fields: dict[str, object] = {
         "title": title,
         "body": details,
@@ -520,6 +515,9 @@ async def update_task(
             tick_steps=tick_steps or (),
             remove_steps=remove_steps or (),
             builds_on=builds_on or (),
+            record=record,
+            add_rule=add_rule,
+            drop_rule=drop_rule,
         ),
     )
     shown = await _shown(user_id, task_id, zone)
@@ -542,10 +540,8 @@ async def start_task_when(
 ) -> Answer:
     """Give a task one more thing that starts it, besides what it has.
 
-    Before an event you have not used in this conversation, call event_fields for its real fields.
-    Key it on what names the thing you wait for (a sender's domain, an order number), not on broad
-    words, or it starts for nothing. For "the next time X happens, but only until 11", set
-    max_times=1 and until.
+    An app event is written as event_fields shows it. For "the next time X happens, but only until
+    11", set max_times=1 and until.
     """
     user_id = get_user_id(config)
     zone = await _zone(user_id)
@@ -577,14 +573,13 @@ async def stop_starting_task(
 
 
 @unit_of_work
-async def _finish(user_id: str, task_id: str, zone: str, outcome: str | None) -> None:
-    """Finish a task and put what was achieved, if anything, on its record."""
+async def _finish(user_id: str, task: TaskDocument, zone: str, record: TaskRecord) -> None:
+    """Finish a task, and keep on one of GAIA's what was achieved."""
     await writing.update_task(
-        user_id, task_id, TaskUpdateRequest(is_done=True), zone, TaskCompleter.GAIA
+        user_id, task.id, TaskUpdateRequest(is_done=True), zone, TaskCompleter.GAIA
     )
-    if outcome is not None:
-        now = datetime.now(UTC).isoformat(timespec="seconds")
-        await add_to_activity(user_id, task_id, f"- {now} Finished: {outcome}")
+    if task.assignee is TaskAssignee.GAIA:
+        await keep_record(task, record, datetime.now(UTC))
 
 
 @tool
@@ -593,16 +588,16 @@ async def _finish(user_id: str, task_id: str, zone: str, outcome: str | None) ->
 async def complete_task(
     config: RunnableConfig,
     task_id: str,
-    outcome: Annotated[str, "One or two sentences on what was achieved, for the record"],
+    outcome: Annotated[str, "What was achieved, for its log"],
+    learned: Annotated[MaybeText, "Only what would make such work go better next time"] = None,
     stop_repeating: Annotated[
-        bool, "True only when the user wants a repeating GAIA task to end for good"
+        bool, "Only when what a GAIA task repeats for is over for good"
     ] = False,
 ) -> Answer:
-    """Finish a task, with its subtasks. The user's own repeating to-do is ticked for today only.
+    """Finish a task and its subtasks as soon as its goal is met; do not wait to be told.
 
-    Finish a task of yours as soon as its goal is met: the reply came and is handled, the change is
-    live, the user confirmed. Do not wait to be told. Write what you learned in its canvas.md first.
-    One finished run never finishes a task that repeats.
+    The user's own repeating to-do is ticked for today only. A run of a task finishes it with its
+    record's done instead.
     """
     user_id = get_user_id(config)
     zone = await _zone(user_id)
@@ -614,7 +609,9 @@ async def complete_task(
             "This one repeats, and one finished run doesn't end it: leave it. If the user asked to "
             "stop it for good, set stop_repeating"
         )
-    await _finish(user_id, task_id, zone, outcome if is_gaias else None)
+    await _finish(
+        user_id, task, zone, TaskRecord(log=f"Finished: {outcome}", learned=learned or None)
+    )
     await _show(user_id, TaskCardAction.FINISHED, [task_id])
     if not is_gaias:
         return {"result": "Ticked."}
@@ -657,25 +654,19 @@ async def run_task(config: RunnableConfig, task_id: str) -> Answer:
 @_tells_refusals
 async def list_tasks(
     config: RunnableConfig,
-    who: Annotated[Who | None, "Only the user's own, or only GAIA's"] = None,
-    states: Annotated[
-        list[TaskState] | None,
-        "Only these: open (not started), running, waiting (on something outside or the user), "
-        "scheduled (once, later), standing (repeats or listens), on_demand, paused, done",
-    ] = None,
-    due_by: Annotated[str | None, "Only those due on or before this day, '2026-10-02'"] = None,
+    who: MaybeWho = None,
+    states: Annotated[States, "standing: repeats or listens. scheduled: once, later"] = None,
+    due_by: Annotated[MaybeText, "'2026-10-02'"] = None,
     needs_user: Annotated[bool, "Only those stuck until the user does something"] = False,
-    part_of: Annotated[str | None, "Only the subtasks of this task"] = None,
-    email_thread: Annotated[str | None, "Only the task about this Gmail thread"] = None,
-    flags: Annotated[list[TaskFlag] | None, "Only those with every one of these flags"] = None,
-    title_has: Annotated[
-        str | None, "Only those with these words in the title or checklist"
-    ] = None,
+    part_of: MaybeText = None,
+    email_thread: MaybeText = None,
+    flags: Flags = None,
+    title_has: MaybeText = None,
 ) -> Answer:
-    """List tasks: open ones and those finished today, or every finished one with states=['done'].
+    """List the Tasks page, the user's and GAIA's: open ones and those finished today.
 
-    Without filters it is the whole page, the user's and GAIA's. For "what's on my plate", "what
-    are you working on", "what's due this week". To find one by what it was about, search_tasks.
+    Every filter narrows it; states=['done'] adds all finished ones. For "what are my todos",
+    "what's due this week". To find one by what it was about, search_tasks.
     """
     user_id = get_user_id(config)
     zone = await _zone(user_id)

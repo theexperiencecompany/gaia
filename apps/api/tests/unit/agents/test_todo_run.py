@@ -45,6 +45,7 @@ from app.models.conversation_log_models import (
     WorkFinished,
     WorkOutcome,
 )
+from app.models.task_record_models import RunRecord
 from app.models.user_models import AuthenticatedUser, OnboardingSubdocument
 from app.services.checkpoint_thread_reset import ThreadReset
 from app.services.conversation.outcome import EntryOutcome
@@ -707,13 +708,14 @@ class TestARunThatFinishedHandsItsResultOn:
 
 
 class TestTheFinishedRunsFields:
-    def test_it_carries_the_runs_own_word_that_nothing_is_for_the_user(self) -> None:
+    def test_it_carries_what_the_run_declared(self) -> None:
         done = _done("t1")
-        quiet = done.work[0].model_copy(update={"nothing_for_user": True})
+        left = RunRecord(log="Looked", now_true="Nothing new.")
+        quiet = done.work[0].model_copy(update={"nothing_for_user": True, "record": left})
 
         finished = _finished_run(REQUEST, "t1", EntryOutcome(done.settled, done.reply, (quiet,)))
 
-        assert finished.nothing_for_user is True
+        assert (finished.nothing_for_user, finished.record) == (True, left)
         assert (finished.run_id, finished.todo_id, finished.user_id) == (
             RUN.run_id,
             RUN.todo_id,

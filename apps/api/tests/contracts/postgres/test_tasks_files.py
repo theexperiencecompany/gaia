@@ -10,16 +10,13 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 
 from app.agents.tools.coding import edit_tool, read_tool, write_tool
-from app.constants.task_work import STANDING_RULES_MAX_CHARS
 from app.constants.tasks import TaskAssignee, TaskDocumentKind
 from app.db.repositories.tasks import task_repository
 from app.models.task_models import TaskDocument, TaskExtras
 from app.schemas.tasks import TaskCreateRequest
 from app.services.gaia_task_files import (
-    STANDING_RULES_NOT_YOURS,
     GaiaTaskPathError,
     NoteConflictError,
-    NoteWriter,
     RootFile,
     TaskFile,
     read_file,
@@ -28,7 +25,6 @@ from app.services.gaia_task_files import (
 )
 from app.services.tasks import writing
 from app.services.tasks.making import make_task
-from app.services.tasks.notes import add_to_activity
 
 ME = "6812f0b3c9a14e2b7d5a9b01"
 SOMEONE_ELSE = "6812f0b3c9a14e2b7d5a9b02"
@@ -37,11 +33,7 @@ CANVAS = (
     "# Fix the thing\n\n## Standing rules\n\n## Done when\n\n## Evidence\n\n## Key Details\nk\n\n"
     "## Current State\nopen\n\n## Context\n\n## Learnings\n"
 )
-STARTED = "- 2026-10-01T08:00:03+00:00 [run_started] scheduled run"
-FINISHED = "- 2026-10-01T08:04:10+00:00 [run_finished] result sent"
-MINE = "- 2026-10-01T08:04:12+00:00 [run] triaged 10 threads"
-CHAT = NoteWriter(user_id=ME, background=False)
-RUN = NoteWriter(user_id=ME, background=True)
+PLAN = f"{CANVAS}\n## The plan\n1. Call the landlord\n"
 
 
 @pytest.fixture
@@ -113,7 +105,7 @@ async def test_a_path_under_a_session_is_pointed_at_the_real_one(task: TaskDocum
 
 async def test_files_nobody_wrote_read_as_empty(task: TaskDocument) -> None:
     assert await _says(task, "canvas.md") == CANVAS
-    for name in ("activity.md", "sources.md", "log.md"):
+    for name in ("activity.md", "log.md"):
         assert await _says(task, name) == ""
 
 
@@ -126,113 +118,97 @@ async def test_the_index_and_meta_show_the_task_as_it_stands(task: TaskDocument)
     assert '"assignee": "gaia"' in meta
 
 
+async def test_a_document_the_task_is_about_is_edited_in_a_section_of_its_own(
+    task: TaskDocument,
+) -> None:
+    assert await write_file(await _open(task, "canvas.md"), ME, PLAN) is None
+    assert await _says(task, "canvas.md") == PLAN
+
+
 async def test_a_canvas_missing_sections_gets_them(task: TaskDocument) -> None:
-    refused = await write_file(
-        await _open(task, "canvas.md"), CHAT, "# New\n\n## Key Details\nmine\n"
-    )
-    assert refused is None
-    saved = await _says(task, "canvas.md")
-    assert "## Key Details\nmine" in saved
-    for section in ("Standing rules", "Done when", "Current State", "Learnings"):
-        assert saved.count(f"## {section}") == 1
+    without = CANVAS.replace("## Done when\n\n", "")
+    assert await write_file(await _open(task, "canvas.md"), ME, without) is None
+    assert await _says(task, "canvas.md") == CANVAS
+
+
+@pytest.mark.parametrize(
+    ("section", "body"),
+    [
+        ("Standing rules", CANVAS.replace("rules\n", "rules\n- reply in French\n")),
+        ("Key Details", CANVAS.replace("\nk\n", "\nk2\n")),
+        ("Current State", CANVAS.replace("\nopen\n", "\ndone\n")),
+        ("Current State", CANVAS.replace("## Current State\nopen\n\n", "")),
+        ("Learnings", f"{CANVAS}\nask earlier\n"),
+    ],
+    ids=["a rule", "a detail", "the state", "the state dropped", "a lesson"],
+)
+async def test_what_a_record_keeps_cannot_be_changed_in_the_file(
+    task: TaskDocument, section: str, body: str
+) -> None:
+    refused = await write_file(await _open(task, "canvas.md"), ME, body)
+    assert refused is not None
+    assert f"not saved: {section} cannot be changed" in refused
+    assert "finish_task's record" in refused
+    assert await _says(task, "canvas.md") == CANVAS
 
 
 @pytest.mark.parametrize(
     ("body", "problem"),
     [
-        (f"{CANVAS}\n## Learnings\nagain\n", 'merge the 2 "## Learnings" sections'),
+        (f"{PLAN}\n## The plan\nagain\n", 'merge the 2 "## The plan" sections'),
         (f"{CANVAS}\n## Activity Log (append)\n- ran\n", '"## Activity Log (append)"'),
-        (f"{CANVAS}\n### 2026-09-26 research\n- found\n", "dated"),
-        (
-            CANVAS.replace(
-                "## Standing rules\n",
-                f"## Standing rules\n{'r' * (STANDING_RULES_MAX_CHARS + 1)}\n",
-            ),
-            'shorten "## Standing rules"',
-        ),
+        (CANVAS.replace("## Context\n", "## Context\n### 2026-09-26 research\n"), "dated"),
     ],
-    ids=["a section twice", "a log", "a dated entry", "rules too long"],
+    ids=["a section twice", "a log", "a dated entry"],
 )
 async def test_a_canvas_out_of_shape_is_refused_and_nothing_is_lost(
     task: TaskDocument, body: str, problem: str
 ) -> None:
-    refused = await write_file(await _open(task, "canvas.md"), CHAT, body)
+    refused = await write_file(await _open(task, "canvas.md"), ME, body)
     assert refused is not None
     assert problem in refused
     assert await _says(task, "canvas.md") == CANVAS
 
 
-async def test_only_the_users_own_turn_may_change_a_standing_rule(task: TaskDocument) -> None:
-    ruled = CANVAS.replace("## Standing rules\n", "## Standing rules\n- reply in English\n")
-    refused = await write_file(await _open(task, "canvas.md"), RUN, ruled)
-    assert refused == STANDING_RULES_NOT_YOURS
-    assert await write_file(await _open(task, "canvas.md"), CHAT, ruled) is None
-    moved = ruled.replace("## Current State\nopen", "## Current State\nretried")
-    assert await write_file(await _open(task, "canvas.md"), RUN, moved) is None
-    assert await _says(task, "canvas.md") == moved
-
-
-@pytest.mark.parametrize(
-    "rewrite",
-    [MINE, STARTED.replace("scheduled", "manual"), f"{STARTED}, then abandoned"],
-    ids=["dropped", "edited", "run on"],
-)
-async def test_the_activity_log_never_loses_an_entry(task: TaskDocument, rewrite: str) -> None:
-    await add_to_activity(ME, task.id, STARTED)
-    refused = await write_file(await _open(task, "activity.md"), RUN, rewrite)
-    assert refused is not None
-    assert "append-only" in refused
-    assert await _says(task, "activity.md") == STARTED
-
-
-async def test_an_entry_copied_back_into_the_log_is_not_added_again(task: TaskDocument) -> None:
-    for entry in (STARTED, FINISHED):
-        await add_to_activity(ME, task.id, entry)
-    log = f"{STARTED}\n{FINISHED}"
-    copied = f"{log}\n{STARTED}\n{FINISHED}\n{MINE}\n{MINE}"
-    assert await write_file(await _open(task, "activity.md"), RUN, copied) is None
-    assert await _says(task, "activity.md") == f"{log}\n{MINE}"
-    # A line with no time of its own may be true of two days.
-    undated = f"{log}\n{MINE}\n### 2026-10-01\n- nothing new\n### 2026-10-02\n- nothing new"
-    assert await write_file(await _open(task, "activity.md"), RUN, undated) is None
-    assert await _says(task, "activity.md") == undated
-
-
-@pytest.mark.parametrize("name", ["log.md", "meta.json"])
+@pytest.mark.parametrize("name", ["activity.md", "log.md", "meta.json"])
 async def test_what_gaia_writes_itself_cannot_be_edited(task: TaskDocument, name: str) -> None:
-    refused = await write_file(await _open(task, name), CHAT, "x")
+    refused = await write_file(await _open(task, name), ME, "x")
     assert refused is not None
     assert name in refused
-    index = await write_file(RootFile("index.md"), CHAT, "x")
+    index = await write_file(RootFile("index.md"), ME, "x")
     assert index is not None
     assert "generated" in index
 
 
 async def test_the_second_of_two_writers_is_told_to_read_again(task: TaskDocument) -> None:
     first, second = await _open(task, "canvas.md"), await _open(task, "canvas.md")
-    mine = CANVAS.replace("open", "waiting for Priya")
-    assert await write_file(first, RUN, mine) is None
+    assert await write_file(first, ME, PLAN) is None
     with pytest.raises(NoteConflictError):
-        await write_file(second, RUN, CANVAS.replace("open", "done"))
-    assert await _says(task, "canvas.md") == mine
+        await write_file(second, ME, PLAN.replace("Call", "Write to"))
+    assert await _says(task, "canvas.md") == PLAN
 
 
-async def test_two_who_both_found_no_file_do_not_both_write_it(task: TaskDocument) -> None:
-    first, second = await _open(task, "activity.md"), await _open(task, "activity.md")
-    assert await write_file(first, RUN, STARTED) is None
+async def test_two_who_both_found_no_canvas_do_not_both_write_it(task: TaskDocument) -> None:
+    bare = await task_repository.create(
+        TaskDocument(id=SAME_TAIL[0], user_id=ME, title="Bare", assignee=TaskAssignee.GAIA)
+    )
+    path = f"gaia-tasks/{bare.id}/canvas.md"
+    first, second = await resolve(path, ME), await resolve(path, ME)
+    assert first is not None and second is not None
+    mine = "# Bare\n\n## The plan\nmine\n"
+    assert await write_file(first, ME, mine) is None
     with pytest.raises(NoteConflictError):
-        await write_file(second, RUN, MINE)
-    assert await _says(task, "activity.md") == STARTED
+        await write_file(second, ME, mine.replace("mine", "yours"))
 
 
 async def test_notes_about_a_deleted_task_say_it_is_gone(task: TaskDocument) -> None:
     ref = await _open(task, "canvas.md")
     await writing.delete_task(ME, task.id)
-    refused = await write_file(ref, RUN, CANVAS.replace("open", "done"))
+    refused = await write_file(ref, ME, PLAN)
     assert refused == f"Error: the task {task.id} no longer exists."
 
 
-async def test_the_file_tools_read_write_and_edit_a_tasks_notes_without_a_sandbox(
+async def test_the_file_tools_read_write_and_edit_a_canvas_without_a_sandbox(
     task: TaskDocument,
 ) -> None:
     """The notes live in the database, so an agent with no sandbox at all still works on them."""
@@ -240,19 +216,17 @@ async def test_the_file_tools_read_write_and_edit_a_tasks_notes_without_a_sandbo
         configurable={"user_id": ME}, metadata={"user_id": ME, "conversation_id": "conv-1"}
     )
     folder = f"/workspace/gaia-tasks/fix-the-thing-{task.id[-8:]}"
-    path = f"{folder}/activity.md"
+    path = f"{folder}/canvas.md"
     with (
         patch.object(read_tool, "acquire_sandbox", side_effect=AssertionError("no sandbox")),
         patch.object(write_tool, "acquire_sandbox", side_effect=AssertionError("no sandbox")),
         patch.object(edit_tool, "acquire_sandbox", side_effect=AssertionError("no sandbox")),
     ):
-        entry = "- 2026-12-01T09:00:00+00:00 called the landlord\n"
-        assert "Error" not in await write_tool.write.ainvoke(
-            {"path": path, "content": entry}, config
-        )
-        edit = {"path": path, "old_string": "landlord\n", "new_string": "landlord, he agreed\n"}
+        written = await write_tool.write.ainvoke({"path": path, "content": PLAN}, config)
+        assert not written.startswith("Error")
+        edit = {"path": path, "old_string": "Call the", "new_string": "Write to the"}
         await edit_tool.edit.ainvoke(edit, config)
-        assert "called the landlord" in await read_tool.read.ainvoke({"path": path}, config)
-        nowhere = f"{folder}/plans.md"
-        refused = await write_tool.write.ainvoke({"path": nowhere, "content": "x"}, config)
-        assert refused.startswith("Error:") and "not an editable notes file" in refused
+        assert "Write to the landlord" in await read_tool.read.ainvoke({"path": path}, config)
+        for nowhere in (f"{folder}/plans.md", f"{folder}/activity.md"):
+            refused = await write_tool.write.ainvoke({"path": nowhere, "content": "x"}, config)
+            assert refused.startswith("Error:") and "cannot be written" in refused

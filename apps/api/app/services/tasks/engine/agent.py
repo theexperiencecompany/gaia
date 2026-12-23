@@ -45,7 +45,7 @@ from app.models.workflow_models import TriggerType
 from app.services.conversation_service import get_or_create_task_conversation
 from app.services.quiet_hours import message_class
 from app.services.tasks.engine.delivering import deliver
-from app.services.tasks.engine.prompt import brief_run
+from app.services.tasks.engine.prompt import brief_run, how_to_end
 from app.services.tasks.engine.shortcuts import (
     Replayed,
     playbook_brief,
@@ -131,7 +131,7 @@ async def _go_on_with_answer(
         task,
         run,
         _Brief(
-            words=answer.note
+            words=f"{answer.note}\n\n{how_to_end(task, triggers, [])}"
             if chat_id is not None
             else await brief_run(task, run, [], opens_with=answer),
             todo_run=_named(task, run, [], triggers, approved=answer.approved),
@@ -238,6 +238,7 @@ async def _done(
         trace=trace,
         conversation_id=finished.conversation_id,
         delivery=await _tell(task, finished, is_repeating=is_repeating),
+        record=finished.record,
     )
 
 

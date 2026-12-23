@@ -16,8 +16,6 @@ import posixpath
 import time
 from typing import cast
 
-from langchain_core.runnables import RunnableConfig
-
 from app.agents.workspace.paths import (
     WORKSPACE_ROOT,
     MountRole,
@@ -31,20 +29,12 @@ from app.models.agent_models import (
     current_stream_writer,
     get_session_id,
     get_user_id,
-    read_agent_configurable,
 )
-from app.services import gaia_task_files
 from app.services.sandbox import CodingSandbox
 from app.utils.narrowing import is_json_object
 from shared.py.wide_events import log
 
 _SESSION_EVENT_KEYS = ("bash_data", "file_data", "artifact_data")
-
-
-def note_writer(config: RunnableConfig, user_id: str) -> gaia_task_files.NoteWriter:
-    """Name who writes a task's notes: the user, present unless this is a background run."""
-    background = read_agent_configurable(config).execution_mode == "background"
-    return gaia_task_files.NoteWriter(user_id=user_id, background=background)
 
 
 def canonical_path(path: str, *, session_id: str | None) -> tuple[str, MountRole, str | None]:

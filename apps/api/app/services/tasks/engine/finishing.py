@@ -29,6 +29,7 @@ from app.db.repositories.task_runs import task_run_repository
 from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.repositories.tasks import task_repository
 from app.db.unit_of_work import unit_of_work
+from app.memory.user_time import resolve_user_timezone
 from app.models.task_models import (
     RunResult,
     TaskDocument,
@@ -38,6 +39,7 @@ from app.models.task_models import (
     TaskTriggerUpdate,
     TaskUpdate,
 )
+from app.models.task_record_models import RunRecord, moment_of
 from app.models.workflow_execution_models import RunEndReason, RunMode
 from app.services.question_service import open_question_of
 from app.services.scheduler_metrics import (
@@ -54,6 +56,7 @@ from app.services.tasks.engine.failing import owe_the_bad_news
 from app.services.tasks.engine.next_look import gaias_check, look_at
 from app.services.tasks.engine.one_by_one import one_by_one
 from app.services.tasks.keeping_up import state_changed
+from app.services.tasks.record import keep_record
 from app.services.tasks.state import has_nothing_left, is_repeating, starts_again
 from shared.py.wide_events import log
 
@@ -142,10 +145,38 @@ async def _settle_task(
     is_over = result.status == "success" and not result.is_waiting
     if task.completed_at is not None or (is_over and is_repeating(triggers)):
         await tell_followers(task.user_id, task.id, run.id, now)
-    if result.ends_task and task.completed_at is None:
-        await close(task, TaskCompleter.SYSTEM, now)
+    if result.record is not None:
+        await keep_record(task, result.record, now)
+    record = result.record
+    if task.completed_at is not None:
+        return
+    if result.ends_task or (record is not None and record.done is not None):
+        await close(task, TaskCompleter.SYSTEM if result.ends_task else TaskCompleter.GAIA, now)
+    elif record is not None and record.check_again is not None:
+        await _look_again_as_said(task, triggers, record, record.check_again, now)
     elif result.status == "success":
         await _plan_what_is_next(task, triggers, now, is_waiting=result.is_waiting)
+
+
+@unit_of_work
+async def _look_again_as_said(
+    task: TaskDocument,
+    triggers: list[TaskTriggerDocument],
+    record: RunRecord,
+    check_again: str,
+    now: datetime,
+) -> None:
+    """Plan the next look a run asked for in its record; one the user switched off meanwhile gets none."""
+    if not task.is_live:
+        return
+    zone = (await resolve_user_timezone(task.user_id)).tzinfo
+    at = max(now, min(moment_of(check_again, now, zone), now + MAX_NEXT_CHECK_AHEAD))
+    await look_at(task, at, triggers)
+    await task_repository.update(
+        task.id,
+        user_id=task.user_id,
+        update=TaskUpdate(waiting_on=record.waits_on, waiting_for=record.waiting_for),
+    )
 
 
 def _count_it(result: RunResult) -> None:

@@ -59,6 +59,8 @@ pytestmark = pytest.mark.e2e
 
 #: A brief whose todo wakes GAIA again on its own, so a schedule finish needs no work this run.
 _WAKES_AGAIN = f"Execute the scheduled task: wrap up\n\n{task_run_prompts.TASK_WAKES_AGAIN_BRIEF}"
+#: What a run of a task leaves the next one.
+_RECORD = {"log": "Reminded them", "now_true": "Reminded today."}
 
 
 def plan(*contents: str, plan_id: str = "p1") -> ToolCall:
@@ -270,7 +272,7 @@ class TestPlanInTheThread:
 class TestTermination:
     async def test_finish_task_ends_the_run_with_its_own_result(self):
         """finish_task's result becomes the message the parent reads, not the model's trailing prose."""
-        finish = {"result": "Reminded.", "outcome": "schedule"}
+        finish = {"result": "Reminded.", "outcome": "schedule", "record": _RECORD}
         async with executor_graph(
             [call("finish_task", finish, call_id="f1"), "unreachable"]
         ) as graph:
@@ -301,7 +303,11 @@ class TestTermination:
                 call(
                     "update_steps", {"updates": [{"content": "late", "status": "cancelled"}]}, "u1"
                 ),
-                call("finish_task", {"result": "Done.", "outcome": "schedule"}, "f2"),
+                call(
+                    "finish_task",
+                    {"result": "Done.", "outcome": "schedule", "record": _RECORD},
+                    "f2",
+                ),
                 "unreachable",
             ]
         ) as graph:
@@ -336,7 +342,7 @@ class TestTermination:
     async def test_finish_task_without_a_result_terminates_with_no_answer(self):
         """A missing result ends the run with no answer, which is never reported as done."""
         async with executor_graph(
-            [call("finish_task", {"outcome": "schedule"}, call_id="f1")]
+            [call("finish_task", {"outcome": "schedule", "record": _RECORD}, call_id="f1")]
         ) as graph:
             run = await run_graph(graph, _WAKES_AGAIN)
 
@@ -649,8 +655,16 @@ class TestARepeatingTasksRunIsNotSentBack:
 
     SCRIPT = (
         plan("remind the user to call mom"),
-        call("finish_task", {"result": "Reminded.", "outcome": "schedule"}, call_id="f1"),
-        call("finish_task", {"result": "Reminded again.", "outcome": "schedule"}, call_id="f2"),
+        call(
+            "finish_task",
+            {"result": "Reminded.", "outcome": "schedule", "record": _RECORD},
+            call_id="f1",
+        ),
+        call(
+            "finish_task",
+            {"result": "Reminded again.", "outcome": "schedule", "record": _RECORD},
+            call_id="f2",
+        ),
     )
 
     async def test_its_schedule_outcome_ends_the_run_on_the_first_finish(self):
@@ -663,11 +677,31 @@ class TestARepeatingTasksRunIsNotSentBack:
         )
 
     async def test_a_schedule_with_nothing_to_wake_gaia_is_still_sent_back(self):
-        async with executor_graph(self.SCRIPT) as graph:
+        finish = call("finish_task", {"result": "Reminded.", "outcome": "schedule"}, call_id="f1")
+        async with executor_graph([plan("remind the user to call mom"), finish]) as graph:
             run = await run_graph(graph, "check on me later about calling mom", recursion_limit=6)
 
         refused = run.results_from(FINISH_NODE)[0]
         assert "schedule was declared but no task of yours was left to wake you" in refused
+
+
+class TestARunOfATaskLeavesARecord:
+    async def test_one_that_forgets_it_is_sent_back_and_the_next_finish_is_taken(self):
+        """The next run starts from an empty thread: what this one does not record, it never learns."""
+        forgot = {"result": "Reminded.", "outcome": "schedule"}
+        async with executor_graph(
+            [
+                call("finish_task", forgot, call_id="f1"),
+                call("finish_task", {**forgot, "record": _RECORD}, call_id="f2"),
+                "unreachable",
+            ]
+        ) as graph:
+            run = await run_graph(graph, _WAKES_AGAIN)
+
+        refused, taken = run.results_from(FINISH_NODE)
+        assert "a run of a task ends with finish_task and its record" in refused
+        assert taken == "Reminded."
+        assert run.nodes() == [AGENT_NODE, FINISH_NODE, AGENT_NODE, FINISH_NODE]
 
 
 class TestThreadContinuity:

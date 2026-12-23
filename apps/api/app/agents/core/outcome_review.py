@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import NamedTuple
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolCall, ToolMessage
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from app.agents.core.delegation_window import current_delegation, running_turn_start
 from app.agents.core.run_progress import call_key
@@ -26,6 +26,8 @@ from app.constants.agents import (
     OUTCOME_OWNER_ARG,
     OUTCOME_WAKING_ARGS,
     TASK_REARM_TAG,
+    TASK_RUN_TAGS,
+    TASK_STAYS_TAG,
     TASK_WAKES_AGAIN_TAG,
     OutcomeState,
 )
@@ -37,12 +39,21 @@ from app.constants.llm import (
     LOOP_GUARD_POINTER_KWARG,
 )
 from app.constants.tasks import TaskAssignee
+from app.models.task_record_models import RunRecord
 from app.override.langgraph_bigtool.utils import State, WorkRecord
 
 #: WorkRecord lives beside State, which holds it; callers still read it from here.
 __all__ = ["WorkRecord"]
 
 _HELD_BACK_STATUSES = frozenset({"pending", "denied"})
+_NO_RECORD = (
+    "a run of a task ends with finish_task and its record: log, now_true, and done or check_again "
+    "when nothing else starts the task again"
+)
+_RECORD_OF_NO_TASK = (
+    "record is for a run of a task, and this is not one: leave it out, and keep notes on a task "
+    "with update_task"
+)
 
 
 @dataclass(frozen=True)
@@ -163,19 +174,22 @@ def _briefed_with(delegation: Sequence[AnyMessage], tag: str) -> bool:
     return any(line.strip() == tag for line in extract_text_content(task.content).splitlines())
 
 
-def task_left_asleep(
-    delegation: Sequence[AnyMessage], folded: Sequence[WorkRecord] = ()
+def _left_asleep(
+    delegation: Sequence[AnyMessage], folded: Sequence[WorkRecord], record: RunRecord
 ) -> str | None:
     """Name how this run left its task with no next step, if it did.
 
     A run briefed with the re-arm tag has nothing else to wake it, so it must finish the task or
     say when to look next. Creating a task without a next step is refused in code.
     """
-    if _briefed_with(delegation, TASK_REARM_TAG) and not any(
-        _keeps_a_task_awake(w.call) for w in _work_done(delegation, folded)
-    ):
-        return "the task was left open with no next check, so nothing will look at it again"
-    return None
+    if record.done or record.check_again or not _briefed_with(delegation, TASK_REARM_TAG):
+        return None
+    if any(_keeps_a_task_awake(w.call) for w in _work_done(delegation, folded)):
+        return None
+    return (
+        "the record leaves the task open with no next check, so nothing will look at it again: "
+        "say done or check_again"
+    )
 
 
 @dataclass(frozen=True)
@@ -193,6 +207,8 @@ class OutcomeReview:
     nothing_for_user: bool = False
     #: The question the run ended waiting on (ask_user); it declares no outcome.
     asked: str | None = None
+    #: How a run of a task leaves it; None outside one, and when its declaration has a problem.
+    record: RunRecord | None = None
 
     @property
     def verified(self) -> bool:
@@ -208,6 +224,7 @@ class _FinishArgs(BaseModel):
 
     outcome: object = None
     nothing_for_user: object = None
+    record: object = None
 
     @classmethod
     def of(cls, call: ToolCall) -> _FinishArgs:
@@ -219,15 +236,15 @@ class _FinishArgs(BaseModel):
         return OutcomeState(raw) if isinstance(raw, str) and raw in OutcomeState else None
 
 
-def _finish_args(delegation: Sequence[AnyMessage]) -> _FinishArgs:
-    """Return what the delegation's last finish_task call declared; nothing when it made none."""
+def _finish_args(delegation: Sequence[AnyMessage]) -> _FinishArgs | None:
+    """Return what the delegation's last finish_task call declared; None when it made none."""
     for message in reversed(delegation):
         if not isinstance(message, AIMessage):
             continue
         for call in message.tool_calls:
             if _is_finish_task(call):
                 return _FinishArgs.of(call)
-    return _FinishArgs()
+    return None
 
 
 def _asked(delegation: Sequence[AnyMessage]) -> str | None:
@@ -249,29 +266,60 @@ def review_outcome(
 ) -> OutcomeReview:
     """Check the declared outcome against this delegation's successful calls and its work list.
 
-    A run that ended asking the user declares nothing: it waits, and its answer continues it.
+    A run that ended asking the user declares nothing: it waits, and its answer continues it. Nor
+    does one that ended in plain text, which the finish gate let stop or wound down.
     """
     if (asked := _asked(delegation)) is not None:
         return OutcomeReview(None, None, asked=asked)
     finish = _finish_args(delegation)
-    problem = _unbacked(finish.declared, delegation, folded, todos)
+    if finish is None:
+        return NOT_REVIEWED
+    record = _record_of(finish.record, delegation, folded)
+    problem = (
+        record
+        if isinstance(record, str)
+        else _unbacked(finish.declared, record, delegation, folded, todos)
+    )
     return OutcomeReview(
         finish.declared,
         problem,
         finish.nothing_for_user is True,
+        record=record if problem is None and isinstance(record, RunRecord) else None,
     )
+
+
+def _record_of(
+    sent: object, delegation: Sequence[AnyMessage], folded: Sequence[WorkRecord]
+) -> RunRecord | str | None:
+    """Read the record a task's run ends with, or say what is wrong with it; None outside such a run."""
+    if not any(_briefed_with(delegation, tag) for tag in TASK_RUN_TAGS):
+        return None if sent is None else _RECORD_OF_NO_TASK
+    if sent is None:
+        return _NO_RECORD
+    try:
+        record = RunRecord.model_validate(sent)
+    except ValidationError as unreadable:
+        return "the record cannot be read: " + "; ".join(
+            f"{'.'.join(str(part) for part in error['loc'])}: {error['msg']}"
+            for error in unreadable.errors(include_url=False, include_input=False)
+        )
+    if record.done and record.check_again:
+        return "the record says both done and check_again: a finished task is not looked at again"
+    if record.done and _briefed_with(delegation, TASK_STAYS_TAG):
+        return "this task stays after a run, so its record cannot say done"
+    return _left_asleep(delegation, folded, record) or record
 
 
 def _unbacked(
     declared: OutcomeState | None,
+    record: RunRecord | None,
     delegation: Sequence[AnyMessage],
     folded: Sequence[WorkRecord],
     todos: Sequence[Step],
 ) -> str | None:
     """Name why this delegation's evidence does not back the declared outcome, if it does not."""
-    asleep = task_left_asleep(delegation, folded)
-    if declared is None or asleep:
-        return asleep
+    if declared is None:
+        return None
     work = _work_done(delegation, folded)
     calls = [w.call for w in work]
     if declared is OutcomeState.DONE and not calls:
@@ -280,7 +328,9 @@ def _unbacked(
         return "done was declared with work-list items still open: " + _named(still_open)
     if (
         declared is OutcomeState.SCHEDULE
+        and not (record is not None and record.check_again)
         and not _briefed_with(delegation, TASK_WAKES_AGAIN_TAG)
+        and not _briefed_with(delegation, TASK_STAYS_TAG)
         and not any(_wakes_later(c) for c in calls)
     ):
         return "schedule was declared but no task of yours was left to wake you"
@@ -415,8 +465,8 @@ def finish_gate(state: State) -> str | None:
         return "work-list items are still open: " + _named(still_open)
     if reply_promises_future_work(last):
         return "the reply promises work that will never run"
-    if asleep := task_left_asleep(delegation, folded):
-        return asleep
+    if any(_briefed_with(delegation, tag) for tag in TASK_RUN_TAGS):
+        return _NO_RECORD
     if not _work_done(delegation, folded):
         return "no work call succeeded"
     return None

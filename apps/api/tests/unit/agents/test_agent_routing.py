@@ -398,10 +398,12 @@ class TestFinishGateWiring:
         assert result["messages"][-1].content == stop.content
 
     @staticmethod
-    def _finish(outcome: str | None = "schedule") -> AIMessage:
-        args: dict[str, str] = {"result": "ok"}
+    def _finish(outcome: str | None = "schedule", *, of_a_task: bool = True) -> AIMessage:
+        args: dict[str, object] = {"result": "ok"}
         if outcome is not None:
             args["outcome"] = outcome
+        if of_a_task:
+            args["record"] = {"log": "Looked", "now_true": "Nothing new."}
         return AIMessage(
             content="",
             tool_calls=[{"name": FINISH_TASK_NAME, "args": args, "id": "f1"}],
@@ -416,7 +418,7 @@ class TestFinishGateWiring:
         ]
 
     @pytest.mark.asyncio
-    async def test_a_plain_stop_with_no_work_done_is_sent_back_until_it_finishes(self):
+    async def test_a_plain_stop_of_a_tasks_run_is_sent_back_until_it_leaves_a_record(self):
         graph = self._compile_executor(
             BindableToolsFakeModel(responses=[AIMessage(content="All done."), self._finish()])
         )
@@ -427,7 +429,7 @@ class TestFinishGateWiring:
         )
 
         [refusal] = self._refusals(result)
-        assert "Not finished: no work call succeeded" in refusal
+        assert "Not finished: a run of a task ends with finish_task and its record" in refusal
         assert result["messages"][-1].name == FINISH_TASK_NAME
 
     @pytest.mark.asyncio
@@ -505,7 +507,9 @@ class TestFinishGateWiring:
     @pytest.mark.asyncio
     async def test_a_finished_run_is_not_taxed(self):
         """Done work declared done must end on the first finish, not pay an extra call."""
-        graph = self._compile_executor(BindableToolsFakeModel(responses=[self._finish("done")]))
+        graph = self._compile_executor(
+            BindableToolsFakeModel(responses=[self._finish("done", of_a_task=False)])
+        )
 
         result = await graph.ainvoke(
             {"messages": self._worked_thread(), "todos": []},
@@ -531,16 +535,14 @@ class TestFinishGateWiring:
         assert result["messages"][-1].content == "Finished."
 
     @pytest.mark.asyncio
-    async def test_a_plain_text_stop_that_strands_a_task_is_sent_back(self):
+    async def test_a_record_that_strands_a_task_is_sent_back(self):
         """A scheduled run spends the check that woke it; stopping without closing or re-checking is the forever-open task."""
         thread = [
             HumanMessage(content=f"Execute the scheduled task: ship it\n\n{TASK_REARM_BRIEF}"),
             AIMessage(content="", tool_calls=[{"name": "read", "args": {}, "id": "c1"}]),
             ToolMessage(content="canvas", tool_call_id="c1", name="read"),
         ]
-        graph = self._compile_executor(
-            BindableToolsFakeModel(responses=[AIMessage(content="Still waiting.")])
-        )
+        graph = self._compile_executor(BindableToolsFakeModel(responses=[self._finish("done")]))
         config = {"configurable": {"thread_id": "gate-asleep"}, "recursion_limit": 3}
 
         with pytest.raises(GraphRecursionError):
@@ -565,9 +567,7 @@ class TestFinishGateWiring:
             ),
             ToolMessage(content="Updated", tool_call_id="c1", name="update_task"),
         ]
-        graph = self._compile_executor(
-            BindableToolsFakeModel(responses=[AIMessage(content="Checked again in 3 days.")])
-        )
+        graph = self._compile_executor(BindableToolsFakeModel(responses=[self._finish()]))
 
         result = await graph.ainvoke(
             {"messages": thread, "todos": []},

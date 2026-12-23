@@ -22,8 +22,6 @@ from tests.e2e._harness.agent_requests import AGENTS, DONE, agent_requests, load
 pytestmark = pytest.mark.e2e
 
 LARGEST_TOOL = 1_800
-#: One tool puts anything on the Tasks page, and carries every way a task can start.
-LARGER_BY_DESIGN = {"create_task": 3_400}
 
 
 class Limits(NamedTuple):
@@ -35,7 +33,7 @@ class Limits(NamedTuple):
 
 LIMITS = {
     AgentTier.COMMS: Limits(tools=6_600, prompt=18_800),
-    AgentTier.EXECUTOR: Limits(tools=16_200, prompt=14_700),
+    AgentTier.EXECUTOR: Limits(tools=12_700, prompt=14_700),
     AgentTier.SPAWN: Limits(tools=3_800, prompt=100),
 }
 
@@ -61,12 +59,7 @@ async def test_no_tool_gaia_defines_passes_the_largest_schema_allowed() -> None:
 
     sizes = {name: _size(convert_to_openai_tool(tool)) for name, tool in tools.items()}
 
-    too_large = {
-        name: size
-        for name, size in sizes.items()
-        if size > LARGER_BY_DESIGN.get(name, LARGEST_TOOL)
-    }
-    assert too_large == {}
+    assert {name: size for name, size in sizes.items() if size > LARGEST_TOOL} == {}
 
 
 async def test_every_tool_the_prompt_says_to_load_by_name_loads_and_is_not_already_bound() -> None:

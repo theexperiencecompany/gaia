@@ -16,6 +16,7 @@ from app.db.unit_of_work import unit_of_work
 from app.models.mail_thread_models import MailDecision, MailThread, ThreadState
 from app.models.outbox_models import Owed
 from app.models.task_models import TaskAnswer, TaskDocument, TaskUpdate
+from app.models.task_record_models import TaskRecord
 from app.services.hil.utils import untrusted_fence
 from app.services.question_service import close_question, open_question_of
 from app.services.tasks.engine.closing import close
@@ -27,7 +28,7 @@ from app.services.tasks.jobs.mail_thread.states import FLAGS
 from app.services.tasks.jobs.mail_thread.timing import closes_at, nudge_at
 from app.services.tasks.jobs.shape import JobRun, Writer
 from app.services.tasks.keeping_up import state_changed
-from app.services.tasks.record import TaskRecord, keep_record
+from app.services.tasks.record import keep_record
 from app.utils.general_utils import clip_text
 
 #: How much of the thread the agent is given beside its work.

@@ -17,7 +17,6 @@ from app.services.canvas_markdown import (
     normalize_canvas,
     section_body,
     split_legacy_canvas,
-    standing_rules_changed,
     with_missing_sections,
 )
 
@@ -607,47 +606,6 @@ class TestStandingRules:
         assert canvas_problems(canvas) == []
 
 
-class TestStandingRulesChanged:
-    """Whether a rewrite said anything new under Standing rules, ignoring its comment and spacing."""
-
-    RULE = "- 2026-11-30: reply in English"
-
-    def _canvas(self, rules: str) -> str:
-        return f"# T\n\n## Standing rules\n{rules}\n\n## Current State\nopen\n"
-
-    def test_the_same_rules_around_a_changed_section_are_unchanged(self) -> None:
-        before = self._canvas(self.RULE)
-        after = before.replace("open", "replied")
-
-        assert standing_rules_changed(before, after) is False
-
-    def test_a_dropped_comment_and_spacing_are_unchanged(self) -> None:
-        before = self._canvas(f"<!-- the user's own words -->\n{self.RULE}")
-        after = self._canvas(f"\n   {self.RULE}   \n\n")
-
-        assert standing_rules_changed(before, after) is False
-
-    def test_an_added_rule_is_a_change(self) -> None:
-        before = self._canvas(self.RULE)
-        after = self._canvas(f"{self.RULE}\n- 2026-12-01: no parallel pending requests")
-
-        assert standing_rules_changed(before, after) is True
-
-    def test_a_reworded_rule_is_a_change(self) -> None:
-        assert (
-            standing_rules_changed(
-                self._canvas(self.RULE), self._canvas("- 2026-11-30: reply in French")
-            )
-            is True
-        )
-
-    def test_a_first_rule_on_a_todo_with_no_canvas_is_a_change(self) -> None:
-        assert standing_rules_changed(None, self._canvas(self.RULE)) is True
-
-    def test_an_empty_section_on_a_todo_with_no_canvas_is_unchanged(self) -> None:
-        assert standing_rules_changed(None, self._canvas("<!-- the user's own words -->")) is False
-
-
 class TestSectionHeadingCase:
     """One Standing rules section whatever its casing: "## Standing Rules" is the same section."""
 
@@ -846,3 +804,56 @@ class TestWithSectionReplaced:
         )
 
         assert out == "## Current State\nNow\nStanding rules\nObey\n"
+
+
+class TestWithLineAdded:
+    TEXT = (
+        "# Plan\n\n## Learnings\n<!-- on completion -->\n- Sarah answers in 2 days\n\n## Mine\nx\n"
+    )
+
+    def test_it_joins_the_end_of_its_section(self) -> None:
+        assert canvas_markdown.with_line_added(self.TEXT, "Learnings", " ask \n early ") == (
+            "# Plan\n\n## Learnings\n- Sarah answers in 2 days\n- ask early\n\n## Mine\nx\n"
+        )
+
+    @pytest.mark.parametrize("said", ["Sarah answers in 2 days", "- Sarah answers  in 2 days"])
+    def test_one_said_before_is_not_said_again(self, said: str) -> None:
+        assert canvas_markdown.with_line_added(self.TEXT, "Learnings", said) == self.TEXT
+
+    def test_a_first_line_makes_its_section(self) -> None:
+        assert canvas_markdown.with_line_added("# Plan\n", "Learnings", "ask early") == (
+            "# Plan\n\n## Learnings\n- ask early\n"
+        )
+
+
+class TestWithNamedLines:
+    TEXT = (
+        "# Plan\n\n## Key Details\nRahul runs legal.\n- Thread ID: 18f3\n* **pid**: 12\n"
+        "\n## Current State\nopen\n"
+    )
+
+    def _details(self, values: dict[str, str]) -> str | None:
+        return section_body(
+            canvas_markdown.with_named_lines(self.TEXT, "Key Details", values), "Key Details"
+        )
+
+    def test_a_name_used_before_is_replaced_whatever_its_casing_or_marks(self) -> None:
+        assert self._details({"thread id": "99a", "pid": "40\n1"}) == (
+            "Rahul runs legal.\n- thread id: 99a\n- pid: 40 1"
+        )
+
+    def test_a_new_name_is_added_and_the_rest_stays(self) -> None:
+        assert self._details({"issue": "LIN-4"}) == (
+            "Rahul runs legal.\n- Thread ID: 18f3\n* **pid**: 12\n- issue: LIN-4"
+        )
+
+    def test_an_empty_value_drops_the_name(self) -> None:
+        assert self._details({"pid": ""}) == "Rahul runs legal.\n- Thread ID: 18f3"
+
+    def test_a_name_that_only_starts_like_another_is_its_own(self) -> None:
+        assert self._details({"thread": "x"}) == (
+            "Rahul runs legal.\n- Thread ID: 18f3\n* **pid**: 12\n- thread: x"
+        )
+
+    def test_nothing_to_keep_changes_nothing(self) -> None:
+        assert canvas_markdown.with_named_lines(self.TEXT, "Key Details", {}) == self.TEXT

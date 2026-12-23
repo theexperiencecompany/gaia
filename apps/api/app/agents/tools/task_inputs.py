@@ -1,19 +1,20 @@
 """Reading what the model says about when a task starts, is due or is looked at again."""
 
 from datetime import UTC, datetime, time, timedelta
+from enum import StrEnum
 import re
 from typing import Annotated, Final
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, WithJsonSchema
 
 from app.agents.tools.trigger_fields import render_catalog
 from app.constants.task_work import (
     FUTURE_TIME_FORMAT_HINT,
     MAX_NEXT_CHECK_AHEAD,
     NEXT_CHECK_DURATION,
-    NEXT_CHECK_DURATION_UNITS,
 )
 from app.constants.tasks import TriggerKind
+from app.models.task_record_models import moment_of
 from app.models.trigger_gate_models import GateCondition
 from app.models.trigger_subscription_models import (
     ConditionMatch,
@@ -42,16 +43,41 @@ _DAY_ONLY: Final = re.compile(r"\d{4}-\d{2}-\d{2}")
 _HOUR_SECONDS: Final = 3600
 
 
+def words_of(kind: type[StrEnum]) -> WithJsonSchema:
+    """Show the model an enum as its words alone, without null or the docstring its class has for us."""
+    return WithJsonSchema({"type": "string", "enum": [each.value for each in kind]})
+
+
+#: Arguments that may be left out. That is how a call says nothing, so the model sees no null.
+MaybeText = Annotated[str | None, WithJsonSchema({"type": "string"})]
+MaybeTexts = Annotated[
+    list[str] | None, WithJsonSchema({"type": "array", "items": {"type": "string"}})
+]
+
+
 class IgnoreRepeats(BaseModel):
     """Hold off events about the same thing as one that already started the task."""
 
     model_config = ConfigDict(extra="forbid")
 
-    same: list[str] = Field(
-        min_length=1,
-        description="The event's fields that name what it is about, e.g. ['integration_id']",
-    )
+    #: The event's fields that name what it is about.
+    same: list[str] = Field(min_length=1)
     for_hours: int = Field(ge=1, le=24 * 366)
+
+
+class EventInput(BaseModel):
+    """An app event that starts a task. How to write one is event_fields' answer (HOW_TO_WRITE_AN_EVENT)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    scope: dict[str, str | bool | int | float | list[str]] | None = None
+    conditions: list[SubscriptionCondition] = Field(default_factory=list)
+    match: ConditionMatch = ConditionMatch.ALL
+    only_if: GateCondition | None = None
+    account: str | None = None
+    ignore_repeats: IgnoreRepeats | None = None
+    then: SubscriptionAction = SubscriptionAction.EXECUTE
 
 
 class StartInput(BaseModel):
@@ -59,93 +85,52 @@ class StartInput(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    kind: TriggerKind = Field(
-        description="at: once at a time (at). schedule: again and again (cron), for work to do "
-        "each time; never to look whether something changed, which is watch. event: something "
-        "happens in a connected app (event). watch: something on a public page, "
-        "feed or price changes (watch, url). It is read for you as often as it should be: no app to "
-        "connect, even when that site has one, and no schedule beside it. "
-        "task: another task finishes (after_task_id). webhook: another service calls the task's "
-        "own link, which the result gives you."
+    kind: Annotated[TriggerKind, words_of(TriggerKind)] = Field(
+        description="at: once. schedule: again and again, for work to do each time. event: "
+        "something happens in a connected app. watch: a public page, feed or price changes; GAIA "
+        "reads it as often as it should, so never a schedule for that. task: another task "
+        "finishes. webhook: another service calls its link"
     )
-    at: str | None = Field(
-        default=None, description="When, as ISO with the user's offset or a duration ('3h', '2d')"
-    )
-    cron: RecurringSchedule | None = Field(
+    at: MaybeText = Field(default=None, description="ISO with the user's offset, or '3h', '2d'")
+    cron: Annotated[RecurringSchedule | None, WithJsonSchema({"type": "string"})] = Field(
         default=None,
-        description="5-field cron in the user's own wall-clock time, at most once an hour: "
-        "'0 9,20 * * *' is 9 AM and 8 PM every day, '0 17 * * L5' the last Friday of a month, "
-        "'0 9 * * 2#1' the first Tuesday, '0 9 L * *' the last day. Never shift it for a timezone.",
+        description="5 fields in the user's own wall-clock time, at most once an hour: "
+        "'0 9,20 * * *' is 9 AM and 8 PM, '0 17 * * L5' the last Friday of a month, '0 9 * * 2#1' "
+        "the first Tuesday, '0 9 L * *' the last day",
     )
-    timezone: str | None = Field(
-        default=None,
-        description="Only when the user names a place whose clock it should keep; otherwise it "
-        "follows them as they travel",
+    timezone: MaybeText = Field(
+        default=None, description="Only when they name a place whose clock it keeps"
     )
-    event: str | None = Field(
-        default=None, description="The event's slug from find_events, e.g. 'gmail_new_message'"
+    event: Annotated[EventInput | None, WithJsonSchema({"type": "object"})] = Field(
+        default=None, description="Its name and what narrows it, written as event_fields shows"
     )
-    scope: dict[str, str | bool | int | float | list[str]] | None = Field(
-        default=None,
-        description="Which repo, channel, sheet or calendar the event is about, as event_fields "
-        "lists it; events of github, slack, sheets, notion, linear and asana need one",
+    watch: MaybeText = Field(
+        default=None, description="What to look for, in their words: 'this lamp drops below 40'"
     )
-    conditions: list[SubscriptionCondition] = Field(
-        default_factory=list, description="Tests on the event's own fields, from event_fields"
-    )
-    match: ConditionMatch = Field(
-        default=ConditionMatch.ALL, description="all: every condition holds; any: one does"
-    )
-    only_if: GateCondition | None = Field(
-        default=None,
-        description="One plain sentence saying which events count, when fields alone can't: 'The "
-        "reply confirms the invoice is paid or asks about it.' Keep it broad: an event the task "
-        "would act on must pass",
-    )
-    account: str | None = Field(
-        default=None, description="Only this connected account, by its name; else every one"
-    )
-    then: SubscriptionAction = Field(
-        default=SubscriptionAction.EXECUTE,
-        description="execute: do the task. notify: only tell the user. complete: mark it done",
-    )
-    ignore_repeats: IgnoreRepeats | None = None
-    watch: str | None = Field(
-        default=None,
-        description="What to keep an eye on, in the user's words: 'the price of this lamp drops "
-        "below 40 euros', 'a new flat is listed'",
-    )
-    url: str | None = Field(default=None, description="The page the watch is about, when known")
-    after_task_id: str | None = None
-    max_times: int | None = Field(
-        default=None, ge=1, description="Stop after starting this many times; 1 for 'the next time'"
-    )
-    until: str | None = Field(
-        default=None, description="Stop at this time, only when they gave one: ISO, or a duration"
-    )
+    url: MaybeText = Field(default=None, description="The page it is on, when known")
+    after_task_id: MaybeText = None
+    max_times: Annotated[
+        Annotated[int, Field(ge=1)] | None, WithJsonSchema({"type": "integer", "minimum": 1})
+    ] = Field(default=None, description="1 for 'the next time'")
+    until: MaybeText = Field(default=None, description="Only when they gave an end: ISO or '2w'")
 
 
 Starts = Annotated[
     list[StartInput] | None,
-    "What starts it: every Monday, when a reply comes in, when a price drops. Several may be set; "
-    "any one starts it. For a task GAIA does right now or only when asked, leave it out.",
+    "For gaia: what starts it; any one does. Leave out for work you do now",
 ]
 
 
 def read_time(value: str, field: str, timezone: str) -> datetime:
     """Read a future moment: ISO, in the user's own time when it names no offset, or a duration."""
+    zone = Timezone.parse_strict(timezone).tzinfo
     now = datetime.now(UTC)
-    if duration := NEXT_CHECK_DURATION.fullmatch(value.strip()):
-        moment = now + NEXT_CHECK_DURATION_UNITS[duration[2]] * int(duration[1])
-    else:
-        try:
-            moment = datetime.fromisoformat(value.strip())
-        except ValueError as unreadable:
-            raise rule_broken(
-                f"{field} '{value}' is not a time. {FUTURE_TIME_FORMAT_HINT}"
-            ) from unreadable
-        if moment.tzinfo is None:
-            moment = moment.replace(tzinfo=Timezone.parse_strict(timezone).tzinfo)
+    try:
+        moment = moment_of(value, now, zone)
+    except ValueError as unreadable:
+        raise rule_broken(
+            f"{field} '{value}' is not a time. {FUTURE_TIME_FORMAT_HINT}"
+        ) from unreadable
     if moment <= now:
         raise rule_broken(f"{field} has already passed; give a time in the future")
     return moment
@@ -212,21 +197,25 @@ def _need(said: StartInput, field: str, value: str | None) -> str:
 
 
 async def _event(user_id: str, said: StartInput, until: datetime | None) -> EventTriggerInput:
-    name = _need(said, "event", said.event)
-    if problems := validate_scope(name, said.scope):
-        raise rule_broken(f"{' '.join(problems)}\n\n{render_catalog(name)}")
-    account_id = await watched_account_id(user_id, name, said.account) if said.account else None
-    if said.account and account_id is None:
-        raise rule_broken(f"No connected account for {name} is named {said.account!r}")
-    repeats = said.ignore_repeats
+    event = said.event
+    if event is None:
+        raise rule_broken("A start of kind 'event' needs event")
+    if problems := validate_scope(event.name, event.scope):
+        raise rule_broken(f"{' '.join(problems)}\n\n{render_catalog(event.name)}")
+    account_id = (
+        await watched_account_id(user_id, event.name, event.account) if event.account else None
+    )
+    if event.account and account_id is None:
+        raise rule_broken(f"No connected account for {event.name} is named {event.account!r}")
+    repeats = event.ignore_repeats
     return EventTriggerInput(
-        trigger_name=name,
-        config=dict(said.scope or {}),
+        trigger_name=event.name,
+        config=dict(event.scope or {}),
         account_id=account_id,
-        conditions=said.conditions,
-        match=said.match,
-        only_if=said.only_if,
-        action=said.then,
+        conditions=event.conditions,
+        match=event.match,
+        only_if=event.only_if,
+        action=event.then,
         repeat_cooldown=RepeatCooldown(
             key_fields=repeats.same, seconds=repeats.for_hours * _HOUR_SECONDS
         )

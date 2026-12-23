@@ -32,6 +32,7 @@ from app.models.document_models import OwnedDocument
 from app.models.external_ref_models import ExternalRef, ExternalRefSource
 from app.models.field_types import HexColor, Int32, NonBlankStr
 from app.models.scheduler_models import DeactivationReason
+from app.models.task_record_models import RunRecord
 from app.models.trigger_configs import SubscriptionTriggerName
 from app.models.trigger_gate_models import TriggerGate
 from app.models.trigger_subscription_models import (
@@ -570,6 +571,8 @@ class RunResult(BaseModel):
     run_mode: RunMode | None = None
     #: It stopped to wait for the user, so nothing that follows the task starts yet.
     is_waiting: bool = False
+    #: How the run leaves the task, written when it closes; None when it did not say.
+    record: RunRecord | None = None
     #: What the task was about is gone, so it ends with this run.
     ends_task: bool = False
     #: When a skipped run's one-time start or events are tried again; None leaves them for the resume.

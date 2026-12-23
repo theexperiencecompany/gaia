@@ -69,6 +69,7 @@ from app.models.agent_models import InboxEntry
 from app.models.chat_models import SourceCategory
 from app.models.conversation_log_models import MadeInApp, StopBy, WorkOutcome
 from app.models.executor_activity_models import ExecutorActivity
+from app.models.task_record_models import RunRecord
 from app.models.user_models import AuthenticatedUser
 from app.override.langgraph_bigtool.utils import State
 from app.services.conversation.tool_cards import FoldedCards
@@ -82,6 +83,7 @@ from tests.unit.services.conversation.runtime_doubles import Runtime
 # The task text the finalize step now receives; forwarded to comms on a cancel.
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 TASK = "run the standup summary"
+LEFT = RunRecord(log="Looked", now_true="Sam replied.", check_again="1d")
 
 
 def _run(
@@ -1311,14 +1313,15 @@ class TestARunsEndIsLoggedAsItEnded:
             result_text="r",
             result_type="final",
             was_cancelled=False,
-            review=OutcomeReview(OutcomeState.SCHEDULE, None),
+            review=OutcomeReview(OutcomeState.SCHEDULE, None, record=LEFT),
         )
 
         logged = await self._log(_run(RunKind.LIVE), outcome)
 
-        note = last_await(logged.record).args[4].note
-        assert note == outcome_delivery_note(OutcomeState.SCHEDULE, None)
-        assert note != outcome_delivery_note(None, None)
+        report = last_await(logged.record).args[4]
+        assert report.note == outcome_delivery_note(OutcomeState.SCHEDULE, None)
+        assert report.record == LEFT
+        assert report.note != outcome_delivery_note(None, None)
 
     async def test_a_run_that_asked_is_narrated_as_its_question(self) -> None:
         outcome = er.TerminalOutcome(

@@ -6,7 +6,7 @@ written back in the template's casing), and split legacy canvases (which carried
 activity inside the canvas) into the canvas.md / activity.md pair.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 import re
 
@@ -58,18 +58,6 @@ _ANY_DATED_BLOCK_RE = re.compile(r"^### \d{4}-\d{2}-\d{2}", re.MULTILINE)
 # The template's "<!-- ... -->" guidance for whoever writes the section.
 HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 _TEMPLATE_HEADINGS = {section.casefold(): section for section in CANVAS_SECTIONS}
-
-
-def standing_rules_changed(before: str | None, after: str | None) -> bool:
-    """Whether after's Standing rules say anything other than before's, its comment aside."""
-    return _rule_lines(before) != _rule_lines(after)
-
-
-def _rule_lines(canvas: str | None) -> list[str]:
-    body = section_body(canvas, CANVAS_STANDING_RULES_SECTION)
-    if body is None:
-        return []
-    return [line.strip() for line in body.splitlines() if line.strip()]
 
 
 def bounded_canvas(canvas: str) -> str:
@@ -135,6 +123,28 @@ def with_section_replaced(text: str, heading: str, body: str) -> str:
         return text.rstrip("\n") + f"\n\n## {heading}\n{said}\n"
     _, body_start, section_end = span
     return f"{text[:body_start]}\n{said}\n{text[section_end:]}"
+
+
+def with_line_added(text: str, heading: str, line: str) -> str:
+    """Add line to the end of "## {heading}" as an item of its own, unless it is there already."""
+    item = f"- {' '.join(line.split()).removeprefix('- ')}"
+    lines = (section_body(text, heading) or "").splitlines()
+    return (
+        text if item in lines else with_section_replaced(text, heading, "\n".join([*lines, item]))
+    )
+
+
+def with_named_lines(text: str, heading: str, values: Mapping[str, str]) -> str:
+    """Keep each value in "## {heading}" as "- name: value"; its name's earlier line goes, and "" adds none."""
+    if not values:
+        return text
+    lines = (section_body(text, heading) or "").splitlines()
+    for name, value in values.items():
+        named = re.compile(rf"\s*(?:[-*]\s+)?\**{re.escape(name.strip())}\**\s*:", re.IGNORECASE)
+        lines = [line for line in lines if not named.match(line)]
+        if said := " ".join(value.split()):
+            lines.append(f"- {name.strip()}: {said}")
+    return with_section_replaced(text, heading, "\n".join(lines))
 
 
 def remove_section(text: str | None, heading: str) -> tuple[str, str | None]:

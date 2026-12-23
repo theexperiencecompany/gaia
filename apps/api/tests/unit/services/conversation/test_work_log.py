@@ -33,6 +33,7 @@ from app.models.conversation_log_models import (
     WorkOutcome,
     WorkStarted,
 )
+from app.models.task_record_models import RunRecord
 from app.models.work_cancel_models import WorkCancelled
 from app.services.conversation import work_log
 from app.services.conversation.log import accept
@@ -153,6 +154,7 @@ async def test_finished_work_is_logged_with_its_report_under_the_users_conversat
     made = MadeInApp(
         tool="GMAIL_CREATE_EMAIL_DRAFT", arguments={"body": "hi"}, returned={"id": "r"}
     )
+    left = RunRecord(log="Looked", now_true="Done.", done="It is live")
     report = WorkReport(
         text="done it",
         tool_data=[shown],
@@ -161,6 +163,7 @@ async def test_finished_work_is_logged_with_its_report_under_the_users_conversat
         nothing_for_user=True,
         image=image,
         awaits_decision=True,
+        record=left,
     )
     await record_work_finished(
         CONVERSATION, USER, "t1", WorkOutcome.DONE, report, continued_by_decision=True
@@ -177,6 +180,7 @@ async def test_finished_work_is_logged_with_its_report_under_the_users_conversat
         image=image,
         continued_by_decision=True,
         awaits_decision=True,
+        record=left,
     )
 
 

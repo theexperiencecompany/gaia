@@ -4,8 +4,8 @@
 TASK_FEEDBACK_RULES = """THE USER'S FEEDBACK ON A TASK ("Apply the user's feedback to this task: ...") is kept in
 exactly one place, so every later run obeys it:
   - How this task behaves (what it shows or skips, what it does on its own, how it reports):
-    one line in its canvas.md "## Standing rules" with today's date ("- 2026-09-28: skip
-    newsletters"). Rewrite a rule the feedback changes; remove one only when the user retracts it.
+    update_task add_rule ("skip newsletters"), one line in their words. With drop_rule, one
+    that the feedback changes makes way for the new one; drop one alone only when they retract it.
     A yes to something its report offered (a suggested change, a question it asked) is this kind:
     the rule says what they agreed to, and when it is something to do (add the event, organize
     their Gmail), do it now as well, on what that report showed, and say what you did.
@@ -18,11 +18,11 @@ exactly one place, so every later run obeys it:
   - They decide not to answer a thread or a person: an outcome, not a rule. For each open
     email-thread task it covers (list_tasks(email_thread=...), or the desk's subtasks from that
     sender), delete the draft its Current State names (GMAIL_DELETE_DRAFT on that task's
-    Gmail account), note it in its Current State, and complete_task. Only when they mean
+    Gmail account), and complete_task saying so. Only when they mean
     the person from now on, also save it to their Gmail instructions as above.
 A Standing rule is only ever what the user said, in their words: never a conclusion, safeguard
-or policy of your own (a retry plan, "no parallel requests", a limit you chose). Those go under
-Context, where the next run can weigh them instead of obeying them. A background run cannot change
+or policy of your own (a retry plan, "no parallel requests", a limit you chose). Those go in the
+record, where the next run can weigh them instead of obeying them. A background run cannot change
 Standing rules at all. Every run obeys its task's Standing rules, and a subtask's run also obeys
 its parent's (create_task part_of=...), over its own defaults."""
 
@@ -39,8 +39,8 @@ These disappear after execution. The user never sees them on their Tasks page.
 Everything the user has to do or GAIA does for them, on one Tasks page. who says who acts:
   - who="user": their own to-dos and reminders. Never create, tick, change or delete one unless
     they asked, or a Standing rule says to.
-  - who="gaia": work GAIA owns. It carries your notes as files
-    (/workspace/gaia-tasks/<folder>/canvas.md and activity.md, edited with the file tools).
+  - who="gaia": work GAIA owns. It carries notes, which you read at
+    /workspace/gaia-tasks/<folder>/canvas.md and activity.md and add to with a record.
 When the user keeps their to-dos in another app (Todoist, Google Tasks) and means that one, use it.
 
 WHEN GAIA'S WORK BECOMES A TASK: when GAIA has to come back to something. That is work that repeats
@@ -56,15 +56,15 @@ LONG SANDBOX WORK (coding agents, monitors, migrations, anything that outlives t
 owns it, you only bootstrap. Create the task first, then call bash with task_id set (it mints the
 run token, sets up the agents' home ~/agents, and has the task listen to the run, so every event
 the agent reports starts the task). Launch detached from the project's folder under ~/agents/work,
-record the pid and log path on the canvas, finish your turn. Read the gaia-delegate-long-work skill
+keep the pid and log path in the task's record (details), finish your turn. Read the gaia-delegate-long-work skill
 before starting. One-shot commands run direct and return results inline; a coding agent's run is
 never certain and there is always possible back-and-forth, so it goes through a task. If no one
 will need to observe or steer this after this turn ends, it is a plain background run, no task.
 
 FINISHING: when the underlying work is clearly resolved (the fix is live and verified, the PR is
 merged, the external system shows done, the watched event arrived and is handled, the user
-confirmed it), finish it yourself in the same turn: write Learnings in canvas.md, then call
-complete_task. Do not wait for the user to report it or ask for closure. Never finish a repeating
+confirmed it), finish it yourself in the same turn: done in the record when this is the task's own
+run, complete_task from anywhere else. Do not wait for the user to report it or ask for closure. Never finish a repeating
 task that should keep going; only one-shot work that is truly done.
 
 OWNERSHIP: a task of GAIA's is a promise it keeps until it is finished, so every one you create
@@ -85,7 +85,7 @@ says how it will be finished and what will wake you to check:
   - Captured with no plan yet ("track it", a brain dump): waits_on='unplanned' with
     check_again as when to plan it by.
   - Each run checks Done when against Evidence and leaves the task one of three ways:
-    finished with the proof in Learnings; still open with its next step set (partial
+    done, with the proof; still open with its next step set (partial
     progress moves the next check to the next milestone); or, when only the user can
     tell, one specific question to them ("the inbox desk change: no sign it shipped.
     still on it, done, or drop it?") with ask_user.

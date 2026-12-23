@@ -67,7 +67,6 @@ def _target(abs_path: str = ABS_PATH, session_id: str | None = SESSION_ID) -> Ed
         role=MountRole.SCRATCH,
         role_conv=SESSION_ID if session_id is not None else None,
         session_id=session_id,
-        writer=gaia_task_files.NoteWriter(user_id=USER_ID, background=False),
     )
 
 
@@ -543,10 +542,7 @@ async def test_maybe_edit_task_file_refuses_unknown_task_path_exactly() -> None:
     with patch(f"{MODULE}.gaia_task_files.resolve", AsyncMock(return_value=None)):
         out = await _maybe_edit_task_file(rel, _target(), _patch("a", "b"))
 
-    assert out == (
-        f"Error: {rel} is not an editable notes file. Only canvas.md, activity.md, "
-        "sources.md under /workspace/gaia-tasks/<task>/ can be edited."
-    )
+    assert out == (gaia_task_files.NOT_A_NOTES_FILE.format(rel=rel))
 
 
 async def test_maybe_edit_task_file_retries_conflict_then_reports_gone() -> None:
@@ -615,7 +611,7 @@ async def test_edit_task_file_forwards_exact_args_and_emits() -> None:
 
     assert out == "edited"
     mock_read.assert_awaited_once_with(task_ref, USER_ID)
-    mock_write.assert_awaited_once_with(task_ref, target.writer, "hello new world")
+    mock_write.assert_awaited_once_with(task_ref, target.user_id, "hello new world")
     mock_log.set.assert_called_once_with(write_via="task_notes")
     mock_emit.assert_called_once_with(
         target.abs_path, len(b"hello new world"), 1, target.session_id

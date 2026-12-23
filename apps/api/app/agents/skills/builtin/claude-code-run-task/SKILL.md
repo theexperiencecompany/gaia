@@ -47,7 +47,7 @@ Background: `claude agents --json` lists (`--json` is REQUIRED headless; bare
 
 ## Continue a session (after pause/resume or sandbox recreate)
 
-Find the session id in the run's events or stream-json output (`session_id`) and write it on the task's canvas. A later bash call gets no env injected, so source the run env first. Resume with `bash(..., background=True)` and finish your turn: a foreground resume is killed at the bash timeout, and the resumed agent's own Stop event is what starts the task next:
+Find the session id in the run's events or stream-json output (`session_id`) and keep it in the task's record (`details`). A later bash call gets no env injected, so source the run env first. Resume with `bash(..., background=True)` and finish your turn: a foreground resume is killed at the bash timeout, and the resumed agent's own Stop event is what starts the task next:
 
 ```bash
 set -a; . ~/agents/runs/<run>/lab-env; set +a

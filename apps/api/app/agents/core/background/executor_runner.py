@@ -802,6 +802,7 @@ async def _log_work_finished(
                 nothing_for_user=review.nothing_for_user,
                 image=published.image,
                 awaits_decision=review.asked is not None,
+                record=review.record,
             ),
             continued_by_decision=run.active_task_id is None and run.task_run_id is None,
         )

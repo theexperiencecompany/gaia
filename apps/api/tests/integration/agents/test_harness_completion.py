@@ -67,7 +67,11 @@ class TestHarnessCompletion:
         """Plain-text stop with a pending todo → sent back naming it, until the run ends some other way."""
         later = {
             "name": FINISH_TASK_NAME,
-            "args": {"result": "Could not archive the promos.", "outcome": "schedule"},
+            "args": {
+                "result": "Could not archive the promos.",
+                "outcome": "schedule",
+                "record": {"log": "Archived nothing", "now_true": "The promos are still there."},
+            },
             "id": "f1",
             "type": "tool_call",
         }

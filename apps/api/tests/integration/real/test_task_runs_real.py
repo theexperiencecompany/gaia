@@ -33,6 +33,7 @@ from app.db.tables.tasks import TaskTriggerRow
 from app.models.agent_config import AgentConfigurable, AgentConfigurableView
 from app.models.conversation_log_models import TodoWoke, WorkOutcome
 from app.models.task_models import TaskAnswer, TaskRunDocument
+from app.models.task_record_models import RunRecord
 from app.models.workflow_execution_models import RecordedCall, RunEndReason
 from app.schemas.tasks import TaskCreateRequest
 from app.services import checkpoint_thread_reset
@@ -69,6 +70,7 @@ class Gaia:
     report: str = "Found two unpaid invoices"
     nothing_for_user: bool = False
     asks: bool = False
+    record: RunRecord | None = None
     pauses: int = 0
 
     async def executor(
@@ -88,7 +90,10 @@ class Gaia:
             run.task_id,
             self.outcome,
             WorkReport(
-                self.report, nothing_for_user=self.nothing_for_user, awaits_decision=self.asks
+                self.report,
+                nothing_for_user=self.nothing_for_user,
+                awaits_decision=self.asks,
+                record=self.record,
             ),
         )
         await release_lock_if_owned(run.conversation_id, run.stream_id, run.task_id)
@@ -180,6 +185,20 @@ async def test_the_next_run_reads_what_the_last_one_did_and_uses_the_same_chat(g
     second = await gaia.run(task)
     assert "SLACK_SEND_MESSAGE" in gaia.briefs[1]
     assert first.conversation_id == second.conversation_id
+
+
+@pytest.mark.service
+async def test_what_a_run_records_is_kept_and_read_by_the_next(gaia: Gaia) -> None:
+    gaia.record = RunRecord(
+        log="Asked Acme about invoice 12", now_true="Acme owes invoice 12.", details={"po": "77"}
+    )
+    task = await gaia.make()
+    await gaia.run(task)
+    await gaia.run(task)
+    canvas, activity = gaia.briefs[1].split("Recent activity (activity.md)")
+    assert "## Current State\nAcme owes invoice 12." in canvas
+    assert "- po: 77" in canvas
+    assert "Asked Acme about invoice 12" in activity
 
 
 @pytest.mark.service

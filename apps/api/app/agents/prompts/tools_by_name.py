@@ -23,9 +23,10 @@ TOOLS_LOADED_BY_NAME: Final[tuple[ToolGroup, ...]] = (
         ("find_integrations", "connect_integration", "disconnect_integration"),
     ),
     ToolGroup(
-        "start a task when something happens in an app: the events there are, and their fields",
-        ("find_events", "event_fields"),
+        "change what starts a task, or start one when something happens in an app",
+        ("start_task_when", "stop_starting_task", "find_events", "event_fields"),
     ),
+    ToolGroup("run one of GAIA's tasks now, or delete tasks", ("run_task", "delete_tasks")),
     ToolGroup(
         "the user's standing instructions: read or change how GAIA behaves for them",
         ("get_user_instructions", "update_user_instructions"),

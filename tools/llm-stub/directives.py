@@ -119,6 +119,11 @@ _PENDING_RESULT_RE = re.compile(r"^PENDING (?P<id>[^\s:]+):")
 _APPROVAL_WAKE_RE = re.compile(r"APPROVAL_READY (?P<id>[^\s:]+):|DECISION (?P<verdict>[^\s=]+)=")
 FINISH_TASK_TOOL = "finish_task"
 ASK_FOR_APPROVAL_ARGS = {"result": "Waiting for your approval.", "outcome": "ask"}
+# A run of a task ends with finish_task and a record of how it leaves the task; its brief
+# carries one of these tags on a line of its own (app/constants/agents.py TASK_RUN_TAGS), the
+# first when nothing else wakes the task, so the record must say when to look again.
+_TASK_REARM_TAG = "<task_rearm>"
+_TASK_RUN_TAGS = frozenset({_TASK_REARM_TAG, "<task_wakes_again>", "<task_stays>"})
 
 _DIRECTIVE_OPEN_RE = re.compile(r"\[\[(tool|say|fail|wait|pace|narrate|react):")
 _CLOSE = "]]"
@@ -721,7 +726,19 @@ def _resolve_work(messages: Sequence[dict[str, Any]], available_tools: frozenset
                     delay_ms=wait,
                 )
         return ToolCallResponse(name=nxt.name, args=nxt.args, delay_ms=wait)
-    return _terminal(script)
+    closing = _terminal(script)
+    brief = message_text(messages[primary_idx]) if primary_idx is not None else ""
+    tags = _TASK_RUN_TAGS.intersection(line.strip() for line in brief.splitlines())
+    if not tags or closing.fail is not None or FINISH_TASK_TOOL not in available_tools:
+        return closing
+    record = {"log": closing.text, "now_true": closing.text}
+    if _TASK_REARM_TAG in tags:
+        record["check_again"] = "1d"
+    return ToolCallResponse(
+        name=FINISH_TASK_TOOL,
+        args={"result": closing.text, "outcome": "schedule", "record": record},
+        delay_ms=closing.delay_ms,
+    )
 
 
 def _resolve_comms(messages: Sequence[dict[str, Any]], available_tools: frozenset[str]) -> Response:

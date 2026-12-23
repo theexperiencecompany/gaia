@@ -58,6 +58,7 @@ from app.helpers.agent_helpers import (
 from app.models.agent_config import AgentConfigurable, AgentConfigurableView
 from app.models.agent_models import agent_user_context
 from app.models.conversation_log_models import LoggedEntry, TodoRun, TodoWoke, WorkOutcome
+from app.models.task_record_models import RunRecord
 from app.models.user_models import AuthenticatedUser
 from app.models.workflow_models import TriggerType
 from app.services.checkpoint_thread_reset import reset_conversation_threads
@@ -106,6 +107,8 @@ class FinishedTodoRun(BaseModel):
     nothing_for_user: bool = False
     #: The run ended waiting on the user's answer to its question, which reached them on its own.
     asked: bool = False
+    #: How it leaves the task; None when it was cut short of saying so, or replayed.
+    record: RunRecord | None = None
     #: URGENT when an event the trigger gate let through quiet hours woke the run.
     message_class: ProactiveMessageClass = ProactiveMessageClass.ROUTINE
 
@@ -341,6 +344,7 @@ def _finished_run(request: TodoRunRequest, task_id: str, outcome: EntryOutcome) 
         reply=outcome.settled.outcome,
         nothing_for_user=work.nothing_for_user,
         asked=work.awaits_decision,
+        record=work.record,
         message_class=run.message_class,
     )
 

@@ -1187,3 +1187,27 @@ def test_after_the_ask_the_wake_runs_the_approved_call_then_the_closing() -> Non
     assert isinstance(redeem, ToolCallResponse)
     assert (redeem.name, redeem.args["tool_name"]) == ("execute", "approve")
     assert closing == SayResponse("Added t.")
+
+
+@pytest.mark.parametrize(
+    ("tag", "next_look"),
+    [("<task_rearm>", {"check_again": "1d"}), ("<task_wakes_again>", {}), ("<task_stays>", {})],
+)
+def test_a_tasks_run_ends_with_its_record(tag: str, next_look: dict[str, str]) -> None:
+    brief = f"Execute this task: [[tool:web_search {{}}]] [[say:Found it.]]\n\n{tag}\nEnd it so."
+    done = [_user(brief), _assistant_tool_call("web_search", {}), _tool_result("web_search")]
+
+    assert resolve_response(done, EXECUTOR_TOOLS | {"finish_task"}) == ToolCallResponse(
+        name="finish_task",
+        args={
+            "result": "Found it.",
+            "outcome": "schedule",
+            "record": {"log": "Found it.", "now_true": "Found it.", **next_look},
+        },
+    )
+
+
+def test_a_run_that_only_quotes_the_tag_ends_in_plain_text() -> None:
+    asked = [_user("what does <task_stays> mean? [[say:A tag.]]")]
+
+    assert resolve_response(asked, EXECUTOR_TOOLS | {"finish_task"}) == SayResponse("A tag.")

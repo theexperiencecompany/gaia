@@ -26,6 +26,7 @@ from app.agents.prompts.task_run_prompts import (
     SUBTASKS_LABEL,
     TASK_ID_LINE,
     TASK_REARM_BRIEF,
+    TASK_STAYS_BRIEF,
     TASK_WAKES_AGAIN_BRIEF,
     TRIGGERED_RELEVANCE_GUIDANCE,
     WAKE_REASON_TEXT,
@@ -65,7 +66,7 @@ from app.models.trigger_configs import SANDBOX_RUN_TRIGGER
 from app.services.canvas_markdown import bounded_canvas, section_body
 from app.services.hil.utils import untrusted_fence
 from app.services.integrations.integration_accounts import get_account_record
-from app.services.tasks.state import starts_again
+from app.services.tasks.state import is_repeating, starts_again
 from app.services.workflow.run_trace import render_last_run
 from app.utils.general_utils import clip_text
 
@@ -111,7 +112,7 @@ async def brief_run(
         "" if last is None else render_last_run(last),
         _activity(notes),
         await _lessons(task),
-        _how_to_end(task, triggers, events),
+        how_to_end(task, triggers, events),
         _how_it_is_told(task),
     ]
     return "\n\n".join(part for part in parts if part)
@@ -293,16 +294,16 @@ async def _lessons(task: TaskDocument) -> str:
     return "\n\n".join(["Past experience (from similar tasks):", *found]) if found else ""
 
 
-def _how_to_end(
+def how_to_end(
     task: TaskDocument,
     triggers: Sequence[TaskTriggerDocument],
     events: Sequence[TaskEventDocument],
 ) -> str:
-    """Say whether the task starts again on its own, or this run must finish it or set a next check."""
+    """Say how a run leaves its task: whether it may finish it, and whether it must say when to look next."""
+    if is_repeating(triggers) or _is_on_demand(triggers):
+        return TASK_STAYS_BRIEF
     if starts_again(triggers):
         return TASK_WAKES_AGAIN_BRIEF
-    if _is_on_demand(triggers):
-        return ""
     reason = _WAKE_REASONS.get(task.waiting_on) if task.waiting_on is not None else None
     why = (
         "what it waited for happened."

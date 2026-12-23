@@ -1,6 +1,6 @@
 ---
 name: gaia-task-tracking
-description: "How GAIA keeps its own tasks: when to make one, its canvas.md / activity.md notes, what starts it, its next check, subtasks, and finishing it with learnings."
+description: "How GAIA keeps its own tasks: when to make one, the record its runs keep, what starts it, its next check, subtasks, and finishing it with learnings."
 target: executor
 ---
 
@@ -8,11 +8,11 @@ target: executor
 
 This is about tasks with `who="gaia"`: work GAIA comes back to. For the user's own to-dos and reminders, the `create_task` description is all you need.
 
-A task records what GAIA did, when, how and why, so a later conversation can find it and build on it. When the user says "email Rahul about the contract" and months later asks "what happened with Rahul's contract?", the task and its files answer.
+A task records what GAIA did, when, how and why, so a later conversation can find it and build on it. When the user says "email Rahul about the contract" and months later asks "what happened with Rahul's contract?", the task and its notes answer.
 
-**One task per effort.** "Email Rahul, create a Linear issue, follow up Friday" is ONE task ("Contract with Rahul") whose canvas.md holds the thread id, the issue link and the plan.
+**One task per effort.** "Email Rahul, create a Linear issue, follow up Friday" is ONE task ("Contract with Rahul") whose notes hold the thread id, the issue link and the plan.
 
-**One task per email thread.** Pass `email_thread`: the task then starts on every message in the thread, theirs and the user's own. A thread has one task: creating another returns the one it has, so update that. When it was finished, creating opens it again with its notes and history; bring its Current State up to date.
+**One task per email thread.** Pass `email_thread`: the task then starts on every message in the thread, theirs and the user's own. A thread has one task: creating another returns the one it has, so update that. When it was finished, creating opens it again with its notes and history; say where it stands now with `update_task`'s record.
 
 ## Search first, create last
 
@@ -44,37 +44,33 @@ Size it to urgency: hours when urgent, days for normal work, up to two weeks for
 
 **Asking the user** is `ask_user` with one specific question (and `resume_when_connected` when connecting an app answers it). The task's runs hold until they answer; the answer, or the connection, continues the run that asked. Unanswered, it expires quietly after 3 days and the next check runs as planned.
 
-**A run that nothing else will follow** opens with WHY YOU WOKE. End it by finishing the task or giving it a new `check_again`. A run that ends without either is sent back once; after that GAIA looks again tomorrow, then less and less often.
+**A run that nothing else will follow** opens with WHY YOU WOKE. Its record says `done` or a new `check_again`; without either it cannot end.
 
-## canvas.md: what you want to know later
+## Its notes: one record at a time
 
-One section each, plus any of your own. `edit` the section that changed; never append to the end. A write that repeats a section, or carries a log or dated entries, is refused.
-
-- `Standing rules`: the user's instructions for how this task behaves, one dated line each. Every run obeys them over its defaults. See "THE USER'S FEEDBACK ON A TASK" in your system prompt.
-- `Done when` and `Evidence`: what must be true, and where the proof shows up (`done_when` and `evidence` when creating).
-- `Key Details`: addresses, thread ids, issue links: everything needed to act.
-- `Current State`: what is true right now. Rewrite it after every action.
-- `Context`: decisions, open questions, signals.
-- `Learnings`: written only when finishing.
+GAIA keeps a task's notes in two files you read and it writes: `canvas.md` (what is true now) and `activity.md` (one dated line per thing that happened). You say what goes in them with a record. A run of the task gives it in `finish_task`; a chat in `update_task`:
 
 ```python
-edit(
-    path="/workspace/gaia-tasks/contract-with-rahul-5f10e407/canvas.md",
-    old_string="## Current State\nFirst email sent. Waiting for a reply.",
-    new_string="## Current State\nRahul replied 2026-03-27; drafting the counter-proposal.",
+update_task(
+    task_id=<id>,
+    record={
+        "log": "Sent the renewal email to rahul@example.com",
+        "now_true": "First email sent on 26 March. Waiting for Rahul's answer; the offer ends 10 April.",
+        "details": {"thread id": "18f3a2b", "linear issue": "LIN-423"},
+    },
 )
 ```
 
-## activity.md: what happened
+- `log`: what was done or heard just now, with its ids. One line, for the activity log.
+- `now_true`: where it stands, whole. It replaces `Current State`, so say everything the next run needs and no history.
+- `details`: addresses, ids and links by name, in `Key Details`. The same name again replaces the value, `""` drops it.
+- `learned`: what would make such work go better, in `Learnings`. Good: "Sarah answers in 2-3 days", "approval takes a week". Bad: "went well", the timeline again, the obvious.
 
-One dated entry per thing, oldest first, append-only: `read` it, then `edit` its last line into that line plus yours. After acting, or after a subagent returns, add what was done with its ids:
+`Standing rules` are the user's instructions for how this task behaves: `add_rule` and `drop_rule` on `update_task`, only for what they said, in their words. Every run obeys them over its defaults. See "THE USER'S FEEDBACK ON A TASK" in your system prompt.
 
-```markdown
-- 2026-03-26T09:12:00+00:00 Gmail: sent the renewal email to rahul@example.com. Thread 18f3a2b.
-- 2026-03-26T09:14:00+00:00 Linear: created LIN-423 "Track Q2 contract renewal".
-```
+`Done when` and `Evidence` say what must be true and where the proof shows up (`done_when` and `evidence` when creating).
 
-Never rewrite an earlier entry, never put activity in canvas.md, never put learnings here. `log.md`, `meta.json` and `index.md` are written by GAIA.
+**A document the task is about** (a plan, a spec, a running list) is the one thing you edit yourself: give it a section of its own in `canvas.md` and use `edit` there. GAIA's sections refuse edits.
 
 ## What starts it
 
@@ -102,22 +98,18 @@ list_tasks(part_of=<the desk's id>)
 ```
 
 - A subtask obeys its parent's Standing rules on top of its own.
-- It reports to its parent, not to the user, unless created with `tells`. Each run of the parent sees where every subtask stands, so keep `Current State` true.
+- It reports to its parent, not to the user, unless created with `tells`. Each run of the parent sees where every subtask stands, so keep `now_true` true.
 - Finishing or deleting the parent finishes or deletes its subtasks. One level deep.
 
 A checklist (`checklist`, `add_steps`, `tick_steps`) is different: lines to tick off, not work GAIA runs.
 
 ## Building on earlier work
 
-`builds_on=[<ids>]` links finished tasks whose Learnings every run then reads. Before finishing, write yours:
-
-- **Good:** "Sarah answers in 2-3 days", "approval takes a week", "do the Linear and Notion updates in one pass"
-- **Bad:** "went well", the timeline again, the obvious
+`builds_on=[<ids>]` links finished tasks whose Learnings every run then reads.
 
 ## Finishing
 
-1. Write `Learnings` in canvas.md.
-2. `complete_task(task_id=..., outcome="...")`.
+A run of the task says `done`, with the proof, in its record. From anywhere else: `complete_task(task_id=..., outcome="...", learned="...")`.
 
 Do it as soon as the goal is met: the fix is live and verified, the pull request is merged, the reply came and is handled, the user confirmed. Do not wait to be told. One finished run never finishes a task that repeats; `stop_repeating=True` only when the user wants it to end for good.
 

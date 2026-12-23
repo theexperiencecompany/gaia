@@ -1,6 +1,6 @@
 """What a run of one of GAIA's tasks is told: why it woke, what it holds to, and how it ends and reports."""
 
-from app.constants.agents import TASK_REARM_TAG, TASK_WAKES_AGAIN_TAG
+from app.constants.agents import TASK_REARM_TAG, TASK_STAYS_TAG, TASK_WAKES_AGAIN_TAG
 from app.constants.task_work import WakeReason
 
 # Guidance shown to a task started by an event it listens to. Judge each fire: a listener that
@@ -8,13 +8,13 @@ from app.constants.task_work import WakeReason
 TRIGGERED_RELEVANCE_GUIDANCE = (
     "Before you act, decide whether this event is actually the thing this task is "
     "waiting for. Treat a fire as a candidate to verify, not proof. If it is not "
-    "relevant, do not act on it: append a one-line non-match entry to activity.md (what "
-    "fired, why it did not qualify) and leave the task unchanged. If activity.md shows "
+    "relevant, do not act on it: leave the task as it is and say in the record's log what "
+    "fired and why it did not qualify. If the recent activity shows "
     "this same start has now woken you on two or three things that did not qualify, it is "
     "too loose: tighten it so it stops costing a run on noise. When you set it yourself, "
     "stop_starting_task it and start_task_when again with narrower conditions keyed on what "
     "actually distinguishes the real thing (a specific sender domain, an order or invoice "
-    "number, a subject token), then note what you tightened and why. When the user set it, "
+    "number, a subject token), and log what you tightened and why. When the user set it, "
     "suggest the change in your result instead."
 )
 
@@ -28,28 +28,42 @@ PARENT_STANDING_RULES_LABEL = (
 # Names the running task, so a run can pass its own id as a subtask's part_of.
 TASK_ID_LINE = "This task's id: {task_id}."
 
+# How every run of a task ends: what it leaves the next one is its record, never a file.
+_END_WITH_A_RECORD = (
+    "End this run with finish_task alone, its record filled in: GAIA keeps the task's notes from "
+    "it, so never write canvas.md or activity.md for that."
+)
+_ONLY_THE_USER_CAN = (
+    "When only the user can clear what stops it (an app to connect, a page or database to share, "
+    "a sign-in or a choice only they can make), never just try again next time: ask_user with the "
+    "one thing they need to do. The task's runs then wait for their answer, which continues this "
+    "run where it stopped."
+)
+
 # Ends a run whose task nothing else will start: it must finish the task or give it a new next step.
 TASK_REARM_BRIEF = (
     f"{TASK_REARM_TAG}\n"
     "WHY YOU WOKE: {why}\n"
-    "Nothing else will wake this task again. Check the canvas's Done when against its "
-    "Evidence, then end the run one of these ways: done or no longer worth doing, so "
-    "complete_task with the proof in Learnings; or still open, so "
-    "update_task with waits_on, waiting_for and a new check_again ('3d' works); or blocked on "
-    "something only the user can give, so ask_user (GAIA sets the next check). A run that "
-    "ends without one is sent back once; after that GAIA looks at the task again tomorrow, "
-    "then less and less often."
+    f"{_END_WITH_A_RECORD} Nothing else will wake this task again, so check the canvas's Done "
+    "when against its Evidence and say one of these: done, with the proof, when it is met or no "
+    "longer worth doing; or check_again ('3d' works) with waits_on and waiting_for when it is "
+    f"still open. {_ONLY_THE_USER_CAN}"
 )
 
+# Ends a run of a task that listens for more until some run finishes it.
 TASK_WAKES_AGAIN_BRIEF = (
     f"{TASK_WAKES_AGAIN_TAG}\n"
-    "This task starts again on its own (it repeats, or keeps listening), so it needs no new "
-    "check. Do this run's part once, then end it: complete_task when Done when is met, "
-    "otherwise finish_task with outcome schedule. When only the user "
-    "can clear what stops it (an app to connect, a page or database to share, a "
-    "sign-in or a choice only they can make), never just try again next time: ask_user with "
-    "the one thing they need to do. Its next runs then wait for their answer, which continues "
-    "this run where it stopped."
+    f"{_END_WITH_A_RECORD} This task listens for more, so it needs no check_again. Do this run's "
+    "part once. Say done, with the proof, only when Done when is met; otherwise leave done out "
+    f"and finish with outcome schedule. {_ONLY_THE_USER_CAN}"
+)
+
+# Ends a run of a task no single run finishes: it repeats, or only the user starts it.
+TASK_STAYS_BRIEF = (
+    f"{TASK_STAYS_TAG}\n"
+    f"{_END_WITH_A_RECORD} This task stays for its next run, so never say done and it needs no "
+    "check_again. Do this run's part once. Only when what it repeats for is over for good, call "
+    f"complete_task with stop_repeating before you finish. {_ONLY_THE_USER_CAN}"
 )
 
 # What woke a run, by WakeReason.
@@ -89,9 +103,8 @@ SANDBOX_RUN_EVENT_GUIDANCE = (
     "so read its work with bash there; its home is saved to an archive before every "
     "event it sends. Read the event, then tail the run's log with bash (pid "
     "and log path are on the canvas) and decide which one it is. The agent asked a "
-    "question or needs permission: tell the user plainly what it needs and record it "
-    "in activity.md. It finished: check the done-checks on the canvas, report the "
-    "outcome, and finish the task. It stopped short of the goal: resume its session "
+    "question or needs permission: tell the user plainly what it needs. It finished: "
+    "check Done when on the canvas, report the outcome, and finish the task. It stopped short of the goal: resume its session "
     "with a nudge via bash background=True (claude-code-run-task / opencode-run-task "
     "skills; source the run's lab-env first), then end your turn, since its next event "
     "wakes you. It failed: say what broke. sandbox_replaced: the sandbox was replaced "
@@ -108,9 +121,7 @@ SANDBOX_RUN_EVENT_GUIDANCE = (
 # messages the user only when it matters, so the run neither notifies nor decides delivery.
 DELIVERED_RESULT_RULES = (
     "REPORTING: never call send_notification for this run or change how this task tells the "
-    "user. When this run proves the goal is fully achieved, write Learnings in "
-    "canvas.md and call complete_task in this run; never wait for the user to "
-    "report it."
+    "user. When this run proves the goal is fully achieved, never wait for the user to report it."
 )
 
 # The report's form for a task whose own guidance sets none. Placed last, it beat the
@@ -123,12 +134,8 @@ DELIVERED_REPORT_FORM = (
 DELIVERED_RESULT_GUIDANCE = f"{DELIVERED_RESULT_RULES} {DELIVERED_REPORT_FORM}"
 
 # The counterpart for a silent task: nothing is delivered, so a result the user
-# needs has to be sent deliberately or it is lost in the canvas.
+# needs has to be sent deliberately or it stays on the task alone.
 SILENT_RUN_GUIDANCE = (
     "DELIVERY: this task is silent, so your final message is NOT sent to the user. "
-    "Record the outcome in the task's files. If something genuinely needs them, "
-    "send_notification is the only way to reach them. "
-    "If the goal is fully achieved (the fix is live and verified, the watched "
-    "event arrived and is handled), update canvas.md Learnings and call "
-    "complete_task in the same run instead of leaving it open."
+    "If something genuinely needs them, send_notification is the only way to reach them."
 )

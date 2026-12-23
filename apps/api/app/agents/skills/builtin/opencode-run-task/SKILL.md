@@ -43,7 +43,7 @@ Optional long-running mode: `opencode serve` (headless HTTP API; `OPENCODE_SERVE
 
 ## Continue a session (after pause/resume or sandbox recreate)
 
-Find the session id in the run's output (`opencode session list` also shows saved ones; all `ses_`-prefixed, and `-s` REJECTS ids without the prefix) and write it on the task's canvas. A later bash call gets no env injected, so source the run env first or the plugin stays silent. Resume with `bash(..., background=True)` and finish your turn: a foreground resume is killed at the bash timeout, and the resumed agent's own idle event is what starts the task next:
+Find the session id in the run's output (`opencode session list` also shows saved ones; all `ses_`-prefixed, and `-s` REJECTS ids without the prefix) and keep it in the task's record (`details`). A later bash call gets no env injected, so source the run env first or the plugin stays silent. Resume with `bash(..., background=True)` and finish your turn: a foreground resume is killed at the bash timeout, and the resumed agent's own idle event is what starts the task next:
 
 ```bash
 set -a; . ~/agents/runs/<run>/lab-env; set +a

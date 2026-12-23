@@ -195,11 +195,15 @@ OUTCOME_LISTENING_ARGS: Final[Mapping[str, tuple[str, ...]]] = {
 OUTCOME_OWNER_ARG = "who"
 OUTCOME_COMPLETE_TOOL = "complete_task"
 
-#: Opens the brief of a run whose task nothing else will start: the run must finish the task or
-#: say when to look next. outcome_review reads it off the brief, so the two cannot drift apart.
+#: Every run of a task is briefed with one of these, on how it may leave the task, and must end
+#: with a record. outcome_review reads it off the brief, so the two cannot drift apart.
+#: Nothing else will start it: the run finishes the task or says when to look next.
 TASK_REARM_TAG = "<task_rearm>"
-#: Opens the brief of a run whose task starts again on its own: that backs a schedule outcome.
+#: It starts again on its own, which backs a schedule outcome, until the run finishes it.
 TASK_WAKES_AGAIN_TAG = "<task_wakes_again>"
+#: It repeats, or only the user starts it: no run finishes it.
+TASK_STAYS_TAG = "<task_stays>"
+TASK_RUN_TAGS: Final = (TASK_REARM_TAG, TASK_WAKES_AGAIN_TAG, TASK_STAYS_TAG)
 
 
 #: What the executor brief tells the run each horizon demands before it may finish.

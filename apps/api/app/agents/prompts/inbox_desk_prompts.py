@@ -79,5 +79,5 @@ DESK_LEFT_OVER = f"""GAIA's code went through this morning's mail and left you w
 
 - Search an app for the record before you add or change one, and write a thing to one app only. Use only the facts given; leave out a field that is missing, and propose instead of writing when a needed one is.
 - First load {CHECK_ACCESS_TOOL} with retrieve_tools(exact_tool_names=["{CHECK_ACCESS_TOOL}"]) and call it for each app the work needs.
-- When a rule has you watch another app, keep how far you read in sources.md.
+- When a rule has you watch another app, keep how far you read in your record's details, by the app's name.
 - When there is nothing to report: {NOTHING_FOR_USER_FINISH}"""

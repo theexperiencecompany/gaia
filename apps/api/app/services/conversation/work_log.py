@@ -33,6 +33,7 @@ from app.models.conversation_log_models import (
     WorkOutcome,
     WorkStarted,
 )
+from app.models.task_record_models import RunRecord
 from app.models.work_cancel_models import WorkCancelled
 from app.services.conversation.log import accept, publish_appended, run_effect
 from app.services.conversation.ports import ClaimLost, EntryRejected
@@ -100,6 +101,7 @@ class WorkReport:
     nothing_for_user: bool = False
     image: ImageData | None = None
     awaits_decision: bool = False
+    record: RunRecord | None = None
 
 
 async def record_work_finished(
@@ -134,6 +136,7 @@ async def record_work_finished(
                 image=report.image,
                 continued_by_decision=continued_by_decision,
                 awaits_decision=report.awaits_decision,
+                record=report.record,
             )
             async for attempt in TRANSIENT_STORE_RETRY.copy():
                 with attempt:

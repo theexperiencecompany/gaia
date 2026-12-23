@@ -18,7 +18,6 @@ from app.agents.tools.coding._context import (
     canonical_path,
     get_session_id,
     get_user_id,
-    note_writer,
     safe_emit,
 )
 from app.agents.workspace.paths import WORKSPACE_ROOT, MountRole
@@ -48,13 +47,13 @@ def _refuse_write(role: MountRole, rel: str) -> str | None:
 
 async def _write_task_file(
     task_ref: gaia_task_files.GaiaTaskPath,
-    writer: gaia_task_files.NoteWriter,
+    user_id: str,
     content: str,
     abs_path: str,
     size: int,
     session_id: str | None,
 ) -> str:
-    refusal = await gaia_task_files.write_file(task_ref, writer, content)
+    refusal = await gaia_task_files.write_file(task_ref, user_id, content)
     if refusal is not None:
         return refusal
     log.set(write_via="task_notes")
@@ -67,19 +66,19 @@ async def _write_task_file(
 
 async def _maybe_write_task_file(
     rel: str,
-    writer: gaia_task_files.NoteWriter,
+    user_id: str,
     content: str,
     abs_path: str,
     size: int,
     session_id: str | None,
 ) -> str | None:
     try:
-        task_ref = await gaia_task_files.resolve(rel, writer.user_id)
+        task_ref = await gaia_task_files.resolve(rel, user_id)
         if task_ref is None:
             if rel == GAIA_TASKS_DIRNAME or rel.startswith(GAIA_TASKS_DIRNAME + "/"):
                 return gaia_task_files.NOT_A_NOTES_FILE.format(rel=rel)
             return None
-        return await _write_task_file(task_ref, writer, content, abs_path, size, session_id)
+        return await _write_task_file(task_ref, user_id, content, abs_path, size, session_id)
     except gaia_task_files.GaiaTaskPathError as e:
         return f"Error: {e}"
     except gaia_task_files.NoteConflictError:
@@ -116,12 +115,12 @@ async def write(
     if len(encoded) > MAX_CONTENT_BYTES:
         return f"Error: content exceeds {MAX_CONTENT_BYTES} bytes"
 
-    # Task notes files (canvas.md, activity.md, ...) are stored on the task
+    # Task notes files (canvas.md, activity.md) are stored on the task
     # document; the on-disk copy is a read-only projection repainted by the
     # sync, so the write goes to the database and never touches the sandbox.
     if (
         handled := await _maybe_write_task_file(
-            rel, note_writer(config, user_id), content, abs_path, len(encoded), session_id
+            rel, user_id, content, abs_path, len(encoded), session_id
         )
     ) is not None:
         return handled
