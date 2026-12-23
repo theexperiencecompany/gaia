@@ -333,8 +333,15 @@ async def _stamp_activation(
 def _activation_header(integration_id: str, activated: ActivatedTools, stamped: bool) -> str:
     """Build the activation reply's leading section; tool schemas stay last, never interleaved."""
     tool_count, bind, preloaded = activated.total, activated.bind, activated.preload
-    header_parts = [f"Integration '{integration_id}' is now active with {tool_count} tools."]
-    if bind:
+    if bind and not tool_count:
+        # One of GAIA's own areas (todos, reminders): the tools it binds are all it brings.
+        header_parts = [
+            f"Integration '{integration_id}' is now active. Its {len(bind)} tools are ALREADY "
+            f"BOUND: {', '.join(bind)}. Call each directly by its own name, never through execute."
+        ]
+    else:
+        header_parts = [f"Integration '{integration_id}' is now active with {tool_count} tools."]
+    if bind and tool_count:
         header_parts.append(
             f"{len(bind)} helper tool(s) are ALREADY BOUND and callable right now: "
             f"{', '.join(bind)}. Call those directly."
