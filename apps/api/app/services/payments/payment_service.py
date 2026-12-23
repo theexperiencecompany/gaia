@@ -495,7 +495,7 @@ class DodoPaymentService:
                 data=snapshot,
             )
         )
-        return await subscription_repository.get_latest_active_for_user(user_id)
+        return await subscription_repository.get_active_for_user(user_id)
 
     async def _subscription_behind_checkout(
         self, checkout: CheckoutSessionDocument
@@ -584,7 +584,7 @@ class DodoPaymentService:
         which subscription was just paid for can hand it over and have Dodo
         settle the question instead of stranding the user on the free tier.
         """
-        subscription = await subscription_repository.get_latest_active_for_user(user_id)
+        subscription = await subscription_repository.get_active_for_user(user_id)
 
         if not subscription and subscription_id:
             subscription = await self._reconcile_subscription_with_dodo(user_id, subscription_id)

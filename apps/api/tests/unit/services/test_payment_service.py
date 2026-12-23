@@ -124,7 +124,7 @@ def mock_plan_repository():
 def mock_subscription_repository():
     with patch("app.services.payments.payment_service.subscription_repository") as mock_repo:
         mock_repo.get_active_for_user = AsyncMock(return_value=None)
-        mock_repo.get_latest_active_for_user = AsyncMock(return_value=None)
+        mock_repo.get_active_for_user = AsyncMock(return_value=None)
         mock_repo.get_latest_for_user = AsyncMock(return_value=None)
         mock_repo.list_for_user = AsyncMock(return_value=[])
         mock_repo.update = AsyncMock()
@@ -486,7 +486,7 @@ class TestCreateSubscription:
         """Happy path: returns checkout URL when user exists and has no active sub."""
         _set_user(mock_user_repository, SAMPLE_USER_DOC)
         mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
-        mock_subscription_repository.get_latest_active_for_user = AsyncMock(return_value=None)
+        mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
 
         checkout_response = MagicMock()
         checkout_response.session_id = "sess_001"
@@ -530,7 +530,7 @@ class TestCreateSubscription:
         """Recording the session is best-effort: losing it only disables the verify fallback, not the checkout."""
         _set_user(mock_user_repository, SAMPLE_USER_DOC)
         mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
-        mock_subscription_repository.get_latest_active_for_user = AsyncMock(return_value=None)
+        mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
 
         checkout_response = MagicMock()
         checkout_response.session_id = "sess_001"
@@ -582,7 +582,7 @@ class TestCreateSubscription:
         mock_subscription_repository.get_active_for_user = AsyncMock(
             return_value=SAMPLE_SUBSCRIPTION
         )
-        mock_subscription_repository.get_latest_active_for_user = AsyncMock(
+        mock_subscription_repository.get_active_for_user = AsyncMock(
             return_value=SAMPLE_SUBSCRIPTION
         )
 
@@ -604,7 +604,7 @@ class TestCreateSubscription:
     ):
         _set_user(mock_user_repository, SAMPLE_USER_DOC)
         mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
-        mock_subscription_repository.get_latest_active_for_user = AsyncMock(return_value=None)
+        mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
         mock_dodo_client.checkout_sessions.create = MagicMock(
             side_effect=Exception("Dodo API down")
         )
@@ -630,7 +630,7 @@ class TestCreateSubscription:
         """When a discount_code is provided, it appears in the params."""
         _set_user(mock_user_repository, SAMPLE_USER_DOC)
         mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
-        mock_subscription_repository.get_latest_active_for_user = AsyncMock(return_value=None)
+        mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
 
         checkout_response = MagicMock()
         checkout_response.session_id = "sess_002"
@@ -709,7 +709,7 @@ class TestCreateSubscription:
         """Dodo's documented test card is a US Visa, declined on the Indian rail — outside prod it must still be prefillable."""
         _set_user(mock_user_repository, SAMPLE_USER_DOC)
         mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
-        mock_subscription_repository.get_latest_active_for_user = AsyncMock(return_value=None)
+        mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
         checkout_response = MagicMock()
         checkout_response.session_id = "sess_003"
         checkout_response.checkout_url = "https://checkout.dodo.dev/sess_003"
@@ -783,7 +783,7 @@ class TestCreateSubscription:
         """A checkout started in the onboarding wizard returns to the wizard, not the standalone result page."""
         _set_user(mock_user_repository, SAMPLE_USER_DOC)
         mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
-        mock_subscription_repository.get_latest_active_for_user = AsyncMock(return_value=None)
+        mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
         checkout_response = MagicMock()
         checkout_response.session_id = "sess_003"
         checkout_response.checkout_url = "https://checkout.dodo.dev/sess_003"
@@ -814,7 +814,7 @@ class TestCreateSubscription:
         """When discount_code is None, it should NOT appear in params."""
         _set_user(mock_user_repository, SAMPLE_USER_DOC)
         mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
-        mock_subscription_repository.get_latest_active_for_user = AsyncMock(return_value=None)
+        mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
 
         checkout_response = MagicMock()
         checkout_response.session_id = "sess_003"
@@ -843,7 +843,7 @@ class TestCreateSubscription:
         """Verifies plan name lookup succeeds when a matching plan exists."""
         _set_user(mock_user_repository, SAMPLE_USER_DOC)
         mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
-        mock_subscription_repository.get_latest_active_for_user = AsyncMock(return_value=None)
+        mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
 
         checkout_response = MagicMock()
         checkout_response.session_id = "sess_004"
@@ -872,7 +872,7 @@ class TestCreateSubscription:
         """Verifies custom quantity ends up in the product_cart."""
         _set_user(mock_user_repository, SAMPLE_USER_DOC)
         mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
-        mock_subscription_repository.get_latest_active_for_user = AsyncMock(return_value=None)
+        mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
 
         checkout_response = MagicMock()
         checkout_response.session_id = "sess_005"
@@ -902,7 +902,7 @@ class TestCreateSubscription:
         """The payment context on the wide event is how a failed mint is found in the logs; it's set before Dodo is called."""
         _set_user(mock_user_repository, SAMPLE_USER_DOC)
         mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
-        mock_subscription_repository.get_latest_active_for_user = AsyncMock(return_value=None)
+        mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
         checkout_response = MagicMock()
         checkout_response.session_id = "sess_001"
         checkout_response.checkout_url = "https://checkout.dodo.dev/sess_001"
@@ -1402,7 +1402,7 @@ class TestVerifyPaymentCompletion:
         mock_subscription_repository.get_active_for_user = AsyncMock(
             return_value=SAMPLE_SUBSCRIPTION
         )
-        mock_subscription_repository.get_latest_active_for_user = AsyncMock(
+        mock_subscription_repository.get_active_for_user = AsyncMock(
             return_value=SAMPLE_SUBSCRIPTION
         )
 
@@ -1418,7 +1418,7 @@ class TestVerifyPaymentCompletion:
         mock_plan_cache_invalidation,
     ):
         """A 402'd request re-caches the free tier for five minutes; answering "completed" while that key stands locks out a payer."""
-        mock_subscription_repository.get_latest_active_for_user = AsyncMock(
+        mock_subscription_repository.get_active_for_user = AsyncMock(
             return_value=SAMPLE_SUBSCRIPTION
         )
 
@@ -1440,9 +1440,7 @@ class TestVerifyPaymentCompletion:
         )
         # No row until the activation writes one; the second read is the
         # read-back that answers the caller.
-        materialize_mocks.subscriptions.get_latest_active_for_user = AsyncMock(
-            side_effect=[None, created]
-        )
+        materialize_mocks.subscriptions.get_active_for_user = AsyncMock(side_effect=[None, created])
         materialize_mocks.subscriptions.create_if_absent = AsyncMock(return_value=created)
         materialize_mocks.checkouts.list_recent_for_user = AsyncMock(
             return_value=[self._pending_checkout()]
@@ -1510,11 +1508,11 @@ class TestVerifyPaymentCompletion:
     ):
         """If the webhook landed while we were asking Dodo, its row wins and nothing new is created."""
         materialize_mocks.subscriptions.get_active_for_user = AsyncMock(return_value=None)
-        materialize_mocks.subscriptions.get_latest_active_for_user = AsyncMock(return_value=None)
+        materialize_mocks.subscriptions.get_active_for_user = AsyncMock(return_value=None)
         existing = SubscriptionDocument.model_validate(SAMPLE_SUBSCRIPTION_DOC)
         # The row the racing webhook wrote is invisible to the first read and
         # present on the read-back, which is the race this covers.
-        materialize_mocks.subscriptions.get_latest_active_for_user = AsyncMock(
+        materialize_mocks.subscriptions.get_active_for_user = AsyncMock(
             side_effect=[None, existing]
         )
         materialize_mocks.subscriptions.get_by_seller_id = AsyncMock(return_value=existing)
@@ -1541,7 +1539,7 @@ class TestVerifyPaymentCompletion:
         mock_checkout_session_repository,
     ):
         mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
-        mock_subscription_repository.get_latest_active_for_user = AsyncMock(return_value=None)
+        mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
 
         result = await payment_service.verify_payment_completion(FAKE_USER_ID)
 
@@ -1556,7 +1554,7 @@ class TestVerifyPaymentCompletion:
     ):
         """Checkout still at the details-collection stage — no payment yet."""
         mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
-        mock_subscription_repository.get_latest_active_for_user = AsyncMock(return_value=None)
+        mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
         mock_checkout_session_repository.list_recent_for_user = AsyncMock(
             return_value=[self._pending_checkout()]
         )
@@ -1597,7 +1595,7 @@ class TestVerifyPaymentCompletion:
         mock_plan_cache_invalidation,
     ):
         """A recovery has no Dodo event timestamp, so the reducer orders it by a real UTC instant — a None or naive one compares wrong."""
-        mock_subscription_repository.get_latest_active_for_user = AsyncMock(
+        mock_subscription_repository.get_active_for_user = AsyncMock(
             side_effect=[None, SAMPLE_SUBSCRIPTION]
         )
         mock_dodo_client.subscriptions = SimpleNamespace(
@@ -1632,7 +1630,7 @@ class TestVerifyPaymentCompletion:
         """The result page retries eight times over ~50s; caching the negative scan avoids 8x CHECKOUT_SESSION_SCAN_LIMIT round trips to Dodo."""
         store = self._memory_cache(mock_redis_cache)
         mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
-        mock_subscription_repository.get_latest_active_for_user = AsyncMock(return_value=None)
+        mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
         sessions = [
             SimpleNamespace(session_id=f"ches_{i}", product_id="prod_abc123") for i in range(3)
         ]
@@ -1672,7 +1670,7 @@ class TestVerifyPaymentCompletion:
         """A Dodo outage during the scan is transient; caching it as "not paid" would hide a paid session from every retry."""
         self._memory_cache(mock_redis_cache)
         mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
-        mock_subscription_repository.get_latest_active_for_user = AsyncMock(return_value=None)
+        mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
         mock_checkout_session_repository.list_recent_for_user = AsyncMock(
             return_value=[self._pending_checkout()]
         )
@@ -1699,7 +1697,7 @@ class TestVerifyPaymentCompletion:
         """Paid but Dodo has not flipped the subscription to active yet — the next retry should find it active."""
         self._memory_cache(mock_redis_cache)
         mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
-        mock_subscription_repository.get_latest_active_for_user = AsyncMock(return_value=None)
+        mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
         mock_checkout_session_repository.list_recent_for_user = AsyncMock(
             return_value=[self._pending_checkout()]
         )
@@ -1724,7 +1722,7 @@ class TestVerifyPaymentCompletion:
     ):
         """A payment id exists but the payment has not succeeded yet."""
         mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
-        mock_subscription_repository.get_latest_active_for_user = AsyncMock(return_value=None)
+        mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
         mock_checkout_session_repository.list_recent_for_user = AsyncMock(
             return_value=[self._pending_checkout()]
         )
@@ -1744,7 +1742,7 @@ class TestVerifyPaymentCompletion:
     ):
         """A settled one-off payment with no subscription behind it."""
         mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
-        mock_subscription_repository.get_latest_active_for_user = AsyncMock(return_value=None)
+        mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
         mock_checkout_session_repository.list_recent_for_user = AsyncMock(
             return_value=[self._pending_checkout()]
         )
@@ -1772,7 +1770,7 @@ class TestVerifyPaymentCompletion:
     ):
         """Dodo answers, but the subscription never went active (e.g. on_hold)."""
         mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
-        mock_subscription_repository.get_latest_active_for_user = AsyncMock(return_value=None)
+        mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
         mock_subscription_repository.get_by_seller_id = AsyncMock(return_value=None)
         mock_subscription_repository.create = AsyncMock()
         mock_checkout_session_repository.list_recent_for_user = AsyncMock(
@@ -1800,9 +1798,7 @@ class TestVerifyPaymentCompletion:
         )
         # No row until the activation writes one; the second read is the
         # read-back that answers the caller.
-        materialize_mocks.subscriptions.get_latest_active_for_user = AsyncMock(
-            side_effect=[None, created]
-        )
+        materialize_mocks.subscriptions.get_active_for_user = AsyncMock(side_effect=[None, created])
         materialize_mocks.subscriptions.create_if_absent = AsyncMock(return_value=created)
         materialize_mocks.checkouts.list_recent_for_user = AsyncMock(
             return_value=[self._pending_checkout()]
@@ -1828,7 +1824,7 @@ class TestVerifyPaymentCompletion:
     ):
         """Metadata naming someone else means the subscription is not this user's, whatever their checkout session says."""
         mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
-        mock_subscription_repository.get_latest_active_for_user = AsyncMock(return_value=None)
+        mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
         mock_subscription_repository.get_by_seller_id = AsyncMock(return_value=None)
         mock_subscription_repository.create = AsyncMock()
         mock_checkout_session_repository.list_recent_for_user = AsyncMock(
@@ -1861,7 +1857,7 @@ class TestVerifyPaymentCompletion:
     ):
         """The fallback is best-effort — Dodo being down must not 500 verify."""
         mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
-        mock_subscription_repository.get_latest_active_for_user = AsyncMock(return_value=None)
+        mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
         mock_checkout_session_repository.list_recent_for_user = AsyncMock(
             return_value=[self._pending_checkout()]
         )
@@ -1889,7 +1885,7 @@ class TestVerifyPaymentCompletion:
         mock_checkout_session_repository,
     ):
         mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
-        mock_subscription_repository.get_latest_active_for_user = AsyncMock(return_value=None)
+        mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
 
         result = await payment_service.verify_payment_completion(FAKE_USER_ID)
 
@@ -1906,7 +1902,7 @@ class TestGetUserSubscriptionStatus:
         mock_subscription_repository,
     ):
         mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
-        mock_subscription_repository.get_latest_active_for_user = AsyncMock(return_value=None)
+        mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
 
         status = await payment_service.get_user_subscription_status(FAKE_USER_ID)
 
@@ -2002,7 +1998,7 @@ class TestGetUserSubscriptionStatus:
         mock_subscription_repository.get_active_for_user = AsyncMock(
             return_value=SAMPLE_SUBSCRIPTION
         )
-        mock_subscription_repository.get_latest_active_for_user = AsyncMock(
+        mock_subscription_repository.get_active_for_user = AsyncMock(
             return_value=SAMPLE_SUBSCRIPTION
         )
         mock_plan_repository.list_plans = AsyncMock(return_value=[SAMPLE_PLAN])
@@ -2057,7 +2053,7 @@ class TestGetUserSubscriptionStatus:
         mock_subscription_repository.get_active_for_user = AsyncMock(
             return_value=SAMPLE_SUBSCRIPTION
         )
-        mock_subscription_repository.get_latest_active_for_user = AsyncMock(
+        mock_subscription_repository.get_active_for_user = AsyncMock(
             return_value=SAMPLE_SUBSCRIPTION
         )
         # Make get_plans fail by causing the cache to raise

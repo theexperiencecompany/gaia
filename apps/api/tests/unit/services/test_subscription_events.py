@@ -151,7 +151,7 @@ class TestIdempotency:
         assert _written_fields(mock_webhook_subscription_repository) == {
             "last_event_at": replayed_at
         }
-        assert update.args[0] == SUBSCRIPTION_DATA_PAYLOAD["subscription_id"]
+        assert update.args[:2] == (Seller.DODO, SUBSCRIPTION_DATA_PAYLOAD["subscription_id"])
         assert update.kwargs == {"if_not_newer_than": replayed_at}
         mock_webhook_subscription_repository.create_if_absent.assert_not_awaited()
         mock_track_subscription.assert_not_called()
@@ -160,7 +160,9 @@ class TestIdempotency:
         self, webhook_service, mock_webhook_subscription_repository, mock_track_subscription
     ) -> None:
         """The webhook and the buyer's own confirmation arrive together: the one that loses the insert reads the winner's row."""
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(side_effect=[None, _row()])
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(
+            side_effect=[None, _row()]
+        )
         mock_webhook_subscription_repository.create_if_absent = AsyncMock(return_value=None)
 
         result = await webhook_service.process_webhook(
@@ -171,8 +173,9 @@ class TestIdempotency:
             "processed",
             "Subscription already in this state",
         )
-        reads = mock_webhook_subscription_repository.get_by_dodo_id.await_args_list
-        assert reads == [call(SUBSCRIPTION_DATA_PAYLOAD["subscription_id"], lock=True)] * 2
+        reads = mock_webhook_subscription_repository.get_by_seller_id.await_args_list
+        subscription_id = SUBSCRIPTION_DATA_PAYLOAD["subscription_id"]
+        assert reads == [call(Seller.DODO, subscription_id, lock=True)] * 2
         mock_track_subscription.assert_not_called()
 
     async def test_a_scheduled_cancel_already_recorded_is_not_captured_twice(

@@ -25,7 +25,7 @@ from tests.contracts.postgres.test_payment_webhook_claim import (
 )
 
 from app.db.repositories.subscriptions import subscription_repository
-from app.models.payment_models import PaymentVerificationResponse
+from app.models.payment_models import PaymentVerificationResponse, Seller
 from app.models.webhook_models import PaymentDeliveryResult, WebhookProcessingStatus
 from app.services.payments.payment_service import payment_service
 from app.services.payments.payment_webhook_service import payment_webhook_service
@@ -179,6 +179,6 @@ async def test_reading_a_subscription_waits_for_nobody_unless_asked_to(
     async with pg_engine.begin() as webhook:
         await webhook.execute(text("SELECT 1 FROM subscriptions FOR UPDATE"))
         async with asyncio.timeout(5):
-            row = await subscription_repository.get_by_dodo_id(DODO_ID)
+            row = await subscription_repository.get_by_seller_id(Seller.DODO, DODO_ID)
 
     assert row is not None and row.user_id == user_id
