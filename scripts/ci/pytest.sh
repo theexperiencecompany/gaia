@@ -2,9 +2,11 @@
 # pytest.sh — everything about RUNNING the Python suite in CI.
 #
 # Subcommands:
+#   timings                  Download the seconds per test file recent merge queue runs
+#                            recorded, for `slices` (detect runs it in the background).
 #   slices                   Plan the pooled slices (lib/test_slices.py: unit-*,
-#                            contracts-*) by the test-file seconds the newest green
-#                            run recorded, then print the matrices (lib/test-slices.json)
+#                            contracts-*) by the newest of those timings, then print
+#                            the matrices (lib/test-slices.json)
 #                            as GITHUB_OUTPUT lines: `python_slices=<json names>` for
 #                            the slices that need no browser engine,
 #                            `engine_slices=<json names>` for those that do (they
@@ -40,9 +42,9 @@
 #                            every changed file. --lane names the verdict.
 #
 # Env contract:
-#   slices            TEST_TIMINGS_DIR, GITHUB_REPOSITORY, GH_TOKEN read the timings
-#                     (without them the pools split by file count); CI_TIER other
-#                     than full runs no slice, so reads none.
+#   timings           TEST_TIMINGS_DIR, GITHUB_REPOSITORY, GH_TOKEN.
+#   slices            TEST_TIMINGS_DIR holds what `timings` downloaded (without it the
+#                     pools split by file count); CI_TIER other than full reads none.
 #   files             TEST_FILES, and XDIST_N (the slice's own requirements) to run.
 #   slice             SLICE_NAME, SLICE_PATHS, XDIST_N (all required);
 #                     SLICE_IGNORE, COVERAGE, COV_CONTEXT, RUNNER_TEMP,
@@ -94,6 +96,10 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 # A test file moved with its module keeps under half its old text (scout extract -> reader: 47%),
 # below git's default 50% rename cut; its marks must still be read against the old path.
 MOVED_TEST_SIMILARITY="40%"
+
+cmd_timings() {
+  PYTHONPATH="$SCRIPT_DIR" python3 -m lib.test_slices history
+}
 
 cmd_slices() {
   PYTHONPATH="$SCRIPT_DIR" python3 -m lib.test_slices
@@ -693,6 +699,7 @@ main() {
   local sub="${1:-}"
   shift || true
   case "$sub" in
+    timings)          cmd_timings "$@" ;;
     slices)           cmd_slices "$@" ;;
     slice)            cmd_slice "$@" ;;
     files)            cmd_files "$@" ;;

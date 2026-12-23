@@ -352,7 +352,7 @@ rule/why/exact-fix/doc-pointer on failure (see `tools/lints/`).
   a broken metadata store and every suite then died after 30 vhost attempts.
 - **No slice of a pool is cut by hand.** Slices with a `"pool"` in
   `test-slices.json` (`unit-*`, `contracts-*`) name the pool's folders; `detect`
-  packs their files by the seconds the newest green queue or master run recorded
+  packs their files by the seconds the newest green queue batch recorded
   per file, and fails if the plan drops or repeats one. A slice may join a pool
   only when it sets up the same things as the others.
 - Wall-clock per PR ≈ the slowest `test-python` slice; the slices run

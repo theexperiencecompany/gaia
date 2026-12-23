@@ -103,6 +103,19 @@ def test_the_planned_pools_run_exactly_the_files_their_folders_hold(
         assert planned == held
 
 
+def test_the_timings_download_runs_behind_detect_and_is_waited_for_before_the_plan(
+    workflow: dict[str, Any],
+) -> None:
+    # Every job waits for detect, so a download in the foreground lengthens the whole run.
+    steps = workflow["jobs"]["detect"]["steps"]
+    (fetch,) = [s for s in steps if s.get("run") == "bash scripts/ci/pytest.sh timings"]
+    (wait,) = [s for s in steps if s.get("wait") == fetch["id"]]
+    (plan,) = [s for s in steps if s.get("id") == "slices"]
+    assert fetch["background"] is True
+    assert fetch["env"]["TEST_TIMINGS_DIR"] == plan["env"]["TEST_TIMINGS_DIR"]
+    assert steps.index(fetch) < steps.index(wait) == steps.index(plan) - 1
+
+
 def test_every_slice_of_a_pool_uploads_its_timings(test_python: dict[str, Any]) -> None:
     (upload,) = [
         s

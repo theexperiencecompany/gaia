@@ -1,7 +1,8 @@
 """The test-python slices lib/test-slices.json defines: who owns a test file, and each run's plan.
 
-`python3 -m lib.test_slices` (pytest.sh slices) packs each pool's test files into its slices
-by the seconds the newest green run recorded, and prints the matrices for ci.yml.
+`python3 -m lib.test_slices history` (pytest.sh timings) downloads what recent merge queue
+runs recorded per test file. Without it (pytest.sh slices) each pool's files are packed into
+its slices by the newest of those, and the matrices are printed for ci.yml.
 
 Env: TEST_TIMINGS_DIR, GITHUB_REPOSITORY and GH_TOKEN to read the timings; CI_TIER.
 """
@@ -9,16 +10,18 @@ Env: TEST_TIMINGS_DIR, GITHUB_REPOSITORY and GH_TOKEN to read the timings; CI_TI
 from __future__ import annotations
 
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
+import shutil
 import statistics
 import subprocess
 import sys
 from typing import cast
 
-from lib.github import GitHubError, trusted_runs
+from lib.github import GitHub, GitHubError, field_of, records
 
 SLICES_FILE = Path(__file__).with_name("test-slices.json")
 API_DIR = Path(__file__).resolve().parents[3] / "apps" / "api"
@@ -27,8 +30,10 @@ TEST_FILE_GLOB = "test_*.py"
 # Slices of one pool exchange tests, so they must set up the same things.
 POOL_NEEDS = ("services", "chromium", "models", "packages", "serial", "contexts", "engines")
 TIMINGS_PREFIX = "test-timings-"
-# Verified master pushes and runs that skip the tests record none.
-RUNS_SEARCHED = 10
+# Only queue batches: a verified master push runs no test, so it never records timings.
+QUEUE_BRANCH_PREFIX = "gitea-mq/"
+# A batch that skipped the tests recorded none, so more than one is downloaded.
+HISTORY_RUNS = 4
 
 Definition = dict[str, str]
 
@@ -127,37 +132,59 @@ def check_plan(groups: list[list[str]], files: list[str]) -> None:
         raise PlanError(f"test plan is wrong. {found}")
 
 
-def _download_timings(repo: str, run_id: int, out: Path) -> bool:
-    proc = subprocess.run(
-        ["gh", "run", "download", str(run_id), "--repo", repo]
-        + ["-p", f"{TIMINGS_PREFIX}*", "-D", str(out / str(run_id))],
-        capture_output=True,
-        check=False,
+def batch_runs(repo: str) -> list[int]:
+    """Return the newest green merge queue runs of ci.yml that ran this repo's own code."""
+    listing = GitHub.from_env().get(
+        f"repos/{repo}/actions/workflows/ci.yml/runs?event=push&status=success&per_page=100"
     )
-    return proc.returncode == 0
+    runs = []
+    for run in records(listing, "workflow_runs"):
+        head_repo = run.get("head_repository")
+        if not str(run.get("head_branch")).startswith(QUEUE_BRANCH_PREFIX):
+            continue
+        if isinstance(head_repo, dict) and head_repo.get("full_name") == repo:
+            runs.append(field_of(run, "id", int))
+    return runs[:HISTORY_RUNS]
 
 
-def read_timings() -> dict[str, float]:
-    """Return the seconds per test file the newest trusted run recorded, {} when unreadable."""
-    directory, repo = os.environ.get("TEST_TIMINGS_DIR"), os.environ.get("GITHUB_REPOSITORY")
-    why = "TEST_TIMINGS_DIR or GITHUB_REPOSITORY is unset"
-    if directory and repo:
-        why = f"none of the {RUNS_SEARCHED} newest green runs recorded any"
-        try:
-            for run_id, created in trusted_runs(repo)[:RUNS_SEARCHED]:
-                if not _download_timings(repo, run_id, Path(directory)):
-                    continue
-                seconds: dict[str, float] = {}
-                for record in Path(directory, str(run_id)).rglob("*.json"):
-                    seconds.update(json.loads(record.read_text()))
-                if seconds:
-                    print(f"test plan: timings from run {run_id} ({created})", file=sys.stderr)
-                    return seconds
-        except GitHubError as err:
-            why = str(err)
+def fetch_timings(repo: str, out: Path) -> None:
+    """Download the newest batch runs' timing artifacts, one directory per run id."""
+    try:
+        runs = batch_runs(repo)
+    except GitHubError as err:
+        print(f"::warning::test timings: the batch runs are unreadable ({err})")
+        return
+
+    def download(run_id: int) -> None:
+        target = out / str(run_id)
+        proc = subprocess.run(
+            ["gh", "run", "download", str(run_id), "--repo", repo]
+            + ["-p", f"{TIMINGS_PREFIX}*", "-D", str(target)],
+            capture_output=True,
+            check=False,
+        )
+        # A run with none, or half of one: neither is a snapshot to pack by.
+        if proc.returncode:
+            shutil.rmtree(target, ignore_errors=True)
+
+    with ThreadPoolExecutor(max_workers=HISTORY_RUNS) as pool:
+        list(pool.map(download, runs))
+    print(f"test timings: searched {len(runs)} batch run(s)")
+
+
+def read_timings(directory: str | None) -> dict[str, float]:
+    """Return the seconds per test file of the newest run fetched, {} when there is none."""
+    root = Path(directory) if directory else None
+    fetched = [int(d.name) for d in root.iterdir()] if root and root.is_dir() else []
+    for run_id in sorted(fetched, reverse=True):
+        seconds: dict[str, float] = {}
+        for record in Path(str(root), str(run_id)).rglob("*.json"):
+            seconds.update(json.loads(record.read_text()))
+        if seconds:
+            print(f"test plan: timings from run {run_id}", file=sys.stderr)
+            return seconds
     print(
-        f"::warning::test plan: no test timings readable ({why}); "
-        "the pools are split by file count",
+        "::warning::test plan: no test timings readable; the pools are split by file count",
         file=sys.stderr,
     )
     return {}
@@ -179,10 +206,15 @@ def plan(defs: list[Definition], seconds: dict[str, float], api_dir: Path) -> No
             )
 
 
-def main() -> int:
+def main(args: list[str]) -> int:
+    directory = os.environ.get("TEST_TIMINGS_DIR")
+    if args == ["history"]:
+        fetch_timings(os.environ["GITHUB_REPOSITORY"], Path(os.environ["TEST_TIMINGS_DIR"]))
+        return 0
     defs = definitions()
-    # Only the full tier runs a slice: the others would spend API calls on an unused plan.
-    plan(defs, read_timings() if os.environ.get("CI_TIER", "full") == "full" else {}, API_DIR)
+    # Only the full tier runs a slice, so only it has timings to miss.
+    full = os.environ.get("CI_TIER", "full") == "full"
+    plan(defs, read_timings(directory) if full else {}, API_DIR)
     for key, engines in (("python_slices", "false"), ("engine_slices", "true")):
         names = [s["name"] for s in defs if s["engines"] == engines]
         print(f"{key}={json.dumps(names, separators=(',', ':'))}")
@@ -191,4 +223,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:]))

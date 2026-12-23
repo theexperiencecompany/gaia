@@ -252,7 +252,7 @@ def test_the_run_query_asks_for_successful_master_pushes_and_merge_queue_runs(
     # The queue runs the full suite on the SHA master then fast-forwards to, so
     # its map is master's; a verified master push records none of its own.
     asked = _by_event(api, [_run(id=7)])
-    assert ti.trusted_runs(REPO) == [(7, "2026-08-30T00:00:00Z")]
+    assert ti._trusted_runs(REPO) == [(7, "2026-08-30T00:00:00Z")]
     push, queue = asked
     assert push.path == queue.path == f"/repos/{REPO}/actions/workflows/ci.yml/runs"
     assert {"event": "push", "status": "success"}.items() <= push.query.items()
@@ -263,12 +263,12 @@ def test_a_gitea_mq_batch_run_records_a_trusted_map(api: FakeGitHub) -> None:
     # After the switch to gitea-mq the queue is a push run on a gitea-mq branch,
     # and verified master pushes record no maps: without this no map is ever fresh.
     _by_event(api, [_run(id=7, head_branch="gitea-mq/batch/3")])
-    assert ti.trusted_runs(REPO) == [(7, "2026-08-30T00:00:00Z")]
+    assert ti._trusted_runs(REPO) == [(7, "2026-08-30T00:00:00Z")]
 
 
 def test_a_push_run_off_master_and_the_queue_is_rejected(api: FakeGitHub) -> None:
     _by_event(api, [_run(id=7, head_branch="feat/x")])
-    assert ti.trusted_runs(REPO) == []
+    assert ti._trusted_runs(REPO) == []
 
 
 def test_a_merge_queue_map_newer_than_the_last_master_push_is_tried_first(
@@ -282,7 +282,7 @@ def test_a_merge_queue_map_newer_than_the_last_master_push_is_tried_first(
             _run(id=8, created_at="2026-08-29T00:00:00Z", event="merge_group"),
         ],
     )
-    assert ti.trusted_runs(REPO) == [
+    assert ti._trusted_runs(REPO) == [
         (9, "2026-08-30T00:00:00Z"),
         (8, "2026-08-29T00:00:00Z"),
         (7, "2026-08-28T00:00:00Z"),
@@ -291,21 +291,21 @@ def test_a_merge_queue_map_newer_than_the_last_master_push_is_tried_first(
 
 def test_a_merge_queue_run_from_a_fork_is_rejected(api: FakeGitHub) -> None:
     _by_event(api, [_run(id=7, event="merge_group", head_repository={"full_name": "x/gaia"})])
-    assert ti.trusted_runs(REPO) == []
+    assert ti._trusted_runs(REPO) == []
 
 
 def test_a_pull_request_run_is_rejected(api: FakeGitHub) -> None:
     # The query says event=push; this re-checks the run itself, because a
     # query parameter is a filter, not a guarantee.
     _with_runs(api, [_run(id=7, event="pull_request")])
-    assert ti.trusted_runs(REPO) == []
+    assert ti._trusted_runs(REPO) == []
 
 
 def test_a_run_from_a_fork_is_rejected(api: FakeGitHub) -> None:
     # The attack this closes: a fork branch NAMED master. The head repository,
     # not the branch string, is what says whose code produced the map.
     _with_runs(api, [_run(id=7, head_repository={"full_name": "attacker/gaia"})])
-    assert ti.trusted_runs(REPO) == []
+    assert ti._trusted_runs(REPO) == []
 
 
 def test_the_newest_trusted_run_wins_over_an_untrusted_newer_one(api: FakeGitHub) -> None:
@@ -317,7 +317,7 @@ def test_the_newest_trusted_run_wins_over_an_untrusted_newer_one(api: FakeGitHub
             _run(id=8, created_at="2026-08-29T00:00:00Z"),
         ],
     )
-    assert ti.trusted_runs(REPO) == [(8, "2026-08-29T00:00:00Z")]
+    assert ti._trusted_runs(REPO) == [(8, "2026-08-29T00:00:00Z")]
 
 
 def _fetch(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, slice_name: str) -> int:
@@ -432,7 +432,7 @@ def test_fetch_warns_only_when_every_trusted_run_lacks_a_map(
 def test_a_head_repository_of_null_is_rejected(api: FakeGitHub) -> None:
     # Deleted forks come back with head_repository: null, which must not match.
     _with_runs(api, [_run(id=7, head_repository=None)])
-    assert ti.trusted_runs(REPO) == []
+    assert ti._trusted_runs(REPO) == []
 
 
 def _git_in(root: Path, *args: str) -> str:

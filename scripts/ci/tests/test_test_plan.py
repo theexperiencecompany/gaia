@@ -51,7 +51,7 @@ class Sandbox:
             target.mkdir(parents=True)
             (target / f"test-timings-{name}.json").write_text(json.dumps(seconds))
 
-    def runs(self, *ids: int) -> None:
+    def runs(self, *ids: int, **fields: Any) -> None:
         runs = [
             {
                 "id": run_id,
@@ -59,24 +59,30 @@ class Sandbox:
                 "event": "push",
                 "head_branch": "gitea-mq/batch/1",
                 "head_repository": {"full_name": REPO},
+                **fields,
             }
             for index, run_id in enumerate(ids)
         ]
         self.api.on("GET", r"/ci\.yml/runs$", Reply(body={"workflow_runs": runs}))
 
-    def publish(self, **env: str) -> subprocess.CompletedProcess[str]:
+    def run(self, command: str, **env: str) -> subprocess.CompletedProcess[str]:
         timings = self.root / "downloads"
-        shutil.rmtree(timings, ignore_errors=True)
         base = self.api.env(TEST_TIMINGS_DIR=str(timings), ARTIFACTS=str(self.artifacts))
         base["PATH"] = f"{self.root / 'bin'}:{base['PATH']}"
         return subprocess.run(
-            ["bash", str(self.root / "scripts" / "ci" / "pytest.sh"), "slices"],
+            ["bash", str(self.root / "scripts" / "ci" / "pytest.sh"), command],
             env={**base, **env},
             capture_output=True,
             text=True,
             timeout=60,
             check=False,
         )
+
+    def publish(self) -> subprocess.CompletedProcess[str]:
+        """Fetch the timings and plan, as detect's two steps do."""
+        shutil.rmtree(self.root / "downloads", ignore_errors=True)
+        assert self.run("timings").returncode == 0
+        return self.run("slices")
 
     def planned(self, result: subprocess.CompletedProcess[str]) -> dict[str, list[str]]:
         assert result.returncode == 0, result.stderr
@@ -131,7 +137,7 @@ def test_a_file_with_no_timing_weighs_the_median_file(sandbox: Sandbox) -> None:
 
 def test_the_newest_run_that_recorded_timings_is_the_one_read(sandbox: Sandbox) -> None:
     a, *rest = UNIT_FILES
-    # 9 ran no tests (a verified master push), 8 has the newest timings, 7 is stale.
+    # 9 is a batch that ran no tests, 8 has the newest timings, 7 is stale.
     sandbox.runs(9, 8, 7)
     sandbox.record(8, **{"unit-a": {a: 50, **dict.fromkeys(rest, 1)}})
     sandbox.record(7, **{"unit-a": {a: 1}})
@@ -140,6 +146,34 @@ def test_the_newest_run_that_recorded_timings_is_the_one_read(sandbox: Sandbox) 
 
     assert sandbox.planned(result)["unit-a"] == [a]
     assert "timings from run 8" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "fields", [{"head_branch": "master"}, {"head_repository": {"full_name": "x/gaia"}}]
+)
+def test_only_this_repos_queue_batches_are_read(sandbox: Sandbox, fields: dict[str, Any]) -> None:
+    sandbox.runs(7, **fields)
+    sandbox.record(7, **{"unit-a": {UNIT_FILES[0]: 50}})
+
+    result = sandbox.publish()
+
+    sandbox.planned(result)
+    assert "no test timings readable" in result.stderr
+
+
+def test_only_a_few_runs_are_downloaded_and_the_plan_itself_asks_for_nothing(
+    sandbox: Sandbox,
+) -> None:
+    sandbox.runs(9, 8, 7, 6, 5)
+    sandbox.record(5, **{"unit-a": {UNIT_FILES[0]: 50}})
+
+    assert "searched 4 batch run(s)" in sandbox.run("timings").stdout
+    asked = len(sandbox.api.requests)
+    result = sandbox.run("slices")
+
+    sandbox.planned(result)
+    assert len(sandbox.api.requests) == asked
+    assert "no test timings readable" in result.stderr
 
 
 @pytest.mark.parametrize("outage", [False, True])
@@ -158,11 +192,10 @@ def test_without_timings_the_split_is_the_same_every_time_and_warns(
     assert "::warning::test plan: no test timings readable" in first.stderr
 
 
-def test_a_tier_that_runs_no_tests_reads_nothing(sandbox: Sandbox) -> None:
-    result = sandbox.publish(CI_TIER="fast")
+def test_a_tier_that_runs_no_tests_does_not_warn_of_missing_timings(sandbox: Sandbox) -> None:
+    result = sandbox.run("slices", CI_TIER="fast")
 
     sandbox.planned(result)
-    assert sandbox.api.requests == []
     assert "::warning::" not in result.stderr
 
 

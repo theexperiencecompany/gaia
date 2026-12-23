@@ -70,7 +70,7 @@ import subprocess
 import sys
 from typing import Any
 
-from lib.github import GitHubError, ci_event, trusted_runs
+from lib.github import GitHub, GitHubError, Json, ci_event, field_of, records, text_of
 from lib.test_slices import pool_members
 
 MAP_VERSION = 1
@@ -730,7 +730,7 @@ def cmd_fetch(args: argparse.Namespace) -> int:
     _drop_maps(artifacts, target_dir)
 
     try:
-        runs = trusted_runs(repo)
+        runs = _trusted_runs(repo)
     except GitHubError as err:
         print(
             f"::warning::test impact ({slice_name}): the trusted master runs are unreadable "
@@ -752,6 +752,51 @@ def cmd_fetch(args: argparse.Namespace) -> int:
         "running the whole slice"
     )
     return 0
+
+
+# Where a map is recorded: master pushes, and the merge queue, which runs every
+# slice whole on the SHA master then fast-forwards to (a verified master push
+# records none of its own). The queue is GitHub's merge_group or a push to a
+# gitea-mq branch; ci.yml runs on a push to no other branch. None runs a fork's
+# workflow file.
+TRUSTED_RUN_QUERIES = (
+    "event=push&status=success",
+    "event=merge_group&status=success",
+)
+TRUSTED_EVENTS = frozenset({"push", "merge_group"})
+TRUSTED_PUSH_BRANCH = "master"
+QUEUE_BRANCH_PREFIX = "gitea-mq/"
+
+
+def _trusted_push_branch(run: Json) -> bool:
+    branch = run.get("head_branch")
+    return isinstance(branch, str) and (
+        branch == TRUSTED_PUSH_BRANCH or branch.startswith(QUEUE_BRANCH_PREFIX)
+    )
+
+
+def _trusted_runs(repo: str) -> list[tuple[int, str]]:
+    """Successful master-push and merge-queue runs of ci.yml, newest first.
+
+    Resolved by RUN, never by the artifact's head_branch: a fork can name a branch
+    master, and its pull_request run executes its own workflow file. Each run's own
+    event and head repository are re-checked, because query parameters are a filter,
+    not a guarantee. Callers walk the list until one run's map downloads.
+    """
+    gh = GitHub.from_env()
+    runs: dict[int, str] = {}
+    for query in TRUSTED_RUN_QUERIES:
+        listing = gh.get(f"repos/{repo}/actions/workflows/ci.yml/runs?{query}&per_page=20")
+        for run in records(listing, "workflow_runs"):
+            head_repo = run.get("head_repository")
+            if run.get("event") not in TRUSTED_EVENTS:
+                continue
+            if run.get("event") == "push" and not _trusted_push_branch(run):
+                continue
+            if not isinstance(head_repo, dict) or head_repo.get("full_name") != repo:
+                continue
+            runs[field_of(run, "id", int)] = text_of(run, "created_at")
+    return sorted(runs.items(), key=lambda run: run[1], reverse=True)
 
 
 def _map_artifacts(slice_name: str) -> list[str]:

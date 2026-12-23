@@ -181,6 +181,17 @@ jobs:
           MUTATION_HISTORY_DIR: ${{ runner.temp }}/mutation-history
         run: python3 scripts/ci/mutation.py history
 
+      # What the slices step packs the pooled slices by. Started here because every job
+      # waits for this one.
+      - name: Fetch the test timings earlier batches recorded
+        id: timings
+        if: steps.tier.outputs.tier == 'full'
+        background: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TEST_TIMINGS_DIR: ${{ runner.temp }}/test-timings
+        run: bash scripts/ci/pytest.sh timings
+
       - name: Install nx
         id: nx
         background: true
@@ -207,11 +218,13 @@ jobs:
       - name: Validate release manifest
         run: node scripts/ci/release.mjs validate-manifest
 
+      - name: Wait for the test timings
+        wait: timings
+
       - name: Read the test-python slice matrices
         id: slices
         env:
           CI_TIER: ${{ steps.tier.outputs.tier }}
-          GH_TOKEN: ${{ github.token }}
           TEST_TIMINGS_DIR: ${{ runner.temp }}/test-timings
         run: bash scripts/ci/pytest.sh slices >> "$GITHUB_OUTPUT"
 
