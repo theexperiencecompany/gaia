@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from typing import cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -68,7 +69,7 @@ async def test_every_page_of_what_was_missed_lands_and_a_second_run_changes_noth
     pg_engine: AsyncEngine, make_user: MakeUser, apple: FakeApple
 ) -> None:
     user_id = await make_user(new_object_id())
-    pages: dict[object, dict[str, object]] = {
+    pages: dict[str | None, dict[str, object]] = {
         None: {
             "notificationHistory": [_missed(apple, user_id, "SUBSCRIBED", 1, 1)],
             "hasMore": True,
@@ -83,9 +84,11 @@ async def test_every_page_of_what_was_missed_lands_and_a_second_run_changes_noth
 
     async def answer(_: object, method: str, url: str, **sent: object) -> httpx.Response:
         assert (method, url) == ("POST", HISTORY)
-        assert isinstance(sent["params"], dict)
         asked.append(sent["json"])
-        return httpx.Response(200, json=pages[sent["params"].get("paginationToken")])
+        token = httpx.QueryParams(cast("dict[str, list[str]]", sent["params"])).get(
+            "paginationToken"
+        )
+        return httpx.Response(200, json=pages[token])
 
     with patch.object(httpx.AsyncClient, "request", answer):
         first = await replay_missed_notifications(NOW)

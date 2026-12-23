@@ -47,6 +47,7 @@ describe("money", () => {
       current_plan: {
         id: "plan_jpy",
         dodo_product_id: "pdt_jpy",
+        apple_product_id: null,
         name: "Pro",
         plan_type: "pro",
         description: null,
@@ -66,6 +67,10 @@ describe("money", () => {
       can_upgrade: true,
       can_downgrade: true,
       has_ever_subscribed: true,
+      seller: null,
+      price: null,
+      next_billing_cycle: null,
+      also_paying: null,
       has_subscription: true,
       plan_type: "pro",
       status: "active",
