@@ -79,9 +79,13 @@ class ConnectIntegrationRequest(BaseModel):
         default="/integrations",
         description="Frontend path to redirect after OAuth completes",
     )
-    return_to: Literal["web", "phone"] = Field(
+    return_to: Literal["web", "phone", "desktop"] = Field(
         "web",
-        description="Where the sign-in ends: the web page at redirect_path, or back in the phone app",
+        description=(
+            "What the sign-in opens in: this browser, ending at redirect_path; the phone app's sheet, "
+            "ending back in the app; or, for the desktop app, the system browser, through GAIA's own "
+            "connect link"
+        ),
     )
     bearer_token: str | None = Field(None)
     account_id: str | None = Field(

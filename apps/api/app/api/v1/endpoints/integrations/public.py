@@ -188,6 +188,7 @@ async def add_public_integration(
             server_url=server_url,
             is_platform=False,
             bearer_token=request.bearer_token,
+            through_link=request.return_to == "desktop",
         )
 
         log.set(integration_name=integration_name)

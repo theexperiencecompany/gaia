@@ -195,6 +195,7 @@ async def connect_integration_endpoint(
         start=ConnectStart(
             entry=_APP_ENTRIES.get(request_client_source(http_request), ConnectEntry.WEB),
             replaces_account_id=request.account_id or "",
+            through_link=request.return_to == "desktop",
         ),
     )
     if result.status == "error":
@@ -208,7 +209,8 @@ async def connect_integration_endpoint(
             UserId(user_id),
             IntegrationConnected(integration_id=integration_id, managed_by=resolved.managed_by),
         )
-    if result.status == "redirect":
+    # A connect link counts its own start, when it is opened.
+    if result.status == "redirect" and request.return_to != "desktop":
         capture(
             UserId(user_id),
             IntegrationConnectInitiated(

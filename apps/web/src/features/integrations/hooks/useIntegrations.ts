@@ -10,6 +10,7 @@ import { toast } from "@/lib/toast";
 import { integrationsApi } from "../api/integrationsApi";
 import { integrationQueries } from "../api/queries";
 import { integrationKeys, invalidateIntegrationCaches } from "../api/queryKeys";
+import { finishInBrowserMessage } from "../constants/connect";
 import type {
   ConnectIntegrationOutcome,
   CreateCustomIntegrationRequest,
@@ -144,6 +145,8 @@ export const useIntegrations = (): UseIntegrationsReturn => {
         } else if (result.status === "redirecting") {
           // OAuth redirect in progress - dismiss toast, browser will navigate
           toast.dismiss(toastId);
+        } else if (result.status === "opened") {
+          toast.info(finishInBrowserMessage(integrationName), { id: toastId });
         } else {
           // Handle unexpected status (e.g., failed, pending, etc.)
           toast.error(`Connection failed: ${result.status}`, { id: toastId });

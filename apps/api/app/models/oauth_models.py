@@ -60,6 +60,8 @@ class ConnectStart:
     entry: ConnectEntry = ConnectEntry.WEB
     browser_nonce: str = ""
     replaces_account_id: str = ""
+    #: Answer with GAIA's own connect link, for an app whose browser has no session.
+    through_link: bool = False
 
 
 class IntegrationHowItWorksStep(BaseModel):

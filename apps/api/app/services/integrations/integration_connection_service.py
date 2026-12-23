@@ -34,6 +34,7 @@ from app.schemas.integrations.responses import (
 from app.services.composio.auth_config_resolver import auth_config_id_for
 from app.services.composio.composio_service import get_composio_service
 from app.services.composio.error_detail import AuthConfigNotFoundError, composio_error_fields
+from app.services.connect_link_service import build_connect_link_url
 from app.services.integrations.custom_crud import delete_custom_integration
 from app.services.integrations.hook_registry import emit_disconnected
 from app.services.integrations.integration_accounts import at_account_limit, get_account_record
@@ -101,6 +102,28 @@ def build_integrations_config() -> IntegrationsConfigResponse:
     return IntegrationsConfigResponse(integrations=integration_configs)
 
 
+async def _redirect_to_connect_link(
+    user_id: str, integration_id: str, integration_name: str, account_id: str | None = None
+) -> ConnectIntegrationResponse:
+    """Answer with a connect link: the browser that opens it starts the sign-in, so it may finish it."""
+    link = await build_connect_link_url(user_id, integration_id, account_id)
+    if link is None:
+        return ConnectIntegrationResponse(
+            status="error",
+            integration_id=integration_id,
+            name=integration_name,
+            error=connect_failure_copy(integration_name),
+        )
+    log.set(integration={"provider": integration_name, "status": "connect_link"})
+    return ConnectIntegrationResponse(
+        status="redirect",
+        integration_id=integration_id,
+        name=integration_name,
+        redirect_url=link,
+        message="OAuth authentication required",
+    )
+
+
 async def _redirect_to_oauth(
     mcp_client: MCPClient,
     integration_id: str,
@@ -142,6 +165,7 @@ class _McpConnectTarget:
     integration_name: str
     redirect_path: str
     is_platform: bool
+    through_link: bool = False
 
 
 async def _handle_auth_required(
@@ -166,6 +190,10 @@ async def _handle_auth_required(
             message="This integration requires an API key.",
         )
 
+    if target.through_link:
+        return await _redirect_to_connect_link(
+            target.user_id, target.integration_id, target.integration_name
+        )
     # WWW-Authenticate challenge lives under `oauth_challenge`, not top-level —
     # passing the whole result dropped `initial_scope` and re-fetched the PRM.
     return await _redirect_to_oauth(
@@ -240,12 +268,13 @@ async def _refuse_plain_http_credentials(
 
 
 class McpConnectOptions(TypedDict, total=False):
-    """Optional connect_mcp_integration() inputs; is_platform defaults to False."""
+    """Optional connect_mcp_integration() inputs; is_platform and through_link default to False."""
 
     server_url: str | None
     is_platform: bool
     probe_result: McpProbeResult | None
     bearer_token: str | None
+    through_link: bool
 
 
 async def connect_mcp_integration(
@@ -266,6 +295,7 @@ async def connect_mcp_integration(
         integration_name=integration_name,
         redirect_path=redirect_path,
         is_platform=options.get("is_platform", False),  # pragma: no mutate — only read as `not`
+        through_link=options.get("through_link", False),  # pragma: no mutate — only read as truthy
     )
     log.set(integration={"provider": integration_name, "action": "connect_mcp"})
     mcp_client = await get_mcp_client(user_id=user_id)
@@ -425,6 +455,10 @@ async def connect_composio_integration(
         return ConnectIntegrationResponse(
             status="error", integration_id=integration_id, name=integration_name, error=target
         )
+    if start.through_link:
+        return await _redirect_to_connect_link(
+            user_id, integration_id, integration_name, target.id if target else None
+        )
 
     state_token = await create_oauth_state(
         user_id=user_id,
@@ -519,6 +553,7 @@ async def initiate_integration_connection(
                 server_url=resolved.mcp_config.server_url if resolved.mcp_config else None,
                 is_platform=resolved.source == "platform",
                 bearer_token=bearer_token,
+                through_link=start is not None and start.through_link,
             )
         if resolved.managed_by == "composio":
             if not provider:
