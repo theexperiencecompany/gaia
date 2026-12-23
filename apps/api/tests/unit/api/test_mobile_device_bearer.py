@@ -3,7 +3,7 @@
 from collections.abc import Iterator
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from httpx import ASGITransport, AsyncClient
 import pytest
 
@@ -14,6 +14,7 @@ from app.core.request_context import get_authenticated_user
 from app.db.repositories.mobile_devices import mobile_devices_repository
 from app.db.repositories.users import user_repository
 from app.models.user_models import UserDocument
+from app.services.turn_timings import TurnPhase, TurnStep, begin_turn_timings
 from app.utils.mobile_device_tokens import hash_mobile_device_token
 
 pytestmark = pytest.mark.unit
@@ -37,9 +38,13 @@ def linked() -> Iterator[AsyncMock]:
 
     lookup = AsyncMock(side_effect=by_hash)
     owner = UserDocument.model_validate({"id": USER_ID, "email": "owner@example.com"})
+
+    async def by_id(user_id: str) -> UserDocument | None:
+        return owner if user_id == USER_ID else None
+
     with (
         patch.object(mobile_devices_repository, "get_by_token_hash", lookup),
-        patch.object(user_repository, "get", AsyncMock(return_value=owner)),
+        patch.object(user_repository, "get", AsyncMock(side_effect=by_id)),
     ):
         yield lookup
 
@@ -82,6 +87,44 @@ async def test_a_linked_phones_token_signs_in_its_owner(
     assert response.json() == {"user_id": USER_ID, "context_user": USER_ID}
     # A phone's token is never offered to WorkOS as a web session.
     web_session.assert_not_awaited()
+
+
+async def _request_after(token: str) -> Request:
+    """Send one request with this bearer through the middleware and return it as the handler saw it."""
+    request = Request(
+        {
+            "type": "http",
+            "method": "GET",
+            "path": "/api/v1/protected",
+            "query_string": b"",
+            "headers": [(b"authorization", f"Bearer {token}".encode())],
+            "state": {},
+        }
+    )
+    call_next = AsyncMock(return_value=Response())
+    await WorkOSAuthMiddleware(FastAPI(), workos_client=MagicMock()).dispatch(request, call_next)
+    call_next.assert_awaited_once_with(request)
+    return request
+
+
+async def test_the_handler_sees_a_linked_phone_as_a_normal_sign_in(linked: AsyncMock) -> None:
+    timings = begin_turn_timings()
+
+    state = (await _request_after(TOKEN)).state
+
+    assert state.authenticated is True
+    assert state.new_session is None
+    assert state.user.auth_provider == "workos"
+    assert state.user.dev_bypass is False
+    assert list(timings.steps) == [(TurnPhase.INGRESS, TurnStep.AUTH)]
+
+
+async def test_the_handler_sees_an_unlinked_phone_as_signed_out(linked: AsyncMock) -> None:
+    state = (await _request_after("gmd_unlinked")).state
+
+    assert state.user is None
+    assert state.authenticated is False
+    assert state.new_session is None
 
 
 async def test_an_unlinked_phones_token_signs_in_nobody(

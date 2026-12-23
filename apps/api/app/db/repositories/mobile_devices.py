@@ -51,7 +51,6 @@ class MobileDevicesRepository(
                     last_seen_at=now,
                     session_token_hash=link.token_hash,
                 ),
-                MobileDeviceRow.user_id == link.user_id,
             )
             if updated is not None:
                 return updated, False

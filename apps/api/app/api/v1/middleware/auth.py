@@ -408,9 +408,7 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
             if device is not None:
                 user_data = await user_repository.get(device.user_id)
                 if user_data is not None:
-                    request.state.user = build_user_context(
-                        user_data, auth_provider="workos", dev_bypass=False
-                    )
+                    request.state.user = build_user_context(user_data, auth_provider="workos")
                     request.state.authenticated = True
         self._publish_user(request)
         return await call_next(request)
@@ -612,5 +610,5 @@ def _mobile_device_bearer(request: Request) -> str | None:
     auth_header = request.headers.get("Authorization")
     if not auth_header or not auth_header.startswith("Bearer "):
         return None
-    token = auth_header.split(" ", 1)[1].strip()
+    token = auth_header.removeprefix("Bearer ").strip()
     return token if is_mobile_device_token(token) else None
