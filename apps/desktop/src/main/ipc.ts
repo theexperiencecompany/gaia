@@ -24,11 +24,12 @@ import {
 import { IPC } from "../ipc-channels";
 import { listAppIcons, setAppIcon } from "./app-icon";
 import { registerBridgeIpcHandlers } from "./bridge/ipc";
-import { isTrustedIpcSender } from "./ipc-trust";
+import { isTrustedIpcSender, refuse } from "./ipc-trust";
 import { updatePopupShortcut } from "./popup-shortcut";
 import { getCloudOrigin } from "./server-config";
 import { connectSelfHostServer, switchToGaiaCloud } from "./server-switch";
 import { getDesktopSettings } from "./settings";
+import { startSignIn } from "./sign-in-nonce";
 import { dispatchDesktopTool } from "./tools";
 import {
   getPermissionStatus,
@@ -54,10 +55,6 @@ function isCloudAppSender(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
  * and the desktop-tool bridge (execute, permissions, permission-settings deep link).
  */
 export function registerIpcHandlers(onWindowReady: () => void): void {
-  const refuse = (): never => {
-    throw new Error("Untrusted IPC sender");
-  };
-
   ipcMain.handle(IPC.getPlatform, (event) => {
     if (!isTrustedIpcSender(event)) return refuse();
     return process.platform;
@@ -84,7 +81,7 @@ export function registerIpcHandlers(onWindowReady: () => void): void {
     console.log("[Main] Opening external URL:", url);
     if (url.startsWith("https://") || url.startsWith("http://")) {
       // Hands the link to the OS browser, not a server-side fetch; the http(s) gate is the control.
-      void shell.openExternal(url); // NOSONAR tssecurity:S5144
+      void shell.openExternal(startSignIn(url)); // NOSONAR tssecurity:S5144
     }
   });
 

@@ -19,7 +19,8 @@ const REDIRECT_STATUSES: ReadonlySet<number> = new Set([
 
 const MAX_REDIRECTS = 5;
 
-const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+/** `name:` opens a scheme, unless digits follow it to the end or a path: that is a port. */
+const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:(?!\d+(?:[/?#]|$))/i;
 
 const NOT_GAIA_ERROR =
   "No GAIA server answered at this address. Use the address you open GAIA at in your browser.";
@@ -31,7 +32,7 @@ export type ServerAddressResult =
   | { ok: true; origin: string }
   | { ok: false; error: string };
 
-/** Reduce a pasted address to its origin; a bare hostname means https. */
+/** Reduce a pasted address to its origin; a bare hostname, with or without a port, means https. */
 export function normalizeServerAddress(input: string): ServerAddressResult {
   const trimmed = input.trim();
   if (!trimmed) return { ok: false, error: "Enter your server's address." };

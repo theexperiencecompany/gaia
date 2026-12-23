@@ -82,9 +82,9 @@ export class BridgeHost {
   private stateDirConfigured = false;
   private initialized = false;
   private running = false;
-  /** Set before we call tunnel.stop() so the supervise loop can tell a stop WE
-   * asked for from an auth exit the tunnel decided on. */
-  private intentionalStop = false;
+  /** Counts starts and stops. A supervise loop acts only while its own number is current, so a
+   * stop WE asked for never reads as an auth exit, even once a new start has followed it. */
+  private generation = 0;
 
   /** Transient per-server connect state (keyed by server key). A freshly added
    * server is "connecting" while its test+register runs in the background, then
@@ -160,7 +160,7 @@ export class BridgeHost {
     await this.enforceUserBinding();
     if (!isPaired()) throw new BridgeNotPairedError();
     if (this.running) return;
-    this.intentionalStop = false;
+    this.generation += 1;
     this.running = true;
     this.emitStatus();
     // Register configured servers with the cloud on every start (like
@@ -171,14 +171,13 @@ export class BridgeHost {
         `[bridge] failed to register configured servers: ${err instanceof Error ? err.message : String(err)}`,
       ),
     );
-    void this.superviseLoop();
+    void this.superviseLoop(this.generation);
   }
 
-  /** Stop the tunnel we are holding. Marks the stop as intentional so the
-   * supervise loop does not mistake the resulting run() return for an auth
-   * exit. */
+  /** Stop the tunnel we are holding, retiring its supervise loop so the
+   * resulting run() return is not mistaken for an auth exit. */
   async stop(): Promise<void> {
-    this.intentionalStop = true;
+    this.generation += 1;
     const tunnel = this.tunnel;
     this.tunnel = null;
     if (tunnel) await tunnel.stop();
@@ -392,14 +391,15 @@ export class BridgeHost {
 
   /** Run the tunnel until it stops, reconnecting only on an unexpected throw.
    *
-   * A clean return with intentionalStop=false means the tunnel hit a 401 or
+   * A clean return while this loop is current means the tunnel hit a 401 or
    * revoke (R6): clear credentials, go unpaired, and never reconnect-loop it.
-   * intentionalStop=true means we called stop(); an unexpected throw is the
+   * A retired loop means we called stop(), and leaves the state alone; an unexpected throw is the
    * only path that gets a bounded backoff restart. */
-  private async superviseLoop(): Promise<void> {
+  private async superviseLoop(generation: number): Promise<void> {
+    const retired = (): boolean => this.generation !== generation;
     let restartAttempts = 0;
 
-    while (this.running && !this.intentionalStop) {
+    while (!retired()) {
       const creds = loadCredentials();
       if (!creds?.refreshToken) {
         this.handleAuthExit();
@@ -413,7 +413,7 @@ export class BridgeHost {
         this.logger.error(
           `[bridge] tunnel crashed unexpectedly: ${error instanceof Error ? error.message : String(error)}`,
         );
-        if (this.intentionalStop) break;
+        if (retired()) return;
         if (restartAttempts >= MAX_RESTART_ATTEMPTS) {
           this.logger.error(
             `[bridge] giving up after ${MAX_RESTART_ATTEMPTS} restart attempts`,
@@ -429,16 +429,15 @@ export class BridgeHost {
       }
 
       // run() returned without throwing.
-      if (this.intentionalStop) break;
+      if (retired()) return;
       this.handleAuthExit();
       return;
     }
 
+    if (retired()) return;
     this.tunnel = null;
-    if (this.running) {
-      this.running = false;
-      this.emitStatus();
-    }
+    this.running = false;
+    this.emitStatus();
   }
 
   /** The tunnel exited on an auth failure (401) or a revoke frame — the stored

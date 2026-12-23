@@ -86,6 +86,19 @@ class TestComposeFirstMessage:
             == "Inbox out of control. Also, chasing invoices. Where do we start?"
         )
 
+    @pytest.mark.regression
+    @pytest.mark.parametrize("typed", ["!", "...", "!!", ". ."])
+    def test_a_typed_need_with_no_words_is_no_answer(self, typed: str) -> None:
+        assert compose_first_message(_prefs(None, [], other_need=typed)) == compose_first_message(
+            _prefs(None, [])
+        )
+
+    def test_a_typed_need_with_no_words_adds_nothing_to_a_pick(self) -> None:
+        picked = [OnboardingNeed.INBOX]
+        assert compose_first_message(_prefs(None, picked, other_need="!")) == compose_first_message(
+            _prefs(None, picked)
+        )
+
     def test_typed_need_keeps_its_last_letter(self) -> None:
         assert (
             compose_first_message(_prefs(None, [OnboardingNeed.INBOX], other_need="plan X"))

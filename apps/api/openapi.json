@@ -49333,8 +49333,21 @@
     },
     "/api/v1/oauth/login/workos/desktop": {
       "get": {
-        "description": "Start the WorkOS SSO authentication flow for desktop app.\nUses gaia:// protocol for callback redirect.\n\nReturns:\n    RedirectResponse: Redirects the user to the WorkOS SSO authorization URL",
+        "description": "Start the WorkOS SSO authentication flow for desktop app.\nUses gaia:// protocol for callback redirect.\n\nArgs:\n    nonce: Handed back beside the token, so the app takes only a sign-in it started\n\nReturns:\n    RedirectResponse: Redirects the user to the WorkOS SSO authorization URL",
         "operationId": "oauth_login_workos_desktop",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "nonce",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 64,
+              "title": "Nonce",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "307": {
             "description": "Successful Response"
