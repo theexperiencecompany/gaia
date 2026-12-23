@@ -71,9 +71,14 @@ on:
 # PR's base and head together gets two pull_request events from GitHub, with
 # the same before/after. This group cancels the older run, whose gate then
 # fails on lanes that never ran; `mise ci:remote` reads each workflow's newest run only.
+#
+# A manual run takes one of three lines instead, and waits there for the run before it
+# (`queue: max` keeps every waiting run). Manual runs took 62% of all machine time on
+# 2026-12-23, and merge batches waited minutes behind them. Not on master: that one deploys.
 concurrency:
-  group: ci-${{ github.head_ref || github.ref }}-${{ github.sha }}
-  cancel-in-progress: true
+  group: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/master' && format('ci-manual-{0}', (endsWith(github.run_number, '0') || endsWith(github.run_number, '1') || endsWith(github.run_number, '2')) && 1 || (endsWith(github.run_number, '3') || endsWith(github.run_number, '4') || endsWith(github.run_number, '5')) && 2 || 3) || format('ci-{0}-{1}', github.head_ref || github.ref, github.sha) }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/master' }}
+  queue: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/master' && 'max' || 'single' }}
 
 permissions:
   contents: read
@@ -1103,6 +1108,8 @@ jobs:
       issues: write # `verdict.py flaky-issues` files the flaky tests
     strategy:
       fail-fast: false
+      # All at once, but 4 at a time on a manual run, which leaves machines for the queue.
+      max-parallel: ${{ github.event_name == 'workflow_dispatch' && 4 || 24 }}
       matrix:
         # scripts/ci/lib/test-slices.json, cut to this run's tier by
         # `pytest.sh slices`.
@@ -1319,6 +1326,7 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false
+      max-parallel: ${{ github.event_name == 'workflow_dispatch' && 2 || 5 }}
       matrix:
         shard: [1, 2, 3, 4, 5]
     env:
@@ -1411,6 +1419,7 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false
+      max-parallel: ${{ github.event_name == 'workflow_dispatch' && 2 || 5 }}
       matrix:
         shard: [1, 2, 3, 4, 5]
     env:
@@ -1579,8 +1588,8 @@ jobs:
       # Equal to MUTATION_WAVE (= MAX_SHARDS) in mutation.py: every shard a plan
       # makes starts at once. 6 was sized for the old 20-job pool, where shards
       # waited a p90 of 19 min for a runner; the Team plan's 60 hold a batch's
-      # ~23 other jobs beside the 24 shards a plan can make.
-      max-parallel: 24
+      # ~23 other jobs beside the 24 shards a plan can make. A manual run takes 4 at a time.
+      max-parallel: ${{ github.event_name == 'workflow_dispatch' && 4 || 24 }}
       matrix:
         shard: ${{ fromJSON(needs.detect.outputs.mutation_shards) }}
     steps:
