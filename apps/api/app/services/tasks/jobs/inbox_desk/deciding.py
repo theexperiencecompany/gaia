@@ -21,6 +21,8 @@ from app.constants.task_work import (
     DESK_FYI_MAX_LINES,
     DESK_LINE_MAX_WORDS,
     DESK_MESSAGE_MAX_CHARS,
+    DESK_REPORT_LABEL,
+    DESK_SORT_LABEL,
     DESK_SUGGEST_AFTER_DAYS,
     DESK_THREAD_MESSAGES,
     DESK_THREADS_A_CALL,
@@ -37,8 +39,6 @@ from app.utils.general_utils import clip_text
 
 A = TypeVar("A", bound=BaseModel)
 
-DESK_SORT_LABEL = "inbox_desk_sort"
-DESK_REPORT_LABEL = "inbox_desk_report"
 _AREA = "inbox_desk"
 _ATTEMPTS = 3
 _NOTHING_MORE = DeskReport(fyi=[], senders=[], suggestion="", list_items=[], rules_left=[])

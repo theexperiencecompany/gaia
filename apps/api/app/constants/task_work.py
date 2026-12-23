@@ -243,6 +243,9 @@ DESK_THREAD_MESSAGES: Final[int] = 4
 DESK_MESSAGE_MAX_CHARS: Final[int] = 1_200
 # Messages in one day before a sender is remembered: a one-off is no pattern.
 DESK_SENDER_MIN_MAILS: Final[int] = 3
+# What the desk's two questions to the model are booked under.
+DESK_SORT_LABEL: Final[str] = "inbox_desk_sort"
+DESK_REPORT_LABEL: Final[str] = "inbox_desk_report"
 # Days a sender was counted on before the desk concludes anything about them, and how many of
 # a morning's subjects it reads to do so.
 DESK_CONCLUDE_AFTER_DAYS: Final[int] = 3
