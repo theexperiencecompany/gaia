@@ -27,6 +27,9 @@ interface WritingBoxProps {
   inputRef: RefObject<TextInputRef | null>;
   space: FooterSpace;
   onResize: (height: number) => void;
+  onPutAway: () => void;
+  /** Whether the keyboard went because they sent it away. */
+  wasPutAway: () => boolean;
   /** Floats over it. */
   children?: ReactNode;
 }
@@ -40,6 +43,8 @@ export function WritingBox({
   inputRef,
   space,
   onResize,
+  onPutAway,
+  wasPutAway,
   children,
 }: WritingBoxProps) {
   const { fade, isStill } = useMotion();
@@ -73,25 +78,16 @@ export function WritingBox({
   const send = () => {
     if (!isEmpty) writing?.onSend(words.trim());
   };
-  // Losing focus says nothing about what they want. A keyboard put away with nothing written does.
-  const whenPutAway = useEffectEvent(() => {
-    if (isEmpty) writing?.onLeave();
+  // Losing the keyboard says nothing about what they want. Putting it away with nothing written does.
+  const onHide = useEffectEvent(() => {
+    if (isEmpty && wasPutAway()) writing?.onLeave();
   });
   useEffect(() => {
     if (!isOpen) return;
-    let wasUp = false;
-    const onHide = () => {
-      if (wasUp) whenPutAway();
-      wasUp = false;
-    };
-    const didShow = Keyboard.addListener("keyboardDidShow", () => {
-      wasUp = true;
-    });
     // With the keyboard, not after it; Android only says when it has gone.
-    const willHide = Keyboard.addListener("keyboardWillHide", onHide);
-    const didHide = Keyboard.addListener("keyboardDidHide", onHide);
+    const willHide = Keyboard.addListener("keyboardWillHide", () => onHide());
+    const didHide = Keyboard.addListener("keyboardDidHide", () => onHide());
     return () => {
-      didShow.remove();
       willHide.remove();
       didHide.remove();
     };
@@ -99,11 +95,14 @@ export function WritingBox({
 
   useCue("type", setWords);
   useCue("send", send);
-  useCue("hideKeyboard", () => Keyboard.dismiss());
+  useCue("hideKeyboard", onPutAway);
   useCue("showKeyboard", () => inputRef.current?.focus());
 
   return (
     <View
+      // Without this the view exists only while it is hidden: opening would move the input to
+      // another native parent, and iOS takes the keyboard from an input that moves.
+      collapsable={false}
       style={StyleSheet.absoluteFill}
       pointerEvents={isOpen ? "box-none" : "none"}
       accessibilityElementsHidden={!isOpen}

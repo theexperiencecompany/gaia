@@ -118,6 +118,12 @@ function NeedsAnswers({ state, dispatch, onTakeoff }: AnswersProps) {
   const { selectedNeeds, otherNeed, otherNeedOpen } = state;
   const theirs = otherNeed.trim();
   const [isWriting, setIsWriting] = useState(otherNeedOpen && !theirs);
+  /** Coming back from the box, the answers arrive again, all together. */
+  const [arrivals, setArrivals] = useState(0);
+  const stopWriting = () => {
+    setIsWriting(false);
+    setArrivals(arrivals + 1);
+  };
   const profession = state.responses[FIELD_NAMES.PROFESSION] ?? null;
   const rolePhrase = profession ? ROLE_PHRASES[profession] : undefined;
   const hasTheirs = theirs !== "";
@@ -160,6 +166,8 @@ function NeedsAnswers({ state, dispatch, onTakeoff }: AnswersProps) {
   return (
     <>
       <AnswerChips
+        key={arrivals}
+        isAside={isWriting}
         label="What do you want off your plate first?"
         isMultiple
         options={
@@ -178,11 +186,11 @@ function NeedsAnswers({ state, dispatch, onTakeoff }: AnswersProps) {
           onSend={(words) => {
             if (!otherNeedOpen) dispatch({ type: "toggleOtherNeed" });
             dispatch({ type: "setOtherNeed", value: words });
-            setIsWriting(false);
+            stopWriting();
           }}
           onLeave={() => {
             dropTheirs();
-            setIsWriting(false);
+            stopWriting();
           }}
         />
       ) : null}

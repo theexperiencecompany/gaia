@@ -53,6 +53,7 @@ export class RestingThread {
   private hasRested = false;
   private isReading = false;
   private isCheckDue = false;
+  private isPutAway = false;
 
   surroundWith = (around: Surroundings) => {
     this.around = around;
@@ -106,10 +107,18 @@ export class RestingThread {
     this.settle();
   };
   onKeyboard = (height: number) => {
+    if (height > 0) this.isPutAway = false;
     const rest = this.around?.footerRest ?? 0;
     this.lift = height > 0 ? Math.max(0, height + FOOTER_GAP_BELOW - rest) : 0;
     this.settle();
   };
+
+  putKeyboardAway = () => {
+    this.isPutAway = true;
+    Keyboard.dismiss();
+  };
+  /** Whether a finger sent the keyboard away: a tap on the thread, or a drag. iOS may too, unasked. */
+  wasKeyboardPutAway = () => this.isPutAway;
 
   /** A new step always takes the view, and starts without a keyboard. */
   takeStep = (stepKey: string) => {
@@ -122,6 +131,7 @@ export class RestingThread {
   };
 
   onDragStart = () => {
+    this.isPutAway = true;
     this.isReading = true;
     this.around?.mover.stop();
     this.around?.mover.setReveal(true, this.around.motion);

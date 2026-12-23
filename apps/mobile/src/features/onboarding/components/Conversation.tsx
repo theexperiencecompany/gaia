@@ -1,5 +1,5 @@
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
-import { Keyboard, Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import Animated, {
   LayoutAnimationConfig,
   useAnimatedRef,
@@ -135,7 +135,7 @@ export function Conversation({
           <Pressable
             accessible={false}
             onPress={() => {
-              Keyboard.dismiss();
+              thread.putKeyboardAway();
               onTap();
             }}
           >
@@ -171,6 +171,8 @@ export function Conversation({
         inputRef={input}
         space={space}
         onResize={thread.onBox}
+        onPutAway={thread.putKeyboardAway}
+        wasPutAway={thread.wasKeyboardPutAway}
       >
         {writing ? wayBack : null}
       </WritingBox>

@@ -1,0 +1,55 @@
+import { cleanup } from "@testing-library/react";
+import { afterEach, vi } from "vitest";
+import { keyboard } from "./stubs/keyboard";
+
+// React Native measures rows against the thread; here every row is somewhere, 100 tall.
+Object.assign(HTMLElement.prototype, {
+  measureLayout: (
+    _relativeTo: unknown,
+    onSuccess: (x: number, y: number, width: number, height: number) => void,
+  ) => onSuccess(0, 0, 390, 100),
+  isFocused(this: HTMLElement) {
+    return document.activeElement === this;
+  },
+});
+afterEach(() => {
+  cleanup();
+  Object.assign(keyboard, { comesWhenAsked: false, isUp: false });
+});
+
+vi.mock("react-native-worklets", () => ({
+  scheduleOnUI: () => undefined,
+  scheduleOnRN: (run: () => void) => run(),
+}));
+vi.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 59, bottom: 34, left: 0, right: 0 }),
+}));
+vi.mock("react-native-gesture-handler", () => {
+  const pan: object = new Proxy({}, { get: () => () => pan });
+  return {
+    Gesture: { Pan: () => pan },
+    GestureDetector: ({ children }: { children: unknown }) => children,
+  };
+});
+vi.mock("react-native-svg", () => ({ default: () => null, Path: () => null }));
+vi.mock("expo-linear-gradient", () => ({ LinearGradient: () => null }));
+vi.mock("expo-image", () => ({ Image: () => null }));
+vi.mock("expo-router", () => ({ useRouter: () => ({}) }));
+vi.mock("uniwind", () => ({
+  useResolveClassNames: () => ({ color: "#fff", width: 16, height: 16 }),
+  withUniwind: <T>(component: T) => component,
+}));
+vi.mock("@/ui/glass", () => ({
+  GlassSurface: ({ children }: { children: unknown }) => children,
+}));
+vi.mock("@/ui/SystemMenu", () => ({ SystemMenu: () => null }));
+vi.mock("@/ui/haptics", () => ({
+  haptics: new Proxy({}, { get: () => () => undefined }),
+}));
+vi.mock("@/components/ui/markdown-renderer", () => ({
+  MarkdownRenderer: ({ content }: { content: string }) => content,
+}));
+// Files, tools and reactions come with it, and none of them is part of an answer.
+vi.mock("@/features/chat/components/chat/UserBubble", () => ({
+  UserBubble: ({ text }: { text: string }) => text,
+}));
