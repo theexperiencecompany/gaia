@@ -23,7 +23,7 @@ _fixture WORKOS_API_KEY sk_test_fake
 _fixture WORKOS_CLIENT_ID client_fake
 _fixture WORKOS_COOKIE_PASSWORD aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 # Settings validation needs a well-formed Fernet key (.gitleaks.toml allowlists this value).
-_fixture MCP_ENCRYPTION_KEY dGVzdF9lbmNyeXB0aW9uX2tleV8zMl9ieXRlcw== # pragma: allowlist secret
+_fixture MCP_ENCRYPTION_KEY dGVzdF9tY3BfZW5jcnlwdGlvbl9rZXlfMzJfYnl0ZXM= # pragma: allowlist secret
 _fixture AGENT_SECRET test-agent-secret-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx # pragma: allowlist secret
 # The bot API key the harness authenticates with, and the bot session token secret.
 _fixture GAIA_BOT_API_KEY sim-bot-api-key-xxxxxxxxxxxxxxxxxxxxxxxx # pragma: allowlist secret
