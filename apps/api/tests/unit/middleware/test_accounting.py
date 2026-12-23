@@ -37,6 +37,7 @@ from app.constants.llm import (
     BUDGET_WRAPUP_REMAINING_FRACTION,
     DEFAULT_MAX_TOKENS,
     NO_PROGRESS_WRAPUP_NOTICE,
+    OPENING_STEP_METADATA_KEY,
     PRO_MONTHLY_BUDGET_HEADS_UP_FRACTION,
     PRO_MONTHLY_COST_BUDGET_USD,
     PROVIDER_NAME_METADATA_KEY,
@@ -1089,6 +1090,26 @@ async def test_a_stopped_reply_ends_on_the_fixed_line_for_its_limit(
         response = await mw.awrap_model_call(_model_request(), AsyncMock())
 
     assert response.result == [_stop_reply(line)]
+
+
+@pytest.mark.parametrize("flag", [STOP_ANSWER_METADATA_KEY, OPENING_STEP_METADATA_KEY])
+async def test_a_reply_code_wrote_is_no_call_to_meter(flag: str) -> None:
+    """Regression: the step a run opens with logged an error and a no_usage ledger row every time."""
+    mw = LLMAccountingMiddleware(agent_name="a")
+    metered = AsyncMock(return_value=0.0)
+    written = AIMessage(content="", response_metadata={flag: True})
+    with (
+        patch.object(accounting, "current_run_config", lambda: CONFIG),
+        patch.object(accounting, "record_llm_call", metered),
+    ):
+        await mw.abefore_model(_state(_ai()), Runtime())
+        assert await mw.aafter_model(_state(written), Runtime()) is None
+        metered.assert_not_awaited()
+
+        # The step's own start time went with it, so the next call is timed from its own.
+        assert not any(mw._start_ts.values())
+        await mw.aafter_model(_state(_ai()), Runtime())
+        metered.assert_awaited_once()
 
 
 def test_a_plan_with_no_configured_budget_never_reaches_the_wrapup_threshold() -> None:

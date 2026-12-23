@@ -177,6 +177,9 @@ OPENROUTER_BYOK_KEY = "is_byok"
 # The response_metadata flag on a reply code writes in place of a model call (the
 # budget wall, a browser run's stop); the accounting middleware meters nothing for it.
 STOP_ANSWER_METADATA_KEY = "stop_answer"
+# The response_metadata flag on the step a run opens with, which code writes to load what the
+# run was handed: no model call to meter, and no work of the run's own.
+OPENING_STEP_METADATA_KEY = "opening_step"
 # The response_metadata keys marking a reply a fallback provider served, and the
 # model it served: read by the SSE downgrade notice and priced by accounting.
 FELL_BACK_METADATA_KEY = "gaia_fell_back"
