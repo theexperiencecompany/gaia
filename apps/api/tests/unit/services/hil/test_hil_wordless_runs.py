@@ -7,6 +7,7 @@ import pytest
 from app.constants.hil import ASK_CREDENTIAL, ASK_NO_REQUEST, PermissionScope
 from app.models.jev_models import JevDecisionsResponse
 from app.services.hil.intent import (
+    AssistantTurns,
     AutoContext,
     AutoHistory,
     GrantedPermission,
@@ -38,6 +39,7 @@ class _Judge:
             "objection": {"type": "choice", "choice": "permitted", "confidence": 1.0},
             "standing": {"type": "choice", "choice": "permission_1", "confidence": 1.0},
             "credentials": {"type": "noul", "noul": 0.0},
+            "go_ahead": {"type": "choice", "choice": "authorized", "confidence": 1.0},
             **said,
         }
 
@@ -60,6 +62,8 @@ async def _decide(
         call=CALL,
         prior_calls=[],
         judge=JevIntentJudge(judge),
+        # What GAIA showed them is an offer, and nobody took it up.
+        assistant=AssistantTurns(shown=("Shall I email the office?",)),
     )
 
 
