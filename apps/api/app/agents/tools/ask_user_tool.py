@@ -83,6 +83,7 @@ async def ask_user(
         "connecting it continues the run with no message needed.",
     ] = None,
 ) -> str:
+    """Keep the question as what the run waits on, and return it after what the run already has."""
     if choices is not None and not all(choice.strip() for choice in choices):
         raise ToolException("Each choice needs words; leave out the blank one.")
     try:
