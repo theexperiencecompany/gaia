@@ -44,13 +44,12 @@ def _boot_patches(mocker: MockerFixture, services_ready: asyncio.Event | None = 
     mocker.patch("app.core.lifespan.build_runtime_ports")
     mocker.patch("app.core.lifespan.install_runtime_ports")
     mocker.patch("app.core.lifespan.start_browser_reaper")
-    mocker.patch("app.core.lifespan.start_revoke_listener")
-    mocker.patch("app.core.lifespan.start_up_listener")
+    for listener in ("device_revoke_listener", "device_up_listener", "runtime_config_listener"):
+        mocker.patch(f"app.core.lifespan.{listener}.start")
+        mocker.patch(f"app.core.lifespan.{listener}.stop", new=mocker.AsyncMock())
     # The real drain flips the process-wide flag that stops every later test from starting a step.
     mocker.patch("app.core.lifespan.drain_conversation_steps", new=mocker.AsyncMock())
     mocker.patch("app.core.lifespan.unified_shutdown", new=mocker.AsyncMock())
-    mocker.patch("app.core.lifespan.stop_up_listener", new=mocker.AsyncMock())
-    mocker.patch("app.core.lifespan.stop_revoke_listener", new=mocker.AsyncMock())
     mocker.patch("app.core.lifespan.stop_browser_reaper")
     mocker.patch("app.core.lifespan._CONTEXT_EXECUTOR.shutdown")
 
@@ -367,7 +366,7 @@ async def test_maintenance_mode_starts_and_stops_nothing(mocker: MockerFixture) 
     startup = mocker.patch("app.core.lifespan.unified_startup", new=mocker.AsyncMock())
     workers_start = mocker.patch("app.core.lifespan.start_queue_workers")
     tap_start = mocker.patch("app.core.lifespan.start_dead_letter_tap")
-    revoke_start = mocker.patch("app.core.lifespan.start_revoke_listener")
+    revoke_start = mocker.patch("app.core.lifespan.device_revoke_listener.start")
     shutdown = mocker.patch("app.core.lifespan.unified_shutdown", new=mocker.AsyncMock())
     log_warning = mocker.patch("app.core.lifespan.log.warning")
 

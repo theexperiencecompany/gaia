@@ -19,10 +19,7 @@ from app.core.provider_registration import (
     unified_shutdown,
     unified_startup,
 )
-from app.core.runtime_config_subscriber import (
-    start_runtime_config_subscriber,
-    stop_runtime_config_subscriber,
-)
+from app.core.runtime_config_subscriber import runtime_config_listener
 from app.core.shutdown_signal import install_shutdown_signal, remove_shutdown_signal
 from app.services.briefing.metrics import create_brief_run_series
 from app.services.briefing.scouts.metrics import create_alerted_scout_series
@@ -38,11 +35,8 @@ from app.services.delivery_alerts.dead_letter_tap import (
     start_dead_letter_tap,
     stop_dead_letter_tap,
 )
-from app.services.device.revoke_listener import (
-    start_revoke_listener,
-    stop_revoke_listener,
-)
-from app.services.device.up_listener import start_up_listener, stop_up_listener
+from app.services.device.revoke_listener import device_revoke_listener
+from app.services.device.up_listener import device_up_listener
 from app.services.latency_metrics import create_chat_turn_series
 from app.services.links.metrics import create_link_mint_series
 from app.services.oauth.metrics import create_oauth_callback_series
@@ -152,9 +146,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             if settings.POSTHOG_PROJECT_TOKEN and settings.POSTHOG_HOST:
                 posthog_client = cast("Posthog | None", providers.get(POSTHOG_PROVIDER_KEY))
             start_browser_reaper()
-            start_revoke_listener()
-            start_up_listener()
-            start_runtime_config_subscriber()
+            device_revoke_listener.start()
+            device_up_listener.start()
+            runtime_config_listener.start()
             _create_alerted_series()
             # Last: jobs run on everything above. On a non-blocking boot they wait
             # for the background init to bring the required services up.
@@ -183,9 +177,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         # After the steps, which leave the most behind: a memory to store, a cost record.
         await drain_background_tasks(BACKGROUND_DRAIN_GRACE_SECONDS)
         remove_shutdown_signal()
-        await stop_up_listener()
-        await stop_revoke_listener()
-        await stop_runtime_config_subscriber()
+        await device_up_listener.stop()
+        await device_revoke_listener.stop()
+        await runtime_config_listener.stop()
         await stop_browser_reaper()
         await shutdown_crawl_obscura()
         await close_chromium()
