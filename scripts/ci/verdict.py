@@ -2241,9 +2241,10 @@ def cmd_reuse_plan(args: list[str]) -> int:
 # queue-verified — a master push of a commit the merge queue already passed.
 #
 # GitHub fast-forwards master to the group commit it tested, so the push run
-# checks the same SHA a second time. A green `merge_group` run of this workflow
-# on that SHA is the verdict this run reuses; anything less proves nothing and
-# the run takes the full tier. gitea-mq squash-merges each PR of a tested batch
+# checks the same SHA a second time. A `merge_group` run of this workflow whose
+# quality-gate passed on that SHA is the verdict this run reuses; anything less proves
+# nothing and the run takes the full tier. The gate, not the run: the queue merges on the
+# gate, while a job the gate does not wait for (browser, desktop) can still be running. gitea-mq squash-merges each PR of a tested batch
 # through GitHub instead, so master gets new commits whose tree is the batch's:
 # a green batch run whose head tree equals this commit's tree is that verdict.
 # ---------------------------------------------------------------------------
@@ -2264,26 +2265,35 @@ def _is_queue_run(run: Json) -> bool:
 
 def _trusted_queue_run(run: Json, repo: str) -> bool:
     head_repo = run.get("head_repository")
-    return (
-        _is_queue_run(run)
-        and run.get("conclusion") == "success"
-        and isinstance(head_repo, dict)
-        and head_repo.get("full_name") == repo
+    return _is_queue_run(run) and isinstance(head_repo, dict) and head_repo.get("full_name") == repo
+
+
+def _gate_passed(gh: GitHub, repo: str, run: Json) -> bool:
+    return run.get("conclusion") == "success" or any(
+        job.get("name") == GATE_LANE and job.get("conclusion") == "success"
+        for job in _run_jobs(gh, repo, field_of(run, "id", int))
     )
 
 
 def _queue_pass(gh: GitHub, repo: str, workflow: str, sha: str) -> Json | None:
     """Return a green merge-queue run of workflow that tested sha or its exact tree, or None."""
     runs = f"repos/{repo}/actions/workflows/{workflow}/runs"
-    for run in records(
-        gh.get(f"{runs}?head_sha={sha}&status=success&per_page=50"), "workflow_runs"
-    ):
-        if _trusted_queue_run(run, repo) and run.get("head_sha") == sha:
+    for run in records(gh.get(f"{runs}?head_sha={sha}&per_page=50"), "workflow_runs"):
+        if (
+            _trusted_queue_run(run, repo)
+            and run.get("head_sha") == sha
+            and _gate_passed(gh, repo, run)
+        ):
             return run
     tree = field_of(field_of(gh.get(f"repos/{repo}/git/commits/{sha}"), "tree", dict), "sha", str)
-    for run in records(gh.get(f"{runs}?event=push&status=success&per_page=50"), "workflow_runs"):
+    for run in records(gh.get(f"{runs}?event=push&per_page=50"), "workflow_runs"):
         head = run.get("head_commit")
-        if _trusted_queue_run(run, repo) and isinstance(head, dict) and head.get("tree_id") == tree:
+        if (
+            _trusted_queue_run(run, repo)
+            and isinstance(head, dict)
+            and head.get("tree_id") == tree
+            and _gate_passed(gh, repo, run)
+        ):
             return run
     return None
 

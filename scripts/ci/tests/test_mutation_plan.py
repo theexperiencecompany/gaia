@@ -1038,7 +1038,8 @@ def test_history_reads_the_newest_completed_batch_runs_and_nothing_else(tmp_path
     ]
     done, asked = _history(tmp_path, runs)
     assert done.returncode == 0, done.stderr
-    assert asked == ["97", "96", "95", "94", "93"]
+    # They download side by side, so in no set order.
+    assert sorted(asked, reverse=True) == ["97", "96", "95", "94", "93"]
     assert (tmp_path / "history").is_dir()
 
 

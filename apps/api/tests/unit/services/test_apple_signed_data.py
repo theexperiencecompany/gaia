@@ -112,6 +112,11 @@ class TestAPurchaseFromAPhone:
         with pytest.raises(ValueError, match=f"no {field}$"):
             read_purchase(signed, DURING)
 
+    def test_a_refunded_one_still_has_to_say_when_it_ran_until(self, apple: FakeApple) -> None:
+        signed = apple.sign({**transaction(revocationDate=ms(BOUGHT)), "expiresDate": None})
+        with pytest.raises(ValueError, match="no expiresDate$"):
+            read_purchase(signed, DURING)
+
 
 class TestNothingElseIsBelieved:
     def test_a_payload_signed_by_someone_else_is_refused(self, apple: FakeApple) -> None:
@@ -303,7 +308,7 @@ class TestTheAccountToken:
         assert user_id_of(UUID("7e3fb20b-4cdb-47cc-936d-99d65f608138")) is None
 
     def test_something_that_is_no_user_id_gets_no_token(self) -> None:
-        with pytest.raises(ValueError, match="GAIA user id"):
+        with pytest.raises(ValueError, match="^an Apple account token needs a GAIA user id$"):
             account_token("someone@example.com")
 
 

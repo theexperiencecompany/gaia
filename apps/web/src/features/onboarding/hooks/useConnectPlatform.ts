@@ -19,6 +19,7 @@
 
 "use client";
 
+import type { Action } from "@shared/onboarding/state/types";
 import { QueryObserver, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type Dispatch, useCallback, useEffect, useState } from "react";
 import type { PhoneLinkTarget } from "@/components/shared/PhoneLinkModal";
@@ -29,7 +30,6 @@ import { api } from "@/lib/api/typed";
 import { toast } from "@/lib/toast";
 import { type LinkCodeResponse, mintLinkCode } from "../api/onboardingApi";
 import { PLATFORM_LINK_POLL_MS } from "../constants";
-import type { Action } from "../state/types";
 
 interface UseConnectPlatformReturn {
   connect: (platform: BotPlatform) => void;

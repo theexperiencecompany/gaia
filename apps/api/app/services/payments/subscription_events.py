@@ -159,6 +159,8 @@ def _active_state(data: SubscriptionSnapshot) -> SubscriptionUpdate:
         # The seller says what this period cost, so it is also what this period is on.
         desired.price_amount = data.price_amount
         desired.product_id = data.product_id
+        desired.payment_frequency_interval = data.payment_frequency_interval
+        desired.subscription_period_interval = data.subscription_period_interval
     return desired
 
 
