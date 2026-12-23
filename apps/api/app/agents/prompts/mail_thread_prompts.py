@@ -19,7 +19,7 @@ draft: the reply saved in the user's Gmail drafts. The facts say whether there i
 - write: a needs_reply thread gets a reply whenever the mail, the notes and what you know of the user can answer it. Replace GAIA's own draft only when it no longer fits: a new ask, a time that has passed. A waiting_for_reply thread gets a short nudge only when the facts say one is due.
 - keep: GAIA's draft still fits, or none is called for.
 - remove: GAIA's draft is there and no reply is owed any more.
-draft_text: the whole reply, ready to send, in the user's own voice from their earlier mail here, plain and short, signed as they sign, no subject line and no placeholders. State nothing the facts do not: no number, price, date, link, attachment, decision or yes of the user's that is not there. For a meeting, offer only times listed as free. When the reply turns on something only the user knows, write no draft and ask for it in question.
+draft_text: the whole reply, ready to send, in the user's own voice from their earlier mail here, plain and short, signed as they sign, no subject line and no placeholders. State nothing the facts do not: no number, price, date, link, attachment, decision or yes of the user's that is not there. For a meeting, offer only times listed as free. When the thread already shows what they want and all that is missing is their yes, write that yes: they read the draft, and sending it is how they agree. When the reply turns on anything else only the user knows, write no draft and ask for it in question.
 
 question: that one thing, as a short question to the user that makes sense without the thread in front of them. One you asked before stays open by itself, so leave this empty while it still holds; ask again only when the ask itself changed.
 

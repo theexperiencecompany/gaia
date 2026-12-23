@@ -97,7 +97,8 @@ def test_an_unmapped_label_is_unattributed_rather_than_guessed() -> None:
     assert feature_for_label("some_helper_added_next_year") is AIFeature.UNATTRIBUTED
 
 
-_METERED_CALLS = {"ainvoke_llm", "ainvoke_structured", "ainvoke_structured_gemini"}
+#: What meters a call, and CheckedCall, which hands its label to one.
+_METERED_CALLS = {"ainvoke_llm", "ainvoke_structured", "ainvoke_structured_gemini", "CheckedCall"}
 
 
 def _label_taking_functions(trees: dict[Path, ast.Module]) -> set[str]:
@@ -143,6 +144,12 @@ def _module_string_constants(trees: dict[Path, ast.Module]) -> dict[str, str]:
     return constants
 
 
+def _called(call: ast.Call) -> str:
+    """Name what a call calls, its type arguments aside."""
+    func = call.func.value if isinstance(call.func, ast.Subscript) else call.func
+    return getattr(func, "id", "") or getattr(func, "attr", "")
+
+
 def _label_of(call: ast.Call, constants: dict[str, str]) -> str | None:
     """Return the label a call passes as a literal or a module constant; None when it passes neither."""
     for kw in call.keywords:
@@ -172,8 +179,7 @@ def test_every_label_the_codebase_passes_has_a_feature() -> None:
         node
         for tree in trees.values()
         for node in ast.walk(tree)
-        if isinstance(node, ast.Call)
-        and (getattr(node.func, "id", "") or getattr(node.func, "attr", "")) in targets
+        if isinstance(node, ast.Call) and _called(node) in targets
     ]
     labels = {label for call in calls if (label := _label_of(call, constants)) is not None}
     unmapped = {label for label in labels if feature_for_label(label) is AIFeature.UNATTRIBUTED}

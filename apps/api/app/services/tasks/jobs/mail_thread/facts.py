@@ -217,7 +217,7 @@ def _file_name(attachment: GmailAttachmentMetadata) -> str:
 def written_times(free: list[Span] | None) -> str:
     """Write the user's free times out, a line a day."""
     if free is None:
-        return "Their calendar cannot be read: offer no times, ask for some instead."
+        return "Their calendar cannot be read. When a reply turns on a time, ask them whether it suits."
     if not free:
         return "None in the days ahead."
     days: dict[str, list[str]] = {}

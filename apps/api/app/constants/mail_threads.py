@@ -23,6 +23,9 @@ QUESTIONS_HOUR: Final[int] = 9
 #: The minute of each hour at which code looks for users whose sweep or questions are due.
 MAIL_CLOCK_MINUTE: Final[int] = 10
 
+#: What a look's model call is booked under.
+MAIL_THREAD_LABEL: Final[str] = "mail_thread_look"
+
 GMAIL_CREATE_DRAFT_TOOL: Final[str] = "GMAIL_CREATE_EMAIL_DRAFT"
 GMAIL_UPDATE_DRAFT_TOOL: Final[str] = "GMAIL_UPDATE_DRAFT"
 GMAIL_DELETE_DRAFT_TOOL: Final[str] = "GMAIL_DELETE_DRAFT"
