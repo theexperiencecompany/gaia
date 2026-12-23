@@ -739,19 +739,32 @@ await_commit() {
   ci_ok "deploy verify-commit: $url serves $want"
 }
 
+# await_image <url> <ref> — await_commit for the commit the image was built from.
+await_image() {
+  local sha
+  sha=$(image_commit "$2") || return 1
+  await_commit "$1" "$sha"
+}
+
 cmd_verify_commit() {
   : "${PROD_ORIGIN:?PROD_ORIGIN is required}"
   : "${GITHUB_OUTPUT:?GITHUB_OUTPUT is required}"
-  local apps_sha bots_sha repo
+  local apps_sha repo check checks=() failed=0
   apps_sha=$(image_commit "$GHCR_NAMESPACE/${APPS_IMAGE_REPOS[0]}:${APPS_IMAGE_TAG:-latest}")
-  await_commit "$PROD_ORIGIN/health" "$apps_sha"
+  # Side by side: each one is over 20 s of spaced reads.
+  await_commit "$PROD_ORIGIN/health" "$apps_sha" &
+  checks+=("$!")
   # Bots are only redeployed when their tag was passed (see the converge step).
   if [[ -n "${BOTS_IMAGE_TAG:-}" ]]; then
     for repo in "${BOTS_IMAGE_REPOS[@]}"; do
-      bots_sha=$(image_commit "$GHCR_NAMESPACE/$repo:$BOTS_IMAGE_TAG")
-      await_commit "$PROD_ORIGIN/bots/${repo#gaia-bot-}/health" "$bots_sha"
+      await_image "$PROD_ORIGIN/bots/${repo#gaia-bot-}/health" "$GHCR_NAMESPACE/$repo:$BOTS_IMAGE_TAG" &
+      checks+=("$!")
     done
   fi
+  for check in "${checks[@]}"; do
+    wait "$check" || failed=1
+  done
+  (( failed == 0 )) || ci_die "deploy verify-commit: prod is not serving the deployed images"
   echo "commit=$apps_sha" >> "$GITHUB_OUTPUT"
 }
 
