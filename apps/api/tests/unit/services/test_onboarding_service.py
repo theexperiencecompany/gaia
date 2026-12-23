@@ -1632,6 +1632,10 @@ class TestOnboardingServiceLogPins:
                     "preferences": {"profession": "Engineer", "response_style": "casual"},
                     "first_message_conversation_id": "conv-9",
                     GETTING_STARTED_CONVERSATION_ID_FIELD: "conv-started",
+                    "steps_reached": {
+                        "paid_reveal_seen": "2025-01-01T00:01:00Z",
+                        "started": "2025-01-01T00:00:00Z",
+                    },
                 },
             }
         )
@@ -1646,6 +1650,7 @@ class TestOnboardingServiceLogPins:
         # Separately addressable: this is the id the web redirects into, and it
         # must not be shadowed by the legacy holo-card one.
         assert status.getting_started_conversation_id == "conv-started"
+        assert status.steps_reached == ["started", "paid_reveal_seen"]
 
     async def test_get_status_generic_error_raises_500_with_exact_detail(
         self, mock_repo: MagicMock, sample_user_id: str
