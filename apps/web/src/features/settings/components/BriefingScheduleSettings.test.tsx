@@ -27,6 +27,9 @@ import { useBriefingScheduleSettings } from "@/features/settings/hooks/useBriefi
 import { toast } from "@/lib/toast";
 import { useUpgradeModalStore } from "@/stores/upgradeModalStore";
 
+vi.mock("@/i18n/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+}));
 vi.mock("@/features/pricing/hooks/useIsPaid", () => ({
   useIsPaid: () => ({
     isPaid: false,

@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from datetime import date
 import hashlib
 from typing import Any, get_args
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
 
@@ -242,7 +242,8 @@ async def test_the_success_is_counted_and_logged_with_its_timings(
     with (
         patch(f"{_SVC}.write_program", AsyncMock(return_value=_reply("root = A"))),
         patch(f"{_SVC}.validate_program", AsyncMock(return_value=_verdict("root = A", []))),
-        patch(f"{_SVC}.time.perf_counter", side_effect=[10.0, 10.5]),
+        # the module's name only: patching time.perf_counter also feeds these readings to other callers
+        patch(f"{_SVC}.time", Mock(perf_counter=Mock(side_effect=[10.0, 10.5]))),
     ):
         async with captured_wide_event() as event:
             await create_openui_artifact(REQUEST, "Atlas", AsyncMock())
