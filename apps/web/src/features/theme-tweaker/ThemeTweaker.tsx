@@ -9,11 +9,7 @@ import {
 } from "@heroui/react";
 import { useEffect, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import {
-  LIGHT_PALETTE,
-  type LightPalette,
-  themeTokens,
-} from "@/config/theme/palette";
+import { type LightPalette, themeTokens } from "@/config/theme/palette";
 import {
   PALETTE_PRESETS,
   type PalettePreset,
@@ -39,10 +35,9 @@ function overrideSheet(
   palette: LightPalette,
   {
     wellInCard,
-    outline,
+
     bubble,
     sidebarControl,
-    solid,
   }: Partial<PalettePreset>,
 ): string {
   const rows = themeTokens(palette).map((t) => `${t.token}:${t.light}`);
@@ -50,16 +45,16 @@ function overrideSheet(
   if (!wellInCard) return `html.light{${rows.join(";")}}`;
   // White cards leave nothing for a default button to be: it takes the next shade down.
   rows.push(
+    "--outline-color-zinc-800:transparent",
     "--default:var(--background-color-zinc-700)",
     "--default-soft:var(--background-color-zinc-700)",
   );
   if (bubble) rows.push(`--chat-bubble:${bubble}`);
-  if (!outline) rows.push("--outline-color-zinc-800:transparent");
   const sheet = [
     `html.light{${rows.join(";")}}`,
     `html.light ${CARD}:not(.on-media *){--background-color-zinc-900:${wellInCard}}`,
     // A field or a small button inside a card or panel needs a fill of its own to be seen.
-    `html.light :is(${CARD},${PANEL}):not(.on-media *){--field-background:${outline ? "var(--background-color-zinc-700)" : wellInCard}}`,
+    `html.light :is(${CARD},${PANEL}):not(.on-media *){--field-background:${wellInCard}}`,
     `html.light ${PANEL}:not(.on-media *){--background-color-zinc-800:var(--background-color-zinc-700)}`,
   ];
   // A table or code block in GAIA's message: white, with the card's grey for its rows.
@@ -68,19 +63,9 @@ function overrideSheet(
       `html.light .imessage-from-them{--background-color-zinc-900:${wellInCard}}`,
       `html.light .imessage-from-them ${PANEL}{--background-color-zinc-800:${palette.surfaces["zinc-800"]}}`,
     );
-  if (outline)
-    sheet.push(
-      `html.light :is(${CARD},${PANEL}):not(.on-media,.on-media *,${CARD} *,${PANEL} *,button){background-color:var(--color-white);box-shadow:inset 0 0 0 1px ${outline}}`,
-      `html.light [data-sidebar="sidebar"]{box-shadow:inset -1px 0 0 ${outline}}`,
-    );
   if (sidebarControl)
     sheet.push(
       `html.light [data-sidebar="sidebar"]{--background-color-zinc-700:${sidebarControl};--default:${sidebarControl};--default-soft:${sidebarControl};--background-color-zinc-800:var(--color-white)}`,
-    );
-  if (solid)
-    sheet.push(
-      `html.light .button--primary{--button-bg:${solid};--button-bg-hover:${solid};background-color:${solid};color:var(--color-white)}`,
-      `html.light .button--primary svg{color:var(--color-white)}`,
     );
   return sheet.join("");
 }
@@ -171,8 +156,8 @@ function PresetRow({
  */
 export function ThemeTweaker() {
   const theme = useTheme();
-  const [palette, setPalette] = useState(LIGHT_PALETTE);
-  const [presetId, setPresetId] = useState("current");
+  const [palette, setPalette] = useState(PALETTE_PRESETS[0].palette);
+  const [presetId, setPresetId] = useState(PALETTE_PRESETS[0].id);
   const [isOpen, setIsOpen] = useState(true);
   const [isEditing, setIsEditing] = useState(false);
 
