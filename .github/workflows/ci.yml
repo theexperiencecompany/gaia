@@ -1079,6 +1079,7 @@ jobs:
       SLICE_ENGINES: ${{ fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].engines }}
       SLICE_CHROMIUM: ${{ fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].chromium }}
       SLICE_MODELS: ${{ fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].models }}
+      SLICE_CONTEXTS: ${{ fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].contexts }}
       SLICE_SERIAL: ${{ fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].serial }}
       SLICE_WORKERS: ${{ fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].workers }}
       SLICE_AFTER: ${{ join(fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].after, ' ') }}
@@ -1140,7 +1141,7 @@ jobs:
       # queue fetches the map too, only to tell whether a failure is one its
       # diff cannot reach (`test_impact.py retry-scope`, in `pytest.sh slice`).
       - name: Fetch test impact map
-        if: (github.event_name == 'pull_request' || env.CI_EVENT == 'merge_group') && env.SLICE_NAME != 'bridge' && env.SLICE_NAME != 'browser'
+        if: (github.event_name == 'pull_request' || env.CI_EVENT == 'merge_group') && env.SLICE_CONTEXTS == 'true' && env.SLICE_NAME != 'bridge' && env.SLICE_NAME != 'browser'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 scripts/ci/test_impact.py fetch
@@ -1152,7 +1153,8 @@ jobs:
       # enforced by the coverage job; one slice alone cannot reach it.
       # Coverage is traced wherever the whole suite runs (every event but a PR's,
       # whose slices are an impact selection): the gate and the test-impact map
-      # read it (C tracer: sysmon cannot record the per-test contexts the map needs).
+      # read it. The map needs per-test contexts, which only the C tracer records; a slice
+      # without one (contexts "false") runs on sys.monitoring: unit-d in 127 s, not 183.
       - name: Run Python tests (${{ matrix.slice }})
         # Explicit shell = `bash -eo pipefail`, so a `| tee` cannot swallow the
         # flake gate's exit code.
@@ -1160,7 +1162,8 @@ jobs:
         env:
           COVERAGE: ${{ github.event_name != 'pull_request' && env.SLICE_ENGINES != 'true' && '1' || '' }}
           COVERAGE_FILE: .coverage.${{ matrix.slice }}
-          COV_CONTEXT: ${{ github.event_name != 'pull_request' && env.SLICE_ENGINES != 'true' && 'test' || '' }}
+          COV_CONTEXT: ${{ github.event_name != 'pull_request' && env.SLICE_CONTEXTS == 'true' && env.SLICE_ENGINES != 'true' && 'test' || '' }}
+          COVERAGE_CORE: ${{ env.SLICE_CONTEXTS == 'true' && 'ctrace' || 'sysmon' }}
           HYPOTHESIS_PROFILE: ${{ (github.event_name == 'pull_request' || env.CI_EVENT == 'merge_group') && 'ci' || 'ci-full' }}
           # serial lanes get -n 0 (the expression engine treats the string "0"
           # as falsy, hence the explicit flag); every other slice the count
@@ -1214,7 +1217,7 @@ jobs:
       # !cancelled(): a lane with a red test still produced a valid map, and a
       # missing map makes every PR run the whole slice.
       - name: Record test impact map
-        if: github.event_name != 'pull_request' && !cancelled() && env.SLICE_ENGINES != 'true'
+        if: github.event_name != 'pull_request' && !cancelled() && env.SLICE_CONTEXTS == 'true' && env.SLICE_ENGINES != 'true'
         working-directory: apps/api
         run: |
           mkdir -p ../../.test-impact-map
@@ -1223,7 +1226,7 @@ jobs:
             --out "../../.test-impact-map/test-impact-map-$SLICE_NAME.json" \
             --sha "$GITHUB_SHA" --slice "$SLICE_NAME"
       - name: Upload test impact map
-        if: github.event_name != 'pull_request' && !cancelled() && env.SLICE_ENGINES != 'true'
+        if: github.event_name != 'pull_request' && !cancelled() && env.SLICE_CONTEXTS == 'true' && env.SLICE_ENGINES != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-impact-map-${{ matrix.slice }}

@@ -73,6 +73,8 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 #     in the services tier, whose integration slice installs Chromium.
 #   * bridge is serial (workers 0): the device-bridge e2e TRUNCATEs a shared
 #     Postgres table, which another xdist worker's fixture would wipe mid-test.
+#   * contexts "false" (unit): coverage on sys.monitoring, which keeps no per-test
+#     map, so the queue's unmapped retry never applies: a flaky unit test gets fixed.
 #   * node: only bridge drives the real `gaia bridge` CLI via tsx.
 #   * browser runs 2 workers, each booting a whole stack (API, two hosts, and the
 #     real bot, gaia-sim serve, which needs node). The bot is the one consumer of
