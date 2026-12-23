@@ -210,6 +210,12 @@ class ConnectIntegrationResponse(ResponseModel, CamelModel):
     error: str | None = None
 
 
+class ConnectHandbackResponse(ResponseModel, CamelModel):
+    """The integration a sign-in handed back to the phone app connected."""
+
+    integration_id: str
+
+
 class PublishIntegrationResponse(SuccessResponse, CamelModel):
     """A custom integration published to the marketplace."""
 

@@ -1,10 +1,14 @@
 import type { MyIntegrationItem } from "@gaia/shared/api/generated";
-import { readConnectReturn } from "@gaia/shared/utils/connectReturn";
+import {
+  readConnectHandback,
+  readConnectReturn,
+} from "@gaia/shared/utils/connectReturn";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as WebBrowser from "expo-web-browser";
 import { CONNECT_RETURN_URI } from "@/lib/constants";
 import {
   fetchIntegrations,
+  finishConnect,
   addIntegration as postAdd,
   connectIntegration as postConnect,
 } from "../api/integrations-api";
@@ -56,12 +60,18 @@ export function useIntegrations() {
             CONNECT_RETURN_URI,
           )
         : null;
+    const handback =
+      signIn?.type === "success" ? readConnectHandback(signIn.url) : null;
+    if (handback) await finishConnect(handback);
     const latest = await queryClient.fetchQuery({
       ...INTEGRATIONS_QUERY,
       staleTime: 0,
     });
     if (signIn?.type === "success")
-      return { status: readConnectReturn(signIn.url), toolsCount: null };
+      return {
+        status: handback ? "connected" : readConnectReturn(signIn.url),
+        toolsCount: null,
+      };
     if (started.status === "redirect") {
       // Closed by hand: the sign-in may still have finished first.
       const isConnected = latest.some(

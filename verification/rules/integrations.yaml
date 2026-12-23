@@ -113,7 +113,7 @@
   status: 'unchecked'
 
 - id: 'integrations.mcp_flow_binds_browser'
-  rule: 'An MCP OAuth callback completes only in the browser its flow was opened in and only for the user and integration its state was minted for.'
+  rule: 'An MCP OAuth callback completes only for its starter''s session or in the browser their connect link was opened in, and only for the user and integration its state was minted for.'
   source: 'apps/api/app/services/mcp/mcp_token_store.py:95'
   code: 'apps/api/app/services/mcp/mcp_token_store.py:109'
   kind: permission

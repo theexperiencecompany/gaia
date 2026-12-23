@@ -13,7 +13,7 @@ from fastapi import FastAPI
 from httpx import AsyncClient
 import pytest
 
-from app.api.v1.dependencies.oauth_dependencies import get_optional_user
+from app.api.v1.dependencies.oauth_dependencies import get_current_user, get_optional_user
 from app.api.v1.endpoints.mcp import mcp_oauth_callback
 from app.constants.auth import MOBILE_CONNECT_RETURN_PATH
 from app.constants.log_tags import LogTag
@@ -233,6 +233,38 @@ class TestMCPOAuthCallbackFromAnotherBrowser:
 
         assert "error=wrong_browser" in resp.headers["location"]
         seams["exchange"].assert_not_awaited()
+
+    @pytest.mark.usefixtures("fake_redis")
+    async def test_the_phones_sign_in_is_handed_to_the_app_that_started_it(
+        self, client: AsyncClient, unauthed_client: AsyncClient, test_app: FastAPI
+    ) -> None:
+        state = await MCPTokenStore(USER_ID).create_oauth_state("github", "verifier")
+        finish = "app.services.oauth.connect_finish"
+
+        with _callback_seams(_mcp_client(), real_owner_lookup=True) as seams:
+            resp = await unauthed_client.get(
+                CALLBACK_URL,
+                params={"state": f"{state}:github:{MOBILE_CONNECT_RETURN_PATH}", "code": "code1"},
+                follow_redirects=False,
+            )
+            seams["exchange"].assert_not_awaited()
+
+        code = resp.headers["location"].split("gaiamobile://integrations/connected?handback=")[1]
+        test_app.dependency_overrides[get_current_user] = lambda: FAKE_USER
+        with (
+            patch(f"{finish}.get_mcp_client", new_callable=AsyncMock) as get_client,
+            patch(f"{finish}.complete_oauth", new_callable=AsyncMock) as complete,
+        ):
+            finished = await client.post(
+                "/api/v1/integrations/connect-handback", json={"code": code}
+            )
+
+        assert finished.json() == {"integrationId": "github"}
+        get_client.assert_awaited_once_with(user_id=USER_ID)
+        assert complete.await_args is not None
+        sent = complete.await_args.kwargs
+        assert (sent["user_id"], sent["integration_id"]) == (USER_ID, "github")
+        assert (sent["code"], sent["state_token"]) == ("code1", state)
 
     @pytest.mark.usefixtures("fake_redis")
     async def test_a_browser_signed_in_as_someone_else_is_refused(

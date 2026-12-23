@@ -66,6 +66,8 @@ DESKTOP_DEEP_LINK = "gaia://auth/callback"
 # like any web path; only the callback turns it into the deep link.
 MOBILE_CONNECT_RETURN_PATH = "/mobile/connected"
 MOBILE_CONNECT_DEEP_LINK = "gaiamobile://integrations/connected"
+# How long a sign-in the phone finished waits for the app to claim it.
+CONNECT_HANDBACK_TTL_SECONDS = 600
 # The desktop app sends a UUID; the rest is headroom.
 DESKTOP_NONCE_MAX_LENGTH = 64
 

@@ -1,5 +1,6 @@
 import type {
   AddIntegrationResponse,
+  ConnectHandbackResponse,
   ConnectIntegrationRequest,
   ConnectIntegrationResponse,
   MyIntegrationItem,
@@ -21,6 +22,10 @@ export const connectIntegration = (
     `/integrations/connect/${encodeURIComponent(id.toLowerCase())}`,
     { ...request, return_to: "phone" },
   );
+
+/** Finish a sign-in this app started, with the code its last page handed back. */
+export const finishConnect = (code: string) =>
+  api.post<ConnectHandbackResponse>("/integrations/connect-handback", { code });
 
 /** Add a community integration to the user's own. */
 export const addIntegration = (id: string) =>

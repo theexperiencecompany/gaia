@@ -11,6 +11,7 @@ from app.config.oauth_config import (
     all_integrations,
     get_integration_by_id,
 )
+from app.config.settings import settings
 from app.constants.integrations import (
     MAX_ACCOUNTS_PER_INTEGRATION,
     NOT_SET_UP_ON_INSTANCE,
@@ -23,7 +24,7 @@ from app.helpers.mcp_helpers import get_mcp_oauth_redirect_uri
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
 from app.models.integrations.composio import ComposioConnectLink
 from app.models.mcp_config import McpAuthChallenge, McpProbeResult
-from app.models.oauth_models import ManagedBy
+from app.models.oauth_models import ConnectStart, ManagedBy
 from app.schemas.integrations.responses import (
     ConnectIntegrationResponse,
     IntegrationConfigItem,
@@ -378,10 +379,10 @@ async def _connect_with_bearer_token(
 def _composio_connect_target(
     record: UserIntegrationDocument | None,
     integration_name: str,
-    reconnect_account_id: str | None,
+    reconnect_account_id: str,
 ) -> IntegrationAccount | str | None:
     """Return the expired account to sign back in, None for a new one, or why the connect is refused."""
-    if reconnect_account_id is None:
+    if not reconnect_account_id:
         if at_account_limit(record):
             return (
                 f"You can connect up to {MAX_ACCOUNTS_PER_INTEGRATION} {integration_name} "
@@ -402,7 +403,7 @@ async def connect_composio_integration(
     integration_name: str,
     provider: str,
     redirect_path: str,
-    reconnect_account_id: str | None = None,
+    start: ConnectStart | None = None,
 ) -> ConnectIntegrationResponse:
     """Start a Composio sign-in: a new account, or a fresh one for an expired account in place."""
     log.set(integration={"provider": provider, "action": "connect_composio"})
@@ -417,8 +418,9 @@ async def connect_composio_integration(
         )
     composio_service = get_composio_service()
 
+    start = start or ConnectStart()
     record = await get_account_record(user_id, integration_id)
-    target = _composio_connect_target(record, integration_name, reconnect_account_id)
+    target = _composio_connect_target(record, integration_name, start.replaces_account_id)
     if isinstance(target, str):
         return ConnectIntegrationResponse(
             status="error", integration_id=integration_id, name=integration_name, error=target
@@ -428,11 +430,12 @@ async def connect_composio_integration(
         user_id=user_id,
         redirect_path=redirect_path,
         integration_id=integration_id,
+        start=start,
     )
 
     connect_link: ComposioConnectLink
-    if target is not None:
-        # Same Composio account, so its name, primary role and triggers survive.
+    if target is not None and not settings.CONNECT_STARTER_CHECK:
+        # Same Composio account, live again the moment it is signed in, before the callback.
         connect_link = await composio_service.reauthorize_account(
             target.connected_account_id, state_token
         )
@@ -472,7 +475,7 @@ async def initiate_integration_connection(
     *,
     redirect_path: str = "/integrations",
     bearer_token: str | None = None,
-    reconnect_account_id: str | None = None,
+    start: ConnectStart | None = None,
 ) -> ConnectIntegrationResponse:
     """Start a resolved integration's connect flow; shared by POST /connect and /connect-link.
 
@@ -526,7 +529,7 @@ async def initiate_integration_connection(
                 integration_name=resolved.name,
                 provider=provider,
                 redirect_path=redirect_path,
-                reconnect_account_id=reconnect_account_id,
+                start=start,
             )
         return _error(f"Unsupported integration type: {resolved.managed_by}")
     except AuthConfigNotFoundError as e:

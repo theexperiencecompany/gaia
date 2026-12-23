@@ -6,15 +6,17 @@ only HTTP status codes, response shapes, and error handling are verified.
 """
 
 from contextlib import ExitStack
+from http.cookies import SimpleCookie
 from unittest.mock import ANY, AsyncMock, MagicMock, call, patch
 
 from httpx import AsyncClient
 import pytest
 
 from app.constants.auth import MOBILE_CONNECT_RETURN_PATH
-from app.constants.integrations import NOT_SET_UP_ON_INSTANCE
+from app.constants.integrations import NOT_SET_UP_ON_INSTANCE, ConnectEntry
 from app.constants.log_tags import LogTag
 from app.constants.mcp import MCP_OAUTH_CALLBACK_PATH
+from app.models.oauth_models import ConnectStart
 from app.models.user_models import UserDocument
 from app.schemas.integrations.responses import ConnectIntegrationResponse
 from app.services.composio.error_detail import AuthConfigNotFoundError
@@ -344,6 +346,7 @@ class TestConnectIntegration:
             resp = await client.post(
                 f"{API}/connect/github",
                 json={"return_to": "phone", "account_id": "ca_expired"},
+                headers={"X-Client-Type": "mobile"},
             )
         assert resp.status_code == 200
         assert resp.json() == {
@@ -361,7 +364,7 @@ class TestConnectIntegration:
             integration_name="GitHub",
             provider="GITHUB",
             redirect_path=MOBILE_CONNECT_RETURN_PATH,
-            reconnect_account_id="ca_expired",
+            start=ConnectStart(entry=ConnectEntry.PHONE, replaces_account_id="ca_expired"),
         )
         mock_capture.assert_called_once_with(
             UserId(_VALID_UID),
@@ -657,8 +660,14 @@ class TestConnectLinkEndpoint:
             _VALID_UID,
             ANY,
             redirect_path="/integrations",
-            reconnect_account_id="ca_work",
+            start=ANY,
         )
+        start = initiate.call_args.kwargs["start"]
+        cookie = SimpleCookie(resp.headers["set-cookie"])[oauth_browser_cookie("gmail")]
+        assert start == ConnectStart(
+            entry=ConnectEntry.LINK, browser_nonce=cookie.value, replaces_account_id="ca_work"
+        )
+        assert cookie["path"] == "/api/v1/oauth/composio/callback"
         assert initiate.call_args.args[1].integration_id == "gmail"
 
     async def test_a_code_bound_to_a_malformed_user_id_bounces_without_a_lookup(

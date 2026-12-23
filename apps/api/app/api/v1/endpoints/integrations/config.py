@@ -1,22 +1,31 @@
 """Integration config, catalog, and connection routes."""
 
+import secrets
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Request, status
 from fastapi.responses import RedirectResponse
 
 from app.api.v1.dependencies.oauth_dependencies import get_current_user, get_user_id
+from app.api.v1.middleware.client_type import request_client_source
 from app.api.v1.middleware.rate_limiter import limiter
 from app.config.settings import settings
 from app.constants.auth import AUDIT_ACTOR_UNAUTHENTICATED
 from app.constants.cache import OAUTH_STATE_TTL
-from app.constants.integrations import MANAGED_BY_MCP
+from app.constants.integrations import COMPOSIO_CALLBACK_PATH, MANAGED_BY_MCP, ConnectEntry
 from app.constants.log_tags import LogTag
-from app.constants.mcp import MCP_OAUTH_CALLBACK_PATH
+from app.constants.mcp import MCP_OAUTH_CALLBACK_PATH, OAUTH_BROWSER_NONCE_BYTES
 from app.db.repositories.users import user_repository
+from app.models.chat_models import ConversationSource
+from app.models.oauth_models import ConnectStart
 from app.models.user_models import AuthenticatedUser
-from app.schemas.integrations.requests import ConnectIntegrationRequest, ConnectLinkPreviewRequest
+from app.schemas.integrations.requests import (
+    ConnectHandbackRequest,
+    ConnectIntegrationRequest,
+    ConnectLinkPreviewRequest,
+)
 from app.schemas.integrations.responses import (
+    ConnectHandbackResponse,
     ConnectIntegrationResponse,
     ConnectLinkPreviewResponse,
     IntegrationsConfigResponse,
@@ -44,6 +53,7 @@ from app.services.integrations.my_integrations import (
 )
 from app.services.mcp.mcp_oauth import oauth_state_token
 from app.services.mcp.mcp_token_store import bind_oauth_state_to_browser, oauth_browser_cookie
+from app.services.oauth.connect_finish import finish_handed_back
 from app.utils.auth_utils import session_cookie_secure
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import (
@@ -127,10 +137,18 @@ async def disconnect_integration_endpoint(
         raise HTTPException(status_code=500, detail="Failed to disconnect integration") from e
 
 
+#: The way in each first-party app stands for; the web app is the rest.
+_APP_ENTRIES = {
+    ConversationSource.DESKTOP: ConnectEntry.DESKTOP,
+    ConversationSource.MOBILE: ConnectEntry.PHONE,
+}
+
+
 @router.post("/connect/{integration_id}", response_model=ConnectIntegrationResponse)
 async def connect_integration_endpoint(
     integration_id: str,
     request: ConnectIntegrationRequest,
+    http_request: Request,
     user: AuthenticatedUser = Depends(get_current_user),
 ) -> ConnectIntegrationResponse:
     """Connect an integration for the current user, returning the next-step action."""
@@ -170,7 +188,10 @@ async def connect_integration_endpoint(
         resolved,
         redirect_path=request.return_path,
         bearer_token=request.bearer_token,
-        reconnect_account_id=request.account_id,
+        start=ConnectStart(
+            entry=_APP_ENTRIES.get(request_client_source(http_request), ConnectEntry.WEB),
+            replaces_account_id=request.account_id or "",
+        ),
     )
     if result.status == "error":
         log.set(outcome="error")
@@ -193,6 +214,26 @@ async def connect_integration_endpoint(
     return result
 
 
+@router.post("/connect-handback")
+async def connect_handback_endpoint(
+    body: ConnectHandbackRequest,
+    background_tasks: BackgroundTasks,
+    user: AuthenticatedUser = Depends(get_current_user),
+) -> ConnectHandbackResponse:
+    """Finish a sign-in the phone app started, with the one-time code its callback handed the app."""
+    log.set(operation="connect_handback", user={"id": user.user_id})
+    integration_id = await finish_handed_back(body.code, user, background_tasks)
+    if integration_id is None:
+        log.set(outcome="rejected")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This sign-in couldn't be finished. Try connecting again.",
+        )
+    log.set(outcome="success", integration={"id": integration_id})
+    log.audit("integration connected", actor=user.user_id, resource=integration_id)
+    return ConnectHandbackResponse(integration_id=integration_id)
+
+
 def _connect_link_error(reason: str) -> RedirectResponse:
     """Bounce a failed connect-link open to the public integrations page.
 
@@ -206,16 +247,16 @@ def _connect_link_error(reason: str) -> RedirectResponse:
     )
 
 
-async def _bind_to_this_browser(
-    request: Request, response: RedirectResponse, auth_url: str, integration_id: str
+def _bind_to_this_browser(
+    request: Request, response: RedirectResponse, *, integration_id: str, nonce: str, path: str
 ) -> None:
-    """Tie the MCP flow this connect link starts to this browser, the only one its callback accepts."""
+    """Leave this browser the proof that it opened the connect link, for the callback at path."""
     # SameSite defaults to lax: the provider's redirect back is a top-level GET, which lax lets through.
     response.set_cookie(
         key=oauth_browser_cookie(integration_id),
-        value=await bind_oauth_state_to_browser(oauth_state_token(auth_url)),
+        value=nonce,
         max_age=OAUTH_STATE_TTL,
-        path=MCP_OAUTH_CALLBACK_PATH,
+        path=path,
         secure=session_cookie_secure(request),
         httponly=True,
     )
@@ -305,11 +346,16 @@ async def connect_link_endpoint(request: Request, code: Annotated[str, Form()]) 
     if not resolved or not await can_user_access_integration(resolved, user_id):
         log.set(outcome="error")
         return _connect_link_error("could_not_start")
+    nonce = secrets.token_urlsafe(OAUTH_BROWSER_NONCE_BYTES)
     result = await initiate_integration_connection(
         user_id,
         resolved,
         redirect_path="/integrations",
-        reconnect_account_id=verified.account_id,
+        start=ConnectStart(
+            entry=ConnectEntry.LINK,
+            browser_nonce=nonce,
+            replaces_account_id=verified.account_id or "",
+        ),
     )
     if result.status == "redirect" and result.redirect_url:
         capture(
@@ -318,8 +364,13 @@ async def connect_link_endpoint(request: Request, code: Annotated[str, Form()]) 
         )
         log.set(outcome="redirect")
         response = RedirectResponse(url=result.redirect_url, status_code=status.HTTP_303_SEE_OTHER)
+        path = COMPOSIO_CALLBACK_PATH
         if resolved.managed_by == MANAGED_BY_MCP:
-            await _bind_to_this_browser(request, response, result.redirect_url, integration_id)
+            path = MCP_OAUTH_CALLBACK_PATH
+            nonce = await bind_oauth_state_to_browser(oauth_state_token(result.redirect_url))
+        _bind_to_this_browser(
+            request, response, integration_id=integration_id, nonce=nonce, path=path
+        )
         return response
 
     log.set(outcome="error")

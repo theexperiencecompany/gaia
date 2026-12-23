@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { readConnectReturn, readIntegrationsPath } from "./connectReturn";
+import {
+  readConnectHandback,
+  readConnectReturn,
+  readIntegrationsPath,
+} from "./connectReturn";
 
 const APP = "gaiamobile://integrations/connected";
 
@@ -17,6 +21,16 @@ describe("readConnectReturn", () => {
     [APP, "error"],
   ])("reads %s as %s", (url, outcome) => {
     expect(readConnectReturn(url)).toBe(outcome);
+  });
+});
+
+describe("readConnectHandback", () => {
+  it.each([
+    [`${APP}?handback=abc-1_2`, "abc-1_2"],
+    [`${APP}?oauth_success=true`, null],
+    [APP, null],
+  ])("reads %s", (url, code) => {
+    expect(readConnectHandback(url)).toBe(code);
   });
 });
 

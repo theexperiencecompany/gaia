@@ -36,6 +36,7 @@ from app.constants.browser import BROWSER_RUN_CAP_SECONDS
 from app.constants.email import BRIEF_SENDER, brief_sender
 from app.constants.execute import SANDBOX_EXECUTE_TOKEN_SECRET_MIN_CHARS
 from app.constants.files import S3AddressingStyle
+from app.constants.integrations import COMPOSIO_CALLBACK_PATH
 from app.constants.llm import DevLLMApi
 from app.constants.log_tags import LogTag
 from app.constants.search import (
@@ -91,6 +92,9 @@ class Settings(BrowserHostSettings):
     # Answers every request 503 MAINTENANCE and closes every WebSocket with 1013 without
     # touching a database; flip with an env var and a restart (see MaintenanceMiddleware).
     MAINTENANCE_MODE: bool = False
+    # Only the person who started connecting an app may finish it. Off, the callback records
+    # who it would have turned away and lets everyone finish.
+    CONNECT_STARTER_CHECK: bool = False
     # False serves HTTP normally but starts no queue worker, cron, dead-letter tap or
     # boot-time job scheduling. Requests can still enqueue jobs, so a private copy that
     # must not act on user data needs its own Redis.
@@ -336,6 +340,8 @@ class Settings(BrowserHostSettings):
     DEV_DEFAULT_MODEL: str | None = None
     # Integration id -> auth config id, as JSON, for a Composio project other than
     # production's, whose auth config ids the integration catalog hardcodes.
+    # Point a local run at a stand-in server so it never reaches Composio itself.
+    COMPOSIO_BASE_URL: str = "https://backend.composio.dev"
     COMPOSIO_AUTH_CONFIG_OVERRIDES: dict[str, str] = Field(default_factory=dict)
     # Integration id -> hosted MCP server id, as JSON, for the same project: the catalog
     # hardcodes production's server ids too (app/constants/mcp.py).
@@ -386,7 +392,7 @@ class Settings(BrowserHostSettings):
     @property
     def COMPOSIO_REDIRECT_URI(self) -> str:
         """Composio OAuth callback URL."""
-        return f"{self.HOST}/api/v1/oauth/composio/callback"
+        return f"{self.HOST}{COMPOSIO_CALLBACK_PATH}"
 
     @computed_field
     @property

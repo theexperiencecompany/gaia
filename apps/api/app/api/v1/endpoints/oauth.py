@@ -1,13 +1,15 @@
+from dataclasses import dataclass
 import secrets
 from typing import Annotated
 from urllib.parse import quote, quote_plus, urlencode, urlsplit
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse
 import httpx
 from workos.types.user_management.screen_hint import ScreenHintType
 from workos.types.user_management.user_management_provider_type import UserManagementProviderType
 
+from app.api.v1.dependencies.oauth_dependencies import get_optional_user
 from app.config.settings import settings
 from app.config.workos import get_workos_client
 from app.constants.auth import (
@@ -32,9 +34,14 @@ from app.models.oauth_models import (
     OAuthClientMetadataResponse,
     OAuthStateData,
 )
-from app.services.oauth.composio_callback import (
-    ConnectionRejected,
-    complete_composio_connection,
+from app.models.user_models import AuthenticatedUser
+from app.services.mcp.mcp_token_store import oauth_browser_cookie
+from app.services.oauth.composio_callback import ConnectionRejected
+from app.services.oauth.connect_finish import (
+    HandedBack,
+    finish_composio,
+    hand_back,
+    starter_may_finish,
 )
 from app.services.oauth.metrics import OAuthCallbackOutcome, OAuthFlow, observe_oauth_callback
 from app.services.oauth.oauth_service import store_user_info
@@ -590,80 +597,57 @@ def _composio_failure(
     return RedirectResponse(url=f"{destination}?oauth_error={error}")
 
 
-@router.get("/composio/callback", response_class=RedirectResponse)
-async def composio_callback(
-    status: str,
-    state: str,
-    background_tasks: BackgroundTasks,
-    connectedAccountId: str | None = None,
-    error: str | None = None,
+@dataclass(frozen=True)
+class _ArrivingBrowser:
+    """The browser a provider sent back: who is signed in to GAIA there, and the cookies it carries."""
+
+    user: AuthenticatedUser | None
+    cookies: dict[str, str]
+
+
+def _arriving_browser(
+    request: Request, user: Annotated[AuthenticatedUser | None, Depends(get_optional_user)]
+) -> _ArrivingBrowser:
+    return _ArrivingBrowser(user=user, cookies=request.cookies)
+
+
+def _broken_path(redirect_path: str) -> str:
+    """Return where a broken callback ends: the web's own page for it, but always back in the app on the phone."""
+    return redirect_path if redirect_path == MOBILE_CONNECT_RETURN_PATH else "/redirect"
+
+
+async def _finish_composio_sign_in(
+    state: OAuthStateData, browser: _ArrivingBrowser, background_tasks: BackgroundTasks
 ) -> RedirectResponse:
-    """
-    Handle Composio OAuth callback after successful/failed connection.
-
-    Args:
-        status: Connection status from Composio ('success' or 'failed')
-        state: Secure state token for CSRF protection and redirect path
-        background_tasks: FastAPI background tasks for async operations
-        connectedAccountId: Unique identifier for the connected account (optional for failures)
-        error: Error code from OAuth provider (optional)
-
-    Returns:
-        RedirectResponse: Redirects user to frontend with appropriate status
-    """
-    log.set(operation="composio_callback", oauth={"provider": "composio", "status": status})
-    # Validate and consume state token
-    state_data: OAuthStateData | None = await validate_and_consume_oauth_state(state)
-    if not state_data:
-        log.warning(f"{LogTag.OAUTH} Invalid OAuth state token", state_prefix=state[:8])
-        return _composio_failure("/redirect", "invalid_state")
-
-    redirect_path = state_data["redirect_path"]
-    # The web answers a broken callback on its own page; the phone has only the one way back.
-    broken_path = redirect_path if redirect_path == MOBILE_CONNECT_RETURN_PATH else "/redirect"
-
-    # Handle failed connection early
-    if status != "success":
-        log.warning(
-            f"{LogTag.OAUTH} Composio connection failed",
-            status=status,
-            error=error,
-            connected_account_id=connectedAccountId,
-        )
-        if error == "access_denied":
-            return _composio_failure(redirect_path, "cancelled", OAuthCallbackOutcome.CANCELLED)
-        return _composio_failure(redirect_path, "failed")
-
-    # The hosted Connect Link redirects back without the id; the state recorded it at initiate.
-    connected_account_id = connectedAccountId or state_data["connected_account_id"]
-    if not connected_account_id:
-        log.error(
-            f"{LogTag.OAUTH} Connected account ID missing for successful connection",
-            failure_reason="missing_connected_account_id",
-            status=status,
-        )
-        return _composio_failure(redirect_path, "failed")
-
+    """Record a sign-in the provider completed, once the browser it ended in may finish it."""
+    redirect_path = state["redirect_path"]
     try:
-        outcome = await complete_composio_connection(
-            connected_account_id,
-            expected_user_id=state_data["user_id"],
-            background_tasks=background_tasks,
-        )
+        if settings.CONNECT_STARTER_CHECK and redirect_path == MOBILE_CONNECT_RETURN_PATH:
+            held = HandedBack(
+                user_id=state["user_id"],
+                integration_id=state["integration_id"],
+                grant=state,
+            )
+            return RedirectResponse(url=await hand_back(held))
+        nonce = browser.cookies.get(oauth_browser_cookie(state["integration_id"]))
+        if not await starter_may_finish(state, browser.user, nonce):
+            return _composio_failure(redirect_path, "not_started_here")
+        outcome = await finish_composio(state, background_tasks)
     except Exception as e:
         log.error(
             f"{LogTag.OAUTH} Unexpected error in Composio callback",
-            connected_account_id=connected_account_id,
+            connected_account_id=state["connected_account_id"],
             error_type=type(e).__name__,
             error=str(e),
             exc_info=True,
         )
-        return _composio_failure(broken_path, "failed")
+        return _composio_failure(_broken_path(redirect_path), "failed")
     if isinstance(outcome, ConnectionRejected):
         if outcome.reason in ("account_not_found", "user_missing"):
-            return _composio_failure(broken_path, "failed")
+            return _composio_failure(_broken_path(redirect_path), "failed")
         return _composio_failure(
-            redirect_path, "failed" if outcome.reason == "config_missing" else outcome.reason
+            redirect_path,
+            "failed" if outcome.reason in ("config_missing", "not_authorized") else outcome.reason,
         )
     log.audit(
         "integration connected",
@@ -678,3 +662,60 @@ async def composio_callback(
         f"oauth_success=true&integration={outcome.integration_id}"
         f"&{ACCOUNT_OUTCOME_PARAM}={outcome.outcome}"
     )
+
+
+@router.get("/composio/callback", response_class=RedirectResponse)
+async def composio_callback(
+    status: str,
+    state: str,
+    background_tasks: BackgroundTasks,
+    browser: Annotated[_ArrivingBrowser, Depends(_arriving_browser)],
+    connectedAccountId: str | None = None,
+    error: str | None = None,
+) -> RedirectResponse:
+    """
+    Handle Composio OAuth callback after successful/failed connection.
+
+    Args:
+        status: Connection status from Composio ('success' or 'failed')
+        state: Secure state token for CSRF protection and redirect path
+        background_tasks: FastAPI background tasks for async operations
+        browser: The browser the provider sent back
+        connectedAccountId: Unique identifier for the connected account (optional for failures)
+        error: Error code from OAuth provider (optional)
+
+    Returns:
+        RedirectResponse: Redirects user to frontend with appropriate status
+    """
+    log.set(operation="composio_callback", oauth={"provider": "composio", "status": status})
+    # Validate and consume state token
+    state_data: OAuthStateData | None = await validate_and_consume_oauth_state(state)
+    if not state_data:
+        log.warning(f"{LogTag.OAUTH} Invalid OAuth state token", state_prefix=state[:8])
+        return _composio_failure("/redirect", "invalid_state")
+
+    redirect_path = state_data["redirect_path"]
+    # Handle failed connection early
+    if status != "success":
+        log.warning(
+            f"{LogTag.OAUTH} Composio connection failed",
+            status=status,
+            error=error,
+            connected_account_id=connectedAccountId,
+        )
+        if error == "access_denied":
+            return _composio_failure(redirect_path, "cancelled", OAuthCallbackOutcome.CANCELLED)
+        return _composio_failure(redirect_path, "failed")
+
+    # The state's own account wins: the address is the browser's word for which one was signed in.
+    connected_account_id = state_data["connected_account_id"] or connectedAccountId
+    if not connected_account_id:
+        log.error(
+            f"{LogTag.OAUTH} Connected account ID missing for successful connection",
+            failure_reason="missing_connected_account_id",
+            status=status,
+        )
+        return _composio_failure(redirect_path, "failed")
+    state_data["connected_account_id"] = connected_account_id
+
+    return await _finish_composio_sign_in(state_data, browser, background_tasks)
