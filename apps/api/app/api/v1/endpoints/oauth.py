@@ -1,4 +1,3 @@
-from dataclasses import dataclass
 import secrets
 from typing import Annotated
 from urllib.parse import quote, quote_plus, urlencode, urlsplit
@@ -9,7 +8,7 @@ import httpx
 from workos.types.user_management.screen_hint import ScreenHintType
 from workos.types.user_management.user_management_provider_type import UserManagementProviderType
 
-from app.api.v1.dependencies.oauth_dependencies import get_optional_user
+from app.api.v1.dependencies.oauth_dependencies import ArrivingBrowser, arriving_browser
 from app.config.settings import settings
 from app.config.workos import get_workos_client
 from app.constants.auth import (
@@ -34,8 +33,6 @@ from app.models.oauth_models import (
     OAuthClientMetadataResponse,
     OAuthStateData,
 )
-from app.models.user_models import AuthenticatedUser
-from app.services.mcp.mcp_token_store import oauth_browser_cookie
 from app.services.oauth.composio_callback import ConnectionCompleted, ConnectionRejected
 from app.services.oauth.connect_finish import (
     HandedBack,
@@ -597,27 +594,13 @@ def _composio_failure(
     return RedirectResponse(url=f"{destination}?oauth_error={error}")
 
 
-@dataclass(frozen=True)
-class _ArrivingBrowser:
-    """The browser a provider sent back: who is signed in to GAIA there, and the cookies it carries."""
-
-    user: AuthenticatedUser | None
-    cookies: dict[str, str]
-
-
-def _arriving_browser(
-    request: Request, user: Annotated[AuthenticatedUser | None, Depends(get_optional_user)]
-) -> _ArrivingBrowser:
-    return _ArrivingBrowser(user=user, cookies=request.cookies)
-
-
 def _broken_path(redirect_path: str) -> str:
     """Return where a broken callback ends: the web's own page for it, but always back in the app on the phone."""
     return redirect_path if redirect_path == MOBILE_CONNECT_RETURN_PATH else "/redirect"
 
 
 async def _finish_composio_sign_in(
-    state: OAuthStateData, browser: _ArrivingBrowser, background_tasks: BackgroundTasks
+    state: OAuthStateData, browser: ArrivingBrowser, background_tasks: BackgroundTasks
 ) -> ConnectionCompleted | RedirectResponse:
     """Record a sign-in the provider completed, or answer where a browser that may not finish it goes."""
     redirect_path = state["redirect_path"]
@@ -629,8 +612,7 @@ async def _finish_composio_sign_in(
                 grant=state,
             )
             return RedirectResponse(url=await hand_back(held))
-        nonce = browser.cookies.get(oauth_browser_cookie(state["integration_id"]))
-        if not await starter_may_finish(state, browser.user, nonce):
+        if not await starter_may_finish(state, browser.user, browser.cookies):
             return _composio_failure(redirect_path, "not_started_here")
         outcome = await finish_composio(state, background_tasks)
     except Exception as e:
@@ -657,7 +639,7 @@ async def composio_callback(
     status: str,
     state: str,
     background_tasks: BackgroundTasks,
-    browser: Annotated[_ArrivingBrowser, Depends(_arriving_browser)],
+    browser: Annotated[ArrivingBrowser, Depends(arriving_browser)],
     connectedAccountId: str | None = None,
     error: str | None = None,
 ) -> RedirectResponse:

@@ -31,6 +31,7 @@ from app.db.repositories.pending_platform_registrations import (
 from app.db.repositories.users import user_repository
 from app.db.unit_of_work import unit_of_work
 from app.decorators import enforce_rate_limit
+from app.models.oauth_models import ConnectStart
 from app.models.payment_models import PlanType
 from app.models.platform_models import (
     DisconnectPlatformResponse,
@@ -41,6 +42,7 @@ from app.models.platform_models import (
 from app.models.user_models import AuthenticatedUser, PlatformLinkRecord, UserDocument
 from app.services.analytics_service import capture
 from app.services.bot_service import BotService
+from app.services.connect_link_service import build_connect_link_url
 from app.services.oauth.oauth_state_service import create_oauth_state
 from app.services.payments.payment_service import payment_service
 from app.services.photon.photon_client import (
@@ -300,16 +302,31 @@ async def require_platform_plan(user_id: str, platform: str) -> None:
         )
 
 
+async def _connect_through_link(user_id: str, platform: str) -> InitiatePlatformConnectResponse:
+    link = await build_connect_link_url(user_id, platform, chat_app=True)
+    if link is None:
+        raise create_error(
+            message=f"Couldn't start linking {platform.capitalize()}. Please try again.",
+            why="the link could not be stored",
+            status_code=503,
+        )
+    return InitiatePlatformConnectResponse(
+        auth_url=link, auth_type="oauth", instructions=None, action_link=None
+    )
+
+
 async def start_platform_connect(
     user_id: str,
     platform: str,
     phone: str | None = None,
+    start: ConnectStart | None = None,
 ) -> InitiatePlatformConnectResponse:
     """Build whatever platform's connect flow needs: an OAuth URL or manual /auth instructions.
 
     Shared by the settings-page endpoint and the agent's manage_linked_account
     tool so both surfaces offer exactly the same flows. Raises AppError on an
     unsupported platform, plan-gated platform, or missing iMessage phone.
+    An OAuth sign-in started through_link answers with GAIA's own link to it.
     """
     if not Platform.is_valid(platform):
         raise create_error(
@@ -319,12 +336,19 @@ async def start_platform_connect(
         )
     await require_platform_plan(user_id, platform)
 
+    uses_oauth = (platform == Platform.DISCORD.value and settings.DISCORD_OAUTH_CLIENT_ID) or (
+        platform == Platform.SLACK.value and settings.SLACK_OAUTH_CLIENT_ID
+    )
+    if uses_oauth and start is not None and start.through_link:
+        return await _connect_through_link(user_id, platform)
+
     # Discord OAuth flow
     if platform == Platform.DISCORD.value and settings.DISCORD_OAUTH_CLIENT_ID:
         state = await create_oauth_state(
             user_id=user_id,
             redirect_path="/settings?section=linked-accounts",
             integration_id="discord",
+            start=start,
         )
         auth_url = (
             f"https://discord.com/api/oauth2/authorize"
@@ -344,6 +368,7 @@ async def start_platform_connect(
             user_id=user_id,
             redirect_path="/settings?section=linked-accounts",
             integration_id="slack",
+            start=start,
         )
         auth_url = (
             f"https://slack.com/oauth/v2/authorize"

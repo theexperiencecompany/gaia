@@ -811,6 +811,45 @@ class TestConnectLinkEndpoint:
         assert resp.status_code == 405
         mock_consume.assert_not_awaited()
 
+    async def test_a_chat_app_link_starts_its_sign_in_and_marks_this_browser(
+        self, unauthed_client: AsyncClient
+    ) -> None:
+        binding = ConnectLinkBinding(user_id=_VALID_UID, integration_id="slack", chat_app=True)
+        flow = MagicMock(auth_url="https://slack.example/go")
+        with (
+            patch(f"{_MODULE}.resolve_and_consume_connect_code", AsyncMock(return_value=binding)),
+            patch(f"{_MODULE}.start_platform_connect", AsyncMock(return_value=flow)) as start,
+            patch(f"{_MODULE}.log") as mock_log,
+        ):
+            resp = await unauthed_client.post(
+                f"{API}/connect-link", data={"code": "somecode"}, follow_redirects=False
+            )
+
+        assert (resp.status_code, resp.headers["location"]) == (303, "https://slack.example/go")
+        cookie = SimpleCookie(resp.headers["set-cookie"])[oauth_browser_cookie("slack")]
+        assert cookie["path"] == "/api/v1/platform-auth/slack/callback"
+        start.assert_awaited_once_with(
+            _VALID_UID,
+            "slack",
+            start=ConnectStart(entry=ConnectEntry.LINK, browser_nonce=cookie.value),
+        )
+        mock_log.set.assert_called_with(outcome="redirect")
+
+    async def test_a_chat_app_with_no_sign_in_cannot_start(self, client: AsyncClient) -> None:
+        binding = ConnectLinkBinding(user_id=_VALID_UID, integration_id="slack", chat_app=True)
+        flow = MagicMock(auth_url=None)
+        with (
+            patch(f"{_MODULE}.resolve_and_consume_connect_code", AsyncMock(return_value=binding)),
+            patch(f"{_MODULE}.start_platform_connect", AsyncMock(return_value=flow)),
+            patch(f"{_MODULE}.log") as mock_log,
+        ):
+            resp = await client.post(
+                f"{API}/connect-link", data={"code": "somecode"}, follow_redirects=False
+            )
+
+        assert resp.headers["location"].endswith("/integrations?connect_error=could_not_start")
+        mock_log.set.assert_called_with(outcome="error")
+
     async def test_works_without_login(self, unauthed_client: AsyncClient) -> None:
         """A logged-out user reaches it (not 401) and is sent into OAuth — identity comes from the single-use code, not a session."""
         result = MagicMock(status="redirect", redirect_url="https://oauth.example/go", error=None)

@@ -223,3 +223,14 @@ class TestConnectLinkPreview:
 
     async def test_an_unknown_code_has_no_preview(self, fake_store: dict[str, object]) -> None:
         assert await preview_connect_code("nope", None) is None
+
+    async def test_a_chat_app_is_named_without_looking_for_an_integration(
+        self, fake_store: dict[str, object]
+    ) -> None:
+        code = _code_from_url(await build_connect_link_url(_OWNER, "slack", chat_app=True))
+        with _lookups(None, UserDocument(email="aryan@heygaia.io")):
+            preview = await preview_connect_code(code, None)
+
+        assert preview is not None
+        assert (preview.integration_id, preview.integration_name) == ("slack", "Slack")
+        assert preview.icon_url is None

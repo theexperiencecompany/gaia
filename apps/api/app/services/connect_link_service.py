@@ -45,10 +45,12 @@ class ConnectLinkBinding(BaseModel):
     integration_id: str = Field(min_length=1)
     # The expired account to sign back in; None starts a new connection.
     account_id: str | None = None
+    # integration_id names a chat app whose own account is linked, not an integration.
+    chat_app: bool = False
 
 
 async def build_connect_link_url(
-    user_id: str, integration_id: str, account_id: str | None = None
+    user_id: str, integration_id: str, account_id: str | None = None, *, chat_app: bool = False
 ) -> str | None:
     """Mint a single-use connect link pointing at the frontend /connect/<code>.
 
@@ -58,7 +60,7 @@ async def build_connect_link_url(
     """
     code = secrets.token_urlsafe(CONNECT_LINK_CODE_BYTES)
     binding = ConnectLinkBinding(
-        user_id=user_id, integration_id=integration_id, account_id=account_id
+        user_id=user_id, integration_id=integration_id, account_id=account_id, chat_app=chat_app
     )
     stored = await set_cache(
         _code_key(code), binding, ttl=CONNECT_LINK_TTL_MINUTES * 60, model=ConnectLinkBinding
@@ -90,14 +92,20 @@ async def preview_connect_code(
     binding = await get_cache(_code_key(code), ConnectLinkBinding)
     if binding is None:
         return None
-    resolved = await IntegrationResolver.resolve(binding.integration_id)
     user = await user_repository.get(binding.user_id)
-    if resolved is None or user is None:
+    if user is None:
         return None
+    if binding.chat_app:
+        name, icon_url = binding.integration_id.capitalize(), None
+    else:
+        resolved = await IntegrationResolver.resolve(binding.integration_id)
+        if resolved is None:
+            return None
+        name, icon_url = resolved.name, resolved.icon_url
     return ConnectLinkPreviewResponse(
         integration_id=binding.integration_id,
-        integration_name=resolved.name,
-        icon_url=resolved.icon_url,
+        integration_name=name,
+        icon_url=icon_url,
         account_email=mask_email(user.email),
         signed_in_as=visitor.email if visitor and visitor.user_id != binding.user_id else None,
     )

@@ -11,16 +11,16 @@ from app.api.v1.dependencies.oauth_dependencies import (
     get_optional_user,
     get_user_id,
 )
-from app.api.v1.middleware.client_type import request_client_source
+from app.api.v1.middleware.client_type import request_connect_entry
 from app.api.v1.middleware.rate_limiter import limiter
 from app.config.settings import settings
 from app.constants.auth import AUDIT_ACTOR_UNAUTHENTICATED
 from app.constants.cache import OAUTH_STATE_TTL
 from app.constants.integrations import COMPOSIO_CALLBACK_PATH, MANAGED_BY_MCP, ConnectEntry
 from app.constants.log_tags import LogTag
-from app.constants.mcp import MCP_OAUTH_CALLBACK_PATH, OAUTH_BROWSER_NONCE_BYTES
+from app.constants.mcp import MCP_OAUTH_CALLBACK_PATH
+from app.constants.platform_links import platform_callback_path
 from app.db.repositories.users import user_repository
-from app.models.chat_models import ConversationSource
 from app.models.oauth_models import ConnectStart
 from app.models.user_models import AuthenticatedUser
 from app.schemas.integrations.requests import (
@@ -39,6 +39,7 @@ from app.schemas.integrations.responses import (
 )
 from app.services.analytics_service import capture
 from app.services.connect_link_service import (
+    ConnectLinkBinding,
     preview_connect_code,
     resolve_and_consume_connect_code,
 )
@@ -58,6 +59,7 @@ from app.services.integrations.my_integrations import (
 from app.services.mcp.mcp_oauth import oauth_state_token
 from app.services.mcp.mcp_token_store import bind_oauth_state_to_browser, oauth_browser_cookie
 from app.services.oauth.connect_finish import finish_handed_back
+from app.services.platform_link_service import start_platform_connect
 from app.utils.auth_utils import session_cookie_secure
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import (
@@ -141,13 +143,6 @@ async def disconnect_integration_endpoint(
         raise HTTPException(status_code=500, detail="Failed to disconnect integration") from e
 
 
-#: The way in each first-party app stands for; the web app is the rest.
-_APP_ENTRIES = {
-    ConversationSource.DESKTOP: ConnectEntry.DESKTOP,
-    ConversationSource.MOBILE: ConnectEntry.PHONE,
-}
-
-
 @router.post("/connect/{integration_id}", response_model=ConnectIntegrationResponse)
 async def connect_integration_endpoint(
     integration_id: str,
@@ -193,7 +188,7 @@ async def connect_integration_endpoint(
         redirect_path=request.return_path,
         bearer_token=request.bearer_token,
         start=ConnectStart(
-            entry=_APP_ENTRIES.get(request_client_source(http_request), ConnectEntry.WEB),
+            entry=request_connect_entry(http_request),
             replaces_account_id=request.account_id or "",
             through_link=request.return_to == "desktop",
         ),
@@ -266,6 +261,29 @@ def _bind_to_this_browser(
         secure=session_cookie_secure(request),
         httponly=True,
     )
+
+
+async def _open_chat_app_sign_in(request: Request, binding: ConnectLinkBinding) -> RedirectResponse:
+    """Send the browser to a chat app's sign-in, marked as the one that opened the link."""
+    nonce = secrets.token_urlsafe()
+    flow = await start_platform_connect(
+        binding.user_id,
+        binding.integration_id,
+        start=ConnectStart(entry=ConnectEntry.LINK, browser_nonce=nonce),
+    )
+    if not flow.auth_url:
+        log.set(outcome="error")
+        return _connect_link_error("could_not_start")
+    log.set(outcome="redirect")
+    response = RedirectResponse(url=flow.auth_url, status_code=status.HTTP_303_SEE_OTHER)
+    _bind_to_this_browser(
+        request,
+        response,
+        integration_id=binding.integration_id,
+        nonce=nonce,
+        path=platform_callback_path(binding.integration_id),
+    )
+    return response
 
 
 @router.post("/connect-link/preview")
@@ -350,13 +368,14 @@ async def connect_link_endpoint(request: Request, code: Annotated[str, Form()]) 
         )
         return _connect_link_error("invalid_or_expired_link")
 
+    if verified.chat_app:
+        return await _open_chat_app_sign_in(request, verified)
+
     resolved = await IntegrationResolver.resolve(integration_id)
     if not resolved or not await can_user_access_integration(resolved, user_id):
         log.set(outcome="error")
         return _connect_link_error("could_not_start")
-    nonce = secrets.token_urlsafe(
-        OAUTH_BROWSER_NONCE_BYTES
-    )  # pragma: no mutate — None is the same 32-byte default
+    nonce = secrets.token_urlsafe()
     result = await initiate_integration_connection(
         user_id,
         resolved,
