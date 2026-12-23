@@ -172,6 +172,8 @@ cmd_slice() {
   local CACHE="$SCRATCH/pytest-cache-$SLICE"
   rm -rf "$CACHE"
   EXTRA+=(-o "cache_dir=$CACHE")
+  # Under pytest.ini's 300 s: a test stuck where that cannot interrupt it still says where.
+  EXTRA+=(-o faulthandler_timeout=240)
   # The retry below runs without coverage: it must not erase the slice's data.
   local RETRY_EXTRA=(${EXTRA[@]+"${EXTRA[@]}"})
   # Coverage only where something reads it: the master gate and the test-impact
