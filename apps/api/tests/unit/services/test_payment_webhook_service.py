@@ -788,7 +788,7 @@ class TestHandleSubscriptionActive:
         assert result.status == "processed"
         assert result.message == "Subscription activated"
         assert result.subscription_id == "sub_xyz789"
-        mock_webhook_subscription_repository.create.assert_awaited_once()
+        mock_webhook_subscription_repository.create_if_absent.assert_awaited_once()
 
     async def test_a_redelivery_for_the_recorded_state_writes_nothing(
         self,
@@ -816,7 +816,7 @@ class TestHandleSubscriptionActive:
 
         assert result.status == "processed"
         assert result.message == "Subscription already in this state"
-        mock_webhook_subscription_repository.create.assert_not_awaited()
+        mock_webhook_subscription_repository.create_if_absent.assert_not_awaited()
         mock_webhook_subscription_repository.apply_update_by_dodo_id.assert_not_awaited()
 
     async def test_finds_user_by_email_when_user_id_missing(
@@ -901,7 +901,7 @@ class TestHandleSubscriptionActive:
         mock_track_subscription,
     ):
         """If the repository create fails, the webhook returns a failed result."""
-        mock_webhook_subscription_repository.create = AsyncMock(
+        mock_webhook_subscription_repository.create_if_absent = AsyncMock(
             side_effect=Exception("insert failed")
         )
         event_data = _make_webhook_event("subscription.active", SUBSCRIPTION_DATA_PAYLOAD)

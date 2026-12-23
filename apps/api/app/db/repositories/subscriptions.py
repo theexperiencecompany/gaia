@@ -62,8 +62,29 @@ class SubscriptionsRepository(PostgresRepository[SubscriptionDocument, Subscript
         """
         return await self._delete_where(SubscriptionRow.user_id == user_id)
 
-    async def get_by_dodo_id(self, dodo_subscription_id: str) -> SubscriptionDocument | None:
-        return await self._find_one(SubscriptionRow.dodo_subscription_id == dodo_subscription_id)
+    async def get_by_dodo_id(
+        self, dodo_subscription_id: str, *, lock: bool = False
+    ) -> SubscriptionDocument | None:
+        """Return the subscription; with lock, hold its row until the caller's unit of work ends.
+
+        A second change to a locked subscription waits here, so it decides from what the first left.
+        """
+        statement = self._document_select().where(
+            SubscriptionRow.dodo_subscription_id == dodo_subscription_id
+        )
+        return await self._one(statement.with_for_update() if lock else statement)
+
+    async def create_if_absent(self, document: SubscriptionDocument) -> SubscriptionDocument | None:
+        """Insert the subscription; None when another writer's row for it is there.
+
+        Waits for an insert of the same subscription still open in another transaction, so None
+        means that row is committed and readable.
+        """
+        return await self._one(
+            self._insert_statement(document)
+            .on_conflict_do_nothing(index_elements=[SubscriptionRow.dodo_subscription_id])
+            .returning(*self._document_columns())
+        )
 
     async def apply_update_by_dodo_id(
         self,
