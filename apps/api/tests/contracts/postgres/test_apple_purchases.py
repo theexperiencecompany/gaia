@@ -669,3 +669,80 @@ async def test_a_period_apple_made_longer_is_not_a_renewal(
     assert await _rows(pg_engine, until) == [(ENDS + timedelta(days=30),)]
     said = [event.args[1].event for event in captured.tracked.call_args_list]
     assert "subscription:renewed" not in said
+
+
+async def test_a_test_purchase_owes_nothing_but_the_work_pro_turns_on(
+    pg_engine: AsyncEngine, make_user: MakeUser, apple: FakeApple
+) -> None:
+    user_id = await make_user(new_object_id())
+    for minute, (kind, status) in enumerate((("SUBSCRIBED", 1), ("EXPIRED", 2)), start=1):
+        await _notify(apple, user_id, kind, minute, status=status, environment="Sandbox")
+
+    owed = "SELECT DISTINCT effect FROM outbox ORDER BY effect"
+    assert await _rows(pg_engine, owed) == [
+        ("inbox_desk_provision",),
+        ("subscription_workflow_sync",),
+    ]
+
+
+async def test_a_real_plan_is_shown_managed_and_counted_before_a_newer_test_one(
+    make_user: MakeUser, apple: FakeApple
+) -> None:
+    user_id = await make_user(new_object_id())
+    await payment_webhook_service.process_webhook(_delivery(user_id), "wh_web")
+    await _notify(apple, user_id, "SUBSCRIBED", 1, environment="Sandbox")
+
+    billing = DodoPaymentService()
+    with patch.object(billing, "get_plans", AsyncMock(return_value=[])):
+        status = await billing.get_user_subscription_status(user_id)
+
+    assert (status.seller, status.also_paying) == (Seller.DODO, None)
+
+
+async def test_a_real_payment_that_failed_is_not_hidden_by_a_test_purchase_that_ended(
+    make_user: MakeUser, apple: FakeApple
+) -> None:
+    """The plan page must still say Fix payment, and the portal must still open."""
+    user_id = await make_user(new_object_id())
+    await payment_webhook_service.process_webhook(_delivery(user_id), "wh_web")
+    held = _delivery(user_id, "subscription.on_hold")
+    held["timestamp"] = (datetime.now(UTC) + timedelta(minutes=1)).isoformat()
+    await payment_webhook_service.process_webhook(held, "wh_held")
+    await _notify(apple, user_id, "SUBSCRIBED", 1, environment="Sandbox")
+    await _notify(apple, user_id, "EXPIRED", 2, status=2, environment="Sandbox")
+
+    status = await DodoPaymentService().get_user_subscription_status(user_id)
+
+    assert status.latest_subscription is not None
+    assert (status.latest_subscription.seller, status.latest_subscription.status) == (
+        Seller.DODO,
+        "on_hold",
+    )
+
+
+async def test_someone_with_only_a_test_purchase_can_still_buy_for_real(
+    make_user: MakeUser, apple: FakeApple
+) -> None:
+    user_id = await make_user(new_object_id())
+    await _notify(apple, user_id, "SUBSCRIBED", 1, environment="Sandbox")
+
+    assert (await purchases.prepare_purchase(user_id, PlanDuration.MONTHLY)).product_id
+
+
+async def test_several_seats_bought_at_once_give_one_account_pro_and_are_reported(
+    pg_engine: AsyncEngine, make_user: MakeUser, apple: FakeApple
+) -> None:
+    """Whoever paid is not left without Pro; the seats nobody can use are for a person to sort out."""
+    user_id = await make_user(new_object_id())
+    with patch.object(purchases, "log") as logged:
+        await _notify(apple, user_id, "SUBSCRIBED", 1, quantity=5)
+        await _notify(apple, user_id, "DID_CHANGE_RENEWAL_STATUS", 2)
+
+    seats = "SELECT user_id, status, quantity FROM subscriptions"
+    assert await _rows(pg_engine, seats) == [(user_id, "active", 5)]
+    [reported] = logged.error.call_args_list
+    assert reported.kwargs == {
+        "subscription_id": "2000000001",
+        "quantity": 5,
+        "user_id": user_id,
+    }
