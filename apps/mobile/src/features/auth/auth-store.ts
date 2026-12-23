@@ -20,11 +20,18 @@ import {
   fetchMe,
   getProviderLoginUrl,
   type LoginProvider,
-  logoutSession,
   toProfile,
 } from "./auth-api";
+import { oweSignOut, settleSignOuts } from "./owed-sign-outs";
 
 WebBrowser.maybeCompleteAuthSession();
+
+// However a session ends (signed out, unlinked, refused), nothing of its chats stays on the phone.
+useSessionStore.subscribe(({ status }, previous) => {
+  if (status !== "signedOut" || previous.status === "signedOut") return;
+  queryClient.clear();
+  clearChats();
+});
 
 async function persist(session: Session): Promise<Session> {
   await writeStoredSession(session);
@@ -148,8 +155,6 @@ export async function verifySession(): Promise<void> {
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
       await deleteStoredSession();
-      queryClient.clear();
-      clearChats();
       useSessionStore.getState().setSignedOut();
     }
   }
@@ -183,11 +188,11 @@ export async function signInWithProvider(
   return signInWithToken(token, CLOUD_API_ORIGIN);
 }
 
-export async function signOut(): Promise<void> {
+/** Sign this phone out at once; false when its server could not be told yet, which settleSignOuts retries. */
+export async function signOut(): Promise<boolean> {
   const session = useSessionStore.getState().session;
-  if (session) await logoutSession(session);
+  if (session) await oweSignOut(session);
   await deleteStoredSession();
-  queryClient.clear();
-  clearChats();
   useSessionStore.getState().setSignedOut();
+  return settleSignOuts();
 }

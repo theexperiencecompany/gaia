@@ -23,7 +23,12 @@ class PushTokenRequest(BaseModel):
 
     token: str = Field(..., description="Expo push token")
     platform: PlatformType = Field(..., description="Device platform (ios or android)")
-    device_id: str | None = Field(None, description="Optional device identifier")
+    device_id: str = Field(
+        ...,
+        min_length=1,
+        max_length=128,
+        description="The phone's install id, the one it was linked with",
+    )
 
 
 class PushTokenResponse(BaseModel):
