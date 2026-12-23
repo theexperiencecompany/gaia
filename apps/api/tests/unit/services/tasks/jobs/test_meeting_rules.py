@@ -12,12 +12,11 @@ from app.constants.meetings import (
     MEETING_REMINDER_BODY,
     MEETING_REMINDER_KEY,
 )
-from app.models.calendar_models import GoogleCalendarPerson
 from app.models.external_ref_models import ExternalRefSource
 from app.models.meeting_models import MeetingBrief
 from app.models.task_models import TaskDocument
 from app.services.tasks.jobs.meetings.prep import brief_problems, outsiders
-from app.services.tasks.jobs.meetings.reading import Meeting
+from app.services.tasks.jobs.meetings.reading import Guest, Meeting
 from app.services.tasks.jobs.meetings.reminder import reminder
 from app.services.tasks.jobs.names import JobName, job_name_of
 from app.utils.timezone import Timezone
@@ -25,8 +24,8 @@ from app.utils.timezone import Timezone
 pytestmark = pytest.mark.unit
 
 
-def _people(*emails: str) -> list[GoogleCalendarPerson]:
-    return [GoogleCalendarPerson(email=email) for email in emails]
+def _people(*emails: str) -> list[Guest]:
+    return [Guest("Someone", email) for email in emails]
 
 
 @pytest.mark.parametrize(

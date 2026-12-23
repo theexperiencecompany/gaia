@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 
 from app.constants.mail_threads import THREAD_QUIET
-from app.constants.tasks import TaskFlag
+from app.constants.tasks import RunCause, TaskAssignee, TaskFlag
 from app.models.composio_schemas.gmail import GmailHeader, GmailMessageView
 from app.models.mail_thread_models import (
     DraftChange,
@@ -17,14 +17,24 @@ from app.models.mail_thread_models import (
     SavedDraft,
     ThreadState,
 )
-from app.models.task_models import TaskDocument
+from app.models.task_models import TaskDocument, TaskRunDocument
+from app.models.user_models import UserDocument
 from app.services.mail.thread_reader import HeadMessage, ThreadHead
 from app.services.tasks.jobs.mail_thread.deciding import problems_with
 from app.services.tasks.jobs.mail_thread.drafts import addressed_to
-from app.services.tasks.jobs.mail_thread.facts import MailFacts, written_out, written_times
+from app.services.tasks.jobs.mail_thread.facts import (
+    MailFacts,
+    _is_a_look_of_somebodys,
+    _is_news,
+    _is_nudge_due,
+    thread_of,
+    written_out,
+    written_times,
+)
 from app.services.tasks.jobs.mail_thread.standing import DraftStanding, draft_standing
 from app.services.tasks.jobs.mail_thread.sweep import _went_quiet
 from app.services.tasks.jobs.mail_thread.timing import closes_at, nudge_at
+from app.services.tasks.jobs.shape import JobRun
 from app.utils.timezone import Timezone
 
 pytestmark = pytest.mark.unit
@@ -33,6 +43,7 @@ ZONE = Timezone.parse_strict("Asia/Kolkata").tzinfo
 #: Wednesday, 15:30 in Kolkata.
 WEDNESDAY = datetime(2027, 1, 6, 10, 0, tzinfo=UTC)
 DAY = timedelta(days=1)
+TASK = "6a86d47d4d42eebf6a5670b3"
 
 
 def _nine(day: int) -> datetime:
@@ -150,6 +161,104 @@ def test_a_draft_is_gaias_only_while_nobody_touched_it(
     kept: MailThread | None, head: ThreadHead, standing: DraftStanding
 ) -> None:
     assert draft_standing(kept, head) is standing
+
+
+def _look(cause: RunCause = RunCause.SCHEDULE, *, retry_of: str | None = None) -> JobRun:
+    """Return a run of a thread's task on Wednesday, started for that reason."""
+    task = TaskDocument(
+        id=TASK,
+        user_id="u1",
+        title="T",
+        assignee=TaskAssignee.GAIA,
+        created_at=WEDNESDAY,
+        updated_at=WEDNESDAY,
+    )
+    run = TaskRunDocument(
+        id="r1",
+        user_id="u1",
+        task_id=TASK,
+        status="running",
+        cause=cause,
+        started_at=WEDNESDAY,
+        lease_expires_at=WEDNESDAY + DAY,
+        retry_of_id=retry_of,
+        attempt=1 if retry_of is None else 2,
+    )
+    return JobRun(
+        task=task,
+        run=run,
+        events=[],
+        user=UserDocument(id=TASK, email="me@acme.dev"),
+        now=WEDNESDAY,
+    )
+
+
+def _newest(id_: str = "m1", *, ago: timedelta = DAY, own: bool = False) -> HeadMessage:
+    return HeadMessage(id=id_, at=WEDNESDAY - ago, is_own=own, from_gaia=False)
+
+
+def test_a_task_that_follows_no_thread_is_a_fault() -> None:
+    with pytest.raises(ValueError, match=f"^task {TASK} follows no thread$"):
+        thread_of(_look().task)
+
+
+@pytest.mark.parametrize(
+    ("newest", "kept", "is_news"),
+    [
+        (_newest("m2"), MailThread(last_message_id="m1"), True),
+        (_newest("m1"), MailThread(last_message_id="m1"), False),
+        # Never read before: only what came in the last day.
+        (_newest(ago=DAY - timedelta(minutes=1)), None, True),
+        (_newest(ago=DAY), None, False),
+    ],
+)
+def test_mail_is_news_until_a_look_has_dealt_with_it(
+    newest: HeadMessage, kept: MailThread | None, is_news: bool
+) -> None:
+    assert _is_news(_look(), newest, kept) is is_news
+
+
+READ = MailThread(last_message_id="m1")
+
+
+@pytest.mark.parametrize(
+    ("cause", "newest", "kept", "is_due"),
+    [
+        (RunCause.SCHEDULE, _newest(own=True), READ, True),
+        (RunCause.EVENT, _newest(own=True), READ, False),
+        (RunCause.SCHEDULE, _newest(), READ, False),
+        (RunCause.SCHEDULE, _newest(own=True), None, False),
+        (RunCause.SCHEDULE, _newest("m2", own=True), READ, False),
+        (
+            RunCause.SCHEDULE,
+            _newest(own=True),
+            MailThread(last_message_id="m1", nudged_for="m1"),
+            False,
+        ),
+    ],
+)
+def test_a_nudge_is_due_when_the_look_for_an_unanswered_message_comes(
+    cause: RunCause, newest: HeadMessage, kept: MailThread | None, is_due: bool
+) -> None:
+    assert _is_nudge_due(_look(cause), newest, kept) is is_due
+
+
+@pytest.mark.parametrize(
+    ("look", "kept", "is_theirs"),
+    [
+        (_look(), READ, True),
+        (_look(RunCause.EVENT), READ, False),
+        (_look(), None, False),
+        (_look(retry_of="r0"), READ, True),
+        (_look(), MailThread(last_message_id="m1", nudged_for="m1"), True),
+        # A nudge that broke off once written, tried again.
+        (_look(retry_of="r0"), MailThread(last_message_id="m1", nudged_for="m1"), False),
+    ],
+)
+def test_a_planned_look_that_is_no_nudge_is_one_somebody_asked_for(
+    look: JobRun, kept: MailThread | None, is_theirs: bool
+) -> None:
+    assert _is_a_look_of_somebodys(look, _newest(), kept) is is_theirs
 
 
 def _view(id_: str, sender: str, **said: object) -> GmailMessageView:

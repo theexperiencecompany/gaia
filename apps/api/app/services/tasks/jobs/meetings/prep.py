@@ -30,7 +30,6 @@ from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.tasks import task_repository
 from app.db.unit_of_work import unit_of_work
 from app.memory.retrieval import recall
-from app.models.calendar_models import GoogleCalendarPerson
 from app.models.meeting_models import MeetingBrief
 from app.models.task_models import TaskAnswer
 from app.services.checked_call import CheckedCall, Rejected, checked_structured_call
@@ -39,7 +38,7 @@ from app.services.hil.utils import untrusted_fence
 from app.services.integrations.user_integrations import get_connected_integration_ids
 from app.services.mail.mailbox_reader import find_messages, read_messages
 from app.services.tasks.engine.delivering import owe_result
-from app.services.tasks.jobs.meetings.reading import Meeting, meetings_of
+from app.services.tasks.jobs.meetings.reading import Guest, Meeting, meetings_of
 from app.services.tasks.jobs.meetings.reminder import NOTHING_STARTS, joining
 from app.services.tasks.jobs.names import JobName
 from app.services.tasks.jobs.shape import Job, JobRun, Nothing, Writer
@@ -79,7 +78,7 @@ async def _facts_of(wake: JobRun, meeting: Meeting) -> MeetingFacts:
     )
     sections = {
         "WHO IS IN IT": "\n".join(
-            f"- {_named(person)} <{person.email}>"
+            f"- {person.name} <{person.email}>"
             + (" (from outside)" if person in outside else " (same company)")
             for person in meeting.others
         ),
@@ -93,24 +92,18 @@ async def _facts_of(wake: JobRun, meeting: Meeting) -> MeetingFacts:
     return MeetingFacts(meeting, known)
 
 
-def outsiders(
-    people: Sequence[GoogleCalendarPerson], *, own_email: str
-) -> list[GoogleCalendarPerson]:
+def outsiders(people: Sequence[Guest], *, own_email: str) -> list[Guest]:
     """Return who is not at the user's own company; a freemail address says nothing of a company."""
     own = _domain(own_email)
     is_shared = own in FREEMAIL_DOMAINS
-    return [person for person in people if is_shared or _domain(person.email or "") != own]
+    return [person for person in people if is_shared or _domain(person.email) != own]
 
 
 def _domain(address: str) -> str:
     return address.rpartition("@")[2].casefold()
 
 
-def _named(person: GoogleCalendarPerson) -> str:
-    return person.displayName or (person.email or "").partition("@")[0]
-
-
-async def _mail_with(wake: JobRun, people: Sequence[GoogleCalendarPerson]) -> str:
+async def _mail_with(wake: JobRun, people: Sequence[Guest]) -> str:
     """Return the newest mail between the user and these people; empty without Gmail."""
     user_id = wake.task.user_id
     if GMAIL_INTEGRATION_ID not in await get_connected_integration_ids(user_id):
@@ -126,37 +119,39 @@ async def _mail_with(wake: JobRun, people: Sequence[GoogleCalendarPerson]) -> st
 
 
 async def _remembered(user_id: str, meeting: Meeting) -> str:
-    query = f"{', '.join(_named(person) for person in meeting.others)}: {meeting.title}"
+    query = f"{', '.join(person.name for person in meeting.others)}: {meeting.title}"
     found = await recall(user_id, query, limit=MEETING_MEMORIES)
     if not found.has_confident_match:
         return ""
     return "\n".join(f"- {memory.content}" for memory in found.memories)
 
 
-async def _tasks_naming(user_id: str, people: Sequence[GoogleCalendarPerson]) -> str:
-    names = [_named(person).casefold() for person in people]
+async def _tasks_naming(user_id: str, people: Sequence[Guest]) -> str:
+    names = [person.name.casefold() for person in people]
     open_tasks = await task_repository.list_open(user_id, limit=MEETING_TASKS_READ)
     return "\n".join(
         f"- {task.title}"
         for task in open_tasks
-        if any(name in f"{task.title} {task.body or ''}".casefold() for name in names)
+        if any(name in f"{task.title} {task.body}".casefold() for name in names)
     )
 
 
-async def _looked_up(person: GoogleCalendarPerson) -> str:
+async def _looked_up(person: Guest) -> str:
     """Return what the web says of someone from outside, by their name and company."""
-    company = _domain(person.email or "")
-    query = _named(person) if company in FREEMAIL_DOMAINS else f"{_named(person)} {company}"
+    company = _domain(person.email)
+    query = person.name if company in FREEMAIL_DOMAINS else f"{person.name} {company}"
     found = await perform_search(query, MEETING_PAGES_EACH)
     pages = "\n".join(f"  - {page.title}: {page.content} ({page.url})" for page in found.web)
     return f"- {query}\n{pages}" if pages else ""
 
 
-async def _decide(wake: JobRun, facts: list[MeetingFacts]) -> list[MeetingBrief]:
+async def _decide(
+    wake: JobRun, facts: list[MeetingFacts]
+) -> list[tuple[MeetingFacts, MeetingBrief]]:
     return list(await asyncio.gather(*(_brief(wake, each) for each in facts)))
 
 
-async def _brief(wake: JobRun, facts: MeetingFacts) -> MeetingBrief:
+async def _brief(wake: JobRun, facts: MeetingFacts) -> tuple[MeetingFacts, MeetingBrief]:
     fence, meeting = untrusted_fence(), facts.meeting
     own_words = wake.task.body if wake.task.body and wake.task.body != MEETING_PREP_BODY else ""
     here = meeting.starts_at.astimezone(wake.zone)
@@ -175,7 +170,7 @@ async def _brief(wake: JobRun, facts: MeetingFacts) -> MeetingBrief:
         listed = "\n".join(f"- {problem}" for problem in problems)
         return Rejected(problems, MEETING_BRIEF_REJECTED.format(problems=listed))
 
-    return await checked_structured_call(
+    brief: MeetingBrief = await checked_structured_call(
         wake.task.user_id,
         prompt,
         CheckedCall(
@@ -191,6 +186,7 @@ async def _brief(wake: JobRun, facts: MeetingFacts) -> MeetingBrief:
             salvage=None,
         ),
     )
+    return facts, brief
 
 
 def brief_problems(answer: MeetingBrief, known: str, *, has_own_words: bool) -> list[str]:
@@ -212,10 +208,13 @@ def brief_problems(answer: MeetingBrief, known: str, *, has_own_words: bool) -> 
 
 @unit_of_work
 async def _act(
-    wake: JobRun, facts: list[MeetingFacts], briefs: list[MeetingBrief], _writer: Writer
+    wake: JobRun,
+    _facts: list[MeetingFacts],
+    briefs: list[tuple[MeetingFacts, MeetingBrief]],
+    _writer: Writer,
 ) -> str:
     said = []
-    for each, brief in zip(facts, briefs, strict=True):
+    for each, brief in briefs:
         meeting = each.meeting
         words = "\n".join(part for part in (brief.message.strip(), joining(meeting)) if part)
         await owe_result(wake.task, [words], wake.message(words, about=meeting.occasion))
@@ -235,6 +234,6 @@ async def _act(
     return "\n\n".join(said)
 
 
-MEETING_PREP_JOB: Job[list[MeetingFacts], list[MeetingBrief]] = Job(
+MEETING_PREP_JOB: Job[list[MeetingFacts], list[tuple[MeetingFacts, MeetingBrief]]] = Job(
     name=JobName.MEETING_PREP, gather=_gather, decide=_decide, act=_act
 )

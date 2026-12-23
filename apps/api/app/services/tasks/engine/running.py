@@ -107,7 +107,7 @@ async def _work_showing_life(
 @unit_of_work
 async def _break_off(run: TaskRunDocument, reason: RunEndReason) -> None:
     """Close a run that broke, to be tried again only when doing it over is known to be safe."""
-    stored = await task_run_repository.get(run.id, user_id=run.user_id)
+    stored = await task_run_repository.get_any(run.id)
     if stored is not None:
         await finish(run, _failed(reason, may_repeat=is_safe_to_repeat(stored)), datetime.now(UTC))
 
