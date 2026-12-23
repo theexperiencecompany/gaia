@@ -297,10 +297,14 @@ class TestLocalSandboxImage:
             built.set()
 
         monkeypatch.setattr(provider_registration, "warm_local_sandbox_image", build)
+        spawn = MagicMock(side_effect=provider_registration.spawn_logged_task)
+        monkeypatch.setattr(provider_registration, "spawn_logged_task", spawn)
 
         await unified_startup()
 
         await asyncio.wait_for(built.wait(), timeout=5)
+        # A failed build is logged under its task's name.
+        assert "local_sandbox_image" in [call.args[0] for call in spawn.call_args_list]
 
 
 class TestServicesReady:
