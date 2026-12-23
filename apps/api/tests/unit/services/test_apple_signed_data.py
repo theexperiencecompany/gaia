@@ -55,6 +55,7 @@ class TestAPurchaseFromAPhone:
             "account_token": account_token(USER_ID),
             "price_amount": 3399,
             "currency": "USD",
+            "quantity": 1,
             "period_start": BOUGHT,
             "period_end": ENDS,
             "is_family_shared": False,

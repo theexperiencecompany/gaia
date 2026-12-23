@@ -80,6 +80,12 @@ to route through and no runner-kind branch in any lane.
   cancelling. Superseded runs are cancelled through the API instead, by
   `detect`'s first step (`scripts/ci/runner.py cancel-superseded`), so a new
   push starts at once.
+- **A manual run waits in one of three lines** (`ci-manual-1` to `-3`, `queue: max`, so none is
+  dropped) and takes 4 backend slices, 4 mutation shards and 2 shards of each e2e suite at a time.
+  Manual runs took 62% of all machine time on 2026-12-23 and merge batches waited minutes behind
+  them. `pending` on a manual run means it is in line. A second one on the same branch (with
+  `-f base=master`) skips the modules its earlier manual runs mutated clean, and does not start a
+  job that passed there when nothing it reads changed since (`verdict.py passed-jobs`).
 - **What keeps fork code from secrets is GitHub, not routing**: a fork's
   `pull_request` run gets no Actions secrets and a read-only token, and the
   repo's fork-PR approval policy holds every outside collaborator's workflow
@@ -311,6 +317,12 @@ rule/why/exact-fix/doc-pointer on failure (see `tools/lints/`).
 
 ## Known constraints & facts (measured 2026-07)
 
+- **Everything has a time limit, set near its real time.** Each ci.yml job's `timeout-minutes` is
+  about twice its slowest of 40 green runs (`test_workflow_time_limits.py` holds them at 20 or
+  under); one backend test gets 30 s, 90 s with services (`pytest.sh slice`); the commit hook's
+  lints get 4 s of CPU (`tools/lints/test_run_staged.py`); `speed.py` opens an issue when a step,
+  a batch, a deploy or a PR's wait from shipped to merged gets slower. Fix what is slow; do not
+  raise a limit to get green.
 - Branch protection targets `quality-gate` and `Validate PR Title`
   (pr-title.yml; it runs on a merge group and passes there, since the title
   was validated on the PR), not individual lanes — lanes can be added/removed
@@ -350,6 +362,11 @@ rule/why/exact-fix/doc-pointer on failure (see `tools/lints/`).
   couldn't save it because the recreated container got re-poisoned instantly.
   Ready also means the broker can declare and delete a vhost: `ping` passed on
   a broken metadata store and every suite then died after 30 vhost attempts.
+- **No slice of a pool is cut by hand.** Slices with a `"pool"` in
+  `test-slices.json` (`unit-*`, `contracts-*`) name the pool's folders; `detect`
+  packs their files by the seconds the newest green queue batch recorded
+  per file, and fails if the plan drops or repeats one. A slice may join a pool
+  only when it sets up the same things as the others.
 - Wall-clock per PR ≈ the slowest `test-python` slice; the slices run
   concurrently on separate runners, so the lane costs `max(slice)`, not their sum.
 - `setup-node-pnpm`'s `filter` shrinks an install when it names a package and its

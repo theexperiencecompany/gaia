@@ -42,4 +42,5 @@ async def drain_background_runs() -> None:
         ),
         *running_steps(),
     ]:
-        await asyncio.gather(*pending, return_exceptions=True)
+        # Not gather: over finished tasks it never yields, so their done callbacks never run.
+        await asyncio.wait(pending)

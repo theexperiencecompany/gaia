@@ -26,6 +26,8 @@ class ApplePurchase(BaseModel):
     #: What the buyer pays each period, in the currency's minor unit.
     price_amount: Int32
     currency: CurrencyCode
+    #: Seats, which a business can buy several of; everyone else buys one.
+    quantity: Int32
     period_start: AwareDatetime
     period_end: AwareDatetime
     #: Shared by a family member, not bought by this person.

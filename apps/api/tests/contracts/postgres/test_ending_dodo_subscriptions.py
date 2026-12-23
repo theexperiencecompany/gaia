@@ -122,6 +122,27 @@ async def test_buying_with_apple_ends_the_web_subscription_that_was_on_hold(
     mailed.assert_not_awaited()
 
 
+@pytest.mark.parametrize("web", [ON_HOLD, ACTIVE])
+async def test_a_test_purchase_never_touches_a_real_web_subscription(
+    pg_engine: AsyncEngine,
+    make_user: MakeUser,
+    dodo: FakeDodo,
+    mailed: AsyncMock,
+    web: SubscriptionStatus,
+) -> None:
+    """Regression: a free TestFlight purchase cancelled a tester's real subscription on hold for good."""
+    user_id = await _payer(pg_engine, make_user)
+    await _has(user_id, "sub_web", web)
+    await _has(user_id, "2000000001", ACTIVE, is_test_purchase=True)
+    dodo.status = {"sub_web": web.value}
+
+    await _settle(user_id)
+
+    assert dodo.ended == []
+    assert ("sub_web", web.value) in await _rows(pg_engine, STATUSES)
+    mailed.assert_not_awaited()
+
+
 async def _payer(engine: AsyncEngine, make_user: MakeUser) -> str:
     user_id = await make_user(new_object_id())
     async with engine.begin() as connection:
@@ -185,6 +206,8 @@ async def test_someone_whose_apple_plan_ended_is_told_the_web_price_unless_back_
 ) -> None:
     user_id = await _payer(pg_engine, make_user)
     await _has(user_id, "2000000001", SubscriptionStatus.EXPIRED)
+    # Free Pro from a test purchase is not being back.
+    await _has(user_id, "2000000002", ACTIVE, is_test_purchase=True)
     if is_back:
         await _has(user_id, "sub_web", ACTIVE)
     plan = MagicMock(amount=3000, currency="USD")

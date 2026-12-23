@@ -63,6 +63,10 @@ class AppleSignatureError(ValueError):
     """The payload is not Apple's word about this app: forged, altered, or meant for another."""
 
 
+class ApplePayloadUnreadable(ValueError):
+    """Apple signed it, without something GAIA needs to act on it."""
+
+
 class AppleVerificationUnavailable(RuntimeError):
     """Apple's certificate status could not be checked now; the same payload may verify later."""
 
@@ -156,7 +160,7 @@ def _verified(read: Callable[[SignedDataVerifier], _T]) -> _T:
 
 def _present(value: _T | None, name: str) -> _T:
     if value is None:
-        raise ValueError(f"Apple's payload has no {name}")
+        raise ApplePayloadUnreadable(f"Apple's payload has no {name}")
     return value
 
 
@@ -194,6 +198,7 @@ def _purchase(
         is_family_shared=transaction.inAppOwnershipType is InAppOwnershipType.FAMILY_SHARED,
         is_test=transaction.environment is not Environment.PRODUCTION,
         signed_at=_at(transaction.signedDate, "signedDate"),
+        quantity=transaction.quantity or 1,
     )
 
 
@@ -212,7 +217,7 @@ def read_purchase(signed_transaction: str, now: datetime) -> ApplePurchase:
     """Verify a purchase a phone handed over; its status is read off its dates at now.
 
     Raises AppleSignatureError when it is not Apple's, AppleVerificationUnavailable when that
-    cannot be told yet, and ValueError when Apple signed it without a field GAIA needs.
+    cannot be told yet, and ApplePayloadUnreadable when it lacks a field GAIA needs.
     """
     transaction = _verified(
         lambda verifier: verifier.verify_and_decode_transaction(signed_transaction)

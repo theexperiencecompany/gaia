@@ -26,7 +26,8 @@ from app.db import redis as redis_module
 from tests.helpers import (
     create_fake_llm,
     create_fake_llm_with_tool_calls,
-    pg_advisory_lock,
+    ensure_migrated_database,
+    worker_database_url,
 )
 from tests.integration.conftest import SimpleState
 
@@ -211,23 +212,24 @@ async def pg_checkpointer():
         "autocommit": True,
         "prepare_threshold": 0,
     }
+    if os.environ.get("USE_REAL_SERVICES") != "1":
+        # Not opted in: skip without ever dialing localhost (hermetic run).
+        pytest.skip("PostgreSQL not available at " + POSTGRES_TEST_URL)
+    # Opted in: a missing Postgres fails loud. A database per worker, because retention
+    # sweeps every thread and stripped another worker's checkpoint before its fork.
+    url = worker_database_url("checkpoints")
+    await ensure_migrated_database(url)
     pool = AsyncConnectionPool[AsyncConnection[dict[str, Any]]](
-        conninfo=POSTGRES_TEST_URL,
+        conninfo=url,
         max_size=5,
         kwargs=connection_kwargs,
         open=False,
         timeout=10,
     )
-    if os.environ.get("USE_REAL_SERVICES") != "1":
-        # Not opted in: skip without ever dialing localhost (hermetic run).
-        pytest.skip("PostgreSQL not available at " + POSTGRES_TEST_URL)
-    # Opted in (e.g., CI): a missing Postgres propagates
-    # as a loud failure instead of a skip.
     await pool.open(wait=True, timeout=10)
 
     checkpointer = AsyncPostgresSaver(conn=pool)
-    async with pg_advisory_lock(POSTGRES_TEST_URL):
-        await checkpointer.setup()
+    await checkpointer.setup()
 
     yield checkpointer
 

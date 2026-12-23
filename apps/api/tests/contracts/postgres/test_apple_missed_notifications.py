@@ -126,15 +126,57 @@ async def test_every_page_of_what_was_missed_lands_and_a_second_run_changes_noth
     )
 
 
-async def test_one_listed_without_what_it_said_stops_the_run(apple: FakeApple) -> None:
+async def test_one_that_cannot_be_read_does_not_keep_the_rest_from_landing(
+    pg_engine: AsyncEngine, make_user: MakeUser, apple: FakeApple
+) -> None:
+    """Regression: a payload Apple signed without a field GAIA needs stopped the run, every day for two weeks."""
+    user_id = await make_user(new_object_id())
+    nameless = jwt.decode(notice(apple, "DID_RENEW"), options={"verify_signature": False})
+    listed = [
+        {"signedPayload": apple.sign({**nameless, "notificationUUID": None})},
+        {},
+        _missed(apple, user_id, "SUBSCRIBED", 1, 1),
+    ]
+
     async def answer(*_: object, **__: object) -> httpx.Response:
-        return httpx.Response(200, json={"notificationHistory": [{}], "hasMore": False})
+        return httpx.Response(200, json={"notificationHistory": listed, "hasMore": False})
 
     with (
         patch.object(httpx.AsyncClient, "request", answer),
-        pytest.raises(ValueError, match="^Apple listed a missed notification without its payload$"),
+        pytest.raises(ExceptionGroup, match="^2 missed Apple notifications did not land") as failed,
     ):
         await replay_missed_notifications(NOW)
+
+    assert [str(error) for error in failed.value.exceptions] == [
+        "Apple's payload has no notificationUUID",
+        "Apple listed a missed notification without its payload",
+    ]
+    assert await _rows(pg_engine, "SELECT user_id, status FROM subscriptions") == [
+        (user_id, "active")
+    ]
+
+
+async def test_one_the_billing_writer_failed_on_is_reported_too(
+    make_user: MakeUser, apple: FakeApple
+) -> None:
+    user_id = await make_user(new_object_id())
+    listed = [_missed(apple, user_id, "SUBSCRIBED", 1, 1)]
+
+    async def answer(*_: object, **__: object) -> httpx.Response:
+        return httpx.Response(200, json={"notificationHistory": listed, "hasMore": False})
+
+    with (
+        patch.object(httpx.AsyncClient, "request", answer),
+        patch(
+            "app.services.payments.apple.purchases.apply_subscription_event",
+            AsyncMock(side_effect=RuntimeError("the database went away")),
+        ),
+        pytest.raises(ExceptionGroup, match="^1 missed Apple notifications did not land") as failed,
+    ):
+        await replay_missed_notifications(NOW)
+
+    [error] = failed.value.exceptions
+    assert str(error).startswith("SUBSCRIBED: ")
 
 
 async def test_nothing_is_asked_where_pro_is_not_sold_through_apple(apple: FakeApple) -> None:

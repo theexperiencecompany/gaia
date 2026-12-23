@@ -348,9 +348,11 @@ async def sync_paid_person_properties(request: PaidPersonSync) -> None:
     one this change lapsed. Raises RepositoryError when a read fails, for the
     caller to retry; a changed row that is gone is logged, since no retry brings it back.
     """
-    current = await subscription_repository.get_active_for_user(
-        request.user_id
-    ) or await subscription_repository.get_by_seller_id(request.seller, request.subscription_id)
+    current = await subscription_repository.get_active_for_user(request.user_id)
+    if current is None or current.is_test_purchase:
+        current = await subscription_repository.get_by_seller_id(
+            request.seller, request.subscription_id
+        )
     if current is None:
         log.error(
             f"{LogTag.PAYMENT} Paid person properties not synced: the row is gone",
@@ -444,7 +446,6 @@ def _owed_automation(event: SubscriptionEvent, user_id: str, status: str | None)
                 )
             ),
             Owed(payload=InboxDeskProvision(user_id=user_id), key=key),
-            Owed(payload=SellerOverlap(user_id=user_id), key=key),
         ]
     if status in LAPSED_STATUSES:
         pause = SubscriptionWorkflowSync.PAUSE
@@ -458,12 +459,16 @@ def _owed_automation(event: SubscriptionEvent, user_id: str, status: str | None)
 
 
 def _owed_by_activation(event: SubscriptionEvent, user_id: str) -> list[Owed]:
-    """Return what a newly created subscription owes: the welcome, and its automation back on."""
+    """Return what a newly created subscription owes: its automation, and the welcome when it was paid for."""
+    owed = _owed_automation(event, user_id, SubscriptionStatus.ACTIVE.value)
+    if event.data.is_test:
+        return owed
     subscription_id = event.data.subscription_id
     welcome = SubscriptionWelcomeEmail(user_id=user_id, subscription_id=subscription_id)
     return [
         Owed(payload=welcome, key=subscription_id),
-        *_owed_automation(event, user_id, SubscriptionStatus.ACTIVE.value),
+        *owed,
+        Owed(payload=SellerOverlap(user_id=user_id), key=_event_key(event)),
     ]
 
 
@@ -474,6 +479,8 @@ def _owed_by_transition(
     owed = _owed_automation(event, user_id, changes.status)
     if event.data.is_test:
         return owed
+    if changes.status == SubscriptionStatus.ACTIVE.value:
+        owed.append(Owed(payload=SellerOverlap(user_id=user_id), key=_event_key(event)))
     if event.data.seller is Seller.APPLE and changes.status == SubscriptionStatus.EXPIRED.value:
         ended = AppleEndedEmail(user_id=user_id, subscription_id=event.data.subscription_id)
         owed.append(Owed(payload=ended, key=_event_key(event)))
