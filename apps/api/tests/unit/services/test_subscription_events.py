@@ -654,6 +654,23 @@ class TestTransitionsDriveTheSideEffects:
             ),
         )
 
+    async def test_a_withdrawn_cancel_owes_only_the_paid_state(
+        self,
+        mock_webhook_subscription_repository,
+        mock_track_subscription,
+        mock_subscription_plan_cache_drop,
+        owed: OwedEffects,
+    ) -> None:
+        mock_webhook_subscription_repository.get_by_dodo_id.return_value = _row(
+            cancel_at_next_billing_date=True
+        )
+
+        result = await _apply(SubscriptionEventKind.CANCEL_WITHDRAWN)
+
+        assert result.outcome is SubscriptionEventOutcome.APPLIED
+        assert owed.payloads == [OWED_PAID_PERSON]
+        mock_track_subscription.assert_not_called()
+
     async def test_a_plan_change_touches_neither_workflows_nor_analytics(
         self,
         mock_webhook_subscription_repository,
@@ -754,6 +771,28 @@ class TestDesiredState:
                 "next_billing_date": datetime(2025, 2, 1, tzinfo=UTC),
                 "previous_billing_date": datetime(2025, 1, 1, tzinfo=UTC),
             }
+
+    @pytest.mark.parametrize(
+        ("flag", "cancelled_at"),
+        [(False, None), (True, datetime(2025, 1, 15, tzinfo=UTC))],
+    )
+    def test_activation_and_renewal_say_whether_a_cancel_still_stands(
+        self, flag: bool, cancelled_at: datetime | None
+    ) -> None:
+        for kind in (SubscriptionEventKind.ACTIVATED, SubscriptionEventKind.RENEWED):
+            desired = DESIRED_STATE[kind](
+                _sub_data(cancel_at_next_billing_date=flag, cancelled_at=cancelled_at)
+            ).model_dump(exclude_unset=True)
+            assert desired["cancel_at_next_billing_date"] is flag
+            assert desired["cancelled_at"] == cancelled_at
+
+    def test_a_withdrawn_cancel_clears_the_cancel_and_nothing_else(self) -> None:
+        desired = DESIRED_STATE[SubscriptionEventKind.CANCEL_WITHDRAWN](_sub_data())
+        assert desired.model_dump(exclude_unset=True) == {
+            "cancel_at_next_billing_date": False,
+            "cancelled_at": None,
+            "customer_id": "cust_001",
+        }
 
     def test_a_scheduled_cancel_records_the_flag_and_leaves_the_status_alone(self) -> None:
         desired = DESIRED_STATE[SubscriptionEventKind.CANCELLED](
