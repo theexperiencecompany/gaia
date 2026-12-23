@@ -30,7 +30,7 @@ export const BUTTON_ELEVATION_CLASSES = {
 } as const;
 
 /** A picked swatch or tile, ringed in the text colour. */
-export const BUTTON_SELECTED_CLASSES = {
+const BUTTON_SELECTED_CLASSES = {
   true: "outline-2 outline-ink outline-offset-2",
   false: "",
 } as const;
