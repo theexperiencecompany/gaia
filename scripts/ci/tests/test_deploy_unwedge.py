@@ -208,15 +208,17 @@ def test_reap_is_reported_even_when_a_later_request_fails(tmp_path: Path) -> Non
 
 
 def test_a_run_that_ends_before_its_cancel_is_no_failure(tmp_path: Path) -> None:
-    wedged = {42: ([gate()], [waiting_job(ago(86400))])}
-    out = run_unwedge(tmp_path, Scenario(wedged, refused_status="completed"))
+    out = run_unwedge(
+        tmp_path, Scenario({42: ([gate()], [waiting_job(ago(86400))])}, refused_status="completed")
+    )
     assert out.proc.returncode == 0, out.proc.stderr
     assert out.reaped == ""
 
 
 def test_a_refused_cancel_of_a_waiting_run_fails_loud(tmp_path: Path) -> None:
-    wedged = {42: ([gate()], [waiting_job(ago(86400))])}
-    out = run_unwedge(tmp_path, Scenario(wedged, refused_status="waiting"))
+    out = run_unwedge(
+        tmp_path, Scenario({42: ([gate()], [waiting_job(ago(86400))])}, refused_status="waiting")
+    )
     assert out.proc.returncode != 0
     assert out.reaped == ""
 
