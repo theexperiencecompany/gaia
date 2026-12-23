@@ -87,6 +87,7 @@ export async function signIn(
     .getByRole("button", "Open")
     .tap({ timeout: 10_000 })
     .catch(() => undefined);
+  await screen.getByTestId("qr-login-screen-confirm").tap();
   await expect(screen.getByTestId("chat-screen")).toBeVisible();
 }
 
