@@ -1,4 +1,3 @@
-import type { NeedOption } from "../types";
 import type {
   heardFromOptions,
   needOptions,
@@ -6,6 +5,7 @@ import type {
   professionOptions,
   roleNeedOptions,
 } from "./options";
+import type { NeedOption } from "./types";
 
 export type ProfessionValue = (typeof professionOptions)[number]["value"];
 

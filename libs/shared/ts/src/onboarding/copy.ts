@@ -1,4 +1,4 @@
-import type { BotPlatform } from "@/config/botPlatforms";
+import type { BotPlatform } from "../constants/platforms";
 
 // ── Stage copy ────────────────────────────────────────────────────────────────
 

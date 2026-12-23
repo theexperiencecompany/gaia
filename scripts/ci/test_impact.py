@@ -482,7 +482,11 @@ def _emit(slice_name: str, mode: str, summary: str) -> None:
 
 
 # Bounded like changes.sh's base fetch: a stalled connection fails in seconds, not at the job cap.
-FETCH = ("-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=20", "fetch", "--no-tags")
+# Without blobs: naming the files a diff touches reads trees alone.
+FETCH = (
+    *("-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=20"),
+    *("fetch", "--no-tags", "--filter=blob:none"),
+)
 FETCH_TIMEOUT_S = 60
 
 

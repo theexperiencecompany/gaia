@@ -866,7 +866,8 @@ def cmd_history(_args: list[str]) -> int:
             "the plan uses the estimates"
         )
         return 0
-    for run in earlier:
+
+    def download(run: str) -> None:
         # No such artifact (a run that mutated nothing) is not an error: the next run may have it.
         subprocess.run(
             ["gh", "run", "download", run, "--repo", repo, "-p", f"{DURATIONS_ARTIFACT}-*"]
@@ -874,6 +875,10 @@ def cmd_history(_args: list[str]) -> int:
             capture_output=True,
             check=False,
         )
+
+    # Every job waits for this one, so the runs download side by side: 17 s one after another.
+    with ThreadPoolExecutor(max_workers=HISTORY_RUNS) as pool:
+        list(pool.map(download, earlier))
     measured = measured_durations(out)
     print(
         f"mutation history: {len(measured)} module(s) measured across {len(earlier)} batch run(s)"

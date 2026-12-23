@@ -20,14 +20,11 @@ vi.mock("@/features/onboarding/components/OnboardingBotBubble", () => ({
   OnboardingBotBubble: () => null,
 }));
 
+import { OTHER_NEED_MAX_LENGTH, questions } from "@shared/onboarding/questions";
+import { initialState } from "@shared/onboarding/state/initial";
+import { reducer } from "@shared/onboarding/state/reducer";
+import type { OnboardingState } from "@shared/onboarding/state/types";
 import { QuestionsReply } from "@/features/onboarding/components/stages/Questions";
-import {
-  OTHER_NEED_MAX_LENGTH,
-  questions,
-} from "@/features/onboarding/constants";
-import { initialState } from "@/features/onboarding/state/initial";
-import { reducer } from "@/features/onboarding/state/reducer";
-import type { OnboardingState } from "@/features/onboarding/state/types";
 
 const IDLE_SAVE = { status: "idle", retry: () => undefined } as const;
 
