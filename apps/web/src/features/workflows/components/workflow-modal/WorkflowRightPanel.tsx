@@ -64,7 +64,7 @@ export default function WorkflowRightPanel({
             })}
           >
             Steps
-            <Tabs.Indicator className="shadow-raised" />
+            <Tabs.Indicator />
           </Tabs.Tab>
           <Tabs.Tab
             id="history"
@@ -78,7 +78,7 @@ export default function WorkflowRightPanel({
               <Clock04Icon className="h-4 w-4" />
               <span>History</span>
             </div>
-            <Tabs.Indicator className="shadow-raised" />
+            <Tabs.Indicator />
           </Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel

@@ -359,7 +359,7 @@ const SlashCommandDropdown: React.FC<SlashCommandDropdownProps> = ({
             duration: 0.2,
             ease: [0.19, 1, 0.22, 1],
           }}
-          className="slash-command-dropdown fixed z-menu overflow-hidden rounded-3xl border-1 border-line bg-glass shadow-floating outline-0! backdrop-blur-xl"
+          className="slash-command-dropdown fixed z-menu overflow-hidden rounded-3xl border-1 border-line bg-glass outline-0! backdrop-blur-xl"
           style={{
             top: position.top === undefined ? undefined : 0,
             height: position.top,

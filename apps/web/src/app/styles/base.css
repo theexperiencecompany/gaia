@@ -289,6 +289,19 @@
 
   /* --- Critical global styles (from globals.css) --- */
 
+  /* An icon's own colour (roles.css). A control starts afresh, so a coloured row does not tint its buttons. */
+  svg {
+    color: var(--icon, inherit);
+  }
+  .button,
+  .chip,
+  .link,
+  .menu-item,
+  .list-box-item,
+  .tabs__tab {
+    --icon: initial;
+  }
+
   ::selection {
     background: var(--color-selection);
     color: var(--text-color-accent);

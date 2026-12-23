@@ -280,7 +280,6 @@ export default function MemoryGraphDemo() {
               tone: "strong",
               className: fillVariants({
                 fill: "card",
-                className: "shadow-floating",
               }),
             })}
           >

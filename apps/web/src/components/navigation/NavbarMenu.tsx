@@ -117,7 +117,7 @@ export function NavbarMenu({
       className="absolute top-full z-40 pt-2 transition-[left,width] duration-300 ease-out"
       style={{ left, width: menu.width }}
     >
-      <div className="overflow-hidden rounded-2xl border border-line bg-glass shadow-modal backdrop-blur-2xl">
+      <div className="overflow-hidden rounded-2xl border border-line bg-glass backdrop-blur-2xl">
         <AnimatePresence mode="wait" initial={false} custom={direction}>
           <m.div
             key={activeMenu}

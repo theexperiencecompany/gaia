@@ -44,7 +44,7 @@ export default function DemoNotificationsPopover({
             className={surfaceVariants({
               pad: "none",
               className:
-                "absolute right-2 top-12 z-menu w-96 overflow-hidden border border-line-strong p-0 shadow-floating",
+                "absolute right-2 top-12 z-menu w-96 overflow-hidden p-0",
             })}
           >
             {/* Tabs — mirrors HeroUI Tabs underlined */}

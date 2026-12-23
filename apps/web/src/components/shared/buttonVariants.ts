@@ -26,7 +26,7 @@ export const BUTTON_INSET_CLASSES = {
 /** Floating: a control pinned over a raised sheet (a letter's close and open controls), lifted off it. */
 export const BUTTON_ELEVATION_CLASSES = {
   none: "",
-  floating: "shadow-floating",
+  floating: "shadow-object",
 } as const;
 
 /** A picked swatch or tile, ringed in the text colour. */
@@ -80,7 +80,7 @@ const GAIA_BUTTON_FILLS = {
   // GAIA's quiet fills, each lifting on the row hover
   panel: "bg-panel text-ink-muted hover:bg-tint",
   inset: "bg-inset text-ink-muted hover:bg-tint",
-  glass: "bg-glass text-ink shadow-floating backdrop-blur-md hover:bg-tint",
+  glass: "bg-glass text-ink backdrop-blur-md hover:bg-tint",
   /** The colour in --picked, solid or as a tint. */
   picked: "bg-picked",
   "picked-soft": "bg-picked-soft text-picked",

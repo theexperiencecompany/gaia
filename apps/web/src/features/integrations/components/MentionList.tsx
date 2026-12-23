@@ -74,9 +74,9 @@ export const MentionList = forwardRef<MentionListHandle, MentionListProps>(
     return (
       <ul
         className={surfaceVariants({
-          tone: "panel",
+          tone: "card",
           pad: "none",
-          className: "max-h-52 w-64 overflow-y-auto p-1 shadow-floating",
+          className: "max-h-52 w-64 overflow-y-auto p-1",
         })}
       >
         {items.map((name, idx) => (

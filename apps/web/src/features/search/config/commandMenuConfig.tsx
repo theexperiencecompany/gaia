@@ -172,7 +172,7 @@ export const ANIMATION_CONFIG = {
 export const COMMAND_MENU_STYLES = {
   backdrop: "fixed inset-0 bg-scrim/40 backdrop-blur-md",
   container:
-    "relative w-full max-w-2xl overflow-hidden rounded-2xl border border-line bg-glass backdrop-blur-2xl shadow-modal",
+    "relative w-full max-w-2xl overflow-hidden rounded-2xl border border-line bg-glass backdrop-blur-2xl",
   inputWrapper: "flex items-center gap-3 border-b border-line px-5 py-4 mb-2",
   searchIcon: "h-4 w-4 text-ink-faint",
   input: "flex-1 bg-transparent  text-ink placeholder-ink-faint outline-none",

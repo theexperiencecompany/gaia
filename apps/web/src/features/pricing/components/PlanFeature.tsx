@@ -106,7 +106,7 @@ function PlatformIcons({ platforms }: PlatformIconsProps) {
               height={icon.height}
               sizes="48px"
               aria-hidden
-              className="absolute inset-0 h-full w-full object-contain drop-shadow-sm transition hover:-translate-y-0.5 hover:scale-110"
+              className="absolute inset-0 h-full w-full object-contain transition hover:-translate-y-0.5 hover:scale-110"
             />
           </span>
         );

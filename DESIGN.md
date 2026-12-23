@@ -450,15 +450,9 @@ mostly numbers (usage, analytics, billing) — where the difference between
 
 ## Elevation & Depth
 
-Depth is conveyed through **tonal layering**, not shadows. Cards stack `neutral-800` over `neutral-900` to read as recessed without any border. Shadows are reserved for true overlays (dialogs, sheets); cards never carry them. Glass surfaces (`bg-glass backdrop-blur-xl`) handle floating panels and search overlays.
+Depth is conveyed through **tonal layering**, never shadows: `page`, `panel`, `card`, `control`, each a visible step in both themes. Nothing in the interface casts a shadow, floating things included; a menu, popover or tooltip is `menu`, which stands off the page by its fill. The linter rejects every shadow class. The one exception is a picture of a real thing (a letter, a stamp, a receipt, a phone, a map pin), which uses `shadow-object`.
 
-| Context | Value |
-|---|---|
-| Buttons, inputs | `shadow-xs` |
-| Dialogs, sheets | `shadow-lg` |
-| Dark cards (solid) | No shadow — flat design |
-| Dark cards (glass) | `bg-glass backdrop-blur-xl` — semi-transparent + blur |
-| Hover on dark surfaces | `hover:bg-tint` — subtle white overlay |
+An icon wears its role's full colour while the words beside it take the readable one. A coloured text role passes that colour down to every icon under it, so an icon never needs a colour of its own.
 
 ### Backdrop Blur Scale
 

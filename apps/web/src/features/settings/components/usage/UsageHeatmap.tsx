@@ -409,7 +409,7 @@ export function UsageHeatmap({ activity }: { activity: UsageActivity }) {
         ))}
         {tip && (
           <div
-            className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md bg-chip px-2 py-1 text-xs font-medium text-ink shadow-floating"
+            className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md bg-chip px-2 py-1 text-xs font-medium text-ink"
             style={{ left: tip.x, top: tip.y }}
           >
             {tip.label}

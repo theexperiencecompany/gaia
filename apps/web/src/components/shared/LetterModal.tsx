@@ -103,7 +103,7 @@ export function LetterSheet({
       animate="enter"
       exit="exit"
       variants={LETTER_SHEET_VARIANTS[motion]}
-      className={cn(isLifted && "rounded-2xl shadow-modal", className)}
+      className={cn(isLifted && "rounded-2xl shadow-object", className)}
       style={style}
     >
       {children}

@@ -242,7 +242,7 @@ function ChartTooltipContent({
   return (
     <div
       className={cn(
-        "grid min-w-[8rem] items-start gap-1.5 rounded-lg bg-card border border-line-strong px-2.5 py-1.5 text-xs shadow-floating",
+        "grid min-w-[8rem] items-start gap-1.5 rounded-lg bg-menu px-2.5 py-1.5 text-xs",
         className,
       )}
     >

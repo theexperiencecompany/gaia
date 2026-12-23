@@ -30,14 +30,12 @@ export const hairlineVariants = tv({
 });
 
 /**
- * A selected chip lifts on a shadow tinted by its own fill (v2's Chip variant="shadow");
  * isBordered is v2's bordered chip, a hairline on the variant's own fill (v3 documents
  * a border on secondary but ships none); hue secondary repaints an accent chip violet,
  * a colour v3 dropped, and streak orange.
  */
 export const chipVariants = tv({
   variants: {
-    isSelected: { true: "gaia-chip-selected", false: "" },
     isBordered: { true: "gaia-chip-bordered", false: "" },
     /** Keeps a chip readable on a GlowBackdrop in light. */
     isOnGlow: { true: "gaia-chip-on-glow", false: "" },
@@ -48,7 +46,6 @@ export const chipVariants = tv({
     },
   },
   defaultVariants: {
-    isSelected: false,
     isBordered: false,
     isOnGlow: false,
     hue: "default",

@@ -23,7 +23,7 @@ export function RedditPostCard({ post }: RedditPostCardProps) {
   };
 
   return (
-    <Box className="group w-full max-w-2xl overflow-hidden rounded-2xl border border-line-strong bg-card text-ink-strong transition-[border-color,box-shadow] hover:border-tag-orange hover:shadow-floating hover:shadow-tag-orange-soft">
+    <Box className="group w-full max-w-2xl overflow-hidden rounded-2xl border border-line-strong bg-card text-ink-strong transition-colors hover:border-tag-orange">
       <Box className="space-y-3 p-4">
         {/* Header */}
         <Box className="flex items-start justify-between gap-3">

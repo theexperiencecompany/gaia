@@ -75,8 +75,7 @@ const ToolCard = memo(({ tool, metadata }: ToolCardProps) => {
         showArrow
         className={toneVariants({
           tone: "strong",
-          className:
-            "max-w-[320px] border-0 p-0 shadow-floating overflow-hidden",
+          className: "max-w-[320px] border-0 p-0 overflow-hidden",
         })}
       >
         <div className="flex w-full flex-col rounded-3xl">

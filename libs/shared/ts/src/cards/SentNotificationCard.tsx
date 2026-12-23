@@ -29,7 +29,7 @@ export function SentNotificationCard({
       <Box
         className={surfaceVariants({
           size: "sm",
-          className: "flex items-center gap-3 shadow-modal shadow-scrim/40",
+          className: "flex items-center gap-3",
         })}
       >
         {isDelivered ? (

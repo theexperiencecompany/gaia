@@ -23,13 +23,13 @@ export const tabsVariants = tv({
       solid: {
         base: "gap-0",
         tabList: "w-fit min-w-0 gap-2 rounded-xl bg-card p-1",
-        tabIndicator: "rounded-lg bg-control shadow-raised",
+        tabIndicator: "rounded-lg bg-control",
         tabPanel: "mt-0 px-1 py-3",
       },
       light: {
         base: "gap-0",
         tabList: "w-fit min-w-0 gap-2 rounded-xl bg-transparent p-1",
-        tabIndicator: "rounded-lg bg-control shadow-raised",
+        tabIndicator: "rounded-lg bg-control",
         tabPanel: "mt-0 px-1 py-3",
       },
       underlined: {

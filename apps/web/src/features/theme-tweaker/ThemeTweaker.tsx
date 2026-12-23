@@ -90,7 +90,7 @@ export function ThemeTweaker() {
     <aside
       data-theme-tweaker
       aria-label="Theme tweaker"
-      className="fixed right-4 bottom-4 z-top flex max-h-[70vh] w-80 flex-col rounded-2xl bg-card shadow-floating"
+      className="fixed right-4 bottom-4 z-top flex max-h-[70vh] w-80 flex-col rounded-2xl bg-card"
     >
       <style>{`html:root{${declarations(roles).join("")}}`}</style>
       <div className="flex items-center gap-2 p-3">

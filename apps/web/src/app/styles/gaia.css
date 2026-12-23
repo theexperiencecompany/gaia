@@ -320,6 +320,11 @@
   .gaia-overlay-secondary {
     --overlay: var(--gaia-overlay-secondary);
   }
+  /* A dialog has the dimmed page behind it, so it is a quiet sheet for its cards and fields. */
+  .modal__dialog.gaia-overlay-raised,
+  .modal__dialog.gaia-overlay-secondary {
+    --overlay: var(--color-sidebar);
+  }
   /* overlayVariants({ backdrop: "opaque" }): v2's backdrop="opaque" popover, the
      page dimmed behind it; a viewport-wide spread shadow, since v3 popovers have no backdrop. */
   .gaia-overlay-opaque {
@@ -378,21 +383,21 @@
     --accent-soft-foreground: var(--text-color-tag-violet);
   }
 
-  /* A soft chip or button: its icon keeps the full colour beside the darker word. */
-  .button--danger-soft > svg {
-    color: var(--color-danger);
+  /* A status control hands its icon the full colour beside the darker word (roles.css). */
+  .menu-item--danger,
+  .list-box-item--danger,
+  .button--danger-soft,
+  .chip--soft.chip--danger {
+    --icon: var(--color-danger);
   }
-  .chip--soft.chip--accent > svg {
-    color: var(--color-accent);
+  .chip--soft.chip--accent {
+    --icon: var(--color-accent);
   }
-  .chip--soft.chip--success > svg {
-    color: var(--color-success);
+  .chip--soft.chip--success {
+    --icon: var(--color-success);
   }
-  .chip--soft.chip--warning > svg {
-    color: var(--color-warning);
-  }
-  .chip--soft.chip--danger > svg {
-    color: var(--color-danger);
+  .chip--soft.chip--warning {
+    --icon: var(--color-warning);
   }
   /* A chip on a GlowBackdrop: light's soft accent would be blue on blue. */
   .gaia-chip-on-glow {
@@ -491,11 +496,6 @@
      paints (v2's border-default read as the divider tint on every surface). */
   .chip.gaia-chip-bordered {
     border: 1px solid var(--separator);
-  }
-  .chip.gaia-chip-selected {
-    box-shadow:
-      0 10px 15px -3px color-mix(in oklab, var(--chip-bg) 50%, transparent),
-      0 4px 6px -4px color-mix(in oklab, var(--chip-bg) 50%, transparent);
   }
   .avatar.gaia-avatar-bordered,
   .avatar-group--ring > .avatar.gaia-avatar-bordered {
@@ -721,8 +721,8 @@
   .table-root.gaia-table-card {
     padding: var(--gaia-table-card-padding);
     border-radius: var(--gaia-radius-lg);
-    background-color: var(--color-inset);
-    box-shadow: var(--gaia-table-card-shadow);
+    background-color: var(--color-panel);
+    box-shadow: none;
   }
   .table-root.gaia-table-plain {
     padding: 0;
@@ -871,30 +871,31 @@
     line-height: 1rem;
   }
 
-  /* Overlay surfaces, v2's: a tooltip and a modal lift on shadow-small, a
-     popover, menu or ComboBox list on shadow-medium (v3 dark: a 30% white hairline, read
-     as an outline), and an arrow is the surface with no stroke. */
+  /* Nothing in the interface casts a shadow: a surface stands off by its fill. A menu, popover
+     or tooltip is the menu grey, and what sits in it is white in light, as on a card. */
   .tooltip,
-  .modal__dialog {
-    box-shadow: var(--gaia-shadow-small);
-  }
+  .modal__dialog,
   .popover,
   .dropdown__popover,
   .combo-box__popover {
-    box-shadow: var(--gaia-shadow-medium);
+    box-shadow: none;
+  }
+  :where(.tooltip, .popover, .dropdown__popover, .combo-box__popover) {
+    --overlay: var(--color-menu);
+    --color-input: var(--gaia-overlay-input);
+    --field-background: var(--gaia-overlay-input);
   }
   .tooltip [data-slot="overlay-arrow"],
   .popover [data-slot="popover-overlay-arrow"] {
     stroke: transparent;
   }
   /* overlayVariants({ surface: "bare" }): an overlay whose content is its own
-     card, so it draws no body, padding or shadow of its own. */
+     card, so it draws no body or padding of its own. */
   .tooltip.gaia-overlay-bare,
   .popover.gaia-overlay-bare {
     --overlay: transparent;
     background-color: transparent;
     padding: 0;
-    box-shadow: none;
   }
   /* overlayVariants({ surface: accent | foreground | danger }): v2's coloured
      tooltips, body and arrow alike. */
@@ -933,13 +934,14 @@
     padding-inline-end: var(--gaia-menu-indicator-inset);
   }
 
-  /* Card, v2's: 14px corners on shadow-medium, a regular 16px title. */
+  /* Card, v2's: 14px corners, a regular 16px title. */
   .card {
     border-radius: var(--gaia-radius-lg);
-    box-shadow: var(--gaia-shadow-medium);
+    background-color: var(--color-panel);
+    box-shadow: none;
   }
   .card--transparent {
-    box-shadow: none;
+    background-color: transparent;
   }
   .card__title {
     font-size: var(--text-base);

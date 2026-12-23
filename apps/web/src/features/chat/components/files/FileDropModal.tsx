@@ -29,8 +29,7 @@ export function FileDropModal({
           <m.div
             className={surfaceVariants({
               size: "lg",
-              className:
-                "w-full max-w-md border-2 border-dashed border-accent shadow-modal",
+              className: "w-full max-w-md border-2 border-dashed border-accent",
             })}
             initial={{ scale: 0.9, y: 10 }}
             animate={{ scale: 1, y: 0 }}

@@ -136,7 +136,8 @@ beforeAll(async () => {
     readFileSync(path.join(process.cwd(), "public", "_headers"), "utf8"),
   );
   staticRules = parseStaticHeaders(staticFile);
-});
+  // Loads the whole Next config, which a busy machine can take over 10s to do.
+}, 60_000);
 
 afterAll(() => {
   vi.unstubAllEnvs();

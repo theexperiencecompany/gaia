@@ -557,7 +557,7 @@ const DummySlashCommandDropdown: React.FC<DummySlashCommandDropdownProps> = ({
             damping: 20,
             stiffness: 300,
           }}
-          className="relative z-menu mx-auto flex w-full flex-col overflow-hidden rounded-3xl border-1 border-line-strong bg-glass shadow-modal backdrop-blur-2xl"
+          className="relative z-menu mx-auto flex w-full flex-col overflow-hidden rounded-3xl border-1 border-line-strong bg-glass backdrop-blur-2xl"
           style={{ height: "min(60vh, 420px)" }}
           onClick={(e) => e.stopPropagation()}
         >

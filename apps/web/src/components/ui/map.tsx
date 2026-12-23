@@ -580,7 +580,7 @@ function MarkerContent({ children, className }: MarkerContentProps) {
 
 function DefaultMarkerIcon() {
   return (
-    <div className="relative h-4 w-4 rounded-full border-2 border-gleam bg-tag-blue shadow-floating" />
+    <div className="relative h-4 w-4 rounded-full border-2 border-gleam bg-tag-blue shadow-object" />
   );
 }
 
@@ -664,7 +664,7 @@ function MarkerPopup({
   return createPortal(
     <div
       className={cn(
-        "bg-card text-ink relative max-w-62 rounded-md border p-3 shadow-raised",
+        "bg-card text-ink relative max-w-62 rounded-md border p-3",
         "animate-in fade-in-0 zoom-in-95 duration-200 ease-out",
         className,
       )}
@@ -741,7 +741,7 @@ function MarkerTooltip({
   return createPortal(
     <div
       className={cn(
-        "bg-foreground text-background pointer-events-none rounded-md px-2 py-1 text-xs text-balance shadow-raised",
+        "bg-foreground text-background pointer-events-none rounded-md px-2 py-1 text-xs text-balance",
         "animate-in fade-in-0 zoom-in-95 duration-200 ease-out",
         className,
       )}
@@ -787,7 +787,7 @@ function MarkerLabel({
 
 function _ControlGroup({ children }: { children: React.ReactNode }) {
   return (
-    <div className="border-border bg-background [&>button:not(:last-child)]:border-border flex flex-col overflow-hidden rounded-md border shadow-raised [&>button:not(:last-child)]:border-b">
+    <div className="border-border bg-background [&>button:not(:last-child)]:border-border flex flex-col overflow-hidden rounded-md border [&>button:not(:last-child)]:border-b">
       {children}
     </div>
   );
@@ -879,7 +879,7 @@ function MapPopup({
   return createPortal(
     <div
       className={cn(
-        "bg-card text-ink relative max-w-62 rounded-md border p-3 shadow-raised",
+        "bg-card text-ink relative max-w-62 rounded-md border p-3",
         "animate-in fade-in-0 zoom-in-95 duration-200 ease-out",
         className,
       )}

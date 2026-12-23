@@ -313,7 +313,7 @@ function SupportRequestModal({
                 />
                 <button
                   type="button"
-                  className={`w-full cursor-pointer rounded-2xl border-2 border-dashed p-5 text-center transition-all duration-200 ${dragActive ? "scale-102 border-accent bg-accent-soft shadow-floating" : "hover:bg-card-hover border-line-strong bg-card hover:border-accent"}`}
+                  className={`w-full cursor-pointer rounded-2xl border-2 border-dashed p-5 text-center transition-all duration-200 ${dragActive ? "scale-102 border-accent bg-accent-soft" : "hover:bg-card-hover border-line-strong bg-card hover:border-accent"}`}
                   onDragEnter={handleDrag}
                   onDragLeave={handleDrag}
                   onDragOver={handleDrag}

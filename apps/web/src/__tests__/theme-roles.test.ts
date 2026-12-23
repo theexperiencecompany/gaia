@@ -29,7 +29,15 @@ const hex = (name: string, theme: "light" | "dark") => {
   return value;
 };
 
-const SURFACES = ["page", "sidebar", "panel", "card", "inset", "raised"];
+const SURFACES = [
+  "page",
+  "sidebar",
+  "panel",
+  "card",
+  "menu",
+  "inset",
+  "raised",
+];
 const TINTED = ["accent", "success", "warning", "danger"].concat(
   [...roles.keys()].flatMap((name) =>
     name.startsWith("text-color-tag-")
@@ -61,6 +69,15 @@ describe("each surface stands off the one below it", () => {
     expect(from(step) / from(below)).toBeGreaterThanOrEqual(VISIBLE_STEP);
   });
 });
+
+it.each(["page", "panel", "card"])(
+  "a menu stands off the %s it opens over",
+  (under) => {
+    expect(
+      contrastRatio(hex("color-menu", "light"), hex(`color-${under}`, "light")),
+    ).toBeGreaterThanOrEqual(VISIBLE_STEP);
+  },
+);
 
 it("a card half over a photo still stands off light's page", () => {
   expect(

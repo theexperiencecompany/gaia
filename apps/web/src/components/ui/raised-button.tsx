@@ -5,7 +5,7 @@ const GLOSS =
   "border before:border-gleam/60 before:from-gleam/30 before:to-transparent hover:opacity-80";
 
 const raisedButtonVariants = tv({
-  base: "relative inline-flex cursor-pointer items-center justify-center gap-2 overflow-hidden whitespace-nowrap text-sm font-medium subpixel-antialiased shadow-raised transition-all duration-200 before:absolute before:inset-0 before:border-t before:bg-linear-to-b focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 active:scale-96 disabled:pointer-events-none disabled:opacity-50",
+  base: "relative inline-flex cursor-pointer items-center justify-center gap-2 overflow-hidden whitespace-nowrap text-sm font-medium subpixel-antialiased transition-all duration-200 before:absolute before:inset-0 before:border-t before:bg-linear-to-b focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 active:scale-96 disabled:pointer-events-none disabled:opacity-50",
   variants: {
     /** black and white are flat on any theme; the rest carry the gloss. picked fills with the --picked colour. */
     tone: {

@@ -65,15 +65,8 @@ function gaiaDeclarations(selector: string): Set<string> {
   return decls;
 }
 
-// v3's dark tooltip draws only a 30% white inner hairline, read as an outline with
-// no lift; v2's sat on shadow-small (two soft drop shadows and a 15% hairline).
-it("a tooltip lifts on v2's shadow and its arrow has no stroke", async () => {
-  expect(gaiaDeclarations(".tooltip")).toContain(
-    "box-shadow: var(--gaia-shadow-small)",
-  );
-  expect(await unlayeredValue("--gaia-shadow-small")).toBe(
-    "var(--shadow-raised)",
-  );
+it("a tooltip casts no shadow and its arrow has no stroke", () => {
+  expect(gaiaDeclarations(".tooltip")).toContain("box-shadow: none");
   expect(gaiaDeclarations('.tooltip [data-slot="overlay-arrow"]')).toContain(
     "stroke: transparent",
   );

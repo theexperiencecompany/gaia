@@ -81,10 +81,7 @@ export default function BaseFieldChip({
           className={cn("transition-transform", isOpen && "rotate-180")}
         />
       </GaiaButton>
-      <Popover.Content
-        placement="bottom start"
-        className="min-w-68 max-w-68 shadow-floating"
-      >
+      <Popover.Content placement="bottom start" className="min-w-68 max-w-68">
         <Popover.Arrow />
         <div className="flex w-full justify-start pl-4 pt-3 text-xs font-medium text-ink-muted">
           {label}

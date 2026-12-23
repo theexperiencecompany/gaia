@@ -273,7 +273,7 @@ export function TextDocumentView(props: z.infer<typeof textDocumentSchema>) {
       {editor && (
         <BubbleMenu
           editor={editor}
-          className="flex items-center gap-0.5 rounded-2xl bg-control p-1 shadow-floating"
+          className="flex items-center gap-0.5 rounded-2xl bg-control p-1"
         >
           <ToolbarButton
             active={editor.isActive("heading", { level: 1 })}

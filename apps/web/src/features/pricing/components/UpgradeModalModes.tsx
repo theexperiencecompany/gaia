@@ -3,7 +3,6 @@
 import { Chip, ModalBody, Tabs } from "@heroui/react";
 import { surfaceVariants } from "@shared/cards/surface";
 import type { ReactNode } from "react";
-import { chipVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { RaisedButton } from "@/components/ui/raised-button";
@@ -53,12 +52,7 @@ export function UpgradeModalPlanPicker({
             <Tabs.Tab id="yearly">
               <div className="flex items-center gap-2">
                 Yearly
-                <Chip
-                  color="accent"
-                  size="sm"
-                  variant="primary"
-                  className={chipVariants({ isSelected: true })}
-                >
+                <Chip color="accent" size="sm" variant="primary">
                   <Chip.Label className="text-xs font-medium">
                     2 months free
                   </Chip.Label>

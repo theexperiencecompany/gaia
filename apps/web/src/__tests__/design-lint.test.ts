@@ -79,6 +79,9 @@ const BROKEN: Record<string, string> = {
   "a colour only dark has": '<div className="dark:bg-card" />',
   "a colour only light has": '<div className="light:hover:bg-card" />',
   "a forced shade": '<div className="bg-zinc-800!" />',
+  "a shadow": '<div className="shadow-lg" />',
+  "a drop shadow": '<div className="hover:drop-shadow-md" />',
+  "a style shadow": '<div style={{ boxShadow: "0 0 4px" }} />',
   "a hand-made card": '<div className="rounded-2xl bg-card p-4" />',
 };
 

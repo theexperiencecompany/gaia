@@ -15,7 +15,7 @@ export function PostmarkCard({ postmark }: PostmarkCardProps) {
       className={surfaceVariants({
         size: "sm",
         pad: "none",
-        className: "flex items-center gap-3 p-2 pr-4 shadow-floating",
+        className: "flex items-center gap-3 p-2 pr-4 shadow-object",
       })}
     >
       <Image

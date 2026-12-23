@@ -376,6 +376,30 @@
         "!**/__tests__/**",
         "!**/*.test.*",
         "!apps/web/src/app/api/og/**",
+        "!apps/web/src/app/*/dev/**",
+        "!apps/web/src/components/shared/LetterModal.tsx",
+        "!apps/web/src/components/shared/buttonVariants.ts",
+        "!apps/web/src/components/ui/holo-card/**",
+        "!apps/web/src/components/ui/map.tsx",
+        "!apps/web/src/config/openui/components/MapBlockView.tsx",
+        "!apps/web/src/features/briefing/components/**",
+        "!apps/web/src/features/browser/components/AgentCursor.tsx",
+        "!apps/web/src/features/chat/components/interface/founder-letter/**",
+        "!apps/web/src/features/landing/components/features/demos/MobileDemo.tsx",
+        "!apps/web/src/features/landing/components/iphone/**",
+        "!apps/web/src/features/landing/components/sections/TiredBoringAssistants.tsx",
+        "!apps/web/src/features/pricing/components/receipt-printer/**",
+        "!apps/web/src/features/settings/components/usage/UsageHeatmap.tsx"
+      ],
+      "plugins": ["./config/biome-rules/no-shadow.grit"]
+    },
+    {
+      "includes": [
+        "apps/web/src/**",
+        "libs/shared/ts/src/**",
+        "!**/__tests__/**",
+        "!**/*.test.*",
+        "!apps/web/src/app/api/og/**",
         "!libs/shared/ts/src/cards/WeatherCard.tsx"
       ],
       "plugins": ["./config/biome-rules/no-shade-class.grit"]

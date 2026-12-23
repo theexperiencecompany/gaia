@@ -319,7 +319,7 @@ function Stats({
               </Tooltip.Trigger>
               <Tooltip.Content
                 placement="top"
-                className={`max-w-64 text-xs shadow-floating ${overlayVariants({ surface: "raised" })} ${toneVariants({ tone: "body" })}`}
+                className={`max-w-64 text-xs ${overlayVariants({ surface: "raised" })} ${toneVariants({ tone: "body" })}`}
               >
                 {`${streak}-day streak. You've been active every day for the last ${streak} days`}
               </Tooltip.Content>
@@ -507,7 +507,7 @@ function TrendTooltip({
   if (!row) return null;
   const formatted = Number(row.value).toLocaleString();
   return (
-    <div className="rounded-lg bg-card px-2.5 py-1.5 text-xs shadow-floating">
+    <div className="rounded-lg bg-card px-2.5 py-1.5 text-xs">
       <p className="mb-1 text-ink-muted">
         {monthName} {label}
       </p>
@@ -793,7 +793,7 @@ function FeatureRow({
         </Tooltip.Trigger>
         <Tooltip.Content
           placement="top"
-          className={`max-w-56 text-xs shadow-floating ${overlayVariants({ surface: "raised" })} ${toneVariants({ tone: "body" })}`}
+          className={`max-w-56 text-xs ${overlayVariants({ surface: "raised" })} ${toneVariants({ tone: "body" })}`}
         >
           {feature.description}
         </Tooltip.Content>

@@ -117,7 +117,7 @@ export function MapBlockView(props: z.infer<typeof mapBlockSchema>) {
               latitude={mk.lat}
             >
               <MarkerContent>
-                <div className="relative h-3.5 w-3.5 rounded-full border-2 border-gleam bg-accent shadow-floating" />
+                <div className="relative h-3.5 w-3.5 rounded-full border-2 border-gleam bg-accent shadow-object" />
                 {mk.label && (
                   <MarkerLabel className="text-ink bg-glass backdrop-blur-sm rounded px-1.5 py-0.5">
                     {mk.label}

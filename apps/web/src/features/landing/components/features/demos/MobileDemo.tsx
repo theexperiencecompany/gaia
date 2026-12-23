@@ -182,7 +182,7 @@ export default function MobileDemo() {
       className="w-full flex flex-col items-center gap-4 select-none"
     >
       {/* Phone frame */}
-      <div className="w-48 mx-auto relative rounded-4xl bg-card p-2 shadow-modal">
+      <div className="w-48 mx-auto relative rounded-4xl bg-card p-2 shadow-object">
         {/* Inner screen */}
         <div className="rounded-4xl bg-inset overflow-hidden h-80 relative">
           {/* Notch */}

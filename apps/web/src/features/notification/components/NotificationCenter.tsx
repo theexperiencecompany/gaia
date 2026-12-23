@@ -140,7 +140,7 @@ export function NotificationCenter({
         <Popover.Content
           className={overlayVariants({
             surface: "raised",
-            className: "mr-4 w-96 shadow-floating",
+            className: "mr-4 w-96",
           })}
         >
           <div className="flex w-full items-center justify-between gap-2 px-3 pt-2">

@@ -133,10 +133,10 @@ html {
   --tooltip-close-delay: 500ms;
 }
 
-/* v2's fields sat on shadow-sm; v3's dark theme gives them a transparent one. */
+/* Fields are flat, like everything else. */
 :root,
 .dark {
-  --field-shadow: var(--gaia-shadow-xs);
+  --field-shadow: 0 0 transparent;
 }
 
 /* GAIA control dimensions: v2's sizes on v3's components, which ship pill radii,
@@ -162,14 +162,7 @@ html {
   --gaia-table-header-height: 2.5rem;
   --gaia-table-header-gap: 5px;
   --gaia-table-card-padding: 1rem;
-  /* v2's shadow-sm (fields), shadow-small (tooltip, modal, table card) and
-     shadow-medium (popover, menu, ComboBox list, card); v3's dark overlays draw
-     only a 30% white inner hairline, which reads as an outline */
-  --gaia-shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.05);
-  --gaia-shadow-small: var(--shadow-raised);
-  --gaia-shadow-medium: var(--shadow-floating);
   --gaia-shadow-underline: 0 1px 0 0 rgb(0 0 0 / 0.05);
-  --gaia-table-card-shadow: var(--gaia-shadow-small);
   --gaia-table-row-selected: color-mix(in oklab, var(--color-control) 60%, transparent);
   --gaia-table-row-hover: var(--color-tint);
   --gaia-table-cell-padding-y: 0.5rem;
@@ -178,8 +171,9 @@ html {
   --gaia-field-translucent-hover: var(--color-card-hover);
   --gaia-field-subtle: var(--color-tint);
   --gaia-field-subtle-hover: var(--color-input);
-  --gaia-overlay-raised: var(--color-card);
-  --gaia-overlay-secondary: var(--color-sidebar);
+  --gaia-overlay-raised: light-dark(#e3e0da, #27272a);
+  --gaia-overlay-secondary: light-dark(#e3e0da, #1a1a1a);
+  --gaia-overlay-input: light-dark(#ffffff, #27272a);
   /* v2 backdrop="opaque": bg-overlay/50 */
   --gaia-overlay-scrim: light-dark(rgb(50 48 44 / 0.3), rgb(0 0 0 / 0.5));
   --gaia-separator-raised: var(--color-line-strong);

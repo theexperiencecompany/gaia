@@ -18,6 +18,8 @@
   --color-inset: light-dark(#ffffff, #18181b);
   --color-raised: light-dark(#ffffff, #27272a);
   --color-chip: light-dark(#dfdbd5, #27272a);
+  /* A menu, popover or tooltip: it floats with no shadow, so its fill stands off page, panel and card. */
+  --color-menu: light-dark(#e3e0da, #18181b);
   /* Things to press and type into. */
   --color-input: light-dark(#ece9e5, #27272a);
   --color-control: light-dark(#dbd7d0, #3f3f46);
@@ -123,18 +125,10 @@
   --color-whatsapp: #25d366;
   --text-color-whatsapp: light-dark(#0b6b37, #25d366);
 
-  /* Lift, in three steps: a control or card, a menu or popover, a modal or sheet. */
-  --shadow-raised:
-    0 0 5px 0 light-dark(transparent, rgb(0 0 0 / 0.05)),
-    0 1px 3px 0 light-dark(rgb(50 48 44 / 0.08), transparent),
-    0 2px 10px 0 light-dark(transparent, rgb(0 0 0 / 0.2)),
-    inset 0 0 1px 0 light-dark(transparent, rgb(255 255 255 / 0.15));
-  --shadow-floating:
+  /* The one shadow, for a picture of a real thing: a letter, a stamp, a phone, a map pin. */
+  --shadow-object:
     0 0 15px 0 light-dark(rgb(50 48 44 / 0.04), rgb(0 0 0 / 0.06)),
-    0 2px 30px 0 light-dark(rgb(50 48 44 / 0.1), rgb(0 0 0 / 0.22)),
-    inset 0 0 1px 0 light-dark(transparent, rgb(255 255 255 / 0.15));
-  --shadow-modal: 0 32px 80px -24px
-    light-dark(rgb(50 48 44 / 0.25), rgb(0 0 0 / 0.75));
+    0 2px 30px 0 light-dark(rgb(50 48 44 / 0.1), rgb(0 0 0 / 0.22));
 
   /* Type below Tailwind's xs: a caption, and the smallest label. */
   --text-2xs: 0.6875rem;

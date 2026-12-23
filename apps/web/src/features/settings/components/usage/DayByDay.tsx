@@ -87,7 +87,7 @@ function DayTooltip({
 
   if (metric === "actions") {
     return (
-      <div className="rounded-lg bg-card px-2.5 py-1.5 text-xs shadow-floating">
+      <div className="rounded-lg bg-card px-2.5 py-1.5 text-xs">
         <p className="mb-1 text-ink-muted">{row.label}</p>
         <div className="flex items-center gap-1.5">
           <span
@@ -104,7 +104,7 @@ function DayTooltip({
 
   if (row.tokens === 0) {
     return (
-      <div className="rounded-lg bg-card px-2.5 py-1.5 text-xs shadow-floating">
+      <div className="rounded-lg bg-card px-2.5 py-1.5 text-xs">
         <p className="text-ink-muted">{row.label}</p>
         <p className="mt-0.5 text-ink-faint">Nothing used</p>
       </div>
@@ -119,7 +119,7 @@ function DayTooltip({
   ].filter((d) => d.value > 0);
 
   return (
-    <div className="min-w-44 rounded-lg bg-card px-2.5 py-2 text-xs shadow-floating">
+    <div className="min-w-44 rounded-lg bg-card px-2.5 py-2 text-xs">
       <div className="flex items-baseline justify-between gap-4">
         <p className="text-ink-muted">{row.label}</p>
         <p className="font-semibold tabular-nums text-ink">

@@ -1,115 +1,159 @@
 /*
  * What a colour role does beyond its one property (values: libs/shared/ts/src/styles/colors.css).
- * An icon keeps the full colour where words take the readable one: the icon that carries the
- * class, and an icon sitting directly beside the words.
+ *
+ * Words take the readable colour and icons keep the full one. A coloured text role hands its
+ * full colour down as --icon, which every icon below it wears however deep it sits (base.css);
+ * an ink role hands down nothing, so an icon under it matches its words again.
  */
 @utility text-accent {
-  &:is(svg),
-  & > svg:not([class*="text-"]) {
-    color: var(--color-accent);
+  --icon: var(--color-accent);
+  &:is(svg) {
+    color: var(--icon);
   }
 }
 @utility text-success {
-  &:is(svg),
-  & > svg:not([class*="text-"]) {
-    color: var(--color-success);
+  --icon: var(--color-success);
+  &:is(svg) {
+    color: var(--icon);
   }
 }
 @utility text-warning {
-  &:is(svg),
-  & > svg:not([class*="text-"]) {
-    color: var(--color-warning);
+  --icon: var(--color-warning);
+  &:is(svg) {
+    color: var(--icon);
   }
 }
 @utility text-danger {
-  &:is(svg),
-  & > svg:not([class*="text-"]) {
-    color: var(--color-danger);
+  --icon: var(--color-danger);
+  &:is(svg) {
+    color: var(--icon);
   }
 }
 @utility text-reddit {
-  &:is(svg),
-  & > svg:not([class*="text-"]) {
-    color: var(--color-reddit);
+  --icon: var(--color-reddit);
+  &:is(svg) {
+    color: var(--icon);
   }
 }
 @utility text-x-blue {
-  &:is(svg),
-  & > svg:not([class*="text-"]) {
-    color: var(--color-x-blue);
+  --icon: var(--color-x-blue);
+  &:is(svg) {
+    color: var(--icon);
   }
 }
 @utility text-whatsapp {
-  &:is(svg),
-  & > svg:not([class*="text-"]) {
-    color: var(--color-whatsapp);
+  --icon: var(--color-whatsapp);
+  &:is(svg) {
+    color: var(--icon);
   }
 }
 @utility text-tag-red {
-  &:is(svg),
-  & > svg:not([class*="text-"]) {
-    color: var(--color-tag-red);
+  --icon: var(--color-tag-red);
+  &:is(svg) {
+    color: var(--icon);
   }
 }
 @utility text-tag-orange {
-  &:is(svg),
-  & > svg:not([class*="text-"]) {
-    color: var(--color-tag-orange);
+  --icon: var(--color-tag-orange);
+  &:is(svg) {
+    color: var(--icon);
   }
 }
 @utility text-tag-yellow {
-  &:is(svg),
-  & > svg:not([class*="text-"]) {
-    color: var(--color-tag-yellow);
+  --icon: var(--color-tag-yellow);
+  &:is(svg) {
+    color: var(--icon);
   }
 }
 @utility text-tag-green {
-  &:is(svg),
-  & > svg:not([class*="text-"]) {
-    color: var(--color-tag-green);
+  --icon: var(--color-tag-green);
+  &:is(svg) {
+    color: var(--icon);
   }
 }
 @utility text-tag-teal {
-  &:is(svg),
-  & > svg:not([class*="text-"]) {
-    color: var(--color-tag-teal);
+  --icon: var(--color-tag-teal);
+  &:is(svg) {
+    color: var(--icon);
   }
 }
 @utility text-tag-cyan {
-  &:is(svg),
-  & > svg:not([class*="text-"]) {
-    color: var(--color-tag-cyan);
+  --icon: var(--color-tag-cyan);
+  &:is(svg) {
+    color: var(--icon);
   }
 }
 @utility text-tag-blue {
-  &:is(svg),
-  & > svg:not([class*="text-"]) {
-    color: var(--color-tag-blue);
+  --icon: var(--color-tag-blue);
+  &:is(svg) {
+    color: var(--icon);
   }
 }
 @utility text-tag-indigo {
-  &:is(svg),
-  & > svg:not([class*="text-"]) {
-    color: var(--color-tag-indigo);
+  --icon: var(--color-tag-indigo);
+  &:is(svg) {
+    color: var(--icon);
   }
 }
 @utility text-tag-violet {
-  &:is(svg),
-  & > svg:not([class*="text-"]) {
-    color: var(--color-tag-violet);
+  --icon: var(--color-tag-violet);
+  &:is(svg) {
+    color: var(--icon);
   }
 }
 @utility text-tag-fuchsia {
-  &:is(svg),
-  & > svg:not([class*="text-"]) {
-    color: var(--color-tag-fuchsia);
+  --icon: var(--color-tag-fuchsia);
+  &:is(svg) {
+    color: var(--icon);
   }
 }
 @utility text-tag-pink {
-  &:is(svg),
-  & > svg:not([class*="text-"]) {
-    color: var(--color-tag-pink);
+  --icon: var(--color-tag-pink);
+  &:is(svg) {
+    color: var(--icon);
   }
+}
+@utility text-ink {
+  --icon: initial;
+}
+@utility text-ink-strong {
+  --icon: initial;
+}
+@utility text-ink-body {
+  --icon: initial;
+}
+@utility text-ink-muted {
+  --icon: initial;
+}
+@utility text-ink-faint {
+  --icon: initial;
+}
+@utility text-ink-ghost {
+  --icon: initial;
+}
+@utility text-foreground {
+  --icon: initial;
+}
+@utility text-background {
+  --icon: initial;
+}
+@utility text-muted {
+  --icon: initial;
+}
+@utility text-accent-foreground {
+  --icon: initial;
+}
+@utility text-on-bright {
+  --icon: initial;
+}
+@utility text-on-dark {
+  --icon: initial;
+}
+@utility text-current {
+  --icon: initial;
+}
+@utility text-inherit {
+  --icon: initial;
 }
 
 /* A surface decides what stands out on it. On the page a field, chip or well takes the card grey;
@@ -166,9 +210,9 @@
     color-mix(in oklab, var(--picked) 60%, black),
     var(--picked)
   );
-  &:is(svg),
-  & > svg:not([class*="text-"]) {
-    color: var(--picked);
+  --icon: var(--picked);
+  &:is(svg) {
+    color: var(--icon);
   }
 }
 @utility border-picked {
