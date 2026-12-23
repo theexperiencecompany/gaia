@@ -60,12 +60,12 @@ export default function MCPSupportDemo() {
   }, [inView]);
 
   return (
-    <div ref={ref} className="rounded-2xl bg-zinc-800 p-4">
+    <div ref={ref} className="rounded-2xl bg-card p-4">
       {/* Server URL input row */}
       <div className="mb-3 flex items-center gap-2">
-        <span className="shrink-0 text-xs text-zinc-500">Server URL</span>
-        <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl bg-zinc-900 px-3 py-2">
-          <span className="flex-1 truncate font-mono text-xs text-zinc-300">
+        <span className="shrink-0 text-xs text-ink-faint">Server URL</span>
+        <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl bg-inset px-3 py-2">
+          <span className="flex-1 truncate font-mono text-xs text-ink-body">
             {SERVER_URL}
           </span>
         </div>
@@ -83,10 +83,10 @@ export default function MCPSupportDemo() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.25, ease }}
-            className="mb-3 flex items-center gap-2 rounded-xl bg-zinc-900 px-3 py-2.5"
+            className="mb-3 flex items-center gap-2 rounded-xl bg-inset px-3 py-2.5"
           >
-            <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-zinc-600 border-t-[#00bbff]" />
-            <span className="text-xs text-zinc-400">
+            <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-line-strong border-t-[#00bbff]" />
+            <span className="text-xs text-ink-muted">
               Connecting to MCP server...
             </span>
           </m.div>
@@ -107,21 +107,21 @@ export default function MCPSupportDemo() {
               <span className="text-xs font-medium text-emerald-400">
                 ✓ Connected
               </span>
-              <span className="text-xs text-zinc-500">·</span>
-              <span className="text-xs text-zinc-500">5 tools available</span>
+              <span className="text-xs text-ink-faint">·</span>
+              <span className="text-xs text-ink-faint">5 tools available</span>
             </div>
 
             {/* Tools list */}
-            <div className="rounded-xl bg-zinc-900 px-3">
+            <div className="rounded-xl bg-inset px-3">
               {MCP_TOOLS.map((tool) => (
                 <div
                   key={tool.id}
-                  className="flex items-center gap-2 border-b border-zinc-800 py-2 last:border-0"
+                  className="flex items-center gap-2 border-b border-line py-2 last:border-0"
                 >
                   <span className="font-mono text-xs text-[#00bbff]">
                     {tool.name}
                   </span>
-                  <span className="text-xs text-zinc-500">
+                  <span className="text-xs text-ink-faint">
                     : {tool.description}
                   </span>
                 </div>

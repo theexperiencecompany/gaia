@@ -24,7 +24,7 @@ const AUTH_TYPE_LABELS: Record<"oauth" | "bearer", string> = {
 
 function MetaCard({ children }: { children: ReactNode }) {
   return (
-    <div className="flex items-center gap-2 rounded-xl bg-zinc-900/50 backdrop-blur-md px-4 py-3">
+    <div className="flex items-center gap-2 rounded-xl bg-glass backdrop-blur-md px-4 py-3">
       {children}
     </div>
   );
@@ -33,10 +33,10 @@ function MetaCard({ children }: { children: ReactNode }) {
 function CategoryCard({ category }: { category: string }) {
   return (
     <MetaCard>
-      <Tag01Icon width={24} height={24} className="text-zinc-400" />
+      <Tag01Icon width={24} height={24} className="text-ink-muted" />
       <div>
-        <div className="text-xs text-zinc-500">Category</div>
-        <div className="text-sm text-zinc-300">
+        <div className="text-xs text-ink-faint">Category</div>
+        <div className="text-sm text-ink-body">
           {category.charAt(0).toUpperCase() + category.slice(1)}
         </div>
       </div>
@@ -58,8 +58,8 @@ function NativeCreatorCard() {
         />
       </div>
       <div>
-        <div className="text-xs text-zinc-500">Created by</div>
-        <div className="flex items-center gap-1 text-sm text-zinc-300">
+        <div className="text-xs text-ink-faint">Created by</div>
+        <div className="flex items-center gap-1 text-sm text-ink-body">
           GAIA Team
           <CheckmarkBadge01Icon
             width={15}
@@ -91,11 +91,11 @@ function CommunityCreatorCard({
           <Avatar.Fallback>{creator.name?.charAt(0) ?? "?"}</Avatar.Fallback>
         </Avatar>
       ) : (
-        <UserCircle02Icon width={24} height={24} className="text-zinc-400" />
+        <UserCircle02Icon width={24} height={24} className="text-ink-muted" />
       )}
       <div>
-        <div className="text-xs text-zinc-500">Created by</div>
-        <div className="text-sm text-zinc-300">
+        <div className="text-xs text-ink-faint">Created by</div>
+        <div className="text-sm text-ink-body">
           {creator?.name || "Unknown"}
         </div>
       </div>
@@ -108,10 +108,10 @@ function UsersCard({
 }: Pick<PublicIntegrationResponse, "cloneCount">) {
   return (
     <MetaCard>
-      <GitForkIcon width={24} height={24} className="text-zinc-400" />
+      <GitForkIcon width={24} height={24} className="text-ink-muted" />
       <div>
-        <div className="text-xs text-zinc-500">Users</div>
-        <div className="text-sm text-zinc-300">{cloneCount}</div>
+        <div className="text-xs text-ink-faint">Users</div>
+        <div className="text-sm text-ink-body">{cloneCount}</div>
       </div>
     </MetaCard>
   );
@@ -120,10 +120,10 @@ function UsersCard({
 function AuthCard({ authType }: Pick<PublicIntegrationResponse, "authType">) {
   return (
     <MetaCard>
-      <Key01Icon width={24} height={24} className="text-zinc-400" />
+      <Key01Icon width={24} height={24} className="text-ink-muted" />
       <div>
-        <div className="text-xs text-zinc-500">Auth</div>
-        <div className="text-sm text-zinc-300">
+        <div className="text-xs text-ink-faint">Auth</div>
+        <div className="text-sm text-ink-body">
           {authType === "oauth" || authType === "bearer"
             ? AUTH_TYPE_LABELS[authType]
             : "No Auth"}
@@ -138,10 +138,10 @@ function PublishedCard({
 }: Pick<PublicIntegrationResponse, "publishedAt">) {
   return (
     <MetaCard>
-      <DateTimeIcon width={24} height={24} className="text-zinc-400" />
+      <DateTimeIcon width={24} height={24} className="text-ink-muted" />
       <div>
-        <div className="text-xs text-zinc-500">Published</div>
-        <div className="text-sm text-zinc-300">
+        <div className="text-xs text-ink-faint">Published</div>
+        <div className="text-sm text-ink-body">
           {publishedAt
             ? formatDistanceToNow(new Date(publishedAt), { addSuffix: true })
             : "N/A"}

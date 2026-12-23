@@ -41,7 +41,7 @@ const PR_ITEMS = [
 
 export default function PRReviewCard() {
   return (
-    <div className="rounded-2xl bg-zinc-800 p-4">
+    <div className="rounded-2xl bg-card p-4">
       <div className="mb-3 flex items-center justify-between">
         <div className="flex items-center gap-2">
           {getToolCategoryIcon("github", {
@@ -49,19 +49,19 @@ export default function PRReviewCard() {
             height: 16,
             showBackground: false,
           })}
-          <span className="text-[11px] font-medium text-zinc-400">
+          <span className="text-[11px] font-medium text-ink-muted">
             4 PRs need your review
           </span>
         </div>
-        <span className="text-[11px] text-zinc-500">oldest: 3 days ago</span>
+        <span className="text-[11px] text-ink-faint">oldest: 3 days ago</span>
       </div>
       <div className="space-y-2">
         {PR_ITEMS.map((item) => (
-          <div key={item.id} className="rounded-xl bg-zinc-900 p-3">
+          <div key={item.id} className="rounded-xl bg-inset p-3">
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium text-accent">
                 {item.branch}{" "}
-                <span className="font-mono text-xs text-zinc-500">
+                <span className="font-mono text-xs text-ink-faint">
                   ({item.number})
                 </span>
               </span>
@@ -71,10 +71,10 @@ export default function PRReviewCard() {
                 </span>
               )}
             </div>
-            <p className="mt-1 text-[11px] text-zinc-500">
+            <p className="mt-1 text-[11px] text-ink-faint">
               {item.author} · {item.age}
             </p>
-            <p className="mt-1 text-xs text-zinc-400">{item.stats}</p>
+            <p className="mt-1 text-xs text-ink-muted">{item.stats}</p>
           </div>
         ))}
       </div>

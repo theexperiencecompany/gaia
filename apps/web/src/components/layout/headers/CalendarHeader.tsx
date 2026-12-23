@@ -112,7 +112,7 @@ export default function CalendarHeader() {
             variant="ghost"
             onPress={goToPreviousDay}
           >
-            <ChevronLeft className="h-5 w-5 text-zinc-400" />
+            <ChevronLeft className="h-5 w-5 text-ink-muted" />
           </GaiaButton>
 
           <GaiaButton
@@ -122,7 +122,7 @@ export default function CalendarHeader() {
             variant="ghost"
             onPress={goToNextDay}
           >
-            <ChevronRight className="h-5 w-5 text-zinc-400" />
+            <ChevronRight className="h-5 w-5 text-ink-muted" />
           </GaiaButton>
           <GaiaButton
             variant="default-soft"
@@ -140,7 +140,7 @@ export default function CalendarHeader() {
             tooltip="Create new calendar event"
             onClick={createEventAction}
           >
-            <CalendarAdd01Icon className="min-h-[20px] min-w-[20px] text-zinc-400 transition-colors group-hover:text-accent" />
+            <CalendarAdd01Icon className="min-h-[20px] min-w-[20px] text-ink-muted transition-colors group-hover:text-accent" />
           </SidebarHeaderButton>
         )}
       </div>

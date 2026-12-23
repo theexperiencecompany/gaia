@@ -91,7 +91,7 @@ export function WhatsNewModal() {
                   <Spinner size="sm" color="accent" />
                 </div>
               ) : releases.length === 0 ? (
-                <p className="py-8 text-center text-sm text-zinc-500">
+                <p className="py-8 text-center text-sm text-ink-faint">
                   No releases found.
                 </p>
               ) : (
@@ -137,7 +137,7 @@ export function WhatsNewModal() {
                     isIconOnly
                     variant="tertiary"
                     tone="muted"
-                    hoverTone="white"
+                    hoverTone="strong"
                     size="sm"
                     isDisabled={!canScrollPrev}
                     onPress={scrollPrev}
@@ -150,7 +150,7 @@ export function WhatsNewModal() {
                     isIconOnly
                     variant="tertiary"
                     tone="muted"
-                    hoverTone="white"
+                    hoverTone="strong"
                     size="sm"
                     isDisabled={!canScrollNext}
                     onPress={scrollNext}

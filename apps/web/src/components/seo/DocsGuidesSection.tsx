@@ -13,7 +13,7 @@ interface DocsGuidesSectionProps {
 export default function DocsGuidesSection({
   heading,
   guides,
-  headingClassName = "mb-6 text-3xl font-semibold text-white",
+  headingClassName = "mb-6 text-3xl font-semibold text-ink-strong",
 }: DocsGuidesSectionProps) {
   if (guides.length === 0) {
     return null;
@@ -26,12 +26,12 @@ export default function DocsGuidesSection({
           <a
             key={guide.url}
             href={guide.url}
-            className="group rounded-2xl bg-zinc-800 p-5 transition-colors hover:bg-zinc-700/50"
+            className="group rounded-2xl bg-card p-5 transition-colors hover:bg-card-hover"
           >
-            <h3 className="mb-2 text-lg font-medium text-white transition-colors group-hover:text-accent">
+            <h3 className="mb-2 text-lg font-medium text-ink-strong transition-colors group-hover:text-accent">
               {guide.title}
             </h3>
-            <p className="text-sm leading-relaxed text-zinc-400">
+            <p className="text-sm leading-relaxed text-ink-muted">
               docs.heygaia.io
             </p>
           </a>

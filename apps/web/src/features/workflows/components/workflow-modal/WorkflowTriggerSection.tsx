@@ -86,7 +86,7 @@ export default function WorkflowTriggerSection({
   const renderTabBody = (key: "manual" | "schedule" | "trigger") => {
     if (key === "manual") {
       return (
-        <p className="text-sm text-zinc-400">
+        <p className="text-sm text-ink-muted">
           This workflow runs only when you start it from here, the Workflows
           page, or chat.
         </p>
@@ -167,14 +167,14 @@ export default function WorkflowTriggerSection({
       >
         <Tabs.List
           aria-label="Trigger type"
-          className="w-full rounded-xl bg-zinc-800/60 p-1"
+          className="w-full rounded-xl bg-panel p-1"
         >
           {visibleTabs.map((tab) => (
             <Tabs.Tab
               key={tab.key}
               id={tab.key}
               className={tabsStyles.tab({
-                className: "h-9 font-medium data-[selected=true]:text-zinc-100",
+                className: "h-9 font-medium data-[selected=true]:text-ink",
               })}
             >
               <span className="flex items-center gap-1.5">

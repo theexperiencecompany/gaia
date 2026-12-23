@@ -526,7 +526,7 @@ export default function Tired() {
                 <Tooltip.Content
                   placement="top"
                   className={toneVariants({
-                    tone: "white",
+                    tone: "strong",
                     className: "px-2.5 py-1",
                   })}
                 >

@@ -116,7 +116,7 @@ export const NaturalLanguageDateInput: React.FC<
 
   return (
     <div className={`space-y-2 ${className}`}>
-      <label className="text-xs text-zinc-500" htmlFor={baseId}>
+      <label className="text-xs text-ink-faint" htmlFor={baseId}>
         {label}
       </label>
       <Popover open={isPickerOpen} onOpenChange={setIsPickerOpen}>
@@ -133,14 +133,14 @@ export const NaturalLanguageDateInput: React.FC<
               onChange={(e) => handleInputChange(e.target.value)}
               placeholder={placeholder}
               className={inputVariants({
-                placeholder: "subtle",
-                className: toneVariants({ tone: "bright", className: "pr-10" }),
+                placeholder: "ghost",
+                className: toneVariants({ tone: "ink", className: "pr-10" }),
               })}
             />
             <InputGroup.Suffix>
               <PopoverTrigger asChild>
                 <button
-                  className="flex items-center justify-center text-zinc-500 transition-colors hover:text-zinc-300"
+                  className="flex items-center justify-center text-ink-faint transition-colors hover:text-ink-body"
                   aria-label="Toggle calendar picker"
                   type="button"
                 >
@@ -150,13 +150,13 @@ export const NaturalLanguageDateInput: React.FC<
             </InputGroup.Suffix>
           </InputGroup>
         </div>
-        <PopoverContent className="w-auto overflow-hidden rounded-2xl border-0 bg-zinc-800 p-0 shadow-xl">
+        <PopoverContent className="w-auto overflow-hidden rounded-2xl border-0 bg-card p-0 shadow-xl">
           <div className="p-3">
             <Calendar
               mode="single"
               selected={selectedDate}
               onSelect={handleDaySelect}
-              className="bg-zinc-800"
+              className="bg-chip"
             />
           </div>
           {!isAllDay && (
@@ -173,7 +173,7 @@ export const NaturalLanguageDateInput: React.FC<
                           "w-full rounded-lg px-3 py-1.5 text-sm transition-colors",
                           h === selectedHour
                             ? "bg-accent text-accent-foreground"
-                            : "text-zinc-300 hover:bg-zinc-700",
+                            : "text-ink-body hover:bg-tint",
                         )}
                       >
                         {h.toString().padStart(2, "0")}
@@ -192,7 +192,7 @@ export const NaturalLanguageDateInput: React.FC<
                           "w-full rounded-lg px-3 py-1.5 text-sm transition-colors",
                           m === selectedMinute
                             ? "bg-accent text-accent-foreground"
-                            : "text-zinc-300 hover:bg-zinc-700",
+                            : "text-ink-body hover:bg-tint",
                         )}
                       >
                         {m.toString().padStart(2, "0")}
@@ -215,7 +215,7 @@ export const NaturalLanguageDateInput: React.FC<
         </PopoverContent>
       </Popover>
       {value && (
-        <div className="px-1 text-xs text-zinc-500">
+        <div className="px-1 text-xs text-ink-faint">
           {formatDateDisplay(value)}
         </div>
       )}
@@ -301,7 +301,7 @@ export const NaturalLanguageDateRangeInput: React.FC<
 
   return (
     <div className={`space-y-2 ${className}`}>
-      <label className="text-sm font-medium text-zinc-400" htmlFor={baseId}>
+      <label className="text-sm font-medium text-ink-muted" htmlFor={baseId}>
         {label}
       </label>
       <Popover open={isPickerOpen} onOpenChange={setIsPickerOpen}>
@@ -318,14 +318,14 @@ export const NaturalLanguageDateRangeInput: React.FC<
               onChange={(e) => handleInputChange(e.target.value)}
               placeholder={placeholder}
               className={inputVariants({
-                placeholder: "subtle",
-                className: toneVariants({ tone: "bright", className: "pr-10" }),
+                placeholder: "ghost",
+                className: toneVariants({ tone: "ink", className: "pr-10" }),
               })}
             />
             <InputGroup.Suffix>
               <PopoverTrigger asChild>
                 <button
-                  className="flex items-center justify-center text-zinc-500 transition-colors hover:text-zinc-300"
+                  className="flex items-center justify-center text-ink-faint transition-colors hover:text-ink-body"
                   aria-label="Toggle calendar picker"
                   type="button"
                 >
@@ -335,18 +335,18 @@ export const NaturalLanguageDateRangeInput: React.FC<
             </InputGroup.Suffix>
           </InputGroup>
         </div>
-        <PopoverContent className="w-auto overflow-hidden rounded-2xl border-0 bg-zinc-800 p-1 shadow-xl">
+        <PopoverContent className="w-auto overflow-hidden rounded-2xl border-0 bg-card p-1 shadow-xl">
           <Calendar
             mode="range"
             selected={range}
             onSelect={handleRangeSelect}
             numberOfMonths={2}
-            className="bg-zinc-800"
+            className="bg-chip"
           />
         </PopoverContent>
       </Popover>
       {(startValue || endValue) && (
-        <div className="px-1 text-xs text-zinc-500">
+        <div className="px-1 text-xs text-ink-faint">
           {startValue && formatDateLocal(startValue)}
           {startValue && endValue && " → "}
           {endValue && startValue !== endValue && formatDateLocal(endValue)}

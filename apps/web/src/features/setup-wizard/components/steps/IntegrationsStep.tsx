@@ -67,7 +67,7 @@ export function IntegrationsStep({ status, catalog }: IntegrationsStepProps) {
 
   return (
     <m.div className="flex w-full flex-col gap-3" {...MOTION_FADE_UP}>
-      <div className="w-full rounded-2xl bg-zinc-800 p-4">
+      <div className="w-full rounded-2xl bg-card p-4">
         <StepSectionHeader
           icon={<ConnectIcon className="size-4" />}
           title="Your apps"
@@ -81,8 +81,8 @@ export function IntegrationsStep({ status, catalog }: IntegrationsStepProps) {
           }
         />
         {needsSetupCount > 0 && (
-          <div className="mb-3 flex items-center justify-between gap-3 rounded-2xl bg-zinc-900 p-3">
-            <p className="text-xs text-zinc-400">
+          <div className="mb-3 flex items-center justify-between gap-3 rounded-2xl bg-inset p-3">
+            <p className="text-xs text-ink-muted">
               {needsSetupCount} apps, like Gmail and GitHub,{" "}
               {hasComposioKey
                 ? "need enabling on this instance first."
@@ -104,12 +104,12 @@ export function IntegrationsStep({ status, catalog }: IntegrationsStepProps) {
             {Array.from({ length: 4 }).map((_, i) => (
               <Skeleton
                 key={`integration-skeleton-${String(i)}`}
-                className="h-12 w-full rounded-2xl bg-zinc-900"
+                className="h-12 w-full rounded-2xl bg-inset"
               />
             ))}
           </div>
         ) : suggested.length === 0 ? (
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-ink-faint">
             No integrations available right now — you can add them anytime from
             Settings.
           </p>
@@ -120,7 +120,7 @@ export function IntegrationsStep({ status, catalog }: IntegrationsStepProps) {
               return (
                 <div
                   key={integration.id}
-                  className="flex min-h-12 items-center gap-3 rounded-2xl bg-zinc-900 p-3"
+                  className="flex min-h-12 items-center gap-3 rounded-2xl bg-inset p-3"
                 >
                   <span className="shrink-0">
                     <IntegrationIcon
@@ -131,10 +131,10 @@ export function IntegrationsStep({ status, catalog }: IntegrationsStepProps) {
                     />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-zinc-200">
+                    <p className="truncate text-sm font-medium text-ink">
                       {integration.name}
                     </p>
-                    <p className="truncate text-xs text-zinc-500">
+                    <p className="truncate text-xs text-ink-faint">
                       {integration.description}
                     </p>
                   </div>
@@ -159,7 +159,7 @@ export function IntegrationsStep({ status, catalog }: IntegrationsStepProps) {
         )}
       </div>
 
-      <div className="w-full rounded-2xl bg-zinc-800 p-4">
+      <div className="w-full rounded-2xl bg-card p-4">
         <StepSectionHeader
           icon={<KeyIcon className="size-4" />}
           title="Tool keys"

@@ -24,7 +24,7 @@ function renderIntegrationItem(integration: MyIntegrationItem) {
       className="justify-start text-start text-sm"
       variant="ghost"
       tone="faint"
-      hoverTone="dim"
+      hoverTone="body"
       inset="tight"
       size="sm"
     >

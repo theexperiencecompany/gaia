@@ -65,18 +65,18 @@ export function CalendarDeleteCard({
   );
 
   return (
-    <Box className="w-full max-w-md rounded-3xl bg-zinc-800 p-4 text-white">
+    <Box className="w-full max-w-md rounded-3xl bg-card p-4 text-ink-strong">
       <ScrollShadow className="mt-2 max-h-[400px] space-y-3">
         {groupByDay(calendar_delete_options, (event) =>
           startDay(event.start),
         ).map(([dateString, events]) => (
           <Box key={dateString} className="space-y-3">
             <Box className="relative flex items-center">
-              <Box className="flex-1 border-t border-zinc-700" />
-              <Text className="px-3 text-xs text-zinc-500">
+              <Box className="flex-1 border-t border-line-strong" />
+              <Text className="px-3 text-xs text-ink-faint">
                 {formatDateWithRelative(dateString)}
               </Text>
-              <Box className="flex-1 border-t border-zinc-700" />
+              <Box className="flex-1 border-t border-line-strong" />
             </Box>
 
             <Box className="space-y-2">

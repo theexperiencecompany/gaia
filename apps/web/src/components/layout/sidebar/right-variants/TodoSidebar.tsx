@@ -79,11 +79,11 @@ export const TodoSidebar: React.FC<TodoSidebarProps> = ({
           />
 
           {todo.parent_todo_id && (
-            <p className="text-xs text-zinc-500">
+            <p className="text-xs text-ink-faint">
               Sub-todo of{" "}
               <Link
                 href={`/todos?todoId=${todo.parent_todo_id}`}
-                className="font-mono text-zinc-300 hover:underline"
+                className="font-mono text-ink-body hover:underline"
               >
                 {todo.parent_todo_id}
               </Link>
@@ -92,7 +92,7 @@ export const TodoSidebar: React.FC<TodoSidebarProps> = ({
 
           {gatedSubscriptions.length > 0 && (
             <section className="space-y-2" aria-label={TODO_GATES_HEADING}>
-              <p className="text-xs font-medium text-zinc-400">
+              <p className="text-xs font-medium text-ink-muted">
                 {TODO_GATES_HEADING}
               </p>
               <PanelRowGroup>
@@ -154,7 +154,7 @@ export const TodoSidebar: React.FC<TodoSidebarProps> = ({
           </div>
 
           <div
-            className={`py-4 border-y-1 border-zinc-800 ${todo?.subtasks?.length > 0 ? "pt-6r" : ""}`}
+            className={`py-4 border-y-1 border-line ${todo?.subtasks?.length > 0 ? "pt-6r" : ""}`}
           >
             <SubtaskManager
               subtasks={todo.subtasks}
@@ -177,7 +177,7 @@ export const TodoSidebar: React.FC<TodoSidebarProps> = ({
       <SidebarFooter className="p-3">
         <div className="flex items-center justify-between">
           <div className="py-2">
-            <span className="text-xs text-zinc-600">
+            <span className="text-xs text-ink-ghost">
               Created{" "}
               {formatDistanceToNow(new Date(todo.created_at), {
                 addSuffix: true,

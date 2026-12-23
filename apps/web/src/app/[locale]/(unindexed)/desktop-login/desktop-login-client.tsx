@@ -155,7 +155,7 @@ export function DesktopLoginClient({
         />
       </div>
       <div className="relative z-10 w-full max-w-xl px-6">
-        <div className="rounded-4xl bg-zinc-100/10 p-8 backdrop-blur-lg flex items-center flex-col">
+        <div className="rounded-4xl bg-ink p-8 backdrop-blur-lg flex items-center flex-col">
           <div className="mb-8 flex justify-center">
             <Image
               // src="/images/logos/macos.png"
@@ -168,10 +168,10 @@ export function DesktopLoginClient({
             />
           </div>
 
-          <h1 className="mb-2 text-center text-4xl font-semibold text-white">
+          <h1 className="mb-2 text-center text-4xl font-semibold text-ink-strong">
             Welcome to GAIA Desktop
           </h1>
-          <p className="mb-8 text-center text-zinc-300 text-xl font-light">
+          <p className="mb-8 text-center text-ink-body text-xl font-light">
             Sign in to your account to continue
           </p>
 
@@ -200,7 +200,7 @@ export function DesktopLoginClient({
               {status === "opened" && (
                 <div className="flex flex-col items-center gap-4 py-4">
                   <Spinner color="accent" />
-                  <p className="text-center text-sm text-zinc-400">
+                  <p className="text-center text-sm text-ink-muted">
                     Opening your browser...
                   </p>
                 </div>
@@ -210,10 +210,10 @@ export function DesktopLoginClient({
                 <div className="flex flex-col items-center gap-4 py-4">
                   <Spinner color="accent" />
                   <div className="text-center">
-                    <p className="font-medium text-white">
+                    <p className="font-medium text-ink-strong">
                       Complete login in your browser
                     </p>
-                    <p className="mt-1 text-sm text-zinc-400">
+                    <p className="mt-1 text-sm text-ink-muted">
                       You&apos;ll be redirected back automatically
                     </p>
                   </div>
@@ -274,7 +274,7 @@ export function DesktopLoginClient({
         </div>
 
         {/* Footer text */}
-        <p className="mt-6 text-center text-xs text-zinc-500 font-light">
+        <p className="mt-6 text-center text-xs text-ink-faint font-light">
           By signing in, you agree to our Terms of Service and Privacy Policy
         </p>
       </div>

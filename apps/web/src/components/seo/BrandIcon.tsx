@@ -35,7 +35,7 @@ export function BrandIcon({
           : { role: "img", "aria-label": alt })}
         className={cn(
           BRAND_MARK_SHAPE,
-          "inline-flex items-center justify-center bg-zinc-700 font-semibold uppercase text-zinc-300",
+          "inline-flex items-center justify-center bg-control font-semibold uppercase text-ink-body",
           className,
         )}
         style={{

@@ -61,7 +61,7 @@ function FramedContent({
     case "image":
     case "image_svg":
       return (
-        <div className="flex items-center justify-center bg-zinc-950 p-4">
+        <div className="flex items-center justify-center bg-sunken p-4">
           <Image
             src={url}
             alt={filename}
@@ -136,8 +136,8 @@ const CANNOT_OPEN = "This file can't be opened from this link.";
 function MetadataCard({ message }: { message: string }) {
   return (
     <div className="flex flex-col items-center gap-2 p-10 text-center">
-      <File01Icon size={24} className="text-zinc-500" />
-      <p className="text-sm text-zinc-400">{message}</p>
+      <File01Icon size={24} className="text-ink-faint" />
+      <p className="text-sm text-ink-muted">{message}</p>
     </div>
   );
 }
@@ -178,12 +178,12 @@ export function PublicWorkspaceFileView({
 }: LinkViewProps<"workspace_file">) {
   return (
     <article className="flex flex-col gap-3">
-      <header className="sticky top-0 z-10 flex items-center justify-between gap-4 rounded-2xl bg-zinc-800 px-4 py-3">
+      <header className="sticky top-0 z-10 flex items-center justify-between gap-4 rounded-2xl bg-card px-4 py-3">
         <div className="min-w-0">
-          <h1 className="truncate text-base font-medium text-white">
+          <h1 className="truncate text-base font-medium text-ink-strong">
             {view.filename}
           </h1>
-          <p className="flex gap-2 text-xs text-zinc-500">
+          <p className="flex gap-2 text-xs text-ink-faint">
             <span>{formatFileSize(view.size_bytes)}</span>
             <span>Made with GAIA</span>
           </p>
@@ -203,7 +203,7 @@ export function PublicWorkspaceFileView({
           )}
         </div>
       </header>
-      <div className="overflow-hidden rounded-2xl bg-zinc-800">
+      <div className="overflow-hidden rounded-2xl bg-card">
         {content ? (
           <FramedContent
             slug={slug}

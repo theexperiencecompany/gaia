@@ -58,7 +58,7 @@ export default function MobileSettings() {
   if (isError && phones.length === 0) {
     return (
       <SettingsPage>
-        <div className="flex flex-col items-center gap-3 rounded-2xl bg-zinc-800 p-6 text-center text-sm text-zinc-400">
+        <div className="flex flex-col items-center gap-3 rounded-2xl bg-card p-6 text-center text-sm text-ink-muted">
           <span>Couldn&apos;t load your phones.</span>
           <GaiaButton
             size="sm"
@@ -88,7 +88,7 @@ export default function MobileSettings() {
         {phones.map((phone) => (
           <SettingsRow
             key={phone.id}
-            icon={<SmartPhone01Icon className="size-5 text-zinc-400" />}
+            icon={<SmartPhone01Icon className="size-5 text-ink-muted" />}
             label={phone.name}
             description={phoneDescription(phone)}
           >

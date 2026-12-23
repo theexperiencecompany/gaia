@@ -31,7 +31,7 @@ export function AuthShell({ title, subtitle, children }: AuthShellProps) {
       </div>
 
       <div className="relative z-10 w-full max-w-md px-6">
-        <div className="flex flex-col rounded-3xl bg-zinc-100/10 p-8 backdrop-blur-lg">
+        <div className="flex flex-col rounded-3xl bg-ink p-8 backdrop-blur-lg">
           <div className="mb-6 flex justify-center">
             <Image
               src="/images/logos/text_w_logo_white.webp"
@@ -42,10 +42,10 @@ export function AuthShell({ title, subtitle, children }: AuthShellProps) {
             />
           </div>
 
-          <h1 className="mb-1 text-center text-2xl font-semibold text-white">
+          <h1 className="mb-1 text-center text-2xl font-semibold text-ink-strong">
             {title}
           </h1>
-          <p className="mb-8 text-center text-sm font-light text-zinc-300">
+          <p className="mb-8 text-center text-sm font-light text-ink-body">
             {subtitle}
           </p>
 

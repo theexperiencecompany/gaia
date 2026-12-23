@@ -26,7 +26,7 @@ interface WorkflowsDemoBaseProps {
 function defaultFallbackIcon(isDone: boolean, isRunning: boolean) {
   return (
     <div
-      className={`h-2 w-2 rounded-full ${isDone ? "bg-emerald-400" : isRunning ? "animate-pulse bg-accent" : "bg-zinc-600"}`}
+      className={`h-2 w-2 rounded-full ${isDone ? "bg-emerald-400" : isRunning ? "animate-pulse bg-accent" : "bg-ink-ghost"}`}
     />
   );
 }
@@ -65,13 +65,13 @@ export function WorkflowsDemoBase({
   return (
     <div
       ref={ref}
-      className="flex flex-col overflow-hidden rounded-3xl bg-zinc-900 p-5 text-left"
+      className="flex flex-col overflow-hidden rounded-3xl bg-panel p-5 text-left"
       style={{ maxHeight: 420 }}
     >
       <div className="min-h-0 flex-1 overflow-y-auto no-scrollbar">
-        <div className="mb-5 rounded-2xl bg-zinc-800 p-4">
+        <div className="mb-5 rounded-2xl bg-raised p-4">
           <div className="mb-1.5 flex items-center justify-between">
-            <span className="text-sm font-medium text-zinc-100">{title}</span>
+            <span className="text-sm font-medium text-ink">{title}</span>
             <AnimatePresence mode="wait">
               {done ? (
                 <m.div
@@ -102,7 +102,7 @@ export function WorkflowsDemoBase({
               )}
             </AnimatePresence>
           </div>
-          <span className="text-xs text-zinc-500">{schedule}</span>
+          <span className="text-xs text-ink-faint">{schedule}</span>
         </div>
 
         <div className="space-y-2">
@@ -118,7 +118,7 @@ export function WorkflowsDemoBase({
                     initial={{ opacity: 0, x: -10 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ duration: 0.3, ease }}
-                    className="flex items-center gap-3 rounded-xl bg-zinc-800/60 px-3 py-2.5"
+                    className="flex items-center gap-3 rounded-xl bg-raised px-3 py-2.5"
                   >
                     <div className="flex h-5.5 w-5.5 shrink-0 items-center justify-center">
                       {getToolCategoryIcon(step.category, {
@@ -130,11 +130,11 @@ export function WorkflowsDemoBase({
                       }) ?? fallbackIcon(isDone, isRunning)}
                     </div>
                     <span
-                      className={`flex-1 text-sm ${isDone ? "text-zinc-400" : "text-zinc-200"}`}
+                      className={`flex-1 text-sm ${isDone ? "text-ink-muted" : "text-ink"}`}
                     >
                       {step.label}
                     </span>
-                    <span className="text-[11px] text-zinc-600">
+                    <span className="text-[11px] text-ink-ghost">
                       {step.detail}
                     </span>
                     {isDone && (

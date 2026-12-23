@@ -15,15 +15,15 @@ export function ProRequirement({ requiresUpgrade }: ProRequirementProps) {
   if (!requiresUpgrade) {
     if (!bills) return null;
     return (
-      <p className="text-xs text-zinc-500">
+      <p className="text-xs text-ink-faint">
         Connected apps are part of GAIA Pro.
       </p>
     );
   }
 
   return (
-    <div className="flex items-center justify-between gap-3 rounded-2xl bg-zinc-900 p-3">
-      <p className="text-sm text-zinc-300">
+    <div className="flex items-center justify-between gap-3 rounded-2xl bg-panel p-3">
+      <p className="text-sm text-ink-body">
         Connected apps are part of GAIA Pro. Upgrade to connect this app.
       </p>
       <GaiaButton

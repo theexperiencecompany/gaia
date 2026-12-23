@@ -90,7 +90,7 @@ export function MemoryList({ onChanged }: MemoryListProps) {
         >
           <InputGroup variant="secondary">
             <InputGroup.Prefix>
-              <Search01Icon className="size-4 text-zinc-500" />
+              <Search01Icon className="size-4 text-ink-faint" />
             </InputGroup.Prefix>
             <InputGroup.Input placeholder="Search memories" />
           </InputGroup>
@@ -137,7 +137,7 @@ export function MemoryList({ onChanged }: MemoryListProps) {
           }
         />
       ) : (
-        <div className="overflow-hidden rounded-2xl bg-zinc-800 py-1">
+        <div className="overflow-hidden rounded-2xl bg-card py-1">
           {memories.map((memory) => (
             <MemoryRow
               key={memory.id}
@@ -159,7 +159,7 @@ export function MemoryList({ onChanged }: MemoryListProps) {
 
       {!isSearching && totalPages > 1 && (
         <div className="flex items-center justify-end gap-2">
-          <span className="text-xs text-zinc-500">
+          <span className="text-xs text-ink-faint">
             Page {page} of {totalPages}
           </span>
           <GaiaButton

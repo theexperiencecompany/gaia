@@ -42,12 +42,12 @@ export function InstanceSetupNotice() {
 export function InstanceSetupCallout({ name }: { name: string }) {
   const role = useCurrentUser()?.role;
   return (
-    <div className="flex flex-col gap-3 rounded-2xl bg-zinc-800 p-4">
+    <div className="flex flex-col gap-3 rounded-2xl bg-card p-4">
       <div>
-        <p className="text-sm font-medium text-zinc-100">
+        <p className="text-sm font-medium text-ink">
           {name} isn&apos;t set up on this instance
         </p>
-        <p className="mt-1 text-xs text-zinc-400">
+        <p className="mt-1 text-xs text-ink-muted">
           {role === "admin"
             ? "Enable it in Integrations setup, then anyone here can connect it."
             : ASK_ADMIN}

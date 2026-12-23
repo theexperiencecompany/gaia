@@ -74,12 +74,14 @@ export default function WorkflowStep({
 
         <div className="flex flex-col items-start">
           <h3
-            className={`${titleTextSize} leading-relaxed font-medium text-zinc-100`}
+            className={`${titleTextSize} leading-relaxed font-medium text-ink`}
           >
             {step.title}
           </h3>
 
-          <p className={`${descriptionTextSize} leading-relaxed text-zinc-400`}>
+          <p
+            className={`${descriptionTextSize} leading-relaxed text-ink-muted`}
+          >
             {step.description}
           </p>
         </div>

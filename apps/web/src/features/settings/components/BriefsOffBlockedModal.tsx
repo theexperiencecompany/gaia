@@ -69,7 +69,7 @@ function BriefsOffChoices({
       <Modal.Header>
         <div className="flex flex-col gap-1 pr-10">
           <Modal.Heading>{block.message}</Modal.Heading>
-          <span className="text-sm font-normal text-zinc-400">
+          <span className="text-sm font-normal text-ink-muted">
             With briefs off, their results would go nowhere. Choose where each
             one goes, then turn briefs off.
           </span>
@@ -91,9 +91,9 @@ function BriefsOffChoices({
           {block.workflows.map((workflow) => (
             <li
               key={workflow.id}
-              className="flex flex-col gap-2 rounded-2xl bg-zinc-800 p-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+              className="flex flex-col gap-2 rounded-2xl bg-card p-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
             >
-              <span className="line-clamp-2 min-w-0 text-sm font-medium text-zinc-100">
+              <span className="line-clamp-2 min-w-0 text-sm font-medium text-ink">
                 {workflow.title}
               </span>
               <DeliverySegments
@@ -107,7 +107,7 @@ function BriefsOffChoices({
                   }))
                 }
                 isDisabled={() => saving}
-                className="shrink-0 flex-row bg-zinc-900"
+                className="shrink-0 flex-row bg-inset"
               />
             </li>
           ))}
@@ -115,7 +115,7 @@ function BriefsOffChoices({
       </Modal.Body>
       <Modal.Footer className="items-center">
         {unchosen > 0 && (
-          <span className="mr-auto text-sm text-zinc-400">
+          <span className="mr-auto text-sm text-ink-muted">
             {unchosen} left to choose
           </span>
         )}

@@ -59,18 +59,18 @@ export default function PriorityFieldChip({
                   onChange(option.value);
                   onClose();
                 }}
-                className="justify-between rounded-md text-zinc-300"
+                className="justify-between rounded-md text-ink-body"
               >
                 <div className="flex items-center gap-2">
                   <Flag02Icon
                     width={20}
                     height={20}
-                    className={`${option.value === Priority.HIGH ? "text-red-400" : option.value === Priority.MEDIUM ? "text-yellow-400" : option.value === Priority.LOW ? "text-blue-400" : "text-zinc-500"}`}
+                    className={`${option.value === Priority.HIGH ? "text-red-400" : option.value === Priority.MEDIUM ? "text-yellow-400" : option.value === Priority.LOW ? "text-blue-400" : "text-ink-faint"}`}
                   />
                   <span>{option.label}</span>
                 </div>
                 {shortcut && (
-                  <span className="font-mono text-xs text-zinc-500">
+                  <span className="font-mono text-xs text-ink-faint">
                     {shortcut}
                   </span>
                 )}
@@ -80,11 +80,10 @@ export default function PriorityFieldChip({
 
           {/* Hint */}
           <div className="mt-1 px-3 py-2">
-            <p className="text-xs text-zinc-500">
-              Type{" "}
-              <span className="rounded bg-zinc-800 px-1 font-mono">p1</span>,{" "}
-              <span className="rounded bg-zinc-800 px-1 font-mono">p2</span>, or{" "}
-              <span className="rounded bg-zinc-800 px-1 font-mono">p3</span> in
+            <p className="text-xs text-ink-faint">
+              Type <span className="rounded bg-card px-1 font-mono">p1</span>,{" "}
+              <span className="rounded bg-card px-1 font-mono">p2</span>, or{" "}
+              <span className="rounded bg-card px-1 font-mono">p3</span> in
               title/description
             </p>
           </div>

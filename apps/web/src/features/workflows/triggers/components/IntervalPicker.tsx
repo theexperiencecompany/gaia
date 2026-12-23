@@ -99,32 +99,29 @@ export function IntervalPicker({
         }}
         className="w-full"
       >
-        <Tabs.List
-          aria-label="Interval"
-          className="rounded-xl bg-zinc-800/60 p-1"
-        >
+        <Tabs.List aria-label="Interval" className="rounded-xl bg-panel p-1">
           {presets.map((p) => (
             <Tabs.Tab
               key={String(p)}
               id={String(p)}
               className={toneVariants({
                 tone: "muted",
-                className: "font-medium data-[selected=true]:text-white",
+                className: "font-medium data-[selected=true]:text-ink-strong",
               })}
             >
               {presetLabel(p)}
-              <Tabs.Indicator className="rounded-lg bg-zinc-700 shadow-sm" />
+              <Tabs.Indicator className="rounded-lg bg-control shadow-sm" />
             </Tabs.Tab>
           ))}
           <Tabs.Tab
             id="custom"
             className={toneVariants({
               tone: "muted",
-              className: "font-medium data-[selected=true]:text-white",
+              className: "font-medium data-[selected=true]:text-ink-strong",
             })}
           >
             Custom
-            <Tabs.Indicator className="rounded-lg bg-zinc-700 shadow-sm" />
+            <Tabs.Indicator className="rounded-lg bg-control shadow-sm" />
           </Tabs.Tab>
         </Tabs.List>
       </Tabs>

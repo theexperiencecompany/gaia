@@ -45,8 +45,8 @@ export function VoiceCustomizePopover() {
       <GaiaButton
         shape="pill"
         variant="default-soft"
-        tone="bright"
-        className="bg-zinc-900/80 shadow-lg backdrop-blur-md hover:bg-zinc-800"
+        tone="ink"
+        className="bg-glass shadow-lg backdrop-blur-md hover:bg-tint"
       >
         <EditIcon className="h-4 w-4" />
         Customise voice

@@ -86,8 +86,8 @@ export function ConfirmationDialog({
             <Modal.Footer>
               <GaiaButton
                 variant="tertiary"
-                tone="dim"
-                className="hover:bg-zinc-700"
+                tone="body"
+                className="hover:bg-tint"
                 onPress={() => {
                   onCancel();
                   handleOpenChange(false);

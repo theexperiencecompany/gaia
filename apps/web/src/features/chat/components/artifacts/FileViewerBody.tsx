@@ -134,7 +134,7 @@ export function FileViewerBody({
 }: Readonly<FileViewerBodyProps>) {
   if (isImage) {
     return (
-      <div className="flex h-full items-center justify-center bg-zinc-950 p-4">
+      <div className="flex h-full items-center justify-center bg-sunken p-4">
         <Image
           src={fileUrl}
           alt={filename}

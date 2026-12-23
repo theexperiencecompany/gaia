@@ -93,9 +93,9 @@ const DummyComposer: React.FC<{
           <GaiaButton
             variant="default-soft"
             shape="pill"
-            tone="subtle"
+            tone="ghost"
             hoverTone="muted"
-            className="searchbar absolute -top-4 z-0 flex h-fit bg-zinc-800/40 text-xs hover:bg-zinc-800/70"
+            className="searchbar absolute -top-4 z-0 flex h-fit bg-panel text-xs hover:bg-tint"
             onPress={handleIntegrationsClick}
             aria-label="Connect your tools to GAIA"
           >
@@ -126,7 +126,7 @@ const DummyComposer: React.FC<{
         {/* Main Composer */}
         <div
           ref={composerRef}
-          className={`relative z-2 rounded-3xl bg-zinc-800 px-1 pt-1 pb-2 ${fullWidth ? "w-full" : "searchbar"}`}
+          className={`relative z-2 rounded-3xl bg-card px-1 pt-1 pb-2 ${fullWidth ? "w-full" : "searchbar"}`}
         >
           {/* Textarea Input */}
           <form
@@ -152,8 +152,8 @@ const DummyComposer: React.FC<{
                 onChange={(e) => handleInputChange(e.target.value)}
                 onKeyDown={handleKeyPress}
               />
-              <div className="flex items-center gap-1 text-xs text-nowrap text-zinc-400">
-                <Kbd className="bg-zinc-700">/</Kbd>
+              <div className="flex items-center gap-1 text-xs text-nowrap text-ink-muted">
+                <Kbd className="bg-control">/</Kbd>
                 for tools
               </div>
             </div>
@@ -167,10 +167,10 @@ const DummyComposer: React.FC<{
                 <DropdownMenuTrigger asChild>
                   <ShadcnButton
                     size="icon"
-                    className="group relative h-9 w-9 rounded-full border-none bg-zinc-700 p-0 hover:bg-zinc-600/90"
+                    className="group relative h-9 w-9 rounded-full border-none bg-control p-0 hover:bg-control-hover"
                     aria-label="Add context or attach files"
                   >
-                    <PlusSignIcon className="min-h-[23px] min-w-[23px] text-zinc-400!" />
+                    <PlusSignIcon className="min-h-[23px] min-w-[23px] text-ink-muted!" />
                     <span
                       className="absolute -top-0 -right-0 h-2 w-2 rounded-full bg-accent opacity-0 transition"
                       aria-hidden="true"
@@ -180,9 +180,9 @@ const DummyComposer: React.FC<{
                 <DropdownMenuContent
                   align="end"
                   side="top"
-                  className="w-fit gap-2 rounded-xl border-none bg-zinc-900 p-1 text-white outline-2! outline-zinc-800!"
+                  className="w-fit gap-2 rounded-xl border-none bg-inset p-1 text-ink-strong outline-2! outline-line!"
                 >
-                  <DropdownMenuItem className="cursor-pointer rounded-lg px-3 py-2 focus:bg-zinc-800 focus:text-white">
+                  <DropdownMenuItem className="cursor-pointer rounded-lg px-3 py-2 focus:bg-tint focus:text-ink-strong">
                     <Tooltip>
                       <Tooltip.Trigger className="w-full">
                         <div className="flex w-full items-center justify-between gap-3">
@@ -211,7 +211,7 @@ const DummyComposer: React.FC<{
                 <Tooltip.Trigger aria-label="Browse all tools">
                   <ShadcnButton
                     size="icon"
-                    className={`group w- relative h-9 rounded-full border-none bg-zinc-700 p-0 text-zinc-400 hover:bg-zinc-600/90 ${isSlashDropdownOpen && "border-accent/50 bg-accent/20 text-accent"}`}
+                    className={`group w- relative h-9 rounded-full border-none bg-control p-0 text-ink-muted hover:bg-control-hover ${isSlashDropdownOpen && "border-accent/50 bg-accent/20 text-accent"}`}
                     onClick={handleSlashButtonClick}
                     aria-label="Browse all tools"
                   >

@@ -8,11 +8,10 @@ import { SHAPE_CLASSES } from "./shape";
 export const BUTTON_HOVER_TONE_CLASSES = {
   none: "",
   foreground: "hover:text-foreground",
-  white: "hover:text-white",
-  strong: "hover:text-zinc-100",
-  bright: "hover:text-zinc-200",
-  dim: "hover:text-zinc-300",
-  muted: "hover:text-zinc-400",
+  strong: "hover:text-ink-strong",
+  ink: "hover:text-ink",
+  body: "hover:text-ink-body",
+  muted: "hover:text-ink-muted",
   accent: "hover:text-accent",
 } as const;
 
@@ -54,7 +53,7 @@ export const buttonOverlayVariants = tv({
 });
 
 /**
- * GAIA's v2 looks HeroUI's Button lacks: default-solid (bare default, zinc-700),
+ * GAIA's v2 looks HeroUI's Button lacks: default-solid (bare default, the control role),
  * default-soft (default flat), accent-soft (primary flat), success-soft and
  * warning-soft (their flat buttons; danger flat is HeroUI's danger-soft), text
  * (the small inline text action, 4px by 8px, no fill) and scrim (a control over a picture).
@@ -62,7 +61,7 @@ export const buttonOverlayVariants = tv({
 const GAIA_BUTTON_FILLS = {
   // v2's solid and flat hover kept the fill and dimmed the whole button to 90%
   "default-solid":
-    "bg-zinc-700 text-default-foreground hover:opacity-90 active:opacity-90",
+    "bg-control text-default-foreground hover:opacity-90 active:opacity-90",
   "default-soft":
     "bg-default-soft text-default-soft-foreground hover:opacity-90 active:opacity-90",
   "success-soft":

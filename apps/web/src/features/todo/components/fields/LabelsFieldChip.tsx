@@ -52,7 +52,7 @@ export default function LabelsFieldChip({
     >
       {({ onClose }) => (
         <div className="p-1">
-          <div className="border-0 bg-zinc-900 p-3">
+          <div className="border-0 bg-panel p-3">
             {/* Add new label */}
             <div className="mb-1">
               <div className="flex gap-2">
@@ -73,9 +73,9 @@ export default function LabelsFieldChip({
                     className={inputVariants({
                       size: "sm",
                       className: toneVariants({
-                        tone: "bright",
+                        tone: "ink",
                         className:
-                          "border-0 text-sm hover:bg-zinc-700 focus:bg-zinc-700",
+                          "border-0 text-sm hover:bg-tint focus:bg-tint",
                       }),
                     })}
                   />
@@ -84,7 +84,7 @@ export default function LabelsFieldChip({
                   aria-label="Add label"
                   size="sm"
                   variant="tertiary"
-                  tone={canAddLabel ? "bright" : "subtle"}
+                  tone={canAddLabel ? "ink" : "ghost"}
                   isIconOnly
                   isDisabled={!canAddLabel}
                   onPress={() => {
@@ -103,7 +103,7 @@ export default function LabelsFieldChip({
                 {value.map((label) => (
                   <div
                     key={label}
-                    className="flex items-center gap-1 rounded-md bg-zinc-800 px-2 py-1 text-sm text-zinc-400 hover:bg-zinc-700"
+                    className="flex items-center gap-1 rounded-md bg-chip px-2 py-1 text-sm text-ink-muted hover:bg-tint"
                   >
                     <Tag01Icon size={12} />
                     {label}
@@ -111,7 +111,7 @@ export default function LabelsFieldChip({
                       aria-label="Remove label"
                       variant="ghost"
                       tone="muted"
-                      hoverTone="bright"
+                      hoverTone="ink"
                       size="sm"
                       isIconOnly
                       onPress={() => handleRemoveLabel(label)}
@@ -128,7 +128,7 @@ export default function LabelsFieldChip({
           {/* Quick actions */}
           {value.length > 0 && (
             <>
-              <div className="my-1 h-px bg-zinc-700" />
+              <div className="my-1 h-px bg-control" />
               <FieldChipOption
                 onSelect={() => {
                   onChange([]);
@@ -144,10 +144,10 @@ export default function LabelsFieldChip({
 
           {/* Hint */}
           <div className="mt-1 px-3 py-2">
-            <p className="text-xs text-zinc-500">
+            <p className="text-xs text-ink-faint">
               Type{" "}
-              <span className="rounded bg-zinc-800 px-1 font-mono">#label</span>{" "}
-              in title/description to add labels
+              <span className="rounded bg-card px-1 font-mono">#label</span> in
+              title/description to add labels
             </p>
           </div>
         </div>

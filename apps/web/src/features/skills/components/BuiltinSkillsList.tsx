@@ -72,8 +72,8 @@ export function BuiltinSkillsList({ query }: Readonly<BuiltinSkillsListProps>) {
 
   if (error) {
     return (
-      <div className="flex flex-col items-center gap-3 rounded-2xl bg-zinc-900/60 px-6 py-12 text-center">
-        <p className="text-sm text-zinc-400">Couldn't load built-in skills.</p>
+      <div className="flex flex-col items-center gap-3 rounded-2xl bg-panel px-6 py-12 text-center">
+        <p className="text-sm text-ink-muted">Couldn't load built-in skills.</p>
         <GaiaButton
           size="sm"
           shape="md"
@@ -93,7 +93,7 @@ export function BuiltinSkillsList({ query }: Readonly<BuiltinSkillsListProps>) {
   return (
     <div className="space-y-3">
       {groups.length === 0 ? (
-        <p className="py-8 text-center text-xs text-zinc-500">
+        <p className="py-8 text-center text-xs text-ink-faint">
           No built-in skills match your search.
         </p>
       ) : (
@@ -137,11 +137,11 @@ export function BuiltinSkillsList({ query }: Readonly<BuiltinSkillsListProps>) {
                 key={skill.slug}
                 type="button"
                 onClick={() => setSelected(skill)}
-                className="flex w-full cursor-pointer flex-col px-4 py-3 text-left transition-colors hover:bg-white/5"
+                className="flex w-full cursor-pointer flex-col px-4 py-3 text-left transition-colors hover:bg-tint"
               >
-                <span className="text-sm text-zinc-100">{skill.name}</span>
+                <span className="text-sm text-ink">{skill.name}</span>
                 {skill.description && (
-                  <span className="mt-0.5 line-clamp-2 text-xs text-zinc-400">
+                  <span className="mt-0.5 line-clamp-2 text-xs text-ink-muted">
                     {skill.description}
                   </span>
                 )}

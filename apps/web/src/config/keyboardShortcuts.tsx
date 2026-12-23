@@ -59,7 +59,7 @@ export function ShortcutKeysDisplay({
           <Kbd className={kbdClass}>{key}</Kbd>
           {i < displayKeys.length - 1 && (
             <span
-              className={`text-zinc-400 ${size === "sm" ? "text-xs" : "text-sm"}`}
+              className={`text-ink-muted ${size === "sm" ? "text-xs" : "text-sm"}`}
             >
               then
             </span>

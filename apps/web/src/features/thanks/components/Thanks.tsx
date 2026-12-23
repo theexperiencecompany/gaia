@@ -56,10 +56,10 @@ export default function Thanks({ toolsMetadata }: ThanksProps) {
           </div>
 
           <div className="space-y-4">
-            <h1 className="text-4xl font-bold tracking-tight text-white md:text-5xl">
+            <h1 className="text-4xl font-bold tracking-tight text-ink-strong md:text-5xl">
               Tools We Love
             </h1>
-            <p className="mx-auto max-w-2xl text-lg font-light leading-relaxed text-zinc-400">
+            <p className="mx-auto max-w-2xl text-lg font-light leading-relaxed text-ink-muted">
               GAIA is built on the shoulders of giants. This page exists to
               celebrate open-source culture and the incredible tools that make
               building great software possible. These projects inspire us daily,
@@ -76,10 +76,10 @@ export default function Thanks({ toolsMetadata }: ThanksProps) {
             return (
               <section key={category} className="space-y-4">
                 <div className="flex items-center gap-3">
-                  <h2 className="text-xl font-semibold text-white">
+                  <h2 className="text-xl font-semibold text-ink-strong">
                     {category}
                   </h2>
-                  <span className="rounded-full bg-zinc-800 p-1 px-1.5 aspect-square flex items-center justify-center text-sm text-zinc-400 size-7">
+                  <span className="rounded-full bg-card p-1 px-1.5 aspect-square flex items-center justify-center text-sm text-ink-muted size-7">
                     {categoryTools.length}
                   </span>
                 </div>
@@ -98,8 +98,8 @@ export default function Thanks({ toolsMetadata }: ThanksProps) {
           })}
         </div>
 
-        <div className="border-t border-zinc-800 pt-12 text-center">
-          <p className="text-sm text-zinc-400">
+        <div className="border-t border-line pt-12 text-center">
+          <p className="text-sm text-ink-muted">
             Thank you to all the maintainers, contributors, and communities
             behind these amazing projects.{" "}
             <Link href="/about" className="underline underline-offset-2">

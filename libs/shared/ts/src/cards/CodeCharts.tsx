@@ -12,7 +12,7 @@ import { ChartIcon, Image02Icon } from "@icons";
 import { useState } from "react";
 import type { CodeChartData } from "../chat";
 
-const TITLE_CLASS = "text-sm font-medium text-zinc-200";
+const TITLE_CLASS = "text-sm font-medium text-ink";
 
 interface ChartPicturesProps {
   charts: CodeChartData[];
@@ -25,7 +25,7 @@ function ChartPictures({ charts, onError }: ChartPicturesProps) {
   return (
     <Box className="space-y-3">
       {charts.map((chart) => (
-        <Box key={chart.id} className="space-y-2 rounded-2xl bg-zinc-900 p-3">
+        <Box key={chart.id} className="space-y-2 rounded-2xl bg-inset p-3">
           {chart.title && (
             <Heading className={TITLE_CLASS}>{chart.title}</Heading>
           )}
@@ -55,16 +55,13 @@ function DrawnCharts({ charts }: { charts: CodeChartData[] }) {
       {charts.map(
         (chart) =>
           chart.chart_data && (
-            <Box
-              key={chart.id}
-              className="space-y-2 rounded-2xl bg-zinc-900 p-3"
-            >
+            <Box key={chart.id} className="space-y-2 rounded-2xl bg-inset p-3">
               {chart.title && (
                 <Heading className={TITLE_CLASS}>{chart.title}</Heading>
               )}
               <Chart data={chart.chart_data} />
               {chart.description && (
-                <Paragraph className="line-clamp-2 text-xs text-zinc-400">
+                <Paragraph className="line-clamp-2 text-xs text-ink-muted">
                   {chart.description}
                 </Paragraph>
               )}

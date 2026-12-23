@@ -91,14 +91,14 @@ export default function CalendarDemo() {
   const isInView = useInView(ref, { once: true, margin: "-60px" });
 
   return (
-    <div ref={ref} className="rounded-2xl bg-zinc-900 p-4 w-full select-none">
+    <div ref={ref} className="rounded-2xl bg-panel p-4 w-full select-none">
       {/* Week header */}
       <div className="grid grid-cols-[40px_repeat(5,1fr)] mb-2">
         <div />
         {DAYS.map(({ day, date }) => (
           <div key={day} className="text-center">
-            <span className="text-xs text-zinc-500 font-medium">
-              {day} <span className="text-zinc-600">{date}</span>
+            <span className="text-xs text-ink-faint font-medium">
+              {day} <span className="text-ink-ghost">{date}</span>
             </span>
           </div>
         ))}
@@ -109,11 +109,11 @@ export default function CalendarDemo() {
         {TIME_SLOTS.map(({ label, hour }) => (
           <div
             key={label}
-            className="grid grid-cols-[40px_repeat(5,1fr)] border-t border-zinc-800"
+            className="grid grid-cols-[40px_repeat(5,1fr)] border-t border-line"
           >
             {/* Time label */}
             <div className="py-2 pr-2 text-right">
-              <span className="text-[10px] text-zinc-600 leading-none">
+              <span className="text-[10px] text-ink-ghost leading-none">
                 {label}
               </span>
             </div>

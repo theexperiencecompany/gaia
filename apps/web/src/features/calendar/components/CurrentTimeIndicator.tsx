@@ -61,7 +61,7 @@ export const CurrentTimeLabel: React.FC = () => {
 
   return (
     <div
-      className="absolute left-0 z-[12] flex w-20 flex-shrink-0 items-center justify-end bg-primary-bg pr-3 text-xs text-accent"
+      className="absolute left-0 z-[12] flex w-20 flex-shrink-0 items-center justify-end bg-page pr-3 text-xs text-accent"
       style={{ top: `${currentTimeTop - 8}px` }}
     >
       {label}

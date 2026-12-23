@@ -29,6 +29,7 @@ import { type ComponentType, useEffect, useState } from "react";
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
 import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { IconTile } from "@/components/shared/IconTile";
 import { useConfirmation } from "@/hooks/useConfirmation";
 import { useBrowserLogins } from "../hooks/useBrowserLogins";
 import type { SavedBrowserLogin } from "../types";
@@ -68,12 +69,12 @@ function ProvenanceFact({
 }) {
   return (
     <div className="flex items-center gap-3">
-      <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-zinc-800">
-        <Icon className="size-4 text-zinc-400" />
-      </div>
+      <IconTile>
+        <Icon className="size-4 text-ink-muted" />
+      </IconTile>
       <div className="min-w-0">
-        <p className="text-xs text-zinc-500">{heading}</p>
-        <p className="truncate text-sm text-zinc-200">{value}</p>
+        <p className="text-xs text-ink-faint">{heading}</p>
+        <p className="truncate text-sm text-ink">{value}</p>
       </div>
     </div>
   );
@@ -95,7 +96,7 @@ function ImportedBadge({ login }: { login: SavedBrowserLogin }) {
           <Chip
             size="sm"
             variant="secondary"
-            className={toneVariants({ tone: "dim" })}
+            className={toneVariants({ tone: "body" })}
           >
             <Chip.Label>Imported</Chip.Label>
           </Chip>
@@ -156,11 +157,11 @@ function LoginRow({
   const exp = expiresIn(login.expires_at);
 
   return (
-    <div className="group flex items-center justify-between gap-3 rounded-2xl bg-zinc-800/40 p-3">
+    <div className="group flex items-center justify-between gap-3 rounded-2xl bg-panel p-3">
       <div className="min-w-0">
         <div className="flex items-center gap-2">
           {faviconFailed ? (
-            <GlobalIcon className="size-4 shrink-0 text-zinc-500" />
+            <GlobalIcon className="size-4 shrink-0 text-ink-faint" />
           ) : (
             <Image
               src={faviconUrl(login.domain, 64)}
@@ -172,14 +173,14 @@ function LoginRow({
               onError={() => setFaviconFailed(true)}
             />
           )}
-          <span className="truncate text-sm font-medium text-zinc-100">
+          <span className="truncate text-sm font-medium text-ink">
             {login.domain}
           </span>
           {login.source === IMPORT_SOURCE && <ImportedBadge login={login} />}
         </div>
         {exp && (
           <p
-            className={`mt-0.5 text-xs ${exp.soon ? "text-amber-400/80" : "text-zinc-500"}`}
+            className={`mt-0.5 text-xs ${exp.soon ? "text-amber-400/80" : "text-ink-faint"}`}
           >
             {exp.text}
           </p>
@@ -253,8 +254,8 @@ export function SavedLogins() {
     <section>
       <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-semibold text-zinc-200">Saved sites</h3>
-          <p className="mt-0.5 text-xs text-zinc-500">
+          <h3 className="text-sm font-semibold text-ink">Saved sites</h3>
+          <p className="mt-0.5 text-xs text-ink-faint">
             Encrypted session data GAIA keeps for sites it visits, so it stays
             signed in where you've logged in.
           </p>
@@ -268,7 +269,7 @@ export function SavedLogins() {
               className={inputVariants({ size: "sm", className: "max-w-52" })}
             >
               <SearchField.Group>
-                <Search01Icon className="size-4 text-zinc-500" />
+                <Search01Icon className="size-4 text-ink-faint" />
                 <SearchField.Input placeholder="Search saved sites…" />
                 <SearchField.ClearButton />
               </SearchField.Group>
@@ -293,11 +294,11 @@ export function SavedLogins() {
                 }}
               >
                 <Dropdown.Item id="import" textValue="Import from browser">
-                  <DatabaseImportIcon className="size-4 text-zinc-400" />
+                  <DatabaseImportIcon className="size-4 text-ink-muted" />
                   Import from browser
                 </Dropdown.Item>
                 <Dropdown.Item id="refresh" textValue="Refresh">
-                  <RefreshIcon className="size-4 text-zinc-400" />
+                  <RefreshIcon className="size-4 text-ink-muted" />
                   Refresh
                 </Dropdown.Item>
                 <Dropdown.Item
@@ -327,7 +328,7 @@ export function SavedLogins() {
           <Skeleton className="h-14 w-full rounded-2xl" />
         </div>
       ) : error ? (
-        <div className="flex flex-col items-center gap-3 rounded-2xl bg-zinc-800/40 p-6 text-center text-sm text-zinc-400">
+        <div className="flex flex-col items-center gap-3 rounded-2xl bg-panel p-6 text-center text-sm text-ink-muted">
           <span>Couldn&apos;t load your saved sites.</span>
           <GaiaButton
             size="sm"
@@ -338,12 +339,12 @@ export function SavedLogins() {
           </GaiaButton>
         </div>
       ) : logins.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-3 rounded-2xl bg-zinc-800/40 p-8 text-center">
-          <div className="rounded-full bg-zinc-900 p-3">
-            <GlobalIcon className="size-5 text-zinc-500" />
+        <div className="flex flex-col items-center justify-center gap-3 rounded-2xl bg-panel p-8 text-center">
+          <div className="rounded-full bg-inset p-3">
+            <GlobalIcon className="size-5 text-ink-faint" />
           </div>
-          <p className="text-sm text-zinc-400">Nothing saved yet</p>
-          <p className="truncate text-xs text-zinc-500">
+          <p className="text-sm text-ink-muted">Nothing saved yet</p>
+          <p className="truncate text-xs text-ink-faint">
             Import logins from your computer's browser to get started.
           </p>
           <GaiaButton
@@ -358,7 +359,7 @@ export function SavedLogins() {
         <ScrollShadow className="max-h-[540px]">
           <div className="flex flex-col gap-2 pr-1">
             {filtered.length === 0 ? (
-              <p className="py-6 text-center text-xs text-zinc-500">
+              <p className="py-6 text-center text-xs text-ink-faint">
                 No saved sites match &ldquo;{query}&rdquo;.
               </p>
             ) : null}

@@ -102,7 +102,7 @@ export default function OpenSource() {
       id="opensource-section"
       className="flex flex-col items-center justify-center gap-10 px-4 sm:px-6 lg:px-8"
     >
-      <div className="flex w-full max-w-7xl flex-col items-center justify-center rounded-2xl bg-gradient-to-b from-zinc-900 to-zinc-950 px-4 py-6 outline-1 outline-zinc-900 sm:rounded-3xl sm:p-8 lg:rounded-4xl lg:p-10">
+      <div className="flex w-full max-w-7xl flex-col items-center justify-center rounded-2xl bg-panel px-4 py-6 outline-1 outline-line sm:rounded-3xl sm:p-8 lg:rounded-4xl lg:p-10">
         <LargeHeader
           headingText="Your data stays yours"
           subHeadingText="GAIA is fully open source. Run it on your own server, audit every line of code, and never worry about your data being sold or misused."
@@ -129,19 +129,19 @@ export default function OpenSource() {
 
         {/* Contributors Section */}
         <div className="flex w-full flex-col items-center gap-3 pt-4 sm:gap-4 sm:pt-6">
-          <h3 className="w-full text-center text-base font-medium text-zinc-300 sm:text-lg">
+          <h3 className="w-full text-center text-base font-medium text-ink-body sm:text-lg">
             Built by engineers who use it every day
           </h3>
           {isLoading ? (
             <div className="flex items-center gap-2">
-              <div className="h-6 w-6 animate-spin rounded-full border-2 border-zinc-600 border-t-white sm:h-8 sm:w-8"></div>
-              <span className="text-sm text-zinc-400 sm:text-base">
+              <div className="h-6 w-6 animate-spin rounded-full border-2 border-line-strong border-t-white sm:h-8 sm:w-8"></div>
+              <span className="text-sm text-ink-muted sm:text-base">
                 Loading contributors...
               </span>
             </div>
           ) : isError ? (
             <div className="flex items-center gap-2">
-              <span className="text-sm text-zinc-400 sm:text-base">
+              <span className="text-sm text-ink-muted sm:text-base">
                 Failed to load contributors
               </span>
             </div>
@@ -150,7 +150,7 @@ export default function OpenSource() {
               fallback={
                 <div className="flex items-center gap-2">
                   <Spinner />
-                  <span className="text-sm text-zinc-400 sm:text-base">
+                  <span className="text-sm text-ink-muted sm:text-base">
                     Loading contributors...
                   </span>
                 </div>
@@ -187,11 +187,11 @@ export default function OpenSource() {
             </RaisedButton>
           </Link>
         </div>
-        <p className="text-sm text-zinc-500 text-center pt-4">
+        <p className="text-sm text-ink-faint text-center pt-4">
           Considering self-hosted alternatives?{" "}
           <Link
             href="/compare/openclaw"
-            className="text-zinc-400 underline underline-offset-2 hover:text-zinc-200 transition-colors"
+            className="text-ink-muted underline underline-offset-2 hover:text-ink transition-colors"
           >
             GAIA vs OpenClaw.
           </Link>

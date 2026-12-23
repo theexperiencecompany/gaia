@@ -71,7 +71,7 @@ export function LiveViewPage({ code, token }: LiveViewPageProps) {
         };
 
   return (
-    <div className="flex h-dvh flex-col bg-zinc-950 text-zinc-200">
+    <div className="flex h-dvh flex-col bg-sunken text-ink">
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2.5 px-4 py-3">
         <Image
           src="/brand/gaia_wordmark_white.png"
@@ -81,7 +81,7 @@ export function LiveViewPage({ code, token }: LiveViewPageProps) {
           priority
           className="mr-auto h-6 w-auto"
         />
-        <div className="flex items-center gap-2 whitespace-nowrap text-[13px] text-zinc-400 sm:order-last">
+        <div className="flex items-center gap-2 whitespace-nowrap text-[13px] text-ink-muted sm:order-last">
           <span className={`size-2 rounded-full ${status.dot}`} />
           {status.label}
         </div>
@@ -89,7 +89,7 @@ export function LiveViewPage({ code, token }: LiveViewPageProps) {
         {keyboard && <div className="basis-full sm:basis-auto">{keyboard}</div>}
       </header>
       <main className="flex min-h-0 flex-1 items-start justify-center overflow-y-auto px-3.5 pb-3.5">
-        <div className="w-full max-w-6xl overflow-hidden rounded-xl bg-zinc-900">
+        <div className="w-full max-w-6xl overflow-hidden rounded-xl bg-inset">
           <LiveControl control={control}>
             <LiveScreen live={live} interactive />
           </LiveControl>

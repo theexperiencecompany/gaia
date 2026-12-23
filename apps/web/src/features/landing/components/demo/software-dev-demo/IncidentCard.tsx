@@ -21,15 +21,15 @@ const TIMELINE_ITEMS = [
     id: "inc-4",
     time: "14:35",
     text: "GitHub: Rollback PR #225 auto-drafted",
-    dotColor: "bg-zinc-500",
+    dotColor: "bg-ink-faint",
   },
 ];
 
 export default function IncidentCard() {
   return (
-    <div className="rounded-2xl bg-zinc-800 p-4">
+    <div className="rounded-2xl bg-card p-4">
       <div className="mb-3 flex items-center justify-between">
-        <span className="text-[11px] font-medium text-zinc-300">
+        <span className="text-[11px] font-medium text-ink-body">
           P1 Incident: /api/payments/webhook
         </span>
         <span className="rounded-full bg-red-500/15 px-2 py-0.5 text-[10px] font-medium text-red-400">
@@ -43,15 +43,15 @@ export default function IncidentCard() {
               <div className={`h-2 w-2 rounded-full ${item.dotColor}`} />
             </div>
             <div className="flex items-baseline gap-2">
-              <span className="shrink-0 font-mono text-[11px] text-zinc-500">
+              <span className="shrink-0 font-mono text-[11px] text-ink-faint">
                 {item.time}
               </span>
-              <span className="text-xs text-zinc-300">{item.text}</span>
+              <span className="text-xs text-ink-body">{item.text}</span>
             </div>
           </div>
         ))}
       </div>
-      <div className="mt-3 border-t border-zinc-700 pt-3">
+      <div className="mt-3 border-t border-line-strong pt-3">
         <span className="text-xs font-medium text-accent">
           Rollback PR ready: 1 click to merge
         </span>

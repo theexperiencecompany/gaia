@@ -32,7 +32,7 @@ export const AutoInvertIcon: React.FC<{
       <PackageOpenIcon
         width={displayWidth}
         height={displayHeight}
-        className={className ?? "text-zinc-400"}
+        className={className ?? "text-ink-muted"}
       />
     );
   }

@@ -71,7 +71,7 @@ function StatusLabel({ status }: { status: SourceStatus }) {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
-          className="text-xs text-zinc-500"
+          className="text-xs text-ink-faint"
         >
           searching...
         </m.span>
@@ -106,17 +106,15 @@ function StatusLabel({ status }: { status: SourceStatus }) {
 
 function SourceCard({ source, status }: SourceCardProps) {
   return (
-    <div className="flex items-center gap-3 rounded-xl bg-zinc-700/50 p-3">
+    <div className="flex items-center gap-3 rounded-xl bg-control p-3">
       <div
-        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${source.color} text-[10px] font-bold text-white`}
+        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${source.color} text-[10px] font-bold text-ink-strong`}
       >
         {source.initials}
       </div>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium text-zinc-200">
-          {source.title}
-        </p>
-        <p className="truncate text-xs text-zinc-500">{source.author}</p>
+        <p className="truncate text-sm font-medium text-ink">{source.title}</p>
+        <p className="truncate text-xs text-ink-faint">{source.author}</p>
       </div>
       <StatusLabel status={status} />
     </div>
@@ -225,14 +223,12 @@ export default function DeepResearchDemo() {
   return (
     <div
       ref={ref}
-      className="flex flex-col gap-3 overflow-hidden rounded-3xl bg-zinc-900 p-5"
+      className="flex flex-col gap-3 overflow-hidden rounded-3xl bg-panel p-5"
     >
       {/* Search query */}
-      <div className="rounded-xl bg-zinc-800 px-3 py-2.5">
-        <p className="text-xs text-zinc-500">Research query</p>
-        <p className="mt-0.5 text-sm font-medium text-zinc-200">
-          {SEARCH_QUERY}
-        </p>
+      <div className="rounded-xl bg-raised px-3 py-2.5">
+        <p className="text-xs text-ink-faint">Research query</p>
+        <p className="mt-0.5 text-sm font-medium text-ink">{SEARCH_QUERY}</p>
       </div>
 
       {/* Source cards */}

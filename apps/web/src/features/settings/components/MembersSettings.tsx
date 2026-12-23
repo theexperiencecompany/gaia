@@ -16,8 +16,8 @@ export function MembersSettings() {
   return (
     <SettingsPage>
       <div>
-        <h2 className="text-lg font-medium text-white">Members</h2>
-        <p className="mt-1 text-sm leading-relaxed text-zinc-400">
+        <h2 className="text-lg font-medium text-ink-strong">Members</h2>
+        <p className="mt-1 text-sm leading-relaxed text-ink-muted">
           Everyone here gets their own chats, tasks and connected apps. AI
           provider keys are shared, and only you can change them.
         </p>

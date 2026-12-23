@@ -182,10 +182,10 @@ export default async function ComparisonPage({ params }: PageProps) {
               size="lg"
             />
           </div>
-          <h1 className="mb-4 font-serif text-5xl font-normal text-white md:text-6xl">
+          <h1 className="mb-4 font-serif text-5xl font-normal text-ink-strong md:text-6xl">
             {t("comparisons.gaia_vs", { name: data.name })}
           </h1>
-          <p className="text-xl leading-relaxed text-zinc-400">
+          <p className="text-xl leading-relaxed text-ink-muted">
             {data.description}
           </p>
         </header>
@@ -194,13 +194,13 @@ export default async function ComparisonPage({ params }: PageProps) {
         <section className="mb-16">
           <ProseParagraphs
             text={data.intro}
-            className="text-lg leading-relaxed text-zinc-300"
+            className="text-lg leading-relaxed text-ink-body"
           />
         </section>
 
         {/* Comparison Table */}
         <section className="mb-16">
-          <h2 className="mb-6 text-3xl font-semibold text-white">
+          <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
             {t("comparisons.feature_comparison")}
           </h2>
           <GaiaVsTable
@@ -221,7 +221,7 @@ export default async function ComparisonPage({ params }: PageProps) {
               {data.gaiaAdvantages.map((advantage) => (
                 <li
                   key={advantage}
-                  className="flex items-start gap-3 text-zinc-300"
+                  className="flex items-start gap-3 text-ink-body"
                 >
                   <span className="mt-1 text-emerald-400">+</span>
                   <span>{advantage}</span>
@@ -230,14 +230,14 @@ export default async function ComparisonPage({ params }: PageProps) {
             </ul>
           </section>
           <section>
-            <h2 className="mb-4 text-2xl font-semibold text-zinc-400">
+            <h2 className="mb-4 text-2xl font-semibold text-ink-muted">
               {t("comparisons.where_excels", { name: data.name })}
             </h2>
             <ul className="space-y-3">
               {data.competitorAdvantages.map((advantage) => (
                 <li
                   key={advantage}
-                  className="flex items-start gap-3 text-zinc-400"
+                  className="flex items-start gap-3 text-ink-muted"
                 >
                   <span className="mt-1">+</span>
                   <span>{advantage}</span>
@@ -248,20 +248,20 @@ export default async function ComparisonPage({ params }: PageProps) {
         </div>
 
         {/* Verdict */}
-        <section className="mb-16 rounded-3xl bg-zinc-800 p-8">
-          <h2 className="mb-4 text-2xl font-semibold text-white">
+        <section className="mb-16 rounded-3xl bg-card p-8">
+          <h2 className="mb-4 text-2xl font-semibold text-ink-strong">
             {t("comparisons.the_verdict")}
           </h2>
           <ProseParagraphs
             text={data.verdict}
-            className="text-lg leading-relaxed text-zinc-300"
+            className="text-lg leading-relaxed text-ink-body"
           />
         </section>
 
         {/* Connect CTA: only rendered when the marketplace page exists */}
         {marketplacePath && (
-          <section className="mb-16 rounded-3xl bg-zinc-800 p-8">
-            <h2 className="mb-3 flex items-center gap-2.5 text-2xl font-semibold text-white">
+          <section className="mb-16 rounded-3xl bg-card p-8">
+            <h2 className="mb-3 flex items-center gap-2.5 text-2xl font-semibold text-ink-strong">
               <BrandIcon
                 name={data.name}
                 slug={data.slug}
@@ -270,7 +270,7 @@ export default async function ComparisonPage({ params }: PageProps) {
               />
               <span>Connect {data.name} to GAIA</span>
             </h2>
-            <p className="mb-6 leading-relaxed text-zinc-400">
+            <p className="mb-6 leading-relaxed text-ink-muted">
               Use {data.name} with your AI assistant: connect it in under two
               minutes, then automate {data.name} workflows in plain English.
             </p>
@@ -285,7 +285,7 @@ export default async function ComparisonPage({ params }: PageProps) {
 
         {/* FAQ */}
         <section className="mb-16">
-          <h2 className="mb-6 text-3xl font-semibold text-white">
+          <h2 className="mb-6 text-3xl font-semibold text-ink-strong">
             {t("common.faq")}
           </h2>
           <FAQAccordion faqs={data.faqs} />

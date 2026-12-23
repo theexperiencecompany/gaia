@@ -85,8 +85,8 @@ function ImageResults({ images }: { images: string[] }) {
           className={`relative z-10 flex h-32 w-32 shrink-0 flex-col items-center justify-center gap-1.5 shadow-sm ${tilt(shown.length)}`}
           variant="tertiary"
           shape="xl"
-          tone="dim"
-          hoverTone="white"
+          tone="body"
+          hoverTone="strong"
         >
           <Text className="text-base font-semibold">+{nextCount}</Text>
           <CircleArrowRight02Icon
@@ -116,7 +116,7 @@ function ImageItem({ url, index, isAlone, onPress, onError }: ImageItemProps) {
   return (
     <PopIn
       index={index}
-      className={`relative h-32 w-32 shrink-0 overflow-hidden rounded-2xl shadow-zinc-950 transition-transform duration-200 hover:z-10 hover:scale-105 ${isAlone ? "" : tilt(index)}`}
+      className={`relative h-32 w-32 shrink-0 overflow-hidden rounded-2xl transition-transform duration-200 hover:z-10 hover:scale-105 ${isAlone ? "" : tilt(index)}`}
     >
       <Press
         aria-label={`Open image ${index + 1}`}
@@ -133,7 +133,7 @@ function ImageItem({ url, index, isAlone, onPress, onError }: ImageItemProps) {
           alt={`Search result image ${index + 1}`}
           width={112}
           height={112}
-          className={`h-full w-full bg-zinc-800 object-cover transition ${isLoading ? "opacity-0" : "opacity-100"}`}
+          className={`h-full w-full bg-card object-cover transition ${isLoading ? "opacity-0" : "opacity-100"}`}
           onLoad={() => setIsLoading(false)}
           onError={onError}
         />
@@ -152,13 +152,13 @@ function Sources({ web }: { web: WebResult[] }) {
               {web.slice(0, STACKED_ICONS).map(({ url, title }) => (
                 <Box
                   key={url + title}
-                  className="flex size-5 items-center justify-center rounded-full bg-zinc-800"
+                  className="flex size-5 items-center justify-center rounded-full bg-card"
                 >
                   <Favicon host={safeUrl(url)?.hostname} />
                 </Box>
               ))}
             </Box>
-            <Text className="text-zinc-300">
+            <Text className="text-ink-body">
               {web.length} {web.length === 1 ? "source" : "sources"}
             </Text>
           </>

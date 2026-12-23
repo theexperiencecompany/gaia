@@ -55,8 +55,8 @@ export function Chart({ data: chart_data }: { data: ChartData }) {
     if (loadFailed) {
       // Same box as the spinner state so the card doesn't jump when swapping.
       return (
-        <div className="flex h-64 w-full flex-col items-center justify-center gap-2 rounded-lg bg-zinc-900">
-          <p className="text-xs text-zinc-500">Chart failed to load.</p>
+        <div className="flex h-64 w-full flex-col items-center justify-center gap-2 rounded-lg bg-inset">
+          <p className="text-xs text-ink-faint">Chart failed to load.</p>
           <GaiaButton
             size="sm"
             variant="default-soft"
@@ -68,7 +68,7 @@ export function Chart({ data: chart_data }: { data: ChartData }) {
       );
     }
     return (
-      <div className="flex h-64 w-full items-center justify-center rounded-lg bg-zinc-900">
+      <div className="flex h-64 w-full items-center justify-center rounded-lg bg-inset">
         <Spinner size="sm" />
       </div>
     );
@@ -140,8 +140,8 @@ export function Chart({ data: chart_data }: { data: ChartData }) {
         );
       default:
         return (
-          <div className="flex h-64 w-full items-center justify-center rounded-lg bg-zinc-900">
-            <p className="text-sm text-zinc-500">Unsupported chart type</p>
+          <div className="flex h-64 w-full items-center justify-center rounded-lg bg-inset">
+            <p className="text-sm text-ink-faint">Unsupported chart type</p>
           </div>
         );
     }

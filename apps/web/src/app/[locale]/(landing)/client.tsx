@@ -19,9 +19,9 @@ function SectionLoader() {
   return (
     <div className="w-full animate-pulse py-20">
       <div className="mx-auto max-w-4xl space-y-4 px-6">
-        <div className="h-8 w-1/3 rounded-lg bg-white/10" />
-        <div className="h-4 w-2/3 rounded bg-white/10" />
-        <div className="h-4 w-1/2 rounded bg-white/10" />
+        <div className="h-8 w-1/3 rounded-lg bg-tint" />
+        <div className="h-4 w-2/3 rounded bg-tint" />
+        <div className="h-4 w-1/2 rounded bg-tint" />
       </div>
     </div>
   );

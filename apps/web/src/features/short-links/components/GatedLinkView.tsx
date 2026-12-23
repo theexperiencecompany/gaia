@@ -52,7 +52,7 @@ export function GatedLinkView({ slug }: { slug: string }) {
   const resolution = outcome?.resolution;
   if (!resolution) {
     return (
-      <main className="flex min-h-dvh items-center justify-center bg-primary-bg">
+      <main className="flex min-h-dvh items-center justify-center bg-page">
         <Spinner size="lg" />
       </main>
     );

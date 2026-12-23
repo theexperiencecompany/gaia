@@ -265,11 +265,9 @@ export default function MemoryGraphDemo() {
           className="pointer-events-none absolute z-10"
           style={{ left: tooltip.x, top: tooltip.y }}
         >
-          <Card className="border border-zinc-600 bg-zinc-800 shadow-lg">
+          <Card className="border border-line-strong bg-card shadow-lg">
             <Card.Content className="p-2">
-              <div className="max-w-48 text-xs text-zinc-100">
-                {tooltip.content}
-              </div>
+              <div className="max-w-48 text-xs text-ink">{tooltip.content}</div>
             </Card.Content>
           </Card>
         </div>
@@ -278,11 +276,11 @@ export default function MemoryGraphDemo() {
       {/* Selected Node Info */}
       {selectedNode && (
         <div className="absolute bottom-2 left-2 z-10">
-          <Card className="border border-zinc-600 bg-zinc-800/90 backdrop-blur-sm">
+          <Card className="border border-line-strong bg-glass backdrop-blur-sm">
             <Card.Content className="p-2">
-              <div className="text-xs text-zinc-100">
+              <div className="text-xs text-ink">
                 <div className="font-semibold">{selectedNode.label}</div>
-                <div className="text-zinc-300">{selectedNode.description}</div>
+                <div className="text-ink-body">{selectedNode.description}</div>
               </div>
             </Card.Content>
           </Card>

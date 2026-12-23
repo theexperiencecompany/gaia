@@ -5,28 +5,28 @@ import type { ChatMessage } from "@/features/landing/components/demo/founders-de
 
 function ReminderConfirmationCard() {
   return (
-    <div className="rounded-2xl bg-zinc-800 p-4 w-fit min-w-[300px]">
-      <p className="text-sm font-semibold text-zinc-100 mb-3">
+    <div className="rounded-2xl bg-card p-4 w-fit min-w-[300px]">
+      <p className="text-sm font-semibold text-ink mb-3">
         Review sales pipeline
       </p>
       <div className="space-y-2">
-        <div className="rounded-2xl bg-zinc-900 p-3">
+        <div className="rounded-2xl bg-inset p-3">
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs text-zinc-500">Schedule</span>
-              <span className="text-xs font-medium text-zinc-200">
+              <span className="text-xs text-ink-faint">Schedule</span>
+              <span className="text-xs font-medium text-ink">
                 Every Monday at 9:00 AM
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-xs text-zinc-500">Timezone</span>
-              <span className="text-xs font-medium text-zinc-200">
+              <span className="text-xs text-ink-faint">Timezone</span>
+              <span className="text-xs font-medium text-ink">
                 America/New_York
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-xs text-zinc-500">Next</span>
-              <span className="text-xs font-medium text-zinc-200">
+              <span className="text-xs text-ink-faint">Next</span>
+              <span className="text-xs font-medium text-ink">
                 Monday, March 30 at 9:00 AM
               </span>
             </div>

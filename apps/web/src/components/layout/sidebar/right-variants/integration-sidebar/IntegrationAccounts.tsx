@@ -64,7 +64,7 @@ export function IntegrationAccounts({
 
   return (
     <div className="mt-3 flex flex-col gap-2">
-      <h2 className="text-sm font-medium text-zinc-300">Accounts</h2>
+      <h2 className="text-sm font-medium text-ink-body">Accounts</h2>
       {accounts.map((account) => (
         <IntegrationAccountRow
           key={account.id}

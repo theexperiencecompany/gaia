@@ -21,8 +21,8 @@ export function WeatherDetailItem({
         className="flex w-full flex-row items-start justify-between"
       >
         <Box className="flex flex-col">
-          <Box className="w-fit text-sm text-white/70">{label}</Box>
-          <Box className="w-fit font-medium text-white">{value}</Box>
+          <Box className="w-fit text-sm text-ink-muted">{label}</Box>
+          <Box className="w-fit font-medium text-ink-strong">{value}</Box>
         </Box>
         <Box>{icon}</Box>
       </Hint>

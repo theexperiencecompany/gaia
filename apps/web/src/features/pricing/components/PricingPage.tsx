@@ -55,11 +55,11 @@ export default function PricingPage({
       </div>
 
       <div className="relative z-1 flex w-full flex-col items-center gap-2 px-4 sm:px-6 lg:px-8">
-        <div className="flex w-full flex-col items-center justify-center gap-3 text-white">
+        <div className="flex w-full flex-col items-center justify-center gap-3 text-ink-strong">
           <h1 className="font-serif text-3xl sm:text-5xl lg:text-7xl font-normal text-center">
             <ProDailyPriceHeading afterPrice="a day to never do busywork again." />
           </h1>
-          <span className="max-w-2xl text-center text-base sm:text-xl font-light text-zinc-100">
+          <span className="max-w-2xl text-center text-base sm:text-xl font-light text-ink">
             The cheapest hire you'll ever make, whether you're running a company
             or just trying to get through your week.
           </span>
@@ -80,7 +80,7 @@ export default function PricingPage({
 
         <ComparisonGrid />
 
-        <div className="relative mb-10 w-full max-w-7xl overflow-hidden rounded-4xl bg-zinc-900/50 px-8 backdrop-blur-sm">
+        <div className="relative mb-10 w-full max-w-7xl overflow-hidden rounded-4xl bg-glass px-8 backdrop-blur-sm">
           <FAQAccordion />
         </div>
       </div>

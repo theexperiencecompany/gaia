@@ -104,7 +104,7 @@ function SheetDescription({
   return (
     <SheetPrimitive.Description
       data-slot="sheet-description"
-      className={cn("text-zinc-400 text-sm", className)}
+      className={cn("text-ink-muted text-sm", className)}
       {...props}
     />
   );

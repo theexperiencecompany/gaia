@@ -99,7 +99,7 @@ function IdentitySettingsSection({
               className: "cursor-pointer",
             })}
           >
-            <GaiaSelectValue className={toneVariants({ tone: "white" })} />
+            <GaiaSelectValue className={toneVariants({ tone: "strong" })} />
             <Select.Indicator />
           </Select.Trigger>
           <Select.Popover
@@ -134,8 +134,8 @@ function IdentitySettingsSection({
           <GaiaButton
             size="sm"
             variant="tertiary"
-            tone="dim"
-            className="bg-zinc-800/50 hover:bg-zinc-700/50"
+            tone="body"
+            className="bg-panel hover:bg-tint"
             onPress={handleAutoDetectTimezone}
             isDisabled={isUpdating}
           >
@@ -153,7 +153,7 @@ function IdentitySettingsSection({
                 className: "cursor-pointer",
               })}
             >
-              <GaiaSelectValue className={toneVariants({ tone: "white" })} />
+              <GaiaSelectValue className={toneVariants({ tone: "strong" })} />
               <Select.Indicator />
             </Select.Trigger>
             <Select.Popover
@@ -363,7 +363,7 @@ export default function PreferencesSettings({
                 className: "cursor-pointer",
               })}
             >
-              <GaiaSelectValue className={toneVariants({ tone: "white" })} />
+              <GaiaSelectValue className={toneVariants({ tone: "strong" })} />
               <Select.Indicator />
             </Select.Trigger>
             <Select.Popover
@@ -381,7 +381,7 @@ export default function PreferencesSettings({
                   >
                     <div>
                       <div className="text-sm font-medium">{style.label}</div>
-                      <div className="text-xs text-zinc-500">{style.hint}</div>
+                      <div className="text-xs text-ink-faint">{style.hint}</div>
                     </div>
                   </GaiaListBoxItem>
                 ))}

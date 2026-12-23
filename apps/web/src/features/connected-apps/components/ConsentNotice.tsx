@@ -8,10 +8,10 @@ interface ConsentNoticeProps {
 
 export function ConsentNotice({ icon, title, body }: ConsentNoticeProps) {
   return (
-    <div className="flex flex-col items-center gap-3 rounded-2xl bg-zinc-800 p-8 text-center">
+    <div className="flex flex-col items-center gap-3 rounded-2xl bg-card p-8 text-center">
       {icon}
       <h2 className="text-lg font-medium">{title}</h2>
-      <p className="text-pretty text-sm text-zinc-400">{body}</p>
+      <p className="text-pretty text-sm text-ink-muted">{body}</p>
     </div>
   );
 }

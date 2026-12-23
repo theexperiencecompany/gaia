@@ -93,7 +93,7 @@ export function FeaturesGrid({ children }: { children?: ReactNode }) {
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.7, ease, delay: 0.1 }}
-          className="font-serif relative z-10 mb-6 max-w-4xl text-5xl font-normal leading-[1.1] text-white sm:text-6xl md:text-7xl"
+          className="font-serif relative z-10 mb-6 max-w-4xl text-5xl font-normal leading-[1.1] text-ink-strong sm:text-6xl md:text-7xl"
         >
           Everything GAIA can do.
         </m.h1>
@@ -102,7 +102,7 @@ export function FeaturesGrid({ children }: { children?: ReactNode }) {
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.7, ease, delay: 0.2 }}
-          className="relative z-10 mb-10 max-w-2xl text-xl font-light leading-relaxed text-white"
+          className="relative z-10 mb-10 max-w-2xl text-xl font-light leading-relaxed text-ink-strong"
         >
           Everything GAIA can do across AI intelligence, productivity,
           automation, integrations, and every platform you use.
@@ -190,7 +190,7 @@ export function FeaturesGrid({ children }: { children?: ReactNode }) {
                     >
                       <Link
                         href={`/features/${feature.slug}`}
-                        className="flex h-full flex-col rounded-2xl bg-zinc-800/50 p-5 transition-colors hover:bg-zinc-800"
+                        className="flex h-full flex-col rounded-2xl bg-panel p-5 transition-colors hover:bg-card-hover"
                       >
                         <div className="flex items-center justify-between">
                           <div
@@ -204,13 +204,13 @@ export function FeaturesGrid({ children }: { children?: ReactNode }) {
                           </div>
                           <ArrowRight02Icon
                             size={16}
-                            className="text-zinc-500"
+                            className="text-ink-faint"
                           />
                         </div>
-                        <p className="mt-3 text-sm font-medium text-zinc-100">
+                        <p className="mt-3 text-sm font-medium text-ink">
                           {feature.title}
                         </p>
-                        <p className="mt-1 text-xs font-light leading-relaxed text-zinc-400">
+                        <p className="mt-1 text-xs font-light leading-relaxed text-ink-muted">
                           {feature.tagline}
                         </p>
                       </Link>

@@ -113,8 +113,8 @@ export default function WorkflowsSection() {
                 className={cn(
                   "cursor-pointer rounded-full px-3 py-1 text-xs font-medium transition-colors",
                   slide === s.id
-                    ? "bg-white text-zinc-900 shadow-sm"
-                    : "text-zinc-500 hover:text-zinc-700",
+                    ? "bg-white text-black shadow-sm"
+                    : "text-ink-faint hover:text-ink-ghost",
                 )}
               >
                 {s.label}

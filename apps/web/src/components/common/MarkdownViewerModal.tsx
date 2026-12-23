@@ -39,7 +39,7 @@ function renderBody({
     return (
       <div className="flex flex-col items-center gap-2 py-12 text-center">
         <AlertCircleIcon width={28} height={28} className="text-red-400" />
-        <p className="text-sm text-zinc-400">{errorMessage}</p>
+        <p className="text-sm text-ink-muted">{errorMessage}</p>
       </div>
     );
   }
@@ -47,7 +47,7 @@ function renderBody({
     return <MarkdownRenderer content={content} className="text-sm" />;
   }
   return (
-    <p className="py-8 text-center text-sm text-zinc-500">
+    <p className="py-8 text-center text-sm text-ink-faint">
       No content available.
     </p>
   );
@@ -74,14 +74,14 @@ const MarkdownViewerModal: React.FC<MarkdownViewerModalProps> = ({
           <Modal.Dialog
             className={modalVariants({
               size: "3xl",
-              className: "bg-zinc-900 border border-zinc-800",
+              className: "bg-inset border border-line",
             })}
           >
             <Modal.CloseTrigger aria-label="Close" />
-            <Modal.Header className="border-b border-zinc-800 pb-3">
+            <Modal.Header className="border-b border-line pb-3">
               <Modal.Heading
                 className={toneVariants({
-                  tone: "bright",
+                  tone: "ink",
                   className: "text-sm font-medium",
                 })}
               >

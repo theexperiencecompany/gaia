@@ -47,16 +47,16 @@ export default function Pins() {
                 </div>
               ) : (
                 <div className="flex h-[90vh] flex-col items-center justify-center text-center">
-                  <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-zinc-800">
-                    <PinIcon className="h-8 w-8 text-zinc-500" />
+                  <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-card">
+                    <PinIcon className="h-8 w-8 text-ink-faint" />
                   </div>
                   <div>
-                    <h3 className="text-lg font-medium text-white">
+                    <h3 className="text-lg font-medium text-ink-strong">
                       {searchQuery.trim().length > 0
                         ? "No pins match your search"
                         : "No pinned messages yet"}
                     </h3>
-                    <p className="mt-1 text-sm text-zinc-400">
+                    <p className="mt-1 text-sm text-ink-muted">
                       {searchQuery.trim().length > 0
                         ? "Try adjusting your search terms or clear the filter"
                         : "PinIcon important messages during conversations to find them easily later"}
@@ -79,7 +79,7 @@ export default function Pins() {
             value={searchQuery}
             onChange={setSearchQuery}
           >
-            <SearchField.Group className="h-12 border-2 border-zinc-700 pr-1 text-base">
+            <SearchField.Group className="h-12 border-2 border-line-strong pr-1 text-base">
               <SearchField.Input placeholder="Enter a message to filter pins" />
               <SearchField.ClearButton />
             </SearchField.Group>

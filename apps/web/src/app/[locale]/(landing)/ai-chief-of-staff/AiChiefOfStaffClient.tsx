@@ -145,7 +145,7 @@ export default function AiChiefOfStaffClient() {
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.7, ease, delay: 0.1 }}
-          className="font-serif relative z-10 mb-6 max-w-4xl text-5xl font-normal leading-[1.1] text-white sm:text-6xl md:text-7xl"
+          className="font-serif relative z-10 mb-6 max-w-4xl text-5xl font-normal leading-[1.1] text-ink-strong sm:text-6xl md:text-7xl"
         >
           Your AI Chief of Staff
           <br />
@@ -155,7 +155,7 @@ export default function AiChiefOfStaffClient() {
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.7, ease, delay: 0.2 }}
-          className="relative z-10 mb-10 max-w-2xl text-xl font-light leading-relaxed text-white"
+          className="relative z-10 mb-10 max-w-2xl text-xl font-light leading-relaxed text-ink-strong"
         >
           A great chief of staff handles your operational overhead so you can
           focus on what only you can do. GAIA does the same: for a fraction of
@@ -192,14 +192,11 @@ export default function AiChiefOfStaffClient() {
         <div className="w-full max-w-3xl">
           <div className="grid gap-4 text-left sm:grid-cols-2">
             {capabilities.map((cap) => (
-              <div
-                key={cap.headline}
-                className="rounded-2xl bg-zinc-800/60 p-6"
-              >
-                <h3 className="mb-2 font-semibold text-white">
+              <div key={cap.headline} className="rounded-2xl bg-panel p-6">
+                <h3 className="mb-2 font-semibold text-ink-strong">
                   {cap.headline}
                 </h3>
-                <p className="text-sm leading-relaxed text-zinc-400">
+                <p className="text-sm leading-relaxed text-ink-muted">
                   {cap.body}
                 </p>
               </div>
@@ -227,14 +224,14 @@ export default function AiChiefOfStaffClient() {
             {whoItsFor.map((item) => (
               <div
                 key={item.title}
-                className="flex items-start gap-4 rounded-2xl bg-zinc-800/60 p-6"
+                className="flex items-start gap-4 rounded-2xl bg-panel p-6"
               >
                 <span className="mt-0.5 shrink-0 text-emerald-400">
                   &#x2714;
                 </span>
                 <div>
-                  <p className="font-semibold text-white">{item.title}</p>
-                  <p className="mt-1 text-sm leading-relaxed text-zinc-400">
+                  <p className="font-semibold text-ink-strong">{item.title}</p>
+                  <p className="mt-1 text-sm leading-relaxed text-ink-muted">
                     {item.description}
                   </p>
                 </div>
@@ -263,23 +260,23 @@ export default function AiChiefOfStaffClient() {
             {dayInTheLife.map((block, index) => (
               <div key={block.time} className="flex gap-6">
                 <div className="flex flex-col items-center">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-zinc-800 text-xs font-semibold text-zinc-300">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-card text-xs font-semibold text-ink-body">
                     {index + 1}
                   </div>
                   {index < dayInTheLife.length - 1 && (
-                    <div className="mt-1 h-full w-px bg-zinc-700" />
+                    <div className="mt-1 h-full w-px bg-control" />
                   )}
                 </div>
                 <div className="pb-8">
                   <div className="mb-1 flex items-center gap-3">
-                    <span className="text-sm font-medium text-zinc-500">
+                    <span className="text-sm font-medium text-ink-faint">
                       {block.time}
                     </span>
-                    <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-xs font-medium text-zinc-300">
+                    <span className="rounded-full bg-card px-2 py-0.5 text-xs font-medium text-ink-body">
                       {block.label}
                     </span>
                   </div>
-                  <p className="text-zinc-300">{block.description}</p>
+                  <p className="text-ink-body">{block.description}</p>
                 </div>
               </div>
             ))}
@@ -289,10 +286,10 @@ export default function AiChiefOfStaffClient() {
 
       {/* FAQ */}
       <section className="mx-auto w-full max-w-3xl px-6 py-20 sm:py-28">
-        <h2 className="mb-2 text-center font-serif text-4xl font-normal text-white sm:text-5xl">
+        <h2 className="mb-2 text-center font-serif text-4xl font-normal text-ink-strong sm:text-5xl">
           Frequently asked questions
         </h2>
-        <p className="mb-10 text-center text-zinc-400">
+        <p className="mb-10 text-center text-ink-muted">
           Everything you need to know about GAIA as your AI chief of staff.
         </p>
         <FAQAccordion faqs={faqs} />

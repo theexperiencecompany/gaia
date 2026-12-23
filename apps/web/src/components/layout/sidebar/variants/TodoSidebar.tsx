@@ -126,8 +126,8 @@ function SidebarSection({
             fullWidth
             className="justify-start text-start text-sm"
             variant={activeItem === item.href ? "tertiary" : "ghost"}
-            tone={activeItem === item.href ? "dim" : "faint"}
-            hoverTone={activeItem === item.href ? "none" : "dim"}
+            tone={activeItem === item.href ? "body" : "faint"}
+            hoverTone={activeItem === item.href ? "none" : "body"}
             inset="tight"
             size="sm"
             onPress={() => onItemClick(item)}
@@ -145,7 +145,7 @@ function SidebarSection({
             <Spinner />
           </div>
         ) : (
-          <div className="text-center text-xs text-zinc-500 italic">
+          <div className="text-center text-xs text-ink-faint italic">
             {emptyState.message}
           </div>
         )
@@ -265,22 +265,6 @@ export default function TodoSidebar() {
         <TodoModal mode="add" />
 
         {/* TODO: fix implementation on backend then integrate. */}
-        {/* <form onSubmit={handleSearch} className="mb-4">
-          <Input
-            placeholder="search tasks..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            startContent={
-              <SearchIcon className="h-4 w-4 text-zinc-500" />
-            }
-            size="sm"
-            radius="sm"
-            classNames={{
-              input: "text-xs",
-              inputWrapper: "h-8",
-            }}
-          />
-        </form> */}
 
         {isInitialLoad && loading ? (
           <div className="flex h-[400px] w-full items-center justify-center">

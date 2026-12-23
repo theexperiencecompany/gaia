@@ -203,7 +203,7 @@ export default function DemoSettingsDropdown({
               >
                 <CloudDownloadIcon className={ic} />
                 Download for Desktop
-                <ChevronRight className="ml-auto h-4 w-4 text-zinc-500" />
+                <ChevronRight className="ml-auto h-4 w-4 text-ink-faint" />
               </Dropdown.Item>
               <Dropdown.Item
                 id="resources"
@@ -214,7 +214,7 @@ export default function DemoSettingsDropdown({
               >
                 <BookOpen02Icon className={ic} />
                 Resources
-                <ChevronRight className="ml-auto h-4 w-4 text-zinc-500" />
+                <ChevronRight className="ml-auto h-4 w-4 text-ink-faint" />
               </Dropdown.Item>
               <Dropdown.Item
                 id="support"
@@ -225,7 +225,7 @@ export default function DemoSettingsDropdown({
               >
                 <CustomerService01Icon className={ic} />
                 Support
-                <ChevronRight className="ml-auto h-4 w-4 text-zinc-500" />
+                <ChevronRight className="ml-auto h-4 w-4 text-ink-faint" />
               </Dropdown.Item>
               <Dropdown.Item
                 id="settings"

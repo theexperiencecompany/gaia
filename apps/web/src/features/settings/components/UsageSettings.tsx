@@ -39,11 +39,11 @@ export default function UsageSettings() {
 
 function UsageError({ onRetry }: { onRetry: () => void }) {
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col items-center gap-3 rounded-2xl bg-zinc-900/60 p-10 text-center">
-      <p className="text-sm font-medium text-zinc-200">
+    <div className="mx-auto flex w-full max-w-2xl flex-col items-center gap-3 rounded-2xl bg-panel p-10 text-center">
+      <p className="text-sm font-medium text-ink">
         Couldn&apos;t load your usage
       </p>
-      <p className="max-w-sm text-xs text-zinc-500">
+      <p className="max-w-sm text-xs text-ink-faint">
         Your usage is still being tracked. This page just couldn&apos;t reach
         it. Try again in a moment.
       </p>
@@ -66,7 +66,7 @@ function UsageSkeleton() {
       {/* Upgrade banner */}
       <Skeleton className="h-[62px] w-full rounded-2xl" />
       {/* Hero: gauge + copy */}
-      <div className="flex items-center gap-5 rounded-2xl bg-zinc-900/60 p-4">
+      <div className="flex items-center gap-5 rounded-2xl bg-panel p-4">
         <Skeleton className="size-32 shrink-0 rounded-full" />
         <div className="flex-1">
           <Skeleton className="h-3.5 w-28 rounded-full" />
@@ -77,7 +77,7 @@ function UsageSkeleton() {
       {/* Stats row */}
       <div className="grid grid-cols-3 gap-3">
         {[0, 1, 2].map((i) => (
-          <div key={i} className="rounded-2xl bg-zinc-900/60 p-4">
+          <div key={i} className="rounded-2xl bg-panel p-4">
             <Skeleton className="h-3 w-20 rounded-full" />
             <Skeleton className="mt-3 h-7 w-16 rounded-lg" />
             <Skeleton className="mt-2 h-3 w-24 rounded-full" />
@@ -85,28 +85,28 @@ function UsageSkeleton() {
         ))}
       </div>
       {/* Monthly trend */}
-      <div className="rounded-2xl bg-zinc-900/60 p-5">
+      <div className="rounded-2xl bg-panel p-5">
         <Skeleton className="h-4 w-44 rounded-full" />
         <Skeleton className="mt-4 aspect-[16/6] w-full rounded-xl" />
       </div>
       {/* Day-by-day + badge */}
       <div className="flex items-stretch gap-4">
-        <div className="min-w-0 flex-1 rounded-2xl bg-zinc-900/60 p-5">
+        <div className="min-w-0 flex-1 rounded-2xl bg-panel p-5">
           <Skeleton className="h-4 w-28 rounded-full" />
           <Skeleton className="mt-4 h-28 w-full rounded-xl" />
         </div>
-        <div className="flex w-44 shrink-0 flex-col items-center rounded-2xl bg-zinc-900/60 p-4">
+        <div className="flex w-44 shrink-0 flex-col items-center rounded-2xl bg-panel p-4">
           <Skeleton className="size-28 rounded-full" />
           <Skeleton className="mt-3 h-4 w-20 rounded-full" />
         </div>
       </div>
       {/* Activity heatmap */}
-      <div className="rounded-2xl bg-zinc-900/60 p-5">
+      <div className="rounded-2xl bg-panel p-5">
         <Skeleton className="h-4 w-64 rounded-full" />
         <Skeleton className="mt-4 h-32 w-full rounded-xl" />
       </div>
       {/* Tools */}
-      <div className="rounded-2xl bg-zinc-900/60 p-5">
+      <div className="rounded-2xl bg-panel p-5">
         <div className="flex items-center justify-between">
           <Skeleton className="h-4 w-16 rounded-full" />
           <Skeleton className="h-6 w-28 rounded-full" />

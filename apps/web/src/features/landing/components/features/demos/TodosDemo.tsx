@@ -7,11 +7,11 @@ import type { ChatMessage } from "../../demo/founders-demo/types";
 
 function TaskCreatedCard() {
   return (
-    <div className="rounded-2xl bg-zinc-800 p-4">
-      <div className="rounded-2xl bg-zinc-900 p-3">
+    <div className="rounded-2xl bg-card p-4">
+      <div className="rounded-2xl bg-inset p-3">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium text-zinc-200">
+            <p className="text-sm font-medium text-ink">
               Call Alex about Q4 budget review
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-1.5">

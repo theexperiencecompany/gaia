@@ -21,12 +21,12 @@ function getButtonStyle(
   hasContent: boolean,
   isUploading: boolean,
 ): { bg: "default" | "primary"; contentColor: string } {
-  if (showStop) return { bg: "default", contentColor: "text-zinc-300" };
+  if (showStop) return { bg: "default", contentColor: "text-ink-body" };
   // An in-flight upload holds the send, so it must read as muted/not-ready
   // rather than the live primary fill even though there is content.
   if (hasContent && !isUploading)
     return { bg: "primary", contentColor: "text-black" };
-  return { bg: "default", contentColor: "text-zinc-500" };
+  return { bg: "default", contentColor: "text-ink-faint" };
 }
 
 const MODE_ARIA_LABEL = {

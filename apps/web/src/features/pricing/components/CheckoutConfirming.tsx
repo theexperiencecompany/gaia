@@ -13,11 +13,11 @@ interface CheckoutConfirmingProps {
  *  not the overlay's own events — is what stands between paying and paid. */
 export function CheckoutConfirming({ isLate }: CheckoutConfirmingProps) {
   return (
-    <div className="flex flex-col items-center gap-3 rounded-2xl bg-zinc-800/50 p-5 text-center">
+    <div className="flex flex-col items-center gap-3 rounded-2xl bg-panel p-5 text-center">
       <Spinner size="sm" />
       <p className="text-sm font-normal">Confirming your payment…</p>
       {isLate && (
-        <p className="text-balance text-xs font-light text-zinc-400">
+        <p className="text-balance text-xs font-light text-ink-muted">
           This is taking longer than expected — your access unlocks the moment
           payment lands.
         </p>

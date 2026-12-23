@@ -120,7 +120,7 @@ export default function ScheduledFieldChip({
     >
       {({ onClose }) => (
         <div className="p-1">
-          <div className="border-0 bg-zinc-900 p-3 flex flex-col gap-2">
+          <div className="border-0 bg-panel p-3 flex flex-col gap-2">
             <Input
               type="date"
               value={dateInputValue}

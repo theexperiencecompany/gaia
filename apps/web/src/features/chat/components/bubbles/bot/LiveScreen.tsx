@@ -34,7 +34,7 @@ export function LiveScreen({ live, interactive }: LiveScreenProps) {
         )}
       </div>
       {live.status !== "live" && (
-        <div className="flex items-center gap-2 px-3 py-2 text-xs text-zinc-400">
+        <div className="flex items-center gap-2 px-3 py-2 text-xs text-ink-muted">
           {live.status === "connecting" && (
             <Spinner size="sm" color="current" />
           )}

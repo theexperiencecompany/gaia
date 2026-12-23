@@ -22,7 +22,7 @@ export function WorkflowDraftCard({ draft, approval }: WorkflowDraftCardProps) {
   return (
     <>
       {showCard && (
-        <Box className="group relative z-1 flex w-full max-w-md flex-col gap-3 rounded-3xl border border-dashed border-warning/40 bg-zinc-800/40 p-4 backdrop-blur-lg transition-colors hover:bg-zinc-700/50">
+        <Box className="group relative z-1 flex w-full max-w-md flex-col gap-3 rounded-3xl border border-dashed border-warning/40 bg-glass p-4 backdrop-blur-lg transition-colors hover:bg-card-hover">
           <Chip
             size="sm"
             variant="soft"
@@ -53,18 +53,18 @@ export function WorkflowDraftCard({ draft, approval }: WorkflowDraftCardProps) {
               <WorkflowTriggerChip trigger={trigger} />
             </Box>
 
-            <Paragraph className="line-clamp-2 text-xs leading-relaxed text-zinc-400">
+            <Paragraph className="line-clamp-2 text-xs leading-relaxed text-ink-muted">
               {draft.description}
             </Paragraph>
 
             {trigger.type === "integration" && draft.runs_only_when && (
-              <Paragraph className="line-clamp-2 text-xs leading-relaxed text-zinc-400">
+              <Paragraph className="line-clamp-2 text-xs leading-relaxed text-ink-muted">
                 Runs only when: {draft.runs_only_when}
               </Paragraph>
             )}
 
             {trigger.type === "integration" && (
-              <Paragraph className="text-xs text-zinc-500">
+              <Paragraph className="text-xs text-ink-faint">
                 Configure trigger settings to complete setup
               </Paragraph>
             )}

@@ -34,7 +34,7 @@ export function DeliverySegments<D extends WorkflowDelivery>({
     <fieldset
       aria-label={label}
       className={cn(
-        "flex flex-col gap-1 rounded-xl bg-zinc-800/60 p-1 sm:flex-row",
+        "flex flex-col gap-1 rounded-xl bg-panel p-1 sm:flex-row",
         isInvalid && "ring-1 ring-danger",
         className,
       )}
@@ -48,7 +48,7 @@ export function DeliverySegments<D extends WorkflowDelivery>({
             fullWidth
             shape="md"
             variant={isSelected ? "default-solid" : "ghost"}
-            tone={isSelected ? "strong" : "muted"}
+            tone={isSelected ? "ink" : "muted"}
             aria-pressed={isSelected}
             isDisabled={isDisabled?.(delivery)}
             onPress={() => onChange(delivery)}

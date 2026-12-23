@@ -45,13 +45,13 @@ function Calendar({
         nav: "flex items-center gap-1",
         nav_button: cn(
           buttonVariants({ variant: "ghost" }),
-          "size-7 bg-transparent p-0 opacity-50 hover:opacity-100 hover:bg-zinc-700",
+          "size-7 bg-transparent p-0 opacity-50 hover:opacity-100 hover:bg-tint",
         ),
         nav_button_previous: "absolute left-1",
         nav_button_next: "absolute right-1",
         table: "w-full border-collapse space-x-1",
         head_row: "flex",
-        head_cell: "text-zinc-400 rounded-md w-8 font-normal text-[0.8rem]",
+        head_cell: "text-ink-muted rounded-md w-8 font-normal text-[0.8rem]",
         row: "flex w-full mt-2",
         cell: cn(
           "relative p-0 text-center text-sm focus-within:relative focus-within:z-20",
@@ -62,7 +62,7 @@ function Calendar({
         day: cn(
           buttonVariants({ variant: "ghost" }),
           "size-8 p-0 font-normal cursor-pointer transition-colors",
-          "hover:bg-zinc-700 hover:text-zinc-100",
+          "hover:bg-tint hover:text-ink",
           "aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
           props.mode === "single" && "aria-selected:rounded-md",
         ),
@@ -73,8 +73,8 @@ function Calendar({
         day_selected:
           "bg-accent text-accent-foreground hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground",
         day_outside:
-          "day-outside text-zinc-400 opacity-50 aria-selected:text-zinc-400 aria-selected:opacity-30",
-        day_disabled: "text-zinc-400 opacity-50",
+          "day-outside text-ink-muted opacity-50 aria-selected:text-ink-muted aria-selected:opacity-30",
+        day_disabled: "text-ink-muted opacity-50",
         day_range_middle: "rounded-none",
         day_hidden: "invisible",
         ...classNames,

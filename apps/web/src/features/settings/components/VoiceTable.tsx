@@ -122,8 +122,8 @@ function VoiceCell({
               aria-label={
                 voice.starred ? `Unstar ${voice.name}` : `Star ${voice.name}`
               }
-              tone="subtle"
-              hoverTone={voice.starred ? "none" : "dim"}
+              tone="ghost"
+              hoverTone={voice.starred ? "none" : "body"}
               className={cn(
                 voice.starred && "text-yellow-400 hover:text-yellow-300",
               )}
@@ -134,7 +134,7 @@ function VoiceCell({
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <p className="truncate text-sm text-white">{voice.name}</p>
+              <p className="truncate text-sm text-ink-strong">{voice.name}</p>
               {inlineGender && <GenderIcon gender={voice.gender} />}
               {voice.isSelected && (
                 <CheckmarkCircle02Icon className="h-4 w-4 shrink-0 text-accent" />
@@ -142,7 +142,7 @@ function VoiceCell({
             </div>
             <p
               className={cn(
-                "mt-0.5 text-xs text-zinc-500",
+                "mt-0.5 text-xs text-ink-faint",
                 wrapText ? "whitespace-normal break-words" : "truncate",
               )}
             >
@@ -155,13 +155,13 @@ function VoiceCell({
       return (
         <div className="flex items-center gap-1.5">
           <GenderIcon gender={voice.gender} />
-          <span className="text-sm text-zinc-400">{voice.gender}</span>
+          <span className="text-sm text-ink-muted">{voice.gender}</span>
         </div>
       );
     case "language":
       return (
         <div className="flex items-center gap-1.5">
-          <span className="text-sm text-zinc-400">{voice.language}</span>
+          <span className="text-sm text-ink-muted">{voice.language}</span>
           {voice.languages.length > 1 && (
             <Tooltip>
               <Tooltip.Trigger>
@@ -197,9 +197,9 @@ function VoiceCell({
               <Avatar.Fallback />
             </Avatar>
           ) : (
-            <Globe02Icon className="h-5 w-5 shrink-0 text-zinc-500" />
+            <Globe02Icon className="h-5 w-5 shrink-0 text-ink-faint" />
           )}
-          <span className="text-sm text-zinc-400">{voice.accent}</span>
+          <span className="text-sm text-ink-muted">{voice.accent}</span>
         </div>
       );
     case "preview": {

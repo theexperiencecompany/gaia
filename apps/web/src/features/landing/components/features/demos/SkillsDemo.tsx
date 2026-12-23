@@ -61,7 +61,7 @@ interface AnimatingBadgeProps {
 
 function AnimatingBadge({ started, onComplete }: AnimatingBadgeProps) {
   return (
-    <div className="shrink-0 w-24 h-4 rounded-full bg-zinc-700 overflow-hidden">
+    <div className="shrink-0 w-24 h-4 rounded-full bg-control overflow-hidden">
       {started && (
         <m.div
           className="h-full rounded-full bg-cyan-400"
@@ -94,16 +94,16 @@ function SkillRow({
 }: SkillRowProps) {
   return (
     <div
-      className={`flex items-center gap-3 py-3 ${!isLast ? "border-b border-zinc-800" : ""}`}
+      className={`flex items-center gap-3 py-3 ${!isLast ? "border-b border-line" : ""}`}
     >
-      <div className="rounded-lg bg-zinc-700 w-8 h-8 shrink-0 flex items-center justify-center">
-        <span className="text-xs font-semibold text-zinc-300">
+      <div className="rounded-lg bg-control w-8 h-8 shrink-0 flex items-center justify-center">
+        <span className="text-xs font-semibold text-ink-body">
           {skill.name[0]}
         </span>
       </div>
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium text-zinc-200">{skill.name}</p>
-        <p className="text-xs text-zinc-500">{skill.description}</p>
+        <p className="text-sm font-medium text-ink">{skill.name}</p>
+        <p className="text-xs text-ink-faint">{skill.description}</p>
       </div>
       <AnimatePresence mode="wait">
         {skill.status === "installed" ? (
@@ -154,7 +154,7 @@ export default function SkillsDemo() {
   }
 
   return (
-    <div ref={containerRef} className="rounded-2xl bg-zinc-800 px-4">
+    <div ref={containerRef} className="rounded-2xl bg-card px-4">
       {SKILLS.map((skill, index) => (
         <SkillRow
           key={skill.id}

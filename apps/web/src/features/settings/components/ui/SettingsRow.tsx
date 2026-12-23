@@ -23,7 +23,7 @@ export function SettingsRow({
   variant = "default",
   icon,
 }: SettingsRowProps) {
-  const labelColor = variant === "danger" ? "text-red-400" : "text-white";
+  const labelColor = variant === "danger" ? "text-red-400" : "text-ink-strong";
 
   const inner = (
     <>
@@ -32,7 +32,7 @@ export function SettingsRow({
         <div className="min-w-0 flex-1">
           <p className={cn("text-sm", labelColor)}>{label}</p>
           {description && (
-            <p className="mt-0.5 text-xs text-zinc-500">{description}</p>
+            <p className="mt-0.5 text-xs text-ink-faint">{description}</p>
           )}
         </div>
       </div>
@@ -47,8 +47,7 @@ export function SettingsRow({
   const base = cn(
     "flex px-4 py-3.5",
     stacked ? "flex-col" : "items-center justify-between",
-    onClick &&
-      "cursor-pointer transition-colors hover:bg-zinc-800/60 active:bg-zinc-800",
+    onClick && "cursor-pointer transition-colors hover:bg-tint active:bg-tint",
     className,
   );
 

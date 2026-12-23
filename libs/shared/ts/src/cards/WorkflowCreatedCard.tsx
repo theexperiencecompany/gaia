@@ -14,7 +14,7 @@ export function WorkflowCreatedCard({ workflow }: WorkflowCreatedCardProps) {
 
   return (
     <>
-      <Box className="group relative z-1 flex w-full max-w-md flex-col gap-3 rounded-3xl bg-zinc-800/40 p-4 outline-1 outline-zinc-800/50 backdrop-blur-lg">
+      <Box className="group relative z-1 flex w-full max-w-md flex-col gap-3 rounded-3xl bg-glass p-4 outline-1 outline-line backdrop-blur-lg">
         <Box className="flex items-start justify-between gap-3">
           <Box className="flex items-center gap-3">
             <Box className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-success/15">
@@ -24,7 +24,7 @@ export function WorkflowCreatedCard({ workflow }: WorkflowCreatedCardProps) {
               <Text className="line-clamp-2 text-base font-medium leading-tight">
                 {workflow.title}
               </Text>
-              <Text className="text-xs text-zinc-500">Workflow Created</Text>
+              <Text className="text-xs text-ink-faint">Workflow Created</Text>
             </Box>
           </Box>
           <Chip
@@ -37,7 +37,7 @@ export function WorkflowCreatedCard({ workflow }: WorkflowCreatedCardProps) {
             Created
           </Chip>
         </Box>
-        <Paragraph className="line-clamp-2 text-xs leading-relaxed text-zinc-400">
+        <Paragraph className="line-clamp-2 text-xs leading-relaxed text-ink-muted">
           {workflow.description}
         </Paragraph>
         <WorkflowTriggerChip trigger={workflow.trigger_config} />

@@ -27,7 +27,7 @@ function Message({ state }: { state: LinkUnavailableState }) {
   if (state.denial === "link_sign_in_required") {
     return (
       <>
-        <h1 className="text-2xl font-medium text-balance text-white">
+        <h1 className="text-2xl font-medium text-balance text-ink-strong">
           {LINK_CONSTANTS.pageCopy.link_sign_in_required}
         </h1>
         <LinkButton
@@ -43,10 +43,10 @@ function Message({ state }: { state: LinkUnavailableState }) {
   if (state.denial === "link_forbidden") {
     return (
       <>
-        <h1 className="text-2xl font-medium text-balance text-white">
+        <h1 className="text-2xl font-medium text-balance text-ink-strong">
           {LINK_CONSTANTS.pageCopy.link_forbidden}
         </h1>
-        <p className="max-w-sm text-sm text-pretty text-zinc-400">
+        <p className="max-w-sm text-sm text-pretty text-ink-muted">
           You're signed in as {state.signedInAs}.
         </p>
         <div className="mt-3 flex flex-wrap justify-center gap-2">
@@ -60,7 +60,7 @@ function Message({ state }: { state: LinkUnavailableState }) {
   }
   return (
     <>
-      <h1 className="text-2xl font-medium text-balance text-white">
+      <h1 className="text-2xl font-medium text-balance text-ink-strong">
         {LINK_CONSTANTS.pageCopy[state.denial]}
       </h1>
       <LinkButton href="/" variant="primary" className="mt-3">

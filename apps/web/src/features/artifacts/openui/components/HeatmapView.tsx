@@ -38,7 +38,7 @@ export function HeatmapView(props: z.infer<typeof heatmapSchema>) {
                     <td
                       key={column}
                       title={`${row} ${column}: ${value}`}
-                      className={`h-7 min-w-7 rounded text-center ${share > HEAT_DARK_TEXT ? "text-white" : ""}`}
+                      className={`h-7 min-w-7 rounded text-center ${share > HEAT_DARK_TEXT ? "text-ink-strong" : ""}`}
                       style={{
                         background: `color-mix(in srgb, ${FIRST_COLOUR} ${Math.round((HEAT_FLOOR + share * (1 - HEAT_FLOOR)) * 100)}%, transparent)`,
                       }}

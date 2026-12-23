@@ -203,7 +203,7 @@ Two lint checks hold this, and each names the fix when it fails:
 
 **Before merging a UI-heavy change, run the whole-app visual review:** `mise web:visual:review <base-ref> [head-ref]` (head defaults to `HEAD`). It seeds one local API, production-builds both refs, screenshots every app route and UI state, and writes `review.html` with each diff. It wraps the review harness's `run.sh`, and needs the full stack (run it on the M4, not a throttled laptop).
 
-**OpenUI components** must render **outside** the `imessage-bubble` wrapper, never inside it. Both use `bg-zinc-800`, so rendering inside makes them invisible against the bubble. See `apps/web/src/config/openui/CLAUDE.md` for the full OpenUI lifecycle and component checklist.
+**OpenUI components** must render **outside** the `imessage-bubble` wrapper, never inside it. Both use `bg-card`, so rendering inside makes them invisible against the bubble. See `apps/web/src/config/openui/CLAUDE.md` for the full OpenUI lifecycle and component checklist.
 
 ## i18n
 

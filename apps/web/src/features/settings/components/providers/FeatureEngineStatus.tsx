@@ -26,10 +26,10 @@ export function BuiltInWorking({
           className="mt-0.5 shrink-0 text-emerald-400"
         />
         <div className="min-w-0">
-          <p className="text-sm text-zinc-100">
+          <p className="text-sm text-ink">
             Already working with {builtIn.label}
           </p>
-          <p className="mt-0.5 text-xs text-zinc-500">{builtIn.description}</p>
+          <p className="mt-0.5 text-xs text-ink-faint">{builtIn.description}</p>
         </div>
       </div>
       {group.rows.length > 0 && (
@@ -73,10 +73,10 @@ export function EngineLine({
 
   return (
     <div>
-      <p className="text-sm text-zinc-100">
+      <p className="text-sm text-ink">
         {primary ? `Using: ${primary}` : "Not set up yet"}
       </p>
-      {detail() && <p className="mt-0.5 text-xs text-zinc-500">{detail()}</p>}
+      {detail() && <p className="mt-0.5 text-xs text-ink-faint">{detail()}</p>}
     </div>
   );
 }

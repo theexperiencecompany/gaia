@@ -74,7 +74,7 @@ export function ShareLinkSettingsModal({ share }: { share: ShareLink }) {
             <Modal.Header>
               <div className="flex flex-col gap-1">
                 <Modal.Heading>Share settings</Modal.Heading>
-                <span className="text-sm font-normal text-zinc-400">
+                <span className="text-sm font-normal text-ink-muted">
                   Who can open this link, and for how long.
                 </span>
               </div>
@@ -196,7 +196,7 @@ function ShareSettingsForm({
         </RadioGroup>
 
         {link && (
-          <div className="flex flex-col gap-2 rounded-2xl bg-zinc-900 p-3">
+          <div className="flex flex-col gap-2 rounded-2xl bg-panel p-3">
             <InputGroup className={inputVariants({ size: "sm" })}>
               <InputGroup.Input aria-label="Link" readOnly value={link.url} />
               <InputGroup.Suffix>
@@ -213,7 +213,7 @@ function ShareSettingsForm({
             </InputGroup>
             {confirmingRotate ? (
               <div className="flex flex-col gap-2">
-                <span className="text-sm text-zinc-400">
+                <span className="text-sm text-ink-muted">
                   The old link stops working for everyone who has it.
                 </span>
                 <div className="flex gap-2">

@@ -34,7 +34,7 @@ export function UpgradeModalPlanPicker({
         <h2 className="font-serif text-5xl font-normal tracking-tight">
           Level Up
         </h2>
-        <p className="text-sm font-light text-zinc-400">
+        <p className="text-sm font-light text-ink-muted">
           {offerMessage ??
             "You've been doing this manually. Let GAIA handle it."}
         </p>
@@ -67,13 +67,13 @@ export function UpgradeModalPlanPicker({
             </Tabs.Tab>
           </Tabs.List>
           <Tabs.Panel id="monthly">
-            <p className="mt-3 mb-4 text-center text-xs text-zinc-600">
+            <p className="mt-3 mb-4 text-center text-xs text-ink-ghost">
               Secure payment · Cancel anytime
             </p>
             <PricingCards durationIsMonth initialPlans={plans} hideEnterprise />
           </Tabs.Panel>
           <Tabs.Panel id="yearly">
-            <p className="mt-3 mb-4 text-center text-xs text-zinc-600">
+            <p className="mt-3 mb-4 text-center text-xs text-ink-ghost">
               Secure payment · Cancel anytime
             </p>
             <PricingCards initialPlans={plans} hideEnterprise />
@@ -112,7 +112,7 @@ export function UpgradeModalOffer({
         <h2 className="font-serif text-4xl font-normal tracking-tight">
           {copy.heading}
         </h2>
-        <p className="text-sm font-light text-zinc-400">
+        <p className="text-sm font-light text-ink-muted">
           {offerMessage ?? copy.body}
         </p>
       </div>
@@ -120,7 +120,7 @@ export function UpgradeModalOffer({
       {discountBanner}
 
       {proPlan && (
-        <div className="rounded-2xl bg-zinc-800/50 p-5">
+        <div className="rounded-2xl bg-panel p-5">
           <div className="flex flex-col gap-2">
             {proPlan.features.map((feature) => (
               <div
@@ -156,7 +156,7 @@ export function UpgradeModalOffer({
           variant="text"
           size="sm"
           tone="faint"
-          hoverTone="dim"
+          hoverTone="body"
           inset="none"
           className="text-xs data-[hover=true]:underline"
         >
@@ -166,7 +166,7 @@ export function UpgradeModalOffer({
           variant="text"
           size="sm"
           tone="faint"
-          hoverTone="dim"
+          hoverTone="body"
           inset="none"
           className="text-xs data-[hover=true]:underline"
           onPress={() => onLogout()}

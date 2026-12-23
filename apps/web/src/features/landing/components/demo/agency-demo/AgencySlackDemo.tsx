@@ -2,7 +2,7 @@ import { ArrowUp02Icon } from "@icons";
 import { SlackDemoBase } from "../SlackDemoBase";
 
 const phase1Content = (
-  <p className="text-sm text-zinc-300">
+  <p className="text-sm text-ink-body">
     Good morning. Portfolio health: 4/6 clients on track · ByteScale 3 days
     behind · Momentum scope creep risk · 2 proposals due this week
   </p>

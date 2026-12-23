@@ -17,7 +17,7 @@ export default function IntegrationStrip({
           key={integration.id}
           variant="secondary"
           size="sm"
-          className={toneVariants({ tone: "dim" })}
+          className={toneVariants({ tone: "body" })}
         >
           <span className="mx-1 flex items-center">
             {getToolCategoryIcon(integration.id, {

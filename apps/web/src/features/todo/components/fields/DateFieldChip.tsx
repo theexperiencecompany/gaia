@@ -66,7 +66,7 @@ export default function DateFieldChip({
     >
       {({ onClose }) => (
         <div className="p-1">
-          <div className="border-0 bg-zinc-900 p-3">
+          <div className="border-0 bg-panel p-3">
             <Input
               type="date"
               value={value ? isoToDateTimeLocal(value).split("T")[0] : ""}
@@ -80,28 +80,28 @@ export default function DateFieldChip({
           {/* Quick date options */}
           <FieldChipOption
             onSelect={() => handleQuickDate(0, onClose)}
-            className="gap-2 rounded-lg text-zinc-500"
+            className="gap-2 rounded-lg text-ink-faint"
           >
             <CalendarIcon width={18} height={18} />
             Today
           </FieldChipOption>
           <FieldChipOption
             onSelect={() => handleQuickDate(1, onClose)}
-            className="gap-2 rounded-lg text-zinc-500"
+            className="gap-2 rounded-lg text-ink-faint"
           >
             <CalendarIcon width={18} height={18} />
             Tomorrow
           </FieldChipOption>
           <FieldChipOption
             onSelect={() => handleQuickDate(3, onClose)}
-            className="gap-2 rounded-lg text-zinc-500"
+            className="gap-2 rounded-lg text-ink-faint"
           >
             <CalendarIcon width={18} height={18} />
             In 3 days
           </FieldChipOption>
           <FieldChipOption
             onSelect={() => handleQuickDate(7, onClose)}
-            className="gap-2 rounded-lg text-zinc-500"
+            className="gap-2 rounded-lg text-ink-faint"
           >
             <CalendarIcon width={18} height={18} />
             Next week
@@ -110,7 +110,7 @@ export default function DateFieldChip({
           {/* Clear date option */}
           {value && (
             <>
-              <div className="my-1 h-px bg-zinc-700" />
+              <div className="my-1 h-px bg-control" />
               <FieldChipOption
                 onSelect={() => {
                   onChange(undefined, undefined);
@@ -126,16 +126,11 @@ export default function DateFieldChip({
 
           {/* Hint */}
           <div className="mt-1 px-3 py-2">
-            <p className="text-xs text-zinc-500">
-              Type{" "}
-              <span className="rounded bg-zinc-800 px-1 font-mono">today</span>,{" "}
-              <span className="rounded bg-zinc-800 px-1 font-mono">
-                tomorrow
-              </span>
+            <p className="text-xs text-ink-faint">
+              Type <span className="rounded bg-card px-1 font-mono">today</span>
+              , <span className="rounded bg-card px-1 font-mono">tomorrow</span>
               , or{" "}
-              <span className="rounded bg-zinc-800 px-1 font-mono">
-                in 3 days
-              </span>{" "}
+              <span className="rounded bg-card px-1 font-mono">in 3 days</span>{" "}
               in title/description
             </p>
           </div>

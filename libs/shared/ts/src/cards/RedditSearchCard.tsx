@@ -23,7 +23,7 @@ interface RedditSearchCardProps {
 
 export function RedditSearchCard({
   posts,
-  backgroundColor = "bg-zinc-800",
+  backgroundColor = "bg-card",
   maxHeight = "max-h-[400px]",
   isCollapsible = true,
 }: RedditSearchCardProps) {
@@ -31,12 +31,12 @@ export function RedditSearchCard({
 
   const content = (
     <Box
-      className={`w-full max-w-2xl rounded-3xl ${backgroundColor} p-3 text-white`}
+      className={`w-full max-w-2xl rounded-3xl ${backgroundColor} p-3 text-ink-strong`}
     >
-      <ScrollShadow className={`${maxHeight} divide-y divide-gray-700`}>
+      <ScrollShadow className={`${maxHeight} divide-y divide-line-strong`}>
         {posts.map((post) => (
           <Box
-            className="group w-full cursor-pointer p-3 transition-colors hover:bg-zinc-700"
+            className="group w-full cursor-pointer p-3 transition-colors hover:bg-tint"
             key={post.id}
           >
             <ExternalLink
@@ -59,14 +59,14 @@ export function RedditSearchCard({
                       <Text className="font-semibold text-[#FF4500]">
                         {post.subreddit}
                       </Text>
-                      <Text className="text-gray-500">•</Text>
-                      <Text className="text-gray-500">u/{post.author}</Text>
-                      <Text className="text-gray-500">•</Text>
-                      <Text className="text-gray-500">
+                      <Text className="text-ink-faint">•</Text>
+                      <Text className="text-ink-faint">u/{post.author}</Text>
+                      <Text className="text-ink-faint">•</Text>
+                      <Text className="text-ink-faint">
                         {formatPostTime(post.created_utc)}
                       </Text>
                     </Box>
-                    <Heading className="line-clamp-2 text-sm leading-snug font-medium text-white group-hover:text-[#FF4500]">
+                    <Heading className="line-clamp-2 text-sm leading-snug font-medium text-ink-strong group-hover:text-[#FF4500]">
                       {post.title}
                     </Heading>
                   </Box>
@@ -74,7 +74,7 @@ export function RedditSearchCard({
 
                 {/* Content preview */}
                 {post.selftext && (
-                  <Paragraph className="line-clamp-2 text-xs leading-relaxed text-gray-400">
+                  <Paragraph className="line-clamp-2 text-xs leading-relaxed text-ink-muted">
                     {post.selftext}
                   </Paragraph>
                 )}
@@ -87,7 +87,7 @@ export function RedditSearchCard({
                       {formatCompactNumber(post.score)}
                     </Text>
                   </Box>
-                  <Box className="flex items-center gap-1 text-gray-400">
+                  <Box className="flex items-center gap-1 text-ink-muted">
                     <BubbleChatIcon className="h-3.5 w-3.5" />
                     <Text>{formatCompactNumber(post.num_comments)}</Text>
                   </Box>

@@ -13,7 +13,7 @@ export function PaymentBackdrop() {
   return (
     <div
       aria-hidden
-      className="pointer-events-none absolute inset-0 overflow-hidden bg-primary-bg"
+      className="pointer-events-none absolute inset-0 overflow-hidden bg-page"
     >
       <Image
         src="/images/wallpapers/bands_gradient_1.webp"
@@ -25,7 +25,7 @@ export function PaymentBackdrop() {
         className="absolute inset-0 h-full w-full object-cover"
       />
       {/* Soften for card contrast */}
-      <div className="absolute inset-0 bg-primary-bg/15" />
+      <div className="absolute inset-0 bg-page opacity-15" />
     </div>
   );
 }

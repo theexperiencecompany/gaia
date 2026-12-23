@@ -257,7 +257,7 @@ function TimeOfDayInput({
         onChange={(e) => onHour12Change(e.target.value)}
         className={inputVariants({ size: "sm", className: "w-12" })}
       />
-      <span className="text-zinc-500">:</span>
+      <span className="text-ink-faint">:</span>
       <Input
         type="number"
         min="0"
@@ -292,18 +292,18 @@ function CronPreview({
       {description && !showError ? (
         // Valid expression: show the clock + a plain-English preview.
         <>
-          <Clock01Icon className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
-          <span className="text-zinc-400">{description}</span>
+          <Clock01Icon className="h-3.5 w-3.5 shrink-0 text-ink-faint" />
+          <span className="text-ink-muted">{description}</span>
         </>
       ) : (
         // Otherwise: info icon + why it is refused, or the field format while empty.
         <>
           <InformationCircleIcon
             className={`h-3.5 w-3.5 shrink-0 ${
-              showError ? "text-danger" : "text-zinc-500"
+              showError ? "text-danger" : "text-ink-faint"
             }`}
           />
-          <span className={showError ? "text-danger" : "text-zinc-500"}>
+          <span className={showError ? "text-danger" : "text-ink-faint"}>
             {showError && error
               ? error
               : "minute hour day-of-month month day-of-week"}
@@ -441,7 +441,7 @@ export const ScheduleBuilder = ({
   return (
     <div className="w-full">
       <div className="flex w-full flex-row items-center gap-x-2 text-sm">
-        <span className="shrink-0 text-zinc-400">Run</span>
+        <span className="shrink-0 text-ink-muted">Run</span>
 
         <CompactSelect
           ariaLabel="Select every or once or custom"
@@ -471,7 +471,7 @@ export const ScheduleBuilder = ({
 
             {simpleSchedule.interval === "week" && (
               <>
-                <span className="shrink-0 text-zinc-400">on</span>
+                <span className="shrink-0 text-ink-muted">on</span>
                 <DayOfWeekSelect
                   value={simpleSchedule.dayOfWeek}
                   onSelect={(day) =>
@@ -483,7 +483,7 @@ export const ScheduleBuilder = ({
 
             {simpleSchedule.interval === "month" && (
               <>
-                <span className="shrink-0 text-nowrap text-zinc-400">
+                <span className="shrink-0 text-nowrap text-ink-muted">
                   on the
                 </span>
                 <DayOfMonthSelect
@@ -495,7 +495,7 @@ export const ScheduleBuilder = ({
               </>
             )}
 
-            <span className="shrink-0 text-zinc-400">at</span>
+            <span className="shrink-0 text-ink-muted">at</span>
             <TimeOfDayInput
               hour12={hour12}
               minute={simpleSchedule.minute}
@@ -506,7 +506,7 @@ export const ScheduleBuilder = ({
               }
               onAmpmChange={handleAmpmChange}
             />
-            <span className="shrink-0 text-zinc-500">in</span>
+            <span className="shrink-0 text-ink-faint">in</span>
             <ScheduleTimezone
               timezone={normalizedTimezone}
               options={timezoneOptions}
@@ -529,7 +529,7 @@ export const ScheduleBuilder = ({
             >
               <Input placeholder="0 9 * * *" />
             </TextField>
-            <span className="shrink-0 text-nowrap text-zinc-500">in</span>
+            <span className="shrink-0 text-nowrap text-ink-faint">in</span>
             <ScheduleTimezone
               timezone={normalizedTimezone}
               options={timezoneOptions}

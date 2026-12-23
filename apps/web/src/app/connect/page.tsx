@@ -28,7 +28,7 @@ export default async function ConnectLinkPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-black p-4">
-      <div className="w-full max-w-md rounded-3xl bg-zinc-900 p-8 text-center">
+      <div className="w-full max-w-md rounded-3xl bg-panel p-8 text-center">
         {code ? (
           <ConnectLinkCard code={code} action={action} />
         ) : (

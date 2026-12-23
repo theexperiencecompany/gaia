@@ -38,10 +38,10 @@ export function OptionToggle({
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
-        className="w-40 border-zinc-700 bg-zinc-800 text-white"
+        className="w-40 border-line-strong bg-card text-ink-strong"
       >
         <DropdownMenuLabel>{title}</DropdownMenuLabel>
-        <DropdownMenuSeparator className="bg-zinc-700" />
+        <DropdownMenuSeparator className="bg-control" />
         <div className="px-2 py-2">
           <div className="flex items-center justify-between">
             <span className="text-sm">{options[0]}</span>

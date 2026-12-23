@@ -29,22 +29,22 @@ const FOLLOWUP_ITEMS = [
 
 export default function FollowUpQueueCard() {
   return (
-    <div className="rounded-2xl bg-zinc-800 p-4">
+    <div className="rounded-2xl bg-card p-4">
       <div className="mb-3 flex items-center gap-2">
         {getToolCategoryIcon("gmail", {
           width: 16,
           height: 16,
           showBackground: false,
         })}
-        <span className="text-[11px] font-medium text-zinc-400">
+        <span className="text-[11px] font-medium text-ink-muted">
           5 follow-ups queued
         </span>
       </div>
       <div className="space-y-2">
         {FOLLOWUP_ITEMS.map((item) => (
-          <div key={item.id} className="rounded-xl bg-zinc-900 p-3">
+          <div key={item.id} className="rounded-xl bg-inset p-3">
             <div className="flex items-center justify-between">
-              <span className="text-sm font-medium text-zinc-100">
+              <span className="text-sm font-medium text-ink">
                 {item.company}: {item.contact}
               </span>
               {item.urgent && (
@@ -53,13 +53,13 @@ export default function FollowUpQueueCard() {
                 </span>
               )}
             </div>
-            <p className="mt-1 text-xs text-zinc-500">{item.status}</p>
-            <p className="mt-1.5 text-xs italic text-zinc-400">{item.draft}</p>
+            <p className="mt-1 text-xs text-ink-faint">{item.status}</p>
+            <p className="mt-1.5 text-xs italic text-ink-muted">{item.draft}</p>
           </div>
         ))}
       </div>
-      <div className="mt-3 border-t border-zinc-800 pt-3">
-        <p className="text-[11px] text-zinc-500">
+      <div className="mt-3 border-t border-line pt-3">
+        <p className="text-[11px] text-ink-faint">
           All drafts ready. Review and send in 1 click.
         </p>
       </div>

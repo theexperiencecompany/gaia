@@ -75,7 +75,7 @@ export function LetterEnvelope({
         <button
           type="button"
           onClick={onDismiss}
-          className="cursor-pointer pr-1 text-[11px] font-normal text-zinc-400 outline-none transition-colors hover:text-zinc-200 focus-visible:ring-2 focus-visible:ring-[#00bbff]"
+          className="cursor-pointer pr-1 text-[11px] font-normal text-ink-muted outline-none transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-[#00bbff]"
         >
           Don't show again
         </button>

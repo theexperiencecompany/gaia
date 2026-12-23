@@ -7,7 +7,7 @@ import { GaiaButton } from "@/components/shared/GaiaButton";
 /** The floating iOS-call style pill that holds every voice control. */
 export function VoiceControlPill({ children }: { children: ReactNode }) {
   return (
-    <div className="flex items-center gap-1.5 rounded-full bg-zinc-900/80 p-1.5 shadow-lg backdrop-blur-md">
+    <div className="flex items-center gap-1.5 rounded-full bg-glass p-1.5 shadow-lg backdrop-blur-md">
       {children}
     </div>
   );

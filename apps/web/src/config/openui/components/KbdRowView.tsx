@@ -6,7 +6,7 @@ export function KbdRowView(props: z.infer<typeof kbdRowSchema>) {
   return (
     <div className="flex items-center justify-between gap-4">
       {props.description && (
-        <span className="text-xs text-zinc-400 flex-1">
+        <span className="text-xs text-ink-muted flex-1">
           {props.description}
         </span>
       )}

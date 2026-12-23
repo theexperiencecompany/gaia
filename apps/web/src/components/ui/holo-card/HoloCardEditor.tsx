@@ -164,7 +164,7 @@ const ColorSwatch = ({ color }: { color: string }) => {
 
   return (
     <span
-      className="border-1 border-zinc-300"
+      className="border-1 border-ink-muted"
       style={{
         display: "inline-block",
         width: 24,
@@ -274,7 +274,7 @@ const EditorToolbar = ({
           >
             <div className="flex flex-col gap-3 p-4">
               <div className="flex items-center justify-between">
-                <span className="text-sm text-white/70">Color Picker</span>
+                <span className="text-sm text-ink-muted">Color Picker</span>
                 <GaiaButton
                   size="sm"
                   variant="ghost"
@@ -301,8 +301,8 @@ const EditorToolbar = ({
               />
               <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm text-white/70">Opacity</span>
-                  <span className="text-xs text-white/50">{opacity}%</span>
+                  <span className="text-sm text-ink-muted">Opacity</span>
+                  <span className="text-xs text-ink-faint">{opacity}%</span>
                 </div>
                 <Slider
                   aria-label="Value"

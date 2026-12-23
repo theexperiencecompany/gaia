@@ -94,7 +94,7 @@ export function BotBubbleFooter({
       >
         {date && !disableActions && (
           <span
-            className="flex flex-col p-1 py-2 text-xs text-nowrap text-zinc-400/40 select-text"
+            className="flex flex-col p-1 py-2 text-xs text-nowrap text-ink-ghost select-text"
             suppressHydrationWarning
           >
             {formatMessageTime(date)}

@@ -43,8 +43,8 @@ const PR_ITEMS = [
     number: 35,
     title: "chore: upgrade dependencies to latest stable",
     status: "Draft",
-    statusColor: "text-zinc-400",
-    statusBg: "bg-zinc-700/50",
+    statusColor: "text-ink-muted",
+    statusBg: "bg-control",
     branch: "chore/dep-upgrade",
     comments: 0,
   },
@@ -52,7 +52,7 @@ const PR_ITEMS = [
 
 function GitHubPRSummaryCard() {
   return (
-    <div className="rounded-2xl bg-zinc-800 p-4">
+    <div className="rounded-2xl bg-card p-4">
       <div className="mb-3 flex items-center gap-2">
         <div className="flex h-4 w-4 shrink-0 items-center justify-center">
           {getToolCategoryIcon("github", {
@@ -61,19 +61,19 @@ function GitHubPRSummaryCard() {
             showBackground: false,
           })}
         </div>
-        <span className="text-[11px] font-medium text-zinc-400">
+        <span className="text-[11px] font-medium text-ink-muted">
           3 open pull requests
         </span>
       </div>
       <div className="space-y-2">
         {PR_ITEMS.map((pr) => (
-          <div key={pr.id} className="rounded-2xl bg-zinc-900 p-3">
+          <div key={pr.id} className="rounded-2xl bg-inset p-3">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-zinc-200">
+                <p className="truncate text-sm font-medium text-ink">
                   {pr.title}
                 </p>
-                <p className="mt-0.5 text-xs text-zinc-500">
+                <p className="mt-0.5 text-xs text-ink-faint">
                   #{pr.number} · {pr.branch}
                 </p>
               </div>
@@ -84,7 +84,7 @@ function GitHubPRSummaryCard() {
               </span>
             </div>
             {pr.comments > 0 && (
-              <p className="mt-1.5 text-xs text-zinc-500">
+              <p className="mt-1.5 text-xs text-ink-faint">
                 {pr.comments} comment{pr.comments > 1 ? "s" : ""}
               </p>
             )}

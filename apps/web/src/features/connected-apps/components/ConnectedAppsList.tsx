@@ -56,7 +56,7 @@ export function ConnectedAppsList() {
 
   if (isError) {
     return (
-      <div className="flex flex-col items-center gap-3 rounded-2xl bg-zinc-800 p-6 text-center text-sm text-zinc-400">
+      <div className="flex flex-col items-center gap-3 rounded-2xl bg-card p-6 text-center text-sm text-ink-muted">
         <span>Couldn&apos;t load your connected apps.</span>
         <GaiaButton
           size="sm"
@@ -71,7 +71,7 @@ export function ConnectedAppsList() {
 
   if (apps.length === 0) {
     return (
-      <div className="rounded-2xl bg-zinc-800 p-6 text-center text-sm text-zinc-400">
+      <div className="rounded-2xl bg-card p-6 text-center text-sm text-ink-muted">
         No apps connected yet. Apps you connect show up here.
       </div>
     );

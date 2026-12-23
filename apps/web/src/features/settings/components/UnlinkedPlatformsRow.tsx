@@ -48,7 +48,7 @@ export function UnlinkedPlatformsRow({
                 alt=""
                 width={ICON_SIZE_PX}
                 height={ICON_SIZE_PX}
-                className="rounded-lg ring-2 ring-zinc-900"
+                className="rounded-lg ring-2 ring-line"
               />
             </span>
           ))}

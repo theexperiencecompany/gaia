@@ -34,7 +34,7 @@ export function CustomIconTile({
         {showBackground ? (
           <div className="relative rounded-lg p-1">
             <div
-              className="absolute inset-0 rounded-lg bg-zinc-700/60"
+              className="absolute inset-0 rounded-lg bg-control"
               style={
                 iconColor
                   ? {
@@ -97,7 +97,7 @@ export function StepCategoryIcons({
       })}
       {categories.length > maxIcons && (
         <div
-          className="z-0 flex items-center justify-center rounded-lg bg-zinc-700/60 text-zinc-400"
+          className="z-0 flex items-center justify-center rounded-lg bg-control text-ink-muted"
           style={{
             width: `${iconSize + 7}px`,
             height: `${iconSize + 7}px`,

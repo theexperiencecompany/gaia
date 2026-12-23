@@ -52,7 +52,7 @@ export function ApprovalOutcomeChip({ outcome }: { outcome: ApprovalReceipt }) {
         <Chip.Label>{chip.label}</Chip.Label>
       </Chip>
       {outcome.feedback && (
-        <Text className="truncate text-[10px] text-zinc-500">
+        <Text className="truncate text-[10px] text-ink-faint">
           {outcome.feedback}
         </Text>
       )}

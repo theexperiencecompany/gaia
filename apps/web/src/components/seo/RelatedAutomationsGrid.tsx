@@ -26,15 +26,15 @@ function ComboCard({
   return (
     <SiteLink
       href={`/automate/${combo.slug}`}
-      className="group flex flex-col gap-2 rounded-2xl bg-zinc-800 p-5 transition-colors hover:bg-zinc-700/50"
+      className="group flex flex-col gap-2 rounded-2xl bg-card p-5 transition-colors hover:bg-card-hover"
     >
       <span className="flex items-center gap-3">
         <ComboAppIcons apps={comboAppsOf(combo)} loading={loading} />
-        <h3 className="text-base font-medium text-white group-hover:text-accent">
+        <h3 className="text-base font-medium text-ink-strong group-hover:text-accent">
           {combo.toolA} + {combo.toolB}
         </h3>
       </span>
-      <p className="line-clamp-2 text-xs text-zinc-400">{combo.tagline}</p>
+      <p className="line-clamp-2 text-xs text-ink-muted">{combo.tagline}</p>
     </SiteLink>
   );
 }

@@ -1,12 +1,12 @@
 import { tv, type VariantProps } from "tailwind-variants";
 
 /**
- * A card's fill by where it sits: "raised" (zinc-800) on the page background or a
- * zinc-900 panel, "inset" (zinc-900) inside a zinc-800 surface.
+ * A card's fill by where it sits: "raised" on the page or a panel, "inset" inside
+ * a card.
  */
 export const surfaceVariants = tv({
   variants: {
-    tone: { raised: "bg-zinc-800", inset: "bg-zinc-900" },
+    tone: { raised: "bg-card", inset: "bg-inset" },
   },
   defaultVariants: { tone: "raised" },
 });

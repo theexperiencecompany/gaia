@@ -57,7 +57,7 @@ export default function VoiceDemo() {
     <div ref={ref} className="w-full select-none">
       {/* Waveform */}
       <m.div
-        className="rounded-2xl bg-zinc-800/50 py-4 px-6 flex items-center justify-center gap-1 mb-4"
+        className="rounded-2xl bg-panel py-4 px-6 flex items-center justify-center gap-1 mb-4"
         initial={{ opacity: 0, y: 12 }}
         animate={isInView ? { opacity: 1, y: 0 } : { opacity: 0, y: 12 }}
         transition={{ duration: 0.4, ease: "easeOut" }}
@@ -107,7 +107,7 @@ export default function VoiceDemo() {
               className={
                 line.role === "user"
                   ? "text-[#00bbff] bg-[#00bbff]/10 rounded-xl px-3 py-2 text-xs max-w-[80%]"
-                  : "text-zinc-300 bg-zinc-800 rounded-xl px-3 py-2 text-xs max-w-[80%]"
+                  : "text-ink-body bg-card rounded-xl px-3 py-2 text-xs max-w-[80%]"
               }
             >
               {line.text}

@@ -41,11 +41,11 @@ export const PermissionModeDecision = ({
           value={option.mode}
           className={cn(
             "m-0 max-w-full items-start gap-2 rounded-xl p-2.5",
-            option.mode === permissions.mode && "bg-zinc-800",
+            option.mode === permissions.mode && "bg-card",
           )}
         >
           <Radio.Content
-            className={toneVariants({ tone: "bright", className: "text-sm" })}
+            className={toneVariants({ tone: "ink", className: "text-sm" })}
           >
             <Radio.Control>
               <Radio.Indicator />

@@ -28,10 +28,10 @@ export default function WorkflowLoadingState({
           <AlertCircleIcon className="h-8 w-8 text-danger" />
         </div>
         <div>
-          <h3 className="text-base font-semibold text-zinc-100">
+          <h3 className="text-base font-semibold text-ink">
             {mode === "create" ? "Couldn't create workflow" : "Couldn't update"}
           </h3>
-          <p className="mt-1 max-w-sm text-sm text-zinc-400">
+          <p className="mt-1 max-w-sm text-sm text-ink-muted">
             {error ||
               `Something went wrong while ${mode === "create" ? "creating" : "updating"} the workflow.`}
           </p>
@@ -53,10 +53,10 @@ export default function WorkflowLoadingState({
       <div className="flex min-h-[280px] flex-col items-center justify-center gap-4 py-8 text-center">
         <Spinner size="lg" color="accent" />
         <div>
-          <h3 className="text-base font-semibold text-zinc-100">
+          <h3 className="text-base font-semibold text-ink">
             {phase === "generating" ? "Generating steps" : "Creating workflow"}
           </h3>
-          <p className="mt-1 text-sm text-zinc-400">
+          <p className="mt-1 text-sm text-ink-muted">
             {phase === "generating"
               ? "Building the plan for your workflow..."
               : "Setting things up and generating steps..."}
@@ -74,10 +74,10 @@ export default function WorkflowLoadingState({
             <CheckmarkCircle02Icon className="h-8 w-8 text-success" />
           </div>
           <div>
-            <h3 className="text-base font-semibold text-zinc-100">
+            <h3 className="text-base font-semibold text-ink">
               Workflow {mode === "create" ? "created" : "updated"}
             </h3>
-            <p className="mt-1 text-sm text-zinc-400">
+            <p className="mt-1 text-sm text-ink-muted">
               "{workflow?.title || "Untitled Workflow"}" is ready to use
               {workflow?.steps?.length
                 ? ` (${workflow.steps.length} steps)`
@@ -91,10 +91,8 @@ export default function WorkflowLoadingState({
 
         {workflow?.steps && workflow.steps.length > 0 && (
           <div className="space-y-3">
-            <h4 className="text-sm font-medium text-zinc-200">
-              Generated steps
-            </h4>
-            <div className="max-h-48 overflow-y-auto rounded-2xl bg-zinc-900/60 p-3">
+            <h4 className="text-sm font-medium text-ink">Generated steps</h4>
+            <div className="max-h-48 overflow-y-auto rounded-2xl bg-panel p-3">
               <WorkflowSteps steps={workflow.steps} />
             </div>
           </div>

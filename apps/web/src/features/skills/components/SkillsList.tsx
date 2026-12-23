@@ -3,6 +3,7 @@
 import { PlusSignIcon, PuzzleIcon } from "@icons";
 import { useMemo } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { IconTile } from "@/components/shared/IconTile";
 import type { Skill, SkillTarget } from "../api/types";
 import { EXECUTOR_TARGET } from "../constants";
 import { skillMatchesQuery } from "../utils";
@@ -100,7 +101,7 @@ export function SkillsList({
                     size={20}
                   />
                 ) : (
-                  <PuzzleIcon className="size-5 text-zinc-400" />
+                  <PuzzleIcon className="size-5 text-ink-muted" />
                 )
               }
               label={meta?.label ?? targetValue}
@@ -111,14 +112,14 @@ export function SkillsList({
           );
         })
       ) : (
-        <div className="divide-y divide-zinc-800/60 overflow-hidden rounded-2xl bg-zinc-900/60">
+        <div className="divide-y divide-line overflow-hidden rounded-2xl bg-panel">
           {active.map((s) => row(s, isSearching))}
         </div>
       )}
 
       {inactive.length > 0 && (
         <SkillGroup
-          icon={<PuzzleIcon className="size-5 text-zinc-500" />}
+          icon={<PuzzleIcon className="size-5 text-ink-faint" />}
           label="Inactive"
           count={inactive.length}
           deactivated
@@ -139,16 +140,16 @@ function EmptyState({
   onCreate: () => void;
 }>) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-2xl bg-zinc-900/60 px-6 py-14 text-center">
-      <div className="mb-3 flex size-12 items-center justify-center rounded-2xl bg-zinc-800">
-        <PuzzleIcon className="size-6 text-zinc-500" />
-      </div>
-      <p className="text-sm text-zinc-300">
+    <div className="flex flex-col items-center justify-center rounded-2xl bg-panel px-6 py-14 text-center">
+      <IconTile size="md" className="mb-3">
+        <PuzzleIcon className="size-6 text-ink-faint" />
+      </IconTile>
+      <p className="text-sm text-ink-body">
         {searching ? "No skills match your search" : "No skills yet"}
       </p>
       {!searching && (
         <>
-          <p className="mt-1 max-w-sm text-xs text-zinc-500">
+          <p className="mt-1 max-w-sm text-xs text-ink-faint">
             Skills are reusable workflows your assistant can follow, like
             triaging your inbox or planning your day.
           </p>

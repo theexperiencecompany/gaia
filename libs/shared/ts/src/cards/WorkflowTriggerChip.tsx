@@ -34,7 +34,7 @@ function triggerLook(trigger: TriggerConfig) {
         label: trigger.type === "manual" ? "Manual" : "Unknown",
         icon: FlashIcon,
         color: "default" as const,
-        fill: "bg-zinc-700/50",
+        fill: "bg-control",
       };
   }
 }

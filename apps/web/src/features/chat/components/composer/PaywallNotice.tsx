@@ -33,9 +33,9 @@ export function PaywallNotice({ className }: PaywallNoticeProps = {}) {
     // phone) so this notice lines up with the box. The shine border is the
     // same one the Pro pricing card wears, so the notice reads as "Pro".
     <div className={cn("flex w-full justify-center", className)}>
-      <div className="searchbar relative flex items-center justify-between gap-3 overflow-hidden rounded-2xl bg-zinc-800 px-4 py-2.5">
+      <div className="searchbar relative flex items-center justify-between gap-3 overflow-hidden rounded-2xl bg-card px-4 py-2.5">
         <ShineBorder borderWidth={1} shineColor={["#00bbff", "#A7F3FF"]} />
-        <p className="text-xs text-zinc-400">{copy.composer}</p>
+        <p className="text-xs text-ink-muted">{copy.composer}</p>
         <GaiaButton
           size="sm"
           className="shrink-0 font-medium"

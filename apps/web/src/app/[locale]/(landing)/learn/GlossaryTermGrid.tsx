@@ -16,12 +16,12 @@ export function GlossaryTermGrid({
         <SiteLink
           key={term.slug}
           href={`/learn/${term.slug}`}
-          className="group flex flex-col gap-2 rounded-3xl bg-zinc-800 p-5 transition-colors hover:bg-zinc-700/50"
+          className="group flex flex-col gap-2 rounded-3xl bg-card p-5 transition-colors hover:bg-card-hover"
         >
-          <Heading className="mb-2 text-lg font-semibold text-white transition-colors group-hover:text-accent">
+          <Heading className="mb-2 text-lg font-semibold text-ink-strong transition-colors group-hover:text-accent">
             {term.term}
           </Heading>
-          <p className="line-clamp-3 text-sm leading-relaxed text-zinc-400">
+          <p className="line-clamp-3 text-sm leading-relaxed text-ink-muted">
             {term.definition}
           </p>
         </SiteLink>

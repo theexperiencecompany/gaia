@@ -73,11 +73,11 @@ const WeeklyCalendarView: React.FC<WeeklyCalendarViewProps> = ({
       >
         {!isCalendarConnected ? (
           <div className="flex h-full w-full flex-col items-center justify-center gap-2">
-            <GoogleCalendarIcon className="h-12 w-12 text-zinc-600" />
-            <h2 className="text-xl font-semibold text-zinc-300 mt-2">
+            <GoogleCalendarIcon className="h-12 w-12 text-ink-ghost" />
+            <h2 className="text-xl font-semibold text-ink-body mt-2">
               {connectLabel} Google Calendar
             </h2>
-            <p className="text-sm text-zinc-500 text-center max-w-lg">
+            <p className="text-sm text-ink-faint text-center max-w-lg">
               View and manage your events in GAIA.
             </p>
             <GaiaButton

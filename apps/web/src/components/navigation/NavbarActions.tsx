@@ -42,15 +42,15 @@ export function NavbarActions({
       >
         <Button className="group rounded-xl border-0! bg-black/60 hover:bg-black/40 text-white">
           <div className="flex items-center">
-            <Github className="mr-1 size-4 fill-white" />
+            <Github className="mr-1 size-4 fill-ink-strong" />
             <span className="ml-1 lg:hidden">Star</span>
             <span className="ml-1 hidden lg:inline">GitHub</span>
           </div>
           <div className="flex items-center gap-1 text-sm">
-            <StarFilledIcon className="relative top-px size-4 text-white group-hover:text-yellow-300" />
+            <StarFilledIcon className="relative top-px size-4 text-ink-strong group-hover:text-yellow-300" />
             <NumberFlow
               value={stars}
-              className="font-medium text-white tabular-nums"
+              className="font-medium text-ink-strong tabular-nums"
               transformTiming={starsTiming}
               spinTiming={starsTiming}
             />

@@ -31,7 +31,7 @@ const WorkflowRow = memo(
     return (
       <button
         type="button"
-        className="flex w-full cursor-pointer items-center gap-3 rounded-2xl bg-zinc-800/50 p-3 text-left transition-colors hover:bg-zinc-700/50"
+        className="flex w-full cursor-pointer items-center gap-3 rounded-2xl bg-panel p-3 text-left transition-colors hover:bg-card-hover"
         onClick={handleClick}
       >
         {/* Stacked Icons matching workflow cards */}
@@ -41,11 +41,11 @@ const WorkflowRow = memo(
 
         {/* Workflow Title */}
         <div className="min-w-0 flex-1">
-          <h3 className="font-medium text-white line-clamp-1">
+          <h3 className="font-medium text-ink-strong line-clamp-1">
             {workflow.title}
           </h3>
           {workflow.description && (
-            <p className="mt-0.5 text-xs text-zinc-400 line-clamp-1">
+            <p className="mt-0.5 text-xs text-ink-muted line-clamp-1">
               {workflow.description}
             </p>
           )}
@@ -81,7 +81,7 @@ const WorkflowListView = memo(({ workflows = [] }: WorkflowListViewProps) => {
     () => [
       {
         key: "suggest-workflows",
-        icon: <MagicWand01Icon className="size-4 text-zinc-400" />,
+        icon: <MagicWand01Icon className="size-4 text-ink-muted" />,
         label: "Suggest new workflows",
         description:
           "Analyse my email and calendar patterns and propose automations",
@@ -92,7 +92,7 @@ const WorkflowListView = memo(({ workflows = [] }: WorkflowListViewProps) => {
       },
       {
         key: "audit-health",
-        icon: <AlertCircleIcon className="size-4 text-zinc-400" />,
+        icon: <AlertCircleIcon className="size-4 text-ink-muted" />,
         label: "Audit workflow health",
         description:
           "Check which workflows haven't triggered recently and flag broken ones",
@@ -103,7 +103,7 @@ const WorkflowListView = memo(({ workflows = [] }: WorkflowListViewProps) => {
       },
       {
         key: "explain-workflows",
-        icon: <InformationCircleIcon className="size-4 text-zinc-400" />,
+        icon: <InformationCircleIcon className="size-4 text-ink-muted" />,
         label: "Explain my workflows",
         description: "Get a plain-English summary of what each workflow does",
         onPress: () =>
@@ -113,7 +113,7 @@ const WorkflowListView = memo(({ workflows = [] }: WorkflowListViewProps) => {
       },
       {
         key: "optimise",
-        icon: <ZapIcon className="size-4 text-zinc-400" />,
+        icon: <ZapIcon className="size-4 text-ink-muted" />,
         label: "Optimise a workflow",
         description:
           "Review a specific workflow and suggest improvements to its steps",
@@ -129,7 +129,7 @@ const WorkflowListView = memo(({ workflows = [] }: WorkflowListViewProps) => {
   return (
     <BaseCardView
       title="Workflows"
-      icon={<WorkflowSquare05Icon className="h-6 w-6 text-zinc-500" />}
+      icon={<WorkflowSquare05Icon className="h-6 w-6 text-ink-faint" />}
       isEmpty={isEmpty}
       emptyMessage="No workflows created yet"
       errorMessage="Failed to load workflows"

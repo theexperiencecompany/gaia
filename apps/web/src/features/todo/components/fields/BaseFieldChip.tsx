@@ -62,7 +62,7 @@ export default function BaseFieldChip({
     >
       <GaiaButton
         variant="tertiary"
-        tone={hasValue ? "bright" : "faint"}
+        tone={hasValue ? "ink" : "faint"}
         hoverTone={hasValue ? "none" : "muted"}
         size="sm"
         aria-label={`${label} selection. Current value: ${hasValue ? (typeof value === "string" ? value : "selected") : "none selected"}`}
@@ -77,7 +77,7 @@ export default function BaseFieldChip({
           {hasValue ? (
             value
           ) : (
-            <span className="text-zinc-400">{placeholder}</span>
+            <span className="text-ink-muted">{placeholder}</span>
           )}
         </span>
         <ChevronDown
@@ -91,7 +91,7 @@ export default function BaseFieldChip({
         className="min-w-68 max-w-68 shadow-xl"
       >
         <Popover.Arrow />
-        <div className="flex w-full justify-start pl-4 pt-3 text-xs font-medium text-zinc-400">
+        <div className="flex w-full justify-start pl-4 pt-3 text-xs font-medium text-ink-muted">
           {label}
         </div>
         <div className="w-full">

@@ -96,8 +96,12 @@ export default function ProfileCardSettings() {
       {/* Header row with actions */}
       <div className="flex items-center justify-between">
         <div>
-          <h3 className="text-sm font-medium text-white">Your GAIA Card</h3>
-          <p className="mt-0.5 text-xs text-zinc-500">A tiny window into you</p>
+          <h3 className="text-sm font-medium text-ink-strong">
+            Your GAIA Card
+          </h3>
+          <p className="mt-0.5 text-xs text-ink-faint">
+            A tiny window into you
+          </p>
         </div>
         <ButtonGroup>
           <Tooltip>

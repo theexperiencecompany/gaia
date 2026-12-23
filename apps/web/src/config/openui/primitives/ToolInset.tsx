@@ -11,10 +11,10 @@ export interface ToolInsetProps {
 /**
  * Nested sub-block for use inside a ToolCard. Renders an additive overlay
  * (bg-white/[0.04]) so it works at any nesting depth without committing to
- * a specific zinc shade. Use for code blocks, diffs, embedded maps,
+ * a specific shade. Use for code blocks, diffs, embedded maps,
  * scrollable inner regions.
  *
- * Hard rule: never bg-zinc-900. The white/4 overlay is the only inner tone.
+ * Hard rule: never bg-inset. The white/4 overlay is the only inner tone.
  */
 export function ToolInset({ className, flush, children }: ToolInsetProps) {
   return (

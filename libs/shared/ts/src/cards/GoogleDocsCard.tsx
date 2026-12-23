@@ -16,7 +16,7 @@ export const GoogleDocsCard: React.FC<GoogleDocsCardProps> = ({
     return (
       <Box className="mt-3 h-fit">
         <Box className="mb-2">
-          <Text className="text-sm text-gray-600">{message}</Text>
+          <Text className="text-sm text-ink-ghost">{message}</Text>
         </Box>
         <Box className="space-y-2 space-x-2">
           <LinkButton

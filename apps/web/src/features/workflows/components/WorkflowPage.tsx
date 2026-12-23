@@ -75,7 +75,7 @@ function renderGrid<T extends { id: string }>(
   if (error) {
     return (
       <div className="flex flex-col items-center justify-center space-y-4 py-1">
-        <p className="text-zinc-500">{error}</p>
+        <p className="text-ink-faint">{error}</p>
         <GaiaButton size="sm" variant="default-soft" onPress={onRefetch}>
           <RedoIcon className="h-4 w-4" />
           Try Again
@@ -86,10 +86,10 @@ function renderGrid<T extends { id: string }>(
 
   if (items.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center space-y-4 rounded-3xl bg-zinc-800/30 border-dashed border-2 border-zinc-800 py-16">
+      <div className="flex flex-col items-center justify-center space-y-4 rounded-3xl bg-panel border-dashed border-2 border-line py-16">
         <div className="text-center">
-          <h3 className="text-lg font-medium text-zinc-300">{emptyTitle}</h3>
-          <p className="mt-2 text-sm text-zinc-500">{emptyDescription}</p>
+          <h3 className="text-lg font-medium text-ink-body">{emptyTitle}</h3>
+          <p className="mt-2 text-sm text-ink-faint">{emptyDescription}</p>
         </div>
         {emptyAction}
       </div>
@@ -115,14 +115,14 @@ function renderSection(
       <div className="flex flex-col space-y-1">
         <div className="flex items-center gap-2">
           {icon && <span> {React.cloneElement(icon)}</span>}
-          <h2 className="text-2xl font-medium text-zinc-100">{title}</h2>
+          <h2 className="text-2xl font-medium text-ink">{title}</h2>
           {count !== undefined && count > 0 && (
-            <span className="rounded-full bg-zinc-800 px-2.5 py-0.5 text-sm font-medium text-zinc-400">
+            <span className="rounded-full bg-card px-2.5 py-0.5 text-sm font-medium text-ink-muted">
               {count}
             </span>
           )}
         </div>
-        <p className="font-light text-zinc-500">{description}</p>
+        <p className="font-light text-ink-faint">{description}</p>
       </div>
       {children}
     </div>

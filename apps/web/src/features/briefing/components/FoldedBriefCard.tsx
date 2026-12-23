@@ -23,7 +23,7 @@ const KIND_LABELS = { daily: "Daily", weekly: "Weekly" } as const;
 
 interface FoldedBriefCardProps {
   brief: FoldedBriefSummary;
-  /** "raised" on the page background, "inset" inside a zinc-800 card. */
+  /** "raised" on the page background, "inset" inside a card. */
   tone?: SurfaceTone;
   /** Off where the card is filed under its title alone (the archive). */
   showsWaiting?: boolean;
@@ -73,7 +73,7 @@ function Preview({
           />
         ) : (
           <span className="absolute inset-0 flex items-center justify-center">
-            <NewsIcon className="size-6 text-zinc-500" />
+            <NewsIcon className="size-6 text-ink-faint" />
           </span>
         )}
       </div>
@@ -101,7 +101,7 @@ export function FoldedBriefCard({
       aria-label={`Open brief: ${brief.headline}`}
       aria-describedby={`${id}-meta ${id}-foot`}
       className={cn(
-        "group relative flex h-full w-full min-w-0 flex-col items-stretch justify-start gap-0 rounded-2xl p-1.5 text-left whitespace-normal transition-[scale] duration-200 ease-out after:pointer-events-none after:absolute after:inset-0 after:rounded-2xl after:bg-white/0 after:transition-colors after:duration-200 after:ease-out hover:after:bg-white/5 active:scale-[0.97]",
+        "group relative flex h-full w-full min-w-0 flex-col items-stretch justify-start gap-0 rounded-2xl p-1.5 text-left whitespace-normal transition-[scale] duration-200 ease-out after:pointer-events-none after:absolute after:inset-0 after:rounded-2xl after:bg-tint after:transition-colors after:duration-200 after:ease-out hover:after:bg-tint active:scale-[0.97]",
         surfaceVariants({ tone }),
       )}
     >
@@ -109,7 +109,7 @@ export function FoldedBriefCard({
       <span className="flex min-w-0 flex-1 flex-col gap-1 px-1.5 pt-2 pb-1">
         <span
           id={`${id}-meta`}
-          className="flex items-baseline justify-between gap-2 text-xs text-zinc-500"
+          className="flex items-baseline justify-between gap-2 text-xs text-ink-faint"
         >
           <span
             className={cn(
@@ -126,7 +126,7 @@ export function FoldedBriefCard({
           )}
         </span>
         <span
-          className="line-clamp-2 text-sm font-medium leading-snug text-balance text-zinc-100"
+          className="line-clamp-2 text-sm font-medium leading-snug text-balance text-ink"
           title={brief.headline}
         >
           {brief.headline}
@@ -144,7 +144,7 @@ export function FoldedBriefCard({
             <Chip.Label>{KIND_LABELS[brief.kind]}</Chip.Label>
           </Chip>
           {edition && (
-            <span className="truncate text-xs text-zinc-500">{edition}</span>
+            <span className="truncate text-xs text-ink-faint">{edition}</span>
           )}
         </span>
       </span>

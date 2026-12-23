@@ -23,7 +23,7 @@ function Shimmer() {
   return (
     <m.div
       key="shimmer"
-      className="rounded-xl bg-zinc-700/50 overflow-hidden"
+      className="rounded-xl bg-control overflow-hidden"
       style={{ width: 280, height: 180 }}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
@@ -31,7 +31,7 @@ function Shimmer() {
       transition={{ duration: 0.25, ease }}
     >
       <m.div
-        className="h-full w-full rounded-xl bg-gradient-to-r from-transparent via-zinc-500/20 to-transparent"
+        className="h-full w-full rounded-xl bg-gradient-to-r from-transparent via-ink-faint/20 to-transparent"
         animate={{ opacity: [0.4, 0.8, 0.4] }}
         transition={{
           duration: 1.4,
@@ -65,13 +65,13 @@ function GeneratedImage() {
           className="object-cover"
           unoptimized
         />
-        <div className="absolute bottom-0 left-0 right-0 px-3 py-2 bg-zinc-900/70 backdrop-blur-sm">
-          <p className="text-xs text-zinc-400">
+        <div className="absolute bottom-0 left-0 right-0 px-3 py-2 bg-glass backdrop-blur-sm">
+          <p className="text-xs text-ink-muted">
             minimalist · dark theme · SaaS dashboard
           </p>
         </div>
       </div>
-      <p className="mt-2 text-xs text-zinc-500">Generated in 3.2s</p>
+      <p className="mt-2 text-xs text-ink-faint">Generated in 3.2s</p>
     </m.div>
   );
 }
@@ -105,7 +105,7 @@ export default function ImageGenerationDemo() {
   return (
     <div
       ref={ref}
-      className="flex flex-col overflow-hidden rounded-3xl bg-zinc-900 p-5 text-left"
+      className="flex flex-col overflow-hidden rounded-3xl bg-panel p-5 text-left"
       style={{ minHeight: 300 }}
     >
       {/* User message bubble */}

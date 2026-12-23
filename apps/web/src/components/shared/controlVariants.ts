@@ -32,7 +32,7 @@ export const chipVariants = tv({
   },
 });
 
-/** v2's Avatar isBordered: a 2px zinc-700 ring outside a 2px background gap; gaia-avatar-bordered in base.css. tile is a rounded-square zinc-900 app logo (connected apps). */
+/** v2's Avatar isBordered: a 2px line-strong ring outside a 2px background gap; gaia-avatar-bordered in base.css. tile is a rounded-square inset app logo (connected apps). */
 export const avatarVariants = tv({
   variants: {
     isBordered: { true: "gaia-avatar-bordered", false: "" },
@@ -86,17 +86,16 @@ export const inputVariants = tv({
     },
     placeholder: {
       default: "",
-      dim: "placeholder:text-zinc-300",
-      muted: "placeholder:text-zinc-400",
-      faint: "placeholder:text-zinc-500",
-      subtle: "placeholder:text-zinc-600",
-      ghost: "placeholder:text-zinc-700",
+      body: "placeholder:text-ink-body",
+      muted: "placeholder:text-ink-muted",
+      faint: "placeholder:text-ink-faint",
+      ghost: "placeholder:text-ink-ghost",
     },
   },
   defaultVariants: { size: "md", variant: "default", placeholder: "default" },
 });
 
-/** A Table root's surface: card is v2's default wrapper (16px padded zinc-900 card), plain v2's removeWrapper; gaia.css. */
+/** A Table root's surface: card is v2's default wrapper (16px padded inset card), plain v2's removeWrapper; gaia.css. */
 export const tableVariants = tv({
   variants: {
     surface: { card: "gaia-table-card", plain: "gaia-table-plain" },
@@ -106,7 +105,7 @@ export const tableVariants = tv({
   defaultVariants: { surface: "card" },
 });
 
-/** surface raised: v2's quieter divider on a raised (zinc-800) surface, zinc-700 at 50%; gaia-separator-raised in gaia.css. */
+/** surface raised: v2's quieter divider on a card; gaia-separator-raised in gaia.css. */
 export const separatorVariants = tv({
   variants: { surface: { default: "", raised: "gaia-separator-raised" } },
   defaultVariants: { surface: "default" },

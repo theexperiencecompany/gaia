@@ -68,9 +68,9 @@ export default function ComposerLeft({
         <DropdownMenuTrigger asChild>
           <Button
             size="icon"
-            className="group relative h-9 w-9 rounded-full border-none bg-zinc-700 p-0 hover:bg-zinc-600/90"
+            className="group relative h-9 w-9 rounded-full border-none bg-control p-0 hover:bg-control-hover"
           >
-            <PlusSignIcon className="min-h-[23px] min-w-[23px] text-zinc-400!" />
+            <PlusSignIcon className="min-h-[23px] min-w-[23px] text-ink-muted!" />
             <span
               className={`absolute -top-0 -right-0 h-2 w-2 rounded-full bg-accent transition ${currentMode ? "opacity-100" : "opacity-0"}`}
               aria-hidden="true"
@@ -80,7 +80,7 @@ export default function ComposerLeft({
         <DropdownMenuContent
           align="end"
           side="top"
-          className="w-fit gap-2 rounded-xl border-none bg-zinc-900 p-1 text-white outline-2! outline-zinc-800!"
+          className="w-fit gap-2 rounded-xl border-none bg-inset p-1 text-ink-strong outline-2! outline-line!"
         >
           {dropdownItems.map((item) => (
             <Tooltip key={item.id}>
@@ -101,7 +101,7 @@ export default function ComposerLeft({
                     "cursor-pointer rounded-lg px-3 py-2",
                     currentMode === item.id
                       ? "bg-[#00bbff50] text-accent focus:bg-[#00bbff50] focus:text-accent"
-                      : "focus:bg-zinc-800 focus:text-white",
+                      : "focus:bg-tint focus:text-white",
                   )}
                 >
                   <div className="flex w-full items-center justify-between gap-3">
@@ -139,7 +139,7 @@ export default function ComposerLeft({
             <Button
               size="icon"
               className={cn(
-                "group relative flex h-9 w-9 items-center justify-center rounded-full border-none bg-zinc-700 fill-zinc-400 p-0 text-zinc-400 hover:bg-zinc-600/90",
+                "group relative flex h-9 w-9 items-center justify-center rounded-full border-none bg-control fill-ink-muted p-0 text-ink-muted hover:bg-control-hover",
                 isSlashCommandDropdownOpen &&
                   "border-accent/50 bg-accent/20 text-accent hover:bg-accent/40",
               )}

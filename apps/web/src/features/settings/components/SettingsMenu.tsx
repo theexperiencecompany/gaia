@@ -327,7 +327,7 @@ export default function SettingsMenu({
                           {item.label}
                           <div className="ml-auto flex items-center gap-1.5">
                             {item.badge}
-                            <ChevronRight className="h-4 w-4 text-zinc-500" />
+                            <ChevronRight className="h-4 w-4 text-ink-faint" />
                           </div>
                         </Dropdown.Item>
                       );

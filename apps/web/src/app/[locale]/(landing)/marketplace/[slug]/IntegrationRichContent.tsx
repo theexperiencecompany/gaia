@@ -28,12 +28,12 @@ export function IntegrationRichContent({
   return (
     <div className="space-y-12 mt-4">
       {howItWorks.length > 0 && (
-        <section className="rounded-3xl bg-zinc-900/50 backdrop-blur-md p-8 space-y-6">
+        <section className="rounded-3xl bg-glass backdrop-blur-md p-8 space-y-6">
           <div>
             <h2 className="text-2xl font-medium text-foreground mb-2">
               How it works
             </h2>
-            <p className="text-zinc-400 text-sm leading-relaxed">
+            <p className="text-ink-muted text-sm leading-relaxed">
               Set up the automation in three simple steps, no code required.
             </p>
           </div>
@@ -46,10 +46,8 @@ export function IntegrationRichContent({
                   </span>
                 </div>
                 <div>
-                  <p className="text-zinc-200 font-medium text-sm mb-1">
-                    {title}
-                  </p>
-                  <p className="text-zinc-400 text-sm leading-relaxed">
+                  <p className="text-ink font-medium text-sm mb-1">{title}</p>
+                  <p className="text-ink-muted text-sm leading-relaxed">
                     {body}
                   </p>
                 </div>
@@ -60,12 +58,12 @@ export function IntegrationRichContent({
       )}
 
       {faqs.length > 0 && (
-        <section className="rounded-3xl bg-zinc-900/50 backdrop-blur-md p-8 space-y-4">
+        <section className="rounded-3xl bg-glass backdrop-blur-md p-8 space-y-4">
           <div>
             <h2 className="text-2xl font-medium text-foreground mb-2">
               Frequently asked questions
             </h2>
-            <p className="text-zinc-400 text-sm leading-relaxed">
+            <p className="text-ink-muted text-sm leading-relaxed">
               Everything you need to know about connecting it to GAIA.
             </p>
           </div>
@@ -74,11 +72,11 @@ export function IntegrationRichContent({
       )}
 
       {/* Section 4: Related integrations CTA */}
-      <section className="rounded-3xl bg-gradient-to-br from-zinc-900/70 to-zinc-900/40 backdrop-blur-md p-8 space-y-4">
+      <section className="rounded-3xl bg-panel p-8 space-y-4">
         <h2 className="text-2xl font-medium text-foreground">
           GAIA connects this integration with your entire stack
         </h2>
-        <p className="text-zinc-400 text-sm leading-relaxed max-w-2xl">
+        <p className="text-ink-muted text-sm leading-relaxed max-w-2xl">
           This integration is just one piece of the puzzle. GAIA integrates with
           the rest of your tools across {categoryLabel.toLowerCase()},
           communication, productivity, and more, letting you build cross-tool
@@ -92,13 +90,13 @@ export function IntegrationRichContent({
 
       {/* Cross-links to comparison and alternative guides when they exist */}
       {(comparisonSlug || alternativeSlug) && (
-        <div className="space-y-2 border-t border-zinc-800/50 pt-4 text-sm text-zinc-500">
+        <div className="space-y-2 border-t border-line pt-4 text-sm text-ink-faint">
           {comparisonSlug && (
             <p>
               Evaluating your options?{" "}
               <Link
                 href={`/compare/${comparisonSlug}`}
-                className="text-zinc-400 underline underline-offset-2 hover:text-zinc-200"
+                className="text-ink-muted underline underline-offset-2 hover:text-ink"
               >
                 Compare GAIA vs {name}
               </Link>
@@ -109,7 +107,7 @@ export function IntegrationRichContent({
               Looking to switch?{" "}
               <Link
                 href={`/alternative-to/${alternativeSlug}`}
-                className="text-zinc-400 underline underline-offset-2 hover:text-zinc-200"
+                className="text-ink-muted underline underline-offset-2 hover:text-ink"
               >
                 Best {name} alternative guide
               </Link>

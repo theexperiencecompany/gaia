@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { getContrastColor, getLuminance, parseColor } from "@/utils/colorUtils";
 
 const raisedButtonVariants = tv({
-  base: "inline-flex items-center justify-center overflow-hidden dark:bg-zinc-500 dark:text-white whitespace-nowrap  text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 relative bg-accent text-accent-foreground hover:bg-accent/90 border border-accent/50 shadow-md before:absolute before:inset-0 before:border-t before:border-white/40 before:bg-gradient-to-b before:from-white/20 before:to-transparent cursor-pointer transition-transform duration-200 active:scale-[0.96] subpixel-antialiased gap-2",
+  base: "inline-flex items-center justify-center overflow-hidden dark:bg-ink-faint dark:text-white whitespace-nowrap  text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 relative bg-accent text-accent-foreground hover:bg-accent/90 border border-accent/50 shadow-md before:absolute before:inset-0 before:border-t before:border-white/40 before:bg-gradient-to-b before:from-white/20 before:to-transparent cursor-pointer transition-transform duration-200 active:scale-[0.96] subpixel-antialiased gap-2",
   variants: {
     variant: {
       default: "",

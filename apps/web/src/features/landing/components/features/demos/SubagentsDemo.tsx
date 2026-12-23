@@ -34,15 +34,13 @@ const REVIEWED_PRS = [
 
 function GitHubAgentCard() {
   return (
-    <div className="rounded-2xl bg-zinc-800 p-4">
+    <div className="rounded-2xl bg-card p-4">
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <div className="flex h-7 w-7 items-center justify-center rounded-xl bg-blue-400/10">
             <ChatBotIcon width={15} height={15} className="text-blue-400" />
           </div>
-          <span className="text-sm font-semibold text-zinc-100">
-            GitHub Agent
-          </span>
+          <span className="text-sm font-semibold text-ink">GitHub Agent</span>
         </div>
         <div className="flex items-center gap-1.5">
           <span className="relative flex h-2 w-2">
@@ -60,15 +58,15 @@ function GitHubAgentCard() {
             showBackground: false,
           })}
         </div>
-        <span className="text-[11px] font-medium text-zinc-400">
+        <span className="text-[11px] font-medium text-ink-muted">
           Reviewing 3 open pull requests
         </span>
       </div>
       <div className="space-y-2">
         {REVIEWED_PRS.map((pr) => (
-          <div key={pr.id} className="rounded-2xl bg-zinc-900 p-3">
+          <div key={pr.id} className="rounded-2xl bg-inset p-3">
             <div className="flex items-center justify-between gap-2">
-              <p className="truncate text-sm font-medium text-zinc-200">
+              <p className="truncate text-sm font-medium text-ink">
                 {pr.title}
               </p>
               <span className="shrink-0 rounded-full bg-blue-400/10 px-2 py-0.5 text-[10px] font-medium text-blue-400">

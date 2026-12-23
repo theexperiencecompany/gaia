@@ -33,8 +33,8 @@ export default function DemoChatTab({ label, active }: DemoChatTabProps) {
         className="w-full justify-start text-sm font-light"
         size="sm"
         variant={active ? "tertiary" : "ghost"}
-        tone={active ? "dim" : "muted"}
-        hoverTone={active ? "none" : "dim"}
+        tone={active ? "body" : "muted"}
+        hoverTone={active ? "none" : "body"}
         inset="tight"
       >
         <span className="truncate">{label}</span>
@@ -48,8 +48,8 @@ export default function DemoChatTab({ label, active }: DemoChatTabProps) {
             size="sm"
             variant="ghost"
             tone="muted"
-            hoverTone="white"
-            className={`shrink-0 hover:bg-zinc-700 ${buttonHovered ? "backdrop-blur-lg" : ""}`}
+            hoverTone="strong"
+            className={`shrink-0 hover:bg-tint ${buttonHovered ? "backdrop-blur-lg" : ""}`}
             aria-label="Chat options"
           >
             <MoreVerticalIcon

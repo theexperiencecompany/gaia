@@ -48,7 +48,7 @@ export default function ImageBubble({
         <Skeleton className="mb-4 aspect-square max-h-[350px] min-h-[350px] max-w-[350px] min-w-[350px] overflow-hidden rounded-3xl" />
       )}
       {text.trim() && (
-        <div className="chat_bubble bg-zinc-800">
+        <div className="chat_bubble bg-card">
           <span>{text}</span>
         </div>
       )}

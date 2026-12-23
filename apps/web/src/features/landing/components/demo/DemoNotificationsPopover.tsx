@@ -40,20 +40,20 @@ export default function DemoNotificationsPopover({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8, scale: 0.96 }}
             transition={{ duration: 0.15, ease }}
-            className="absolute right-2 top-12 z-[200] w-96 overflow-hidden rounded-2xl border border-zinc-700 bg-zinc-800 p-0 shadow-xl"
+            className="absolute right-2 top-12 z-[200] w-96 overflow-hidden rounded-2xl border border-line-strong bg-card p-0 shadow-xl"
           >
             {/* Tabs — mirrors HeroUI Tabs underlined */}
-            <div className="flex w-full border-b border-zinc-700">
+            <div className="flex w-full border-b border-line-strong">
               {(["unread", "all"] as const).map((tab) => (
                 <button
                   key={tab}
                   type="button"
                   onClick={() => setActiveTab(tab)}
-                  className={`flex flex-1 items-center justify-center gap-2 px-4 py-3 text-sm transition-colors ${activeTab === tab ? "border-b-2 border-accent text-white" : "text-zinc-400 hover:text-zinc-300"}`}
+                  className={`flex flex-1 items-center justify-center gap-2 px-4 py-3 text-sm transition-colors ${activeTab === tab ? "border-b-2 border-accent text-ink-strong" : "text-ink-muted hover:text-ink-body"}`}
                 >
                   <span className="capitalize">{tab}</span>
                   {tab === "unread" && unreadNotifications.length > 0 && (
-                    <span className="flex h-4 w-4 items-center justify-center rounded-full bg-accent text-[10px] font-medium text-zinc-950">
+                    <span className="flex h-4 w-4 items-center justify-center rounded-full bg-accent text-[10px] font-medium text-black">
                       {unreadNotifications.length}
                     </span>
                   )}
@@ -65,26 +65,23 @@ export default function DemoNotificationsPopover({
             <ScrollArea className="h-[50vh] w-full">
               <div className="w-full space-y-2 p-3">
                 {shown.map((n) => (
-                  <div
-                    key={n.id}
-                    className="w-full rounded-2xl bg-zinc-900 p-4"
-                  >
+                  <div key={n.id} className="w-full rounded-2xl bg-inset p-4">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
-                          <h4 className="max-w-[250px] truncate text-sm font-medium text-zinc-100">
+                          <h4 className="max-w-[250px] truncate text-sm font-medium text-ink">
                             {n.title}
                           </h4>
                           {n.unread && (
                             <div className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
                           )}
                         </div>
-                        <p className="my-1 line-clamp-2 text-left text-sm font-light text-zinc-400">
+                        <p className="my-1 line-clamp-2 text-left text-sm font-light text-ink-muted">
                           {n.body}
                         </p>
-                        <div className="mt-1 flex items-center gap-2 text-xs text-zinc-600">
+                        <div className="mt-1 flex items-center gap-2 text-xs text-ink-ghost">
                           <span>{n.time}</span>
-                          <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-xs capitalize text-zinc-400">
+                          <span className="rounded-full bg-chip px-2 py-0.5 text-xs capitalize text-ink-muted">
                             {n.tag}
                           </span>
                         </div>

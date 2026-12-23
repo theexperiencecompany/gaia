@@ -44,7 +44,7 @@ The reply arrives as `bubbles`, split once by the server (`apps/api/app/utils/me
 4. Add an entry to `CARD_RENDERERS`: `my_tool_name: (data) => <MyThingCard ... />`. Do NOT set a `key` on the returned element — sibling identity is owned by the keyed `<React.Fragment>` wrapper at the call site (stable keys the server puts on the item's `timeline`, not from payload content).
 5. Look at it on both: `/dev/tool-gallery` on the web, `gaiamobile://dev/cards?tool=my_tool_name` in a development build of the phone app.
 
-Styling: the dark-card pattern in `DESIGN.md` (outer `rounded-2xl bg-zinc-800 p-4`, inner `rounded-2xl bg-zinc-900 p-3`, no borders) is the **default**, not a hard rule. A card with a deliberately distinct presentation may diverge — e.g. `SentNotificationCard.tsx` mimics an OS notification banner. `RateLimitCard.tsx` is a good reference for the default look.
+Styling: the dark-card pattern in `DESIGN.md` (outer `rounded-2xl bg-card p-4`, inner `rounded-2xl bg-inset p-3`, no borders) is the **default**, not a hard rule. A card with a deliberately distinct presentation may diverge — e.g. `SentNotificationCard.tsx` mimics an OS notification banner. `RateLimitCard.tsx` is a good reference for the default look.
 
 ## Gotchas
 

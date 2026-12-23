@@ -62,7 +62,7 @@ export function TriggerTagInput({
         <InputGroup>
           {prefix ? (
             <InputGroup.Prefix>
-              <span className="pointer-events-none shrink-0 text-sm text-zinc-500">
+              <span className="pointer-events-none shrink-0 text-sm text-ink-faint">
                 {prefix}
               </span>
             </InputGroup.Prefix>
@@ -86,7 +86,7 @@ export function TriggerTagInput({
               <button
                 type="button"
                 aria-label={`Remove ${value}`}
-                className="ml-0.5 shrink-0 cursor-pointer text-zinc-500 hover:text-zinc-300"
+                className="ml-0.5 shrink-0 cursor-pointer text-ink-faint hover:text-ink-body"
                 onClick={() => handleRemove(value)}
               >
                 <Cancel01Icon className="size-3" />

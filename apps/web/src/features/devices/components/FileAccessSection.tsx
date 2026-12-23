@@ -22,9 +22,9 @@ export function FileAccessSection() {
   const { access, busy, requestFolder, openFullDiskAccess } = useFileAccess();
 
   return (
-    <div className="mt-2 rounded-2xl bg-zinc-900 p-3">
+    <div className="mt-2 rounded-2xl bg-panel p-3">
       <div className="text-sm font-medium">File access</div>
-      <p className="mt-1 text-xs text-zinc-500">
+      <p className="mt-1 text-xs text-ink-faint">
         Commands GAIA runs on this Mac can read and write files. macOS blocks
         the protected folders below until you allow them. Full Disk Access
         grants every file at once — GAIA can then read or write anywhere you ask
@@ -36,7 +36,7 @@ export function FileAccessSection() {
           const state = access[folder];
           return (
             <div key={folder} className="flex items-center gap-2 text-sm">
-              <Folder01Icon className="size-4 text-zinc-400" />
+              <Folder01Icon className="size-4 text-ink-muted" />
               <span className="min-w-0 flex-1 truncate">
                 {FOLDER_LABELS[folder]}
               </span>
@@ -59,7 +59,7 @@ export function FileAccessSection() {
         })}
 
         <div className="flex items-center gap-2 text-sm">
-          <HardDriveIcon className="size-4 text-zinc-400" />
+          <HardDriveIcon className="size-4 text-ink-muted" />
           <span className="min-w-0 flex-1 truncate">Full Disk Access</span>
           <GaiaButton
             size="sm"

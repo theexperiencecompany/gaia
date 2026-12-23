@@ -375,6 +375,19 @@
     },
     {
       "includes": [
+        "apps/web/src/**",
+        "libs/shared/ts/src/**",
+        "!libs/shared/ts/src/cards/WeatherCard.tsx",
+        "!apps/web/src/app/api/og/**",
+        "!**/__tests__/**"
+      ],
+      "plugins": [
+        "./config/biome-rules/no-shade-class.grit",
+        "./config/biome-rules/no-faded-surface.grit"
+      ]
+    },
+    {
+      "includes": [
         "**/*.test.ts",
         "**/*.test.tsx",
         "**/*.spec.ts",

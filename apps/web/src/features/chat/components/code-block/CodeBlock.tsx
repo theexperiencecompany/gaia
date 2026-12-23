@@ -13,14 +13,14 @@ import DownloadButton from "./DownloadButton";
 const StandardCodeBlock = dynamic(() => import("./StandardCodeBlock"), {
   ssr: false,
   loading: () => (
-    <pre className="my-2 overflow-x-auto rounded-xl bg-zinc-900 p-4 text-xs text-zinc-400" />
+    <pre className="my-2 overflow-x-auto rounded-xl bg-inset p-4 text-xs text-ink-muted" />
   ),
 });
 
 const MermaidTabs = dynamic(() => import("./MermaidTabs"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-40 items-center justify-center text-sm text-gray-500">
+    <div className="flex h-40 items-center justify-center text-sm text-ink-faint">
       Loading diagram...
     </div>
   ),
@@ -61,7 +61,7 @@ const CodeBlock: React.FC<CodeBlockProps> = ({
 
   if (isMermaid) {
     return (
-      <div className="relative my-3 flex w-[40vw] max-w-[30vw] flex-col gap-0 overflow-x-visible rounded-t-[10px]! bg-zinc-900 pb-0!">
+      <div className="relative my-3 flex w-[40vw] max-w-[30vw] flex-col gap-0 overflow-x-visible rounded-t-[10px]! bg-inset pb-0!">
         <MermaidTabs
           activeTab={activeTab}
           onTabChange={setPickedTab}
@@ -97,7 +97,7 @@ const CodeBlock: React.FC<CodeBlockProps> = ({
         </StandardCodeBlock>
       ) : (
         <code
-          className={`${className} rounded-md bg-zinc-900 px-2 py-1 text-sm text-zinc-400`}
+          className={`${className} rounded-md bg-inset px-2 py-1 text-sm text-ink-muted`}
           {...props}
         >
           {children}

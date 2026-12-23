@@ -129,17 +129,17 @@ export function PostPaymentReceipt({
           <ReceiptPrinter.Screen>
             <div className="space-y-4">
               <div>
-                <p className="text-sm font-semibold leading-snug text-zinc-100">
+                <p className="text-sm font-semibold leading-snug text-ink">
                   {displayName}
                 </p>
-                <p className="text-xs text-zinc-400">
+                <p className="text-xs text-ink-muted">
                   {billingPeriodLabel(billingPeriod)}
                 </p>
               </div>
               {price && (
                 <div className="flex items-baseline justify-between">
-                  <span className="text-sm text-zinc-300">Total</span>
-                  <strong className="text-base tracking-tight text-zinc-50">
+                  <span className="text-sm text-ink-body">Total</span>
+                  <strong className="text-base tracking-tight text-ink">
                     {price}
                   </strong>
                 </div>
@@ -160,7 +160,7 @@ export function PostPaymentReceipt({
                 {customerEmail}
               </p>
             )}
-            <hr className="my-3 border-dashed border-zinc-300" />
+            <hr className="my-3 border-dashed border-ink-muted" />
             <dl className="space-y-2">
               <div className="flex justify-between gap-4 text-xs">
                 <dt className="min-w-0">
@@ -173,7 +173,7 @@ export function PostPaymentReceipt({
                 <dd className="shrink-0 text-right font-medium">{price}</dd>
               </div>
             </dl>
-            <hr className="my-3 border-dashed border-zinc-300" />
+            <hr className="my-3 border-dashed border-ink-muted" />
             <dl className="space-y-2">
               <div className="flex justify-between gap-4">
                 <dt className="pt-0.5 text-sm">Total</dt>
@@ -206,7 +206,7 @@ export function PostPaymentReceipt({
                 </div>
               )}
             </dl>
-            <hr className="my-3 border-dashed border-zinc-300" />
+            <hr className="my-3 border-dashed border-ink-muted" />
             <p className="text-xs leading-relaxed opacity-70">
               You're in. Everything's unlocked, welcome aboard!
             </p>
@@ -217,7 +217,7 @@ export function PostPaymentReceipt({
               >
                 {bars.map((bar) => (
                   <span
-                    className="bg-zinc-950"
+                    className="bg-sunken"
                     key={bar.barKey}
                     style={{ width: bar.width }}
                   />

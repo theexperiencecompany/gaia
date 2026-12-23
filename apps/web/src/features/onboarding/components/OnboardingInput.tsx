@@ -192,7 +192,7 @@ function NeedsInput({
         onSelect={handleSelect}
       />
       <p
-        className={`w-full text-right text-xs ${picksLeft > 0 ? "text-zinc-300" : "text-zinc-500"}`}
+        className={`w-full text-right text-xs ${picksLeft > 0 ? "text-ink-body" : "text-ink-faint"}`}
       >
         {needsHint(picksLeft)}
       </p>

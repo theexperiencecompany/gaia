@@ -8,8 +8,8 @@ import { displayToolDescription, displayToolName } from "./toolCopy";
 function EmptyTools() {
   return (
     <div className="flex flex-col items-center justify-center py-8 text-center">
-      <PackageOpenIcon width={48} height={48} className="text-zinc-600 mb-4" />
-      <p className="text-zinc-500 max-w-md text-sm">
+      <PackageOpenIcon width={48} height={48} className="text-ink-ghost mb-4" />
+      <p className="text-ink-faint max-w-md text-sm">
         This integration might not have tools available yet because no one has
         connected to it, or the tools haven&apos;t been synced. Try refreshing
         the page.
@@ -27,7 +27,7 @@ export function IntegrationToolsCard({
   const hasTools = Boolean(integration.tools && integration.tools.length > 0);
 
   return (
-    <Card className="bg-zinc-900/50 backdrop-blur-md outline-0 border-none">
+    <Card className="bg-glass backdrop-blur-md outline-0 border-none">
       {hasTools && (
         <Card.Header>
           <h2 className="text-lg font-normal">

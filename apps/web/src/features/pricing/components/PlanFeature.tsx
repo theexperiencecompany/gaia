@@ -124,12 +124,12 @@ export function PlanFeature({ feature }: PlanFeatureProps) {
 
   if (runs.length === 0) {
     return (
-      <span className="text-zinc-300 sm:whitespace-nowrap">{feature}</span>
+      <span className="text-ink-body sm:whitespace-nowrap">{feature}</span>
     );
   }
 
   return (
-    <span className="text-zinc-300">
+    <span className="text-ink-body">
       {segments[0]}
       {runs.map(({ platforms, at }, index) => (
         <span key={at}>

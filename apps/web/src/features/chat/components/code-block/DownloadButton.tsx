@@ -69,7 +69,7 @@ const DownloadButton: React.FC<DownloadButtonProps> = ({
       aria-label="Download"
       className="text-xs"
       tone="muted"
-      hoverTone="dim"
+      hoverTone="body"
       size="sm"
       isIconOnly
       variant="ghost"

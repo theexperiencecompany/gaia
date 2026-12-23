@@ -8,7 +8,7 @@ export const ACCENT = "#00bbff"; // brand blue — capacity meters
 export const HEALTHY = "#30d158"; // apple green — the activity trend
 export const NEAR = "#fbbf24"; // amber — approaching the limit
 
-export const CARD = "rounded-2xl bg-zinc-900/60";
+export const CARD = "rounded-2xl bg-panel";
 
 export function InfoTip({ text }: { text: string }) {
   return (
@@ -17,7 +17,7 @@ export function InfoTip({ text }: { text: string }) {
         render={(props) => (
           <span
             {...props}
-            className="cursor-default text-zinc-600 transition-colors hover:text-zinc-400"
+            className="cursor-default text-ink-ghost transition-colors hover:text-ink-muted"
           />
         )}
       >
@@ -25,7 +25,7 @@ export function InfoTip({ text }: { text: string }) {
       </Tooltip.Trigger>
       <Tooltip.Content
         placement="top"
-        className={`max-w-64 text-xs shadow-xl ${overlayVariants({ surface: "raised" })} ${toneVariants({ tone: "dim" })}`}
+        className={`max-w-64 text-xs shadow-xl ${overlayVariants({ surface: "raised" })} ${toneVariants({ tone: "body" })}`}
       >
         {text}
       </Tooltip.Content>

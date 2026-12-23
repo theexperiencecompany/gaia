@@ -47,15 +47,15 @@ export function EmailSentCard({ emailSentData }: EmailSentCardProps) {
       <Box className="space-y-2">
         {emailSentData.subject && (
           <Paragraph className="text-sm">
-            <Text className="text-gray-400">Subject: </Text>
-            <Text className="text-gray-200">{emailSentData.subject}</Text>
+            <Text className="text-ink-muted">Subject: </Text>
+            <Text className="text-ink">{emailSentData.subject}</Text>
           </Paragraph>
         )}
 
         {recipients && recipients.length > 0 && (
           <Paragraph className="text-sm">
-            <Text className="text-gray-400">To: </Text>
-            <Text className="text-gray-200">
+            <Text className="text-ink-muted">To: </Text>
+            <Text className="text-ink">
               {typeof recipients === "string"
                 ? recipients
                 : recipients.join(", ")}

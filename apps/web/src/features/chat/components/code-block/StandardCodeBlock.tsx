@@ -31,7 +31,7 @@ const StandardCodeBlock: React.FC<StandardCodeBlockProps> = ({
   return (
     <div className="relative my-2 flex flex-col gap-0 rounded-xl">
       {!hideToolbar && (
-        <div className="sticky! top-0 mb-[-0.5em] flex items-center justify-between rounded-t-xl! rounded-b-none! bg-zinc-900 px-4 py-1 text-white">
+        <div className="sticky! top-0 mb-[-0.5em] flex items-center justify-between rounded-t-xl! rounded-b-none! bg-inset px-4 py-1 text-ink-strong">
           <span className="monospace flex items-center gap-2 font-mono text-xs">
             <div className="text-base">
               {iconClass && <i className={`${iconClass} colored`} />}
@@ -47,7 +47,7 @@ const StandardCodeBlock: React.FC<StandardCodeBlockProps> = ({
               aria-label="Copy code"
               className="text-xs"
               tone="muted"
-              hoverTone="dim"
+              hoverTone="body"
               size="sm"
               isIconOnly
               variant="ghost"

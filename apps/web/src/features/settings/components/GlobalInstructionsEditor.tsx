@@ -28,8 +28,8 @@ export const GlobalInstructionsEditor = () => {
   return (
     <div className="flex flex-col gap-2">
       <div>
-        <p className="text-sm text-white">Custom Instructions</p>
-        <p className="mt-0.5 text-xs text-zinc-500">
+        <p className="text-sm text-ink-strong">Custom Instructions</p>
+        <p className="mt-0.5 text-xs text-ink-faint">
           Included in every conversation.
         </p>
       </div>
@@ -67,7 +67,7 @@ export const GlobalInstructionsEditor = () => {
       )}
 
       <div className="flex items-center justify-between">
-        <span className="text-xs font-light text-zinc-500">
+        <span className="text-xs font-light text-ink-faint">
           {draft.length} / {MAX_INSTRUCTIONS_CHARS}
         </span>
         <GaiaButton

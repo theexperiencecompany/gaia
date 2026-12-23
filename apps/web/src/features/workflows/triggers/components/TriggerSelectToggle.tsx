@@ -100,7 +100,7 @@ export function TriggerSelectToggle({
         </Select>
         {(description || allowManualInput) && (
           <div className="flex justify-between items-center">
-            {description || <span className="text-xs text-zinc-500" />}
+            {description || <span className="text-xs text-ink-faint" />}
             {allowManualInput && (
               <button
                 type="button"

@@ -43,7 +43,7 @@ function IconGrid({ icons, selectedName, onPick }: IconGridProps) {
             isIconOnly
             size="sm"
             variant={selectedName === def.name ? "default-solid" : "ghost"}
-            tone="dim"
+            tone="body"
             aria-label={workflowIconLabel(def.name)}
             onPress={() => onPick(def)}
           >
@@ -121,7 +121,7 @@ export default function WorkflowIconPicker({
         {selected ? (
           <selected.Icon size={20} style={{ color }} />
         ) : (
-          <PlusSignIcon className="size-5 text-zinc-500" />
+          <PlusSignIcon className="size-5 text-ink-faint" />
         )}
       </GaiaButton>
       <Popover.Content
@@ -129,8 +129,8 @@ export default function WorkflowIconPicker({
         className={overlayVariants({ surface: "raised", className: "w-80" })}
       >
         <div className="flex w-full flex-col gap-3 p-3">
-          <div className="flex items-center gap-2 rounded-lg bg-zinc-900 px-2">
-            <Search01Icon className="size-4 shrink-0 text-zinc-500" />
+          <div className="flex items-center gap-2 rounded-lg bg-panel px-2">
+            <Search01Icon className="size-4 shrink-0 text-ink-faint" />
             <Input
               autoFocus
               value={query}
@@ -154,7 +154,7 @@ export default function WorkflowIconPicker({
                 className={cn(
                   "size-6 min-w-6 shrink-0",
                   color === swatch &&
-                    "ring-2 ring-white/80 ring-offset-2 ring-offset-zinc-800",
+                    "ring-2 ring-white/80 ring-offset-2 ring-offset-card",
                 )}
                 style={{ backgroundColor: swatch }}
                 onPress={() => colorField.onChange(swatch)}
@@ -165,13 +165,13 @@ export default function WorkflowIconPicker({
           <div className="flex max-h-64 flex-col gap-2 overflow-y-auto">
             {!isSearching && (
               <>
-                <p className="text-xs font-medium text-zinc-500">Suggested</p>
+                <p className="text-xs font-medium text-ink-faint">Suggested</p>
                 <IconGrid
                   icons={suggested}
                   selectedName={iconField.value}
                   onPick={pickIcon}
                 />
-                <p className="text-xs font-medium text-zinc-500">All icons</p>
+                <p className="text-xs font-medium text-ink-faint">All icons</p>
               </>
             )}
             <IconGrid
@@ -182,7 +182,7 @@ export default function WorkflowIconPicker({
           </div>
 
           {results.length === 0 && (
-            <p className="py-4 text-center text-xs text-zinc-500">
+            <p className="py-4 text-center text-xs text-ink-faint">
               No icons match your search
             </p>
           )}

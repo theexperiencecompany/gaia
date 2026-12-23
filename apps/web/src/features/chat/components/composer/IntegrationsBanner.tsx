@@ -59,11 +59,11 @@ const IntegrationsBanner: React.FC<IntegrationsBannerProps> = ({
             so the composer keeps every click the old padded button stole. */}
         <div
           aria-hidden="true"
-          className="absolute inset-x-0 top-0 -z-10 h-[82px] rounded-full bg-zinc-800/40 transition-colors duration-200 group-hover:bg-zinc-800/70"
+          className="absolute inset-x-0 top-0 -z-10 h-[82px] rounded-full bg-chip transition-colors duration-200 group-hover:bg-tint"
         />
         <button
           type="button"
-          className="relative flex w-full items-center gap-3 rounded-full px-8 py-2 text-xs text-zinc-600 transition-colors hover:text-zinc-400 pointer-events-auto cursor-pointer"
+          className="relative flex w-full items-center gap-3 rounded-full px-8 py-2 text-xs text-ink-ghost transition-colors hover:text-ink-muted pointer-events-auto cursor-pointer"
           onClick={onToggleSlashCommand}
         >
           <span className="text-xs whitespace-nowrap shrink-0">

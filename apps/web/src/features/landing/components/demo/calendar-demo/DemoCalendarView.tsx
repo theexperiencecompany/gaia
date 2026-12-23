@@ -58,9 +58,9 @@ export default function DemoCalendarView() {
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
       {/* Date Strip Header */}
-      <div className="sticky top-0 z-[30] flex border-b border-zinc-800">
+      <div className="sticky top-0 z-[30] flex border-b border-line">
         {/* Time column spacer */}
-        <div className="w-16 shrink-0 border-r border-zinc-800" />
+        <div className="w-16 shrink-0 border-r border-line" />
         {/* Date columns */}
         <div className="flex flex-1">
           {dates.map((date) => {
@@ -77,16 +77,18 @@ export default function DemoCalendarView() {
                 key={date.toISOString()}
                 className="flex flex-1 flex-col items-center py-2"
                 style={{
-                  backgroundColor: isToday ? "transparent" : "#111111",
+                  backgroundColor: isToday
+                    ? "transparent"
+                    : "var(--color-page)",
                 }}
               >
                 <span
-                  className={`text-[10px] font-medium ${isToday ? "text-accent" : "text-zinc-500"}`}
+                  className={`text-[10px] font-medium ${isToday ? "text-accent" : "text-ink-faint"}`}
                 >
                   {dayLabel}
                 </span>
                 <span
-                  className={`mt-0.5 flex h-7 w-7 items-center justify-center rounded-full text-sm font-medium ${isToday ? "bg-accent text-black" : "text-zinc-400"}`}
+                  className={`mt-0.5 flex h-7 w-7 items-center justify-center rounded-full text-sm font-medium ${isToday ? "bg-accent text-black" : "text-ink-muted"}`}
                 >
                   {dayNum}
                 </span>
@@ -103,8 +105,8 @@ export default function DemoCalendarView() {
       >
         {/* Time labels column */}
         <div
-          className="sticky left-0 z-[11] w-16 shrink-0 border-r border-zinc-800"
-          style={{ backgroundColor: "#111111" }}
+          className="sticky left-0 z-[11] w-16 shrink-0 border-r border-line"
+          style={{ backgroundColor: "var(--color-page)" }}
         >
           {HOURS.map((hour) => (
             <div
@@ -112,7 +114,7 @@ export default function DemoCalendarView() {
               className="relative flex items-start justify-end pr-2"
               style={{ height: PX_PER_HOUR }}
             >
-              <span className="relative -top-2 text-[10px] text-zinc-500">
+              <span className="relative -top-2 text-[10px] text-ink-faint">
                 {formatHour(hour, FIXED_LOCALE)}
               </span>
             </div>
@@ -125,7 +127,7 @@ export default function DemoCalendarView() {
           {HOURS.map((hour) => (
             <div
               key={`divider-${hour}`}
-              className="pointer-events-none absolute left-0 right-0 border-t border-zinc-800/60"
+              className="pointer-events-none absolute left-0 right-0 border-t border-line"
               style={{ top: hour * PX_PER_HOUR }}
             />
           ))}
@@ -149,7 +151,7 @@ export default function DemoCalendarView() {
             return (
               <div
                 key={date.toISOString()}
-                className="relative flex-1 border-r border-zinc-800/40"
+                className="relative flex-1 border-r border-line"
                 style={{ height: 24 * PX_PER_HOUR }}
               >
                 {events.map((event) => {
@@ -182,11 +184,11 @@ export default function DemoCalendarView() {
                         style={{ backgroundColor: color }}
                       />
                       <div className="pl-2.5 pr-1 py-1">
-                        <div className="text-xs font-medium text-white line-clamp-2">
+                        <div className="text-xs font-medium text-ink-strong line-clamp-2">
                           {event.summary}
                         </div>
                         {height > 30 && (
-                          <div className="text-[10px] text-zinc-400">
+                          <div className="text-[10px] text-ink-muted">
                             {formatTime12(startDate)} to {formatTime12(endDate)}
                           </div>
                         )}

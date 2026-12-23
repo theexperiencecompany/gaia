@@ -21,9 +21,9 @@ function ChatScreen() {
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <div className="px-3 pt-8 pb-2 border-b border-zinc-800">
-        <p className="text-xs font-semibold text-zinc-100 text-center">GAIA</p>
-        <p className="text-[10px] text-zinc-500 text-center">AI Assistant</p>
+      <div className="px-3 pt-8 pb-2 border-b border-line">
+        <p className="text-xs font-semibold text-ink text-center">GAIA</p>
+        <p className="text-[10px] text-ink-faint text-center">AI Assistant</p>
       </div>
       {/* Messages */}
       <div className="flex flex-col gap-2 px-3 pt-3 flex-1">
@@ -35,7 +35,7 @@ function ChatScreen() {
         </div>
         {/* GAIA reply */}
         <div className="flex justify-start">
-          <span className="text-[10px] bg-zinc-800 text-zinc-300 rounded-xl px-2 py-1.5 max-w-[80%]">
+          <span className="text-[10px] bg-card text-ink-body rounded-xl px-2 py-1.5 max-w-[80%]">
             3 tasks due, 1 meeting at 3pm. I&apos;d start with the sprint
             backlog review.
           </span>
@@ -49,8 +49,8 @@ function TodosScreen() {
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <div className="px-3 pt-8 pb-2 border-b border-zinc-800">
-        <p className="text-xs font-semibold text-zinc-100 text-center">
+      <div className="px-3 pt-8 pb-2 border-b border-line">
+        <p className="text-xs font-semibold text-ink text-center">
           Tasks · Today
         </p>
       </div>
@@ -63,7 +63,7 @@ function TodosScreen() {
               className={`w-3.5 h-3.5 rounded-full border shrink-0 flex items-center justify-center ${
                 item.done
                   ? "bg-[#00bbff] border-[#00bbff]"
-                  : "border-zinc-600 bg-transparent"
+                  : "border-line-strong bg-transparent"
               }`}
             >
               {item.done && (
@@ -85,7 +85,7 @@ function TodosScreen() {
               )}
             </div>
             <span
-              className={`text-[10px] ${item.done ? "line-through text-zinc-500" : "text-zinc-300"}`}
+              className={`text-[10px] ${item.done ? "line-through text-ink-faint" : "text-ink-body"}`}
             >
               {item.label}
             </span>
@@ -100,14 +100,12 @@ function WorkflowScreen() {
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <div className="px-3 pt-8 pb-2 border-b border-zinc-800">
-        <p className="text-xs font-semibold text-zinc-100 text-center">
-          Workflows
-        </p>
+      <div className="px-3 pt-8 pb-2 border-b border-line">
+        <p className="text-xs font-semibold text-ink text-center">Workflows</p>
       </div>
       {/* Running workflow */}
       <div className="px-3 pt-4">
-        <div className="rounded-xl bg-zinc-800 p-3">
+        <div className="rounded-xl bg-card p-3">
           <div className="flex items-center gap-2">
             {/* Spinning indicator */}
             <m.div
@@ -119,11 +117,11 @@ function WorkflowScreen() {
                 ease: "linear",
               }}
             />
-            <p className="text-[10px] font-medium text-zinc-200">
+            <p className="text-[10px] font-medium text-ink">
               Daily Digest · Running...
             </p>
           </div>
-          <p className="text-[10px] text-zinc-500 mt-1.5 ml-5">
+          <p className="text-[10px] text-ink-faint mt-1.5 ml-5">
             Completed today: 3
           </p>
         </div>
@@ -134,19 +132,19 @@ function WorkflowScreen() {
 
 function NotificationScreen() {
   return (
-    <div className="flex flex-col h-full bg-zinc-950/80">
+    <div className="flex flex-col h-full bg-sunken">
       {/* Notification card */}
       <div className="px-3 pt-10">
-        <div className="rounded-2xl bg-zinc-800 p-3">
+        <div className="rounded-2xl bg-raised p-3">
           <div className="flex items-center gap-1.5 mb-1">
             <div className="w-4 h-4 rounded-full bg-[#00bbff]/20 flex items-center justify-center">
               <div className="w-2 h-2 rounded-full bg-[#00bbff]" />
             </div>
-            <span className="text-[9px] font-semibold text-zinc-300">
+            <span className="text-[9px] font-semibold text-ink-body">
               GAIA · Daily Briefing Ready
             </span>
           </div>
-          <p className="text-[9px] text-zinc-500 leading-relaxed">
+          <p className="text-[9px] text-ink-faint leading-relaxed">
             Your 8am summary is ready: 3 tasks due, 2 emails to review, and
             weather looks clear.
           </p>
@@ -184,9 +182,9 @@ export default function MobileDemo() {
       className="w-full flex flex-col items-center gap-4 select-none"
     >
       {/* Phone frame */}
-      <div className="w-48 mx-auto relative rounded-[2.5rem] bg-zinc-800 p-2 shadow-2xl">
+      <div className="w-48 mx-auto relative rounded-[2.5rem] bg-card p-2 shadow-2xl">
         {/* Inner screen */}
-        <div className="rounded-[2rem] bg-zinc-900 overflow-hidden h-80 relative">
+        <div className="rounded-[2rem] bg-inset overflow-hidden h-80 relative">
           {/* Notch */}
           <div className="absolute top-2 left-1/2 -translate-x-1/2 w-10 h-3 bg-black rounded-full z-10" />
 
@@ -211,7 +209,7 @@ export default function MobileDemo() {
         {SCREENS.map((screen, i) => (
           <m.div
             key={screen.id}
-            className="h-1.5 rounded-full bg-zinc-600"
+            className="h-1.5 rounded-full bg-ink-ghost"
             animate={{
               width: i === currentScreen ? 16 : 6,
               backgroundColor:

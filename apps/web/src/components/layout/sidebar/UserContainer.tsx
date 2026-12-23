@@ -41,7 +41,7 @@ export default function UserContainer() {
               (isUnknown ? (
                 <Skeleton className="h-2.5 w-12 rounded-full" />
               ) : (
-                <span className="text-[11px] text-zinc-500">
+                <span className="text-[11px] text-ink-faint">
                   {isPaid
                     ? "GAIA Pro"
                     : paywallCopyFor(hasEverSubscribed).planLabel}
@@ -51,13 +51,13 @@ export default function UserContainer() {
         </div>
         {isOpen ? (
           <ChevronsDownUp
-            className="text-zinc-500 transition"
+            className="text-ink-faint transition"
             width={20}
             height={20}
           />
         ) : (
           <ChevronsUpDown
-            className="text-zinc-500 transition"
+            className="text-ink-faint transition"
             width={20}
             height={20}
           />

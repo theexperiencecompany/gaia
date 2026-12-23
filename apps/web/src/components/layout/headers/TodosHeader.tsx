@@ -67,7 +67,7 @@ export default function TodosHeader() {
 
   return (
     <div className="flex w-full items-center justify-between">
-      <div className="flex items-center gap-2 pl-0 text-zinc-500">
+      <div className="flex items-center gap-2 pl-0 text-ink-faint">
         <Link href={"/todos"} className="flex items-center gap-2">
           <CheckmarkCircle02Icon width={20} height={20} />
           <span>Todos</span>
@@ -75,12 +75,12 @@ export default function TodosHeader() {
         {pageTitle !== "Inbox" && (
           <>
             <ChevronRight width={18} height={17} />
-            <span className="text-zinc-300">{pageTitle}</span>
+            <span className="text-ink-body">{pageTitle}</span>
           </>
         )}
 
         <ChevronRight width={18} height={17} />
-        <span className="text-sm text-zinc-400">
+        <span className="text-sm text-ink-muted">
           {taskCount} {taskCount === 1 ? "task" : "tasks"}
         </span>
       </div>
@@ -88,7 +88,7 @@ export default function TodosHeader() {
       <div className="relative flex items-center">
         <Tooltip>
           <Tooltip.Trigger>
-            <div className="group/btn [&_svg]:!h-5 [&_svg]:!w-5 [&_svg]:!text-zinc-400 hover:[&_svg]:!text-accent">
+            <div className="group/btn [&_svg]:!h-5 [&_svg]:!w-5 [&_svg]:!text-ink-muted hover:[&_svg]:!text-accent">
               <TodoModal
                 mode="add"
                 buttonText=""

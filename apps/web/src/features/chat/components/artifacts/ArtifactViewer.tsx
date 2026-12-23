@@ -23,9 +23,9 @@ export function ArtifactViewer({ artifactId, title }: ArtifactViewerProps) {
   const drawsClose = usePanelDrawsClose();
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-zinc-900">
-      <div className="flex min-h-12 shrink-0 items-center gap-2 bg-zinc-800 px-3">
-        <p className="min-w-0 flex-1 truncate text-sm text-zinc-200">{title}</p>
+    <div className="flex h-full min-h-0 flex-col bg-inset">
+      <div className="flex min-h-12 shrink-0 items-center gap-2 bg-raised px-3">
+        <p className="min-w-0 flex-1 truncate text-sm text-ink">{title}</p>
         <LinkButton
           isIconOnly
           size="sm"

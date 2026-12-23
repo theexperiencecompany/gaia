@@ -239,8 +239,8 @@ export default function WorkflowSection({
       {/* Consistent header for all states */}
       <div className="flex w-full items-center justify-between">
         <div className="flex items-center gap-1 w-full">
-          <ZapIcon width={16} height={16} className="text-zinc-400" />
-          <h3 className="text-sm font-normal text-zinc-400">
+          <ZapIcon width={16} height={16} className="text-ink-muted" />
+          <h3 className="text-sm font-normal text-ink-muted">
             Suggested Workflow
           </h3>
           {isGenerating && (
@@ -266,11 +266,11 @@ export default function WorkflowSection({
                     isDisabled={isGenerating}
                   >
                     {!isGenerating && (
-                      <RedoIcon className="h-4 w-4 text-zinc-400" />
+                      <RedoIcon className="h-4 w-4 text-ink-muted" />
                     )}
                     {isGenerating ? "Regenerating..." : "Regenerate"}
                     {!isGenerating && (
-                      <ChevronDown className="h-3 w-3 text-zinc-400" />
+                      <ChevronDown className="h-3 w-3 text-ink-muted" />
                     )}
                   </GaiaButton>
                 </DropdownTrigger>
@@ -305,7 +305,7 @@ export default function WorkflowSection({
                 isDisabled={isGenerating}
               >
                 <RedoIcon
-                  className={`h-4 w-4 text-zinc-400 ${isGenerating ? "animate-spin" : ""}`}
+                  className={`h-4 w-4 text-ink-muted ${isGenerating ? "animate-spin" : ""}`}
                 />
               </GaiaButton>
             )}
@@ -335,7 +335,7 @@ export default function WorkflowSection({
         className={
           hideBg
             ? "border-0! bg-transparent! shadow-0! outline-0!"
-            : "border-zinc-700 bg-zinc-800"
+            : "border-line-strong bg-card"
         }
       >
         <div>
@@ -343,10 +343,10 @@ export default function WorkflowSection({
             <div className="space-y-3">
               {[1, 2, 3].map((i) => (
                 <div key={i} className="flex items-start gap-3">
-                  <Skeleton className="mt-1 h-6 w-6 rounded-full bg-zinc-600" />
+                  <Skeleton className="mt-1 h-6 w-6 rounded-full bg-ink-ghost" />
                   <div className="flex-1 space-y-2">
-                    <Skeleton className="h-4 w-40 bg-zinc-600" />
-                    <Skeleton className="h-3 w-32 bg-zinc-600" />
+                    <Skeleton className="h-4 w-40 bg-ink-ghost" />
+                    <Skeleton className="h-3 w-32 bg-ink-ghost" />
                   </div>
                 </div>
               ))}
@@ -355,8 +355,8 @@ export default function WorkflowSection({
             <WorkflowSteps steps={workflow.steps} />
           ) : (
             <div className="space-y-4 py-4 text-center">
-              <div className="text-zinc-400">
-                <SparklesIcon className="mx-auto mb-2 h-8 w-8 text-zinc-500" />
+              <div className="text-ink-muted">
+                <SparklesIcon className="mx-auto mb-2 h-8 w-8 text-ink-faint" />
                 {error ? (
                   <p className="text-sm text-red-400">
                     Generation failed. Try again?
@@ -373,7 +373,7 @@ export default function WorkflowSection({
                 <SparklesIcon className="h-4 w-4" />
                 {error ? "Retry" : "Generate Workflow"}
               </GaiaButton>
-              <p className="mx-auto max-w-sm text-xs text-zinc-500">
+              <p className="mx-auto max-w-sm text-xs text-ink-faint">
                 AI will create a step-by-step workflow to help complete this
                 todo
               </p>

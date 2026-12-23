@@ -1,0 +1,39 @@
+/*
+ * GAIA's greys, named by the job they do. The one place their values are written: web and
+ * mobile import this file, and a component never names a shade (Biome rejects zinc and gray).
+ * What each one is for: DESIGN.md, "Colour roles".
+ */
+@theme {
+  /* Surfaces, from the page up. */
+  --color-page: #111111;
+  --color-sidebar: #1a1a1a;
+  --color-panel: #18181b;
+  --color-card: #27272a;
+  --color-card-hover: #323236;
+  /* Inside a card, and inside a panel. */
+  --color-inset: #18181b;
+  --color-raised: #27272a;
+  --color-chip: #27272a;
+  /* Things to press and type into. */
+  --color-input: #27272a;
+  --color-control: #3f3f46;
+  --color-control-hover: #52525c;
+  --color-tint: rgb(255 255 255 / 0.07);
+  /* Over a blur, and under everything. */
+  --color-glass: rgb(24 24 27 / 0.7);
+  --color-sunken: #09090b;
+
+  /* Text and icons, from loudest to quietest. */
+  --color-ink-strong: #ffffff;
+  --color-ink: #e4e4e7;
+  --color-ink-body: #d4d4d8;
+  --color-ink-muted: #9f9fa9;
+  --color-ink-faint: #71717b;
+  --color-ink-ghost: #52525c;
+
+  /* Printed paper: the same in every theme. */
+  --color-paper: #fafafa;
+
+  --color-line: #27272a;
+  --color-line-strong: #3f3f46;
+}

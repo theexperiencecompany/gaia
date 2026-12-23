@@ -34,10 +34,10 @@ function DeviceRow({
   isRevoking: boolean;
 }) {
   return (
-    <div className="rounded-2xl bg-zinc-800 p-4">
+    <div className="rounded-2xl bg-card p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-3">
-          <ComputerIcon className="mt-0.5 size-5 text-zinc-400" />
+          <ComputerIcon className="mt-0.5 size-5 text-ink-muted" />
           <div>
             <div className="flex items-center gap-2">
               <span className="font-medium">{device.name}</span>
@@ -49,7 +49,7 @@ function DeviceRow({
                 {device.online ? "Online" : "Offline"}
               </Chip>
             </div>
-            <p className="text-sm text-zinc-500">
+            <p className="text-sm text-ink-faint">
               {device.platform ?? "unknown"}
               {device.daemon_version ? ` v${device.daemon_version}` : ""}
             </p>
@@ -71,12 +71,12 @@ function DeviceRow({
           {device.servers.map((server) => (
             <div
               key={server.integration_id}
-              className="flex items-center gap-2 rounded-2xl bg-zinc-900 p-3 text-sm"
+              className="flex items-center gap-2 rounded-2xl bg-inset p-3 text-sm"
             >
               {server.server_key === "filesystem" ? (
-                <Folder01Icon className="size-4 text-zinc-400" />
+                <Folder01Icon className="size-4 text-ink-muted" />
               ) : (
-                <Link04Icon className="size-4 text-zinc-400" />
+                <Link04Icon className="size-4 text-ink-muted" />
               )}
               <span>{server.display_name}</span>
             </div>
@@ -85,11 +85,11 @@ function DeviceRow({
       )}
 
       {!device.online && (
-        <div className="mt-3 flex flex-col gap-2 rounded-2xl bg-zinc-900 p-3 text-sm">
-          <p className="text-pretty text-zinc-400">
+        <div className="mt-3 flex flex-col gap-2 rounded-2xl bg-inset p-3 text-sm">
+          <p className="text-pretty text-ink-muted">
             This device is offline. Run{" "}
-            <span className="font-mono text-zinc-200">{BRIDGE_UP_COMMAND}</span>{" "}
-            on this machine to bring it back online.
+            <span className="font-mono text-ink">{BRIDGE_UP_COMMAND}</span> on
+            this machine to bring it back online.
           </p>
           <Link
             href={DEVICE_BRIDGE_DOCS_URL}
@@ -130,7 +130,7 @@ function PairedDevices({
 
   if (error) {
     return (
-      <div className="flex flex-col items-center gap-3 rounded-2xl bg-zinc-800 p-6 text-center text-sm text-zinc-400">
+      <div className="flex flex-col items-center gap-3 rounded-2xl bg-card p-6 text-center text-sm text-ink-muted">
         <span>Couldn&apos;t load your devices.</span>
         <GaiaButton
           size="sm"
@@ -148,7 +148,7 @@ function PairedDevices({
     // beneath it needs no "install the CLI" nudge — only the pure-web view does.
     if (showThisMac) return null;
     return (
-      <div className="rounded-2xl bg-zinc-800 p-6 text-center text-sm text-zinc-400">
+      <div className="rounded-2xl bg-card p-6 text-center text-sm text-ink-muted">
         No devices paired yet. Install the{" "}
         <span className="font-mono">{BRIDGE_CLI_NAME}</span> CLI and run{" "}
         <span className="font-mono">{BRIDGE_ADD_COMMAND}</span> to connect your

@@ -40,26 +40,26 @@ export function FirstStepRow({
       type="button"
       onClick={() => onActivate(step)}
       className={cn(
-        "flex w-full min-w-0 cursor-pointer items-start gap-2.5 rounded-2xl px-2 py-1.5 text-left transition-colors duration-200 hover:bg-white/5 focus-visible:bg-white/5 focus-visible:outline-none active:scale-[0.99]",
+        "flex w-full min-w-0 cursor-pointer items-start gap-2.5 rounded-2xl px-2 py-1.5 text-left transition-colors duration-200 hover:bg-tint focus-visible:bg-tint focus-visible:outline-none active:scale-[0.99]",
         className,
       )}
     >
       <Icon
         className={cn(
           "mt-0.5 size-4 shrink-0",
-          step.done ? "text-success" : "text-zinc-400",
+          step.done ? "text-success" : "text-ink-muted",
         )}
       />
       <span className="flex min-w-0 flex-col">
         <span
           className={cn(
             "truncate text-sm font-medium",
-            step.done ? "text-zinc-400" : "text-zinc-200",
+            step.done ? "text-ink-muted" : "text-ink",
           )}
         >
           {label}
         </span>
-        <span className="truncate text-xs text-zinc-500">{description}</span>
+        <span className="truncate text-xs text-ink-faint">{description}</span>
       </span>
     </button>
   );

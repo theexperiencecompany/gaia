@@ -45,7 +45,7 @@ export function StandalonePage({
 }: StandalonePageProps) {
   const { isAuthenticated } = useAuth();
   return (
-    <main className="min-h-dvh w-full bg-primary-bg px-4 py-6">
+    <main className="min-h-dvh w-full bg-page px-4 py-6">
       <div className={`mx-auto w-full space-y-6 ${COLUMN_WIDTH[width]}`}>
         <header className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
           <div className="flex min-w-0 items-center">
@@ -56,7 +56,7 @@ export function StandalonePage({
                 size="sm"
                 inset="tight"
                 tone="muted"
-                hoverTone="strong"
+                hoverTone="ink"
                 className="-ml-2 gap-1"
               >
                 <ChevronLeft aria-hidden className="size-4" />

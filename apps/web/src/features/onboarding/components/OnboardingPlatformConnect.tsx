@@ -39,7 +39,7 @@ interface OnboardingPlatformConnectProps {
 }
 
 const PlatformMention: FC<{ platform: BotPlatform }> = ({ platform }) => (
-  <span className="inline-flex items-center gap-1 text-zinc-300">
+  <span className="inline-flex items-center gap-1 text-ink-body">
     <Image
       src={BOT_PLATFORM_ICONS[platform]}
       alt=""
@@ -113,7 +113,7 @@ export const OnboardingPlatformConnect: FC<OnboardingPlatformConnectProps> = ({
           </GaiaButton>
           {/* A self-hosted instance offers every bot it runs right here. */}
           {!isSelfhostWeb() && (
-            <p className="flex flex-wrap items-center gap-1 px-1 text-xs text-zinc-400">
+            <p className="flex flex-wrap items-center gap-1 px-1 text-xs text-ink-muted">
               Don't worry, you can connect more platforms like
               <PlatformMention platform="slack" />
               and

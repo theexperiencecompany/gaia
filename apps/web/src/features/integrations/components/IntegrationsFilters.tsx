@@ -110,7 +110,7 @@ export const IntegrationsFilters: React.FC<IntegrationsFiltersProps> = ({
               className={cn(
                 "cursor-pointer font-light! backdrop-blur-2xl!",
                 category !== cat.key &&
-                  `bg-white/5! ${toneVariants({ tone: "muted" })}`,
+                  `bg-tint! ${toneVariants({ tone: "muted" })}`,
               )}
               onClick={() => handleCategoryChange(cat.key)}
             >
@@ -156,7 +156,7 @@ export const IntegrationsFilters: React.FC<IntegrationsFiltersProps> = ({
           >
             <InputGroup>
               <InputGroup.Prefix>
-                <SearchIcon className="text-zinc-400" />
+                <SearchIcon className="text-ink-muted" />
               </InputGroup.Prefix>
               <InputGroup.Input
                 type="search"

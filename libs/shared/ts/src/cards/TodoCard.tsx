@@ -12,8 +12,7 @@ import type {
 import type { TodoUpdate } from "../types";
 import { TodoRow } from "./TodoRow";
 
-const CARD =
-  "mt-3 w-fit rounded-2xl rounded-bl-none bg-zinc-800 p-4 min-w-[400px]";
+const CARD = "mt-3 w-fit rounded-2xl rounded-bl-none bg-card p-4 min-w-[400px]";
 
 function StatTile({
   value,
@@ -25,11 +24,11 @@ function StatTile({
   color: string;
 }) {
   return (
-    <Box className="rounded-xl bg-zinc-900 p-3 text-center">
+    <Box className="rounded-xl bg-inset p-3 text-center">
       <Paragraph className={`text-xl font-semibold ${color}`}>
         {value}
       </Paragraph>
-      <Paragraph className="text-xs text-zinc-500">{label}</Paragraph>
+      <Paragraph className="text-xs text-ink-faint">{label}</Paragraph>
     </Box>
   );
 }
@@ -42,7 +41,7 @@ function TodoStatsView({
   counts: TodoCounts | null;
 }) {
   const always = [
-    { label: "Total", value: stats.total, color: "text-zinc-100" },
+    { label: "Total", value: stats.total, color: "text-ink" },
     { label: "Done", value: stats.completed, color: "text-green-500" },
     { label: "Pending", value: stats.pending, color: "text-yellow-500" },
   ];
@@ -83,7 +82,7 @@ function TodoProjectsView({
         {projects.map((project) => (
           <Press
             key={project.id}
-            className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl bg-zinc-900 p-3 text-left hover:bg-zinc-900/70"
+            className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl bg-inset p-3 text-left hover:bg-tint"
             onPress={() => openPath(`/todos/project/${project.id}`)}
           >
             <Box className="flex items-center gap-3">
@@ -93,17 +92,17 @@ function TodoProjectsView({
                   style={{ backgroundColor: project.color }}
                 />
               )}
-              <Text className="text-sm font-medium text-zinc-100">
+              <Text className="text-sm font-medium text-ink">
                 {project.name}
               </Text>
             </Box>
-            <Box className="flex items-center gap-2 text-xs text-zinc-500">
+            <Box className="flex items-center gap-2 text-xs text-ink-faint">
               {project.todo_count !== undefined && (
                 <Text>{project.todo_count} tasks</Text>
               )}
               {completion?.[project.id] !== undefined && (
                 <>
-                  <Box className="h-1 w-1 rounded-full bg-zinc-500" />
+                  <Box className="h-1 w-1 rounded-full bg-ink-faint" />
                   <Text>{completion[project.id]}%</Text>
                 </>
               )}
@@ -152,7 +151,7 @@ function TodoList({
           onUpdate={(id, updates) => void update(id, updates)}
           onClick={({ id }) => openPath(`/todos?todoId=${id}`)}
           timezone={timezone}
-          className="rounded-2xl bg-zinc-800 hover:bg-zinc-800/80"
+          className="rounded-2xl bg-card hover:bg-card-hover"
         />
       ))}
     </ScrollShadow>
@@ -173,13 +172,13 @@ export function TodoCard({ card }: { card: TodoCardData }) {
   if (todos?.length) return <TodoList todos={todos} projects={projects} />;
   if (action === "list")
     return (
-      <Box className="mt-3 w-fit min-w-[300px] rounded-2xl rounded-bl-none bg-zinc-800 p-6 text-center">
-        <CheckmarkCircle02Icon className="mx-auto h-8 w-8 text-zinc-600" />
-        <Paragraph className="mt-2 text-sm text-zinc-300">
+      <Box className="mt-3 w-fit min-w-[300px] rounded-2xl rounded-bl-none bg-card p-6 text-center">
+        <CheckmarkCircle02Icon className="mx-auto h-8 w-8 text-ink-ghost" />
+        <Paragraph className="mt-2 text-sm text-ink-body">
           No tasks found
         </Paragraph>
         {message && (
-          <Paragraph className="mt-1 text-xs text-zinc-500">
+          <Paragraph className="mt-1 text-xs text-ink-faint">
             {message}
           </Paragraph>
         )}
@@ -187,7 +186,7 @@ export function TodoCard({ card }: { card: TodoCardData }) {
     );
   if (message && !todos && !stats && !projects)
     return (
-      <Box className="mt-3 w-fit rounded-2xl rounded-bl-none bg-zinc-800 p-4">
+      <Box className="mt-3 w-fit rounded-2xl rounded-bl-none bg-card p-4">
         <Box className="flex items-center gap-2">
           <CheckmarkCircle02Icon
             className={`h-4 w-4 ${action === "delete" ? "text-red-500" : "text-green-500"}`}

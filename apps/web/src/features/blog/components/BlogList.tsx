@@ -59,7 +59,7 @@ export function BlogList({ blogs }: BlogListProps) {
           )}
         </div>
       ) : (
-        <p className="flex h-full items-center justify-center py-12 text-center text-zinc-400">
+        <p className="flex h-full items-center justify-center py-12 text-center text-ink-muted">
           No posts found matching your filters.
         </p>
       )}

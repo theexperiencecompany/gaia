@@ -119,7 +119,7 @@ export function MapBlockView(props: z.infer<typeof mapBlockSchema>) {
               <MarkerContent>
                 <div className="relative h-3.5 w-3.5 rounded-full border-2 border-white bg-accent shadow-lg" />
                 {mk.label && (
-                  <MarkerLabel className="text-zinc-100 bg-zinc-800/80 backdrop-blur-sm rounded px-1.5 py-0.5">
+                  <MarkerLabel className="text-ink bg-glass backdrop-blur-sm rounded px-1.5 py-0.5">
                     {mk.label}
                   </MarkerLabel>
                 )}

@@ -27,8 +27,8 @@ export function RedditCreatedCard({
   ];
 
   const content = (
-    <Box className="w-full max-w-2xl rounded-3xl bg-zinc-800 p-3 text-white">
-      <ScrollShadow className="max-h-[400px] divide-y divide-gray-700">
+    <Box className="w-full max-w-2xl rounded-3xl bg-card p-3 text-ink-strong">
+      <ScrollShadow className="max-h-[400px] divide-y divide-line-strong">
         {allItems.map((item) => (
           <Box key={item.data.id} className="space-y-3 p-3">
             <Box className="flex items-center gap-2">
@@ -47,13 +47,13 @@ export function RedditCreatedCard({
               </Chip>
             </Box>
 
-            <Box className="text-sm text-gray-300">{item.data.message}</Box>
+            <Box className="text-sm text-ink-body">{item.data.message}</Box>
 
             <Box className="flex items-center justify-between pt-2">
               {item.data.id && (
-                <Box className="text-xs text-gray-500">
+                <Box className="text-xs text-ink-faint">
                   ID:{" "}
-                  <Text className="font-mono text-gray-400">
+                  <Text className="font-mono text-ink-muted">
                     {item.data.id}
                   </Text>
                 </Box>

@@ -83,7 +83,7 @@ export function ComposioAuthConfigRow({
                   >
                     <span className="flex flex-col items-start">
                       <span>{candidate.name}</span>
-                      <span className="text-xs text-zinc-500">
+                      <span className="text-xs text-ink-faint">
                         {candidate.id}
                       </span>
                     </span>

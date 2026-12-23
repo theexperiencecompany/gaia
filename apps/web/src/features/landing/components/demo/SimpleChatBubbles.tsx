@@ -29,7 +29,7 @@ export function SimpleChatBubbleBot({
       )}
       <div
         className={cn(
-          "imessage-bubble imessage-from-them text-white",
+          "imessage-bubble imessage-from-them text-ink-strong",
           className,
         )}
       >

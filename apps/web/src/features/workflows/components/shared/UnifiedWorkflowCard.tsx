@@ -158,7 +158,7 @@ export default function UnifiedWorkflowCard(props: UnifiedWorkflowCardProps) {
 
   const cardContent = (
     <div
-      className={`group relative z-1 flex h-full min-h-fit w-full flex-col gap-2 rounded-3xl outline-1 ${useBlurEffect ? "bg-zinc-800/40 outline-zinc-800/50 backdrop-blur-lg" : "bg-zinc-800 outline-zinc-800/70"} p-4 transition-all select-none ${isClickable ? "cursor-pointer hover:bg-zinc-700/50" : ""}`}
+      className={`group relative z-1 flex h-full min-h-fit w-full flex-col gap-2 rounded-3xl outline-1 ${useBlurEffect ? "bg-glass outline-line backdrop-blur-lg" : "bg-glass outline-line"} p-4 transition-all select-none ${isClickable ? "cursor-pointer hover:bg-tint" : ""}`}
       onClick={href ? undefined : handleCardClick}
       onKeyDown={
         !href && isClickable
@@ -199,7 +199,7 @@ export default function UnifiedWorkflowCard(props: UnifiedWorkflowCardProps) {
           <h3 className="line-clamp-2 text-lg font-medium">{title}</h3>
         </div>
         {!showDescriptionAsTooltip && (
-          <div className="mt-1 line-clamp-2 min-h-8 flex-1 text-xs text-zinc-500">
+          <div className="mt-1 line-clamp-2 min-h-8 flex-1 text-xs text-ink-faint">
             {displayDescription}
           </div>
         )}
@@ -233,11 +233,11 @@ export default function UnifiedWorkflowCard(props: UnifiedWorkflowCardProps) {
             )}
 
             {showExecutions && totalExecutions > 0 && (
-              <div className="flex items-center gap-1 text-xs text-zinc-500">
+              <div className="flex items-center gap-1 text-xs text-ink-faint">
                 <PlayIcon
                   width={15}
                   height={15}
-                  className="w-4 text-zinc-500"
+                  className="w-4 text-ink-faint"
                 />
                 <span className="text-nowrap">
                   {formatRunCount(totalExecutions)}

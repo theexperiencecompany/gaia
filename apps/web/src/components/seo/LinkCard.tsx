@@ -15,14 +15,14 @@ export function LinkCard({ href, title, description, clamp }: LinkCardProps) {
   return (
     <SiteLink
       href={href}
-      className="group rounded-2xl bg-zinc-800 p-5 transition-colors hover:bg-zinc-700/50"
+      className="group rounded-2xl bg-card p-5 transition-colors hover:bg-card-hover"
     >
-      <h3 className="mb-2 text-lg font-medium text-white transition-colors group-hover:text-accent">
+      <h3 className="mb-2 text-lg font-medium text-ink-strong transition-colors group-hover:text-accent">
         {title}
       </h3>
       <p
         className={cn(
-          "text-sm leading-relaxed text-zinc-400",
+          "text-sm leading-relaxed text-ink-muted",
           clamp && "line-clamp-2",
         )}
       >

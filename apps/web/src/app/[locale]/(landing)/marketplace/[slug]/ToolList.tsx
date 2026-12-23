@@ -84,16 +84,16 @@ export function ToolList({
             // content-visibility skips layout and paint for cards scrolled out of the box.
             <div
               key={key}
-              className="rounded-xl bg-zinc-800/50 p-3 [content-visibility:auto] [contain-intrinsic-size:auto_88px]"
+              className="rounded-xl bg-panel p-3 [content-visibility:auto] [contain-intrinsic-size:auto_88px]"
             >
-              <p className="font-medium text-zinc-200">{label}</p>
+              <p className="font-medium text-ink">{label}</p>
               {description ? (
                 <div
                   ref={(element) => {
                     if (element) descriptionRefs.current.set(key, element);
                     else descriptionRefs.current.delete(key);
                   }}
-                  className={`text-sm text-zinc-400 ${isExpanded ? "" : "line-clamp-2"}`}
+                  className={`text-sm text-ink-muted ${isExpanded ? "" : "line-clamp-2"}`}
                 >
                   {description}
                 </div>
@@ -104,7 +104,7 @@ export function ToolList({
                   variant="text"
                   size="sm"
                   tone="faint"
-                  hoverTone="dim"
+                  hoverTone="body"
                   onPress={() => toggle(key)}
                   className="mt-1 text-xs"
                 >

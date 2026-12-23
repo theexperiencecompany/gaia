@@ -149,24 +149,24 @@ export default function PaymentSuccessPage() {
 
       {status !== "error" && (
         <div className="relative z-10 mt-8 w-full max-w-sm">
-          <div className="rounded-3xl bg-zinc-900/60 p-8 text-center backdrop-blur-2xl">
+          <div className="rounded-3xl bg-glass p-8 text-center backdrop-blur-2xl">
             {status === "verifying" ? (
               <>
                 <Spinner size="lg" className="mb-5" />
-                <h1 className="mb-2 text-xl font-semibold text-white">
+                <h1 className="mb-2 text-xl font-semibold text-ink-strong">
                   Verifying payment
                 </h1>
-                <p className="text-balance text-sm font-light text-zinc-400">
+                <p className="text-balance text-sm font-light text-ink-muted">
                   Hang tight while we confirm your payment with Dodo.
                 </p>
               </>
             ) : (
               <>
                 <CheckmarkCircle02Icon className="mx-auto mb-5 size-16 text-accent" />
-                <h1 className="mb-2 text-2xl font-semibold text-white">
+                <h1 className="mb-2 text-2xl font-semibold text-ink-strong">
                   Welcome to GAIA
                 </h1>
-                <p className="mb-6 text-balance text-sm font-light text-zinc-400">
+                <p className="mb-6 text-balance text-sm font-light text-ink-muted">
                   You're all set, everything's unlocked. Let's go!
                 </p>
                 <RaisedButton
@@ -205,14 +205,14 @@ export default function PaymentSuccessPage() {
       )}
 
       {status === "error" && (
-        <div className="relative z-10 w-full max-w-md rounded-3xl bg-zinc-900/60 p-8 text-center backdrop-blur-2xl">
+        <div className="relative z-10 w-full max-w-md rounded-3xl bg-glass p-8 text-center backdrop-blur-2xl">
           <div className="mx-auto mb-5 flex size-16 items-center justify-center rounded-full bg-red-500/15">
             <Alert02Icon className="size-8 text-red-400" />
           </div>
-          <h1 className="mb-2 text-2xl font-semibold text-white">
+          <h1 className="mb-2 text-2xl font-semibold text-ink-strong">
             Payment not completed
           </h1>
-          <p className="mb-6 text-balance text-sm font-light text-zinc-400">
+          <p className="mb-6 text-balance text-sm font-light text-ink-muted">
             {errorMessage ?? "Something went wrong with your payment."}
           </p>
           <div className="flex flex-col gap-2">

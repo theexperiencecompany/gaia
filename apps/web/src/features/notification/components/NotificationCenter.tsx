@@ -29,7 +29,7 @@ const loadCard = () =>
   );
 const NotificationCard = dynamic(loadCard, {
   ssr: false,
-  loading: () => <Skeleton className="h-20 w-full rounded-2xl bg-zinc-800" />,
+  loading: () => <Skeleton className="h-20 w-full rounded-2xl bg-card" />,
 });
 
 const PANEL_TABS = tabsVariants({
@@ -208,7 +208,7 @@ export function NotificationCenter({
               <div className="flex w-full flex-col gap-4 p-3">
                 {[...notificationsByDay].map(([day, group]) => (
                   <section key={day} className="flex flex-col gap-2">
-                    <h2 className="px-1 text-xs font-medium text-zinc-500">
+                    <h2 className="px-1 text-xs font-medium text-ink-faint">
                       {day}
                     </h2>
                     {group.map((notification) => (

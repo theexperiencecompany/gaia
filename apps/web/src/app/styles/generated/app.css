@@ -184,6 +184,7 @@
 @source "../../../components/shared/GaiaListBoxItem.tsx";
 @source "../../../components/shared/GaiaSelectValue.tsx";
 @source "../../../components/shared/icons.tsx";
+@source "../../../components/shared/IconTile.tsx";
 @source "../../../components/shared/IntegrationConnectCard.tsx";
 @source "../../../components/shared/KeyboardShortcutsModal.tsx";
 @source "../../../components/shared/letterControlProps.ts";

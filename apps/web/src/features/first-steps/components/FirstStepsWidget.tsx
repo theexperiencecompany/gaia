@@ -47,14 +47,14 @@ export function FirstStepsWidget() {
     <aside
       aria-label="First steps"
       className={cn(
-        "fixed right-4 bottom-4 z-40 hidden w-64 bg-zinc-800 shadow-lg sm:block",
+        "fixed right-4 bottom-4 z-40 hidden w-64 bg-card shadow-lg sm:block",
         // Collapsed it is a single line of content, so it reads as a pill
         // rather than a panel with an empty body.
         collapsed ? "rounded-full px-4 py-2" : "rounded-3xl p-3",
       )}
     >
       <div className="flex items-center gap-3">
-        <h3 className="shrink-0 text-sm font-medium text-zinc-300">
+        <h3 className="shrink-0 text-sm font-medium text-ink-body">
           First steps
         </h3>
 
@@ -75,7 +75,7 @@ export function FirstStepsWidget() {
                 size="sm"
                 color="success"
               >
-                <ProgressBar.Track className="bg-zinc-700">
+                <ProgressBar.Track className="bg-control">
                   <ProgressBar.Fill className="transition-[width] duration-500 ease-out" />
                 </ProgressBar.Track>
               </ProgressBar>
@@ -88,7 +88,7 @@ export function FirstStepsWidget() {
           // and a button inside a button is not valid markup. It is sized to
           // the glyph, not to a button, so the pill can stay short.
           <span className="ml-auto grid size-5 shrink-0 place-items-center">
-            <ArrowExpand01Icon className="size-4 text-zinc-400" />
+            <ArrowExpand01Icon className="size-4 text-ink-muted" />
           </span>
         ) : (
           <GaiaButton
@@ -100,7 +100,7 @@ export function FirstStepsWidget() {
             aria-label="Collapse first steps"
             onPress={toggleCollapsed}
           >
-            <ArrowShrink02Icon className="size-4 text-zinc-400" />
+            <ArrowShrink02Icon className="size-4 text-ink-muted" />
           </GaiaButton>
         )}
       </div>
@@ -156,7 +156,7 @@ export function FirstStepsWidget() {
           aria-label="Expand first steps"
           aria-expanded={false}
           onClick={toggleCollapsed}
-          className="absolute inset-0 cursor-pointer rounded-full transition-colors duration-200 hover:bg-white/5 focus-visible:bg-white/5 focus-visible:outline-none"
+          className="absolute inset-0 cursor-pointer rounded-full transition-colors duration-200 hover:bg-tint focus-visible:bg-tint focus-visible:outline-none"
         />
       )}
     </aside>

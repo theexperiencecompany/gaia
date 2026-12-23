@@ -33,10 +33,10 @@ export function MapBlockControls({
         isIconOnly
         size="sm"
         variant="tertiary"
-        tone="bright"
+        tone="ink"
         onPress={handleZoomIn}
         aria-label="Zoom in"
-        className="bg-zinc-800/90 backdrop-blur-md hover:bg-zinc-700"
+        className="bg-glass backdrop-blur-md hover:bg-tint"
       >
         <PlusSignIcon className="size-3.5" />
       </GaiaButton>
@@ -44,10 +44,10 @@ export function MapBlockControls({
         isIconOnly
         size="sm"
         variant="tertiary"
-        tone="bright"
+        tone="ink"
         onPress={handleZoomOut}
         aria-label="Zoom out"
-        className="bg-zinc-800/90 backdrop-blur-md hover:bg-zinc-700"
+        className="bg-glass backdrop-blur-md hover:bg-tint"
       >
         <MinusSignIcon className="size-3.5" />
       </GaiaButton>
@@ -55,10 +55,10 @@ export function MapBlockControls({
         isIconOnly
         size="sm"
         variant="tertiary"
-        tone="bright"
+        tone="ink"
         onPress={handleReset}
         aria-label="Reset view"
-        className="bg-zinc-800/90 backdrop-blur-md hover:bg-zinc-700"
+        className="bg-glass backdrop-blur-md hover:bg-tint"
       >
         <RefreshIcon className="size-3.5" />
       </GaiaButton>

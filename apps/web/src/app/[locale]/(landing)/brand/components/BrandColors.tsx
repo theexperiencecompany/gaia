@@ -23,7 +23,7 @@ function ColorCard({ name, hex }: ColorCardProps) {
     <button
       type="button"
       onClick={() => copyToClipboard(hex)}
-      className={`group relative overflow-hidden rounded-3xl text-left h-50 flex flex-col justify-end ${hex === "#000000" ? "outline-1 outline-zinc-700 text-white" : "text-black"}`}
+      className={`group relative overflow-hidden rounded-3xl text-left h-50 flex flex-col justify-end ${hex === "#000000" ? "outline-1 outline-line-strong text-ink-strong" : "text-black"}`}
       style={{ backgroundColor: hex }}
     >
       <div className="space-y-2 p-4">
@@ -54,7 +54,7 @@ export function BrandColors() {
     <div>
       <div className="mb-8">
         <h2 className="mb-3 text-3xl font-medium">Brand Colors</h2>
-        <p className="text-zinc-300 dark:text-zinc-500">
+        <p className="text-ink-body dark:text-ink-faint">
           Our primary brand colors. Click any color to copy its hex or RGB
           value.
         </p>

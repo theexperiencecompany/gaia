@@ -68,7 +68,7 @@ function ControlPill({
     <m.div
       key={control.kind}
       role="status"
-      className="pointer-events-auto flex max-w-full items-center gap-3 rounded-2xl bg-zinc-900/90 py-2 pr-2 pl-3.5 shadow-lg backdrop-blur-md"
+      className="pointer-events-auto flex max-w-full items-center gap-3 rounded-2xl bg-glass py-2 pr-2 pl-3.5 shadow-lg backdrop-blur-md"
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={FADE}
@@ -81,7 +81,7 @@ function ControlPill({
       <div className="min-w-0">
         <p
           title={control.title}
-          className="truncate text-sm font-semibold text-zinc-100"
+          className="truncate text-sm font-semibold text-ink"
         >
           {control.title}
         </p>

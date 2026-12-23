@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Components } from "streamdown";
 import { modalVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { IconTile } from "@/components/shared/IconTile";
 import { MarkdownRenderer } from "@/features/chat";
 import CustomAnchor from "@/features/chat/components/code-block/CustomAnchor";
 import {
@@ -158,29 +159,29 @@ export const IntegrationInstructionsModal = ({
             className={modalVariants({
               size: "2xl",
               className:
-                "max-w-2xl border border-zinc-800 bg-zinc-900/95 outline-0 backdrop-blur-3xl",
+                "max-w-2xl border border-line bg-glass outline-0 backdrop-blur-3xl",
             })}
           >
             <Modal.CloseTrigger aria-label="Close" />
             <Modal.Header className="flex gap-3">
-              <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-zinc-800">
+              <IconTile size="md">
                 <IntegrationIcon
                   integrationId={integration.id}
                   iconUrl={integration.iconUrl}
                   category={integration.category}
                   size={26}
                 />
-              </div>
+              </IconTile>
               <div className="flex min-w-0 flex-col gap-0.5">
                 <Modal.Heading
                   className={toneVariants({
-                    tone: "strong",
+                    tone: "ink",
                     className: "text-lg font-semibold",
                   })}
                 >
                   Custom instructions for {integration.name}
                 </Modal.Heading>
-                <span className="text-sm font-light text-zinc-400">
+                <span className="text-sm font-light text-ink-muted">
                   Tell GAIA how you use {integration.name}.
                   {canMention ? " Type @ to mention a tool." : ""} Markdown
                   supported.
@@ -196,15 +197,15 @@ export const IntegrationInstructionsModal = ({
               >
                 <Tabs.List
                   aria-label="Instructions editor"
-                  className="bg-zinc-800/60"
+                  className="bg-raised"
                 >
                   <Tabs.Tab id="write">
                     Write
-                    <Tabs.Indicator className="bg-zinc-700" />
+                    <Tabs.Indicator className="bg-control" />
                   </Tabs.Tab>
                   <Tabs.Tab id="preview">
                     Preview
-                    <Tabs.Indicator className="bg-zinc-700" />
+                    <Tabs.Indicator className="bg-control" />
                   </Tabs.Tab>
                 </Tabs.List>
 
@@ -218,7 +219,7 @@ export const IntegrationInstructionsModal = ({
                     placeholder={`e.g. Focus on #eng, #design, and #pm.\nNever post to #general.\nDefault to a friendly, concise tone.`}
                   />
 
-                  <div className="mt-2 flex items-center justify-between text-xs font-light text-zinc-500">
+                  <div className="mt-2 flex items-center justify-between text-xs font-light text-ink-faint">
                     <span>
                       {canMention
                         ? "Type @ to mention a tool"
@@ -231,7 +232,7 @@ export const IntegrationInstructionsModal = ({
                 </Tabs.Panel>
 
                 <Tabs.Panel id="preview" className="px-0 pb-0">
-                  <div className="min-h-60 rounded-2xl bg-zinc-800/50 p-4">
+                  <div className="min-h-60 rounded-2xl bg-raised p-4">
                     {value.trim() ? (
                       <MarkdownRenderer
                         content={previewContent}
@@ -240,7 +241,7 @@ export const IntegrationInstructionsModal = ({
                         extraLinkProtocols={MENTION_PROTOCOLS}
                       />
                     ) : (
-                      <p className="py-12 text-center text-sm text-zinc-500">
+                      <p className="py-12 text-center text-sm text-ink-faint">
                         Nothing to preview yet. Switch to Write and add some
                         guidance.
                       </p>

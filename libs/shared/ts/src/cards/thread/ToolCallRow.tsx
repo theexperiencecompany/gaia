@@ -95,14 +95,14 @@ function ToolCallHeader({
       <Box className="flex min-w-0 items-center gap-1">
         <TruncatedText
           fullText={bash?.command}
-          className={`text-xs font-medium ${failure ? "text-red-400" : "text-zinc-400"} ${hasDetails && !failure ? "group-hover/parent:text-white transition-colors" : ""}`}
+          className={`text-xs font-medium ${failure ? "text-red-400" : "text-ink-muted"} ${hasDetails && !failure ? "group-hover/parent:text-ink-strong transition-colors" : ""}`}
         >
           {display.primaryLabel}
         </TruncatedText>
         {bash?.http && <HttpMethodChip method={bash.http.method} />}
         {hasDetails && (
           <ChevronDown
-            className={`text-zinc-500 transition-transform duration-200 ${expanded ? "rotate-180" : ""}`}
+            className={`text-ink-faint transition-transform duration-200 ${expanded ? "rotate-180" : ""}`}
             width={14}
             height={14}
           />
@@ -116,7 +116,7 @@ function ToolCallHeader({
       </Box>
       {failure && <BashFailureLine failure={failure} />}
       {hasCategoryText && (
-        <Paragraph className="text-[11px] text-zinc-600 leading-tight">
+        <Paragraph className="text-[11px] text-ink-ghost leading-tight">
           {display.secondaryLabel}
         </Paragraph>
       )}
@@ -135,16 +135,16 @@ function ToolCallDetails({
 }) {
   return (
     <Collapse isOpen={expanded && display.hasDetails}>
-      <Box className="mt-2 space-y-2 text-[11px] bg-zinc-800/50 rounded-xl p-3 mb-3 w-full sm:w-fit">
+      <Box className="mt-2 space-y-2 text-[11px] bg-panel rounded-xl p-3 mb-3 w-full sm:w-fit">
         {display.hasInputs && (
           <Box className="flex flex-col">
-            <Text className="text-zinc-500 font-medium mb-1">Input</Text>
+            <Text className="text-ink-faint font-medium mb-1">Input</Text>
             <CompactMarkdown content={call.inputs} />
           </Box>
         )}
         {display.hasOutput && (
           <Box className="flex flex-col">
-            <Text className="text-zinc-500 font-medium mb-1">Output</Text>
+            <Text className="text-ink-faint font-medium mb-1">Output</Text>
             <CompactMarkdown content={displayToolOutput(call)} />
             {call.output_original_length != null && (
               <OutputTruncatedNote
@@ -178,7 +178,7 @@ export function ToolCallRow({
         <Box className="min-h-8 min-w-8 flex items-center justify-center shrink-0">
           <ToolCallIcon call={call} display={display} />
         </Box>
-        {!isLast && <Box className="w-px flex-1 bg-zinc-700 min-h-4" />}
+        {!isLast && <Box className="w-px flex-1 bg-control min-h-4" />}
       </Box>
 
       <Box className="flex-1 min-w-0">

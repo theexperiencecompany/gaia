@@ -127,8 +127,8 @@ export default function FileViewerPanel({
   );
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-zinc-800">
-      <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-2 bg-zinc-800 px-2">
+    <div className="flex h-full min-h-0 flex-col bg-card">
+      <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-2 bg-chip px-2">
         {isPreviewable ? (
           <Tabs
             selectedKey={viewMode}
@@ -156,7 +156,7 @@ export default function FileViewerPanel({
 
         <p
           className={cn(
-            "min-w-0 truncate text-sm text-zinc-200",
+            "min-w-0 truncate text-sm text-ink",
             // Under sm the tabs and actions fill the row, so the name gets its own line.
             isPreviewable
               ? "order-last w-full flex-none pb-2 sm:order-none sm:w-auto sm:flex-1 sm:pb-0"
@@ -164,7 +164,7 @@ export default function FileViewerPanel({
           )}
         >
           {filename}
-          <span className="text-zinc-500">{` · ${ext || "FILE"}${sizeLabel}`}</span>
+          <span className="text-ink-faint">{` · ${ext || "FILE"}${sizeLabel}`}</span>
         </p>
 
         <div className="ml-auto flex h-12 items-center gap-0.5">

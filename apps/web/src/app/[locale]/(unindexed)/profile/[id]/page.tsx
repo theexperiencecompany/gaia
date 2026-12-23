@@ -96,7 +96,7 @@ export default function ProfilePage() {
             />
           </Suspense>
         ) : (
-          <div className="text-center text-zinc-400">
+          <div className="text-center text-ink-muted">
             <p>Card not found</p>
           </div>
         )}

@@ -85,7 +85,7 @@ const ShellTitleBar = ({ collapsed, showControls }: ShellTitleBarProps) => {
         clearTrafficLights && "pl-20",
         // Collapsed sidebar no longer supplies the visual separation,
         // so the top bar takes the border itself.
-        isElectron && collapsed && "border-b border-zinc-800",
+        isElectron && collapsed && "border-b border-line",
         // Makes the top bar the macOS hiddenInset drag region; buttons
         // opt back out via the .electron-drag descendant rule in globals.css.
         isElectron && isMac && "electron-drag",
@@ -198,7 +198,7 @@ export function MainLayoutShell({ children }: { children: ReactNode }) {
                 !onUnpaidRoute && <SidebarSkeleton />
               )}
 
-              <SidebarInset className="flex h-screen min-w-0 w-auto flex-col bg-primary-bg">
+              <SidebarInset className="flex h-screen min-w-0 w-auto flex-col bg-page">
                 {/* Tapping anywhere outside the mobile sidebar dismisses it via
                   the Sheet's own modal overlay (see ui/sidebar), so the shell
                   needs no click handler of its own here. */}

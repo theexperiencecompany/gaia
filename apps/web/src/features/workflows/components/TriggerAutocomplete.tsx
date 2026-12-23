@@ -62,7 +62,7 @@ function renderTriggerSections(
             })}
             <div className="flex flex-col">
               <span className="text-sm">{schema.name}</span>
-              <span className="text-xs text-zinc-500 group-data-[hover=true]:text-zinc-300">
+              <span className="text-xs text-ink-faint group-data-[hover=true]:text-ink-body">
                 {schema.description}
               </span>
             </div>
@@ -167,7 +167,7 @@ export function TriggerAutocomplete({
       </ComboBox>
 
       {selectedSchema && (
-        <p className="px-1 text-xs text-zinc-500">
+        <p className="px-1 text-xs text-ink-faint">
           {selectedSchema.description}
         </p>
       )}

@@ -76,10 +76,10 @@ const ToolCard = memo(({ tool, metadata }: ToolCardProps) => {
           href={tool.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="group flex items-center gap-3 rounded-2xl bg-zinc-900 px-4 py-3 transition-colors duration-200 hover:border-accent/50 hover:bg-zinc-800/50"
+          className="group flex items-center gap-3 rounded-2xl bg-panel px-4 py-3 transition-colors duration-200 hover:border-accent/50 hover:bg-tint"
         >
           <div
-            className={`relative flex h-8 w-8 items-center justify-center overflow-hidden rounded-lg ${favicon ? "" : "bg-zinc-800"}`}
+            className={`relative flex h-8 w-8 items-center justify-center overflow-hidden rounded-lg ${favicon ? "" : "bg-chip"}`}
           >
             {favicon ? (
               <Image
@@ -94,10 +94,10 @@ const ToolCard = memo(({ tool, metadata }: ToolCardProps) => {
                 onError={handleFaviconError}
               />
             ) : (
-              <GlobalIcon className="h-5 w-5 text-zinc-500" />
+              <GlobalIcon className="h-5 w-5 text-ink-faint" />
             )}
           </div>
-          <span className="font-medium text-zinc-200 transition-colors group-hover:text-white">
+          <span className="font-medium text-ink transition-colors group-hover:text-ink-strong">
             {tool.name}
           </span>
         </a>
@@ -105,7 +105,7 @@ const ToolCard = memo(({ tool, metadata }: ToolCardProps) => {
       <Tooltip.Content
         showArrow
         className={toneVariants({
-          tone: "white",
+          tone: "strong",
           className: "max-w-[320px] border-0 p-0 shadow-xl overflow-hidden",
         })}
       >
@@ -137,17 +137,17 @@ const ToolCard = memo(({ tool, metadata }: ToolCardProps) => {
                   onError={handleFaviconError}
                 />
               ) : (
-                <GlobalIcon className="h-5 w-5 text-zinc-400" />
+                <GlobalIcon className="h-5 w-5 text-ink-muted" />
               )}
-              <span className="font-semibold text-white">{tool.name}</span>
+              <span className="font-semibold text-ink-strong">{tool.name}</span>
             </div>
 
-            <p className="text-sm leading-relaxed text-zinc-300">
+            <p className="text-sm leading-relaxed text-ink-body">
               {tool.description}
             </p>
 
             <div className="mt-1 flex items-center gap-2">
-              <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-xs text-zinc-400">
+              <span className="rounded-full bg-card px-2 py-0.5 text-xs text-ink-muted">
                 {tool.category}
               </span>
             </div>

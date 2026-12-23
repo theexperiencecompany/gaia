@@ -114,7 +114,7 @@ function eventModifiers(event: KeyboardEvent): string[] {
 function ShortcutKbd({ accelerator }: Readonly<{ accelerator: string }>) {
   const { keys, label } = acceleratorToKbd(accelerator);
   return (
-    <Kbd className="bg-zinc-700/80 shadow-none">
+    <Kbd className="bg-control shadow-none">
       {keys.map((keyValue) => (
         <Kbd.Abbr key={keyValue} keyValue={keyValue} />
       ))}

@@ -98,7 +98,7 @@ const VirtualizedItem: React.FC<VirtualizedItemProps> = ({
       >
         <button
           type="button"
-          className={`relative mx-2 mb-1 block w-[calc(100%_-_1rem)] cursor-pointer rounded-xl border-none text-left transition-colors duration-150 ${isSelected ? "bg-zinc-700/40" : "hover:bg-white/5"}`}
+          className={`relative mx-2 mb-1 block w-[calc(100%_-_1rem)] cursor-pointer rounded-xl border-none text-left transition-colors duration-150 ${isSelected ? "bg-control" : "hover:bg-tint"}`}
           onClick={() => {
             track("chat:slash_command_selected", {
               tool_name: match.tool.name,
@@ -124,11 +124,11 @@ const VirtualizedItem: React.FC<VirtualizedItemProps> = ({
             {/* Content */}
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between gap-2">
-                <span className="truncate text-sm text-zinc-300">
+                <span className="truncate text-sm text-ink-body">
                   {formatToolName(match.tool.name)}
                 </span>
                 {selectedCategory === "all" && (
-                  <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-xs text-zinc-400 outline-1 outline-zinc-700">
+                  <span className="rounded-full bg-card px-2 py-0.5 text-xs text-ink-muted outline-1 outline-line-strong">
                     {categoryDisplayMap[match.tool.category]?.displayName ??
                       getToolDisplayName(match.tool.category)}
                   </span>
@@ -359,7 +359,7 @@ const SlashCommandDropdown: React.FC<SlashCommandDropdownProps> = ({
             duration: 0.2,
             ease: [0.19, 1, 0.22, 1],
           }}
-          className="slash-command-dropdown fixed z-200 overflow-hidden rounded-3xl border-1 border-zinc-800 bg-zinc-900/70 outline-0! backdrop-blur-xl"
+          className="slash-command-dropdown fixed z-200 overflow-hidden rounded-3xl border-1 border-line bg-glass outline-0! backdrop-blur-xl"
           style={{
             ...(position.top !== undefined && { top: 0, height: position.top }),
             ...(position.bottom !== undefined && {

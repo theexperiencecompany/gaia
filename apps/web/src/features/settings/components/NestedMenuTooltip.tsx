@@ -158,7 +158,7 @@ export function NestedMenuTooltip({
           "--gaia-flyout-origin-y": `${current.originY}px`,
         } as CSSProperties
       }
-      className="gaia-flyout fixed z-[100001] min-w-[160px] rounded-xl bg-secondary-bg shadow-xl"
+      className="gaia-flyout fixed z-[100001] min-w-[160px] rounded-xl bg-sidebar shadow-xl"
       onMouseEnter={() => onOpenChange(true)}
       onMouseLeave={() => onOpenChange(false)}
     >
@@ -178,7 +178,7 @@ export function NestedMenuTooltip({
                 variant="ghost"
                 size="sm"
                 tone="muted"
-                hoverTone="white"
+                hoverTone="strong"
                 className="justify-start text-sm transition"
                 onPress={() => {
                   item.action();

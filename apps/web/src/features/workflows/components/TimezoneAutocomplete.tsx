@@ -76,7 +76,7 @@ export function TimezoneAutocomplete({
       <ComboBoxInput
         endContent={
           selectedOffset ? (
-            <span className="shrink-0 text-xs text-zinc-500">
+            <span className="shrink-0 text-xs text-ink-faint">
               {selectedOffset}
             </span>
           ) : null
@@ -91,12 +91,12 @@ export function TimezoneAutocomplete({
                 <div className="flex min-w-0 flex-col">
                   <span className="truncate">{city}</span>
                   {region ? (
-                    <span className="truncate text-xs text-zinc-400">
+                    <span className="truncate text-xs text-ink-muted">
                       {region}
                     </span>
                   ) : null}
                 </div>
-                <span className="ml-auto shrink-0 pl-4 text-xs tabular-nums text-zinc-400">
+                <span className="ml-auto shrink-0 pl-4 text-xs tabular-nums text-ink-muted">
                   {tz.offset}
                 </span>
               </GaiaListBoxItem>

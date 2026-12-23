@@ -45,7 +45,7 @@ export default function DiscordBotDemo() {
             className="w-10 h-10 rounded-[12px] flex items-center justify-center shrink-0"
             style={{ background: "#5865F2" }}
           >
-            <span className="text-xs font-bold text-white">G</span>
+            <span className="text-xs font-bold text-ink-strong">G</span>
           </div>
           <div
             className="w-0.5 h-4 rounded-full"
@@ -55,7 +55,7 @@ export default function DiscordBotDemo() {
             className="w-10 h-10 rounded-full flex items-center justify-center"
             style={{ background: "#3ba55c" }}
           >
-            <span className="text-xs font-bold text-white">D</span>
+            <span className="text-xs font-bold text-ink-strong">D</span>
           </div>
         </div>
 
@@ -104,7 +104,9 @@ export default function DiscordBotDemo() {
           <span style={{ color: "#949ba4" }} className="text-base">
             #
           </span>
-          <span className="text-sm font-semibold text-white">engineering</span>
+          <span className="text-sm font-semibold text-ink-strong">
+            engineering
+          </span>
         </div>
 
         {/* Messages */}
@@ -126,14 +128,16 @@ export default function DiscordBotDemo() {
             >
               <span
                 aria-hidden="true"
-                className="text-[11px] font-bold text-white"
+                className="text-[11px] font-bold text-ink-strong"
               >
                 JS
               </span>
             </div>
             <div>
               <div className="flex items-baseline gap-2">
-                <span className="text-sm font-semibold text-white">jake_s</span>
+                <span className="text-sm font-semibold text-ink-strong">
+                  jake_s
+                </span>
                 <span className="text-xs" style={{ color: "#949ba4" }}>
                   Today at 9:41 AM
                 </span>
@@ -193,7 +197,7 @@ export default function DiscordBotDemo() {
                   borderLeft: "4px solid #00bbff",
                 }}
               >
-                <p className="text-sm font-semibold text-white mb-2">
+                <p className="text-sm font-semibold text-ink-strong mb-2">
                   Open Pull Requests · 3
                 </p>
                 <div className="space-y-2">

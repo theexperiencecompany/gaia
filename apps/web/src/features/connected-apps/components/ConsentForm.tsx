@@ -24,7 +24,7 @@ export function ConsentForm() {
   if (consent.isExpired) {
     return (
       <ConsentNotice
-        icon={<AlertCircleIcon className="size-8 text-zinc-400" />}
+        icon={<AlertCircleIcon className="size-8 text-ink-muted" />}
         title="This request has expired"
         body="Go back to the app and connect to GAIA again."
       />
@@ -33,7 +33,7 @@ export function ConsentForm() {
 
   if (consent.loadFailed) {
     return (
-      <div className="flex flex-col items-center gap-3 rounded-2xl bg-zinc-800 p-8 text-center text-sm text-zinc-400">
+      <div className="flex flex-col items-center gap-3 rounded-2xl bg-card p-8 text-center text-sm text-ink-muted">
         <span>Couldn&apos;t load this request.</span>
         <GaiaButton
           size="sm"

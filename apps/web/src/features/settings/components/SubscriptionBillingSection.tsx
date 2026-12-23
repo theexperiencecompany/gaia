@@ -52,7 +52,7 @@ export function SubscriptionBillingSection({
   return (
     <SettingsSection title="Billing">
       <SettingsRow label="Billing cycle">
-        <span className="text-sm capitalize text-zinc-300">{billingCycle}</span>
+        <span className="text-sm capitalize text-ink-body">{billingCycle}</span>
       </SettingsRow>
 
       {subscription?.next_billing_date && (
@@ -60,7 +60,7 @@ export function SubscriptionBillingSection({
           label="Next billing date"
           description={nextBillingLabel ?? undefined}
         >
-          <span className="text-sm text-zinc-300">
+          <span className="text-sm text-ink-body">
             {formatDate(subscription.next_billing_date)}
           </span>
         </SettingsRow>
@@ -68,7 +68,7 @@ export function SubscriptionBillingSection({
 
       {subscription?.previous_billing_date && (
         <SettingsRow label="Last payment">
-          <span className="text-sm text-zinc-300">
+          <span className="text-sm text-ink-body">
             {formatDate(subscription.previous_billing_date)}
           </span>
         </SettingsRow>
@@ -76,7 +76,7 @@ export function SubscriptionBillingSection({
 
       {subscription?.created_at && (
         <SettingsRow label="Subscribed since">
-          <span className="text-sm text-zinc-300">
+          <span className="text-sm text-ink-body">
             {formatDate(subscription.created_at)}
           </span>
         </SettingsRow>
@@ -93,7 +93,7 @@ export function SubscriptionBillingSection({
       {subscription?.dodo_subscription_id && (
         <SettingsRow label="Subscription ID" description="For support queries">
           <span
-            className="font-mono text-sm text-zinc-500"
+            className="font-mono text-sm text-ink-faint"
             title={subscription.dodo_subscription_id}
           >
             ···{subscription.dodo_subscription_id.slice(-8)}
@@ -114,7 +114,7 @@ export function SubscriptionBillingSection({
           description={entry.payment_method || undefined}
         >
           <span className="flex items-center gap-3">
-            <span className="text-sm text-zinc-300">
+            <span className="text-sm text-ink-body">
               {formatWholeOrCents(entry.amount, entry.currency)}
             </span>
             <GaiaButton

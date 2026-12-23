@@ -89,13 +89,13 @@ export function BriefingFold({
               />
             ) : opened?.kind === "failed" ? (
               <LoadError
-                className="bg-zinc-800"
+                className="bg-card"
                 title="Couldn't load this brief"
                 description="It's still in your briefings. This letter just couldn't reach it."
                 onRetry={retry}
               />
             ) : (
-              <p className="rounded-2xl bg-zinc-800 p-4 text-sm text-zinc-400">
+              <p className="rounded-2xl bg-card p-4 text-sm text-ink-muted">
                 This brief isn&apos;t available anymore.
               </p>
             )}

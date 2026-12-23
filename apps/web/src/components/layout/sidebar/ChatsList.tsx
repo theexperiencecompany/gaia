@@ -117,7 +117,7 @@ export default function ChatsList() {
                 <AccordionTrigger
                   className={cn(
                     accordionItemStyles.trigger,
-                    "hover:text-zinc-500",
+                    "hover:text-ink-faint",
                   )}
                 >
                   {label}
@@ -156,7 +156,7 @@ export default function ChatsList() {
 
           {/* End of list indicator - only show when there were multiple pages */}
           {!hasMore && totalPages > 1 && conversations.length > 0 && (
-            <div className="py-4 text-center text-xs text-zinc-500">
+            <div className="py-4 text-center text-xs text-ink-faint">
               You&apos;re all caught up
             </div>
           )}

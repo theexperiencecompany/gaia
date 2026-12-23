@@ -15,9 +15,9 @@ const TextDocumentEditor = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="rounded-2xl bg-zinc-800 p-4 text-zinc-200">
-        <div className="rounded-2xl bg-zinc-900 p-3">
-          <div className="h-32 animate-pulse rounded bg-zinc-800" />
+      <div className="rounded-2xl bg-card p-4 text-ink">
+        <div className="rounded-2xl bg-inset p-3">
+          <div className="h-32 animate-pulse rounded bg-chip" />
         </div>
       </div>
     ),

@@ -13,8 +13,8 @@ const MILESTONES = [
 
 function RoadmapCard() {
   return (
-    <div className="rounded-2xl bg-zinc-800 p-4 w-fit min-w-[280px]">
-      <p className="text-sm font-semibold text-zinc-100 mb-3">
+    <div className="rounded-2xl bg-card p-4 w-fit min-w-[280px]">
+      <p className="text-sm font-semibold text-ink mb-3">
         Marathon Roadmap: June
       </p>
       <div className="space-y-2">
@@ -27,13 +27,11 @@ function RoadmapCard() {
                 </span>
               </div>
               {index < MILESTONES.length - 1 && (
-                <div className="mt-1 h-4 w-px bg-zinc-700" />
+                <div className="mt-1 h-4 w-px bg-control" />
               )}
             </div>
-            <div className="rounded-xl bg-zinc-900 p-3 flex-1">
-              <p className="text-xs font-medium text-zinc-200">
-                {milestone.label}
-              </p>
+            <div className="rounded-xl bg-inset p-3 flex-1">
+              <p className="text-xs font-medium text-ink">{milestone.label}</p>
             </div>
           </div>
         ))}

@@ -201,7 +201,7 @@ export default function WorkflowDescriptionField({
               className={`relative rounded-xl transition-colors ${
                 errors.prompt
                   ? "bg-danger-50"
-                  : "bg-zinc-800 hover:bg-zinc-700 focus-within:bg-zinc-800"
+                  : "bg-card hover:bg-tint focus-within:bg-tint"
               }`}
               textClassName="px-3 py-2 text-sm leading-relaxed"
               surfaceClassName="min-h-24 max-h-72"

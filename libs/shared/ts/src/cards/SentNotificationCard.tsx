@@ -25,7 +25,7 @@ export function SentNotificationCard({
         Notification sent
       </Box>
 
-      <Box className="flex items-center gap-3 rounded-[22px] bg-zinc-800 p-3.5 shadow-2xl shadow-black/40">
+      <Box className="flex items-center gap-3 rounded-[22px] bg-card p-3.5 shadow-2xl shadow-black/40">
         {isDelivered ? (
           <Box className="flex shrink-0 -space-x-2">
             {shownChannels.map((channel, index) => {
@@ -45,20 +45,20 @@ export function SentNotificationCard({
             })}
           </Box>
         ) : (
-          <Box className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-zinc-700">
-            <NotificationIcon className="size-6 text-zinc-300" />
+          <Box className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-control">
+            <NotificationIcon className="size-6 text-ink-body" />
           </Box>
         )}
 
         <Box className="min-w-0 flex-1">
-          <Paragraph className="truncate text-sm font-semibold text-white">
+          <Paragraph className="truncate text-sm font-semibold text-ink-strong">
             {title}
           </Paragraph>
-          <Paragraph className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-zinc-300">
+          <Paragraph className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-ink-body">
             {message}
           </Paragraph>
           {!isDelivered && (
-            <Paragraph className="mt-1 text-[11px] text-zinc-500">
+            <Paragraph className="mt-1 text-[11px] text-ink-faint">
               Queued, waiting for a channel to confirm delivery
             </Paragraph>
           )}

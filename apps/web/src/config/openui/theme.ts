@@ -10,9 +10,8 @@ import { createTheme } from "@openuidev/react-ui/ThemeProvider";
  *
  * Maps `@openuidev/react-ui`'s `--openui-*` tokens onto GAIA's design system
  * (DESIGN.md), applied via `<ThemeProvider mode="dark" darkTheme={gaiaOpenUITheme}>`.
- * Verified against the library CSS: `foreground`→Card "card" zinc-800
- * (#27272a), `sunk`→Card "sunk" zinc-900 (#18181b), `textNeutral*`→body/label
- * zinc-100/400/500, `radius3xl`(Card)=16px=GAIA `rounded-2xl`.
+ * Verified against the library CSS: `foreground`→Card "card",
+ * `sunk`→Card "sunk", `textNeutral*`→ink roles, `radius3xl`(Card)=16px=GAIA `rounded-2xl`.
  */
 
 /**
@@ -37,10 +36,10 @@ export const PIE_PALETTE = [
 
 export const gaiaOpenUITheme = createTheme({
   // ── Surfaces ────────────────────────────────────────────────────────────
-  background: "#18181b", // zinc-900 base
-  foreground: "#27272a", // zinc-800 — Card "card" surface (outer)
-  popoverBackground: "#27272a",
-  sunk: "#18181b", // zinc-900 — Card "sunk" well (nested)
+  background: "var(--color-panel)",
+  foreground: "var(--color-card)", // Card "card" surface (outer)
+  popoverBackground: "var(--color-card)",
+  sunk: "var(--color-inset)", // Card "sunk" well (nested)
   sunkLight: "rgba(255,255,255,0.02)",
   sunkDeep: "rgba(255,255,255,0.08)",
   elevatedLight: "rgba(255,255,255,0.04)",
@@ -50,9 +49,9 @@ export const gaiaOpenUITheme = createTheme({
   overlay: "rgba(0,0,0,0.6)",
 
   // ── Text ────────────────────────────────────────────────────────────────
-  textNeutralPrimary: "#f4f4f5", // zinc-100
-  textNeutralSecondary: "#a1a1aa", // zinc-400
-  textNeutralTertiary: "#71717a", // zinc-500
+  textNeutralPrimary: "var(--color-ink)",
+  textNeutralSecondary: "var(--color-ink-muted)",
+  textNeutralTertiary: "var(--color-ink-faint)",
   textNeutralLink: "#00bbff",
   textBrand: "#00bbff",
   textAccentPrimary: "#000000", // text on a primary (#00bbff) fill
@@ -88,7 +87,7 @@ export const gaiaOpenUITheme = createTheme({
 
   // ── Chat ────────────────────────────────────────────────────────────────
   chatUserResponseBg: "rgba(255,255,255,0.08)",
-  chatUserResponseText: "#f4f4f5",
+  chatUserResponseText: "var(--color-ink)",
 
   // ── Typography (GAIA fonts via next/font CSS variables) ──────────────────
   fontBody: "var(--font-inter), Inter, sans-serif",

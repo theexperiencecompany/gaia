@@ -110,7 +110,7 @@ export function ProviderCredentialForm({
         </TextField>
       )}
       {overridesEnv && (
-        <p className="text-xs text-zinc-500">
+        <p className="text-xs text-ink-faint">
           Your saved key overrides a different one set in the environment.
         </p>
       )}

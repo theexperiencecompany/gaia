@@ -14,58 +14,58 @@ const TALKING_POINTS = [
 
 export default function MeetingPrepCard() {
   return (
-    <div className="rounded-2xl bg-zinc-800 p-4">
+    <div className="rounded-2xl bg-card p-4">
       <div className="mb-0.5 flex items-center gap-2">
         {getToolCategoryIcon("googlecalendar", {
           width: 14,
           height: 14,
           showBackground: false,
         })}
-        <span className="text-sm font-medium text-zinc-100">
+        <span className="text-sm font-medium text-ink">
           Meeting Brief: Sarah Chen, VP Sales @ ByteScale
         </span>
       </div>
-      <p className="mb-4 text-[11px] text-zinc-500">
+      <p className="mb-4 text-[11px] text-ink-faint">
         11:00 AM · 30 min · Google Meet
       </p>
 
       <div className="space-y-3">
         <div>
-          <p className="mb-1 text-[10px] font-medium uppercase tracking-wide text-zinc-500">
+          <p className="mb-1 text-[10px] font-medium uppercase tracking-wide text-ink-faint">
             Company
           </p>
-          <div className="rounded-lg bg-zinc-900 p-2.5">
-            <p className="text-xs text-zinc-400">
+          <div className="rounded-lg bg-inset p-2.5">
+            <p className="text-xs text-ink-muted">
               ByteScale · 180 employees · Series B ($24M, Dec 2024)
             </p>
-            <p className="mt-1 text-xs text-zinc-300">
+            <p className="mt-1 text-xs text-ink-body">
               Recent: Launched new enterprise tier last month
             </p>
           </div>
         </div>
 
         <div>
-          <p className="mb-1 text-[10px] font-medium uppercase tracking-wide text-zinc-500">
+          <p className="mb-1 text-[10px] font-medium uppercase tracking-wide text-ink-faint">
             Deal Context
           </p>
-          <div className="rounded-lg bg-zinc-900 p-2.5">
-            <p className="text-xs text-zinc-300">
+          <div className="rounded-lg bg-inset p-2.5">
+            <p className="text-xs text-ink-body">
               Stage: Proposal Sent · Value: $22,000/yr
             </p>
-            <p className="mt-1 text-xs text-zinc-400">
+            <p className="mt-1 text-xs text-ink-muted">
               Days in stage: 12 · Decision: Sarah + CTO
             </p>
           </div>
         </div>
 
         <div>
-          <p className="mb-1 text-[10px] font-medium uppercase tracking-wide text-zinc-500">
+          <p className="mb-1 text-[10px] font-medium uppercase tracking-wide text-ink-faint">
             Last 3 touchpoints
           </p>
-          <div className="rounded-lg bg-zinc-900 p-2.5">
+          <div className="rounded-lg bg-inset p-2.5">
             <div className="space-y-1">
               {TOUCHPOINTS.map((point) => (
-                <p key={point} className="text-xs text-zinc-400">
+                <p key={point} className="text-xs text-ink-muted">
                   {point}
                 </p>
               ))}
@@ -74,13 +74,13 @@ export default function MeetingPrepCard() {
         </div>
 
         <div>
-          <p className="mb-1 text-[10px] font-medium uppercase tracking-wide text-zinc-500">
+          <p className="mb-1 text-[10px] font-medium uppercase tracking-wide text-ink-faint">
             Suggested talking points
           </p>
-          <div className="rounded-lg bg-zinc-900 p-2.5">
+          <div className="rounded-lg bg-inset p-2.5">
             <div className="space-y-1">
               {TALKING_POINTS.map((point) => (
-                <p key={point} className="text-xs text-zinc-300">
+                <p key={point} className="text-xs text-ink-body">
                   {point}
                 </p>
               ))}

@@ -409,26 +409,6 @@
   .editor ul {
     list-style-type: disc;
   }
-  :root {
-    --sidebar-foreground: 240 5.3% 26.1%;
-    --sidebar-primary: 240 5.9% 10%;
-    --sidebar-primary-foreground: 0 0% 98%;
-    --sidebar-accent: 240 4.8% 95.9%;
-    --sidebar-accent-foreground: 240 5.9% 10%;
-    --sidebar-border: 220 13% 91%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
-    --sidebar-width: 260px;
-  }
-  .dark {
-    --sidebar-width: 260px;
-    --sidebar-foreground: 240 4.8% 95.9%;
-    --sidebar-primary: 224.3 76.3% 48%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 240 3.7% 15.9%;
-    --sidebar-accent-foreground: 240 4.8% 95.9%;
-    --sidebar-border: 240 3.7% 15.9%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
-  }
 
   /* shadcn's focus ring (components/ui), read through --color-ring in theme.css. */
   :root {
@@ -483,12 +463,12 @@
   }
 
   ::-webkit-scrollbar-thumb {
-    background: var(--color-zinc-700);
+    background: var(--color-line-strong);
     border-radius: 100px;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: var(--color-zinc-500);
+    background: var(--color-ink-faint);
     border-radius: 100px;
   }
 
@@ -548,15 +528,15 @@
   }
 
   .scrollbar-hover:hover {
-    scrollbar-color: var(--color-zinc-700) transparent;
+    scrollbar-color: var(--color-line-strong) transparent;
   }
 
   .scrollbar-hover:hover::-webkit-scrollbar-thumb {
-    background: var(--color-zinc-700);
+    background: var(--color-line-strong);
   }
 
   .scrollbar-hover:hover::-webkit-scrollbar-thumb:hover {
-    background: var(--color-zinc-500);
+    background: var(--color-ink-faint);
   }
 
   .heroimage {
@@ -569,10 +549,10 @@
     @apply hidden!;
   }
   .maplibregl-ctrl-attrib {
-    @apply bg-zinc-900/70! text-zinc-500!;
+    @apply bg-glass! text-ink-faint!;
   }
   .maplibregl-ctrl-attrib a {
-    @apply text-zinc-400!;
+    @apply text-ink-muted!;
   }
   .maplibregl-ctrl-attrib-button {
     @apply invert opacity-60;
@@ -929,14 +909,6 @@
 @theme inline {
   --animate-marquee: marquee var(--duration) infinite linear;
   --animate-marquee-vertical: marquee-vertical var(--duration) linear infinite;
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
   @keyframes marquee {
     from {
       transform: translateX(0);
@@ -968,7 +940,7 @@
 .whats-new-content {
   font-size: 0.875rem;
   line-height: 1.6;
-  color: rgb(161 161 170); /* zinc-400 */
+  color: var(--color-ink-muted);
 }
 .whats-new-content > *:first-child {
   margin-top: 0;
@@ -993,16 +965,16 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.1em;
-  color: rgb(113 113 122); /* zinc-500 */
+  color: var(--color-ink-faint);
 }
 .whats-new-content h2 a {
   font-size: 0.8125rem;
   font-weight: 600;
   text-transform: none;
   letter-spacing: normal;
-  color: rgb(228 228 231); /* zinc-200 */
+  color: var(--color-ink);
   text-decoration: underline;
-  text-decoration-color: rgb(82 82 91); /* zinc-600 */
+  text-decoration-color: var(--color-ink-ghost);
   text-underline-offset: 3px;
   transition:
     color 0.15s,
@@ -1021,7 +993,7 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.12em;
-  color: rgb(82 82 91); /* zinc-600 */
+  color: var(--color-ink-ghost);
 }
 
 /* Bullet lists */
@@ -1050,18 +1022,18 @@
   padding-left: 0.125rem;
 }
 .whats-new-content li::marker {
-  color: rgb(82 82 91); /* zinc-600 */
+  color: var(--color-ink-ghost);
 }
 
 /* Bold feature name at start of li */
 .whats-new-content strong,
 .whats-new-content li strong {
   font-weight: 600;
-  color: rgb(228 228 231); /* zinc-200 */
+  color: var(--color-ink);
 }
 .whats-new-content em {
   font-style: italic;
-  color: rgb(212 212 216); /* zinc-300 */
+  color: var(--color-ink-body);
 }
 
 /* Links outside h2 */
@@ -1084,7 +1056,7 @@
 /* Inline code */
 .whats-new-content code {
   border-radius: 0.25rem;
-  background: rgb(39 39 42); /* zinc-800 */
+  background: var(--color-card);
   padding: 0.125rem 0.375rem;
   font-family: ui-monospace, monospace;
   font-size: 0.75rem;
@@ -1098,7 +1070,7 @@
   overflow-x: auto;
   border-radius: 0.5rem;
   border: 1px solid rgb(39 39 42);
-  background: rgb(9 9 11); /* zinc-950 */
+  background: var(--color-sunken);
   padding: 0.75rem;
   font-family: ui-monospace, monospace;
   font-size: 0.75rem;
@@ -1117,7 +1089,7 @@
   margin-top: 1.25rem;
   margin-bottom: 1.25rem;
   border: none;
-  border-top: 1px solid rgb(39 39 42 / 0.7); /* zinc-800/70 */
+  border-top: 1px solid var(--color-line);
 }
 
 /* Landing bots-showcase chat bubble pop-in */

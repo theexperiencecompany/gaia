@@ -33,9 +33,9 @@ const HANDLED_ITEMS = [
 
 export default function ProactiveCard() {
   return (
-    <div className="rounded-2xl bg-zinc-800 p-4">
+    <div className="rounded-2xl bg-card p-4">
       <div className="mb-3 flex items-center justify-between">
-        <span className="text-[11px] font-medium text-zinc-400">
+        <span className="text-[11px] font-medium text-ink-muted">
           Handled while you were focused
         </span>
         <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-400">
@@ -52,7 +52,7 @@ export default function ProactiveCard() {
                 showBackground: false,
               })}
             </div>
-            <span className="flex-1 text-zinc-300">{item.label}</span>
+            <span className="flex-1 text-ink-body">{item.label}</span>
             <span className="text-[11px] text-emerald-400">
               <span className="sm:hidden">{item.shortDetail}</span>
               <span className="hidden sm:inline">{item.detail}</span>

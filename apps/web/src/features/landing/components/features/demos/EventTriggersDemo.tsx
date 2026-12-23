@@ -53,7 +53,7 @@ export default function EventTriggersDemo() {
             delay: index * 0.1,
             ease: [0.22, 1, 0.36, 1],
           }}
-          className="rounded-2xl bg-zinc-800 p-3 flex items-center gap-3"
+          className="rounded-2xl bg-card p-3 flex items-center gap-3"
         >
           {/* Source icon */}
           <div className="shrink-0">
@@ -66,10 +66,10 @@ export default function EventTriggersDemo() {
 
           {/* Event + action */}
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium text-zinc-200 truncate">
+            <p className="text-sm font-medium text-ink truncate">
               {trigger.event}
             </p>
-            <p className="text-xs text-zinc-500 truncate flex items-center gap-1">
+            <p className="text-xs text-ink-faint truncate flex items-center gap-1">
               <ArrowRight02Icon className="size-3 shrink-0" />
               {trigger.action}
             </p>
@@ -80,7 +80,7 @@ export default function EventTriggersDemo() {
             className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
               trigger.status === "active"
                 ? "bg-emerald-400/10 text-emerald-400"
-                : "bg-zinc-700/50 text-zinc-400"
+                : "bg-control text-ink-muted"
             }`}
           >
             {trigger.status === "active" ? "Active" : "Paused"}

@@ -13,7 +13,7 @@ const HANDLED_ITEMS = [
     icon: "gmail",
     label: "2 inbound leads triaged: 1 hot, 1 qualified",
     detail: "done",
-    detailColor: "text-zinc-500",
+    detailColor: "text-ink-faint",
   },
   {
     id: "ap-3",
@@ -38,9 +38,9 @@ const FALLBACK_ICONS: Record<string, React.ReactNode> = {
 
 export default function AgencyProactiveCard() {
   return (
-    <div className="rounded-2xl bg-zinc-800 p-4">
+    <div className="rounded-2xl bg-card p-4">
       <div className="mb-3 flex items-center justify-between">
-        <span className="text-[11px] font-medium text-zinc-400">
+        <span className="text-[11px] font-medium text-ink-muted">
           Handled while you were in client calls
         </span>
         <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-400">
@@ -61,7 +61,7 @@ export default function AgencyProactiveCard() {
               <div className="flex h-4 w-4 shrink-0 items-center justify-center">
                 {icon}
               </div>
-              <span className="flex-1 text-zinc-300">{item.label}</span>
+              <span className="flex-1 text-ink-body">{item.label}</span>
               <span className={`text-[11px] ${item.detailColor}`}>
                 {item.detail}
               </span>

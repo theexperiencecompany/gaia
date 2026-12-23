@@ -87,9 +87,9 @@
   /* v2 default-foreground: white on its zinc default and light buttons (v3: snow #fcfcfc) */
   --default-foreground: #ffffff;
   /* v2 flat field hover: default-200, zinc-700 */
-  --field-hover: var(--color-zinc-700);
+  --field-hover: var(--color-control);
   /* v2 flat default text: default-700, zinc-200 in dark */
-  --default-soft-foreground: var(--color-zinc-200);
+  --default-soft-foreground: var(--color-ink);
   --default-soft: color-mix(in oklab, #3f3f46 40%, transparent);
   --default-soft-hover: color-mix(in oklab, #3f3f46 60%, transparent);
 }
@@ -132,7 +132,7 @@ html {
   --gaia-list-gap: 0.125rem;
   --gaia-list-inset: 0.5rem;
   --gaia-list-max-height: 16.5rem;
-  --gaia-field-active: var(--color-zinc-700);
+  --gaia-field-active: var(--color-control);
   --gaia-combo-clear-end: 2.25rem;
   --gaia-combo-input-clear-end: 4.25rem;
   --gaia-combo-trigger-end: 0.75rem;
@@ -147,20 +147,20 @@ html {
   --gaia-shadow-medium: 0 0 15px 0 rgb(0 0 0 / 0.06), 0 2px 30px 0 rgb(0 0 0 / 0.22), inset 0 0 1px 0 rgb(255 255 255 / 0.15);
   --gaia-shadow-underline: 0 1px 0 0 rgb(0 0 0 / 0.05);
   --gaia-table-card-shadow: var(--gaia-shadow-small);
-  --gaia-table-row-selected: color-mix(in oklab, var(--color-zinc-700) 60%, transparent);
-  --gaia-table-row-hover: color-mix(in oklab, var(--color-zinc-800) 70%, transparent);
+  --gaia-table-row-selected: color-mix(in oklab, var(--color-control) 60%, transparent);
+  --gaia-table-row-hover: var(--color-tint);
   --gaia-table-cell-padding-y: 0.5rem;
   --gaia-table-cell-padding-x: 0.75rem;
-  --gaia-field-translucent: color-mix(in oklab, var(--color-zinc-800) 50%, transparent);
-  --gaia-field-translucent-hover: color-mix(in oklab, var(--color-zinc-700) 50%, transparent);
-  --gaia-field-subtle: color-mix(in oklab, var(--color-zinc-800) 30%, transparent);
-  --gaia-field-subtle-hover: color-mix(in oklab, var(--color-zinc-800) 50%, transparent);
-  --gaia-overlay-raised: var(--color-zinc-800);
-  --gaia-overlay-secondary: var(--color-secondary-bg);
+  --gaia-field-translucent: var(--color-input);
+  --gaia-field-translucent-hover: var(--color-card-hover);
+  --gaia-field-subtle: var(--color-tint);
+  --gaia-field-subtle-hover: var(--color-input);
+  --gaia-overlay-raised: var(--color-card);
+  --gaia-overlay-secondary: var(--color-sidebar);
   /* v2 backdrop="opaque": bg-overlay/50 */
   --gaia-overlay-scrim: rgb(0 0 0 / 0.5);
   --gaia-soft-tint-light: 15%;
-  --gaia-separator-raised: color-mix(in oklab, var(--color-zinc-700) 50%, transparent);
+  --gaia-separator-raised: var(--color-line-strong);
   --gaia-button-weight: 400;
   --gaia-chip-weight: 400;
   --gaia-button-sm-height: 2rem;
@@ -189,10 +189,10 @@ html {
   --gaia-field-inside-sm-textarea-padding-top: 1.75rem;
   --gaia-field-inside-textarea-padding-top: 1.875rem;
   --gaia-field-inside-textarea-padding-bottom: 0.625rem;
-  --gaia-field-label-inside-color: var(--color-zinc-300);
+  --gaia-field-label-inside-color: var(--color-ink-body);
   --gaia-avatar-ring-gap: 2px;
   --gaia-avatar-ring-width: 2px;
-  --gaia-avatar-ring-color: var(--color-zinc-700);
+  --gaia-avatar-ring-color: var(--color-line-strong);
   --gaia-modal-xl: 36rem;
   --gaia-modal-2xl: 42rem;
   --gaia-modal-3xl: 48rem;
@@ -221,7 +221,7 @@ html {
   --gaia-tooltip-line-height: 1.25rem;
   --gaia-field-height: 2.5rem;
   --gaia-field-line-height: 1.25rem;
-  --gaia-field-background: var(--color-zinc-800);
+  --gaia-field-background: var(--color-input);
   --gaia-slider-sm-track: 0.25rem;
   --gaia-slider-sm-thumb: 1.25rem;
   --gaia-slider-sm-thumb-inner: 1rem;

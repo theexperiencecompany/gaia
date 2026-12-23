@@ -24,7 +24,7 @@ export function FirstStepsCard() {
   return (
     <BaseCardView
       title="First steps"
-      icon={<Rocket01Icon className="h-6 w-6 text-zinc-500" />}
+      icon={<Rocket01Icon className="h-6 w-6 text-ink-faint" />}
       errorMessage="Failed to load your first steps"
     >
       <div className="space-y-2 p-4">
@@ -33,7 +33,7 @@ export function FirstStepsCard() {
             key={step.key}
             step={step}
             onActivate={runStep}
-            className="rounded-3xl bg-zinc-800/50 p-3 hover:bg-zinc-700/50"
+            className="rounded-3xl bg-panel p-3 hover:bg-card-hover"
           />
         ))}
       </div>

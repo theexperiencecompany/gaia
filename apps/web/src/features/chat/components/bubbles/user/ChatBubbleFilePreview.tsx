@@ -44,7 +44,7 @@ const ChatBubbleFilePreview: React.FC<ChatBubbleFilePreviewProps> = ({
         file.type?.startsWith("image/") ? (
           <div
             key={file.fileId}
-            className="max-h-[300px] w-[300px] overflow-hidden rounded-2xl outline outline-1 -outline-offset-1 outline-white/10"
+            className="max-h-[300px] w-[300px] overflow-hidden rounded-2xl outline outline-1 -outline-offset-1 outline-line"
           >
             <Image
               src={file.url}

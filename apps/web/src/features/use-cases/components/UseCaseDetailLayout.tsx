@@ -63,7 +63,7 @@ export default function UseCaseDetailLayout({
               </h1>
             </div>
             {description && (
-              <p className="text-lg leading-relaxed text-zinc-500 max-w-5xl mt-6">
+              <p className="text-lg leading-relaxed text-ink-faint max-w-5xl mt-6">
                 {description}
               </p>
             )}

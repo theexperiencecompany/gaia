@@ -31,7 +31,7 @@ function StatusIcon({
   enabled,
 }: Readonly<{ state: WakeWordState; enabled: boolean }>) {
   if (state === "idle" || !enabled) {
-    return <MicOff02Icon className="size-5 text-zinc-400" />;
+    return <MicOff02Icon className="size-5 text-ink-muted" />;
   }
   if (state === "detecting") {
     return <Spinner size="sm" color="success" />;
@@ -56,7 +56,7 @@ export function WakeWordIndicator({
   return (
     <Tooltip>
       <Tooltip.Trigger>
-        <div className="rounded-2xl bg-zinc-800 p-2">
+        <div className="rounded-2xl bg-card p-2">
           <StatusIcon state={state} enabled={enabled} />
         </div>
       </Tooltip.Trigger>

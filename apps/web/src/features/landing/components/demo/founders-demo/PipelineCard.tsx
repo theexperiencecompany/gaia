@@ -27,7 +27,7 @@ const PIPELINE_ITEMS = [
 
 export default function PipelineCard() {
   return (
-    <div className="rounded-2xl bg-zinc-800 p-4">
+    <div className="rounded-2xl bg-card p-4">
       <div className="mb-3 flex items-center justify-between">
         <div className="flex items-center gap-2">
           {getToolCategoryIcon("hubspot", {
@@ -35,16 +35,16 @@ export default function PipelineCard() {
             height: 16,
             showBackground: false,
           })}
-          <span className="text-[11px] font-medium text-zinc-400">
+          <span className="text-[11px] font-medium text-ink-muted">
             3 deals need attention
           </span>
         </div>
       </div>
       <div className="space-y-2">
         {PIPELINE_ITEMS.map((item) => (
-          <div key={item.id} className="rounded-xl bg-zinc-900 p-3">
+          <div key={item.id} className="rounded-xl bg-inset p-3">
             <div className="flex items-center justify-between">
-              <span className="text-sm font-medium text-zinc-100">
+              <span className="text-sm font-medium text-ink">
                 {item.company}
               </span>
               {item.urgent && (
@@ -53,7 +53,7 @@ export default function PipelineCard() {
                 </span>
               )}
             </div>
-            <p className="mt-1 text-xs text-zinc-500">{item.status}</p>
+            <p className="mt-1 text-xs text-ink-faint">{item.status}</p>
             <div className="mt-1.5 flex items-center gap-1.5">
               <CheckmarkBadge01Icon
                 width={12}

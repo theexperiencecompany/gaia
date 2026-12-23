@@ -88,8 +88,8 @@ const EventTitleFields: React.FC<EventTitleFieldsProps> = ({
         variant: "transparent",
         placeholder: "ghost",
         className: toneVariants({
-          tone: "strong",
-          className: "border-b border-zinc-700 px-0 text-2xl shadow-none",
+          tone: "ink",
+          className: "border-b border-line-strong px-0 text-2xl shadow-none",
         }),
       })}
       autoFocus={isCreating}
@@ -103,7 +103,7 @@ const EventTitleFields: React.FC<EventTitleFieldsProps> = ({
       className={inputVariants({
         variant: "subtle",
         placeholder: "ghost",
-        className: toneVariants({ tone: "bright" }),
+        className: toneVariants({ tone: "ink" }),
       })}
     />
   </div>
@@ -133,7 +133,7 @@ const EventDateTimeSection: React.FC<EventDateTimeSectionProps> = ({
         <Switch.Control>
           <Switch.Thumb />
         </Switch.Control>
-        <span className="text-sm text-zinc-500">All-day event</span>
+        <span className="text-sm text-ink-faint">All-day event</span>
       </Switch.Content>
     </Switch>
 
@@ -199,11 +199,11 @@ const RecurrenceSelector: React.FC<RecurrenceSelectorProps> = ({
           className: "shadow-none",
         })}
       >
-        <RepeatIcon className="size-4 text-zinc-500" />
+        <RepeatIcon className="size-4 text-ink-faint" />
         <GaiaSelectValue />
         <Select.Indicator />
       </Select.Trigger>
-      <Select.Popover className="border border-zinc-800">
+      <Select.Popover className="border border-line">
         <ListBox>
           <GaiaListBoxItem id="none" textValue="Does not repeat" />
           <GaiaListBoxItem id="daily" textValue="Daily" />
@@ -218,7 +218,7 @@ const RecurrenceSelector: React.FC<RecurrenceSelectorProps> = ({
 
     {recurrenceType === "custom" && (
       <div className="space-y-2">
-        <div className="text-sm font-medium text-zinc-400">Repeat on</div>
+        <div className="text-sm font-medium text-ink-muted">Repeat on</div>
         <div className="flex flex-wrap gap-2">
           {WEEKDAYS.map((day) => (
             <button
@@ -230,7 +230,7 @@ const RecurrenceSelector: React.FC<RecurrenceSelectorProps> = ({
                   : [...customRecurrenceDays, day.value];
                 onCustomRecurrenceDaysChange(newDays);
               }}
-              className={`flex size-9 items-center justify-center rounded-full text-sm font-medium transition-colors ${customRecurrenceDays.includes(day.value) ? "bg-blue-600 text-white" : "bg-zinc-800/50 text-zinc-400 hover:bg-zinc-700"}`}
+              className={`flex size-9 items-center justify-center rounded-full text-sm font-medium transition-colors ${customRecurrenceDays.includes(day.value) ? "bg-blue-600 text-white" : "bg-chip text-ink-muted hover:bg-tint"}`}
             >
               {day.label}
             </button>
@@ -281,7 +281,7 @@ const CalendarSelector: React.FC<CalendarSelectorProps> = ({
         <GaiaSelectValue />
         <Select.Indicator />
       </Select.Trigger>
-      <Select.Popover className="border border-zinc-800">
+      <Select.Popover className="border border-line">
         <ListBox>
           {calendars.map((cal) => (
             <GaiaListBoxItem
@@ -313,35 +313,35 @@ const EventDetailsAccordion: React.FC<EventDetailsAccordionProps> = ({
   event,
 }) => (
   <Accordion type="single" collapsible className="w-full">
-    <AccordionItem value="details" className="border-zinc-800/50">
-      <AccordionTrigger className="text-sm font-medium text-zinc-400 hover:text-zinc-300">
+    <AccordionItem value="details" className="border-line">
+      <AccordionTrigger className="text-sm font-medium text-ink-muted hover:text-ink-body">
         Additional Details
       </AccordionTrigger>
       <AccordionContent>
-        <div className="space-y-3 rounded-lg bg-zinc-800/20 p-4">
+        <div className="space-y-3 rounded-lg bg-chip p-4">
           {event.created && (
             <div className="flex items-center justify-between text-sm">
-              <span className="text-zinc-500">Created</span>
-              <span className="text-zinc-400" suppressHydrationWarning>
+              <span className="text-ink-faint">Created</span>
+              <span className="text-ink-muted" suppressHydrationWarning>
                 {formatDate(event.created, "numeric")}
               </span>
             </div>
           )}
           {event.updated && (
             <div className="flex items-center justify-between text-sm">
-              <span className="text-zinc-500">Updated</span>
-              <span className="text-zinc-400" suppressHydrationWarning>
+              <span className="text-ink-faint">Updated</span>
+              <span className="text-ink-muted" suppressHydrationWarning>
                 {formatDate(event.updated, "numeric")}
               </span>
             </div>
           )}
           {event.organizer?.email && (
             <div className="flex items-start justify-between gap-3 text-sm">
-              <div className="flex items-center gap-2 text-zinc-500">
+              <div className="flex items-center gap-2 text-ink-faint">
                 <UserCircleIcon className="size-4" />
                 <span>Organizer</span>
               </div>
-              <span className="truncate text-right text-zinc-400">
+              <span className="truncate text-right text-ink-muted">
                 {event.organizer.email}
               </span>
             </div>
@@ -365,7 +365,7 @@ const DeleteEventButton: React.FC<DeleteEventButtonProps> = ({
     type="button"
     onClick={onConfirmDelete}
     disabled={disabled}
-    className="cursor-pointer rounded-lg bg-zinc-800/50 p-2.5 text-red-400 transition-[background-color,transform] hover:bg-red-500/10 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+    className="cursor-pointer rounded-lg bg-chip p-2.5 text-red-400 transition-[background-color,transform] hover:bg-red-500/10 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
     aria-label="Delete event"
   >
     <Delete02Icon className="size-4" />
@@ -509,10 +509,10 @@ export const EventSidebar: React.FC<EventSidebarProps> = ({
 
           {/* Recurrence Info (only for existing recurring events) */}
           {!isCreating && selectedEvent?.recurrence && (
-            <div className="rounded-lg border border-zinc-800/50 bg-zinc-800/20 p-3">
+            <div className="rounded-lg border border-line bg-chip p-3">
               <div className="flex items-center gap-2 text-sm">
-                <RepeatIcon className="size-4 text-zinc-500" />
-                <span className="font-medium text-zinc-400">
+                <RepeatIcon className="size-4 text-ink-faint" />
+                <span className="font-medium text-ink-muted">
                   {formatRecurrence(selectedEvent.recurrence)}
                 </span>
               </div>
@@ -549,7 +549,7 @@ export const EventSidebar: React.FC<EventSidebarProps> = ({
             </GaiaButton>
           ) : (
             <>
-              <div className="flex-1 text-center text-sm text-zinc-500">
+              <div className="flex-1 text-center text-sm text-ink-faint">
                 {isSaving ? "Saving changes..." : "Changes saved"}
               </div>
               <DeleteEventButton

@@ -178,6 +178,7 @@
 @source "../../../components/shared/GaiaSelectValue.tsx";
 @source "../../../components/shared/HydrateOnVisible.tsx";
 @source "../../../components/shared/icons.tsx";
+@source "../../../components/shared/IconTile.tsx";
 @source "../../../components/shared/letterControlProps.ts";
 @source "../../../components/shared/LetterModal.tsx";
 @source "../../../components/shared/letterMotion.ts";

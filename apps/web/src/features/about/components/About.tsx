@@ -91,7 +91,7 @@ export default async function About() {
                     </h3>
                   ),
                   p: ({ children }) => (
-                    <p className="mb-4 text-left text-lg font-light tracking-tight text-zinc-300">
+                    <p className="mb-4 text-left text-lg font-light tracking-tight text-ink-body">
                       {children}
                     </p>
                   ),
@@ -101,7 +101,7 @@ export default async function About() {
                     </ul>
                   ),
                   li: ({ children }) => (
-                    <li className="text-zinc-300">{children}</li>
+                    <li className="text-ink-body">{children}</li>
                   ),
                   strong: ({ children }) => (
                     <strong className="font-semibold text-foreground">
@@ -134,7 +134,7 @@ export default async function About() {
                 />
               ))}
             </div>
-            <div className="text-zinc-400">
+            <div className="text-ink-muted">
               Founders, The Experience Company
             </div>
           </div>

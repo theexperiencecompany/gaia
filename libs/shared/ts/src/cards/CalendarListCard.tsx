@@ -20,16 +20,16 @@ export function CalendarListCard({
 }: CalendarListProps) {
   if (events && events.length > 0) {
     const content = (
-      <Box className="w-full max-w-md rounded-3xl bg-zinc-800 p-4 text-white">
+      <Box className="w-full max-w-md rounded-3xl bg-card p-4 text-ink-strong">
         <ScrollShadow className="mt-2 max-h-[400px] space-y-3">
           {groupFetchedByDay(events).map(([dateString, dayEvents]) => (
             <Box key={dateString} className="space-y-3">
               <Box className="relative flex items-center">
-                <Box className="flex-1 border-t border-zinc-700" />
-                <Text className="px-3 text-xs text-zinc-500">
+                <Box className="flex-1 border-t border-line-strong" />
+                <Text className="px-3 text-xs text-ink-faint">
                   {formatDateWithRelative(dateString)}
                 </Text>
-                <Box className="flex-1 border-t border-zinc-700" />
+                <Box className="flex-1 border-t border-line-strong" />
               </Box>
 
               <Box className="space-y-2">
@@ -52,7 +52,7 @@ export function CalendarListCard({
                   return (
                     <Box
                       key={`${event.summary}:${event.start_time}:${event.calendar_name}`}
-                      className="relative flex items-start gap-2 rounded-lg p-3 pl-5 transition-colors hover:bg-zinc-700/50"
+                      className="relative flex items-start gap-2 rounded-lg p-3 pl-5 transition-colors hover:bg-tint"
                       style={{
                         backgroundColor: `${eventColor}20`,
                       }}
@@ -68,19 +68,19 @@ export function CalendarListCard({
                       {/* Event Details */}
                       <Box className="min-w-0 flex-1">
                         {/* Title */}
-                        <Box className="text-base leading-tight text-white">
+                        <Box className="text-base leading-tight text-ink-strong">
                           {event.summary}
                         </Box>
 
                         {/* Time and Calendar Name */}
-                        <Box className="mt-1 flex items-center gap-2 text-xs text-zinc-400">
+                        <Box className="mt-1 flex items-center gap-2 text-xs text-ink-muted">
                           {timeLabel && <Text>{timeLabel}</Text>}
                           {event.calendar_name && (
                             <>
                               {timeLabel && (
-                                <Text className="text-zinc-500">•</Text>
+                                <Text className="text-ink-faint">•</Text>
                               )}
-                              <Text className="text-zinc-400">
+                              <Text className="text-ink-muted">
                                 {event.calendar_name}
                               </Text>
                             </>

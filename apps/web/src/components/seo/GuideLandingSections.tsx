@@ -12,13 +12,11 @@ export function GuideHeader({ guide }: { readonly guide: GuideData }) {
         items={[{ label: "Home", href: "/" }, { label: guide.breadcrumbName }]}
       />
       <header className="mb-16">
-        <h1 className="mb-6 font-serif text-5xl font-normal text-white md:text-6xl">
+        <h1 className="mb-6 font-serif text-5xl font-normal text-ink-strong md:text-6xl">
           {guide.heading}
         </h1>
-        <div className="rounded-3xl bg-zinc-800 p-8">
-          <p className="text-xl leading-relaxed text-zinc-200">
-            {guide.answer}
-          </p>
+        <div className="rounded-3xl bg-card p-8">
+          <p className="text-xl leading-relaxed text-ink">{guide.answer}</p>
         </div>
       </header>
     </>
@@ -32,16 +30,16 @@ export function GuideBodySection({
 }) {
   return (
     <section className="mb-16">
-      <h2 className="mb-4 text-3xl font-semibold text-white">
+      <h2 className="mb-4 text-3xl font-semibold text-ink-strong">
         {section.heading}
       </h2>
-      <div className="space-y-4 text-lg leading-relaxed text-zinc-300">
+      <div className="space-y-4 text-lg leading-relaxed text-ink-body">
         {section.paragraphs.map((paragraph) => (
           <p key={paragraph}>{paragraph}</p>
         ))}
       </div>
       {section.bullets && (
-        <ul className="mt-6 list-disc space-y-2 pl-6 text-lg leading-relaxed text-zinc-300">
+        <ul className="mt-6 list-disc space-y-2 pl-6 text-lg leading-relaxed text-ink-body">
           {section.bullets.map((bullet) => (
             <li key={bullet}>{bullet}</li>
           ))}

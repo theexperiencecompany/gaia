@@ -26,7 +26,7 @@ export const LogoHeader: React.FC<LogoHeaderProps> = ({
           className="object-contain"
         />
         <span
-          className={`${textSize} tracking-wide text-white`}
+          className={`${textSize} tracking-wide text-ink-strong`}
           style={{
             fontFamily: "var(--font-aeonik), system-ui, sans-serif",
             fontWeight: 700,

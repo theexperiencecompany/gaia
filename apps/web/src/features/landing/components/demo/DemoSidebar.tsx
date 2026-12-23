@@ -124,7 +124,7 @@ const ChatsSidebarContent = memo(function ChatsSidebarContent() {
           value={group}
           className="my-1 flex min-h-fit w-full flex-col items-start justify-start overflow-hidden border-none py-1"
         >
-          <AccordionTrigger className="min-h-7 w-full px-2 pb-1 pt-0 text-xs font-normal text-zinc-600 hover:text-zinc-600 hover:no-underline">
+          <AccordionTrigger className="min-h-7 w-full px-2 pb-1 pt-0 text-xs font-normal text-ink-ghost hover:text-ink-ghost hover:no-underline">
             {group}
           </AccordionTrigger>
           <AccordionContent className="w-full p-0!">
@@ -147,21 +147,21 @@ const ChatsSidebarContent = memo(function ChatsSidebarContent() {
 const CalendarSidebarContent = memo(function CalendarSidebarContent() {
   return (
     <div className="px-2">
-      <p className="px-2 pb-1 text-xs font-normal text-zinc-600">
+      <p className="px-2 pb-1 text-xs font-normal text-ink-ghost">
         Your Calendars
       </p>
       <div className="flex flex-col gap-1">
         {CALENDARS.map((cal) => (
           <div
             key={cal.name}
-            className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-zinc-300 hover:bg-zinc-800 cursor-pointer"
+            className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-ink-body hover:bg-tint cursor-pointer"
           >
             <div
               className="h-3 w-3 rounded-full shrink-0"
               style={{ backgroundColor: cal.color }}
             />
             <span className="flex-1 truncate">{cal.name}</span>
-            <ViewIcon width={16} height={16} className="text-zinc-500" />
+            <ViewIcon width={16} height={16} className="text-ink-faint" />
           </div>
         ))}
       </div>
@@ -172,14 +172,14 @@ const CalendarSidebarContent = memo(function CalendarSidebarContent() {
 const WorkflowsSidebarContent = memo(function WorkflowsSidebarContent() {
   return (
     <div className="px-2">
-      <p className="px-2 pb-1 text-xs font-normal text-zinc-600">
+      <p className="px-2 pb-1 text-xs font-normal text-ink-ghost">
         Your Workflows
       </p>
       <div className="flex flex-col gap-1">
         {WORKFLOWS.map((wf) => (
           <div
             key={wf.title}
-            className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-zinc-400 hover:bg-zinc-800 hover:text-zinc-300 cursor-pointer"
+            className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-ink-muted hover:bg-tint hover:text-ink-body cursor-pointer"
           >
             <div className="flex -space-x-1">
               {wf.categories.slice(0, 2).map((cat, i) => (
@@ -207,7 +207,7 @@ const IntegrationsSidebarContent = memo(function IntegrationsSidebarContent({
 }: IntegrationsSidebarContentProps) {
   return (
     <div className="px-2">
-      <p className="px-2 pb-1 text-xs font-normal text-zinc-600">
+      <p className="px-2 pb-1 text-xs font-normal text-ink-ghost">
         Integrations
       </p>
       <div className="flex flex-col gap-0.5">
@@ -218,8 +218,8 @@ const IntegrationsSidebarContent = memo(function IntegrationsSidebarContent({
             onClick={() => onIntegrationSelect?.(integration.id)}
             className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm cursor-pointer transition-colors ${
               selectedIntegrationId === integration.id
-                ? "bg-zinc-800 text-zinc-300"
-                : "text-zinc-500 hover:bg-zinc-800 hover:text-zinc-300"
+                ? "bg-card text-ink-body"
+                : "text-ink-faint hover:bg-tint hover:text-ink-body"
             }`}
           >
             {getToolCategoryIcon(integration.id, {
@@ -255,8 +255,8 @@ const TodosSidebarContent = memo(function TodosSidebarContent() {
             key={item.label}
             className={`flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm cursor-pointer ${
               item.active
-                ? "bg-zinc-800 text-zinc-300"
-                : "text-zinc-500 hover:bg-zinc-800/50 hover:text-zinc-300"
+                ? "bg-card text-ink-body"
+                : "text-ink-faint hover:bg-tint hover:text-ink-body"
             }`}
           >
             <item.Icon width={18} height={18} />
@@ -267,14 +267,14 @@ const TodosSidebarContent = memo(function TodosSidebarContent() {
       </div>
 
       <div>
-        <p className="mb-1 px-2 text-xs font-normal text-zinc-600">
+        <p className="mb-1 px-2 text-xs font-normal text-ink-ghost">
           Priorities
         </p>
         <div className="flex flex-col gap-0.5">
           {TODO_PRIORITIES.map((item) => (
             <div
               key={item.label}
-              className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-zinc-500 hover:bg-zinc-800/50 hover:text-zinc-300 cursor-pointer"
+              className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-ink-faint hover:bg-tint hover:text-ink-body cursor-pointer"
             >
               <Flag02Icon
                 width={18}
@@ -288,12 +288,12 @@ const TodosSidebarContent = memo(function TodosSidebarContent() {
       </div>
 
       <div>
-        <p className="mb-1 px-2 text-xs font-normal text-zinc-600">Labels</p>
+        <p className="mb-1 px-2 text-xs font-normal text-ink-ghost">Labels</p>
         <div className="flex flex-col gap-0.5">
           {TODO_LABELS.map((label) => (
             <div
               key={label.name}
-              className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-zinc-500 hover:bg-zinc-800/50 hover:text-zinc-300 cursor-pointer"
+              className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-ink-faint hover:bg-tint hover:text-ink-body cursor-pointer"
             >
               <Tag01Icon width={18} height={18} />
               <span className="flex-1 truncate">
@@ -306,12 +306,12 @@ const TodosSidebarContent = memo(function TodosSidebarContent() {
       </div>
 
       <div>
-        <p className="mb-1 px-2 text-xs font-normal text-zinc-600">Projects</p>
+        <p className="mb-1 px-2 text-xs font-normal text-ink-ghost">Projects</p>
         <div className="flex flex-col gap-0.5">
           {TODO_PROJECTS.map((project) => (
             <div
               key={project.name}
-              className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-zinc-500 hover:bg-zinc-800/50 hover:text-zinc-300 cursor-pointer"
+              className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-ink-faint hover:bg-tint hover:text-ink-body cursor-pointer"
             >
               <Folder02Icon
                 width={18}
@@ -449,7 +449,7 @@ const DemoSidebar = memo(function DemoSidebar({
                     key={label}
                     type="button"
                     onClick={(event) => handleNavButtonClick(event, page)}
-                    className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-sm transition-colors ${isActive ? "bg-zinc-800 text-zinc-300" : "text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-300"} ${page ? "cursor-pointer" : "cursor-default opacity-60"}`}
+                    className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-sm transition-colors ${isActive ? "bg-card text-ink-body" : "text-ink-muted hover:bg-tint hover:text-ink-body"} ${page ? "cursor-pointer" : "cursor-default opacity-60"}`}
                   >
                     <div className="flex w-4.25 min-w-4.25 items-center justify-center">
                       <Icon width={18} height={18} />
@@ -491,7 +491,7 @@ const DemoSidebar = memo(function DemoSidebar({
           <DemoSettingsDropdown onOpenChange={handleSettingsOpenChange}>
             <button
               type="button"
-              className="flex w-full items-center justify-between gap-3 rounded-2xl bg-transparent px-2 py-1 transition-colors hover:bg-zinc-800 cursor-pointer"
+              className="flex w-full items-center justify-between gap-3 rounded-2xl bg-transparent px-2 py-1 transition-colors hover:bg-tint cursor-pointer"
             >
               <div className="flex items-center gap-2.5">
                 <Avatar className="size-7 shrink-0 rounded-full bg-black">
@@ -499,26 +499,26 @@ const DemoSidebar = memo(function DemoSidebar({
                     src="https://avatars.githubusercontent.com/u/64796509?v=3&s=56"
                     alt=""
                   />
-                  <AvatarFallback className="bg-zinc-700 text-xs text-zinc-300">
+                  <AvatarFallback className="bg-control text-xs text-ink-body">
                     AR
                   </AvatarFallback>
                 </Avatar>
                 <div className="flex flex-col items-start space-y-1">
-                  <span className="text-sm font-medium text-zinc-200">
+                  <span className="text-sm font-medium text-ink">
                     Aryan Randeriya
                   </span>
-                  <span className="text-xs text-zinc-400">GAIA Pro</span>
+                  <span className="text-xs text-ink-muted">GAIA Pro</span>
                 </div>
               </div>
               {settingsOpen ? (
                 <ChevronsDownUp
-                  className="shrink-0 text-zinc-500"
+                  className="shrink-0 text-ink-faint"
                   width={16}
                   height={16}
                 />
               ) : (
                 <ChevronsUpDown
-                  className="shrink-0 text-zinc-500"
+                  className="shrink-0 text-ink-faint"
                   width={16}
                   height={16}
                 />

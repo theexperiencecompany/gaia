@@ -59,7 +59,7 @@ export default function SalesClient() {
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.7, ease, delay: 0.1 }}
-          className="font-serif relative z-10 mb-6 max-w-4xl text-5xl font-normal leading-[1.1] text-white sm:text-6xl md:text-7xl"
+          className="font-serif relative z-10 mb-6 max-w-4xl text-5xl font-normal leading-[1.1] text-ink-strong sm:text-6xl md:text-7xl"
         >
           You&apos;re paid to close deals.
           <br />
@@ -69,7 +69,7 @@ export default function SalesClient() {
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.7, ease, delay: 0.2 }}
-          className="relative z-10 mb-10 max-w-2xl text-xl font-light leading-relaxed text-white"
+          className="relative z-10 mb-10 max-w-2xl text-xl font-light leading-relaxed text-ink-strong"
         >
           GAIA monitors your pipeline around the clock, spots deals about to go
           cold, and drafts follow-ups before you remember to check. Your CRM
@@ -201,10 +201,10 @@ export default function SalesClient() {
 
       {/* FAQ */}
       <section className="mx-auto w-full max-w-3xl px-6 py-20 sm:py-28">
-        <h2 className="mb-2 text-center font-serif text-4xl font-normal text-white sm:text-5xl">
+        <h2 className="mb-2 text-center font-serif text-4xl font-normal text-ink-strong sm:text-5xl">
           Frequently asked questions
         </h2>
-        <p className="mb-10 text-center text-zinc-400">
+        <p className="mb-10 text-center text-ink-muted">
           Everything you need to know about GAIA for sales.
         </p>
         <FAQAccordion faqs={SALES_FAQS} />

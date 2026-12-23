@@ -35,7 +35,7 @@ function Profile({ user }: { user: TwitterUserData }) {
   const metrics = user.public_metrics || {};
 
   return (
-    <Box className="group relative flex w-full flex-col gap-3 rounded-2xl bg-zinc-900 p-4 transition-colors hover:bg-zinc-900/60">
+    <Box className="group relative flex w-full flex-col gap-3 rounded-2xl bg-inset p-4 transition-colors hover:bg-tint">
       {/* Stretched over the card, so a press anywhere opens the profile. */}
       <ExternalLink
         href={`https://twitter.com/${user.username}`}
@@ -61,7 +61,7 @@ function Profile({ user }: { user: TwitterUserData }) {
                 <CheckmarkBadge02Icon className="h-4 w-4 text-[#1d9bf0] shrink-0" />
               )}
             </Box>
-            <Text className="text-xs text-zinc-400">@{user.username}</Text>
+            <Text className="text-xs text-ink-muted">@{user.username}</Text>
           </Box>
         </Box>
       </Box>
@@ -74,7 +74,7 @@ function Profile({ user }: { user: TwitterUserData }) {
       )}
 
       {/* Meta Info */}
-      <Box className="flex flex-wrap items-center gap-3 text-xs text-zinc-400">
+      <Box className="flex flex-wrap items-center gap-3 text-xs text-ink-muted">
         {user.location && (
           <Box className="flex items-center gap-1">
             <MapsIcon className="h-3.5 w-3.5" />
@@ -103,13 +103,13 @@ function Profile({ user }: { user: TwitterUserData }) {
           <Text className="font-bold text-foreground">
             {formatCompactNumber(metrics.following_count ?? 0)}
           </Text>
-          <Text className="text-zinc-400">Following</Text>
+          <Text className="text-ink-muted">Following</Text>
         </Box>
         <Box className="flex items-center gap-1">
           <Text className="font-bold text-foreground">
             {formatCompactNumber(metrics.followers_count ?? 0)}
           </Text>
-          <Text className="text-zinc-400">Followers</Text>
+          <Text className="text-ink-muted">Followers</Text>
         </Box>
       </Box>
     </Box>
@@ -123,7 +123,7 @@ function Profile({ user }: { user: TwitterUserData }) {
 export function TwitterUserCard({
   twitter_user_data,
   title,
-  backgroundColor = "bg-zinc-800",
+  backgroundColor = "bg-card",
   maxHeight = "max-h-[400px]",
   isCollapsible = true,
 }: {
@@ -135,13 +135,13 @@ export function TwitterUserCard({
 }) {
   if (!twitter_user_data || twitter_user_data.length === 0) {
     return (
-      <Box className="mt-3 p-4 text-center text-zinc-400">No users found.</Box>
+      <Box className="mt-3 p-4 text-center text-ink-muted">No users found.</Box>
     );
   }
 
   const content = (
     <Box
-      className={`w-full max-w-2xl rounded-3xl ${backgroundColor} p-3 text-white`}
+      className={`w-full max-w-2xl rounded-3xl ${backgroundColor} p-3 text-ink-strong`}
     >
       {/* Twitter User List */}
       <ScrollShadow className={`${maxHeight} flex flex-col gap-2`}>

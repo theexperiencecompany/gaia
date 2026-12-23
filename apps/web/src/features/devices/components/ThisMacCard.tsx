@@ -90,11 +90,11 @@ function ServerRow({
   disabled: boolean;
 }) {
   return (
-    <div className="flex items-center gap-2 rounded-2xl bg-zinc-900 p-3 text-sm">
+    <div className="flex items-center gap-2 rounded-2xl bg-panel p-3 text-sm">
       {server.type === "filesystem" ? (
-        <Folder01Icon className="size-4 text-zinc-400" />
+        <Folder01Icon className="size-4 text-ink-muted" />
       ) : (
-        <Link04Icon className="size-4 text-zinc-400" />
+        <Link04Icon className="size-4 text-ink-muted" />
       )}
       <span className="min-w-0 flex-1 truncate">{server.name}</span>
       <ServerStateIndicator
@@ -146,16 +146,16 @@ export function ThisMacCard({
   const noun = platform === "darwin" ? "this Mac" : "this computer";
 
   return (
-    <div className="rounded-2xl bg-zinc-800 p-4">
+    <div className="rounded-2xl bg-card p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-3">
-          <ComputerIcon className="mt-0.5 size-5 text-zinc-400" />
+          <ComputerIcon className="mt-0.5 size-5 text-ink-muted" />
           <div>
             <div className="flex items-center gap-2">
               <span className="font-medium">{label}</span>
               <StatusChip paired={status.paired} running={status.running} />
             </div>
-            <p className="text-sm text-zinc-500">
+            <p className="text-sm text-ink-faint">
               While connected, GAIA can run commands and use MCP servers on{" "}
               {noun}.
             </p>

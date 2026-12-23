@@ -151,7 +151,7 @@ function ConnectPanel({
   const failed = phase === "failed";
 
   return (
-    <Box className="w-fit max-w-2xl rounded-3xl bg-zinc-800/50 p-4 text-white">
+    <Box className="w-fit max-w-2xl rounded-3xl bg-panel p-4 text-ink-strong">
       <Box className="flex flex-col gap-3">
         <Box className="flex items-start gap-3">
           <Box className="shrink-0 pt-0.5">
@@ -171,7 +171,7 @@ function ConnectPanel({
                 state={state}
               />
             </Box>
-            <Paragraph className="text-xs font-light text-zinc-400">
+            <Paragraph className="text-xs font-light text-ink-muted">
               {isConnected && toolsCount != null
                 ? `${toolsCount} tools available`
                 : integration.description}
@@ -181,7 +181,7 @@ function ConnectPanel({
 
         {state === "add_account" && connectedAccounts?.length ? (
           <Box className="flex flex-col gap-1.5">
-            <Text className="text-xs text-zinc-400">Already connected</Text>
+            <Text className="text-xs text-ink-muted">Already connected</Text>
             <Box className="flex flex-wrap gap-1.5">
               {connectedAccounts.map((name) => (
                 <Chip key={name} size="sm" variant="soft">
@@ -254,7 +254,7 @@ export function IntegrationConnectCard({
       ) : (
         // Catalog still loading: header from the streamed name + spinner, rather
         // than flashing empty until the integrations snapshot resolves.
-        <Box className="flex w-fit items-center gap-3 rounded-3xl bg-zinc-800/50 p-4 text-white">
+        <Box className="flex w-fit items-center gap-3 rounded-3xl bg-panel p-4 text-ink-strong">
           <Spinner size="sm" />
           <Text className="text-sm font-medium">
             {integration_name ?? "Integration"}

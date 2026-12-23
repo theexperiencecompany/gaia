@@ -307,7 +307,7 @@ function TodoTextInputFields({
           variant: "underlined",
           placeholder: "faint",
           className: toneVariants({
-            tone: "strong",
+            tone: "ink",
             className: "text-2xl font-semibold",
           }),
         })}
@@ -327,7 +327,7 @@ function TodoTextInputFields({
           variant: "underlined",
           placeholder: "faint",
           className: toneVariants({
-            tone: "bright",
+            tone: "ink",
             className: "max-h-40 min-h-9 resize-none field-sizing-content",
           }),
         })}
@@ -444,7 +444,7 @@ export default function TodoModal({
 
                 {/* Expires At (read-only, set by the LLM) */}
                 {mode === "edit" && todo?.expires_at && (
-                  <div className="flex items-center gap-2 text-sm text-zinc-500">
+                  <div className="flex items-center gap-2 text-sm text-ink-faint">
                     <AlertCircleIcon width={16} height={16} />
                     <span>
                       Expires{" "}

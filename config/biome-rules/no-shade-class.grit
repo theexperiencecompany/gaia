@@ -1,0 +1,16 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// A shade (bg-zinc-800) says how dark a thing is, not what it is, so one shade ends up as a card, a
+// button and a hover, and no theme can tell them apart. Name the job: DESIGN.md, "Colour roles".
+or {
+  JsxString() as $value where { $value <: r"(?:[\s\S]*[^\w-])?(?:bg|text|border|ring|ring-offset|fill|stroke|from|via|to|divide|outline|decoration|caret|placeholder|shadow)-(?:zinc|gray|slate|neutral|stone)-[0-9][\s\S]*" },
+  JsStringLiteralExpression() as $value where { $value <: r"(?:[\s\S]*[^\w-])?(?:bg|text|border|ring|ring-offset|fill|stroke|from|via|to|divide|outline|decoration|caret|placeholder|shadow)-(?:zinc|gray|slate|neutral|stone)-[0-9][\s\S]*" },
+  JsTemplateChunkElement() as $value where { $value <: r"(?:[\s\S]*[^\w-])?(?:bg|text|border|ring|ring-offset|fill|stroke|from|via|to|divide|outline|decoration|caret|placeholder|shadow)-(?:zinc|gray|slate|neutral|stone)-[0-9][\s\S]*" }
+} where {
+  register_diagnostic(
+    span = $value,
+    message = "Name the job, not the shade: bg-card, bg-panel, bg-control, text-ink-muted, border-line. See DESIGN.md, Colour roles.",
+    severity = "error"
+  )
+}

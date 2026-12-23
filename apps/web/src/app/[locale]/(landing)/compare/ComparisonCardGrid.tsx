@@ -29,18 +29,18 @@ export function ComparisonCardGrid({
         <SiteLink
           key={comparison.slug}
           href={`/compare/${comparison.slug}`}
-          className="group flex flex-col gap-3 rounded-3xl bg-zinc-800 p-5 transition-colors hover:bg-zinc-700/50"
+          className="group flex flex-col gap-3 rounded-3xl bg-card p-5 transition-colors hover:bg-card-hover"
         >
           <VersusLogos
             name={comparison.name}
             slug={comparison.slug}
             loading={hubCardLoading(section, index)}
           />
-          <Heading className="text-lg font-medium text-white transition-colors group-hover:text-accent">
+          <Heading className="text-lg font-medium text-ink-strong transition-colors group-hover:text-accent">
             {vsLabel(comparison.name)}
           </Heading>
-          <p className="text-sm text-zinc-500">{comparison.tagline}</p>
-          <p className="line-clamp-2 text-sm leading-relaxed text-zinc-400">
+          <p className="text-sm text-ink-faint">{comparison.tagline}</p>
+          <p className="line-clamp-2 text-sm leading-relaxed text-ink-muted">
             {comparison.description}
           </p>
         </SiteLink>

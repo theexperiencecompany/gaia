@@ -24,14 +24,14 @@ const NEXT_WEEK_ITEMS = [
 
 export default function ClientReportCard() {
   return (
-    <div className="rounded-2xl bg-zinc-800 p-4">
+    <div className="rounded-2xl bg-card p-4">
       <div className="flex items-center gap-2">
         {getToolCategoryIcon("gmail", {
           width: 14,
           height: 14,
           showBackground: false,
         })}
-        <span className="flex-1 text-sm font-medium text-zinc-100">
+        <span className="flex-1 text-sm font-medium text-ink">
           Weekly Status Report: TechCorp
         </span>
         <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] text-emerald-400">
@@ -39,14 +39,14 @@ export default function ClientReportCard() {
         </span>
       </div>
 
-      <div className="mt-3 rounded-xl bg-zinc-900 p-3">
-        <p className="mb-2 text-xs text-zinc-400">
+      <div className="mt-3 rounded-xl bg-inset p-3">
+        <p className="mb-2 text-xs text-ink-muted">
           Project: Website Redesign, Phase 2
           <br />
           Week ending: March 6, 2026
         </p>
 
-        <p className="mb-0.5 mt-2 flex items-center gap-1 text-xs font-medium text-zinc-200">
+        <p className="mb-0.5 mt-2 flex items-center gap-1 text-xs font-medium text-ink">
           <CheckmarkCircle02Icon
             width={12}
             height={12}
@@ -55,33 +55,33 @@ export default function ClientReportCard() {
           Completed this week:
         </p>
         {COMPLETED_ITEMS.map((item) => (
-          <p key={item} className="text-xs text-zinc-400">
+          <p key={item} className="text-xs text-ink-muted">
             • {item}
           </p>
         ))}
 
-        <p className="mb-0.5 mt-2 flex items-center gap-1 text-xs font-medium text-zinc-200">
+        <p className="mb-0.5 mt-2 flex items-center gap-1 text-xs font-medium text-ink">
           <Loading03Icon width={12} height={12} className="text-amber-400" />
           In Progress:
         </p>
         {IN_PROGRESS_ITEMS.map((item) => (
-          <p key={item} className="text-xs text-zinc-400">
+          <p key={item} className="text-xs text-ink-muted">
             • {item}
           </p>
         ))}
 
-        <p className="mb-0.5 mt-2 flex items-center gap-1 text-xs font-medium text-zinc-200">
-          <Calendar03Icon width={12} height={12} className="text-zinc-400" />
+        <p className="mb-0.5 mt-2 flex items-center gap-1 text-xs font-medium text-ink">
+          <Calendar03Icon width={12} height={12} className="text-ink-muted" />
           Next Week:
         </p>
         {NEXT_WEEK_ITEMS.map((item) => (
-          <p key={item} className="text-xs text-zinc-400">
+          <p key={item} className="text-xs text-ink-muted">
             • {item}
           </p>
         ))}
 
-        <p className="mb-0.5 mt-2 flex items-center gap-1 text-xs font-medium text-zinc-200">
-          <Target02Icon width={12} height={12} className="text-zinc-400" />
+        <p className="mb-0.5 mt-2 flex items-center gap-1 text-xs font-medium text-ink">
+          <Target02Icon width={12} height={12} className="text-ink-muted" />
           Timeline:
         </p>
         <p className="text-xs text-emerald-400">

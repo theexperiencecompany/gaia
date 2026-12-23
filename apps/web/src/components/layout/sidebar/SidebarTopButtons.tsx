@@ -87,7 +87,7 @@ export default function SidebarTopButtons() {
         size="sm"
         variant="ghost"
         tone="muted"
-        hoverTone="dim"
+        hoverTone="body"
         className="w-full justify-start gap-2 text-sm"
       >
         <ChevronLeft className="size-4" />
@@ -134,8 +134,8 @@ export default function SidebarTopButtons() {
                   href={route}
                   size="sm"
                   variant={isRouteActive(route) ? "default-soft" : "ghost"}
-                  tone={isRouteActive(route) ? "dim" : "muted"}
-                  hoverTone={isRouteActive(route) ? "none" : "dim"}
+                  tone={isRouteActive(route) ? "body" : "muted"}
+                  hoverTone={isRouteActive(route) ? "none" : "body"}
                   className="group-topbtns focus-visible:outline-none w-full justify-start text-sm"
                   onClick={() => {
                     track("navigation:sidebar_clicked", {
@@ -146,7 +146,7 @@ export default function SidebarTopButtons() {
                 >
                   <div className="flex w-full items-center gap-2">
                     <div className="flex w-[17px] min-w-[17px] items-center justify-center">
-                      <span className="group-topbtns-hover:text-white text-xs">
+                      <span className="group-topbtns-hover:text-ink-strong text-xs">
                         {React.cloneElement(icon, {
                           width: 18,
                           height: 18,
@@ -160,7 +160,7 @@ export default function SidebarTopButtons() {
                 </LinkButton>
                 <Tooltip.Content placement="right" offset={1} showArrow>
                   {shortcut ? (
-                    <span className="flex items-center gap-2 text-sm text-zinc-400 font-light py-1 px-2">
+                    <span className="flex items-center gap-2 text-sm text-ink-muted font-light py-1 px-2">
                       <span className="text-xs">Go to {label}</span>
                       <ShortcutKeysDisplay keys={shortcut.keys} />
                     </span>
@@ -173,11 +173,6 @@ export default function SidebarTopButtons() {
           );
         })}
       </div>
-
-      {/*
-      <div className="mb-3 px-1">
-        <Separator className="bg-zinc-800" />
-      </div> */}
     </div>
   );
 }

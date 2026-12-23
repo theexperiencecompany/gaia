@@ -21,12 +21,12 @@ export function SettingsSectionHeader({
     >
       {title && (
         <div className="flex items-center gap-2">
-          <p className="text-sm font-medium text-zinc-300">{title}</p>
+          <p className="text-sm font-medium text-ink-body">{title}</p>
           {titleAccessory}
         </div>
       )}
       {description && (
-        <p className="text-sm text-pretty text-zinc-500">{description}</p>
+        <p className="text-sm text-pretty text-ink-faint">{description}</p>
       )}
     </header>
   );
@@ -52,7 +52,7 @@ export function SettingsSection({
         description={description}
       />
       <div
-        className={`divide-y divide-zinc-800/60 overflow-hidden rounded-2xl bg-zinc-900/60 ${className}`}
+        className={`divide-y divide-line overflow-hidden rounded-2xl bg-panel ${className}`}
       >
         {children}
       </div>

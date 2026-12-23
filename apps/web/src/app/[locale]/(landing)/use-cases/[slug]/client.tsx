@@ -202,7 +202,7 @@ function UseCaseMetaInfo({
                   loading="eager"
                 />
               ) : (
-                <UserCircle02Icon className="h-6 w-6 text-zinc-300" />
+                <UserCircle02Icon className="h-6 w-6 text-ink-body" />
               )}
             </div>
           }
@@ -228,7 +228,7 @@ function UseCaseMetaInfo({
       )}
 
       <MetaInfoCard
-        icon={<PlayIcon className="h-7 w-7 text-zinc-400" />}
+        icon={<PlayIcon className="h-7 w-7 text-ink-muted" />}
         label="Total runs"
         value={runCountText}
       />
@@ -401,11 +401,11 @@ export default function UseCaseDetailClient({
         }
         detailedContent={
           workflowPrompt ? (
-            <div className="h-full rounded-3xl bg-zinc-900 p-6">
-              <div className="mb-2 text-sm font-medium text-zinc-500">
+            <div className="h-full rounded-3xl bg-panel p-6">
+              <div className="mb-2 text-sm font-medium text-ink-faint">
                 Prompt
               </div>
-              <p className="whitespace-pre-wrap text-zinc-300">
+              <p className="whitespace-pre-wrap text-ink-body">
                 {workflowPrompt}
               </p>
             </div>
@@ -414,8 +414,8 @@ export default function UseCaseDetailClient({
         steps={
           steps && steps.length > 0 ? (
             <div className="w-fit shrink-0">
-              <div className="sticky top-8 rounded-3xl bg-zinc-900 p-6 pb-2">
-                <h2 className="mb-2 text-sm font-medium text-zinc-500">
+              <div className="sticky top-8 rounded-3xl bg-panel p-6 pb-2">
+                <h2 className="mb-2 text-sm font-medium text-ink-faint">
                   Steps
                 </h2>
                 <WorkflowSteps steps={stepsFormatted || []} size="large" />

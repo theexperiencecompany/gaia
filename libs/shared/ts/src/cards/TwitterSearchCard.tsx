@@ -38,7 +38,7 @@ function TwitterCard({ tweet }: { tweet: TwitterSearchTweet }) {
   return (
     <ExternalLink
       href={`https://twitter.com/${author.username}/status/${tweet.id}`}
-      className="group relative flex w-full cursor-pointer flex-col gap-2 rounded-3xl bg-zinc-800 p-4 text-left transition-colors hover:bg-zinc-700/70"
+      className="group relative flex w-full cursor-pointer flex-col gap-2 rounded-3xl bg-card p-4 text-left transition-colors hover:bg-card-hover"
     >
       {/* Author Row */}
       <Box className="flex items-start gap-3">
@@ -57,7 +57,7 @@ function TwitterCard({ tweet }: { tweet: TwitterSearchTweet }) {
               <CheckmarkBadge02Icon className="h-4 w-4 text-[#1d9bf0] shrink-0" />
             )}
           </Box>
-          <Box className="flex items-center gap-1 text-xs text-zinc-400">
+          <Box className="flex items-center gap-1 text-xs text-ink-muted">
             <Text>@{author.username}</Text>
             {tweet.created_at && (
               <>
@@ -68,14 +68,14 @@ function TwitterCard({ tweet }: { tweet: TwitterSearchTweet }) {
           </Box>
         </Box>
 
-        <Link01Icon className="h-4 w-4 text-zinc-500 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+        <Link01Icon className="h-4 w-4 text-ink-faint opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
       </Box>
 
       <Paragraph className="text-sm text-foreground leading-relaxed whitespace-pre-wrap">
         {tweet.text}
       </Paragraph>
 
-      <Box className="flex items-center gap-6 pt-2 text-zinc-400">
+      <Box className="flex items-center gap-6 pt-2 text-ink-muted">
         <Box className="flex items-center gap-1.5 text-xs hover:text-pink-500 transition-colors">
           <FavouriteIcon className="h-4 w-4" />
           <Text>{formatCompactNumber(metrics.like_count ?? 0)}</Text>
@@ -109,7 +109,7 @@ export function TwitterSearchCard({
 
   if (!tweets || tweets.length === 0) {
     return (
-      <Box className="p-4 text-center text-sm text-zinc-400">
+      <Box className="p-4 text-center text-sm text-ink-muted">
         No posts found.
       </Box>
     );

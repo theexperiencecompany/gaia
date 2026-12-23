@@ -18,13 +18,13 @@ function DesktopEnableCard({ platform }: { platform: NodeJS.Platform | null }) {
 
   if (status.paired && status.running) {
     return (
-      <div className="flex items-start gap-2 rounded-2xl bg-zinc-900 p-3">
+      <div className="flex items-start gap-2 rounded-2xl bg-inset p-3">
         <CheckmarkCircle02Icon
           width={18}
           height={18}
           className="mt-0.5 shrink-0 text-success"
         />
-        <p className="text-sm text-zinc-300">
+        <p className="text-sm text-ink-body">
           {label} is connected. Ask me to run something on it, or add local
           servers in Settings &rarr; Devices.
         </p>
@@ -33,12 +33,12 @@ function DesktopEnableCard({ platform }: { platform: NodeJS.Platform | null }) {
   }
 
   return (
-    <div className="flex flex-col gap-2 rounded-2xl bg-zinc-900 p-3">
+    <div className="flex flex-col gap-2 rounded-2xl bg-inset p-3">
       <div className="flex items-center gap-2">
         <ComputerIcon width={18} height={18} className="text-accent" />
-        <p className="text-sm font-medium text-zinc-100">Connect {noun}</p>
+        <p className="text-sm font-medium text-ink">Connect {noun}</p>
       </div>
-      <p className="text-xs font-light text-zinc-400">
+      <p className="text-xs font-light text-ink-muted">
         Connect the machine you&apos;re on right now — one click, runs inside
         this app.
       </p>

@@ -34,7 +34,7 @@ export function ProviderFeatureList({
       allowsMultipleExpanded
       variant="default"
       defaultExpandedKeys={openFeature ? [openFeature] : []}
-      className={accordionStyles.base({ className: "rounded-2xl bg-zinc-900" })}
+      className={accordionStyles.base({ className: "rounded-2xl bg-panel" })}
     >
       {groups.map((group) => {
         const state = featureState(group, catalog);
@@ -44,7 +44,7 @@ export function ProviderFeatureList({
               <Accordion.Trigger className="text-sm">
                 <span className="flex flex-col items-start gap-0.5">
                   <span className="flex items-center gap-2">
-                    <span className="font-medium text-zinc-100">
+                    <span className="font-medium text-ink">
                       {group.spec.label}
                     </span>
                     <StatusBadge
@@ -52,7 +52,7 @@ export function ProviderFeatureList({
                       active={state.tone === "working"}
                     />
                   </span>
-                  <span className="line-clamp-1 text-xs text-zinc-500">
+                  <span className="line-clamp-1 text-xs text-ink-faint">
                     {state.summary}
                   </span>
                 </span>

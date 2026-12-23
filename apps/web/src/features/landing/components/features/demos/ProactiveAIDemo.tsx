@@ -52,26 +52,24 @@ export default function ProactiveAIDemo() {
     <div ref={ref} className="flex items-center justify-center p-4">
       <m.div
         key={animationKey}
-        className="rounded-2xl bg-zinc-800 p-5 w-full max-w-sm"
+        className="rounded-2xl bg-card p-5 w-full max-w-sm"
         initial={{ opacity: 0, y: 32 }}
         animate={isInView ? { opacity: 1, y: 0 } : { opacity: 0, y: 32 }}
         transition={{ duration: 0.4, ease: [0.25, 0.1, 0.25, 1] }}
       >
         {/* Header */}
         <div className="flex items-center gap-1.5 mb-1">
-          <Clock01Icon className="size-3.5 text-zinc-400" />
-          <span className="text-xs text-zinc-400">
+          <Clock01Icon className="size-3.5 text-ink-muted" />
+          <span className="text-xs text-ink-muted">
             9:00 AM · Your Daily Briefing
           </span>
         </div>
 
         {/* Date */}
-        <p className="text-sm font-medium text-zinc-200 mb-3">
-          Friday, March 27
-        </p>
+        <p className="text-sm font-medium text-ink mb-3">Friday, March 27</p>
 
         {/* Divider */}
-        <div className="h-px bg-zinc-700 mb-3" />
+        <div className="h-px bg-control mb-3" />
 
         {/* Items */}
         <div className="space-y-2">
@@ -95,8 +93,8 @@ export default function ProactiveAIDemo() {
                     : "2px solid transparent",
               }}
             >
-              <item.icon className="size-3.5 text-zinc-400 shrink-0 mt-0.5" />
-              <span className="text-xs text-zinc-300 leading-relaxed">
+              <item.icon className="size-3.5 text-ink-muted shrink-0 mt-0.5" />
+              <span className="text-xs text-ink-body leading-relaxed">
                 {item.text}
               </span>
             </m.div>
@@ -111,7 +109,7 @@ export default function ProactiveAIDemo() {
             duration: 0.3,
             delay: 0.3 + BRIEFING_ITEMS.length * 0.15 + 0.1,
           }}
-          className="text-xs text-zinc-500 mt-3 pt-3 border-t border-zinc-700"
+          className="text-xs text-ink-faint mt-3 pt-3 border-t border-line-strong"
         >
           4 items · Generated 8 minutes ago
         </m.p>

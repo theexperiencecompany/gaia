@@ -24,20 +24,20 @@ export default function ComparisonTable({ columns, rows, ariaLabel }: Props) {
     <Table
       className={tableVariants({
         surface: "plain",
-        className: "overflow-hidden rounded-3xl bg-zinc-800",
+        className: "overflow-hidden rounded-3xl bg-card",
       })}
     >
       <Table.Content
         aria-label={ariaLabel ?? "Feature comparison"}
         className="min-w-full border-collapse"
       >
-        <Table.Header className="[&>tr]:border-b [&>tr]:border-zinc-700">
+        <Table.Header className="[&>tr]:border-b [&>tr]:border-line-strong">
           {columns.map((col, index) => (
             <Table.Column
               key={col.key}
               id={col.key}
               isRowHeader={index === 0}
-              className={`bg-zinc-800 text-sm font-medium ${col.headerClassName ?? ""}`}
+              className={`bg-chip text-sm font-medium ${col.headerClassName ?? ""}`}
             >
               {col.label}
             </Table.Column>
@@ -54,7 +54,7 @@ export default function ComparisonTable({ columns, rows, ariaLabel }: Props) {
               <Table.Row
                 key={rowId}
                 id={rowId}
-                className="border-b border-zinc-700/50 transition-colors hover:bg-white/[0.02]"
+                className="border-b border-line-strong transition-colors hover:bg-white/[0.02]"
               >
                 {columns.map((col) => (
                   <Table.Cell

@@ -54,7 +54,7 @@ export function MemoryTree({ onChanged }: MemoryTreeProps) {
 
   if (tree.length === 0) {
     return (
-      <div className="flex h-48 flex-col items-center justify-center gap-1 text-zinc-500">
+      <div className="flex h-48 flex-col items-center justify-center gap-1 text-ink-faint">
         <Folder01Icon className="mb-2 size-8 opacity-40" />
         <p className="text-sm">No memories filed yet</p>
         <p className="text-xs">
@@ -65,7 +65,7 @@ export function MemoryTree({ onChanged }: MemoryTreeProps) {
   }
 
   return (
-    <div className="overflow-hidden rounded-2xl bg-zinc-800 py-1">
+    <div className="overflow-hidden rounded-2xl bg-card py-1">
       {tree.map((node) => (
         <TreeFolder key={node.path} node={node} depth={0} actions={actions} />
       ))}
@@ -134,20 +134,20 @@ function TreeFolder({ node, depth, actions }: TreeFolderProps) {
       <button
         type="button"
         onClick={handleToggle}
-        className="flex w-full items-center gap-2 px-4 py-2.5 text-left transition-colors hover:bg-white/5"
+        className="flex w-full items-center gap-2 px-4 py-2.5 text-left transition-colors hover:bg-tint"
         style={{ paddingLeft: `${16 + depth * 24}px` }}
       >
         <ChevronRight
           className={cn(
-            "size-4 shrink-0 text-zinc-500 transition-transform",
+            "size-4 shrink-0 text-ink-faint transition-transform",
             expanded && "rotate-90",
           )}
         />
-        <Folder01Icon className="size-4 shrink-0 text-zinc-400" />
-        <span className="min-w-0 flex-1 truncate text-sm text-zinc-100">
+        <Folder01Icon className="size-4 shrink-0 text-ink-muted" />
+        <span className="min-w-0 flex-1 truncate text-sm text-ink">
           {node.name}
         </span>
-        <span className="shrink-0 text-xs text-zinc-500">{node.count}</span>
+        <span className="shrink-0 text-xs text-ink-faint">{node.count}</span>
       </button>
 
       {expanded && (
@@ -185,7 +185,7 @@ function TreeFolder({ node, depth, actions }: TreeFolderProps) {
             node.children.length === 0 &&
             !loadingMemories && (
               <p
-                className="py-2 text-xs text-zinc-500"
+                className="py-2 text-xs text-ink-faint"
                 style={{ paddingLeft: `${40 + depth * 24}px` }}
               >
                 Nothing here yet

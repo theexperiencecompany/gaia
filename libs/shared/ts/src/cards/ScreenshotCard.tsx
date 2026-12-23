@@ -18,10 +18,10 @@ export const ScreenshotCard: React.FC<ScreenshotCardProps> = ({
   if (!screenshot_data?.thumbnail) return null;
 
   return (
-    <Box className="max-w-sm rounded-2xl bg-zinc-800 p-4">
+    <Box className="max-w-sm rounded-2xl bg-card p-4">
       <Box className="mb-3 flex items-center gap-2">
-        <ComputerIcon className="size-4 text-zinc-400" />
-        <Text className="text-sm text-zinc-400">Looked at your screen</Text>
+        <ComputerIcon className="size-4 text-ink-muted" />
+        <Text className="text-sm text-ink-muted">Looked at your screen</Text>
       </Box>
       <Picture
         src={screenshot_data.thumbnail}

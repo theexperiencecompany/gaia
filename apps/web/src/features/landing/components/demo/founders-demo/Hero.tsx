@@ -32,7 +32,7 @@ export default function Hero() {
         initial={{ opacity: 0, y: 24 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.7, ease, delay: 0.1 }}
-        className="font-serif relative z-10 mb-6 max-w-4xl text-5xl font-normal leading-[1.1] text-white sm:text-6xl md:text-7xl"
+        className="font-serif relative z-10 mb-6 max-w-4xl text-5xl font-normal leading-[1.1] text-ink-strong sm:text-6xl md:text-7xl"
       >
         Your startup runs on 20 tools.
         <br />
@@ -42,7 +42,7 @@ export default function Hero() {
         initial={{ opacity: 0, y: 24 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.7, ease, delay: 0.2 }}
-        className="relative z-10 mb-10 max-w-2xl text-xl font-light leading-relaxed text-white"
+        className="relative z-10 mb-10 max-w-2xl text-xl font-light leading-relaxed text-ink-strong"
       >
         GAIA connects to your inbox, Slack, calendar, CRM, and the rest of your
         tools, then does the grunt work for you, automatically.

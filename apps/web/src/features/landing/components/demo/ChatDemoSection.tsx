@@ -106,7 +106,7 @@ const MemoDemoTodosView = memo(DemoTodosView);
 
 const UserAvatar = memo(function UserAvatar() {
   return (
-    <Avatar className="relative bottom-18 rounded-full border border-white/10 bg-black">
+    <Avatar className="relative bottom-18 rounded-full border border-line bg-black">
       <AvatarImage
         src="https://avatars.githubusercontent.com/u/64796509?v=3&s=56"
         alt="User"
@@ -122,7 +122,7 @@ const UserAvatar = memo(function UserAvatar() {
 
 const AryanAvatar = memo(function AryanAvatar() {
   return (
-    <Avatar className="relative bottom-18 rounded-full border border-white/10 bg-black">
+    <Avatar className="relative bottom-18 rounded-full border border-line bg-black">
       <AvatarImage
         src="https://avatars.githubusercontent.com/u/64796509?v=3&s=56"
         alt="Aryan"
@@ -515,22 +515,17 @@ function ChatDemoWindow() {
             ? "opacity-100 translate-y-0 scale-100"
             : "opacity-0 translate-y-6 scale-95",
         )}
-        style={
-          {
-            "--color-primary-bg": "#111111",
-          } as React.CSSProperties
-        }
       >
         <div
           className="flex h-9 shrink-0 items-center gap-1.5 px-4"
-          style={{ backgroundColor: "#1a1a1a" }}
+          style={{ backgroundColor: "var(--color-sidebar)" }}
         >
-          <div className="h-3 w-3 cursor-pointer rounded-full bg-zinc-700 transition-colors hover:bg-red-500" />
-          <div className="h-3 w-3 cursor-pointer rounded-full bg-zinc-700 transition-colors hover:bg-yellow-400" />
-          <div className="h-3 w-3 cursor-pointer rounded-full bg-zinc-700 transition-colors hover:bg-green-500" />
+          <div className="h-3 w-3 cursor-pointer rounded-full bg-control transition-colors hover:bg-red-500" />
+          <div className="h-3 w-3 cursor-pointer rounded-full bg-control transition-colors hover:bg-yellow-400" />
+          <div className="h-3 w-3 cursor-pointer rounded-full bg-control transition-colors hover:bg-green-500" />
           <div className="flex justify-center flex-1">
             <a
-              className="ml-4 w-fit py-1.5 text-center text-xs text-zinc-500 hover:text-accent"
+              className="ml-4 w-fit py-1.5 text-center text-xs text-ink-faint hover:text-accent"
               target="_blank"
               rel="noopener noreferrer"
               href={`https://${appConfig.site.domain}`}
@@ -550,7 +545,7 @@ function ChatDemoWindow() {
 
           <div
             className="relative flex min-w-0 flex-1 flex-col"
-            style={{ backgroundColor: "#111111" }}
+            style={{ backgroundColor: "var(--color-page)" }}
           >
             <MemoDemoChatHeader
               sidebarOpen={sidebarOpen}
@@ -607,7 +602,7 @@ function ChatDemoWindow() {
                           <div className="flex-1 flex flex-col gap-3">
                             {/* Bot message bubble */}
                             <div className="chat_bubble_container animate-in fade-in slide-in-from-bottom-2 duration-300 delay-400">
-                              <div className="imessage-bubble imessage-from-them text-white">
+                              <div className="imessage-bubble imessage-from-them text-ink-strong">
                                 Hey! Sign up to start chatting with me 👋
                               </div>
                             </div>
@@ -630,7 +625,7 @@ function ChatDemoWindow() {
                               <Link href="/login">
                                 <RaisedButton
                                   className="border-0 outline-none"
-                                  color={"#3f3f46"}
+                                  color="var(--color-control)"
                                 >
                                   Login
                                   <Login02Icon width={16} height={16} />
@@ -656,7 +651,7 @@ function ChatDemoWindow() {
                             {uc.userMessage}
                           </div>
                           <div className="invisible pointer-events-none flex flex-col items-end justify-end gap-1 pb-3 opacity-0 transition-all group-hover:visible group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:visible group-focus-within:pointer-events-auto group-focus-within:opacity-100">
-                            <span className="flex flex-col text-xs text-zinc-400 select-text">
+                            <span className="flex flex-col text-xs text-ink-muted select-text">
                               just now
                             </span>
                             <div className="flex w-fit items-center">
@@ -670,7 +665,7 @@ function ChatDemoWindow() {
                                   type="button"
                                   aria-label={label}
                                   title={label}
-                                  className="aspect-square size-7.5 min-w-7.5 rounded-md p-0 text-zinc-500 hover:text-zinc-300"
+                                  className="aspect-square size-7.5 min-w-7.5 rounded-md p-0 text-ink-faint hover:text-ink-body"
                                 >
                                   <Icon height="18" width="18" />
                                 </button>
@@ -740,7 +735,7 @@ function ChatDemoWindow() {
                               key={`response-${uc.id}`}
                               className="chat_bubble_container animate-in fade-in slide-in-from-bottom-1 duration-200"
                             >
-                              <div className="imessage-bubble imessage-from-them text-white">
+                              <div className="imessage-bubble imessage-from-them text-ink-strong">
                                 <TypingText
                                   ref={typingTextRef}
                                   text={uc.botResponse}
@@ -755,7 +750,7 @@ function ChatDemoWindow() {
                       {/* Bot hover actions — always last, after all content */}
                       {showResponse && (
                         <div className="bot-actions ml-10.75 invisible flex flex-col opacity-0 transition-all duration-200 group-hover:visible group-hover:opacity-100">
-                          <span className="p-1 py-2 text-xs text-nowrap text-zinc-400 select-text">
+                          <span className="p-1 py-2 text-xs text-nowrap text-ink-muted select-text">
                             just now
                           </span>
                           <div className="flex w-fit items-center">
@@ -771,7 +766,7 @@ function ChatDemoWindow() {
                                 type="button"
                                 aria-label={label}
                                 title={label}
-                                className="aspect-square size-7.5 min-w-7.5 rounded-md p-0 text-zinc-500 hover:text-zinc-300"
+                                className="aspect-square size-7.5 min-w-7.5 rounded-md p-0 text-ink-faint hover:text-ink-body"
                               >
                                 <Icon height="18" width="18" />
                               </button>

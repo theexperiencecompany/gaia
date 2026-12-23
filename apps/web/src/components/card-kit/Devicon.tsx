@@ -14,7 +14,7 @@ export function Devicon({ icon, isMonochrome = false, label }: DeviconProps) {
   useEffect(ensureDeviconStylesheet, []);
   return (
     <i
-      className={`flex size-[21px] items-center justify-center text-[17px] leading-none ${icon} ${isMonochrome ? "text-zinc-100" : "colored"}`}
+      className={`flex size-[21px] items-center justify-center text-[17px] leading-none ${icon} ${isMonochrome ? "text-ink" : "colored"}`}
       role="img"
       aria-label={label}
     />

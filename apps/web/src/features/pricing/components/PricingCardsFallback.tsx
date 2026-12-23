@@ -54,8 +54,8 @@ export function PricingCardsFallback({
   }
 
   return (
-    <div className="mx-auto w-full max-w-sm rounded-2xl bg-zinc-800 p-8 text-center">
-      <p className="text-sm text-zinc-400">
+    <div className="mx-auto w-full max-w-sm rounded-2xl bg-card p-8 text-center">
+      <p className="text-sm text-ink-muted">
         No pricing plans available at the moment.
       </p>
     </div>

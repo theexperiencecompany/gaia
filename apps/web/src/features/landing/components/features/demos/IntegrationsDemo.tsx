@@ -65,7 +65,7 @@ export default function IntegrationsDemo() {
                 size="sm"
                 variant="secondary"
                 className={toneVariants({
-                  tone: "dim",
+                  tone: "body",
                   className: "border-0 text-xs font-medium",
                 })}
               >

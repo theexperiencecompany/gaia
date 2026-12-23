@@ -23,7 +23,7 @@ export function RedditPostCard({ post }: RedditPostCardProps) {
   };
 
   return (
-    <Box className="group w-full max-w-2xl overflow-hidden rounded-2xl border border-zinc-700 bg-zinc-800 text-white transition-[border-color,box-shadow] hover:border-orange-600/50 hover:shadow-lg hover:shadow-orange-600/10">
+    <Box className="group w-full max-w-2xl overflow-hidden rounded-2xl border border-line-strong bg-card text-ink-strong transition-[border-color,box-shadow] hover:border-orange-600/50 hover:shadow-lg hover:shadow-orange-600/10">
       <Box className="space-y-3 p-4">
         {/* Header */}
         <Box className="flex items-start justify-between gap-3">
@@ -33,10 +33,10 @@ export function RedditPostCard({ post }: RedditPostCardProps) {
               <Text className="font-semibold text-[#FF4500]">
                 {post.subreddit}
               </Text>
-              <Text className="text-gray-500">•</Text>
-              <Text className="text-gray-400">u/{post.author}</Text>
-              <Text className="text-gray-500">•</Text>
-              <Text className="text-gray-500">
+              <Text className="text-ink-faint">•</Text>
+              <Text className="text-ink-muted">u/{post.author}</Text>
+              <Text className="text-ink-faint">•</Text>
+              <Text className="text-ink-faint">
                 {formatPostTime(post.created_utc)}
               </Text>
             </Box>
@@ -44,12 +44,12 @@ export function RedditPostCard({ post }: RedditPostCardProps) {
             {/* Title */}
             {link ? (
               <ExternalLink {...link} className="block cursor-pointer">
-                <Heading className="text-base leading-snug font-semibold text-white transition-colors group-hover:text-[#FF4500]">
+                <Heading className="text-base leading-snug font-semibold text-ink-strong transition-colors group-hover:text-[#FF4500]">
                   {post.title}
                 </Heading>
               </ExternalLink>
             ) : (
-              <Heading className="text-base leading-snug font-semibold text-white">
+              <Heading className="text-base leading-snug font-semibold text-ink-strong">
                 {post.title}
               </Heading>
             )}
@@ -69,7 +69,7 @@ export function RedditPostCard({ post }: RedditPostCardProps) {
 
         {/* Content Preview */}
         {post.selftext && (
-          <Paragraph className="line-clamp-3 text-sm leading-relaxed text-gray-300">
+          <Paragraph className="line-clamp-3 text-sm leading-relaxed text-ink-body">
             {post.selftext}
           </Paragraph>
         )}
@@ -94,14 +94,14 @@ export function RedditPostCard({ post }: RedditPostCardProps) {
               {formatCompactNumber(post.score)}
             </Text>
             {post.upvote_ratio && (
-              <Text className="text-xs text-gray-500">
+              <Text className="text-xs text-ink-faint">
                 ({Math.round(post.upvote_ratio * 100)}%)
               </Text>
             )}
           </Box>
 
           {/* Comments */}
-          <Box className="flex items-center gap-1.5 text-sm text-gray-400">
+          <Box className="flex items-center gap-1.5 text-sm text-ink-muted">
             <BubbleChatIcon className="h-4 w-4" />
             <Text>{formatCompactNumber(post.num_comments)}</Text>
           </Box>
@@ -110,7 +110,7 @@ export function RedditPostCard({ post }: RedditPostCardProps) {
           {link && (
             <ExternalLink
               {...link}
-              className="ml-auto text-xs text-gray-400 transition-colors hover:text-[#FF4500]"
+              className="ml-auto text-xs text-ink-muted transition-colors hover:text-[#FF4500]"
             >
               View on Reddit →
             </ExternalLink>

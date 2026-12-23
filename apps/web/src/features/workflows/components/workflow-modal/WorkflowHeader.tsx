@@ -34,7 +34,7 @@ import type { WorkflowFormData } from "../../schemas/workflowFormSchema";
 import { NeedsSetupChip } from "../shared/WorkflowCardComponents";
 import WorkflowIconPicker from "./WorkflowIconPicker";
 
-const iconClasses = "size-5 text-zinc-400 pointer-events-none shrink-0";
+const iconClasses = "size-5 text-ink-muted pointer-events-none shrink-0";
 
 interface WorkflowHeaderProps {
   mode: "create" | "edit" | "preview";
@@ -100,9 +100,9 @@ export default function WorkflowHeader({
                 }
                 className={inputVariants({
                   variant: "bare",
-                  placeholder: "subtle",
+                  placeholder: "ghost",
                   className: toneVariants({
-                    tone: "white",
+                    tone: "strong",
                     className: "h-auto min-h-0 text-2xl font-semibold",
                   }),
                 })}
@@ -238,7 +238,7 @@ export default function WorkflowHeader({
               className={inputVariants({
                 variant: "bare",
                 className: toneVariants({
-                  tone: "dim",
+                  tone: "body",
                   className:
                     "resize-none text-sm field-sizing-content max-h-20",
                 }),

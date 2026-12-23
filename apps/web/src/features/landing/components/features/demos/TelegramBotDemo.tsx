@@ -26,10 +26,10 @@ export default function TelegramBotDemo() {
           className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
           style={{ background: "#2196F3" }}
         >
-          <span className="text-sm font-bold text-white">G</span>
+          <span className="text-sm font-bold text-ink-strong">G</span>
         </div>
         <div>
-          <p className="text-sm font-semibold text-white leading-none">
+          <p className="text-sm font-semibold text-ink-strong leading-none">
             GAIA Bot
           </p>
           <p className="text-[11px] mt-0.5" style={{ color: "#64b5f6" }}>
@@ -51,7 +51,7 @@ export default function TelegramBotDemo() {
             className="max-w-[75%] rounded-2xl rounded-br-sm px-3 py-2"
             style={{ background: "#2b5278" }}
           >
-            <p className="text-sm text-white">
+            <p className="text-sm text-ink-strong">
               /todo Prepare Q2 investor update by Friday p1
             </p>
             <p
@@ -74,7 +74,7 @@ export default function TelegramBotDemo() {
             className="w-7 h-7 rounded-full flex items-center justify-center shrink-0"
             style={{ background: "#2196F3" }}
           >
-            <span className="text-[10px] font-bold text-white">G</span>
+            <span className="text-[10px] font-bold text-ink-strong">G</span>
           </div>
           <div
             className="max-w-[75%] rounded-2xl rounded-bl-sm px-3 py-2"
@@ -99,7 +99,7 @@ export default function TelegramBotDemo() {
                   >
                     {item.label}
                   </span>
-                  <span className="text-xs text-white">{item.value}</span>
+                  <span className="text-xs text-ink-strong">{item.value}</span>
                 </div>
               ))}
             </div>
@@ -134,7 +134,7 @@ export default function TelegramBotDemo() {
           className="w-8 h-8 rounded-full flex items-center justify-center"
           style={{ background: "#2196F3" }}
         >
-          <span className="text-white text-xs">→</span>
+          <span className="text-ink-strong text-xs">→</span>
         </div>
       </div>
     </div>

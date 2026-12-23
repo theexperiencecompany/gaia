@@ -71,7 +71,7 @@ export const MentionList = forwardRef<MentionListHandle, MentionListProps>(
     if (items.length === 0) return null;
 
     return (
-      <ul className="max-h-52 w-64 overflow-y-auto rounded-2xl bg-zinc-900 p-1 shadow-xl">
+      <ul className="max-h-52 w-64 overflow-y-auto rounded-2xl bg-panel p-1 shadow-xl">
         {items.map((name, idx) => (
           <li key={name}>
             <button
@@ -83,7 +83,7 @@ export const MentionList = forwardRef<MentionListHandle, MentionListProps>(
               }}
               onMouseEnter={() => setSelected(idx)}
               className={`flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-1.5 text-left text-sm transition-colors ${
-                idx === selected ? "bg-zinc-800 text-zinc-100" : "text-zinc-300"
+                idx === selected ? "bg-raised text-ink" : "text-ink-body"
               }`}
             >
               {renderIcon ? (

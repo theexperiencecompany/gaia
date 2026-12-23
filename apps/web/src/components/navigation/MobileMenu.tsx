@@ -29,7 +29,7 @@ import {
 import { track } from "@/lib/analytics";
 
 const LINK_CLASS =
-  "py-1.5 text-sm text-zinc-200 transition-colors hover:text-white";
+  "py-1.5 text-sm text-ink transition-colors hover:text-ink-strong";
 
 function MobileMenuLink({
   link,
@@ -40,7 +40,7 @@ function MobileMenuLink({
 }) {
   if (link.commented) {
     return (
-      <span className="cursor-not-allowed py-1.5 text-sm text-zinc-600 opacity-50 select-none">
+      <span className="cursor-not-allowed py-1.5 text-sm text-ink-ghost opacity-50 select-none">
         {link.label}
       </span>
     );
@@ -137,7 +137,7 @@ export default function MobileMenu() {
           <Menu01Icon color="foreground" />
         </div>
       </SheetTrigger>
-      <SheetContent className="z-100 w-full overflow-y-auto! border-none bg-zinc-950/50 backdrop-blur-2xl text-foreground dark">
+      <SheetContent className="z-100 w-full overflow-y-auto! border-none bg-sunken backdrop-blur-2xl text-foreground dark">
         <SheetHeader>
           <SheetTitle>
             <VisuallyHidden.Root>Menu</VisuallyHidden.Root>
@@ -150,7 +150,7 @@ export default function MobileMenu() {
 
             {sections.map((section) => (
               <div key={section.title} className="mt-6 flex flex-col gap-0.5">
-                <p className="mb-2 text-xs tracking-wide text-zinc-500 uppercase">
+                <p className="mb-2 text-xs tracking-wide text-ink-faint uppercase">
                   {section.title}
                 </p>
                 {section.links.map((link) => (

@@ -43,7 +43,7 @@ export default function TodoList({
 
   if (sortedTodos.length === 0) {
     return (
-      <div className="flex h-64 flex-col items-center justify-center text-zinc-400 sm:min-w-5xl">
+      <div className="flex h-64 flex-col items-center justify-center text-ink-muted sm:min-w-5xl">
         <p className="mb-2 text-lg">No tasks found</p>
         <p className="text-sm">Create a new task to get started</p>
       </div>
@@ -73,7 +73,6 @@ export default function TodoList({
                 width: "100%",
                 transform: `translateY(${virtualItem.start}px)`,
               }}
-              // className="border-b border-zinc-800"
             >
               <TodoItem
                 todo={todo}

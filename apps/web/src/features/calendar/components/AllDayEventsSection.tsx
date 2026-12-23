@@ -170,7 +170,7 @@ const MultiDayEventBar: React.FC<MultiDayEventBarProps> = ({
     >
       <button
         type="button"
-        className="sti flex h-7 w-full cursor-pointer items-center overflow-hidden text-white transition-opacity hover:opacity-80"
+        className="sti flex h-7 w-full cursor-pointer items-center overflow-hidden text-ink-strong transition-opacity hover:opacity-80"
         style={{
           backgroundColor: `${eventColor}40`,
           borderTopLeftRadius: eventPos.continuesLeft ? "0px" : "6px",
@@ -249,26 +249,26 @@ export const AllDayEventsSection: React.FC<AllDayEventsSectionProps> = ({
   const containerHeight = maxRow * 29;
 
   return (
-    <div className="sticky top-[37px] z-[12] flex min-w-fit flex-shrink-0 border-b border-zinc-800 bg-primary-bg">
+    <div className="sticky top-[37px] z-[12] flex min-w-fit flex-shrink-0 border-b border-line bg-page">
       {/* Time Label Column */}
       <button
         type="button"
-        className="sticky left-0 z-[11] w-20 flex-shrink-0 cursor-pointer border-r border-zinc-800 bg-primary-bg text-left transition-colors hover:bg-zinc-800/50"
+        className="sticky left-0 z-[11] w-20 flex-shrink-0 cursor-pointer border-r border-line bg-page text-left transition-colors hover:bg-tint"
         aria-label={
           isExpanded ? "Collapse all-day events" : "Expand all-day events"
         }
         onClick={() => setIsExpanded((prev) => !prev)}
       >
         <div className="flex h-full items-center justify-end gap-1 py-3 pr-3">
-          <span className="text-xs font-medium text-zinc-400 select-none">
+          <span className="text-xs font-medium text-ink-muted select-none">
             All-day
           </span>
           {hasAnyAllDayEvents && (
             <span>
               {isExpanded ? (
-                <UnfoldLessIcon className="h-3 w-3 text-zinc-400" />
+                <UnfoldLessIcon className="h-3 w-3 text-ink-muted" />
               ) : (
-                <UnfoldMoreIcon className="h-3 w-3 text-zinc-400" />
+                <UnfoldMoreIcon className="h-3 w-3 text-ink-muted" />
               )}
             </span>
           )}
@@ -296,7 +296,7 @@ export const AllDayEventsSection: React.FC<AllDayEventsSectionProps> = ({
                 {columnVirtualizer.getVirtualItems().map((virtualColumn) => (
                   <div
                     key={`border-${virtualColumn.index}`}
-                    className="absolute top-0 h-full flex-shrink-0 border-r border-zinc-800"
+                    className="absolute top-0 h-full flex-shrink-0 border-r border-line"
                     style={{
                       width: `${virtualColumn.size}px`,
                       transform: `translateX(${virtualColumn.start}px)`,
@@ -327,7 +327,7 @@ export const AllDayEventsSection: React.FC<AllDayEventsSectionProps> = ({
               {columnVirtualizer.getVirtualItems().map((virtualColumn) => (
                 <div
                   key={`border-${virtualColumn.index}`}
-                  className="absolute top-0 h-full flex-shrink-0 border-r border-zinc-800"
+                  className="absolute top-0 h-full flex-shrink-0 border-r border-line"
                   style={{
                     width: `${virtualColumn.size}px`,
                     transform: `translateX(${virtualColumn.start}px)`,
@@ -349,7 +349,7 @@ export const AllDayEventsSection: React.FC<AllDayEventsSectionProps> = ({
             return (
               <div
                 key={virtualColumn.key}
-                className="absolute top-0 left-0 flex flex-shrink-0 items-center justify-center border-r border-zinc-800 px-2 py-2 text-xs text-zinc-400"
+                className="absolute top-0 left-0 flex flex-shrink-0 items-center justify-center border-r border-line px-2 py-2 text-xs text-ink-muted"
                 style={{
                   width: `${virtualColumn.size}px`,
                   transform: `translateX(${virtualColumn.start}px)`,
@@ -371,7 +371,7 @@ export const AllDayEventsSection: React.FC<AllDayEventsSectionProps> = ({
             {columnVirtualizer.getVirtualItems().map((virtualColumn) => (
               <div
                 key={`border-${virtualColumn.index}`}
-                className="absolute top-0 h-full flex-shrink-0 border-r border-zinc-800"
+                className="absolute top-0 h-full flex-shrink-0 border-r border-line"
                 style={{
                   width: `${virtualColumn.size}px`,
                   transform: `translateX(${virtualColumn.start}px)`,

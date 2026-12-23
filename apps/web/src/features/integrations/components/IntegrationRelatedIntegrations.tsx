@@ -15,7 +15,7 @@ export function IntegrationRelatedIntegrations({
   if (integrations.length === 0) return null;
 
   return (
-    <section className="space-y-4 rounded-3xl bg-zinc-900/50 p-8 backdrop-blur-md">
+    <section className="space-y-4 rounded-3xl bg-glass p-8 backdrop-blur-md">
       <h2 className="text-2xl font-medium text-foreground">
         Related integrations
       </h2>
@@ -24,7 +24,7 @@ export function IntegrationRelatedIntegrations({
           <li key={integration.integrationId}>
             <SiteLink
               href={marketplacePath(integration.slug)}
-              className="flex h-full items-start gap-3 rounded-2xl bg-zinc-800 p-3 transition-colors hover:bg-zinc-700/60"
+              className="flex h-full items-start gap-3 rounded-2xl bg-raised p-3 transition-colors hover:bg-card-hover"
             >
               {getToolCategoryIcon(
                 integration.integrationId,
@@ -32,10 +32,10 @@ export function IntegrationRelatedIntegrations({
                 integration.iconUrl,
               )}
               <span className="min-w-0">
-                <span className="block text-sm font-medium text-zinc-100">
+                <span className="block text-sm font-medium text-ink">
                   {integration.name}
                 </span>
-                <span className="line-clamp-2 text-xs text-zinc-400">
+                <span className="line-clamp-2 text-xs text-ink-muted">
                   {integration.description}
                 </span>
               </span>

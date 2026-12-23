@@ -51,7 +51,7 @@ export function StatusIndicator({
         ) : (
           <m.span
             {...motionProps}
-            className="col-start-1 row-start-1 grid place-items-center text-zinc-500"
+            className="col-start-1 row-start-1 grid place-items-center text-ink-faint"
             key="working"
           >
             <Spinner size="sm" />

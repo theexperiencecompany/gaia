@@ -27,7 +27,7 @@ export default function FieldChipOption({
         onSelect();
       }}
       className={cn(
-        "flex w-full cursor-pointer items-center px-3 py-2 text-left transition-colors hover:bg-zinc-800",
+        "flex w-full cursor-pointer items-center px-3 py-2 text-left transition-colors hover:bg-tint",
         className,
       )}
     >

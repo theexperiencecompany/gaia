@@ -38,15 +38,15 @@ export function CopyableContentView(
         shape="pill"
         onPress={copy}
         aria-label={copied ? "Copied" : "Copy content"}
-        className="inline-flex items-center gap-1.5 hover:bg-zinc-700 transition-colors py-1.5 min-w-0 h-auto"
+        className="inline-flex items-center gap-1.5 hover:bg-tint transition-colors py-1.5 min-w-0 h-auto"
       >
-        <span className="font-mono text-xs text-zinc-200 truncate">
+        <span className="font-mono text-xs text-ink truncate">
           {props.content}
         </span>
         {copied ? (
           <CheckmarkCircle02Icon className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
         ) : (
-          <Copy01Icon className="w-3 h-3 shrink-0 text-zinc-500" />
+          <Copy01Icon className="w-3 h-3 shrink-0 text-ink-faint" />
         )}
       </GaiaButton>
     );
@@ -63,7 +63,7 @@ export function CopyableContentView(
         <pre
           className={cn(
             "flex-1 text-sm leading-relaxed break-words whitespace-pre-wrap",
-            isCode ? "font-mono text-zinc-200" : "font-sans text-zinc-300",
+            isCode ? "font-mono text-ink" : "font-sans text-ink-body",
           )}
         >
           {props.content}

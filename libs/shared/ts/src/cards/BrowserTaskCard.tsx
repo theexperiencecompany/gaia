@@ -36,13 +36,13 @@ function StepsAccordion({ steps, currentTask }: StepsAccordionProps) {
         <Accordion.Heading>
           <Accordion.Trigger className={accordionStyles.trigger()}>
             <Box className="flex min-w-0 items-center gap-2">
-              <Text className="shrink-0 text-sm font-medium text-zinc-300">
+              <Text className="shrink-0 text-sm font-medium text-ink-body">
                 Steps
               </Text>
-              <Chip size="sm" variant="soft" className="h-5 bg-zinc-700">
+              <Chip size="sm" variant="soft" className="h-5 bg-control">
                 <Chip.Label
                   className={toneVariants({
-                    tone: "dim",
+                    tone: "body",
                     className: "px-1.5 text-xs",
                   })}
                 >
@@ -81,9 +81,9 @@ function ResultFooter({ isSuccess }: { isSuccess: boolean }) {
         {isSuccess ? (
           <CheckmarkCircle02Icon className="mt-px size-4 shrink-0 text-emerald-400" />
         ) : (
-          <Alert01Icon className="mt-px size-4 shrink-0 text-zinc-500" />
+          <Alert01Icon className="mt-px size-4 shrink-0 text-ink-faint" />
         )}
-        <Paragraph className="text-sm leading-snug text-zinc-200">
+        <Paragraph className="text-sm leading-snug text-ink">
           {isSuccess ? "Complete" : "Didn't finish"}
         </Paragraph>
       </Box>
@@ -106,18 +106,18 @@ export function BrowserTaskCard({ data, emittedAt }: BrowserTaskCardProps) {
   );
 
   return (
-    <Box className="w-full max-w-lg rounded-2xl bg-zinc-800 p-4">
+    <Box className="w-full max-w-lg rounded-2xl bg-card p-4">
       {panel}
       <Box className="flex items-center gap-2">
-        <AiWebBrowsingIcon className="size-4 text-zinc-400" />
-        <Text className="text-sm font-semibold text-zinc-100">Browser</Text>
+        <AiWebBrowsingIcon className="size-4 text-ink-muted" />
+        <Text className="text-sm font-semibold text-ink">Browser</Text>
         <Box className="ml-auto">
           <BrowserStatusChip phase={phase} />
         </Box>
       </Box>
 
       {session?.task && (
-        <Paragraph className="mt-1 line-clamp-1 text-[13px] leading-snug text-zinc-500">
+        <Paragraph className="mt-1 line-clamp-1 text-[13px] leading-snug text-ink-faint">
           {session.task}
         </Paragraph>
       )}

@@ -192,10 +192,10 @@ export function ActivityBadge({
 
   if (!tier) {
     return (
-      <div className="flex w-44 shrink-0 flex-col items-center justify-start gap-1 rounded-2xl bg-zinc-900/60 p-4 text-center">
+      <div className="flex w-44 shrink-0 flex-col items-center justify-start gap-1 rounded-2xl bg-panel p-4 text-center">
         <Medal tier="locked" className="size-28 opacity-80" />
-        <p className="mt-1 text-sm font-semibold text-zinc-400">Top 25%</p>
-        <p className="text-[11px] leading-tight text-zinc-600">
+        <p className="mt-1 text-sm font-semibold text-ink-muted">Top 25%</p>
+        <p className="text-[11px] leading-tight text-ink-ghost">
           Keep using GAIA to earn your first badge
         </p>
       </div>
@@ -209,11 +209,11 @@ export function ActivityBadge({
         variant="default-solid"
         shape="xl"
         onPress={onOpen}
-        className="flex h-auto w-44 shrink-0 flex-col items-center justify-start gap-1 bg-zinc-900/60 p-4 text-center transition-colors data-[hover=true]:bg-zinc-800/70"
+        className="flex h-auto w-44 shrink-0 flex-col items-center justify-start gap-1 bg-panel p-4 text-center transition-colors data-[hover=true]:bg-tint"
       >
         <Medal tier={tier} className="size-28" />
-        <p className="mt-1 text-lg font-semibold text-white">{t.label}</p>
-        <p className="text-[11px] leading-tight text-zinc-500">
+        <p className="mt-1 text-lg font-semibold text-ink-strong">{t.label}</p>
+        <p className="text-[11px] leading-tight text-ink-faint">
           of GAIA users by activity
         </p>
       </GaiaButton>
@@ -230,21 +230,21 @@ export function ActivityBadge({
                     tier={tier}
                     className="size-44 drop-shadow-[0_10px_35px_rgba(0,0,0,0.55)]"
                   />
-                  <p className="mt-6 text-2xl font-semibold text-white">
+                  <p className="mt-6 text-2xl font-semibold text-ink-strong">
                     {t.label}
                   </p>
-                  <p className="mt-1 text-sm text-zinc-400">
+                  <p className="mt-1 text-sm text-ink-muted">
                     of GAIA users by activity
                   </p>
-                  <div className="mt-5 flex items-center gap-5 text-sm text-zinc-500">
+                  <div className="mt-5 flex items-center gap-5 text-sm text-ink-faint">
                     <span>
-                      <span className="font-semibold text-zinc-200">
+                      <span className="font-semibold text-ink">
                         {formatCompactNumber(activity.total)}
                       </span>{" "}
                       actions
                     </span>
                     <span>
-                      <span className="font-semibold text-zinc-200">
+                      <span className="font-semibold text-ink">
                         {activity.streak}
                       </span>
                       -day streak
@@ -320,14 +320,14 @@ export function UsageHeatmap({ activity }: { activity: UsageActivity }) {
   if (!columns.length) return null;
 
   return (
-    <section className="rounded-2xl bg-zinc-900/60 p-5">
+    <section className="rounded-2xl bg-panel p-5">
       <div className="mb-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <p className="text-base font-semibold text-white">
+          <p className="text-base font-semibold text-ink-strong">
             GAIA&apos;s activity
           </p>
-          <p className="text-[13px] text-zinc-500">
-            <span className="font-medium tabular-nums text-zinc-300">
+          <p className="text-[13px] text-ink-faint">
+            <span className="font-medium tabular-nums text-ink-body">
               {formatCompactNumber(activity.total)}
             </span>{" "}
             actions
@@ -353,7 +353,7 @@ export function UsageHeatmap({ activity }: { activity: UsageActivity }) {
           size="sm"
           variant="ghost"
           tone="muted"
-          hoverTone="strong"
+          hoverTone="ink"
           className="shrink-0"
           aria-label="Share on X"
           onPress={() => void shareActivity(activity)}
@@ -372,7 +372,7 @@ export function UsageHeatmap({ activity }: { activity: UsageActivity }) {
           return (
             <div
               key={col[0].date}
-              className="flex-1 text-[9px] leading-none text-zinc-500"
+              className="flex-1 text-[9px] leading-none text-ink-faint"
             >
               <span className="whitespace-nowrap">
                 {m !== prev ? formatDateUTC(col[0].date, "month") : ""}
@@ -404,14 +404,14 @@ export function UsageHeatmap({ activity }: { activity: UsageActivity }) {
         ))}
         {tip && (
           <div
-            className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md bg-zinc-800 px-2 py-1 text-xs font-medium text-zinc-100 shadow-xl"
+            className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md bg-chip px-2 py-1 text-xs font-medium text-ink shadow-xl"
             style={{ left: tip.x, top: tip.y }}
           >
             {tip.label}
           </div>
         )}
       </div>
-      <div className="mt-3 flex items-center justify-end gap-1.5 text-[11px] text-zinc-500">
+      <div className="mt-3 flex items-center justify-end gap-1.5 text-[11px] text-ink-faint">
         <span>Less</span>
         {INTENSITY_RAMP.map((c) => (
           <div

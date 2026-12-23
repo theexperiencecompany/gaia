@@ -35,7 +35,7 @@ export default function SettingsSidebar() {
   };
 
   return (
-    <div className="flex h-full max-w-[280px] flex-col border-t-1 border-zinc-800 pt-3">
+    <div className="flex h-full max-w-[280px] flex-col border-t-1 border-line pt-3">
       <nav className="flex-1 space-y-1">
         {visibleItems.map((item) => {
           // Match the section itself or any sub-route of it (e.g. the pairing
@@ -83,7 +83,7 @@ export default function SettingsSidebar() {
               size="sm"
               variant="ghost"
               tone="muted"
-              hoverTone="white"
+              hoverTone="strong"
               className="group flex w-full justify-start"
             >
               {label}

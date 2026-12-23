@@ -12,9 +12,9 @@ import type { FileTreeNode } from "./fileTreeUtils";
 // keep rows aligned.
 function ToggleIndicator({ expanded }: { expanded: boolean }) {
   return expanded ? (
-    <ChevronDown className="w-3 h-3 text-zinc-500 shrink-0" />
+    <ChevronDown className="w-3 h-3 text-ink-faint shrink-0" />
   ) : (
-    <ChevronRight className="w-3 h-3 text-zinc-500 shrink-0" />
+    <ChevronRight className="w-3 h-3 text-ink-faint shrink-0" />
   );
 }
 
@@ -29,22 +29,22 @@ function NodeTypeIcon({
 }) {
   if (generic) {
     return node.type === "dir" ? (
-      <WorkflowCircle06Icon className="w-3.5 h-3.5 shrink-0 text-zinc-500" />
+      <WorkflowCircle06Icon className="w-3.5 h-3.5 shrink-0 text-ink-faint" />
     ) : (
-      <DashedLineCircleIcon className="w-3.5 h-3.5 shrink-0 text-zinc-600" />
+      <DashedLineCircleIcon className="w-3.5 h-3.5 shrink-0 text-ink-ghost" />
     );
   }
   return node.type === "dir" ? (
     <Folder02Icon className="w-4 h-4 shrink-0 text-[#00bbff]" />
   ) : (
-    <File01Icon className="w-4 h-4 shrink-0 text-zinc-500" />
+    <File01Icon className="w-4 h-4 shrink-0 text-ink-faint" />
   );
 }
 
 function getNodeNameClassName(isDir: boolean): string {
   return isDir
-    ? "text-sm font-medium text-zinc-300 truncate"
-    : "text-sm text-zinc-400 truncate";
+    ? "text-sm font-medium text-ink-body truncate"
+    : "text-sm text-ink-muted truncate";
 }
 
 // Enter / Space activates an expandable row like a click, matching its
@@ -74,7 +74,7 @@ export function FileTreeNodeRow({
   return (
     <div>
       <div
-        className="flex items-center justify-between gap-2 px-2 py-1 rounded-lg transition cursor-pointer select-none group/file [&_span]:hover:text-zinc-100"
+        className="flex items-center justify-between gap-2 px-2 py-1 rounded-lg transition cursor-pointer select-none group/file [&_span]:hover:text-ink"
         style={{ paddingLeft: `${8 + depth * 16}px` }}
         role={isExpandable ? "button" : undefined}
         tabIndex={isExpandable ? 0 : undefined}
@@ -93,14 +93,14 @@ export function FileTreeNodeRow({
           <div className="min-w-0">
             <span className={getNodeNameClassName(isDir)}>{node.name}</span>
             {generic && node.description && (
-              <p className="text-xs text-zinc-600 truncate">
+              <p className="text-xs text-ink-ghost truncate">
                 {node.description}
               </p>
             )}
           </div>
         </div>
         {!isDir && node.size && (
-          <span className="text-xs text-zinc-600 shrink-0">{node.size}</span>
+          <span className="text-xs text-ink-ghost shrink-0">{node.size}</span>
         )}
       </div>
       {isExpandable && open && (

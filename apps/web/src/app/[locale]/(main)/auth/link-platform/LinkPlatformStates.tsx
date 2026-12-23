@@ -6,9 +6,9 @@ import { LinkCard } from "./LinkCard";
 export function InvalidLinkCard() {
   return (
     <LinkCard>
-      <p className="text-zinc-400">
+      <p className="text-ink-muted">
         Invalid or expired link. Request a new one from your bot with{" "}
-        <span className="font-mono text-zinc-300">/auth</span>.
+        <span className="font-mono text-ink-body">/auth</span>.
       </p>
     </LinkCard>
   );
@@ -25,10 +25,10 @@ export function LinkedSuccessCard({ platformName }: LinkedSuccessCardProps) {
       <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-success/15">
         <CheckmarkCircle02Icon className="h-9 w-9 text-success" />
       </div>
-      <h2 className="mb-2 text-xl font-semibold text-white">
+      <h2 className="mb-2 text-xl font-semibold text-ink-strong">
         You&apos;re connected!
       </h2>
-      <p className="text-sm text-zinc-400">
+      <p className="text-sm text-ink-muted">
         Your {platformName} account is linked. Head back to {platformName} and
         say hi — GAIA&apos;s ready when you are.
       </p>

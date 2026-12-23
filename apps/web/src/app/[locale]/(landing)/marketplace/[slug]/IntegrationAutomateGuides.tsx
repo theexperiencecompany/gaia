@@ -15,12 +15,12 @@ export function IntegrationAutomateGuides({
   combos,
 }: IntegrationAutomateGuidesProps) {
   return (
-    <section className="space-y-6 rounded-3xl bg-zinc-900/50 p-8 backdrop-blur-md">
+    <section className="space-y-6 rounded-3xl bg-glass p-8 backdrop-blur-md">
       <div>
         <h2 className="mb-2 text-2xl font-medium text-foreground">
           Automate this integration with other tools
         </h2>
-        <p className="text-sm leading-relaxed text-zinc-400">
+        <p className="text-sm leading-relaxed text-ink-muted">
           Step-by-step guides for connecting it to the tools you already use.
         </p>
       </div>
@@ -29,12 +29,12 @@ export function IntegrationAutomateGuides({
           <Link
             key={combo.slug}
             href={`/automate/${combo.slug}`}
-            className="group rounded-3xl bg-zinc-800 p-4 transition-colors select-none hover:bg-zinc-700/50"
+            className="group rounded-3xl bg-raised p-4 transition-colors select-none hover:bg-card-hover"
           >
-            <h3 className="mb-1 text-base font-medium text-zinc-100 group-hover:text-accent">
+            <h3 className="mb-1 text-base font-medium text-ink group-hover:text-accent">
               {combo.toolA} + {combo.toolB}
             </h3>
-            <p className="line-clamp-2 text-sm leading-relaxed text-zinc-400">
+            <p className="line-clamp-2 text-sm leading-relaxed text-ink-muted">
               {combo.tagline}
             </p>
           </Link>

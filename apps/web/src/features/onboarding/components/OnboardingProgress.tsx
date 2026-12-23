@@ -60,7 +60,7 @@ function OnboardingProgressImpl({
                   : 0
             }
             aria-label={`Step ${index + 1} of ${totalSteps}`}
-            className="relative h-0.5 flex-1 overflow-hidden rounded-full bg-zinc-800"
+            className="relative h-0.5 flex-1 overflow-hidden rounded-full bg-card"
             initial={{ opacity: 0, scaleX: 0.8 }}
             animate={{ opacity: 1, scaleX: 1 }}
             transition={{
@@ -140,7 +140,7 @@ function OnboardingProgressImpl({
                 <Modal.Heading>Start from scratch?</Modal.Heading>
               </Modal.Header>
               <Modal.Body>
-                <p className="text-sm text-zinc-400">
+                <p className="text-sm text-ink-muted">
                   This wipes your answers, linked apps and what I've learned
                   about you. Nothing about your subscription changes.
                 </p>

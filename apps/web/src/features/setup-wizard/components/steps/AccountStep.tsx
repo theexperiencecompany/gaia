@@ -23,7 +23,7 @@ export function AccountStep({ onCreated }: AccountStepProps) {
   const queryClient = useQueryClient();
   return (
     <m.div className="w-full" {...MOTION_FADE_UP}>
-      <div className="w-full rounded-2xl bg-zinc-900 p-4">
+      <div className="w-full rounded-2xl bg-panel p-4">
         <SignupForm
           onCreated={() => {
             void queryClient.invalidateQueries({ queryKey: setupKeys.status });

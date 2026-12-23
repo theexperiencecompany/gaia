@@ -48,7 +48,7 @@ function ModelSelect({
 
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-[10px] font-medium tracking-wide text-zinc-500 uppercase">
+      <span className="text-[10px] font-medium tracking-wide text-ink-faint uppercase">
         {label}
       </span>
       <Select
@@ -78,7 +78,7 @@ function ModelSelect({
                 className="gap-2"
               >
                 <ModelLogo src={m.logo} alt={m.provider} size={18} />
-                <span className="text-xs text-zinc-200">{m.name}</span>
+                <span className="text-xs text-ink">{m.name}</span>
               </GaiaListBoxItem>
             ))}
           </ListBox>
@@ -120,7 +120,7 @@ export default function ModelSelectorDevControls() {
       <Popover.Content placement="bottom end" offset={8} className="w-[260px]">
         <div className="flex w-full flex-col gap-3 p-3">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold tracking-wide text-zinc-300 uppercase">
+            <span className="text-[11px] font-semibold tracking-wide text-ink-body uppercase">
               Dev models
             </span>
             <Switch
@@ -133,7 +133,7 @@ export default function ModelSelectorDevControls() {
                 <Switch.Control>
                   <Switch.Thumb />
                 </Switch.Control>
-                <span className="text-[11px] text-zinc-400">Defaults</span>
+                <span className="text-[11px] text-ink-muted">Defaults</span>
               </Switch.Content>
             </Switch>
           </div>

@@ -117,7 +117,7 @@ export default function RightSidebarSlot() {
       {/* Sheet mode (overlay) — always mounted so translateX(100%) is painted
           before the first open, giving CSS transitions a starting state. */}
       <aside
-        className="absolute top-0 right-0 z-50 flex h-full min-h-0 flex-col overflow-hidden bg-secondary-bg transition-transform duration-300 ease-in-out"
+        className="absolute top-0 right-0 z-50 flex h-full min-h-0 flex-col overflow-hidden bg-sidebar transition-transform duration-300 ease-in-out"
         style={{
           width: "380px",
           transform: sheetOpen ? "translateX(0)" : "translateX(100%)",
@@ -132,7 +132,7 @@ export default function RightSidebarSlot() {
       {/* Artifact mode */}
       {isArtifact && (
         <aside
-          className="relative flex h-full min-h-0 shrink-0 flex-col border-l border-zinc-800 bg-zinc-950 transition-[width,min-width] duration-300 ease-in-out"
+          className="relative flex h-full min-h-0 shrink-0 flex-col border-l border-line bg-sunken transition-[width,min-width] duration-300 ease-in-out"
           style={{
             width: isOpen ? artifactWidth : "0px",
             minWidth: isOpen ? artifactWidth : "0px",
@@ -146,7 +146,7 @@ export default function RightSidebarSlot() {
       {/* Sidebar mode */}
       {isSidebar && (
         <aside
-          className="relative flex min-h-0 shrink-0 flex-col bg-secondary-bg transition-[width,min-width] duration-300 ease-in-out"
+          className="relative flex min-h-0 shrink-0 flex-col bg-sidebar transition-[width,min-width] duration-300 ease-in-out"
           style={{
             width: isOpen ? sidebarWidth : "0px",
             minWidth: isOpen ? sidebarWidth : "0px",

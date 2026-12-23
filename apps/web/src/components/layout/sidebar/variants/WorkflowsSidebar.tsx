@@ -57,16 +57,16 @@ export default function WorkflowsSidebar() {
               <Spinner size="sm" />
             </div>
           ) : workflows.length === 0 ? (
-            <p className="text-xs text-zinc-500 px-2 py-2">No workflows yet</p>
+            <p className="text-xs text-ink-faint px-2 py-2">No workflows yet</p>
           ) : (
             workflows.map((workflow) => (
               <button
                 key={workflow.id}
                 type="button"
                 onClick={() => handleWorkflowClick(workflow)}
-                className="flex items-center justify-between gap-2 rounded-xl px-2 pl-3 py-0.5 text-left transition-colors hover:bg-zinc-800/60 cursor-pointer"
+                className="flex items-center justify-between gap-2 rounded-xl px-2 pl-3 py-0.5 text-left transition-colors hover:bg-tint cursor-pointer"
               >
-                <span className="truncate text-sm text-zinc-300">
+                <span className="truncate text-sm text-ink-body">
                   {workflow.title}
                 </span>
                 <WorkflowIcons

@@ -39,7 +39,9 @@ export function RedirectLoader({ url, replace = false }: RedirectLoaderProps) {
           priority
         />
       </div>
-      <div className="text-lg font-normal text-white">Redirecting you...</div>
+      <div className="text-lg font-normal text-ink-strong">
+        Redirecting you...
+      </div>
     </div>
   );
 }

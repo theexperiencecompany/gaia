@@ -14,7 +14,7 @@ interface RedditCommentCardProps {
 
 export function RedditCommentCard({
   comments,
-  backgroundColor = "bg-zinc-800",
+  backgroundColor = "bg-card",
   maxHeight = "max-h-[500px]",
   isCollapsible = true,
 }: RedditCommentCardProps) {
@@ -24,21 +24,21 @@ export function RedditCommentCard({
 
   const content = (
     <Box
-      className={`w-full max-w-2xl rounded-3xl ${backgroundColor} p-3 text-white`}
+      className={`w-full max-w-2xl rounded-3xl ${backgroundColor} p-3 text-ink-strong`}
     >
       <ScrollShadow className={`${maxHeight} space-y-3`}>
         {comments.map((comment) => (
           <Box
             key={comment.id}
-            className="rounded-xl border border-zinc-700 bg-zinc-900/50 p-3 transition-colors hover:border-zinc-600"
+            className="rounded-xl border border-line-strong bg-inset p-3 transition-colors hover:border-line-strong"
           >
             <Box className="space-y-2">
               {/* Author & Meta */}
               <Box className="flex items-center justify-between gap-2">
                 <Box className="flex items-center gap-2 text-xs">
-                  <UserCircle02Icon className="h-3.5 w-3.5 text-gray-400" />
+                  <UserCircle02Icon className="h-3.5 w-3.5 text-ink-muted" />
                   <Text
-                    className={`font-medium ${comment.is_submitter ? "text-blue-400" : "text-gray-300"}`}
+                    className={`font-medium ${comment.is_submitter ? "text-blue-400" : "text-ink-body"}`}
                   >
                     u/{comment.author}
                   </Text>
@@ -47,8 +47,8 @@ export function RedditCommentCard({
                       OP
                     </Text>
                   )}
-                  <Text className="text-gray-500">•</Text>
-                  <Text className="text-gray-500">
+                  <Text className="text-ink-faint">•</Text>
+                  <Text className="text-ink-faint">
                     {formatPostTime(comment.created_utc)}
                   </Text>
                 </Box>
@@ -63,7 +63,7 @@ export function RedditCommentCard({
               </Box>
 
               {/* Comment Body */}
-              <Paragraph className="text-sm leading-relaxed text-gray-200">
+              <Paragraph className="text-sm leading-relaxed text-ink">
                 {comment.body}
               </Paragraph>
 

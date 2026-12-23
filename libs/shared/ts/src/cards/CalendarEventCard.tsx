@@ -60,7 +60,7 @@ export const EventCard = ({
       <Box className="min-w-0 flex-1">
         {label && (
           <Box
-            className={`mb-1 text-xs font-medium ${isDotted ? "text-accent" : "text-zinc-500"}`}
+            className={`mb-1 text-xs font-medium ${isDotted ? "text-accent" : "text-ink-faint"}`}
           >
             {label}
           </Box>

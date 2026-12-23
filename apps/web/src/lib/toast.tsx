@@ -56,9 +56,9 @@ const ACTION_CLS: Record<ToastState, string> = {
   error: "bg-red-500/15 text-red-400 data-[hover=true]:bg-red-500/25",
   warning: "bg-amber-500/15 text-amber-400 data-[hover=true]:bg-amber-500/25",
   info: "bg-sky-500/15 text-sky-400 data-[hover=true]:bg-sky-500/25",
-  loading: "bg-white/10 text-white data-[hover=true]:bg-white/15",
+  loading: "bg-tint text-ink-strong data-[hover=true]:bg-tint",
 };
-const DISMISS_CLS = "bg-white/5 text-white/70 data-[hover=true]:bg-white/10";
+const DISMISS_CLS = "bg-tint text-ink-muted data-[hover=true]:bg-tint";
 // shape md (12px) on the 28px-tall button reads as a rounded rectangle; a
 // larger radius would exceed half the height and clamp into a full pill.
 const BTN_BASE = "h-7 min-w-0 font-medium text-xs";

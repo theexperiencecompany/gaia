@@ -37,14 +37,14 @@ const BLOCKER_ITEMS = [
 
 export default function StandupCard() {
   return (
-    <div className="rounded-2xl bg-zinc-800 p-4">
+    <div className="rounded-2xl bg-card p-4">
       <div className="mb-3 flex items-center gap-2">
         {getToolCategoryIcon("github", {
           width: 14,
           height: 14,
           showBackground: false,
         })}
-        <span className="text-[11px] font-medium text-zinc-300">
+        <span className="text-[11px] font-medium text-ink-body">
           Daily Standup: Thursday, March 6
         </span>
       </div>
@@ -62,9 +62,9 @@ export default function StandupCard() {
                   width={12}
                   height={12}
                 />
-                <span className="text-xs text-zinc-300">{item.text}</span>
+                <span className="text-xs text-ink-body">{item.text}</span>
                 {item.meta && (
-                  <span className="font-mono text-xs text-zinc-500">
+                  <span className="font-mono text-xs text-ink-faint">
                     {item.meta}
                   </span>
                 )}
@@ -85,9 +85,9 @@ export default function StandupCard() {
                   width={12}
                   height={12}
                 />
-                <span className="text-xs text-zinc-300">{item.text}</span>
+                <span className="text-xs text-ink-body">{item.text}</span>
                 {item.meta && (
-                  <span className="font-mono text-xs text-zinc-500">
+                  <span className="font-mono text-xs text-ink-faint">
                     {item.meta}
                   </span>
                 )}
@@ -108,9 +108,9 @@ export default function StandupCard() {
                   width={12}
                   height={12}
                 />
-                <span className="text-xs text-zinc-300">{item.text}</span>
+                <span className="text-xs text-ink-body">{item.text}</span>
                 {item.meta && (
-                  <span className="font-mono text-xs text-zinc-500">
+                  <span className="font-mono text-xs text-ink-faint">
                     {item.meta}
                   </span>
                 )}

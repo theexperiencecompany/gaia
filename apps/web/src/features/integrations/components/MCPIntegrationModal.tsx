@@ -151,7 +151,7 @@ export const MCPIntegrationModal: React.FC<MCPIntegrationModalProps> = ({
               <Modal.Heading className="text-xl font-semibold">
                 New Integration
               </Modal.Heading>
-              <p className="text-sm font-normal text-zinc-400">
+              <p className="text-sm font-normal text-ink-muted">
                 Use the Model Context Protocol to extend GAIA&apos;s
                 capabilities with external data and tools
               </p>
@@ -231,7 +231,7 @@ export const MCPIntegrationModal: React.FC<MCPIntegrationModalProps> = ({
                   </Description>
                 </TextField>
 
-                <p className="rounded-2xl bg-zinc-900 p-3 text-xs text-zinc-400">
+                <p className="rounded-2xl bg-panel p-3 text-xs text-ink-muted">
                   GAIA connects to MCP servers over HTTP (streamable HTTP or
                   SSE). Servers started as a command (stdio) can&apos;t be added
                   here: run one with its HTTP transport or behind an HTTP bridge

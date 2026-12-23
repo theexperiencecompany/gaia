@@ -94,7 +94,7 @@ export default function ChatBubble_Actions({
               className="aspect-square size-7.5 min-w-7.5 rounded-md"
               variant="ghost"
               tone="faint"
-              hoverTone="dim"
+              hoverTone="body"
               onPress={handleReply}
             >
               <LinkBackwardIcon
@@ -113,7 +113,7 @@ export default function ChatBubble_Actions({
               className="aspect-square size-7.5 min-w-7.5 rounded-md"
               variant="ghost"
               tone="faint"
-              hoverTone="dim"
+              hoverTone="body"
               onPress={copyToClipboard}
             >
               <Copy01Icon className="cursor-pointer" height="20" width="20" />
@@ -130,7 +130,7 @@ export default function ChatBubble_Actions({
               className="aspect-square size-7.5 min-w-7.5 rounded-md"
               variant="ghost"
               tone="faint"
-              hoverTone="dim"
+              hoverTone="body"
               onPress={handlePinToggle}
             >
               <PinIcon className={`cursor-pointer`} height="20" width="20" />
@@ -146,7 +146,7 @@ export default function ChatBubble_Actions({
                 className="aspect-square size-7.5 min-w-7.5 rounded-md"
                 variant="ghost"
                 tone="faint"
-                hoverTone="dim"
+                hoverTone="body"
                 onPress={handleThumbsUp}
               >
                 <ThumbsUpIcon
@@ -169,7 +169,7 @@ export default function ChatBubble_Actions({
                 className="aspect-square size-7.5 min-w-7.5 rounded-md"
                 variant="ghost"
                 tone="faint"
-                hoverTone="dim"
+                hoverTone="body"
                 onPress={handleThumbsDown}
               >
                 <ThumbsDownIcon
@@ -191,7 +191,7 @@ export default function ChatBubble_Actions({
                 className="aspect-square size-7.5 min-w-7.5 rounded-md"
                 variant="ghost"
                 tone="faint"
-                hoverTone="dim"
+                hoverTone="body"
                 onPress={onRetry}
               >
                 <div className={isRetrying ? "animate-spin" : ""}>

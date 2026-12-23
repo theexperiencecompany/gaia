@@ -107,7 +107,10 @@ export function TriggerDisplay({
 
   return (
     <div
-      className={cn("flex items-center gap-1 text-xs text-zinc-500", className)}
+      className={cn(
+        "flex items-center gap-1 text-xs text-ink-faint",
+        className,
+      )}
     >
       <div className="w-4">
         <TriggerIcon
@@ -215,10 +218,10 @@ export function CreatorAvatar({
               loading={loading}
             />
           ) : (
-            <UserCircle02Icon className="h-4 w-4 text-zinc-400" />
+            <UserCircle02Icon className="h-4 w-4 text-ink-muted" />
           )}
         </div>
-        <span className="truncate text-xs text-zinc-400">{displayName}</span>
+        <span className="truncate text-xs text-ink-muted">{displayName}</span>
       </div>
     );
   }
@@ -236,7 +239,7 @@ export function CreatorAvatar({
             loading={loading}
           />
         ) : (
-          <UserCircle02Icon className="h-7 w-7 text-zinc-400" />
+          <UserCircle02Icon className="h-7 w-7 text-ink-muted" />
         )}
       </div>
     </div>

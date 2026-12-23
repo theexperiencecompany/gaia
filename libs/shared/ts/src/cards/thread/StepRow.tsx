@@ -19,9 +19,9 @@ function ThinkingStepRow({
     <Box className="flex items-stretch gap-2">
       <Box className="flex flex-col items-center self-stretch">
         <Box className="min-h-8 min-w-8 flex items-center justify-center shrink-0">
-          <BrainIcon width={21} height={21} className="text-zinc-500" />
+          <BrainIcon width={21} height={21} className="text-ink-faint" />
         </Box>
-        {!isLast && <Box className="w-px flex-1 bg-zinc-700 min-h-4" />}
+        {!isLast && <Box className="w-px flex-1 bg-control min-h-4" />}
       </Box>
 
       <Box className="flex-1 min-w-0">
@@ -30,11 +30,11 @@ function ThinkingStepRow({
           onPress={() => setExpanded((e) => !e)}
         >
           <Box className="flex items-center gap-1">
-            <Paragraph className="text-xs font-medium text-zinc-500 italic group-hover/think:text-zinc-300 transition-colors">
+            <Paragraph className="text-xs font-medium text-ink-faint italic group-hover/think:text-ink-body transition-colors">
               Thinking
             </Paragraph>
             <ChevronDown
-              className={`text-zinc-600 transition-transform duration-200 ${expanded ? "rotate-180" : ""}`}
+              className={`text-ink-ghost transition-transform duration-200 ${expanded ? "rotate-180" : ""}`}
               width={14}
               height={14}
             />
@@ -42,7 +42,7 @@ function ThinkingStepRow({
         </Press>
 
         <Collapse isOpen={expanded}>
-          <Box className="mt-2 mb-3 w-full sm:w-fit rounded-xl bg-zinc-800/50 p-3 text-[11px] text-zinc-400">
+          <Box className="mt-2 mb-3 w-full sm:w-fit rounded-xl bg-panel p-3 text-[11px] text-ink-muted">
             <CompactMarkdown content={reasoning} />
           </Box>
         </Collapse>

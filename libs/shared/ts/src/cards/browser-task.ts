@@ -65,8 +65,8 @@ export const BROWSER_STATUS_META: Record<
   cancelled: {
     label: "Stopped",
     color: "default",
-    dot: "bg-zinc-500",
-    text: "text-zinc-400",
+    dot: "bg-ink-faint",
+    text: "text-ink-muted",
   },
 };
 

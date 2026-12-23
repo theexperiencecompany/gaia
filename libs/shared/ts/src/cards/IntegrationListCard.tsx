@@ -62,7 +62,7 @@ function ListSection({
               <InformationCircleIcon
                 width={18}
                 height={18}
-                className="text-zinc-500"
+                className="text-ink-faint"
               />
             </Hint>
           </Box>
@@ -123,7 +123,7 @@ export function IntegrationListCard({
       label="Integration"
       isCollapsible={true}
     >
-      <Box className="w-full max-w-2xl rounded-3xl bg-zinc-800 p-4 text-white">
+      <Box className="w-full max-w-2xl rounded-3xl bg-card p-4 text-ink-strong">
         <Accordion
           allowsMultipleExpanded
           expandedKeys={expandedKeys}
@@ -156,7 +156,7 @@ export function IntegrationListCard({
               count={suggestedIntegrations.length}
               tooltip="Public integrations from the community marketplace"
             >
-              <ScrollShadow className="max-h-[150px] divide-y divide-zinc-700">
+              <ScrollShadow className="max-h-[150px] divide-y divide-line-strong">
                 {suggestedIntegrations.map((suggestion) => (
                   <SuggestedIntegrationRow
                     key={suggestion.id}

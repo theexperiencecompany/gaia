@@ -19,11 +19,11 @@ const METHOD_COLOR: Record<string, MethodColor> = {
 export function HttpRequestTile({ http }: { http: HttpRequestDescription }) {
   if (!http.host) {
     return (
-      <Box className="rounded-lg bg-zinc-700 p-1">
+      <Box className="rounded-lg bg-control p-1">
         <Globe02Icon
           width={TILE_ICON_SIZE_PX}
           height={TILE_ICON_SIZE_PX}
-          className="text-zinc-300"
+          className="text-ink-body"
         />
       </Box>
     );

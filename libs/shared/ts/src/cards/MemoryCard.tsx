@@ -72,22 +72,22 @@ function MemoryRow({ memory }: Readonly<{ memory: MemoryEntry }>) {
   const ts = memory.updated_at ?? memory.created_at ?? memory.mentioned_at;
   const rel = relativeDate(ts);
   return (
-    <Box className="flex flex-col gap-0.5 rounded-2xl bg-zinc-900 p-3">
-      <Paragraph className="text-sm leading-snug text-zinc-100">
+    <Box className="flex flex-col gap-0.5 rounded-2xl bg-inset p-3">
+      <Paragraph className="text-sm leading-snug text-ink">
         {memory.content}
       </Paragraph>
       <Box className="flex flex-wrap items-center gap-1.5 pt-1">
         {memory.category_path && (
           <Box className="flex items-center gap-1">
-            <Folder01Icon className="size-3 text-zinc-600" />
-            <Text className="text-xs text-zinc-500">
+            <Folder01Icon className="size-3 text-ink-ghost" />
+            <Text className="text-xs text-ink-faint">
               {folderLabel(memory.category_path)}
             </Text>
           </Box>
         )}
-        {rel && <Text className="text-xs text-zinc-600">{rel}</Text>}
+        {rel && <Text className="text-xs text-ink-ghost">{rel}</Text>}
         {memory.version > 1 && (
-          <Text className="text-xs text-zinc-600">v{memory.version}</Text>
+          <Text className="text-xs text-ink-ghost">v{memory.version}</Text>
         )}
       </Box>
     </Box>
@@ -106,14 +106,14 @@ function AddSection({
     <Box className="flex flex-col gap-2">
       <Box className="flex items-center justify-between gap-2">
         <Box className="flex items-center gap-2">
-          <BrainIcon className="size-4 text-zinc-400" />
-          <Text className="text-xs font-medium text-zinc-300">
+          <BrainIcon className="size-4 text-ink-muted" />
+          <Text className="text-xs font-medium text-ink-body">
             Memory stored
           </Text>
           {item.folder && (
             <Box className="flex items-center gap-1">
-              <Folder01Icon className="size-3 text-zinc-600" />
-              <Text className="text-xs text-zinc-500">
+              <Folder01Icon className="size-3 text-ink-ghost" />
+              <Text className="text-xs text-ink-faint">
                 {folderLabel(item.folder)}
               </Text>
             </Box>
@@ -140,12 +140,12 @@ function SearchSection({
   return (
     <Box className="flex flex-col gap-2">
       <Box className="flex items-center gap-2">
-        <Search01Icon className="size-4 text-zinc-400" />
-        <Text className="text-xs font-medium text-zinc-300">Memory recall</Text>
+        <Search01Icon className="size-4 text-ink-muted" />
+        <Text className="text-xs font-medium text-ink-body">Memory recall</Text>
         {item.folder && (
           <Box className="flex items-center gap-1">
-            <Folder01Icon className="size-3 text-zinc-600" />
-            <Text className="text-xs text-zinc-500">
+            <Folder01Icon className="size-3 text-ink-ghost" />
+            <Text className="text-xs text-ink-faint">
               {folderLabel(item.folder)}
             </Text>
           </Box>
@@ -165,8 +165,8 @@ function SearchSection({
           ))}
         </Box>
       ) : (
-        <Box className="rounded-2xl bg-zinc-900 p-3">
-          <Paragraph className="text-xs text-zinc-500">
+        <Box className="rounded-2xl bg-inset p-3">
+          <Paragraph className="text-xs text-ink-faint">
             Nothing found for this query
           </Paragraph>
         </Box>
@@ -183,8 +183,8 @@ function UpdateSection({
   return (
     <Box className="flex flex-col gap-2">
       <Box className="flex items-center gap-2">
-        <Edit02Icon className="size-4 text-zinc-400" />
-        <Text className="text-xs font-medium text-zinc-300">
+        <Edit02Icon className="size-4 text-ink-muted" />
+        <Text className="text-xs font-medium text-ink-body">
           Memory updated
         </Text>
       </Box>
@@ -204,8 +204,8 @@ function ForgetSection({
 }>) {
   return (
     <Box className="flex items-center gap-2">
-      <Delete02Icon className="size-4 text-zinc-500" />
-      <Paragraph className="text-sm text-zinc-400">{item.message}</Paragraph>
+      <Delete02Icon className="size-4 text-ink-faint" />
+      <Paragraph className="text-sm text-ink-muted">{item.message}</Paragraph>
     </Box>
   );
 }
@@ -218,34 +218,34 @@ function JournalSection({
   return (
     <Box className="flex flex-col gap-2">
       <Box className="flex items-center gap-2">
-        <BookOpen01Icon className="size-4 text-zinc-400" />
-        <Text className="text-xs font-medium text-zinc-300">Journal</Text>
+        <BookOpen01Icon className="size-4 text-ink-muted" />
+        <Text className="text-xs font-medium text-ink-body">Journal</Text>
         {item.query && (
-          <Text className="truncate text-xs text-zinc-500">{item.query}</Text>
+          <Text className="truncate text-xs text-ink-faint">{item.query}</Text>
         )}
       </Box>
       <Box className="flex flex-col gap-1.5">
         {item.episodes.map((ep) => (
-          <Box key={ep.date} className="rounded-2xl bg-zinc-900 p-3">
-            <Paragraph className="mb-1.5 text-xs font-medium text-zinc-400">
+          <Box key={ep.date} className="rounded-2xl bg-inset p-3">
+            <Paragraph className="mb-1.5 text-xs font-medium text-ink-muted">
               {ep.date}
             </Paragraph>
             <Box className="flex flex-col gap-1">
               {ep.entries.map((entry) => (
                 <Box key={`${entry.time}:${entry.text}`} className="flex gap-2">
                   {entry.time && (
-                    <Text className="shrink-0 text-xs text-zinc-600">
+                    <Text className="shrink-0 text-xs text-ink-ghost">
                       {entry.time}
                     </Text>
                   )}
-                  <Paragraph className="text-sm leading-snug text-zinc-200">
+                  <Paragraph className="text-sm leading-snug text-ink">
                     {entry.text}
                   </Paragraph>
                 </Box>
               ))}
             </Box>
             {ep.summary && (
-              <Paragraph className="mt-2 text-xs leading-relaxed text-zinc-500">
+              <Paragraph className="mt-2 text-xs leading-relaxed text-ink-faint">
                 {ep.summary}
               </Paragraph>
             )}
@@ -271,8 +271,8 @@ function DocumentSection({
     <Box className="flex flex-col gap-2">
       <Box className="flex items-center justify-between gap-2">
         <Box className="flex items-center gap-2">
-          <FileEmpty02Icon className="size-4 text-zinc-400" />
-          <Text className="text-xs font-medium text-zinc-300">
+          <FileEmpty02Icon className="size-4 text-ink-muted" />
+          <Text className="text-xs font-medium text-ink-body">
             {displayName}
           </Text>
         </Box>
@@ -282,7 +282,7 @@ function DocumentSection({
           </Chip>
         )}
       </Box>
-      <Box className="rounded-2xl bg-zinc-900 p-3">
+      <Box className="rounded-2xl bg-inset p-3">
         <Markdown
           content={expanded ? doc.content : preview}
           className="text-sm"
@@ -295,7 +295,7 @@ function DocumentSection({
             variant="text"
             onPress={() => setExpanded((v) => !v)}
             tone="faint"
-            hoverTone="dim"
+            hoverTone="body"
             className="mt-2 min-w-0 text-xs"
           >
             {expanded ? "Show less" : "Show more"}
@@ -323,7 +323,7 @@ export function MemoryCard({ items: rawItems }: MemoryCardProps) {
   if (items.length === 0) return null;
 
   return (
-    <Box className="flex w-full max-w-md flex-col gap-0 overflow-hidden rounded-2xl bg-zinc-800">
+    <Box className="flex w-full max-w-md flex-col gap-0 overflow-hidden rounded-2xl bg-card">
       <Box className="flex flex-col gap-3 p-4">
         {items.map(({ item, index }) => (
           <Box key={`${item.action}-${index}`}>

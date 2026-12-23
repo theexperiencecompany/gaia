@@ -11,23 +11,23 @@ export function BrowserStepRow({ step }: { step: BrowserStepSnapshot }) {
   const openImage = useOpenImage();
   const { screenshot } = step;
   return (
-    <Box className="rounded-2xl bg-zinc-900 p-3">
+    <Box className="rounded-2xl bg-inset p-3">
       <Box className="flex items-start gap-2.5">
-        <Box className="mt-px flex size-5 shrink-0 items-center justify-center rounded-full bg-zinc-800 text-xs font-medium text-zinc-400">
+        <Box className="mt-px flex size-5 shrink-0 items-center justify-center rounded-full bg-chip text-xs font-medium text-ink-muted">
           {step.index}
         </Box>
         <Box className="min-w-0 flex-1">
-          <Paragraph className="text-sm font-medium leading-snug text-zinc-100">
+          <Paragraph className="text-sm font-medium leading-snug text-ink">
             {step.goal}
           </Paragraph>
           {step.url && (
-            <Paragraph className="mt-0.5 truncate text-xs text-zinc-500">
+            <Paragraph className="mt-0.5 truncate text-xs text-ink-faint">
               {step.url}
             </Paragraph>
           )}
         </Box>
         {step.elapsed_ms != null && step.elapsed_ms > 0 && (
-          <Text className="shrink-0 text-xs tabular-nums text-zinc-500">
+          <Text className="shrink-0 text-xs tabular-nums text-ink-faint">
             {formatStepDuration(step.elapsed_ms)}
           </Text>
         )}

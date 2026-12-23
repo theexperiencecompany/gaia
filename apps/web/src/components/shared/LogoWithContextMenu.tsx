@@ -213,10 +213,10 @@ export function LogoWithContextMenu({
         </LinkButton>
       </ContextMenuTrigger>
       {isOpen && (
-        <ContextMenuContent className="rounded-2xl bg-primary-bg/70 p-1.5">
+        <ContextMenuContent className="rounded-2xl bg-glass p-1.5">
           {menuItemsConfig.map((item, index) => {
             const itemClassName =
-              "hover:bg-zinc-700! hover:text-white text-zinc-400 animate-in fade-in slide-in-from-left-2 duration-100";
+              "hover:bg-tint! hover:text-ink-strong text-ink-muted animate-in fade-in slide-in-from-left-2 duration-100";
             const style = {
               animationDelay: `${index * 50}ms`,
               animationFillMode: "both",

@@ -46,8 +46,8 @@ const STATUS_ICON_MAP: Record<
 const STATUS_COLOR: Record<TodoProgressItem["status"], string> = {
   completed: "text-emerald-400",
   in_progress: "text-accent",
-  pending: "text-zinc-600",
-  cancelled: "text-zinc-600",
+  pending: "text-ink-ghost",
+  cancelled: "text-ink-ghost",
 };
 
 function getProgressColor(
@@ -77,7 +77,7 @@ function TaskRow({
         <StatusIcon className={`size-4 ${STATUS_COLOR[todo.status]}`} />
       </Box>
       <Text
-        className={`text-xs leading-relaxed ${todo.status === "cancelled" ? "line-through text-zinc-600" : "text-zinc-300"}`}
+        className={`text-xs leading-relaxed ${todo.status === "cancelled" ? "line-through text-ink-ghost" : "text-ink-body"}`}
       >
         {todo.content}
       </Text>
@@ -162,12 +162,12 @@ function SingleSourceCard({
   const progressColor = getProgressColor(pct);
 
   return (
-    <Box className="mt-2 mb-2 animate-scale-in rounded-3xl bg-zinc-800/70 backdrop-blur-xl p-4 w-full max-w-96">
+    <Box className="mt-2 mb-2 animate-scale-in rounded-3xl bg-glass backdrop-blur-xl p-4 w-full max-w-96">
       <Box className="flex items-center justify-between mb-2">
-        <Text className="text-xs font-medium text-zinc-400">
+        <Text className="text-xs font-medium text-ink-muted">
           {getSourceLabel(source)}
         </Text>
-        <Chip size="sm" variant="soft" className="bg-zinc-700/60">
+        <Chip size="sm" variant="soft" className="bg-control">
           <Chip.Label
             className={toneVariants({ tone: "muted", className: "text-xs" })}
           >
@@ -209,7 +209,7 @@ function MultiSourceAccordion({
   }, [todo_progress]);
 
   return (
-    <Box className="mt-2 mb-2 animate-scale-in rounded-2xl bg-zinc-800/70 backdrop-blur-xl p-1 w-full max-w-96">
+    <Box className="mt-2 mb-2 animate-scale-in rounded-2xl bg-glass backdrop-blur-xl p-1 w-full max-w-96">
       <Accordion defaultExpandedKeys={[defaultExpandedKey]}>
         {activeSources.map((source) => {
           const todos = todo_progress[source].todos;
@@ -225,7 +225,7 @@ function MultiSourceAccordion({
               <Accordion.Heading>
                 <Accordion.Trigger className={accordionStyles.trigger()}>
                   <Box className="flex items-center gap-2 w-full pr-1">
-                    <Text className="text-xs font-medium text-zinc-400 min-w-0 flex-1 truncate">
+                    <Text className="text-xs font-medium text-ink-muted min-w-0 flex-1 truncate">
                       {getSourceLabel(source)}
                     </Text>
                     <ProgressBar
@@ -236,7 +236,7 @@ function MultiSourceAccordion({
                     <Chip
                       size="sm"
                       variant="soft"
-                      className="shrink-0 bg-zinc-700/60"
+                      className="shrink-0 bg-control"
                     >
                       <Chip.Label
                         className={toneVariants({

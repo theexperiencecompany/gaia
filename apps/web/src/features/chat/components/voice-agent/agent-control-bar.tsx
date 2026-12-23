@@ -139,7 +139,7 @@ export function AgentControlBar({
             isDisabled={preConnectCapture}
             onPress={handleMicPress}
             variant="tertiary"
-            tone="white"
+            tone="strong"
             className="h-12 w-14 transition-colors"
           >
             <MicStateIcon className="h-6 w-6" />

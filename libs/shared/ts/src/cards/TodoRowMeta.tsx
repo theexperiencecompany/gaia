@@ -21,7 +21,7 @@ const PRIORITY_CHIP_CLASS: Record<Priority, string> = {
   [Priority.HIGH]: "text-red-400 bg-red-400/10",
   [Priority.MEDIUM]: "text-yellow-400 bg-yellow-400/10",
   [Priority.LOW]: "text-blue-400 bg-blue-400/10",
-  [Priority.NONE]: "text-zinc-500",
+  [Priority.NONE]: "text-ink-faint",
 };
 
 const MUTED = toneVariants({ tone: "muted" });

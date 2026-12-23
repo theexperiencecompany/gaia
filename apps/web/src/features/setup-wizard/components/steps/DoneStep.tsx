@@ -119,7 +119,7 @@ export function DoneStep({ status, catalog }: DoneStepProps) {
             visible: { opacity: 1 },
           }}
           transition={{ duration: 0.35, delay: 0.2 }}
-          className="text-center text-xs text-zinc-500"
+          className="text-center text-xs text-ink-faint"
         >
           Skipped something? You can finish anytime in Settings, under Providers
           & Tools.

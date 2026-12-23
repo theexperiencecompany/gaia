@@ -32,19 +32,19 @@ export function SubTodosSection({
 
   return (
     <section className="space-y-2" aria-label="Sub-todos">
-      <p className="text-xs font-medium text-zinc-400">
+      <p className="text-xs font-medium text-ink-muted">
         Sub-todos ({openCount} open)
       </p>
       {isLoading && <Spinner size="sm" />}
       {isError && (
-        <p className="text-xs text-zinc-500">Couldn't load the sub-todos.</p>
+        <p className="text-xs text-ink-faint">Couldn't load the sub-todos.</p>
       )}
       <ul className="flex flex-col gap-2">
         {subTodos?.map((subTodo) => (
-          <li key={subTodo.id} className="rounded-2xl bg-zinc-800 px-3 py-2">
+          <li key={subTodo.id} className="rounded-2xl bg-card px-3 py-2">
             <Link
               href={`/todos?todoId=${subTodo.id}`}
-              className="text-sm text-zinc-200 hover:underline"
+              className="text-sm text-ink hover:underline"
             >
               {subTodo.title}
             </Link>
@@ -86,7 +86,9 @@ export function SubTodosSection({
                 </Chip>
               )}
             </div>
-            <p className="mt-1 font-mono text-xs text-zinc-500">{subTodo.id}</p>
+            <p className="mt-1 font-mono text-xs text-ink-faint">
+              {subTodo.id}
+            </p>
           </li>
         ))}
       </ul>

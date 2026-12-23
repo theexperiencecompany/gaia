@@ -24,12 +24,10 @@ export const PermissionCard = ({
 }: PermissionCardProps) => (
   <section>
     <div className="mb-1 flex items-center justify-between gap-3">
-      <h3 className="text-sm font-medium text-zinc-200">{title}</h3>
+      <h3 className="text-sm font-medium text-ink">{title}</h3>
       {action}
     </div>
-    <p className="mb-2 text-xs text-zinc-500">{description}</p>
-    <div className={cn("rounded-2xl bg-zinc-800/40 p-2", className)}>
-      {children}
-    </div>
+    <p className="mb-2 text-xs text-ink-faint">{description}</p>
+    <div className={cn("rounded-2xl bg-panel p-2", className)}>{children}</div>
   </section>
 );

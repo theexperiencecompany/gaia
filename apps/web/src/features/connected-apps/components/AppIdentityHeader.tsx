@@ -15,17 +15,17 @@ export function AppIdentityHeader({ app }: AppIdentityHeaderProps) {
           {app.name} wants to connect to your GAIA
         </h2>
         {app.verified ? (
-          <p className="flex items-center gap-1 text-sm text-zinc-400">
+          <p className="flex items-center gap-1 text-sm text-ink-muted">
             <CheckmarkBadge01Icon className="size-4 text-success" />
             Verified by {app.identity_host}
           </p>
         ) : (
-          <p className="flex items-center gap-1 text-sm text-zinc-400">
+          <p className="flex items-center gap-1 text-sm text-ink-muted">
             <Alert02Icon className="size-4 text-warning" />
             Not verified. Only allow it if you trust {app.identity_host}.
           </p>
         )}
-        <p className="text-sm text-zinc-500">
+        <p className="text-sm text-ink-faint">
           You&apos;ll go back to {app.redirect_host} when you&apos;re done.
         </p>
       </div>

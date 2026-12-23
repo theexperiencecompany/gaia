@@ -10,7 +10,7 @@ export const PinCard: React.FC<PinCardProps> = ({ item, conversation_id }) => {
   return (
     <Link
       key={item.id}
-      className="relative flex h-full max-h-[195px] min-h-[150px] flex-col gap-2 overflow-hidden rounded-xl bg-zinc-800 p-3 transition-colors hover:bg-zinc-700"
+      className="relative flex h-full max-h-[195px] min-h-[150px] flex-col gap-2 overflow-hidden rounded-xl bg-card p-3 transition-colors hover:bg-tint"
       href={{
         pathname: `/c/${conversation_id}`,
         query: { messageId: item.id },
@@ -27,7 +27,7 @@ export const PinCard: React.FC<PinCardProps> = ({ item, conversation_id }) => {
         {text.length > 350 ? "..." : ""}
       </div>
 
-      <div className="mt-auto text-xs text-zinc-400" suppressHydrationWarning>
+      <div className="mt-auto text-xs text-ink-muted" suppressHydrationWarning>
         {formatMessageTime(item.at)}
       </div>
     </Link>

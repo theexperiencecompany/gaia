@@ -3,10 +3,10 @@ import type { ComboSectionProps } from "./ComboSections";
 export function ComboHowItWorks({ data, t }: ComboSectionProps) {
   return (
     <section className="mb-16">
-      <h2 className="mb-2 text-3xl font-semibold text-white">
+      <h2 className="mb-2 text-3xl font-semibold text-ink-strong">
         {t("automate.how_to_set_it_up")}
       </h2>
-      <p className="mb-8 text-zinc-400">
+      <p className="mb-8 text-ink-muted">
         {t("automate.connect_in_steps", {
           toolA: data.toolA,
           toolB: data.toolB,
@@ -19,10 +19,10 @@ export function ComboHowItWorks({ data, t }: ComboSectionProps) {
               {index + 1}
             </div>
             <div>
-              <h3 className="mb-1 text-lg font-semibold text-white">
+              <h3 className="mb-1 text-lg font-semibold text-ink-strong">
                 {step.step}
               </h3>
-              <p className="leading-relaxed text-zinc-400">
+              <p className="leading-relaxed text-ink-muted">
                 {step.description}
               </p>
             </div>

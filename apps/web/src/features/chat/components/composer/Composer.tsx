@@ -171,7 +171,7 @@ const Composer: React.FC<MainSearchbarProps> = ({
     <div className="searchbar_container relative flex w-full flex-col justify-center pb-1">
       <div
         ref={searchbarRef}
-        className="searchbar relative transition-[height] z-2 rounded-3xl bg-zinc-800 px-1 pt-1 pb-2"
+        className="searchbar relative transition-[height] z-2 rounded-3xl bg-card px-1 pt-1 pb-2"
       >
         {/* Child of this stacking context; see IntegrationsBanner's file header. */}
         <IntegrationsBanner

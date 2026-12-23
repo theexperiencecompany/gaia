@@ -97,13 +97,13 @@ export function ConfirmActionDialog({
               {config.title}
             </Modal.Header>
             <Modal.Body>
-              <p className="text-sm text-zinc-400">{config.description}</p>
+              <p className="text-sm text-ink-muted">{config.description}</p>
             </Modal.Body>
             <Modal.Footer>
               <GaiaButton
                 variant="tertiary"
-                tone="dim"
-                className="hover:bg-zinc-700"
+                tone="body"
+                className="hover:bg-tint"
                 onPress={() => handleOpenChange(false)}
               >
                 {config.cancelText}

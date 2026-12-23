@@ -36,7 +36,7 @@ export default function OrbDevPage() {
           {large ? "small" : "large"}
         </GaiaButton>
       </div>
-      <p className="font-mono text-xs text-zinc-500">
+      <p className="font-mono text-xs text-ink-faint">
         /dev/orb: GaiaOrb WebGL2 shader playground
       </p>
     </div>

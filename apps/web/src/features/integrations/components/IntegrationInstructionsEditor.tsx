@@ -4,10 +4,10 @@ import { Skeleton } from "@heroui/react";
 import { NoteEditIcon } from "@icons";
 import type { MyIntegrationItem } from "@shared/api/generated";
 import { useState } from "react";
+import { IconTile } from "@/components/shared/IconTile";
 import { ChevronRight } from "@/components/shared/icons";
 import { useInstructions } from "@/features/instructions";
 import { instructionsPreview } from "@/features/integrations/utils/instructionsPreview";
-
 import { IntegrationInstructionsModal } from "./IntegrationInstructionsModal";
 
 interface IntegrationInstructionsEditorProps {
@@ -31,7 +31,7 @@ export const IntegrationInstructionsEditor = ({
 
   if (instructions.isLoading) {
     return (
-      <div className="flex w-full items-center gap-3 rounded-2xl bg-zinc-800/40 p-3">
+      <div className="flex w-full items-center gap-3 rounded-2xl bg-panel p-3">
         <Skeleton className="size-9 rounded-xl" />
         <div className="flex-1 space-y-1.5">
           <Skeleton className="h-3.5 w-32 rounded-lg" />
@@ -46,18 +46,16 @@ export const IntegrationInstructionsEditor = ({
       <button
         type="button"
         onClick={onOpen}
-        className="group flex w-full cursor-pointer items-center gap-3 rounded-2xl bg-zinc-800/40 p-3 text-left transition-colors hover:bg-zinc-800/60"
+        className="group flex w-full cursor-pointer items-center gap-3 rounded-2xl bg-panel p-3 text-left transition-colors hover:bg-card-hover"
       >
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent/15">
+        <IconTile tone="accent">
           <NoteEditIcon className="size-5 text-accent" />
-        </div>
+        </IconTile>
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-zinc-100">
-            Custom instructions
-          </p>
-          <p className="truncate text-xs text-zinc-500">{subtitle}</p>
+          <p className="text-sm font-medium text-ink">Custom instructions</p>
+          <p className="truncate text-xs text-ink-faint">{subtitle}</p>
         </div>
-        <ChevronRight className="size-4 shrink-0 text-zinc-500 transition-transform group-hover:translate-x-0.5" />
+        <ChevronRight className="size-4 shrink-0 text-ink-faint transition-transform group-hover:translate-x-0.5" />
       </button>
 
       <IntegrationInstructionsModal

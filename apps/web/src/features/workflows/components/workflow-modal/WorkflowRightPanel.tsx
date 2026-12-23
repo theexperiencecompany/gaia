@@ -50,7 +50,7 @@ export default function WorkflowRightPanel({
       >
         <Tabs.List
           aria-label="Workflow info tabs"
-          className="w-full overflow-x-hidden bg-zinc-800/80 p-1"
+          className="w-full overflow-x-hidden bg-card p-1"
         >
           <Tabs.Tab
             id="steps"

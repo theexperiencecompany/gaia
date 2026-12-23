@@ -48,7 +48,7 @@ function BotCard({
   setupCommand,
 }: BotConfig) {
   return (
-    <div className="@container flex flex-col items-start gap-5 rounded-3xl bg-zinc-900/50 p-4 text-left group hover:bg-zinc-900 transition">
+    <div className="@container flex flex-col items-start gap-5 rounded-3xl bg-panel p-4 text-left group hover:bg-tint transition">
       <div className="flex w-full items-start gap-2 flex-col">
         <div className="relative h-15 w-15 shrink-0 group-hover:scale-110 group-hover:-rotate-10 transition duration-100">
           <Image
@@ -59,16 +59,16 @@ function BotCard({
             className="h-full w-full object-contain"
           />
         </div>
-        <h2 className="font-medium text-white text-xl">{name}</h2>
-        <p className="text-sm text-zinc-400">{description}</p>
-        <p className="text-sm text-zinc-500">{BOT_PLATFORM_REACH[id]}</p>
+        <h2 className="font-medium text-ink-strong text-xl">{name}</h2>
+        <p className="text-sm text-ink-muted">{description}</p>
+        <p className="text-sm text-ink-faint">{BOT_PLATFORM_REACH[id]}</p>
       </div>
       {setupCommand && (
         <div className="flex w-full flex-col gap-2">
-          <p className="text-sm text-zinc-500">
+          <p className="text-sm text-ink-faint">
             Not set up on this instance. On the server, run:
           </p>
-          <div className="flex w-full items-center gap-2 rounded-lg bg-zinc-800 py-1 pr-1 pl-3 text-zinc-200">
+          <div className="flex w-full items-center gap-2 rounded-lg bg-chip py-1 pr-1 pl-3 text-ink">
             <code className="min-w-0 flex-1 truncate font-mono text-xs">
               {setupCommand}
             </code>
@@ -127,16 +127,16 @@ export default function BotsPage() {
           ))}
         </div>
         <div className="flex flex-col items-center gap-3">
-          <h1 className="mt-2 text-center font-serif text-4xl font-medium text-white sm:text-6xl">
+          <h1 className="mt-2 text-center font-serif text-4xl font-medium text-ink-strong sm:text-6xl">
             Your AI, Where You Already Work
           </h1>
-          <p className="max-w-xl text-center text-lg text-zinc-400">
+          <p className="max-w-xl text-center text-lg text-ink-muted">
             Chat, delegate tasks, and get answers, right inside Discord,
             Telegram, Slack, WhatsApp, or iMessage.
           </p>
           <Link
             href="/ai-assistant-whatsapp-telegram-imessage"
-            className="text-sm text-zinc-500 underline underline-offset-2 hover:text-zinc-300"
+            className="text-sm text-ink-faint underline underline-offset-2 hover:text-ink-body"
           >
             What GAIA can do on WhatsApp, Telegram and iMessage
           </Link>

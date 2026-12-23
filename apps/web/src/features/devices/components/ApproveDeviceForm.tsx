@@ -61,11 +61,11 @@ export function ApproveDeviceForm() {
 
   if (approved) {
     return (
-      <div className="flex flex-col items-center gap-4 rounded-2xl bg-zinc-800 p-8 text-center">
+      <div className="flex flex-col items-center gap-4 rounded-2xl bg-card p-8 text-center">
         <CheckmarkCircle02Icon className="size-10 text-success" />
         <div className="flex flex-col gap-1">
           <h2 className="text-lg font-medium">Device paired</h2>
-          <p className="text-pretty text-sm text-zinc-400">
+          <p className="text-pretty text-sm text-ink-muted">
             &ldquo;{approved}&rdquo; is now linked. Head back to your terminal
             to finish choosing what it exposes, then run{" "}
             <span className="font-mono">{BRIDGE_UP_COMMAND}</span> to connect.
@@ -82,10 +82,10 @@ export function ApproveDeviceForm() {
   }
 
   return (
-    <div className="flex flex-col rounded-2xl bg-zinc-800 p-6">
+    <div className="flex flex-col rounded-2xl bg-card p-6">
       <header className="flex gap-3.5 pb-5">
-        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-zinc-900">
-          <ComputerIcon className="size-5 text-zinc-300" />
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-inset">
+          <ComputerIcon className="size-5 text-ink-body" />
         </div>
         <div className="flex flex-col gap-1 pt-0.5">
           <div className="flex items-center gap-2">
@@ -94,7 +94,7 @@ export function ApproveDeviceForm() {
               Beta
             </Chip>
           </div>
-          <p className="text-pretty text-sm text-zinc-400">
+          <p className="text-pretty text-sm text-ink-muted">
             {cameFromCli
               ? "Confirm the code from your terminal to link this machine to your account."
               : "Connect a machine so GAIA can reach its local MCP servers and files."}
@@ -114,10 +114,7 @@ export function ApproveDeviceForm() {
       )}
 
       <div className="flex flex-col gap-3 pt-5">
-        <label
-          htmlFor="pairing-code"
-          className="text-sm font-medium text-zinc-100"
-        >
+        <label htmlFor="pairing-code" className="text-sm font-medium text-ink">
           Pairing code
         </label>
         <PairingCodeInput

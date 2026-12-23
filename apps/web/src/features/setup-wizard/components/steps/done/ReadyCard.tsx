@@ -18,7 +18,7 @@ export function ReadyCard({ connectedLlmCards }: ReadyCardProps) {
     <m.div
       variants={CARD_VARIANTS}
       transition={CARD_TRANSITION}
-      className="w-full rounded-2xl bg-zinc-800 p-6 text-center"
+      className="w-full rounded-2xl bg-card p-6 text-center"
     >
       <m.div
         initial={{ opacity: 0, scale: 0.6, rotate: -12 }}
@@ -36,14 +36,14 @@ export function ReadyCard({ connectedLlmCards }: ReadyCardProps) {
       <m.p
         variants={ITEM_VARIANTS}
         transition={{ duration: 0.35, delay: 0.22 }}
-        className="mt-4 text-xl font-semibold tracking-tight text-zinc-100"
+        className="mt-4 text-xl font-semibold tracking-tight text-ink"
       >
         You're ready to chat
       </m.p>
       <m.p
         variants={ITEM_VARIANTS}
         transition={{ duration: 0.35, delay: 0.28 }}
-        className="mx-auto mt-1 max-w-sm text-sm leading-relaxed text-zinc-400"
+        className="mx-auto mt-1 max-w-sm text-sm leading-relaxed text-ink-muted"
       >
         Connected and ready to help. Try one of the prompts below or start
         chatting on your own.
@@ -52,21 +52,21 @@ export function ReadyCard({ connectedLlmCards }: ReadyCardProps) {
         <m.div
           variants={ITEM_VARIANTS}
           transition={{ duration: 0.35, delay: 0.34 }}
-          className="mt-4 inline-flex items-center gap-2 rounded-full bg-zinc-900 px-3 py-1.5"
+          className="mt-4 inline-flex items-center gap-2 rounded-full bg-inset px-3 py-1.5"
         >
           <ProviderFavicon src={primaryLlm.favicon_url} size={16} />
-          <span className="text-xs font-medium text-zinc-200">
+          <span className="text-xs font-medium text-ink">
             Connected to {primaryLlm.label}
           </span>
-          <span className="h-3 w-px bg-zinc-700" />
+          <span className="h-3 w-px bg-control" />
           <span className="flex items-center gap-1 text-xs text-emerald-400">
             <Tick02Icon height={12} className="shrink-0" />
             Ready
           </span>
           {connectedLlmCards.length > 1 && (
             <>
-              <span className="h-3 w-px bg-zinc-700" />
-              <span className="text-xs text-zinc-500">
+              <span className="h-3 w-px bg-control" />
+              <span className="text-xs text-ink-faint">
                 +{connectedLlmCards.length - 1} more
               </span>
             </>

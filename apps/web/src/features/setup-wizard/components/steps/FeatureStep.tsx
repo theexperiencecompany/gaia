@@ -25,7 +25,7 @@ interface FeatureStepProps {
 
 export function FeatureStep({ feature, status, catalog }: FeatureStepProps) {
   return (
-    <m.div className="w-full rounded-2xl bg-zinc-900 p-4" {...MOTION_FADE_UP}>
+    <m.div className="w-full rounded-2xl bg-panel p-4" {...MOTION_FADE_UP}>
       <FeatureProviderPicker
         group={resolveFeatureGroup(feature, catalog, status)}
         catalog={catalog}

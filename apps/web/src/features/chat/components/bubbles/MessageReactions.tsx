@@ -17,7 +17,7 @@ interface MessageReactionsProps {
 }
 
 const POP_EASE = [0.34, 1.56, 0.64, 1] as const;
-const PAGE_BG_RING = `0 0 0 ${REACTION_RING_PX}px var(--color-primary-bg)`;
+const PAGE_BG_RING = `0 0 0 ${REACTION_RING_PX}px var(--color-page)`;
 
 /**
  * iMessage tapback GAIA leaves on a user's bubble: a badge on the bubble's top

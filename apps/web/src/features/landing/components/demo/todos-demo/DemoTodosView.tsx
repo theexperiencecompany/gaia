@@ -30,14 +30,14 @@ const priorityRingColors = {
   high: "border-red-500",
   medium: "border-yellow-500",
   low: "border-blue-500",
-  none: "border-zinc-500",
+  none: "border-ink-ghost",
 } as const;
 
 const priorityChipClassNames = {
   high: "text-red-400 bg-red-400/10",
   medium: "text-yellow-400 bg-yellow-400/10",
   low: "text-blue-400 bg-blue-400/10",
-  none: "text-zinc-500",
+  none: "text-ink-faint",
 } as const;
 
 function formatDueDate(dateString: string): string {
@@ -76,7 +76,7 @@ function DemoTodoItem({
   return (
     <button
       type="button"
-      className={`block w-full cursor-pointer p-4 pl-5 text-left transition-all hover:bg-zinc-800/50 ${isSelected ? "bg-accent/5" : ""} ${todo.completed ? "opacity-30" : ""}`}
+      className={`block w-full cursor-pointer p-4 pl-5 text-left transition-all hover:bg-tint ${isSelected ? "bg-accent/5" : ""} ${todo.completed ? "opacity-30" : ""}`}
       onClick={onClick}
     >
       <div className="flex h-full items-start gap-3">
@@ -92,12 +92,12 @@ function DemoTodoItem({
         {/* Content */}
         <div className="min-w-0 flex-1">
           <h4
-            className={`text-base font-medium ${todo.completed ? "text-zinc-500 line-through" : ""}`}
+            className={`text-base font-medium ${todo.completed ? "text-ink-faint line-through" : ""}`}
           >
             {todo.title}
           </h4>
           {todo.description && (
-            <p className="mt-1 text-xs text-zinc-500">{todo.description}</p>
+            <p className="mt-1 text-xs text-ink-faint">{todo.description}</p>
           )}
 
           {/* Metadata chips */}
@@ -247,7 +247,7 @@ function DemoFieldChip({
   return (
     <button
       type="button"
-      className={`flex h-7 items-center gap-1 rounded-lg px-2 text-xs transition-colors ${color ? "" : "bg-zinc-800 text-zinc-500"} hover:bg-zinc-700 cursor-pointer`}
+      className={`flex h-7 items-center gap-1 rounded-lg px-2 text-xs transition-colors ${color ? "" : "bg-card text-ink-faint"} hover:bg-tint cursor-pointer`}
       style={color ? { backgroundColor: `${color}20`, color } : undefined}
     >
       {icon}
@@ -289,10 +289,8 @@ function DemoWorkflowSteps({ steps }: { steps: DemoWorkflowStep[] }) {
                     </Chip.Label>
                   </Chip>
                 </div>
-                <p className="text-xs font-medium text-zinc-100">
-                  {step.title}
-                </p>
-                <p className="text-xs leading-relaxed text-zinc-400">
+                <p className="text-xs font-medium text-ink">{step.title}</p>
+                <p className="text-xs leading-relaxed text-ink-muted">
                   {step.description}
                 </p>
               </div>
@@ -322,7 +320,7 @@ function DemoTodoFieldChips({ todo }: { todo: DemoTodo }) {
           <Folder02Icon
             width={16}
             height={16}
-            style={{ color: project?.color || "#71717a" }}
+            style={{ color: project?.color || "var(--color-ink-faint)" }}
           />
         }
         label={project?.name}
@@ -333,7 +331,7 @@ function DemoTodoFieldChips({ todo }: { todo: DemoTodo }) {
           <Flag02Icon
             width={16}
             height={16}
-            style={{ color: priorityColor || "#71717a" }}
+            style={{ color: priorityColor || "var(--color-ink-faint)" }}
           />
         }
         label={
@@ -378,7 +376,7 @@ function DemoTodoSidebar({
 }) {
   return (
     <div
-      className="flex h-full w-[300px] shrink-0 flex-col border-l border-zinc-800"
+      className="flex h-full w-[300px] shrink-0 flex-col border-l border-line"
       style={{ backgroundColor: "#141414" }}
     >
       <div className="flex shrink-0 items-center justify-end px-3 pt-2">
@@ -386,7 +384,7 @@ function DemoTodoSidebar({
           type="button"
           onClick={onClose}
           aria-label="Close"
-          className="flex h-7 w-7 items-center justify-center rounded-md text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-300"
+          className="flex h-7 w-7 items-center justify-center rounded-md text-ink-faint transition-colors hover:bg-tint hover:text-ink-body"
         >
           ✕
         </button>
@@ -403,7 +401,7 @@ function DemoTodoSidebar({
               )}
             </div>
             <h2
-              className={`cursor-pointer text-2xl leading-tight font-medium transition-colors hover:text-zinc-200 ${todo.completed ? "text-zinc-500 line-through" : "text-zinc-100"}`}
+              className={`cursor-pointer text-2xl leading-tight font-medium transition-colors hover:text-ink ${todo.completed ? "text-ink-faint line-through" : "text-ink"}`}
             >
               {todo.title}
             </h2>
@@ -411,7 +409,7 @@ function DemoTodoSidebar({
 
           {/* Description */}
           <p
-            className={`cursor-pointer text-sm leading-relaxed transition-colors hover:text-zinc-300 ${todo.completed ? "text-zinc-600" : "text-zinc-400"}`}
+            className={`cursor-pointer text-sm leading-relaxed transition-colors hover:text-ink-body ${todo.completed ? "text-ink-ghost" : "text-ink-muted"}`}
           >
             {todo.description || "Add a description..."}
           </p>
@@ -419,9 +417,9 @@ function DemoTodoSidebar({
           <DemoTodoFieldChips todo={todo} />
 
           {/* Checklist section */}
-          <div className="border-y border-zinc-800 py-4">
+          <div className="border-y border-line py-4">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-sm font-medium text-zinc-300">
+              <span className="text-sm font-medium text-ink-body">
                 Checklist
                 {todo.subtasks.length > 0 &&
                   ` (${todo.subtasks.filter((s) => s.completed).length}/${todo.subtasks.length})`}
@@ -430,13 +428,13 @@ function DemoTodoSidebar({
             {todo.subtasks.map((st) => (
               <div
                 key={st.id}
-                className="flex items-center gap-2 rounded-lg p-2 hover:bg-zinc-800/50"
+                className="flex items-center gap-2 rounded-lg p-2 hover:bg-tint"
               >
                 <div
-                  className={`h-3.5 w-3.5 shrink-0 rounded-full border ${st.completed ? "border-green-500 bg-green-500" : "border-dashed border-zinc-500"}`}
+                  className={`h-3.5 w-3.5 shrink-0 rounded-full border ${st.completed ? "border-green-500 bg-green-500" : "border-dashed border-ink-ghost"}`}
                 />
                 <span
-                  className={`text-sm ${st.completed ? "text-zinc-500 line-through" : "text-zinc-300"}`}
+                  className={`text-sm ${st.completed ? "text-ink-faint line-through" : "text-ink-body"}`}
                 >
                   {st.title}
                 </span>
@@ -444,8 +442,8 @@ function DemoTodoSidebar({
             ))}
             {/* Add checklist item placeholder */}
             <div className="mt-2 flex items-center gap-2 rounded-lg px-2 py-1.5">
-              <PlusSignIcon width={14} height={14} className="text-zinc-600" />
-              <span className="text-sm text-zinc-600">
+              <PlusSignIcon width={14} height={14} className="text-ink-ghost" />
+              <span className="text-sm text-ink-ghost">
                 Add checklist item...
               </span>
             </div>
@@ -455,8 +453,8 @@ function DemoTodoSidebar({
           {todo.workflow_steps && todo.workflow_steps.length > 0 && (
             <div className="space-y-3">
               <div className="flex items-center gap-1.5">
-                <ZapIcon width={16} height={16} className="text-zinc-400" />
-                <span className="text-sm font-normal text-zinc-400">
+                <ZapIcon width={16} height={16} className="text-ink-muted" />
+                <span className="text-sm font-normal text-ink-muted">
                   Suggested Workflow
                 </span>
               </div>
@@ -468,7 +466,7 @@ function DemoTodoSidebar({
 
       {/* Footer: created date + delete */}
       <div className="flex items-center justify-between p-3">
-        <span className="text-xs text-zinc-600">
+        <span className="text-xs text-ink-ghost">
           Created{" "}
           {formatDistanceToNow(new Date(todo.created_at), {
             addSuffix: true,
@@ -502,7 +500,7 @@ export default function DemoTodosView() {
     <div className="flex h-full w-full">
       {/* Main todo list */}
       <div className="min-w-0 flex-1 overflow-y-auto px-4">
-        <div className="w-full space-y-1 divide-y divide-zinc-800 py-4">
+        <div className="w-full space-y-1 divide-y divide-line py-4">
           {sortedTodos.map((todo) => (
             <DemoTodoItem
               key={todo.id}

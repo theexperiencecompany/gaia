@@ -29,7 +29,7 @@ export function IntegrationToolsHeading({
 }: IntegrationToolsHeadingProps) {
   if (showToolsSkeleton) {
     return (
-      <h2 className="mt-3 text-sm font-medium text-zinc-300 relative right-1">
+      <h2 className="mt-3 text-sm font-medium text-ink-body relative right-1">
         {isSettling ? "Setting up tools" : "Available tools"}
       </h2>
     );
@@ -47,7 +47,7 @@ export function IntegrationToolsHeading({
     <div className="relative right-1 mt-3">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <h2 className="text-sm font-medium text-zinc-300">Available tools</h2>
+          <h2 className="text-sm font-medium text-ink-body">Available tools</h2>
           {/* Sized off its own height so a one-digit count is a circle
               rather than the default pill, and longer counts grow. */}
           <Chip

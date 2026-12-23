@@ -24,32 +24,30 @@ const EMAIL_TOOLS: ToolStep[] = [
 
 function DraftReplyCard() {
   return (
-    <div className="rounded-2xl bg-zinc-800 p-4 w-fit min-w-[400px]">
+    <div className="rounded-2xl bg-card p-4 w-fit min-w-[400px]">
       <div className="mb-3 flex items-center gap-2">
         {getToolCategoryIcon("gmail", {
           width: 16,
           height: 16,
           showBackground: false,
         })}
-        <span className="text-[11px] font-medium text-zinc-400">
+        <span className="text-[11px] font-medium text-ink-muted">
           Draft reply ready to send
         </span>
       </div>
-      <div className="rounded-2xl bg-zinc-900 p-3 space-y-2">
+      <div className="rounded-2xl bg-inset p-3 space-y-2">
         <div className="flex items-baseline gap-2">
-          <span className="text-xs text-zinc-500 w-14 shrink-0">To</span>
-          <span className="text-sm text-zinc-200">
-            sarah.chen@sequoiacap.com
-          </span>
+          <span className="text-xs text-ink-faint w-14 shrink-0">To</span>
+          <span className="text-sm text-ink">sarah.chen@sequoiacap.com</span>
         </div>
         <div className="flex items-baseline gap-2">
-          <span className="text-xs text-zinc-500 w-14 shrink-0">Subject</span>
-          <span className="text-sm text-zinc-200">
+          <span className="text-xs text-ink-faint w-14 shrink-0">Subject</span>
+          <span className="text-sm text-ink">
             Re: Series A, scheduling next week
           </span>
         </div>
-        <div className="border-t border-zinc-800 pt-2">
-          <p className="text-xs text-zinc-400 leading-relaxed">
+        <div className="border-t border-line pt-2">
+          <p className="text-xs text-ink-muted leading-relaxed">
             Hi Sarah, thanks for reaching out. I'd love to connect next week.
             Tuesday or Wednesday afternoon works best for me. Happy to do 30
             minutes to discuss the round. I'll send a calendar invite once you
@@ -89,22 +87,22 @@ const EMAIL_SUMMARIES = [
 
 function EmailSummaryCard() {
   return (
-    <div className="rounded-2xl bg-zinc-800 p-4 w-fit min-w-[400px]">
+    <div className="rounded-2xl bg-card p-4 w-fit min-w-[400px]">
       <div className="mb-3 flex items-center gap-2">
         {getToolCategoryIcon("gmail", {
           width: 16,
           height: 16,
           showBackground: false,
         })}
-        <span className="text-[11px] font-medium text-zinc-400">
+        <span className="text-[11px] font-medium text-ink-muted">
           Top 3 unread emails
         </span>
       </div>
       <div className="space-y-2">
         {EMAIL_SUMMARIES.map((email) => (
-          <div key={email.id} className="rounded-2xl bg-zinc-900 p-3">
+          <div key={email.id} className="rounded-2xl bg-inset p-3">
             <div className="flex items-center justify-between gap-2 mb-1">
-              <span className="text-sm font-medium text-zinc-200">
+              <span className="text-sm font-medium text-ink">
                 {email.sender}
               </span>
               {email.urgency === "urgent" && (
@@ -113,8 +111,8 @@ function EmailSummaryCard() {
                 </span>
               )}
             </div>
-            <p className="text-xs text-zinc-400">{email.subject}</p>
-            <p className="text-xs text-zinc-500 mt-0.5">{email.preview}</p>
+            <p className="text-xs text-ink-muted">{email.subject}</p>
+            <p className="text-xs text-ink-faint mt-0.5">{email.preview}</p>
           </div>
         ))}
       </div>

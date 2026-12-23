@@ -100,7 +100,7 @@ export function WizardSteps({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-primary-bg backdrop-blur-2xl">
+    <div className="fixed inset-0 z-50 flex flex-col bg-page backdrop-blur-2xl">
       <div
         aria-hidden
         className="pointer-events-none absolute inset-0 z-0 bg-center bg-cover opacity-40"
@@ -122,7 +122,7 @@ export function WizardSteps({
               transition={{ duration: 0.3, ease: "easeOut" }}
             >
               <div className="flex items-center gap-3">
-                <h1 className="text-2xl font-semibold tracking-tight text-white">
+                <h1 className="text-2xl font-semibold tracking-tight text-ink-strong">
                   {step.title}
                 </h1>
                 {step.optional && (
@@ -131,7 +131,7 @@ export function WizardSteps({
                   </Chip>
                 )}
               </div>
-              <p className="mt-3 mb-8 text-sm leading-relaxed text-zinc-400">
+              <p className="mt-3 mb-8 text-sm leading-relaxed text-ink-muted">
                 {step.subtitle}
               </p>
             </m.div>

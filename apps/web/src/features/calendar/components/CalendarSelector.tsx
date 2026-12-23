@@ -15,12 +15,12 @@ function CalendarChip({ calendar, selected, onSelect }: CalendarChipProps) {
   return (
     <button
       type="button"
-      className="relative min-w-full cursor-pointer rounded-lg px-2 text-left transition hover:bg-zinc-800"
+      className="relative min-w-full cursor-pointer rounded-lg px-2 text-left transition hover:bg-tint"
       aria-label={`Toggle calendar ${calendar.summary ?? ""}`}
       onClick={() => onSelect(calendar.id)}
     >
       <Chip
-        className={toneVariants({ tone: selected ? "dim" : "subtle" })}
+        className={toneVariants({ tone: selected ? "body" : "ghost" })}
         variant="tertiary"
       >
         <div
@@ -65,7 +65,7 @@ export default function CalendarSelector({
             />
           ))
       ) : (
-        <div className="p-3 text-sm text-zinc-400">You have no Calendars</div>
+        <div className="p-3 text-sm text-ink-muted">You have no Calendars</div>
       )}
     </div>
   );
