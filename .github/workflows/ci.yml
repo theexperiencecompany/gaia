@@ -14,7 +14,7 @@ name: CI
 #   full — merge_group, a master push with no green queue run, dispatch:
 #          everything above plus the integration/bridge/browser slices
 #          (regression-proof for service-tier tests rides the integration
-#          slice; lint-python proves the unit-tier ones on every push), the dependency
+#          slice; verify-contracts proves the unit-tier ones on every push), the dependency
 #          audit, the scans, the image build, the self-host end to end and
 #          coverage; on master the
 #          deploy phases.
@@ -586,8 +586,9 @@ jobs:
           status: ${{ job.status }}
           name: verify-python
 
-  # ── verify-contracts: CrossHair over the pure functions' properties ──────
-  # Beside the protocol models it shared 4 vCPUs with TLC, and each took twice as long.
+  # ── verify-contracts: CrossHair over the pure functions' properties, and the unit-tier
+  # regression-proof. Beside the protocol models, CrossHair shared 4 vCPUs with TLC and each took
+  # twice as long; in lint-python, regression-proof ended the job at 6-7 min, last of the batch.
   verify-contracts:
     name: verify-contracts
     needs: [detect]
@@ -1259,7 +1260,7 @@ jobs:
       # nothing. Against the change's own base (a merge group's base commit),
       # never master: a stacked change would be charged with every regression
       # test the changes below it added. Here only the tests that need the
-      # services this slice has; lint-python's ci:regression-proof proves the
+      # services this slice has; verify-contracts' ci:regression-proof proves the
       # rest on every push. Its own verdict uploads below.
       - name: Changed regression tests must fail on base
         if: ${{ !cancelled() && env.SLICE_NAME == 'integration' && (github.event_name == 'pull_request' || env.CI_EVENT == 'merge_group') }}
