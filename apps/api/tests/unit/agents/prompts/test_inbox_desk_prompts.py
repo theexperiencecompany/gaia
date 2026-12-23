@@ -203,8 +203,8 @@ def test_a_discarded_nudge_is_not_drafted_again_for_the_same_follow_up() -> None
 def test_a_reply_that_only_lacks_the_users_yes_is_drafted_as_that_yes() -> None:
     """Regression: a flat was held for two hours and GAIA only asked, with no confirmation ready to send."""
     assert (
-        "the other side only wants it confirmed, draft the confirmation, even when you also have "
-        "to ask them: sending it is how they agree"
+        "When the other side only wants the user to confirm what the user asked for, draft that "
+        "confirmation."
     ) in todo_prompts.REPLY_DRAFT_RULE
 
 

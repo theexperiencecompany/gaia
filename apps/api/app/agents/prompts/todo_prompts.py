@@ -435,9 +435,8 @@ REPLY_DRAFT_RULE = (
     "never a second when the first call returned a draft id or the thread already shows one. A meeting or time request is answered from "
     "the user's calendar when a connected calendar app is available: check that slot with its "
     "existing tools and draft a yes when it is free, or two free times when it is not, found by "
-    "checking the rest of that day and the next. When the user asked for something and the other "
-    "side only wants it confirmed, draft the confirmation, even when you also have to ask them: "
-    "sending it is how they agree. Draft nothing only when a fact or file "
+    "checking the rest of that day and the next. When the other side only wants the user to confirm "
+    "what the user asked for, draft that confirmation. Draft nothing only when a fact or file "
     "only the user has is missing, and name it as the item's status."
 )
 
