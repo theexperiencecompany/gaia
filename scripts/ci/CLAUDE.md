@@ -427,7 +427,7 @@ therefore a strict improvement, not a prerequisite. The gate downloads every
 Every check is an nx target whose `metadata.ci` names its ci.yml job, its status
 (`check`, `area`) and, when it is not every event's, its `events`/`branch`
 (tools/ci/project.json for the repo-wide checks, the code projects' targets for
-`api:type-check`, `web:build`, …). detect publishes each job's affected tasks
+`api:type-check`, `desktop:build`, …). detect publishes each job's affected tasks
 (`job_tasks`); `runner.py run-job <job>` runs them through `nx_affected.run`: a
 `parallelism: false` target (it rewrites tracked files) first and alone, targets whose
 `metadata.ci` names the same `shares` (the database gates all take the job's one

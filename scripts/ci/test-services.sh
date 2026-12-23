@@ -239,6 +239,24 @@ build_postgres_image() {
   done
 }
 
+# _bring_up <name> <spec> <start_fn> <image command...>: get a service's image, then start
+# its container unless one runs with this configuration. One that is stopped (box rebooted
+# mid-pull, `docker stop`) or runs with another fingerprint is recreated, so a flag bump applies.
+_bring_up() {
+  local name="$1" spec="$2" start_fn="$3"
+  shift 3
+  "$@" || return 1
+  if container_running "$name"; then
+    if [ "$(container_config "$name")" = "$(_fingerprint "$spec")" ]; then
+      echo "${name}: already running"
+      return 0
+    fi
+    ci_warn "${name}: running with stale configuration — recreating so the current flags apply"
+  fi
+  docker rm -f "$name" >/dev/null 2>&1 || true
+  "$start_fn"
+}
+
 # ── readiness probes ──────────────────────────────────────────────────────
 
 pg_probe() { docker exec "$PG_NAME" pg_isready -U gaia -d gaia_test; }
@@ -387,44 +405,22 @@ cmd_up() {
     ci_warn "flock not available — concurrent 'up' calls on a cold box may race"
   fi
 
-  ci_group "Pull and build service images (parallel)"
-  local pull_pids=() pull_failed=0 image pid
-  build_postgres_image &
-  pull_pids+=("$!")
-  for image in "$REDIS_IMAGE" "$RABBITMQ_IMAGE"; do
-    pull_with_retry "$image" &
-    pull_pids+=("$!")
-  done
+  # Each service fetches its image and starts on its own: RabbitMQ boots while the
+  # Postgres image still builds, instead of after it.
+  ci_group "Start missing or stale containers (parallel)"
+  local pids=() failed=0 pid
+  _bring_up "$PG_NAME" "$(_pg_spec)" start_postgres build_postgres_image &
+  pids+=("$!")
+  _bring_up "$REDIS_NAME" "$(_redis_spec)" start_redis pull_with_retry "$REDIS_IMAGE" &
+  pids+=("$!")
+  _bring_up "$RABBITMQ_NAME" "$(_rabbitmq_spec)" start_rabbitmq pull_with_retry "$RABBITMQ_IMAGE" &
+  pids+=("$!")
   # A bare `wait` swallows background exit codes; wait on each PID so a pull
-  # that exhausted its retries fails here instead of inside `docker run`.
-  for pid in "${pull_pids[@]}"; do
-    wait "$pid" || pull_failed=1
+  # that exhausted its retries fails here.
+  for pid in "${pids[@]}"; do
+    wait "$pid" || failed=1
   done
-  ((pull_failed == 0)) || ci_die "One or more service images could not be pulled or built"
-  ci_endgroup
-
-  # Start what is missing, and RECONCILE what no longer matches. A container
-  # that exists but is stopped (box rebooted mid-pull, someone ran `docker
-  # stop`) is removed and recreated rather than started; a running container
-  # whose config fingerprint differs from what this script would start now is
-  # also recreated, under the lock, so a flag bump takes effect.
-  ci_group "Start missing or stale containers"
-  local i name spec start_fn
-  local names=("$PG_NAME" "$REDIS_NAME" "$RABBITMQ_NAME")
-  local specs=("$(_pg_spec)" "$(_redis_spec)" "$(_rabbitmq_spec)")
-  local starts=(start_postgres start_redis start_rabbitmq)
-  for i in "${!names[@]}"; do
-    name="${names[$i]}"; spec="${specs[$i]}"; start_fn="${starts[$i]}"
-    if container_running "$name"; then
-      if [ "$(container_config "$name")" = "$(_fingerprint "$spec")" ]; then
-        echo "${name}: already running"
-        continue
-      fi
-      ci_warn "${name}: running with stale configuration — recreating so the current flags apply"
-    fi
-    docker rm -f "$name" >/dev/null 2>&1 || true
-    "$start_fn"
-  done
+  ((failed == 0)) || ci_die "One or more test services could not be pulled, built or started"
   ci_endgroup
 
   ci_group "Wait for readiness"
@@ -599,7 +595,9 @@ cmd_down() {
 # mutex, so the caller waits its turn on the bounded path. The mutex serialises
 # reapers and the owner is read again under it: a lock retaken since the caller
 # looked is live. Its critical section takes microseconds, so a mutex older than
-# a minute belongs to a reaper that died and is cleared.
+# a minute belongs to a reaper that died and is cleared. A lock in /tmp can only be
+# deleted by the account that made it, so one this account cannot delete ends the
+# run: waiting never frees it.
 reap_dead_lane() {
   local lock="$1" dead="$2"
   if ! mkdir "${lock}.reap" 2>/dev/null; then
@@ -607,16 +605,25 @@ reap_dead_lane() {
     return 1
   fi
   if [ "$(readlink "$lock" 2>/dev/null || true)" = "$dead" ]; then
-    rm -f "$lock"
+    rm -f "$lock" 2>/dev/null || true
+    if [ "$(readlink "$lock" 2>/dev/null || true)" = "$dead" ]; then
+      rmdir "${lock}.reap"
+      ci_die "lane ${RUNNER_INDEX} is blocked by a lock whose run (pid ${dead}) has ended, and only user $(lock_user "$lock") can delete it. As that user: rm ${lock}. Or take another lane: set RUNNER_INDEX to one from 0 to ${MAX_LANE}."
+    fi
   fi
   rmdir "${lock}.reap"
 }
+
+lock_user() { python3 -c 'import os, pwd, sys; print(pwd.getpwuid(os.lstat(sys.argv[1]).st_uid).pw_name)' "$1"; }
+
+# ps, not `kill -0`, which refuses another account's live process and so reads it as dead.
+is_running() { ps -p "$1" >/dev/null 2>&1; }
 
 acquire_lane() {
   local lock="$1" waited=0 owner
   until ln -s "$$" "$lock" 2>/dev/null; do
     owner="$(readlink "$lock" 2>/dev/null || true)"
-    if [ -n "$owner" ] && ! kill -0 "$owner" 2>/dev/null; then
+    if [ -n "$owner" ] && ! is_running "$owner"; then
       reap_dead_lane "$lock" "$owner" && continue
     fi
     ((waited < LANE_LOCK_WAIT_SECS)) || ci_die "lane ${RUNNER_INDEX} is still held by pid ${owner:-?} after ${LANE_LOCK_WAIT_SECS}s (lock ${lock})"

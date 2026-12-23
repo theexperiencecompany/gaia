@@ -8,7 +8,7 @@ name: CI
 # Tiers, decided once by `detect` (`tier` output):
 #   fast — every PR push: detect, lint-node (with the
 #          repo-wide policy checks and type-check), lint-python (ty and the
-#          Postgres schema gates), verify-python, lint-mixed, quality-gate. The tests (TS and Python), mutation, the builds,
+#          Postgres schema gates), verify-python, verify-contracts, lint-mixed, test-harness, quality-gate. The tests (TS and Python), mutation, the builds,
 #          the web bundle, the desktop package and the agentic e2e never run on
 #          a PR: the merge queue's batch runs them (metadata.ci `events`).
 #   full — merge_group, a master push with no green queue run, dispatch:
@@ -59,7 +59,7 @@ on:
         type: boolean
         default: false
       base:
-        description: Check the branch as a merge-queue run against this one would (master), its changed modules' mutation included, before it is queued
+        description: Check the branch as a merge-queue run against this one would (master), its changed modules' mutation included, before it is queued. Empty runs every check, changed or not
         type: string
         default: ""
 
@@ -169,6 +169,25 @@ jobs:
           echo "tier=$TIER" | tee -a "$GITHUB_OUTPUT"
           echo "ci_event=$CI_EVENT" | tee -a "$GITHUB_OUTPUT"
 
+      # What the newest batch runs measured and proved per module, so the plan packs by
+      # real cost and skips a module an earlier batch already proved at the same key.
+      # Started here because every job waits for this one: 17 s of small downloads.
+      - name: Fetch the mutation durations and proofs earlier batches recorded
+        id: mutation-history
+        if: steps.tier.outputs.tier == 'full'
+        background: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MUTATION_HISTORY_DIR: ${{ runner.temp }}/mutation-history
+        run: python3 scripts/ci/mutation.py history
+
+      - name: Install nx
+        id: nx
+        background: true
+        uses: ./.github/actions/setup-node-pnpm
+        with:
+          only-nx: "true"
+
       - name: Resolve the base every lane diffs against
         id: base
         env:
@@ -192,9 +211,8 @@ jobs:
         id: slices
         run: bash scripts/ci/pytest.sh slices >> "$GITHUB_OUTPUT"
 
-      - uses: ./.github/actions/setup-node-pnpm
-        with:
-          only-nx: "true"
+      - name: Wait for nx
+        wait: nx
 
       # After the install: it asks nx whether anything a check reads changed since its last pass.
       - name: Reuse checks whose inputs did not change since their last pass
@@ -217,28 +235,24 @@ jobs:
           TASK_FILES_PATH: ${{ runner.temp }}/task-files.json
         run: bash scripts/ci/changes.sh affected
       # Each task's changed files, for changes.sh files --task (the task-files composite).
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Upload each task's changed files
+        id: task-files
+        background: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: task-files
           path: ${{ runner.temp }}/task-files.json
           retention-days: 1
           if-no-files-found: error
 
+      - name: Wait for the mutation history
+        wait: mutation-history
       # Last, so everything above is decided even when this fails: it is ALSO
       # the step that fails loudly when changed app code has no test file
       # anywhere, and every lane below runs under `!cancelled()` on the outputs
       # already written. Diff-based, so a master push or dispatch plans nothing;
       # a merge group plans its batch's diff (changes.sh files reads GAIA_PR_BASE,
       # the queue's target branch). test-mutation's nx events: merge_group and dispatch.
-      # What the newest batch runs measured and proved per module, so the plan packs by
-      # real cost and skips a module an earlier batch already proved at the same key.
-      - name: Fetch the mutation durations and proofs earlier batches recorded
-        if: contains(fromJSON(steps.affected.outputs.jobs), 'test-mutation')
-        env:
-          GH_TOKEN: ${{ github.token }}
-          MUTATION_HISTORY_DIR: ${{ runner.temp }}/mutation-history
-        run: python3 scripts/ci/mutation.py history
-
       - name: Plan the mutation shards (one per changed module)
         id: plan
         if: contains(fromJSON(steps.affected.outputs.jobs), 'test-mutation')
@@ -250,28 +264,29 @@ jobs:
           MUTATION_PLAN_OUT: ${{ runner.temp }}/mutation-plan.json
         run: python3 scripts/ci/mutation.py plan
 
-      # Each shard's modules, read by label: a split module's groups outgrew the 1 MB of job outputs.
-      - name: Upload the mutation plan
-        if: steps.plan.outcome == 'success'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: mutation-plan
-          path: ${{ runner.temp }}/mutation-plan.json
-          retention-days: 30
-          if-no-files-found: error
-          overwrite: true
-
-      # The proofs the plan reused, re-published so they stay in the next plan's history window.
-      - name: Upload the mutation proofs this plan reused
-        if: always() && steps.plan.outcome == 'success'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: mutation-durations-reused
-          path: ${{ runner.temp }}/carried.proofs.json
-          retention-days: 14
-          if-no-files-found: ignore
-          overwrite: true
-
+      - parallel:
+          # Each shard's modules, read by label: a split module's groups outgrew the 1 MB of job outputs.
+          - name: Upload the mutation plan
+            if: steps.plan.outcome == 'success'
+            uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+            with:
+              name: mutation-plan
+              path: ${{ runner.temp }}/mutation-plan.json
+              retention-days: 30
+              if-no-files-found: error
+              overwrite: true
+          # The proofs the plan reused, re-published so they stay in the next plan's history window.
+          - name: Upload the mutation proofs this plan reused
+            if: always() && steps.plan.outcome == 'success'
+            uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+            with:
+              name: mutation-durations-reused
+              path: ${{ runner.temp }}/carried.proofs.json
+              retention-days: 14
+              if-no-files-found: ignore
+              overwrite: true
+      - name: Wait for the changed files' upload
+        wait: task-files
       - name: Upload the verdict
         if: always()
         uses: ./.github/actions/upload-verdict
@@ -403,8 +418,6 @@ jobs:
       - uses: ./.github/actions/setup-python-test-env
         with:
           services: "false"
-          node: "false"
-          restore-models: "false"
 
       # Grafana's alert rules are managed objects, not Prometheus rule files; the
       # extractor derives a rule file from the single source of truth, then pint
@@ -456,7 +469,7 @@ jobs:
           status: ${{ job.status }}
           name: lint-python
 
-  # ── verify-python: the protocol models and the property checks of real code ─
+  # ── verify-python: the protocol models, replayed on the real code ────────
   # Both keep every core busy for minutes, so inside lint-python they set its end.
   verify-python:
     name: verify-python
@@ -494,8 +507,6 @@ jobs:
       - uses: ./.github/actions/setup-python-test-env
         with:
           services: "false"
-          node: "false"
-          restore-models: "false"
 
       # TLC, the TLA+ model checker the protocol models run on, is a Java program.
       - name: Set up Java for TLC
@@ -540,6 +551,77 @@ jobs:
           status: ${{ job.status }}
           name: verify-python
 
+  # ── verify-contracts: CrossHair over the pure functions' properties ──────
+  # Beside the protocol models it shared 4 vCPUs with TLC, and each took twice as long.
+  verify-contracts:
+    name: verify-contracts
+    needs: [detect]
+    if: ${{ !cancelled() && contains(fromJSON(needs.detect.outputs.jobs), 'verify-contracts') }}
+    runs-on: ubuntu-24.04
+    # Job-level because a workflow-level `env:` cannot read `needs`.
+    env:
+      JOB_TASKS: ${{ needs.detect.outputs.job_tasks }}
+      REUSED: ${{ needs.detect.outputs.reused || '{}' }}
+      # run-job posts a failed check's status as it finishes; post-statuses the rest.
+      GH_TOKEN: ${{ github.token }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      # Not on a dispatch (an open PR sharing the head would lose its statuses),
+      # nor for a fork or Dependabot (read-only token).
+      # Negated: `cond && '' || x` is always x, since '' is falsy in an expression.
+      NO_POST: ${{ !(contains(fromJSON('["pull_request", "merge_group", "push"]'), github.event_name) && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))) && '--no-post' || '' }}
+      GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      statuses: write # a `ci / <area> / <check>` status for each check that did not pass
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: ./.github/actions/task-files
+      - uses: ./.github/actions/setup-uv
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          only-nx: "true"
+      - uses: ./.github/actions/setup-python-test-env
+        with:
+          services: "false"
+
+      # Every check detect picked for this job, through nx (tools/ci/project.json and
+      # the code projects' targets); a failed check's status is posted as it fails.
+      - name: Run this job's checks through nx
+        continue-on-error: true
+        env:
+          JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
+          RESULTS_FILE: ${{ runner.temp }}/ci-results.json
+        run: python3 scripts/ci/runner.py run-job verify-contracts
+      # Every failure run-job did not post (a step's check, a lost post), a verdict
+      # per failed check, the record reuse-plan reads, then the job's verdict.
+      - name: Post a commit status per failed check (fails if any check failed)
+        if: always()
+        env:
+          JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
+          RESULTS_FILE: ${{ runner.temp }}/ci-results.json
+        run: python3 scripts/ci/verdict.py post-statuses --job verify-contracts --results "$RESULTS_FILE" --job-tasks "$JOB_TASKS" --reused "$REUSED" --repo "$GITHUB_REPOSITORY" --sha "$HEAD_SHA" --run-id "$GITHUB_RUN_ID" --job-id "$JOB_CHECK_RUN_ID" --record "$RUNNER_TEMP/ci-checks.json" $NO_POST
+      # reuse-plan reads each check's outcome from here on the PR's next push.
+      - name: Upload this job's check outcomes
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-checks-verify-contracts
+          path: ${{ runner.temp }}/ci-checks.json
+          retention-days: 14
+          if-no-files-found: ignore
+          overwrite: true
+      - name: Upload the verdict
+        if: always()
+        uses: ./.github/actions/upload-verdict
+        with:
+          status: ${{ job.status }}
+          name: verify-contracts
+
   # ── lint-mixed: the checks that need Python and Node at once ─────────────
   lint-mixed:
     name: lint-mixed
@@ -570,23 +652,24 @@ jobs:
           filter: blob:none
           persist-credentials: false
       - uses: ./.github/actions/task-files
-      - uses: ./.github/actions/setup-uv
-      # deploy_templates.py runs in the apps/api environment (PyYAML).
-      - uses: ./.github/actions/setup-python-test-env
-        with:
-          services: "false"
-          node: "false"
-          restore-models: "false"
-      # Every check here but go-connect needs node_modules: the harness tests
-      # drive checks.mjs, the bots scanner uses the TS compiler API.
-      - uses: ./.github/actions/setup-node-pnpm
-        with:
-          api-codegen: "true"
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-mixed'], 'gaia-connect:check')
-        with:
-          go-version-file: tools/gaia-connect/go.mod
-          cache-dependency-path: tools/gaia-connect/go.sum
+      - parallel:
+          # deploy_templates.py runs in the apps/api environment (PyYAML).
+          - name: Install Python
+            uses: ./.github/actions/setup-python-test-env
+            with:
+              services: "false"
+          # Every check here but go-connect needs node_modules: the bots scanner uses
+          # the TS compiler API.
+          - name: Install the Node packages
+            uses: ./.github/actions/setup-node-pnpm
+            with:
+              api-codegen: "true"
+          - name: Install Go
+            if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-mixed'], 'gaia-connect:check')
+            uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+            with:
+              go-version-file: tools/gaia-connect/go.mod
+              cache-dependency-path: tools/gaia-connect/go.sum
       - name: Install vulture for dead-code
         if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-mixed'], 'ci:dead-code')
         run: uv tool install vulture
@@ -658,7 +741,70 @@ jobs:
           status: ${{ job.status }}
           name: lint-mixed
 
+  # ── test-harness: the tests of the CI, lint and dev scripts ──────────────
+  # Inside lint-mixed they took 270 s beside its other checks; alone, 135-155 s.
+  test-harness:
+    name: test-harness
+    needs: [detect]
+    if: ${{ !cancelled() && contains(fromJSON(needs.detect.outputs.jobs), 'test-harness') }}
+    runs-on: ubuntu-24.04
+    env:
+      JOB_TASKS: ${{ needs.detect.outputs.job_tasks }}
+      REUSED: ${{ needs.detect.outputs.reused || '{}' }}
+      GH_TOKEN: ${{ github.token }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      # As in ts-build-test.
+      NO_POST: ${{ !(contains(fromJSON('["pull_request", "merge_group", "push"]'), github.event_name) && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))) && '--no-post' || '' }}
+      GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      statuses: write # a `ci / <area> / <check>` status for each check that did not pass
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The scripts under test read this repo's history.
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: ./.github/actions/task-files
+      - parallel:
+          - name: Install Python
+            uses: ./.github/actions/setup-python-test-env
+            with:
+              services: "false"
+          - name: Install the Node packages
+            uses: ./.github/actions/setup-node-pnpm
+      - name: Run this job's checks through nx
+        continue-on-error: true
+        env:
+          JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
+          RESULTS_FILE: ${{ runner.temp }}/ci-results.json
+        run: python3 scripts/ci/runner.py run-job test-harness
+      - name: Post a commit status per failed check (fails if any check failed)
+        if: always()
+        env:
+          JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
+          RESULTS_FILE: ${{ runner.temp }}/ci-results.json
+        run: python3 scripts/ci/verdict.py post-statuses --job test-harness --results "$RESULTS_FILE" --job-tasks "$JOB_TASKS" --reused "$REUSED" --repo "$GITHUB_REPOSITORY" --sha "$HEAD_SHA" --run-id "$GITHUB_RUN_ID" --job-id "$JOB_CHECK_RUN_ID" --record "$RUNNER_TEMP/ci-checks.json" $NO_POST
+      - name: Upload this job's check outcomes
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-checks-test-harness
+          path: ${{ runner.temp }}/ci-checks.json
+          retention-days: 14
+          if-no-files-found: ignore
+          overwrite: true
+      - name: Upload the verdict
+        if: always()
+        uses: ./.github/actions/upload-verdict
+        with:
+          status: ${{ job.status }}
+          name: test-harness
+
   # ── ts-build-test: the TS build and the TS tests, one install ────────────
+  # Not the website: web-build.yml runs the same `next build` for the bundle it ships.
   ts-build-test:
     name: ts-build-test
     needs: [detect]
@@ -676,12 +822,6 @@ jobs:
       # Negated: `cond && '' || x` is always x, since '' is falsy in an expression.
       NO_POST: ${{ !(contains(fromJSON('["pull_request", "merge_group", "push"]'), github.event_name) && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))) && '--no-post' || '' }}
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
-      NEXT_PUBLIC_API_BASE_URL: https://api.heygaia.io/api/v1/
-      NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
-      NEXT_PUBLIC_DISCORD_CLIENT_ID: ${{ vars.NEXT_PUBLIC_DISCORD_CLIENT_ID }}
-      NEXT_PUBLIC_SLACK_CLIENT_ID: ${{ vars.NEXT_PUBLIC_SLACK_CLIENT_ID }}
-    # Baked into the web build: links, the Turnstile widget and analytics markup.
-    # The bot client ids are public (every install link carries them) and are repo variables.
     timeout-minutes: 40
     permissions:
       contents: read
@@ -693,7 +833,6 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/task-files
       - uses: ./.github/actions/setup-node-pnpm
-      - uses: ./.github/actions/restore-nextjs-cache
       # Every check detect picked for this job, through nx (tools/ci/project.json and
       # the code projects' targets); a failed check's status is posted as it fails.
       - name: Run this job's checks through nx
@@ -701,8 +840,6 @@ jobs:
         env:
           JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
           RESULTS_FILE: ${{ runner.temp }}/ci-results.json
-          # web:build prerenders against the production API: count it against the web server's ceiling, not one runner address's.
-          INTERNAL_API_TOKEN: ${{ secrets.INTERNAL_API_TOKEN }}
         run: python3 scripts/ci/runner.py run-job ts-build-test
       # Every failure run-job did not post (a step's check, a lost post), a verdict
       # per failed check, the record reuse-plan reads, then the job's verdict.
@@ -756,6 +893,8 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/task-files
       - uses: ./.github/actions/setup-node-pnpm
+        with:
+          filter: "{./apps/web}..."
       - name: Run this job's checks through nx
         continue-on-error: true
         env:
@@ -789,9 +928,7 @@ jobs:
   # bundle deploy-web ships from this same run.
   web-build:
     needs: [detect]
-    # On a PR it follows ci:web-bundle's job (label-gated: it runs once the PR ships);
-    # elsewhere an affected web:build is enough.
-    if: ${{ !cancelled() && (contains(fromJSON(needs.detect.outputs.jobs), 'web-build') || (github.event_name != 'pull_request' && contains(fromJSON(needs.detect.outputs.tasks), 'web:build'))) }}
+    if: ${{ !cancelled() && contains(fromJSON(needs.detect.outputs.jobs), 'web-build') }}
     uses: ./.github/workflows/web-build.yml
     permissions:
       contents: read
@@ -858,8 +995,6 @@ jobs:
       - uses: ./.github/actions/setup-python-test-env
         with:
           services: "false"
-          node: "false"
-          restore-models: "false"
       # semgrep (dataflow SAST bandit cannot do) and trivy (CVEs and secrets in the
       # tracked tree) are `audit.sh semgrep` / `audit.sh trivy`: pinned images, the
       # one command ci:local runs too.
@@ -950,10 +1085,12 @@ jobs:
       SLICE_NAME: ${{ matrix.slice }}
       SLICE_PATHS: ${{ fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].paths }}
       SLICE_IGNORE: ${{ fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].ignore }}
-      SLICE_NODE: ${{ fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].node }}
+      SLICE_PACKAGES: ${{ fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].packages }}
       SLICE_SERVICES: ${{ fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].services }}
       SLICE_ENGINES: ${{ fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].engines }}
       SLICE_CHROMIUM: ${{ fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].chromium }}
+      SLICE_MODELS: ${{ fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].models }}
+      SLICE_CONTEXTS: ${{ fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].contexts }}
       SLICE_SERIAL: ${{ fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].serial }}
       SLICE_WORKERS: ${{ fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].workers }}
       SLICE_AFTER: ${{ join(fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].after, ' ') }}
@@ -975,18 +1112,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # PR selection diffs from the impact map's commit, which test_impact.py
-          # fetches when depth 200 does not reach it; the merge queue's
-          # regression-proof needs the group's base commit.
-          fetch-depth: ${{ env.CI_EVENT != 'merge_group' && (github.event_name == 'pull_request' && 200 || 1) || 0 }}
-          # Commits and trees only; a diff or the base worktree fetches the blobs it
-          # reads. Every blob of every branch took 25-35 s here.
-          filter: blob:none
-      - uses: ./.github/actions/setup-python-test-env
-        with:
-          node: ${{ env.SLICE_NODE }}
-          services: ${{ env.SLICE_SERVICES }}
-          chromium: ${{ env.SLICE_CHROMIUM }}
+          # History only for the merge queue's regression-proof, which the integration slice
+          # runs from the group's base commit: 17 s of checkout, against 7 without.
+          fetch-depth: ${{ (env.CI_EVENT != 'merge_group' || env.SLICE_NAME != 'integration') && 1 || 0 }}
+          # With history, commits and trees only: every blob of every branch took 25-35 s.
+          # Without, no filter: it fetches the files in a second round trip.
+          filter: ${{ env.CI_EVENT == 'merge_group' && env.SLICE_NAME == 'integration' && 'blob:none' || '' }}
+      - parallel:
+          - name: Install the Node packages this slice runs
+            if: env.SLICE_PACKAGES != ''
+            uses: ./.github/actions/setup-node-pnpm
+            with:
+              filter: ${{ env.SLICE_PACKAGES }}
+          - name: Install Python and start the services
+            uses: ./.github/actions/setup-python-test-env
+            with:
+              services: ${{ env.SLICE_SERVICES }}
+              chromium: ${{ env.SLICE_CHROMIUM }}
+              models: ${{ env.SLICE_MODELS }}
       # An engine slice runs real browser hosts: Chrome from the runner image and
       # Obscura as the obscura-bin job built it. A missing binary fails the slice.
       - name: Fetch the Obscura binaries the obscura-bin job built
@@ -1014,7 +1157,7 @@ jobs:
       # queue fetches the map too, only to tell whether a failure is one its
       # diff cannot reach (`test_impact.py retry-scope`, in `pytest.sh slice`).
       - name: Fetch test impact map
-        if: (github.event_name == 'pull_request' || env.CI_EVENT == 'merge_group') && env.SLICE_NAME != 'bridge' && env.SLICE_NAME != 'browser'
+        if: (github.event_name == 'pull_request' || env.CI_EVENT == 'merge_group') && env.SLICE_CONTEXTS == 'true' && env.SLICE_NAME != 'bridge' && env.SLICE_NAME != 'browser'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 scripts/ci/test_impact.py fetch
@@ -1026,7 +1169,8 @@ jobs:
       # enforced by the coverage job; one slice alone cannot reach it.
       # Coverage is traced wherever the whole suite runs (every event but a PR's,
       # whose slices are an impact selection): the gate and the test-impact map
-      # read it (C tracer: sysmon cannot record the per-test contexts the map needs).
+      # read it. The map needs per-test contexts, which only the C tracer records; a slice
+      # without one (contexts "false") runs on sys.monitoring: unit-d in 127 s, not 183.
       - name: Run Python tests (${{ matrix.slice }})
         # Explicit shell = `bash -eo pipefail`, so a `| tee` cannot swallow the
         # flake gate's exit code.
@@ -1034,7 +1178,8 @@ jobs:
         env:
           COVERAGE: ${{ github.event_name != 'pull_request' && env.SLICE_ENGINES != 'true' && '1' || '' }}
           COVERAGE_FILE: .coverage.${{ matrix.slice }}
-          COV_CONTEXT: ${{ github.event_name != 'pull_request' && env.SLICE_ENGINES != 'true' && 'test' || '' }}
+          COV_CONTEXT: ${{ github.event_name != 'pull_request' && env.SLICE_CONTEXTS == 'true' && env.SLICE_ENGINES != 'true' && 'test' || '' }}
+          COVERAGE_CORE: ${{ env.SLICE_CONTEXTS == 'true' && 'ctrace' || 'sysmon' }}
           HYPOTHESIS_PROFILE: ${{ (github.event_name == 'pull_request' || env.CI_EVENT == 'merge_group') && 'ci' || 'ci-full' }}
           # serial lanes get -n 0 (the expression engine treats the string "0"
           # as falsy, hence the explicit flag); every other slice the count
@@ -1088,7 +1233,7 @@ jobs:
       # !cancelled(): a lane with a red test still produced a valid map, and a
       # missing map makes every PR run the whole slice.
       - name: Record test impact map
-        if: github.event_name != 'pull_request' && !cancelled() && env.SLICE_ENGINES != 'true'
+        if: github.event_name != 'pull_request' && !cancelled() && env.SLICE_CONTEXTS == 'true' && env.SLICE_ENGINES != 'true'
         working-directory: apps/api
         run: |
           mkdir -p ../../.test-impact-map
@@ -1097,7 +1242,7 @@ jobs:
             --out "../../.test-impact-map/test-impact-map-$SLICE_NAME.json" \
             --sha "$GITHUB_SHA" --slice "$SLICE_NAME"
       - name: Upload test impact map
-        if: github.event_name != 'pull_request' && !cancelled() && env.SLICE_ENGINES != 'true'
+        if: github.event_name != 'pull_request' && !cancelled() && env.SLICE_CONTEXTS == 'true' && env.SLICE_ENGINES != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-impact-map-${{ matrix.slice }}
@@ -1175,7 +1320,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5]
     env:
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
       SIM_STACK_LOGS: ${{ github.workspace }}/sim-stack
@@ -1184,6 +1329,7 @@ jobs:
       # gate counts, and each step's verdict is a sub-unit of it.
       LANE: ${{ github.job }}/shard-${{ matrix.shard }}
       SUITE: web:e2e-screen
+      PACKAGES: '{./apps/web}...'
       SUITE_PATH: tests/
     permissions:
       contents: read
@@ -1191,14 +1337,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-python-test-env
-      - name: Install the e2e browser
-        if: env.SUITE == 'web:e2e-screen'
-        run: bash scripts/ci/browser.sh install-chromium
-      - name: Boot the sim stack
-        env:
-          OUT_DIR: ${{ env.SIM_STACK_LOGS }}
-        run: python3 scripts/ci/verdict.py check --lane "$LANE/stack" -- bash scripts/ci/sim-stack.sh up
+      - parallel:
+          - name: Install the packages the suite and its stack use
+            uses: ./.github/actions/setup-node-pnpm
+            with:
+              filter: ${{ env.PACKAGES }}
+          - name: Install Python and start the services
+            uses: ./.github/actions/setup-python-test-env
+      - parallel:
+          - name: Install the e2e browser
+            if: env.SUITE == 'web:e2e-screen'
+            run: bash scripts/ci/browser.sh install-chromium
+          - name: Boot the sim stack
+            env:
+              OUT_DIR: ${{ env.SIM_STACK_LOGS }}
+            run: python3 scripts/ci/verdict.py check --lane "$LANE/stack" -- bash scripts/ci/sim-stack.sh up
       # The dev bypass has no user until the lane mints one. No todos needed;
       # Pro avoids the paywall so the flows reach the product.
       - name: Mint and seed the dev user
@@ -1266,6 +1419,9 @@ jobs:
       SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
       LANE: ${{ github.job }}/shard-${{ matrix.shard }}
       SUITE: bot-harness:e2e
+      PACKAGES: '{./apps/bots/harness}...'
+      # No scenario opens the web app; its address only appears in links.
+      SIM_STACK_WEB: "false"
       SUITE_PATH: apps/bots/
     permissions:
       contents: read
@@ -1326,12 +1482,6 @@ jobs:
           uv run --frozen --package gaia --group dev coverage combine
           uv run --frozen --package gaia --group dev coverage report --fail-under="$FAIL_UNDER" | tail -n 5
           echo "coverage gate: fail-under=$FAIL_UNDER (whole-suite runs only — PR lanes do not trace coverage)" >> "$GITHUB_STEP_SUMMARY"
-          uv run --frozen --package gaia --group dev coverage xml -o coverage.xml
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: coverage-xml
-          path: apps/api/coverage.xml
-          retention-days: 7
       - name: Upload the verdict
         if: always()
         uses: ./.github/actions/upload-verdict
@@ -1445,9 +1595,6 @@ jobs:
       # of those reads node_modules or loads the embedding models.
       - uses: ./.github/actions/setup-python-test-env
         if: env.SHARD_POOL == 'services'
-        with:
-          node: "false"
-          restore-models: "false"
       # Any other shard installs the way the lint lanes do. No services are
       # started, so nothing claims a test-services lane.
       - uses: ./.github/actions/setup-uv
@@ -1599,8 +1746,7 @@ jobs:
       - uses: ./.github/actions/setup-python-test-env
         with:
           services: "false"
-          node: "false"
-          restore-models: "false"
+          models: "true"
 
   # ── Quality gate (the one required check) ────────────────────────────────
   quality-gate:
@@ -1614,7 +1760,9 @@ jobs:
       - lint-node
       - lint-python
       - verify-python
+      - verify-contracts
       - lint-mixed
+      - test-harness
       - ts-build-test
       - web-test
       - scan
@@ -1670,7 +1818,7 @@ jobs:
           # the family the shards report under and how many detect planned, so
           # a shard cancelled before its upload cannot be spoken for by another.
           EXPECT: >-
-            detect=${{ needs.detect.result }},lint-node=${{ needs.lint-node.result }},lint-python=${{ needs.lint-python.result }},verify-python=${{ needs.verify-python.result }},lint-mixed=${{ needs.lint-mixed.result }},ts-build-test=${{ needs.ts-build-test.result }},web-test=${{ needs.web-test.result }},scan=${{ needs.scan.result }},test-python=${{ needs.test-python.result }},coverage=${{ needs.coverage.result }},docker-image=${{ needs.docker-image.result }},test-mutation@mutation*${{ needs.detect.outputs.mutation_count }}=${{ needs.test-mutation.result }},web-build=${{ needs.web-build.result }},desktop-build=${{ needs.desktop-build.result }},selfhost-e2e=${{ needs.selfhost-e2e.result }},web-e2e-screen@web-e2e-screen*3=${{ needs.web-e2e-screen.result }},bot-harness-e2e@bot-harness-e2e*5=${{ needs.bot-harness-e2e.result }},e2e-agentic=${{ needs.e2e-agentic.result }}
+            detect=${{ needs.detect.result }},lint-node=${{ needs.lint-node.result }},lint-python=${{ needs.lint-python.result }},verify-python=${{ needs.verify-python.result }},verify-contracts=${{ needs.verify-contracts.result }},lint-mixed=${{ needs.lint-mixed.result }},test-harness=${{ needs.test-harness.result }},ts-build-test=${{ needs.ts-build-test.result }},web-test=${{ needs.web-test.result }},scan=${{ needs.scan.result }},test-python=${{ needs.test-python.result }},coverage=${{ needs.coverage.result }},docker-image=${{ needs.docker-image.result }},test-mutation@mutation*${{ needs.detect.outputs.mutation_count }}=${{ needs.test-mutation.result }},web-build=${{ needs.web-build.result }},desktop-build=${{ needs.desktop-build.result }},selfhost-e2e=${{ needs.selfhost-e2e.result }},web-e2e-screen@web-e2e-screen*5=${{ needs.web-e2e-screen.result }},bot-harness-e2e@bot-harness-e2e*5=${{ needs.bot-harness-e2e.result }},e2e-agentic=${{ needs.e2e-agentic.result }}
         run: python3 scripts/ci/verdict.py consolidate "$RUNNER_TEMP/verdicts" --expect "$EXPECT" --out "$RUNNER_TEMP/gate-verdict"
       # Its own directory: the one above holds every lane's verdict, which this
       # job does not own.

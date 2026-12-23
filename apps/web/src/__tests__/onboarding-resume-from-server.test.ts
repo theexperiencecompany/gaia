@@ -7,21 +7,21 @@
  * already on the account (`PATCH /onboarding/preferences` on Q2 confirm).
  * Answering again overwrote the stored profession and needs.
  */
-import { renderHook } from "@testing-library/react";
-import { useReducer } from "react";
-import { beforeEach, describe, expect, it } from "vitest";
 
-import type { OnboardingData } from "@/features/auth/api/authApi";
 import {
   FIELD_NAMES,
   type OnboardingNeed,
   questions,
-} from "@/features/onboarding/constants";
+} from "@shared/onboarding/questions";
+import { draftFromServerPreferences } from "@shared/onboarding/state/derive";
+import { initialState } from "@shared/onboarding/state/initial";
+import { reducer } from "@shared/onboarding/state/reducer";
+import { renderHook } from "@testing-library/react";
+import { useReducer } from "react";
+import { beforeEach, describe, expect, it } from "vitest";
+import type { OnboardingData } from "@/features/auth/api/authApi";
 import { useOnboardingPersistence } from "@/features/onboarding/effects/useOnboardingPersistence";
-import { draftFromServerPreferences } from "@/features/onboarding/state/derive";
-import { initialState } from "@/features/onboarding/state/initial";
 import { savePersisted } from "@/features/onboarding/state/persist";
-import { reducer } from "@/features/onboarding/state/reducer";
 
 const USER = "user_alice";
 

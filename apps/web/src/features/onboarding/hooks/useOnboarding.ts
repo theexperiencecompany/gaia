@@ -10,9 +10,22 @@
 
 "use client";
 
+import type { AnswersSave } from "@shared/onboarding/hooks/useAnswersSave";
+import type { OnboardingSubmission } from "@shared/onboarding/hooks/useSubmission";
+import {
+  draftFromServerPreferences,
+  getStage,
+} from "@shared/onboarding/state/derive";
+import { initialState } from "@shared/onboarding/state/initial";
+import { usePaceStore } from "@shared/onboarding/state/paceStore";
+import { reducer } from "@shared/onboarding/state/reducer";
+import type {
+  Action,
+  OnboardingState,
+  Stage,
+} from "@shared/onboarding/state/types";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useReducer } from "react";
-
 import {
   CURRENT_USER_QUERY_KEY,
   patchCurrentUser,
@@ -22,28 +35,12 @@ import {
 import { useIsPaid } from "@/features/pricing/hooks/useIsPaid";
 import { track } from "@/lib/analytics";
 import { toast } from "@/lib/toast";
-
 import { resetOnboarding } from "../api/onboardingApi";
 import { useOnboardingPersistence } from "../effects/useOnboardingPersistence";
-import {
-  type AnswersSave,
-  useOnboardingPreferences,
-} from "../effects/useOnboardingPreferences";
+import { useOnboardingPreferences } from "../effects/useOnboardingPreferences";
 import { useOnboardingStepReports } from "../effects/useOnboardingStepReports";
-import { draftFromServerPreferences, getStage } from "../state/derive";
-import { initialState } from "../state/initial";
-import { usePaceStore } from "../state/paceStore";
-import {
-  clearIntroSeen,
-  clearPersisted,
-  saveIntroSeen,
-} from "../state/persist";
-import { reducer } from "../state/reducer";
-import type { Action, OnboardingState, Stage } from "../state/types";
-import {
-  type OnboardingSubmission,
-  useOnboardingSubmission,
-} from "./useOnboardingSubmission";
+import { onboardingProgress } from "../state/persist";
+import { useOnboardingSubmission } from "./useOnboardingSubmission";
 
 interface UseOnboardingReturn {
   state: OnboardingState;
@@ -98,7 +95,7 @@ export function useOnboarding(): UseOnboardingReturn {
   );
 
   const markIntroSeen = useCallback(() => {
-    saveIntroSeen(userId);
+    onboardingProgress.saveIntroSeen(userId);
     dispatch({ type: "introSeen" });
   }, [userId]);
 
@@ -109,8 +106,8 @@ export function useOnboarding(): UseOnboardingReturn {
 
     // Captured before the reset, so the event says where the user gave up.
     track("onboarding:restarted", { from_stage: stage });
-    clearPersisted(userId);
-    clearIntroSeen(userId);
+    onboardingProgress.clearPersisted(userId);
+    onboardingProgress.clearIntroSeen(userId);
     usePaceStore.getState().reset();
     dispatch({ type: "restartStart" });
     patchCurrentUser(queryClient, { onboarding: undefined });
