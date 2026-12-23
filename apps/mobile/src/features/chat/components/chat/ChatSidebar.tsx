@@ -1,5 +1,4 @@
 import { FlashList } from "@shopify/flash-list";
-import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useState } from "react";
 import {
@@ -12,12 +11,13 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { RaisedButton } from "@/components/card-kit/raised-button";
 import { SidebarLeft01Icon } from "@/components/icons";
+import { Wordmark } from "@/components/Wordmark";
 import { useConversationListStore } from "@/features/chat/chat-stores";
 import { useConversationListSync } from "@/features/chat/conversation-sync";
 import { useConversationMenu } from "@/features/chat/hooks/useConversationMenu";
 import type { UserProfile } from "@/lib/session";
 import { GlassIconButton } from "@/ui/GlassIconButton";
-import { colors, fonts } from "@/ui/theme";
+import { fonts, themedStyles, useColors } from "@/ui/theme";
 import { ConversationRow } from "./ConversationRow";
 import { ConversationSearch } from "./ConversationSearch";
 import { sidebarRows } from "./conversation-groups";
@@ -38,6 +38,8 @@ export function ChatSidebar({
   onNewChat,
   onClose,
 }: ChatSidebarProps) {
+  const colors = useColors();
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const conversations = useConversationListStore(
     (state) => state.conversations,
@@ -60,15 +62,7 @@ export function ChatSidebar({
   return (
     <View style={[styles.root, { paddingTop: insets.top + 4 }]}>
       <View style={styles.top}>
-        {query === null && (
-          <Image
-            source={require("@/assets/icons/gaia-wordmark.png")}
-            style={styles.wordmark}
-            contentFit="contain"
-            contentPosition="left"
-            accessibilityLabel="GAIA"
-          />
-        )}
+        {query === null && <Wordmark style={styles.wordmark} isLeft />}
         <ConversationSearch query={query} onChange={setQuery} />
         {query === null && (
           <GlassIconButton
@@ -124,7 +118,7 @@ export function ChatSidebar({
       >
         <LinearGradient
           pointerEvents="none"
-          colors={["rgba(17,17,17,0)", colors.bg]}
+          colors={[colors.bgClear, colors.bg]}
           locations={[0, 0.55]}
           style={StyleSheet.absoluteFill}
         />
@@ -154,6 +148,8 @@ function ListNote({
   isSearching,
   onRetry,
 }: ListNoteProps) {
+  const colors = useColors();
+  const styles = useStyles();
   if (isSearching) return <Text style={styles.note}>No chats found</Text>;
   if (isLoading)
     return <ActivityIndicator style={styles.note} color={colors.textMuted} />;
@@ -168,7 +164,7 @@ function ListNote({
   return <Text style={styles.note}>Your chats will show up here</Text>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   root: { flex: 1 },
   top: {
     flexDirection: "row",
@@ -196,4 +192,4 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
   },
-});
+}));

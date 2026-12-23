@@ -1,6 +1,6 @@
-import { StyleSheet, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
-import { colors, fonts } from "@/ui/theme";
+import { fonts, themedStyles, useColors } from "@/ui/theme";
 import { usageColor } from "../usage-color";
 
 const SIZE = 92;
@@ -10,6 +10,8 @@ const LENGTH = 2 * Math.PI * RADIUS;
 
 /** How much of an allowance is used, as a ring around the number. */
 export function AllowanceRing({ percent }: { percent: number }) {
+  const colors = useColors();
+  const styles = useStyles();
   const shown = Math.min(100, Math.round(percent));
   const circle = {
     cx: SIZE / 2,
@@ -25,7 +27,7 @@ export function AllowanceRing({ percent }: { percent: number }) {
         {shown > 0 && (
           <Circle
             {...circle}
-            stroke={usageColor(percent)}
+            stroke={usageColor(percent, colors)}
             strokeLinecap="round"
             strokeDasharray={`${(LENGTH * shown) / 100} ${LENGTH}`}
           />
@@ -36,7 +38,7 @@ export function AllowanceRing({ percent }: { percent: number }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   root: {
     width: SIZE,
     height: SIZE,
@@ -51,4 +53,4 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontVariant: ["tabular-nums"],
   },
-});
+}));

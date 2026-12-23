@@ -27,7 +27,7 @@ export function TabPanels({ "aria-label": label, tabs }: TabPanelsProps) {
               haptics.selection();
               setSelectedId(tab.id);
             }}
-            className={`flex items-center gap-2 rounded-xl px-3 py-1.5 text-sm font-medium ${tab === selected ? "bg-accent text-accent-foreground" : "text-zinc-400"}`}
+            className={`flex items-center gap-2 rounded-xl px-3 py-1.5 text-sm font-medium ${tab === selected ? "bg-accent text-accent-foreground" : "text-ink-muted"}`}
           >
             {tab.icon}
             {tab.label}

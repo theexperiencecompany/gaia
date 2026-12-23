@@ -28,14 +28,16 @@ import { restoreSession, verifySession } from "@/features/auth/auth-store";
 import { settleSignOuts } from "@/features/auth/owed-sign-outs";
 import { queryClient } from "@/lib/query-client";
 import { useSessionStore } from "@/lib/session";
-import { colors } from "@/ui/theme";
+// Applies the saved theme as it loads, before anything draws.
+import "@/lib/theme-preference";
+import { useColors, useThemeName } from "@/ui/theme";
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
-SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined);
 
 const HEROUI = { devInfo: { stylingPrinciples: false } };
 
 export default function RootLayout() {
+  const colors = useColors();
   const [fontsLoaded] = useFonts({
     Inter_400Regular,
     Inter_500Medium,
@@ -61,6 +63,12 @@ export default function RootLayout() {
     });
     return () => subscription.remove();
   }, []);
+
+  const theme = useThemeName();
+  // The window behind the app, seen while a screen slides or the keyboard moves.
+  useEffect(() => {
+    SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined);
+  }, [colors.bg]);
 
   const status = useSessionStore((state) => state.status);
 
@@ -117,9 +125,9 @@ export default function RootLayout() {
               />
               <Stack.Screen name="file" options={{ presentation: "modal" }} />
             </Stack>
-            <StatusBar style="light" />
+            <StatusBar style={theme === "light" ? "dark" : "light"} />
             <ActionSheetHost />
-            <Toaster theme="dark" position="top-center" />
+            <Toaster theme={theme} position="top-center" />
           </HeroUINativeProviderRaw>
         </QueryClientProvider>
       </SafeAreaProvider>

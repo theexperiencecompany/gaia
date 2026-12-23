@@ -78,7 +78,7 @@ export default function MemoriesRoute() {
     if (list.hasFailed) return <SettingsError onRetry={list.refresh} />;
     if (list.memories.length === 0)
       return (
-        <Text className="py-8 text-center text-sm text-zinc-400">
+        <Text className="py-8 text-center text-sm text-ink-muted">
           {list.isSearching
             ? "Nothing matches that."
             : "Nothing yet. GAIA remembers what matters as you talk."}
@@ -124,7 +124,7 @@ export default function MemoriesRoute() {
           >
             <Text>Newer</Text>
           </Button>
-          <Text className="text-sm text-zinc-400">
+          <Text className="text-sm text-ink-muted">
             {`${list.page} of ${list.totalPages}`}
           </Text>
           <Button

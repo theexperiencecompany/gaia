@@ -5,7 +5,7 @@ import {
 } from "@gaia/shared/conversation";
 import { getRandomThinkingMessage } from "@gaia/shared/utils";
 import { useEffect, useRef, useState } from "react";
-import { Keyboard, StyleSheet, View } from "react-native";
+import { Keyboard, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useConversationListStore } from "@/features/chat/chat-stores";
 import {
@@ -23,7 +23,7 @@ import {
 import { useFollowTimezone } from "@/features/settings/hooks/useFollowTimezone";
 import { useSessionStore } from "@/lib/session";
 import type { TextInputRef } from "@/ui/SearchField";
-import { colors } from "@/ui/theme";
+import { themedStyles } from "@/ui/theme";
 import { ChatDrawer } from "./chat/ChatDrawer";
 import { ChatHeader } from "./chat/ChatHeader";
 import { ChatSidebar } from "./chat/ChatSidebar";
@@ -38,6 +38,7 @@ function showConversation(id: string | null): void {
 
 /** One thread at a time, with the chats list behind it. */
 export function ChatScreen() {
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const session = useSessionStore((state) => state.session);
   useFollowTimezone(session !== null);
@@ -174,6 +175,6 @@ export function ChatScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   root: { flex: 1, backgroundColor: colors.bg },
-});
+}));

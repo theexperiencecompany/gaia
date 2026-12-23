@@ -148,10 +148,10 @@ const PLOTS: Record<string, typeof AxisPlot | undefined> = {
 export function Chart({ data }: { data: ChartData }) {
   const [width, setWidth] = useState(0);
   const accent = useResolveClassNames("text-accent").color as string;
-  const muted = useResolveClassNames("text-zinc-500").color as string;
+  const muted = useResolveClassNames("text-ink-faint").color as string;
   const Plot = PLOTS[data.type];
   if (!Plot)
-    return <Text className="text-zinc-500">Unsupported chart type</Text>;
+    return <Text className="text-ink-faint">Unsupported chart type</Text>;
   return (
     <View
       style={{ height: HEIGHT }}

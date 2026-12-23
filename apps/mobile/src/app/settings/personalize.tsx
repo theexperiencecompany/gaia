@@ -15,7 +15,7 @@ import { SettingsRow } from "@/features/settings/components/SettingsRow";
 import { SettingsScreen } from "@/features/settings/components/SettingsScreen";
 import { accountQuery, profileApi } from "@/features/settings/settings-api";
 
-const ICON = { size: 22, className: "text-zinc-300" } as const;
+const ICON = { size: 22, className: "text-ink-body" } as const;
 
 const labelOf = (
   options: readonly { value: string; label: string }[],
@@ -63,7 +63,7 @@ export default function PersonalizeRoute() {
         <SettingsRow
           label="Profession"
           trailing={
-            <Text className="text-zinc-400">
+            <Text className="text-ink-muted">
               {labelOf(PROFESSIONS, preferences?.profession) ?? "Not set"}
             </Text>
           }
@@ -73,7 +73,7 @@ export default function PersonalizeRoute() {
         <SettingsRow
           label="Reply style"
           trailing={
-            <Text className="text-zinc-400">
+            <Text className="text-ink-muted">
               {labelOf(RESPONSE_STYLES, style) ??
                 (style ? "Your own" : "Not set")}
             </Text>

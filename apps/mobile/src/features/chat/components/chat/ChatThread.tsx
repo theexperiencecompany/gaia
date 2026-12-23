@@ -7,7 +7,6 @@ import {
   KeyboardAvoidingView,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
-  StyleSheet,
   Text,
   View,
 } from "react-native";
@@ -15,7 +14,7 @@ import { ArrowDown02Icon } from "@/components/icons";
 import { useMessageMenu } from "@/features/chat/hooks/useMessageMenu";
 import { GlassIconButton } from "@/ui/GlassIconButton";
 import type { TextInputRef } from "@/ui/SearchField";
-import { colors, fonts, layout } from "@/ui/theme";
+import { fonts, layout, themedStyles, useColors } from "@/ui/theme";
 import { AiMessage } from "./AiMessage";
 import { Composer } from "./Composer";
 import type { ChatListRow } from "./chat-rows";
@@ -58,6 +57,8 @@ export function ChatThread({
   busy,
   inputRef,
 }: ChatThreadProps) {
+  const colors = useColors();
+  const styles = useStyles();
   const focusComposer = () => inputRef.current?.focus();
   const onHold = useMessageMenu(focusComposer);
   const listRef = useRef<FlashListRef<ChatListRow>>(null);
@@ -280,7 +281,7 @@ export function ChatThread({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   flex: { flex: 1 },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   dayRow: {
@@ -316,4 +317,4 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingTop: 6,
   },
-});
+}));

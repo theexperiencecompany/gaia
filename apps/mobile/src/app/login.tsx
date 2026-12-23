@@ -1,8 +1,10 @@
 import { Image } from "expo-image";
 import { Redirect, useRouter } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import { useState } from "react";
 import { Linking, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ScopedTheme } from "uniwind";
 import { QrCode01Icon } from "@/components/icons";
 import type { LoginProvider } from "@/features/auth/auth-api";
 import { signInWithProvider } from "@/features/auth/auth-store";
@@ -11,10 +13,11 @@ import { SignInButton } from "@/features/auth/components/SignInButton";
 import { webUrl } from "@/lib/constants";
 import { useSessionStore } from "@/lib/session";
 import { haptics } from "@/ui/haptics";
-import { colors, fonts } from "@/ui/theme";
+import { fonts, themedStyles, useColors } from "@/ui/theme";
 
-/** The signed-out screen: Apple, Google, or a QR code from a signed-in computer. */
-export default function LoginScreen() {
+function LoginScreen() {
+  const colors = useColors();
+  const styles = useStyles();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const status = useSessionStore((state) => state.status);
@@ -133,7 +136,18 @@ export default function LoginScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+/** The signed-out screen: Apple, Google, or a QR code from a signed-in computer. */
+export default function LoginRoute() {
+  // Dark in both themes: it sits over a photo.
+  return (
+    <ScopedTheme theme="dark">
+      <StatusBar style="light" />
+      <LoginScreen />
+    </ScopedTheme>
+  );
+}
+
+const useStyles = themedStyles((colors) => ({
   root: { flex: 1, backgroundColor: "#000000", paddingHorizontal: 24 },
   dim: { backgroundColor: "rgba(0,0,0,0.35)" },
   brand: { flex: 1, alignItems: "center", justifyContent: "center" },
@@ -165,4 +179,4 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   link: { color: "#ffffff", fontFamily: fonts.medium },
-});
+}));

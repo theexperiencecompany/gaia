@@ -9,6 +9,7 @@ import {
   Text,
 } from "@expo/ui/swift-ui";
 import { accessibilityLabel, menuOrder } from "@expo/ui/swift-ui/modifiers";
+import { useThemeName } from "@/ui/theme";
 import type { SystemMenuItem, SystemMenuProps } from "./SystemMenu.types";
 
 const menuButton = ({ label, icon, isDanger, onPress }: SystemMenuItem) => (
@@ -29,8 +30,9 @@ export function SystemMenu({
   header,
   sections,
 }: SystemMenuProps) {
+  const theme = useThemeName();
   return (
-    <Host matchContents colorScheme="dark">
+    <Host matchContents colorScheme={theme}>
       <Menu
         // Opening upwards, iOS would otherwise reverse the items.
         modifiers={[menuOrder("fixed"), accessibilityLabel(label)]}

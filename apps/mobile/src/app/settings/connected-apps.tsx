@@ -122,7 +122,7 @@ export default function ConnectedAppsRoute() {
     if (isError && integrations.length === 0)
       return <SettingsError onRetry={() => void refetch()} />;
     if (apps.length === 0)
-      return <Text className="text-center text-zinc-400">No apps found</Text>;
+      return <Text className="text-center text-ink-muted">No apps found</Text>;
     return (
       <SettingsGroup>
         {apps.map((app) => (

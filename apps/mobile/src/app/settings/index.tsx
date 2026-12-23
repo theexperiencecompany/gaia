@@ -24,7 +24,7 @@ import {
 } from "@/features/settings/settings-api";
 import { useSessionStore } from "@/lib/session";
 
-const ICON = { size: 22, className: "text-zinc-300" } as const;
+const ICON = { size: 22, className: "text-ink-body" } as const;
 
 function PlanRow() {
   const { data, isPending, isError, refetch } = useQuery(
@@ -40,7 +40,7 @@ function PlanRow() {
         isPending ? (
           <Skeleton className="h-4 w-20 rounded-full" />
         ) : data ? (
-          <Text className="text-zinc-400">{planName(data)}</Text>
+          <Text className="text-ink-muted">{planName(data)}</Text>
         ) : null
       }
     />
@@ -122,7 +122,7 @@ export default function SettingsRoute() {
             onPress={() => router.push("/settings/help")}
           />
         </SettingsGroup>
-        <Text className="text-center text-xs text-zinc-500">
+        <Text className="text-center text-xs text-ink-faint">
           Version {Constants.expoConfig?.version}
         </Text>
       </View>

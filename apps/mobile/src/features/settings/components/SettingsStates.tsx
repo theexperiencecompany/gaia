@@ -21,7 +21,7 @@ export function SettingsError({ onRetry }: { onRetry: () => void }) {
   return (
     <SettingsGroup>
       <View className="items-center gap-3 px-4 py-6">
-        <Text className="text-zinc-400">Couldn't load</Text>
+        <Text className="text-ink-muted">Couldn't load</Text>
         <Button variant="secondary" size="sm" shape="pill" onPress={onRetry}>
           <Text>Try again</Text>
         </Button>

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { TextInput, View } from "react-native";
 import { cn } from "@/lib/utils";
+import { useColors } from "@/ui/theme";
 import { Text } from "./elements";
 
 interface FieldProps {
@@ -25,12 +26,13 @@ export function Field({
   onSubmit,
   className,
 }: FieldProps) {
+  const colors = useColors();
   const [isFocused, setIsFocused] = useState(false);
   return (
     <View className={cn("gap-1", className)}>
       <View
         className={cn(
-          "rounded-2xl border bg-zinc-800 px-4 py-2.5",
+          "rounded-2xl border bg-card px-4 py-2.5",
           error
             ? "border-danger"
             : isFocused
@@ -38,18 +40,15 @@ export function Field({
               : "border-transparent",
         )}
       >
-        <Text className="text-xs text-zinc-400">{label}</Text>
+        <Text className="text-xs text-ink-muted">{label}</Text>
         <TextInput
           accessibilityLabel={label}
-          className={cn(
-            "p-0 text-base text-zinc-100",
-            isMultiline && "min-h-32",
-          )}
+          className={cn("p-0 text-base text-ink", isMultiline && "min-h-32")}
           style={{ fontFamily: "Inter_400Regular" }}
           value={value}
           onChangeText={onChange}
           placeholder={placeholder}
-          placeholderTextColor="#71717a"
+          placeholderTextColor={colors.textMuted}
           multiline={isMultiline}
           textAlignVertical={isMultiline ? "top" : "center"}
           submitBehavior={isMultiline ? "newline" : "submit"}
@@ -83,11 +82,12 @@ export function TextEntry({
   isDisabled = false,
   className,
 }: TextEntryProps) {
+  const colors = useColors();
   return (
     <TextInput
       accessibilityLabel={label}
       className={cn(
-        "h-9 min-w-36 shrink rounded-xl bg-zinc-700/40 px-3 py-0 text-sm text-zinc-100",
+        "h-9 min-w-36 shrink rounded-xl bg-tint px-3 py-0 text-sm text-ink",
         isDisabled && "opacity-50",
         className,
       )}
@@ -95,7 +95,7 @@ export function TextEntry({
       value={value}
       onChangeText={onChange}
       placeholder={placeholder}
-      placeholderTextColor="#a1a1aa"
+      placeholderTextColor={colors.textSecondary}
       editable={!isDisabled}
       secureTextEntry={isSecret}
       autoCorrect={false}

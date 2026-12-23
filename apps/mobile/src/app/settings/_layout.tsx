@@ -1,8 +1,9 @@
 import { Redirect, Stack } from "expo-router";
 import { useSessionStore } from "@/lib/session";
-import { colors } from "@/ui/theme";
+import { useColors } from "@/ui/theme";
 
 export default function SettingsLayout() {
+  const colors = useColors();
   const session = useSessionStore((state) => state.session);
   if (!session) return <Redirect href="/login" />;
   return (

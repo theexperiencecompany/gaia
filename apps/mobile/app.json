@@ -6,7 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/icons/gaialogo.png",
     "scheme": "gaiamobile",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "runtimeVersion": {
       "policy": "fingerprint"
     },
@@ -60,7 +60,7 @@
           "image": "./assets/icons/gaialogo-mark.png",
           "imageWidth": 160,
           "resizeMode": "contain",
-          "backgroundColor": "#111111",
+          "backgroundColor": "#ffffff",
           "dark": {
             "backgroundColor": "#111111"
           }

@@ -37,7 +37,7 @@ export function PhoneLinkSheet({
     <Sheet title={platformName} isOpen={isOpen} onClose={onClose}>
       {target ? (
         <>
-          <Text className="text-zinc-400">
+          <Text className="text-ink-muted">
             Send {BOT_AUTH_COMMAND} to {target.contactNumber}
             {needsPhone ? " from the phone you just registered." : "."}
           </Text>
@@ -60,7 +60,7 @@ export function PhoneLinkSheet({
         </>
       ) : needsPhone ? (
         <>
-          <Text className="text-zinc-400">
+          <Text className="text-ink-muted">
             {platformName} delivers to registered numbers only, so GAIA needs
             the number you text from.
           </Text>

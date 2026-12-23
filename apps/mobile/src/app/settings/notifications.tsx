@@ -71,7 +71,7 @@ export default function NotificationsRoute() {
                 label={NOTIFICATION_CHANNEL_LABELS[platform]}
                 icon={channelIcon(platform)}
                 trailing={
-                  <Text className="text-sm text-zinc-500">Not connected</Text>
+                  <Text className="text-sm text-ink-faint">Not connected</Text>
                 }
                 pushes
                 onPress={() => router.push("/settings/chat-apps")}

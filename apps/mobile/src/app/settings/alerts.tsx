@@ -4,7 +4,7 @@ import { SettingsGroup } from "@/features/settings/components/SettingsGroup";
 import { SettingsRow } from "@/features/settings/components/SettingsRow";
 import { SettingsScreen } from "@/features/settings/components/SettingsScreen";
 
-const ICON = { size: 22, className: "text-zinc-300" } as const;
+const ICON = { size: 22, className: "text-ink-body" } as const;
 
 export default function AlertsRoute() {
   const router = useRouter();

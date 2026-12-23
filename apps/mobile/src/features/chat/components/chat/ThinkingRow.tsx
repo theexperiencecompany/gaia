@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -9,13 +9,14 @@ import Animated, {
   withSequence,
   withTiming,
 } from "react-native-reanimated";
-import { colors, fonts } from "@/ui/theme";
+import { fonts, themedStyles } from "@/ui/theme";
 
 const DIM = 0.25;
 /** Every dot's cycle, whatever its delay, so the three stay in step. */
 const REST_MS = 300;
 
 function Dot({ delay }: { delay: number }) {
+  const styles = useStyles();
   const opacity = useSharedValue(DIM);
   useEffect(() => {
     opacity.set(
@@ -42,6 +43,7 @@ export function ThinkingRow({
   text: string;
   testID?: string;
 }) {
+  const styles = useStyles();
   return (
     <View style={styles.row} testID={testID}>
       <View style={styles.dots}>
@@ -56,7 +58,7 @@ export function ThinkingRow({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   row: {
     flexDirection: "row",
     alignItems: "center",
@@ -82,4 +84,4 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 19,
   },
-});
+}));

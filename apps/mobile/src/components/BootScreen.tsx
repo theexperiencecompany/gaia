@@ -1,9 +1,11 @@
 import { Image } from "expo-image";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
-import { colors } from "@/ui/theme";
+import { ActivityIndicator, View } from "react-native";
+import { themedStyles, useColors } from "@/ui/theme";
 
 /** Splash-adjacent canvas shown while the saved session is being restored. */
 export function BootScreen() {
+  const colors = useColors();
+  const styles = useStyles();
   return (
     <View style={styles.root} testID="boot-screen">
       <Image
@@ -16,7 +18,7 @@ export function BootScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   root: {
     flex: 1,
     alignItems: "center",
@@ -28,4 +30,4 @@ const styles = StyleSheet.create({
     width: 76,
     height: 76,
   },
-});
+}));

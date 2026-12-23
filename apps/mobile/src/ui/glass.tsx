@@ -7,6 +7,7 @@ import {
   type ViewProps,
   type ViewStyle,
 } from "react-native";
+import { useColors, useThemeName } from "@/ui/theme";
 
 function detectLiquidGlass(): boolean {
   if (Platform.OS !== "ios") return false;
@@ -40,16 +41,18 @@ export function GlassSurface({
   glassStyle = "regular",
   tintColor,
   interactive = false,
-  fallbackColor = "rgba(39,39,42,0.82)",
+  fallbackColor,
   ...rest
 }: GlassSurfaceProps) {
+  const theme = useThemeName();
+  const colors = useColors();
   if (liquidGlassAvailable) {
     return (
       <GlassView
         glassEffectStyle={glassStyle}
         tintColor={tintColor}
         isInteractive={interactive}
-        colorScheme="dark"
+        colorScheme={theme}
         style={style}
         {...rest}
       >
@@ -60,8 +63,14 @@ export function GlassSurface({
   return (
     <BlurView
       intensity={55}
-      tint="dark"
-      style={[{ backgroundColor: fallbackColor, overflow: "hidden" }, style]}
+      tint={theme}
+      style={[
+        {
+          backgroundColor: fallbackColor ?? colors.glassFallback,
+          overflow: "hidden",
+        },
+        style,
+      ]}
       {...rest}
     >
       {children}

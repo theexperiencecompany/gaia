@@ -17,24 +17,24 @@ type ButtonVariant =
   | "ghost"
   | "default-soft";
 
-const ButtonTextTone = createContext("text-zinc-100");
+const ButtonTextTone = createContext("text-ink");
 
 const BUTTON_BG: Record<ButtonVariant, string> = {
-  primary: "bg-[#00bbff]",
-  secondary: "bg-zinc-800",
-  tertiary: "bg-zinc-900",
-  danger: "bg-red-500",
+  primary: "bg-accent",
+  secondary: "bg-card",
+  tertiary: "bg-panel",
+  danger: "bg-danger-solid",
   ghost: "bg-transparent",
-  "default-soft": "bg-zinc-800",
+  "default-soft": "bg-card",
 };
 
 const BUTTON_TEXT: Record<ButtonVariant, string> = {
-  primary: "text-black",
-  secondary: "text-zinc-100",
-  tertiary: "text-zinc-200",
-  danger: "text-white",
-  ghost: "text-zinc-300",
-  "default-soft": "text-zinc-100",
+  primary: "text-accent-foreground",
+  secondary: "text-ink",
+  tertiary: "text-ink-body",
+  danger: "text-on-dark",
+  ghost: "text-ink-body",
+  "default-soft": "text-ink",
 };
 
 function ButtonLabel({
@@ -105,26 +105,26 @@ type ChipColor =
   | "accent"
   | "primary";
 
-const ChipTextTone = createContext("text-zinc-300");
+const ChipTextTone = createContext("text-ink-body");
 
 const CHIP_BG: Record<ChipColor, string> = {
-  default: "bg-zinc-800",
-  success: "bg-emerald-500/15",
-  danger: "bg-red-500/15",
-  warning: "bg-amber-500/15",
-  info: "bg-sky-500/15",
-  accent: "bg-sky-500/15",
-  primary: "bg-sky-500/15",
+  default: "bg-card",
+  success: "bg-success-soft",
+  danger: "bg-danger-soft",
+  warning: "bg-warning-soft",
+  info: "bg-accent-soft",
+  accent: "bg-accent-soft",
+  primary: "bg-accent-soft",
 };
 
 const CHIP_TEXT: Record<ChipColor, string> = {
-  default: "text-zinc-300",
-  success: "text-emerald-400",
-  danger: "text-red-400",
-  warning: "text-amber-400",
-  info: "text-sky-400",
-  accent: "text-sky-400",
-  primary: "text-sky-400",
+  default: "text-ink-body",
+  success: "text-success",
+  danger: "text-danger",
+  warning: "text-warning",
+  info: "text-accent",
+  accent: "text-accent",
+  primary: "text-accent",
 };
 
 function ChipLabel({
@@ -190,7 +190,7 @@ function Card({
   children?: React.ReactNode;
 }) {
   return (
-    <View style={style} className={cn("rounded-2xl bg-zinc-900/80", className)}>
+    <View style={style} className={cn("rounded-2xl bg-panel", className)}>
       {children}
     </View>
   );

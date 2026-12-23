@@ -20,6 +20,7 @@ import {
 } from "@/features/settings/components/SettingsStates";
 import { activityQuery, usageQuery } from "@/features/settings/settings-api";
 import { usageColor } from "@/features/settings/usage-color";
+import { useColors } from "@/ui/theme";
 
 const TOOLS_SHOWN = 6;
 
@@ -36,32 +37,33 @@ function Allowance({
     <View className="flex-row items-center gap-5 px-4 py-3">
       <AllowanceRing percent={percent} />
       <View className="flex-1 gap-0.5">
-        <Text className="text-sm text-zinc-400">
+        <Text className="text-sm text-ink-muted">
           {period === "day" ? "Today" : "This month"}
         </Text>
         <Text className="text-base font-semibold">{headline}</Text>
-        <Text className="text-sm text-zinc-400">{detail}</Text>
+        <Text className="text-sm text-ink-muted">{detail}</Text>
       </View>
     </View>
   );
 }
 
 function ToolRow({ feature, usage }: ToolUsageRow) {
+  const colors = useColors();
   const { used, limit, percentage } = usage;
   return (
     <View className="gap-2 px-4 py-3">
       <View className="flex-row items-center justify-between gap-3">
         <Text className="flex-1 text-base">{feature.title}</Text>
-        <Text className="text-sm text-zinc-400">
+        <Text className="text-sm text-ink-muted">
           {used.toLocaleString()} of {limit.toLocaleString()}
         </Text>
       </View>
-      <View className="h-1.5 overflow-hidden rounded-full bg-zinc-700/60">
+      <View className="h-1.5 overflow-hidden rounded-full bg-control">
         <View
           className="h-full rounded-full"
           style={{
             width: `${Math.min(100, percentage)}%`,
-            backgroundColor: usageColor(percentage),
+            backgroundColor: usageColor(percentage, colors),
           }}
         />
       </View>
@@ -97,7 +99,7 @@ function Streak() {
       <SettingsRow
         label="Streak"
         trailing={
-          <Text className="text-zinc-400">
+          <Text className="text-ink-muted">
             {data.streak} {data.streak === 1 ? "day" : "days"}
           </Text>
         }

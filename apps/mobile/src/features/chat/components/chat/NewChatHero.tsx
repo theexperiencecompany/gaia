@@ -2,10 +2,10 @@ import { pickStarterPrompts } from "@gaia/shared/chat";
 import { getSimpleTimeGreeting } from "@gaia/shared/utils";
 import { Image } from "expo-image";
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { useSessionStore } from "@/lib/session";
 import { haptics } from "@/ui/haptics";
-import { colors, fonts, radii } from "@/ui/theme";
+import { fonts, radii, themedStyles } from "@/ui/theme";
 
 interface NewChatHeroProps {
   onSuggestion: (text: string) => void;
@@ -13,6 +13,7 @@ interface NewChatHeroProps {
 
 /** An empty chat: a greeting and a few things to ask for. */
 export function NewChatHero({ onSuggestion }: NewChatHeroProps) {
+  const styles = useStyles();
   const name = useSessionStore((state) => state.session?.user.name);
   const [suggestions] = useState(() =>
     pickStarterPrompts(undefined).map(({ prompt }) => prompt),
@@ -54,7 +55,7 @@ export function NewChatHero({ onSuggestion }: NewChatHeroProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   root: {
     flex: 1,
     alignItems: "center",
@@ -82,4 +83,4 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: 14,
   },
-});
+}));

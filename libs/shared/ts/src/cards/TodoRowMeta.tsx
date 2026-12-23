@@ -1,10 +1,10 @@
 import {
   Box,
   Chip,
-  pickedInk,
   shapeVariants,
   Text,
   toneVariants,
+  usePickedInk,
 } from "@card-kit";
 import {
   AiBrainIcon,
@@ -58,6 +58,7 @@ function MetaChip({
   tint,
   children,
 }: MetaChipProps) {
+  const pickedInk = usePickedInk();
   return (
     <Chip
       size="sm"

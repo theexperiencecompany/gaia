@@ -12,14 +12,14 @@ export default function ConnectionsRoute() {
         <SettingsRow
           label="Connected apps"
           detail="Gmail, Calendar, Notion and the rest"
-          icon={<ConnectIcon size={22} className="text-zinc-300" />}
+          icon={<ConnectIcon size={22} className="text-ink-body" />}
           pushes
           onPress={() => router.push("/settings/connected-apps")}
         />
         <SettingsRow
           label="Chat apps"
           detail="Talk to GAIA on WhatsApp, Telegram and more"
-          icon={<BubbleChatIcon size={22} className="text-zinc-300" />}
+          icon={<BubbleChatIcon size={22} className="text-ink-body" />}
           pushes
           onPress={() => router.push("/settings/chat-apps")}
         />

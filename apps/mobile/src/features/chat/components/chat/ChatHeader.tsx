@@ -2,7 +2,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { StyleSheet, Text, View } from "react-native";
 import { PencilEdit02Icon, SidebarLeft01Icon } from "@/components/icons";
 import { GlassIconButton } from "@/ui/GlassIconButton";
-import { colors, fonts, layout } from "@/ui/theme";
+import { fonts, layout, themedStyles, useColors } from "@/ui/theme";
 
 interface ChatHeaderProps {
   title: string | null;
@@ -18,6 +18,8 @@ export function ChatHeader({
   onOpenSidebar,
   onNewChat,
 }: ChatHeaderProps) {
+  const colors = useColors();
+  const styles = useStyles();
   return (
     <View
       pointerEvents="box-none"
@@ -25,7 +27,7 @@ export function ChatHeader({
     >
       <LinearGradient
         pointerEvents="none"
-        colors={[colors.bg, "rgba(17,17,17,0.94)", "rgba(17,17,17,0)"]}
+        colors={[colors.bg, colors.bgVeil, colors.bgClear]}
         locations={[0, 0.72, 1]}
         style={[
           StyleSheet.absoluteFill,
@@ -51,7 +53,7 @@ export function ChatHeader({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   root: {
     position: "absolute",
     top: 0,
@@ -70,4 +72,4 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: 16,
   },
-});
+}));

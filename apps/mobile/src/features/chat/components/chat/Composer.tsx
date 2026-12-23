@@ -1,5 +1,5 @@
 import { type RefObject, useState } from "react";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, TextInput, View } from "react-native";
 import { toast } from "sonner-native";
 import {
   ArrowUp02Icon,
@@ -12,7 +12,7 @@ import { useDraftStore } from "@/features/chat/draft-store";
 import { GlassSurface } from "@/ui/glass";
 import { haptics } from "@/ui/haptics";
 import { SystemMenu } from "@/ui/SystemMenu";
-import { colors, fonts } from "@/ui/theme";
+import { fonts, themedStyles, useColors } from "@/ui/theme";
 import { AttachmentStrip } from "./AttachmentStrip";
 import { ReplyStrip } from "./ReplyStrip";
 import { ToolChip } from "./ToolChip";
@@ -58,6 +58,8 @@ export function Composer({
   busy,
   inputRef,
 }: ComposerProps) {
+  const colors = useColors();
+  const styles = useStyles();
   const [inputHeight, setInputHeight] = useState(MIN_INPUT);
   const replyTo = useDraftStore((state) => state.replyTo);
   const setReplyTo = useDraftStore((state) => state.setReplyTo);
@@ -73,7 +75,7 @@ export function Composer({
 
   return (
     <>
-      <GlassSurface style={styles.glass} fallbackColor="rgba(39,39,42,0.9)">
+      <GlassSurface style={styles.glass}>
         {replyTo && (
           <ReplyStrip replyTo={replyTo} onClear={() => setReplyTo(null)} />
         )}
@@ -157,7 +159,7 @@ export function Composer({
             ) : (
               <ArrowUp02Icon
                 size={20}
-                color={canSend ? "#000000" : colors.textMuted}
+                color={canSend ? colors.onAccent : colors.textMuted}
               />
             )}
           </Pressable>
@@ -172,7 +174,7 @@ export function Composer({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   glass: { borderRadius: 28, borderCurve: "continuous", overflow: "hidden" },
   input: {
     color: colors.text,
@@ -204,4 +206,4 @@ const styles = StyleSheet.create({
   },
   ready: { backgroundColor: colors.accent },
   pressed: { opacity: 0.8, transform: [{ scale: 0.95 }] },
-});
+}));

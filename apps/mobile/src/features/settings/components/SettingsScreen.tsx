@@ -19,7 +19,7 @@ export function SettingsScreen({
   return (
     <View
       testID={testID}
-      className="flex-1 bg-[#111111]"
+      className="flex-1 bg-page"
       style={{ paddingTop: insets.top }}
     >
       <View className="h-14 flex-row items-center px-3">

@@ -5,13 +5,7 @@ import { formatToolName } from "@gaia/shared/utils";
 import { FlashList } from "@shopify/flash-list";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Cancel01Icon } from "@/components/icons";
 import { useTools } from "@/features/chat/hooks/useTools";
@@ -19,7 +13,7 @@ import { IntegrationIcon } from "@/features/integrations/components/IntegrationI
 import { GlassIconButton } from "@/ui/GlassIconButton";
 import { PageSheet } from "@/ui/PageSheet";
 import { SearchField } from "@/ui/SearchField";
-import { colors, fonts } from "@/ui/theme";
+import { fonts, themedStyles, useColors } from "@/ui/theme";
 
 interface ToolPickerProps {
   isOpen: boolean;
@@ -61,6 +55,8 @@ function AppRow({
   isOpen: boolean;
   onPress: () => void;
 }) {
+  const colors = useColors();
+  const styles = useStyles();
   const Chevron = isOpen ? ChevronDown : ChevronRight;
   return (
     <Pressable
@@ -91,6 +87,8 @@ function AppRow({
 
 /** Web's tools list as the system's page sheet: pick one, and the message asks GAIA to use it. */
 export function ToolPicker({ isOpen, onClose, onPick }: ToolPickerProps) {
+  const colors = useColors();
+  const styles = useStyles();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [search, setSearch] = useState("");
@@ -182,7 +180,7 @@ export function ToolPicker({ isOpen, onClose, onPick }: ToolPickerProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themedStyles((colors) => ({
   top: { flexDirection: "row", alignItems: "center", gap: 10, padding: 16 },
   search: { flex: 1 },
   app: {
@@ -204,7 +202,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   connect: {
-    color: colors.accent,
+    color: colors.accentText,
     fontFamily: fonts.medium,
     fontSize: 14,
   },
@@ -226,4 +224,4 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 15,
   },
-});
+}));

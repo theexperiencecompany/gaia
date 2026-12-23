@@ -1,5 +1,6 @@
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { useRouter } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import { useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -10,6 +11,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ScopedTheme } from "uniwind";
 import { completeQrLogin } from "@/features/auth/auth-store";
 import { otherServerOf, parseQrPayload } from "@/features/auth/qr-payload";
 import { ApiError } from "@/lib/api";
@@ -17,12 +19,13 @@ import { CLOUD_API_ORIGIN } from "@/lib/constants";
 import { BackButton } from "@/ui/BackButton";
 import { GlassSurface } from "@/ui/glass";
 import { haptics } from "@/ui/haptics";
-import { colors, fonts, radii } from "@/ui/theme";
+import { fonts, radii, themedStyles, useColors } from "@/ui/theme";
 
 type Phase = "scanning" | "working" | "error";
 
-/** In-app scanner for the QR shown on Settings → Link mobile. */
-export default function ScanQrScreen() {
+function ScanQrScreen() {
+  const colors = useColors();
+  const styles = useStyles();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [permission, requestPermission] = useCameraPermissions();
@@ -171,7 +174,18 @@ export default function ScanQrScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+/** In-app scanner for the QR shown on Settings → Link mobile. */
+export default function ScanQrRoute() {
+  // Dark in both themes: it sits over the camera.
+  return (
+    <ScopedTheme theme="dark">
+      <StatusBar style="light" />
+      <ScanQrScreen />
+    </ScopedTheme>
+  );
+}
+
+const useStyles = themedStyles((colors) => ({
   root: { flex: 1, backgroundColor: colors.bg },
   header: {
     paddingHorizontal: 16,
@@ -270,4 +284,4 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     textAlign: "center",
   },
-});
+}));

@@ -373,6 +373,7 @@
       "includes": [
         "apps/web/src/**",
         "libs/shared/ts/src/**",
+        "apps/mobile/src/**",
         "!**/__tests__/**",
         "!**/*.test.*",
         "!apps/web/src/app/api/og/**",
@@ -397,6 +398,7 @@
       "includes": [
         "apps/web/src/**",
         "libs/shared/ts/src/**",
+        "apps/mobile/src/**",
         "!**/__tests__/**",
         "!**/*.test.*",
         "!apps/web/src/app/api/og/**",
@@ -408,6 +410,7 @@
       "includes": [
         "apps/web/src/**",
         "libs/shared/ts/src/**",
+        "apps/mobile/src/**",
         "!**/__tests__/**",
         "!**/*.test.*",
         "!apps/web/src/app/api/og/**",
@@ -419,6 +422,7 @@
       "includes": [
         "apps/web/src/**",
         "libs/shared/ts/src/**",
+        "apps/mobile/src/**",
         "!**/__tests__/**",
         "!**/*.test.*",
         "!apps/web/src/app/api/og/**",
@@ -430,6 +434,7 @@
       "includes": [
         "apps/web/src/**",
         "libs/shared/ts/src/**",
+        "apps/mobile/src/**",
         "!**/__tests__/**",
         "!**/*.test.*",
         "!apps/web/src/app/api/og/**",
@@ -473,7 +478,18 @@
         "!libs/shared/ts/src/cards/file-types.ts",
         "!libs/shared/ts/src/cards/thread/**",
         "!libs/shared/ts/src/chat/fixtures.ts",
-        "!libs/shared/ts/src/icons/**"
+        "!libs/shared/ts/src/icons/**",
+        "!apps/mobile/src/app/login.tsx",
+        "!apps/mobile/src/app/image.tsx",
+        "!apps/mobile/src/app/auth/scan.tsx",
+        "!apps/mobile/src/app/dev/**",
+        "!apps/mobile/src/components/card-kit/email-body.tsx",
+        "!apps/mobile/src/components/card-kit/file-card.tsx",
+        "!apps/mobile/src/components/card-kit/raised-button.tsx",
+        "!apps/mobile/src/features/auth/components/SignInButton.tsx",
+        "!apps/mobile/src/features/chat/components/chat/AttachmentStrip.tsx",
+        "!apps/mobile/src/features/chat/components/code-block/**",
+        "!apps/mobile/src/features/settings/components/ProfileCard.tsx"
       ],
       "plugins": ["./config/biome-rules/no-color-value.grit"]
     },
@@ -485,6 +501,7 @@
       "includes": [
         "apps/web/src/**",
         "libs/shared/ts/src/**",
+        "apps/mobile/src/**",
         "!libs/shared/ts/src/cards/WeatherCard.tsx",
         "!apps/web/src/app/api/og/**",
         "!**/__tests__/**"

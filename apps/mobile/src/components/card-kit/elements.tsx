@@ -48,7 +48,7 @@ export function Text({ className, style, children }: TextProps) {
   return (
     <InheritedTextStyle.Provider value={classes}>
       <RNText
-        className={cn("shrink text-base text-zinc-100", classes, box)}
+        className={cn("shrink text-base text-ink", classes, box)}
         style={[{ fontFamily: fontFamily(classes) }, textStyle]}
         numberOfLines={lines}
       >
