@@ -112,6 +112,7 @@ async def ask_user(
 
     @unit_of_work
     async def ask() -> tuple[WaitDocument, WaitDocument | None]:
+        """Keep the question, and the wait for its integration to connect, in one commit."""
         asked = await ask_question(
             run,
             user_id,
