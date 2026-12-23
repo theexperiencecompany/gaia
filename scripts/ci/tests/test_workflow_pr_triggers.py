@@ -20,7 +20,7 @@ from pathlib import Path
 import re
 from typing import Any
 
-from doc_shape import mapping
+from doc_shape import job_steps, mapping
 from lib import nx_affected
 import pytest
 import yaml
@@ -157,7 +157,7 @@ def test_the_secret_scan_runs_on_every_event_that_brings_commits_and_no_other(
     uses = [
         str(mapping(step).get("uses", ""))
         for job in mapping(workflow["jobs"]).values()
-        for step in mapping(job).get("steps", [])
+        for step in job_steps(job)
     ]
     assert not [u for u in uses if "gitleaks" in u], "the action scans first-parent commits only"
     gitleaks = nx_affected.checks()["ci:gitleaks"]
@@ -203,14 +203,13 @@ def test_a_dispatch_never_posts_per_check_statuses(workflow: Workflow) -> None:
     posts = [
         mapping(step)
         for job in mapping(workflow["jobs"]).values()
-        for step in mapping(job).get("steps", [])
+        for step in job_steps(job)
         if "verdict.py post-statuses" in str(mapping(step).get("run", ""))
     ]
     assert posts, "found no post-statuses step"
     for name, job in mapping(workflow["jobs"]).items():
         if not any(
-            "verdict.py post-statuses" in str(mapping(s).get("run", ""))
-            for s in job.get("steps", [])
+            "verdict.py post-statuses" in str(mapping(s).get("run", "")) for s in job_steps(job)
         ):
             continue
         no_post = str(mapping(job["env"])["NO_POST"])

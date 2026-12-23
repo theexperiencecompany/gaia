@@ -13,7 +13,7 @@ from pathlib import Path
 import re
 from typing import Any
 
-from doc_shape import mapping, sequence
+from doc_shape import job_steps, mapping
 import pytest
 import yaml
 
@@ -50,7 +50,7 @@ def _web_build_steps() -> list[tuple[str, dict[str, Any]]]:
         workflow = _load(path)
         for job_name, raw in mapping(workflow["jobs"]).items():
             job = mapping(raw)
-            for step in sequence(job.get("steps", [])):
+            for step in job_steps(job):
                 step = mapping(step)
                 if _builds_web(str(step.get("run", ""))):
                     env = {

@@ -1102,13 +1102,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # PR selection diffs from the impact map's commit, which test_impact.py
-          # fetches when depth 200 does not reach it; the merge queue's
-          # regression-proof needs the group's base commit.
-          fetch-depth: ${{ env.CI_EVENT != 'merge_group' && (github.event_name == 'pull_request' && 200 || 1) || 0 }}
-          # Commits and trees only; a diff or the base worktree fetches the blobs it
-          # reads. Every blob of every branch took 25-35 s here.
-          filter: blob:none
+          # History only for the merge queue's regression-proof, which the integration slice
+          # runs from the group's base commit: 17 s of checkout, against 7 without.
+          fetch-depth: ${{ (env.CI_EVENT != 'merge_group' || env.SLICE_NAME != 'integration') && 1 || 0 }}
+          # With history, commits and trees only: every blob of every branch took 25-35 s.
+          # Without, no filter: it fetches the files in a second round trip.
+          filter: ${{ env.CI_EVENT == 'merge_group' && env.SLICE_NAME == 'integration' && 'blob:none' || '' }}
       - parallel:
           - name: Install the Node packages this slice runs
             if: env.SLICE_PACKAGES != ''
