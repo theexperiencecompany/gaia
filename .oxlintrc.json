@@ -4,12 +4,23 @@
   "categories": {
     "correctness": "off"
   },
-  "jsPlugins": ["@shadcn/lint"],
+  "jsPlugins": [
+    "@shadcn/lint"
+  ],
   "settings": {
     "shadcn": {
-      "ui": ["@/components/ui", "@/components/shared"],
-      "ignoreImports": ["^@icons", "shared/icons$", "ui/map$"],
-      "themeImports": ["^@heroui/"],
+      "ui": [
+        "@/components/ui",
+        "@/components/shared"
+      ],
+      "ignoreImports": [
+        "^@icons",
+        "shared/icons$",
+        "ui/map$"
+      ],
+      "themeImports": [
+        "^@heroui/"
+      ],
       "note": "DESIGN.md says what each colour, size and layer is for."
     }
   },
@@ -72,7 +83,10 @@
           "padding-bottom",
           "filter"
         ],
-        "allowDynamicIdentifiers": ["codeTheme", "theme"]
+        "allowDynamicIdentifiers": [
+          "codeTheme",
+          "theme"
+        ]
       }
     ],
     "shadcn/no-unknown-classes": [
@@ -90,14 +104,17 @@
           "tool-icon-btn",
           "colored",
           "animate-scale-in",
-          "sidebar"
+          "sidebar",
+          "on-media"
         ]
       }
     ],
     "shadcn/no-restyle": [
       "error",
       {
-        "allow": ["layout"],
+        "allow": [
+          "layout"
+        ],
         "contracts": [
           {
             "pattern": "^(Accordion|Sheet|Sidebar|Popover|DropdownMenu|ContextMenu|InputOTP|Marker|MessageScroller|Avatar|Letter|Calendar|Custom|Load|Agent|Todo|Copy|Grain|Logo|Priority|GaiaListBox|GaiaSelectValue)",
@@ -116,7 +133,10 @@
           },
           {
             "pattern": "^Skeleton$",
-            "allow": ["layout", "shape"]
+            "allow": [
+              "layout",
+              "shape"
+            ]
           },
           {
             "pattern": "Button$",
@@ -131,7 +151,10 @@
           },
           {
             "pattern": "Icon$",
-            "allow": ["layout", "color"]
+            "allow": [
+              "layout",
+              "color"
+            ]
           },
           {
             "pattern": "^(AgentHtmlFrame|GlowBackdrop)$",
@@ -151,7 +174,9 @@
   },
   "overrides": [
     {
-      "files": ["libs/shared/ts/src/cards/**"],
+      "files": [
+        "libs/shared/ts/src/cards/**"
+      ],
       "rules": {
         "shadcn/no-inline-styles": [
           "error",
