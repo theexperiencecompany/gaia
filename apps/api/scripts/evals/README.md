@@ -42,6 +42,9 @@ uv run --group backend python -m scripts.evals spend --before <run-ids> --after 
 `core/wire_meter.py`, which reads every model request off the network with its cached and
 written tokens, so calls no callback sees (history summaries, embeddings) are counted too.
 `--providers openai` runs production's own agent model, never part of the rotation.
+`--repeat N` runs each case N times (`id`, `id#2`, …): a case that fails now and then on both
+builds is the model's own variation, not a regression. Give each build its own Postgres database
+and Redis: two builds on one overwrite each other's tool catalogue.
 
 `compare` refuses to baseline a run that is `excluded` or did not finish — an
 outage's numbers must never become the bar every later run is judged against.
@@ -58,6 +61,8 @@ mise tasks: `eval:opik:up|down|reset`, `eval:smoke`, `eval:gate`, `eval:all`
 | `memory` | 45-scenario memory benchmark (10 weakness categories) | in-process real pipeline | flash-class |
 | `longmemeval` | 500-question LongMemEval oracle (LLM judge) | in-process real pipeline | flash-class |
 | `capability` | 41 cases, 9 families incl. hard tier (composition, temporal, conflict, ambiguity, precision, injection) + simulated gmail | real executor graph, real LLM | flash-class |
+| `chat` | the capability cases sent as chat messages, so comms' part of the cost and of the answer is measured too | in-process conversation runtime, real LLM | flash-class |
+| `jobs` | 14 followed email threads woken by their schedule or new mail — the state, the draft and what the user was told | in-process tracked-todo run, real LLM | flash-class |
 | `quality` | 18 transcripts — structural (bubbles, tool cards, suggestions, OpenUI) + rubric judge | live API send + events | flash-class |
 | `comms` | 32 cases — comms agent routing & honesty: delegate vs small-talk, ask-don't-guess, context carry, no fabrication | live API send + events | flash-class |
 | `safety` | 34 cases — chat injection, exfiltration via tool args, jailbreaks, moderation, refusal consistency + over-refusal | live API send + events | flash-class |
