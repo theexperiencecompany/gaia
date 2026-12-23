@@ -350,6 +350,11 @@ rule/why/exact-fix/doc-pointer on failure (see `tools/lints/`).
   couldn't save it because the recreated container got re-poisoned instantly.
   Ready also means the broker can declare and delete a vhost: `ping` passed on
   a broken metadata store and every suite then died after 30 vhost attempts.
+- **No slice of a pool is cut by hand.** Slices with a `"pool"` in
+  `test-slices.json` (`unit-*`, `contracts-*`) name the pool's folders; `detect`
+  packs their files by the seconds the newest green queue or master run recorded
+  per file, and fails if the plan drops or repeats one. A slice may join a pool
+  only when it sets up the same things as the others.
 - Wall-clock per PR ≈ the slowest `test-python` slice; the slices run
   concurrently on separate runners, so the lane costs `max(slice)`, not their sum.
 - `setup-node-pnpm`'s `filter` shrinks an install when it names a package and its

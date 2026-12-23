@@ -71,11 +71,50 @@ def test_pytest_sh_publishes_exactly_the_slice_file_split_by_engine_need(
     published = {
         key: json.loads(payload) for key, _, payload in (line.partition("=") for line in lines)
     }
+    defs = published.pop("slice_defs")
     assert published == {
         "python_slices": [s["name"] for s in slices if s["engines"] == "false"],
         "engine_slices": [s["name"] for s in slices if s["engines"] == "true"],
-        "slice_defs": {s["name"]: s for s in slices},
     }
+    assert list(defs) == [s["name"] for s in slices]
+    # A pooled slice's folders come out as its share of the files; nothing else changes.
+    for entry in slices:
+        planned = defs[entry["name"]]
+        assert planned == ({**entry, "paths": planned["paths"]} if "pool" in entry else entry)
+
+
+def test_the_planned_pools_run_exactly_the_files_their_folders_hold(
+    slices: list[dict[str, Any]],
+) -> None:
+    lines = subprocess.run(
+        ["bash", str(PYTEST_SH), "slices"], check=True, capture_output=True, text=True
+    ).stdout.splitlines()
+    defs = json.loads(dict(line.split("=", 1) for line in lines)["slice_defs"])
+    api_dir = REPO_ROOT / "apps" / "api"
+    for pool in ("unit", "contracts"):
+        members = [s for s in slices if s.get("pool") == pool]
+        assert len(members) > 1
+        held = sorted(
+            path.relative_to(api_dir).as_posix()
+            for root in members[0]["paths"].split()
+            for path in (api_dir / root).rglob("test_*.py")
+        )
+        planned = sorted(p for s in members for p in defs[s["name"]]["paths"].split())
+        assert planned == held
+
+
+def test_every_slice_of_a_pool_uploads_its_timings(test_python: dict[str, Any]) -> None:
+    (upload,) = [
+        s
+        for s in test_python["steps"]
+        if str(s.get("with", {}).get("name")).startswith("test-timings-")
+    ]
+    assert upload["with"]["name"] == "test-timings-${{ matrix.slice }}"
+    assert upload["with"]["path"] == "${{ runner.temp }}/test-timings-${{ matrix.slice }}.json"
+    assert "env.SLICE_POOL != ''" in upload["if"]
+    assert '--timings "$SCRATCH/test-timings-$SLICE.json"' in PYTEST_SH.read_text()
+    steps = test_python["steps"]
+    assert steps.index(upload) > steps.index(_step_running(test_python, "pytest.sh slice"))
 
 
 def test_the_engine_slices_wait_on_the_engine_build_and_no_other_slice_does(

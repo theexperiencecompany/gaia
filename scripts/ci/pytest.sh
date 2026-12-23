@@ -2,7 +2,9 @@
 # pytest.sh — everything about RUNNING the Python suite in CI.
 #
 # Subcommands:
-#   slices                   Print the test-python slice matrices (lib/test-slices.json)
+#   slices                   Plan the pooled slices (lib/test_slices.py: unit-*,
+#                            contracts-*) by the test-file seconds the newest green
+#                            run recorded, then print the matrices (lib/test-slices.json)
 #                            as GITHUB_OUTPUT lines: `python_slices=<json names>` for
 #                            the slices that need no browser engine,
 #                            `engine_slices=<json names>` for those that do (they
@@ -38,6 +40,9 @@
 #                            every changed file. --lane names the verdict.
 #
 # Env contract:
+#   slices            TEST_TIMINGS_DIR, GITHUB_REPOSITORY, GH_TOKEN read the timings
+#                     (without them the pools split by file count); CI_TIER other
+#                     than full runs no slice, so reads none.
 #   files             TEST_FILES, and XDIST_N (the slice's own requirements) to run.
 #   slice             SLICE_NAME, SLICE_PATHS, XDIST_N (all required);
 #                     SLICE_IGNORE, COVERAGE, COV_CONTEXT, RUNNER_TEMP,
@@ -65,8 +70,9 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 #     runtime probe sees zero neighbours and each took 16 (measured 2026-08-28).
 #   * integration's wall is flat from 6 to 16 workers (it waits on services);
 #     its share went to unit-b (~30 s fixed + ~270 CPU-s / n).
-#   * unit is four slices of about 165 s of test time each. One slice in two parts
-#     took 370 s on a runner, 100 s of it loading the app before the first test.
+#   * slices with a "pool" share that pool's folders, and each run packs the files
+#     into them by measured seconds. unit is four: one slice in two parts took
+#     370 s on a runner, 100 s of it loading the app before the first test.
 #   * render is integration's ~450 Chromium renders (tests/integration/render),
 #     split out because they are CPU-bound: 11 min serial on an M5, which
 #     doubled integration's wall. services "true" keeps their regression-proof
@@ -85,18 +91,12 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 #     VM a slow boot and a flake-gate rerun. Building Obscura is not in it: ci.yml's
 #     obscura-bin job builds it (cold: tens of minutes) and the engine slices
 #     wait on that job.
-SLICES_FILE="$SCRIPT_DIR/lib/test-slices.json"
 # A test file moved with its module keeps under half its old text (scout extract -> reader: 47%),
 # below git's default 50% rename cut; its marks must still be read against the old path.
 MOVED_TEST_SIMILARITY="40%"
 
 cmd_slices() {
-  python3 -c 'import json, sys
-slices = json.load(open(sys.argv[1]))["slices"]
-for key, engines in (("python_slices", "false"), ("engine_slices", "true")):
-    chosen = [s["name"] for s in slices if s["engines"] == engines]
-    print(key + "=" + json.dumps(chosen, separators=(",", ":")))
-print("slice_defs=" + json.dumps({s["name"]: s for s in slices}, separators=(",", ":")))' "$SLICES_FILE"
+  PYTHONPATH="$SCRIPT_DIR" python3 -m lib.test_slices
 }
 
 # ── slice ─────────────────────────────────────────────────────────────────
@@ -252,7 +252,8 @@ cmd_slice() {
   # renders nowhere.
   uv run --no-project "$SCRIPT_DIR/verdict.py" pytest-verdict \
     "$JUNIT" --lane "test-python/$SLICE" \
-    --path-prefix apps/api/ --exit-code "$rc" ${RETRIED[@]+"${RETRIED[@]}"}
+    --path-prefix apps/api/ --exit-code "$rc" ${RETRIED[@]+"${RETRIED[@]}"} \
+    --timings "$SCRATCH/test-timings-$SLICE.json"
 
   [ "$rc" -eq 0 ] || exit "$rc"
   ci_ok "Python tests ($SLICE): OK (workers=$XDIST_N coverage=${COVERAGE:-off})"

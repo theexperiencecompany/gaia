@@ -70,7 +70,8 @@ import subprocess
 import sys
 from typing import Any
 
-from lib.github import GitHub, GitHubError, Json, ci_event, field_of, records, text_of
+from lib.github import GitHubError, ci_event, trusted_runs
+from lib.test_slices import pool_members
 
 MAP_VERSION = 1
 
@@ -400,7 +401,13 @@ def select_tests(
 
     scoped = {i for i in sel.ids if in_scope(i.split("::", 1)[0])}
 
-    always_paths = [a for a in always if (repo_root / a).exists()]
+    # A planned slice lists files, so an always-on directory means its files in this slice.
+    always_paths = [
+        path
+        for root in always
+        if (repo_root / root).exists()
+        for path in ([root] if in_scope(root) else [p for p in restrict_to if _under(p, root)])
+    ]
     # Drop ids already inside an always-on path so pytest is not handed both a
     # directory and node ids under it.
     scoped = {
@@ -414,7 +421,7 @@ def select_tests(
         reason = f"selection {estimated} exceeds {int(ALL_THRESHOLD * 100)}% of {total}"
         return [ALL_MARKER], reason, total, total
 
-    node_ids = sorted(scoped) + [a for a in always_paths if in_scope(a)]
+    node_ids = sorted(scoped) + always_paths
     if not node_ids:
         return [], "no impacted tests", 0, total
     head = sel.reasons[0] if sel.reasons else "always-on paths only"
@@ -540,7 +547,7 @@ def cmd_select(args: argparse.Namespace) -> int:
         _emit(slice_name, "all", f"disabled by TEST_IMPACT_ENABLED={value}, running ALL")
         return 0
 
-    map_paths = args.map or [str(map_dir() / f"{ARTIFACT_PREFIX}{slice_name}.json")]
+    map_paths = _map_paths(slice_name, args.map)
     if not all(Path(p).is_file() for p in map_paths):
         out.write_text(f"{ALL_MARKER}\n")
         _emit(slice_name, "all", f"ran ALL (no map artifact for slice {slice_name} yet)")
@@ -662,7 +669,7 @@ def cmd_retry_scope(args: argparse.Namespace) -> int:
         print(f"{label}: no retry — only a {RETRY_EVENT} run retries")
         return 0
     failed = _failed_tests(Path(args.lastfailed))
-    map_paths = args.map or [str(map_dir() / f"{ARTIFACT_PREFIX}{slice_name}.json")]
+    map_paths = _map_paths(slice_name, args.map)
     found = (
         _retry_selection(map_paths, args, out.parent / "retry-changed-files.txt")
         if failed
@@ -716,14 +723,14 @@ def cmd_fetch(args: argparse.Namespace) -> int:
         return 0
 
     repo = os.environ["GITHUB_REPOSITORY"]
-    artifact = f"{ARTIFACT_PREFIX}{slice_name}"
     target_dir = map_dir()
     target_dir.mkdir(parents=True, exist_ok=True)
+    artifacts = _map_artifacts(slice_name)
     # A map an earlier job left is no answer: only one this fetch lands is read.
-    (target_dir / f"{artifact}.json").unlink(missing_ok=True)
+    _drop_maps(artifacts, target_dir)
 
     try:
-        runs = _trusted_runs(repo)
+        runs = trusted_runs(repo)
     except GitHubError as err:
         print(
             f"::warning::test impact ({slice_name}): the trusted master runs are unreadable "
@@ -734,61 +741,31 @@ def cmd_fetch(args: argparse.Namespace) -> int:
         print(f"test impact ({slice_name}): no trusted master run with a map yet")
         return 0
     for run_id, created in runs:
-        if _download_map(repo, artifact, run_id, target_dir):
+        if all(_download_map(repo, artifact, run_id, target_dir) for artifact in artifacts):
             print(f"test impact ({slice_name}): map from run {run_id} ({created})")
             return 0
+        _drop_maps(artifacts, target_dir)
     newest_run_id = runs[0][0]
     print(
-        f"::warning::test impact ({slice_name}): no {artifact} in any of the "
+        f"::warning::test impact ({slice_name}): no {' + '.join(artifacts)} in any of the "
         f"{len(runs)} newest trusted master runs (newest {newest_run_id}); "
         "running the whole slice"
     )
     return 0
 
 
-# Where a map is recorded: master pushes, and the merge queue, which runs every
-# slice whole on the SHA master then fast-forwards to (a verified master push
-# records none of its own). The queue is GitHub's merge_group or a push to a
-# gitea-mq branch; ci.yml runs on a push to no other branch. None runs a fork's
-# workflow file.
-TRUSTED_RUN_QUERIES = (
-    "event=push&status=success",
-    "event=merge_group&status=success",
-)
-TRUSTED_EVENTS = frozenset({"push", "merge_group"})
-TRUSTED_PUSH_BRANCH = "master"
-QUEUE_BRANCH_PREFIX = "gitea-mq/"
+def _map_artifacts(slice_name: str) -> list[str]:
+    """Return the maps a slice reads: its whole pool's, since tests move between pool slices."""
+    return [f"{ARTIFACT_PREFIX}{member}" for member in pool_members(slice_name)]
 
 
-def _trusted_push_branch(run: Json) -> bool:
-    branch = run.get("head_branch")
-    return isinstance(branch, str) and (
-        branch == TRUSTED_PUSH_BRANCH or branch.startswith(QUEUE_BRANCH_PREFIX)
-    )
+def _map_paths(slice_name: str, given: list[str] | None) -> list[str]:
+    return given or [str(map_dir() / f"{name}.json") for name in _map_artifacts(slice_name)]
 
 
-def _trusted_runs(repo: str) -> list[tuple[int, str]]:
-    """Successful master-push and merge-queue runs of ci.yml, newest first.
-
-    Resolved by RUN, never by the artifact's head_branch: a fork can name a branch
-    master, and its pull_request run executes its own workflow file. Each run's own
-    event and head repository are re-checked, because query parameters are a filter,
-    not a guarantee. Callers walk the list until one run's map downloads.
-    """
-    gh = GitHub.from_env()
-    runs: dict[int, str] = {}
-    for query in TRUSTED_RUN_QUERIES:
-        listing = gh.get(f"repos/{repo}/actions/workflows/ci.yml/runs?{query}&per_page=20")
-        for run in records(listing, "workflow_runs"):
-            head_repo = run.get("head_repository")
-            if run.get("event") not in TRUSTED_EVENTS:
-                continue
-            if run.get("event") == "push" and not _trusted_push_branch(run):
-                continue
-            if not isinstance(head_repo, dict) or head_repo.get("full_name") != repo:
-                continue
-            runs[field_of(run, "id", int)] = text_of(run, "created_at")
-    return sorted(runs.items(), key=lambda run: run[1], reverse=True)
+def _drop_maps(artifacts: list[str], target_dir: Path) -> None:
+    for artifact in artifacts:
+        (target_dir / f"{artifact}.json").unlink(missing_ok=True)
 
 
 def _download_map(repo: str, artifact: str, run_id: int, target_dir: Path) -> bool:

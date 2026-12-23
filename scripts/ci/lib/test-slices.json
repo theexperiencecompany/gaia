@@ -2,8 +2,9 @@
   "slices": [
     {
       "name": "unit-a",
-      "paths": "tests/unit/services tests/unit/core tests/unit/storage",
-      "ignore": "--ignore=tests/unit/services/conversation --ignore=tests/unit/services/workflow --ignore=tests/unit/services/briefing",
+      "pool": "unit",
+      "paths": "tests/unit tests/meta",
+      "ignore": "",
       "packages": "",
       "services": "false",
       "workers": "5",
@@ -17,8 +18,9 @@
     },
     {
       "name": "unit-b",
+      "pool": "unit",
       "paths": "tests/unit tests/meta",
-      "ignore": "--ignore=tests/unit/agents --ignore=tests/unit/api --ignore=tests/unit/core --ignore=tests/unit/evals --ignore=tests/unit/services --ignore=tests/unit/storage --ignore=tests/unit/tools --ignore=tests/unit/workers",
+      "ignore": "",
       "packages": "",
       "services": "false",
       "workers": "7",
@@ -32,7 +34,8 @@
     },
     {
       "name": "unit-c",
-      "paths": "tests/unit/services/conversation tests/unit/services/workflow tests/unit/services/briefing tests/unit/api",
+      "pool": "unit",
+      "paths": "tests/unit tests/meta",
       "ignore": "",
       "packages": "",
       "services": "false",
@@ -47,7 +50,8 @@
     },
     {
       "name": "unit-d",
-      "paths": "tests/unit/agents tests/unit/evals tests/unit/tools tests/unit/workers",
+      "pool": "unit",
+      "paths": "tests/unit tests/meta",
       "ignore": "",
       "packages": "",
       "services": "false",
@@ -77,7 +81,8 @@
     },
     {
       "name": "contracts-a",
-      "paths": "tests/contracts/postgres/test_todos_repository.py tests/contracts/postgres/test_short_links_repository.py tests/contracts/postgres/test_conversation_log_store.py tests/contracts/postgres/test_integrations_repository.py tests/contracts/postgres/test_log_store_parts.py tests/contracts/postgres/test_approval_ledger_repository.py tests/contracts/postgres/test_workflow_executions_repository.py",
+      "pool": "contracts",
+      "paths": "tests/contracts",
       "ignore": "",
       "packages": "",
       "services": "true",
@@ -92,7 +97,8 @@
     },
     {
       "name": "contracts-b",
-      "paths": "tests/contracts/postgres/test_repository_properties.py tests/contracts/postgres/test_briefings_repository.py tests/contracts/postgres/test_waits_repository.py tests/contracts/postgres/test_users_repository.py tests/contracts/postgres/test_conversations_repository.py tests/contracts/postgres/test_workflows_repository.py tests/contracts/postgres/test_user_integrations_repository.py tests/contracts/postgres/test_notifications_repository.py tests/contracts/postgres/test_conversation_log_repository.py",
+      "pool": "contracts",
+      "paths": "tests/contracts",
       "ignore": "",
       "packages": "",
       "services": "true",
@@ -107,8 +113,9 @@
     },
     {
       "name": "contracts-c",
+      "pool": "contracts",
       "paths": "tests/contracts",
-      "ignore": "--ignore=tests/contracts/postgres/test_todos_repository.py --ignore=tests/contracts/postgres/test_short_links_repository.py --ignore=tests/contracts/postgres/test_conversation_log_store.py --ignore=tests/contracts/postgres/test_integrations_repository.py --ignore=tests/contracts/postgres/test_log_store_parts.py --ignore=tests/contracts/postgres/test_approval_ledger_repository.py --ignore=tests/contracts/postgres/test_workflow_executions_repository.py --ignore=tests/contracts/postgres/test_repository_properties.py --ignore=tests/contracts/postgres/test_briefings_repository.py --ignore=tests/contracts/postgres/test_waits_repository.py --ignore=tests/contracts/postgres/test_users_repository.py --ignore=tests/contracts/postgres/test_conversations_repository.py --ignore=tests/contracts/postgres/test_workflows_repository.py --ignore=tests/contracts/postgres/test_user_integrations_repository.py --ignore=tests/contracts/postgres/test_notifications_repository.py --ignore=tests/contracts/postgres/test_conversation_log_repository.py",
+      "ignore": "",
       "packages": "",
       "services": "true",
       "workers": "4",
