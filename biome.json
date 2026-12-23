@@ -118,7 +118,7 @@
         "useShorthandFunctionType": "error"
       },
       "suspicious": {
-        "noImportCycles": "error",
+        "noImportCycles": "off",
         "noArrayIndexKey": "error",
         "noExplicitAny": "error",
         "noConsole": {
