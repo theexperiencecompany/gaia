@@ -18,6 +18,7 @@ USER = "6812f0b3c9a14e2b7d5a91cc"
 OTHER = "6812f0b3c9a14e2b7d5a91cd"
 THIS_PHONE = "install-1"
 OTHER_PHONE = "install-2"
+THEIR_PHONE = "install-3"
 
 pytestmark = pytest.mark.usefixtures("pg_engine")
 
@@ -50,11 +51,12 @@ async def _link(user_id: str, device_id: str) -> MobileDeviceDocument:
 
 @pytest.fixture
 async def phone(make_user: MakeUser) -> MobileDeviceDocument:
-    """Link this phone and another one to USER, and the same install to OTHER's account."""
+    """Link this phone and another one to USER; OTHER was signed in on this one before, and has their own."""
     await make_user(USER)
     await make_user(OTHER)
     await _link(USER, OTHER_PHONE)
     await _link(OTHER, THIS_PHONE)
+    await _link(OTHER, THEIR_PHONE)
     return await _link(USER, THIS_PHONE)
 
 
@@ -71,7 +73,7 @@ async def _assert_only_this_phone_is_gone() -> None:
         _push_token(USER, OTHER_PHONE)
     ]
     assert await device_token_repository.list_active_tokens(OTHER) == [
-        _push_token(OTHER, THIS_PHONE)
+        _push_token(OTHER, THEIR_PHONE)
     ]
 
 
