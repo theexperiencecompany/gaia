@@ -30,7 +30,7 @@ from app.services.tasks.engine.arriving import Pace, receive
 from app.services.tasks.engine.finishing import close_lost
 from app.services.tasks.engine.pipelines import do_the_work
 from app.services.tasks.engine.running import carry_out
-from app.services.tasks.jobs.mail_thread import acting, facts, sweep
+from app.services.tasks.jobs.mail_thread import acting, drafts, facts, sweep
 from app.services.tasks.reading import require_task
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
@@ -137,6 +137,10 @@ class _Replay:
         await self.db.execute(
             "UPDATE task_runs SET retry_at = now() - interval '1 second' WHERE retry_at IS NOT NULL"
         )
+        await self.db.execute(
+            "UPDATE task_events SET ready_at = now() - interval '1 second'"
+            " WHERE run_id IS NULL AND ready_at IS NOT NULL"
+        )
         now = datetime.now(UTC)
         if what == "retry":
             (broken,) = await starting.task_run_repository.due_retries(now, limit=5)
@@ -203,7 +207,8 @@ async def replay(behaviour: Behaviour) -> None:
         with ExitStack() as stack, gmail.open():
             for module, name, gate in (
                 (facts, "read_head", "look"),
-                (acting, "change_draft", "change"),
+                # The one read Gmail gets before a draft is touched; a draft not GAIA's has none.
+                (drafts, "read_head", "change"),
                 (acting, "_settle", "settle"),
                 (running, "finish", "finish"),
             ):
