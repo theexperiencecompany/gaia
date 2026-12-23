@@ -1,5 +1,10 @@
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
-import { Pressable, ScrollView, StyleSheet, Text } from "react-native";
+import { useEffect, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  SafeAreaInsetsContext,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import { SafeAreaView } from "@/components/safe-area-view";
 import { OnboardingFlow } from "@/features/onboarding/components/OnboardingFlow";
 import {
@@ -7,27 +12,79 @@ import {
   type OnboardingPreview,
 } from "@/features/onboarding/dev/onboarding-previews";
 import { useFakePorts } from "@/features/onboarding/dev/useFakePorts";
-import { RehearsalContext } from "@/features/onboarding/motion";
+import {
+  type CueHandler,
+  type CueName,
+  type Rehearsal,
+  RehearsalContext,
+} from "@/features/onboarding/motion";
 import { colors, fonts } from "@/ui/theme";
 
-function Preview({
-  preview,
-  onLeave,
-}: {
+/** Lets the screen finish arriving before anything asks for the keyboard. */
+const ARRIVE_MS = 600;
+
+function useRehearsal({
+  slowness = 1,
+  isStill = false,
+  moves,
+}: OnboardingPreview) {
+  const [listeners] = useState(() => new Map<CueName, Set<CueHandler>>());
+  useEffect(() => {
+    const timers = (moves ?? []).map(([at, cue, value = ""]) =>
+      setTimeout(() => {
+        for (const handle of listeners.get(cue) ?? []) handle(value);
+      }, at * 1000),
+    );
+    return () => timers.forEach(clearTimeout);
+  }, [moves, listeners]);
+  const [rehearsal] = useState<Rehearsal>(() => ({
+    slowness,
+    isStill,
+    listen: (cue, handler) => {
+      const handlers = listeners.get(cue) ?? new Set();
+      listeners.set(cue, handlers.add(handler));
+      return () => handlers.delete(handler);
+    },
+  }));
+  return rehearsal;
+}
+
+interface PreviewProps {
   preview: OnboardingPreview;
   onLeave: () => void;
-}) {
-  const { slowness = 1, pick } = preview;
-  return (
-    <RehearsalContext.Provider value={{ slowness, pick }}>
-      <OnboardingFlow ports={useFakePorts(preview, onLeave)} />
+}
+
+function Preview({ preview, onLeave }: PreviewProps) {
+  const rehearsal = useRehearsal(preview);
+  const ports = useFakePorts(preview, onLeave);
+  const insets = useSafeAreaInsets();
+  const flow = (
+    <RehearsalContext.Provider value={rehearsal}>
+      <OnboardingFlow ports={ports} />
     </RehearsalContext.Provider>
   );
+  if (!preview.height) return flow;
+  return (
+    <View style={styles.shorter}>
+      <SafeAreaInsetsContext.Provider value={{ ...insets, top: 20, bottom: 0 }}>
+        <View style={{ height: preview.height }}>{flow}</View>
+      </SafeAreaInsetsContext.Provider>
+    </View>
+  );
+}
+
+function ArrivedPreview(props: PreviewProps) {
+  const [hasArrived, setHasArrived] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setHasArrived(true), ARRIVE_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return hasArrived ? <Preview {...props} /> : null;
 }
 
 /**
  * Every onboarding screen on made-up data, with no server and no account.
- * `?screen=` opens one; without it, the list. The account button leaves a preview.
+ * `?screen=` opens one; without it, the list. Sign out in its menu leaves a preview.
  */
 export default function OnboardingPreviews() {
   const router = useRouter();
@@ -36,7 +93,7 @@ export default function OnboardingPreviews() {
   const preview = ONBOARDING_PREVIEWS.find(({ id }) => id === screen);
   if (preview)
     return (
-      <Preview
+      <ArrivedPreview
         key={preview.id}
         preview={preview}
         onLeave={() => router.replace("/dev/onboarding")}
@@ -62,6 +119,7 @@ export default function OnboardingPreviews() {
 }
 
 const styles = StyleSheet.create({
+  shorter: { flex: 1, justifyContent: "flex-end", backgroundColor: "#3f3f46" },
   list: { padding: 16, gap: 8 },
   row: { padding: 14, borderRadius: 14, backgroundColor: colors.surface },
   title: { color: colors.text, fontFamily: fonts.medium, fontSize: 16 },

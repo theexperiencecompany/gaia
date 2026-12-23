@@ -28,20 +28,22 @@ import { haptics } from "@/ui/haptics";
 import { colors } from "@/ui/theme";
 import { useOnboardingFlow } from "../hooks/useOnboardingFlow";
 import { usePaceDone } from "../hooks/usePaceDone";
+import { useCue } from "../motion";
 import type { OnboardingPorts } from "../onboarding-ports";
 import { type Asking, ClosingTurn, useAsking } from "./ClosingTurn";
 import { Conversation } from "./Conversation";
 import { OnboardingHeader } from "./OnboardingHeader";
 import { OnboardingIntro } from "./OnboardingIntro";
 import { QuestionAnswers } from "./QuestionAnswers";
+import { ThreadRow } from "./ThreadRow";
 import { Turn } from "./Turn";
 
 /** iPad reads better in a column than across the glass. */
 const MAX_WIDTH = 560;
 const EDGE_WIDTH = 28;
 const SWIPE_DISTANCE = 60;
-/** A step just begun shows a little, so it is clear where they are. */
-const BEGUN = 0.12;
+/** Continue with its line of words above it. */
+const CONTINUE_HEIGHT = 84;
 
 type Flow = ReturnType<typeof useOnboardingFlow>;
 type Messages = ReturnType<typeof getMessages>;
@@ -49,12 +51,9 @@ type Messages = ReturnType<typeof getMessages>;
 function Said({ messages }: { messages: Messages }) {
   return messages.map((message) =>
     message.type === "user" ? (
-      <UserBubble
-        key={message.id}
-        text={message.content}
-        withPrev={false}
-        withNext={false}
-      />
+      <ThreadRow key={message.id}>
+        <UserBubble text={message.content} withPrev={false} withNext={false} />
+      </ThreadRow>
     ) : (
       <Turn
         key={message.id}
@@ -186,10 +185,10 @@ function progressOf(
   }
   if (stage === "payment")
     return questions.length + (plan.state === "none" ? 0.5 : 0.3);
-  if (questionIndex >= questions.length) return questions.length + BEGUN;
+  if (questionIndex >= questions.length) return questions.length;
   const picks = selectedNeeds.length + (otherNeed.trim() ? 1 : 0);
   const share = questionIndex === 1 ? picks / (NEEDS_MAX_SELECTION + 1) : 0;
-  return questionIndex + BEGUN + share * (1 - BEGUN);
+  return questionIndex + share;
 }
 
 /** The whole of onboarding: one conversation with GAIA, from hello to the first chat. */
@@ -224,6 +223,7 @@ export function OnboardingFlow({ ports }: { ports: OnboardingPorts }) {
     );
     return () => subscription.remove();
   }, [canGoBack, dispatch]);
+  useCue("back", goBack);
   const swipeBack = Gesture.Pan()
     .enabled(canGoBack)
     .hitSlop({ left: 0, width: EDGE_WIDTH })
@@ -248,7 +248,10 @@ export function OnboardingFlow({ ports }: { ports: OnboardingPorts }) {
             <Conversation
               history={<Said messages={before} />}
               stepKey={stepKey}
-              settlesAt={isAsking ? "top" : "end"}
+              mayStartInHistory={!isAsking}
+              reservedFooter={
+                isAsking && state.questionIndex === 1 ? CONTINUE_HEIGHT : 0
+              }
               onTap={() => {
                 const asked = questions[state.questionIndex];
                 if (asked)
@@ -262,10 +265,10 @@ export function OnboardingFlow({ ports }: { ports: OnboardingPorts }) {
               )}
             </Conversation>
             <OnboardingHeader
-              user={ports.user}
+              email={ports.user.email}
               progress={progressOf(flow, ports.plan)}
-              hasMark={!flow.needsIntro}
               onBack={canGoBack ? goBack : undefined}
+              onContactSupport={ports.onContactSupport}
               onSignOut={ports.onSignOut}
             />
           </View>

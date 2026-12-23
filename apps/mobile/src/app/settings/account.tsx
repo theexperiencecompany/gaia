@@ -6,6 +6,7 @@ import { toast } from "sonner-native";
 import { Button } from "@/components/card-kit/button";
 import { Text } from "@/components/card-kit/elements";
 import { Field } from "@/components/card-kit/field";
+import { Avatar } from "@/components/card-kit/media";
 import { FormSheet } from "@/components/card-kit/sheet";
 import { Logout02Icon } from "@/components/icons";
 import { confirmSignOut } from "@/features/auth/confirm-sign-out";
@@ -19,7 +20,6 @@ import {
   profileApi,
 } from "@/features/settings/settings-api";
 import { useSessionStore } from "@/lib/session";
-import { PersonAvatar } from "@/ui/PersonAvatar";
 
 /** The phones signed in with a QR code, each of which can be signed out from here. */
 function LinkedPhones() {
@@ -95,7 +95,12 @@ export default function AccountRoute() {
         onPress={() => void changePhoto()}
         className="items-center gap-2 self-center active:opacity-70"
       >
-        <PersonAvatar user={user} size={96} />
+        <Avatar
+          key={user.picture}
+          src={user.picture}
+          name={user.name}
+          className="size-24 text-4xl"
+        />
         <Text className="text-sm font-medium text-accent">
           {isSavingPhoto ? "Saving…" : "Change photo"}
         </Text>

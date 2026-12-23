@@ -11,9 +11,9 @@ import {
 } from "react-native";
 import Animated, {
   FadeInDown,
+  FadeOut,
   interpolate,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
@@ -23,7 +23,8 @@ import { SparklesIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { haptics } from "@/ui/haptics";
 import { colors, fonts } from "@/ui/theme";
-import { SETTLE, useRehearsal } from "../motion";
+import { SETTLE, useMotion } from "../motion";
+import { ThreadRow } from "./ThreadRow";
 
 const STAGGER_MS = 35;
 /** A chosen answer takes this long to become the person's message. */
@@ -66,8 +67,7 @@ function Chip({
   index,
   onPress,
 }: ChipProps) {
-  const isStill = useReducedMotion();
-  const { slowness } = useRehearsal();
+  const { isStill, slowness } = useMotion();
   const { icon: Icon, tint } = OPTION_STYLE[value];
   const { box, text } = nativeClasses(isPicked ? tint.active : tint.idle);
   const { color } = useResolveClassNames(text);
@@ -117,6 +117,7 @@ function Chip({
               300 * slowness,
             )
       }
+      exiting={isStill ? undefined : FadeOut.duration(LEAVES_MS * slowness)}
     >
       <Animated.View style={place}>
         <InheritedTextStyle.Provider value={text}>
@@ -188,32 +189,37 @@ export function AnswerChips({
     if (value === chosen) return "becomesMessage";
     return chosen !== null || areLeaving ? "leaves" : "stays";
   };
+  if (options.length === 0) return null;
   return (
-    <View style={styles.side}>
-      <View
-        accessibilityLabel={label}
-        accessibilityRole={isMultiple ? undefined : "radiogroup"}
-        onLayout={({ nativeEvent }) => setRowWidth(nativeEvent.layout.width)}
-        style={styles.answers}
-      >
-        {options.map((option, index) => (
-          <Chip
-            key={option.value}
-            index={index}
-            option={option}
-            role={isMultiple ? "checkbox" : "radio"}
-            isPicked={picked.has(option.value)}
-            blockedReason={picked.has(option.value) ? undefined : blockedReason}
-            fate={fateOf(option.value)}
-            rowWidth={rowWidth}
-            onPress={() => {
-              haptics.selection();
-              onPick(option.value);
-            }}
-          />
-        ))}
+    <ThreadRow isBubble={false}>
+      <View style={styles.side}>
+        <View
+          accessibilityLabel={label}
+          accessibilityRole={isMultiple ? undefined : "radiogroup"}
+          onLayout={({ nativeEvent }) => setRowWidth(nativeEvent.layout.width)}
+          style={styles.answers}
+        >
+          {options.map((option, index) => (
+            <Chip
+              key={option.value}
+              index={index}
+              option={option}
+              role={isMultiple ? "checkbox" : "radio"}
+              isPicked={picked.has(option.value)}
+              blockedReason={
+                picked.has(option.value) ? undefined : blockedReason
+              }
+              fate={fateOf(option.value)}
+              rowWidth={rowWidth}
+              onPress={() => {
+                haptics.selection();
+                onPick(option.value);
+              }}
+            />
+          ))}
+        </View>
       </View>
-    </View>
+    </ThreadRow>
   );
 }
 

@@ -31,18 +31,20 @@ import {
   useRef,
   useState,
 } from "react";
-import { Keyboard, StyleSheet, Text, View } from "react-native";
-import { useReducedMotion } from "react-native-reanimated";
+import { Keyboard, Pressable, StyleSheet, Text, View } from "react-native";
 import { RaisedButton } from "@/components/card-kit/raised-button";
-import { MessageBox, SendButton } from "@/ui/MessageBox";
+import { Cancel01Icon } from "@/components/icons";
+import { haptics } from "@/ui/haptics";
+import { MessageBox, messageBoxButton, SendButton } from "@/ui/MessageBox";
+import type { TextInputRef } from "@/ui/SearchField";
 import { colors, fonts } from "@/ui/theme";
-import { useRehearsal } from "../motion";
+import { useCue, useMotion } from "../motion";
 import {
   AnswerChips,
   type AnswerOption,
   BECOMES_MESSAGE_MS,
 } from "./AnswerChips";
-import { ConversationFooter } from "./Conversation";
+import { ConversationFooter, OWN_WORDS_FOOTER } from "./Conversation";
 
 interface AnswersProps {
   state: OnboardingState;
@@ -51,8 +53,7 @@ interface AnswersProps {
 
 /** Let the chosen answer become the person's message, then send it. */
 function useChoosing(send: (value: string) => void) {
-  const isStill = useReducedMotion();
-  const { slowness, pick } = useRehearsal();
+  const { isStill, slowness } = useMotion();
   const [chosen, setChosen] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -68,13 +69,6 @@ function useChoosing(send: (value: string) => void) {
       BECOMES_MESSAGE_MS * slowness,
     );
   };
-  const pickItself = useEffectEvent(() => {
-    if (pick) choose(pick);
-  });
-  useEffect(() => {
-    const wait = setTimeout(pickItself, 2_000);
-    return () => clearTimeout(wait);
-  }, []);
   return { chosen, choose };
 }
 
@@ -84,7 +78,7 @@ interface OwnWordsProps {
   maxLength: number;
   initial?: string;
   onSend: (words: string) => void;
-  /** Left without writing anything. */
+  /** Closed without sending. */
   onLeave: () => void;
 }
 
@@ -100,12 +94,43 @@ function OwnWordsBox({
   onLeave,
 }: OwnWordsProps) {
   const [words, setWords] = useState(initial);
+  const input = useRef<TextInputRef>(null);
+  const isEmpty = !words.trim();
   const left = maxLength - words.length;
   const send = () => {
-    if (words.trim()) onSend(words.trim());
+    if (!isEmpty) onSend(words.trim());
   };
+  const close = () => {
+    Keyboard.dismiss();
+    onLeave();
+  };
+
+  // Losing focus says nothing about what they want. A keyboard put away with nothing written does.
+  const whenPutAway = useEffectEvent(() => {
+    if (isEmpty) onLeave();
+  });
+  useEffect(() => {
+    let wasUp = false;
+    const shown = Keyboard.addListener("keyboardDidShow", () => {
+      wasUp = true;
+    });
+    const hidden = Keyboard.addListener("keyboardDidHide", () => {
+      if (wasUp) whenPutAway();
+    });
+    return () => {
+      shown.remove();
+      hidden.remove();
+    };
+  }, []);
+
+  useCue("type", setWords);
+  useCue("send", send);
+  useCue("hideKeyboard", () => Keyboard.dismiss());
+  useCue("showKeyboard", () => input.current?.focus());
+
   return (
     <MessageBox
+      inputRef={input}
       testID="onboarding-own-words"
       accessibilityLabel={label}
       value={words}
@@ -115,18 +140,31 @@ function OwnWordsBox({
       returnKeyType="send"
       submitBehavior="submit"
       onSubmitEditing={send}
-      onBlur={() => {
-        if (!words.trim()) onLeave();
-      }}
       autoFocus
       controls={
         <>
+          <Pressable
+            testID="onboarding-own-words-close"
+            accessibilityRole="button"
+            accessibilityLabel="Back to the answers"
+            hitSlop={6}
+            onPress={() => {
+              haptics.tap();
+              close();
+            }}
+            style={({ pressed }) => [
+              messageBoxButton.round,
+              pressed && messageBoxButton.pressed,
+            ]}
+          >
+            <Cancel01Icon size={18} color={colors.textSecondary} />
+          </Pressable>
           <Text style={styles.count}>
             {left <= COUNTER_WINDOW ? `${words.length}/${maxLength}` : ""}
           </Text>
           <SendButton
             testID="onboarding-own-words-send"
-            isReady={!!words.trim()}
+            isReady={!isEmpty}
             onPress={send}
           />
         </>
@@ -138,7 +176,7 @@ function OwnWordsBox({
 /** An answer the list does not have, written where messages to GAIA are written. */
 function OwnWords(props: OwnWordsProps) {
   return (
-    <ConversationFooter id="own-words">
+    <ConversationFooter id={OWN_WORDS_FOOTER}>
       <OwnWordsBox {...props} />
     </ConversationFooter>
   );
@@ -154,42 +192,40 @@ function JobAnswers({ state: { draftChoice }, dispatch }: AnswersProps) {
   const send = (value: string) =>
     dispatch({ type: "answer", field: FIELD_NAMES.PROFESSION, value });
   const { chosen, choose } = useChoosing(send);
-  const options: AnswerOption[] = professionOptions
-    .filter(({ value }) => !(isWriting && value === OTHER_PROFESSION))
-    .map((option) =>
-      option.value === OTHER_PROFESSION && isTyped
-        ? { value: option.value, label: draftChoice }
-        : option,
-    );
-  return (
-    <>
-      <AnswerChips
-        label="What do you do for work?"
-        options={options}
-        picked={new Set([isTyped ? OTHER_PROFESSION : (draftChoice ?? "")])}
-        chosen={chosen}
-        onPick={(value) => {
-          if (value === OTHER_PROFESSION) setIsWriting(true);
-          else {
-            Keyboard.dismiss();
-            choose(value);
-          }
+  useCue("pick", choose);
+  useCue("write", () => setIsWriting(true));
+  if (isWriting)
+    return (
+      <OwnWords
+        label="Your job, in your words"
+        placeholder="What do you do?"
+        maxLength={PROFESSION_MAX_LENGTH}
+        initial={isTyped ? draftChoice : ""}
+        onSend={(words) => {
+          send(words);
+          Keyboard.dismiss();
         }}
+        onLeave={() => setIsWriting(false)}
       />
-      {isWriting && chosen === null ? (
-        <OwnWords
-          label="Your job, in your words"
-          placeholder="What do you do?"
-          maxLength={PROFESSION_MAX_LENGTH}
-          initial={isTyped ? draftChoice : ""}
-          onSend={(words) => {
-            Keyboard.dismiss();
-            send(words);
-          }}
-          onLeave={() => setIsWriting(false)}
-        />
-      ) : null}
-    </>
+    );
+  const options: AnswerOption[] = professionOptions.map((option) =>
+    option.value === OTHER_PROFESSION && isTyped
+      ? { value: option.value, label: draftChoice }
+      : option,
+  );
+  const listedPick = draftChoice === OTHER_PROFESSION ? null : draftChoice;
+  const picked = isTyped ? OTHER_PROFESSION : listedPick;
+  return (
+    <AnswerChips
+      label="What do you do for work?"
+      options={options}
+      picked={new Set(picked ? [picked] : [])}
+      chosen={chosen}
+      onPick={(value) => {
+        if (value === OTHER_PROFESSION) setIsWriting(true);
+        else choose(value);
+      }}
+    />
   );
 }
 
@@ -207,6 +243,13 @@ function NeedsAnswers({ state, dispatch }: AnswersProps) {
     dispatch({ type: "submitNeeds" }),
   );
 
+  const dropTheirs = () => {
+    if (otherNeedOpen) dispatch({ type: "toggleOtherNeed" });
+  };
+  const picked = new Set([
+    ...selectedNeeds,
+    ...(hasTheirs ? [OTHER_NEED] : []),
+  ]);
   const options: AnswerOption[] = [
     ...needOptionsFor(profession).map((option) => ({
       ...option,
@@ -215,31 +258,29 @@ function NeedsAnswers({ state, dispatch }: AnswersProps) {
           ? `Personalised for you, since you're ${rolePhrase}`
           : undefined,
     })),
-    ...(isWriting
-      ? []
-      : [
-          hasTheirs
-            ? { ...OTHER_NEED_OPTION, label: theirs }
-            : OTHER_NEED_OPTION,
-        ]),
+    hasTheirs ? { ...OTHER_NEED_OPTION, label: theirs } : OTHER_NEED_OPTION,
   ];
-  const dropTheirs = () => {
-    if (otherNeedOpen) dispatch({ type: "toggleOtherNeed" });
+  const pick = (value: string) => {
+    if (isKnownNeed(value)) dispatch({ type: "toggleNeed", value });
+    else if (hasTheirs) dropTheirs();
+    else setIsWriting(true);
   };
+  useCue("pick", pick);
+  useCue("write", () => setIsWriting(true));
+  useCue("continue", () => leave("submit"));
   return (
     <>
       <AnswerChips
         label="What do you want off your plate first?"
         isMultiple
-        options={options}
-        picked={new Set([...selectedNeeds, ...(hasTheirs ? [OTHER_NEED] : [])])}
+        options={
+          // Writing leaves only what they have: the question and their picks fit above the keyboard.
+          isWriting ? options.filter(({ value }) => picked.has(value)) : options
+        }
+        picked={picked}
         blockedReason={isAtNeedsCap(state) ? "Three picked already" : undefined}
         areLeaving={leaving !== null}
-        onPick={(value) => {
-          if (isKnownNeed(value)) dispatch({ type: "toggleNeed", value });
-          else if (hasTheirs) dropTheirs();
-          else setIsWriting(true);
-        }}
+        onPick={pick}
       />
       {isWriting ? (
         <OwnWords
@@ -283,6 +324,7 @@ function SourceAnswers({ state: { draftChoice }, dispatch }: AnswersProps) {
   const { chosen, choose } = useChoosing((value) =>
     dispatch({ type: "answer", field: FIELD_NAMES.HEARD_FROM, value }),
   );
+  useCue("pick", choose);
   return (
     <AnswerChips
       label="Where did you hear about GAIA?"
@@ -307,7 +349,7 @@ export function QuestionAnswers({ state, dispatch }: AnswersProps) {
 const styles = StyleSheet.create({
   count: {
     flex: 1,
-    paddingLeft: 8,
+    textAlign: "right",
     color: colors.textSecondary,
     fontFamily: fonts.regular,
     fontSize: 13,
