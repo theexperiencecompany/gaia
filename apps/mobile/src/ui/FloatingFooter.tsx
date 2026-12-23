@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Children, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, {
   type SharedValue,
@@ -11,8 +11,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { EdgeFade } from "./EdgeFade";
 
 /** Between the footer and whatever is under it: the screen's edge or the keyboard. */
-const GAP_BELOW = 10;
-const GAP_ABOVE = 12;
+export const FOOTER_GAP_BELOW = 10;
+export const FOOTER_GAP_ABOVE = 12;
 const FADE_ABOVE = 32;
 
 export interface FooterSpace {
@@ -28,11 +28,11 @@ export interface FooterSpace {
  * react-native-keyboard-controller, which needs a new native build: swap it in with the next one.
  */
 export function useFooterSpace(): FooterSpace {
-  const rest = Math.max(useSafeAreaInsets().bottom, GAP_BELOW);
+  const rest = Math.max(useSafeAreaInsets().bottom, FOOTER_GAP_BELOW);
   const keyboard = useAnimatedKeyboard();
   const height = useSharedValue(0);
   const lift = useDerivedValue(() =>
-    Math.max(0, keyboard.height.get() + GAP_BELOW - rest),
+    Math.max(0, keyboard.height.get() + FOOTER_GAP_BELOW - rest),
   );
   return { height, lift, rest };
 }
@@ -40,33 +40,46 @@ export function useFooterSpace(): FooterSpace {
 /** The last thing in a thread: room for its end to be read above the footer. */
 export function FooterSpacer({ height, lift, rest }: FooterSpace) {
   const style = useAnimatedStyle(() => ({
-    height: height.get() + lift.get() + rest + GAP_ABOVE,
+    height: height.get() + lift.get() + rest + FOOTER_GAP_ABOVE,
   }));
   return <Animated.View style={style} />;
 }
 
 interface FloatingFooterProps {
   space: FooterSpace;
+  /** Told when what floats grows or shrinks. */
+  onResize?: () => void;
   children: ReactNode;
 }
 
 /** What floats over the end of a thread: the message box, or the button that stands in for it. */
 export function FloatingFooter({
   space: { height, lift, rest },
+  onResize,
   children,
 }: FloatingFooterProps) {
   const style = useAnimatedStyle(() => ({
     transform: [{ translateY: -lift.get() }],
   }));
+  const isEmpty = Children.toArray(children).length === 0;
   return (
     <Animated.View
       pointerEvents="box-none"
       style={[styles.root, { paddingBottom: rest }, style]}
     >
-      {children ? <EdgeFade edge="bottom" /> : null}
+      {/* With nothing floating it stays below the last line at rest, and never dims it. */}
+      <View
+        pointerEvents="none"
+        style={[styles.fade, isEmpty && { top: "auto", height: rest }]}
+      >
+        <EdgeFade edge="bottom" />
+      </View>
       <View
         pointerEvents="box-none"
-        onLayout={({ nativeEvent }) => height.set(nativeEvent.layout.height)}
+        onLayout={({ nativeEvent }) => {
+          height.set(nativeEvent.layout.height);
+          onResize?.();
+        }}
       >
         {children}
       </View>
@@ -75,6 +88,7 @@ export function FloatingFooter({
 }
 
 const styles = StyleSheet.create({
+  fade: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
   root: {
     position: "absolute",
     left: 0,

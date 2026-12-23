@@ -1,67 +1,88 @@
-import { Image } from "expo-image";
 import { useEffect } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, {
+  interpolateColor,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import type { UserProfile } from "@/lib/session";
+import { MoreHorizontalIcon } from "@/components/icons";
 import { BackButton } from "@/ui/BackButton";
 import { FloatingHeader } from "@/ui/FloatingHeader";
-import { PersonAvatar } from "@/ui/PersonAvatar";
+import { GlassSurface } from "@/ui/glass";
 import { SystemMenu } from "@/ui/SystemMenu";
 import { colors } from "@/ui/theme";
-import { SETTLE, useRehearsal } from "../motion";
+import { SETTLE, useMotion } from "../motion";
 
 /** The three questions, the plan, the first chat. */
 export const STEPS = ["job", "needs", "source", "plan", "chat"] as const;
-export const HEADER_MARK = 20;
 const SIDE = 44;
-const SEGMENT = { width: 30, height: 4 };
+const HEIGHT = 4;
+const WIDTH = { other: 22, current: 38 };
+const TO_COME = "rgba(255,255,255,0.14)";
+const UNDER_WAY = "rgba(0,187,255,0.42)";
 
-/** Fills to `done` of the way, from the left. */
-function Segment({ done }: { done: number }) {
-  const isStill = useReducedMotion();
-  const { slowness } = useRehearsal();
-  const filled = useSharedValue(done);
+interface StepProps {
+  place: "done" | "current" | "toCome";
+  /** How much of the current one is answered. */
+  share: number;
+}
+
+/** Done is full; the one they are on is longer, lit, and fills as they answer; the rest wait. */
+function Step({ place, share }: StepProps) {
+  const { isStill, slowness } = useMotion();
+  const lit = place === "toCome" ? 0 : 1;
+  const width = place === "current" ? WIDTH.current : WIDTH.other;
+  const filled = place === "done" ? 1 : place === "current" ? share : 0;
+  const light = useSharedValue(lit);
+  const length = useSharedValue(width);
+  const fill = useSharedValue(filled);
   useEffect(() => {
-    filled.set(
-      isStill
-        ? done
-        : withTiming(done, { duration: 420 * slowness, easing: SETTLE }),
-    );
-  }, [done, filled, isStill, slowness]);
-  const style = useAnimatedStyle(() => ({
-    transform: [{ translateX: (filled.get() - 1) * SEGMENT.width }],
+    const move = (to: number) =>
+      withTiming(to, {
+        duration: isStill ? 0 : 420 * slowness,
+        easing: SETTLE,
+      });
+    light.set(move(lit));
+    length.set(move(width));
+    fill.set(move(filled));
+  }, [light, length, fill, lit, width, filled, isStill, slowness]);
+  const track = useAnimatedStyle(() => ({
+    width: length.get(),
+    backgroundColor: interpolateColor(
+      light.get(),
+      [0, 1],
+      [TO_COME, UNDER_WAY],
+    ),
+  }));
+  const answered = useAnimatedStyle(() => ({
+    width: length.get() * fill.get(),
   }));
   return (
-    <View style={styles.segment}>
-      <Animated.View style={[styles.fill, style]} />
-    </View>
+    <Animated.View style={[styles.step, track]}>
+      <Animated.View style={[styles.answered, answered]} />
+    </Animated.View>
   );
 }
 
 interface OnboardingHeaderProps {
-  user: UserProfile;
-  /** Whole steps behind them, and how far into this one they are. */
+  email: string;
+  /** Whole steps behind them, and how much of this one is answered. */
   progress: number;
-  /** Hidden while the intro is still carrying it here. */
-  hasMark: boolean;
   onBack?: () => void;
+  onContactSupport: () => void;
   onSignOut: () => void;
 }
 
-/** Over the conversation: the way back, how far along, and who is signed in. */
+/** Over the conversation: the way back, how far along, and the menu. */
 export function OnboardingHeader({
-  user,
+  email,
   progress,
-  hasMark,
   onBack,
+  onContactSupport,
   onSignOut,
 }: OnboardingHeaderProps) {
-  const step = Math.min(Math.floor(progress) + 1, STEPS.length);
+  const current = Math.min(Math.floor(progress), STEPS.length);
   return (
     <FloatingHeader>
       <View style={styles.side}>
@@ -70,35 +91,49 @@ export function OnboardingHeader({
         ) : null}
       </View>
       <View
-        style={styles.middle}
+        style={styles.steps}
         accessible
         accessibilityRole="progressbar"
-        accessibilityLabel={`Step ${step} of ${STEPS.length}`}
+        accessibilityLabel={`Step ${Math.min(current + 1, STEPS.length)} of ${STEPS.length}`}
       >
-        <Image
-          source={require("@/assets/icons/gaialogo-mark.png")}
-          style={[styles.mark, { opacity: hasMark ? 1 : 0 }]}
-          contentFit="contain"
-        />
-        <View style={styles.steps}>
-          {STEPS.map((name, index) => (
-            <Segment
-              key={name}
-              done={Math.min(1, Math.max(0, progress - index))}
-            />
-          ))}
-        </View>
+        {STEPS.map((name, index) => (
+          <Step
+            key={name}
+            place={
+              index < current
+                ? "done"
+                : index === current
+                  ? "current"
+                  : "toCome"
+            }
+            share={progress - current}
+          />
+        ))}
       </View>
       <View style={styles.side}>
         <SystemMenu
-          accessibilityLabel="Your account"
-          trigger={<PersonAvatar user={user} />}
+          accessibilityLabel="More"
+          trigger={
+            <GlassSurface interactive style={styles.more}>
+              <MoreHorizontalIcon size={20} color={colors.text} />
+            </GlassSurface>
+          }
           header={{
             title: "Signed in as",
-            subtitle: user.email,
+            subtitle: email,
             onPress: () => undefined,
           }}
           sections={[
+            {
+              id: "help",
+              items: [
+                {
+                  label: "Contact support",
+                  icon: "CustomerService01Icon",
+                  onPress: onContactSupport,
+                },
+              ],
+            },
             {
               id: "account",
               items: [
@@ -119,20 +154,25 @@ export function OnboardingHeader({
 
 const styles = StyleSheet.create({
   side: { width: SIDE, height: SIDE },
-  middle: {
+  steps: {
     flex: 1,
     height: SIDE,
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
+    gap: 6,
   },
-  mark: { width: HEADER_MARK, height: HEADER_MARK },
-  steps: { flexDirection: "row", gap: 5 },
-  segment: {
-    ...SEGMENT,
-    borderRadius: SEGMENT.height / 2,
-    overflow: "hidden",
-    backgroundColor: colors.surfaceStrong,
+  step: { height: HEIGHT, borderRadius: HEIGHT / 2, overflow: "hidden" },
+  answered: {
+    height: HEIGHT,
+    borderRadius: HEIGHT / 2,
+    backgroundColor: colors.accent,
   },
-  fill: { ...SEGMENT, backgroundColor: colors.accent },
+  more: {
+    width: SIDE,
+    height: SIDE,
+    borderRadius: SIDE / 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
 });

@@ -9,7 +9,6 @@ import Animated, {
   FadeInDown,
   interpolate,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withDelay,
   withTiming,
@@ -17,7 +16,8 @@ import Animated, {
 import { MarkdownRenderer } from "@/components/ui/markdown-renderer";
 import { MessageBubble } from "@/features/chat/components/chat/MessageBubble";
 import { ThinkingDots } from "@/features/chat/components/chat/ThinkingRow";
-import { EASE_OUT, useRehearsal } from "../motion";
+import { EASE_OUT, useMotion } from "../motion";
+import { ThreadRow } from "./ThreadRow";
 
 /** Waiting longer than this wants words. */
 const LATE_AFTER_MS = 4_000;
@@ -42,7 +42,7 @@ interface LandingProps {
 
 /** One line of a turn, coming to rest a beat after the one before. */
 function Landing({ index, isDown, children }: LandingProps) {
-  const { slowness } = useRehearsal();
+  const { slowness } = useMotion();
   const landed = useSharedValue(isDown ? 1 : 0);
   useEffect(() => {
     const { staggerSeconds, durationSeconds } = LINE_CHOREOGRAPHY;
@@ -65,14 +65,12 @@ function Landing({ index, isDown, children }: LandingProps) {
   return <Animated.View style={style}>{children}</Animated.View>;
 }
 
-/** GAIA's dots, where its next words will be. */
-function DotsBubble({ hasTail }: { hasTail: boolean }) {
+/** GAIA's dots, as tall as a line of its words. */
+function Dots({ label }: { label: string }) {
   return (
-    <MessageBubble hasTail={hasTail}>
-      <View style={styles.dots}>
-        <ThinkingDots />
-      </View>
-    </MessageBubble>
+    <View style={styles.dots} accessible accessibilityLabel={label}>
+      <ThinkingDots />
+    </View>
   );
 }
 
@@ -96,8 +94,7 @@ export function Turn({
   isStillWorking = false,
   isHistory = false,
 }: TurnProps) {
-  const isStill = useReducedMotion();
-  const { slowness } = useRehearsal();
+  const { isStill, slowness } = useMotion();
   const phase = useTypedLines(
     lines?.length ?? null,
     revealKey,
@@ -119,58 +116,61 @@ export function Turn({
   const hasDotsAfter = isStillWorking && isDown;
   const lateLine =
     isLate && waitingLine ? (
-      <Animated.View entering={isStill ? undefined : FadeInDown.duration(260)}>
-        <MessageBubble hasTail={false}>
-          <MarkdownRenderer content={waitingLine} isStreaming={false} />
-        </MessageBubble>
-      </Animated.View>
+      <ThreadRow>
+        <Animated.View
+          entering={isStill ? undefined : FadeInDown.duration(260 * slowness)}
+        >
+          <MessageBubble hasTail={false}>
+            <MarkdownRenderer content={waitingLine} isStreaming={false} />
+          </MessageBubble>
+        </Animated.View>
+      </ThreadRow>
     ) : null;
 
   return (
     <View style={styles.turn}>
       {isStillWorking ? null : lateLine}
-      {/* The first bubble holds the dots, then grows into the words. */}
-      <MessageBubble
-        hasTail={!hasDotsAfter && said.length <= 1}
-        growsMs={isHistory || isStill ? undefined : 240 * slowness}
-      >
-        {isTyping ? (
-          <View
-            style={styles.dots}
-            accessible
-            accessibilityLabel="GAIA is typing"
-            testID="onboarding-typing"
-          >
-            <ThinkingDots />
-          </View>
-        ) : (
-          <Animated.View
-            entering={
-              isHistory || isStill
-                ? undefined
-                : FadeIn.delay(90 * slowness).duration(200 * slowness)
-            }
-          >
-            <MarkdownRenderer content={said[0] ?? ""} isStreaming={false} />
-          </Animated.View>
-        )}
-      </MessageBubble>
+      <ThreadRow>
+        {/* The first bubble holds the dots, then grows into the words. */}
+        <MessageBubble
+          hasTail={!hasDotsAfter && said.length <= 1}
+          growsMs={isHistory || isStill ? undefined : 240 * slowness}
+        >
+          {isTyping ? (
+            <Dots label="GAIA is typing" />
+          ) : (
+            <Animated.View
+              entering={
+                isHistory || isStill
+                  ? undefined
+                  : FadeIn.delay(90 * slowness).duration(200 * slowness)
+              }
+            >
+              <MarkdownRenderer content={said[0] ?? ""} isStreaming={false} />
+            </Animated.View>
+          )}
+        </MessageBubble>
+      </ThreadRow>
       {said.slice(1).map((line, index) => (
-        <Landing key={line} index={index + 1} isDown={isDown}>
-          <MessageBubble hasTail={!hasDotsAfter && index === said.length - 2}>
-            <MarkdownRenderer content={line} isStreaming={false} />
-          </MessageBubble>
-        </Landing>
+        <ThreadRow key={line}>
+          <Landing index={index + 1} isDown={isDown}>
+            <MessageBubble hasTail={!hasDotsAfter && index === said.length - 2}>
+              <MarkdownRenderer content={line} isStreaming={false} />
+            </MessageBubble>
+          </Landing>
+        </ThreadRow>
       ))}
       {isStillWorking ? lateLine : null}
       {hasDotsAfter ? (
-        <Animated.View
-          entering={isStill ? undefined : FadeInDown.duration(260 * slowness)}
-          accessible
-          accessibilityLabel="GAIA is working"
-        >
-          <DotsBubble hasTail />
-        </Animated.View>
+        <ThreadRow>
+          <Animated.View
+            entering={isStill ? undefined : FadeInDown.duration(260 * slowness)}
+          >
+            <MessageBubble hasTail>
+              <Dots label="GAIA is working" />
+            </MessageBubble>
+          </Animated.View>
+        </ThreadRow>
       ) : null}
     </View>
   );

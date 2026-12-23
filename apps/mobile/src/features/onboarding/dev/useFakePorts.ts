@@ -2,7 +2,7 @@ import { ApiError } from "@gaia/shared/api/apiError";
 import type { OnboardingResponse } from "@gaia/shared/api/generated";
 import { createOnboardingProgress } from "@gaia/shared/onboarding/state/persist";
 import { useState } from "react";
-import { Alert, Image } from "react-native";
+import { Alert } from "react-native";
 import type { OnboardingPorts, PlanStatus } from "../onboarding-ports";
 import type { Answering, OnboardingPreview } from "./onboarding-previews";
 
@@ -50,10 +50,6 @@ const FINISHED: OnboardingResponse = {
   },
 };
 
-const SOME_PICTURE = Image.resolveAssetSource(
-  require("@/assets/icons/gaialogo.png"),
-).uri;
-
 const report = () => Promise.resolve();
 
 /** Onboarding's whole outside world, made up for one preview and gone with it. */
@@ -92,7 +88,6 @@ export function useFakePorts(
       id,
       email: "ada@example.com",
       name: name || "ada",
-      picture: preview.hasPicture ? SOME_PICTURE : null,
     },
     firstName: name.split(" ")[0] || undefined,
     serverDraft: draft,
