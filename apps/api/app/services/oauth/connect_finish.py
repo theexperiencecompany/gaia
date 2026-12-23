@@ -1,9 +1,10 @@
 """Who may finish connecting an app: only the person who started it.
 
 A sign-in ends in whatever browser the provider sends back, so the callback asks for proof that
-it is the starter's. Signed in to GAIA as them is proof, and so is the cookie GAIA's own connect
-link left in the browser it was opened in. The phone's sign-in sheet has neither: its callback
-hands a one-time code to the app, which finishes under its own session.
+it is the starter's. Signed in to GAIA as them is proof. With nobody signed in, so is the cookie
+GAIA's own connect link left in the browser it was opened in; someone else's session never is.
+The phone's sign-in sheet has neither: its callback hands a one-time code to the app, which
+finishes under its own session.
 """
 
 import hashlib
@@ -42,8 +43,8 @@ from shared.py.wide_events import log
 def finished_by_starter(
     starter_id: str, visitor: AuthenticatedUser | None, *, opened_link: bool = False
 ) -> bool:
-    """Whether the browser finishing a connection is its starter's: signed in as them, or the one their link was opened in."""
-    return opened_link or (visitor is not None and visitor.user_id == starter_id)
+    """Whether the finishing browser is signed in as the starter or, with nobody signed in, opened their link."""
+    return opened_link if visitor is None else visitor.user_id == starter_id
 
 
 def note_unrecognised(*, entry: str, integration_id: str, signed_in: bool, refused: bool) -> None:

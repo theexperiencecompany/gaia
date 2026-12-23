@@ -41,10 +41,13 @@ async def replay(behaviour: Behaviour) -> None:
             nonces[str(step.arguments[0])] = await store.bind_oauth_state_to_browser(STATE)
             return
         who = str(step.arguments[0])
-        signed_in = {"owner": STARTER, "other": OTHER, "other_b1": OTHER}.get(who)
+        signed_in = {"owner": STARTER, "other": OTHER}.get(who)
         user = AuthenticatedUser(user_id=signed_in) if signed_in else None
-        browser = {"b1": "b1", "b2": "b2", "other_b1": "b1"}.get(who)
-        cookies = {cookie: nonces.get(browser, "no-such-nonce")} if browser else {}
+        cookies = (
+            {cookie: nonces[who]}
+            if who in nonces
+            else ({cookie: "no-such-nonce"} if who in ("b1", "b2") else {})
+        )
         await endpoint.mcp_oauth_callback(
             _request(cookies),
             state=f"{STATE}:{INTEGRATION}",

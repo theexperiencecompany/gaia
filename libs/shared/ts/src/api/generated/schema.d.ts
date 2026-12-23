@@ -2180,7 +2180,8 @@ export interface paths {
          * @description Show what a connect link connects, and for which account, without spending the code.
          *
          *     Same credential and rate limit as /connect-link; answers only the integration
-         *     and a masked email, so a guessed code learns nothing it could not use anyway.
+         *     and a masked email, so a guessed code learns nothing it could not use anyway. A visitor signed
+         *     in to another account is told so, as the callback will refuse that browser.
          */
         post: operations["integrations_connect_link_preview_endpoint"];
         delete?: never;
@@ -2733,8 +2734,9 @@ export interface paths {
          * Mcp Oauth Callback
          * @description Handle OAuth callback from MCP server, for the user its state was minted for.
          *
-         *     The flow must come back to a browser that started it: one signed in as that user, or the one
-         *     their connect link was opened in. The phone's is neither, so its sign-in is handed to the app.
+         *     The flow must come back to a browser that started it: one signed in as that user, or, with
+         *     no session, the one their connect link was opened in. The phone's is neither, so its sign-in is
+         *     handed to the app.
          *     Handles both success (with code) and error responses from OAuth server.
          */
         get: operations["mcp_mcp_oauth_callback"];
@@ -9735,6 +9737,11 @@ export interface components {
             integration_id: string;
             /** Integration Name */
             integration_name: string;
+            /**
+             * Signed In As
+             * @description The visitor's own email, when signed in to a GAIA account the link is not for
+             */
+            signed_in_as: string | null;
         };
         /**
          * ConnectOption

@@ -187,8 +187,9 @@ async def mcp_oauth_callback(
 ) -> RedirectResponse:
     """Handle OAuth callback from MCP server, for the user its state was minted for.
 
-    The flow must come back to a browser that started it: one signed in as that user, or the one
-    their connect link was opened in. The phone's is neither, so its sign-in is handed to the app.
+    The flow must come back to a browser that started it: one signed in as that user, or, with
+    no session, the one their connect link was opened in. The phone's is neither, so its sign-in is
+    handed to the app.
     Handles both success (with code) and error responses from OAuth server.
     """
     log.set(operation="mcp_oauth_callback")

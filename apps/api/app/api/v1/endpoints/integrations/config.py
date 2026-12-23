@@ -6,7 +6,11 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Request, status
 from fastapi.responses import RedirectResponse
 
-from app.api.v1.dependencies.oauth_dependencies import get_current_user, get_user_id
+from app.api.v1.dependencies.oauth_dependencies import (
+    get_current_user,
+    get_optional_user,
+    get_user_id,
+)
 from app.api.v1.middleware.client_type import request_client_source
 from app.api.v1.middleware.rate_limiter import limiter
 from app.config.settings import settings
@@ -267,14 +271,16 @@ def _bind_to_this_browser(
 async def connect_link_preview_endpoint(
     request: Request,  # noqa: ARG001 -- slowapi's limit requires request in the handler signature
     body: ConnectLinkPreviewRequest,
+    visitor: Annotated[AuthenticatedUser | None, Depends(get_optional_user)],
 ) -> ConnectLinkPreviewResponse:
     """Show what a connect link connects, and for which account, without spending the code.
 
     Same credential and rate limit as /connect-link; answers only the integration
-    and a masked email, so a guessed code learns nothing it could not use anyway.
+    and a masked email, so a guessed code learns nothing it could not use anyway. A visitor signed
+    in to another account is told so, as the callback will refuse that browser.
     """
     log.set(operation="connect_link_preview")
-    preview = await preview_connect_code(body.code)
+    preview = await preview_connect_code(body.code, visitor)
     if preview is None:
         log.set(outcome="rejected")
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="invalid_or_expired_link")

@@ -23,6 +23,7 @@ from app.constants.auth import CONNECT_LINK_CODE_BYTES, CONNECT_LINK_TTL_MINUTES
 from app.constants.cache import CONNECT_LINK_PREFIX
 from app.db.redis import get_and_delete_cache, get_cache, set_cache
 from app.db.repositories.users import user_repository
+from app.models.user_models import AuthenticatedUser
 from app.schemas.integrations.responses import ConnectLinkPreviewResponse
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.utils.email_utils import mask_email
@@ -82,7 +83,9 @@ async def resolve_and_consume_connect_code(code: str) -> ConnectLinkBinding | No
     return binding
 
 
-async def preview_connect_code(code: str) -> ConnectLinkPreviewResponse | None:
+async def preview_connect_code(
+    code: str, visitor: AuthenticatedUser | None
+) -> ConnectLinkPreviewResponse | None:
     """Describe what a live code connects, without spending it; None for a dead code."""
     binding = await get_cache(_code_key(code), ConnectLinkBinding)
     if binding is None:
@@ -96,4 +99,5 @@ async def preview_connect_code(code: str) -> ConnectLinkPreviewResponse | None:
         integration_name=resolved.name,
         icon_url=resolved.icon_url,
         account_email=mask_email(user.email),
+        signed_in_as=visitor.email if visitor and visitor.user_id != binding.user_id else None,
     )

@@ -157,6 +157,12 @@ class TestWorkOSAuthMiddlewareExcludedPaths:
         assert middleware._is_excluded("/api/v1/exports/XLSX/report") is True
         assert middleware._is_excluded("/api/v1/exports/XLSXreport") is False
 
+    def test_only_spending_a_connect_link_skips_the_session_not_its_preview(self) -> None:
+        middleware = WorkOSAuthMiddleware(app=MagicMock(), workos_client=MagicMock())
+
+        assert middleware._is_excluded("/api/v1/integrations/connect-link") is True
+        assert middleware._is_excluded("/api/v1/integrations/connect-link/preview") is False
+
     def test_custom_exclude_paths(self) -> None:
         app = _build_test_app(middleware_kwargs={"exclude_paths": ["/health", "/api/v1/protected"]})
         client = TestClient(app)

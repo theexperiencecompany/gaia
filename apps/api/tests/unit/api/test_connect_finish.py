@@ -179,19 +179,28 @@ async def test_a_refusal_leaves_an_account_gaia_already_holds(
     owed.add.assert_not_awaited()
 
 
-@pytest.mark.parametrize("visitor", [None, STRANGER])
 async def test_the_browser_a_connect_link_was_opened_in_finishes(
     unauthed_client: AsyncClient,
     recorded: AsyncMock,
     signed_in: dict[str, AuthenticatedUser | None],
-    visitor: str | None,
 ) -> None:
-    if visitor:
-        signed_in["user"] = FAKE_USER.model_copy(update={"user_id": visitor})
     state = await _started(start=ConnectStart(entry=ConnectEntry.LINK, browser_nonce="opened"))
     unauthed_client.cookies.set(oauth_browser_cookie("gmail"), "opened")
 
     assert "oauth_success=true" in await _arrive(unauthed_client, state)
+
+
+async def test_a_link_opened_while_signed_in_as_someone_else_is_refused(
+    unauthed_client: AsyncClient,
+    recorded: AsyncMock,
+    signed_in: dict[str, AuthenticatedUser | None],
+) -> None:
+    signed_in["user"] = FAKE_USER.model_copy(update={"user_id": STRANGER})
+    state = await _started(start=ConnectStart(entry=ConnectEntry.LINK, browser_nonce="opened"))
+    unauthed_client.cookies.set(oauth_browser_cookie("gmail"), "opened")
+
+    assert "oauth_error=not_started_here" in await _arrive(unauthed_client, state)
+    recorded.assert_not_awaited()
 
 
 async def test_another_browsers_link_cookie_is_refused(

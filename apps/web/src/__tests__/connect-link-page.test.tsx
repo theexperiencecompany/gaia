@@ -7,7 +7,7 @@
 
 import { ApiError } from "@shared/api";
 import type { ConnectLinkPreviewResponse } from "@shared/api/generated";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 let cookieValue: string | undefined;
@@ -28,6 +28,11 @@ vi.mock("@/lib/observability/reportToSentry", () => ({
   reportToSentry: vi.fn(),
 }));
 
+const logout = vi.fn();
+vi.mock("@/features/auth/hooks/useLogout", () => ({
+  useLogout: () => ({ logout }),
+}));
+
 import { GET } from "@/app/connect/[code]/route";
 import ConnectLinkPage from "@/app/connect/page";
 import { api } from "@/lib/api/typed";
@@ -39,6 +44,7 @@ const PREVIEW: ConnectLinkPreviewResponse = {
   integration_name: "Gmail",
   icon_url: null,
   account_email: "ar***@heygaia.io",
+  signed_in_as: null,
 };
 const post = vi.mocked(api.post);
 
@@ -98,6 +104,21 @@ describe("ConnectLinkPage", () => {
     );
     expect(button.getAttribute("type")).toBe("submit");
     expect(form && new FormData(form).get("code")).toBe("c0de");
+  });
+
+  it("offers to stop or switch, not to continue, when signed in to another account", async () => {
+    cookieValue = "c0de";
+    post.mockResolvedValue({ ...PREVIEW, signed_in_as: "b@example.com" });
+    render(await ConnectLinkPage());
+
+    const stop = await screen.findByRole("link", { name: "Don't connect" });
+    expect(stop.getAttribute("href")).toBe("/");
+    expect(screen.getByText("ar***@heygaia.io")).toBeTruthy();
+    expect(screen.getByText("b@example.com")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Continue/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Switch account" }));
+    await waitFor(() => expect(logout).toHaveBeenCalledWith("/connect"));
   });
 
   it("says the link expired, with no form, when no code arrived", async () => {

@@ -339,3 +339,6 @@ class ConnectLinkPreviewResponse(ResponseModel):
     integration_name: str
     icon_url: str | None = None
     account_email: str | None = Field(description="The GAIA account's email, masked")
+    signed_in_as: str | None = Field(
+        description="The visitor's own email, when signed in to a GAIA account the link is not for"
+    )
