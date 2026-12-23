@@ -595,15 +595,17 @@ FIRED = "6f1f6f0e-0b0d-4c59-9d52-4a3f1f7f0a11"
 
 async def _fired(reminder: ReminderDocument, notification: str = FIRED) -> None:
     """Store the notification the reminder arrived as."""
+    now = datetime.now(UTC)
     await notification_repository.insert_if_absent(
         NotificationRecord(
             id=notification,
             user_id=reminder.user_id,
             status=NotificationStatus.DELIVERED,
-            created_at=datetime.now(UTC),
+            created_at=now,
             original_request=NotificationRequest(
                 id=notification,
                 user_id=reminder.user_id,
+                created_at=now,
                 source=NotificationSourceEnum.AI_REMINDER,
                 content=NotificationContent(title="Drink water", body="stay hydrated"),
                 details=ReminderNotification(
