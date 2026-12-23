@@ -13,6 +13,12 @@ MUTANTS = (
         change="the row is read without a lock, so a report decides from a status another is replacing",
         text='    if holder != "" and row != "absent":\n        phase[report] = "read_waits"\n        return\n',
         becomes="",
+        breaks="the_clock_is_the_newest_reports",
+    ),
+    Mutant(
+        change="a report of a change is taken for one that changes nothing",
+        text="    if kind[report] == seen[report]:\n",
+        becomes="    if True:\n",
         breaks="the_newest_report_stands",
     ),
     Mutant(
