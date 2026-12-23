@@ -30,7 +30,11 @@ from app.agents.context.text import (
     MULTI_ACCOUNT_INSTRUCTION,
 )
 from app.agents.context.tiers import AgentTier
-from app.agents.prompts.new_user_prompts import NewUserFacts, build_new_user_guidance
+from app.agents.prompts.new_user_prompts import (
+    NewUserFacts,
+    build_new_user_guidance,
+    build_signup_background,
+)
 from app.agents.workspace.paths import session_dir
 from app.config.oauth_config import get_integration_by_id
 from app.constants.hil import OPEN_ITEMS_SHOWN
@@ -331,7 +335,7 @@ def _mail_facts(onboarding: OnboardingSubdocument | None) -> tuple[str | None, s
 
 
 async def build_new_user_guidance_block(ctx: SectionContext) -> str:
-    """Per-need first-conversation playbooks, while the user is still new.
+    """Per-need guidance while the user is still new, then one line of what they came for.
 
     The needs check runs BEFORE the conversation count, so users who predate
     the persona questions never pay for the lookup at all.
@@ -358,7 +362,7 @@ async def build_new_user_guidance_block(ctx: SectionContext) -> str:
         )
         return ""
     if conversations > NEW_USER_CONVERSATION_LIMIT:
-        return ""
+        return build_signup_background(needs, other_need)
     profession = preferences.get("profession")
     inbox_summary, mail_portrait = _mail_facts(ctx.onboarding)
     return build_new_user_guidance(

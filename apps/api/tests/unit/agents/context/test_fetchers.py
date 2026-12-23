@@ -85,6 +85,7 @@ from app.services.hil.prompts import (
     OPEN_ITEMS_REVOKE_LINE,
 )
 from app.services.integrations.user_integrations import ConnectedIntegration
+from app.services.onboarding.first_message import NEED_PHRASES
 from app.utils.artifact_utils import FILE_LINKS
 
 
@@ -1071,14 +1072,20 @@ class TestNewUserGuidanceBlock:
             )
         build.assert_called_once_with(NewUserFacts("Founder", [OnboardingNeed.INBOX], None))
 
-    async def test_the_block_stops_once_the_user_is_no_longer_new(self) -> None:
+    async def test_past_the_first_conversations_one_line_keeps_what_they_came_for(self) -> None:
         with self._patch_count(self._count(NEW_USER_CONVERSATION_LIMIT + 1)):
-            assert (
-                await build_new_user_guidance_block(
-                    ctx(user_preferences={"profession": "Founder", "needs": ["inbox"]})
+            block = await build_new_user_guidance_block(
+                ctx(
+                    user_preferences={
+                        "profession": "Founder",
+                        "needs": ["inbox"],
+                        "other_need": "chasing invoices",
+                    }
                 )
-                == ""
             )
+        assert NEED_PHRASES[OnboardingNeed.INBOX] in block
+        assert '"chasing invoices"' in block
+        assert NEED_PLAYBOOKS[OnboardingNeed.INBOX] not in block
 
     async def test_the_last_new_conversation_still_renders(self) -> None:
         """Pins the boundary: an off-by-one here silently drops the block a conversation early."""
@@ -1192,7 +1199,7 @@ class TestNewUserGuidanceBlock:
         """The template interpolates the profession twice; an unset Q1 must render a plain noun, not an empty hole."""
         with self._patch_count(self._count(1)):
             block = await build_new_user_guidance_block(ctx(user_preferences={"needs": ["inbox"]}))
-        assert block.startswith("FIRST CONVERSATIONS (you just met this person)")
+        assert block.startswith("SOMEONE NEW (you just met this person)")
         assert "the way a person talks" in block
 
     async def test_no_needs_renders_nothing_rather_than_a_headerless_block(self) -> None:

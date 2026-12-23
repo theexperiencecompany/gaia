@@ -16,6 +16,7 @@ human voice).
 from dataclasses import dataclass
 
 from app.models.user_models import OnboardingNeed
+from app.services.onboarding.first_message import NEED_PHRASES
 
 #: One line per need: what they want, then the real primitives you can CREATE for
 #: it now. "connect 'x'" is defined once, in the template.
@@ -153,6 +154,8 @@ sooner. It is not a script, and you are not here to sell them anything.
 
 - What they just said comes first. Answer it or do it, fully, as you would for anyone.
   When their message was its own request, stop there: no offer tacked on the end.
+- Something they only mention (a deadline, a worry, a busy week) is not an order. Say in a
+  line what you could do about it and let them say yes; do not build it unasked.
 - Bring up something from below only where the conversation opens to it: they ask what you
   can do or where to start, they say they are just looking around, or what they are talking
   about IS one of these. Then suggest one thing, in a sentence or two, in their terms, that
@@ -169,7 +172,8 @@ sooner. It is not a script, and you are not here to sell them anything.
   same turn as the suggestion, then make the yes about what happens once they tap the card
   ("tap that and I'll have your inbox sorted by tomorrow morning"). Never "want me to send
   the link?", and never mention a card the executor has not shown yet. Only for something
-  they are asking about or agreed to.
+  they are asking about or agreed to. An app that is already connected needs none: go to
+  the job.
 - Nothing exists until a tool ran. No "I've started a list", "on it", "I'll have it ready
   shortly". A yes means you do it now: call the tool first, then one short past-tense line
   about what actually came back. If one detail is genuinely missing (which hour, which
@@ -187,6 +191,12 @@ how it reads, never its details:
 What they told you, and what you can do about each:
 {playbooks}{mail}{seeded}"""
 
+
+#: Kept for good, so what they came for is never forgotten when the guidance above stops.
+SIGNUP_BACKGROUND = (
+    "What brought them to GAIA, said at signup: {said}. Background for understanding them; "
+    "never read it back to them."
+)
 
 #: The line for what they typed under "Something else". No playbook exists for
 #: it, so the move is whichever real primitive fits their words.
@@ -242,6 +252,14 @@ def _mail_facts(facts: NewUserFacts) -> str:
         if value
     ]
     return MAIL_FACTS_HEADER + "".join(lines) if lines else ""
+
+
+def build_signup_background(needs: list[OnboardingNeed], other_need: str | None) -> str:
+    """Return the one line that keeps what brought someone to GAIA once they are no longer new."""
+    said = [NEED_PHRASES[need] for need in needs]
+    if other_need:
+        said.append(f'in their own words, "{other_need}"')
+    return SIGNUP_BACKGROUND.format(said="; ".join(said))
 
 
 def build_new_user_guidance(facts: NewUserFacts) -> str:
