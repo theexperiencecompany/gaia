@@ -7,7 +7,12 @@ from typing import TypeVar, cast
 from weakref import WeakSet
 
 from app.constants.startup import BACKGROUND_CANCEL_SECONDS
-from shared.py.wide_events import emit_unobserved_task_failure, get_trace_id, log
+from shared.py.wide_events import (
+    emit_unobserved_task_failure,
+    get_trace_id,
+    log,
+    running_logged_tasks,
+)
 
 T = TypeVar("T")
 
@@ -60,13 +65,13 @@ def guard_task(task: asyncio.Task[T]) -> asyncio.Task[T]:
 async def drain_background_tasks(grace_seconds: float) -> int:
     """Wait up to grace_seconds for the detached tasks to finish, and any they start; return how many were cut off.
 
-    One cut off is cancelled and waited for, so its cleanup runs while the services are up.
+    Both kinds count: spawn_background_task's and spawn_logged_task's. One cut off is cancelled and waited for, so its cleanup runs while the services are up.
     """
     loop = asyncio.get_running_loop()
     deadline = loop.time() + grace_seconds
 
     def unfinished() -> set[asyncio.Task[object]]:
-        return {task for task in _background_tasks if task not in _endless_tasks}
+        return (_background_tasks | running_logged_tasks()) - set(_endless_tasks)
 
     # pragma: no mutate start — a wait of exactly 0 s changes nothing
     while (running := unfinished()) and (left := deadline - loop.time()) > 0:

@@ -13,7 +13,7 @@ import pytest
 
 from app.utils import background_tasks
 from app.utils.background_tasks import drain_background_tasks, spawn_background_task
-from shared.py.wide_events import log, wide_task
+from shared.py.wide_events import log, spawn_logged_task, wide_task
 from tests.helpers import WideEventRecorder, captured_wide_event
 
 
@@ -141,6 +141,31 @@ class TestDrainBackgroundTasks:
         [warning] = event["warnings"]
         assert warning["msg"] == "background tasks cut off by the shutdown"
         assert warning["tasks"] == ["long_run"]
+
+    async def test_logged_work_a_finished_task_left_behind_is_waited_for_too(self) -> None:
+        """An MCP connect ends once it spawned the task that saves the tools it found."""
+        saved: list[str] = []
+
+        async def post_connect() -> None:
+            await asyncio.sleep(0.02)
+            saved.append("tools")
+
+        async def connect() -> None:
+            spawn_logged_task("mcp_post_connect", post_connect())
+
+        spawn_background_task(connect())
+
+        assert await drain_background_tasks(5) == 0
+        assert saved == ["tools"]
+
+    async def test_logged_work_past_the_grace_is_cut_off_by_name(self) -> None:
+        task = spawn_logged_task("canvas_reindex", asyncio.sleep(60))
+        async with captured_wide_event() as event:
+            assert await drain_background_tasks(0.02) == 1
+
+        assert task.cancelled()
+        [warning] = event["warnings"]
+        assert warning["tasks"] == ["canvas_reindex"]
 
     async def test_an_endless_task_is_neither_waited_for_nor_cancelled(self) -> None:
         heartbeat = spawn_background_task(asyncio.sleep(60), endless=True)
