@@ -1,8 +1,8 @@
 """The cached Postgres bases: entity and query caches that refresh only after commit.
 
-A write marks its scope written in the unit of work and refreshes the cache only after the unit
-commits (store the after image, bump the entity version, bump the generation), so a rollback never
-leaves an uncommitted row in Redis. Until then the unit's own reads of that scope go to Postgres,
+A write marks its scope written in the unit of work and touches the cache only after the unit
+commits (drop the entity, bump its version, bump the generation), so a rollback never leaves an
+uncommitted row in Redis, and only reads fill it. Until then the unit's own reads of that scope go to Postgres,
 and are not published, since the cache holds committed state only. Reads elsewhere read through
 the entity cache through the key families in cache.py. Scope is "global", or the document's user_id.
 """
@@ -16,11 +16,11 @@ from pydantic import BaseModel
 from sqlalchemy import ColumnElement
 
 from app.constants.cache import REPO_GLOBAL_SCOPE
-from app.db.redis import delete_cache, get_cache, set_cache
+from app.db.redis import get_cache
 from app.db.repositories.cache import (
     CachePolicy,
-    bump_entity_version,
     bump_generation,
+    forget_entity,
     publish_entity_if_unwritten,
     read_entity_version,
 )
@@ -59,26 +59,20 @@ class _CachedPostgres(_PostgresBase[TDoc, TUpdate], abstract=True):
         return str(getattr(doc, self.identity_field))
 
     @unit_of_work
-    async def _after_write(self, stored: Sequence[TDoc], removed: Sequence[TDoc]) -> None:
-        """Mark each touched scope written now; refresh its cache once the unit commits."""
+    async def _after_write(self, written: Sequence[TDoc]) -> None:
+        """Mark each touched scope written now; drop what its cache holds once the unit commits."""
         policy = self.cache_policy
         uow = current_unit()
-        for doc in (*stored, *removed):
+        for doc in written:
             uow.mark_written(policy.scope_key(self._doc_scope(doc)))
 
-        async def refresh() -> None:
-            for doc in stored:
-                scope, doc_id = self._doc_scope(doc), self._doc_identity(doc)
-                await bump_entity_version(policy, scope, doc_id)
-                await set_cache(policy.entity_key(scope, doc_id), doc, ttl=policy.entity_ttl)
-            for doc in removed:
-                scope, doc_id = self._doc_scope(doc), self._doc_identity(doc)
-                await bump_entity_version(policy, scope, doc_id)
-                await delete_cache(policy.entity_key(scope, doc_id))
-            for scope in {self._doc_scope(doc) for doc in (*stored, *removed)}:
+        async def forget() -> None:
+            for doc in written:
+                await forget_entity(policy, self._doc_scope(doc), self._doc_identity(doc))
+            for scope in {self._doc_scope(doc) for doc in written}:
                 await bump_generation(policy, scope)
 
-        uow.after_commit(refresh)
+        uow.after_commit(forget)
 
     @override
     async def _read_entity(self, doc_id: str, owner: str | None) -> TDoc | None:
@@ -100,7 +94,7 @@ class _CachedPostgres(_PostgresBase[TDoc, TUpdate], abstract=True):
     @override
     async def _insert(self, doc: TDoc) -> TDoc:
         stored = await super()._insert(doc)
-        await self._after_write([stored], [])
+        await self._after_write([stored])
         return stored
 
     @unit_of_work
@@ -108,7 +102,7 @@ class _CachedPostgres(_PostgresBase[TDoc, TUpdate], abstract=True):
     async def _update_one(self, update: BaseModel, *where: ColumnElement[bool]) -> TDoc | None:
         stored = await super()._update_one(update, *where)
         if stored is not None:
-            await self._after_write([stored], [])
+            await self._after_write([stored])
         return stored
 
     @unit_of_work
@@ -116,7 +110,7 @@ class _CachedPostgres(_PostgresBase[TDoc, TUpdate], abstract=True):
         removed = await self._all(
             self._delete_statement(*where).returning(*self._document_columns())
         )
-        await self._after_write([], removed)
+        await self._after_write(removed)
         return removed
 
     @override

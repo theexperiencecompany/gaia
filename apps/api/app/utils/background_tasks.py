@@ -2,11 +2,17 @@
 
 import asyncio
 from collections.abc import Callable, Coroutine
-from contextlib import suppress
 from types import CoroutineType
 from typing import TypeVar, cast
+from weakref import WeakSet
 
-from shared.py.wide_events import emit_unobserved_task_failure, get_trace_id
+from app.constants.startup import BACKGROUND_CANCEL_SECONDS
+from shared.py.wide_events import (
+    emit_unobserved_task_failure,
+    get_trace_id,
+    log,
+    running_logged_tasks,
+)
 
 T = TypeVar("T")
 
@@ -14,6 +20,8 @@ T = TypeVar("T")
 # fire-and-forget task can be GC'd before it finishes; this set strong-refs
 # each task until its done-callback discards it.
 _background_tasks: set[asyncio.Task[object]] = set()
+#: The ones that only stop with the process or with something else, which a drain never waits for.
+_endless_tasks: WeakSet[asyncio.Task[object]] = WeakSet()
 
 
 def spawn_background_task(
@@ -21,10 +29,11 @@ def spawn_background_task(
     *,
     name: str | None = None,
     on_done: Callable[[asyncio.Task[T]], None] | None = None,
+    endless: bool = False,
 ) -> asyncio.Task[T]:
     """Schedule coro as a fire-and-forget task kept alive until it finishes; the single canonical way to run a detached coroutine.
 
-    Requires a running event loop (raises RuntimeError otherwise, like asyncio.create_task). An exception the task raises emits a failed background_task event named name (the coroutine's name when unset) under the spawner's trace id; on_done runs as an additional done-callback for whatever else the caller needs from the outcome.
+    Requires a running event loop (raises RuntimeError otherwise, like asyncio.create_task). An exception the task raises emits a failed background_task event named name (the coroutine's name when unset) under the spawner's trace id; on_done runs as an additional done-callback for whatever else the caller needs from the outcome. A shutdown lets the task finish unless it is endless: a heartbeat or a loop.
     """
     task_name = name or cast("CoroutineType[object, object, T]", coro).__qualname__
     try:
@@ -35,6 +44,8 @@ def spawn_background_task(
         coro.close()
         raise
     guard_task(task)
+    if endless:
+        _endless_tasks.add(task)
     task.add_done_callback(_failure_reporter(task_name, get_trace_id()))
     if on_done is not None:
         task.add_done_callback(on_done)
@@ -51,13 +62,31 @@ def guard_task(task: asyncio.Task[T]) -> asyncio.Task[T]:
     return task
 
 
-async def finish_background_tasks(within_seconds: float) -> None:
-    """Wait for this loop's detached tasks and those they spawn, for a process about to exit and drop them."""
+async def drain_background_tasks(grace_seconds: float) -> int:
+    """Wait up to grace_seconds for the detached tasks to finish, and any they start; return how many were cut off.
+
+    Both kinds count: spawn_background_task's and spawn_logged_task's. One cut off is cancelled and waited for, so its cleanup runs while the services are up.
+    """
     loop = asyncio.get_running_loop()
-    with suppress(TimeoutError):
-        async with asyncio.timeout(within_seconds):
-            while pending := {task for task in _background_tasks if task.get_loop() is loop}:
-                await asyncio.wait(pending)
+    deadline = loop.time() + grace_seconds
+
+    def unfinished() -> set[asyncio.Task[object]]:
+        return (_background_tasks | running_logged_tasks()) - set(_endless_tasks)
+
+    # pragma: no mutate start — a wait of exactly 0 s changes nothing
+    while (running := unfinished()) and (left := deadline - loop.time()) > 0:
+        # pragma: no mutate end
+        await asyncio.wait(running, timeout=left)
+    cut_off = unfinished()
+    for task in cut_off:
+        task.cancel()
+    if cut_off:
+        log.warning(
+            "background tasks cut off by the shutdown",
+            tasks=sorted(task.get_name() for task in cut_off),
+        )
+        await asyncio.wait(cut_off, timeout=BACKGROUND_CANCEL_SECONDS)
+    return len(cut_off)
 
 
 def _failure_reporter(task_name: str, trace_id: str) -> Callable[[asyncio.Task[T]], None]:

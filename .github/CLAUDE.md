@@ -38,7 +38,7 @@ work behind a runner's setup.
   and a tier that runs no test-python never starts the job.
 - **Verified tier: master deploys the commit the queue tested.** GitHub
   fast-forwards master to the group commit it tested, so a master push whose SHA
-  has a green `merge_group` run of ci.yml (`verdict.py queue-verified`, its one
+  has a queue run of ci.yml whose gate passed (`verdict.py queue-verified`, its one
   owner; an unreadable API means the full tier, never verified) runs no check
   lane: `nx_affected.outputs` keeps only what a deploy job waits on
   (`SHIPPED_TASKS`: the web bundle and the usercontent Worker) and the

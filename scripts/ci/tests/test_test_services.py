@@ -14,6 +14,7 @@ without a Docker daemon. Each test names a defect that shipped:
 
 from __future__ import annotations
 
+import getpass
 import json
 import os
 from pathlib import Path
@@ -432,6 +433,42 @@ def test_exec_clears_a_reaper_mutex_left_by_a_dead_reaper(tmp_path: Path) -> Non
     assert proc.returncode == 0, proc.stderr
     assert str(lock.readlink()) != "999999"
     assert not mutex.exists()
+
+
+def test_a_dead_lock_only_another_account_can_delete_fails_at_once(tmp_path: Path) -> None:
+    """A lock left in /tmp by another account of the machine made every later run spin forever."""
+    lock = tmp_path / "gaia-test-services-lane-3.lock"
+    lock.symlink_to("999999")
+    make_env(tmp_path)
+    refusing_rm = tmp_path / "bin" / "rm"
+    refusing_rm.write_text(
+        "#!/usr/bin/env bash\n"
+        'case "$*" in *lane-3.lock) echo "rm: Operation not permitted" >&2; exit 1 ;; esac\n'
+        'exec /bin/rm "$@"\n'
+    )
+    refusing_rm.chmod(0o755)
+    waiting = _popen_exec(tmp_path, "echo ran", "blocked")
+    try:
+        assert waiting.wait(timeout=30) == 1
+    finally:
+        _stop([waiting])
+    err = (tmp_path / "blocked.err").read_text()
+    assert f"rm {lock}" in err
+    assert "pid 999999" in err
+    assert f"user {getpass.getuser()}" in err
+    assert "RUNNER_INDEX" in err
+    assert "ran" not in (tmp_path / "blocked.out").read_text().splitlines()
+    assert not (tmp_path / "gaia-test-services-lane-3.lock.reap").exists()
+
+
+def test_a_live_owner_of_another_account_keeps_its_lane(tmp_path: Path) -> None:
+    # Pid 1 is alive and root's: `kill -0` refuses to signal it, which read as dead.
+    lock = tmp_path / "gaia-test-services-lane-3.lock"
+    lock.symlink_to("1")
+    proc = run(tmp_path, "exec", "--", "echo", "ran", GAIA_TEST_LANE_WAIT_SECS="2")
+    assert proc.returncode == 1
+    assert "still held by pid 1" in proc.stderr
+    assert str(lock.readlink()) == "1"
 
 
 # --- the RabbitMQ probe that a root exec poisons ----------------------------

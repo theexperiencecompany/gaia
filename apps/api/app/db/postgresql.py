@@ -24,7 +24,7 @@ from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
 from app.db.metrics import POOL_WAIT_SECONDS
 from app.db.schema_migrations import require_schema_at_head, upgrade_to_head
 from app.db.store_timing import instrument_postgres
-from app.utils.background_tasks import finish_background_tasks
+from app.utils.background_tasks import drain_background_tasks
 from shared.py.wide_events import log
 
 _T = TypeVar("_T")
@@ -246,5 +246,5 @@ async def run_with_postgres(work: Awaitable[_T]) -> _T:
     try:
         return await work
     finally:
-        await finish_background_tasks(within_seconds=_SCRIPT_TAIL_SECONDS)
+        await drain_background_tasks(_SCRIPT_TAIL_SECONDS)
         await close_postgresql_db()

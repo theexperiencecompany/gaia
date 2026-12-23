@@ -6,6 +6,7 @@ No billing table is cached, so test-only cached repositories ride the checkout_s
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 
 import pytest
@@ -21,7 +22,7 @@ from app.db.repositories.postgres_cached_base import (
     CachedUserScopedPostgresRepository,
 )
 from app.db.tables.billing import CheckoutSessionRow, SubscriptionPlanRow
-from app.db.unit_of_work import unit_of_work
+from app.db.unit_of_work import UnitOfWork, unit_of_work
 from app.models.payment_models import (
     CheckoutSessionDocument,
     PlanDocument,
@@ -139,10 +140,9 @@ class TestEntityVersionAndTtl:
         await plans.delete(created.id)
         assert int(await redis.get(version_key)) == 3
 
-    async def test_a_stored_after_image_expires_with_the_policys_entity_ttl(
-        self, redis: Redis
-    ) -> None:
+    async def test_a_cached_entity_expires_with_the_policys_entity_ttl(self, redis: Redis) -> None:
         created = await plans.create(_plan())
+        await plans.get(created.id)
 
         ttl = await redis.ttl(PLAN_POLICY.entity_key("global", created.id))
 
@@ -240,17 +240,43 @@ class TestDefinition:
 
 
 class TestWrites:
-    async def test_an_update_stores_the_after_image_and_bumps_the_generation(
+    async def test_an_update_drops_the_cached_copy_and_bumps_the_generation(
         self, redis: Redis
     ) -> None:
         created = await plans.create(_plan())
+        await plans.get(created.id)
         generation = int(await redis.get(PLAN_POLICY.generation_key("global")) or 0)
 
         updated = await plans.update(created.id, PlanUpdate(amount=4000))
 
-        cached = await redis.get(PLAN_POLICY.entity_key("global", created.id))
-        assert cached is not None and PlanDocument.model_validate_json(cached) == updated
+        assert await redis.get(PLAN_POLICY.entity_key("global", created.id)) is None
+        assert await plans.get(created.id) == updated
         assert int(await redis.get(PLAN_POLICY.generation_key("global"))) == generation + 1
+
+    @pytest.mark.regression
+    async def test_the_older_of_two_writes_refreshing_last_leaves_no_old_copy(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Commits and the cache work after them can finish in different orders."""
+        created = await plans.create(_plan())
+        committed, newer_done = asyncio.Event(), asyncio.Event()
+        run_effects = UnitOfWork._run_effects
+
+        async def held_back(uow: UnitOfWork) -> None:
+            if not committed.is_set():
+                committed.set()
+                await newer_done.wait()
+            await run_effects(uow)
+
+        monkeypatch.setattr(UnitOfWork, "_run_effects", held_back)
+        older = asyncio.create_task(plans.update(created.id, PlanUpdate(amount=1000)))
+        await committed.wait()
+        await plans.update(created.id, PlanUpdate(amount=2000))
+        newer_done.set()
+        await older
+
+        served = await plans.get(created.id)
+        assert served is not None and served.amount == 2000
 
     async def test_a_delete_evicts_the_entity(self, redis: Redis, make_user: MakeUser) -> None:
         owner = await make_user(new_object_id())
@@ -277,6 +303,7 @@ class TestInsideAUnit:
 
     async def test_the_cache_is_untouched_until_commit(self, redis: Redis) -> None:
         created = await plans.create(_plan())
+        await plans.get(created.id)
         key = PLAN_POLICY.entity_key("global", created.id)
         before = await redis.get(key)
 
@@ -287,11 +314,12 @@ class TestInsideAUnit:
 
         await update()
 
-        after = await redis.get(key)
-        assert after is not None and PlanDocument.model_validate_json(after).amount == 5000
+        assert before is not None
+        assert await redis.get(key) is None
 
     async def test_a_rolled_back_write_never_reaches_the_cache(self, redis: Redis) -> None:
         created = await plans.create(_plan())
+        await plans.get(created.id)
         key = PLAN_POLICY.entity_key("global", created.id)
         generation = await redis.get(PLAN_POLICY.generation_key("global"))
 
