@@ -200,9 +200,9 @@ CRITERIA: dict[str, str] = {
         "it as a search term."
     ),
     "b_concrete": (
-        "OFFER TURNS ONLY. Proposes two or three CONCRETE things GAIA can set up now (a "
-        "connect link, a scheduled workflow, a list she holds, a reminder). Score 0 for "
-        "vague capability talk, a single vague offer, or more than three."
+        "OFFER TURNS ONLY. Suggests ONE CONCRETE thing GAIA can do now (a connect link, a "
+        "scheduled workflow, a list she holds, a reminder). Score 0 for vague capability talk, "
+        "a vague offer, or a menu of several."
     ),
     "c_formatting": (
         "Formatting fits the content. Prose when it is prose, a list only when there really "
