@@ -21,12 +21,12 @@ lane without grepping the workflow first.
 | The self-host stack an end-to-end lane boots and drives | `selfhost.sh` | `prepare`, `stub`, `up`, `postgres`, `journey`, `logs`, `e2e` |
 | The sim stack (API, worker, web, LLM stub) a browser e2e lane boots and drives | `sim-stack.sh` | `up` |
 | Standing dependency, pin, secret and SAST gates | `audit.sh` | `pnpm`, `pip`, `playwright-pin`, `model-pin`, `alert-rule-tools`, `db-tools`, `evlog`, `uv-lock`, `secrets`, `semgrep` |
-| The PostHog project: the event catalog contract, and the CSP soak its violation reports measure | `analytics.py` | `check`, `sync-actions`, `sync-loop-alert`, `csp-soak` |
+| The PostHog project: the event catalog contract, the CSP soak its violation reports measure, and real visitors' page speed | `analytics.py` | `check`, `sync-actions`, `sync-loop-alert`, `csp-soak`, `page-speed` |
 | Turning a run's output into a verdict | `verdict.py` | `emit`, `consolidate`, `dir`, `check-ownership`, `pytest-verdict`, `regression-proof-scope`, `regression-proof-select`, `regression-proof-verdict`, `check`, `sarif`, `post-statuses`, `reuse-plan`, `queue-verified`, `flaky-tests`, `flaky-issues` |
 | Publishing what a green master produced | `release.sh` | `mirror-semgrep`, `images`, `resolve-image-tags`, `promote-latest`, `dispatch-cli-publish`, `cli-release-images`, `pin-selfhost-release`, `cli-beta-release`, `selfhost-bots-arm64`, `selfhost-bots-manifest`, `connect-cross-check`, `connect-binaries`, `selfhost-bundle`, `disable-cf-builds` |
 | The release-metadata guards | `release.mjs` | `validate-manifest`, `verify-cli` |
 | Shipping to production | `deploy.sh` | `plan`, `stack`, `migrate`, `verify`, `smoke`, `retag`, `notify`, `failing-checks`, `keep-web-static`, `served-commit`, `verify-commit`, `changelog`, `unwedge` |
-| What search engines see of, and are told about, the live marketing site | `smoke-web.sh` | `audit`, `squirrel`, `tighten`, `indexnow` |
+| What search engines see of, and are told about, the live marketing site, and whether its pages come from the edge cache | `smoke-web.sh` | `audit`, `squirrel`, `tighten`, `edge-cache`, `indexnow` |
 | The ratchet baselines, which only shrink | `baselines.py` | `growth` |
 | The declared PR label set | `pr.py` | `sync-labels` |
 
@@ -82,9 +82,12 @@ through — retries, timeouts, and a raised `GitHubError` instead of an empty
 answer; a caller with a safe fallback catches it at the call site), `log.sh` (the log
 convention),
 `webhook.sh` (`post_webhook`, the one Discord/Slack webhook sender: `deploy.sh
-notify` sources it and `analytics.py csp-soak` runs it through bash),
+notify` sources it and `analytics.py csp-soak` and `page-speed` run it through bash),
 `csp_soak.py` (the CSP soak's header classification, HogQL query and Slack
 message behind `analytics.py csp-soak`, kept out of the catalog checks' file),
+`page_speed.py` (the load-time query, thresholds and Slack message behind
+`analytics.py page-speed`), `edge_cache.py` (the live-page reads behind
+`smoke-web.sh edge-cache`),
 `pinned-release.sh` (`fetch_verified`, the one download of a pinned release:
 checked against its digest and fetched again up to `DOWNLOAD_ATTEMPTS` times),
 `service-images.sh` (the digest-pinned test-service images),
