@@ -19,6 +19,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { withCartoKey } from "@/lib/cartoKey";
 import { type Theme, useTheme } from "@/lib/theme/theme";
 import { cn } from "@/lib/utils";
 
@@ -259,6 +260,7 @@ const MapView = forwardRef<MapRef, MapProps>(function MapView(
       container: containerRef.current,
       style: initialStyle,
       renderWorldCopies: false,
+      transformRequest: withCartoKey,
       attributionControl: {
         compact: true,
       },
