@@ -416,6 +416,7 @@
 @source "../../../../../../libs/shared/ts/src/cli/command-manifest.ts";
 @source "../../../../../../libs/shared/ts/src/cli/index.ts";
 @source "../../../../../../libs/shared/ts/src/constants/attachments.ts";
+@source "../../../../../../libs/shared/ts/src/constants/billing.ts";
 @source "../../../../../../libs/shared/ts/src/constants/bots.ts";
 @source "../../../../../../libs/shared/ts/src/constants/channels.ts";
 @source "../../../../../../libs/shared/ts/src/constants/instructions.ts";
@@ -470,6 +471,7 @@
 @source "../../../../../../libs/shared/ts/src/settings/index.ts";
 @source "../../../../../../libs/shared/ts/src/settings/instructions.ts";
 @source "../../../../../../libs/shared/ts/src/settings/memories.ts";
+@source "../../../../../../libs/shared/ts/src/settings/planScreen.ts";
 @source "../../../../../../libs/shared/ts/src/settings/platformLinks.ts";
 @source "../../../../../../libs/shared/ts/src/settings/queries.ts";
 @source "../../../../../../libs/shared/ts/src/settings/quietHours.ts";
@@ -508,6 +510,7 @@
 @source "../../../../../../libs/shared/ts/src/utils/instructionsDraft.ts";
 @source "../../../../../../libs/shared/ts/src/utils/integrationStatus.ts";
 @source "../../../../../../libs/shared/ts/src/utils/jsonFormatters.ts";
+@source "../../../../../../libs/shared/ts/src/utils/money.ts";
 @source "../../../../../../libs/shared/ts/src/utils/openui-actions.ts";
 @source "../../../../../../libs/shared/ts/src/utils/openui-parser.ts";
 @source "../../../../../../libs/shared/ts/src/utils/openui-samples.ts";
@@ -916,7 +919,6 @@
 @source "../../../features/pricing/lib/pendingCheckout.ts";
 @source "../../../features/pricing/stores/checkoutOverlayStore.ts";
 @source "../../../features/pricing/utils/annualSavings.ts";
-@source "../../../features/pricing/utils/money.ts";
 @source "../../../features/pricing/utils/planPredicates.ts";
 @source "../../../features/pricing/utils/priceDisplay.ts";
 @source "../../../features/pricing/utils/receiptDetails.ts";

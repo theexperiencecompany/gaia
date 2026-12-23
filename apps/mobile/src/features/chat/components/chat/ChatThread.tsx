@@ -12,6 +12,7 @@ import {
   View,
 } from "react-native";
 import { ArrowDown02Icon } from "@/components/icons";
+import { PlanNotice } from "@/features/billing/PlanNotice";
 import { useMessageMenu } from "@/features/chat/hooks/useMessageMenu";
 import { GlassIconButton } from "@/ui/GlassIconButton";
 import type { TextInputRef } from "@/ui/SearchField";
@@ -266,6 +267,7 @@ export function ChatThread({
             { paddingBottom: Math.max(bottomInset, 10) },
           ]}
         >
+          <PlanNotice />
           <Composer
             value={draft}
             onChangeText={onChangeDraft}
