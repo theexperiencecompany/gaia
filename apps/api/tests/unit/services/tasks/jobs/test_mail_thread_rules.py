@@ -270,6 +270,7 @@ def _decision(**said: object) -> MailDecision:
         {
             "state": "needs_reply",
             "act_by": None,
+            "reply_needs": "nothing",
             "draft": "write",
             "draft_text": "Thursday works.",
             "question": "",
@@ -301,7 +302,23 @@ def _decision(**said: object) -> MailDecision:
         ({"state": "waiting_for_reply"}, "no nudge is due, so a waiting thread gets no draft"),
         (
             {"draft": "keep"},
-            "a reply is owed and there is no draft: write it, or ask the one thing it turns on",
+            "a reply is owed that needs nothing, and there is no draft: write it",
+        ),
+        (
+            {"draft": "keep", "reply_needs": "their_yes"},
+            "a reply is owed that needs their_yes, and there is no draft: write it",
+        ),
+        (
+            {"question": "Shall I say yes?", "reply_needs": "their_yes"},
+            "the reply needs their_yes, so there is nothing to ask: leave question empty",
+        ),
+        (
+            {"question": "Which day?", "reply_needs": "their_answer"},
+            "a reply is owed that needs their_answer: write no draft, and ask for it in question",
+        ),
+        (
+            {"draft": "keep", "reply_needs": "their_answer"},
+            "a reply is owed that needs their_answer: write no draft, and ask for it in question",
         ),
         ({"tell_now": True}, "tell_now is true but message is empty"),
         (
@@ -326,7 +343,17 @@ def test_an_answer_that_contradicts_itself_goes_back_with_the_problem_named(
         ({"draft": "keep"}, DraftStanding.OURS, False),
         ({"draft": "keep"}, DraftStanding.THEIRS, False),
         ({"draft": "keep"}, DraftStanding.TURNED_DOWN, False),
-        ({"draft": "keep", "question": "Which day?"}, DraftStanding.NONE, False),
+        ({"reply_needs": "their_yes"}, DraftStanding.NONE, False),
+        (
+            {"draft": "keep", "question": "Which day?", "reply_needs": "their_answer"},
+            DraftStanding.NONE,
+            False,
+        ),
+        (
+            {"state": "action_needed", "draft": "keep", "question": "Which card?"},
+            DraftStanding.NONE,
+            False,
+        ),
         ({"state": "waiting_for_reply"}, DraftStanding.NONE, True),
         ({"state": "done", "draft": "remove"}, DraftStanding.OURS, False),
     ],
@@ -335,6 +362,11 @@ def test_an_answer_that_holds_is_kept(
     said: dict[str, object], standing: DraftStanding, nudge_due: bool
 ) -> None:
     assert problems_with(_decision(**said), _facts(standing=standing, nudge_due=nudge_due)) == []
+
+
+def test_a_question_that_is_still_open_need_not_be_asked_again() -> None:
+    said = _decision(draft="keep", reply_needs="their_answer")
+    assert problems_with(said, replace(_facts(), open_question="Which day?")) == []
 
 
 @pytest.mark.parametrize("why", [{"answers": ("The second floor",)}, {"was_asked_for": True}])

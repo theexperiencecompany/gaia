@@ -18,7 +18,7 @@ from app.constants.mail_threads import (
     GMAIL_UPDATE_DRAFT_TOOL,
 )
 from app.models.inbox_desk_models import DeskReport, SortedMail
-from app.models.mail_thread_models import DraftChange, MailDecision, ThreadState
+from app.models.mail_thread_models import DraftChange, MailDecision, ReplyNeeds, ThreadState
 from app.services import checked_call
 from app.services.composio.account_scope import current_selection
 from app.services.composio.custom_tools.gmail_constants import GMAIL_TOOLKIT
@@ -35,6 +35,7 @@ PRIYA = "Priya <priya@lakeside.in>"
 _NOTHING_MORE = MailDecision(
     state=ThreadState.NEEDS_REPLY,
     act_by=None,
+    reply_needs=ReplyNeeds.NOTHING,
     draft=DraftChange.KEEP,
     draft_text="",
     question="",
@@ -48,10 +49,11 @@ _NOTHING_MORE = MailDecision(
 
 
 def decision(**said: object) -> MailDecision:
-    """Return what the model says of a thread, changed as given; one that owes a reply gets a draft."""
+    """Return what the model says of a thread, changed as given; one that owes a reply gets a draft or a question."""
     owes_a_draft = said.keys().isdisjoint({"state", "draft", "question"})
     drafted = {"draft": DraftChange.WRITE, "draft_text": "Here it is."} if owes_a_draft else {}
-    return MailDecision.model_validate({**_NOTHING_MORE.model_dump(), **drafted, **said})
+    asks = {"reply_needs": ReplyNeeds.THEIR_ANSWER} if "question" in said else {}
+    return MailDecision.model_validate({**_NOTHING_MORE.model_dump(), **drafted, **asks, **said})
 
 
 @dataclass
