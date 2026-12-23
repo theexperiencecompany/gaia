@@ -26,6 +26,7 @@ from app.constants.briefing import (
 from app.constants.browser import BROWSER_PAGE_CHECK_LABEL
 from app.constants.llm import AUDIO_TRANSCRIPTION_LABEL, IMAGE_GENERATION_LABEL
 from app.constants.mail_threads import MAIL_THREAD_LABEL
+from app.constants.meetings import MEETING_BRIEF_LABEL
 from app.constants.notifications import TELL_TASK
 from app.constants.platform_links import DAY_ZERO_HELLO_TASK
 from app.constants.scouts import SCOUT_LEARN_LABEL
@@ -94,6 +95,7 @@ class AIFeature(StrEnum):
             MAIL_THREAD_LABEL,
             DESK_SORT_LABEL,
             DESK_REPORT_LABEL,
+            MEETING_BRIEF_LABEL,
         ),
     )
     MEMORY = "memory", ("profile_extraction",)
