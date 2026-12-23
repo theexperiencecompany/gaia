@@ -23,6 +23,7 @@ import {
   toProfile,
 } from "./auth-api";
 import { oweSignOut, settleSignOuts } from "./owed-sign-outs";
+import { parseOrigins } from "./qr-payload";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -79,20 +80,6 @@ export async function signInWithToken(
 }
 
 const inflightQrClaims = new Map<string, Promise<Session>>();
-
-/** QR `api` may list several origins ("primary,fallback"); try them in order. */
-function parseOrigins(origin: string): string[] {
-  const seen = new Set<string>();
-  const origins: string[] = [];
-  for (const part of origin.split(",")) {
-    const clean = normalizeOrigin(part.trim());
-    if (clean && !seen.has(clean)) {
-      seen.add(clean);
-      origins.push(clean);
-    }
-  }
-  return origins.length > 0 ? origins : [CLOUD_API_ORIGIN];
-}
 
 /**
  * Claim a one-time QR code from web chat against the origins the QR named.
