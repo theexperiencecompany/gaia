@@ -46,6 +46,7 @@ _HTML_MIME_TYPE = "text/html"
 # original wire encoding must not be copied: an empty part stamped
 # "Content-Transfer-Encoding: base64" crashes get_payload(decode=True).
 _WIRE_ENCODING_HEADER = "content-transfer-encoding"
+_RECIPIENT_HEADERS = frozenset({"to", "cc", "bcc"})
 
 
 def _single_line(value: str) -> str:
@@ -56,14 +57,17 @@ def _single_line(value: str) -> str:
 def _copy_headers(part: GmailMessagePart, target: email.message.EmailMessage) -> None:
     """Copy a Gmail MIME part's headers onto an EmailMessage, minus the transfer encoding set_content owns.
 
-    EmailMessage raises on a second Subject, From or other single-use header, so the first one stands.
+    EmailMessage raises on a second single-use header. Recipients are combined, so an approval
+    never hides one (RFC 5322 4.5.3); for the rest, such as Subject and From, the first stands.
     """
     for header in part.headers:
         if not header.name or not header.value or header.name.lower() == _WIRE_ENCODING_HEADER:
             continue
-        if target.policy.header_max_count(header.name) and header.name in target:
-            continue
-        target[header.name] = _single_line(header.value)
+        value = _single_line(header.value)
+        if not target.policy.header_max_count(header.name) or header.name not in target:
+            target[header.name] = value
+        elif header.name.lower() in _RECIPIENT_HEADERS:
+            target.replace_header(header.name, f"{target[header.name]}, {value}")
 
 
 def _set_decoded_content(

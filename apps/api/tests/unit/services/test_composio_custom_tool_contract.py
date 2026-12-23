@@ -183,6 +183,7 @@ class TestReadsAreDeclared:
     def test_every_declared_read_is_a_registered_tool(self, wrapped: dict[str, BaseTool]) -> None:
         assert set(wrapped) >= COMPOSIO_CUSTOM_READ_TOOLS
 
+    @pytest.mark.regression
     async def test_a_read_only_run_may_call_every_declared_read(
         self, wrapped: dict[str, BaseTool]
     ) -> None:
