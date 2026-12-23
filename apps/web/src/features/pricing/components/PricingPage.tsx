@@ -86,7 +86,7 @@ export default function PricingPage({
 
         <ComparisonGrid />
 
-        <div className="relative mb-10 w-full max-w-7xl overflow-hidden rounded-4xl bg-glass px-8 backdrop-blur-sm">
+        <div className="relative mb-10 w-full max-w-7xl overflow-hidden rounded-4xl bg-pane px-8 backdrop-blur-sm">
           <FAQAccordion />
         </div>
       </div>

@@ -6,10 +6,9 @@ import { shapeVariants } from "@/components/shared/shape";
 import { tabsVariants } from "@/components/shared/tabsVariants";
 import type { Workflow } from "../../api/workflowApi";
 import WorkflowExecutionHistory from "../WorkflowExecutionHistory";
+import { STEPS_CARD_SURFACE } from "./stepsCardSurface";
 import WorkflowStepsPanel from "./WorkflowStepsPanel";
-import WorkflowStepsPreviewCard, {
-  STEPS_CARD_SURFACE,
-} from "./WorkflowStepsPreviewCard";
+import WorkflowStepsPreviewCard from "./WorkflowStepsPreviewCard";
 
 interface WorkflowRightPanelProps {
   workflow: Workflow | null;

@@ -1359,6 +1359,7 @@
 @source "../../../features/workflows/components/workflow-modal/draftFormValues.ts";
 @source "../../../features/workflows/components/workflow-modal/modalState.ts";
 @source "../../../features/workflows/components/workflow-modal/PanelHeader.tsx";
+@source "../../../features/workflows/components/workflow-modal/stepsCardSurface.ts";
 @source "../../../features/workflows/components/workflow-modal/useDraftApproval.ts";
 @source "../../../features/workflows/components/workflow-modal/useWorkflowForm.ts";
 @source "../../../features/workflows/components/workflow-modal/useWorkflowModalActions.ts";

@@ -4,7 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import type { Tool } from "@/data/tools";
-import ToolCard, { flipFor } from "@/features/thanks/components/ToolCard";
+import ToolCard from "@/features/thanks/components/ToolCard";
+import { flipFor } from "@/features/thanks/faviconFlip";
 
 vi.mock("next/image", () => ({
   default: ({ src, alt, unoptimized }: ImageProps) => (

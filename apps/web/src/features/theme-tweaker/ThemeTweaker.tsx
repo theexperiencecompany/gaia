@@ -21,8 +21,7 @@ type RoleValues = Record<string, Record<Theme, string>>;
 /** Every role with a light and a dark hex, read from the stylesheet the page is using. */
 function shippedRoles(): RoleValues {
   const css = [...document.styleSheets]
-    .flatMap((sheet) => [...sheet.cssRules])
-    .map((rule) => rule.cssText)
+    .flatMap((sheet) => Array.from(sheet.cssRules, (rule) => rule.cssText))
     .join("\n");
   return Object.fromEntries(
     [...css.matchAll(HEX_PAIR)].map(([, name, light, dark]) => [

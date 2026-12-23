@@ -123,9 +123,7 @@ export function PlanFeature({ feature }: PlanFeatureProps) {
   const { segments, runs } = parseFeature(feature);
 
   if (runs.length === 0) {
-    return (
-      <span className="text-ink-body sm:whitespace-nowrap">{feature}</span>
-    );
+    return <span className="text-ink-body">{feature}</span>;
   }
 
   return (

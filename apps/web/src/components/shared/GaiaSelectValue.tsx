@@ -17,7 +17,7 @@ export function GaiaSelectValue({
   tone,
   className,
   ...props
-}: GaiaSelectValueProps) {
+}: Readonly<GaiaSelectValueProps>) {
   return (
     <Select.Value {...props} className={toneVariants({ tone, className })}>
       {children}

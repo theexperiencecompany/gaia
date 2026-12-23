@@ -6,6 +6,13 @@ import { Priority } from "@/types/features/todoTypes";
 import BaseFieldChip from "./BaseFieldChip";
 import FieldChipOption from "./FieldChipOption";
 
+const FLAG_COLORS: Record<Priority, string> = {
+  [Priority.HIGH]: "text-danger",
+  [Priority.MEDIUM]: "text-warning",
+  [Priority.LOW]: "text-tag-blue",
+  [Priority.NONE]: "text-ink-faint",
+};
+
 interface PriorityFieldChipProps {
   value?: Priority;
   onChange: (priority: Priority) => void;
@@ -62,7 +69,7 @@ export default function PriorityFieldChip({
                   <Flag02Icon
                     width={20}
                     height={20}
-                    className={`${option.value === Priority.HIGH ? "text-danger" : option.value === Priority.MEDIUM ? "text-warning" : option.value === Priority.LOW ? "text-tag-blue" : "text-ink-faint"}`}
+                    className={FLAG_COLORS[option.value]}
                   />
                   <span>{option.label}</span>
                 </div>

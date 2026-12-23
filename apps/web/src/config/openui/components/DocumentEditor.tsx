@@ -100,7 +100,7 @@ function ToolbarButton({ active, onClick, children }: ToolbarButtonProps) {
       hoverTone="ink"
       shape="sm"
       inset="tight"
-      className="h-7 min-w-7 text-xs font-semibold transition-all duration-100"
+      className="h-7 min-w-7 text-xs font-semibold transition-colors duration-100"
     >
       {children}
     </GaiaButton>
@@ -179,7 +179,7 @@ export function TextDocumentView(props: z.infer<typeof textDocumentSchema>) {
         {/* Copy button group */}
         <div
           className={[
-            "flex items-center rounded-lg overflow-hidden transition-all duration-150",
+            "flex items-center rounded-lg overflow-hidden transition-colors duration-150",
             copied ? "bg-success-soft" : "bg-tint",
           ].join(" ")}
         >

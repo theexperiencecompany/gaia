@@ -62,6 +62,12 @@ describe("each surface stands off the one below it", () => {
   });
 });
 
+it("a card half over a photo still stands off light's page", () => {
+  expect(
+    contrastRatio(hex("color-pane", "light"), hex("color-page", "light")),
+  ).toBeGreaterThanOrEqual(VISIBLE_STEP);
+});
+
 describe("light colours are readable", () => {
   it.each(
     SURFACES.flatMap((surface) =>

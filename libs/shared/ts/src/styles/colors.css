@@ -27,6 +27,8 @@
   --color-sky: light-dark(#e3eefb, #111111);
   /* Over a blur, and under everything. */
   --color-glass: light-dark(rgb(255 255 255 / 0.82), rgb(24 24 27 / 0.7));
+  /* A card half over a photo and half on the page: glass would vanish on light's white page. */
+  --color-pane: light-dark(#f5f4f1, rgb(24 24 27 / 0.7));
   --color-sunken: light-dark(#f5f4f1, #09090b);
   /* A blurred pane on a photo, which is dark in every theme. */
   --color-frost: rgb(244 244 245 / 0.1);

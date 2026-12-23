@@ -65,7 +65,7 @@ export default function BaseFieldChip({
         hoverTone={hasValue ? "none" : "muted"}
         size="sm"
         aria-label={`${label} selection. Current value: ${hasValue ? (typeof value === "string" ? value : "selected") : "none selected"}`}
-        className="h-8 min-w-0 gap-1 font-normal transition-all"
+        className="h-8 min-w-0 gap-1 font-normal transition-colors"
       >
         {icon}
         <span className="max-w-30 truncate">

@@ -76,7 +76,7 @@ export function PricingCard({
     <div
       className={[
         "relative flex h-full w-full flex-col overflow-hidden rounded-3xl",
-        "bg-glass backdrop-blur-lg",
+        "bg-pane backdrop-blur-lg",
         className,
       ]
         .filter(Boolean)
