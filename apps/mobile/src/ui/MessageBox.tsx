@@ -6,8 +6,12 @@ import {
   type TextInputProps,
   View,
 } from "react-native";
+import Animated, {
+  type SharedValue,
+  useAnimatedStyle,
+} from "react-native-reanimated";
 import { ArrowUp02Icon } from "@/components/icons";
-import { GlassSurface } from "./glass";
+import { GlassSurface, type GlassSurfaceProps } from "./glass";
 import { haptics } from "./haptics";
 import { messageBoxButton } from "./message-box-button";
 import { colors, fonts } from "./theme";
@@ -67,6 +71,9 @@ interface MessageBoxProps
   above?: ReactNode;
   /** The row under the words. */
   controls: ReactNode;
+  glassStyle?: GlassSurfaceProps["glassStyle"];
+  /** How visible what is on the glass is; the glass itself goes by its style. */
+  shown?: SharedValue<number>;
 }
 
 /** Where a message is written, in glass: the words over a row of controls. */
@@ -74,21 +81,30 @@ export function MessageBox({
   inputRef,
   above,
   controls,
+  glassStyle,
+  shown,
   ...input
 }: MessageBoxProps) {
+  const onGlass = useAnimatedStyle(() => ({ opacity: shown?.get() ?? 1 }));
   return (
-    <GlassSurface style={styles.glass} fallbackColor="rgba(39,39,42,0.9)">
-      {above}
-      <TextInput
-        {...input}
-        ref={inputRef}
-        placeholderTextColor={colors.textMuted}
-        multiline
-        selectionColor={colors.accent}
-        cursorColor={colors.accent}
-        style={styles.input}
-      />
-      <View style={styles.controls}>{controls}</View>
+    <GlassSurface
+      style={styles.glass}
+      glassStyle={glassStyle}
+      fallbackColor="rgba(39,39,42,0.9)"
+    >
+      <Animated.View style={onGlass}>
+        {above}
+        <TextInput
+          {...input}
+          ref={inputRef}
+          placeholderTextColor={colors.textMuted}
+          multiline
+          selectionColor={colors.accent}
+          cursorColor={colors.accent}
+          style={styles.input}
+        />
+        <View style={styles.controls}>{controls}</View>
+      </Animated.View>
     </GlassSurface>
   );
 }

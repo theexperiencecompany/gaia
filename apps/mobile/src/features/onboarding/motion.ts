@@ -118,24 +118,6 @@ export function fadesOut({ isStill, fade }: Motion): Animation {
   };
 }
 
-/** Slides between its place and `away` under it. Glass that starts invisible is never drawn. */
-export function slides(
-  { isStill, travel }: Motion,
-  direction: "in" | "out",
-  away: number,
-): Animation {
-  if (isStill) return undefined;
-  const from = direction === "in" ? away : 0;
-  const to = direction === "in" ? 0 : away;
-  return () => {
-    "worklet";
-    return {
-      initialValues: { transform: [{ translateY: from }] },
-      animations: { transform: [{ translateY: withSpring(to, travel) }] },
-    };
-  };
-}
-
 /** Moves and grows from the room it had to the room it gets. */
 export function reshapes({
   isStill,

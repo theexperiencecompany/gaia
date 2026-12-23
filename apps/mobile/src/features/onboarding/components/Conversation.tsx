@@ -4,17 +4,19 @@ import Animated, {
   LayoutAnimationConfig,
   useAnimatedRef,
   useAnimatedStyle,
+  useSharedValue,
 } from "react-native-reanimated";
 import { ArrowDown02Icon } from "@/components/icons";
 import { FloatingFooter, useFooterSpace } from "@/ui/FloatingFooter";
 import { useHeaderSpace } from "@/ui/FloatingHeader";
 import { GlassIconButton } from "@/ui/GlassIconButton";
+import type { TextInputRef } from "@/ui/SearchField";
 import { useRestingThread } from "../hooks/useRestingThread";
-import { slides, useCue, useMotion } from "../motion";
-import { FooterContext, ThreadContext } from "../thread-context";
+import { appears, fadesOut, useCue, useMotion } from "../motion";
+import { OWN_WORDS_FOOTER } from "../resting-thread";
+import { FooterContext, ThreadContext, type Writing } from "../thread-context";
+import { WritingBox } from "./WritingBox";
 
-/** Far enough under its place for what floats to be out of sight. */
-const OUT_OF_SIGHT = 160;
 /** How long a preview's drag takes, before it lets go. */
 const DRAG_MS = 700;
 
@@ -60,6 +62,8 @@ export function Conversation({
     reveal,
   }));
   const [footer, setFooter] = useState<Footer | null>(null);
+  const [writing, setWriting] = useState<Writing | null>(null);
+  const input = useRef<TextInputRef>(null);
   const [footerPlace] = useState(() => ({
     show: (id: string, content: ReactNode) => {
       thread.float(id);
@@ -69,7 +73,18 @@ export function Conversation({
       thread.unfloat(id);
       setFooter((current) => (current?.id === id ? null : current));
     },
+    write: (next: Writing) => {
+      thread.float(OWN_WORDS_FOOTER);
+      setWriting(next);
+    },
+    stopWriting: () => {
+      thread.unfloat(OWN_WORDS_FOOTER);
+      setWriting(null);
+    },
+    bringKeyboard: () => input.current?.focus(),
   }));
+  // The button is never up with the keyboard, so it stays where it is and is uncovered.
+  const onGround = useSharedValue(0);
   const threadStyle = useAnimatedStyle(() => ({ minHeight: floor.get() }));
   const clearanceStyle = useAnimatedStyle(() => ({
     height: clearance.get(),
@@ -81,6 +96,19 @@ export function Conversation({
     setTimeout(thread.onDragEnd, DRAG_MS);
   });
   useCue("return", thread.returnToRest);
+
+  const wayBack = isReading ? (
+    <View style={styles.back} pointerEvents="box-none">
+      <GlassIconButton
+        icon={ArrowDown02Icon}
+        size={38}
+        iconSize={18}
+        onPress={thread.returnToRest}
+        accessibilityLabel="Back to the question"
+        testID="onboarding-back-to-question"
+      />
+    </View>
+  ) : null;
 
   return (
     <FooterContext.Provider value={footerPlace}>
@@ -122,29 +150,29 @@ export function Conversation({
           </Pressable>
         </Animated.ScrollView>
       </ThreadContext.Provider>
-      <FloatingFooter space={space} onResize={thread.onFooter}>
-        {isReading ? (
-          <View style={styles.back} pointerEvents="box-none">
-            <GlassIconButton
-              icon={ArrowDown02Icon}
-              size={38}
-              iconSize={18}
-              onPress={thread.returnToRest}
-              accessibilityLabel="Back to the question"
-              testID="onboarding-back-to-question"
-            />
-          </View>
-        ) : null}
+      <FloatingFooter
+        space={{ ...space, lift: onGround }}
+        onResize={thread.onFooter}
+      >
+        {writing ? null : wayBack}
         {footer ? (
           <Animated.View
             key={footer.id}
-            entering={slides(motion, "in", OUT_OF_SIGHT)}
-            exiting={slides(motion, "out", OUT_OF_SIGHT)}
+            entering={appears(motion)}
+            exiting={fadesOut(motion)}
           >
             {footer.content}
           </Animated.View>
         ) : null}
       </FloatingFooter>
+      <WritingBox
+        writing={writing}
+        inputRef={input}
+        space={space}
+        onResize={thread.onBox}
+      >
+        {writing ? wayBack : null}
+      </WritingBox>
     </FooterContext.Provider>
   );
 }

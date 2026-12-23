@@ -45,6 +45,8 @@ export class RestingThread {
   private content: View | null = null;
   private viewport = 0;
   private lift = 0;
+  /** The box is always there, so its height is known before it opens. */
+  private boxHeight = 0;
   private footerHeight = 0;
   private floating: string | null = null;
   private stepKey: string | null = null;
@@ -94,6 +96,10 @@ export class RestingThread {
     if (height === this.viewport) return;
     this.viewport = height;
     this.settle(true);
+  };
+  onBox = (height: number) => {
+    this.boxHeight = height;
+    this.settle();
   };
   onFooter = (height: number) => {
     this.footerHeight = height;
@@ -161,10 +167,12 @@ export class RestingThread {
     const rows = this.measure();
     if (rows.length === 0) return;
     const { lift, isReading } = this;
+    const isWriting = this.floating === OWN_WORDS_FOOTER;
+    const buttonHeight = this.floating === null ? 0 : this.footerHeight;
     const footer =
       Math.max(
         lift > 0 ? 0 : reservedFooter,
-        this.floating === null ? 0 : this.footerHeight,
+        isWriting ? this.boxHeight : buttonHeight,
       ) +
       footerRest +
       lift +
@@ -178,7 +186,7 @@ export class RestingThread {
       return;
     }
     // Writing with the keyboard away: the thread is where it was before they began.
-    const isAside = this.floating === OWN_WORDS_FOOTER && lift === 0;
+    const isAside = isWriting && lift === 0;
     const isFirst = !this.hasRested;
     this.hasRested = true;
     mover.go(

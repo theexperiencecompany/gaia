@@ -1,5 +1,9 @@
 import { BlurView } from "expo-blur";
-import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
+import {
+  type GlassEffectStyleConfig,
+  GlassView,
+  isLiquidGlassAvailable,
+} from "expo-glass-effect";
 import type { ReactNode } from "react";
 import {
   Platform,
@@ -23,7 +27,8 @@ const liquidGlassAvailable = detectLiquidGlass();
 export interface GlassSurfaceProps extends ViewProps {
   children?: ReactNode;
   style?: StyleProp<ViewStyle>;
-  glassStyle?: "regular" | "clear" | "none";
+  /** Glass comes and goes by its style: under a low opacity iOS never draws it. */
+  glassStyle?: "regular" | "clear" | "none" | GlassEffectStyleConfig;
   tintColor?: string;
   interactive?: boolean;
   /** Blur fallback tint used before iOS 26. */
@@ -57,11 +62,19 @@ export function GlassSurface({
       </GlassView>
     );
   }
+  const kind = typeof glassStyle === "string" ? glassStyle : glassStyle.style;
+  const isNone = kind === "none";
   return (
     <BlurView
-      intensity={55}
+      intensity={isNone ? 0 : 55}
       tint="dark"
-      style={[{ backgroundColor: fallbackColor, overflow: "hidden" }, style]}
+      style={[
+        {
+          backgroundColor: isNone ? "transparent" : fallbackColor,
+          overflow: "hidden",
+        },
+        style,
+      ]}
       {...rest}
     >
       {children}
