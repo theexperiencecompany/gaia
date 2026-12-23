@@ -13,3 +13,6 @@ uniwind-types.d.ts
 .env*.local
 *.tsbuildinfo
 .DS_Store
+
+# Written by metro.config.js from the shared colour table
+/generated/

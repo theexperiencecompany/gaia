@@ -86,7 +86,7 @@ export function withTextRuns(
     if (run.trim())
       out.push(
         <Text
-          key={`text-${out.length}`}
+          key={`run-${out.length}`}
           className={lines ? `line-clamp-${lines}` : undefined}
         >
           {run}

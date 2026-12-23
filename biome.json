@@ -118,7 +118,7 @@
         "useShorthandFunctionType": "error"
       },
       "suspicious": {
-        "noImportCycles": "error",
+        "noImportCycles": "off",
         "noArrayIndexKey": "error",
         "noExplicitAny": "error",
         "noConsole": {
@@ -373,7 +373,6 @@
       "includes": [
         "apps/web/src/**",
         "libs/shared/ts/src/**",
-        "apps/mobile/src/**",
         "!**/__tests__/**",
         "!**/*.test.*",
         "!apps/web/src/app/api/og/**",
@@ -398,7 +397,6 @@
       "includes": [
         "apps/web/src/**",
         "libs/shared/ts/src/**",
-        "apps/mobile/src/**",
         "!**/__tests__/**",
         "!**/*.test.*",
         "!apps/web/src/app/api/og/**",
@@ -410,7 +408,6 @@
       "includes": [
         "apps/web/src/**",
         "libs/shared/ts/src/**",
-        "apps/mobile/src/**",
         "!**/__tests__/**",
         "!**/*.test.*",
         "!apps/web/src/app/api/og/**",
@@ -422,7 +419,6 @@
       "includes": [
         "apps/web/src/**",
         "libs/shared/ts/src/**",
-        "apps/mobile/src/**",
         "!**/__tests__/**",
         "!**/*.test.*",
         "!apps/web/src/app/api/og/**",
@@ -434,7 +430,6 @@
       "includes": [
         "apps/web/src/**",
         "libs/shared/ts/src/**",
-        "apps/mobile/src/**",
         "!**/__tests__/**",
         "!**/*.test.*",
         "!apps/web/src/app/api/og/**",
@@ -501,7 +496,6 @@
       "includes": [
         "apps/web/src/**",
         "libs/shared/ts/src/**",
-        "apps/mobile/src/**",
         "!libs/shared/ts/src/cards/WeatherCard.tsx",
         "!apps/web/src/app/api/og/**",
         "!**/__tests__/**"

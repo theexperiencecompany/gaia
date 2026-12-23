@@ -1,9 +1,20 @@
 const { getDefaultConfig } = require("expo/metro-config");
 const { withUniwindConfig } = require("uniwind/metro");
 const path = require("path");
+const {
+  writeNativeTheme,
+} = require("../../libs/shared/ts/src/styles/native-theme.cjs");
 
 const projectRoot = __dirname;
 const workspaceRoot = path.resolve(projectRoot, "../..");
+
+writeNativeTheme(
+  [
+    path.join(workspaceRoot, "libs/shared/ts/src/styles/colors.css"),
+    path.join(projectRoot, "theme.css"),
+  ],
+  path.join(projectRoot, "generated/theme.css"),
+);
 
 const config = getDefaultConfig(projectRoot);
 
