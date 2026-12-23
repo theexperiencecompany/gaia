@@ -1049,6 +1049,8 @@ def test_a_shared_component_that_keeps_its_classname_is_not_a_wrapper(tmp_path: 
     [
         '<Button className="w-full h-10 min-w-0 max-w-sm mt-2 flex grid gap-2 order-1 self-end justify-between items-center">x</Button>',
         '<Chip className="text-sm border border-2 border-dashed">x</Chip>',
+        '<Kbd className="text-3xs">C</Kbd>',
+        '<Chip className="text-2xs">x</Chip>',
         "<Button style={{ width: 20, marginTop: 4 }}>x</Button>",
         '<div className="bg-zinc-800 rounded-xl p-4">x</div>',
     ],

@@ -5,6 +5,7 @@ import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import Link from "next/link";
 import { useState } from "react";
+import { fillVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronUp } from "@/components/shared/icons";
 import type { Workflow } from "@/features/workflows/api/workflowApi";
@@ -133,7 +134,14 @@ function CategoryChip({
       <Chip
         variant={isSelected ? "primary" : "soft"}
         color={isSelected ? "accent" : "default"}
-        className={`${toneVariants({ tone: isSelected ? "default" : "muted" })} cursor-pointer capitalize ${isSelected ? "" : "bg-tint!"} font-light! backdrop-blur-2xl!`}
+        className={fillVariants({
+          fill: isSelected ? undefined : "tint",
+          className: toneVariants({
+            tone: isSelected ? "default" : "muted",
+            className:
+              "cursor-pointer capitalize font-light! backdrop-blur-2xl!",
+          }),
+        })}
         size="lg"
         onClick={onClick}
       >

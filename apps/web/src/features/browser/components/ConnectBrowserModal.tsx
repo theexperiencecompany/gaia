@@ -3,6 +3,7 @@
 import { Modal, Skeleton, Tabs } from "@heroui/react";
 import { surfaceVariants } from "@shared/cards/surface";
 import { type ReactNode, useEffect, useState } from "react";
+import { fillVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
 import CopyButton from "@/components/ui/CopyButton";
@@ -200,7 +201,10 @@ function ConnectBrowserBody({ onClose }: { onClose: () => void }) {
             selectedKey={runner}
             onSelectionChange={(key) => setRunner(key as ConnectRunner)}
           >
-            <Tabs.List aria-label="How to run it" className="bg-panel">
+            <Tabs.List
+              aria-label="How to run it"
+              className={fillVariants({ fill: "panel" })}
+            >
               {runners.map((r) => (
                 <Tabs.Tab key={r} id={r}>
                   {RUNNER_TITLES[r]}

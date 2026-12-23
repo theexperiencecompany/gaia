@@ -99,7 +99,7 @@ function IdentitySettingsSection({
               className: "cursor-pointer",
             })}
           >
-            <GaiaSelectValue className="text-ink-strong" />
+            <GaiaSelectValue tone="strong" />
             <Select.Indicator />
           </Select.Trigger>
           <Select.Popover
@@ -152,7 +152,7 @@ function IdentitySettingsSection({
                 className: "cursor-pointer",
               })}
             >
-              <GaiaSelectValue className="text-ink-strong" />
+              <GaiaSelectValue tone="strong" />
               <Select.Indicator />
             </Select.Trigger>
             <Select.Popover
@@ -364,7 +364,7 @@ export default function PreferencesSettings({
                 className: "cursor-pointer",
               })}
             >
-              <GaiaSelectValue className="text-ink-strong" />
+              <GaiaSelectValue tone="strong" />
               <Select.Indicator />
             </Select.Trigger>
             <Select.Popover

@@ -2,6 +2,7 @@
 
 import { Modal } from "@heroui/react";
 import { useRouter } from "next/navigation";
+import { fillVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { useLogout } from "@/features/auth/hooks/useLogout";
 import { chatApi } from "@/features/chat/api/chatApi";
@@ -103,7 +104,7 @@ export function ConfirmActionDialog({
               <GaiaButton
                 variant="tertiary"
                 tone="body"
-                className="hover:bg-tint"
+                className={fillVariants({ hoverFill: "tint" })}
                 onPress={() => handleOpenChange(false)}
               >
                 {config.cancelText}

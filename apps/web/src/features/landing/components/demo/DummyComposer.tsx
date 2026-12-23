@@ -4,6 +4,7 @@ import { surfaceVariants } from "@shared/cards/surface";
 import type React from "react";
 import { useRef, useState } from "react";
 import {
+  fillVariants,
   inputVariants,
   overlayVariants,
 } from "@/components/shared/controlVariants";
@@ -158,7 +159,7 @@ const DummyComposer: React.FC<{
                 onKeyDown={handleKeyPress}
               />
               <div className="flex items-center gap-1 text-xs text-nowrap text-ink-muted">
-                <Kbd className="bg-control">/</Kbd>
+                <Kbd className={fillVariants({ fill: "control" })}>/</Kbd>
                 for tools
               </div>
             </div>

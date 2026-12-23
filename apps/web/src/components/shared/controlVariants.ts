@@ -1,10 +1,39 @@
 import { tv } from "tailwind-variants";
 
 /**
+ * The one background dimension for a HeroUI part that has no variant for it (a track, a
+ * tab list, a card): the surface roles, at rest, on hover and on focus.
+ */
+export const fillVariants = tv({
+  variants: {
+    fill: {
+      panel: "bg-panel",
+      card: "bg-card",
+      raised: "bg-raised",
+      control: "bg-control",
+      chip: "bg-chip",
+      tint: "bg-tint",
+      glass: "bg-glass",
+    },
+    hoverFill: { tint: "hover:bg-tint" },
+    focusFill: { tint: "focus:bg-tint" },
+  },
+});
+
+/** A thin line on a HeroUI part: around it, or under it as a rule. */
+export const hairlineVariants = tv({
+  variants: {
+    side: { all: "border", bottom: "border-b" },
+    tone: { default: "border-line", strong: "border-line-strong" },
+  },
+  defaultVariants: { side: "all", tone: "default" },
+});
+
+/**
  * A selected chip lifts on a shadow tinted by its own fill (v2's Chip variant="shadow");
  * isBordered is v2's bordered chip, a hairline on the variant's own fill (v3 documents
  * a border on secondary but ships none); hue secondary repaints an accent chip violet,
- * a colour v3 dropped.
+ * a colour v3 dropped, and streak orange.
  */
 export const chipVariants = tv({
   variants: {
@@ -15,6 +44,7 @@ export const chipVariants = tv({
     hue: {
       default: "",
       secondary: "gaia-hue-secondary",
+      streak: "bg-tag-orange-soft [&>.chip__label]:text-tag-orange",
     },
   },
   defaultVariants: {
@@ -38,8 +68,13 @@ export const avatarVariants = tv({
 export const modalVariants = tv({
   variants: {
     inset: { none: "p-0" },
-    /** bare, on Backdrop, Container and Dialog alike: a dialog that is its own surface and animates itself (a letter): no body, chrome or built-in motion. */
-    surface: { bare: "gaia-modal-bare" },
+    /** bare, on Backdrop, Container and Dialog alike: a dialog that is its own surface and animates itself (a letter): no body, chrome or built-in motion. glass blurs the page behind it; sunken is a backdrop for a picture. */
+    surface: {
+      bare: "gaia-modal-bare",
+      glass: "border-0 bg-glass outline-0 backdrop-blur-3xl",
+      inset: "bg-inset",
+      sunken: "bg-sunken",
+    },
     size: {
       xl: "gaia-modal-xl",
       "2xl": "gaia-modal-2xl",

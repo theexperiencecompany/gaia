@@ -3,6 +3,7 @@
 import { Description, Radio, RadioGroup } from "@heroui/react";
 import { toneVariants } from "@shared/cards/tone";
 import type { HilMode } from "@shared/chat";
+import { fillVariants } from "@/components/shared/controlVariants";
 import type { IntegrationPermissions } from "@/features/integrations/hooks/useIntegrationPermissions";
 import { MODE_OPTIONS } from "@/features/integrations/utils/permissionCopy";
 import { cn } from "@/lib/utils";
@@ -41,7 +42,7 @@ export const PermissionModeDecision = ({
           value={option.mode}
           className={cn(
             "m-0 max-w-full items-start gap-2 rounded-xl p-2.5",
-            option.mode === permissions.mode && "bg-card",
+            option.mode === permissions.mode && fillVariants({ fill: "card" }),
           )}
         >
           <Radio.Content

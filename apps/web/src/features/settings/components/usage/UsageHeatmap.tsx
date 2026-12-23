@@ -15,6 +15,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { chipVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
 import { cn } from "@/lib/utils";
@@ -342,11 +343,11 @@ export function UsageHeatmap({ activity }: { activity: UsageActivity }) {
               variant="soft"
               className={shapeVariants({
                 shape: "pill",
-                className: "h-6 bg-tag-orange-soft",
+                className: chipVariants({ hue: "streak", className: "h-6" }),
               })}
             >
               <Fire02Icon size={13} />
-              <Chip.Label className="flex items-center gap-1 px-2 text-xs font-medium text-tag-orange">
+              <Chip.Label className="flex items-center gap-1 px-2 text-xs font-medium">
                 {activity.streak}-day streak
               </Chip.Label>
             </Chip>

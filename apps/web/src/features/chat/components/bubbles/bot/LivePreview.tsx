@@ -127,7 +127,7 @@ export function LivePreview({
             <Modal.Dialog
               className={modalVariants({
                 inset: "none",
-                className: "bg-sunken",
+                surface: "sunken",
               })}
             >
               <Modal.CloseTrigger aria-label="Close" />

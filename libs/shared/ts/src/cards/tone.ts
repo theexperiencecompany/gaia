@@ -21,11 +21,25 @@ export const TEXT_TONE_CLASSES = {
 
 export type TextTone = keyof typeof TEXT_TONE_CLASSES;
 
-/** interactive: the quiet text brightens on hover (v2's muted menu items). */
+/**
+ * interactive: the quiet text brightens on hover (v2's muted menu items). selectedTone is
+ * a tab's colour while selected; brand names a company's own colour; isPicked reads the
+ * user-chosen colour in --picked.
+ */
 export const toneVariants = tv({
   variants: {
     tone: TEXT_TONE_CLASSES,
     interactive: { true: "transition hover:text-ink-strong", false: "" },
+    selectedTone: {
+      ink: "data-[selected=true]:text-ink",
+      strong: "data-[selected=true]:text-ink-strong",
+    },
+    brand: {
+      x: "text-x-blue",
+      discord: "text-discord",
+      whatsapp: "text-whatsapp",
+    },
+    isPicked: { true: "text-picked", false: "" },
   },
   defaultVariants: { tone: "default", interactive: false },
 });

@@ -1,6 +1,7 @@
 import { Tabs } from "@heroui/react";
 import { Clock04Icon } from "@icons";
 import { toneVariants } from "@shared/cards/tone";
+import { fillVariants } from "@/components/shared/controlVariants";
 import { shapeVariants } from "@/components/shared/shape";
 import { tabsVariants } from "@/components/shared/tabsVariants";
 import type { Workflow } from "../../api/workflowApi";
@@ -50,7 +51,10 @@ export default function WorkflowRightPanel({
       >
         <Tabs.List
           aria-label="Workflow info tabs"
-          className="w-full overflow-x-hidden bg-card p-1"
+          className={fillVariants({
+            fill: "card",
+            className: "w-full overflow-x-hidden p-1",
+          })}
         >
           <Tabs.Tab
             id="steps"

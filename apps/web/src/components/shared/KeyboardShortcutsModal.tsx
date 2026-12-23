@@ -62,7 +62,7 @@ export default function KeyboardShortcutsModal({
           <Modal.Dialog
             className={modalVariants({
               size: "4xl",
-              className: "bg-glass backdrop-blur-3xl outline-0 border-0",
+              surface: "glass",
             })}
           >
             <Modal.CloseTrigger aria-label="Close" />

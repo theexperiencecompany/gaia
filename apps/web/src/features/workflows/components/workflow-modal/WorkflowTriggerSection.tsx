@@ -1,6 +1,7 @@
 import { Tabs } from "@heroui/react";
 import { Clock01Icon, Cursor02Icon, FlashIcon } from "@icons";
 import { surfaceVariants } from "@shared/cards/surface";
+import { toneVariants } from "@shared/cards/tone";
 import { PanelRowGroup } from "@/components/shared/PanelRowGroup";
 import { tabsVariants } from "@/components/shared/tabsVariants";
 import { getUserHomeTimezone } from "@/lib/timezone";
@@ -180,7 +181,10 @@ export default function WorkflowTriggerSection({
               key={tab.key}
               id={tab.key}
               className={tabsStyles.tab({
-                className: "h-9 font-medium data-[selected=true]:text-ink",
+                className: toneVariants({
+                  selectedTone: "ink",
+                  className: "h-9 font-medium",
+                }),
               })}
             >
               <span className="flex items-center gap-1.5">

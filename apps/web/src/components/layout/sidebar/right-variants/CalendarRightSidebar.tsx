@@ -6,7 +6,10 @@ import { toneVariants } from "@shared/cards/tone";
 import { formatDate } from "@shared/utils";
 import React, { useEffectEvent } from "react";
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
-import { inputVariants } from "@/components/shared/controlVariants";
+import {
+  hairlineVariants,
+  inputVariants,
+} from "@/components/shared/controlVariants";
 import { fieldVariants } from "@/components/shared/fieldVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { GaiaListBoxItem } from "@/components/shared/GaiaListBoxItem";
@@ -89,7 +92,11 @@ const EventTitleFields: React.FC<EventTitleFieldsProps> = ({
         placeholder: "ghost",
         className: toneVariants({
           tone: "ink",
-          className: "border-b border-line-strong px-0 text-2xl shadow-none",
+          className: hairlineVariants({
+            side: "bottom",
+            tone: "strong",
+            className: "px-0 text-2xl shadow-none",
+          }),
         }),
       })}
       autoFocus={isCreating}
@@ -203,7 +210,7 @@ const RecurrenceSelector: React.FC<RecurrenceSelectorProps> = ({
         <GaiaSelectValue />
         <Select.Indicator />
       </Select.Trigger>
-      <Select.Popover className="border border-line">
+      <Select.Popover className={hairlineVariants()}>
         <ListBox>
           <GaiaListBoxItem id="none" textValue="Does not repeat" />
           <GaiaListBoxItem id="daily" textValue="Daily" />
@@ -281,7 +288,7 @@ const CalendarSelector: React.FC<CalendarSelectorProps> = ({
         <GaiaSelectValue />
         <Select.Indicator />
       </Select.Trigger>
-      <Select.Popover className="border border-line">
+      <Select.Popover className={hairlineVariants()}>
         <ListBox>
           {calendars.map((cal) => (
             <GaiaListBoxItem

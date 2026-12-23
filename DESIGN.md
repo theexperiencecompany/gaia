@@ -520,7 +520,9 @@ On any HeroUI component or GAIA wrapper you may use layout utilities: `w-*`, `h-
 | `placeholder` | field placeholder colour | the tone scale, `dim` to `ghost` | `inputVariants` |
 | `tint` | strength of a soft fill | `default` (20%), `light` (15%) | `GaiaButton tint=`, `chipVariants` |
 | `inset` | a button's horizontal padding | `default`, `tight` (8px), `none` | `GaiaButton inset=` |
-| `surface` | the surface an element is, or sits on | overlays: `raised`, `secondary` (#1a1a1a), `bare` (no body, padding or shadow: the content is its own card), and v2's coloured tooltips `accent`, `foreground`, `danger`; dividers: `raised` (on a card) | `overlayVariants`, `separatorVariants` |
+| `surface` | the surface an element is, or sits on | overlays: `raised`, `secondary` (#1a1a1a), `bare` (no body, padding or shadow: the content is its own card), and v2's coloured tooltips `accent`, `foreground`, `danger`; dividers: `raised` (on a card) | `overlayVariants`, `separatorVariants`; Modal: `glass`, `inset`, `sunken`, `bare` in `modalVariants` |
+| `fill`, `hoverFill` | the background of a part with no variant for it (a track, a tab list, a card) | `panel`, `card`, `raised`, `control`, `chip`, `tint`, `glass` | `fillVariants` |
+| `side` | a thin line around a part, or under it as a rule | `all`, `bottom`, with `tone` `default` or `strong` | `hairlineVariants` |
 | `density` | an accordion's vertical rhythm | `default`, `compact`, `flush` | `accordionVariants` |
 | `labelPlacement` | where a field's label sits | `outside`, `inside` (v2's 56px field) | `fieldVariants` |
 | `is*` | a boolean state | `isSelected`, `isBordered` | `chipVariants`, `avatarVariants` |

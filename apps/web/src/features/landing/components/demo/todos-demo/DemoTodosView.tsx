@@ -151,7 +151,7 @@ function DemoTodoItem({
               <Chip
                 className={shapeVariants({
                   shape: "sm",
-                  className: "text-picked",
+                  className: toneVariants({ isPicked: true }),
                 })}
                 size="sm"
                 variant="soft"

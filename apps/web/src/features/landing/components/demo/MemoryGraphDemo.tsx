@@ -1,6 +1,10 @@
 import { Card } from "@heroui/react";
 import * as d3 from "d3";
 import { useEffect, useRef, useState } from "react";
+import {
+  fillVariants,
+  hairlineVariants,
+} from "@/components/shared/controlVariants";
 
 import {
   type DummyLink,
@@ -265,7 +269,15 @@ export default function MemoryGraphDemo() {
           className="pointer-events-none absolute z-10"
           style={{ left: tooltip.x, top: tooltip.y }}
         >
-          <Card className="border border-line-strong bg-card shadow-floating">
+          <Card
+            className={hairlineVariants({
+              tone: "strong",
+              className: fillVariants({
+                fill: "card",
+                className: "shadow-floating",
+              }),
+            })}
+          >
             <Card.Content className="p-2">
               <div className="max-w-48 text-xs text-ink">{tooltip.content}</div>
             </Card.Content>
@@ -276,7 +288,15 @@ export default function MemoryGraphDemo() {
       {/* Selected Node Info */}
       {selectedNode && (
         <div className="absolute bottom-2 left-2 z-10">
-          <Card className="border border-line-strong bg-glass backdrop-blur-sm">
+          <Card
+            className={hairlineVariants({
+              tone: "strong",
+              className: fillVariants({
+                fill: "glass",
+                className: "backdrop-blur-sm",
+              }),
+            })}
+          >
             <Card.Content className="p-2">
               <div className="text-xs text-ink">
                 <div className="font-semibold">{selectedNode.label}</div>

@@ -4,7 +4,10 @@ import { Modal, Spinner } from "@heroui/react";
 import { AlertCircleIcon } from "@icons";
 import { toneVariants } from "@shared/cards/tone";
 import type React from "react";
-import { modalVariants } from "@/components/shared/controlVariants";
+import {
+  hairlineVariants,
+  modalVariants,
+} from "@/components/shared/controlVariants";
 import { MarkdownRenderer } from "@/features/chat";
 
 interface MarkdownViewerModalProps {
@@ -74,11 +77,17 @@ const MarkdownViewerModal: React.FC<MarkdownViewerModalProps> = ({
           <Modal.Dialog
             className={modalVariants({
               size: "3xl",
-              className: "bg-inset border border-line",
+              surface: "inset",
+              className: hairlineVariants(),
             })}
           >
             <Modal.CloseTrigger aria-label="Close" />
-            <Modal.Header className="border-b border-line pb-3">
+            <Modal.Header
+              className={hairlineVariants({
+                side: "bottom",
+                className: "pb-3",
+              })}
+            >
               <Modal.Heading
                 className={toneVariants({
                   tone: "ink",

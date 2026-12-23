@@ -8,7 +8,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 // The renderer takes streamdown's Components, not react-markdown's: the two are
 // structurally incompatible, and react-markdown's is not assignable to it.
 import type { Components } from "streamdown";
-import { modalVariants } from "@/components/shared/controlVariants";
+import {
+  fillVariants,
+  hairlineVariants,
+  modalVariants,
+} from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { IconTile } from "@/components/shared/IconTile";
 import { MarkdownRenderer } from "@/features/chat";
@@ -159,8 +163,8 @@ export const IntegrationInstructionsModal = ({
           <Modal.Dialog
             className={modalVariants({
               size: "2xl",
-              className:
-                "max-w-2xl border border-line bg-glass outline-0 backdrop-blur-3xl",
+              surface: "glass",
+              className: hairlineVariants({ className: "max-w-2xl" }),
             })}
           >
             <Modal.CloseTrigger aria-label="Close" />
@@ -198,15 +202,19 @@ export const IntegrationInstructionsModal = ({
               >
                 <Tabs.List
                   aria-label="Instructions editor"
-                  className="bg-raised"
+                  className={fillVariants({ fill: "raised" })}
                 >
                   <Tabs.Tab id="write">
                     Write
-                    <Tabs.Indicator className="bg-control" />
+                    <Tabs.Indicator
+                      className={fillVariants({ fill: "control" })}
+                    />
                   </Tabs.Tab>
                   <Tabs.Tab id="preview">
                     Preview
-                    <Tabs.Indicator className="bg-control" />
+                    <Tabs.Indicator
+                      className={fillVariants({ fill: "control" })}
+                    />
                   </Tabs.Tab>
                 </Tabs.List>
 

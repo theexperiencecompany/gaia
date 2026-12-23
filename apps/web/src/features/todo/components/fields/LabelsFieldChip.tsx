@@ -4,7 +4,10 @@ import { Input } from "@heroui/react";
 import { Cancel01Icon, PlusSignIcon, Tag01Icon } from "@icons";
 import { toneVariants } from "@shared/cards/tone";
 import { useState } from "react";
-import { inputVariants } from "@/components/shared/controlVariants";
+import {
+  fillVariants,
+  inputVariants,
+} from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import BaseFieldChip from "./BaseFieldChip";
 import FieldChipOption from "./FieldChipOption";
@@ -71,8 +74,11 @@ export default function LabelsFieldChip({
                       size: "sm",
                       className: toneVariants({
                         tone: "ink",
-                        className:
-                          "border-0 text-sm hover:bg-tint focus:bg-tint",
+                        className: fillVariants({
+                          hoverFill: "tint",
+                          focusFill: "tint",
+                          className: "border-0 text-sm",
+                        }),
                       }),
                     })}
                   />

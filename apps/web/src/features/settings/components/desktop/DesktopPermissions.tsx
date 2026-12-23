@@ -57,12 +57,7 @@ function statusChip(granted: boolean, known: boolean) {
       Granted
     </Chip>
   ) : (
-    <Chip
-      size="sm"
-      variant="soft"
-      color="danger"
-      className="bg-danger-soft text-xs text-danger"
-    >
+    <Chip size="sm" variant="soft" color="danger" className="text-xs">
       Not granted
     </Chip>
   );

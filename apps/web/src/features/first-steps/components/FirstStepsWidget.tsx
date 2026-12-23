@@ -4,6 +4,7 @@ import { ProgressBar } from "@heroui/react";
 import { ArrowExpand01Icon, ArrowShrink02Icon } from "@icons";
 import { AnimatePresence, useReducedMotion } from "motion/react";
 import * as m from "motion/react-m";
+import { fillVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { FirstStepRow } from "@/features/first-steps/components/FirstStepRow";
 import {
@@ -75,7 +76,9 @@ export function FirstStepsWidget() {
                 size="sm"
                 color="success"
               >
-                <ProgressBar.Track className="bg-control">
+                <ProgressBar.Track
+                  className={fillVariants({ fill: "control" })}
+                >
                   <ProgressBar.Fill className="transition-[width] duration-500 ease-out" />
                 </ProgressBar.Track>
               </ProgressBar>

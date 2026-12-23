@@ -4,7 +4,10 @@ import type { URLResponse } from "@shared/api/generated";
 import { toneVariants } from "@shared/cards/tone";
 import Image from "next/image";
 import { memo, type ReactNode, useEffect, useRef, useState } from "react";
-import { overlayVariants } from "@/components/shared/controlVariants";
+import {
+  hairlineVariants,
+  overlayVariants,
+} from "@/components/shared/controlVariants";
 import {
   usePrefetchUrlMetadata,
   useUrlMetadata,
@@ -441,8 +444,10 @@ const CustomAnchor = memo(
             surface: "secondary",
             className: toneVariants({
               tone: "strong",
-              className:
-                "relative max-w-[280px] min-w-[280px] border-2 border-line p-3 shadow-floating",
+              className: hairlineVariants({
+                className:
+                  "relative max-w-[280px] min-w-[280px] border-2 p-3 shadow-floating",
+              }),
             }),
           })}
         >

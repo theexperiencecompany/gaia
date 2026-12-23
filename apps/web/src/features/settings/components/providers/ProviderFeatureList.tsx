@@ -3,6 +3,7 @@
 import { Accordion } from "@heroui/react";
 import type { ProviderFeature } from "@shared/api/generated";
 import { accordionVariants } from "@shared/cards/accordionVariants";
+import { fillVariants } from "@/components/shared/controlVariants";
 import type {
   ProviderCatalog,
   SetupStatus,
@@ -34,7 +35,9 @@ export function ProviderFeatureList({
       allowsMultipleExpanded
       variant="default"
       defaultExpandedKeys={openFeature ? [openFeature] : []}
-      className={accordionStyles.base({ className: "rounded-2xl bg-panel" })}
+      className={accordionStyles.base({
+        className: fillVariants({ fill: "panel", className: "rounded-2xl" }),
+      })}
     >
       {groups.map((group) => {
         const state = featureState(group, catalog);

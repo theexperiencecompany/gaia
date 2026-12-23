@@ -167,7 +167,10 @@ export default function DemoSettingsDropdown({
               <Dropdown.Item
                 id="twitter"
                 textValue="Follow Us"
-                className="text-x-blue transition"
+                className={toneVariants({
+                  brand: "x",
+                  className: "transition",
+                })}
               >
                 <TwitterIcon className={ic} />
                 Follow Us
@@ -175,7 +178,10 @@ export default function DemoSettingsDropdown({
               <Dropdown.Item
                 id="discord"
                 textValue="Join Discord"
-                className="text-discord transition"
+                className={toneVariants({
+                  brand: "discord",
+                  className: "transition",
+                })}
               >
                 <DiscordIcon className={ic} />
                 Join Discord
@@ -183,7 +189,10 @@ export default function DemoSettingsDropdown({
               <Dropdown.Item
                 id="whatsapp"
                 textValue="Join WhatsApp"
-                className="text-whatsapp transition"
+                className={toneVariants({
+                  brand: "whatsapp",
+                  className: "transition",
+                })}
               >
                 <WhatsappIcon className={ic} />
                 Join WhatsApp

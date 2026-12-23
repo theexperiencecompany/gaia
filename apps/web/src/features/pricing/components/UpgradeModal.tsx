@@ -2,7 +2,11 @@
 
 import { Modal } from "@heroui/react";
 import { Tag01Icon } from "@icons";
-import { modalVariants } from "@/components/shared/controlVariants";
+import { toneVariants } from "@shared/cards/tone";
+import {
+  fillVariants,
+  modalVariants,
+} from "@/components/shared/controlVariants";
 import { useUpgradeModal } from "../hooks/useUpgradeModal";
 import { UpgradeModalOffer, UpgradeModalPlanPicker } from "./UpgradeModalModes";
 
@@ -98,7 +102,13 @@ export function UpgradeModal() {
             {dismissible && (
               <Modal.CloseTrigger
                 aria-label="Close"
-                className="top-3 right-3 hover:bg-tint hover:text-ink-strong"
+                className={fillVariants({
+                  hoverFill: "tint",
+                  className: toneVariants({
+                    interactive: true,
+                    className: "top-3 right-3",
+                  }),
+                })}
               />
             )}
             {dismissible ? (

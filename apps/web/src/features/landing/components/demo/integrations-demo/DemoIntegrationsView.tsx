@@ -16,6 +16,8 @@ import { toneVariants } from "@shared/cards/tone";
 import { useEffect, useMemo, useState } from "react";
 import {
   chipVariants,
+  fillVariants,
+  hairlineVariants,
   inputVariants,
 } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
@@ -391,7 +393,10 @@ export default function DemoIntegrationsView({
           <InputGroup
             className={inputVariants({
               size: "sm",
-              className: "bg-panel border-line-strong",
+              className: hairlineVariants({
+                tone: "strong",
+                className: fillVariants({ fill: "panel" }),
+              }),
             })}
           >
             <InputGroup.Prefix>

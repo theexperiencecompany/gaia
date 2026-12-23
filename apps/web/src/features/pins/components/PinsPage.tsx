@@ -4,6 +4,7 @@ import { SearchField } from "@heroui/react";
 import { PinIcon } from "@icons";
 import { itemText } from "@shared/conversation";
 import { useEffect, useMemo, useState } from "react";
+import { hairlineVariants } from "@/components/shared/controlVariants";
 import { shapeVariants } from "@/components/shared/shape";
 import Spinner from "@/components/ui/spinner";
 import { PinCard } from "@/features/pins/components/PinCard";
@@ -79,7 +80,12 @@ export default function Pins() {
             value={searchQuery}
             onChange={setSearchQuery}
           >
-            <SearchField.Group className="h-12 border-2 border-line-strong pr-1 text-base">
+            <SearchField.Group
+              className={hairlineVariants({
+                tone: "strong",
+                className: "h-12 border-2 pr-1 text-base",
+              })}
+            >
               <SearchField.Input placeholder="Enter a message to filter pins" />
               <SearchField.ClearButton />
             </SearchField.Group>

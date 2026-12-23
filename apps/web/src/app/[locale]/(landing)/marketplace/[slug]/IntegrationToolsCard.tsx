@@ -1,5 +1,6 @@
 import { Card } from "@heroui/react";
 import { PackageOpenIcon } from "@icons";
+import { fillVariants } from "@/components/shared/controlVariants";
 import type { PublicIntegrationResponse } from "@/features/integrations/types";
 import { ToolDescription } from "./ToolDescription";
 import { ToolList } from "./ToolList";
@@ -27,7 +28,12 @@ export function IntegrationToolsCard({
   const hasTools = Boolean(integration.tools && integration.tools.length > 0);
 
   return (
-    <Card className="bg-panel outline-0 border-none">
+    <Card
+      className={fillVariants({
+        fill: "panel",
+        className: "border-none outline-0",
+      })}
+    >
       {hasTools && (
         <Card.Header>
           <h2 className="text-lg font-normal">
