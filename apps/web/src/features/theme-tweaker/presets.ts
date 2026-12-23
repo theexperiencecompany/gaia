@@ -1,172 +1,185 @@
 import { LIGHT_PALETTE, type LightPalette } from "@/config/theme/palette";
-import { oklchToHex } from "@/lib/theme/contrast";
 
-/** A palette is one hue, how much of it, and how light each layer is; the eye reads equal steps as equal. */
-interface Recipe {
-  hue: number;
-  chroma: number;
-  /** Lightness, 0 to 100. */
-  page: number;
-  sidebar: number;
-  card: number;
-  well: number;
-  control: number;
-  hover: number;
-}
-
-const hex = (lightness: number, chroma: number, hue: number) =>
-  oklchToHex(`oklch(${lightness}% ${chroma} ${hue})`);
-
-function build(r: Recipe): LightPalette {
-  const at = (lightness: number) =>
-    lightness >= 100 ? "#ffffff" : hex(lightness, r.chroma, r.hue);
-  const ink = (lightness: number) =>
-    hex(lightness, Math.min(r.chroma * 1.8, 0.022), r.hue);
-  const strong = ink(21);
-  return {
-    surfaces: {
-      ...LIGHT_PALETTE.surfaces,
-      "primary-bg": at(r.page),
-      "secondary-bg": at(r.sidebar),
-      "panel-bg": at(Math.min(100, r.page + 1)),
-      "zinc-950": at(r.sidebar - 0.5),
-      "zinc-900": at(r.well),
-      "zinc-800": at(r.card),
-      "zinc-700": at(r.control),
-      "zinc-600": at(r.hover),
-      white: strong,
-    },
-    ink: {
-      ...LIGHT_PALETTE.ink,
-      white: strong,
-      "zinc-50": ink(15),
-      "zinc-100": strong,
-      "zinc-200": ink(27),
-      "zinc-300": ink(36),
-      "zinc-400": ink(43),
-      "zinc-500": ink(47),
-      "zinc-600": ink(54),
-      "zinc-700": ink(69),
-    },
-    lines: {
-      ...LIGHT_PALETTE.lines,
-      white: strong,
-      "zinc-900": at(93.5),
-      "zinc-800": at(90),
-      "zinc-700": at(86),
-      "zinc-600": at(80),
-    },
-  };
-}
-
-/** White cards on a tinted page, with panels white too and grey only inside a card. */
-function buildLifted(recipe: Omit<Recipe, "card" | "well">) {
-  const inCard = hex(recipe.page + 0.6, recipe.chroma, recipe.hue);
-  return {
-    palette: build({ ...recipe, card: 100, well: 100 }),
-    wellInCard: inCard,
-  };
+/** A published palette laid onto GAIA's layers, in the source's own hex. */
+interface Published {
+  page: string;
+  sidebar: string;
+  card: string;
+  /** A panel inside a card. */
+  well: string;
+  control: string;
+  hover: string;
+  text: string;
+  textSoft: string;
+  textMuted: string;
 }
 
 export interface PalettePreset {
   id: string;
   name: string;
-  /** The idea, in one line. */
+  /** The look, in one line. */
   note: string;
   palette: LightPalette;
-  /** Set when cards are white: a panel is then white on the page and this grey inside a card. */
   wellInCard?: string;
+  /** A dark sidebar beside the light page. */
+  darkSidebar?: string;
 }
 
+function publish(
+  name: string,
+  note: string,
+  c: Published,
+  darkSidebar?: string,
+): PalettePreset {
+  return {
+    id: name.toLowerCase().replaceAll(" ", "-"),
+    name,
+    note,
+    wellInCard: c.well,
+    darkSidebar,
+    palette: {
+      surfaces: {
+        ...LIGHT_PALETTE.surfaces,
+        "primary-bg": c.page,
+        "secondary-bg": c.sidebar,
+        "panel-bg": c.page,
+        "zinc-950": c.sidebar,
+        "zinc-900": c.card,
+        "zinc-800": c.card,
+        "zinc-700": c.control,
+        "zinc-600": c.hover,
+        white: c.text,
+      },
+      ink: {
+        ...LIGHT_PALETTE.ink,
+        white: c.text,
+        "zinc-50": c.text,
+        "zinc-100": c.text,
+        "zinc-200": c.text,
+        "zinc-300": c.textSoft,
+        "zinc-400": c.textSoft,
+        "zinc-500": c.textMuted,
+        "zinc-600": c.textMuted,
+      },
+      lines: {
+        ...LIGHT_PALETTE.lines,
+        white: c.text,
+        "zinc-900": c.control,
+        "zinc-800": c.control,
+        "zinc-700": c.hover,
+        "zinc-600": c.hover,
+      },
+    },
+  };
+}
+
+const STRIPE: Published = {
+  page: "#f6f9fc",
+  sidebar: "#e5edf5",
+  card: "#ffffff",
+  well: "#f2f7fe",
+  control: "#d4dee9",
+  hover: "#bac8da",
+  text: "#061b31",
+  textSoft: "#273951",
+  textMuted: "#50617a",
+};
+
+/** Hexes read from each product's own stylesheet or the theme's own repository, December 2026. */
 export const PALETTE_PRESETS: readonly PalettePreset[] = [
   {
     id: "current",
     name: "Current",
-    note: "Cool grey, dark's layers mirrored",
+    note: "What the PR has now",
     palette: LIGHT_PALETTE,
   },
-  {
-    id: "paper",
-    name: "Paper",
-    note: "White page, soft grey cards. Like ChatGPT and Vercel",
-    palette: build({
-      hue: 286,
-      chroma: 0.002,
-      page: 100,
-      sidebar: 98,
-      card: 96,
-      well: 98.4,
-      control: 91.5,
-      hover: 87,
-    }),
-  },
-  {
-    id: "lifted",
-    name: "Lifted",
-    note: "Grey page, white cards. Like Apple Settings and Linear",
-    ...buildLifted({
-      hue: 286,
-      chroma: 0.004,
-      page: 96.2,
-      sidebar: 94,
-      control: 90.5,
-      hover: 86.5,
-    }),
-  },
-  {
-    id: "sky",
-    name: "Sky",
-    note: "White cards on a page tinted with GAIA's own blue",
-    ...buildLifted({
-      hue: 235,
-      chroma: 0.008,
-      page: 96.8,
-      sidebar: 94.4,
-      control: 90.6,
-      hover: 86.5,
-    }),
-  },
-  {
-    id: "mist",
-    name: "Mist",
-    note: "White page, blue-grey cards. Like Stripe and GitHub",
-    palette: build({
-      hue: 250,
-      chroma: 0.008,
-      page: 100,
-      sidebar: 98,
-      card: 96,
-      well: 98.5,
-      control: 91.5,
-      hover: 87,
-    }),
-  },
-  {
-    id: "ivory",
-    name: "Ivory",
-    note: "Warm paper and cream. Like Claude",
-    palette: build({
-      hue: 98,
-      chroma: 0.009,
-      page: 98.2,
-      sidebar: 96.6,
-      card: 94,
-      well: 99.4,
-      control: 90,
-      hover: 86,
-    }),
-  },
-  {
-    id: "stone",
-    name: "Stone",
-    note: "White cards on warm stone. Like Notion",
-    ...buildLifted({
-      hue: 75,
-      chroma: 0.004,
-      page: 97,
-      sidebar: 95,
-      control: 91,
-      hover: 87,
-    }),
-  },
+  publish("Stripe", "Icy blue greys, navy text", STRIPE),
+  publish(
+    "Stripe Navy",
+    "The same with Stripe's navy sidebar",
+    STRIPE,
+    "#0d253d",
+  ),
+  publish("Family", "White cards floating on open sky", {
+    page: "#d8ecfc",
+    sidebar: "#ffffff",
+    card: "#ffffff",
+    well: "#f4f4f4",
+    control: "#ededed",
+    hover: "#eae6dd",
+    text: "#121212",
+    textSoft: "#2b2f43",
+    textMuted: "#2b2f43",
+  }),
+  publish(
+    "Slack",
+    "Aubergine sidebar, lilac cards",
+    {
+      page: "#ffffff",
+      sidebar: "#f5f4f5",
+      card: "#f9f0ff",
+      well: "#ffffff",
+      control: "#eadcf4",
+      hover: "#c9c9c9",
+      text: "#181818",
+      textSoft: "#481a54",
+      textMuted: "#481a54",
+    },
+    "#481a54",
+  ),
+  publish("PostHog", "Sage paper, black ink, a bit loud", {
+    page: "#eeefe9",
+    sidebar: "#e5e7e0",
+    card: "#ffffff",
+    well: "#faf8f3",
+    control: "#d0d1c9",
+    hover: "#d0d1c9",
+    text: "#151515",
+    textSoft: "#4d4f46",
+    textMuted: "#4d4f46",
+  }),
+  publish("Superhuman", "Warm linen, near-black text", {
+    page: "#f2f0eb",
+    sidebar: "#e8e5df",
+    card: "#fcfaf7",
+    well: "#f2f0eb",
+    control: "#dedbd5",
+    hover: "#bfbcb6",
+    text: "#141413",
+    textSoft: "#474543",
+    textMuted: "#73716d",
+  }),
+  publish("Flexoki", "Inky paper, like a printed book", {
+    page: "#f2f0e5",
+    sidebar: "#e6e4d9",
+    card: "#fffcf0",
+    well: "#f2f0e5",
+    control: "#dad8ce",
+    hover: "#cecdc3",
+    text: "#100f0f",
+    textSoft: "#575653",
+    textMuted: "#6f6e69",
+  }),
+  publish("Rose Pine Dawn", "Peach dawn, plum text", {
+    page: "#faf4ed",
+    sidebar: "#f2e9e1",
+    card: "#fffaf3",
+    well: "#f4ede8",
+    control: "#dfdad9",
+    hover: "#cecacd",
+    text: "#464261",
+    textSoft: "#464261",
+    textMuted: "#797593",
+  }),
+  publish("Catppuccin Latte", "Lavender grey, soft indigo text", {
+    page: "#dce0e8",
+    sidebar: "#ccd0da",
+    card: "#eff1f5",
+    well: "#e6e9ef",
+    control: "#bcc0cc",
+    hover: "#acb0be",
+    text: "#4c4f69",
+    textSoft: "#4c4f69",
+    textMuted: "#5c5f77",
+  }),
 ];

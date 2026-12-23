@@ -274,7 +274,7 @@ html {
    bright colour (on-media) and deepens the tile instead. icon-tile mixes in the tile's text
    colour; icon-tile-base goes under a tile that paints its own tint. Dark is untouched. */
 .light .icon-tile {
-  background-color: color-mix(in oklab, currentColor 42%, black);
+  background-color: color-mix(in oklab, currentColor 52%, black);
 }
 .light .icon-tile-base {
   background-color: var(--color-zinc-900);

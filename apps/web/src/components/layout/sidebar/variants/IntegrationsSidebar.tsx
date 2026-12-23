@@ -65,12 +65,12 @@ export default function IntegrationsSidebar() {
         <GaiaButton
           variant="accent-soft"
           tone="accent"
-          className="on-media icon-tile w-full justify-start text-sm"
+          className="w-full justify-start text-sm"
           size="sm"
           onPress={openIntegrationModal}
           data-keyboard-shortcut="create-integration"
         >
-          <PuzzleIcon className="h-4 w-4 outline-0" />
+          <PuzzleIcon className="h-4 w-4 text-(--color-accent) outline-0" />
           Create Integration
         </GaiaButton>
         <Tooltip.Content placement="right">

@@ -41,10 +41,14 @@ export default function CalendarSidebar() {
           size="sm"
           fullWidth
           onPress={handleCreateEvent}
-          className="on-media icon-tile mb-4 flex justify-start text-sm font-medium"
+          className="mb-4 flex justify-start text-sm font-medium"
           data-keyboard-shortcut="create-event"
         >
-          <CalendarAdd01Icon width={18} height={18} />
+          <CalendarAdd01Icon
+            className="text-(--color-accent)"
+            width={18}
+            height={18}
+          />
           New Event
         </GaiaButton>
         <Tooltip.Content placement="right">

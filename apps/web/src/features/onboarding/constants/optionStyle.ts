@@ -60,7 +60,7 @@ import type { ComponentType, SVGProps } from "react";
 import type { OptionValue } from "./options.types";
 
 export interface OptionTint {
-  /** Resting look: translucent pastel fill, tinted text and icon; white in light, where a pastel is mud on the blue. */
+  /** Resting look: translucent pastel fill, tinted text and icon. Solid in light: a see-through pastel is mud on the blue. */
   idle: string;
   /** Picked look: solid pastel fill, dark text and icon. */
   active: string;
@@ -68,44 +68,44 @@ export interface OptionTint {
 
 const TINTS = {
   rose: {
-    idle: "bg-rose-400/15 text-rose-200 light:bg-(--color-white)/80",
-    active: "bg-rose-300 text-rose-950",
+    idle: "bg-rose-400/15 text-rose-200 light:bg-rose-200",
+    active: "bg-rose-300 text-rose-950 light:bg-rose-400",
   },
   amber: {
-    idle: "bg-amber-400/15 text-amber-200 light:bg-(--color-white)/80",
-    active: "bg-amber-300 text-amber-950",
+    idle: "bg-amber-400/15 text-amber-200 light:bg-amber-200",
+    active: "bg-amber-300 text-amber-950 light:bg-amber-400",
   },
   emerald: {
-    idle: "bg-emerald-400/15 text-emerald-200 light:bg-(--color-white)/80",
-    active: "bg-emerald-300 text-emerald-950",
+    idle: "bg-emerald-400/15 text-emerald-200 light:bg-emerald-200",
+    active: "bg-emerald-300 text-emerald-950 light:bg-emerald-400",
   },
   violet: {
-    idle: "bg-violet-400/15 text-violet-200 light:bg-(--color-white)/80",
-    active: "bg-violet-300 text-violet-950",
+    idle: "bg-violet-400/15 text-violet-200 light:bg-violet-200",
+    active: "bg-violet-300 text-violet-950 light:bg-violet-400",
   },
   pink: {
-    idle: "bg-pink-400/15 text-pink-200 light:bg-(--color-white)/80",
-    active: "bg-pink-300 text-pink-950",
+    idle: "bg-pink-400/15 text-pink-200 light:bg-pink-200",
+    active: "bg-pink-300 text-pink-950 light:bg-pink-400",
   },
   sky: {
-    idle: "bg-sky-400/15 text-sky-200 light:bg-(--color-white)/80",
-    active: "bg-sky-300 text-sky-950",
+    idle: "bg-sky-400/15 text-sky-200 light:bg-sky-200",
+    active: "bg-sky-300 text-sky-950 light:bg-sky-400",
   },
   orange: {
-    idle: "bg-orange-400/15 text-orange-200 light:bg-(--color-white)/80",
-    active: "bg-orange-300 text-orange-950",
+    idle: "bg-orange-400/15 text-orange-200 light:bg-orange-200",
+    active: "bg-orange-300 text-orange-950 light:bg-orange-400",
   },
   teal: {
-    idle: "bg-teal-400/15 text-teal-200 light:bg-(--color-white)/80",
-    active: "bg-teal-300 text-teal-950",
+    idle: "bg-teal-400/15 text-teal-200 light:bg-teal-200",
+    active: "bg-teal-300 text-teal-950 light:bg-teal-400",
   },
   indigo: {
-    idle: "bg-indigo-400/15 text-indigo-200 light:bg-(--color-white)/80",
-    active: "bg-indigo-300 text-indigo-950",
+    idle: "bg-indigo-400/15 text-indigo-200 light:bg-indigo-200",
+    active: "bg-indigo-300 text-indigo-950 light:bg-indigo-400",
   },
   fuchsia: {
-    idle: "bg-fuchsia-400/15 text-fuchsia-200 light:bg-(--color-white)/80",
-    active: "bg-fuchsia-300 text-fuchsia-950",
+    idle: "bg-fuchsia-400/15 text-fuchsia-200 light:bg-fuchsia-200",
+    active: "bg-fuchsia-300 text-fuchsia-950 light:bg-fuchsia-400",
   },
 } satisfies Record<string, OptionTint>;
 

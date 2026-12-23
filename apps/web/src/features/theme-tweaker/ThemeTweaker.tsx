@@ -30,8 +30,14 @@ const GROUPS: { key: Group; label: string }[] = [
   { key: "lines", label: "Borders and dividers" },
 ];
 
-function overrideSheet(palette: LightPalette, wellInCard?: string): string {
-  const rows = themeTokens(palette).map((t) => `${t.token}:${t.light}`);
+const CARD = ':is([class^="bg-zinc-800"],[class*=" bg-zinc-800"])';
+
+function overrideSheet(
+  palette: LightPalette,
+  { wellInCard, darkSidebar }: Partial<PalettePreset>,
+): string {
+  const tokens = themeTokens(palette);
+  const rows = tokens.map((t) => `${t.token}:${t.light}`);
   // html.light outranks the shipped .light block, so the draft wins without a rebuild.
   if (!wellInCard) return `html.light{${rows.join(";")}}`;
   // White cards leave nothing for a default button to be: it takes the next shade down.
@@ -39,8 +45,31 @@ function overrideSheet(palette: LightPalette, wellInCard?: string): string {
     "--default:var(--background-color-zinc-700)",
     "--default-soft:color-mix(in oklab,var(--background-color-zinc-700) 85%,transparent)",
   );
-  const card = ':is([class^="bg-zinc-800"],[class*=" bg-zinc-800"])';
-  return `html.light{${rows.join(";")}}html.light ${card}:not(.on-media *){--background-color-zinc-900:${wellInCard}}`;
+  const sheet = [
+    `html.light{${rows.join(";")}}`,
+    `html.light ${CARD}:not(.on-media *){--background-color-zinc-900:${wellInCard}}`,
+  ];
+  if (darkSidebar) {
+    const dark = tokens.map((t) => `${t.token}:var(--color-${t.color})`);
+    dark.push(
+      `--background-color-secondary-bg:${darkSidebar}`,
+      "--background-color-zinc-800:rgb(255 255 255/.12)",
+      "--default:rgb(255 255 255/.14)",
+      "--default-soft:rgb(255 255 255/.12)",
+      "--default-foreground:#fff",
+      "--default-soft-foreground:#fff",
+      "--accent-soft-foreground:#00bbff",
+      "--foreground:#fff",
+      "--muted:#c9d3df",
+      "--text-color-zinc-400:#c9d3df",
+      "--text-color-zinc-500:#a9b6c6",
+      "--text-color-zinc-600:#a9b6c6",
+      "--text-color-zinc-700:#8c9bb0",
+      "--show-on-dark:block;--show-on-light:none;--flip-on-dark:invert(1);--flip-on-light:none;color:#fff",
+    );
+    sheet.push(`html.light [data-sidebar="sidebar"]{${dark.join(";")}}`);
+  }
+  return sheet.join("");
 }
 
 function ShadeRow({
@@ -111,7 +140,11 @@ function PresetRow({
           <span
             key={shade}
             className="h-8 w-4"
-            style={{ backgroundColor: surfaces[shade] }}
+            style={{
+              backgroundColor:
+                (shade === "secondary-bg" && preset.darkSidebar) ||
+                surfaces[shade],
+            }}
           />
         ))}
       </span>
@@ -134,14 +167,14 @@ export function ThemeTweaker() {
   const [isOpen, setIsOpen] = useState(true);
   const [isEditing, setIsEditing] = useState(false);
 
-  const wellInCard = PALETTE_PRESETS.find((p) => p.id === presetId)?.wellInCard;
+  const preset =
+    PALETTE_PRESETS.find((p) => p.id === presetId) ?? PALETTE_PRESETS[0];
 
   const pick = (id: string | null) => {
-    const preset =
-      PALETTE_PRESETS.find((p) => p.id === id) ?? PALETTE_PRESETS[0];
-    setPresetId(preset.id);
-    setPalette(preset.palette);
-    localStorage.setItem(PRESET_KEY, preset.id);
+    const next = PALETTE_PRESETS.find((p) => p.id === id) ?? PALETTE_PRESETS[0];
+    setPresetId(next.id);
+    setPalette(next.palette);
+    localStorage.setItem(PRESET_KEY, next.id);
   };
 
   useEffect(() => pick(localStorage.getItem(PRESET_KEY)), []);
@@ -155,7 +188,7 @@ export function ThemeTweaker() {
   if (!isOpen)
     return (
       <div className="fixed bottom-4 left-1/2 z-1000 -translate-x-1/2">
-        <style>{overrideSheet(palette, wellInCard)}</style>
+        <style>{overrideSheet(palette, preset)}</style>
         <GaiaButton size="sm" onPress={() => setIsOpen(true)}>
           Palettes
         </GaiaButton>
@@ -168,7 +201,7 @@ export function ThemeTweaker() {
       aria-label="Theme tweaker"
       className="fixed right-4 bottom-4 z-1000 flex max-h-[70vh] w-80 flex-col rounded-2xl bg-zinc-800 shadow-xl"
     >
-      <style>{overrideSheet(palette, wellInCard)}</style>
+      <style>{overrideSheet(palette, preset)}</style>
       <div className="flex items-center gap-2 p-3">
         <GaiaButton
           size="sm"
@@ -195,12 +228,12 @@ export function ThemeTweaker() {
       </div>
       <div className="space-y-4 overflow-y-auto px-3 pb-3">
         <div className="space-y-1">
-          {PALETTE_PRESETS.map((preset) => (
+          {PALETTE_PRESETS.map((option) => (
             <PresetRow
-              key={preset.id}
-              preset={preset}
-              isPicked={preset.id === presetId}
-              onPick={() => pick(preset.id)}
+              key={option.id}
+              preset={option}
+              isPicked={option.id === presetId}
+              onPick={() => pick(option.id)}
             />
           ))}
         </div>
