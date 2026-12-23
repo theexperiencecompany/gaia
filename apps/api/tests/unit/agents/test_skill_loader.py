@@ -152,5 +152,8 @@ def test_an_integrations_skill_list_defers_to_its_notes_on_when_to_read_one() ->
     """Regression: the list ordered a read before every tool call, whatever the notes said."""
     listing = integration_skills_block("gmail")
 
-    assert "unless this integration's notes say when a skill is worth reading" in listing
+    assert (
+        "unless this integration's notes say when a skill is worth reading: then follow them. "
+        "Use the exact path shown for each skill below"
+    ) in listing
     assert "`/workspace/integrations/gmail/agent/skills/gmail-draft-send/skill.md`" in listing

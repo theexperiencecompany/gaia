@@ -799,10 +799,13 @@ async def _settle_one_shot_run(woke: TodoDocument) -> bool:
 _GMAIL_REF_SOURCES = frozenset({ExternalRefSource.INBOX_DESK, ExternalRefSource.GMAIL_THREAD})
 
 
+def _reads_gmail(doc: TodoDocument) -> bool:
+    return doc.external_ref is not None and doc.external_ref.source in _GMAIL_REF_SOURCES
+
+
 async def _app_missing(doc: TodoDocument) -> bool:
     """Whether the todo cannot run right now: Gmail work without Gmail connected."""
-    needs_gmail = doc.external_ref is not None and doc.external_ref.source in _GMAIL_REF_SOURCES
-    return needs_gmail and GMAIL_INTEGRATION_ID not in await get_connected_integration_ids(
+    return _reads_gmail(doc) and GMAIL_INTEGRATION_ID not in await get_connected_integration_ids(
         doc.user_id
     )
 
@@ -950,9 +953,8 @@ def _integrations_of(doc: TodoDocument) -> list[str]:
 
     Its run opens holding them: 237 of 287 such runs in prod activated Gmail themselves.
     """
-    about_mail = doc.external_ref is not None and doc.external_ref.source in _GMAIL_REF_SOURCES
     named = [
-        GMAIL_INTEGRATION_ID if about_mail else None,
+        GMAIL_INTEGRATION_ID if _reads_gmail(doc) else None,
         *(get_integration_for_trigger(watch.trigger_name) for watch in doc.trigger_subscriptions),
     ]
     return list(dict.fromkeys(name for name in named if name))
