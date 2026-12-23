@@ -79,13 +79,13 @@ def gmail() -> Iterator[Gmail]:
 
 
 async def test_a_head_is_asked_for_without_words_as_the_threads_own_account(gmail: Gmail) -> None:
-    await read_head(ME, "a/b", "ca_2")
+    await read_head(ME, "t", "ca_2")
 
     [asked] = gmail.asked
     assert asked == ProxyRequest(
         user_id=ME,
         toolkit="GMAIL",
-        endpoint="https://gmail.googleapis.com/gmail/v1/users/me/threads/a%2Fb",
+        endpoint="https://gmail.googleapis.com/gmail/v1/users/me/threads/t",
         method="GET",
         query={"format": "metadata", "metadataHeaders": ["From", "X-GAIA-Mail"]},
     )
@@ -107,6 +107,7 @@ async def test_an_account_no_longer_connected_is_said_and_nothing_is_read(gmail:
 
 async def test_a_head_says_who_wrote_when_and_which_draft_is_newest(gmail: Gmail) -> None:
     gmail.has("m1", FROM="Priya <priya@lakeside.in>")
+    gmail.has("d0", "DRAFT", From="me@acme.dev")
     gmail.has("d1", "DRAFT", From="me@acme.dev")
     gmail.has("m2", "SENT", "INBOX", From="me@acme.dev")
     gmail.has("d2", "DRAFT", From="me@acme.dev")

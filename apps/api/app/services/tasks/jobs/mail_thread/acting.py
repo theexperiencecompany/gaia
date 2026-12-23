@@ -27,7 +27,6 @@ from app.services.tasks.jobs.mail_thread.facts import MailFacts, thread_of, writ
 from app.services.tasks.jobs.mail_thread.states import FLAGS
 from app.services.tasks.jobs.mail_thread.timing import closes_at, nudge_at
 from app.services.tasks.jobs.shape import JobRun, Writer
-from app.services.tasks.keeping_up import state_changed
 from app.services.tasks.record import keep_record
 from app.utils.general_utils import clip_text
 
@@ -112,7 +111,6 @@ async def _settle(wake: JobRun, look: _Look) -> None:
         await close(task, TaskCompleter.GAIA, wake.now)
     else:
         await _plan(task, wake, look)
-    state_changed(task.user_id)
 
 
 async def _ask(task: TaskDocument, look: _Look, *, is_told_now: bool) -> str:

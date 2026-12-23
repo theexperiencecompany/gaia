@@ -208,13 +208,13 @@ def _view(id_: str, thread: str, *labels: str) -> GmailMessageView:
 
 def test_a_thread_is_what_its_most_pressing_message_is_and_says_where_it_is() -> None:
     newest_first = [
-        Judged(_view("m4", "t1", "CATEGORY_FORUMS"), DeskBucket.JUNK),
+        Judged(_view("m4", "t1", "CATEGORY_FORUMS", "CATEGORY_UPDATES"), DeskBucket.JUNK),
         Judged(_view("m3", "t2"), DeskBucket.FYI),
         Judged(_view("m2", "t1"), None),
         Judged(_view("m1", "t2"), DeskBucket.ACT),
     ]
     first, second = _by_thread(newest_first, "work")
-    assert (first.id, first.bucket, first.where) == ("t1", None, "work, Forums")
+    assert (first.id, first.bucket, first.where) == ("t1", None, "work, Updates")
     assert (second.id, second.bucket, second.where) == ("t2", DeskBucket.ACT, "work")
     assert [each.id for each in second.messages] == ["m1", "m3"]
 
@@ -224,6 +224,11 @@ def test_the_users_rules_are_read_one_a_line_without_the_canvas_words() -> None:
     assert rules_in(starting_canvas("Inbox desk", rules)) == rules
     assert rules_in(starting_canvas("Inbox desk")) == []
     assert rules_in(None) == []
+    # As a person writes them.
+    assert rules_in("## Standing rules\n-Xero first\nXero second\n") == [
+        "Xero first",
+        "Xero second",
+    ]
 
 
 ACCOUNT = DeskAccount("acc_1", "work", [], [], Counter(), {})

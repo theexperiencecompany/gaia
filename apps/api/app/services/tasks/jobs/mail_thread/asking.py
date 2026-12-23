@@ -4,7 +4,7 @@ The brief lists what a task has open, so the next one asks it. A user no brief c
 once a day, everything together. One that cannot wait rides on the message that says why.
 """
 
-from datetime import UTC, datetime, time
+from datetime import datetime, time
 
 from app.constants.mail_threads import QUESTIONS_HOUR
 from app.constants.waits import WaitCondition, WaiterKind
@@ -67,7 +67,5 @@ async def _unasked(user_id: str, timezone: str | None, now: datetime) -> list[Wa
     return [
         wait
         for wait in asked
-        if wait.stream_id is None
-        and wait.announcement is None
-        and wait.created_at < hour.astimezone(UTC)
+        if wait.stream_id is None and wait.announcement is None and wait.created_at < hour
     ]

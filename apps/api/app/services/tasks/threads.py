@@ -7,6 +7,7 @@ is the one door: a thread that is gone, or only GAIA's own mail, is never follow
 from datetime import UTC, datetime, timedelta
 from typing import NamedTuple
 
+from app.constants.mail_threads import THREAD_QUIET
 from app.constants.task_work import WaitingOn
 from app.constants.tasks import TaskFlag
 from app.db.repositories.errors import AlreadyExistsError
@@ -119,9 +120,9 @@ def _starts_as(
     if look is None and newest.is_own:
         look = nudge_at(newest.at, now, zone)
     act_by = request.due.on if request.due is not None else None
-    lets_go = closes_at(state, now, zone, act_by=act_by, nudge=look)
+    lets_go = closes_at(state, now, zone, act_by=act_by)
     if look is not None:
-        lets_go = max(lets_go, closes_at(ThreadState.WAITING_FOR_REPLY, now, zone, nudge=look))
+        lets_go = max(lets_go, look + THREAD_QUIET)
     return _Start(
         extras.model_copy(
             update={

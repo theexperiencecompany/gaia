@@ -105,18 +105,15 @@ async def test_a_search_ends_with_the_last_page_and_never_past_its_limit(gmail: 
     assert await find_messages(ME, "ca_2", "in:inbox", limit=2) == []
 
 
-@pytest.mark.parametrize(
-    ("with_words", "asked_for", "body"),
-    [(True, "full", "Hello\n\nthere"), (False, "metadata", None)],
-)
+@pytest.mark.parametrize(("how", "body"), [("full", "Hello\n\nthere"), ("metadata", None)])
 async def test_messages_come_back_in_the_order_asked_with_words_only_when_wanted(
-    gmail: Gmail, with_words: bool, asked_for: str, body: str | None
+    gmail: Gmail, how: str, body: str | None
 ) -> None:
-    read = await read_messages(ME, "ca_2", ["m2", "m1"], with_words=with_words)
+    read = await read_messages(ME, "ca_2", ["m2", "m1"], how)
 
     assert [(each.id, each.from_address, each.body) for each in read] == [
         ("m2", "m2@x.co", body),
         ("m1", "m1@x.co", body),
     ]
-    assert gmail.asked == [_asked(f"{MESSAGES}/{id_}", format=asked_for) for id_ in ("m2", "m1")]
+    assert gmail.asked == [_asked(f"{MESSAGES}/{id_}", format=how) for id_ in ("m2", "m1")]
     assert gmail.accounts == {provider_account_id("ca_2")}
