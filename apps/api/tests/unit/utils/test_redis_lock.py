@@ -17,7 +17,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from redis.exceptions import ConnectionError as RedisConnectionError
+from redis.exceptions import ConnectionError as RedisConnectionError, LockNotOwnedError
 
 from app.constants.log_tags import LogTag
 from app.utils import redis_lock
@@ -217,12 +217,28 @@ class TestRenewUntilCap:
         assert error["lock_key"] == "k"
         assert error["max_hold_seconds"] == 10
 
-    async def test_stops_and_logs_when_extend_fails(self):
+    @pytest.mark.regression
+    async def test_a_renewal_redis_did_not_answer_is_tried_again(self):
+        lock_obj = DistributedLock(
+            "k", lease_seconds=5, acquire_timeout_seconds=1, renew_seconds=2, max_hold_seconds=10
+        )
+        mock_lock = MagicMock()
+        mock_lock.extend = AsyncMock(side_effect=[RedisConnectionError("reset by peer"), True])
+        event = await self._run(lock_obj, mock_lock, times=[0, 1, 2, 10])
+
+        assert mock_lock.extend.await_count == 2
+        (warning,) = event["warnings"]
+        assert warning["msg"] == f"{LogTag.LOCK} Could not renew the lease; trying again"
+        assert warning["lock_key"] == "k"
+        assert warning["error"] == "reset by peer"
+        assert warning["error_type"] == "ConnectionError"
+
+    async def test_stops_and_logs_when_the_lease_is_no_longer_owned(self):
         lock_obj = DistributedLock(
             "k", lease_seconds=5, acquire_timeout_seconds=1, renew_seconds=2, max_hold_seconds=100
         )
         mock_lock = MagicMock()
-        mock_lock.extend = AsyncMock(side_effect=RedisConnectionError("lease gone"))
+        mock_lock.extend = AsyncMock(side_effect=LockNotOwnedError("lease gone"))
         # Under the cap the whole time, so only the extend failure can end the loop.
         event = await self._run(lock_obj, mock_lock, times=[0, 1, 2])
 
@@ -231,7 +247,7 @@ class TestRenewUntilCap:
         assert error["msg"] == f"{LogTag.LOCK} Lost lease while holding it"
         assert error["lock_key"] == "k"
         assert error["error"] == "lease gone"
-        assert error["error_type"] == "ConnectionError"
+        assert error["error_type"] == "LockNotOwnedError"
 
 
 @pytest.mark.unit
