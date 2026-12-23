@@ -42,7 +42,7 @@ from app.models.notification.notification_models import (
     NotificationSourceEnum,
     NotificationStatus,
 )
-from app.models.push_models import PushMessage
+from app.models.push_models import PushMessage, ReplyRing
 from app.models.reminder_models import ReminderDocument, StaticReminderPayload
 from app.models.scheduler_models import ScheduledTaskStatus
 from app.models.tell_models import Tell, WrittenTell
@@ -70,9 +70,11 @@ from app.utils.artifact_utils import FILE_LINKS
 from app.workers.tasks import ask_batch_tasks
 from app.workers.tasks.ask_batch_tasks import deliver_ask_batch
 from app.workers.tasks.push_tasks import send_push
+from app.workers.tasks.ring_tasks import ring_for_reply
 from shared.py.conversation_wire import ReplyOutcome
 from shared.py.ids import new_object_id
 from tests.helpers import at, delete_bot_sessions, quiet_hours_excluding_now
+from tests.unit.services.conversation.log_helpers import opened, settled, user
 from tests.unit.services.conversation.runtime_doubles import (
     RecordingAnalytics,
     RecordingEffects,
@@ -153,7 +155,7 @@ def delivered() -> Iterator[Delivered]:
             "app.services.notification.expo_push.httpx.AsyncClient",
             lambda **kw: real_client(transport=httpx.MockTransport(expo), **kw),
         ),
-        patch("app.services.notification.channels.push.enqueue_worker_job", send_now),
+        patch("app.services.notification.push_manner.enqueue_worker_job", send_now),
         patch(
             "app.services.notification.orchestrator.websocket_manager.broadcast_to_user",
             broadcast,
@@ -515,6 +517,43 @@ async def test_an_approval_a_bot_already_asks_in_its_chat_wakes_no_phone(
     assert delivered.bot_messages == []
     assert await _notices(pg_engine) == []
     assert await _notifications(str(LINKED_OID)) == []
+
+
+async def test_a_reply_to_a_phone_rings_it_until_the_chat_is_read_on_any_device(
+    delivered: Delivered,
+) -> None:
+    await _turn_on_phone(LINKED_OID)
+    chat = ConversationDocument(
+        conversation_id=f"conv-{new_object_id()}",
+        user_id=LINKED_OID,
+        description="Lisbon trip",
+        source=ConversationSource.MOBILE,
+    )
+    await conversation_repository.create(chat)
+    log = ConversationLogStore(conversation_log_repository, lambda: datetime.now(UTC))
+    asked = user("m1", surface=ConversationSource.MOBILE)
+    said = opened("o1").model_copy(update={"text": "Fares **dropped** 12%."})
+    for entry in (asked, said, settled("s1", ["m1"], through=1)):
+        await log.append(chat.conversation_id, LINKED_OID, entry)
+    ring = ReplyRing(
+        conversation_id=chat.conversation_id,
+        user_id=LINKED_OID,
+        reply_id="r1",
+        answers_phone=True,
+        failed=False,
+    )
+
+    assert await ring_for_reply({}, ring) == "rung"
+    await conversation_repository.mark_read(chat.conversation_id, user_id=LINKED_OID)
+    assert await ring_for_reply({}, ring) == "read"
+
+    ((message,),) = delivered.pushes
+    assert (message["title"], message["body"], message["badge"]) == (
+        "Lisbon trip",
+        "Fares dropped 12%.",
+        1,
+    )
+    assert message["collapseId"] == chat.conversation_id
 
 
 @pytest.mark.usefixtures("told_now")

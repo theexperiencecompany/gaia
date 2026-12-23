@@ -73,13 +73,17 @@ class PushPolicy:
     category: PushCategory = PushCategory.REPLY
     #: The chat list already has a chat that says this, so the phone's standing chat need not.
     in_own_chat: bool = False
+    #: GAIA's work waits on the user's answer.
+    asks: bool = False
 
 
 PUSH_POLICY: Final[Mapping[PushKind, PushPolicy]] = {
     NotificationKind.REMINDER: PushPolicy(category=PushCategory.REMINDER),
-    NotificationKind.APPROVAL: PushPolicy(category=PushCategory.APPROVAL, in_own_chat=True),
-    NotificationKind.QUESTION: PushPolicy(in_own_chat=True),
-    NotificationKind.ASKS: PushPolicy(),
+    NotificationKind.APPROVAL: PushPolicy(
+        category=PushCategory.APPROVAL, in_own_chat=True, asks=True
+    ),
+    NotificationKind.QUESTION: PushPolicy(in_own_chat=True, asks=True),
+    NotificationKind.ASKS: PushPolicy(asks=True),
     NotificationKind.BROWSER_STEP: PushPolicy(
         opens=PushScreen.BROWSER, category=PushCategory.PLAIN
     ),

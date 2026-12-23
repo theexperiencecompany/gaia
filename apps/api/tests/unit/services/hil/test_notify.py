@@ -156,14 +156,16 @@ async def test_an_approval_in_the_apps_own_chat_wakes_the_phone_whatever_leads_t
     tell.address.assert_not_awaited()
 
 
-async def test_background_works_approval_reaches_no_one_with_no_phone_or_chat_app() -> None:
+async def test_background_works_approval_is_told_at_once_even_with_no_place_in_reach() -> None:
     with (
         _user_reached_on(ConversationSource.BACKGROUND, place=InApp()) as tell,
         patch(f"{MODULE}.ring_for_approval", new=AsyncMock()) as ring,
     ):
         await notify_approval_pending(APPROVAL)
 
-    tell.assert_not_awaited()
+    tell.assert_awaited_once_with(
+        _tell(NotificationChannel.MOBILE, AskedWhere.IN_GAIA, ProactiveMessageClass.USER_TRIGGERED)
+    )
     ring.assert_not_awaited()
 
 

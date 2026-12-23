@@ -5,7 +5,7 @@ receipt, ready about 15 minutes later, says whether it reached Apple or Google, 
 where an uninstalled app usually shows up.
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 
 import httpx
 
@@ -57,10 +57,7 @@ async def send_to_phones(message: PushMessage) -> dict[str, str]:
         return {}
     unread = await conversation_repository.count_unread(message.data.user_id)
     body = {**_expo_message(message), "badge": unread}
-    content = await _post(EXPO_PUSH_SEND_URL, [{"to": token, **body} for token in tokens])
-    answers = list(zip(tokens, ExpoTickets.model_validate_json(content).data, strict=True))
-    await _settle(answers)
-    return {ticket.id: token for token, ticket in answers if ticket.id is not None}
+    return await _send(tokens, body)
 
 
 async def set_badge(user_id: str) -> int:
@@ -72,10 +69,15 @@ async def set_badge(user_id: str) -> int:
     if not tokens:
         return 0
     unread = await conversation_repository.count_unread(user_id)
-    content = await _post(EXPO_PUSH_SEND_URL, [{"to": token, "badge": unread} for token in tokens])
+    return len(await _send(tokens, {"badge": unread}))
+
+
+async def _send(tokens: list[str], body: Mapping[str, object]) -> dict[str, str]:
+    """Send body to every token; return each accepted ticket's id and its push token."""
+    content = await _post(EXPO_PUSH_SEND_URL, [{"to": token, **body} for token in tokens])
     answers = list(zip(tokens, ExpoTickets.model_validate_json(content).data, strict=True))
     await _settle(answers)
-    return sum(ticket.id is not None for _, ticket in answers)
+    return {ticket.id: token for token, ticket in answers if ticket.id is not None}
 
 
 def _expo_message(message: PushMessage) -> dict[str, object]:

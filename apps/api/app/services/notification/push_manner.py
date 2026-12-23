@@ -6,10 +6,9 @@ from app.constants.notifications import (
     PUSH_SOUND_GAP_SECONDS,
     PUSH_SOUND_KEY,
     QUIET_HOURS_EXEMPT,
-    NotificationKind,
     ProactiveMessageClass,
 )
-from app.constants.push_policy import Loudness, PushChannel, PushKind, PushPolicy
+from app.constants.push_policy import Loudness, PushChannel, PushPolicy
 from app.db.redis import redis_cache
 from app.models.push_models import PushMessage
 from app.services.quiet_hours import quiet_hours_end
@@ -18,9 +17,6 @@ from app.workers.queue import enqueue_worker_job
 
 #: What may break through a Focus: everything quiet hours never hold but a reply to the user's own act.
 _INTERRUPTING = QUIET_HOURS_EXEMPT - {ProactiveMessageClass.USER_TRIGGERED}
-_ASKING: frozenset[PushKind] = frozenset(
-    {NotificationKind.APPROVAL, NotificationKind.QUESTION, NotificationKind.ASKS}
-)
 
 
 async def loudness_for(
@@ -34,7 +30,7 @@ async def loudness_for(
     return policy.loudness
 
 
-def android_channel(loudness: Loudness, kind: PushKind) -> PushChannel:
+def android_channel(loudness: Loudness, policy: PushPolicy) -> PushChannel:
     """Return the Android channel that is as loud as the push."""
     match loudness:
         case Loudness.INTERRUPT:
@@ -42,7 +38,7 @@ def android_channel(loudness: Loudness, kind: PushKind) -> PushChannel:
         case Loudness.QUIET:
             return PushChannel.QUIET
         case Loudness.BUZZ:
-            return PushChannel.ASKS if kind in _ASKING else PushChannel.MESSAGES
+            return PushChannel.ASKS if policy.asks else PushChannel.MESSAGES
 
 
 async def queue_push(message: PushMessage) -> None:
