@@ -25,7 +25,6 @@ from app.services.conversation.tell_queue import tell_user
 from app.services.system_workflows.behaviour import SystemTask
 from app.services.system_workflows.definitions import SYSTEM_TASKS_BY_INTEGRATION
 from app.services.system_workflows.definitions.briefing import BRIEFING_SYSTEM_TASKS
-from app.services.system_workflows.recipes import install_recipe
 from app.services.system_workflows.registry import behaviour_of
 from app.services.tasks import writing
 from app.services.tasks.errors import rule_broken
@@ -87,10 +86,9 @@ async def _provision(user: UserDocument, wanted: Sequence[SystemTask]) -> list[S
 
 @unit_of_work
 async def _set_up(user: UserDocument, definition: SystemTask, timezone: str) -> None:
-    """Make one task with its recipe, off when the user's plan does not run it: all of it or nothing."""
+    """Make one task, off when the user's plan does not run it: all of it or nothing."""
     extras = TaskExtras(origin=TaskOrigin.SYSTEM, system_key=definition.key)
     task = await make_task(user.id, await _fitted(definition, user), timezone, extras)
-    await install_recipe(task)
     if not await is_paid(user.id):
         await writing.switch_off_for(user.id, task.id, DeactivationReason.SUBSCRIPTION_LAPSED)
 
@@ -126,7 +124,6 @@ async def reset_to_default(user_id: str, task_id: str) -> None:
         ),
         _zone(user),
     )
-    await install_recipe(await require_task(user_id, task_id))
 
 
 async def _say_what_was_set_up(user_id: str, app: str, made: Sequence[SystemTask]) -> None:

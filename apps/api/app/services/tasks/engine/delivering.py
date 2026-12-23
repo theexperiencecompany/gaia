@@ -1,5 +1,6 @@
 """Telling the user what a run found: now, in their next brief, or not at all."""
 
+from collections.abc import Sequence
 from typing import Final
 
 from app.agents.core.background.todo_run import FinishedTodoRun
@@ -13,8 +14,10 @@ from app.constants.task_work import (
     STANDING_RULES_MAX_CHARS,
 )
 from app.constants.tasks import TASK_RUN_HISTORY, TaskDelivery, TaskDocumentKind
+from app.db.repositories.outbox import outbox_repository
 from app.db.repositories.task_runs import task_run_repository
 from app.db.repositories.tasks import task_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.conversation_log_models import Notice, TodoRun
 from app.models.notification.details_models import TaskNotification
 from app.models.notification.notification_models import (
@@ -24,7 +27,7 @@ from app.models.notification.notification_models import (
     NotificationStatus,
     notification_id,
 )
-from app.models.outbox_models import TaskMessage
+from app.models.outbox_models import Owed, TaskMessage
 from app.models.task_models import TaskDocument, TaskRunDocument
 from app.models.workflow_models import TriggerType
 from app.services.analytics_service import capture
@@ -80,6 +83,25 @@ async def deliver(
     )
     _count_delivery(task, notified, finished.trigger_type, is_repeating=is_repeating)
     return TaskDelivery.NOW
+
+
+@unit_of_work
+async def owe_result(task: TaskDocument, lines: Sequence[str], owed: TaskMessage) -> None:
+    """Have what a fixed job found reach the user the way the task says: in today's brief, now, or not at all.
+
+    owed is the message it is when no brief carries it.
+    """
+    if task.delivery is TaskDelivery.SILENT:
+        return
+    if task.delivery is TaskDelivery.BRIEF and await brief_carries_today(task.user_id):
+        chat_id = await get_or_create_task_conversation(task.user_id, task.id, task.title)
+        await hold_for_brief(
+            task.user_id, HeldSource(BriefItemSource.TASK, task.id, task.title, chat_id), lines
+        )
+        return
+    await outbox_repository.add(
+        [Owed(payload=owed, key=f"{task.id}:{owed.about}")], user_id=task.user_id
+    )
 
 
 async def send_message(owed: TaskMessage) -> None:

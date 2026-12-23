@@ -14,11 +14,10 @@ from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.repositories.tasks import task_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.mail_thread_models import MailDecision, MailThread, ThreadState
-from app.models.outbox_models import Owed, TaskMessage
+from app.models.outbox_models import Owed
 from app.models.task_models import TaskAnswer, TaskDocument, TaskUpdate
 from app.services.hil.utils import untrusted_fence
 from app.services.question_service import close_question, open_question_of
-from app.services.quiet_hours import message_class
 from app.services.tasks.engine.closing import close
 from app.services.tasks.engine.next_look import gaias_check, look_at, stop_looking
 from app.services.tasks.jobs.mail_thread.asking import ask
@@ -157,19 +156,7 @@ async def _owe_the_news(task: TaskDocument, wake: JobRun, look: _Look, asked: st
     message = "\n\n".join(part for part in (look.decision.message.strip(), asked) if part)
     about = look.facts.newest.id if look.facts.is_news else wake.occasion
     await outbox_repository.add(
-        [
-            Owed(
-                payload=TaskMessage(
-                    user_id=task.user_id,
-                    task_id=task.id,
-                    about=about,
-                    message=message,
-                    message_class=message_class(any(e.interrupts_because for e in wake.events)),
-                    trigger_type=wake.trigger_type,
-                ),
-                key=f"{task.id}:{about}",
-            )
-        ],
+        [Owed(payload=wake.message(message, about=about), key=f"{task.id}:{about}")],
         user_id=task.user_id,
     )
 

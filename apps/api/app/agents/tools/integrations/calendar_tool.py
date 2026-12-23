@@ -11,7 +11,6 @@ in {successful, data, error} format automatically.
 import asyncio
 from collections.abc import Coroutine
 from datetime import UTC, datetime, timedelta, tzinfo
-from http import HTTPStatus
 from typing import TypeVar, cast
 
 from composio.types import ExecuteRequestFn
@@ -78,9 +77,6 @@ from shared.py.wide_events import log
 CALENDAR_TOOLKIT = "GOOGLECALENDAR"
 
 _T = TypeVar("_T")
-
-#: Provider statuses for an event that does not exist: 404 for an unknown id, 410 for a deleted one.
-_GONE_STATUSES: frozenset[int] = frozenset({HTTPStatus.NOT_FOUND, HTTPStatus.GONE})
 
 
 def _run_sync(coro: Coroutine[object, object, _T], *, timeout: float | None = None) -> _T:
@@ -495,7 +491,7 @@ def register_calendar_custom_tools(composio: ComposioClient) -> list[str]:
                 )
             except AppError as e:
                 # A deleted event (or a stale recurring-instance id) is an answer, not a failure.
-                if e.status_code in _GONE_STATUSES:
+                if e.status_code in calendar_service.EVENT_GONE_STATUSES:
                     not_found.append(event_ref)
                     continue
                 log.error(
@@ -557,7 +553,7 @@ def register_calendar_custom_tools(composio: ComposioClient) -> list[str]:
                 )
                 deleted.append(event_ref)
             except AppError as e:
-                if e.status_code in _GONE_STATUSES:
+                if e.status_code in calendar_service.EVENT_GONE_STATUSES:
                     not_found.append(event_ref)
                     continue
                 log.error(

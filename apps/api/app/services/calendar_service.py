@@ -1,5 +1,6 @@
 from collections.abc import Mapping
 from datetime import UTC, date, datetime, timedelta
+from http import HTTPStatus
 from typing import cast
 
 from fastapi import HTTPException
@@ -31,6 +32,7 @@ from app.models.calendar_models import (
     GoogleCalendarEventDateTime,
     GoogleCalendarEventResource,
     GoogleCalendarEventsPage,
+    GoogleCalendarEventStanding,
     GoogleCalendarEventWrite,
     GoogleCalendarListEntry,
     GoogleConferenceCreateRequest,
@@ -45,6 +47,8 @@ from shared.py.wide_events import log
 
 CALENDAR_TOOLKIT = "GOOGLECALENDAR"
 _DATE_FORMAT = "%Y-%m-%d"
+#: Provider statuses for an event that does not exist: 404 for an unknown id, 410 for a deleted one.
+EVENT_GONE_STATUSES: frozenset[int] = frozenset({HTTPStatus.NOT_FOUND, HTTPStatus.GONE})
 _EVENT_NOT_FOUND_DETAIL = "Event not found or access denied"
 
 QueryParams = dict[str, str | int]
@@ -806,6 +810,23 @@ def _bound_patch(
         **dict.fromkeys(old),
         **cast("dict[str, object]", bound.model_dump(exclude_none=True)),
     }
+
+
+async def read_calendar_event(
+    user_id: str, calendar_id: str, event_id: str
+) -> GoogleCalendarEventResource | None:
+    """Read one event as it is now; None when it was deleted or cancelled."""
+    try:
+        read = await _proxy(
+            user_id, endpoint=calendar_events_endpoint(calendar_id, event_id), method="GET"
+        )
+    except HTTPException as exc:
+        if exc.status_code in EVENT_GONE_STATUSES:
+            return None
+        raise
+    if GoogleCalendarEventStanding.model_validate(read).is_cancelled:
+        return None
+    return GoogleCalendarEventResource.model_validate(read)
 
 
 async def update_calendar_event(

@@ -74,7 +74,6 @@ from app.models.workflow_execution_models import (
     largest_list_len,
     parse_result,
 )
-from app.services.workflow.playbook.dry_run import DryRun
 from app.services.workflow.playbook.evaluator import (
     NO_ITEM,
     AskAnswers,
@@ -214,7 +213,6 @@ class _Run:
     #: The first deterministic reason a completed step was not trusted.
     suspect: str | None = None
     #: Set on a dry run: only its allowlisted reads reach a tool.
-    dry_run: DryRun | None = None
     position: int = 0
     stopped: bool = False
 
@@ -326,13 +324,8 @@ async def run_playbook(
     conversation_id: str,
     stream_id: str,
     fire: ReplayFire,
-    dry_run: DryRun | None = None,
 ) -> PlaybookRunResult:
-    """Replay playbook and report what happened.
-
-    A dry run calls only its allowlisted reads; every other step answers with what it
-    would have called. A cancel of stream_id stops the replay before its next call.
-    """
+    """Replay playbook and report what happened; a cancel of stream_id stops it before its next call."""
     recent = await task_run_repository.recent_with_trace(
         playbook.task_id, playbook.user_id, limit=PLAYBOOK_SUSPECT_BASELINE_WINDOW
     )
@@ -344,7 +337,6 @@ async def run_playbook(
         trigger=fire.trigger,
         recent_traces=[run.trace for run in recent],
     )
-    run.dry_run = dry_run
     run.instructions = fire.instructions
     space = ToolSpace(tools=run.registry.get_tool_dict())
 
@@ -637,7 +629,7 @@ async def _primary_account_segment(user_id: str, tool_name: str) -> str:
 async def _pre_step_answer(
     playbook: ReplaySubject, run: _Run, call: _StepCall
 ) -> tuple[str | None, ToolMessage | _StepFailure | None]:
-    """Answer a step before it runs: a stop, a dry-run preview, or a prior create.
+    """Answer a step before it runs: a stop, or a prior create.
 
     The doc key rides along so a clean create is kept under it afterwards.
     Lookup failures are reported steps, never raises past the record.
@@ -647,11 +639,6 @@ async def _pre_step_answer(
     if stream_id is not None and await stop_requested(stream_id):
         run.stopped = True
         return None, _StepFailure(call.position, call.tool_name, "the replay was stopped")
-    if run.dry_run is not None and not run.dry_run.runs(call.tool_name, call.args):
-        return None, ToolMessage(
-            content=run.dry_run.would_call(call.tool_name, call.args),
-            tool_call_id=f"dry_run_{call.position}",
-        )
     # Logical create-once, the replay twin of the dispatch guard: the same
     # document must not be created by another run of this task.
     if call.tool_name not in DOC_CREATE_TOOLS:

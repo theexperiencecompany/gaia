@@ -9,9 +9,7 @@ from app.agents.prompts.inbox_desk_prompts import (
     DESK_LEFT_OVER,
     DESK_SENDER_NOTED,
 )
-from app.constants.briefing import BriefItemSource
 from app.constants.error_codes import TASK_RULE_BROKEN
-from app.constants.notifications import ProactiveMessageClass
 from app.constants.task_work import InboxDeskAsk
 from app.constants.tasks import (
     TASK_TITLE_MAX_CHARS,
@@ -22,19 +20,16 @@ from app.constants.tasks import (
     TaskOrigin,
 )
 from app.db.repositories.mail_senders import mail_sender_repository
-from app.db.repositories.outbox import outbox_repository
 from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.tasks import task_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.external_ref_models import ExternalRef, ExternalRefSource
 from app.models.inbox_desk_models import MailKind
-from app.models.outbox_models import Owed, TaskMessage
 from app.models.task_models import DeskProgress, TaskAnswer, TaskDocument, TaskExtras
 from app.schemas.tasks import DueInput, TaskCreateRequest
-from app.services.briefing.held import HeldSource, brief_carries_today, hold_for_brief
 from app.services.canvas_markdown import starting_canvas
-from app.services.conversation_service import get_or_create_task_conversation
 from app.services.tasks import writing
+from app.services.tasks.engine.delivering import owe_result
 from app.services.tasks.jobs.inbox_desk.deciding import DeskDecision, Sorted
 from app.services.tasks.jobs.inbox_desk.reading import DeskFacts
 from app.services.tasks.jobs.shape import JobRun, Writer
@@ -151,7 +146,8 @@ async def _settle(
     if desk is None or desk.completed_at is not None:
         return
     today, report = wake.now.astimezone(wake.zone).date(), decision.report
-    await _tell(desk, wake, lines)
+    if lines:
+        await owe_result(desk, lines, wake.message("\n".join(lines), about=wake.occasion))
     await task_repository.note_desk_progress(
         desk.id,
         DeskProgress(
@@ -171,35 +167,6 @@ async def _settle(
     said = "; ".join(lines) or "nothing to report"
     await add_to_activity(
         desk.user_id, desk.id, f"- {wake.now.isoformat(timespec='seconds')} {said}"
-    )
-
-
-@unit_of_work
-async def _tell(desk: TaskDocument, wake: JobRun, lines: list[str]) -> None:
-    """Put the findings in this morning's brief, or send them when none comes today."""
-    if not lines or desk.delivery is TaskDelivery.SILENT:
-        return
-    if desk.delivery is TaskDelivery.BRIEF and await brief_carries_today(desk.user_id):
-        chat_id = await get_or_create_task_conversation(desk.user_id, desk.id, desk.title)
-        await hold_for_brief(
-            desk.user_id, HeldSource(BriefItemSource.TASK, desk.id, desk.title, chat_id), lines
-        )
-        return
-    await outbox_repository.add(
-        [
-            Owed(
-                payload=TaskMessage(
-                    user_id=desk.user_id,
-                    task_id=desk.id,
-                    about=wake.occasion,
-                    message="\n".join(lines),
-                    message_class=ProactiveMessageClass.ROUTINE,
-                    trigger_type=wake.trigger_type,
-                ),
-                key=f"{desk.id}:{wake.occasion}",
-            )
-        ],
-        user_id=desk.user_id,
     )
 
 

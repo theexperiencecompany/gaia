@@ -16,6 +16,8 @@ from app.models.task_models import (
 from app.models.workflow_execution_models import RunMode
 from app.services.tasks.jobs.inbox_desk.job import INBOX_DESK_JOB
 from app.services.tasks.jobs.mail_thread.job import MAIL_THREAD_JOB
+from app.services.tasks.jobs.meetings.prep import MEETING_PREP_JOB
+from app.services.tasks.jobs.meetings.reminder import MEETING_REMINDER_JOB
 from app.services.tasks.jobs.names import JobName
 from app.services.tasks.jobs.shape import Job, JobRun, Nothing, Writer
 from shared.py.wide_events import log
@@ -57,4 +59,6 @@ def _runs(job: Job[F, D]) -> RunJob:
 JOBS = {
     JobName.MAIL_THREAD: _runs(MAIL_THREAD_JOB),
     JobName.INBOX_DESK: _runs(INBOX_DESK_JOB),
+    JobName.MEETING_PREP: _runs(MEETING_PREP_JOB),
+    JobName.MEETING_REMINDER: _runs(MEETING_REMINDER_JOB),
 }

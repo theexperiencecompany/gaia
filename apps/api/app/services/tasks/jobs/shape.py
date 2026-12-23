@@ -17,10 +17,12 @@ from app.agents.tools.execute.dispatch import ToolSpace, dispatch_config_for, di
 from app.agents.tools.execute.resolver import resolve_tool
 from app.constants.tasks import RunCause
 from app.models.execute_models import AllowedEffect, DispatchErrorKind, Exposure
+from app.models.outbox_models import TaskMessage
 from app.models.task_models import TaskDocument, TaskEventDocument, TaskRunDocument
 from app.models.user_models import UserDocument
 from app.models.workflow_models import TriggerType
 from app.services.hil.policy import call_policy
+from app.services.quiet_hours import message_class
 from app.services.tasks.jobs.names import JobName
 from app.utils.timezone import Timezone
 
@@ -58,6 +60,17 @@ class JobRun:
         if self.run.cause is RunCause.MANUAL:
             return TriggerType.MANUAL
         return TriggerType.TODO_TRIGGER if self.events else TriggerType.SCHEDULED_TODO
+
+    def message(self, words: str, *, about: str) -> TaskMessage:
+        """Write what the run has to say to the user; about names it, so it is said once."""
+        return TaskMessage(
+            user_id=self.task.user_id,
+            task_id=self.task.id,
+            about=about,
+            message=words,
+            message_class=message_class(any(event.interrupts_because for event in self.events)),
+            trigger_type=self.trigger_type,
+        )
 
 
 @dataclass(frozen=True, slots=True)

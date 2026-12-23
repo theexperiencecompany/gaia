@@ -171,6 +171,16 @@ class GoogleCalendarEventResource(GooglePassthroughModel):
         return sum(1 for a in self.attendees or [] if not a.is_self and not a.resource)
 
 
+class GoogleCalendarEventStanding(BaseModel):
+    """Whether an event still stands: Google keeps a cancelled one readable for a while."""
+
+    status: str | None = None
+
+    @property
+    def is_cancelled(self) -> bool:
+        return self.status == "cancelled"
+
+
 class GoogleCalendarEventsPage(BaseModel):
     """One page of Google's ``events.list`` response.
 
