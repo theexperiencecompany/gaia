@@ -35,6 +35,7 @@ PRIYA = "Priya <priya@lakeside.in>"
 _NOTHING_MORE = MailDecision(
     state=ThreadState.NEEDS_REPLY,
     act_by=None,
+    known="",
     reply_needs=ReplyNeeds.NOTHING,
     draft=DraftChange.KEEP,
     draft_text="",
