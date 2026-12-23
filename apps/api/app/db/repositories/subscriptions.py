@@ -82,7 +82,7 @@ class SubscriptionsRepository(PostgresRepository[SubscriptionDocument, Subscript
         """
         return await self._one(
             self._insert_statement(document)
-            .on_conflict_do_nothing(index_elements=[SubscriptionRow.dodo_subscription_id])
+            .on_conflict_do_nothing()
             .returning(*self._document_columns())
         )
 
