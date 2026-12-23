@@ -36,6 +36,8 @@
 #                            hide its change. See SHIPPED_TAG below.
 #   mark-shipped             Move ci/shipped to $GITHUB_SHA if it is still
 #                            master's tip. ci.yml's mark-shipped job only.
+#   stranded <sha>           stranded=true when <sha> is master's tip and not
+#                            marked shipped: nothing newer will deploy it.
 #
 # `base` — WHY THIS EXISTS. For a PR in a native GitHub stack, the
 # `pull_request` event payload carries the STACK'S TRUNK as base.ref, not the
@@ -487,6 +489,17 @@ cmd_mark_shipped() {
   echo "changes.sh: ${SHIPPED_TAG} -> ${sha}"
 }
 
+# A failed read fails the step: "not stranded" is never a guess.
+cmd_stranded() {
+  local repo="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}" sha="${1:?usage: changes.sh stranded <sha>}" tip shipped stranded=false
+  : "${GITHUB_OUTPUT:?GITHUB_OUTPUT is required}"
+  tip="$(gh api "repos/${repo}/git/ref/heads/master" --jq .object.sha)"
+  shipped="$(gh api "repos/${repo}/git/ref/tags/${SHIPPED_TAG}" --jq .object.sha)"
+  [[ "$tip" == "$sha" && "$shipped" != "$sha" ]] && stranded=true
+  echo "stranded=$stranded" >> "$GITHUB_OUTPUT"
+  echo "changes.sh: ${sha:0:8} stranded=$stranded (master ${tip:0:8}, ${SHIPPED_TAG} ${shipped:0:8})"
+}
+
 usage() {
   sed -n '2,39p' "$0" >&2
 }
@@ -503,6 +516,7 @@ main() {
     scoped)        cmd_scoped "$@" ;;
     shipped-base)  cmd_shipped_base "$@" ;;
     mark-shipped)  cmd_mark_shipped "$@" ;;
+    stranded)      cmd_stranded "$@" ;;
     *)
       echo "changes.sh: unknown subcommand '${sub}'" >&2
       usage

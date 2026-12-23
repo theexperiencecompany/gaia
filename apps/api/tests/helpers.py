@@ -77,6 +77,7 @@ from app.constants.chat import ConversationSource
 from app.constants.db import LANGGRAPH_SETUP_LOCK_ID
 from app.constants.trigger_gates import GateKind
 import app.db.postgresql as postgresql_module
+from app.db.redis import redis_cache
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
@@ -1411,3 +1412,42 @@ def overlapping(
         return result
 
     return meet
+
+
+class DroppingPubSub:
+    """A subscription that acknowledges, hands out its queued messages, then loses its connection."""
+
+    def __init__(self, messages: list[object], *, hang: bool = False) -> None:
+        self._messages = [{"type": "subscribe", "data": 1}, *messages]
+        self._hang = hang
+        self.subscribed: list[str] = []
+        self.closed = False
+
+    async def subscribe(self, channel: str) -> None:
+        self.subscribed.append(channel)
+
+    async def get_message(self, *, timeout: float | None) -> object:
+        # A real read that waits forever suspends; one that polls would starve this test.
+        assert timeout is None
+        if self._messages:
+            return self._messages.pop(0)
+        if self._hang:
+            await asyncio.Event().wait()
+        raise ConnectionError("connection lost")
+
+    async def aclose(self) -> None:
+        self.closed = True
+        raise RuntimeError("socket already closed")
+
+
+@contextmanager
+def subscriptions(*pubsubs: DroppingPubSub) -> Generator[None]:
+    """Hand out one of pubsubs per subscribe, in order."""
+    queue = list(pubsubs)
+
+    class Client:
+        def pubsub(self) -> DroppingPubSub:
+            return queue.pop(0)
+
+    with patch.object(redis_cache, "redis", Client()):
+        yield

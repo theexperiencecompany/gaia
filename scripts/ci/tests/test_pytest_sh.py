@@ -20,6 +20,7 @@ import pytest
 from sandbox import VERDICT_FILES
 
 CI = Path(__file__).parent.parent
+FORKS = CI.parent.parent / "apps" / "api" / "tests" / "_harness" / "forks.py"
 
 
 def _git(root: Path, *args: str) -> None:
@@ -340,8 +341,8 @@ def test_a_test_that_fails_twice_is_a_genuine_failure(tmp_path: Path) -> None:
 
 # --- slice: the merge queue's one retry of what its diff cannot reach ---------
 
-# The real pytest behind `uv run --frozen pytest`, so xdist, the flake gate's
-# rerun and the retry's fresh process all happen for real. It keeps the two
+# The real pytest behind `uv run --frozen pytest`, so the forked workers, the flake
+# gate's rerun and the retry's fresh process all happen for real. It keeps the three
 # plugins the harness environment has and drops the suite's others and their seeds.
 REAL_PYTEST_UV_STUB = f"""\
 #!/usr/bin/env bash
@@ -352,7 +353,7 @@ args=() plugin=0
 for a in "$@"; do
   if [ "$plugin" = 1 ]; then
     plugin=0
-    case "$a" in xdist|pytest_rerunfailures) args+=(-p "$a") ;; esac
+    case "$a" in xdist|pytest_rerunfailures|tests._harness.forks) args+=(-p "$a") ;; esac
     continue
   fi
   case "$a" in -p) plugin=1 ;; --randomly-seed=*|--hypothesis-seed=*) ;; *) args+=("$a") ;; esac
@@ -360,7 +361,7 @@ done
 exec {sys.executable} -m pytest "${{args[@]}}"
 """
 
-# State an xdist worker carries fails it twice in that worker (its first run and
+# State a worker carries fails it twice in that worker (its first run and
 # the flake gate's rerun), as a row another test leaked into a worker's database does.
 WORKER_STATE_TEST = """\
 import os
@@ -374,7 +375,10 @@ def test_worker_state():
 def _queue_slice(tmp_path: Path, test_body: str, event: str) -> subprocess.CompletedProcess[str]:
     """Run a slice whose map says the diff (none: HEAD is the map's commit) reaches nothing."""
     root = _repo_with_selector(tmp_path)
-    (root / "apps" / "api" / "tests" / "test_state.py").write_text(test_body)
+    tests = root / "apps" / "api" / "tests"
+    (tests / "test_state.py").write_text(test_body)
+    (tests / "_harness").mkdir()
+    shutil.copy(FORKS, tests / "_harness" / "forks.py")
     _git(root, "-c", "user.email=t@t", "-c", "user.name=t", "add", "-A")
     _git(root, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "state")
     head = subprocess.run(

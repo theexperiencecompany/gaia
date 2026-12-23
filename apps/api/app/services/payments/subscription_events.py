@@ -6,11 +6,12 @@ nothing else writes status, billing dates, the plan-cache drop, subscription:* a
 the automation pause and resume: three call sites each doing their own version left a
 recovered subscription lapsed and double-counted a replayed activation.
 
-An event older than the row's last applied one is stale and ignored; one that changes
-nothing writes and captures nothing; what changed decides the side effects, once per
-transition. What must not be lost (the welcome email, the automation moves, the paid-state
-sync) is an outbox row written in the change's own transaction (app/services/outbox/); only
-the plan-cache drop and analytics run after commit.
+Each event holds the row while it decides, so two reports of one subscription take turns. One
+older than the last the row has seen is stale and ignored; one that changes nothing moves only
+the row's clock; what changed decides the side effects, once per transition. What must not be
+lost (the welcome email, the automation moves, the paid-state sync) is an outbox row written in
+the change's own transaction (app/services/outbox/); only the plan-cache drop and analytics run
+after commit.
 """
 
 from collections.abc import Awaitable, Callable
@@ -346,7 +347,8 @@ async def sync_paid_person_properties(request: PaidPersonSync) -> None:
 
 
 @unit_of_work
-async def _create_row(event: SubscriptionEvent) -> SubscriptionEventResult:
+async def _create_row(event: SubscriptionEvent) -> SubscriptionEventResult | None:
+    """Write the row for a subscription GAIA has not seen; None when another report of it just did."""
     data = event.data
     user_id = await resolve_subscription_owner(data)
     if not user_id:
@@ -357,7 +359,7 @@ async def _create_row(event: SubscriptionEvent) -> SubscriptionEventResult:
         return SubscriptionEventResult(SubscriptionEventOutcome.NO_OWNER, None)
 
     now = datetime.now(UTC)
-    await subscription_repository.create(
+    created = await subscription_repository.create_if_absent(
         SubscriptionDocument(
             dodo_subscription_id=data.subscription_id,
             user_id=user_id,
@@ -379,6 +381,8 @@ async def _create_row(event: SubscriptionEvent) -> SubscriptionEventResult:
             updated_at=now,
         )
     )
+    if created is None:
+        return None
     await outbox_repository.add(_owed_by_activation(event, user_id), user_id=user_id)
     current_unit().after_commit(partial(_after_activation, event, user_id))
     log.info(f"{LogTag.PAYMENT} Subscription activated", subscription_id=data.subscription_id)
@@ -490,10 +494,14 @@ async def apply_subscription_event(event: SubscriptionEvent) -> SubscriptionEven
     not, so the caller can decide whether the activation may still be on its way.
     """
     data = event.data
-    row = await subscription_repository.get_by_dodo_id(data.subscription_id)
+    row = await subscription_repository.get_by_dodo_id(data.subscription_id, lock=True)
+    if row is None and event.kind is SubscriptionEventKind.ACTIVATED:
+        created = await _create_row(event)
+        if created is not None:
+            return created
+        # The webhook and the payment's own confirmation arrive together: the other one won.
+        row = await subscription_repository.get_by_dodo_id(data.subscription_id, lock=True)
     if row is None:
-        if event.kind is SubscriptionEventKind.ACTIVATED:
-            return await _create_row(event)
         # Whether a missing row is an error is the caller's call: it may still be on its way.
         log.set_ns(
             "payment",
@@ -518,6 +526,12 @@ async def apply_subscription_event(event: SubscriptionEvent) -> SubscriptionEven
 
     changes = _changes(row, DESIRED_STATE[event.kind](event.data))
     if not changes.model_fields_set:
+        # Without this, an older event arriving next would look newer than the row and win.
+        await subscription_repository.apply_update_by_dodo_id(
+            data.subscription_id,
+            SubscriptionUpdate(last_event_at=event.occurred_at),
+            if_not_newer_than=event.occurred_at,
+        )
         log.info(
             f"{LogTag.PAYMENT} Subscription already in the reported state",
             event_kind=event.kind.value,
@@ -526,9 +540,7 @@ async def apply_subscription_event(event: SubscriptionEvent) -> SubscriptionEven
         )
         return SubscriptionEventResult(SubscriptionEventOutcome.UNCHANGED, row.user_id)
 
-    # The staleness rule again, as a condition on the write: row is a snapshot, and
-    # a second delivery can apply a newer event between that read and this write.
-    # Matching on the id alone would let this older patch land on top of it.
+    # The staleness rule again, as a condition on the write itself.
     applied = await subscription_repository.apply_update_by_dodo_id(
         data.subscription_id,
         changes.model_copy(update={"last_event_at": event.occurred_at}),

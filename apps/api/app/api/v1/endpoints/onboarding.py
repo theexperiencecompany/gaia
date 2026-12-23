@@ -11,7 +11,7 @@ from app.constants.todos import ONBOARDING_TODO_LIMIT
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.users import user_repository
 from app.db.repositories.workflows import workflow_repository
-from app.decorators import require_active_subscription, tiered_rate_limit
+from app.decorators import enforce_tiered_limit, require_active_subscription
 from app.models.onboarding_models import (
     ConfirmedSocialProfile,
     OnboardingPhaseUpdateResponse,
@@ -469,7 +469,6 @@ async def save_writing_style(
         }
     ),
 )
-@tiered_rate_limit("onboarding_generation")
 async def regenerate_writing_style_example(
     request: WritingStyleRegenerateRequest,
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
@@ -480,6 +479,8 @@ async def regenerate_writing_style_example(
     # /api/v1/onboarding is a free prefix, so this LLM route gates itself with
     # the same fail-closed check the middleware runs everywhere else.
     await require_active_subscription(user_id, feature="regenerate_writing_style_example")
+    # After the gate, so someone without Pro hears that and not about a limit.
+    await enforce_tiered_limit(user_id, "onboarding_generation")
     try:
         example = await regenerate_example_for_style(
             summary=request.edited_summary.strip(),
