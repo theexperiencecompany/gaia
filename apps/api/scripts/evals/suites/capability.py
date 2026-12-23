@@ -17,10 +17,13 @@ passing silently. score.gates picks which checks decide pass/fail.
 from __future__ import annotations
 
 import asyncio
+import atexit
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
+import shutil
+import tempfile
 from typing import TYPE_CHECKING, ClassVar, cast, override
 from unittest.mock import patch
 import uuid
@@ -100,6 +103,22 @@ def _patch_agent_callbacks() -> None:
     _CALLBACK_PATCHED = True
 
 
+def _mount_workspace() -> None:
+    """Give the process the workspace volume production mounts, as a folder of its own.
+
+    Without one a plain file read starts a cloud sandbox, and a run met the account's limit of 20.
+    """
+    from app.config.settings import settings
+    from app.services import _vfs_scheduler, account_fs, workspace_sync
+    from app.services.storage import juicefs
+
+    root = tempfile.mkdtemp(prefix="gaia-bench-")
+    atexit.register(shutil.rmtree, root, ignore_errors=True)
+    patch.object(settings, "JUICEFS_HOST_MOUNT_PATH", root).start()
+    for module in (juicefs, workspace_sync, _vfs_scheduler, account_fs):
+        patch.object(module, "_is_mounted", lambda: True).start()
+
+
 async def _bootstrap_app() -> None:
     """Register lazy providers and eager services the app startup would run."""
     from app.core.provider_registration import boot_process
@@ -113,6 +132,7 @@ async def _bootstrap_app() -> None:
     from app.services.conversation.runtime import install_runtime_ports
     from app.services.integrations.catalogue import load_integration_catalogue
 
+    _mount_workspace()
     boot_process()
     install_runtime_ports(build_runtime_ports())
     await asyncio.gather(
