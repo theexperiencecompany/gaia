@@ -48,7 +48,7 @@ Styling: the dark-card pattern in `DESIGN.md` (outer `rounded-2xl bg-card p-4`, 
 
 ## Gotchas
 
-- **Tool cards and OpenUI render outside the bubble, never inside.** `imessage-from-them` background is `#27272a` (zinc-800), the same as a card's outer container, so a card placed inside the bubble is invisible. The mixed-part branch in `TextBubble` exists solely to lift openui segments out of the bubble. Cards are always siblings of bubbles, not children.
+- **Tool cards and OpenUI render outside the bubble, never inside.** `imessage-from-them` background is `card`, the same as a card's outer container, so a card placed inside the bubble is invisible. The mixed-part branch in `TextBubble` exists solely to lift openui segments out of the bubble. Cards are always siblings of bubbles, not children.
 - **A tool with no entry in `CARD_RENDERERS`** silently renders nothing. If a card does not appear, look there first.
 - **Card classes are read twice.** The web compiles them as they are; the phone splits them into box and text styles (`cards/native-classes.ts`). A class that only means something to a browser (`sticky`, a CSS mask) does nothing on the phone, so do not let a card depend on one.
 - **`GROUPED_TOOL_CARDS` changes your data shape.** A grouped renderer gets `Data[]` (or `Data[][]` for already-batched payloads like `email_fetch_data`); flatten/dedup inside the renderer as the existing entries do.

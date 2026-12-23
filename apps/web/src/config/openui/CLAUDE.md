@@ -61,8 +61,8 @@ agent (`openui_prompts.py`) reads that artifact and prepends GAIA's SURFACE POLI
 ## 5. Styling contract
 
 OpenUI renders **outside** the `imessage-bubble` wrapper (both use `bg-card`, so inside is
-invisible). react-ui components are themed via `theme.ts`; GAIA components use the same zinc
-tokens (`rounded-2xl`, zinc-800 outer / zinc-900 inner, borderless). Status colors: emerald /
+invisible). react-ui components are themed via `theme.ts`; GAIA components use the same surface
+roles (`rounded-2xl`, `card` outer / `inset` inner, borderless). Status colors: emerald /
 amber / red / blue. Primary `#00bbff`.
 
 ## 6. Actions

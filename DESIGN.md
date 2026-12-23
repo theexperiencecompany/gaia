@@ -520,7 +520,7 @@ On any HeroUI component or GAIA wrapper you may use layout utilities: `w-*`, `h-
 | `placeholder` | field placeholder colour | the tone scale, `dim` to `ghost` | `inputVariants` |
 | `tint` | strength of a soft fill | `default` (20%), `light` (15%) | `GaiaButton tint=`, `chipVariants` |
 | `inset` | a button's horizontal padding | `default`, `tight` (8px), `none` | `GaiaButton inset=` |
-| `surface` | the surface an element is, or sits on | overlays: `raised` (zinc-800), `secondary` (#1a1a1a), `bare` (no body, padding or shadow: the content is its own card), and v2's coloured tooltips `accent`, `foreground`, `danger`; dividers: `raised` (on a zinc-800 card) | `overlayVariants`, `separatorVariants` |
+| `surface` | the surface an element is, or sits on | overlays: `raised`, `secondary` (#1a1a1a), `bare` (no body, padding or shadow: the content is its own card), and v2's coloured tooltips `accent`, `foreground`, `danger`; dividers: `raised` (on a card) | `overlayVariants`, `separatorVariants` |
 | `density` | an accordion's vertical rhythm | `default`, `compact`, `flush` | `accordionVariants` |
 | `labelPlacement` | where a field's label sits | `outside`, `inside` (v2's 56px field) | `fieldVariants` |
 | `is*` | a boolean state | `isSelected`, `isBordered` | `chipVariants`, `avatarVariants` |
@@ -571,7 +571,7 @@ GAIA composes from **HeroUI v3** (`@heroui/react`) for every control and overlay
 
 ### Chat Bubbles
 
-`.imessage-bubble` (`apps/web/src/app/styles/globals.css`) is shared by bot (`imessage-from-them`, zinc-800) and user (`imessage-from-me`, primary) bubbles. Never override its padding per call site.
+`.imessage-bubble` (`apps/web/src/app/styles/base.css`) is shared by bot (`imessage-from-them`, `card`) and user (`imessage-from-me`, primary) bubbles. Never override its padding per call site.
 
 | Property | Value | Why |
 |---|---|---|
@@ -671,7 +671,7 @@ Every control and overlay. "How to write frontend code" above lists the wrappers
 
 | Component | Standard usage |
 |---|---|
-| `GaiaButton` | Every button. `default-solid` (zinc-700) is the neutral filled button for secondary actions on dark cards, where HeroUI's `tertiary` (zinc-800) disappears into the card; `default-soft` is v2's flat button (zinc-700 at 40%); `success-soft` / `warning-soft` / HeroUI's `danger-soft` are status text on its tint; `accent-soft` is a highlighted non-primary action; `text` is the small inline text action |
+| `GaiaButton` | Every button. `default-solid` (`control`) is the neutral filled button for secondary actions on dark cards, where HeroUI's `tertiary` (`card`) disappears into the card; `default-soft` is v2's flat button (a see-through grey); `success-soft` / `warning-soft` / HeroUI's `danger-soft` are status text on its tint; `accent-soft` is a highlighted non-primary action; `text` is the small inline text action |
 | `Chip` | Status badges · `variant="soft"` with `color`, text in `<Chip.Label>` |
 | `Accordion` | Expandable card sections · `accordionVariants` |
 | `Tabs` | Tabbed card content · `tabsVariants` |
@@ -696,7 +696,7 @@ v2's sizes on v3's components: each value is a `--gaia-*` token in `apps/web/src
 | Field height | 32px (`inputVariants({ size: "sm" })`) | 40px; 56px with the label inside | |
 | Checkbox control | 20px, 8px gap to its label | | |
 
-Buttons use font-weight 400. Field text is 14px at every width and field placeholders v2's foreground-500, zinc-400 in dark (`--field-placeholder`). List and menu items are 34px rows on an 8px radius. Overlays keep v2's radii: popover, select, dropdown and modal 14px, tooltip 12px. Dividers are the translucent `--separator` (white at 15%). Tables have 8px by 12px cells, no row rules, and the selected row on `--default-soft`. A danger menu item is red whether or not its text sits in a Label. Modals wider than 32rem take `modalVariants({ size })` on `Modal.Dialog` and no size on the Container.
+Buttons use font-weight 400. Field text is 14px at every width and field placeholders v2's foreground-500 (`--field-placeholder`). List and menu items are 34px rows on an 8px radius. Overlays keep v2's radii: popover, select, dropdown and modal 14px, tooltip 12px. Dividers are the translucent `--separator` (white at 15%). Tables have 8px by 12px cells, no row rules, and the selected row on `--default-soft`. A danger menu item is red whether or not its text sits in a Label. Modals wider than 32rem take `modalVariants({ size })` on `Modal.Dialog` and no size on the Container.
 
 ### Overlay Hierarchy
 
