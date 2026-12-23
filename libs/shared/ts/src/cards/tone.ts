@@ -33,6 +33,7 @@ export const toneVariants = tv({
     selectedTone: {
       ink: "data-[selected=true]:text-ink",
       strong: "data-[selected=true]:text-ink-strong",
+      "on-accent": "data-[selected=true]:text-accent-foreground",
     },
     brand: {
       x: "text-x-blue",

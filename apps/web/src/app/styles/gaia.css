@@ -396,7 +396,7 @@
   }
   /* A chip on a GlowBackdrop: light's soft accent would be blue on blue. */
   .gaia-chip-on-glow {
-    --accent-soft: light-dark(rgb(255 255 255 / 0.65), rgb(0 187 255 / 0.2));
+    --accent-soft: var(--color-accent-on-glow);
   }
 
   /* ComboBoxInput (components/shared/ComboBoxInput.tsx): start/end content sits
@@ -908,7 +908,7 @@
   }
   .gaia-overlay-danger {
     --overlay: var(--danger);
-    color: #ffffff;
+    color: var(--color-on-dark);
   }
   /* v2's popover content: 4px by 10px around its body (v3: 16px). */
   .popover__dialog {

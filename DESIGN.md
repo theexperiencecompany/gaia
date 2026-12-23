@@ -287,7 +287,7 @@ Use on layout surfaces and standard components. Switch automatically between lig
 
 ### Colour roles
 
-A component names the job a colour does, never a shade. The values are written once, in `libs/shared/ts/src/styles/colors.css`, and web and mobile both read them. Biome rejects `zinc`, `gray`, `slate`, `neutral` and `stone` classes, and any opacity on a surface.
+A component names the job a colour does, never a shade. The values are written once, in `libs/shared/ts/src/styles/colors.css`, and web and mobile both read them. The linters reject everything else, wherever it is written: a class, a constant, a prop, a style, an animation, a canvas or a stylesheet. That covers shades (`zinc-800`, `white`, `black/40`), values (`#fff`, `rgb()`), faded ink and faded surfaces, `dark:` or `light:` on a colour, a class name glued together from a variable, and a `z-index` above 40 without a name. `src/__tests__/design-lint.test.ts` plants one of each and fails if a linter lets it through; a new loophole is added there first.
 
 | Class | Use it for |
 |---|---|
@@ -912,6 +912,8 @@ const cardVariants = tv({
 Every screen works in both themes, and a component never asks which one it is in. Each colour role holds its light and its dark value on one line, `--color-card: light-dark(#f2f0ed, #27272a)`, in `libs/shared/ts/src/styles/colors.css`, for web and mobile alike. A visitor gets the theme their device is set to, on every page; Settings, Preferences overrides it for that device.
 
 - **Words and icons**: words read `--text-color-*`, which light darkens; the icon beside them keeps the full colour (`apps/web/src/app/styles/roles.css`).
+- **The same in both themes**: `on-bright` and `on-dark` for words on a fill that never changes, `sheet` for a document or QR code, `paper` for print, `void` for the black behind a photo, `scrim` and `gleam` (faded, `bg-scrim/40`) to darken or light a picture.
+- **A logo, a copy of another app, a picture or a colour the user picks** keeps raw values, in a file `biome.json` lists under `no-color-value`.
 - **On a photo or solid black**: put `on-media` on the area. Everything inside keeps its dark colours.
 - **A colour somebody picked** (calendar, project): `style={{ "--picked": color }}` with `bg-picked`, `bg-picked-soft`, `text-picked`.
 - **A canvas** cannot read a variable: `roleColor("card")` from `@/lib/theme/roleColor`.

@@ -9,7 +9,6 @@
 # apps/web/src/app/styles/gaia.css.
 #
 # This file only ever shrinks. A line that no longer matches anything is
-# reported as removable and does not fail the gate.
 
 # padding: a one-off inset no shared size or inset step reproduces
 apps/web/src/components/common/MarkdownViewerModal.tsx:Modal.Body:py-4
@@ -69,11 +68,7 @@ apps/web/src/features/settings/components/providers/ProviderFeatureList.tsx:Acco
 apps/web/src/features/workflows/components/shared/UnifiedWorkflowCard.tsx:Tooltip.Content:rounded-3xl
 apps/web/src/layouts/SidebarLayout.tsx:Kbd:rounded-md
 
-# selected, hover or group-hover text on a control with no such tone dimension
-apps/web/src/features/workflows/components/workflow-modal/WorkflowRightPanel.tsx:Tabs.Tab:data-[selected]:text-black
-
 # unique v2 fill or text: no other site shares it
-apps/web/src/features/chat/components/bubbles/bot/SearchedImageDialog.tsx:Modal.Dialog:text-foreground
 apps/web/src/features/desktop-popup/components/PopupComposer.tsx:InputGroup:bg-transparent
 apps/web/src/features/workflows/components/workflow-modal/WorkflowIconPicker.tsx:Input:bg-transparent
 apps/web/src/features/integrations/components/MCPIntegrationModal.tsx:Modal.Dialog:rounded-2xl

@@ -60,7 +60,8 @@ export default function WorkflowRightPanel({
             id="steps"
             className={toneVariants({
               tone: "muted",
-              className: "font-medium data-[selected]:text-on-bright",
+              selectedTone: "on-accent",
+              className: "font-medium",
             })}
           >
             Steps
@@ -70,7 +71,8 @@ export default function WorkflowRightPanel({
             id="history"
             className={toneVariants({
               tone: "muted",
-              className: "font-medium data-[selected]:text-on-bright",
+              selectedTone: "on-accent",
+              className: "font-medium",
             })}
           >
             <div className="flex items-center gap-2">
