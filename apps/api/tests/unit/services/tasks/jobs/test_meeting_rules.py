@@ -35,6 +35,7 @@ def _people(*emails: str) -> list[Guest]:
         ("me@GAIA.dev", ["alice@acme.com", "bo@gmail.com"]),
         # Two people on gmail.com share no company.
         ("me@gmail.com", ["raj@gaia.dev", "alice@acme.com", "bo@gmail.com"]),
+        ('"me@work"@acme.com', ["raj@gaia.dev", "bo@gmail.com"]),
     ],
 )
 def test_who_is_from_outside_is_told_by_company(own: str, outside: list[str]) -> None:
@@ -46,15 +47,22 @@ def test_who_is_from_outside_is_told_by_company(own: str, outside: list[str]) ->
     ("message", "work", "problem"),
     [
         ("", "", "message is empty"),
-        ("word " * (MEETING_BRIEF_MAX_WORDS + 1), "", "over"),
+        (
+            "word " * (MEETING_BRIEF_MAX_WORDS + 1),
+            "",
+            f"message has {MEETING_BRIEF_MAX_WORDS + 1} words, over {MEETING_BRIEF_MAX_WORDS}",
+        ),
         ("See https://acme.com/other", "", "the link https://acme.com/other is not in the facts"),
-        ("Fine", "Make a deck", "asked for nothing beyond"),
+        (
+            "Fine",
+            "Make a deck",
+            "the user asked for nothing beyond the briefing, so work is empty",
+        ),
     ],
 )
 def test_a_briefing_that_does_not_hold_goes_back(message: str, work: str, problem: str) -> None:
     answer = MeetingBrief(message=message, work=work)
-    (found,) = brief_problems(answer, "https://acme.com", has_own_words=False)
-    assert problem in found
+    assert brief_problems(answer, "https://acme.com", has_own_words=False) == [problem]
 
 
 def test_a_briefing_that_holds_is_kept() -> None:
