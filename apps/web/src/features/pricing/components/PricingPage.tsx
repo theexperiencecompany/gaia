@@ -39,20 +39,20 @@ export default function PricingPage({
       <div className="absolute inset-0 top-0 z-0 h-[90vh] w-full light:max-sm:h-[62vh]">
         {/* The photo is dark in both themes; the fade below it belongs to the page. */}
         <div className="absolute inset-0 bg-black">
-        <Image
-          src={wallpapers.pricing.webp}
-          alt="GAIA Pricing page Wallpaper"
-          sizes="100vw"
-          priority
-          width={PRICING_WALLPAPER.width}
-          height={PRICING_WALLPAPER.height}
-          className="absolute inset-0 aspect-video h-full w-full object-cover object-bottom opacity-80 light:opacity-70"
-        />
-        {/* Above the photo but below the fade, so the grain stops where the
+          <Image
+            src={wallpapers.pricing.webp}
+            alt="GAIA Pricing page Wallpaper"
+            sizes="100vw"
+            priority
+            width={PRICING_WALLPAPER.width}
+            height={PRICING_WALLPAPER.height}
+            className="absolute inset-0 aspect-video h-full w-full object-cover object-bottom opacity-80 light:opacity-70"
+          />
+          {/* Above the photo but below the fade, so the grain stops where the
             wallpaper does instead of speckling the solid background. Heavier
             than the shared default — this wallpaper is bright and soft-focus,
             so it swallows grain the darker blog artwork shows readily. */}
-        <GrainOverlay variant="strong" />
+          <GrainOverlay variant="strong" />
         </div>
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[40vh] bg-linear-to-t from-background via-background to-transparent light:h-[9vh] light:via-transparent" />
       </div>
