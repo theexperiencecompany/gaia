@@ -134,6 +134,29 @@ async def send_pro_subscription_email(
         raise
 
 
+async def send_apple_ended_email(
+    *, user_name: str | None, user_email: str, user_id: str, price: str, idempotency_key: str
+) -> None:
+    """Tell someone their Pro through Apple ended, and what it costs on the web."""
+    await send_email(
+        EmailMessage(
+            sender=FOUNDER_SENDER,
+            to=[user_email],
+            subject="Your GAIA Pro through Apple has ended",
+            html=render_email_template(
+                "apple_ended.html",
+                user_name=user_name,
+                price=price,
+                pricing_url=f"{settings.FRONTEND_URL}/pricing",
+                contact_email=CONTACT_EMAIL,
+            ),
+            reply_to=CONTACT_EMAIL,
+            idempotency_key=idempotency_key,
+        )
+    )
+    log.info(f"{LogTag.MAIL} Apple-ended email sent", user={"id": user_id})
+
+
 async def send_paying_twice_email(
     *, user_name: str | None, user_email: str, user_id: str, idempotency_key: str
 ) -> None:

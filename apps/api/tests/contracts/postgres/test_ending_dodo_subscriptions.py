@@ -118,15 +118,20 @@ async def test_buying_with_apple_ends_the_web_subscription_that_was_on_hold(
     mailed.assert_not_awaited()
 
 
-async def test_someone_paying_both_is_told_once_and_nothing_is_ended_for_them(
-    pg_engine: AsyncEngine, make_user: MakeUser, dodo: FakeDodo, mailed: AsyncMock
-) -> None:
+async def _payer(engine: AsyncEngine, make_user: MakeUser) -> str:
     user_id = await make_user(new_object_id())
-    async with pg_engine.begin() as connection:
+    async with engine.begin() as connection:
         await connection.execute(
             text("UPDATE users SET email = 'payer@example.com', name = 'Ada L' WHERE id = :id"),
             {"id": user_id},
         )
+    return user_id
+
+
+async def test_someone_paying_both_is_told_once_and_nothing_is_ended_for_them(
+    pg_engine: AsyncEngine, make_user: MakeUser, dodo: FakeDodo, mailed: AsyncMock
+) -> None:
+    user_id = await _payer(pg_engine, make_user)
     await _has(user_id, "sub_web", ACTIVE)
     await _has(user_id, "2000000001", ACTIVE)
 
@@ -166,6 +171,33 @@ async def test_nobody_else_is_written_to_or_loses_a_subscription(
 
     assert dodo.ended == []
     mailed.assert_not_awaited()
+
+
+@pytest.mark.parametrize("is_back", [False, True])
+async def test_someone_whose_apple_plan_ended_is_told_the_web_price_unless_back_on_pro(
+    pg_engine: AsyncEngine, make_user: MakeUser, mailed: AsyncMock, is_back: bool
+) -> None:
+    user_id = await _payer(pg_engine, make_user)
+    await _has(user_id, "2000000001", SubscriptionStatus.EXPIRED)
+    if is_back:
+        await _has(user_id, "sub_web", ACTIVE)
+    plan = MagicMock(amount=3000, currency="USD")
+
+    with patch.object(payment_service, "get_pro_plan", AsyncMock(return_value=plan)):
+        await EFFECTS[OutboxEffect.APPLE_ENDED_EMAIL](
+            {"user_id": user_id, "subscription_id": "2000000001"}
+        )
+
+    if is_back:
+        mailed.assert_not_awaited()
+        return
+    [sent] = mailed.await_args_list
+    message = sent.args[0]
+    assert message.to == ["payer@example.com"]
+    assert message.idempotency_key == "apple-ended-email:2000000001"
+    assert "30.00 USD a month" in message.html
+    assert "/pricing" in message.html
+    assert "Hey Ada," in message.html
 
 
 async def test_a_leaving_user_is_billed_by_dodo_for_nothing_more(

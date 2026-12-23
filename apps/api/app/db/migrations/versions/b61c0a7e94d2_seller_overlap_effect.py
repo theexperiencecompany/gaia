@@ -1,4 +1,4 @@
-"""Let the outbox owe the check that someone is not paying two sellers.
+"""Let the outbox owe what a second seller brings: the overlap check and the word that Apple's ended.
 
 Revision ID: b61c0a7e94d2
 Revises: dfd3254192b4
@@ -17,7 +17,12 @@ depends_on: str | Sequence[str] | None = None
 _CHECK = "outbox_effect_check"
 _BEFORE = (
     "'inbox_desk_provision', 'paid_person_sync', 'provider_account_revoke',"
-    " {}'subscription_welcome_email', 'subscription_workflow_sync', 'support_emails'"
+    " 'subscription_welcome_email', 'subscription_workflow_sync', 'support_emails'"
+)
+_AFTER = (
+    "'apple_ended_email', 'inbox_desk_provision', 'paid_person_sync', 'provider_account_revoke',"
+    " 'seller_overlap', 'subscription_welcome_email', 'subscription_workflow_sync',"
+    " 'support_emails'"
 )
 
 
@@ -27,9 +32,9 @@ def _allow(effects: str) -> None:
 
 
 def upgrade() -> None:
-    _allow(_BEFORE.format("'seller_overlap', "))
+    _allow(_AFTER)
 
 
 def downgrade() -> None:
-    op.execute("DELETE FROM outbox WHERE effect = 'seller_overlap'")
-    _allow(_BEFORE.format(""))
+    op.execute("DELETE FROM outbox WHERE effect IN ('apple_ended_email', 'seller_overlap')")
+    _allow(_BEFORE)

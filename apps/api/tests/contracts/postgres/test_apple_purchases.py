@@ -373,3 +373,29 @@ async def test_a_renewal_the_phone_reports_first_is_counted_once(
 
     [renewed] = captured.tracked.call_args_list
     assert renewed.args[1].event == "subscription:renewed"
+
+
+@pytest.mark.parametrize(
+    ("ending", "owed"),
+    [
+        (("EXPIRED", 2, "Production"), 1),
+        (("REFUND", 5, "Production"), 0),
+        (("DID_FAIL_TO_RENEW", 3, "Production"), 0),
+        (("EXPIRED", 2, "Sandbox"), 0),
+    ],
+)
+async def test_only_a_real_subscription_that_ran_out_owes_the_word_that_it_ended(
+    pg_engine: AsyncEngine,
+    make_user: MakeUser,
+    apple: FakeApple,
+    ending: tuple[str, int, str],
+    owed: int,
+) -> None:
+    kind, status, environment = ending
+    user_id = await make_user(new_object_id())
+    await _notify(apple, user_id, "SUBSCRIBED", 1, environment=environment)
+
+    await _notify(apple, user_id, kind, 2, status=status, environment=environment)
+
+    counted = "SELECT count(*) FROM outbox WHERE effect = 'apple_ended_email'"
+    assert await _rows(pg_engine, counted) == [(owed,)]

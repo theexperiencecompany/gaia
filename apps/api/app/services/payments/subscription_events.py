@@ -28,6 +28,7 @@ from app.db.repositories.subscriptions import subscription_repository
 from app.db.repositories.users import user_repository
 from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.outbox_models import (
+    AppleEndedEmail,
     InboxDeskProvision,
     Owed,
     PaidPersonSync,
@@ -469,10 +470,12 @@ def _owed_by_transition(
 ) -> list[Owed]:
     """Return what an applied change owes: its automation, and the paid state it moved."""
     owed = _owed_automation(event, user_id, changes.status)
-    if (
-        not event.data.is_test
-        and {"status", "cancel_at_next_billing_date"} & changes.model_fields_set
-    ):
+    if event.data.is_test:
+        return owed
+    if event.data.seller is Seller.APPLE and changes.status == SubscriptionStatus.EXPIRED.value:
+        ended = AppleEndedEmail(user_id=user_id, subscription_id=event.data.subscription_id)
+        owed.append(Owed(payload=ended, key=_event_key(event)))
+    if {"status", "cancel_at_next_billing_date"} & changes.model_fields_set:
         paid = PaidPersonSync(
             user_id=user_id, seller=event.data.seller, subscription_id=event.data.subscription_id
         )
