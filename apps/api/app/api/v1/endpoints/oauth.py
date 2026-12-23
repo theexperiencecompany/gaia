@@ -1,8 +1,8 @@
 import secrets
-from typing import cast
-from urllib.parse import quote, quote_plus, urlsplit
+from typing import Annotated, cast
+from urllib.parse import quote, quote_plus, urlencode, urlsplit
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse
 import httpx
 from workos.types.user_management.screen_hint import ScreenHintType
@@ -12,6 +12,7 @@ from app.config.settings import settings
 from app.config.workos import get_workos_client
 from app.constants.auth import (
     DESKTOP_DEEP_LINK,
+    DESKTOP_NONCE_MAX_LENGTH,
     MOBILE_DEEP_LINK,
     OAUTH_FLOW_DESKTOP,
     OAUTH_FLOW_MOBILE,
@@ -329,10 +330,16 @@ async def workos_mobile_callback(
 
 @router.get("/login/workos/desktop", response_class=RedirectResponse)
 # evlog-map-disable-next-line audit -- pre-auth redirect; the auth event is audited at the callback
-async def login_workos_desktop() -> RedirectResponse:
+async def login_workos_desktop(
+    # FastAPI reads the default from the route's own signature and always passes nonce.
+    nonce: Annotated[str, Query(max_length=DESKTOP_NONCE_MAX_LENGTH)] = "",  # pragma: no mutate
+) -> RedirectResponse:
     """
     Start the WorkOS SSO authentication flow for desktop app.
     Uses gaia:// protocol for callback redirect.
+
+    Args:
+        nonce: Handed back beside the token, so the app takes only a sign-in it started
 
     Returns:
         RedirectResponse: Redirects the user to the WorkOS SSO authorization URL
@@ -342,7 +349,7 @@ async def login_workos_desktop() -> RedirectResponse:
         oauth=OAuthContext(operation="authorize", provider="authkit"),
     )
     state = secrets.token_urlsafe(32)
-    await _store_login_state(OAUTH_FLOW_DESKTOP, state)
+    await _store_login_state(OAUTH_FLOW_DESKTOP, state, nonce)
     authorization_url = get_workos_client().user_management.get_authorization_url(
         provider="authkit",
         redirect_uri=settings.WORKOS_DESKTOP_REDIRECT_URI,
@@ -381,7 +388,8 @@ async def workos_desktop_callback(
             observe_oauth_callback(OAuthFlow.LOGIN, OAuthCallbackOutcome.FAILED)
             return RedirectResponse(url=f"{DESKTOP_DEEP_LINK}?error=missing_code")
 
-        if await _consume_login_state(OAUTH_FLOW_DESKTOP, state) is None:
+        nonce = await _consume_login_state(OAUTH_FLOW_DESKTOP, state)
+        if nonce is None:
             log.warning(
                 f"{LogTag.OAUTH} Invalid or expired desktop OAuth state",
                 failure_reason="invalid_state",
@@ -420,7 +428,8 @@ async def workos_desktop_callback(
         # Return token via deep link - desktop app will handle storage
         token = auth_response.sealed_session or auth_response.access_token
         observe_oauth_callback(OAuthFlow.LOGIN, OAuthCallbackOutcome.OK)
-        return RedirectResponse(url=f"{DESKTOP_DEEP_LINK}?token={quote(token, safe='')}")
+        answer = {"token": token, "nonce": nonce} if nonce else {"token": token}
+        return RedirectResponse(url=f"{DESKTOP_DEEP_LINK}?{urlencode(answer, quote_via=quote)}")
 
     except HTTPException as e:
         log.error(

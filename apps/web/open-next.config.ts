@@ -8,7 +8,7 @@ import { PUBLIC_PAGE_TAGS } from "./src/lib/publicPages";
 
 export default defineCloudflareConfig({
   // R2 durable store fronted by Cloudflare's regional Cache API so repeat
-  // in-region hits skip the R2 round-trip (warm-PoP TTFB ~0.5s).
+  // in-region hits skip the R2 round-trip. Workers Cache sits before both (worker/edge-worker.mjs).
   incrementalCache: withRegionalCache(r2IncrementalCache, {
     mode: "long-lived",
   }),

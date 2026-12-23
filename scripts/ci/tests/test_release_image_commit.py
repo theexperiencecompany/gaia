@@ -107,7 +107,7 @@ def test_a_local_build_is_stamped_with_head(project: str, checkout: Path, tmp_pa
 
 def test_every_nx_release_step_names_the_commit_under_release() -> None:
     steps = yaml.safe_load(BUILD_WORKFLOW.read_text())["jobs"]["docker-release"]["steps"]
-    releases = [step for step in steps if "nx release" in step.get("run", "")]
+    releases = [step for step in steps if "release.sh images" in step.get("run", "")]
 
     assert [step["id"] for step in releases] == ["release-apps", "release-bots"]
     assert [step.get("env", {}).get("GIT_COMMIT_SHA") for step in releases] == [

@@ -66,9 +66,14 @@ def _join(phrases: list[str]) -> str:
     return ", ".join(phrases)
 
 
+def _bare(text: str | None) -> str:
+    """Return text without its closing punctuation; empty when that was all of it."""
+    return (text or "").strip().rstrip(".! ")
+
+
 def _sentence(text: str) -> str:
-    body = text.rstrip(".!")
-    return f"{body[0].upper()}{body[1:]}."
+    """Write text, which holds at least a word, as one sentence."""
+    return f"{text[0].upper()}{text[1:]}."
 
 
 _VOWELS = frozenset("aeiou")
@@ -80,9 +85,9 @@ _ARTICLES = ("a ", "an ", "the ")
 
 
 def _profession_sentence(profession: str | None) -> str | None:
-    if not profession:
+    cleaned = _bare(profession)
+    if not cleaned:
         return None
-    cleaned = profession.strip()
     key = cleaned.lower()
     if key in PROFESSION_PHRASES:
         return f"I'm {PROFESSION_PHRASES[key]}."
@@ -109,11 +114,11 @@ def compose_first_message(preferences: OnboardingPreferences) -> str:
     needs = [NEED_PHRASES[need] for need in preferences.needs or []]
     # "Something else" is their own words, so it stays its own short clause
     # rather than being bent into the list's grammar.
-    other = preferences.other_need
+    other = _bare(preferences.other_need)
     if needs:
         parts.append(_sentence(_join(needs)))
         if other:
-            parts.append(f"Also, {other.rstrip('.!')}.")
+            parts.append(f"Also, {other}.")
     elif other:
         parts.append(_sentence(other))
 

@@ -3,7 +3,7 @@
  * Remove the desktop-only wake-word ONNX assets (~17MiB: WASM + ONNX models) from the Worker script bundle.
  * OpenNext copies public/ into .open-next/server-functions/<fn>/apps/web/public/, where the 12.7MiB CPU wasm trips the 10MiB total-script limit.
  * .open-next/assets/ keeps them: the desktop app loads heygaia.io/wake-listener, which fetches them as static assets (25MiB per-file limit).
- * Run after `opennextjs-cloudflare build`, alongside promote-static.
+ * Run after `opennextjs-cloudflare build`.
  */
 import { existsSync, readdirSync, rmSync } from "node:fs";
 import { dirname, join, relative } from "node:path";

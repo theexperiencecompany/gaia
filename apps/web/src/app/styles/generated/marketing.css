@@ -227,7 +227,6 @@
 @source "../../../features/briefing/paperMaterial.ts";
 @source "../../../features/browser/constants.ts";
 @source "../../../features/chat/constants.tsx";
-@source "../../../features/chat/index.ts";
 @source "../../../features/contact/constants.ts";
 @source "../../../features/download/constants.ts";
 @source "../../../features/notification/constants.ts";
@@ -342,6 +341,7 @@
 @source "../../../../../../libs/shared/ts/src/icons/integration-logos.ts";
 @source "../../../../../../libs/shared/ts/src/icons/resolve-tool-icon.ts";
 @source "../../../../../../libs/shared/ts/src/icons/tool-icon-config.ts";
+@source "../../../../../../libs/shared/ts/src/markdown/math.ts";
 @source "../../../../../../libs/shared/ts/src/markdown/plugins.ts";
 @source "../../../../../../libs/shared/ts/src/markdown/remarkBareListMarker.ts";
 @source "../../../../../../libs/shared/ts/src/settings/briefingSchedule.ts";
@@ -485,6 +485,7 @@
 @source "../../../features/chat/constants/files.ts";
 @source "../../../features/chat/constants/mcpApp.ts";
 @source "../../../features/chat/hooks/useFileText.ts";
+@source "../../../features/chat/hooks/useMathPlugins.ts";
 @source "../../../features/chat/hooks/useSidebarPreview.tsx";
 @source "../../../features/chat/hooks/useStopStream.ts";
 @source "../../../features/chat/hooks/useUrlMetadata.ts";
@@ -495,6 +496,7 @@
 @source "../../../features/chat/live/useLiveChat.ts";
 @source "../../../features/chat/utils/AutoInvertIcon.tsx";
 @source "../../../features/chat/utils/currentConversationId.ts";
+@source "../../../features/chat/utils/mathPlugin.ts";
 @source "../../../features/chat/utils/toolIcons.tsx";
 @source "../../../features/comparisons/data/comparisonsData.ts";
 @source "../../../features/comparisons/data/getTranslatedComparison.ts";
@@ -630,6 +632,7 @@
 @source "../../../features/workflows/components/TriggerConfigForm.tsx";
 @source "../../../features/workflows/components/WorkflowExecutionHistory.tsx";
 @source "../../../features/workflows/components/WorkflowModal.tsx";
+@source "../../../features/workflows/components/WorkflowModalDialog.tsx";
 @source "../../../features/workflows/constants/explore.ts";
 @source "../../../features/workflows/constants/gates.ts";
 @source "../../../features/workflows/constants/regeneration.ts";
@@ -790,9 +793,11 @@
 @source "../../../features/workflows/components/shared/WorkflowIcons.tsx";
 @source "../../../features/workflows/components/shared/WorkflowStep.tsx";
 @source "../../../features/workflows/components/shared/WorkflowSteps.tsx";
+@source "../../../features/workflows/components/workflow-modal/draftFormValues.ts";
 @source "../../../features/workflows/components/workflow-modal/modalState.ts";
 @source "../../../features/workflows/components/workflow-modal/PanelHeader.tsx";
 @source "../../../features/workflows/components/workflow-modal/useDraftApproval.ts";
+@source "../../../features/workflows/components/workflow-modal/useWorkflowForm.ts";
 @source "../../../features/workflows/components/workflow-modal/useWorkflowModalActions.ts";
 @source "../../../features/workflows/components/workflow-modal/useWorkflowSaveGate.ts";
 @source "../../../features/workflows/components/workflow-modal/WorkflowChannelField.tsx";

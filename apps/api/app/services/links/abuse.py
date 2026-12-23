@@ -172,7 +172,7 @@ async def report(
         await _suspend(link, trusted_reporters)
         return
     signed_in_reporters = await link_report_repository.signed_in_reporters(link.slug)
-    if not trusted and signed_in_reporters == threshold:
+    if signed_in_reporters == threshold:
         await _queue_review(link, signed_in_reporters)
 
 

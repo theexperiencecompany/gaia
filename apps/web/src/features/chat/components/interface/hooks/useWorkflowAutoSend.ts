@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { sendMessage } from "@/features/chat/live/sendMessage";
 import { useIsPaid } from "@/features/pricing/hooks/useIsPaid";
 import { useComposerStore } from "@/stores/composerStore";
@@ -14,29 +14,21 @@ const WORKFLOW_RUN_TEXT = "Run this workflow";
  *
  * Hosted at ChatPage, not Composer: ChatPage is memoized and never
  * remounts, while Composer remounts across the NewChatLayout ->
- * ChatWithMessages switch (hasMessages flipping true), which would reset the once-only guard (autoSendFiredRef) and fire twice.
+ * ChatWithMessages switch (hasMessages flipping true), which would cancel a send that is about to go.
  */
 export const useWorkflowAutoSend = (): void => {
   const selectedWorkflow = useComposerStore((s) => s.selectedWorkflow);
   const autoSend = useComposerStore((s) => s.workflowAutoSend);
   const { isPaid, isUnknown: isSubscriptionStatusUnknown } = useIsPaid();
   const openUpgradeModal = useUpgradeModalStore((s) => s.openModal);
-  // Exactly-once guard for the deferred auto-send below. Set inside the timer
-  // callback (not at schedule time) so StrictMode's simulated remount and
-  // dep-driven re-runs reschedule instead of assuming the send already fired.
-  const autoSendFiredRef = useRef(false);
-
   useEffect(() => {
     if (!(selectedWorkflow && autoSend)) return;
-    if (autoSendFiredRef.current) return;
 
     const workflow = selectedWorkflow;
 
-    // Defer one macrotask, then clear+send inside the callback: clearing in
-    // the effect body would re-render before the macrotask fires, cancelling
-    // the send (e2e-verified regression) — clearing in-callback makes a superseding cleanup a no-op.
+    // Clearing the selection is what makes each one send once. It happens in the deferred
+    // callback: in the effect body it would re-render first and cancel the send.
     const sendTimer = setTimeout(() => {
-      autoSendFiredRef.current = true;
       useComposerStore.getState().clearSelectedWorkflow();
 
       // GAIA is paid-only: useComposerSubmit's pre-check never runs for this

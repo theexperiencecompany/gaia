@@ -3,7 +3,8 @@ import remarkInlineLinks from "remark-inline-links";
 import remarkParse from "remark-parse";
 import remend from "remend";
 import { unified } from "unified";
-import { MESSAGE_MATH_PLUGIN, MESSAGE_REMARK_PLUGINS } from "./plugins";
+import { MESSAGE_MATH_PLUGIN } from "./math";
+import { MESSAGE_REMARK_PLUGINS } from "./plugins";
 
 const processor = unified()
   .use(remarkParse)

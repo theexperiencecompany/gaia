@@ -212,6 +212,13 @@ describe("convertToTelegramHtml", () => {
     );
   });
 
+  it("keeps text shaped like a placeholder from repeating a link", () => {
+    const out = convertToTelegramHtml(
+      "[x](https://a.example) \uE0000\uE000 end",
+    );
+    expect(out).toBe('<a href="https://a.example">x</a> 0 end');
+  });
+
   it("does not collide with ' N ' substrings in ordinary text", () => {
     // The internal placeholder sentinel must never match real text.
     expect(convertToTelegramHtml("I have 3 apples and 12 oranges")).toBe(

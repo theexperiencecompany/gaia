@@ -3682,6 +3682,9 @@ export interface paths {
          * @description Start the WorkOS SSO authentication flow for desktop app.
          *     Uses gaia:// protocol for callback redirect.
          *
+         *     Args:
+         *         nonce: Handed back beside the token, so the app takes only a sign-in it started
+         *
          *     Returns:
          *         RedirectResponse: Redirects the user to the WorkOS SSO authorization URL
          */
@@ -34020,7 +34023,9 @@ export interface operations {
     };
     oauth_login_workos_desktop: {
         parameters: {
-            query?: never;
+            query?: {
+                nonce?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;

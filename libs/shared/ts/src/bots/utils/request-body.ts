@@ -49,18 +49,3 @@ export async function readBodyBytesBounded(
   if (timedOut) return BODY_READ_TIMEOUT;
   return bytes;
 }
-
-/**
- * String variant of {@link readBodyBytesBounded}: decodes the bytes with a
- * strict UTF-8 {@link TextDecoder}, so the returned string re-encodes
- * byte-for-byte to the original body for JSON-body HMAC checks.
- */
-export async function readBodyBounded(
-  request: Request,
-  maxBytes: number,
-  timeoutMs: number = WEBHOOK_BODY_READ_TIMEOUT_MS,
-): Promise<string | typeof BODY_TOO_LARGE | typeof BODY_READ_TIMEOUT> {
-  const bytes = await readBodyBytesBounded(request, maxBytes, timeoutMs);
-  if (bytes === BODY_TOO_LARGE || bytes === BODY_READ_TIMEOUT) return bytes;
-  return new TextDecoder("utf-8").decode(bytes);
-}

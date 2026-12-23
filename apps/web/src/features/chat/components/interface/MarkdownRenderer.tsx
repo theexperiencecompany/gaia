@@ -1,24 +1,20 @@
 import "./markdown.css";
-import {
-  MESSAGE_MATH_PLUGIN,
-  MESSAGE_REMARK_PLUGINS,
-} from "@shared/markdown/plugins";
+import { MESSAGE_REMARK_PLUGINS } from "@shared/markdown/plugins";
 import Image from "next/image";
 import type React from "react";
 import { useMemo } from "react";
-import rehypeKatex from "rehype-katex";
 import {
   type AllowedTags,
   type AnimateOptions,
   type Components,
   defaultUrlTransform,
-  type PluginConfig,
   Streamdown,
   type UrlTransform,
 } from "streamdown";
 
 import { ChatCodeBlock } from "@/features/chat/components/code-block/ChatCodeBlock";
 import CustomAnchor from "@/features/chat/components/code-block/CustomAnchor";
+import { useMathPlugins } from "@/features/chat/hooks/useMathPlugins";
 import { cn } from "@/lib/utils";
 import { useImageDialog } from "@/stores/uiStore";
 
@@ -40,17 +36,6 @@ const ANIMATION: AnimateOptions = {
   easing: "ease-out",
   // Custom stagger disabled — fall back to streamdown's 40ms default.
   // stagger: 80,
-};
-
-// Math uses streamdown's plugin slot so rehype-katex runs after sanitize/harden,
-// which would strip its trusted markup.
-const PLUGINS: PluginConfig = {
-  math: {
-    name: "katex",
-    type: "math",
-    remarkPlugin: MESSAGE_MATH_PLUGIN,
-    rehypePlugin: rehypeKatex,
-  },
 };
 
 interface MarkdownImageProps {
@@ -202,6 +187,9 @@ const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
   extraLinkProtocols,
   lightBackground,
 }) => {
+  // Math goes in streamdown's plugin slot so rehype-katex runs after sanitize/harden,
+  // which would strip its trusted markup.
+  const mathPlugins = useMathPlugins(content);
   const urlTransform = useMemo<UrlTransform>(() => {
     if (!extraLinkProtocols?.length) return defaultUrlTransform;
     return (url, key, node) =>
@@ -237,7 +225,7 @@ const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({
       <Streamdown
         components={mergedComponents}
         remarkPlugins={MESSAGE_REMARK_PLUGINS}
-        plugins={PLUGINS}
+        plugins={mathPlugins}
         allowedTags={ALLOWED_TAGS}
         urlTransform={urlTransform}
         isAnimating={isStreaming}
