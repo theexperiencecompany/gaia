@@ -404,7 +404,6 @@ jobs:
         with:
           services: "false"
           node: "false"
-          restore-models: "false"
 
       # Grafana's alert rules are managed objects, not Prometheus rule files; the
       # extractor derives a rule file from the single source of truth, then pint
@@ -495,7 +494,6 @@ jobs:
         with:
           services: "false"
           node: "false"
-          restore-models: "false"
 
       # TLC, the TLA+ model checker the protocol models run on, is a Java program.
       - name: Set up Java for TLC
@@ -576,7 +574,6 @@ jobs:
         with:
           services: "false"
           node: "false"
-          restore-models: "false"
       # Every check here but go-connect needs node_modules: the harness tests
       # drive checks.mjs, the bots scanner uses the TS compiler API.
       - uses: ./.github/actions/setup-node-pnpm
@@ -859,7 +856,6 @@ jobs:
         with:
           services: "false"
           node: "false"
-          restore-models: "false"
       # semgrep (dataflow SAST bandit cannot do) and trivy (CVEs and secrets in the
       # tracked tree) are `audit.sh semgrep` / `audit.sh trivy`: pinned images, the
       # one command ci:local runs too.
@@ -954,6 +950,7 @@ jobs:
       SLICE_SERVICES: ${{ fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].services }}
       SLICE_ENGINES: ${{ fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].engines }}
       SLICE_CHROMIUM: ${{ fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].chromium }}
+      SLICE_MODELS: ${{ fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].models }}
       SLICE_SERIAL: ${{ fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].serial }}
       SLICE_WORKERS: ${{ fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].workers }}
       SLICE_AFTER: ${{ join(fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].after, ' ') }}
@@ -987,6 +984,7 @@ jobs:
           node: ${{ env.SLICE_NODE }}
           services: ${{ env.SLICE_SERVICES }}
           chromium: ${{ env.SLICE_CHROMIUM }}
+          models: ${{ env.SLICE_MODELS }}
       # An engine slice runs real browser hosts: Chrome from the runner image and
       # Obscura as the obscura-bin job built it. A missing binary fails the slice.
       - name: Fetch the Obscura binaries the obscura-bin job built
@@ -1184,6 +1182,7 @@ jobs:
       # gate counts, and each step's verdict is a sub-unit of it.
       LANE: ${{ github.job }}/shard-${{ matrix.shard }}
       SUITE: web:e2e-screen
+      PACKAGES: '{./apps/web}...'
       SUITE_PATH: tests/
     permissions:
       contents: read
@@ -1191,7 +1190,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-python-test-env
+      - parallel:
+          - name: Install the packages the suite and its stack use
+            uses: ./.github/actions/setup-node-pnpm
+            with:
+              filter: ${{ env.PACKAGES }}
+          - name: Install Python and start the services
+            uses: ./.github/actions/setup-python-test-env
+            with:
+              node: "false"
       - name: Install the e2e browser
         if: env.SUITE == 'web:e2e-screen'
         run: bash scripts/ci/browser.sh install-chromium
@@ -1266,6 +1273,9 @@ jobs:
       SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
       LANE: ${{ github.job }}/shard-${{ matrix.shard }}
       SUITE: bot-harness:e2e
+      PACKAGES: '{./apps/bots/harness}...'
+      # No scenario opens the web app; its address only appears in links.
+      SIM_STACK_WEB: "false"
       SUITE_PATH: apps/bots/
     permissions:
       contents: read
@@ -1447,7 +1457,6 @@ jobs:
         if: env.SHARD_POOL == 'services'
         with:
           node: "false"
-          restore-models: "false"
       # Any other shard installs the way the lint lanes do. No services are
       # started, so nothing claims a test-services lane.
       - uses: ./.github/actions/setup-uv
@@ -1600,7 +1609,7 @@ jobs:
         with:
           services: "false"
           node: "false"
-          restore-models: "false"
+          models: "true"
 
   # ── Quality gate (the one required check) ────────────────────────────────
   quality-gate:

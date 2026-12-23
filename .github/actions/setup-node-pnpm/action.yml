@@ -1,8 +1,7 @@
 name: Setup Node.js + pnpm
 description: >
   Install pnpm (package.json#packageManager), Node.js (.node-version) and the
-  project dependencies. The runner is discarded after the job, so setup-node's
-  GH-cache save/restore of the pnpm store is what avoids a cold install.
+  project dependencies.
 
 inputs:
   only-nx:
@@ -11,6 +10,13 @@ inputs:
       to run and runs no JavaScript check: 117 packages instead of about 3,000.
     required: false
     default: "false"
+  filter:
+    description: >
+      Install only these packages, as pnpm --filter patterns separated by spaces
+      ('{./apps/web}...' is web and the packages it uses). The root package's own
+      tools always come too. Empty installs the whole workspace.
+    required: false
+    default: ""
   api-codegen:
     description: >
       Also install tools/api-codegen, the out-of-workspace compiler only the
@@ -59,13 +65,14 @@ runs:
         export PATH="$SHIMS:$PATH"
         echo "pnpm $(pnpm --version) via corepack (home: $COREPACK_HOME)"
 
-    - name: Setup Node.js (cache the pnpm store)
+    - name: Setup Node.js
       uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.0.1
       with:
         node-version-file: ".node-version"
-        # Restoring the 900 MB store takes longer than downloading nx.
-        cache: ${{ inputs.only-nx != 'true' && 'pnpm' || '' }}
-        cache-dependency-path: pnpm-lock.yaml
+        # No package cache: fetching the 950 MB one took 20-35 s and the install after it
+        # was no faster than from the registry (lab run 51344597741). One per branch also
+        # filled the repository's 10 GB, evicting the caches that do help.
+        package-manager-cache: false
         registry-url: ${{ inputs.registry-url }}
 
     - name: Install dependencies
@@ -77,12 +84,15 @@ runs:
         # with electron-builder, which fetches its own distribution.
         ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
         ONLY_NX: ${{ inputs.only-nx }}
+        FILTER: ${{ inputs.filter }}
       run: |
         set -euo pipefail
         SCOPE=()
         if [ "$ONLY_NX" = "true" ]; then SCOPE=(--prod --filter '{.}'); fi
+        for package in $FILTER; do SCOPE+=(--filter "$package"); done
+        if [ -n "$FILTER" ]; then SCOPE+=(--filter '{.}'); fi
         echo "::group::pnpm install"
-        pnpm install --frozen-lockfile --prefer-offline ${SCOPE[@]+"${SCOPE[@]}"}
+        pnpm install --frozen-lockfile ${SCOPE[@]+"${SCOPE[@]}"}
         echo "::endgroup::"
 
     # tools/api-codegen needs a compiler with the JavaScript API, which
@@ -92,4 +102,4 @@ runs:
     - name: Install the API codegen toolchain
       if: inputs.api-codegen == 'true'
       shell: bash
-      run: pnpm --dir tools/api-codegen install --frozen-lockfile --ignore-workspace --prefer-offline
+      run: pnpm --dir tools/api-codegen install --frozen-lockfile --ignore-workspace

@@ -48,7 +48,15 @@ jobs:
 
       # Installs Node + pnpm deps and starts the test services (Redis,
       # Postgres, Chroma, RabbitMQ) the API boots against.
-      - uses: ./.github/actions/setup-python-test-env
+      - parallel:
+          - name: Install the packages the suite and its stack use
+            uses: ./.github/actions/setup-node-pnpm
+            with:
+              filter: "{./apps/web}..."
+          - name: Install Python and start the services
+            uses: ./.github/actions/setup-python-test-env
+            with:
+              node: "false"
 
       # The e2e runner transpiles without checking. This is the only gate that
       # sees a broken fixture or locator contract before the browser runs.

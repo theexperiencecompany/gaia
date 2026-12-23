@@ -24,13 +24,12 @@ inputs:
       and skip ~45s warm / minutes cold.
     required: false
     default: "true"
-  restore-models:
+  models:
     description: >
-      Whether to restore/prefetch the ~1.3GB embedding models. Only jobs that
-      run memory/embedding tests need them; the coverage merge job downloads
-      and pre-uploads 1.3GB it never uses (wasted restore time on every run).
+      Restore (or fetch) the ~800 MB local embedding and reranker models. Only the
+      memory tests load them; everything else embeds through the hosted path.
     required: false
-    default: "true"
+    default: "false"
   chromium:
     description: >
       Install Playwright's headless Chromium shell at the version uv.lock pins.
@@ -128,12 +127,12 @@ runs:
     # where a failure is loud and names itself, and cache them so the download
     # happens once per key rather than on every run.
     - name: Restore embedding models
-      if: inputs.services == 'true' && inputs.restore-models == 'true'
+      if: inputs.models == 'true'
       id: model-cache
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ env.MODEL_CACHE_DIR }}
-        key: fastembed-${{ runner.os }}-${{ hashFiles('apps/api/app/constants/memory.py', 'uv.lock') }}
+        key: fastembed-${{ runner.os }}-${{ hashFiles('apps/api/app/constants/memory.py') }}
 
     # Join the background boot, then claim this lane's namespace and export its
     # endpoints. `prepare` owns the port arithmetic and the namespace names, so
@@ -152,7 +151,7 @@ runs:
         cat "$LOG"
         bash scripts/ci/test-services.sh prepare "${RUNNER_INDEX:-0}"
     - name: Prefetch embedding models
-      if: inputs.services == 'true' && inputs.restore-models == 'true' && steps.model-cache.outputs.cache-hit != 'true'
+      if: inputs.models == 'true' && steps.model-cache.outputs.cache-hit != 'true'
       shell: bash
       working-directory: apps/api
       # Goes through the app's own loaders, so the models, cache dir and ONNX
@@ -183,8 +182,8 @@ runs:
     # Only reached when the prefetch above succeeded, so a poisoned partial
     # download is never what gets cached for every later run.
     - name: Save embedding models
-      if: inputs.services == 'true' && inputs.restore-models == 'true' && steps.model-cache.outputs.cache-hit != 'true'
+      if: inputs.models == 'true' && steps.model-cache.outputs.cache-hit != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ env.MODEL_CACHE_DIR }}
-        key: fastembed-${{ runner.os }}-${{ hashFiles('apps/api/app/constants/memory.py', 'uv.lock') }}
+        key: fastembed-${{ runner.os }}-${{ hashFiles('apps/api/app/constants/memory.py') }}

@@ -11,7 +11,8 @@
       "after": [],
       "timeout_minutes": "20",
       "engines": "false",
-      "chromium": "false"
+      "chromium": "false",
+      "models": "false"
     },
     {
       "name": "unit-b",
@@ -24,7 +25,8 @@
       "after": ["shared-suite"],
       "timeout_minutes": "20",
       "engines": "false",
-      "chromium": "false"
+      "chromium": "false",
+      "models": "false"
     },
     {
       "name": "unit-c",
@@ -37,7 +39,8 @@
       "after": [],
       "timeout_minutes": "20",
       "engines": "false",
-      "chromium": "false"
+      "chromium": "false",
+      "models": "false"
     },
     {
       "name": "unit-d",
@@ -50,7 +53,8 @@
       "after": [],
       "timeout_minutes": "20",
       "engines": "false",
-      "chromium": "false"
+      "chromium": "false",
+      "models": "false"
     },
     {
       "name": "integration",
@@ -63,7 +67,8 @@
       "after": [],
       "timeout_minutes": "20",
       "engines": "false",
-      "chromium": "true"
+      "chromium": "true",
+      "models": "false"
     },
     {
       "name": "contracts-a",
@@ -76,7 +81,8 @@
       "after": [],
       "timeout_minutes": "20",
       "engines": "false",
-      "chromium": "false"
+      "chromium": "false",
+      "models": "false"
     },
     {
       "name": "contracts-b",
@@ -89,7 +95,8 @@
       "after": [],
       "timeout_minutes": "20",
       "engines": "false",
-      "chromium": "false"
+      "chromium": "false",
+      "models": "false"
     },
     {
       "name": "integration-runtime",
@@ -102,7 +109,8 @@
       "after": [],
       "timeout_minutes": "20",
       "engines": "false",
-      "chromium": "true"
+      "chromium": "true",
+      "models": "false"
     },
     {
       "name": "integration-real",
@@ -115,7 +123,8 @@
       "after": [],
       "timeout_minutes": "20",
       "engines": "false",
-      "chromium": "false"
+      "chromium": "false",
+      "models": "true"
     },
     {
       "name": "integration-fonts",
@@ -128,7 +137,8 @@
       "after": [],
       "timeout_minutes": "20",
       "engines": "false",
-      "chromium": "true"
+      "chromium": "true",
+      "models": "false"
     },
     {
       "name": "integration-render",
@@ -141,7 +151,8 @@
       "after": [],
       "timeout_minutes": "20",
       "engines": "false",
-      "chromium": "true"
+      "chromium": "true",
+      "models": "false"
     },
     {
       "name": "integration-codes",
@@ -154,7 +165,8 @@
       "after": [],
       "timeout_minutes": "20",
       "engines": "false",
-      "chromium": "true"
+      "chromium": "true",
+      "models": "false"
     },
     {
       "name": "bridge",
@@ -167,7 +179,8 @@
       "after": [],
       "timeout_minutes": "20",
       "engines": "false",
-      "chromium": "false"
+      "chromium": "false",
+      "models": "false"
     },
     {
       "name": "browser",
@@ -180,7 +193,8 @@
       "timeout_minutes": "25",
       "after": [],
       "engines": "true",
-      "chromium": "false"
+      "chromium": "false",
+      "models": "false"
     }
   ]
 }

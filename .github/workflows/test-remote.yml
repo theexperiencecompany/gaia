@@ -53,6 +53,7 @@ jobs:
           node: "true"
           services: "true"
           chromium: "true"
+          models: "true"
       - name: Detect parallelism
         id: par
         run: echo "py=$(python3 scripts/ci/runner.py parallel --pytest-n)" >> "$GITHUB_OUTPUT"

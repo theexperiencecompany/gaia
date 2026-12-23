@@ -98,15 +98,17 @@ cmd_up() {
   # shellcheck source=scripts/ci/lib/fixture-env.sh
   source "$REPO_ROOT/scripts/ci/lib/fixture-env.sh"
 
-  local stub api web
+  local stub api web=""
   stub=$(_start llm-stub "$REPO_ROOT" uv run tools/llm-stub/server.py)
   _await llm-stub "$stub" "http://localhost:$LLM_STUB_PORT/health"
   api=$(_start api "$REPO_ROOT/apps/api" uv run --frozen --no-sync \
     uvicorn app.main:app --host 127.0.0.1 --port "$API_PORT" --log-level info --no-access-log)
-  web=$(_start web "$REPO_ROOT/apps/web" pnpm run dev)
+  if [[ "${SIM_STACK_WEB:-true}" == "true" ]]; then
+    web=$(_start web "$REPO_ROOT/apps/web" pnpm run dev)
+  fi
   _await api "$api" "http://localhost:$API_PORT/health"
   _await_queue_worker "$api"
-  _await web "$web" "http://localhost:$WEB_PORT/"
+  if [[ -n "$web" ]]; then _await web "$web" "http://localhost:$WEB_PORT/"; fi
 
   {
     echo "API_PORT=$API_PORT"
