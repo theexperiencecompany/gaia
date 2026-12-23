@@ -14,7 +14,7 @@ from pathlib import Path
 
 from app.models.chat_models import tool_fields
 
-# Tools already rendered by TOOL_RENDERERS: LLM must NOT emit :::openui for these
+# Tools already rendered by CARD_RENDERERS: LLM must NOT emit :::openui for these
 OPENUI_SUPPRESSED_TOOLS: list[str] = list(tool_fields)
 
 _suppression_list: str = "\n".join(f"  - {t}" for t in OPENUI_SUPPRESSED_TOOLS)

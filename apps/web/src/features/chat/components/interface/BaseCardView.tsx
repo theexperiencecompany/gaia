@@ -7,11 +7,11 @@ import {
   SquareArrowUpRight02Icon,
   ZapIcon,
 } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import type React from "react";
 import { overlayVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { IntegrationConnectCard } from "@/components/shared/IntegrationConnectCard";
-import { toneVariants } from "@/components/shared/tone";
 
 export interface CardAction {
   key: string;

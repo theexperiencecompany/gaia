@@ -1,8 +1,8 @@
 "use client";
 
 import { Modal } from "@heroui/react";
+import { toneVariants } from "@shared/cards/tone";
 import { modalVariants } from "@/components/shared/controlVariants";
-import { toneVariants } from "@/components/shared/tone";
 import type { IntegrationPermissions } from "@/features/integrations/hooks/useIntegrationPermissions";
 import type { IntegrationToolEntry } from "@/features/integrations/hooks/useIntegrationTools";
 import { PermissionModeDecision } from "./PermissionModeDecision";

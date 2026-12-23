@@ -30,7 +30,6 @@ const audited = new Set<string>();
 
 const outcomeFor = (card: TimelineCard["card"]): ToolRenderOutcome => {
   if (card.data == null) return "empty-data";
-  if (card.tool_name === "todo_progress") return "rendered";
   return hasToolRenderer(card.tool_name) ? "rendered" : "no-renderer";
 };
 

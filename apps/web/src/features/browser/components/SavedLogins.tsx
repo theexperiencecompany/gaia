@@ -21,15 +21,15 @@ import {
   SafariIcon,
   Search01Icon,
 } from "@icons";
+import { faviconUrl } from "@shared/cards/favicon";
+import { toneVariants } from "@shared/cards/tone";
 import { formatRelativeDate } from "@shared/utils";
 import Image from "next/image";
 import { type ComponentType, useEffect, useState } from "react";
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
 import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { toneVariants } from "@/components/shared/tone";
 import { useConfirmation } from "@/hooks/useConfirmation";
-import { faviconUrl } from "@/lib/favicon";
 import { useBrowserLogins } from "../hooks/useBrowserLogins";
 import type { SavedBrowserLogin } from "../types";
 import { ConnectBrowserBanner } from "./ConnectBrowserBanner";

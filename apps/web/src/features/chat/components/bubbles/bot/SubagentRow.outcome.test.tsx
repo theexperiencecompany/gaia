@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 
 import type { ToolCallsDataEntryData } from "@shared/api/generated";
+import { StepRow } from "@shared/cards/thread/StepRow";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { StepRow } from "@/features/chat/components/bubbles/bot/SubagentRow";
 
 const call = (
   overrides: Partial<ToolCallsDataEntryData> = {},

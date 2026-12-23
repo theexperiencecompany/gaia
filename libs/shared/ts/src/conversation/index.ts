@@ -26,12 +26,22 @@ export {
   SCREEN_ITEM_KIND,
   WORK_STATUS,
 } from "./kinds";
+export type { MessageRef } from "./messages";
+export { copyText, replyQuote } from "./messages";
 export type { ConversationSample } from "./observation";
 export {
   firstShownAt,
   loadingGaps,
   longestBlindWorkMs,
 } from "./observation";
+export type { LaidOutRow, ShownRow } from "./rows";
+export {
+  layOutRows,
+  rowId,
+  rowKind,
+  rowShows,
+  STOPPED_WORK,
+} from "./rows";
 export type { LoadingRow, ScreenRow } from "./selectors";
 export {
   cardData,

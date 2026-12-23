@@ -1,13 +1,4 @@
-/**
- * Tool Icons - React UI Layer
- *
- * This file provides React components for rendering tool/category icons.
- * It imports configuration from toolIconConfig.ts (the single source of truth)
- * and maps icon names to actual React components.
- *
- * For OG images (Edge runtime), see: iconPaths.generated.ts
- * For icon configuration: src/config/toolIconConfig.ts
- */
+/** The web's drawing of a tool's icon; which one it is comes from the shared resolveToolIcon. */
 
 import {
   AiWebBrowsingIcon,
@@ -47,13 +38,8 @@ import {
   WorkflowCircle06Icon,
   ZapIcon,
 } from "@icons";
+import { resolveToolIcon } from "@shared/icons";
 import type { ImageProps } from "next/image";
-import {
-  getIconPath,
-  iconAliases,
-  normalizeCategoryName,
-  toolIconConfigs,
-} from "@/config/toolIconConfig";
 import { AutoInvertIcon } from "./AutoInvertIcon";
 
 interface IconProps {
@@ -68,25 +54,6 @@ interface IconProps {
   /** Eager for an image icon that opens in the first viewport. */
   loading?: ImageProps["loading"];
 }
-
-interface IconConfig {
-  icon: React.ComponentType<IconProps> | string;
-  bgColor: string;
-  iconColor: string;
-  isImage?: boolean;
-}
-
-const isRenderableIconSrc = (src: string): boolean => {
-  if (!src) return false;
-  const normalizedSrc = src.trim().toLowerCase();
-  return (
-    normalizedSrc.startsWith("/") ||
-    normalizedSrc.startsWith("http://") ||
-    normalizedSrc.startsWith("https://") ||
-    normalizedSrc.startsWith("data:image/") ||
-    normalizedSrc.startsWith("blob:")
-  );
-};
 
 /** Map icon component names to actual React components */
 const iconComponentMap: Record<string, React.ComponentType<IconProps>> = {
@@ -128,146 +95,55 @@ const iconComponentMap: Record<string, React.ComponentType<IconProps>> = {
   ShieldIcon,
 };
 
-/** Build runtime icon configs from shared config */
-const iconConfigs: Record<string, IconConfig> = Object.fromEntries(
-  Object.entries(toolIconConfigs).map(([key, config]) => {
-    if (config.isImage) {
-      const resolvedImagePath = getIconPath(key);
-      const hasValidImagePath =
-        !!resolvedImagePath && isRenderableIconSrc(resolvedImagePath);
-
-      return [
-        key,
-        {
-          icon: hasValidImagePath ? resolvedImagePath : ToolsIcon,
-          bgColor: config.bgColor,
-          iconColor: config.iconColor,
-          isImage: hasValidImagePath,
-        },
-      ];
-    }
-
-    return [
-      key,
-      {
-        icon: iconComponentMap[config.icon] || ToolsIcon,
-        bgColor: config.bgColor,
-        iconColor: config.iconColor,
-        isImage: false,
-      },
-    ];
-  }),
-);
-
 export const getToolCategoryIcon = (
   category: string,
-  iconProps: IconProps = {},
-  iconUrl?: string | null,
-) => {
-  const {
+  {
+    size = 16,
+    width = 20,
+    height = 20,
+    strokeWidth = 0,
+    className,
     showBackground = true,
     iconOnly = false,
     pulsating = false,
     loading,
-    ...restProps
-  } = iconProps;
+  }: IconProps = {},
+  iconUrl?: string | null,
+) => {
+  const icon = resolveToolIcon(category, iconUrl);
+  if (!icon) return null;
 
-  const defaultProps = {
-    size: restProps.size || 16,
-    width: restProps.width || 20,
-    height: restProps.height || 20,
-    strokeWidth: restProps.strokeWidth || 0,
-    className: restProps.className,
-  };
-
-  // The card's own integration icon from the server wins; the category glyph is the fallback.
-  if (iconUrl && isRenderableIconSrc(iconUrl)) {
-    const iconElement = (
-      <AutoInvertIcon
-        alt={`${category} Icon`}
-        size={defaultProps.size}
-        width={defaultProps.width}
-        height={defaultProps.height}
-        className={restProps.className}
-        src={iconUrl}
-        loading={loading}
-      />
-    );
-    return showBackground ? (
-      <div className="relative rounded-lg p-1">
-        <div
-          className={`absolute inset-0 rounded-lg bg-zinc-700 ${pulsating ? "animate-pulse" : ""}`}
-        />
-        <div className="relative">{iconElement}</div>
-      </div>
-    ) : (
-      iconElement
-    );
-  }
-
-  // Normalize the input category name
-  const normalizedCategory = normalizeCategoryName(category);
-
-  // Resolve aliases first (e.g., 'calendar' -> 'googlecalendar')
-  const aliasedCategory =
-    iconAliases[normalizedCategory] ||
-    iconAliases[category] ||
-    normalizedCategory;
-
-  // Normalize the aliased category as well
-  const finalCategory = normalizeCategoryName(aliasedCategory);
-
-  // Try to find config with normalized key
-  let config = iconConfigs[finalCategory];
-
-  // If not found, try searching through all configs with normalized keys
-  if (!config) {
-    const normalizedConfigs = Object.entries(iconConfigs);
-    const matchingConfig = normalizedConfigs.find(
-      ([key]) => normalizeCategoryName(key) === finalCategory,
-    );
-    if (matchingConfig) {
-      config = matchingConfig[1];
-    }
-  }
-
-  if (!config) return null;
-
-  const iconElement = config.isImage ? (
+  const Glyph = iconComponentMap[icon.glyph] ?? ToolsIcon;
+  const iconElement = icon.src ? (
     <AutoInvertIcon
       alt={`${category} Icon`}
-      size={defaultProps.size}
-      width={defaultProps.width}
-      height={defaultProps.height}
-      className={restProps.className}
-      src={config.icon as string}
+      size={size}
+      width={width}
+      height={height}
+      className={className}
+      src={icon.src}
       loading={loading}
     />
   ) : (
-    (() => {
-      const IconComponent = config.icon as React.ComponentType<IconProps>;
-      return (
-        <IconComponent
-          {...defaultProps}
-          className={restProps.className || config.iconColor}
-        />
-      );
-    })()
+    <Glyph
+      size={size}
+      width={width}
+      height={height}
+      strokeWidth={strokeWidth}
+      className={className || icon.iconColor}
+    />
   );
 
-  // Return with or without background based on showBackground and iconOnly props
-  // iconOnly: when true, image icons skip background for minimal display (e.g., loading messages)
-  const shouldShowBackground = showBackground && !(iconOnly && config.isImage);
-  return shouldShowBackground ? (
+  // iconOnly drops a logo's plate where space is tight (loading messages).
+  if (!showBackground || (iconOnly && icon.src)) return iconElement;
+  return (
     <div className="relative rounded-lg p-1">
       <div
-        className={`absolute inset-0 rounded-lg ${config.bgColor} ${
+        className={`absolute inset-0 rounded-lg ${icon.bgColor} ${
           pulsating ? "animate-pulse" : ""
         }`}
       />
       <div className="relative">{iconElement}</div>
     </div>
-  ) : (
-    iconElement
   );
 };

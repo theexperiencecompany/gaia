@@ -66,6 +66,13 @@ DESKTOP_DEEP_LINK = "gaia://auth/callback"
 DESKTOP_NONCE_MAX_LENGTH = 64
 
 
+class MobileLoginProvider(StrEnum):
+    """The sign-in buttons on the phone's login screen."""
+
+    APPLE = "apple"
+    GOOGLE = "google"
+
+
 class InstanceRole(StrEnum):
     """A self-host account's role: the first account administers the instance."""
 

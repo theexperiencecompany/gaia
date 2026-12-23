@@ -8,6 +8,7 @@ import {
   Download01Icon,
   File01Icon,
 } from "@icons";
+import { getExtension } from "@shared/cards/file-types";
 import { formatFileSize } from "@shared/utils";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useState, type WheelEvent } from "react";
@@ -21,7 +22,6 @@ import {
 } from "@/features/chat/components/artifacts/fileViewerSource";
 import { PREVIEWABLE_CONTENT_TYPES } from "@/features/chat/constants/files";
 import { useFileText } from "@/features/chat/hooks/useFileText";
-import { getExtension } from "@/features/chat/utils/fileExtension";
 import { ShareLinkControls } from "@/features/short-links/components/ShareLinkControls";
 import { copyWithFeedback } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";

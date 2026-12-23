@@ -1,5 +1,6 @@
-import { ArrowDown01Icon, CheckmarkCircle02Icon } from "@icons";
+import { CheckmarkCircle02Icon } from "@icons";
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { ChevronDown } from "@/components/shared/icons";
 import type { ProviderCatalog } from "@/features/settings/api/providersApi";
 import { featureEngineLabel } from "@/features/settings/utils/providerCatalog";
 import { cn } from "@/lib/utils";
@@ -39,8 +40,9 @@ export function BuiltInWorking({
           onPress={onToggle}
         >
           Use a better provider
-          <ArrowDown01Icon
-            size={16}
+          <ChevronDown
+            width={16}
+            height={16}
             className={cn("transition-transform", isOpen && "rotate-180")}
           />
         </GaiaButton>

@@ -2,6 +2,7 @@
 
 import { Modal } from "@heroui/react";
 import type { DraftedWorkflow } from "@shared/api/generated";
+import type { DraftApproval } from "@shared/cards/workflow-draft";
 import { useEffect, useReducer, useRef, useState } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
@@ -9,7 +10,6 @@ import {
   modalVariants,
   overlayVariants,
 } from "@/components/shared/controlVariants";
-import type { DraftApproval } from "@/features/workflows/components/workflow-modal/draftApproval";
 import {
   initialWorkflowModalUiState,
   workflowModalUiReducer,

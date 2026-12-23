@@ -2,11 +2,11 @@
 
 import { Chip, Skeleton } from "@heroui/react";
 import type { MyIntegrationItem } from "@shared/api/generated";
+import { toneVariants } from "@shared/cards/tone";
 import nextDynamic from "next/dynamic";
 import { useState } from "react";
 import { chipVariants } from "@/components/shared/controlVariants";
 import { shapeVariants } from "@/components/shared/shape";
-import { toneVariants } from "@/components/shared/tone";
 import { SidebarContent, SidebarHeader } from "@/components/ui/sidebar";
 import { InstanceSetupCallout } from "@/features/integrations/components/InstanceSetupNotice";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";

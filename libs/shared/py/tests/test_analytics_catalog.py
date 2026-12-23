@@ -42,7 +42,11 @@ REPO_ROOT = Path(__file__).resolve().parents[4]
 # Where each owner's emitters live, and how a call site names the event there.
 _SERVER_SOURCES = ("apps/api/app",)
 _VOICE_SOURCES = ("apps/voice-agent/src",)
-_WEB_SOURCES = ("apps/web/src", "apps/web/instrumentation-client.ts")
+_WEB_SOURCES = (
+    "apps/web/src",
+    "apps/web/instrumentation-client.ts",
+    "libs/shared/ts/src/cards",
+)
 _BOT_SOURCES = ("libs/shared/ts/src/bots", "apps/bots")
 _ATTRIBUTED_OWNERS = (Surface.SERVER, Surface.VOICE)
 _TEST_PATH = re.compile(r"(__tests__|/tests?/|\.test\.tsx?$|\.spec\.tsx?$)")

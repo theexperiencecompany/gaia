@@ -7,6 +7,7 @@ import {
   PuzzleIcon,
   Search01Icon,
 } from "@icons";
+import { useInstalledSkills } from "@shared/settings";
 import type { ComponentType } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
@@ -16,8 +17,10 @@ import { shapeVariants } from "@/components/shared/shape";
 import { tabsVariants } from "@/components/shared/tabsVariants";
 import { useConfirmation } from "@/hooks/useConfirmation";
 import { track } from "@/lib/analytics";
+import { toast } from "@/lib/toast";
+import { skillsApi } from "../api/skillsApi";
 import type { Skill } from "../api/types";
-import { useSkills } from "../hooks/useSkills";
+
 import { buildTargetMap } from "../utils";
 import { BuiltinSkillsList } from "./BuiltinSkillsList";
 import { SkillEditorModal } from "./SkillEditorModal";
@@ -33,7 +36,7 @@ const pageTabs = tabsVariants({
 
 export default function SkillsManagement() {
   const { skills, targets, loading, refetch, setEnabled, removeSkill } =
-    useSkills();
+    useInstalledSkills(skillsApi, toast);
   const [tab, setTab] = useState("yours");
   const [query, setQuery] = useState("");
   const [editorOpen, setEditorOpen] = useState(false);

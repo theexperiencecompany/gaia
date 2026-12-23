@@ -1,9 +1,8 @@
 import { buttonVariants as heroButtonVariants } from "@heroui/react";
+import { TEXT_TONE_CLASSES } from "@shared/cards/tone";
 import { tv } from "tailwind-variants";
-
 import { SOFT_TINT_CLASSES } from "./controlVariants";
 import { SHAPE_CLASSES } from "./shape";
-import { TEXT_TONE_CLASSES } from "./tone";
 
 /** The colour a quiet button's text takes on hover; v2 set it per button, so "none" keeps the tone. */
 export const BUTTON_HOVER_TONE_CLASSES = {

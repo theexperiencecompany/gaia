@@ -24,7 +24,9 @@ interface NotificationCenterProps {
 
 // The bell sits in every page header; its cards (markdown, whole briefings) load once the page is idle.
 const loadCard = () =>
-  import("./NotificationCard").then((module) => module.NotificationCard);
+  import("@shared/cards/NotificationCard").then(
+    (module) => module.NotificationCard,
+  );
 const NotificationCard = dynamic(loadCard, {
   ssr: false,
   loading: () => <Skeleton className="h-20 w-full rounded-2xl bg-zinc-800" />,

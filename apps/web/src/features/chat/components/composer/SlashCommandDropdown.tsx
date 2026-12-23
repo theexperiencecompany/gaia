@@ -1,6 +1,7 @@
 import { InputGroup, TextField } from "@heroui/react";
 import { Cancel01Icon, SearchIcon } from "@icons";
 import { getToolDisplayName } from "@shared/icons";
+import { formatToolName } from "@shared/utils";
 import { useVirtualizer, type VirtualItem } from "@tanstack/react-virtual";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
@@ -23,7 +24,6 @@ import {
   useSlashCommandItems,
 } from "@/features/chat/hooks/useSlashCommandItems";
 import type { SlashCommandMatch } from "@/features/chat/hooks/useSlashCommands";
-import { formatToolName } from "@/features/chat/utils/chatUtils";
 import { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
 import { IntegrationsCard } from "@/features/integrations/components/IntegrationsCard";
 import { usePathname } from "@/i18n/navigation";

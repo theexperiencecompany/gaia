@@ -29,6 +29,8 @@ export {
   TOMORROW,
   YESTERDAY,
 } from "./dateUtils";
+export { getEmojiCount, isOnlyEmojis } from "./emoji";
+export { formatToolName } from "./formatToolName";
 export {
   extractUrls,
   formatCompactNumber,
@@ -39,6 +41,7 @@ export {
   formatPlanName,
   formatRunCount,
   getTriggerLabel,
+  toTitleCase,
   truncateText,
 } from "./formatters";
 export {
@@ -63,6 +66,7 @@ export {
   integrationConnectionState,
   PROMPT_ACTION_LABEL,
 } from "./integrationStatus";
+export { formatJsonLikeString, normalizeValue } from "./jsonFormatters";
 export type {
   OpenUIActionEventLike,
   OpenUIActionHandlers,

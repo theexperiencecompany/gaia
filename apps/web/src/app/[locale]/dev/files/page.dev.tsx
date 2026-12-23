@@ -1,21 +1,20 @@
 "use client";
 
+import { FileListCard } from "@shared/cards/FileListCard";
+import { FILE_TYPE_STYLES } from "@shared/cards/file-types";
+import type { SessionFileEvent } from "@shared/chat";
 import type { ReactNode } from "react";
 import { useState } from "react";
-
 import RightSidebarSlot, {
   RightSidebarSlotProvider,
 } from "@/components/layout/sidebar/RightSidebarSlot";
 import { BASE_MESSAGE_SCHEMA } from "@/config/registries/baseMessageRegistry";
-import FileArtifactSection from "@/features/chat/components/bubbles/bot/FileArtifactSection";
 import ChatBubbleUser from "@/features/chat/components/bubbles/user/ChatBubbleUser";
 import { FileCard } from "@/features/chat/components/files/FileCard";
 import FilePreview, {
   type UploadedFilePreview,
 } from "@/features/chat/components/files/FilePreview";
 import { FileTypeIcon } from "@/features/chat/components/files/FileTypeIcon";
-import { FILE_TYPE_STYLES } from "@/features/chat/components/files/fileTypeConfig";
-import type { ArtifactEvent } from "@/types/features/toolDataTypes";
 import type { AttachedFileData } from "@/types/shared/fileTypes";
 
 const SESSION_ID = "dev-files-showcase";
@@ -99,7 +98,7 @@ function artifact(
   sizeBytes: number,
   body?: string,
   contentType?: string,
-): ArtifactEvent {
+): SessionFileEvent {
   return {
     session_id: SESSION_ID,
     event: "upsert",
@@ -111,7 +110,7 @@ function artifact(
   };
 }
 
-const GENERATED_FILES: ArtifactEvent[] = [
+const GENERATED_FILES: SessionFileEvent[] = [
   artifact("weekly-summary.md", 3_204, "# Weekly summary\n\nAll green."),
   artifact("landing.html", 12_480, "<h1>Hello</h1>", "text/html"),
   artifact("report.pdf", 482_104),
@@ -200,7 +199,7 @@ export default function FilesShowcasePage() {
             note="The real artifact_data renderer. Click opens the file viewer; share and download appear on hover."
           >
             <div className="max-w-3xl">
-              <FileArtifactSection artifact_data={GENERATED_FILES} />
+              <FileListCard events={GENERATED_FILES} />
             </div>
           </Section>
 

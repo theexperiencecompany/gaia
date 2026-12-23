@@ -3,8 +3,8 @@
 import { Avatar, Chip } from "@heroui/react";
 import { UserCircle02Icon } from "@icons";
 import type { MyIntegrationItem } from "@shared/api/generated";
+import { toneVariants } from "@shared/cards/tone";
 import { shapeVariants } from "@/components/shared/shape";
-import { toneVariants } from "@/components/shared/tone";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 
 interface IntegrationHeaderChipsProps {

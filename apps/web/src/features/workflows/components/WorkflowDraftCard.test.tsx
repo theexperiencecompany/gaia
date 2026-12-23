@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 
 import type { DraftedWorkflow } from "@shared/api/generated";
+import { WorkflowDraftCard } from "@shared/cards/WorkflowDraftCard";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import WorkflowDraftCard from "./WorkflowDraftCard";
 
 vi.mock("./WorkflowModal", () => ({ default: () => null }));
 

@@ -1,6 +1,6 @@
 import { Link } from "@heroui/react";
 import { Alert01Icon } from "@icons";
-import { toneVariants } from "@/components/shared/tone";
+import { toneVariants } from "@shared/cards/tone";
 
 /** Shown when this instance only accepts sign-ups through an invite link. */
 export function RegistrationClosedNotice() {

@@ -50,7 +50,11 @@ export default defineConfig({
     // (which import "@icons" / "@shared/*") resolve under vitest.
     alias: {
       "@": path.resolve(__dirname, "src"),
-      "@icons": "@theexperiencecompany/gaia-icons/solid-rounded",
+      "@card-kit": path.resolve(__dirname, "src/components/card-kit"),
+      "@icons": path.resolve(
+        __dirname,
+        "node_modules/@theexperiencecompany/gaia-icons/dist/solid-rounded",
+      ),
       "@shared-assets": path.resolve(__dirname, "../../libs/shared/assets"),
       "@shared": path.resolve(__dirname, "../../libs/shared/ts/src"),
       // Tests render server modules outside Next's react-server build, where the

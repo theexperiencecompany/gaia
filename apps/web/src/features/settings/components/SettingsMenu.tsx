@@ -9,6 +9,7 @@ import {
   MapsIcon,
   QuillWrite01Icon,
 } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Fragment, type ReactNode, useState } from "react";
@@ -20,7 +21,6 @@ import {
 import { ConfirmationDialog } from "@/components/shared/ConfirmationDialog";
 import { overlayVariants } from "@/components/shared/controlVariants";
 import { ChevronRight, Github } from "@/components/shared/icons";
-import { toneVariants } from "@/components/shared/tone";
 import { getLinkByLabel } from "@/config/appConfig";
 import ContactSupportModal from "@/features/support/components/ContactSupportModal";
 import { WhatsNewTimelineMenu } from "@/features/whats-new/components/WhatsNewTimelineMenu";

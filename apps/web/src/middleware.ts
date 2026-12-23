@@ -38,7 +38,8 @@ function isIndexableHost(host: string | null): boolean {
 // Paths next-intl must never rewrite. Checked in code, after the short-link host
 // check: the matcher cannot see the host, so excluding them there also dropped
 // every heygaia.link slug that happens to start with one of these words.
-const INTL_BYPASS_PATH = /^\/(api|connect|feed|_vercel|sitemap|ingest)(\/|$)/;
+const INTL_BYPASS_PATH =
+  /^\/(api|connect|connect-phone|feed|_vercel|sitemap|ingest)(\/|$)/;
 
 const intlMiddleware = createMiddleware(routing);
 
@@ -120,7 +121,7 @@ export default async function middleware(request: NextRequest) {
 
 export const config = {
   // Only build assets and files are skipped here; INTL_BYPASS_PATH covers the
-  // rest in code. `connect` and `feed` are route handlers outside [locale]; next-intl
+  // rest in code. `connect`, `connect-phone` and `feed` live outside [locale]; next-intl
   // must not rewrite them (feed.xml 301s to /feed, which must resolve).
   matcher: ["/((?!_next|.*\\..*).*)", "/"],
 };

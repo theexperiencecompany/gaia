@@ -1,9 +1,6 @@
+import { getHouseImage, normalizeHouse } from "@shared/settings/houses";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import {
-  getHouseImage,
-  normalizeHouse,
-} from "@/components/ui/holo-card/houses";
 import type { PublicHoloCardData } from "@/features/onboarding/api/holoCardApi";
 import { internalApiHeaders } from "@/lib/internalApiHeaders";
 import { siteConfig } from "@/lib/seo";

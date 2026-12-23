@@ -1,6 +1,6 @@
 import { Avatar, Tooltip } from "@heroui/react";
-
-import { Github, LinkedinIcon, TwitterIcon } from "@/components/shared/icons";
+import { TwitterIcon } from "@shared/cards/brand-icons";
+import { Github, LinkedinIcon } from "@/components/shared/icons";
 import type { Author } from "@/lib/blog.types";
 
 interface AuthorTooltipProps {

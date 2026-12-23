@@ -43,7 +43,7 @@ class EngineFailure(StrEnum):
 
 
 # ---------------------------------------------------------------------------
-# SSE card-event key (must match tool_fields in chat_models.py and the frontend TOOL_RENDERERS/toolRegistry registration).
+# SSE card-event key (must match tool_fields in chat_models.py and the frontend CARD_RENDERERS registration).
 # ---------------------------------------------------------------------------
 BROWSER_TASK_EVENT = "browser_task_data"
 

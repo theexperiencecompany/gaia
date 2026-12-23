@@ -5,7 +5,7 @@
 #                                              non-zero (with an ::error) on a
 #                                              non-2xx reply or a dead socket.
 #
-# deploy.sh notify sources it; analytics.py csp-soak runs it through bash, so a
+# deploy.sh notify sources it; lib/slack.py runs it through bash, so a
 # Python entrypoint posts exactly as the deploy messages do.
 #
 # Sourced, never executed: it defines a function, nothing else.

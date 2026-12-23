@@ -232,6 +232,37 @@ class TestLoginWorkOSMobile:
         assert "url" in data
         mock_store.assert_awaited_once()
 
+    @pytest.mark.parametrize(
+        ("provider", "workos_provider"),
+        [("apple", "AppleOAuth"), ("google", "GoogleOAuth")],
+    )
+    @patch("app.api.v1.endpoints.oauth.get_workos_client")
+    @patch("app.api.v1.endpoints.oauth._store_mobile_redirect", new_callable=AsyncMock)
+    async def test_a_provider_button_opens_that_providers_own_page(
+        self,
+        mock_store: AsyncMock,
+        mock_workos: MagicMock,
+        client: AsyncClient,
+        provider: str,
+        workos_provider: str,
+    ):
+        authorize = mock_workos.return_value.user_management.get_authorization_url
+        authorize.return_value = "https://workos.example.com/provider"
+
+        response = await client.get(f"{OAUTH_BASE}/login/{provider}/mobile")
+
+        assert response.json() == {"url": "https://workos.example.com/provider"}
+        assert authorize.call_args.kwargs["provider"] == workos_provider
+        assert authorize.call_args.kwargs["state"] == last_await(mock_store).args[0]
+
+    @patch("app.api.v1.endpoints.oauth.get_workos_client")
+    async def test_an_unknown_provider_is_refused(
+        self, mock_workos: MagicMock, client: AsyncClient
+    ):
+        response = await client.get(f"{OAUTH_BASE}/login/github/mobile")
+        assert response.status_code == 422
+        mock_workos.return_value.user_management.get_authorization_url.assert_not_called()
+
 
 # ---------------------------------------------------------------------------
 # GET /oauth/workos/mobile/callback

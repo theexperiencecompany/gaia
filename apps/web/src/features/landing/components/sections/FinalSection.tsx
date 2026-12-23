@@ -1,14 +1,10 @@
 "use client";
 
 import { Tooltip } from "@heroui/react";
+import { TwitterIcon } from "@shared/cards/brand-icons";
 import Image from "next/image";
 import Link from "next/link";
-import {
-  DiscordIcon,
-  Github,
-  TwitterIcon,
-  WhatsappIcon,
-} from "@/components/shared/icons";
+import { DiscordIcon, Github, WhatsappIcon } from "@/components/shared/icons";
 import { siteConfig } from "@/lib/seo";
 
 import GetStartedButton from "../shared/GetStartedButton";

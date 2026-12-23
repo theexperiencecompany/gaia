@@ -1,0 +1,267 @@
+"""speed.py tells a step that got slower from one slow run, says so once, and closes it when it recovers."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
+import json
+from typing import Any, cast
+
+from github_fake import REPO, FakeGitHub, Reply, Request
+from lib import ci_speed, slack
+from lib.ci_speed import Run
+from lib.github import Json
+import pytest
+import speed
+
+STEP = "merge queue: lint / Run checks"
+START = datetime(2026, 12, 1, tzinfo=UTC)
+
+
+def _runs(*seconds: float, key: str = STEP) -> list[Run]:
+    return [
+        Run(f"https://ci/{n}", f"sha{n}", {key: float(value)}) for n, value in enumerate(seconds)
+    ]
+
+
+USUAL = (100.0,) * 10
+
+
+@pytest.mark.parametrize(
+    ("latest", "slower"),
+    [
+        ((150, 160, 170), True),
+        # One or two slow machines are not a slowdown.
+        ((100, 160, 170), False),
+        ((160, 170, 100), False),
+        # 40 s longer is not worth a message, however large a share it is.
+        ((140, 140, 140), False),
+    ],
+)
+def test_a_step_is_slower_after_three_slow_runs_in_a_row(
+    latest: tuple[float, ...], slower: bool
+) -> None:
+    found = ci_speed.slowdowns(ci_speed.QUEUE, _runs(*USUAL, *latest), {})
+
+    assert [slow.key for slow in found] == ([STEP] if slower else [])
+
+
+def test_a_long_step_needs_more_than_the_fixed_seconds() -> None:
+    assert ci_speed.slowdowns(ci_speed.QUEUE, _runs(*(400,) * 10, 500, 500, 500), {}) == []
+
+
+def test_the_slowdown_names_the_runs_around_the_change() -> None:
+    [slow] = ci_speed.slowdowns(ci_speed.QUEUE, _runs(*USUAL, 150, 160, 170), {})
+
+    assert (slow.usual, slow.now) == (100, 160)
+    assert slow.last_normal is not None
+    assert (slow.last_normal.sha, slow.first_slow.sha) == ("sha9", "sha10")
+
+
+def test_a_slowdown_older_than_the_runs_compared_blames_nothing_recent() -> None:
+    whole = ci_speed.step_key(ci_speed.QUEUE, ci_speed.WHOLE_RUN, "")
+
+    [slow] = ci_speed.slowdowns(ci_speed.QUEUE, _runs(*(1000,) * 10, key=whole), {})
+
+    assert (slow.last_normal, slow.first_slow.sha) == (None, "sha0")
+    assert "Last normal run: none of those compared" in ci_speed.issue_body(slow, [])
+
+
+def test_a_new_step_has_no_usual_time_yet() -> None:
+    assert ci_speed.slowdowns(ci_speed.QUEUE, _runs(10, 10, 10, 200, 200, 200), {}) == []
+
+
+def test_a_job_is_not_reported_beside_the_step_that_slowed_it() -> None:
+    runs = [
+        Run("", str(n), {"merge queue: lint": s + 20, STEP: s})
+        for n, s in enumerate((*USUAL, 200.0, 200.0, 200.0))
+    ]
+
+    assert [slow.key for slow in ci_speed.slowdowns(ci_speed.QUEUE, runs, {})] == [STEP]
+
+
+def test_a_slow_creep_is_caught_by_the_budget() -> None:
+    whole = ci_speed.step_key(ci_speed.QUEUE, ci_speed.WHOLE_RUN, "")
+    budget = ci_speed.BUDGET_SECONDS[ci_speed.QUEUE]
+    creep = [budget - 100 + 10 * n for n in range(14)]
+
+    [slow] = ci_speed.slowdowns(ci_speed.QUEUE, _runs(*creep, key=whole), {})
+
+    assert slow.usual == budget
+    # Still over budget is not recovered, however close.
+    assert not ci_speed.recovered(whole, budget, _runs(*creep, key=whole))
+
+
+def test_a_time_a_person_accepted_is_the_new_usual() -> None:
+    runs = _runs(*USUAL, 150, 160, 170)
+
+    assert ci_speed.slowdowns(ci_speed.QUEUE, runs, {STEP: 160.0}) == []
+    assert ci_speed.slowdowns(ci_speed.QUEUE, _runs(*USUAL, 300, 300, 300), {STEP: 160.0})
+
+
+@pytest.mark.parametrize(
+    ("latest", "back"),
+    [((100, 105, 110), True), ((160, 100, 100), False), ((130, 130, 130), False)],
+)
+def test_a_step_recovers_after_three_usual_runs(latest: tuple[float, ...], back: bool) -> None:
+    assert ci_speed.recovered(STEP, 100, _runs(170, *latest)) is back
+
+
+def test_a_step_that_no_longer_exists_has_recovered() -> None:
+    assert ci_speed.recovered(STEP, 100, _runs(1, 1, key="merge queue: other"))
+
+
+def test_an_issue_carries_its_numbers_and_loses_them_quietly() -> None:
+    [slow] = ci_speed.slowdowns(ci_speed.QUEUE, _runs(*USUAL, 150, 160, 170), {})
+
+    assert ci_speed.recorded(ci_speed.issue_body(slow, ["x"])) == {"usual": 100, "now": 160}
+    assert ci_speed.recorded("somebody rewrote this") is None
+
+
+@pytest.fixture
+def posted(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    messages: list[str] = []
+    monkeypatch.setenv("SLACK_WEBHOOK", "https://hooks.example")
+    monkeypatch.setattr(slack, "post", lambda _webhook, text: messages.append(text))
+    return messages
+
+
+def _stamp(seconds: float) -> str:
+    return (START + timedelta(seconds=seconds)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _serve(
+    fake: FakeGitHub, seconds: Sequence[float], issues: list[dict[str, Any]], branch: str
+) -> int:
+    """Serve one green run per step time, oldest first, and return the newest run's id."""
+    runs = [
+        {
+            "id": n + 1,
+            "html_url": f"https://ci/{n + 1}",
+            "head_sha": f"sha{n + 1}",
+            "head_branch": branch,
+            "conclusion": "success",
+            "created_at": _stamp(n * 3600),
+            "run_started_at": _stamp(n * 3600),
+        }
+        for n in range(len(seconds))
+    ]
+
+    def jobs(request: Request) -> Reply:
+        n = int(request.path.split("/")[-2]) - 1
+        begin, end = _stamp(n * 3600), _stamp(n * 3600 + seconds[n])
+        step = {
+            "name": "Run checks",
+            "conclusion": "success",
+            "started_at": begin,
+            "completed_at": end,
+        }
+        job = {
+            "name": "lint",
+            "conclusion": "success",
+            "started_at": begin,
+            "completed_at": end,
+            "steps": [step],
+        }
+        return Reply(200, {"jobs": [job, {"name": "red", "conclusion": "failure"}]})
+
+    fake.on("GET", r"/workflows/ci\.yml/runs", Reply(200, {"workflow_runs": runs[::-1]}))
+    fake.on("GET", rf"/actions/runs/{len(runs)}$", Reply(200, runs[-1]))
+    fake.on("GET", r"/actions/runs/\d+/jobs", responder=jobs)
+    fake.on("GET", r"/issues$", Reply(200, issues))
+    fake.on("POST", r"/issues$", Reply(201, {"html_url": "https://issues/7"}))
+    fake.on("PATCH", r"/issues/7$", Reply(200, {}))
+    commit = {"commit": {"message": "feat: heavier lint (#12)\n\nbody"}}
+    fake.on("GET", r"/compare/", Reply(200, {"commits": [commit]}))
+    return len(runs)
+
+
+@pytest.fixture(autouse=True)
+def _repo(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GITHUB_REPOSITORY", REPO)
+
+
+def _check(run_id: int) -> int:
+    return speed.main(["speed.py", "check", "--run-id", str(run_id)])
+
+
+def _issue(state: str = "open", reason: str | None = None) -> dict[str, Any]:
+    return {
+        "number": 7,
+        "title": ci_speed.issue_title(STEP),
+        "state": state,
+        "state_reason": reason,
+        "body": '<!-- ci-speed {"usual": 100, "now": 160} -->',
+    }
+
+
+def test_a_slowdown_opens_one_issue_and_posts_what_landed(
+    api: FakeGitHub, posted: list[str]
+) -> None:
+    assert _check(_serve(api, (*USUAL, 160, 160, 160), [], "gitea-mq/batch/9")) == 0
+
+    [created] = [cast("Json", r.body) for r in api.requests if r.method == "POST"]
+    assert created["title"] == "slower: merge queue: lint / Run checks"
+    assert created["labels"] == ["ci-slower"]
+    [message] = posted
+    assert "1 min 40 s before, 2 min 40 s now (<https://issues/7|issue>)" in message
+    assert "landed then: feat: heavier lint (#12)" in message
+    assert any(r.path.endswith("/compare/sha10...sha11") for r in api.requests)
+
+
+def test_a_slowdown_already_tracked_is_not_said_again(api: FakeGitHub, posted: list[str]) -> None:
+    assert _check(_serve(api, (*USUAL, 160, 160, 160), [_issue()], "gitea-mq/batch/9")) == 0
+
+    assert posted == []
+    assert [r.method for r in api.requests if r.method != "GET"] == []
+
+
+def test_a_recovered_step_closes_its_issue_and_says_so(api: FakeGitHub, posted: list[str]) -> None:
+    times = (*USUAL, 160, 160, 160, 100, 100, 100)
+    assert _check(_serve(api, times, [_issue()], "gitea-mq/batch/9")) == 0
+
+    [closed] = [r.body for r in api.requests if r.method == "PATCH"]
+    assert closed == {"state": "closed", "state_reason": "completed"}
+    assert posted == [f"*CI is back to its usual speed*\n• {STEP}"]
+
+
+def test_closing_as_not_planned_accepts_the_new_time(api: FakeGitHub, posted: list[str]) -> None:
+    accepted = [_issue("closed", "not_planned")]
+    assert _check(_serve(api, (*USUAL, 160, 160, 160), accepted, "gitea-mq/batch/9")) == 0
+
+    assert posted == []
+
+
+def test_a_queue_run_never_closes_a_deploy_issue(api: FakeGitHub, posted: list[str]) -> None:
+    deploy = _issue() | {"title": ci_speed.issue_title("deploy: lint / Run checks")}
+    assert _check(_serve(api, (*USUAL, 100, 100, 100), [deploy], "gitea-mq/batch/9")) == 0
+
+    assert posted == []
+
+
+def test_a_branch_that_ships_nothing_is_not_compared(api: FakeGitHub, posted: list[str]) -> None:
+    assert _check(_serve(api, (*USUAL, 160, 160, 160), [], "feature")) == 0
+
+    assert posted == []
+
+
+def test_a_commit_github_dropped_still_alerts(api: FakeGitHub, posted: list[str]) -> None:
+    run_id = _serve(api, (*USUAL, 160, 160, 160), [], "gitea-mq/batch/9")
+    api.on("GET", r"/compare/", Reply(404, {"message": "Not Found"}))
+
+    assert _check(run_id) == 0
+    assert "unknown: GitHub no longer has one of the two commits" in posted[0]
+
+
+def test_without_a_webhook_it_fails_before_opening_an_issue(
+    api: FakeGitHub, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("SLACK_WEBHOOK", raising=False)
+
+    assert _check(1) == 1
+    assert "SLACK_WEBHOOK is not set" in capsys.readouterr().err
+    assert api.requests == []
+
+
+def test_the_real_payload_is_json_slack_accepts() -> None:
+    assert json.loads(json.dumps({"text": ci_speed.recovered_message([STEP])}))["text"]

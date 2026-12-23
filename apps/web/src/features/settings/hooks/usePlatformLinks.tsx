@@ -1,5 +1,12 @@
 "use client";
 
+import {
+  BOT_AUTH_COMMAND,
+  connectStep,
+  disconnectPlatformMutation,
+  LINKED_PLATFORM_DETAILS,
+  readPlatformLink,
+} from "@shared/settings";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Image from "next/image";
 import {
@@ -14,7 +21,6 @@ import type {
   PhoneLinkTarget,
 } from "@/components/shared/PhoneLinkModal";
 import {
-  BOT_AUTH_COMMAND,
   BOT_PLATFORM_ICONS,
   BOT_PLATFORM_LABELS,
   type BotPlatform,
@@ -25,7 +31,6 @@ import {
   platformLinksQuery,
 } from "@/features/settings/api/platformLinksApi";
 import { preferenceKeys } from "@/features/settings/api/queryKeys";
-import { LINKED_PLATFORM_DETAILS } from "@/features/settings/constants";
 import { useDeployment } from "@/features/settings/hooks/useSetupStatus";
 import { apiErrorMessage } from "@/lib/api/errorMessage";
 import { toast } from "@/lib/toast";
@@ -41,7 +46,7 @@ const MANUAL_INSTRUCTIONS_TOAST_MS = 10000;
 function showManualInstructions(
   platform: BotPlatform,
   instructions: string,
-  actionLink: string | null | undefined,
+  actionLink: string | undefined,
 ) {
   const name = BOT_PLATFORM_LABELS[platform];
   toast.info(`Connect ${name}`, {
@@ -147,24 +152,21 @@ export function usePlatformLinks(): UsePlatformLinks {
       const response = await platformLinksApi.connect(platform, phone);
       if (attempt !== connectAttemptRef.current) return;
 
-      if (response.auth_url) {
-        openAuthPopup(platform, response.auth_url);
+      const step = connectStep(response);
+      if (step.kind === "oauth") {
+        openAuthPopup(platform, step.url);
         return;
       }
-      if (response.contact_number) {
+      if (step.kind === "text") {
         // An sms: deep link resolves on Apple devices only, so the number and
         // the command have to be readable (and copyable) on any device.
         setPhoneLinkTarget({
-          contactNumber: response.contact_number,
+          contactNumber: step.contactNumber,
           command: BOT_AUTH_COMMAND,
-          actionLink: response.action_link ?? undefined,
+          actionLink: step.actionLink,
         });
-      } else if (response.auth_type === "manual" && response.instructions) {
-        showManualInstructions(
-          platform,
-          response.instructions,
-          response.action_link,
-        );
+      } else if (step.kind === "instructions") {
+        showManualInstructions(platform, step.instructions, step.actionLink);
       }
       setConnectingPlatform(null);
     } catch (error) {
@@ -192,27 +194,21 @@ export function usePlatformLinks(): UsePlatformLinks {
     void requestConnect(platform);
   };
 
-  const disconnection = useMutation({
-    mutationFn: platformLinksApi.disconnect,
-    onSuccess: (_response, platform) => {
-      toast.success(`Disconnected from ${BOT_PLATFORM_LABELS[platform]}`);
-      return reloadLinks();
-    },
-    onError: (error, platform) =>
-      toast.error(`Couldn't disconnect ${BOT_PLATFORM_LABELS[platform]}`, {
-        description: apiErrorMessage(error),
-      }),
-  });
+  const disconnection = useMutation(
+    disconnectPlatformMutation({
+      api: platformLinksApi,
+      cache: queryClient,
+      onSuccess: (message) => toast.success(message),
+      onError: (message, error) =>
+        toast.error(message, { description: apiErrorMessage(error) }),
+    }),
+  );
 
   const isLinked = (platform: BotPlatform) =>
-    links?.[platform]?.platformUserId != null;
+    readPlatformLink(links, platform).isLinked;
 
-  const linkedAs = (platform: BotPlatform) => {
-    const link = links?.[platform];
-    if (link?.displayName)
-      return `${link.displayName}${link.username ? ` (@${link.username})` : ""}`;
-    return link?.username ? `@${link.username}` : undefined;
-  };
+  const linkedAs = (platform: BotPlatform) =>
+    readPlatformLink(links, platform).linkedAs;
 
   return {
     links,

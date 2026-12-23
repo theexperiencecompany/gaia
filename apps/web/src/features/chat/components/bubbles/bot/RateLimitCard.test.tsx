@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
 
+import { RateLimitCard } from "@shared/cards/RateLimitCard";
 import { formatDate } from "@shared/utils";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-
-import RateLimitCard from "./RateLimitCard";
 
 vi.mock("@/features/settings/hooks/useSetupStatus", () => ({
   useDeployment: () => ({ bills: true }),

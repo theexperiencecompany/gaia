@@ -10,12 +10,12 @@ import {
   InboxUnreadIcon,
   Notification01Icon,
 } from "@icons";
+import { Gmail } from "@shared/cards/brand-icons";
+import { EmailListCard } from "@shared/cards/EmailListCard";
 import type React from "react";
-import { useMemo } from "react";
-import { Gmail } from "@/components/shared/icons";
+import { useEffect, useMemo, useRef } from "react";
 import type { CardAction } from "@/features/chat/components/interface/BaseCardView";
 import BaseCardView from "@/features/chat/components/interface/BaseCardView";
-import EmailListCard from "@/features/mail/components/EmailListCard";
 import { useAppendToInput } from "@/stores/composerStore";
 import type { EmailData, EmailFetchData } from "@/types/features/mailTypes";
 
@@ -34,6 +34,43 @@ interface UnreadEmailsViewProps {
   status?: UnreadEmailsStatus;
   onConnect?: (integrationId: string) => void;
   onLoadMore?: () => void;
+}
+
+type MoreEmailsProps = Pick<UnreadEmailsViewProps, "onLoadMore"> &
+  Pick<UnreadEmailsStatus, "hasNextPage" | "isFetchingNextPage">;
+
+/** Asks for the next page as the end of the list comes near. */
+function MoreEmails({
+  onLoadMore,
+  hasNextPage,
+  isFetchingNextPage,
+}: MoreEmailsProps) {
+  const sentinelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const sentinel = sentinelRef.current;
+    if (!sentinel || !onLoadMore || !hasNextPage) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting && !isFetchingNextPage) onLoadMore();
+      },
+      { rootMargin: "300px", threshold: 0 },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [onLoadMore, hasNextPage, isFetchingNextPage]);
+
+  return (
+    <>
+      {hasNextPage && <div ref={sentinelRef} className="h-1" />}
+      {isFetchingNextPage && (
+        <div className="flex items-center justify-center py-2">
+          <Spinner size="sm" color="current" />
+        </div>
+      )}
+    </>
+  );
 }
 
 const UnreadEmailsView: React.FC<UnreadEmailsViewProps> = ({
@@ -169,9 +206,13 @@ const UnreadEmailsView: React.FC<UnreadEmailsViewProps> = ({
           backgroundColor="bg-secondary-bg"
           maxHeight=""
           isCollapsible={false}
-          onLoadMore={onLoadMore}
-          hasNextPage={hasNextPage}
-          isFetchingNextPage={isFetchingNextPage}
+          footer={
+            <MoreEmails
+              onLoadMore={onLoadMore}
+              hasNextPage={hasNextPage}
+              isFetchingNextPage={isFetchingNextPage}
+            />
+          }
         />
       )}
     </BaseCardView>

@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
+
+import { IntegrationConnectCard } from "@shared/cards/IntegrationConnectCard";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-
-import IntegrationConnectionPrompt from "@/features/chat/components/bubbles/bot/IntegrationConnectionPrompt";
 
 /**
  * A token-required (bearer) MCP server must collect its token INLINE in the chat
@@ -19,8 +19,8 @@ vi.mock("@/features/integrations/hooks/useIntegrations", () => ({
   useIntegrations: () => ({ integrations, connectIntegration }),
 }));
 
-vi.mock("@/components/shared/CollapsibleListWrapper", () => ({
-  default: ({ children }: { children: React.ReactNode }) => (
+vi.mock("@shared/cards/CollapsibleList", () => ({
+  CollapsibleList: ({ children }: { children: React.ReactNode }) => (
     <div>{children}</div>
   ),
 }));
@@ -48,7 +48,7 @@ function oauthIntegration() {
 
 function renderCard(id: string) {
   return render(
-    <IntegrationConnectionPrompt
+    <IntegrationConnectCard
       integration_connection_required={{
         integration_id: id,
         integration_name: "Custom",
@@ -146,7 +146,7 @@ describe("IntegrationConnectionPrompt — adding another account", () => {
       },
     ];
     render(
-      <IntegrationConnectionPrompt
+      <IntegrationConnectCard
         integration_connection_required={{
           integration_id: "gmail",
           integration_name: "Gmail",
@@ -184,7 +184,7 @@ describe("IntegrationConnectionPrompt — adding another account", () => {
       },
     ];
     render(
-      <IntegrationConnectionPrompt
+      <IntegrationConnectCard
         integration_connection_required={{
           integration_id: "gmail",
           integration_name: "Gmail",

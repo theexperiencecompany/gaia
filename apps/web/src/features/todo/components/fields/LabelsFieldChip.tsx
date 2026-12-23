@@ -2,10 +2,10 @@
 
 import { Input } from "@heroui/react";
 import { Cancel01Icon, PlusSignIcon, Tag01Icon } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import { useState } from "react";
 import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { toneVariants } from "@/components/shared/tone";
 import BaseFieldChip from "./BaseFieldChip";
 import FieldChipOption from "./FieldChipOption";
 

@@ -12,6 +12,7 @@ import {
   Unlink04Icon,
   ZapIcon,
 } from "@icons";
+import { toneVariants } from "@shared/cards/tone";
 import { useEffect, useMemo, useState } from "react";
 import {
   chipVariants,
@@ -19,7 +20,6 @@ import {
 } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { shapeVariants } from "@/components/shared/shape";
-import { toneVariants } from "@/components/shared/tone";
 import { getToolCategoryIcon } from "@/features/chat/utils/toolIcons";
 import {
   CATEGORY_LABELS,

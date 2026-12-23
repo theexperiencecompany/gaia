@@ -56,7 +56,6 @@
 @source "../../../lib/chunkErrorRecovery.ts";
 @source "../../../lib/circularNeighbours.ts";
 @source "../../../lib/clipboard.ts";
-@source "../../../lib/favicon.ts";
 @source "../../../lib/feature-data.ts";
 @source "../../../lib/firstInteraction.ts";
 @source "../../../lib/hubPagination.ts";
@@ -83,6 +82,7 @@
 @source "../../fonts/geist-mono.ts";
 @source "../../fonts/index.ts";
 @source "../../fonts/inter.ts";
+@source "../../../components/card-kit/svg.tsx";
 @source "../../../components/dev/AgentationProvider.tsx";
 @source "../../../components/layouts/LandingLayoutShell.tsx";
 @source "../../../components/layouts/marketingChrome.ts";
@@ -100,7 +100,6 @@
 @source "../../../components/seo/JsonLd.tsx";
 @source "../../../components/seo/PageBreadcrumbs.tsx";
 @source "../../../components/seo/SiteLink.tsx";
-@source "../../../components/shared/accordionVariants.ts";
 @source "../../../components/shared/buttonVariants.ts";
 @source "../../../components/shared/ChunkErrorRecovery.tsx";
 @source "../../../components/shared/controlVariants.ts";
@@ -115,7 +114,6 @@
 @source "../../../components/shared/RouteError.tsx";
 @source "../../../components/shared/shape.ts";
 @source "../../../components/shared/tabsVariants.ts";
-@source "../../../components/shared/tone.ts";
 @source "../../../components/ui/blur-stack.tsx";
 @source "../../../components/ui/button-variants.ts";
 @source "../../../components/ui/button.tsx";
@@ -156,7 +154,13 @@
 @source "../../../../../../libs/shared/ts/src/api/timezone.ts";
 @source "../../../../../../libs/shared/ts/src/api/todosApi.ts";
 @source "../../../../../../libs/shared/ts/src/artifacts/schema.ts";
+@source "../../../../../../libs/shared/ts/src/cards/accordionVariants.ts";
+@source "../../../../../../libs/shared/ts/src/cards/brand-icons.tsx";
+@source "../../../../../../libs/shared/ts/src/cards/favicon.ts";
+@source "../../../../../../libs/shared/ts/src/cards/tone.ts";
+@source "../../../../../../libs/shared/ts/src/chat/approvalCopy.ts";
 @source "../../../../../../libs/shared/ts/src/chat/approvals.ts";
+@source "../../../../../../libs/shared/ts/src/chat/batchOutcome.ts";
 @source "../../../../../../libs/shared/ts/src/chat/fixtures.ts";
 @source "../../../../../../libs/shared/ts/src/chat/index.ts";
 @source "../../../../../../libs/shared/ts/src/chat/streaming.ts";
@@ -165,6 +169,7 @@
 @source "../../../../../../libs/shared/ts/src/cli/index.ts";
 @source "../../../../../../libs/shared/ts/src/constants/bots.ts";
 @source "../../../../../../libs/shared/ts/src/constants/instructions.ts";
+@source "../../../../../../libs/shared/ts/src/constants/starter-prompts.ts";
 @source "../../../../../../libs/shared/ts/src/constants/usage.ts";
 @source "../../../../../../libs/shared/ts/src/desktop-tools/index.ts";
 @source "../../../../../../libs/shared/ts/src/desktop-tools/types.ts";
@@ -174,7 +179,9 @@
 @source "../../../../../../libs/shared/ts/src/hooks/useWorkflowsBase.ts";
 @source "../../../../../../libs/shared/ts/src/icons/index.ts";
 @source "../../../../../../libs/shared/ts/src/icons/integration-logos.ts";
+@source "../../../../../../libs/shared/ts/src/icons/resolve-tool-icon.ts";
 @source "../../../../../../libs/shared/ts/src/icons/tool-icon-config.ts";
+@source "../../../../../../libs/shared/ts/src/settings/queries.ts";
 @source "../../../../../../libs/shared/ts/src/todos/createTodoApi.ts";
 @source "../../../../../../libs/shared/ts/src/todos/index.ts";
 @source "../../../../../../libs/shared/ts/src/todos/runWake.ts";
@@ -186,6 +193,8 @@
 @source "../../../../../../libs/shared/ts/src/tool-utils/calendar-utils.ts";
 @source "../../../../../../libs/shared/ts/src/tool-utils/date-formatting.ts";
 @source "../../../../../../libs/shared/ts/src/tool-utils/index.ts";
+@source "../../../../../../libs/shared/ts/src/tool-utils/tool-cards.ts";
+@source "../../../../../../libs/shared/ts/src/tool-utils/tool-list.ts";
 @source "../../../../../../libs/shared/ts/src/types/index.ts";
 @source "../../../../../../libs/shared/ts/src/types/notification.ts";
 @source "../../../../../../libs/shared/ts/src/types/subscription.ts";
@@ -196,12 +205,15 @@
 @source "../../../../../../libs/shared/ts/src/utils/botLinks.ts";
 @source "../../../../../../libs/shared/ts/src/utils/cron.ts";
 @source "../../../../../../libs/shared/ts/src/utils/dateUtils.ts";
+@source "../../../../../../libs/shared/ts/src/utils/emoji.ts";
 @source "../../../../../../libs/shared/ts/src/utils/formatters.ts";
+@source "../../../../../../libs/shared/ts/src/utils/formatToolName.ts";
 @source "../../../../../../libs/shared/ts/src/utils/greetingUtils.ts";
 @source "../../../../../../libs/shared/ts/src/utils/hours.ts";
 @source "../../../../../../libs/shared/ts/src/utils/index.ts";
 @source "../../../../../../libs/shared/ts/src/utils/instructionsDraft.ts";
 @source "../../../../../../libs/shared/ts/src/utils/integrationStatus.ts";
+@source "../../../../../../libs/shared/ts/src/utils/jsonFormatters.ts";
 @source "../../../../../../libs/shared/ts/src/utils/openui-actions.ts";
 @source "../../../../../../libs/shared/ts/src/utils/openui-parser.ts";
 @source "../../../../../../libs/shared/ts/src/utils/openui-samples.ts";
@@ -242,7 +254,6 @@
 @source "../../../features/chat/hooks/useUrlMetadata.ts";
 @source "../../../features/chat/hooks/useWorkflowSelection.ts";
 @source "../../../features/chat/utils/AutoInvertIcon.tsx";
-@source "../../../features/chat/utils/chatUtils.ts";
 @source "../../../features/chat/utils/toolIcons.tsx";
 @source "../../../features/comparisons/data/comparisonsData.ts";
 @source "../../../features/integrations/api/integrationsApi.ts";
@@ -290,7 +301,6 @@
 @source "../../../features/workflows/lib/workflowIconElements.tsx";
 @source "../../../features/workflows/triggers/utils.ts";
 @source "../../../features/workflows/utils/creator.ts";
-@source "../../../features/workflows/utils/cronUtils.ts";
 @source "../../../lib/docs-links/data/alternative-links.ts";
 @source "../../../lib/docs-links/data/compare-links.ts";
 @source "../../../lib/docs-links/data/learn-links.ts";

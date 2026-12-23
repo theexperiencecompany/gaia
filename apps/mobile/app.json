@@ -5,96 +5,74 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icons/gaialogo.png",
-    "scheme": "gaia",
-    "userInterfaceStyle": "automatic",
+    "scheme": "gaiamobile",
+    "userInterfaceStyle": "dark",
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/d40e3b70-3315-4212-9f89-c3efb7f1ef85",
+      "requestHeaders": {
+        "expo-channel-name": "production"
+      }
+    },
     "ios": {
+      "icon": "./assets/gaia.icon",
       "supportsTablet": true,
       "bundleIdentifier": "io.heygaia.gaiamobile",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "CFBundleDisplayName": "GAIA",
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSLocalNetworkUsageDescription": "Gaia connects to your local development server while testing on this network."
       }
     },
     "android": {
       "package": "io.heygaia.gaiamobile",
-      "permissions": [
-        "android.permission.POST_NOTIFICATIONS",
-        "android.permission.RECEIVE_BOOT_COMPLETED",
-        "android.permission.VIBRATE"
-      ],
       "adaptiveIcon": {
-        "backgroundColor": "#121212",
-        "foregroundImage": "./assets/icons/adaptive-icon.png"
-      },
-      "predictiveBackGestureEnabled": false,
-      "intentFilters": [
-        {
-          "action": "VIEW",
-          "data": [
-            {
-              "scheme": "gaia",
-              "host": "auth",
-              "pathPrefix": "/callback"
-            }
-          ],
-          "category": ["BROWSABLE", "DEFAULT"]
-        },
-        {
-          "action": "VIEW",
-          "data": [
-            {
-              "scheme": "gaia",
-              "host": "integrations",
-              "pathPrefix": "/callback"
-            }
-          ],
-          "category": ["BROWSABLE", "DEFAULT"]
-        },
-        {
-          "action": "VIEW",
-          "data": [
-            { "scheme": "gaia", "host": "chat" },
-            { "scheme": "gaia", "host": "todos" },
-            { "scheme": "gaia", "host": "notifications" },
-            { "scheme": "gaia", "host": "settings" },
-            { "scheme": "gaia", "host": "integrations" }
-          ],
-          "category": ["BROWSABLE", "DEFAULT"]
-        }
-      ]
+        "foregroundImage": "./assets/icons/gaialogo-mark.png",
+        "backgroundColor": "#111111"
+      }
     },
     "plugins": [
       [
         "expo-build-properties",
         {
-          "android": {
-            "enableProguardInReleaseBuilds": true,
-            "enableShrinkResourcesInReleaseBuilds": true
+          "ios": {
+            "enableSceneSupport": true
           }
         }
       ],
+      "./plugins/with-gaia-icons",
       "expo-router",
+      "expo-font",
+      "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "GAIA uses the camera to scan sign-in codes and to take photos you attach to a message.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
       [
         "expo-splash-screen",
         {
-          "image": "./assets/icons/gaialogo.png",
+          "image": "./assets/icons/gaialogo-mark.png",
           "imageWidth": 160,
           "resizeMode": "contain",
-          "backgroundColor": "#141414",
+          "backgroundColor": "#111111",
           "dark": {
-            "backgroundColor": "#000000"
+            "backgroundColor": "#111111"
           }
         }
       ],
-      "expo-font",
-      "expo-web-browser",
-      "expo-secure-store",
+      "expo-sqlite",
       [
-        "expo-notifications",
+        "expo-image-picker",
         {
-          "icon": "./assets/icons/gaialogo.png",
-          "color": "#ffffff",
-          "sounds": ["./assets/sound/uwu.mp3"],
-          "defaultChannel": "gaia_channel"
+          "photosPermission": "GAIA attaches the photos you pick to your message.",
+          "cameraPermission": "GAIA uses the camera to scan sign-in codes and to take photos you attach to a message.",
+          "microphonePermission": false
         }
       ]
     ],
@@ -107,9 +85,8 @@
         "root": "./src/app"
       },
       "eas": {
-        "projectId": "15038dfe-abcf-4ac3-92d8-9a4854b29dd1"
+        "projectId": "d40e3b70-3315-4212-9f89-c3efb7f1ef85"
       }
-    },
-    "owner": "gaiamobile"
+    }
   }
 }

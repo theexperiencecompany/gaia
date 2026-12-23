@@ -1,5 +1,5 @@
-import { ArrowRight01Icon } from "@icons";
 import type { NoticeLink } from "@shared/api/generated";
+import { ChevronRight } from "@/components/shared/icons";
 import { LinkButton } from "@/components/shared/LinkButton";
 
 /** The links a notice carries, one button each under its bubble: the brief, its stamps. */
@@ -17,7 +17,7 @@ export function NoticeLinks({
           size="sm"
         >
           {link.label}
-          <ArrowRight01Icon className="size-3.5" aria-hidden="true" />
+          <ChevronRight className="size-3.5" aria-hidden="true" />
         </LinkButton>
       ))}
     </div>

@@ -1,9 +1,9 @@
 "use client";
 
 import { Input, TextArea } from "@heroui/react";
+import { toneVariants } from "@shared/cards/tone";
 import { useState } from "react";
 import { inputVariants } from "@/components/shared/controlVariants";
-import { toneVariants } from "@/components/shared/tone";
 import type { Priority } from "@/types/features/todoTypes";
 import { TodoCheckbox } from "./shared/TodoCheckbox";
 

@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 
 // recharts is heavy, so it is loaded on demand instead of shipping in the
 // initial bundle. Loading lives in ./chart-loader (shared with UsageView,
-// DayByDay and ChartDisplay so the whole app resolves one promise).
+// DayByDay and the chat Chart so the whole app resolves one promise).
 
 // Format: { THEME_NAME: CSS_SELECTOR }
 const THEMES = { light: "", dark: ".dark" } as const;
