@@ -2496,19 +2496,6 @@
         "title": "Body_integrations_connect_link_endpoint",
         "type": "object"
       },
-      "Body_notification_unregister_device_token": {
-        "properties": {
-          "token": {
-            "title": "Token",
-            "type": "string"
-          }
-        },
-        "required": [
-          "token"
-        ],
-        "title": "Body_notification_unregister_device_token",
-        "type": "object"
-      },
       "Body_support_submit_support_request_with_attachments": {
         "properties": {
           "attachments": {
@@ -23136,7 +23123,8 @@
             "description": "Device platform (ios or android)"
           },
           "token": {
-            "description": "Expo push token",
+            "description": "The phone's Expo push token, as ExponentPushToken[...]",
+            "pattern": "^Expo(nent)?PushToken\\[[a-zA-Z0-9_-]+\\]$",
             "title": "Token",
             "type": "string"
           }
@@ -23149,25 +23137,21 @@
         "title": "PushTokenRequest",
         "type": "object"
       },
-      "PushTokenResponse": {
-        "description": "Response model for device token operations",
+      "PushUnregisterRequest": {
+        "description": "The phone that wants no more notifications.",
         "properties": {
-          "message": {
-            "description": "Response message",
-            "title": "Message",
+          "device_id": {
+            "description": "The phone's install id, the one it was linked with",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Device Id",
             "type": "string"
-          },
-          "success": {
-            "description": "Operation success status",
-            "title": "Success",
-            "type": "boolean"
           }
         },
         "required": [
-          "success",
-          "message"
+          "device_id"
         ],
-        "title": "PushTokenResponse",
+        "title": "PushUnregisterRequest",
         "type": "object"
       },
       "QrClaimRequest": {
@@ -49412,7 +49396,7 @@
     },
     "/api/v1/notifications/register-device": {
       "post": {
-        "description": "Register a device token for push notifications.",
+        "description": "Turn notifications on for one phone, or renew them: the app calls this on every open.",
         "operationId": "notification_register_device_token",
         "requestBody": {
           "content": {
@@ -49425,14 +49409,7 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PushTokenResponse"
-                }
-              }
-            },
+          "204": {
             "description": "Successful Response"
           },
           "422": {
@@ -49474,27 +49451,20 @@
     },
     "/api/v1/notifications/unregister-device": {
       "post": {
-        "description": "Unregister a device token.",
+        "description": "Turn notifications off for one phone.",
         "operationId": "notification_unregister_device_token",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Body_notification_unregister_device_token"
+                "$ref": "#/components/schemas/PushUnregisterRequest"
               }
             }
           },
           "required": true
         },
         "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PushTokenResponse"
-                }
-              }
-            },
+          "204": {
             "description": "Successful Response"
           },
           "422": {

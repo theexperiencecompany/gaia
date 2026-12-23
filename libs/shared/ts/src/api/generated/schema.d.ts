@@ -3527,7 +3527,7 @@ export interface paths {
         put?: never;
         /**
          * Register Device Token
-         * @description Register a device token for push notifications.
+         * @description Turn notifications on for one phone, or renew them: the app calls this on every open.
          */
         post: operations["notification_register_device_token"];
         delete?: never;
@@ -3547,7 +3547,7 @@ export interface paths {
         put?: never;
         /**
          * Unregister Device Token
-         * @description Unregister a device token.
+         * @description Turn notifications off for one phone.
          */
         post: operations["notification_unregister_device_token"];
         delete?: never;
@@ -7639,11 +7639,6 @@ export interface components {
         Body_integrations_connect_link_endpoint: {
             /** Code */
             code: string;
-        };
-        /** Body_notification_unregister_device_token */
-        Body_notification_unregister_device_token: {
-            /** Token */
-            token: string;
         };
         /** Body_support_submit_support_request_with_attachments */
         Body_support_submit_support_request_with_attachments: {
@@ -17104,25 +17099,20 @@ export interface components {
             platform: components["schemas"]["PlatformType"];
             /**
              * Token
-             * @description Expo push token
+             * @description The phone's Expo push token, as ExponentPushToken[...]
              */
             token: string;
         };
         /**
-         * PushTokenResponse
-         * @description Response model for device token operations
+         * PushUnregisterRequest
+         * @description The phone that wants no more notifications.
          */
-        PushTokenResponse: {
+        PushUnregisterRequest: {
             /**
-             * Message
-             * @description Response message
+             * Device Id
+             * @description The phone's install id, the one it was linked with
              */
-            message: string;
-            /**
-             * Success
-             * @description Operation success status
-             */
-            success: boolean;
+            device_id: string;
         };
         /**
          * QrClaimRequest
@@ -23025,7 +23015,6 @@ export type Body_bot_transcribe_bot_audio = components['schemas']['Body_bot_tran
 export type Body_file_upload_file_endpoint = components['schemas']['Body_file_upload_file_endpoint'];
 export type Body_image_image_to_text = components['schemas']['Body_image_image_to_text'];
 export type Body_integrations_connect_link_endpoint = components['schemas']['Body_integrations_connect_link_endpoint'];
-export type Body_notification_unregister_device_token = components['schemas']['Body_notification_unregister_device_token'];
 export type Body_support_submit_support_request_with_attachments = components['schemas']['Body_support_submit_support_request_with_attachments'];
 export type Body_user_update_holo_card_colors = components['schemas']['Body_user_update_holo_card_colors'];
 export type Body_user_update_me = components['schemas']['Body_user_update_me'];
@@ -23558,7 +23547,7 @@ export type PublicWorkspaceFile = components['schemas']['PublicWorkspaceFile'];
 export type PublishIntegrationResponse = components['schemas']['PublishIntegrationResponse'];
 export type PublishWorkflowResponse = components['schemas']['PublishWorkflowResponse'];
 export type PushTokenRequest = components['schemas']['PushTokenRequest'];
-export type PushTokenResponse = components['schemas']['PushTokenResponse'];
+export type PushUnregisterRequest = components['schemas']['PushUnregisterRequest'];
 export type QrClaimRequest = components['schemas']['QrClaimRequest'];
 export type QrClaimResponse = components['schemas']['QrClaimResponse'];
 export type QrCreateResponse = components['schemas']['QrCreateResponse'];
@@ -33839,13 +33828,11 @@ export interface operations {
                 };
             };
             /** @description Successful Response */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["PushTokenResponse"];
-                };
+                content?: never;
             };
             /** @description Unprocessable Entity */
             422: {
@@ -33867,7 +33854,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Body_notification_unregister_device_token"];
+                "application/json": components["schemas"]["PushUnregisterRequest"];
             };
         };
         responses: {
@@ -33890,13 +33877,11 @@ export interface operations {
                 };
             };
             /** @description Successful Response */
-            200: {
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["PushTokenResponse"];
-                };
+                content?: never;
             };
             /** @description Unprocessable Entity */
             422: {

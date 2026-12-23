@@ -95,6 +95,8 @@ export type ServerEventName =
   | "notification:action_executed"
   | "notification:agent_sent"
   | "notification:bulk_action"
+  | "notification:push_disabled"
+  | "notification:push_enabled"
   | "notification:read"
   | "notification:unsubscribed"
   | "nurture:email_sent"
@@ -1155,6 +1157,17 @@ export interface EventProperties {
     "action": string;
     "successful": number;
     "total": number;
+  };
+  "notification:push_disabled": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
+  };
+  "notification:push_enabled": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
+    "platform": "ios" | "android";
   };
   "notification:read": {
     "actor": "user" | "staff" | "agent";
