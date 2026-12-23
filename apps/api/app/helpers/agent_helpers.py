@@ -21,6 +21,7 @@ from app.constants.llm import (
     AGENT_RECURSION_LIMIT,
     DevModelOption,
 )
+from app.constants.llm_ledger import LlmJob
 from app.models.agent_config import ConversationLine
 from app.models.agent_models import (
     AgentConfigurable,
@@ -36,6 +37,7 @@ from app.models.message_models import MessageDict
 from app.models.payment_models import PlanType
 from app.models.presence_models import PresenceSnapshot
 from app.services.delivery.presence import read_presence
+from app.services.llm_jobs import job_of_run
 from app.utils.general_utils import clip_text
 
 
@@ -312,6 +314,10 @@ class AgentTurn:
     """The workflow this fire belongs to, on a top-level run only. Child runs
     inherit it from the parent's configurable."""
 
+    job: LlmJob | None = None
+    """What the run's model calls are booked as, on a top-level run whose caller knows
+    better than the workflow or todo it works on; read from those when omitted."""
+
     apps_read_only: bool = False
     """The run may only read from the user's apps; child runs inherit it, and none clears it."""
 
@@ -538,6 +544,14 @@ async def build_agent_config(
 
     # root_request_id was resolved above, before the callbacks were built.
 
+    # Named once, at the root. A child whose parent was stored before runs named their job
+    # goes without, and its calls are booked by the workflow or todo they carry.
+    job = inherited.job or turn.job
+    if job is None and parent is None:
+        job = await job_of_run(
+            acting_user.user_id, workflow_id=turn.workflow_id, todo_id=resolved.active_todo_id
+        )
+
     configurable: AgentConfigurable = {
         "thread_id": thread_id or conversation_id,
         # The TRUE conversation id (see _inherit_from_parent_configurable), NOT
@@ -562,6 +576,7 @@ async def build_agent_config(
         # ``lane`` is inherited by children; the binding keys are always
         # re-derived from it, so the two can never drift apart.
         "lane": model_lane.to_configurable(),
+        "job": job,
         "selected_tool": resolved.selected_tool,
         "tool_category": resolved.tool_category,
         "subagent_id": resolved.subagent_id,

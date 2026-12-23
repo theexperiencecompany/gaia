@@ -21,6 +21,7 @@ from app.constants.conversation import (
     DECIDED_APPROVALS_NOTE,
     WORKFLOW_RUN_REQUEST,
 )
+from app.constants.llm_ledger import LlmJob
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.conversations import conversation_repository
 from app.helpers.agent_helpers import (
@@ -137,6 +138,8 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
                 user_preferences=user_preferences,
                 writing_style=writing_style,
                 workflow_id=fired.workflow.id if fired else None,
+                # A user writing in a todo's chat is chatting, whatever the todo is about.
+                job=LlmJob.CHAT if said else None,
                 presence=presence,
             ),
         )

@@ -10,9 +10,9 @@ from openai.types import Image, ImagesResponse
 from openai.types.images_response import Usage, UsageInputTokensDetails
 import pytest
 
+from app.agents.llm import hosted_image
 from app.config.settings import settings
 from app.db.repositories.llm_calls import llm_calls_repository
-from app.services import image_utils
 from app.services.image_utils import (
     IMAGE_GENERATION_NOT_CONFIGURED_MESSAGE,
     ImageGenerationNotConfiguredError,
@@ -22,6 +22,7 @@ from app.services.providers.provider_credentials_service import ProviderConfig
 from tests.helpers import last_await
 
 _MOD = "app.services.image_utils"
+_SDK = "app.agents.llm.openai_sdk"
 USER = "507f1f77bcf86cd799439011"
 
 
@@ -36,16 +37,27 @@ class TestProduction:
         post = AsyncMock(return_value=httpx.Response(200, content=b"png", request=request))
 
         with (
-            patch.object(image_utils.http_async_client, "post", post),
-            patch(f"{_MOD}.AsyncOpenAI") as openai_client,
+            patch.object(hosted_image.http_async_client, "post", post),
+            patch(f"{_SDK}.AsyncOpenAI") as openai_client,
+            patch.object(llm_calls_repository, "create", new_callable=AsyncMock) as create,
         ):
             assert await generate_image("a cat", user_id=USER) == b"png"
+            for _ in range(3):
+                await asyncio.sleep(0)
 
         post.assert_awaited_once_with(
             "https://generateimage.aryanranderiya1478.workers.dev/",
             json={"imageprompt": "a cat"},
         )
         openai_client.assert_not_called()
+        # The Worker says neither what it used nor what it costs, and the row says so.
+        doc = last_await(create).args[0]
+        assert (doc.model_requested, doc.status, doc.cost_source) == (
+            "hosted-image-worker",
+            "ok",
+            "unpriced",
+        )
+        assert (doc.user_id, doc.step) == (USER, "image")
 
     async def test_a_generator_failure_raises_instead_of_returning_an_error_dict(
         self, monkeypatch: pytest.MonkeyPatch
@@ -55,7 +67,7 @@ class TestProduction:
         post = AsyncMock(return_value=httpx.Response(502, request=request))
 
         with (
-            patch.object(image_utils.http_async_client, "post", post),
+            patch.object(hosted_image.http_async_client, "post", post),
             pytest.raises(httpx.HTTPStatusError),
         ):
             await generate_image("a cat", user_id=USER)
@@ -69,7 +81,7 @@ class TestSelfHost:
     async def test_never_calls_the_hosted_generator(self) -> None:
         post = AsyncMock()
         with (
-            patch.object(image_utils.http_async_client, "post", post),
+            patch.object(hosted_image.http_async_client, "post", post),
             patch(f"{_MOD}.resolve", AsyncMock(return_value=None)),
             pytest.raises(ImageGenerationNotConfiguredError) as raised,
         ):
@@ -97,7 +109,7 @@ class TestSelfHost:
         resolver = AsyncMock(return_value=_openai("sk-store"))
         with (
             patch(f"{_MOD}.resolve", resolver),
-            patch(f"{_MOD}.AsyncOpenAI", client),
+            patch(f"{_SDK}.AsyncOpenAI", client),
             patch(
                 "app.services.llm_metering.record_model_call_usage", new_callable=AsyncMock
             ) as booked,
@@ -112,12 +124,11 @@ class TestSelfHost:
         images.generate.assert_awaited_once_with(
             model="gpt-image-2", prompt="a cat", size="1024x1024"
         )
-        user_id, increment, _root = last_await(booked).args
-        assert user_id == USER
-        # 12 text tokens at $5/1M plus 196 image tokens at $30/1M
-        assert increment.cost == pytest.approx(0.00594)
-        assert last_await(booked).kwargs["charge_to_budget"] is False
+        booked.assert_not_awaited()
         doc = last_await(create).args[0]
+        assert doc.user_id == USER
+        # 12 text tokens at $5/1M plus 196 image tokens at $30/1M
+        assert doc.cost_usd == pytest.approx(0.00594)
         assert (doc.model_requested, doc.input_tokens, doc.output_tokens) == (
             "gpt-image-2",
             12,
@@ -132,7 +143,7 @@ class TestSelfHost:
 
         with (
             patch(f"{_MOD}.resolve", AsyncMock(return_value=_openai("sk-store"))),
-            patch(f"{_MOD}.AsyncOpenAI", MagicMock(return_value=SimpleNamespace(images=images))),
+            patch(f"{_SDK}.AsyncOpenAI", MagicMock(return_value=SimpleNamespace(images=images))),
             patch(
                 "app.services.llm_metering.record_model_call_usage", new_callable=AsyncMock
             ) as booked,
@@ -147,11 +158,13 @@ class TestSelfHost:
         assert (doc.status, doc.error_family, doc.user_id) == ("error", "no_usage", USER)
 
     async def test_an_empty_openai_reply_raises(self) -> None:
-        images = SimpleNamespace(generate=AsyncMock(return_value=SimpleNamespace(data=[])))
+        images = SimpleNamespace(
+            generate=AsyncMock(return_value=ImagesResponse(created=0, data=[]))
+        )
 
         with (
             patch(f"{_MOD}.resolve", AsyncMock(return_value=_openai("sk-store"))),
-            patch(f"{_MOD}.AsyncOpenAI", MagicMock(return_value=SimpleNamespace(images=images))),
+            patch(f"{_SDK}.AsyncOpenAI", MagicMock(return_value=SimpleNamespace(images=images))),
             pytest.raises(ValueError, match="^OpenAI image generation returned no image data$"),
         ):
             await generate_image("a cat", user_id=USER)

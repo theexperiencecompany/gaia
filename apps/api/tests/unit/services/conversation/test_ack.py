@@ -348,7 +348,7 @@ class TestDecideReaction:
         assert _failures(event)[0]["reason"] == "jev_malformed"
 
     async def test_an_answer_slower_than_the_budget_times_out(self) -> None:
-        async def never_answers(*_: object) -> JevDecisionsResponse:
+        async def never_answers(*_: object, **__: object) -> JevDecisionsResponse:
             await asyncio.Event().wait()
             raise AssertionError("unreachable")
 

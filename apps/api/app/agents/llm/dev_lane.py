@@ -12,10 +12,10 @@ from functools import cache
 from urllib.parse import urlparse
 
 import httpx
-from langchain_openai import ChatOpenAI
 from pydantic import SecretStr
 
 from app.agents.llm.exceptions import LLMNotConfiguredError
+from app.agents.llm.recorded import ChatOpenAI
 from app.config.settings import settings
 from app.constants.llm import (
     DEFAULT_MAX_TOKENS,

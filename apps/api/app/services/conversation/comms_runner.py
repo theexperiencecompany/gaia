@@ -11,6 +11,7 @@ from dataclasses import dataclass, replace
 from typing import TypedDict, cast
 
 from langchain_core.messages import AnyMessage, HumanMessage
+from langchain_core.runnables.config import set_config_context
 from langgraph.constants import CONF
 from langgraph.errors import GraphRecursionError
 from langgraph.types import StreamMode
@@ -266,7 +267,11 @@ class CommsGraphRunner:
             messages=thread,
             verbatim_message_ids=verbatim_message_ids(thread, keep.owed, keep.pinned),
         )
-        update: SummaryUpdate | None = await fold.afold(state, config)
+        # The fold's model call reads whose it is off the ambient config, which only a node sets.
+        with set_config_context(config) as context:
+            update: SummaryUpdate | None = await asyncio.create_task(
+                fold.afold(state, config), context=context
+            )
         if update is None:
             return None
         return FoldPlan(tuple(m.id for m in thread), tuple(update["messages"]))
@@ -284,7 +289,11 @@ class CommsGraphRunner:
 
 
 def _thread_config(conversation_id: str, user_id: str) -> AgentRunnableConfig:
-    configurable: AgentConfigurable = {"thread_id": conversation_id, "user_id": user_id}
+    configurable: AgentConfigurable = {
+        "thread_id": conversation_id,
+        "conversation_id": conversation_id,
+        "user_id": user_id,
+    }
     return cast(AgentRunnableConfig, {CONF: configurable})  # ty: ignore[disjoint-cast]  # langgraph passes a config through as a plain dict
 
 

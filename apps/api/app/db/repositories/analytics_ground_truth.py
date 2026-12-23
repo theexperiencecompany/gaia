@@ -11,6 +11,7 @@ from datetime import datetime
 from sqlalchemy import ColumnElement, Executable, and_, case, distinct, func, not_, select, union
 from sqlalchemy.orm import InstrumentedAttribute
 
+from app.constants.llm_ledger import LlmStep
 from app.db.tables.billing import ProcessedWebhookRow, SubscriptionRow
 from app.db.tables.content import SupportRequestRow
 from app.db.tables.conversations import ConversationEntryRow, ConversationRow
@@ -151,9 +152,11 @@ class AnalyticsGroundTruth:
         return await _count(select(func.count()).select_from(cancelled))
 
     async def llm_cost_between(self, start: datetime, end: datetime) -> float:
+        """Sum the cost of the calls PostHog mirrors: every one but an embedding (capture_llm_call)."""
         totals = await _rows(
             select(func.coalesce(func.sum(LLMCallRow.cost_usd), 0.0)).where(
-                _within(LLMCallRow.created_at, start, end)
+                _within(LLMCallRow.created_at, start, end),
+                LLMCallRow.step.is_distinct_from(LlmStep.EMBEDDING.value),
             )
         )
         return float(str(totals[0][0]))

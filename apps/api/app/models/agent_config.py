@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, model_validator
 from typing_extensions import TypedDict
 
 from app.constants.llm import LaneConfig, OpenRouterModelKwargs, OpenRouterReasoning
+from app.constants.llm_ledger import LlmJob
 from app.constants.log_tags import LogTag
 from app.constants.notifications import ProactiveMessageClass
 from app.constants.workflows import WorkflowDelivery
@@ -161,6 +162,8 @@ class AgentConfigurable(TypedDict, total=False):
     reasoning: OpenRouterReasoning
 
     # --- run scope ----------------------------------------------------------
+    #: The LlmJob the run's model calls are booked under, named once at the run tree's root.
+    job: LlmJob | None
     selected_tool: str | None
     tool_category: str | None
     #: True for a run that may only read (a brief scout, a read-only replay): dispatch and the
@@ -277,6 +280,7 @@ class AgentConfigurableView(BaseModel):
     lane: LaneConfig | None = None
     #: LangChain's binding key — logged, never used to pick a model (read ``lane``).
     model: str | None = None
+    job: LlmJob | None = None
     selected_tool: str | None = None
     tool_category: str | None = None
     subagent_id: str | None = None

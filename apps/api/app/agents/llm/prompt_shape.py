@@ -1,0 +1,159 @@
+"""What one model request was made of: its tool schemas, its standing prompt, its history and what is new.
+
+Providers report one input count for the whole request. The parts are measured here on the text
+sent and scaled to that count, and each is digested so a later request on the same thread can say
+what changed since. Sizes and digests only: no text leaves this module.
+"""
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from functools import cached_property
+import hashlib
+import json
+from typing import Self
+
+from langchain_core.messages import AIMessage, BaseMessage, ToolCall, ToolMessage
+
+#: An image's share of the prompt in characters: about 1,000 tokens, whatever its base64 weighs.
+_IMAGE_CHARS = 4_000
+#: Keys whose text is not what the provider counts: ciphertext, and media inlined as base64.
+_OPAQUE_KEYS = frozenset({"encrypted_content", "signature", "id"})
+_IMAGE_BLOCK_TYPES = frozenset({"image", "image_url", "input_image"})
+_DIGEST_BYTES = 8
+
+
+def _digest(text: str) -> str:
+    return hashlib.blake2b(text.encode(), digest_size=_DIGEST_BYTES).hexdigest()
+
+
+def _as_json(value: object) -> str:
+    return json.dumps(value, sort_keys=True, default=str, ensure_ascii=False)
+
+
+def _block_chars(block: object) -> int:
+    """Return the size of one content block as the provider reads it."""
+    if isinstance(block, str):
+        return len(block)
+    if not isinstance(block, dict):
+        return 0
+    if block.get("type") in _IMAGE_BLOCK_TYPES:
+        return _IMAGE_CHARS
+    return sum(
+        len(value) if isinstance(value, str) else len(_as_json(value))
+        for key, value in block.items()
+        if key not in _OPAQUE_KEYS and key != "type"
+    )
+
+
+def _message_chars(message: BaseMessage) -> int:
+    content = message.content
+    chars = len(content) if isinstance(content, str) else sum(_block_chars(b) for b in content)
+    return chars + len(_calls_json(message))
+
+
+def _calls_json(message: BaseMessage) -> str:
+    """Return a reply's tool calls as text; a Responses reply also lists them in its content."""
+    if not isinstance(message, AIMessage) or not message.tool_calls:
+        return ""
+    calls: list[ToolCall] = message.tool_calls
+    listed = isinstance(message.content, list) and any(
+        isinstance(block, dict) and block.get("type") == "function_call"
+        for block in message.content
+    )
+    return "" if listed else _as_json([(call["name"], call["args"]) for call in calls])
+
+
+def _message_digest(message: BaseMessage) -> str:
+    content = message.content
+    text = content if isinstance(content, str) else _as_json(content)
+    answers = message.tool_call_id if isinstance(message, ToolMessage) else ""
+    return _digest("\x1f".join((message.type, answers, text, _calls_json(message))))
+
+
+@dataclass(frozen=True)
+class PromptSplit:
+    """input_tokens by part; what the three leave over is history."""
+
+    tool_schema_tokens: int
+    static_prompt_tokens: int
+    new_content_tokens: int
+
+
+@dataclass(frozen=True)
+class PromptShape:
+    """The sizes, in characters, and digests of one request's parts."""
+
+    model: str
+    cache_key: str | None
+    tools_chars: int
+    static_chars: int
+    history_chars: int
+    new_chars: int
+    tools_digest: str
+    message_digests: tuple[str, ...]
+
+    @classmethod
+    def of(
+        cls,
+        messages: Sequence[BaseMessage],
+        tools: object,
+        *,
+        model: str,
+        cache_key: str | None,
+    ) -> Self:
+        """Measure a chat request: its opening system messages stand, and what follows the last reply is new."""
+        opening = next(
+            (i for i, message in enumerate(messages) if message.type != "system"), len(messages)
+        )
+        since_reply = next(
+            (
+                i + 1
+                for i in range(len(messages) - 1, opening - 1, -1)
+                if isinstance(messages[i], AIMessage)
+            ),
+            opening,
+        )
+        sizes = [_message_chars(message) for message in messages]
+        schemas = _as_json(tools) if tools else ""
+        return cls(
+            model=model,
+            cache_key=cache_key,
+            tools_chars=len(schemas),
+            static_chars=sum(sizes[:opening]),
+            history_chars=sum(sizes[opening:since_reply]),
+            new_chars=sum(sizes[since_reply:]),
+            tools_digest=_digest(schemas),
+            message_digests=tuple(_message_digest(message) for message in messages),
+        )
+
+    @classmethod
+    def of_text(cls, *, static: str, new: str, model: str, cache_key: str | None) -> Self:
+        """Measure a request made of standing instructions and one input."""
+        return cls(
+            model=model,
+            cache_key=cache_key,
+            tools_chars=0,
+            static_chars=len(static),
+            history_chars=0,
+            new_chars=len(new),
+            tools_digest=_digest(""),
+            message_digests=(_digest(static), _digest(new)),
+        )
+
+    @cached_property
+    def _chars(self) -> int:
+        return self.tools_chars + self.static_chars + self.history_chars + self.new_chars
+
+    def split(self, input_tokens: int) -> PromptSplit:
+        """Share input_tokens out over the parts by their size."""
+        if not self._chars:
+            return PromptSplit(0, 0, 0)
+        return PromptSplit(
+            tool_schema_tokens=round(input_tokens * self.tools_chars / self._chars),
+            static_prompt_tokens=round(input_tokens * self.static_chars / self._chars),
+            new_content_tokens=round(input_tokens * self.new_chars / self._chars),
+        )
+
+    def prefix_digest(self, messages: int) -> str:
+        """Digest the first messages messages, as an earlier request of that length digested itself."""
+        return _digest("".join(self.message_digests[:messages]))

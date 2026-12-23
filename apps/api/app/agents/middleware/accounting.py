@@ -1,13 +1,11 @@
-"""LLM Call Accounting Middleware.
+"""The budget wall in front of an agent's model steps, and its step count.
 
-Emits a structured llm_call wide event after every model invocation
-(tokens, credits, step index, agent name), and recursion_high_water_mark
-at ≥80% of the recursion limit. Also the budget enforcement seam: every
-call records USD cost into the user's day/month budget windows, and
-awrap_model_call short-circuits with a stop message when the daily budget,
-the pro monthly allowance or the per-request token ceiling is exhausted — self-sufficient on every path
-(chat, workflows, bots, voice, subagents) since get_budget_stop_reason
-derives plan_type from the cached tier if a path never stamped it.
+awrap_model_call short-circuits with a stop message when the daily budget, the pro monthly
+allowance or the per-request token ceiling is exhausted — self-sufficient on every path
+(chat, workflows, bots, voice, subagents) since get_budget_stop_reason derives plan_type
+from the cached tier if a path never stamped it. Emits recursion_high_water_mark at ≥80% of
+the recursion limit. What a step cost is recorded by the chat client itself
+(app.agents.llm.recorded), into the windows this wall reads.
 
 Runs as a LangChain AgentMiddleware via create_agent(middleware=...).
 """
@@ -26,7 +24,6 @@ from langchain.agents.middleware.types import (
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.runtime import Runtime
-from pydantic import BaseModel, ConfigDict, Field
 
 from app.agents.llm.lane import ModelLane
 from app.config.rate_limits import PRIMARY_METERED_FEATURE, get_daily_cost_budget_usd
@@ -62,45 +59,12 @@ from app.services.cost_budget import (
 )
 from app.services.latency_metrics import observe_llm_call
 from app.services.limit_upsell import capture_limit_hit, current_limit_origin
-from app.services.llm_metering import (
-    LLMCallContext,
-    TokenUsage,
-    extract_finish_reason,
-    extract_generation_id,
-    extract_message_cost,
-    extract_message_model,
-    extract_message_provider,
-    extract_message_usage,
-    record_llm_call,
-    resolve_cause_seq,
-    resolve_channel,
-)
 from app.services.usage_heads_up import notify_monthly_heads_up_once
 from app.utils.background_tasks import spawn_background_task
 from shared.py.analytics import UserId
-from shared.py.wide_events import ModelContext, log
+from shared.py.wide_events import log
 
 _Stamp = TypeVar("_Stamp", int, float)
-
-
-class _PriorRollup(BaseModel):
-    """The running totals earlier steps wrote to the wide event's model block; any may be absent."""
-
-    model_config = ConfigDict(extra="ignore")
-
-    input_tokens: int | None = None
-    output_tokens: int | None = None
-    cached_tokens: int | None = None
-    reasoning_tokens: int | None = None
-    cost_usd: float | None = None
-
-
-class _WideEventModel(BaseModel):
-    """The accumulated wide event, read only for the model rollup earlier steps wrote."""
-
-    model_config = ConfigDict(extra="ignore")
-
-    model: _PriorRollup = Field(default_factory=_PriorRollup)
 
 
 def _latest_ai_message(messages: list[AnyMessage]) -> AIMessage | None:
@@ -111,10 +75,7 @@ def _latest_ai_message(messages: list[AnyMessage]) -> AIMessage | None:
 
 
 def _serving_model(ai_msg: AIMessage, lane: ModelLane | None) -> str:
-    """Return the model that served this reply: the fallback's when one answered, else the lane's.
-
-    Pricing the lane's model on a fallback reply bills the model that had just failed.
-    """
+    """Return the model that served this reply: the fallback's when one answered, else the lane's."""
     fallback_model = ai_msg.response_metadata.get(FALLBACK_MODEL_METADATA_KEY)
     if ai_msg.response_metadata.get(FELL_BACK_METADATA_KEY) and fallback_model:
         return str(fallback_model)
@@ -122,13 +83,12 @@ def _serving_model(ai_msg: AIMessage, lane: ModelLane | None) -> str:
 
 
 class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
-    """Track LLM usage + emit wide events after every model call.
+    """Hold an agent's model steps to the user's budget, and count them.
 
-    after_model computes USD credits and emits llm_call; high-water-mark
-    fires recursion_high_water_mark once per thread past
-    RECURSION_HWM_FRACTION; awrap_model_call is the budget wall, short-
-    circuiting the call when budget/token ceilings are exhausted (see
-    get_budget_stop_reason) and injecting a wrap-up notice near the limit.
+    awrap_model_call is the budget wall, short-circuiting the call when
+    budget/token ceilings are exhausted (see get_budget_stop_reason) and
+    injecting a wrap-up notice near the limit; after_model counts the step and
+    fires recursion_high_water_mark once per thread past RECURSION_HWM_FRACTION.
     """
 
     def __init__(
@@ -149,9 +109,9 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
         # sync hook writing while an async run is in flight), and a scalar
         # lets the later stamp clobber the earlier one. LIFO matches nesting.
         self._start_ts: dict[str, list[float]] = {}
-        # Wall time of each provider call, measured in ``awrap_model_call``
-        # (``_start_ts`` spans before/after_model, carrying other middleware
-        # too). Consumed (popped) by the ``aafter_model`` that meters it.
+        # Wall time of each step's model call, retries and fallback included,
+        # measured in ``awrap_model_call`` (``_start_ts`` spans before/after_model,
+        # carrying other middleware too). Popped by the step's ``aafter_model``.
         self._invoke_ms: dict[str, list[int]] = {}
 
     # --- helpers ---------------------------------------------------------
@@ -249,7 +209,7 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
                 messages=[*request.messages, HumanMessage(content=winding_notice)],
             )
         # The one seam that sees the provider call start and finish, across
-        # the retry/fallback chain — stashed for the ``aafter_model`` that meters it.
+        # the retry/fallback chain — stashed for the step's ``aafter_model``.
         thread_id = self._thread_id(current_run_config())
         invoke_start = time.monotonic()
         try:
@@ -257,7 +217,7 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
         except BaseException:
             # The graph aborts on a raised call, so the ``aafter_model`` that
             # would consume this call's stamps never runs. Drop them here or
-            # the next call on this thread meters the failed one's timing.
+            # the next call on this thread reports the failed one's timing.
             self._pop_stamp(self._start_ts, thread_id)
             raise
         self._invoke_ms.setdefault(thread_id, []).append(
@@ -364,29 +324,13 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
             )
         return request
 
-    def _priced_as(
-        self, ai_msg: AIMessage, configurable: AgentConfigurable, thread_id: str
-    ) -> tuple[str, str]:
-        """Return the model and provider this call is priced as, read off the run's lane."""
-        lane = ModelLane.from_configurable(configurable.get(LANE_FIELD_ID))
-        if lane is None:
-            # Priced as "unknown", which undercharges the budget — loud
-            # rather than silent, matching cost_budget's fail-open convention.
-            log.warning(
-                f"{LogTag.AGENT} No lane on the configurable — the call is priced as "
-                "'unknown' and undercharges the budget (pre-lane queue item or HIL resume?)",
-                agent_name=self.agent_name,
-                thread_id=thread_id,
-            )
-        return _serving_model(ai_msg, lane), lane.provider if lane else UNKNOWN_MODEL_NAME
-
     @override
     async def aafter_model(
         self,
         state: AgentState[object],
         runtime: Runtime[None],
     ) -> dict[str, object] | None:
-        """Emit llm_call wide event after the model produces a response."""
+        """Count the step the model just answered and report how long it took."""
         del runtime  # unused — config is fetched from the graph context var
         messages = (
             state.get("messages") if isinstance(state, dict) else getattr(state, "messages", [])
@@ -399,99 +343,23 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
         configurable: AgentConfigurable = agent_configurable(config)
         thread_id = self._thread_id(config)
         if ai_msg.response_metadata.get(STOP_ANSWER_METADATA_KEY):
-            # Code answered instead of a model (a budget or browser stop): no call to meter.
+            # Code answered instead of a model (a budget or browser stop): no step to count.
             self._pop_stamp(self._start_ts, thread_id)
             return None
-        model_name, provider = self._priced_as(ai_msg, configurable, thread_id)
-        user_id = configurable.get("user_id")
-
-        # Price the call into the day/month budget windows plus the request
-        # tree's aggregate counter. Auxiliary calls use
-        # ``charge_to_budget=False`` (COGS observability only) instead.
-        usage: TokenUsage = extract_message_usage(ai_msg)
-        input_tokens = usage["input_tokens"]
-        output_tokens = usage["output_tokens"]
-        cached_tokens = usage["cached_tokens"]
-        reasoning_tokens = usage["reasoning_tokens"]
-        root_request_id = configurable.get("root_request_id")
-        # The provider's own price when it reported one; the pricing table only
-        # when it did not (direct Gemini, the sim lane).
-        provider_cost = extract_message_cost(ai_msg)
-        generation_id = extract_generation_id(ai_msg)
-        workflow_id = configurable.get("workflow_id")
         invoke_ms = self._pop_stamp(self._invoke_ms, thread_id)
         step_index = self._next_step(thread_id)
-        total_cost = await record_llm_call(
-            user_id=str(user_id) if user_id else None,
-            model_name=str(model_name),
-            usage=usage,
-            root_request_id=str(root_request_id) if root_request_id else None,
-            provider_cost=provider_cost,
-            context=LLMCallContext(
-                agent_name=self.agent_name,
-                background=False,
-                charge_to_budget=True,
-                model_served=extract_message_model(ai_msg),
-                provider=extract_message_provider(ai_msg),
-                generation_id=generation_id,
-                # The TRUE conversation id, which for a child agent is NOT the
-                # checkpoint thread (that one is ``executor_<conv>``). Both are
-                # passed so the ledger can carry each in its own field.
-                conversation_id=(
-                    str(configurable["conversation_id"])
-                    if configurable.get("conversation_id")
-                    else None
-                ),
-                thread_id=thread_id,
-                workflow_id=str(workflow_id) if workflow_id else None,
-                # The surface the turn came from — inherited by executor and
-                # subagent runs, so a child call reports its root's channel.
-                channel=resolve_channel(configurable),
-                duration_ms=invoke_ms,
-                finish_reason=extract_finish_reason(ai_msg),
-                step_index=step_index,
-                cause_seq=resolve_cause_seq(configurable),
-            ),
-        )
         if invoke_ms is not None:
-            observe_llm_call(invoke_ms / 1000.0, model=str(model_name), agent=self.agent_name)
-
-        start = self._pop_stamp(self._start_ts, thread_id)
-        handoff_latency_ms = (
-            round((time.monotonic() - start) * 1000, 2) if start is not None else 0.0
-        )
-        # Aggregate per-step counts so the rollup reflects run totals.
-        # ``log.set`` shallow-merges, so prior totals must be read first.
-        prior = _WideEventModel.model_validate(log.get()).model
-        prior_input = prior.input_tokens or 0
-        prior_output = prior.output_tokens or 0
-        prior_cached = prior.cached_tokens or 0
-        prior_reasoning = prior.reasoning_tokens or 0
-        prior_cost = prior.cost_usd or 0.0
-
-        agg_input = prior_input + input_tokens
-        agg_output = prior_output + output_tokens
-        agg_cached = prior_cached + cached_tokens
-        agg_reasoning = prior_reasoning + reasoning_tokens
-        agg_cost = prior_cost + total_cost
-        agg_hit_rate = agg_cached / max(agg_input, 1) if agg_input else 0.0
-
-        log.set(
-            model=ModelContext(
-                name=str(model_name),
-                provider=str(provider),
-                input_tokens=agg_input,
-                output_tokens=agg_output,
-                tokens_used=agg_input + agg_output,
-                cached_tokens=agg_cached,
-                reasoning_tokens=agg_reasoning,
-                cache_hit_rate=round(agg_hit_rate, 4),
-                cost_usd=round(agg_cost, 6),
-                credits_charged=round(agg_cost, 6),
-                step_index=step_index,
-                agent_name=self.agent_name,
-                handoff_latency_ms=handoff_latency_ms,
+            lane = ModelLane.from_configurable(configurable.get(LANE_FIELD_ID))
+            observe_llm_call(
+                invoke_ms / 1000.0, model=_serving_model(ai_msg, lane), agent=self.agent_name
             )
+        start = self._pop_stamp(self._start_ts, thread_id)
+        log.set_ns(
+            "model",
+            step_index=step_index,
+            handoff_latency_ms=(
+                round((time.monotonic() - start) * 1000, 2) if start is not None else 0.0
+            ),
         )
         # Recursion high-water-mark — emitted once per thread when the run
         # crosses the configured fraction of its recursion limit.
@@ -503,7 +371,7 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
                 event_name="recursion_high_water_mark",
                 agent_name=self.agent_name,
                 thread_id=thread_id,
-                user_id=user_id,
+                user_id=configurable.get("user_id"),
                 step_index=step_index,
                 recursion_limit=self.recursion_limit,
                 hwm_cap=hwm_cap,
@@ -527,7 +395,6 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
         self, state: AgentState[object], runtime: Runtime[None]
     ) -> dict[str, object] | None:
         del state, runtime
-        # Cost calc is async-only; in sync mode we still want the HWM signal.
         # Pop the before_model stamp so a mixed sync/async thread never leaks it.
         thread_id = self._thread_id(current_run_config())
         self._pop_stamp(self._start_ts, thread_id)

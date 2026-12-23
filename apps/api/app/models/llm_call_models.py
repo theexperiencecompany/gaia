@@ -10,15 +10,25 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, computed_field, model_validator
 
 from app.constants.llm import CostChannel
+from app.constants.llm_ledger import CacheBreak, LlmJob, LlmStep
 from app.models.document_models import StoredDocument
 from app.models.field_types import FiniteFloat, Int32
 
-CostSource = Literal["provider", "table"]
+#: Where cost_usd came from. "estimated": the counts themselves are ours, not the provider's.
+#: "unpriced": nobody has a price for it, so cost_usd is 0 and the real cost is unknown.
+CostSource = Literal["provider", "table", "estimated", "unpriced"]
 CallStatus = Literal["ok", "error"]
-#: Why a call failed: from the exception type, never its (unstable) message.
-#: "no_usage" is a reply that reported no tokens and no cost, so its spend is unknown.
+#: Why a call failed, from the exception type. "no_usage": it answered and reported neither tokens
+#: nor a cost. "cancelled": the caller gave up on it (a Stop, a deadline, a stall), so the provider
+#: may still have billed what it had done.
 ErrorFamily = Literal[
-    "rate_limit", "timeout", "provider_unavailable", "invalid_request", "no_usage", "other"
+    "rate_limit",
+    "timeout",
+    "provider_unavailable",
+    "invalid_request",
+    "no_usage",
+    "cancelled",
+    "other",
 ]
 
 
@@ -41,6 +51,10 @@ class LLMCallDocument(StoredDocument):
     """
 
     created_at: datetime
+
+    # --- what it was for (None only on rows older than the labels) ---
+    job: LlmJob | None = None
+    step: LlmStep | None = None
 
     # --- who and which lane ---
     #: Absent on system lanes that run without a user (and on any path where the
@@ -68,15 +82,16 @@ class LLMCallDocument(StoredDocument):
 
     # --- what it cost ---
     input_tokens: Int32 = 0
+    #: The part of input_tokens read from the provider's prompt cache.
     cached_tokens: Int32 = 0
+    #: The part of input_tokens written to it, billed above the plain input rate on OpenAI.
+    cache_write_tokens: Int32 = 0
     output_tokens: Int32 = 0
     reasoning_tokens: Int32 = 0
     #: Seconds of audio an audio model billed; 0 for every token-priced call.
     audio_seconds: FiniteFloat = 0.0
     cost_usd: FiniteFloat = 0.0
-    #: Whether ``cost_usd`` is what the provider charged or what our price table
-    #: guessed. The two disagree by more than 10x per upstream, so coverage of
-    #: the reported price has to be measurable per call.
+    #: Who says what the call cost: the provider, our price table, an estimate, or nobody.
     cost_source: CostSource
     #: OpenRouter's generation id — the spot-audit handle back to the upstream.
     generation_id: str | None = None
@@ -84,6 +99,17 @@ class LLMCallDocument(StoredDocument):
     #: "content_filter", …). A run of ``length`` across one lane is a truncation
     #: bug that otherwise only shows up as users reporting cut-off answers.
     finish_reason: str | None = None
+
+    # --- what the input was made of; None where the call has no such parts ---
+    #: Our split of input_tokens, measured on the request's text and scaled to the provider's count.
+    #: The rest of input_tokens is history: turns an earlier call of the thread already sent.
+    tool_schema_tokens: Int32 | None = None
+    #: The system messages that open the request.
+    static_prompt_tokens: Int32 | None = None
+    #: Everything after the model's last turn: the new message, or the tool results it waits on.
+    new_content_tokens: Int32 | None = None
+    #: Why an agent step could not reuse its prompt; None when it did, and on every other step.
+    cache_break: CacheBreak | None = None
 
     # --- how it ended ---
     #: Why the call failed after retries were exhausted; None for a call that succeeded.
@@ -127,9 +153,14 @@ class LLMCallDocument(StoredDocument):
 
     @model_validator(mode="after")
     def _a_success_carries_usage(self) -> "LLMCallDocument":
-        """Refuse an ok row with no tokens and no cost: it would book a lost cost as a free call."""
-        if self.status == "ok" and not carries_usage(
-            self.input_tokens, self.output_tokens, self.cost_usd
+        """Refuse an ok row with no tokens and no cost: it would book a lost cost as a free call.
+
+        An unpriced row already says its cost is unknown.
+        """
+        if (
+            self.status == "ok"
+            and self.cost_source != "unpriced"
+            and not carries_usage(self.input_tokens, self.output_tokens, self.cost_usd)
         ):
             raise ValueError("an ok llm_calls row carries no tokens and no cost")
         return self

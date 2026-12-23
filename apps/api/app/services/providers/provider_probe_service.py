@@ -10,13 +10,22 @@ import re
 from typing import TypedDict, cast
 
 import httpx
+from pydantic import BaseModel, ValidationError
 
-from app.constants.llm import OPENAI_API_URL, OPENROUTER_API_URL, LLMProviderName
+from app.constants.llm import (
+    OPENAI_API_URL,
+    OPENROUTER_API_URL,
+    UNKNOWN_MODEL_NAME,
+    LLMProviderName,
+)
+from app.constants.llm_ledger import PROVIDER_PROBE_LABEL
 from app.constants.providers import (
     LLM_MODEL_PROFILES,
     CredentialProviderName,
     ProviderTestFailure,
 )
+from app.services.llm_attribution import CallSubject
+from app.services.llm_metering import TokenUsage, recorded_call
 from app.services.providers.provider_credentials_service import (
     ProviderConfig,
     cloudflare_api_url,
@@ -95,6 +104,33 @@ class _NamedModelList(TypedDict, total=False):
     models: list[_GeminiModel]
 
 
+class _WireUsage(BaseModel):
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+
+
+class _WireReply(BaseModel):
+    """The part of an OpenAI-wire completion that says what it used."""
+
+    usage: _WireUsage | None = None
+
+
+def _reported_usage(response: httpx.Response) -> TokenUsage | None:
+    """Return what the probe's completion used; None from an endpoint whose body does not say."""
+    try:
+        usage = _WireReply.model_validate_json(response.content).usage
+    except ValidationError:
+        return None
+    if usage is None:
+        return None
+    return TokenUsage(
+        input_tokens=usage.prompt_tokens,
+        output_tokens=usage.completion_tokens,
+        cached_tokens=0,
+        reasoning_tokens=0,
+    )
+
+
 async def probe_provider(provider: CredentialProviderName, config: ProviderConfig) -> ProbeResult:
     """Probe one provider endpoint; its listed models come back sorted.
 
@@ -146,15 +182,21 @@ async def _probe_openai_wire(
     """
     label = PROVIDER_SPECS[provider].preset.label
     api_key = config.api_key
-    response = await client.post(
-        f"{_openai_wire_api_url(provider, config)}/chat/completions",
-        headers={"Authorization": f"Bearer {api_key}"},
-        json={
-            "model": config.model or LLM_MODEL_PROFILES[LLMProviderName(provider)].chat,
-            "messages": [{"role": "user", "content": _PROBE_PROMPT}],
-            "max_completion_tokens": _PROBE_MAX_COMPLETION_TOKENS,
-        },
-    )
+    model = config.model or LLM_MODEL_PROFILES[LLMProviderName(provider)].chat
+    async with recorded_call(
+        model or UNKNOWN_MODEL_NAME, CallSubject(PROVIDER_PROBE_LABEL)
+    ) as answer:
+        response = await client.post(
+            f"{_openai_wire_api_url(provider, config)}/chat/completions",
+            headers={"Authorization": f"Bearer {api_key}"},
+            json={
+                "model": model,
+                "messages": [{"role": "user", "content": _PROBE_PROMPT}],
+                "max_completion_tokens": _PROBE_MAX_COMPLETION_TOKENS,
+            },
+        )
+        if response.is_success:
+            answer.usage = _reported_usage(response)
     if response.is_success:
         return ProbeResult(ok=True, detail=f"Connected to {label}")
     reason = _wire_error_reason(response, api_key)

@@ -99,7 +99,8 @@ async def test_a_rate_limited_query_embed_is_retried_until_it_answers(
         assert await embeddings.aembed_query("email my boss") == _VECTOR
 
     assert embed_content.await_count == 3
-    assert [(w["msg"], w["attempt"]) for w in event["warnings"]] == [
+    retries = [w for w in event["warnings"] if "retrying" in w["msg"]]
+    assert [(w["msg"], w["attempt"]) for w in retries] == [
         (f"{LogTag.VECTOR} Gemini query embed failed, retrying", 1),
         (f"{LogTag.VECTOR} Gemini query embed failed, retrying", 2),
     ]

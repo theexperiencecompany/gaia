@@ -9,6 +9,7 @@ budget windows and the heatmap are checked against the same calls.
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -301,17 +302,16 @@ class TestAgainstTheBudgetWindows:
             agent_name="comms_agent",
             background=False,
             charge_to_budget=True,
+            user_id=USER,
             channel=ConversationSource("web"),
         )
         with time_machine.travel(NOON, tick=False):
             for request in ("req-1", "req-1", "req-2"):
                 await record_llm_call(
-                    user_id=USER,
                     model_name="deepseek/deepseek-v4-flash",
                     usage=usage,
-                    root_request_id=request,
                     provider_cost=0.02,
-                    context=context,
+                    context=replace(context, root_request_id=request),
                 )
             await asyncio.gather(*background_tasks._background_tasks)
 

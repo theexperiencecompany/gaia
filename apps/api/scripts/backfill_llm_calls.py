@@ -79,7 +79,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 import httpx
 from pydantic import BaseModel
 
-from app.config.model_pricing import MODEL_PRICING, calculate_token_cost
+from app.config.model_pricing import BilledTokens, calculate_token_cost
 from app.db.postgresql import run_with_postgres
 from app.db.repositories.llm_calls import llm_calls_repository, split_lane_thread
 from app.models.llm_call_models import LLMCallDocument, carries_usage
@@ -221,21 +221,17 @@ def price_event(event: LedgerEvent, record: GenerationRecord | None) -> Priced:
         return Priced(cost=record.spend, source="generation")
     if event.cost_source == "provider":
         return Priced(cost=event.logged_cost, source="provider")
-    if event.model not in MODEL_PRICING:
-        # calculate_token_cost falls back to DEFAULT_PRICING for an unknown
-        # model (~10x the real input rate), which would overstate the month.
-        # Checked here so the fallback is the LOGGED cost instead.
-        return Priced(cost=event.logged_cost, source="logged")
     computed = calculate_token_cost(
-        model_name=event.model,
-        input_tokens=event.input_tokens,
-        output_tokens=event.output_tokens,
-        cached_tokens=event.cached_tokens,
+        event.model,
+        BilledTokens(
+            input_tokens=event.input_tokens,
+            output_tokens=event.output_tokens,
+            cached_tokens=event.cached_tokens,
+        ),
     )
-    total = finite_cost(computed.get("total_cost"))
-    if total is None:
+    if computed is None:
         return Priced(cost=event.logged_cost, source="logged")
-    return Priced(cost=total, source="table")
+    return Priced(cost=computed["total_cost"], source="table")
 
 
 def build_document(event: LedgerEvent, record: GenerationRecord | None) -> LLMCallDocument:

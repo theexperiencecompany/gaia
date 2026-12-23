@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from openai.types.audio.transcription import Transcription, UsageDuration
 import pytest
 
+from app.agents.llm import openai_sdk
 from app.db.repositories.llm_calls import llm_calls_repository
 from app.services import audio_transcription_service
 from app.services.audio_transcription_service import (
@@ -75,7 +76,7 @@ class TestValidateAudioPayload:
 class TestTranscribeAudio:
     """Tests for transcribe_audio's Whisper call and transcript handling."""
 
-    @patch("app.services.audio_transcription_service.AsyncOpenAI")
+    @patch("app.agents.llm.openai_sdk.AsyncOpenAI")
     @patch("app.services.audio_transcription_service.resolve_openai_config")
     async def test_uses_the_stored_credential_key(
         self,
@@ -98,7 +99,7 @@ class TestTranscribeAudio:
         assert mock_client_cls.call_args.kwargs["api_key"] == "sk-stored"
         mock_resolve.assert_awaited_once_with("openai")
 
-    @patch("app.services.audio_transcription_service.AsyncOpenAI")
+    @patch("app.agents.llm.openai_sdk.AsyncOpenAI")
     @patch("app.services.audio_transcription_service.resolve_openai_config")
     async def test_falls_back_to_env_when_nothing_is_stored(
         self,
@@ -119,13 +120,14 @@ class TestTranscribeAudio:
             "or set OPENAI_API_KEY to transcribe audio."
         )
 
-    @patch("app.services.audio_transcription_service.AsyncOpenAI")
+    @patch("app.agents.llm.openai_sdk.AsyncOpenAI")
     @patch("app.services.audio_transcription_service.resolve_openai_config")
     async def test_returns_trimmed_transcript(
         self,
-        _mock_resolve: MagicMock,
+        mock_resolve: MagicMock,
         mock_client_cls: MagicMock,
     ):
+        mock_resolve.return_value = ProviderConfig(api_key="sk-stored")
         # AsyncOpenAI() returns a client whose .audio.transcriptions.create is async
         transcript = MagicMock(text="  buy milk on the way home  ")
         mock_create = AsyncMock(return_value=transcript)
@@ -150,7 +152,7 @@ class TestTranscribeAudio:
         assert kwargs["file"][0] == "voice.ogg"
         assert kwargs["file"][2] == "audio/ogg"
 
-    @patch("app.services.audio_transcription_service.AsyncOpenAI")
+    @patch("app.agents.llm.openai_sdk.AsyncOpenAI")
     @patch(
         "app.services.audio_transcription_service.resolve_openai_config",
         new=AsyncMock(return_value=ProviderConfig(api_key="sk-stored")),
@@ -181,7 +183,7 @@ class TestTranscriptionIsMetered:
             return_value=Transcription(text="hi", usage=usage)
         )
         with (
-            patch.object(audio_transcription_service, "AsyncOpenAI", return_value=instance),
+            patch.object(openai_sdk, "AsyncOpenAI", return_value=instance),
             patch.object(
                 audio_transcription_service,
                 "resolve_openai_config",
@@ -203,11 +205,10 @@ class TestTranscriptionIsMetered:
         """Regression: whisper-1 calls were never metered, so voice-note spend reached no ledger."""
         booked, create = await self._transcribe(UsageDuration(seconds=4.0, type="duration"))
 
-        user_id, increment, _root = last_await(booked).args
-        assert user_id == USER
-        assert increment.cost == pytest.approx(0.0004)  # 4 s at $0.006 a minute
-        assert last_await(booked).kwargs["charge_to_budget"] is False
+        booked.assert_not_awaited()
         doc = last_await(create).args[0]
+        assert doc.user_id == USER
+        assert doc.cost_usd == pytest.approx(0.0004)  # 4 s at $0.006 a minute
         assert (doc.model_requested, doc.audio_seconds, doc.cost_source) == (
             "whisper-1",
             4.0,
@@ -222,9 +223,9 @@ class TestTranscriptionIsMetered:
         )
 
     async def test_a_one_second_clip_is_billed(self) -> None:
-        booked, _create = await self._transcribe(UsageDuration(seconds=1.0, type="duration"))
+        _booked, create = await self._transcribe(UsageDuration(seconds=1.0, type="duration"))
 
-        assert last_await(booked).args[1].cost == pytest.approx(0.0001)
+        assert last_await(create).args[0].cost_usd == pytest.approx(0.0001)
 
     async def test_a_reply_with_no_billed_seconds_is_a_no_usage_error_row(self) -> None:
         booked, create = await self._transcribe(None)

@@ -1,9 +1,9 @@
 """Workers AI's chat model: ChatOpenAI over its OpenAI-compatible API, with every way it differs from OpenAI handled here."""
 
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator
 from typing import cast, override
 
-from langchain_core.callbacks import AsyncCallbackManagerForLLMRun, CallbackManagerForLLMRun
+from langchain_core.callbacks import AsyncCallbackManagerForLLMRun
 from langchain_core.language_models import LanguageModelInput
 from langchain_core.messages import AIMessageChunk, BaseMessage
 from langchain_core.messages.ai import UsageMetadata
@@ -11,6 +11,7 @@ from langchain_core.outputs import ChatGenerationChunk
 from langchain_openai import ChatOpenAI
 from pydantic import BaseModel, ConfigDict, JsonValue
 
+from app.agents.llm.recorded import RecordedChatModel
 from app.agents.llm.schema_caps import without_size_caps
 from app.agents.llm.stream_metadata import keep_first_response_key
 
@@ -70,7 +71,7 @@ class _StreamReducer:
         return ChatGenerationChunk(message=AIMessageChunk(content="", usage_metadata=self._usage))
 
 
-class ChatWorkersAI(ChatOpenAI):
+class _WorkersAIWire(ChatOpenAI):
     """ChatOpenAI for Workers AI: the one place its differences from OpenAI are handled.
 
     A stream carries usage on every chunk and the total on the last, so merged chunks
@@ -101,23 +102,6 @@ class ChatWorkersAI(ChatOpenAI):
         return payload
 
     @override
-    def _stream(
-        self,
-        messages: list[BaseMessage],
-        stop: list[str] | None = None,
-        run_manager: CallbackManagerForLLMRun | None = None,
-        **kwargs: object,
-    ) -> Iterator[ChatGenerationChunk]:
-        reducer = _StreamReducer()
-        # Equivalent under mutation: langchain-core never passes run_manager here, it fires callbacks.
-        for chunk in super()._stream(  # pragma: no mutate
-            messages, stop=stop, run_manager=run_manager, **kwargs
-        ):
-            yield reducer.reduce(chunk)
-        if (closing := reducer.closing_usage()) is not None:
-            yield closing
-
-    @override
     async def _astream(
         self,
         messages: list[BaseMessage],
@@ -133,3 +117,7 @@ class ChatWorkersAI(ChatOpenAI):
             yield reducer.reduce(chunk)
         if (closing := reducer.closing_usage()) is not None:
             yield closing
+
+
+class ChatWorkersAI(RecordedChatModel, _WorkersAIWire):
+    """The Workers AI client GAIA builds: recorded from the stream as it leaves here, its usage counted once."""
