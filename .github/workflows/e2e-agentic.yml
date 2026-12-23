@@ -81,13 +81,13 @@ jobs:
             e2e-timings-${{ github.ref_name }}-
             e2e-timings-master-
 
-      - name: Install the e2e browser
-        run: bash scripts/ci/browser.sh install-chromium
-
-      - name: Boot the sim stack
-        env:
-          OUT_DIR: ${{ env.SIM_STACK_LOGS }}
-        run: bash scripts/ci/sim-stack.sh up
+      - parallel:
+          - name: Install the e2e browser
+            run: bash scripts/ci/browser.sh install-chromium
+          - name: Boot the sim stack
+            env:
+              OUT_DIR: ${{ env.SIM_STACK_LOGS }}
+            run: bash scripts/ci/sim-stack.sh up
 
       # The dev bypass has no user until the lane mints one. No todos needed;
       # Pro avoids the paywall so the flows reach the product.

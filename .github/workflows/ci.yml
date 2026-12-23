@@ -1327,13 +1327,14 @@ jobs:
             uses: ./.github/actions/setup-python-test-env
             with:
               node: "false"
-      - name: Install the e2e browser
-        if: env.SUITE == 'web:e2e-screen'
-        run: bash scripts/ci/browser.sh install-chromium
-      - name: Boot the sim stack
-        env:
-          OUT_DIR: ${{ env.SIM_STACK_LOGS }}
-        run: python3 scripts/ci/verdict.py check --lane "$LANE/stack" -- bash scripts/ci/sim-stack.sh up
+      - parallel:
+          - name: Install the e2e browser
+            if: env.SUITE == 'web:e2e-screen'
+            run: bash scripts/ci/browser.sh install-chromium
+          - name: Boot the sim stack
+            env:
+              OUT_DIR: ${{ env.SIM_STACK_LOGS }}
+            run: python3 scripts/ci/verdict.py check --lane "$LANE/stack" -- bash scripts/ci/sim-stack.sh up
       # The dev bypass has no user until the lane mints one. No todos needed;
       # Pro avoids the paywall so the flows reach the product.
       - name: Mint and seed the dev user

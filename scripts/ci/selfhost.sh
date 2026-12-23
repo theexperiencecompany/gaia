@@ -73,6 +73,8 @@ cmd_prepare() {
     # In the background: deleting them took 90 s, and the build fills the disk slower.
     df -h /
     nohup sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL >/dev/null 2>&1 &
+    # What `gaia up` serves gaia.local with, and would stop to install itself.
+    nohup sudo sh -c 'apt-get update -qq && apt-get install -y -qq avahi-utils' >/dev/null 2>&1 &
   fi
 
   # `gaia up` boots the recorded install; record this checkout so it never clones.
