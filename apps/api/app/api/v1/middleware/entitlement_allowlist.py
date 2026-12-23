@@ -47,6 +47,8 @@ FREE_PATH_PREFIXES: tuple[str, ...] = (
     #                               just-paid user the paywall
     "/api/v1/user/logout",  # a lapsed user must be able to leave
     "/api/v1/oauth",  # login redirects + provider callbacks (no session yet)
+    "/api/v1/mobile-auth",  # linking a phone is signing in, and the plans are sold there;
+    #                         a lapsed user must also be able to unlink one they lost
     "/api/v1/dev/",  # dev-only identity router; mounted only in development
     # ── Payment: the way out of the paywall cannot itself be paywalled ─────
     "/api/v1/payments",  # plans, checkout-session, verify, status, cancel,
