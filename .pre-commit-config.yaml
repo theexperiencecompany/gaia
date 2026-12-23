@@ -159,9 +159,9 @@ repos:
       - id: biome-check
         name: Biome check (lint + format + imports)
         # pnpm exec, not npx: the same binary CI runs (pnpm-lock.yaml pins it),
-        # never one npx resolves from the registry. The hook config drops noImportCycles,
-        # which scans the whole repo for one file (5.5 s, not 0.5); pre-push and CI run it.
-        entry: mise exec -- pnpm exec biome check --write --config-path=biome.hook.jsonc --no-errors-on-unmatched --files-ignore-unknown=true
+        # never one npx resolves from the registry. Import cycles need a whole-repo
+        # scan, so they are quality:circular's (ci:circular), not this hook's.
+        entry: mise exec -- pnpm exec biome check --write --no-errors-on-unmatched --files-ignore-unknown=true
         language: system
         files: \.(js|jsx|ts|tsx|json|css|html)$
         exclude: ^(apps/api/|apps/voice-agent/|infra/|docs/)

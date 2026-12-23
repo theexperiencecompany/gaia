@@ -82,6 +82,7 @@
       "inputs": [
         "{workspaceRoot}/biome.json",
         "{workspaceRoot}/config/biome-rules/**/*",
+        "{workspaceRoot}/package.json",
         "ciHarness",
         "{workspaceRoot}/**/*.{ts,tsx,js,jsx}",
         {
@@ -96,8 +97,7 @@
         "ci": {
           "job": "lint-node",
           "check": "circular",
-          "area": "node",
-          "events": ["merge_group", "push", "workflow_dispatch"]
+          "area": "node"
         }
       }
     },
