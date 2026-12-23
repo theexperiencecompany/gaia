@@ -20,10 +20,12 @@ from app.constants.notifications import (
     ASK_BATCH_RETRY_DELAY,
     LinkPurpose,
     NotificationChannel,
+    NotificationKind,
     ProactiveMessageClass,
 )
 from app.constants.waits import AskAnnouncement, WaitCondition, WaiterKind
 from app.constants.workflows import WorkflowDelivery
+from app.models.notification.details_models import AsksNotification, QuestionNotification
 from app.models.notification.notification_models import notification_id
 from app.models.tell_models import (
     AccountSignedOut,
@@ -34,7 +36,7 @@ from app.models.tell_models import (
     TellLink,
 )
 from app.models.wait_models import WaitDocument
-from app.services.delivery.chat_channel import ChatChannel, InApp
+from app.services.delivery.chat_channel import ChatChannel, InApp, Phone, ProactiveTarget
 from app.services.hil.notify import PendingHandoffAsk, clear_ask_batch_mark, schedule_ask_batch
 from app.utils.artifact_utils import FILE_LINKS
 from app.workers.task_envelope import ArqJobContext
@@ -116,7 +118,7 @@ class World:
     marks_cleared: int = 0
     expired: set[str] = field(default_factory=lambda: {"posthog", "notion"})
     address: AsyncMock = field(default_factory=AsyncMock)
-    target: ChatChannel | InApp = CHAT
+    target: ProactiveTarget = CHAT
     carries: AsyncMock = field(default_factory=lambda: AsyncMock(return_value=True))
 
 
@@ -198,7 +200,7 @@ def world(fake_redis: FakeRedis) -> Iterator[World]:
         state.handoffs.update(state.taken_handoffs)
         state.taken_handoffs = {}
 
-    async def reaches(user_id: str) -> ChatChannel | InApp:
+    async def reaches(user_id: str) -> ProactiveTarget:
         assert user_id == USER
         return state.target
 
@@ -306,6 +308,37 @@ async def test_with_no_chat_app_the_questions_are_answered_in_gaia_and_nothing_i
     )
     assert [c.channel_type for c in tell.channels] == [NotificationChannel.INAPP]
     world.address.assert_not_awaited()
+
+
+async def test_a_question_told_on_the_phone_opens_the_chat_that_asked_and_is_answered_there(
+    world: World,
+) -> None:
+    world.asks = [_ask(1)]
+    world.delivery = {"todo-1": WorkflowDelivery.NOW}
+    world.target = Phone()
+
+    await deliver_ask_batch(CTX, USER)
+
+    tell = _tell(world)
+    assert [c.channel_type for c in tell.channels] == [
+        NotificationChannel.INAPP,
+        NotificationChannel.MOBILE,
+    ]
+    assert tell.facts == (QuestionAsk(question="Question 1?", answered=AskedWhere.IN_GAIA),)
+    assert tell.details == QuestionNotification(
+        kind=NotificationKind.QUESTION, conversation_id=world.asks[0].subject_id
+    )
+    # Only a chat app's reply is matched to a question by address.
+    world.address.assert_not_awaited()
+
+
+async def test_several_questions_are_told_as_asks_not_as_one_question(world: World) -> None:
+    world.asks = [_ask(1), _ask(2)]
+    world.delivery = {"todo-1": WorkflowDelivery.NOW, "todo-2": WorkflowDelivery.NOW}
+
+    await deliver_ask_batch(CTX, USER)
+
+    assert _tell(world).details == AsksNotification(kind=NotificationKind.ASKS)
 
 
 async def test_an_ask_of_a_brief_delivery_todo_is_held_for_the_brief_and_tells_nothing(

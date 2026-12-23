@@ -1,0 +1,35 @@
+"""Markdown read as plain words: what a lock screen shows of a message GAIA wrote for a chat."""
+
+import pytest
+
+from app.utils.plain_text import cut_at_word, plain_text
+
+
+@pytest.mark.parametrize(
+    ("markdown", "words"),
+    [
+        ("It **dropped** to `$412`, the _lowest_ yet.", "It dropped to $412, the lowest yet."),
+        ("See [the brief](https://heygaia.link/b/1) now", "See the brief now"),
+        ("## Today\n\n- Pay rent\n- Call Priya", "Today\nPay rent\nCall Priya"),
+        ("one\ntwo", "one two"),
+        ("Run this:\n\n```sh\nmise dev\n```", "Run this:\nmise dev"),
+        ("before\n\n---\n\nafter", "before\nafter"),
+        ("", ""),
+    ],
+)
+def test_formatting_goes_and_the_words_stay(markdown: str, words: str) -> None:
+    assert plain_text(markdown) == words
+
+
+@pytest.mark.parametrize(
+    ("text", "limit", "cut"),
+    [
+        ("Price dropped", 13, "Price dropped"),
+        ("Price dropped again", 14, "Price dropped…"),
+        ("Price dropped again", 13, "Price…"),
+        ("Price dropped again", 8, "Price…"),
+        ("Supercalifragilistic", 6, "Super…"),
+    ],
+)
+def test_a_long_text_ends_at_a_whole_word(text: str, limit: int, cut: str) -> None:
+    assert cut_at_word(text, limit) == cut

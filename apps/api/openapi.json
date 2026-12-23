@@ -323,6 +323,41 @@
         "title": "AddUserIntegrationResponse",
         "type": "object"
       },
+      "AgentMessageNotification": {
+        "additionalProperties": false,
+        "description": "What GAIA chose to tell the user, or was asked to.",
+        "properties": {
+          "kind": {
+            "const": "agent_message",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "AgentMessageNotification",
+        "type": "object"
+      },
+      "AllowanceNotification": {
+        "additionalProperties": false,
+        "description": "Where the user stands against the month's allowance.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "allowance_low",
+              "todos_paused"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "AllowanceNotification",
+        "type": "object"
+      },
       "ApiCallConfig": {
         "description": "Configuration for an action that issues an HTTP request when invoked.",
         "properties": {
@@ -1575,6 +1610,22 @@
           }
         },
         "title": "AsanaTaskTriggerConfig",
+        "type": "object"
+      },
+      "AsksNotification": {
+        "additionalProperties": false,
+        "description": "Several things GAIA's work waits on the user for, told as one message.",
+        "properties": {
+          "kind": {
+            "const": "asks",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "AsksNotification",
         "type": "object"
       },
       "AttachmentDisplay": {
@@ -3289,6 +3340,22 @@
         "title": "BriefEditionNotification",
         "type": "object"
       },
+      "BriefFailedNotification": {
+        "additionalProperties": false,
+        "description": "A brief that failed every try.",
+        "properties": {
+          "kind": {
+            "const": "brief_failed",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "BriefFailedNotification",
+        "type": "object"
+      },
       "BriefForm": {
         "description": "What a stored brief is: a drawn edition, or the plain note a quiet day sends instead.",
         "enum": [
@@ -4712,6 +4779,34 @@
         ],
         "title": "BrowserSessionStatus",
         "type": "string"
+      },
+      "BrowserStepNotification": {
+        "additionalProperties": false,
+        "description": "A step only the user can take, in the live browser its link opens, asked in the conversation it names.",
+        "properties": {
+          "conversation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Id"
+          },
+          "kind": {
+            "const": "browser_step",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "conversation_id"
+        ],
+        "title": "BrowserStepNotification",
+        "type": "object"
       },
       "BrowserStepSnapshot": {
         "description": "Immutable snapshot of one agent step for the task record.",
@@ -6156,11 +6251,12 @@
         "type": "object"
       },
       "ChannelPriorityList": {
-        "description": "An ordered list of chat platforms \u2014 GAIA texts the first usable one.",
+        "description": "An ordered list of places \u2014 GAIA reaches the user on the first usable one.",
         "properties": {
           "priority": {
             "items": {
               "enum": [
+                "mobile",
                 "whatsapp",
                 "telegram",
                 "discord",
@@ -6229,6 +6325,37 @@
         ],
         "title": "ChartKind",
         "type": "string"
+      },
+      "ChatChannelOrder": {
+        "description": "The order as settings show it, with whether a phone can be reached now.",
+        "properties": {
+          "phone_reachable": {
+            "title": "Phone Reachable",
+            "type": "boolean"
+          },
+          "priority": {
+            "items": {
+              "enum": [
+                "mobile",
+                "whatsapp",
+                "telegram",
+                "discord",
+                "slack",
+                "imessage"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Priority",
+            "type": "array"
+          }
+        },
+        "required": [
+          "priority",
+          "phone_reachable"
+        ],
+        "title": "ChatChannelOrder",
+        "type": "object"
       },
       "CheckoutSource": {
         "description": "Where in the product a checkout was started.\n\nThe server is the single emitter of ``payment:checkout_started``, so the\nattribution the funnel reads has to arrive on the request. Closed and\nrepository-owned: it mirrors ``CheckoutSource`` in\n``apps/web/src/features/pricing/hooks/useDodoPayments.ts``, and a new\nsurface adds a member on both sides in the same change.",
@@ -13463,6 +13590,22 @@
         "title": "HeardFrom",
         "type": "string"
       },
+      "HeldResultsNotification": {
+        "additionalProperties": false,
+        "description": "Results held for a brief that will not run, sent now.",
+        "properties": {
+          "kind": {
+            "const": "held_results",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "HeldResultsNotification",
+        "type": "object"
+      },
       "HistoryFeatureUsage": {
         "description": "Snapshot usage for one feature across its rate-limited periods.",
         "properties": {
@@ -18816,7 +18959,8 @@
           "whatsapp",
           "slack",
           "imessage",
-          "email"
+          "email",
+          "mobile"
         ],
         "title": "NotificationChannel",
         "type": "string"
@@ -19142,12 +19286,18 @@
               {
                 "discriminator": {
                   "mapping": {
+                    "agent_message": "#/components/schemas/AgentMessageNotification",
+                    "allowance_low": "#/components/schemas/AllowanceNotification",
                     "approval": "#/components/schemas/ApprovalNotification",
+                    "asks": "#/components/schemas/AsksNotification",
+                    "brief_failed": "#/components/schemas/BriefFailedNotification",
                     "briefing_daily": "#/components/schemas/BriefEditionNotification",
                     "briefing_note": "#/components/schemas/BriefNoteNotification",
                     "briefing_weekly": "#/components/schemas/BriefEditionNotification",
+                    "browser_step": "#/components/schemas/BrowserStepNotification",
                     "dormant_todos": "#/components/schemas/DormantTodosNotification",
                     "gmail_personalized": "#/components/schemas/GmailPersonalizedNotification",
+                    "held_results": "#/components/schemas/HeldResultsNotification",
                     "integration_expired": "#/components/schemas/IntegrationExpiredNotification",
                     "memory_ready": "#/components/schemas/MemoryReadyNotification",
                     "question": "#/components/schemas/QuestionNotification",
@@ -19156,6 +19306,7 @@
                     "todo": "#/components/schemas/TodoNotification",
                     "todo_failed": "#/components/schemas/TodoFailedNotification",
                     "todo_trigger_fired": "#/components/schemas/TodoTriggerFiredNotification",
+                    "todos_paused": "#/components/schemas/AllowanceNotification",
                     "workflow_completed": "#/components/schemas/WorkflowCompletedNotification",
                     "workflow_failed": "#/components/schemas/WorkflowFailedNotification",
                     "workflow_paused": "#/components/schemas/WorkflowPausedNotification"
@@ -19210,6 +19361,24 @@
                   },
                   {
                     "$ref": "#/components/schemas/QuestionNotification"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AsksNotification"
+                  },
+                  {
+                    "$ref": "#/components/schemas/BrowserStepNotification"
+                  },
+                  {
+                    "$ref": "#/components/schemas/BriefFailedNotification"
+                  },
+                  {
+                    "$ref": "#/components/schemas/HeldResultsNotification"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AllowanceNotification"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AgentMessageNotification"
                   }
                 ]
               },
@@ -19456,12 +19625,18 @@
               {
                 "discriminator": {
                   "mapping": {
+                    "agent_message": "#/components/schemas/AgentMessageNotification",
+                    "allowance_low": "#/components/schemas/AllowanceNotification",
                     "approval": "#/components/schemas/ApprovalNotification",
+                    "asks": "#/components/schemas/AsksNotification",
+                    "brief_failed": "#/components/schemas/BriefFailedNotification",
                     "briefing_daily": "#/components/schemas/BriefEditionNotification",
                     "briefing_note": "#/components/schemas/BriefNoteNotification",
                     "briefing_weekly": "#/components/schemas/BriefEditionNotification",
+                    "browser_step": "#/components/schemas/BrowserStepNotification",
                     "dormant_todos": "#/components/schemas/DormantTodosNotification",
                     "gmail_personalized": "#/components/schemas/GmailPersonalizedNotification",
+                    "held_results": "#/components/schemas/HeldResultsNotification",
                     "integration_expired": "#/components/schemas/IntegrationExpiredNotification",
                     "memory_ready": "#/components/schemas/MemoryReadyNotification",
                     "question": "#/components/schemas/QuestionNotification",
@@ -19470,6 +19645,7 @@
                     "todo": "#/components/schemas/TodoNotification",
                     "todo_failed": "#/components/schemas/TodoFailedNotification",
                     "todo_trigger_fired": "#/components/schemas/TodoTriggerFiredNotification",
+                    "todos_paused": "#/components/schemas/AllowanceNotification",
                     "workflow_completed": "#/components/schemas/WorkflowCompletedNotification",
                     "workflow_failed": "#/components/schemas/WorkflowFailedNotification",
                     "workflow_paused": "#/components/schemas/WorkflowPausedNotification"
@@ -19524,6 +19700,24 @@
                   },
                   {
                     "$ref": "#/components/schemas/QuestionNotification"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AsksNotification"
+                  },
+                  {
+                    "$ref": "#/components/schemas/BrowserStepNotification"
+                  },
+                  {
+                    "$ref": "#/components/schemas/BriefFailedNotification"
+                  },
+                  {
+                    "$ref": "#/components/schemas/HeldResultsNotification"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AllowanceNotification"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AgentMessageNotification"
                   }
                 ]
               },
@@ -29056,6 +29250,7 @@
           "briefing",
           "connected_apps",
           "holo_card",
+          "from_gaia",
           "other"
         ],
         "title": "SystemPurpose",
@@ -57862,14 +58057,14 @@
     },
     "/api/v1/user/chat-channel-priority": {
       "get": {
-        "description": "The order GAIA picks the one platform it texts on.",
+        "description": "The order GAIA picks the one place it reaches the user on.",
         "operationId": "user_read_chat_channel_priority",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ChannelPriorityList"
+                  "$ref": "#/components/schemas/ChatChannelOrder"
                 }
               }
             },
@@ -57912,7 +58107,7 @@
         ]
       },
       "patch": {
-        "description": "Reorder where GAIA texts first.\n\nThe stored list is the validated one (duplicates collapsed), and it is echoed\nback so the UI shows what was saved rather than what was sent.",
+        "description": "Reorder where GAIA reaches the user first.\n\nThe stored list is the validated one (duplicates collapsed), and it is echoed\nback so the UI shows what was saved rather than what was sent.",
         "operationId": "user_update_chat_channel_priority",
         "requestBody": {
           "content": {
@@ -57929,7 +58124,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ChannelPriorityList"
+                  "$ref": "#/components/schemas/ChatChannelOrder"
                 }
               }
             },

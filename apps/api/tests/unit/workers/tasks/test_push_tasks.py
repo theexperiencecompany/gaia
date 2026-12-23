@@ -11,7 +11,9 @@ import httpx
 import pytest
 import respx
 
-from app.models.push_models import PushMessage
+from app.constants.notifications import NotificationKind
+from app.constants.push_policy import Loudness, PushCategory, PushChannel, PushScreen
+from app.models.push_models import PushData, PushMessage, PushTickets
 from app.workers.tasks.push_tasks import check_push_receipts, send_push
 from tests.helpers import captured_wide_event
 
@@ -19,12 +21,21 @@ SEND_URL = "https://exp.host/--/api/v2/push/send"
 RECEIPTS_URL = "https://exp.host/--/api/v2/push/getReceipts"
 PHONE, TABLET, OLD_PHONE = (f"ExponentPushToken[{name}]" for name in ("a", "b", "c"))
 MESSAGE = PushMessage(
-    notification_id="n1",
-    user_id="u1",
     title="Send this email?",
     body="To Priya Shah: Q3 deck",
-    category_id="hil_approval",
-    data={"approval_id": "ap_1"},
+    loudness=Loudness.BUZZ,
+    sound=True,
+    category=PushCategory.APPROVAL,
+    channel=PushChannel.ASKS,
+    ttl_seconds=21600,
+    data=PushData(
+        notification_id="n1",
+        user_id="u1",
+        kind=NotificationKind.APPROVAL,
+        opens=PushScreen.CHAT,
+        conversation_id="c1",
+        approval_id="ap_1",
+    ),
 )
 OK: dict[str, object] = {"status": "ok"}
 GONE: dict[str, object] = {
@@ -53,6 +64,7 @@ class World:
     phones: MagicMock
     enqueue: AsyncMock
     errors: MagicMock
+    next_place: AsyncMock
 
 
 @pytest.fixture
@@ -68,8 +80,15 @@ def world() -> Iterator[World]:
         patch(
             "app.workers.tasks.push_tasks.RedisPoolManager.get_pool", AsyncMock(return_value=pool)
         ),
+        patch(
+            "app.workers.tasks.push_tasks.notification_service.notify_next_place", AsyncMock()
+        ) as next_place,
     ):
-        yield World(expo, phones, pool.enqueue_job, errors)
+        yield World(expo, phones, pool.enqueue_job, errors, next_place)
+
+
+def _sent(**tokens: str) -> PushTickets:
+    return PushTickets(notification_id="n1", user_id="u1", tokens=tokens)
 
 
 def _tickets(*tickets: dict[str, object]) -> httpx.Response:
@@ -93,10 +112,23 @@ async def test_every_phone_is_sent_the_message_and_its_receipts_are_checked_late
             "to": token,
             "title": "Send this email?",
             "body": "To Priya Shah: Q3 deck",
-            "categoryId": "hil_approval",
+            "interruptionLevel": "active",
+            "sound": "default",
+            "priority": "high",
+            "channelId": "asks-1",
+            "categoryId": "approval",
             "collapseId": "n1",
             "tag": "n1",
-            "data": {"approval_id": "ap_1"},
+            "threadId": "c1",
+            "ttl": 21600,
+            "data": {
+                "notification_id": "n1",
+                "user_id": "u1",
+                "kind": "approval",
+                "opens": "chat",
+                "conversation_id": "c1",
+                "approval_id": "ap_1",
+            },
         }
         for token in (PHONE, TABLET)
     ]
@@ -105,13 +137,26 @@ async def test_every_phone_is_sent_the_message_and_its_receipts_are_checked_late
     )
     world.enqueue.assert_awaited_once()
     assert world.enqueue.await_args is not None
-    assert world.enqueue.await_args.args == ("check_push_receipts", {"t1": PHONE, "t2": TABLET})
+    assert world.enqueue.await_args.args == ("check_push_receipts", _sent(t1=PHONE, t2=TABLET))
     assert world.enqueue.await_args.kwargs["_defer_by"] == timedelta(minutes=15)
     world.phones.deactivate.assert_not_awaited()
     world.errors.assert_not_called()
+    world.next_place.assert_not_awaited()
 
 
-async def test_a_user_who_signed_out_before_the_send_gets_nothing(world: World) -> None:
+async def test_a_quiet_push_asks_for_no_sound_and_no_hurry(world: World) -> None:
+    route = world.expo.post(SEND_URL).mock(return_value=_tickets(OK, OK))
+    bare = MESSAGE.data.model_copy(update={"conversation_id": None})
+    quiet = {"loudness": Loudness.QUIET, "sound": False, "title": None, "data": bare}
+
+    await send_push({"job_try": 1}, MESSAGE.model_copy(update=quiet))
+
+    sent = json.loads(route.calls.last.request.content)[0]
+    assert (sent["interruptionLevel"], sent["priority"]) == ("passive", "normal")
+    assert {"sound", "title", "threadId"}.isdisjoint(sent)
+
+
+async def test_news_no_phone_is_left_to_take_goes_to_the_users_next_place(world: World) -> None:
     world.phones.list_active_tokens.return_value = []
     route = world.expo.post(SEND_URL)
 
@@ -119,6 +164,7 @@ async def test_a_user_who_signed_out_before_the_send_gets_nothing(world: World) 
 
     assert not route.called
     world.enqueue.assert_not_awaited()
+    world.next_place.assert_awaited_once_with("n1", "u1")
 
 
 async def test_a_gone_phone_is_retired_and_any_other_refusal_is_reported(world: World) -> None:
@@ -132,7 +178,7 @@ async def test_a_gone_phone_is_retired_and_any_other_refusal_is_reported(world: 
         "[NOTIFICATION] Expo refused a push", code="MessageTooBig", reason="over 4096 bytes"
     )
     assert world.enqueue.await_args is not None
-    assert world.enqueue.await_args.args[1] == {"t2": TABLET}
+    assert world.enqueue.await_args.args[1] == _sent(t2=TABLET)
 
 
 @pytest.mark.parametrize("answer", AWAY)
@@ -195,9 +241,7 @@ async def test_receipts_retire_the_phones_that_uninstalled_the_app(world: World)
         return_value=httpx.Response(200, json={"data": {"t1": OK, "t2": GONE, "t3": UNEXPLAINED}})
     )
 
-    outcome = await check_push_receipts(
-        {"job_try": 1}, {"t1": PHONE, "t2": TABLET, "t3": OLD_PHONE}
-    )
+    outcome = await check_push_receipts({"job_try": 1}, _sent(t1=PHONE, t2=TABLET, t3=OLD_PHONE))
 
     assert outcome == "read:3"
     assert json.loads(route.calls.last.request.content) == {"ids": ["t1", "t2", "t3"]}
@@ -205,6 +249,18 @@ async def test_receipts_retire_the_phones_that_uninstalled_the_app(world: World)
     world.errors.assert_called_once_with(
         "[NOTIFICATION] Expo refused a push", code=None, reason="no details"
     )
+    world.next_place.assert_awaited_once_with("n1", "u1")
+
+
+async def test_receipts_with_every_phone_reached_send_nothing_elsewhere(world: World) -> None:
+    world.expo.post(RECEIPTS_URL).mock(
+        return_value=httpx.Response(200, json={"data": {"t1": OK, "t2": TOO_BIG}})
+    )
+
+    assert await check_push_receipts({"job_try": 1}, _sent(t1=PHONE, t2=TABLET)) == "read:2"
+
+    world.phones.deactivate.assert_not_awaited()
+    world.next_place.assert_not_awaited()
 
 
 async def test_a_receipt_that_is_not_ready_is_asked_for_again_before_any_is_acted_on(
@@ -213,7 +269,7 @@ async def test_a_receipt_that_is_not_ready_is_asked_for_again_before_any_is_acte
     world.expo.post(RECEIPTS_URL).mock(
         return_value=httpx.Response(200, json={"data": {"t2": GONE}})
     )
-    tickets = {"t1": PHONE, "t2": TABLET}
+    tickets = _sent(t1=PHONE, t2=TABLET)
 
     with pytest.raises(Retry) as retried:
         await check_push_receipts({"job_try": 3}, tickets)
@@ -232,10 +288,10 @@ async def test_receipts_are_asked_for_again_while_expo_is_away_then_given_up_on(
     world.expo.post(RECEIPTS_URL).mock(return_value=httpx.Response(503))
 
     with pytest.raises(Retry) as retried:
-        await check_push_receipts({"job_try": 3}, {"t1": PHONE})
+        await check_push_receipts({"job_try": 3}, _sent(t1=PHONE))
     assert retried.value.defer_score == 15 * 60 * 1000
 
     async with captured_wide_event() as live:
-        assert await check_push_receipts({"job_try": 4}, {"t1": PHONE}) == "expo_unavailable"
+        assert await check_push_receipts({"job_try": 4}, _sent(t1=PHONE)) == "expo_unavailable"
         event = dict(live)
     assert (event["outcome"], event["reason"]) == ("failed", "expo_unavailable")

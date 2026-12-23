@@ -5,6 +5,7 @@ registering it again moves it to whoever is signed in there now.
 """
 
 from collections.abc import Sequence
+from datetime import datetime
 
 from sqlalchemy import Boolean, ColumnClause, literal_column, update as sql_update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -47,6 +48,14 @@ class DeviceTokensRepository(UserScopedPostgresRepository[DeviceTokenDocument, D
         """Every active token this user holds; reads the token column alone, as a push needs nothing else."""
         return await self._distinct(
             "token", DeviceTokenRow.user_id == user_id, DeviceTokenRow.is_active.is_(True)
+        )
+
+    async def has_active_since(self, user_id: str, since: datetime) -> bool:
+        """Whether an active token of the user's was registered or renewed after since."""
+        return await self._exists(
+            DeviceTokenRow.user_id == user_id,
+            DeviceTokenRow.is_active.is_(True),
+            DeviceTokenRow.updated_at > since,
         )
 
     async def delete_for_device(self, user_id: str, device_id: str) -> None:

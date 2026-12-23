@@ -11,6 +11,7 @@ import {
   NOTIFICATION_CHANNEL_ICONS,
   NOTIFICATION_CHANNEL_LABELS,
   NOTIFICATION_PLATFORMS,
+  type NotificationChannel,
 } from "@/features/notification/constants";
 import {
   CHAT_CHANNEL_SELECT_LABEL,
@@ -39,7 +40,7 @@ export default function NotificationSettings() {
     (platform) => !isLinked(platform),
   );
   const chatChannel = useChatChannelSettings(linkedPlatforms);
-  const { linkedOrder, saving, putFirst } = chatChannel;
+  const { placeOrder, saving, putFirst } = chatChannel;
   const channelPrefs = channels.preferences;
 
   if (channels.loadFailed || linksFailed || chatChannel.loadFailed) {
@@ -76,7 +77,7 @@ export default function NotificationSettings() {
   return (
     <SettingsPage>
       <QuietHoursSettings />
-      {channelPrefs && links && linkedOrder && (
+      {channelPrefs && links && placeOrder && (
         <SettingsSection
           title="Channels"
           description="Where GAIA reaches you. Chat apps are linked in Linked Accounts."
@@ -84,23 +85,31 @@ export default function NotificationSettings() {
           <ChannelRow channel="email" description={EMAIL_CHANNEL_DESCRIPTION}>
             {channelSwitch("email")}
           </ChannelRow>
-          {linkedOrder.map((platform) => (
-            <ChannelRow
-              key={platform}
-              channel={platform}
-              description={connectedAsLabel(linkedAs(platform))}
-            >
-              {channelSwitch(platform)}
-            </ChannelRow>
-          ))}
+          {placeOrder.map((place) =>
+            place === "mobile" ? (
+              <ChannelRow
+                key={place}
+                channel={place}
+                description="On. Each phone has its own switch, in the GAIA app's settings."
+              />
+            ) : (
+              <ChannelRow
+                key={place}
+                channel={place}
+                description={connectedAsLabel(linkedAs(place))}
+              >
+                {channelSwitch(place)}
+              </ChannelRow>
+            ),
+          )}
           <UnlinkedPlatformsRow platforms={unlinkedPlatforms} />
-          {linkedOrder.length > 1 && (
+          {placeOrder.length > 1 && (
             <SettingsRow
               label={CHAT_CHANNEL_SELECT_LABEL}
-              description="GAIA texts one chat app, never all of them: this one."
+              description="GAIA messages you in one place, never in all of them: this one."
             >
               <ChatChannelSelect
-                linkedOrder={linkedOrder}
+                placeOrder={placeOrder}
                 saving={saving}
                 putFirst={putFirst}
               />
@@ -113,9 +122,9 @@ export default function NotificationSettings() {
 }
 
 interface ChannelRowProps {
-  channel: ChannelPlatform;
+  channel: NotificationChannel;
   description: string;
-  children: ReactNode;
+  children?: ReactNode;
 }
 
 function ChannelRow({ channel, description, children }: ChannelRowProps) {

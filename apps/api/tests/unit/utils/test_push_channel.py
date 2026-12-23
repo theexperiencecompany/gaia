@@ -1,117 +1,340 @@
-"""The push channel: only an approval wakes a phone, and the push is queued once per notification."""
+"""The phone channel: how each kind of news arrives on a phone, what it says, opens and offers."""
 
 from collections.abc import Iterator
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from fakeredis.aioredis import FakeRedis
 import pytest
 import time_machine
 
-from app.constants.notifications import NotificationKind
-from app.models.notification.details_models import ApprovalNotification
+from app.constants.notifications import NotificationKind, ProactiveMessageClass
+from app.constants.push_policy import (
+    PUSH_POLICY,
+    Loudness,
+    PushCategory,
+    PushChannel,
+    PushScreen,
+)
+from app.models.conversation_log_models import Notice, NoticeLink
+from app.models.notification.details_models import (
+    AgentMessageNotification,
+    ApprovalNotification,
+    BriefNoteNotification,
+    BrowserStepNotification,
+    DormantTodosNotification,
+    NotificationDetails,
+    QuestionNotification,
+    ReminderNotification,
+    TodoNotification,
+    WorkflowCompletedNotification,
+)
 from app.models.notification.notification_models import (
+    ActionConfig,
+    ActionType,
     ChannelDeliveryStatus,
+    NotificationAction,
     NotificationContent,
     NotificationRequest,
     NotificationSourceEnum,
     NotificationStatus,
+    RedirectConfig,
 )
 from app.models.push_models import PushMessage
+from app.services.notification.channels import push
 from app.services.notification.channels.push import PushChannelAdapter
 
 NOW = datetime(2026, 11, 14, 12, 0, tzinfo=UTC)
-MESSAGE = PushMessage(
-    notification_id="n1",
-    user_id="u1",
-    title="GAIA needs your approval",
-    body="Send the deck",
-    category_id="hil_approval",
-    data={
-        "notification_id": "n1",
-        "type": "hil_approval",
-        "conversation_id": "c1",
-        "approval_id": "ap_1",
-    },
+TODO = TodoNotification(kind=NotificationKind.TODO, todo_id="t1")
+DORMANT = DormantTodosNotification(kind=NotificationKind.DORMANT_TODOS, todo_count=2)
+REMINDER = ReminderNotification(kind=NotificationKind.REMINDER, reminder_id="r1")
+APPROVAL = ApprovalNotification(
+    kind=NotificationKind.APPROVAL, conversation_id="c1", approval_id="ap_1"
 )
+BROWSER = BrowserStepNotification(kind=NotificationKind.BROWSER_STEP, conversation_id="c1")
 
 
-def _request(source: NotificationSourceEnum) -> NotificationRequest:
+def _request(
+    details: NotificationDetails | None,
+    *,
+    message_class: ProactiveMessageClass = ProactiveMessageClass.ROUTINE,
+    body: str = "It **dropped** to $412.",
+    message: str | None = None,
+    link: str | None = None,
+    conversation_id: str | None = None,
+) -> NotificationRequest:
+    button = NotificationAction(
+        type=ActionType.REDIRECT,
+        label="Open",
+        config=ActionConfig(redirect=RedirectConfig(url=link or "")),
+    )
     return NotificationRequest(
         id="n1",
         user_id="u1",
-        source=source,
-        content=NotificationContent(title="GAIA needs your approval", body="Send the deck"),
-        details=ApprovalNotification(
-            kind=NotificationKind.APPROVAL, conversation_id="c1", approval_id="ap_1"
+        source=NotificationSourceEnum.BACKGROUND_JOB,
+        content=NotificationContent(
+            title="Track the Lisbon flight", body=body, actions=[button] if link else None
         ),
+        details=details,
+        message=message,
+        message_class=message_class,
+        conversation_id=conversation_id,
     )
 
 
-@pytest.fixture
-def tokens() -> Iterator[MagicMock]:
-    """Serve the user's registered Expo tokens."""
-    repository = MagicMock(list_active_tokens=AsyncMock(return_value=[]))
-    with patch("app.services.notification.channels.push.device_token_repository", repository):
-        yield repository
+@pytest.fixture(autouse=True)
+def quiet() -> Iterator[AsyncMock]:
+    """Set the user's clock outside quiet hours; a test puts it inside by naming their end."""
+    with patch.object(push, "quiet_hours_end", AsyncMock(return_value=None)) as end:
+        yield end
 
 
-@pytest.fixture
-def queue() -> Iterator[AsyncMock]:
-    """Stand in for the job queue, recording what is put on it."""
-    pool = MagicMock(enqueue_job=AsyncMock())
-    with patch(
-        "app.services.notification.channels.push.RedisPoolManager.get_pool",
-        AsyncMock(return_value=pool),
-    ):
-        yield pool.enqueue_job
+async def _push(request: NotificationRequest) -> PushMessage:
+    return (await PushChannelAdapter().transform(request)).message
+
+
+def test_every_kind_says_how_it_behaves_on_a_phone() -> None:
+    assert set(PUSH_POLICY) == set(NotificationKind)
+
+
+def test_only_news_that_names_its_kind_goes_to_a_phone() -> None:
+    assert PushChannelAdapter().can_handle(_request(TODO)) is True
+    assert PushChannelAdapter().can_handle(_request(None)) is False
+
+
+async def test_a_push_without_a_kind_fails_loudly() -> None:
+    with pytest.raises(TypeError, match="n1 names no kind"):
+        await PushChannelAdapter().transform(_request(None))
+
+
+async def test_news_is_said_in_plain_words_and_kept_in_full_in_the_phones_chat() -> None:
+    news = await PushChannelAdapter().transform(_request(TODO, link="https://x.test/t1"))
+
+    assert (news.message.title, news.message.body) == (
+        "Track the Lisbon flight",
+        "It dropped to $412.",
+    )
+    assert news.message.data.model_dump(exclude_none=True) == {
+        "notification_id": "n1",
+        "user_id": "u1",
+        "kind": NotificationKind.TODO,
+        "opens": PushScreen.CHAT,
+    }
+    assert news.notice == Notice(
+        id="notice:n1",
+        text="It **dropped** to $412.",
+        origin='background_job "Track the Lisbon flight" (id n1)',
+        links=(NoticeLink(label="Open", url="https://x.test/t1"),),
+    )
+
+
+async def test_a_long_message_is_cut_and_its_bubbles_are_lines() -> None:
+    body = (await _push(_request(TODO, message="First.<NEW_MESSAGE_BREAK>" + "word " * 100))).body
+
+    assert body.startswith("First.\nword word")
+    assert body.endswith("word…")
+    assert len(body) <= 240
 
 
 @pytest.mark.parametrize(
-    ("source", "handled"),
-    [(NotificationSourceEnum.APPROVAL, True), (NotificationSourceEnum.AI_AGENT, False)],
+    ("details", "opens"),
+    [
+        (APPROVAL, "c1"),
+        (QuestionNotification(kind=NotificationKind.QUESTION, conversation_id="c1"), "c1"),
+        (
+            WorkflowCompletedNotification(
+                kind=NotificationKind.WORKFLOW_COMPLETED, workflow_id="w1", conversation_id="c1"
+            ),
+            "c1",
+        ),
+        (BriefNoteNotification(kind=NotificationKind.BRIEFING_NOTE), "asked-in"),
+    ],
 )
-def test_only_an_approval_wakes_the_phone(source: NotificationSourceEnum, handled: bool) -> None:
-    assert PushChannelAdapter().can_handle(_request(source)) is handled
+async def test_news_its_own_chat_already_holds_opens_that_chat_and_is_kept_nowhere_else(
+    details: NotificationDetails, opens: str
+) -> None:
+    news = await PushChannelAdapter().transform(_request(details, conversation_id="asked-in"))
+
+    assert news.notice is None
+    assert news.message.data.conversation_id == opens
 
 
-async def test_the_message_carries_the_notification_id_and_the_approval() -> None:
-    message = await PushChannelAdapter().transform(_request(NotificationSourceEnum.APPROVAL))
+async def test_a_push_carries_the_id_its_buttons_act_on() -> None:
+    approval, reminder = await _push(_request(APPROVAL)), await _push(_request(REMINDER))
 
-    assert message == MESSAGE
-
-
-async def test_a_push_without_approval_details_fails_loudly() -> None:
-    request = _request(NotificationSourceEnum.APPROVAL).model_copy(update={"details": None})
-
-    with pytest.raises(TypeError, match="n1 carries no approval details"):
-        await PushChannelAdapter().transform(request)
+    assert (approval.data.approval_id, approval.data.reminder_id) == ("ap_1", None)
+    assert (reminder.data.approval_id, reminder.data.reminder_id) == (None, "r1")
+    assert (approval.category, reminder.category) == (PushCategory.APPROVAL, PushCategory.REMINDER)
 
 
-async def test_a_user_with_no_device_is_skipped(tokens: MagicMock, queue: AsyncMock) -> None:
-    status = await PushChannelAdapter().deliver(MESSAGE, "u1")
+async def test_only_a_browser_step_carries_its_link() -> None:
+    live = "https://live.test/b1"
 
-    assert status == ChannelDeliveryStatus(
-        channel_type="push",
+    assert (await _push(_request(BROWSER, link=live))).data.link == live
+    assert (await _push(_request(BROWSER))).data.link is None
+    assert (await _push(_request(TODO, link=live))).data.link is None
+
+
+async def test_an_edition_is_headed_by_its_headline() -> None:
+    details = MagicMock(kind=NotificationKind.BRIEFING_DAILY)
+    request = _request(TODO, body="Two meetings, then a clear afternoon\n\nPriya moved 3 PM.")
+
+    assert push._words(request, details.kind) == (
+        "Two meetings, then a clear afternoon",
+        "Priya moved 3 PM.",
+    )
+
+
+@pytest.mark.parametrize(
+    ("message", "title", "body"),
+    [
+        ("Track the Lisbon flight\nBefore 6 PM", "Track the Lisbon flight", "Before 6 PM"),
+        ("Track the Lisbon flight", None, "Track the Lisbon flight"),
+    ],
+)
+async def test_a_reminder_never_says_its_title_twice(
+    message: str, title: str | None, body: str
+) -> None:
+    """A chat gets the title and the body as one text; a push already shows the title above it."""
+    sent = await _push(_request(REMINDER, message=message))
+
+    assert (sent.title, sent.body) == (title, body)
+
+
+@pytest.mark.parametrize(
+    ("details", "message_class", "in_quiet_hours", "loudness", "channel"),
+    [
+        (TODO, ProactiveMessageClass.ROUTINE, False, Loudness.BUZZ, PushChannel.MESSAGES),
+        (APPROVAL, ProactiveMessageClass.ROUTINE, False, Loudness.BUZZ, PushChannel.ASKS),
+        (DORMANT, ProactiveMessageClass.ROUTINE, False, Loudness.QUIET, PushChannel.QUIET),
+        # Routine news is not held through quiet hours: it arrives without a sound.
+        (TODO, ProactiveMessageClass.ROUTINE, True, Loudness.QUIET, PushChannel.QUIET),
+        (APPROVAL, ProactiveMessageClass.USER_TRIGGERED, True, Loudness.BUZZ, PushChannel.ASKS),
+        (REMINDER, ProactiveMessageClass.USER_TIMED, True, Loudness.INTERRUPT, PushChannel.URGENT),
+        (TODO, ProactiveMessageClass.URGENT, True, Loudness.INTERRUPT, PushChannel.URGENT),
+        (BROWSER, ProactiveMessageClass.EXPIRING, True, Loudness.INTERRUPT, PushChannel.URGENT),
+    ],
+)
+async def test_how_loud_it_is_follows_its_kind_its_urgency_and_the_users_quiet_hours(
+    quiet: AsyncMock,
+    details: NotificationDetails,
+    message_class: ProactiveMessageClass,
+    in_quiet_hours: bool,
+    loudness: Loudness,
+    channel: PushChannel,
+) -> None:
+    quiet.return_value = NOW if in_quiet_hours else None
+
+    sent = await _push(_request(details, message_class=message_class))
+
+    assert (sent.loudness, sent.channel) == (loudness, channel)
+    assert sent.sound is (loudness is not Loudness.QUIET)
+
+
+@pytest.mark.parametrize(
+    ("details", "message_class", "hours"),
+    [
+        (TODO, ProactiveMessageClass.ROUTINE, 24),
+        (REMINDER, ProactiveMessageClass.USER_TIMED, 12),
+        (APPROVAL, ProactiveMessageClass.ROUTINE, 6),
+        (BROWSER, ProactiveMessageClass.EXPIRING, 1 / 6),
+    ],
+)
+async def test_a_late_push_is_dropped_once_it_is_no_longer_worth_reading(
+    details: NotificationDetails, message_class: ProactiveMessageClass, hours: float
+) -> None:
+    sent = await _push(_request(details, message_class=message_class))
+
+    assert sent.ttl_seconds == hours * 3600
+
+
+@dataclass
+class World:
+    """What delivering touches: the user's phones, the standing chat and the job queue."""
+
+    phones: MagicMock
+    find_chat: AsyncMock
+    log_notice: AsyncMock
+    enqueue: AsyncMock
+
+    def sent(self) -> list[PushMessage]:
+        return [call.args[1] for call in self.enqueue.await_args_list]
+
+
+@pytest.fixture
+def world(fake_redis: FakeRedis) -> Iterator[World]:
+    phones = MagicMock(list_active_tokens=AsyncMock(return_value=["ExponentPushToken[a]"]))
+    conversations = MagicMock(find_system_conversation=AsyncMock(return_value=None))
+    log_notice = AsyncMock(return_value=MagicMock(conversation_id="from-gaia"))
+    pool = MagicMock(enqueue_job=AsyncMock())
+    with (
+        patch.object(push, "device_token_repository", phones),
+        patch.object(push, "conversation_repository", conversations),
+        patch.object(push, "log_in_system_conversation", log_notice),
+        patch.object(push, "runtime_ports"),
+        patch.object(push.RedisPoolManager, "get_pool", AsyncMock(return_value=pool)),
+    ):
+        yield World(phones, conversations.find_system_conversation, log_notice, pool.enqueue_job)
+
+
+async def _deliver(request: NotificationRequest) -> ChannelDeliveryStatus:
+    adapter = PushChannelAdapter()
+    return await adapter.deliver(await adapter.transform(request), "u1")
+
+
+async def test_a_user_with_no_phone_is_skipped_and_nothing_is_logged(world: World) -> None:
+    world.phones.list_active_tokens.return_value = []
+
+    assert await _deliver(_request(TODO)) == ChannelDeliveryStatus(
+        channel_type="mobile",
         status=NotificationStatus.FAILED,
         skipped=True,
         error_message="push: no registered device",
     )
-    tokens.list_active_tokens.assert_awaited_once_with("u1")
-    queue.assert_not_awaited()
+    world.log_notice.assert_not_awaited()
+    world.enqueue.assert_not_awaited()
 
 
+@pytest.mark.parametrize("existing", [None, "from-gaia"])
 @time_machine.travel(NOW, tick=False)
-async def test_a_user_with_a_phone_has_the_push_queued_under_its_notification(
-    tokens: MagicMock, queue: AsyncMock
+async def test_the_push_opens_the_standing_chat_its_message_was_logged_in(
+    world: World, existing: str | None
 ) -> None:
-    tokens.list_active_tokens.return_value = ["ExponentPushToken[a]"]
+    world.find_chat.return_value = MagicMock(conversation_id=existing) if existing else None
 
-    status = await PushChannelAdapter().deliver(MESSAGE, "u1")
+    status = await _deliver(_request(TODO))
 
     assert status == ChannelDeliveryStatus(
-        channel_type="push", status=NotificationStatus.DELIVERED, delivered_at=NOW
+        channel_type="mobile", status=NotificationStatus.DELIVERED, delivered_at=NOW
     )
-    queue.assert_awaited_once()
-    assert queue.await_args is not None
-    assert queue.await_args.args == ("send_push", MESSAGE)
-    assert queue.await_args.kwargs["_job_id"] == "push:n1"
+    world.find_chat.assert_awaited_once_with("u1", "from_gaia")
+    assert world.log_notice.await_args is not None
+    _, chat, notice = world.log_notice.await_args.args
+    assert tuple(chat) == ("u1", "From GAIA", "from_gaia", existing, None)
+    assert notice.id == "notice:n1"
+    (sent,) = world.sent()
+    assert sent.data.conversation_id == "from-gaia"
+    assert world.enqueue.await_args is not None
+    assert world.enqueue.await_args.args[0] == "send_push"
+    assert world.enqueue.await_args.kwargs["_job_id"] == "push:n1"
+
+
+async def test_an_approval_is_not_repeated_in_the_standing_chat(world: World) -> None:
+    await _deliver(_request(APPROVAL))
+
+    world.log_notice.assert_not_awaited()
+    assert world.sent()[0].data.conversation_id == "c1"
+
+
+async def test_a_burst_makes_one_sound_and_never_hushes_what_must_interrupt(
+    world: World, fake_redis: FakeRedis
+) -> None:
+    agent = AgentMessageNotification(kind=NotificationKind.AGENT_MESSAGE)
+    await _deliver(_request(DORMANT))
+    await _deliver(_request(TODO))
+    await _deliver(_request(agent))
+    await _deliver(_request(REMINDER, message_class=ProactiveMessageClass.USER_TIMED))
+
+    assert [message.sound for message in world.sent()] == [False, True, False, True]
+    assert 0 < await fake_redis.ttl("push_sound:u1") <= 60

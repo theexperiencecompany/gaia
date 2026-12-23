@@ -25,12 +25,15 @@ from tests.briefing_run_world import (
     World,
     brief_work,
     composed,
+    delivered,
     delivered_plan,
+    notified,
     skipped,
     stored_brief,
     weekly_reply,
     with_block,
 )
+from tests.briefing_store_fakes import BRIEFINGS_CHAT
 from tests.factories import stable_object_id
 from tests.helpers import last_await, present
 
@@ -80,6 +83,7 @@ from app.services.briefing.pipeline import run_brief
 from app.services.briefing.prose import reader_block
 
 pytestmark = pytest.mark.usefixtures("fake_redis")
+from app.services.delivery.chat_channel import Phone
 
 
 class TestADailyBrief:
@@ -173,6 +177,26 @@ class TestADailyBrief:
         world.render.assert_awaited_once()
         world.post.assert_not_awaited()
         assert world.delivered_to() == ORCHESTRATED
+
+    async def test_a_user_reached_on_their_phone_gets_the_brief_there_and_no_chat_post(
+        self, world: World
+    ) -> None:
+        world.chat = Phone()
+        world.notify.side_effect = [
+            world.notify.return_value,
+            notified(delivered(NotificationChannel.MOBILE)),
+        ]
+
+        await run_brief(USER, BriefingKind.DAILY)
+
+        world.post.assert_not_awaited()
+        inbox, phone = (call.args[0] for call in world.notify.await_args_list)
+        assert [c.channel_type for c in phone.channels] == [NotificationChannel.MOBILE]
+        # One notification sent on one more channel, never a second one in the inbox.
+        assert phone.id == inbox.id
+        # A tap opens the chat the brief was just posted in.
+        assert (inbox.conversation_id, phone.conversation_id) == (None, BRIEFINGS_CHAT)
+        assert world.delivered_to() == [*ORCHESTRATED, NotificationChannel.MOBILE]
 
     async def test_a_rerun_stores_its_edition_over_the_one_its_brief_had(
         self, world: World

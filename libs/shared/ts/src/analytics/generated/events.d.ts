@@ -1145,7 +1145,7 @@ export interface EventProperties {
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
     "outcome": "sent" | "folded_into_reply";
-    "destination"?: "chat_app" | "in_app";
+    "destination"?: "chat_app" | "phone" | "in_app";
     "destination_basis"?: "priority" | "no_chat_app";
   };
   "notification:bulk_action": {
@@ -1330,7 +1330,7 @@ export interface EventProperties {
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
     "reminder_id": string;
-    "destination"?: "chat_app" | "in_app";
+    "destination"?: "chat_app" | "phone" | "in_app";
     "destination_basis"?: "priority" | "no_chat_app";
   };
   "reminder:created": {
@@ -1707,7 +1707,7 @@ export interface EventProperties {
     "trigger_type": string;
     "recurring": boolean;
     "platform"?: string;
-    "destination"?: "chat_app" | "in_app";
+    "destination"?: "chat_app" | "phone" | "in_app";
     "destination_basis"?: "priority" | "no_chat_app";
   };
   "todos:subscription_failed": {
@@ -1946,7 +1946,7 @@ export interface EventProperties {
     "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
     "workflow_id"?: string;
     "outcome": "delivered" | "undelivered" | "lookup_failed";
-    "destination"?: "chat_app" | "in_app";
+    "destination"?: "chat_app" | "phone" | "in_app";
     "destination_basis"?: "priority" | "no_chat_app";
     "platform"?: string;
   };

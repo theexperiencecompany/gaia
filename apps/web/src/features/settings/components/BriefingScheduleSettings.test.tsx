@@ -106,7 +106,10 @@ const row = (name: string) =>
 beforeEach(() => {
   vi.clearAllMocks();
   getLinks.mockResolvedValue(platformLinks("telegram"));
-  getPriority.mockResolvedValue({ priority: ["telegram"] });
+  getPriority.mockResolvedValue({
+    priority: ["telegram"],
+    phone_reachable: false,
+  });
 });
 
 describe("the daily brief and the weekly digest, set apart", () => {
@@ -197,7 +200,7 @@ describe("the daily brief and the weekly digest, set apart", () => {
 
   it("offers to link a chat app when none is linked", async () => {
     getLinks.mockResolvedValue(platformLinks());
-    getPriority.mockResolvedValue({ priority: [] });
+    getPriority.mockResolvedValue({ priority: [], phone_reachable: false });
     renderSchedule(stored());
 
     const weekly = await row("Weekly digest");

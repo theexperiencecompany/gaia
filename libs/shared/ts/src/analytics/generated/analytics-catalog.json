@@ -5716,6 +5716,7 @@
               {
                 "enum": [
                   "chat_app",
+                  "phone",
                   "in_app"
                 ],
                 "type": "string"
@@ -6947,6 +6948,7 @@
               {
                 "enum": [
                   "chat_app",
+                  "phone",
                   "in_app"
                 ],
                 "type": "string"
@@ -9184,6 +9186,7 @@
               {
                 "enum": [
                   "chat_app",
+                  "phone",
                   "in_app"
                 ],
                 "type": "string"
@@ -10881,6 +10884,7 @@
               {
                 "enum": [
                   "chat_app",
+                  "phone",
                   "in_app"
                 ],
                 "type": "string"
