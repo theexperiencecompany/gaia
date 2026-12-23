@@ -255,10 +255,11 @@ async def test_the_phone_app_finishes_what_it_started_once(
     unauthed_client: AsyncClient,
     recorded: AsyncMock,
     signed_in: dict[str, AuthenticatedUser | None],
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     code = await _code_from_phone(unauthed_client)
-    monkeypatch.setitem(test_app.dependency_overrides, get_current_user, lambda: FAKE_USER)
+    test_app.dependency_overrides[get_current_user] = (
+        lambda: FAKE_USER
+    )  # unauthed_client restores it
     recorded.assert_not_awaited()
 
     first = await client.post(HANDBACK, json={"code": code})
@@ -276,11 +277,12 @@ async def test_another_persons_phone_cannot_finish_it(
     unauthed_client: AsyncClient,
     recorded: AsyncMock,
     owed: SimpleNamespace,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     code = await _code_from_phone(unauthed_client)
     stranger = FAKE_USER.model_copy(update={"user_id": STRANGER})
-    monkeypatch.setitem(test_app.dependency_overrides, get_current_user, lambda: stranger)
+    test_app.dependency_overrides[get_current_user] = (
+        lambda: stranger
+    )  # unauthed_client restores it
 
     response = await client.post(HANDBACK, json={"code": code})
 
