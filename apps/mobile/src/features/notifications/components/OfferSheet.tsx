@@ -9,14 +9,13 @@ import { Sheet } from "@/components/card-kit/sheet";
 import { Notification01Icon } from "@/components/icons";
 import { useQuietHours } from "@/features/settings/hooks/useQuietHours";
 import { useReachPlaces } from "@/features/settings/hooks/useReachPlaces";
-import { useOfferStore } from "../offer";
-import { requestNotifications } from "../phone-notifications";
+import { acceptNotifications, useOfferStore } from "../offer";
 
 const close = () => useOfferStore.setState({ isOpen: false });
 
 function agree(): void {
   close();
-  requestNotifications().catch((error: unknown) => {
+  acceptNotifications().catch((error: unknown) => {
     console.warn("[notifications] could not be turned on:", error);
     toast.error("Couldn't turn on notifications", {
       description: "You can try again in Settings, Notifications.",

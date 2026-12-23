@@ -43,7 +43,7 @@ async function setRegistered(
 ): Promise<void> {
   const before = await readPhoneState(userId);
   if (before.isRegistered === isRegistered) return;
-  await updatePhoneState(userId, { isRegistered });
+  await updatePhoneState(userId, () => ({ isRegistered }));
   await queryClient.invalidateQueries({
     queryKey: settingsKeys.chatChannelPriority,
   });
@@ -110,12 +110,12 @@ export async function setPhoneOff(isOff: boolean): Promise<void> {
   if (!userId) return;
   const before = usePhoneNotificationsStore.getState().isOff;
   usePhoneNotificationsStore.setState({ isOff });
-  await updatePhoneState(userId, { isOff });
+  await updatePhoneState(userId, () => ({ isOff }));
   try {
     await syncPhoneNotifications();
   } catch (error) {
     usePhoneNotificationsStore.setState({ isOff: before });
-    await updatePhoneState(userId, { isOff: before });
+    await updatePhoneState(userId, () => ({ isOff: before }));
     throw error;
   }
 }

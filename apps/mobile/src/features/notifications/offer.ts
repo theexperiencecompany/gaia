@@ -1,3 +1,9 @@
+import {
+  mayOffer,
+  type NotificationOffers,
+  offerAccepted,
+  offeredOnce,
+} from "@gaia/shared/settings";
 import * as Notifications from "expo-notifications";
 import { create } from "zustand";
 import { currentSession } from "@/lib/session";
@@ -7,9 +13,6 @@ import {
   usePhoneNotificationsStore,
 } from "./phone-notifications";
 import { readPhoneState, updatePhoneState } from "./phone-state";
-
-const MOST_OFFERS = 2;
-const OFFER_AGAIN_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** Whether GAIA's offer is on screen, in a chat. */
 export const useOfferStore = create<{ isOpen: boolean }>(() => ({
@@ -23,34 +26,36 @@ export async function canOfferNotifications(): Promise<boolean> {
   return permission === "undecided";
 }
 
-/**
- * Onboarding's last step: straight to the system's prompt, as its own screen is the explanation.
- * It is the one offer: a chat never asks again.
- */
-export async function offerNotifications(): Promise<
+type OfferChange = (state: NotificationOffers, now: Date) => NotificationOffers;
+
+/** The one record of what was asked, which onboarding and the chat both read and write. */
+async function record(change: OfferChange): Promise<void> {
+  const userId = currentSession()?.user.id;
+  if (userId)
+    await updatePhoneState(userId, (state) => change(state, new Date()));
+}
+
+/** They said yes, in onboarding or in a chat: show the system's prompt, and never offer again. */
+export async function acceptNotifications(): Promise<
   "granted" | "denied" | "unavailable"
 > {
+  await record((_state, now) => offerAccepted(now));
   if (!(await canOfferNotifications())) {
     const { permission } = usePhoneNotificationsStore.getState();
     return permission === "granted" ? "granted" : "unavailable";
   }
-  const userId = currentSession()?.user.id;
-  if (userId) await updatePhoneState(userId, { offers: MOST_OFFERS });
   return (await requestNotifications()) === "granted" ? "granted" : "denied";
 }
 
-/** Offer notifications in a chat where GAIA just started work: twice at most, a week apart. */
+/** They said "Not now" in onboarding: a chat may offer once more, a week from now at the earliest. */
+export const declineNotifications = (): Promise<void> => record(offeredOnce);
+
+/** Offer notifications in a chat where GAIA just started work, to someone who has not settled it. */
 export async function offerWhileWorking(): Promise<void> {
   const userId = currentSession()?.user.id;
   if (!userId || !(await canOfferNotifications())) return;
-  const { offers, offeredAt } = await readPhoneState(userId);
-  const isTooSoon =
-    offeredAt !== null &&
-    Date.now() - Date.parse(offeredAt) < OFFER_AGAIN_AFTER_MS;
-  if (offers >= MOST_OFFERS || isTooSoon) return;
-  await updatePhoneState(userId, {
-    offers: offers + 1,
-    offeredAt: new Date().toISOString(),
-  });
+  if (!mayOffer(await readPhoneState(userId), new Date())) return;
+  // Counted as it is shown: closing it, or the app, is a "Not now" too.
+  await record(offeredOnce);
   useOfferStore.setState({ isOpen: true });
 }

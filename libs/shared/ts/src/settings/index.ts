@@ -18,6 +18,13 @@ export { getHouseImage, type House, normalizeHouse } from "./houses";
 export { useInstructionsDraft } from "./instructions";
 export type { MemoryListApi } from "./memories";
 export { MEMORY_PAGE_SIZE, useMemoryList } from "./memories";
+export type { NotificationOffers } from "./notificationOffer";
+export {
+  mayOffer,
+  NEVER_OFFERED,
+  offerAccepted,
+  offeredOnce,
+} from "./notificationOffer";
 export {
   BOT_AUTH_COMMAND,
   connectedAsLabel,
