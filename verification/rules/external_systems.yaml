@@ -23,6 +23,15 @@
   harm: 'high - double activation on a slow response'
   status: 'covered-by:apps/api/tests/contracts/postgres/test_payment_webhook_claim.py'
 
+- id: 'external.cache_holds_newest_save'
+  rule: 'Once the saves of a row are done, a cached read returns the newest one, in whatever order their cache work finished.'
+  source: 'apps/api/app/db/repositories/postgres_cached_base.py:1'
+  code: 'apps/api/app/db/repositories/cache.py'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - a change looks undone for up to a day'
+  status: 'covered-by:verification/python-protocols/repository_cache'
+
 - id: 'external.dodo_unknown_event_ignored'
   rule: 'An event type Dodo can send that GAIA does not act on is acked and recorded, never failed, so Dodo stops resending it.'
   source: 'apps/api/app/services/payments/payment_webhook_service.py:313'
@@ -112,15 +121,6 @@
   tool: tla-py real-code
   harm: 'medium - doubled or missing resume effects'
   status: 'covered-by:apps/api/tests/contracts/postgres/test_outbox.py'
-
-- id: 'external.cache_holds_newest_save'
-  rule: 'Once the saves of a row are done, a cached read returns the newest one, in whatever order their cache work finished.'
-  source: 'apps/api/app/db/repositories/postgres_cached_base.py:1'
-  code: 'apps/api/app/db/repositories/cache.py'
-  kind: sequence/concurrency
-  tool: tla-py real-code
-  harm: 'high - a change looks undone for up to a day'
-  status: 'covered-by:verification/python-protocols/repository_cache'
 
 - id: 'external.posthog_merge_keys'
   rule: 'A re-sent fact reaches PostHog with the same uuid, event, timestamp and distinct id as the first send, the four fields PostHog merges on.'
