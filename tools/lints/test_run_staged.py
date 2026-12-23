@@ -5,7 +5,6 @@ import resource
 import subprocess
 import sys
 
-import pytest
 import run
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -19,7 +18,6 @@ def _children_cpu() -> float:
     return usage.ru_utime + usage.ru_stime
 
 
-@pytest.mark.unit
 def test_one_staged_file_is_checked_within_its_cpu_budget() -> None:
     before = _children_cpu()
 
@@ -39,7 +37,6 @@ def test_one_staged_file_is_checked_within_its_cpu_budget() -> None:
     )
 
 
-@pytest.mark.unit
 def test_only_the_named_rules_wait_for_pre_push_and_ci() -> None:
     left_out = {rule.__name__ for rule in run._rules(staged=False)} - {
         rule.__name__ for rule in run._rules(staged=True)
