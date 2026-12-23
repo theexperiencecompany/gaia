@@ -29,9 +29,11 @@ export default {
       app: { url: baseURL },
     },
   ],
-  timeout: 30_000,
-  actionTimeout: 10_000,
-  assertionTimeout: 10_000,
+  // smoke-worker.sh runs three of these at once: on a slow runner a page that settles in
+  // 2 s alone took over 20 s.
+  timeout: 120_000,
+  actionTimeout: 60_000,
+  assertionTimeout: 60_000,
   // Match the Playwright config: a deterministic gate does not retry.
   retries: 0,
   workers: 1,
