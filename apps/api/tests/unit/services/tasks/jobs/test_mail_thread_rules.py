@@ -370,7 +370,7 @@ def test_free_times_read_a_line_a_day_and_an_unread_calendar_offers_none() -> No
     ]
     assert written_times(free) == "Thu 07 Jan: 09:00-10:00, 12:00-19:00\nFri 08 Jan: 09:00-09:30"
     assert written_times(None) == (
-        "Their calendar cannot be read: offer no times, ask for some instead."
+        "Their calendar cannot be read. When a reply turns on a time, ask them whether it suits."
     )
     assert written_times([]) == "None in the days ahead."
 
