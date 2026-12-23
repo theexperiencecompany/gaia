@@ -3,6 +3,7 @@ import { useState } from "react";
 import { RaisedButton } from "@/components/card-kit/raised-button";
 import { usePaceDone } from "../hooks/usePaceDone";
 import { ConversationFooter } from "./Conversation";
+import { ThreadRow } from "./ThreadRow";
 import { Turn } from "./Turn";
 
 export interface Asking {
@@ -41,7 +42,9 @@ export function ClosingTurn({ action, children, ...turn }: ClosingTurnProps) {
   return (
     <>
       <Turn key={turn.revealKey} {...turn} />
-      {isSaid ? children : null}
+      {isSaid && children ? (
+        <ThreadRow isBubble={false}>{children}</ThreadRow>
+      ) : null}
       {isSaid && action ? (
         <ConversationFooter id={action.testID}>
           <RaisedButton
