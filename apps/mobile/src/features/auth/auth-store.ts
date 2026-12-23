@@ -1,6 +1,7 @@
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 import { clearChats } from "@/features/chat/chat-stores";
+import { useDraftStore } from "@/features/chat/draft-store";
 import { ApiError, apiRequest } from "@/lib/api";
 import {
   AUTH_REDIRECT_URI,
@@ -9,9 +10,15 @@ import {
 } from "@/lib/constants";
 import { getDeviceInfo } from "@/lib/device-info";
 import { queryClient } from "@/lib/query-client";
-import { type Session, useSessionStore } from "@/lib/session";
+import {
+  currentSession,
+  isSamePerson,
+  type Session,
+  useSessionStore,
+} from "@/lib/session";
 import {
   deleteStoredSession,
+  endRefusedSession,
   readStoredSession,
   writeStoredSession,
 } from "@/lib/session-storage";
@@ -26,27 +33,30 @@ import { oweSignOut, settleSignOuts } from "./owed-sign-outs";
 
 WebBrowser.maybeCompleteAuthSession();
 
-// However a session ends (signed out, unlinked, refused), nothing of its chats stays on the phone.
-useSessionStore.subscribe(({ status }, previous) => {
-  if (status !== "signedOut" || previous.status === "signedOut") return;
+/** Forget everything of the last person on this phone: chats, the message being written, what was fetched. */
+function forgetPerson(): void {
   queryClient.clear();
   clearChats();
+  useDraftStore.setState(useDraftStore.getInitialState(), true);
+}
+
+// In the same tick as the change, so nothing of the last person's is fetched or saved in between.
+useSessionStore.subscribe(({ session, status }, previous) => {
+  const wasLoading = previous.status === "loading" && !previous.session;
+  // What the phone saved is the restored person's own; without one, it is nobody's.
+  if (wasLoading && status !== "signedOut") return;
+  if (wasLoading || !isSamePerson(session, previous.session)) forgetPerson();
 });
 
 async function persist(session: Session): Promise<Session> {
+  const replaced = currentSession();
+  if (replaced && !isSamePerson(replaced, session)) await oweSignOut(replaced);
   await writeStoredSession(session);
   useSessionStore.getState().setSession(session);
+  settleSignOuts().catch((error: unknown) =>
+    console.warn("[auth] could not finish a sign-out:", error),
+  );
   return session;
-}
-
-/** Sign in as a session's user; the chats on this phone go when they are someone else's. */
-async function startSession(session: Session): Promise<Session> {
-  const previous = useSessionStore.getState().session;
-  if (previous && previous.user.id !== session.user.id) {
-    queryClient.clear();
-    clearChats();
-  }
-  return persist(session);
 }
 
 /** Load the saved session at launch, then refresh the profile in the background. */
@@ -59,11 +69,11 @@ export async function restoreSession(): Promise<void> {
   useSessionStore.getState().setSession(stored);
   try {
     const user = await fetchMe(stored.origin, { token: stored.token });
+    if (currentSession()?.token !== stored.token) return;
     await persist({ ...stored, user: { ...stored.user, ...user } });
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
-      await deleteStoredSession();
-      useSessionStore.getState().setSignedOut();
+      await endRefusedSession(stored.token);
     }
   }
 }
@@ -75,7 +85,7 @@ export async function signInWithToken(
 ): Promise<Session> {
   const cleanOrigin = normalizeOrigin(origin);
   const user = await fetchMe(cleanOrigin, { token });
-  return startSession({ origin: cleanOrigin, token, user });
+  return persist({ origin: cleanOrigin, token, user });
 }
 
 const inflightQrClaims = new Map<string, Promise<Session>>();
@@ -134,7 +144,7 @@ async function claimQrLogin(origins: string[], code: string): Promise<Session> {
       ? lastError
       : new Error("Could not reach GAIA. Check your connection and try again.");
   }
-  return startSession({
+  return persist({
     origin,
     token: claim.token,
     user: toProfile(claim.user),
@@ -154,8 +164,7 @@ export async function verifySession(): Promise<void> {
     });
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
-      await deleteStoredSession();
-      useSessionStore.getState().setSignedOut();
+      await endRefusedSession(session.token);
     }
   }
 }

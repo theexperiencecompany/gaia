@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { test as base } from "@e2e-dev/mobile";
-import type { APIRequest } from "e2e";
+import { test as base, type MobileFixtures } from "@e2e-dev/mobile";
+import { type APIRequest, expect, type Screen } from "e2e";
 
 /** Origin of the local GAIA sim stack the suite runs against (ports from .env.worktree). */
 export const API_ORIGIN = (
@@ -72,6 +72,22 @@ export async function createQrCode(
 /** The deep link the connect-phone landing page opens for a scanned code. */
 export function qrDeepLink(code: string, origin: string = API_ORIGIN): string {
   return `gaiamobile://auth/qr?code=${encodeURIComponent(code)}&api=${encodeURIComponent(origin)}`;
+}
+
+/** Scan the code the web shows, through origin when the test stands between phone and API. */
+export async function signIn(
+  device: MobileFixtures["device"],
+  screen: Screen,
+  code: string,
+  origin?: string,
+): Promise<void> {
+  await device.openLink(qrDeepLink(code, origin));
+  // iOS may ask "Open in “Gaia”?" when a custom scheme opens from outside the app.
+  await screen
+    .getByRole("button", "Open")
+    .tap({ timeout: 10_000 })
+    .catch(() => undefined);
+  await expect(screen.getByTestId("chat-screen")).toBeVisible();
 }
 
 interface LinkedPhone {
@@ -152,4 +168,4 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
 });
 
 export { describe } from "@e2e-dev/mobile";
-export { expect } from "e2e";
+export { expect };
