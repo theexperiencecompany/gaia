@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from app.agents.prompts.mail_thread_prompts import MAIL_THREAD_LEFT_OVER
+from app.constants.mail_threads import BRIEF_IS_NEAR
 from app.constants.task_work import TaskCompleter, WaitingOn
 from app.constants.tasks import TaskDelivery
 from app.constants.waits import WaiterKind
@@ -39,7 +40,8 @@ _NOTHING_OWED = frozenset({ThreadState.DONE, ThreadState.WAITING_FOR_REPLY})
 async def act(wake: JobRun, facts: MailFacts, decision: MailDecision, writer: Writer) -> str:
     """Change the draft, then keep, plan, ask and tell all together."""
     draft = await change_draft(facts, decision, writer, thread_id=thread_of(wake.task))
-    await _settle(wake, _Look(facts, decision, draft))
+    is_brief_near = facts.next_brief is not None and facts.next_brief - wake.now <= BRIEF_IS_NEAR
+    await _settle(wake, _Look(facts, decision, draft, is_brief_near))
     return decision.now_true.strip()
 
 
@@ -50,6 +52,8 @@ class _Look:
     facts: MailFacts
     decision: MailDecision
     draft: DraftResult
+    #: The next brief comes so soon that it tells the user all there is.
+    is_brief_near: bool
 
     @property
     def work(self) -> str:
@@ -74,8 +78,9 @@ class _Look:
     def is_told_now(self) -> bool:
         """Whether the user hears of it at once; a nudge that came due is no news to them."""
         facts = self.facts
-        has_cause = facts.is_news or facts.was_asked_for or bool(facts.answers)
-        return self.decision.tell_now and has_cause
+        waits_for_it = facts.was_asked_for or bool(facts.answers)
+        is_urgent_news = facts.is_news and not self.is_brief_near
+        return self.decision.tell_now and (waits_for_it or is_urgent_news)
 
 
 @unit_of_work

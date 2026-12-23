@@ -23,7 +23,7 @@ draft_text: the whole reply, ready to send, in the user's own voice from their e
 
 question: that one thing, as a short question to the user that makes sense without the thread in front of them. One you asked before stays open by itself, so leave this empty while it still holds; ask again only when the ask itself changed.
 
-tell_now: true when the user has to act before their next morning brief: an answer is needed today, a time they were offered is about to pass, a deadline moved up. Also true when they answered your question or wanted a look now. Other news waits for the brief: a meeting called off, an answer they hoped for, a deadline that is over, anything that can be handled in the morning.
+tell_now: true when the user has to act before their next brief comes: an answer is needed today, a time they were offered is about to pass, a deadline moved up. Also true when they answered your question or wanted a look now. Other news waits for the brief: a meeting called off, an answer they hoped for, a deadline that is over, anything that can be handled in the morning.
 message: when tell_now, first a line "<who> · <what>", then one or two plain lines on what they said and what the user has to do, by when, then what the saved draft says in a few words when there is one. No ids.
 
 waiting_for: what this waits for, as the user would say it.

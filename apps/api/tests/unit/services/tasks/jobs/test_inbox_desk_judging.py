@@ -1,4 +1,4 @@
-"""The Inbox desk's own fetches come back carrying each email's verdict bucket; any other run's mail is untouched."""
+"""The desk's mail comes back judged: each message with its verdict's bucket, or none when nothing settled it."""
 
 import asyncio
 from collections.abc import Callable, Iterator, Mapping
@@ -19,10 +19,8 @@ from app.constants.trigger_gates import (
 )
 from app.constants.triggers import GMAIL_NEW_MESSAGE_TRIGGER_NAME
 from app.models.composio_schemas.gmail import GmailMessageView
-from app.models.external_ref_models import ExternalRefSource
-from app.models.task_models import TaskDocument
 from app.models.trigger_gate_models import SystemGate
-from app.services.tasks.desk_mail_buckets import desk_bucketed_views
+from app.services.tasks.jobs.inbox_desk.judging import judged
 from app.services.triggers.trigger_gate import (
     GatedJob,
     GateHold,
@@ -35,7 +33,7 @@ from tests.helpers import email_verdict_answers, trigger_gate_seams
 
 pytestmark = pytest.mark.unit
 
-MODULE = "app.services.tasks.desk_mail_buckets"
+MODULE = "app.services.tasks.jobs.inbox_desk.judging"
 VERDICT = "app.services.mail.email_verdict"
 KOLKATA = Timezone.parse("Asia/Kolkata")
 # 14:30 and 02:30 on the user's clock in Kolkata, and the end of their quiet hours.
@@ -67,21 +65,6 @@ def _view(n: int, subject: str) -> GmailMessageView:
     )
 
 
-def _todo(
-    source: ExternalRefSource = ExternalRefSource.INBOX_DESK, **overrides: object
-) -> TaskDocument:
-    fields: dict[str, object] = {
-        "id": DESK_ID,
-        "user_id": USER_ID,
-        "title": "Inbox desk",
-        "assignee": "gaia",
-        "external_ref_source": source,
-        "external_ref_id": "gmail",
-    }
-    fields.update(overrides)
-    return TaskDocument.model_validate(fields)
-
-
 def _verdict(bucket: str, **overrides: float) -> httpx.Response:
     return httpx.Response(200, json=email_verdict_answers(bucket, overrides))
 
@@ -100,11 +83,8 @@ def _by_subject(
 
 @pytest.fixture
 def seams() -> Iterator[SimpleNamespace]:
-    with (
-        trigger_gate_seams(Timezone.parse("Asia/Kolkata")) as gate_seams,
-        patch(f"{MODULE}.task_repository.get", AsyncMock(return_value=_todo())) as get,
-    ):
-        yield SimpleNamespace(jev=gate_seams.jev, get=get, verdicts=gate_seams.verdicts)
+    with trigger_gate_seams(Timezone.parse("Asia/Kolkata")) as gate_seams:
+        yield SimpleNamespace(jev=gate_seams.jev, verdicts=gate_seams.verdicts)
 
 
 async def test_each_email_comes_back_in_order_carrying_the_bucket_jev_chose(
@@ -117,15 +97,14 @@ async def test_each_email_comes_back_in_order_carrying_the_bucket_jev_chose(
     )
     views = [_view(0, SIGN_IN), _view(1, DECLINED), _view(2, NEWSLETTER)]
 
-    bucketed = await desk_bucketed_views(USER_ID, DESK_ID, views)
+    bucketed = await judged(USER_ID, "acc_1", views)
 
-    assert [(v.id, v.bucket) for v in bucketed] == [
+    assert [(v.message.id, v.bucket) for v in bucketed] == [
         ("m0", DeskBucket.FYI),
         ("m1", DeskBucket.ACT),
         ("m2", DeskBucket.JUNK),
     ]
     assert seams.jev.call_count == 3
-    seams.get.assert_awaited_once_with(DESK_ID, user_id=USER_ID)
 
 
 async def test_jev_is_asked_the_judgments_about_the_email_and_its_thread(
@@ -133,7 +112,7 @@ async def test_jev_is_asked_the_judgments_about_the_email_and_its_thread(
 ) -> None:
     seams.jev.mock(return_value=_verdict("reply"))
 
-    await desk_bucketed_views(USER_ID, DESK_ID, [_view(0, DECLINED)])
+    await judged(USER_ID, "acc_1", [_view(0, DECLINED)])
 
     sent = json.loads(seams.jev.calls.last.request.content)
     day = [
@@ -175,11 +154,11 @@ async def test_a_sweep_miss_on_a_thread_the_user_wrote_in_is_reply_unasked(
     seams: SimpleNamespace,
 ) -> None:
     with patch(f"{MODULE}.user_wrote_in_thread", AsyncMock(return_value=True)) as wrote:
-        (view,) = await desk_bucketed_views(USER_ID, DESK_ID, [_continuation(3, "Re: terms")])
+        (view,) = await judged(USER_ID, "acc_1", [_continuation(3, "Re: terms")])
 
     assert view.bucket is DeskBucket.REPLY
     assert seams.jev.call_count == 0
-    wrote.assert_awaited_once_with(USER_ID, "t1", message_id="m3", account_id=None)
+    wrote.assert_awaited_once_with(USER_ID, "t1", message_id="m3", account_id="acc_1")
 
 
 async def test_a_thread_the_sweep_cannot_read_leaves_the_email_unbucketed(
@@ -189,7 +168,7 @@ async def test_a_thread_the_sweep_cannot_read_leaves_the_email_unbucketed(
     failing = AsyncMock(side_effect=LookupError("Gmail account gone"))
 
     with patch(f"{MODULE}.user_wrote_in_thread", failing):
-        (view,) = await desk_bucketed_views(USER_ID, DESK_ID, [_continuation(3, "Re: terms")])
+        (view,) = await judged(USER_ID, "acc_1", [_continuation(3, "Re: terms")])
 
     assert view.bucket is None
     assert seams.jev.call_count == 0
@@ -200,8 +179,8 @@ async def test_a_verdict_is_kept_by_message_id_so_a_second_fetch_asks_nothing(
 ) -> None:
     seams.jev.mock(return_value=_verdict("act"))
 
-    await desk_bucketed_views(USER_ID, DESK_ID, [_view(1, DECLINED)])
-    (view,) = await desk_bucketed_views(USER_ID, DESK_ID, [_view(1, DECLINED)])
+    await judged(USER_ID, "acc_1", [_view(1, DECLINED)])
+    (view,) = await judged(USER_ID, "acc_1", [_view(1, DECLINED)])
 
     assert view.bucket is DeskBucket.ACT
     assert seams.jev.call_count == 1
@@ -238,7 +217,7 @@ async def test_the_sweep_reads_the_verdict_the_desk_gate_asked_for_on_arrival(
             trigger_name=GMAIL_NEW_MESSAGE_TRIGGER_NAME,
             payload=arrival,
         )
-        (at_sweep,) = await desk_bucketed_views(USER_ID, DESK_ID, [_view(1, DECLINED)])
+        (at_sweep,) = await judged(USER_ID, "acc_1", [_view(1, DECLINED)])
 
     assert on_arrival == on_arrival_verdict
     assert at_sweep.bucket is DeskBucket.ACT
@@ -277,7 +256,7 @@ async def test_a_reply_on_a_thread_the_user_wrote_in_is_bucketed_reply_whatever_
             trigger_name=GMAIL_NEW_MESSAGE_TRIGGER_NAME,
             payload=_REPLY_IN_THREAD,
         )
-        (at_sweep,) = await desk_bucketed_views(USER_ID, DESK_ID, [_view(2, "Re: terms")])
+        (at_sweep,) = await judged(USER_ID, "acc_1", [_view(2, "Re: terms")])
 
     assert on_arrival == on_arrival_verdict
     assert at_sweep.bucket is DeskBucket.REPLY
@@ -287,10 +266,9 @@ async def test_a_reply_on_a_thread_the_user_wrote_in_is_bucketed_reply_whatever_
 async def test_verdicts_are_kept_per_user(seams: SimpleNamespace) -> None:
     seams.jev.mock(return_value=_verdict("act"))
     other = "507f1f77bcf86cd799439012"
-    seams.get.side_effect = [_todo(), _todo(user_id=other)]
 
-    await desk_bucketed_views(USER_ID, DESK_ID, [_view(1, DECLINED)])
-    await desk_bucketed_views(other, DESK_ID, [_view(1, DECLINED)])
+    await judged(USER_ID, "acc_1", [_view(1, DECLINED)])
+    await judged(other, "acc_1", [_view(1, DECLINED)])
 
     assert seams.jev.call_count == 2
 
@@ -311,7 +289,7 @@ async def test_an_email_jev_fails_on_reaches_the_desk_unbucketed_and_the_rest_ke
 ) -> None:
     seams.jev.mock(side_effect=_by_subject({SIGN_IN: failure, DECLINED: _verdict("act")}))
 
-    bucketed = await desk_bucketed_views(USER_ID, DESK_ID, [_view(0, SIGN_IN), _view(1, DECLINED)])
+    bucketed = await judged(USER_ID, "acc_1", [_view(0, SIGN_IN), _view(1, DECLINED)])
 
     assert [v.bucket for v in bucketed] == [None, DeskBucket.ACT]
 
@@ -321,27 +299,12 @@ async def test_a_failed_verdict_is_not_kept_so_the_next_fetch_asks_again(
 ) -> None:
     seams.jev.mock(side_effect=[httpx.Response(500), _verdict("act")])
 
-    await desk_bucketed_views(USER_ID, DESK_ID, [_view(1, DECLINED)])
-    (view,) = await desk_bucketed_views(USER_ID, DESK_ID, [_view(1, DECLINED)])
+    await judged(USER_ID, "acc_1", [_view(1, DECLINED)])
+    (view,) = await judged(USER_ID, "acc_1", [_view(1, DECLINED)])
 
     assert view.bucket is DeskBucket.ACT
     assert seams.jev.call_count == 2
     assert seams.verdicts.kept[USER_ID, "m1"].bucket is DeskBucket.ACT
-
-
-@pytest.mark.parametrize(
-    "todo",
-    [None, _todo(ExternalRefSource.GMAIL_THREAD)],
-    ids=["missing-todo", "not-the-desk"],
-)
-async def test_mail_outside_a_desk_is_returned_unasked(
-    seams: SimpleNamespace, todo: TaskDocument | None
-) -> None:
-    seams.get.return_value = todo
-    views = [_view(0, DECLINED)]
-
-    assert await desk_bucketed_views(USER_ID, DESK_ID, views) == views
-    assert seams.jev.call_count == 0
 
 
 @pytest.mark.parametrize(
@@ -396,7 +359,7 @@ async def test_the_decision_table_reads_each_answer_on_its_band(
 ) -> None:
     seams.jev.mock(return_value=_verdict("junk", **overrides))
 
-    (view,) = await desk_bucketed_views(USER_ID, DESK_ID, [_view(0, NEWSLETTER)])
+    (view,) = await judged(USER_ID, "acc_1", [_view(0, NEWSLETTER)])
 
     assert view.bucket is bucket
 
@@ -405,7 +368,7 @@ async def test_a_failed_verdict_is_logged_with_why(seams: SimpleNamespace) -> No
     seams.jev.mock(return_value=_verdict("act", relevant=1.5))
 
     with patch(f"{MODULE}.log") as log:
-        (view,) = await desk_bucketed_views(USER_ID, DESK_ID, [_view(0, DECLINED)])
+        (view,) = await judged(USER_ID, "acc_1", [_view(0, DECLINED)])
 
     assert view.bucket is None
     log.warning.assert_called_once_with(
@@ -420,7 +383,7 @@ async def test_a_long_error_is_logged_clipped(seams: SimpleNamespace) -> None:
     seams.jev.mock(side_effect=httpx.ConnectError("x" * 400))
 
     with patch(f"{MODULE}.log") as log:
-        await desk_bucketed_views(USER_ID, DESK_ID, [_view(0, DECLINED)])
+        await judged(USER_ID, "acc_1", [_view(0, DECLINED)])
 
     assert log.warning.call_args.kwargs["error"] == "x" * 300
 
@@ -432,7 +395,7 @@ async def test_no_openrouter_key_leaves_the_mail_unbucketed_without_a_warning(
         patch("app.services.hil.jev_client.resolve", AsyncMock(return_value=None)),
         patch(f"{MODULE}.log") as log,
     ):
-        (view,) = await desk_bucketed_views(USER_ID, DESK_ID, [_view(0, DECLINED)])
+        (view,) = await judged(USER_ID, "acc_1", [_view(0, DECLINED)])
 
     assert view.bucket is None
     log.warning.assert_not_called()
@@ -449,7 +412,7 @@ async def test_an_answer_slower_than_the_budget_leaves_the_mail_unbucketed(
         patch(f"{VERDICT}.post_decisions", never_answers),
         patch(f"{MODULE}.log") as log,
     ):
-        (view,) = await desk_bucketed_views(USER_ID, DESK_ID, [_view(0, DECLINED)])
+        (view,) = await judged(USER_ID, "acc_1", [_view(0, DECLINED)])
 
     assert view.bucket is None
     assert log.warning.call_args.kwargs["reason"] == "jev_timeout"
@@ -463,7 +426,7 @@ async def test_gaias_own_brief_email_is_junk_and_jev_is_never_asked(seams: Simpl
         update={"sender": settings.EMAIL_FROM, "from_address": parseaddr(settings.EMAIL_FROM)[1]}
     )
 
-    (view,) = await desk_bucketed_views(USER_ID, DESK_ID, [own])
+    (view,) = await judged(USER_ID, "acc_1", [own])
 
     assert view.bucket is DeskBucket.JUNK
     assert seams.jev.call_count == 0
@@ -476,39 +439,27 @@ async def test_an_automated_security_alert_naming_no_deadline_is_a_briefing_line
     """Regression: a WorkOS Radar alert became a todo on the user's list."""
     seams.jev.mock(return_value=_verdict("act", deadline_or_person=0.05))
 
-    (view,) = await desk_bucketed_views(USER_ID, DESK_ID, [_view(0, "Radar: suspicious sign-in")])
+    (view,) = await judged(USER_ID, "acc_1", [_view(0, "Radar: suspicious sign-in")])
 
     assert view.bucket is DeskBucket.FYI
 
 
-async def test_hints_scan_subject_and_snippet_too_not_only_body(
-    seams: SimpleNamespace,
+@pytest.mark.parametrize(
+    "words",
+    [
+        {"subject": "New lead from website form", "body": "Nothing matches here."},
+        {"snippet": "Payment due on your bill", "body": "Nothing matches here."},
+        {"body": "Your tracking number is 1Z999."},
+    ],
+    ids=["subject", "snippet", "body"],
+)
+async def test_junk_that_hints_at_what_the_user_keeps_is_not_taken_for_junk(
+    seams: SimpleNamespace, words: dict[str, str]
 ) -> None:
-    seams.jev.mock(return_value=_verdict("fyi"))
-    subject_view = _view(0, "New lead from website form").model_copy(
-        update={"snippet": "", "body": "Nothing matches here."}
-    )
-    snippet_view = _view(1, "Weekly note").model_copy(
-        update={"snippet": "Payment due on your bill", "body": "Nothing matches here."}
-    )
+    seams.jev.mock(return_value=_verdict("junk"))
+    hinting = _view(0, "Weekly note").model_copy(update=words)
+    plain = _view(1, "Weekly note").model_copy(update={"body": "Ten tips for spring."})
 
-    hinted = await desk_bucketed_views(USER_ID, DESK_ID, [subject_view, snippet_view])
+    hinted, junk = await judged(USER_ID, "acc_1", [hinting, plain])
 
-    assert hinted[0].hints is not None and "crm:lead" in hinted[0].hints
-    assert hinted[1].hints is not None and "money:payment" in hinted[1].hints
-
-
-async def test_a_fetched_message_comes_back_with_its_deterministic_hints(
-    seams: SimpleNamespace,
-) -> None:
-    seams.jev.mock(return_value=_verdict("fyi"))
-    view = _view(0, "Invoice overdue").model_copy(
-        update={"body": "Payment due on 2026-04-01. Your tracking number is 1Z999."}
-    )
-
-    (hinted,) = await desk_bucketed_views(USER_ID, DESK_ID, [view])
-
-    assert hinted.hints is not None
-    assert "money:payment" in hinted.hints
-    assert "shipping:package" in hinted.hints
-    assert "crm:lead" not in hinted.hints
+    assert (hinted.bucket, junk.bucket) == (None, DeskBucket.JUNK)

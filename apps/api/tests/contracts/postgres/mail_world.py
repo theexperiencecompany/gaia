@@ -8,19 +8,23 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from itertools import count
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from app.agents.tools.execute.dispatch import ToolExecutionResult
+from app.constants.desk_buckets import DeskBucket
 from app.constants.mail_threads import (
     GMAIL_CREATE_DRAFT_TOOL,
     GMAIL_DELETE_DRAFT_TOOL,
     GMAIL_UPDATE_DRAFT_TOOL,
 )
+from app.models.inbox_desk_models import DeskReport, SortedMail
 from app.models.mail_thread_models import DraftChange, MailDecision, ThreadState
 from app.services import checked_call
 from app.services.composio.proxy_client import ProxyRequest
-from app.services.mail import thread_reader
+from app.services.mail import mailbox_reader, thread_reader
+from app.services.mail.email_verdict import EmailVerdict
 from app.services.tasks.jobs import shape
+from app.services.tasks.jobs.inbox_desk import judging
 from app.utils.errors import create_error
 
 OWNER = "me@acme.dev"
@@ -56,12 +60,20 @@ class Mailbox:
     writes: list[tuple[str, dict[str, object]]] = field(default_factory=list)
     #: What the model answers next; the last one stands.
     says: list[MailDecision | Exception] = field(default_factory=list)
+    #: What it answers about a morning's mail: each account's threads, then the report.
+    sorts: list[SortedMail] = field(default_factory=list)
+    reports: list[DeskReport] = field(default_factory=list)
     prompts: list[str] = field(default_factory=list)
     #: The tools the user wants to be asked before.
     asks_before: set[str] = field(default_factory=set)
     #: Called while the model thinks, and after a write lands before the job hears of it.
     while_it_thinks: Callable[[], Awaitable[None]] | None = None
     after_write: Callable[[], None] | None = None
+    searches: list[str] = field(default_factory=list)
+    #: Gmail answers nothing.
+    unreadable: bool = False
+    #: What the email verdict says of a message; "reply" unless said here.
+    buckets: dict[str, DeskBucket | None] = field(default_factory=dict)
     _ids: count[int] = field(default_factory=lambda: count(1))
 
     def receive(
@@ -109,7 +121,17 @@ class Mailbox:
         self.threads[thread] = [m for m in self.threads[thread] if "DRAFT" not in _labels(m)]
 
     async def _read(self, request: ProxyRequest) -> dict[str, object]:
-        thread = request.endpoint.rsplit("/", 1)[-1]
+        if self.unreadable:
+            raise create_error("Gmail is down", status_code=502)
+        *_, kind, thread = request.endpoint.split("/")
+        everything = [each for messages in self.threads.values() for each in messages]
+        if thread == "messages":
+            query = str((request.query or {})["q"])
+            self.searches.append(query)
+            found = [each["id"] for each in reversed(everything) if _matches(each, query)]
+            return {"messages": [{"id": id_} for id_ in found]}
+        if kind == "messages":
+            return next(each for each in everything if each["id"] == thread)
         if thread not in self.threads:
             raise create_error("Not found", status_code=404)
         return {"id": thread, "messages": self.threads[thread]}
@@ -136,11 +158,22 @@ class Mailbox:
             self.after_write()
         return ToolExecutionResult(ok=True, resolved_name=tool_name, output=output)
 
+    async def _verdict(
+        self, _user_id: str, message_id: str, *_: object, **__: object
+    ) -> EmailVerdict:
+        return EmailVerdict(answers={}, bucket=self.buckets.get(message_id, DeskBucket.REPLY))
+
     async def _policy(self, _user_id: str, tool: str, *_: object) -> str:
         return "ask" if tool in self.asks_before else "allow"
 
-    async def _answer(self, _schema: type, prompt: str, **_: object) -> MailDecision:
+    async def _answer(
+        self, schema: type, prompt: str, **_: object
+    ) -> MailDecision | SortedMail | DeskReport:
         self.prompts.append(prompt)
+        if schema is SortedMail:
+            return self.sorts.pop(0)
+        if schema is DeskReport:
+            return self.reports.pop(0)
         if self.while_it_thinks is not None:
             await self.while_it_thinks()
         said = self.says.pop(0) if len(self.says) > 1 else self.says[0]
@@ -153,6 +186,9 @@ class Mailbox:
         """Answer the mail code from here: its reads, its writes and its one question to the model."""
         with (
             patch.object(thread_reader, "proxy_request", self._read),
+            patch.object(mailbox_reader, "proxy_request", self._read),
+            patch.object(judging, "email_verdict", self._verdict),
+            patch.object(judging, "_thread_facts", AsyncMock()),
             patch.object(shape, "dispatch_tool", self._write),
             patch.object(shape, "call_policy", self._policy),
             patch.object(checked_call, "ainvoke_structured", self._answer),
@@ -162,6 +198,16 @@ class Mailbox:
     @property
     def tools_used(self) -> list[str]:
         return [tool for tool, _ in self.writes]
+
+
+def _matches(message: dict[str, object], query: str) -> bool:
+    """Tell what Gmail's search would: sent mail, the inbox, or everything since the time asked."""
+    labels = _labels(message)
+    if "in:sent" in query:
+        return "SENT" in labels
+    if "subject:" in query:
+        return False
+    return "INBOX" in labels if "in:inbox" in query else "DRAFT" not in labels
 
 
 def _labels(message: dict[str, object]) -> list[str]:

@@ -164,6 +164,7 @@ def _facts(
         about_user="",
         free=None,
         own_address=own_address,
+        next_brief=None,
     )
 
 

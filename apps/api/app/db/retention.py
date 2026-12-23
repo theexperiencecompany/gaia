@@ -24,6 +24,7 @@ from app.constants.payments import (
 )
 from app.constants.retention import BOT_SESSION_RETENTION, USAGE_RECORD_RETENTION
 from app.constants.scouts import SIGNAL_MEMORY_RETENTION
+from app.constants.task_work import DESK_SENDER_KEPT_DAYS
 from app.constants.tasks import (
     TASK_EVENT_RETENTION,
     TASK_RUN_TRACE_RETENTION,
@@ -33,7 +34,12 @@ from app.constants.waits import WAIT_TTL_SECONDS
 from app.db.postgresql import Base
 from app.db.tables.automation import ToolReadOnlyVerdictRow, WaitRow
 from app.db.tables.billing import ProcessedWebhookRow
-from app.db.tables.briefings import EmailVerdictRow, PendingBriefItemRow, SignalMemoryRow
+from app.db.tables.briefings import (
+    EmailVerdictRow,
+    MailSenderRow,
+    PendingBriefItemRow,
+    SignalMemoryRow,
+)
 from app.db.tables.browser_sandbox import BrowserProfileRow
 from app.db.tables.conversations import BotSessionRow
 from app.db.tables.notifications import NotificationRow
@@ -61,6 +67,7 @@ RETENTIONS: tuple[Retention, ...] = (
     Retention(BotSessionRow, "updated_at", BOT_SESSION_RETENTION),
     Retention(BrowserProfileRow, "updated_at", timedelta(seconds=BROWSER_PROFILE_TTL_SECONDS)),
     Retention(EmailVerdictRow, "created_at", timedelta(seconds=EMAIL_VERDICT_TTL_SECONDS)),
+    Retention(MailSenderRow, "updated_at", timedelta(days=DESK_SENDER_KEPT_DAYS)),
     Retention(NotificationRow, "created_at", NOTIFICATION_RETENTION),
     Retention(
         OutboxRow,

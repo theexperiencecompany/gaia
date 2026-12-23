@@ -18,7 +18,6 @@ from langchain_core.tools import tool
 import pytest
 
 from app.agents.core.subagents import spawn_agent
-from app.agents.prompts.inbox_desk_prompts import INBOX_DESK_MAIL_TASK
 from tests.integration.agents.spawn_run import ScriptedWorker, Turn, finish, run_spawn
 
 ACCOUNT_ID = "acct-1"
@@ -40,10 +39,10 @@ def _fresh_spawn_graphs(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _brief() -> str:
-    task = INBOX_DESK_MAIL_TASK.replace("<account id>", ACCOUNT_ID).replace(
-        "<window>", "after:1790000000"
+    return (
+        f"{STANDING_RULES}\n\nMail pass for Gmail account {ACCOUNT_ID} since after:1790000000: fetch "
+        "the window, count it by sender, read each thread that needs a reply and save its draft."
     )
-    return f"{STANDING_RULES}\n\n{task}"
 
 
 def _finding_lines() -> str:

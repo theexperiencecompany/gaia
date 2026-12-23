@@ -12,7 +12,6 @@ from datetime import datetime, tzinfo
 from typing import Generic, TypeVar
 
 from langchain_core.tools import BaseTool
-from pydantic import BaseModel
 
 from app.agents.tools.execute.dispatch import ToolSpace, dispatch_config_for, dispatch_tool
 from app.agents.tools.execute.resolver import resolve_tool
@@ -21,13 +20,12 @@ from app.models.execute_models import AllowedEffect, Exposure
 from app.models.task_models import TaskDocument, TaskEventDocument, TaskRunDocument
 from app.models.user_models import UserDocument
 from app.models.workflow_models import TriggerType
-from app.services.checked_call import CheckedCall
 from app.services.hil.policy import call_policy
 from app.services.tasks.jobs.names import JobName
 from app.utils.timezone import Timezone
 
 F = TypeVar("F")
-D = TypeVar("D", bound=BaseModel)
+D = TypeVar("D")
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,20 +123,13 @@ class Writer:
 
 
 @dataclass(frozen=True)
-class Question(Generic[D]):
-    """What the model is asked, and how its answer is checked."""
-
-    prompt: str
-    call: CheckedCall[D, D]
-
-
-@dataclass(frozen=True)
 class Job(Generic[F, D]):
     """A fixed job: the four things that make it one."""
 
     name: JobName
     gather: Callable[[JobRun], Awaitable[F | Nothing]]
-    ask: Callable[[JobRun, F], Question[D]]
+    #: Asks the model, holding its answer to what the facts allow.
+    decide: Callable[[JobRun, F], Awaitable[D]]
     #: Carries a decision out and returns the run's one-line record.
     act: Callable[[JobRun, F, D, Writer], Awaitable[str]]
     writes: frozenset[str] = field(default_factory=frozenset)

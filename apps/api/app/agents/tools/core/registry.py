@@ -409,7 +409,6 @@ class ToolRegistry:
             finish_task_tool,
             flowchart_tool,
             image_tool,
-            inbox_desk_tools,
             instructions_tools,
             integration_account_tools,
             integration_tool,
@@ -496,7 +495,7 @@ class ToolRegistry:
         )
         self._add_category(
             "tasks",
-            tools=[*task_tools.tools, *inbox_desk_tools.tools],
+            tools=[*task_tools.tools],
             # What starts a task is GAIA's own: work it starts outlives a revoke and skips the ask turn.
             options=CategoryOptions(
                 external_tools=task_reads

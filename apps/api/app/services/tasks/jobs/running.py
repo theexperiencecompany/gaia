@@ -4,8 +4,6 @@ from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime
 from typing import TypeVar
 
-from pydantic import BaseModel
-
 from app.db.repositories.task_runs import task_run_repository
 from app.db.repositories.users import user_repository
 from app.models.task_models import (
@@ -16,14 +14,14 @@ from app.models.task_models import (
     TaskRunUpdate,
 )
 from app.models.workflow_execution_models import RunMode
-from app.services.checked_call import checked_structured_call
+from app.services.tasks.jobs.inbox_desk.job import INBOX_DESK_JOB
 from app.services.tasks.jobs.mail_thread.job import MAIL_THREAD_JOB
 from app.services.tasks.jobs.names import JobName
 from app.services.tasks.jobs.shape import Job, JobRun, Nothing, Writer
 from shared.py.wide_events import log
 
 F = TypeVar("F")
-D = TypeVar("D", bound=BaseModel)
+D = TypeVar("D")
 
 #: A run of one job, whatever it reads and decides.
 RunJob = Callable[
@@ -48,8 +46,7 @@ def _runs(job: Job[F, D]) -> RunJob:
         if isinstance(facts, Nothing):
             log.set_ns("job", name=job.name.value, outcome="nothing", is_over=facts.is_over)
             return RunResult(status="success", summary=facts.summary, ends_task=facts.is_over)
-        asked = job.ask(wake, facts)
-        decision = await checked_structured_call(task.user_id, asked.prompt, asked.call)
+        decision = await job.decide(wake, facts)
         summary = await job.act(wake, facts, decision, Writer(wake, job.writes))
         log.set_ns("job", name=job.name.value, outcome="decided")
         return RunResult(status="success", summary=summary)
@@ -57,4 +54,7 @@ def _runs(job: Job[F, D]) -> RunJob:
     return run_job
 
 
-JOBS = {JobName.MAIL_THREAD: _runs(MAIL_THREAD_JOB)}
+JOBS = {
+    JobName.MAIL_THREAD: _runs(MAIL_THREAD_JOB),
+    JobName.INBOX_DESK: _runs(INBOX_DESK_JOB),
+}

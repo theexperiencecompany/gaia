@@ -34,7 +34,6 @@ HITS: dict[str, dict[str, list[tuple[str, float]]]] = {
             ("bash", 0.9),
             ("set_approval_rule", 0.85),
             ("list_tasks", 0.8),
-            ("record_inbox_desk_progress", 0.75),
             ("create_task", 0.7),
             ("web_search_tool", 0.4),
         ],

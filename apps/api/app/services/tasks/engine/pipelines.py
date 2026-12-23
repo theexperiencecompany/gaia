@@ -16,7 +16,7 @@ from app.models.workflow_execution_models import RunMode
 from app.services.system_workflows.registry import RUNS_AHEAD
 from app.services.system_workflows.runs import SYSTEM_RUNS
 from app.services.tasks.engine.agent import do_with_agent
-from app.services.tasks.jobs.names import job_name_of
+from app.services.tasks.jobs.names import JobName, job_name_of
 from app.services.tasks.jobs.running import JOBS
 from app.utils.occurrence import occurrence_stamp
 from app.utils.redis_utils import RedisPoolManager
@@ -28,7 +28,7 @@ async def do_the_work(
 ) -> RunResult | None:
     """Do a run's work: by its task's own pipeline or fixed job when it has one, else by GAIA's agent."""
     job = job_name_of(task)
-    if job is not None and not _is_the_agents(run, events):
+    if job is not None and not _is_the_agents(job, run, events):
         return await JOBS[job](task, run, events)
     pipeline = SYSTEM_RUNS.get(task.system_key) if task.system_key is not None else None
     if pipeline is None:
@@ -39,8 +39,10 @@ async def do_the_work(
     )
 
 
-def _is_the_agents(run: TaskRunDocument, events: Sequence[TaskEventDocument]) -> bool:
-    """Whether a run on a fixed job's task goes on with what its agent asked, or was left."""
+def _is_the_agents(job: JobName, run: TaskRunDocument, events: Sequence[TaskEventDocument]) -> bool:
+    """Whether a run on a fixed job's task goes on with what its agent asked or was left, or is a watch of the user's."""
+    if job is JobName.INBOX_DESK and run.cause is RunCause.EVENT:
+        return True
     return run.cause is RunCause.RESUME and any(
         TaskAnswer.model_validate(event.payload).is_for_agent for event in events
     )

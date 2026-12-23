@@ -5,8 +5,11 @@ turn, so they address the executor acting with that integration's tools
 directly, not a worker reporting to a parent.
 """
 
-from app.agents.prompts.inbox_desk_prompts import SAVED_DRAFT_NAMING
-
+# How every report names a saved draft: the words the user searches Gmail Drafts for.
+SAVED_DRAFT_NAMING = (
+    'by its exact Gmail subject in quotes and who it is to, like "Re: DAILY SALES REPORT" to '
+    "Priya, never by a name of your own, since the subject is what the user finds it by in Gmail"
+)
 INTEGRATION_NOTES_PROMPT = """
 {provider_name}: {domain_expertise}.
 

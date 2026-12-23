@@ -13,7 +13,6 @@ import re
 from app.constants.task_work import (
     CANVAS_KEY_DETAILS_SECTION,
     CANVAS_LEARNINGS_SECTION,
-    CANVAS_OBSERVATIONS_SECTION,
     CANVAS_PROMPT_MAX_CHARS,
     CANVAS_SECTIONS,
     CANVAS_STANDING_RULES_SECTION,
@@ -369,7 +368,6 @@ _WORKING_SECTIONS = frozenset(
         CANVAS_KEY_DETAILS_SECTION.casefold(),
         "context",
         CANVAS_LEARNINGS_SECTION.casefold(),
-        CANVAS_OBSERVATIONS_SECTION.casefold(),
     }
 )
 

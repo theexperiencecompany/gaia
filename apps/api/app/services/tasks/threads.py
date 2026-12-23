@@ -4,7 +4,7 @@ A thread that comes back after its task was finished opens that task again, with
 is the one door: a thread that is gone, or only GAIA's own mail, is never followed.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import NamedTuple
 
 from app.constants.task_work import WaitingOn
@@ -39,6 +39,9 @@ from app.services.tasks.making import make_task
 from app.services.tasks.ref_watch_spec import ref_watch
 from app.utils.timezone import Timezone
 
+#: When a thread nobody has read yet is looked at.
+_LOOK_SOON = timedelta(seconds=30)
+
 
 class OpenedThread(NamedTuple):
     """The task that owns a thread, and how it came to be open."""
@@ -48,18 +51,23 @@ class OpenedThread(NamedTuple):
     came_back: bool = False
 
 
+class Opening(NamedTuple):
+    """What whoever opens a thread already knows of it."""
+
+    extras: TaskExtras
+    #: A look somebody wants at a time of theirs.
+    step: NextStep | None = None
+    #: They read the thread, so only later mail is news; else it is looked at right away.
+    is_read: bool = True
+
+
 async def open_thread(
-    user_id: str,
-    ref: ExternalRef,
-    request: TaskCreateRequest,
-    timezone: str,
-    extras: TaskExtras,
-    step: NextStep | None = None,
+    user_id: str, ref: ExternalRef, request: TaskCreateRequest, timezone: str, opening: Opening
 ) -> OpenedThread:
     """Make the one task about ref, or return the one it has, opened again when it was finished.
 
-    step is a look somebody wants at a time of theirs; without one, only an unanswered message of
-    the user's is looked at again. Refused when Gmail has no such thread or only GAIA wrote on it.
+    With no look asked for, only an unanswered message of the user's is looked at again. Refused
+    when Gmail has no such thread or only GAIA wrote on it.
     """
     owner = await task_repository.latest_about(user_id, ref)
     if owner is not None and owner.completed_at is None:
@@ -69,7 +77,10 @@ async def open_thread(
         raise rule_broken("Gmail has no thread with that id. Pass the thread id, not a message id")
     if head.is_only_gaias:
         raise rule_broken("Only GAIA itself wrote on this thread, so there is nothing to follow")
-    start = _starts_as(request, timezone, extras, step, head.newest)
+    is_read = opening.is_read
+    start = _starts_as(request, timezone, opening, head.newest)
+    if not is_read:
+        start = start._replace(look_at=datetime.now(UTC) + _LOOK_SOON)
     if owner is None:
         try:
             made = await _make(user_id, ref, request, timezone, start)
@@ -79,9 +90,10 @@ async def open_thread(
             if owner is None:
                 raise
             return OpenedThread(owner, was_open=True)
-        await _keep_read_up_to(made, head.newest)
+        if is_read:
+            await _keep_read_up_to(made, head.newest)
         return OpenedThread(made)
-    opened = await _open_again(owner, request, timezone, start, head.newest)
+    opened = await _open_again(owner, request, timezone, start, head.newest if is_read else None)
     return OpenedThread(opened, came_back=True)
 
 
@@ -95,10 +107,10 @@ class _Start(NamedTuple):
 def _starts_as(
     request: TaskCreateRequest,
     timezone: str,
-    extras: TaskExtras,
-    step: NextStep | None,
+    opening: Opening,
     newest: HeadMessage,
 ) -> _Start:
+    extras, step = opening.extras, opening.step
     now = datetime.now(UTC)
     zone = Timezone.parse_strict(timezone).tzinfo
     flags = extras.flags or ([TaskFlag.WAITING_FOR_REPLY] if newest.is_own else [])
@@ -147,7 +159,7 @@ async def _open_again(
     request: TaskCreateRequest,
     timezone: str,
     start: _Start,
-    newest: HeadMessage,
+    read_up_to: HeadMessage | None,
 ) -> TaskDocument:
     """Open a finished thread task as this request asks; its notes, runs and chat stay."""
     said = {"title", "priority", "due", "delivery", "reads_only_from_apps"}
@@ -178,7 +190,8 @@ async def _open_again(
     if start.look_at is not None:
         triggers = await task_trigger_repository.for_tasks(task.user_id, [task.id])
         await look_at(opened, start.look_at, triggers.get(task.id, []))
-    await _keep_read_up_to(opened, newest)
+    if read_up_to is not None:
+        await _keep_read_up_to(opened, read_up_to)
     return opened
 
 

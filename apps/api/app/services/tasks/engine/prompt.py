@@ -4,10 +4,7 @@ from collections.abc import Collection, Mapping, Sequence
 import json
 
 from app.agents.prompts.app_learner_prompts import APP_LEARNER_RUN_GUIDANCE
-from app.agents.prompts.inbox_desk_prompts import (
-    INBOX_DESK_RUN_GUIDANCE,
-    INBOX_DESK_STATE_LABEL,
-)
+from app.agents.prompts.inbox_desk_prompts import DESK_WORK_GUIDANCE
 from app.agents.prompts.mail_thread_prompts import (
     MAIL_THREAD_WORK_GUIDANCE,
     THREAD_ACCOUNT_GONE,
@@ -69,7 +66,6 @@ from app.services.canvas_markdown import bounded_canvas, section_body
 from app.services.hil.utils import untrusted_fence
 from app.services.integrations.integration_accounts import get_account_record
 from app.services.tasks.state import starts_again
-from app.services.todo_observations import bounded_observations
 from app.services.workflow.run_trace import render_last_run
 from app.utils.general_utils import clip_text
 
@@ -77,7 +73,7 @@ Notes = Mapping[TaskDocumentKind, str]
 
 _RUN_GUIDANCE = {
     ExternalRefSource.GMAIL_THREAD: MAIL_THREAD_WORK_GUIDANCE,
-    ExternalRefSource.INBOX_DESK: INBOX_DESK_RUN_GUIDANCE,
+    ExternalRefSource.INBOX_DESK: DESK_WORK_GUIDANCE,
     ExternalRefSource.APP_LEARNER: APP_LEARNER_RUN_GUIDANCE,
 }
 _WAKE_REASONS = {
@@ -110,7 +106,6 @@ async def brief_run(
         _due(task),
         await _outside_object(task),
         _own_notes(notes),
-        await _desk_progress(task),
         await _parents_rules(task),
         await _subtasks(task, last),
         "" if last is None else render_last_run(last),
@@ -137,18 +132,6 @@ async def _outside_object(task: TaskDocument) -> str:
         account=account.display_name, account_id=task.external_ref_account
     )
     return f"{guidance}\n{line}"
-
-
-async def _desk_progress(task: TaskDocument) -> str:
-    if task.external_ref_source is not ExternalRefSource.INBOX_DESK:
-        return ""
-    made = await task_repository.desk_progress(task.id)
-    read = ", ".join(f"{account}: {at}" for account, at in sorted(made.processed_at.items()))
-    asked = ", ".join(f"{question.value} {day}" for question, day in sorted(made.asked.items()))
-    return (
-        f"{INBOX_DESK_STATE_LABEL}\n- last processed time, by account: {read or 'none yet'}\n"
-        f"- asked once: {asked or 'nothing yet'}"
-    )
 
 
 def _how_it_is_told(task: TaskDocument) -> str:
@@ -239,12 +222,8 @@ def _what_it_asks_for(
 
 
 def _own_notes(notes: Notes) -> str:
-    parts = []
-    if canvas := notes.get(TaskDocumentKind.CANVAS):
-        parts.append(f"Canvas (canvas.md):\n{bounded_canvas(canvas)}")
-    if observations := notes.get(TaskDocumentKind.OBSERVATIONS):
-        parts.append(f"Observations (observations.md):\n{bounded_observations(observations)}")
-    return "\n\n".join(parts)
+    canvas = notes.get(TaskDocumentKind.CANVAS)
+    return f"Canvas (canvas.md):\n{bounded_canvas(canvas)}" if canvas else ""
 
 
 def _activity(notes: Notes) -> str:

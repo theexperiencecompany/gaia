@@ -22,7 +22,6 @@ from app.agents.templates.mail_templates import (
     project_message_view,
     thread_template,
 )
-from app.constants.desk_buckets import DeskBucket
 from app.constants.email import MessageFieldLiteral
 from app.models import mail_models
 from app.models.composio_schemas.gmail import (
@@ -563,15 +562,13 @@ class TestFetchedMessageView:
 
     @pytest.mark.regression
     def test_every_field_a_fetch_accepts_is_one_the_view_carries(self) -> None:
-        bucketed = _fetched_view("raw").model_copy(
-            update={"bucket": DeskBucket.REPLY, "hints": ["crm:lead"]}
-        )
+        fetched = _fetched_view("raw")
 
         accepted: tuple[MessageFieldLiteral, ...] = get_args(MessageFieldLiteral)
 
-        assert set(project_message_view(bucketed, None)) == set(accepted)
+        assert set(project_message_view(fetched, None)) == set(accepted)
         for field in accepted:
-            assert field in project_message_view(bucketed, [field])
+            assert field in project_message_view(fetched, [field])
 
     def test_the_fetched_view_carries_each_field_under_its_own_value(self) -> None:
         """Every field of the fetched view holds its own value."""
@@ -612,28 +609,6 @@ class TestFetchedMessageView:
 
         assert "body" not in project_message_view(view, None)
         assert project_message_view(view, ["body", "id"]) == {"id": "msg_001"}
-
-    def test_a_desk_bucket_rides_on_every_projection_and_only_when_set(self) -> None:
-        bucketed = _fetched_view("none").model_copy(update={"bucket": DeskBucket.ACT})
-
-        assert project_message_view(bucketed, ["id"]) == {"id": "msg_001", "bucket": "act"}
-        assert project_message_view(bucketed, None)["bucket"] == "act"
-        assert "bucket" not in project_message_view(_fetched_view("none"), ["id"])
-
-    def test_mail_hints_ride_on_every_projection_and_only_when_set(self) -> None:
-        hinted = _fetched_view("none").model_copy(
-            update={"hints": ["money:payment", "shipping:package"]}
-        )
-
-        assert project_message_view(hinted, ["id"]) == {
-            "id": "msg_001",
-            "hints": ["money:payment", "shipping:package"],
-        }
-        assert project_message_view(hinted, None)["hints"] == [
-            "money:payment",
-            "shipping:package",
-        ]
-        assert "hints" not in project_message_view(_fetched_view("none"), ["id"])
 
 
 # ---------------------------------------------------------------------------

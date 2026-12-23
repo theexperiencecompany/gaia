@@ -74,10 +74,9 @@ Its notes are files under `/workspace/gaia-tasks/<slug>-<shortid>/`:
     canvas.md         what you want to recall: Standing rules, Done when, Evidence, Key Details,
                       Current State, Context, Learnings
     activity.md       dated log, oldest first, append-only
-    observations.md   evidence behind learned patterns, when the task keeps one
     log.md, meta.json, ../index.md   written by GAIA, read-only
 
-`read`, `edit` and `write` work on the first three even when the folder is not on disk. In `bash` the
+`read`, `edit` and `write` work on the first two even when the folder is not on disk. In `bash` the
 folder is a read-only copy. The user's own tasks are listed there too, as meta.json alone.
 
 ## How a run goes, and what the user hears

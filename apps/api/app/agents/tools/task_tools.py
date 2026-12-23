@@ -63,7 +63,7 @@ from app.services.tasks.engine.starting import run_now
 from app.services.tasks.errors import rule_broken
 from app.services.tasks.notes import add_to_activity, first_canvas
 from app.services.tasks.state import is_repeating
-from app.services.tasks.threads import open_thread
+from app.services.tasks.threads import Opening, open_thread
 from app.services.workflow.trigger_search import TriggerSearchService
 from app.utils.errors import AppError
 
@@ -359,7 +359,7 @@ async def create_task(
         ref = await owned_gmail_thread_ref(user_id, email_thread, email_account)
         if isinstance(ref, str) or ref is None:
             raise rule_broken(ref or "Name the thread")
-        opened = await open_thread(user_id, ref, request, zone, extras, step)
+        opened = await open_thread(user_id, ref, request, zone, Opening(extras, step))
         task, said = (
             opened.task,
             _about_thread(was_open=opened.was_open, came_back=opened.came_back),

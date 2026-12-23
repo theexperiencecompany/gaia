@@ -8,11 +8,11 @@ from app.agents.prompts.mail_thread_prompts import (
     MAIL_THREAD_UNREADABLE,
 )
 from app.models.mail_thread_models import DraftChange, MailDecision, ThreadState
-from app.services.checked_call import CheckedCall, Rejected
+from app.services.checked_call import CheckedCall, Rejected, checked_structured_call
 from app.services.hil.utils import untrusted_fence
 from app.services.tasks.jobs.mail_thread.facts import MailFacts, written_out, written_times
 from app.services.tasks.jobs.mail_thread.standing import DraftStanding
-from app.services.tasks.jobs.shape import JobRun, Question
+from app.services.tasks.jobs.shape import JobRun
 
 MAIL_THREAD_LABEL = "mail_thread_look"
 _ATTEMPTS = 3
@@ -30,7 +30,7 @@ _STANDINGS = {
 }
 
 
-def question(wake: JobRun, facts: MailFacts) -> Question[MailDecision]:
+async def decide(wake: JobRun, facts: MailFacts) -> MailDecision:
     """Put the facts of one look to the model; the thread itself is fenced as outside data."""
     fence = untrusted_fence()
     here = wake.now.astimezone(wake.zone)
@@ -52,6 +52,9 @@ def question(wake: JobRun, facts: MailFacts) -> Question[MailDecision]:
         "A NUDGE IS DUE: nobody has answered the user's last message."
         if facts.nudge_due
         else "No nudge is due.",
+        f"THEIR NEXT BRIEF comes {facts.next_brief.astimezone(wake.zone):%A %d %B, %H:%M}."
+        if facts.next_brief is not None
+        else "They get no brief; take tomorrow 9:00 for it.",
         f"WHEN THEY ARE FREE, on their clock\n{written_times(facts.free)}",
         f"THE THREAD, oldest first\n{fence}\n{written_out(facts)}\n{fence}",
     ]
@@ -64,7 +67,8 @@ def question(wake: JobRun, facts: MailFacts) -> Question[MailDecision]:
         listed = "\n".join(f"- {problem}" for problem in problems)
         return Rejected(problems, MAIL_THREAD_REJECTED.format(problems=listed))
 
-    return Question(
+    return await checked_structured_call(
+        wake.task.user_id,
         prompt,
         CheckedCall(
             area="mail_thread",

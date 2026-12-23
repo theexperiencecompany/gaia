@@ -7,14 +7,12 @@ from collections.abc import Iterator
 from datetime import UTC, date, datetime
 from unittest.mock import AsyncMock, patch
 
-from langchain_core.runnables import RunnableConfig
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeIntegration, MakeUser
 from tests.contracts.postgres.task_world import DAY, ME, MINUTE, World
 
-from app.agents.tools.inbox_desk_tools import record_inbox_desk_progress
 from app.constants.task_work import InboxDeskAsk
 from app.constants.tasks import TaskDocumentKind
 from app.constants.triggers import INTEGRATION_CONNECTED_TRIGGER
@@ -27,7 +25,6 @@ from app.services.canvas_markdown import canvas_problems
 from app.services.tasks import desk, learner
 from app.services.tasks.desk import INBOX_DESK_REF, follow_the_brief, provision_inbox_desk
 from app.services.tasks.engine.hearing import hear
-from app.services.tasks.engine.prompt import brief_run
 from app.services.tasks.learner import APP_LEARNER_REF, provision_app_learner
 
 GITHUB = IntegrationConnectedPayload(
@@ -81,7 +78,6 @@ async def test_ten_provisionings_at_once_open_one_desk_that_runs_each_morning(wo
     assert world.now < trigger.next_fire_at <= world.now + DAY + MINUTE
     notes = {note.kind: note.body for note in await task_repository.notes(opened.id)}
     assert canvas_problems(notes[TaskDocumentKind.CANVAS]) == []
-    assert notes[TaskDocumentKind.OBSERVATIONS].startswith("# Observations")
 
 
 async def test_a_desk_the_user_finished_is_never_opened_again(world: World) -> None:
@@ -134,29 +130,6 @@ async def test_a_cursor_never_goes_back_and_a_question_keeps_its_first_day(world
     )
     made = await task_repository.desk_progress(opened.id)
     assert made == DeskProgress(processed_at={"a": 300, "b": 7}, asked={ask: monday})
-
-
-async def test_the_run_is_told_how_far_it_got_and_only_the_desk_keeps_a_cursor(
-    world: World,
-) -> None:
-    await provision_inbox_desk(ME)
-    opened, other = await _desk(), await world.make()
-    me = RunnableConfig(configurable={"user_id": ME})
-    said = await record_inbox_desk_progress.ainvoke(
-        {"task_id": opened.id, "processed_at": {"acc_1": 1234}}, me
-    )
-    assert said.startswith("Recorded")
-    refused = await record_inbox_desk_progress.ainvoke(
-        {"task_id": other, "processed_at": {"acc_1": 1234}}, me
-    )
-    assert refused.startswith("Not recorded")
-    trigger = await world.trigger(opened.id)
-    assert trigger.next_fire_at is not None
-    world.now = trigger.next_fire_at
-    await world.tick()
-    told = await brief_run(opened, await world.live(opened.id), [])
-    assert "INBOX DESK" in told
-    assert "acc_1: 1234" in told
 
 
 async def _connects(connected: IntegrationConnectedPayload, key: str, now: datetime) -> None:

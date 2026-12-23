@@ -7,7 +7,6 @@ from app.constants.tasks import TaskDocumentKind, TaskNeed, TaskState
 from app.db.repositories.tasks import task_repository
 from app.db.unit_of_work import unit_of_work
 from app.memory.user_time import resolve_user_timezone
-from app.models.task_models import TaskDocument
 from app.schemas.tasks import TaskResponse
 from app.services.gaia_tasks_fs import file_name
 from app.services.storage._vfs_common import folder_name
@@ -46,18 +45,11 @@ async def bound_task_banner(user_id: str, task_id: str) -> str:
     task = await task_repository.get(task_id, user_id=user_id)
     if task is None:
         return ""
-    has_observations = TaskDocumentKind.OBSERVATIONS in {
-        note.kind for note in await task_repository.notes(task_id)
-    }
-    return _banner(task, has_observations=has_observations)
-
-
-def _banner(task: TaskDocument, *, has_observations: bool) -> str:
     folder = f"/workspace/gaia-tasks/{folder_name(task.id, task.title)}"
-    kinds = [TaskDocumentKind.CANVAS, TaskDocumentKind.ACTIVITY]
-    if has_observations:
-        kinds.append(TaskDocumentKind.OBSERVATIONS)
-    files = ", ".join(f"{folder}/{file_name(kind)}" for kind in kinds)
+    files = ", ".join(
+        f"{folder}/{file_name(kind)}"
+        for kind in (TaskDocumentKind.CANVAS, TaskDocumentKind.ACTIVITY)
+    )
     return (
         "THE TASK THIS IS ABOUT\n"
         f"   id: {task.id}\n"

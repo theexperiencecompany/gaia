@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 
 from app.agents.tools.coding import edit_tool, read_tool, write_tool
-from app.constants.task_work import OBSERVATIONS_MAX_CHARS, STANDING_RULES_MAX_CHARS
+from app.constants.task_work import STANDING_RULES_MAX_CHARS
 from app.constants.tasks import TaskAssignee, TaskDocumentKind
 from app.db.repositories.tasks import task_repository
 from app.models.task_models import TaskDocument, TaskExtras
@@ -196,15 +196,6 @@ async def test_an_entry_copied_back_into_the_log_is_not_added_again(task: TaskDo
     undated = f"{log}\n{MINE}\n### 2026-10-01\n- nothing new\n### 2026-10-02\n- nothing new"
     assert await write_file(await _open(task, "activity.md"), RUN, undated) is None
     assert await _says(task, "activity.md") == undated
-
-
-async def test_observations_are_held_to_their_size(task: TaskDocument) -> None:
-    whole = "o" * OBSERVATIONS_MAX_CHARS
-    refused = await write_file(await _open(task, "observations.md"), RUN, whole + "o")
-    assert refused is not None
-    assert f"{OBSERVATIONS_MAX_CHARS + 1} characters" in refused
-    assert await write_file(await _open(task, "observations.md"), RUN, whole) is None
-    assert await _says(task, "observations.md") == whole
 
 
 @pytest.mark.parametrize("name", ["log.md", "meta.json"])

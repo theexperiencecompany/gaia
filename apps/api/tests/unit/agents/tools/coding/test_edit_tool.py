@@ -545,7 +545,7 @@ async def test_maybe_edit_task_file_refuses_unknown_task_path_exactly() -> None:
 
     assert out == (
         f"Error: {rel} is not an editable notes file. Only canvas.md, activity.md, "
-        "observations.md, sources.md under /workspace/gaia-tasks/<task>/ can be edited."
+        "sources.md under /workspace/gaia-tasks/<task>/ can be edited."
     )
 
 

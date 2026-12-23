@@ -9,8 +9,8 @@ from tests.contracts.postgres.conftest import MakeUser
 from app.agents.context.fetchers import build_bound_task_banner, build_open_tasks_block
 from app.agents.context.section_context import SectionContext
 from app.agents.context.tiers import AgentTier
-from app.constants.tasks import TaskAssignee, TaskDocumentKind
-from app.models.task_models import TaskDocument, TaskExtras
+from app.constants.tasks import TaskAssignee
+from app.models.task_models import TaskDocument
 from app.schemas.tasks import TaskCreateRequest, TaskUpdateRequest
 from app.services.tasks import writing
 from app.services.tasks.making import make_task
@@ -77,13 +77,12 @@ async def test_a_run_is_told_its_task_and_where_its_notes_are() -> None:
         ME,
         TaskCreateRequest(title="Chase the rent", assignee=TaskAssignee.GAIA),
         "UTC",
-        TaskExtras(notes={TaskDocumentKind.OBSERVATIONS: "- pays late"}),
     )
     context = SectionContext(tier=AgentTier.EXECUTOR, user_id=ME, active_task_id=task.id)
     banner = await build_bound_task_banner(context)
     folder = f"/workspace/gaia-tasks/chase-the-rent-{task.id[-8:]}"
     assert task.id in banner
-    for name in ("canvas.md", "activity.md", "observations.md"):
+    for name in ("canvas.md", "activity.md"):
         assert f"{folder}/{name}" in banner
     theirs = SectionContext(tier=AgentTier.EXECUTOR, user_id=SOMEONE_ELSE, active_task_id=task.id)
     assert await build_bound_task_banner(theirs) == ""

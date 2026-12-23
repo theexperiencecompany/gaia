@@ -18,7 +18,6 @@ from tests.factories import make_task_run
 from tests.unit.services.conversation.log_helpers import todo_run as typed_todo_run
 
 from app.agents.context.tiers import AgentTier
-from app.agents.prompts.inbox_desk_prompts import INBOX_DESK_DELIVERY_RULE
 from app.constants.comms import STAY_SILENT_TOOL_NAME
 from app.constants.conversation import WORK_DONE_NOTE
 from app.constants.task_work import INBOX_DESK_TITLE
@@ -45,7 +44,8 @@ DESK = TaskDocument(
     delivery=TaskDelivery.BRIEF,
     created_at=datetime(2026, 12, 1, tzinfo=UTC),
 )
-CANVAS = starting_canvas(INBOX_DESK_TITLE, [INBOX_DESK_DELIVERY_RULE])
+DESK_RULE = "Keep Ahrefs audits out of the brief"
+CANVAS = starting_canvas(INBOX_DESK_TITLE, [DESK_RULE])
 BRIEFING = "FYI: HDFC statement for September.\nToday: dentist at 16:00."
 DEFAULTS = "Anything else is not worth a message"
 BINDING = (
@@ -93,7 +93,7 @@ class TestTheDesksDeliveryRuleBindsTheDecision:
     async def test_the_rule_reaches_comms_with_the_briefing(self) -> None:
         context = await _comms_context()
 
-        assert f"- {INBOX_DESK_DELIVERY_RULE}" in context
+        assert f"- {DESK_RULE}" in context
         assert BRIEFING in context
 
     async def test_the_rules_are_binding_and_overrule_the_silence_default(self) -> None:
@@ -104,7 +104,7 @@ class TestTheDesksDeliveryRuleBindsTheDecision:
     async def test_the_rules_are_the_last_word_after_the_defaults(self) -> None:
         context = await _comms_context()
 
-        assert context.index(DEFAULTS) < context.index(f"- {INBOX_DESK_DELIVERY_RULE}")
+        assert context.index(DEFAULTS) < context.index(f"- {DESK_RULE}")
 
 
 class TestTheDesksBriefingKeepsItsSections:

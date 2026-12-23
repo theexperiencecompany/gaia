@@ -1,7 +1,7 @@
 """Briefs and their delivery, each user's brief state, held items, scouts and what they have seen."""
 
 import datetime as dt
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import (
     Boolean,
@@ -372,6 +372,32 @@ class SignalMemoryRow(Base):
             "gone_at",
             postgresql_where=text("gone_at IS NOT NULL"),
         ),
+    )
+
+
+class MailSenderRow(Base):
+    """Who writes to a user often: how much, and what the Inbox desk concluded about them.
+
+    Counted once a morning; one not heard from for DESK_SENDER_KEPT_DAYS goes.
+    """
+
+    __tablename__ = "mail_senders"
+
+    user_id: Mapped[str] = user_id_column()
+    address: Mapped[str] = mapped_column(Text, nullable=False)
+    first_seen: Mapped[date] = mapped_column(Date, nullable=False)
+    last_seen: Mapped[date] = mapped_column(Date, nullable=False)
+    days: Mapped[int] = mapped_column(Integer, nullable=False)
+    mails: Mapped[int] = mapped_column(Integer, nullable=False)
+    treatment: Mapped[str | None] = mapped_column(Text)
+    suggested_on: Mapped[date | None] = mapped_column(Date)
+    created_at: Mapped[datetime] = created_at_column()
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        PrimaryKeyConstraint("user_id", "address"),
+        CheckConstraint("days > 0 AND mails > 0 AND first_seen <= last_seen", name="counted"),
+        Index("ix_mail_senders_updated_at", "updated_at"),
     )
 
 

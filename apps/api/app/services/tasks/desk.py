@@ -1,14 +1,9 @@
 """The Inbox desk: one task per user that goes through their mail each morning, ahead of the brief.
 
-Its contract rides on every run (INBOX_DESK_RUN_GUIDANCE), its canvas and observations are its
-memory, and what it finds is its run's report. Nothing here reads mail.
+Here it is opened and kept on its hour; what it does each morning is jobs/inbox_desk.
 """
 
-from app.agents.prompts.inbox_desk_prompts import (
-    INBOX_DESK_DELIVERY_RULE,
-    INBOX_DESK_DESCRIPTION,
-    INBOX_DESK_OBSERVATIONS_FILE,
-)
+from app.agents.prompts.inbox_desk_prompts import INBOX_DESK_DESCRIPTION
 from app.constants.integrations import GMAIL_INTEGRATION_ID
 from app.constants.task_work import INBOX_DESK_TITLE, PROVISION_INBOX_DESK_TASK
 from app.constants.tasks import (
@@ -115,8 +110,7 @@ async def _open_desk(user: UserDocument) -> None:
         origin=TaskOrigin.SYSTEM,
         external_ref=INBOX_DESK_REF,
         notes={
-            TaskDocumentKind.CANVAS: starting_canvas(INBOX_DESK_TITLE, [INBOX_DESK_DELIVERY_RULE]),
-            TaskDocumentKind.OBSERVATIONS: INBOX_DESK_OBSERVATIONS_FILE,
+            TaskDocumentKind.CANVAS: starting_canvas(INBOX_DESK_TITLE),
         },
     )
     try:

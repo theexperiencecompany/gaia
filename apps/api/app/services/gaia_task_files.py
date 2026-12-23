@@ -1,7 +1,7 @@
 """Path router for /workspace/gaia-tasks/ inside the coding tools.
 
 The agent reads and edits its notes about a task with the ordinary read/write/edit
-tools at /workspace/gaia-tasks/<slug>-<shortid>/{canvas,activity,observations}.md.
+tools at /workspace/gaia-tasks/<slug>-<shortid>/{canvas,activity,sources}.md.
 Those files live in Postgres and the disk tree is a read-only copy, so the tools
 route these paths here instead of touching the filesystem — which also makes them
 work in native dev, where there is no copy at all.
@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 import re
 
-from app.constants.task_work import CANVAS_SECTIONS, OBSERVATIONS_MAX_CHARS
+from app.constants.task_work import CANVAS_SECTIONS
 from app.constants.tasks import TaskDocumentKind
 from app.db.repositories.tasks import task_repository
 from app.models.task_models import TaskDocument, TaskNote
@@ -38,7 +38,6 @@ _TIMESTAMPED_ENTRY = re.compile(r"^- \d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}")
 class GaiaTaskFile(StrEnum):
     CANVAS = "canvas.md"
     ACTIVITY = "activity.md"
-    OBSERVATIONS = "observations.md"
     LOG = "log.md"
     SOURCES = "sources.md"
     META = "meta.json"
@@ -48,14 +47,12 @@ class GaiaTaskFile(StrEnum):
 _KINDS = {
     GaiaTaskFile.CANVAS: TaskDocumentKind.CANVAS,
     GaiaTaskFile.ACTIVITY: TaskDocumentKind.ACTIVITY,
-    GaiaTaskFile.OBSERVATIONS: TaskDocumentKind.OBSERVATIONS,
     GaiaTaskFile.LOG: TaskDocumentKind.LOG,
     GaiaTaskFile.SOURCES: TaskDocumentKind.SOURCES,
 }
 WRITABLE_FILES = (
     GaiaTaskFile.CANVAS,
     GaiaTaskFile.ACTIVITY,
-    GaiaTaskFile.OBSERVATIONS,
     GaiaTaskFile.SOURCES,
 )
 # Refuses a write the router does not own, from every file tool; {rel} is the path tried.
@@ -189,14 +186,6 @@ def write_refusal(ref: GaiaTaskPath) -> str | None:
 
 def _content_refusal(ref: TaskFile, content: str) -> str | None:
     """Why this body breaks its file's shape, or None when it may be saved."""
-    if ref.filename is GaiaTaskFile.OBSERVATIONS:
-        if len(content) <= OBSERVATIONS_MAX_CHARS:
-            return None
-        return (
-            f"Error: observations.md was not saved: {len(content)} characters, over its "
-            f"{OBSERVATIONS_MAX_CHARS}. Fold the oldest daily counts into earlier and drop "
-            "the entries seen least recently."
-        )
     if ref.filename is GaiaTaskFile.ACTIVITY:
         current = ref.body.rstrip()
         appended = content[len(current) :]

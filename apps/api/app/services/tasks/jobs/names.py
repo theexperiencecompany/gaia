@@ -10,10 +10,12 @@ class JobName(StrEnum):
     """A kind of task code does itself, with a model only for the judging and writing."""
 
     MAIL_THREAD = "mail_thread"
+    INBOX_DESK = "inbox_desk"
 
 
 _BY_SUBJECT: dict[ExternalRefSource, JobName] = {
-    ExternalRefSource.GMAIL_THREAD: JobName.MAIL_THREAD
+    ExternalRefSource.GMAIL_THREAD: JobName.MAIL_THREAD,
+    ExternalRefSource.INBOX_DESK: JobName.INBOX_DESK,
 }
 
 

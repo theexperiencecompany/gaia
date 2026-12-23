@@ -56,7 +56,6 @@ def task(
         "files": {
             "canvas.md": "# canvas\n",
             "activity.md": "- 2026-01-01T00:00:00+00:00 started\n",
-            "observations.md": "## Senders\n",
             "log.md": "- did a thing\n",
             **{f"{name}.md": body for name, body in files.items()},
         },
@@ -126,7 +125,7 @@ def test_a_task_is_projected_as_canvas_activity_log_and_meta_in_a_slug_shortid_f
 ) -> None:
     materialize_gaia_tasks(
         tmp_path,
-        [task(ID_A, "Ship the release", canvas="C", activity="A", observations="O", log="L")],
+        [task(ID_A, "Ship the release", canvas="C", activity="A", log="L")],
         GUIDE,
     )
 
@@ -134,7 +133,6 @@ def test_a_task_is_projected_as_canvas_activity_log_and_meta_in_a_slug_shortid_f
     assert folder.is_dir()
     assert folder.joinpath("canvas.md").read_text() == "C"
     assert folder.joinpath("activity.md").read_text() == "A"
-    assert folder.joinpath("observations.md").read_text() == "O"
     assert folder.joinpath("log.md").read_text() == "L"
     assert '"title": "Ship the release"' in folder.joinpath("meta.json").read_text()
 
@@ -331,7 +329,6 @@ def test_re_running_a_sync_with_unchanged_tasks_rewrites_nothing(tmp_path: Path)
     [
         ("canvas", "# rewritten\n"),
         ("activity", "- 2026-01-02T00:00:00+00:00 finished\n"),
-        ("observations", "## Senders\n### a@example.com\n"),
         ("log", "- newer entry\n"),
     ],
 )

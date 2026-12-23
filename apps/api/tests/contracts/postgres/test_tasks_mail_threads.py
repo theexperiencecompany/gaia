@@ -58,6 +58,7 @@ from app.services.tasks.engine.starting import run_now, start_due
 from app.services.tasks.jobs.mail_thread import asking, sweep
 from app.services.tasks.jobs.mail_thread.timing import nudge_at
 from app.services.tasks.reading import require_task
+from app.services.tasks.threads import Opening
 from app.utils.errors import AppError
 from app.utils.timezone import Timezone
 
@@ -750,7 +751,7 @@ async def test_following_a_thread_the_user_wrote_last_on_looks_for_an_answer(
 ) -> None:
     monkeypatch.setattr(threads, "_messages_in", lambda _ref: [])
     sent = gmail.send(THREAD, NOW)
-    opened = await threads.open_thread(ME, REF, REQUEST, KOLKATA, TaskExtras())
+    opened = await threads.open_thread(ME, REF, REQUEST, KOLKATA, Opening(TaskExtras()))
     due = nudge_at(NOW, NOW, ZONE)
     assert opened.task.flags == [TaskFlag.WAITING_FOR_REPLY]
     assert await _planned(opened.task.id) == due
@@ -766,7 +767,7 @@ async def test_a_follow_up_time_the_user_named_stands(
     gmail.send(THREAD, NOW)
     at = NOW + 20 * DAY
     step = NextStep(waiting_on=WaitingOn.EVENT, waiting_for="Rahul to answer", check_at=at)
-    opened = await threads.open_thread(ME, REF, REQUEST, KOLKATA, TaskExtras(), step)
+    opened = await threads.open_thread(ME, REF, REQUEST, KOLKATA, Opening(TaskExtras(), step))
     assert await _planned(opened.task.id) == at
     assert opened.task.expires_at == at + THREAD_QUIET
     assert opened.task.waiting_for == "Rahul to answer"
@@ -782,7 +783,7 @@ async def test_a_thread_with_nothing_to_follow_is_refused(
     if sender is not None:
         gmail.receive(THREAD, NOW, sender=sender)
     with pytest.raises(AppError, match=says):
-        await threads.open_thread(ME, REF, REQUEST, KOLKATA, TaskExtras())
+        await threads.open_thread(ME, REF, REQUEST, KOLKATA, Opening(TaskExtras()))
 
 
 async def test_a_person_writing_from_gaias_support_thread_is_followed(
@@ -791,7 +792,7 @@ async def test_a_person_writing_from_gaias_support_thread_is_followed(
     monkeypatch.setattr(threads, "_messages_in", lambda _ref: [])
     gmail.receive(THREAD, NOW - HOUR, sender="GAIA Support <support@heygaia.io>")
     gmail.receive(THREAD, NOW, sender=PRIYA)
-    opened = await threads.open_thread(ME, REF, REQUEST, KOLKATA, TaskExtras())
+    opened = await threads.open_thread(ME, REF, REQUEST, KOLKATA, Opening(TaskExtras()))
     assert opened.was_open is False
 
 
@@ -807,7 +808,7 @@ async def test_a_thread_that_comes_back_keeps_its_task_and_its_draft(
     assert await end_expired(NOW + 8 * DAY) == 1
 
     back = gmail.receive(THREAD, NOW)
-    opened = await threads.open_thread(ME, REF, REQUEST, KOLKATA, TaskExtras())
+    opened = await threads.open_thread(ME, REF, REQUEST, KOLKATA, Opening(TaskExtras()))
     assert (opened.task.id, opened.came_back, opened.task.completed_at) == (task, True, None)
     assert (await _kept(task)) == MailThread(last_message_id=back, draft=draft)
     assert opened.task.flags == []

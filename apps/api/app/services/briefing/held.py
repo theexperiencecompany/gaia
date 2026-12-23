@@ -61,6 +61,12 @@ async def brief_will_carry(user_id: str) -> bool:
     return await _carrying_brief(user_id) is not None
 
 
+async def next_brief_at(user_id: str) -> datetime | None:
+    """Return when the next daily brief comes to the user; None when none will."""
+    carrying = await _carrying_brief(user_id)
+    return carrying[0] if carrying is not None else None
+
+
 async def brief_carries_today(user_id: str) -> bool:
     """Whether a daily brief that carries held results still runs today, on the user's clock.
 

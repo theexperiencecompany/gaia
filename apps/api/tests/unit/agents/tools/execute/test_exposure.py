@@ -66,7 +66,6 @@ NEVER_EXPOSED = [
     "write_playbook",
     "decline_playbook",
     "disable_playbook",
-    "record_inbox_desk_progress",
     # self-escalation
     "set_approval_rule",
     "grant_standing_permission",
@@ -101,7 +100,6 @@ NEVER_EXPOSED = [
     # what starts a task of GAIA's outlives a revoke and skips the ask-turn limit
     "start_task_when",
     "stop_starting_task",
-    "record_inbox_desk_progress",
 ]
 
 

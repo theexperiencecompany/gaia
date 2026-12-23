@@ -12,6 +12,9 @@ NUDGE_HOUR: Final[int] = 9
 #: How old the newest message may be to still count as news on a thread no look has read before.
 FIRST_LOOK_NEWS: Final[timedelta] = timedelta(days=1)
 
+#: News this close to the user's next brief waits for it, however urgent.
+BRIEF_IS_NEAR: Final[timedelta] = timedelta(hours=2)
+
 #: The hour, on the user's clock, at which followed threads are read for mail no event told of.
 MAIL_SWEEP_HOUR: Final[int] = 5
 #: The hour at which questions about threads are asked together, for a user no brief will ask.

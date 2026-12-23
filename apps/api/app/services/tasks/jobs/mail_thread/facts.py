@@ -22,6 +22,7 @@ from app.models.composio_schemas.gmail import GmailAttachmentMetadata, GmailMess
 from app.models.mail_thread_models import MailThread
 from app.models.task_models import TaskAnswer, TaskDocument
 from app.models.user_instructions_models import GLOBAL_INSTRUCTIONS_SCOPE
+from app.services.briefing.held import next_brief_at
 from app.services.calendar_free_times import Span, free_times
 from app.services.canvas_markdown import section_body
 from app.services.composio.custom_tools.gmail_constants import GMAIL_DRAFT_LABEL, GMAIL_SENT_LABEL
@@ -64,6 +65,8 @@ class MailFacts:
     free: list[Span] | None
     #: The address of the mailbox the thread is in, when it is known.
     own_address: str | None
+    #: When the user next hears of everything in their brief; None when they get none.
+    next_brief: datetime | None
 
 
 def thread_of(task: TaskDocument) -> str:
@@ -114,6 +117,7 @@ async def gather(wake: JobRun) -> MailFacts | Nothing:
         about_user=about_user,
         free=free,
         own_address=await _own_address(task),
+        next_brief=await next_brief_at(task.user_id),
     )
 
 

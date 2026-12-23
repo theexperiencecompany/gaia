@@ -31,7 +31,6 @@ from app.core.lazy_loader import providers
 from app.core.provider_registration import unified_shutdown, unified_startup
 from app.db.redis import redis_cache
 from app.helpers.lifespan_helpers import StartupService
-from app.services.tasks.desk_mail_buckets import desk_bucketed_views
 from app.utils.concurrency import reset_captured_loop
 from shared.py.wide_events import spawn_logged_task
 from tests.helpers import captured_wide_event, last_await
@@ -73,15 +72,6 @@ def auto_init_spy() -> Iterator[AsyncMock]:
         stack.enter_context(patch.object(providers, "aget", AsyncMock(return_value=None)))
         stack.enter_context(patch.object(providers, "initialize_auto_providers", spy))
         yield spy
-
-
-async def test_startup_installs_the_desk_bucketer_for_a_task_runs_own_fetch(
-    auto_init_spy: AsyncMock,
-) -> None:
-    with patch(f"{_MOD}.install_fetched_mail_bucketer") as install:
-        await unified_startup()
-
-    install.assert_called_once_with(desk_bucketed_views)
 
 
 class TestBootRegistersTheProviders:
