@@ -10,9 +10,10 @@ import { sendMessage, type View } from "../support/harness";
 import { TURN_MS } from "../support/screen-flows";
 
 // The wall's copy (apps/web/src/features/pricing/constants.ts): one for an
-// account that never paid, one for an account whose subscription ended.
+// account that never paid, one for a subscription that ended, one for a failed payment.
 const NEVER_PAID = "GAIA is paid only";
 const ENDED = "Your subscription ended";
+const PAYMENT_FAILED = "Your last payment didn't go through";
 
 test.describe("subscription", { tags: ["payments"] }, () => {
   test("a free account meets the wall in chat, and it lifts the moment the subscription activates", async ({
@@ -101,5 +102,47 @@ test.describe("subscription", { tags: ["payments"] }, () => {
     await expect(
       screen.getByRole("button", "Resubscribe to GAIA Pro"),
     ).toBeVisible();
+  });
+
+  // The wall used to cover the one page where a failed card can be changed.
+  test("a failed payment leads to the plan page, and chat is back once it is paid", async ({
+    app,
+    browser,
+    dodo,
+    onboardedAccount,
+    request,
+    screen,
+  }) => {
+    const view: View = { app, browser, screen };
+    const plan = planFor(await readPlans(request), "monthly");
+    const subscription = {
+      account: onboardedAccount,
+      checkout: await openCheckout(request, onboardedAccount),
+      plan,
+    };
+    await dodo.deliver(
+      subscriptionEvent("subscription.active", subscription, new Date()),
+    );
+    await dodo.deliver(
+      subscriptionEvent("subscription.on_hold", subscription, new Date(), {
+        status: "on_hold",
+      }),
+    );
+
+    await app.open("/c");
+    const wall = screen.getByRole("heading", PAYMENT_FAILED);
+    await wall.waitFor();
+    await screen.getByRole("button", "Fix payment").click();
+
+    await screen.getByRole("button", "Update payment method").waitFor();
+    await expect(wall).toHaveCount(0);
+
+    // What Dodo sends once the missed payment goes through.
+    await dodo.deliver(
+      subscriptionEvent("subscription.active", subscription, new Date()),
+    );
+    await app.open("/c");
+    await sendMessage(view, "[[say:Paid, and back.]]");
+    await screen.getByText("Paid, and back.").waitFor({ timeout: TURN_MS });
   });
 });
