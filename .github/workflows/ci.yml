@@ -98,6 +98,9 @@ env:
   # Empty on a gitea-mq branch: a batch is one change against master.
   QUEUE_BASE_SHA: ${{ github.event.merge_group.base_sha }}
 
+# Every job's timeout-minutes is about twice its slowest of 40 green runs (December 2026), not
+# a wide safety margin: a change that makes a job slow fails here, not weeks later. Do not raise
+# one to get green; make the job faster (scripts/ci/tests/test_workflow_time_limits.py).
 jobs:
   # ── Detect: the one place this run decides what it has to check ──────────
   # One checkout, one nx-set-shas, one install: the tier, the PR's real base,
@@ -105,7 +108,7 @@ jobs:
   # the reuse plan, and (full tier) the mutation plan.
   detect:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 8
     permissions:
       contents: read
       pull-requests: read
@@ -340,7 +343,7 @@ jobs:
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
       # gitleaks scans the pushed commits on a push (audit.sh secrets).
       PUSH_BEFORE_SHA: ${{ github.event.before }}
-    timeout-minutes: 30
+    timeout-minutes: 10
     permissions:
       contents: read
       statuses: write # a `ci / <area> / <check>` status for each check that did not pass
@@ -419,8 +422,7 @@ jobs:
       # Negated: `cond && '' || x` is always x, since '' is falsy in an expression.
       NO_POST: ${{ !(contains(fromJSON('["pull_request", "merge_group", "push"]'), github.event_name) && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))) && '--no-post' || '' }}
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
-    # 35 for the static checks, plus the schema gates, which take the services lane one at a time.
-    timeout-minutes: 45
+    timeout-minutes: 14
     permissions:
       contents: read
       statuses: write # a `ci / <area> / <check>` status for each check that did not pass
@@ -510,7 +512,7 @@ jobs:
       # Negated: `cond && '' || x` is always x, since '' is falsy in an expression.
       NO_POST: ${{ !(contains(fromJSON('["pull_request", "merge_group", "push"]'), github.event_name) && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))) && '--no-post' || '' }}
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
-    timeout-minutes: 25
+    timeout-minutes: 14
     permissions:
       contents: read
       statuses: write # a `ci / <area> / <check>` status for each check that did not pass
@@ -592,7 +594,7 @@ jobs:
       # Negated: `cond && '' || x` is always x, since '' is falsy in an expression.
       NO_POST: ${{ !(contains(fromJSON('["pull_request", "merge_group", "push"]'), github.event_name) && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))) && '--no-post' || '' }}
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
-    timeout-minutes: 25
+    timeout-minutes: 10
     permissions:
       contents: read
       statuses: write # a `ci / <area> / <check>` status for each check that did not pass
@@ -663,7 +665,7 @@ jobs:
       NO_POST: ${{ !(contains(fromJSON('["pull_request", "merge_group", "push"]'), github.event_name) && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))) && '--no-post' || '' }}
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
       DEAD_CODE_LANE: lint-mixed/dead-code
-    timeout-minutes: 35
+    timeout-minutes: 18
     permissions:
       contents: read
       statuses: write # a `ci / <area> / <check>` status for each check that did not pass
@@ -778,7 +780,7 @@ jobs:
       # As in ts-build-test.
       NO_POST: ${{ !(contains(fromJSON('["pull_request", "merge_group", "push"]'), github.event_name) && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))) && '--no-post' || '' }}
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
-    timeout-minutes: 20
+    timeout-minutes: 10
     permissions:
       contents: read
       statuses: write # a `ci / <area> / <check>` status for each check that did not pass
@@ -844,7 +846,7 @@ jobs:
       # Negated: `cond && '' || x` is always x, since '' is falsy in an expression.
       NO_POST: ${{ !(contains(fromJSON('["pull_request", "merge_group", "push"]'), github.event_name) && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))) && '--no-post' || '' }}
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
-    timeout-minutes: 40
+    timeout-minutes: 20
     permissions:
       contents: read
       statuses: write # a `ci / <area> / <check>` status for each check that did not pass
@@ -904,7 +906,7 @@ jobs:
       # As in ts-build-test.
       NO_POST: ${{ !(contains(fromJSON('["pull_request", "merge_group", "push"]'), github.event_name) && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))) && '--no-post' || '' }}
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
-    timeout-minutes: 20
+    timeout-minutes: 18
     permissions:
       contents: read
       statuses: write # a `ci / <area> / <check>` status for each check that did not pass
@@ -998,7 +1000,7 @@ jobs:
       # Negated: `cond && '' || x` is always x, since '' is falsy in an expression.
       NO_POST: ${{ !(contains(fromJSON('["pull_request", "merge_group", "push"]'), github.event_name) && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))) && '--no-post' || '' }}
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
-    timeout-minutes: 25
+    timeout-minutes: 10
     permissions:
       contents: read
       statuses: write # a `ci / <area> / <check>` status for each check that did not pass
@@ -1349,7 +1351,7 @@ jobs:
     needs: [detect]
     if: ${{ !cancelled() && contains(fromJSON(needs.detect.outputs.jobs), 'web-e2e-screen') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 18
     strategy:
       fail-fast: false
       max-parallel: ${{ github.event_name == 'workflow_dispatch' && 2 || 5 }}
@@ -1442,7 +1444,7 @@ jobs:
     needs: [detect]
     if: ${{ !cancelled() && contains(fromJSON(needs.detect.outputs.jobs), 'bot-harness-e2e') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 16
     strategy:
       fail-fast: false
       max-parallel: ${{ github.event_name == 'workflow_dispatch' && 2 || 5 }}
@@ -1491,7 +1493,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
-    timeout-minutes: 8
+    timeout-minutes: 4
     permissions:
       contents: read
     steps:
@@ -1536,7 +1538,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
-    timeout-minutes: 40
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
