@@ -81,6 +81,7 @@ from app.override.langgraph_bigtool.create_agent import (
     _last_tool_calling_message,
     _log_message_preview,
     _maybe_inject_wrapup,
+    _place_loaded_tools,
     _prepare_fallback,
     _resolve_retrieval_result,
     _retrieval_call_kwargs,
@@ -117,6 +118,18 @@ def dummy_tool_a(query: str) -> str:
 def dummy_tool_b(query: str) -> str:
     """Return a second fixed result for registry tests."""
     return "result_b"
+
+
+@tool
+def late_tool(query: str) -> str:
+    """Return a fixed result; loaded mid-run."""
+    return f"late {query}"
+
+
+@tool
+def later_tool(query: str) -> str:
+    """Return a fixed result; loaded after late_tool."""
+    return f"later {query}"
 
 
 # A model call binds tools only when the agent has some: an empty tools array is a 400.
@@ -1526,7 +1539,7 @@ class TestFallbackPreparation:
     """
 
     def test_a_run_with_no_lane_has_no_fallback_to_prepare(self) -> None:
-        assert _prepare_fallback(_make_llm(), [dummy_tool_a], {}) is None
+        assert _prepare_fallback(_make_llm(), [dummy_tool_a], {}, {}) is None
 
     def test_no_other_configured_provider_means_no_fallback(self) -> None:
         configurable = cast(
@@ -1534,7 +1547,7 @@ class TestFallbackPreparation:
         )
 
         with patch.object(lane_module, "chat_route", lambda _current: None):
-            assert _prepare_fallback(_make_llm(), [dummy_tool_a], configurable) is None
+            assert _prepare_fallback(_make_llm(), [dummy_tool_a], configurable, {}) is None
 
     def test_the_fallback_targets_the_next_provider_with_the_same_tools(self) -> None:
         llm = MagicMock()
@@ -1547,7 +1560,7 @@ class TestFallbackPreparation:
         )
 
         with _next_is_gemini():
-            prepared = _prepare_fallback(llm, [dummy_tool_a], configurable)
+            prepared = _prepare_fallback(llm, [dummy_tool_a], configurable, {})
 
         assert prepared is not None
         factory, fallback_lane = prepared
@@ -1579,7 +1592,7 @@ class TestFallbackPreparation:
 
         with _next_is_gemini():
             prepared = _prepare_fallback(
-                llm, [dummy_tool_a], cast(AgentConfigurable, config["configurable"])
+                llm, [dummy_tool_a], cast(AgentConfigurable, config["configurable"]), {}
             )
 
         assert prepared is not None
@@ -2003,6 +2016,56 @@ class TestToolsToBindOrdering:
         # and the selected id dedupes against the initial binding.
         assert [t.name for t in bound] == ["dummy_tool_b", "dummy_tool_a"]
         assert bound[0] is dummy_tool_b
+
+
+class TestLoadedToolPlacement:
+    """A tool loaded mid-run is offered after the message that ended the thread when it was first offered."""
+
+    THREAD: ClassVar[list[AnyMessage]] = [
+        HumanMessage(content="go", id="ask"),
+        ToolMessage(content="loaded", tool_call_id="c1", id="result"),
+    ]
+
+    @staticmethod
+    def _deps() -> _AgentDeps:
+        return replace(
+            _make_deps(retrieve_tools=dummy_tool_b),
+            tool_registry=_make_tool_registry(dummy_tool_a, dummy_tool_b, late_tool, later_tool),
+        )
+
+    def _placed(
+        self, selected: list[str], earlier: dict[str, str], thread: list[AnyMessage] | None = None
+    ) -> dict[str, str]:
+        state = _make_state(
+            messages=self.THREAD if thread is None else thread, selected_tool_ids=selected
+        )
+        return _place_loaded_tools(self._deps(), {**state, "tool_placements": earlier})
+
+    def test_a_tool_is_placed_at_the_end_of_the_thread_when_it_is_first_offered(self) -> None:
+        assert self._placed(["late_tool"], {}) == {"late_tool": "result"}
+
+    def test_a_placed_tool_stays_where_it_was_as_the_thread_grows(self) -> None:
+        assert self._placed(["late_tool", "later_tool"], {"late_tool": "ask"}) == {
+            "late_tool": "ask",
+            "later_tool": "result",
+        }
+
+    def test_a_tool_whose_message_was_folded_away_is_placed_at_the_end_again(self) -> None:
+        assert self._placed(["late_tool"], {"late_tool": "gone"}) == {"late_tool": "result"}
+
+    def test_a_fixed_tool_or_a_stale_id_is_never_placed(self) -> None:
+        assert self._placed(["dummy_tool_a", "dummy_tool_b", "ghost_id"], {}) == {}
+
+    def test_a_message_without_an_id_is_never_a_place(self) -> None:
+        notice = HumanMessage(content="wrap up")
+
+        assert self._placed(["late_tool"], {}, [*self.THREAD, notice]) == {"late_tool": "result"}
+        assert self._placed(["late_tool"], {}, [notice]) == {}
+
+    def test_a_thread_checkpointed_before_placements_existed_places_its_tools(self) -> None:
+        state = _make_state(messages=self.THREAD, selected_tool_ids=["late_tool"])
+
+        assert _place_loaded_tools(self._deps(), state) == {"late_tool": "result"}
 
 
 class TestLogMessagePreviewDirect:

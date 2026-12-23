@@ -415,6 +415,9 @@ OPENAI_ENCRYPTED_REASONING = "reasoning.encrypted_content"
 # screen in about 2.6 s (prototype bench, .agents/plans/artifacts-openui.md).
 ARTIFACT_MODEL_NAME: Final = "gpt-6-luna"
 ARTIFACT_REASONING_EFFORT: Final = "none"
+# The first GPT version that caches at the breakpoints a request marks; an older one rejects
+# the field with a 400 (gpt-5.5, 5.4, 5.2, 4.1 and 4o, probed live 2026-12-23).
+OPENAI_BREAKPOINT_MIN_VERSION: Final = (5, 6)
 # OpenAI rejects a longer prompt_cache_key with a 400 (string_above_max_length).
 OPENAI_PROMPT_CACHE_KEY_MAX_CHARS = 64
 # OpenCode's gateway 400s (MissingSessionID) a request without this header: it routes by session.

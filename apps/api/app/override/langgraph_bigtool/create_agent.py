@@ -48,7 +48,7 @@ from app.agents.llm.client import (
 )
 from app.agents.llm.lane import ModelLane
 from app.agents.llm.multimodal import MessageContent, extract_text_content
-from app.agents.llm.wire import ModelRunnable, bind_sticky_session
+from app.agents.llm.wire import ModelRunnable, bind_sticky_session, bind_tool_placements
 from app.agents.middleware.completion import (
     playbook_decision_pending,
     playbook_nudges_spent,
@@ -109,9 +109,10 @@ _RETRIEVE_TOOLS_RESPONSE: TypeAdapter[RetrieveToolsResponse] = TypeAdapter(Retri
 
 
 class _ModelReplyUpdate(TypedDict):
-    """What the sync model node writes: pruning tombstones, injected messages and the reply."""
+    """What the sync model node writes: pruning tombstones, injected messages and the reply, and where loaded tools sit."""
 
     messages: list[BaseMessage]
+    tool_placements: dict[str, str]
 
 
 class _ToolResultsUpdate(TypedDict):
@@ -157,15 +158,18 @@ def _configured_model(llm: LanguageModelLike, configurable: dict[str, object]) -
     return cast(BaseChatModel, llm.with_config(configurable=configurable))
 
 
-def _with_tools(model: BaseChatModel, tools: Sequence[BaseTool | dict[str, Any]]) -> ModelRunnable:
+def _with_tools(
+    model: BaseChatModel, tools: Sequence[BaseTool | dict[str, Any]], placements: Mapping[str, str]
+) -> ModelRunnable:
     """Bind tools onto model; with none, the bare model, since providers reject an empty tools array."""
-    return model.bind_tools(tools) if tools else model
+    return bind_tool_placements(model.bind_tools(tools), placements) if tools else model
 
 
 def _prepare_fallback(
     llm: LanguageModelLike,
     tools_to_bind: Sequence[BaseTool | dict[str, Any]],
     model_configurations: AgentConfigurable,
+    placements: Mapping[str, str],
 ) -> tuple[Callable[[], ModelRunnable], "ModelLane"] | None:
     """Rebind this run onto the next configured provider; None if none exists.
 
@@ -181,7 +185,7 @@ def _prepare_fallback(
     # Selected before bind_tools, as the primary is: on the bare alternatives
     # bind_tools binds the DEFAULT provider, re-running the one that just failed.
     bindable = _configured_model(llm, fallback_lane.rebind(model_configurations))
-    return (lambda: _with_tools(bindable, tools_to_bind), fallback_lane)
+    return (lambda: _with_tools(bindable, tools_to_bind, placements), fallback_lane)
 
 
 def _bind_session_id(
@@ -284,33 +288,48 @@ def _maybe_inject_wrapup(state: State, config: RunnableConfig) -> State:
     return {**state, "messages": [*state.get("messages", []), notice]}
 
 
-def _tools_to_bind(deps: _AgentDeps, state: State) -> list[BaseTool]:
-    """Assemble the bound-tool list with a cache-stable ordering.
+def _registered(deps: _AgentDeps, tool_ids: Sequence[str]) -> list[BaseTool]:
+    """Return the tools tool_ids name, less any the registry no longer has: a stale id must not end the run."""
+    return [deps.tool_registry[tool_id] for tool_id in tool_ids if tool_id in deps.tool_registry]
 
-    Fixed tools (retrieve_tools, initial set, middleware) go first as a
-    byte-stable prefix; selected_tool_ids (append-only) go last, so each
-    retrieval extends the tail instead of shifting the prefix and resetting
-    the provider's implicit prompt cache.
+
+def _fixed_tools(deps: _AgentDeps) -> list[BaseTool]:
+    """Return the tools every request of this graph opens with, the same bytes for every user."""
+    return dedupe_tool_bindings(
+        [
+            *([deps.retrieve_tools] if deps.retrieve_tools is not None else []),
+            *_registered(deps, deps.initial_tool_ids or []),
+            *deps.middleware_tools,
+        ]
+    )
+
+
+def _tools_to_bind(deps: _AgentDeps, state: State) -> list[BaseTool]:
+    """Return the fixed tools, then the ones the run loaded, in the order it loaded them."""
+    return dedupe_tool_bindings(
+        [*_fixed_tools(deps), *_registered(deps, state["selected_tool_ids"])]
+    )
+
+
+def _place_loaded_tools(deps: _AgentDeps, state: State) -> dict[str, str]:
+    """Return the message each tool loaded mid-run is offered after, by tool name.
+
+    A provider's cache reuses the bytes a request opens with, and the tools list is the
+    first of them, so growing it re-bills the whole request. A tool is placed at the end of
+    the thread the first time it is offered and stays there; one whose message was folded
+    away is placed at the end again, since the fold already changed what follows the prefix.
     """
-    # Skip unknown ids (a stale id in the append-only selected_tool_ids must
-    # not crash the model invocation) rather than indexing blindly.
-    initial_tools = [
-        deps.tool_registry[tool_id]
-        for tool_id in (deps.initial_tool_ids or [])
-        if tool_id in deps.tool_registry
-    ]
-    selected_tools = [
-        deps.tool_registry[tool_id]
-        for tool_id in state["selected_tool_ids"]
-        if tool_id in deps.tool_registry
-    ]
-    tools_to_bind: list[BaseTool] = []
-    if deps.retrieve_tools is not None:
-        tools_to_bind.append(deps.retrieve_tools)
-    tools_to_bind.extend(initial_tools)
-    tools_to_bind.extend(deps.middleware_tools)
-    tools_to_bind.extend(selected_tools)
-    return dedupe_tool_bindings(tools_to_bind)
+    ids = [message.id for message in state["messages"] if message.id]
+    if not ids:
+        return {}
+    earlier = state.get("tool_placements") or {}
+    standing = {name: place for name, place in earlier.items() if place in set(ids)}
+    fixed = {tool.name for tool in _fixed_tools(deps)}
+    return {
+        tool.name: standing.get(tool.name, ids[-1])
+        for tool in _registered(deps, state["selected_tool_ids"])
+        if tool.name not in fixed
+    }
 
 
 def _stored_comms_content(content: MessageContent) -> MessageContent:
@@ -385,10 +404,11 @@ def _model_node(deps: _AgentDeps) -> RunnableCallable:
         _llm = _configured_model(llm, config.get("configurable", {}))
         model_configurations = agent_configurable(config)
         tools_to_bind = _tools_to_bind(deps, state)
+        placements = _place_loaded_tools(deps, state)
         llm_with_tools = _bind_session_id(
-            _with_tools(_llm, tools_to_bind), model_configurations, deps.agent_name
+            _with_tools(_llm, tools_to_bind, placements), model_configurations, deps.agent_name
         )
-        prepared = _prepare_fallback(llm, tools_to_bind, model_configurations)
+        prepared = _prepare_fallback(llm, tools_to_bind, model_configurations, placements)
         state = _maybe_inject_wrapup(state, config)
         response = invoke_llm(
             llm_with_tools,
@@ -408,7 +428,8 @@ def _model_node(deps: _AgentDeps) -> RunnableCallable:
                 *tombstones,
                 *injected,
                 _finalize_model_response(cast(AIMessage, response), deps.agent_name),
-            ]
+            ],
+            "tool_placements": placements,
         }
 
     async def acall_model(
@@ -427,6 +448,9 @@ def _model_node(deps: _AgentDeps) -> RunnableCallable:
             # no mutate: _after_model_result folds None and [] alike (`or []`).
             middleware_writes = []  # pragma: no mutate
 
+        # Placed once the thread is final for this call, a fold included, and before the
+        # wrap-up notice, which no later request carries.
+        placements = _place_loaded_tools(deps, state)
         state = _maybe_inject_wrapup(state, config)
 
         # The raw bag goes back to LangChain untouched (it owns the keys it
@@ -440,9 +464,9 @@ def _model_node(deps: _AgentDeps) -> RunnableCallable:
             messages: list[AnyMessage], tools: list[BaseTool | dict[str, Any]]
         ) -> AIMessage:
             llm_with_tools = _bind_session_id(
-                _with_tools(_llm, tools), model_configurations, deps.agent_name
+                _with_tools(_llm, tools, placements), model_configurations, deps.agent_name
             )
-            prepared = _prepare_fallback(llm, tools, model_configurations)
+            prepared = _prepare_fallback(llm, tools, model_configurations, placements)
             # LLMAccountingMiddleware already charges this call; auxiliary metering
             # here would book it a second time.
             return cast(
@@ -481,6 +505,7 @@ def _model_node(deps: _AgentDeps) -> RunnableCallable:
         # Build updated state with response for after_model hooks
         updated_state = state.copy()
         updated_state["messages"] = list(state.get("messages", [])) + [response]
+        updated_state["tool_placements"] = placements
 
         # Execute middleware after_model hooks
         if middleware_executor:

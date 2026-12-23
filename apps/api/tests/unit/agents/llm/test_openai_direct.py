@@ -4,10 +4,18 @@ from __future__ import annotations
 
 from collections.abc import Callable
 import json
+from typing import Any, cast
 from unittest.mock import patch
 
 import httpx
-from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage
+from langchain_core.messages import (
+    AIMessage,
+    AIMessageChunk,
+    BaseMessage,
+    HumanMessage,
+    SystemMessage,
+    ToolMessage,
+)
 from langchain_openai import ChatOpenAI
 from pydantic import SecretStr
 import pytest
@@ -20,6 +28,14 @@ from app.models.stream_events import MessageBoundaryPayload
 from app.patches.openai_reasoning_done_patch import apply as apply_reasoning_done
 from app.services.conversation.graph_payloads import GraphStreamState, payloads_for_stream_event
 from app.services.links.placeholders import link_placeholder
+from tests._harness.openai_responses import (
+    Event,
+    OutputItem,
+    call_item,
+    message_item,
+    sse,
+    stream_events,
+)
 
 _ACK = "I’m checking Gmail now and preparing whatever is missing, draft-only."
 
@@ -85,99 +101,138 @@ def test_a_reasoning_client_with_no_chat_settings_still_builds_its_request() -> 
     assert payload["max_output_tokens"] == 64_000
 
 
-# A Responses stream in the shape gpt-5.6-luna sent it (prod replay, 2026-12-03): one
-# message per phase, each opened, streamed as deltas and closed, then the response.
-_RESPONSE = {"id": "resp_1", "object": "response", "created_at": 1, "model": "gpt-5.6-luna"}
+_BREAKPOINT = {"mode": "explicit"}
 
 
-def _sse(event: dict[str, object]) -> bytes:
-    return f"event: {event['type']}\ndata: {json.dumps(event)}\n\n".encode()
+def _tool(name: str) -> dict[str, object]:
+    function = {"name": name, "description": f"{name} it", "parameters": {"type": "object"}}
+    return {"type": "function", "function": function}
 
 
-def _message(output_index: int, phase: str, text: str) -> tuple[list[dict[str, object]], dict]:
-    item_id = f"msg_{output_index}"
-    done = {
-        "id": item_id,
-        "type": "message",
-        "role": "assistant",
-        "status": "completed",
-        "phase": phase,
-        "content": [{"type": "output_text", "text": text, "annotations": []}],
-    }
-    where = {"item_id": item_id, "output_index": output_index, "content_index": 0}
-    events: list[dict[str, object]] = [
-        {
-            "type": "response.output_item.added",
-            "output_index": output_index,
-            "item": {**done, "status": "in_progress", "content": []},
-        },
-        *[
-            {"type": "response.output_text.delta", "delta": delta, "logprobs": [], **where}
-            for delta in (text[:4], text[4:])
-            if delta
-        ],
-        {"type": "response.output_text.done", "text": text, "logprobs": [], **where},
-        {"type": "response.output_item.done", "output_index": output_index, "item": done},
+def _thread() -> list[BaseMessage]:
+    """Build a thread whose tool "late" was loaded by the call that call_1 answers."""
+    call = {"name": "retrieve_tools", "args": {}, "id": "call_1"}
+    return [
+        SystemMessage("static rules", id="static"),
+        SystemMessage("about Ada", id="context"),
+        HumanMessage("go", id="ask"),
+        AIMessage("", tool_calls=[call], id="ai"),
+        ToolMessage("loaded late", tool_call_id="call_1", id="result"),
+        HumanMessage("and then?", id="next"),
     ]
-    return events, done
 
 
-def _call(output_index: int) -> tuple[list[dict[str, object]], dict]:
-    done = {
-        "id": f"fc_{output_index}",
-        "type": "function_call",
-        "status": "completed",
-        "call_id": "call_1",
-        "name": "call_executor",
-        "arguments": '{"task": "check Gmail"}',
-    }
-    events: list[dict[str, object]] = [
-        {
-            "type": "response.output_item.added",
-            "output_index": output_index,
-            "item": {**done, "status": "in_progress", "arguments": ""},
-        },
-        {
-            "type": "response.function_call_arguments.delta",
-            "item_id": done["id"],
-            "output_index": output_index,
-            "delta": done["arguments"],
-        },
-        {"type": "response.output_item.done", "output_index": output_index, "item": done},
+def _offered(payload: dict[str, object]) -> list[object]:
+    return [tool["name"] for tool in cast("list[dict[str, object]]", payload["tools"])]
+
+
+def _request(
+    model: str = "gpt-6-luna", base_url: str | None = None, **bound: Any
+) -> dict[str, Any]:
+    client = ChatOpenAIDirect(
+        model=model,
+        reasoning={"effort": "medium"},
+        api_key=SecretStr("sk-test"),
+        base_url=base_url,
+    )
+    tools = [_tool("fixed"), _tool("late")]
+    return dict(client._get_request_payload(_thread(), tools=tools, **bound))
+
+
+@pytest.mark.parametrize("model", ["gpt-5.6-luna", "gpt-6-luna", "gpt-6.2-sol", "gpt-7"])
+def test_the_static_prompt_ends_the_prefix_every_user_shares(model: str) -> None:
+    items = _request(model)["input"]
+
+    assert items[0]["role"] == "system"
+    assert items[0]["content"] == [
+        {"type": "input_text", "text": "static rules", "prompt_cache_breakpoint": _BREAKPOINT}
     ]
-    return events, done
+    assert "prompt_cache_breakpoint" not in json.dumps(items[1:])
 
 
-def _stream(*outputs: tuple[list[dict[str, object]], dict]) -> list[dict[str, object]]:
-    events: list[dict[str, object]] = [
-        {
-            "type": "response.created",
-            "response": {**_RESPONSE, "status": "in_progress", "output": []},
-        }
-    ]
-    for item_events, _done in outputs:
-        events.extend(item_events)
-    usage = {
-        "input_tokens": 10,
-        "output_tokens": 20,
-        "total_tokens": 30,
-        "input_tokens_details": {"cached_tokens": 0},
-        "output_tokens_details": {"reasoning_tokens": 0},
+@pytest.mark.parametrize(
+    ("model", "base_url"),
+    [
+        ("gpt-5.5", None),
+        ("gpt-5.4-mini", None),
+        ("gpt-4.1-mini", None),
+        ("gpt-4o", None),
+        ("o5-mini", None),
+        ("gpt-6-luna", "https://gateway.example/v1"),
+    ],
+)
+def test_a_model_or_endpoint_without_breakpoints_is_never_sent_one(
+    model: str, base_url: str | None
+) -> None:
+    """OpenAI answers the field on gpt-5.5 and older with a 400, which would fail every call."""
+    assert _request(model, base_url)["input"][0]["content"] == "static rules"
+
+
+def test_a_request_that_opens_on_no_static_prompt_marks_nothing() -> None:
+    client = _client(None)
+
+    for messages in ([HumanMessage("hi")], [SystemMessage(""), HumanMessage("hi")]):
+        assert "prompt_cache_breakpoint" not in json.dumps(client._get_request_payload(messages))
+
+
+def test_a_tool_loaded_mid_run_is_sent_where_it_was_loaded_not_in_the_tools_list() -> None:
+    payload = _request(tool_placements={"late": "result"})
+
+    assert _offered(payload) == ["fixed"]
+    at = [item.get("type") for item in payload["input"]].index("additional_tools")
+    assert payload["input"][at - 1]["type"] == "function_call_output"
+    assert payload["input"][at] == {
+        "type": "additional_tools",
+        "role": "developer",
+        "tools": [{"type": "function", **cast("dict[str, Any]", _tool("late")["function"])}],
     }
-    final = {**_RESPONSE, "status": "completed", "output": [d for _e, d in outputs], "usage": usage}
-    events.append({"type": "response.completed", "response": final})
-    return [{**event, "sequence_number": n} for n, event in enumerate(events)]
+    assert payload["input"][at + 1]["content"] == "and then?"
+    assert "tool_placements" not in payload
 
 
-def _wire(events: list[dict[str, object]]) -> Callable[[httpx.Request], httpx.Response]:
+def test_a_placed_tool_leaves_every_other_item_as_it_was() -> None:
+    placed = [
+        item
+        for item in _request(tool_placements={"late": "result"})["input"]
+        if item.get("type") != "additional_tools"
+    ]
+
+    assert placed == _request()["input"]
+
+
+def test_tools_loaded_at_one_message_arrive_together_in_loading_order() -> None:
+    client = _client({"effort": "medium"})
+    tools = [_tool(name) for name in ("fixed", "a", "b", "c")]
+
+    payload = client._get_request_payload(
+        _thread(), tools=tools, tool_placements={"b": "result", "a": "result", "c": "ask"}
+    )
+
+    loaded = [
+        [tool["name"] for tool in cast("list[dict[str, object]]", item["tools"])]
+        for item in cast("list[dict[str, object]]", payload["input"])
+        if item.get("type") == "additional_tools"
+    ]
+    assert loaded == [["c"], ["b", "a"]]
+
+
+@pytest.mark.parametrize("placements", [{"late": "folded-away"}, {"unknown": "result"}, {}])
+def test_a_tool_with_no_place_left_stays_in_the_tools_list(placements: dict[str, str]) -> None:
+    payload = _request(tool_placements=placements)
+
+    assert _offered(payload) == ["fixed", "late"]
+    assert "additional_tools" not in json.dumps(payload["input"])
+
+
+def _wire(events: list[Event]) -> Callable[[httpx.Request], httpx.Response]:
     def reply(_request: httpx.Request) -> httpx.Response:
-        body = b"".join(_sse(event) for event in events)
+        body = b"".join(sse(event) for event in events)
         return httpx.Response(200, content=body, headers={"content-type": "text/event-stream"})
 
     return reply
 
 
-async def _read(events: list[dict[str, object]]) -> tuple[str, AIMessageChunk]:
+async def _read(events: list[Event]) -> tuple[str, AIMessageChunk]:
     """Return the text a caller streamed and the message the chunks merge into."""
     client = ChatOpenAIDirect(
         model="gpt-5.6-luna",
@@ -197,7 +252,7 @@ async def _read(events: list[dict[str, object]]) -> tuple[str, AIMessageChunk]:
 
 async def test_a_preamble_the_final_answer_repeats_is_said_once_4def02d6() -> None:
     streamed, merged = await _read(
-        _stream(_message(0, "commentary", _ACK), _message(1, "final_answer", _ACK))
+        stream_events(message_item(0, "commentary", _ACK), message_item(1, "final_answer", _ACK))
     )
 
     assert streamed == _ACK
@@ -206,7 +261,9 @@ async def test_a_preamble_the_final_answer_repeats_is_said_once_4def02d6() -> No
 
 async def test_a_final_answer_replaces_a_preamble_that_differs() -> None:
     streamed, merged = await _read(
-        _stream(_message(0, "commentary", "Let me look."), _message(1, "final_answer", _ACK))
+        stream_events(
+            message_item(0, "commentary", "Let me look."), message_item(1, "final_answer", _ACK)
+        )
     )
 
     assert streamed == _ACK
@@ -214,7 +271,7 @@ async def test_a_final_answer_replaces_a_preamble_that_differs() -> None:
 
 
 async def test_a_preamble_beside_a_call_is_said() -> None:
-    streamed, merged = await _read(_stream(_message(0, "commentary", _ACK), _call(1)))
+    streamed, merged = await _read(stream_events(message_item(0, "commentary", _ACK), call_item(1)))
 
     assert streamed == _ACK
     assert extract_text_content(merged.content) == _ACK
@@ -223,17 +280,15 @@ async def test_a_preamble_beside_a_call_is_said() -> None:
 
 async def test_an_empty_final_answer_leaves_the_preamble_as_the_reply() -> None:
     streamed, merged = await _read(
-        _stream(_message(0, "commentary", _ACK), _message(1, "final_answer", ""))
+        stream_events(message_item(0, "commentary", _ACK), message_item(1, "final_answer", ""))
     )
 
     assert streamed == _ACK
     assert extract_text_content(merged.content).strip() == _ACK
 
 
-def _unstreamed(
-    *outputs: tuple[list[dict[str, object]], dict], seen: list[httpx.Request] | None = None
-) -> ChatOpenAIDirect:
-    completed = _stream(*outputs)[-1]
+def _unstreamed(*outputs: OutputItem, seen: list[httpx.Request] | None = None) -> ChatOpenAIDirect:
+    completed = stream_events(*outputs)[-1]
 
     def reply(request: httpx.Request) -> httpx.Response:
         if seen is not None:
@@ -250,7 +305,7 @@ def _unstreamed(
 
 async def test_an_unstreamed_reply_drops_the_preamble_its_final_answer_replaces() -> None:
     client = _unstreamed(
-        _message(0, "commentary", "Let me look."), _message(1, "final_answer", _ACK)
+        message_item(0, "commentary", "Let me look."), message_item(1, "final_answer", _ACK)
     )
 
     reply = await client.ainvoke([HumanMessage("I do not see my drafts")])
@@ -259,7 +314,7 @@ async def test_an_unstreamed_reply_drops_the_preamble_its_final_answer_replaces(
 
 
 async def test_an_unstreamed_preamble_beside_a_call_is_kept() -> None:
-    reply = await _unstreamed(_message(0, "commentary", _ACK), _call(1)).ainvoke(
+    reply = await _unstreamed(message_item(0, "commentary", _ACK), call_item(1)).ainvoke(
         [HumanMessage("I do not see my drafts")]
     )
 
@@ -269,7 +324,7 @@ async def test_an_unstreamed_preamble_beside_a_call_is_kept() -> None:
 
 async def test_an_unstreamed_empty_final_answer_keeps_the_preamble() -> None:
     reply = await _unstreamed(
-        _message(0, "commentary", _ACK), _message(1, "final_answer", "")
+        message_item(0, "commentary", _ACK), message_item(1, "final_answer", "")
     ).ainvoke([HumanMessage("I do not see my drafts")])
 
     assert extract_text_content(reply.content).strip() == _ACK
@@ -277,28 +332,34 @@ async def test_an_unstreamed_empty_final_answer_keeps_the_preamble() -> None:
 
 async def test_an_unstreamed_call_sends_its_arguments() -> None:
     seen: list[httpx.Request] = []
-    client = _unstreamed(_message(0, "final_answer", _ACK), seen=seen)
+    client = _unstreamed(message_item(0, "final_answer", _ACK), seen=seen)
 
     await client.ainvoke([HumanMessage("hi")], prompt_cache_key="thread-1")
 
     assert json.loads(seen[0].content)["prompt_cache_key"] == "thread-1"
 
 
-def _reasoning(output_index: int) -> tuple[list[dict[str, object]], dict]:
-    done = {"id": f"rs_{output_index}", "type": "reasoning", "summary": []}
-    added = {"type": "response.output_item.added", "output_index": output_index, "item": done}
-    return [
-        added,
-        {"type": "response.output_item.done", "output_index": output_index, "item": done},
-    ], done
+def _reasoning(output_index: int) -> OutputItem:
+    done: dict[str, object] = {"id": f"rs_{output_index}", "type": "reasoning", "summary": []}
+    added: Event = {
+        "type": "response.output_item.added",
+        "output_index": output_index,
+        "item": done,
+    }
+    closed: Event = {
+        "type": "response.output_item.done",
+        "output_index": output_index,
+        "item": done,
+    }
+    return OutputItem([added, closed], done)
 
 
 async def test_a_thinking_lanes_reasoning_does_not_unhold_a_preamble() -> None:
     streamed, merged = await _read(
-        _stream(
+        stream_events(
             _reasoning(0),
-            _message(1, "commentary", "Let me look."),
-            _message(2, "final_answer", _ACK),
+            message_item(1, "commentary", "Let me look."),
+            message_item(2, "final_answer", _ACK),
         )
     )
 
@@ -307,13 +368,13 @@ async def test_a_thinking_lanes_reasoning_does_not_unhold_a_preamble() -> None:
 
 
 async def test_a_lone_final_answer_streams_as_it_arrives() -> None:
-    streamed, merged = await _read(_stream(_message(0, "final_answer", _ACK)))
+    streamed, merged = await _read(stream_events(message_item(0, "final_answer", _ACK)))
 
     assert streamed == _ACK
     assert extract_text_content(merged.content) == _ACK
 
 
-def _streaming_client(events: list[dict[str, object]]) -> ChatOpenAIDirect:
+def _streaming_client(events: list[Event]) -> ChatOpenAIDirect:
     return ChatOpenAIDirect(
         model="gpt-5.6-luna",
         reasoning_effort="none",
@@ -325,7 +386,7 @@ def _streaming_client(events: list[dict[str, object]]) -> ChatOpenAIDirect:
 
 async def test_every_streamed_chunk_carries_the_id_its_message_ends_with() -> None:
     """Regression: only response.created named the response, so text held by chunk id never met its message."""
-    client = _streaming_client(_stream(_message(0, "final_answer", _ACK)))
+    client = _streaming_client(stream_events(message_item(0, "final_answer", _ACK)))
     chunks = [chunk async for chunk in client.astream([HumanMessage("hi")])]
     merged = chunks[0]
     for chunk in chunks[1:]:
@@ -339,7 +400,9 @@ async def test_a_reply_ending_on_a_link_is_said_before_its_message_closes() -> N
     placeholder = link_placeholder(
         RecordTarget(type=ShortLinkTargetType.OPENUI_ARTIFACT, id="art_1")
     )
-    client = _streaming_client(_stream(_message(0, "final_answer", f"Open {placeholder}")))
+    client = _streaming_client(
+        stream_events(message_item(0, "final_answer", f"Open {placeholder}"))
+    )
     state = GraphStreamState()
     node_run = {"langgraph_checkpoint_ns": "agent:1"}
     payloads: list[StreamPayload] = []
@@ -365,7 +428,9 @@ async def test_a_reply_ending_on_a_link_is_said_before_its_message_closes() -> N
 async def test_a_held_preamble_still_shows_the_stream_alive() -> None:
     """Regression: a long held preamble streamed nothing, so the stall deadline fired on a live stream."""
     client = _streaming_client(
-        _stream(_message(0, "commentary", "Let me look."), _message(1, "final_answer", _ACK))
+        stream_events(
+            message_item(0, "commentary", "Let me look."), message_item(1, "final_answer", _ACK)
+        )
     )
     before_answer = 0
     ids: set[str | None] = set()
@@ -382,7 +447,7 @@ async def test_a_held_preamble_still_shows_the_stream_alive() -> None:
 
 async def test_an_unstreamed_replaced_preamble_leaves_the_generation_text_too() -> None:
     client = _unstreamed(
-        _message(0, "commentary", "Let me look."), _message(1, "final_answer", _ACK)
+        message_item(0, "commentary", "Let me look."), message_item(1, "final_answer", _ACK)
     )
 
     result = await client.agenerate([[HumanMessage("I do not see my drafts")]])
@@ -393,7 +458,9 @@ async def test_an_unstreamed_replaced_preamble_leaves_the_generation_text_too() 
 
 async def test_a_blank_final_answer_does_not_replace_a_worded_preamble() -> None:
     streamed, merged = await _read(
-        _stream(_message(0, "commentary", "Let me look."), _message(1, "final_answer", " \n"))
+        stream_events(
+            message_item(0, "commentary", "Let me look."), message_item(1, "final_answer", " \n")
+        )
     )
 
     assert streamed.strip() == "Let me look."
@@ -402,17 +469,17 @@ async def test_a_blank_final_answer_does_not_replace_a_worded_preamble() -> None
 
 async def test_an_unstreamed_blank_final_answer_does_not_replace_a_worded_preamble() -> None:
     reply = await _unstreamed(
-        _message(0, "commentary", "Let me look."), _message(1, "final_answer", " \n")
+        message_item(0, "commentary", "Let me look."), message_item(1, "final_answer", " \n")
     ).ainvoke([HumanMessage("hi")])
 
     assert extract_text_content(reply.content).strip() == "Let me look."
 
 
-def _reasoning_streamed(output_index: int) -> tuple[list[dict[str, object]], dict]:
+def _reasoning_streamed(output_index: int) -> OutputItem:
     """Build a streamed reasoning item: partial encrypted content when added, whole when done."""
-    item = {"id": f"rs_{output_index}", "type": "reasoning", "summary": []}
+    item: dict[str, object] = {"id": f"rs_{output_index}", "type": "reasoning", "summary": []}
     done = {**item, "encrypted_content": "whole-reasoning"}
-    events: list[dict[str, object]] = [
+    events: list[Event] = [
         {
             "type": "response.output_item.added",
             "output_index": output_index,
@@ -420,13 +487,13 @@ def _reasoning_streamed(output_index: int) -> tuple[list[dict[str, object]], dic
         },
         {"type": "response.output_item.done", "output_index": output_index, "item": done},
     ]
-    return events, done
+    return OutputItem(events, done)
 
 
 async def test_a_thinking_lane_replays_its_reasoning_as_completed_not_as_first_sent() -> None:
     """Regression: with store off, replay carried the reasoning item's partial encrypted content."""
     apply_reasoning_done()
-    _streamed, merged = await _read(_stream(_reasoning_streamed(0), _call(1)))
+    _streamed, merged = await _read(stream_events(_reasoning_streamed(0), call_item(1)))
 
     (reasoning,) = [
         b for b in merged.content if isinstance(b, dict) and b.get("type") == "reasoning"
@@ -441,7 +508,9 @@ async def test_a_thinking_lane_replays_its_reasoning_as_completed_not_as_first_s
 
 def test_stop_sequences_are_handed_to_the_request_builder() -> None:
     client = _client(None)
-    with patch.object(ChatOpenAI, "_get_request_payload", autospec=True, return_value={}) as build:
+    with patch.object(
+        ChatOpenAI, "_get_request_payload", autospec=True, return_value={"input": []}
+    ) as build:
         client._get_request_payload([HumanMessage("hi")], stop=["END"])
 
     assert build.call_args.kwargs["stop"] == ["END"]

@@ -321,7 +321,11 @@ class TestSpawnSubagentTool:
 
 
 class TestSpawnToolInheritance:
-    """Under integration activation the executor binds an integration's tools in its own turn and delegates bulky work to a spawn, so those tools have to ride into the spawn — both as the child's starting bind set and, crucially, in the runtime that keys the (cached) spawn graph, or a graph compiled before the activation would reject them as out of scope."""
+    """A spawn gets the tools its parent activated as loaded tools, never in the fixed set every spawn shares.
+
+    The fixed tools open the request, so one that varied by parent would give each spawn its
+    own prompt-cache prefix, and a graph of its own to compile.
+    """
 
     async def test_inherits_parent_tools_when_enabled(self):
         mw = _ready_middleware(inherit_parent_tools=True, excluded_tool_names={"handoff"})
@@ -336,9 +340,8 @@ class TestSpawnToolInheritance:
 
         # Orchestration tools drop; the integration tools carry over.
         assert ctx.initial_state["selected_tool_ids"] == ["gmail_send", "read"]
-        runtime = mw._spawn_graph_provider.await_args.kwargs["runtime"]
-        assert "gmail_send" in runtime.initial_tool_names
-        assert "handoff" not in runtime.initial_tool_names
+        assert mw._spawn_graph_provider.await_args.kwargs["runtime"] is mw._tool_runtime_config
+        assert "gmail_send" not in mw._tool_runtime_config.initial_tool_names
 
     async def test_no_inheritance_when_disabled(self):
         mw = _ready_middleware(excluded_tool_names={"handoff"})
@@ -352,8 +355,6 @@ class TestSpawnToolInheritance:
             )
 
         assert ctx.initial_state["selected_tool_ids"] == []
-        runtime = mw._spawn_graph_provider.await_args.kwargs["runtime"]
-        assert "gmail_send" not in runtime.initial_tool_names
 
 
 # ---------------------------------------------------------------------------

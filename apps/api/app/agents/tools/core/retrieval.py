@@ -10,7 +10,7 @@ This module provides the retrieve_tools function factory that supports:
 
 import asyncio
 from collections import Counter
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence, Set as AbstractSet
 from dataclasses import dataclass, field
 import json
 import textwrap
@@ -1055,7 +1055,7 @@ _NO_USABLE_ARGUMENT_HINT = (
 def _triage_exact_names(
     exact_tool_names: list[str],
     tool_registry: ToolRegistry,
-    bindable_set: set[str],
+    bindable_set: AbstractSet[str],
     global_tool_names: set[str],
     mcp_tool_names: set[str],
     include_desktop: bool,
@@ -1170,7 +1170,7 @@ async def _rescue_catalog_slugs(user_id: str, unknown: list[str]) -> tuple[list[
 def _split_proxied(
     tool_registry: ToolRegistry,
     names: list[str],
-    bindable_set: set[str],
+    bindable_set: AbstractSet[str],
     mcp_tool_names: set[str],
 ) -> tuple[list[str], list[str]]:
     """Split validated names into execute-proxied integration tools and bindable internal tools.
@@ -1195,7 +1195,7 @@ async def _bind_exact_tools(
     tool_registry: ToolRegistry,
     global_tool_names: set[str],
     exact_tool_names: list[str],
-    bindable_tool_names: set[str] | None,
+    bindable_tool_names: AbstractSet[str] | None,
 ) -> RetrieveToolsResult:
     """Binding mode: bind internal tools, return schema docs for integration tools."""
     # Validate against the agent's scoped set, not the global registry —
@@ -1416,7 +1416,7 @@ def get_retrieve_tools_function(
     tool_space: str = "general",
     include_subagents: bool = True,
     limit: int = 25,
-    bindable_tool_names: set[str] | None = None,
+    bindable_tool_names: AbstractSet[str] | None = None,
 ) -> Callable[..., Awaitable[RetrieveToolsResult]]:
     """Get a retrieve_tools function configured for specific context.
 

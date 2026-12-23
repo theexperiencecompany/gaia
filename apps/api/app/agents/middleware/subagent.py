@@ -308,24 +308,12 @@ class SubagentMiddleware(AgentMiddleware[SubagentState, Any]):
 
         middleware_factory = self._spawn_middleware_factory
         tool_space = self._tool_space
-        # Seed initial_tool_names, not just state: the spawn graph is cached with
-        # its bindable set frozen at compile time, so this changes the cache key
-        # (see spawn_agent._cache_key) for a fresh graph holding the tools.
-        runtime = self._tool_runtime_config
-        if inherited:
-            runtime = replace(
-                runtime,
-                initial_tool_names=[
-                    *runtime.initial_tool_names,
-                    *(n for n in inherited if n not in runtime.initial_tool_names),
-                ],
-            )
         graph = await self._spawn_graph_provider(
             llm=self._llm,
             registry=self._tool_registry or {t.name: t for t in self._available_tools},
             excluded_tool_names=self._excluded_tools,
             tool_space=tool_space,
-            runtime=runtime,
+            runtime=self._tool_runtime_config,
             middleware_factory=lambda: middleware_factory(tool_space),
         )
 
@@ -382,9 +370,8 @@ class SubagentMiddleware(AgentMiddleware[SubagentState, Any]):
                 # The integrations it was spawned with read as its own first activations.
                 "messages": [*messages, *preloaded_messages],
                 "todos": [],
-                # Empty unless inheriting: spawn binds its minimal set, retrieves
-                # the rest on demand; activated parent tools are seeded here and
-                # in initial_tool_names above, which makes them bindable.
+                # Empty unless inheriting: every spawn binds the same minimal set, so all
+                # of them share one cached prefix, and loads the parent's activated tools.
                 "selected_tool_ids": inherited,
             },
             user_id=user_id,

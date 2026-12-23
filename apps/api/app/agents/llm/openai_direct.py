@@ -3,21 +3,128 @@
 A gpt-5.x response can hold a "commentary" preamble and a "final_answer", often the same
 sentence; chat completions joins them with a newline. Responses labels each phase, and
 this client says a preamble only when no final answer replaces it.
+
+It also shapes a request for OpenAI's prompt cache, which reuses only a prefix some earlier
+request ended a breakpoint at. The tools and static prompt end in one, so every user reads
+the same copy, and a tool loaded mid-run is sent where it was loaded, never in the tools
+list that opens the request (docs/llm-cache-measurements.md).
 """
 
-from collections.abc import AsyncIterator, Iterator, Sequence
+from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
+import re
 from typing import Literal, cast, override
+from urllib.parse import urlparse
 
 from langchain_core.callbacks import AsyncCallbackManagerForLLMRun, CallbackManagerForLLMRun
 from langchain_core.language_models import LanguageModelInput
-from langchain_core.messages import AIMessageChunk, BaseMessage
+from langchain_core.messages import AIMessageChunk, BaseMessage, SystemMessage
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 from langchain_openai import ChatOpenAI
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
-from app.constants.llm import OPENAI_AGENT_MAX_OUTPUT_TOKENS, OPENAI_ENCRYPTED_REASONING
+from app.constants.llm import (
+    OPENAI_AGENT_MAX_OUTPUT_TOKENS,
+    OPENAI_BREAKPOINT_MIN_VERSION,
+    OPENAI_ENCRYPTED_REASONING,
+)
 
 _Phase = Literal["commentary", "final_answer"]
+
+#: The major and minor version a GPT model id opens with ("gpt-6-luna", "gpt-5.6-luna").
+_GPT_VERSION = re.compile(r"gpt-(\d+)(?:\.(\d+))?")
+#: Marks the end of the prefix OpenAI may keep and serve to later requests.
+_CACHE_BREAKPOINT: JsonValue = {"mode": "explicit"}
+#: Key of the block that holds a message's place in the input until its loaded tools go there.
+_TOOLS_LOADED_HERE = "tools_loaded_here"
+
+
+def is_openai_host(base_url: str | None) -> bool:
+    """Whether a client's base URL is unset (the SDK default) or OpenAI's own API."""
+    return base_url is None or urlparse(base_url).hostname == "api.openai.com"
+
+
+def _takes_breakpoints(model: str) -> bool:
+    version = _GPT_VERSION.match(model)
+    return (
+        version is not None
+        and (int(version[1]), int(version[2] or 0)) >= OPENAI_BREAKPOINT_MIN_VERSION
+    )
+
+
+def _with_tool_places(
+    messages: Sequence[BaseMessage], placements: Mapping[str, str]
+) -> list[BaseMessage]:
+    """Return messages with a stand-in after each one tools were loaded at, naming those tools.
+
+    A stand-in is a system message of one text block: langchain sends such a block as written,
+    and as one input item, so the item it becomes is found again in the built request.
+    """
+    placed: list[BaseMessage] = []
+    for message in messages:
+        placed.append(message)
+        names = [name for name, message_id in placements.items() if message_id == message.id]
+        if names:
+            block: dict[str, object] = {"type": "input_text", _TOOLS_LOADED_HERE: names}
+            placed.append(SystemMessage(content=[block]))
+    return placed
+
+
+def _items(value: JsonValue) -> list[JsonValue]:
+    return value if isinstance(value, list) else []
+
+
+def _loaded_here(item: JsonValue) -> list[str] | None:
+    """Return the tool names a stand-in holds, or None for any other input item."""
+    blocks = _items(item.get("content")) if isinstance(item, dict) else []
+    if not blocks or not isinstance(blocks[0], dict) or _TOOLS_LOADED_HERE not in blocks[0]:
+        return None
+    return [name for name in _items(blocks[0][_TOOLS_LOADED_HERE]) if isinstance(name, str)]
+
+
+def _tool_name(tool: JsonValue) -> str | None:
+    name = tool.get("name") if isinstance(tool, dict) else None
+    return name if isinstance(name, str) else None
+
+
+def _place_loaded_tools(payload: dict[str, JsonValue]) -> None:
+    """Move each tool a stand-in names out of the tools list, to that stand-in's place in the input."""
+    offered = _items(payload.get("tools"))
+    by_name = {_tool_name(tool): tool for tool in offered}
+    moved: set[str | None] = set()
+    shaped: list[JsonValue] = []
+    for item in _items(payload["input"]):
+        names = _loaded_here(item)
+        if names is None:
+            shaped.append(item)
+            continue
+        loaded = [name for name in names if name in by_name]
+        if loaded:
+            tools = [by_name[name] for name in loaded]
+            shaped.append({"type": "additional_tools", "role": "developer", "tools": tools})
+            moved.update(loaded)
+    payload["input"] = shaped
+    if moved:
+        payload["tools"] = [tool for tool in offered if _tool_name(tool) not in moved]
+
+
+def _end_shared_prefix(payload: dict[str, JsonValue]) -> None:
+    """Mark the end of the leading system message, the last thing every user's request shares."""
+    items = _items(payload["input"])
+    first = items[0] if items else None
+    if not isinstance(first, dict) or first.get("role") != "system":
+        return
+    content = first.get("content")
+    if isinstance(content, str) and content:
+        items[0] = {
+            **first,
+            "content": [
+                {
+                    "type": "input_text",
+                    "text": content,
+                    "prompt_cache_breakpoint": _CACHE_BREAKPOINT,
+                }
+            ],
+        }
 
 
 class _TextBlock(BaseModel):
@@ -133,18 +240,32 @@ class ChatOpenAIDirect(ChatOpenAI):
     store: bool | None = False
     include: list[str] | None = Field(default_factory=lambda: [OPENAI_ENCRYPTED_REASONING])
 
+    @property
+    def marks_shared_prefix(self) -> bool:
+        """Whether this client's endpoint and model cache at the breakpoints a request marks."""
+        return is_openai_host(self.openai_api_base) and _takes_breakpoints(self.model_name)
+
     @override
     def _get_request_payload(
         self,
         input_: LanguageModelInput,
         *,
         stop: list[str] | None = None,
+        tool_placements: Mapping[str, str] | None = None,
         **kwargs: object,
     ) -> dict[str, JsonValue]:
+        """Build the request; tool_placements maps a tool loaded mid-run to the id of the message it follows."""
+        messages = self._convert_input(input_).to_messages()
+        if tool_placements:
+            messages = _with_tool_places(messages, tool_placements)
         # cast: langchain returns an unparametrized dict of the JSON request body.
         payload = cast(
-            "dict[str, JsonValue]", super()._get_request_payload(input_, stop=stop, **kwargs)
+            "dict[str, JsonValue]", super()._get_request_payload(messages, stop=stop, **kwargs)
         )
+        if tool_placements:
+            _place_loaded_tools(payload)
+        if self.marks_shared_prefix:
+            _end_shared_prefix(payload)
         if self.reasoning is not None:
             # The lane's reasoning replaces comms' effort; a thinking model rejects temperature,
             # and its reasoning tokens count against the cap.
