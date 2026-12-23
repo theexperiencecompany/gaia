@@ -691,6 +691,12 @@ class TestSpawnRunsInTheBackgroundByDefault:
         content = _tool_message(result).content
         assert "started in the background" in content
         assert subagent_row_id("call_bg") in content
+        # What steers a running spawn is loaded by the spawn that needs steering.
+        assert result.update["selected_tool_ids"] == [
+            "list_running_subagents",
+            "message_subagent",
+            "cancel_subagent",
+        ]
         start.assert_called_once()
         # Nothing ran inside the executor's tool call: the run belongs to the task.
         h.execute.assert_not_awaited()
@@ -711,6 +717,7 @@ class TestSpawnRunsInTheBackgroundByDefault:
             )
 
         assert _tool_message(result).content == "the summary"
+        assert "selected_tool_ids" not in result.update
         start.assert_not_called()
 
 

@@ -33,6 +33,7 @@ from app.agents.core.agent_utils import IntegrationMetadata, StreamWriterCallabl
 from app.agents.core.background.run_stop import stop_requested
 from app.agents.core.background.session import claim_tool_output, note_tool_output_owner
 from app.agents.core.background.subagent_channel import SubagentCancel
+from app.agents.core.delegation_window import asks_for_playbook
 from app.agents.core.graph_manager import (
     CompiledAgentGraph,
     GraphManager,
@@ -56,6 +57,7 @@ from app.config.langfuse import emit_finish_observation
 from app.constants.agents import (
     DONE_EVIDENCE_RULE,
     NO_ANSWER_NOTICE,
+    PLAYBOOK_TOOL_NAMES,
     RUN_STALLED_NOTICE,
     TIME_HORIZON_BRIEF,
     AgentTag,
@@ -1205,7 +1207,11 @@ async def prepare_executor_execution(
         config=config,
         configurable=new_configurable,
         integration_id=EXECUTOR_INTEGRATION_ID,
-        initial_state={"messages": messages, "todos": []},
+        initial_state={
+            "messages": messages,
+            "todos": [],
+            "selected_tool_ids": list(PLAYBOOK_TOOL_NAMES) if asks_for_playbook(task) else [],
+        },
         user_id=user_id,
         stream_id=stream_id,
     ), None

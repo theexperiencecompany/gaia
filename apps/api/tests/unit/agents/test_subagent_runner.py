@@ -56,6 +56,7 @@ from app.agents.llm.lane import AgentRole
 from app.agents.prompts.workflow_prompts import WORKFLOW_DELIVERY_SECTIONS
 from app.constants.agents import (
     NO_ANSWER_NOTICE,
+    PLAYBOOK_CHECK_TAG,
     RUN_STALLED_NOTICE,
     AgentTag,
     wrap_agent_payload,
@@ -1284,6 +1285,37 @@ class TestPrepareExecutorExecution:
         ctx = mock_assemble.call_args.args[0]
         assert ctx.request_query == "can you book our usual table for Friday?"
         assert ctx.query == "book the usual table"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("task", "loaded"),
+        [
+            (
+                f"triage the inbox\n\n{PLAYBOOK_CHECK_TAG}\nDecide on the playbook.",
+                [
+                    "read_run_record",
+                    "read_playbook",
+                    "write_playbook",
+                    "decline_playbook",
+                    "disable_playbook",
+                ],
+            ),
+            (f"explain what {PLAYBOOK_CHECK_TAG} means", []),
+        ],
+        ids=["asked to decide", "only quotes the tag"],
+    )
+    async def test_a_run_asked_to_decide_on_a_playbook_opens_holding_its_tools(
+        self, task: str, loaded: list[str]
+    ):
+        build_config = AsyncMock(return_value={"configurable": {"thread_id": "executor_t1"}})
+        graph, config, system, context = self._prepare_patches(build_config)
+        with graph, config, system, context:
+            ctx, error = await prepare_executor_execution(
+                task=task, configurable={"user_id": "u1", "thread_id": "t1", "email": "t@t.com"}
+            )
+
+        assert error is None and ctx is not None and ctx.initial_state is not None
+        assert ctx.initial_state["selected_tool_ids"] == loaded
 
     @pytest.mark.asyncio
     async def test_the_dev_executor_model_comms_stashed_becomes_this_runs_dev_option(self):

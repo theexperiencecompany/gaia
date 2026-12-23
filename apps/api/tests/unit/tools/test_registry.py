@@ -1109,7 +1109,7 @@ class TestInitializeCategories:
     ) -> None:
         names = {tool.name for tool in registry._categories["playbooks"].tools}
 
-        assert names == PLAYBOOK_TOOL_NAMES
+        assert names == set(PLAYBOOK_TOOL_NAMES)
         assert "read_run_record" in names
 
     def test_playbook_tools_are_curated_as_non_destructive(self, registry: ToolRegistry) -> None:
