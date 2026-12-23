@@ -465,8 +465,6 @@ class UserDocument(StoredDocument, HoldsQuietHours):
     memory_backfilled: datetime | None = None
     last_inactive_email_sent: datetime | None = None
     inactive_email_count: Int32 = 0
-    # Usage-limit upsell email dedupe (1/week — see send_limit_reached_email).
-    last_limit_email_sent: datetime | None = None
     # Best activity-badge tier ever reached (monotonic; drives first-time
     # promotion emails — see usage_activity.sync_activity_tiers).
     highest_activity_tier: BadgeTier | None = None
@@ -564,7 +562,6 @@ class AuthenticatedUser(BaseModel):
     memory_backfilled: datetime | None = None
     last_inactive_email_sent: datetime | None = None
     inactive_email_count: int | None = None
-    last_limit_email_sent: datetime | None = None
     highest_activity_tier: BadgeTier | None = None
     highest_activity_tier_at: datetime | None = None
     nurture: NurtureState | None = None

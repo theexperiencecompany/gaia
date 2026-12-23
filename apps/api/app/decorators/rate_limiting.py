@@ -42,11 +42,10 @@ from app.services.cost_budget import (
     is_monthly_budget_exhausted,
     monthly_allowance_window,
 )
-from app.services.limit_upsell import (
+from app.services.limit_hits import (
     LimitHitOrigin,
     capture_limit_hit,
     current_limit_origin,
-    schedule_limit_upsell,
 )
 from app.services.payments.payment_service import payment_service
 from app.services.turn_timings import TurnStep, turn_step
@@ -395,12 +394,12 @@ class LangChainRateLimitError(Exception):
         plan_required = resolved_detail.get("plan_required")
         if plan_required:
             message += f" Upgrade to {plan_required.upper()} for higher limits."
-        # A wall with no way past it reads as a dead end, so a free user's limit
-        # message names the tool that mints their checkout link. The agent decides
-        # whether an upsell fits the moment — no link is created unless it does.
+        # A wall with no way past it reads as a dead end, so without Pro the limit
+        # message names the tool that mints a checkout link. The agent decides
+        # whether to offer it: no link is created unless it does.
         if resolved_detail.get("current_plan") == PlanType.FREE.value:
             message += (
-                " This user is on the free plan: offer to upgrade them and call "
+                " This user does not have Pro: offer it to them and call "
                 "`create_upgrade_link` for a checkout link if they want it."
             )
 
@@ -468,7 +467,6 @@ async def _check_cost_budget(
             feature_key=feature_key,
         )
         capture_limit_hit(UserId(user_id), feature_key, plan_type, origin=origin, window="day")
-        schedule_limit_upsell(user_id, feature_key, plan_type, origin)
         raise CostBudgetExceededException(
             feature=feature_key,
             plan_required=PlanType.PRO.value if plan_type == PlanType.FREE else None,

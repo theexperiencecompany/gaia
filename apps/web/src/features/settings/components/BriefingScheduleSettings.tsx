@@ -248,7 +248,7 @@ export function BriefingScheduleSettings() {
       {schedule?.paused_for_plan && (
         <SettingsRow
           label="Your briefs are paused"
-          description="Briefs on a schedule are part of GAIA Pro, so none are sent on the free plan."
+          description="Briefs on a schedule are part of GAIA Pro, so none are sent without it."
         >
           <GaiaButton
             size="sm"
