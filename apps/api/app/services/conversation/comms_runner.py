@@ -283,7 +283,7 @@ class CommsGraphRunner:
 
 def _thread_config(conversation_id: str, user_id: str) -> AgentRunnableConfig:
     configurable: AgentConfigurable = {"thread_id": conversation_id, "user_id": user_id}
-    return cast(AgentRunnableConfig, {CONF: configurable})
+    return cast(AgentRunnableConfig, {CONF: configurable})  # ty: ignore[disjoint-cast]  # langgraph passes a config through as a plain dict
 
 
 async def _thread(graph: CompiledAgentGraph, config: AgentRunnableConfig) -> list[AnyMessage]:

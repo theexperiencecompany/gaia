@@ -1,5 +1,5 @@
 from collections.abc import Mapping
-from typing import TypedDict
+from typing import TypedDict, cast
 
 from pydantic import BaseModel, ConfigDict
 
@@ -66,9 +66,11 @@ def onboarding_preferences(
     # Only what was stored: the typed model would otherwise add every
     # unset field as None, and the prompt formatters key off presence.
     preferences = (
-        onboarding.preferences.model_dump(exclude_none=True) if onboarding.preferences else None
+        cast("dict[str, object]", onboarding.preferences.model_dump(exclude_none=True))
+        if onboarding.preferences
+        else None
     )
-    return preferences, onboarding.writing_style
+    return preferences, cast("dict[str, object] | None", onboarding.writing_style)
 
 
 def format_response_style_instruction(response_style: str) -> str:

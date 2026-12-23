@@ -14,6 +14,7 @@ from app.models.conversation_models import (
     LoadedConversation,
 )
 from tests.conftest import FAKE_USER
+from tests.helpers import last_await
 
 
 @pytest.mark.integration
@@ -564,8 +565,8 @@ class TestOlderEntries:
             "has_older": True,
             "cursor": 1,
         }
-        assert page.await_args.args[0] == "conv-1"
-        assert page.await_args.kwargs == {"before_seq": 40, "limit": 20}
+        assert last_await(page).args[0] == "conv-1"
+        assert last_await(page).kwargs == {"before_seq": 40, "limit": 20}
 
     @pytest.mark.parametrize(
         "params", [{}, {"before_seq": 0}, {"before_seq": 5, "limit": CONVERSATION_READ_LIMIT + 1}]

@@ -1,7 +1,6 @@
 """Task vectors: one search row per task, over its words and GAIA's notes about it."""
 
 from collections.abc import Sequence
-from datetime import datetime
 from typing import TypedDict
 
 from sqlalchemy import select
@@ -123,9 +122,7 @@ async def search_tasks(
     if not include_done:
         statement = statement.where(TaskRow.completed_at.is_(None))
     async with get_db_session() as session:
-        rows: Sequence[tuple[str, str, str, datetime | None, float]] = [
-            tuple(row) for row in (await session.execute(statement)).all()
-        ]
+        rows = (await session.execute(statement)).tuples().all()
     return [
         TaskMatch(
             task_id=task_id,

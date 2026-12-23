@@ -14,7 +14,7 @@ from typing import Any, cast
 from unittest.mock import AsyncMock, patch
 
 from langchain.agents.middleware.types import ToolCallRequest
-from langchain_core.language_models import BaseChatModel, LanguageModelInput
+from langchain_core.language_models import BaseChatModel, LanguageModelInput, LanguageModelLike
 from langchain_core.messages import AIMessage, ToolCall, ToolMessage
 from langchain_core.runnables import Runnable, RunnableBinding, RunnableConfig
 from langchain_core.tools import BaseTool, tool
@@ -56,7 +56,7 @@ from app.constants.summarization import (
     WORKER_FOLD_TRIGGER_TOKENS,
 )
 from app.services.storage import JuiceFSUnavailable
-from tests.helpers import BindableToolsFakeModel, tool_call_request
+from tests.helpers import BindableToolsFakeModel, present, tool_call_request
 
 COMPACTION_EXCLUSIONS = SPAWN_SUBAGENT_TOOL | CODING_TOOL_NAMES
 
@@ -235,9 +235,9 @@ class TestStackConfigurationPropagation:
                 compaction_excluded_tools={"tool_a"},
             ),
         )
-        assert compactor.compaction_threshold == 0.77
-        assert compactor.max_output_chars == 4321
-        assert compactor.excluded_tools == {"tool_a"}
+        assert present(compactor).compaction_threshold == 0.77
+        assert present(compactor).max_output_chars == 4321
+        assert present(compactor).excluded_tools == {"tool_a"}
 
     def test_summarization_knobs_reach_summarization(self) -> None:
         _, summarizer, _, _ = self._stack(
@@ -249,10 +249,10 @@ class TestStackConfigurationPropagation:
                 summarization_excluded_tools={"tool_b"},
             ),
         )
-        assert summarizer.trigger == ("fraction", 0.42)
-        assert summarizer.keep == ("tokens", 123)
-        assert summarizer.archive is None
-        assert summarizer.excluded_tools == {"tool_b"}
+        assert present(summarizer).trigger == ("fraction", 0.42)
+        assert present(summarizer).keep == ("tokens", 123)
+        assert present(summarizer).archive is None
+        assert present(summarizer).excluded_tools == {"tool_b"}
 
     def test_accounting_identity_per_agent(self) -> None:
         from app.agents.middleware.accounting import LLMAccountingMiddleware
@@ -320,7 +320,9 @@ class TestBuildGraphChatLlmPassThrough:
         def spy(lookup_tools, chat_llm=None):
             captured["chat_llm"] = chat_llm
             captured["lookup_tools"] = lookup_tools
-            return create_comms_middleware(lookup_tools=lookup_tools, chat_llm=chat_llm)
+            return create_comms_middleware(
+                lookup_tools=lookup_tools, chat_llm=cast("LanguageModelLike", chat_llm)
+            )
 
         def _capture(**kwargs):
             captured_mw = kwargs
@@ -407,7 +409,7 @@ class TestSpawnWiring:
         """A sub-subagent must not get spawn rights of its own, or a spawn tree can recurse without bound."""
         spawner, *_ = self._wired()
 
-        child = spawner._spawn_middleware_factory("gmail")
+        child = present(spawner._spawn_middleware_factory)("gmail")
 
         assert _types(child) == [
             LLMAccountingMiddleware,
@@ -431,7 +433,7 @@ class TestSpawnWiring:
         spawner, chat_llm, *_ = self._wired()
         monkeypatch.setattr(factory_mod, "create_subagent_middleware", spy)
 
-        assert spawner._spawn_middleware_factory("gmail") == []
+        assert present(spawner._spawn_middleware_factory)("gmail") == []
         assert captured == {
             "chat_llm": chat_llm,
             "subagent": SubagentStackOptions(enabled=False, tool_space="gmail"),

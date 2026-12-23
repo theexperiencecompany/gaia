@@ -81,7 +81,7 @@ def _query(uid: str, nodes: dict[str, dict[str, Any]]) -> tuple[str, str]:
             f"({', '.join(queries) or 'none'})",
         )
     ref = queries[0]
-    expr = nodes[ref]["model"].get("expr")
+    expr: object = nodes[ref]["model"].get("expr")
     if not isinstance(expr, str) or not expr.strip():
         _fail(uid, f"query node {ref!r} has no model.expr")
     return ref, expr.strip()

@@ -5,7 +5,7 @@ Handles Notion-specific trigger logic.
 """
 
 import asyncio
-from typing import Any, ClassVar, Literal
+from typing import Any, ClassVar, Literal, override
 
 from composio.core.models.tools import ToolExecutionResponse
 
@@ -52,13 +52,16 @@ class NotionTriggerHandler(TriggerHandler):
     }
 
     @property
+    @override
     def trigger_names(self) -> list[str]:
         return self.SUPPORTED_TRIGGERS
 
     @property
+    @override
     def event_types(self) -> set[str]:
         return self.SUPPORTED_EVENTS
 
+    @override
     async def get_config_options(self, query: TriggerOptionsQuery) -> list[TriggerOption]:
         """Get dynamic options for Notion trigger config fields."""
         try:
@@ -140,6 +143,7 @@ class NotionTriggerHandler(TriggerHandler):
             )
             return []
 
+    @override
     async def register(
         self,
         user_id: str,

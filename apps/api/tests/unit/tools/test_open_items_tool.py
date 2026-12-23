@@ -21,6 +21,7 @@ from app.models.conversation_log_models import UserMessage
 from app.services.hil.answer_check import Justification, SaidTurn
 from app.services.hil.errors import OpenItemRefusedError
 from app.services.hil.open_items import Answered, AnswerOutcome, ItemAnswer
+from tests.helpers import last_await
 
 USER = "507f1f77bcf86cd799439011"
 MODULE = "app.agents.tools.open_items_tool"
@@ -113,7 +114,7 @@ class TestAnswerOpenItem:
                 )
             )
 
-        (given,) = [a for a in answer.await_args.args if isinstance(a, ItemAnswer)]
+        (given,) = [a for a in last_await(answer).args if isinstance(a, ItemAnswer)]
         assert (given.decision, given.change) == ("approve", "make it 9am")
         assert given.why.requests == ("add Dune 3",)
         assert given.why.handing_off is True
@@ -123,7 +124,7 @@ class TestAnswerOpenItem:
         with patch(f"{MODULE}.answer_item", AsyncMock(return_value=unsure)) as answer:
             reply = await _call(_args(sure="unsure"))
 
-        assert answer.await_args.args[3].sure is False
+        assert last_await(answer).args[3].sure is False
         assert reply.startswith("Nothing recorded. Ask them")
 
     async def test_an_item_already_decided_tells_the_agent_nothing_changed(self) -> None:
@@ -153,6 +154,14 @@ class TestAnswerOpenItem:
 
         answer.assert_not_awaited()
         said.assert_not_awaited()
+        assert "no message from the user" in reply
+
+    async def test_a_message_missing_from_the_log_answers_nothing(self, said: AsyncMock) -> None:
+        said.return_value = None
+        with patch(f"{MODULE}.answer_item", AsyncMock()) as answer:
+            reply = await _call(_args())
+
+        answer.assert_not_awaited()
         assert "no message from the user" in reply
 
     async def test_a_run_with_no_chat_answers_nothing(self) -> None:
@@ -190,7 +199,7 @@ class TestWhatTheToolReads:
         taken = Answered(AnswerOutcome.TAKEN, "Reconnect WHOOP?")
         with patch(f"{MODULE}.answer_item", AsyncMock(return_value=taken)) as answer:
             await _call(_args(**overrides))
-        given = answer.await_args.args[3]
+        given = last_await(answer).args[3]
         assert isinstance(given, ItemAnswer)
         return given
 
@@ -302,7 +311,7 @@ class TestAHandOffCoversItsOwnMessages:
         taken = Answered(AnswerOutcome.TAKEN, "Reconnect WHOOP?")
         with patch(f"{MODULE}.answer_item", AsyncMock(return_value=taken)) as answer:
             await _call(_args(message=7, messages=messages))
-        return bool(answer.await_args.args[3].why.handing_off)
+        return bool(last_await(answer).args[3].why.handing_off)
 
     async def test_a_hand_off_for_another_message_is_not_this_answers(self) -> None:
         assert await self._handing_off([8]) is False
@@ -324,4 +333,4 @@ class TestAHandOffCoversItsOwnMessages:
         taken = Answered(AnswerOutcome.TAKEN, "Reconnect WHOOP?")
         with patch(f"{MODULE}.answer_item", AsyncMock(return_value=taken)) as answer:
             await _call(_args(messages=messages))
-        assert answer.await_args.args[3].why.handing_off is False
+        assert last_await(answer).args[3].why.handing_off is False

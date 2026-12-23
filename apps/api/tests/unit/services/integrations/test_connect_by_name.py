@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 from tests.integration_account_factories import make_integration_account, make_integration_record
 
 from app.config.oauth_config import get_integration_by_id
@@ -576,9 +576,9 @@ async def test_a_no_auth_server_connects_and_reports_its_tool_count(
     seams.get_client.assert_awaited_once_with(user_id=USER_ID)
     seams.mcp_client.probe_connection.assert_awaited_once_with(URL)
     seams.repo.find_custom_by_server_url.assert_awaited_once_with(URL, USER_ID)
-    assert seams.create_connect.await_args.args[0] == USER_ID
-    assert seams.create_connect.await_args.args[2] is seams.mcp_client
-    request = seams.create_connect.await_args.args[1]
+    assert last_await(seams.create_connect).args[0] == USER_ID
+    assert last_await(seams.create_connect).args[2] is seams.mcp_client
+    request = last_await(seams.create_connect).args[1]
     assert request.server_url == URL
     assert request.bearer_token is None
     assert request.is_public is False
@@ -626,8 +626,8 @@ async def test_a_bearer_server_is_created_without_a_token_and_needs_a_sign_in(
     assert outcome.kind is ConnectKind.NEEDS_CONNECTION
     assert outcome.integration_id == "int-bearer"
     seams.create_connect.assert_not_awaited()
-    assert seams.create.await_args.args[0] == USER_ID
-    request = seams.create.await_args.args[1]
+    assert last_await(seams.create).args[0] == USER_ID
+    request = last_await(seams.create).args[1]
     assert request.auth_type == "bearer"
     assert request.requires_auth is True
     assert request.server_url == URL
@@ -649,7 +649,7 @@ async def test_the_probed_auth_type_is_carried_only_when_known(
 
     await connect_by_name(USER_ID, "Sentry", URL)
 
-    assert seams.create_connect.await_args.args[1].auth_type == expected
+    assert last_await(seams.create_connect).args[1].auth_type == expected
 
 
 async def test_a_probed_oauth_server_is_created_requiring_auth_with_its_probed_type(
@@ -665,7 +665,7 @@ async def test_a_probed_oauth_server_is_created_requiring_auth_with_its_probed_t
 
     assert outcome.kind is ConnectKind.CUSTOM_CONNECTED
     seams.create.assert_not_awaited()
-    request = seams.create_connect.await_args.args[1]
+    request = last_await(seams.create_connect).args[1]
     assert request.requires_auth is True
     assert request.auth_type == "oauth"
 
@@ -714,7 +714,7 @@ async def test_the_url_is_probed_and_stored_as_given_while_dedup_uses_the_normal
 
     seams.mcp_client.probe_connection.assert_awaited_once_with(raw)
     seams.repo.find_custom_by_server_url.assert_awaited_once_with(URL, USER_ID)
-    assert seams.create_connect.await_args.args[1].server_url == raw
+    assert last_await(seams.create_connect).args[1].server_url == raw
 
 
 async def test_a_no_auth_server_connected_here_is_captured_for_its_owner() -> None:

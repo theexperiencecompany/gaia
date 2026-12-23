@@ -34,6 +34,9 @@ from __future__ import annotations
 from collections.abc import Awaitable
 import os
 from pathlib import Path
+from typing import override
+
+from opik.evaluation.metrics.base_metric import BaseMetric
 
 from scripts.evals.core.cases import load_case_files
 from scripts.evals.core.cost import EvalCostTracker
@@ -63,12 +66,14 @@ class CommsSuite(Suite):
         self._cases: list[Case] | None = None
         self._transport = SuiteChatTransport("comms")
 
+    @override
     def load_cases(self, cfg: EvalConfig) -> list[Case]:
         del cfg
         if self._cases is None:
             self._cases = load_case_files(DATA_DIR, self.name)
         return self._cases
 
+    @override
     def transport(
         self,
         case: Case,
@@ -78,10 +83,12 @@ class CommsSuite(Suite):
     ) -> Awaitable[CaseRun]:
         return self._transport.run(case, cfg, tracker, provider)
 
+    @override
     def score(self, case: Case, run: CaseRun) -> dict[str, float]:
         return score_gates(case, run)
 
-    def finalize_scorers(self, cfg: EvalConfig) -> list[object]:
+    @override
+    def finalize_scorers(self, cfg: EvalConfig) -> list[BaseMetric]:
         return [
             DelegationGate(),
             CommunicateGate(),

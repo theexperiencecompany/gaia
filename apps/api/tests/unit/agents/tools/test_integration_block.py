@@ -5,7 +5,7 @@ marked tests on the base revision, where a from-import would break collection in
 failing the test.
 """
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -46,7 +46,7 @@ BLOCKED_GMAIL = (
 
 
 @contextmanager
-def _ui_run(*, expired: bool = False) -> Iterator[MagicMock]:
+def _ui_run(*, expired: bool = False) -> Generator[MagicMock]:
     """Run inside the graph run the connect card is written into, yielding its stream writer."""
     writer = MagicMock()
 

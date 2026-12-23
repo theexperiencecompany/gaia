@@ -19,6 +19,7 @@ import os
 from pathlib import Path
 import tempfile
 import time
+from typing import cast
 
 from pydantic import ValidationError
 import redis
@@ -380,7 +381,7 @@ def _properties(raw: object) -> dict[str, object]:
     parsed = json.loads(raw) if isinstance(raw, str) else raw
     if not isinstance(parsed, dict):
         raise TypeError(f"event properties are not an object: {type(parsed)}")
-    return parsed
+    return cast("dict[str, object]", parsed)
 
 
 def fetch(read: PostHogReader, stack: journeys.Stack, since: datetime) -> list[Received]:

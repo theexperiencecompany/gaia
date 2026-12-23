@@ -47,6 +47,7 @@ from app.models.user_activity_models import UserActivityDates
 from app.models.user_models import UserDocument
 from app.services.briefing.work import BriefReads, CompletedWork
 from app.utils.timezone import as_utc
+from tests.helpers import present
 
 if TYPE_CHECKING:
     from app.models.brief_preference_models import BriefAppPreferenceDocument
@@ -450,7 +451,7 @@ class InMemoryTasks(Store):
 def _per_day(moments: Iterable[datetime], day_starts: Sequence[datetime]) -> list[int]:
     counts = [0] * (len(day_starts) - 1)
     for moment in moments:
-        day = bisect_right(day_starts, as_utc(moment))
+        day = bisect_right(day_starts, present(as_utc(moment)))
         if 1 <= day <= len(counts):
             counts[day - 1] += 1
     return counts

@@ -1,0 +1,59 @@
+"""smoke-web.sh edge-cache: a page Cloudflare stops caching fails, and so does a sign-in page it starts caching."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import subprocess
+
+from http_stub import Response, Routes, serve
+import pytest
+
+SCRIPT = Path(__file__).resolve().parents[1] / "smoke-web.sh"
+CACHED = ("/", "/pricing", "/compare", "/blog", "/fr/compare", "/c", "/tasks")
+
+
+def _page(cache: str | None, status: int = 200) -> Response:
+    return (status, {} if cache is None else {"cf-cache-status": cache}, "<html></html>")
+
+
+def _site(**changed: Response | list[Response]) -> Routes:
+    routes: Routes = {page: [_page("MISS"), _page("HIT")] for page in CACHED}
+    routes["/login"] = _page("DYNAMIC")
+    return routes | {f"/{name}": answer for name, answer in changed.items()}
+
+
+def _run(routes: Routes) -> subprocess.CompletedProcess[str]:
+    with serve(routes) as base:
+        return subprocess.run(
+            ["bash", str(SCRIPT), "edge-cache", "--wait", "0"],
+            capture_output=True,
+            text=True,
+            env={**os.environ, "SMOKE_BASE_URL": base},
+            check=False,
+        )
+
+
+def test_pages_that_fill_the_cache_on_the_first_read_pass() -> None:
+    proc = _run(_site())
+    assert proc.returncode == 0, proc.stderr
+    assert "/pricing: 200 MISS, 200 HIT" in proc.stdout
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [_page(None), _page("DYNAMIC"), _page("MISS"), _page("HIT", 404)],
+    ids=["no-cache-header", "dynamic", "always-a-miss", "a-cached-404"],
+)
+def test_a_page_the_edge_never_answers_fails_by_name(answer: Response) -> None:
+    proc = _run(_site(c=answer))
+    assert proc.returncode == 1
+    assert "/c never came from the edge cache in 6 reads" in proc.stderr
+    assert "/pricing never" not in proc.stderr
+
+
+@pytest.mark.parametrize("status", [200, 302])
+def test_a_shared_copy_of_the_sign_in_page_fails(status: int) -> None:
+    proc = _run(_site(login=[_page("MISS", status), _page("HIT", status)]))
+    assert proc.returncode == 1
+    assert "/login came from the shared cache" in proc.stderr

@@ -28,6 +28,7 @@ from sqlalchemy.orm import InstrumentedAttribute
 
 from app.constants.trigger_gates import GATE_RECENT_SKIPS_KEPT
 from app.db.tables.tasks import TaskTriggerSkipRow
+from app.db.typed_sql import typed_sql
 from app.models.trigger_gate_models import GateSkipRecord, TriggerGate
 
 #: The gate members that live in the count column and the skip rows, never in the stored gate.
@@ -62,7 +63,7 @@ class GateSkipLog:
             ("certainty", skip.certainty),
         )
         flat = [part for pair in pairs for part in pair]
-        return (
+        return typed_sql(
             select(
                 func.coalesce(
                     func.jsonb_agg(aggregate_order_by(func.jsonb_build_object(*flat), skip.id)),
@@ -83,7 +84,7 @@ class GateSkipLog:
         members = func.jsonb_build_object(
             "skipped_count", count, "recent_skips", self._newest(owner)
         )
-        return case((gate.is_(None), None), else_=gate.op("||")(members))
+        return typed_sql(case((gate.is_(None), None), else_=gate.op("||")(members)))
 
     def rows(self, owner: Sequence[str], gate: TriggerGate | None) -> list[dict[str, object]]:
         """Return the skip rows a gate carries, oldest first."""

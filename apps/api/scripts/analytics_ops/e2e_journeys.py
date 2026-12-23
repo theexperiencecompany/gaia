@@ -19,6 +19,7 @@ import re
 import secrets
 import subprocess
 import time
+from typing import cast
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
@@ -278,7 +279,7 @@ def _await_artifact_id(api: httpx.Client, conversation_id: str) -> str:
         conversation = _expect(api.get(f"/conversations/{conversation_id}"), HTTPStatus.OK)
         found = ARTIFACT_ID_PATTERN.search(conversation.text)
         if found is not None:
-            return found.group(1)
+            return cast("str", found.group(1))
         if time.monotonic() >= deadline:
             raise JourneyError(
                 f"no stored artifact on {conversation_id} after {ARTIFACT_TIMEOUT_S:.0f}s"

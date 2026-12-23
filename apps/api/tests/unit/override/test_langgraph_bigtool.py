@@ -29,6 +29,7 @@ from langgraph._internal._config import DEFAULT_RECURSION_LIMIT
 from langgraph._internal._runnable import RunnableCallable
 from langgraph.graph import END, StateGraph
 from langgraph.store.base import BaseStore
+from langgraph.types import Send
 from openai import RateLimitError
 from pydantic import SecretStr, ValidationError
 import pytest
@@ -91,6 +92,7 @@ from app.override.langgraph_bigtool.create_agent import (
 )
 from app.override.langgraph_bigtool.utils import RetrieveToolsResult, State
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
+from tests.helpers import last_await, present
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -231,7 +233,7 @@ def _make_state(
     notice stays out of these tests; pass a lower value to exercise it.
     """
     # cast, like _maybe_inject_wrapup in the module under test: langgraph_bigtool
-    # ships no py.typed, so its State base resolves to Any and mypy sees an
+    # ships no py.typed, so its State base resolves to Any and ty sees an
     # ordinary class rather than a TypedDict a literal could satisfy.
     return cast(
         "State",
@@ -654,7 +656,7 @@ class TestAcallModel:
         )
 
         bound = llm.with_config.return_value.bind_tools.return_value
-        sent = bound.ainvoke.await_args.kwargs["config"]
+        sent = last_await(bound.ainvoke).kwargs["config"]
         assert sent["configurable"]["thread_id"] == "t-1"
         assert sent["metadata"][LLM_LABEL_METADATA_KEY] == "executor_agent"
 
@@ -712,7 +714,7 @@ class TestAcallModel:
             assert result["messages"][-1].content == "hello"
             # config and store reach the middleware runtime verbatim; dropping
             # either would leave a hook unable to resolve per-user state.
-            before_call = mock_me.execute_before_model.await_args
+            before_call = last_await(mock_me.execute_before_model)
             assert before_call.args[1] is config
             assert before_call.args[2] is store
 
@@ -820,7 +822,9 @@ class TestShouldContinue:
         store = MagicMock()
 
         branch = builder.branches["agent"]["should_continue"]
-        edge_fn = branch.path.func  # type: ignore[attr-defined]  # langgraph types branch paths without exposing .func  # langgraph types branch paths without exposing .func
+        path = branch.path
+        assert isinstance(path, RunnableCallable)
+        edge_fn = present(path.func)
         result = edge_fn(state, {}, store=store)
         assert result == END
 
@@ -842,7 +846,9 @@ class TestShouldContinue:
         store = MagicMock()
 
         branch = builder.branches["agent"]["should_continue"]
-        edge_fn = branch.path.func  # type: ignore[attr-defined]  # langgraph types branch paths without exposing .func  # langgraph types branch paths without exposing .func
+        path = branch.path
+        assert isinstance(path, RunnableCallable)
+        edge_fn = present(path.func)
         result = edge_fn(state, {}, store=store)
         assert result == "end_graph_hooks"
 
@@ -869,9 +875,13 @@ class TestShouldContinue:
         # One task per call, so a call that pauses for approval leaves its completed
         # siblings alone (LangGraph persists their writes — see
         # tests/unit/agents/test_pause_checkpointing.py).
-        edge_fn = builder.branches["agent"]["should_continue"].path.func  # type: ignore[attr-defined]  # langgraph types branch paths without exposing .func
+        path = builder.branches["agent"]["should_continue"].path
+        assert isinstance(path, RunnableCallable)
+        edge_fn = present(path.func)
         result = edge_fn(state, {}, store=store)
+        assert isinstance(result, list)
         assert len(result) == 1
+        assert isinstance(result[0], Send)
         assert result[0].node == "tools"
         assert result[0].arg["tool_call"]["name"] == "dummy_tool_a"
 
@@ -890,9 +900,12 @@ class TestShouldContinue:
         state = _make_state(messages=[msg])
         store = MagicMock()
 
-        edge_fn = builder.branches["agent"]["should_continue"].path.func  # type: ignore[attr-defined]  # langgraph types branch paths without exposing .func
+        path = builder.branches["agent"]["should_continue"].path
+        assert isinstance(path, RunnableCallable)
+        edge_fn = present(path.func)
         result = edge_fn(state, {}, store=store)
-        rejects = [s for s in result if getattr(s, "node", None) == REJECT_UNBOUND_TOOLS_NODE]
+        assert isinstance(result, list)
+        rejects = [s for s in result if isinstance(s, Send) and s.node == REJECT_UNBOUND_TOOLS_NODE]
         assert len(rejects) == 1
         # The Send payload IS the node's argument: without the unbound calls the
         # node has nothing to answer and the model never learns why it stalled.
@@ -920,10 +933,14 @@ class TestShouldContinue:
         )
         state = _make_state(messages=[msg])
 
-        edge_fn = builder.branches["agent"]["should_continue"].path.func  # type: ignore[attr-defined]  # langgraph types branch paths without exposing .func
+        path = builder.branches["agent"]["should_continue"].path
+        assert isinstance(path, RunnableCallable)
+        edge_fn = present(path.func)
         result = edge_fn(state, {}, store=MagicMock())
+        assert isinstance(result, list)
 
         assert len(result) == 1
+        assert isinstance(result[0], Send)
         assert result[0].arg["state"] is state
 
     def test_a_winding_down_report_ends_the_run_instead_of_being_nudged(self) -> None:
@@ -934,7 +951,9 @@ class TestShouldContinue:
             hooks_config=HookConfig(require_finish_to_end=True),
         )
         state = _make_state(messages=[HumanMessage("do it"), AIMessage(content="I looped.")])
-        edge_fn = builder.branches["agent"]["should_continue"].path.func  # type: ignore[attr-defined]  # langgraph types branch paths without exposing .func
+        path = builder.branches["agent"]["should_continue"].path
+        assert isinstance(path, RunnableCallable)
+        edge_fn = present(path.func)
 
         working = edge_fn(state, {"configurable": {}}, store=MagicMock())
         winding = edge_fn(state, {"configurable": {"winding_down": True}}, store=MagicMock())
@@ -1111,6 +1130,7 @@ class TestSelectTools:
         records = client.lrange("run_record:run-1", 0, -1)
         assert isinstance(records, list)
         (raw,) = records
+        assert isinstance(raw, (str, bytes))
         assert RecordedCall.model_validate_json(raw).args == {"query": "mail"}
 
     async def test_an_async_retrieval_records_only_what_the_model_asked_for(
@@ -1435,7 +1455,7 @@ class TestBindSessionId:
 
     def test_an_unrelated_configurable_key_is_not_mistaken_for_it(self) -> None:
         llm = MagicMock()
-        bound = _bind_session_id(llm, cast(AgentConfigurable, {"thread_id": "conv-1"}))
+        bound = _bind_session_id(llm, {"thread_id": "conv-1"})
 
         llm.bind.assert_not_called()
         assert bound is llm
@@ -1566,6 +1586,7 @@ class TestFallbackPreparation:
         reply = factory().invoke(
             [HumanMessage(content="hi")], config=_fallback_config(config, fallback_lane)
         )
+        assert isinstance(reply, AIMessage)
         assert reply.content == "gemini"
 
     def test_the_fallback_config_clears_the_failed_lanes_keys(self) -> None:
@@ -1587,7 +1608,7 @@ class TestFallbackPreparation:
         assert configurable["user_id"] == "u1"
 
     def test_a_config_carrying_no_configurable_still_gets_the_fallback_lane(self) -> None:
-        rebound = _fallback_config(cast(RunnableConfig, {}), _gemini_lane())
+        rebound = _fallback_config({}, _gemini_lane())
 
         assert rebound["configurable"]["provider"] == LLMProviderName.GEMINI
 
@@ -1727,7 +1748,7 @@ class TestTheFallbackKeepsTheAgentsOwnChain:
                 store=MagicMock(),
             )
 
-        assert invoked.await_args.kwargs["options"].sticky_session_id == "conv-1-comms_agent"
+        assert last_await(invoked).kwargs["options"].sticky_session_id == "conv-1-comms_agent"
 
     def test_the_sync_model_node_hands_that_key_over_too(self) -> None:
         """Both model call sites drift independently; a fallback lacking the key silently rejoins the shared chain."""
@@ -1793,7 +1814,7 @@ class TestTheFallbackKeepsTheAgentsOwnChain:
                 store=MagicMock(),
             )
 
-        self._assert_rebound_onto_the_fallback_lane(invoked.await_args.kwargs["options"])
+        self._assert_rebound_onto_the_fallback_lane(last_await(invoked).kwargs["options"])
 
     def test_the_sync_node_runs_the_fallback_under_the_fallback_lane(self) -> None:
         """Both call sites, again: they drift independently."""
@@ -1842,7 +1863,7 @@ class TestTheFallbackKeepsTheAgentsOwnChain:
                 store=MagicMock(),
             )
 
-        assert invoked.await_args.kwargs["options"].fallback_config is None
+        assert last_await(invoked).kwargs["options"].fallback_config is None
 
 
 # ---------------------------------------------------------------------------
@@ -2356,7 +2377,7 @@ class TestModelNodeWiring:
         ) as execute:
             await _agent_runnable(builder).afunc(state, _make_config(), store=MagicMock())
 
-        assert execute.await_args.args[0] == [hook]
+        assert last_await(execute).args[0] == [hook]
 
     async def test_bind_tools_receives_the_initial_tool_list(self) -> None:
         """A None'd tool list binds nothing, so every call fails with unknown-tool errors downstream."""
@@ -2501,7 +2522,7 @@ class TestSelectToolsBranchSelection:
         assert iscoroutinefunction(node.afunc)
         # The sync twin really is the sync closure: it guards on retrieve_tools.
         with pytest.raises(RuntimeError, match="retrieve_tools is disabled"):
-            node.func([], _make_config(), store=MagicMock())
+            present(node.func)([], _make_config(), store=MagicMock())
 
     def test_function_only_yields_the_plain_sync_closure(self) -> None:
         def fn(**kwargs: Any) -> list[str]:
@@ -2531,7 +2552,7 @@ class TestEndGraphHooksNodeDirect:
         node = _end_graph_hooks_node([hook])
         state = _make_state()
 
-        result = node.func(state, _make_config(), store=MagicMock())
+        result = present(node.func)(state, _make_config(), store=MagicMock())
 
         hook.assert_called_once()
         assert result == {}
@@ -2541,7 +2562,7 @@ class TestEndGraphHooksNodeDirect:
         node = _end_graph_hooks_node([hook])
         state = _make_state()
 
-        result = await node.afunc(state, _make_config(), store=MagicMock())
+        result = await present(node.afunc)(state, _make_config(), store=MagicMock())
 
         assert iscoroutinefunction(node.afunc)
         assert result == {}
@@ -2904,7 +2925,7 @@ class TestTheFallbackTheModelNodeHandsTheClient:
                 store=MagicMock(),
             )
 
-        self._assert_failover_is_whole(invoked.await_args.kwargs, llm)
+        self._assert_failover_is_whole(last_await(invoked).kwargs, llm)
 
     def test_the_sync_node_hands_over_the_factory_and_the_rebound_config(self) -> None:
         """The two call sites drift independently: a run falling back on whichever path lost its options has no second provider to reach."""
@@ -2945,8 +2966,8 @@ class TestTheFallbackTheModelNodeHandsTheClient:
                 store=MagicMock(),
             )
 
-        assert invoked.await_args.kwargs["fallback"] is None
-        assert invoked.await_args.kwargs["options"].fallback_config is None
+        assert last_await(invoked).kwargs["fallback"] is None
+        assert last_await(invoked).kwargs["options"].fallback_config is None
 
 
 class TestAfterTools:
@@ -2978,3 +2999,23 @@ class TestAfterTools:
             "configurable": {"conversation_source": ConversationSource.TELEGRAM.value}
         }
         assert self.route(self._reacted("🔎", "success"), telegram) == "agent"
+
+
+@pytest.mark.parametrize("configurable", [{"thread_id": "t-1"}, None], ids=["set", "absent"])
+@pytest.mark.parametrize("is_async", [False, True], ids=["sync", "async"])
+async def test_the_model_is_configured_with_the_runs_configurable(
+    configurable: dict[str, str] | None, is_async: bool
+) -> None:
+    llm = _make_llm()
+    builder = create_agent(llm, _make_tool_registry(dummy_tool_a), tools_config=_BINDS_TOOL_A)
+    node = _agent_runnable(builder)
+    config: RunnableConfig = {"recursion_limit": _RECURSION_LIMIT}
+    if configurable is not None:
+        config["configurable"] = configurable
+
+    if is_async:
+        await node.afunc(_make_state(), config, store=MagicMock())
+    else:
+        node.func(_make_state(), config, store=MagicMock())
+
+    llm.with_config.assert_called_once_with(configurable=configurable or {})

@@ -7,7 +7,7 @@ parameters, so scoping (owner + live filters), lineage wiring, pagination,
 ordering, and the read-time expiry clause are pinned to exact values.
 """
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -86,7 +86,7 @@ def make_record(
 
 
 @contextmanager
-def _patched_memory_session(session: MagicMock) -> Iterator[MagicMock]:
+def _patched_memory_session(session: MagicMock) -> Generator[MagicMock]:
     """Patch memories.memory_session so async with yields session."""
     ctx = MagicMock()
     ctx.__aenter__ = AsyncMock(return_value=session)

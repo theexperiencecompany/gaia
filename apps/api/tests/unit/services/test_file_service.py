@@ -6,9 +6,9 @@ the JuiceFS sandbox mirror, the summary LLM) are mocked at the same seams the
 production code uses.
 """
 
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 import contextlib
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, call, patch
 from uuid import UUID
@@ -23,6 +23,7 @@ from app.models.files_models import (
     DocumentSummaryModel,
     FileDocument,
     FileUpdate,
+    PageWiseSummary,
 )
 from app.schemas.file import UpdateFileRequest
 from app.services.blob_store import LocalBlobMeta
@@ -44,6 +45,7 @@ from app.utils.upload_validation import MAX_UPLOAD_BYTES
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.chat import ChatFileUploaded
 from shared.py.wide_events import FileContext
+from tests.helpers import at, last_await
 
 pytestmark = pytest.mark.usefixtures("cloudinary_configured")
 
@@ -182,7 +184,7 @@ def sample_document_summary_list() -> list[DocumentSummaryModel]:
 
 
 @contextlib.contextmanager
-def _summary(value: object) -> Iterator[AsyncMock]:
+def _summary(value: object) -> Generator[AsyncMock]:
     with patch(
         "app.services.files.service.generate_file_summary",
         new_callable=AsyncMock,
@@ -249,7 +251,7 @@ class TestFileServiceUpload:
         mock_mirror.assert_awaited_once()
         mock_file_repo.create.assert_awaited_once_with(result)
         _, replace = mock_vector_index
-        indexed_user, indexed_file, chunks, _ = replace.await_args.args
+        indexed_user, indexed_file, chunks, _ = last_await(replace).args
         assert (indexed_user, indexed_file) == (USER_ID, result.file_id)
         assert [chunk.text for chunk in chunks] == ["This is a summary"]
 
@@ -283,7 +285,7 @@ class TestFileServiceUpload:
                 conversation_id="conv-1",
             )
 
-        upload = mirror.await_args.kwargs["upload"]
+        upload = last_await(mirror).kwargs["upload"]
         assert isinstance(upload, UploadMirror)
         assert len(upload.file_id) == 36
         assert upload.filename == "report.pdf"
@@ -463,7 +465,7 @@ class TestFileServiceUpload:
         ):
             await FileService.upload(file=_upload_file_mock(), user_id=USER_ID)
 
-        public_id = store.put.await_args.args[1]
+        public_id = last_await(store.put).args[1]
         store.delete.assert_awaited_once_with(USER_ID, public_id)
 
     @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
@@ -598,17 +600,33 @@ class TestProcessSummary:
         description, page_wise = process_summary(sample_document_summary_list)
         assert "Summary of page 1" in description
         assert "Summary of page 2" in description
+        assert description == "Summary of page 1. Summary of page 2. "
         assert isinstance(page_wise, list)
         assert len(page_wise) == 2
         assert page_wise[0]["summary"] == "Summary of page 1. "
-        assert page_wise[0]["data"]["page_number"] == 1
+        assert at(page_wise, 0, "data", "page_number") == 1
 
     def test_document_summary_model_input(self, sample_document_summary_model):
         description, page_wise = process_summary(sample_document_summary_model)
         assert description == "Summary of page 1"
         assert isinstance(page_wise, dict)
         assert page_wise["summary"] == "Summary of page 1"
-        assert page_wise["data"]["page_number"] == 1
+        assert at(page_wise, "data", "page_number") == 1
+
+    @pytest.mark.parametrize("as_list", [True, False], ids=["pages", "single"])
+    def test_stored_pages_hold_only_json_values(self, as_list: bool) -> None:
+        class _DatedSummary(DocumentSummaryModel):
+            read_on: date
+
+        dated = _DatedSummary(
+            data=DocumentPageModel(page_number=1, content="c"),
+            summary="s",
+            read_on=date(2026, 1, 2),
+        )
+
+        _, page_wise = process_summary([dated] if as_list else dated)
+
+        assert at(page_wise, *([0] if as_list else []), "read_on") == "2026-01-02"
 
     def test_invalid_type_raises_400(self):
         with pytest.raises(HTTPException) as exc_info:
@@ -651,7 +669,7 @@ class TestIndexFile:
 
         await index_file("f-1", USER_ID, sample_document_summary_list)
 
-        user_id, file_id, chunks, embeddings = replace.await_args.args
+        user_id, file_id, chunks, embeddings = last_await(replace).args
         assert (user_id, file_id) == (USER_ID, "f-1")
         assert [(c.id, c.file_id, c.page_number, c.text) for c in chunks] == [
             ("f-1:1", "f-1", 1, "Summary of page 1. "),
@@ -664,7 +682,7 @@ class TestIndexFile:
 
         await index_file("f-1", USER_ID, "A plain text description")
 
-        [chunk] = replace.await_args.args[2]
+        [chunk] = last_await(replace).args[2]
         assert (chunk.id, chunk.file_id, chunk.page_number, chunk.text) == (
             "f-1",
             "f-1",
@@ -682,7 +700,7 @@ class TestIndexFile:
 
         await index_file("f-1", USER_ID, sample_document_summary_model)
 
-        [chunk] = replace.await_args.args[2]
+        [chunk] = last_await(replace).args[2]
         assert chunk.text == "Summary of page 1"
 
     async def test_reindexing_replaces_instead_of_adding(self, mock_vector_index):
@@ -964,10 +982,10 @@ class TestFileServiceUpdate:
                 update_data=UpdateFileRequest(filename="new.pdf"),
             )
 
-        update = mock_file_repo.apply_metadata_update.await_args.kwargs["update"]
+        update = last_await(mock_file_repo.apply_metadata_update).kwargs["update"]
         assert update.filename == "new.pdf"
         assert update.model_fields_set == {"filename"}
-        sidecar_kwargs = sidecar.await_args.kwargs
+        sidecar_kwargs = last_await(sidecar).kwargs
         assert sidecar_kwargs["user_id"] == USER_ID
         assert sidecar_kwargs["conversation_id"] == "conv-1"
         assert sidecar_kwargs["safe_filename"] == "f-1_old.pdf"
@@ -1002,7 +1020,7 @@ class TestFileServiceUpdate:
                 update_data=UpdateFileRequest(filename="new.pdf"),
             )
 
-        assert "page-body" in sidecar.await_args.kwargs["summary_md"]
+        assert "page-body" in last_await(sidecar).kwargs["summary_md"]
 
     @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
     async def test_ignores_non_allowlisted_fields(self, mock_del_cache, mock_file_repo):
@@ -1026,7 +1044,7 @@ class TestFileServiceUpdate:
             ),
         )
 
-        call = mock_file_repo.apply_metadata_update.await_args
+        call = last_await(mock_file_repo.apply_metadata_update)
         # The write is scoped to the caller's own user_id and keyed by file_id.
         assert call.args[0] == "f-1"
         assert call.kwargs["user_id"] == USER_ID
@@ -1300,7 +1318,7 @@ class TestFileServiceOnSelfHost:
 
         await FileService.attach_uploads(["f-1"], USER_ID, "conv-1")
 
-        assert mock_mirror.await_args.kwargs["upload"].content == b"stored bytes"
+        assert last_await(mock_mirror).kwargs["upload"].content == b"stored bytes"
 
 
 # FileService.attach_uploads
@@ -1345,7 +1363,7 @@ class TestFileServiceAttachUploads:
         mock_file_repo.get_by_file_id.assert_awaited_once_with("f-1", USER_ID)
         # The blob is located from Postgres, never from a request payload.
         store.read.assert_awaited_once_with(USER_ID, "pub-id", "https://cdn.example/table.png")
-        upload = mirror.await_args.kwargs["upload"]
+        upload = last_await(mirror).kwargs["upload"]
         assert isinstance(upload, UploadMirror)
         mirror.assert_awaited_once_with(
             user_id=USER_ID,
@@ -1449,7 +1467,7 @@ class TestFileServiceAttachUploads:
             "user_id": USER_ID,
             "conversation_id": "conv-1",
         }
-        update = mock_file_repo.apply_metadata_update.await_args.kwargs["update"]
+        update = last_await(mock_file_repo.apply_metadata_update).kwargs["update"]
         assert update.conversation_id == "conv-1"
         # A stale path left over from an earlier mirror must not be advertised.
         assert update.sandbox_path is None
@@ -1469,7 +1487,7 @@ class TestFileServiceAttachUploads:
         mirror.assert_not_awaited()
         assert mock_log.error.call_args.args[0] == "[files] attach: download failed"
         assert mock_log.error.call_args.kwargs["error"] == "file f-1 has no stored blob"
-        update = mock_file_repo.apply_metadata_update.await_args.kwargs["update"]
+        update = last_await(mock_file_repo.apply_metadata_update).kwargs["update"]
         assert update.conversation_id == "conv-1"
 
     async def test_ignores_a_file_the_user_does_not_own(self, mock_file_repo):
@@ -1657,7 +1675,7 @@ class TestAttachMirror:
         ):
             await FileService.attach_uploads(["f-1"], USER_ID, "conv-1")
 
-        upload = mirror.await_args.kwargs["upload"]
+        upload = last_await(mirror).kwargs["upload"]
         assert isinstance(upload, UploadMirror)
         mirror.assert_awaited_once_with(
             user_id=USER_ID,
@@ -1748,7 +1766,7 @@ class TestStoredSummary:
 
 class TestRenderSummaryMarkdown:
     def test_a_page_wise_summary_renders_each_page_in_order(self) -> None:
-        pages = [
+        pages: PageWiseSummary = [
             {"summary": " first gist ", "data": {"page_number": 1, "content": " first body "}},
             {"summary": "second gist", "data": {"page_number": 2, "content": "second body"}},
         ]

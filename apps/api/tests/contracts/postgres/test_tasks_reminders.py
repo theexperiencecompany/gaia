@@ -12,6 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.contracts.postgres.task_world import DAY, HOUR, ME, MINUTE, World
+from tests.helpers import last_await
 
 from app.models.notification.notification_models import NotificationRequest
 from app.models.outbox_models import TaskReminder
@@ -184,7 +185,7 @@ async def test_one_with_only_a_title_says_it_once(world: World, sent: AsyncMock)
     await _through(world, 3 * HOUR)
     [owed] = await _owed(world)
     await remind(owed)
-    request: NotificationRequest = sent.await_args.args[0]
+    request: NotificationRequest = last_await(sent).args[0]
     assert request.message == "Call mum"
     assert request.content.title == "Call mum"
     assert request.content.body.startswith("Reminder for ")
@@ -216,8 +217,8 @@ async def test_saying_later_moves_it_and_it_rings_then(world: World, sent: Async
 
 async def test_saying_nothing_gets_one_friendly_line(world: World, sent: AsyncMock) -> None:
     await _answered(await _rung(world), verdict="still_open", message="Did you get hold of mum?")
-    assert sent.await_args.args[0].message == "Did you get hold of mum?"
-    assert sent.await_args.args[0].message_class.value == "routine"
+    assert last_await(sent).args[0].message == "Did you get hold of mum?"
+    assert last_await(sent).args[0].message_class.value == "routine"
 
 
 async def test_a_daily_one_you_put_off_just_comes_round_again(

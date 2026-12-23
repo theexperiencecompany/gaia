@@ -1,7 +1,7 @@
 """Carrying out one run: take it, check it may happen, do the work while showing life, close it."""
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
@@ -65,7 +65,7 @@ async def _do(task: TaskDocument, run: TaskRunDocument, work: Work) -> str:
 
 
 @asynccontextmanager
-async def _closed_if_it_breaks(run: TaskRunDocument) -> AsyncIterator[None]:
+async def _closed_if_it_breaks(run: TaskRunDocument) -> AsyncGenerator[None]:
     """Close the run as failed when what is inside raises, then let it raise."""
     try:
         yield

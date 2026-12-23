@@ -36,6 +36,7 @@ from app.services.tasks.engine.finishing import begin
 from app.services.tasks.engine.pausing import pause_for
 from app.services.tasks.engine.starting import run_now
 from app.services.tasks.reading import require_task
+from app.utils.callables import callable_name
 from app.utils.errors import AppError
 
 #: Set TASK_CHAOS_LIVES to play more lives than the usual ones.
@@ -153,7 +154,7 @@ class Life:
             (3, self.everything_at_once),
         ]
         ((_, move),) = self.dice.choices(moves, weights=[weight for weight, _ in moves])
-        self.told.append(move.__name__)
+        self.told.append(callable_name(move))
         try:
             await move()
         except AppError as refused:

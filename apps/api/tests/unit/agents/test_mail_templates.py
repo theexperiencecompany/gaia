@@ -33,6 +33,7 @@ from app.models.composio_schemas.gmail import (
 from app.models.integrations.gmail import GmailDraftView, GmailThreadData
 from app.models.integrations.gmail_messages import RelayedGmailMessage
 from shared.py.wide_events import log
+from tests.helpers import present
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -447,7 +448,7 @@ class TestMinimalMessageTemplate:
         assert result.sender == "a@b.com"
         assert result.snippet == "Preview"
         # Short body is truncated to 100 chars
-        assert len(result.body) <= 100
+        assert len(present(result.body)) <= 100
         assert "content" not in result.model_dump(mode="json", by_alias=True)
 
     def test_short_body_false(self):
@@ -455,7 +456,7 @@ class TestMinimalMessageTemplate:
         msg = _make_gmail_message(raw=raw)
 
         result = minimal_message_template(RelayedGmailMessage.model_validate(msg), short_body=False)
-        assert len(result.body) >= 200
+        assert len(present(result.body)) >= 200
 
     def test_include_both_formats(self):
         raw = _make_raw_email(body_text="Plain", body_html="<p>HTML</p>")
@@ -513,10 +514,10 @@ class TestMinimalMessageTemplate:
         assert result.to == "Bob <bob@example.com>"
         assert result.subject == "Quarterly numbers"
         assert result.snippet == "The snippet"
-        assert "02 Jan 2025 09:30:00" in result.time
+        assert "02 Jan 2025 09:30:00" in present(result.time)
         assert result.is_read is False
         assert result.labels == ["INBOX", "UNREAD"]
-        assert result.body.strip() == "The body"
+        assert present(result.body).strip() == "The body"
 
     def test_a_message_with_no_id_at_all_carries_no_id_rather_than_one_of_its_neighbours(
         self,
@@ -689,7 +690,7 @@ class TestListedDraftView:
             body_text="Draft body",
             body_html="<p>Draft HTML</p>",
         )
-        draft_data = {
+        draft_data: dict[str, object] = {
             "id": "draft_001",
             "message": _make_gmail_message(raw=raw, snippet="Draft snip"),
         }
@@ -717,7 +718,7 @@ class TestListedDraftView:
         ]
 
     def test_a_listed_draft_with_an_empty_message_keeps_its_id(self):
-        draft_data = {"id": "d_empty", "message": {}}
+        draft_data: dict[str, object] = {"id": "d_empty", "message": {}}
 
         result = _listed_draft(draft_data)
         assert result["id"] == "d_empty"
@@ -1184,9 +1185,9 @@ class TestNormalizeStripsTheBoilerplate:
 
         view = build_message_view(message, "normalize")
 
-        assert "Your invoice for October is attached." in view.body
-        assert "Head of Things" not in view.body
-        assert "Unsubscribe" not in view.body
+        assert "Your invoice for October is attached." in present(view.body)
+        assert "Head of Things" not in present(view.body)
+        assert "Unsubscribe" not in present(view.body)
 
     def test_raw_keeps_the_boilerplate_normalize_removes(self) -> None:
         """Same message, the two modes have to differ or one of them is a lie."""

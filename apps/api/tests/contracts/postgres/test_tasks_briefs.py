@@ -13,6 +13,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeIntegration, MakeUser
 from tests.contracts.postgres.task_world import DAY, HARMFUL, HOUR, ME, MINUTE, World
+from tests.helpers import present
 
 from app.constants.briefing import (
     DAILY_BRIEFING_TASK_KEY,
@@ -217,7 +218,7 @@ async def test_a_calendar_brings_its_two_tasks_once_and_a_reset_undoes_an_edit(
     await reset_to_default(ME, prep.id)
     again = await _brief("calendar:meeting_prep")
     assert (again.id, again.title, again.delivery) == (prep.id, prep.title, prep.delivery)
-    assert (await world.trigger(prep.id)).config["minutes_before_start"] == 60
+    assert present((await world.trigger(prep.id)).config)["minutes_before_start"] == 60
 
 
 async def test_only_a_task_gaia_set_up_can_be_reset(world: World) -> None:

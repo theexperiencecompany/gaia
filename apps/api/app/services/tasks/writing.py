@@ -116,21 +116,25 @@ async def create_task(
         is_dated=request.due is not None,
     )
     ref = extras.external_ref
-    draft = TaskDocument(
-        id=new_task_id(),
-        user_id=user_id,
-        **extras.model_dump(exclude={"external_ref", "notes"}),
-        external_ref_source=ref.source if ref is not None else None,
-        external_ref_id=ref.id if ref is not None else None,
-        external_ref_account=ref.account if ref is not None else None,
-        **request.model_dump(
-            include=set(TaskDocument.model_fields)
-            & set(TaskCreateRequest.model_fields) - {"body", "delivery_channel"}
-        ),
-        body=request.body or None,
-        # The brief and the task itself are no chat app: only what is told now can go to one.
-        delivery_channel=request.delivery_channel if request.delivery is TaskDelivery.NOW else None,
-        **_due_columns(request.due, timezone),
+    draft = TaskDocument.model_validate(
+        {
+            **extras.model_dump(exclude={"external_ref", "notes"}),
+            **request.model_dump(
+                include=set(TaskDocument.model_fields)
+                & set(TaskCreateRequest.model_fields) - {"body", "delivery_channel"}
+            ),
+            **_due_columns(request.due, timezone),
+            "id": new_task_id(),
+            "user_id": user_id,
+            "external_ref_source": ref.source if ref is not None else None,
+            "external_ref_id": ref.id if ref is not None else None,
+            "external_ref_account": ref.account if ref is not None else None,
+            "body": request.body or None,
+            # The brief and the task itself are no chat app: only what is told now can go to one.
+            "delivery_channel": request.delivery_channel
+            if request.delivery is TaskDelivery.NOW
+            else None,
+        }
     )
     task = await task_repository.create(draft)
     await _require_apps(user_id, request.app_ids)
@@ -230,7 +234,8 @@ def _edited_columns(request: TaskUpdateRequest, timezone: str) -> dict[str, obje
     for name in _NEVER_NULL:
         if name in sent and getattr(request, name) is None:
             raise rule_broken(f"{name} can't be empty")
-    changes: dict[str, object] = request.model_dump(include=set(sent & _PLAIN_FIELDS))
+    changes: dict[str, object] = {}
+    changes.update(request.model_dump(include=set(sent & _PLAIN_FIELDS)))
     if "body" in sent:
         changes["body"] = request.body or None
     if request.dismisses_suggestion:

@@ -7,7 +7,7 @@ activity. The append is therefore followed by a recheck that starts a carry
 run when the lock is free.
 """
 
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from types import SimpleNamespace
 from typing import Any
@@ -41,7 +41,7 @@ from app.models.agent_models import InboxEntry
 from app.models.conversation_log_models import ConversationState, Reply, UserMessage
 from app.models.user_models import AuthenticatedUser
 from shared.py.wide_events import log
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 from tests.unit.services.conversation.log_helpers import settled
 from tests.unit.services.conversation.runtime_doubles import Runtime
 
@@ -107,7 +107,7 @@ class TestMidFinalizeWorkGetsARun:
                 CONVERSATION, AuthenticatedUser(user_id="u1"), TASK, continues="work-1"
             )
 
-        assert append_mock.await_args.kwargs == {"continues": "work-1"}
+        assert last_await(append_mock).kwargs == {"continues": "work-1"}
 
     async def test_an_idle_conversation_starts_a_run_for_the_task_itself(self) -> None:
         start, append = _seams(started=[True])
@@ -117,8 +117,8 @@ class TestMidFinalizeWorkGetsARun:
             )
 
         start_mock.assert_awaited_once()
-        assert start_mock.await_args.args[2] == TASK
-        assert start_mock.await_args.kwargs["continues"] == "work-1"
+        assert last_await(start_mock).args[2] == TASK
+        assert last_await(start_mock).kwargs["continues"] == "work-1"
         append_mock.assert_not_awaited()
 
 
@@ -133,9 +133,9 @@ class TestTaggedWorkTravelsThroughTheInbox:
             )
 
         append_mock.assert_awaited_once()
-        assert append_mock.await_args.args[1:] == (TASK, AgentTag.SUBAGENT_RESULT)
+        assert last_await(append_mock).args[1:] == (TASK, AgentTag.SUBAGENT_RESULT)
         start_mock.assert_awaited_once()
-        assert start_mock.await_args.args[2] == EXECUTOR_CARRY_TASK
+        assert last_await(start_mock).args[2] == EXECUTOR_CARRY_TASK
 
 
 class TestTheRealLockAndInbox:
@@ -201,7 +201,7 @@ _OLD_LOCK_SECONDS = EXECUTOR_BUSY_TTL - EXECUTOR_DEAD_HOLDER_MIN_AGE_SECONDS
 
 
 @contextmanager
-def _real_lifecycle() -> Iterator[SimpleNamespace]:
+def _real_lifecycle() -> Generator[SimpleNamespace]:
     """Run the real busy lock and inbox over fakeredis, capturing only the spawned run."""
     with (
         patch.object(er, "_spawn_detached_run") as spawn,

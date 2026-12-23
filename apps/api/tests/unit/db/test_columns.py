@@ -3,11 +3,12 @@
 from collections.abc import Callable
 from datetime import datetime
 from enum import Enum, StrEnum
-from typing import Literal, TypeVar
+from typing import Literal, TypeVar, cast
 
+from pgvector.sqlalchemy import Vector
 from pydantic import BaseModel
 import pytest
-from sqlalchemy import CheckConstraint, Column, DefaultClause, MetaData, Table, Text
+from sqlalchemy import CheckConstraint, Column, DateTime, DefaultClause, MetaData, Table, Text
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import MappedColumn
 from sqlalchemy.sql import ClauseElement
@@ -17,10 +18,12 @@ from app.db.tables.columns import (
     AwareDateTime,
     EnumText,
     OnDelete,
+    array_of,
     canonical_email,
     created_at_column,
     each_one_of,
     iso_currency,
+    jsonb,
     literal_members,
     media_type,
     members,
@@ -32,6 +35,7 @@ from app.db.tables.columns import (
     system_owned_user_id_column,
     updated_at_column,
     user_id_column,
+    vector,
 )
 from app.models.field_types import CURRENCY_SHAPE, EMAIL_SHAPE, MEDIA_TYPE_SHAPE
 from shared.py.ids import OBJECT_ID_PATTERN
@@ -157,7 +161,7 @@ def test_a_users_row_owns_its_rows_and_takes_them_when_it_goes() -> None:
 
 
 def test_a_system_owned_owner_may_be_null_and_goes_with_its_user() -> None:
-    column = _column(system_owned_user_id_column())
+    column = _column(cast(MappedColumn[str | None], system_owned_user_id_column()))
     (key,) = column.foreign_keys
 
     assert column.nullable is True
@@ -173,7 +177,8 @@ def test_a_timestamp_column_is_zoned_required_and_stamped_by_the_database(
     column = _column(factory())
 
     assert column.nullable is False
-    assert isinstance(column.type, AwareDateTime) and column.type.impl.timezone is True
+    assert isinstance(column.type, AwareDateTime)
+    assert isinstance(column.type.impl, DateTime) and column.type.impl.timezone is True
     assert isinstance(column.server_default, DefaultClause)
     assert isinstance(column.server_default.arg, ClauseElement)
     assert str(column.server_default.arg.compile(dialect=DIALECT)) == "now()"
@@ -192,3 +197,11 @@ def test_an_enum_text_column_stores_the_value_and_loads_the_member() -> None:
 def test_an_enum_text_column_refuses_a_value_outside_its_enum() -> None:
     with pytest.raises(ValueError, match="green"):
         EnumText(Colour).process_bind_param("green", DIALECT)
+
+
+def test_the_column_type_factories_build_their_postgres_types() -> None:
+    array = array_of(Text)
+
+    assert isinstance(jsonb(), postgresql.JSONB)
+    assert isinstance(array, postgresql.ARRAY) and isinstance(array.item_type, Text)
+    assert isinstance(vector(), Vector)

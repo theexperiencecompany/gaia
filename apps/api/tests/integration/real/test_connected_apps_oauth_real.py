@@ -6,7 +6,7 @@ Only WorkOS is a double: a wos_session cookie whose value is a user id signs tha
 
 import asyncio
 import base64
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 import hashlib
@@ -256,7 +256,7 @@ async def _scopes(access_token: str) -> list[str]:
 @asynccontextmanager
 async def _mcp_session(
     transport: httpx.ASGITransport, access_token: str
-) -> AsyncIterator[ClientSession]:
+) -> AsyncGenerator[ClientSession]:
     """Connect the real MCP client to /mcp as the app the access token belongs to."""
     async with (
         httpx.AsyncClient(

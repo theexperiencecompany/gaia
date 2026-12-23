@@ -38,6 +38,7 @@ from app.models.workflow_execution_models import RECORD_CUT_MARKER, RecordedCall
 from app.services.workflow.playbook.placeholders import OFFSET_UNITS, PLACEHOLDER_TOKEN
 from app.services.workflow.playbook.time_layouts import render_iso, renders_in_utc
 from app.utils.errors import AppError
+from app.utils.narrowing import is_str_mapping
 
 #: The only fields ``$user`` exposes.
 _USER_FIELDS = ("email", "name", "timezone")
@@ -493,7 +494,7 @@ def walk_path(root: object, path: str) -> tuple[object, bool]:
     if not path:
         return current, True
     for part in path.split("."):
-        if isinstance(current, Mapping):
+        if is_str_mapping(current):
             if part not in current:
                 return None, False
             current = current[part]

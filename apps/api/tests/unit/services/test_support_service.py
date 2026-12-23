@@ -1,7 +1,8 @@
 """Unit tests for the support service (app/services/support_service.py)."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, tzinfo
 import re
+from typing import Self, cast
 from unittest.mock import AsyncMock, MagicMock, call, patch
 import uuid
 
@@ -31,6 +32,7 @@ from app.services.support_service import (
 )
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.support import SupportFormSubmitted
+from tests.helpers import last_await
 
 # ---------------------------------------------------------------------------
 # Shared constants
@@ -349,10 +351,10 @@ class _LocalTimeDiffersFromUTC(datetime):
     UTC_NOW = datetime(2026, 6, 15, 2, 0, tzinfo=UTC)
 
     @classmethod
-    def now(cls, tz: datetime | None = None) -> datetime:  # type: ignore[override]  # mirrors datetime.now's optional-tz signature deliberately
+    def now(cls, tz: tzinfo | None = None) -> Self:
         if tz is None:
             return cls(2026, 6, 14, 20, 0)  # naive local read: previous day
-        return cls.UTC_NOW
+        return cast(Self, cls.UTC_NOW)
 
 
 def _assert_ticket_id_shape(ticket_id: str) -> None:
@@ -604,14 +606,14 @@ class TestGetUserSupportRequests:
 
         # Both the page and count queries receive the status filter.
         assert (
-            mock_support_repo.page_for_user.await_args.kwargs["status"]
+            last_await(mock_support_repo.page_for_user).kwargs["status"]
             is SupportRequestStatus.RESOLVED
         )
         assert (
-            mock_support_repo.count_for_user_status.await_args.kwargs["status"]
+            last_await(mock_support_repo.count_for_user_status).kwargs["status"]
             is SupportRequestStatus.RESOLVED
         )
-        assert mock_support_repo.page_for_user.await_args.args[0] == USER_ID
+        assert last_await(mock_support_repo.page_for_user).args[0] == USER_ID
         assert result.requests == []
 
     async def test_empty_results(self, mock_support_repo):
@@ -802,7 +804,7 @@ class TestProcessAttachmentsPins:
                 USER_ID,
             )
 
-        assert delete.await_args.args == (
+        assert last_await(delete).args == (
             USER_ID,
             ["support/GAIA-3_a.png", "support/GAIA-3_c.png"],
         )

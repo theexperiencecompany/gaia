@@ -19,6 +19,7 @@ from app.services.notes_service import (
     get_note,
     update_note,
 )
+from tests.helpers import last_await
 
 FAKE_USER_ID = "507f1f77bcf86cd799439011"
 FAKE_NOTE_ID = "507f1f77bcf86cd799439099"
@@ -139,7 +140,7 @@ class TestCreateNoteService:
         result = await create_note_service(note, FAKE_USER_ID)
 
         assert result.id == "6ca13d52ca70c883e0f0bb10"
-        created = mock_repo.create.await_args.args[0]
+        created = last_await(mock_repo.create).args[0]
         assert (created.user_id, created.content, created.plaintext) == (
             FAKE_USER_ID,
             "<p>Hi</p>",

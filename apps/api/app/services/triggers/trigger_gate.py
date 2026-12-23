@@ -217,7 +217,7 @@ def _clip(value: object) -> object | None:
     if isinstance(value, bool | int | float):
         return value
     if isinstance(value, list) and all(isinstance(v, str) for v in value):
-        return [clip_text(v, TRIGGER_GATE_FIELD_MAX_CHARS) for v in value]
+        return [clip_text(v, TRIGGER_GATE_FIELD_MAX_CHARS) for v in value if isinstance(v, str)]
     return None
 
 

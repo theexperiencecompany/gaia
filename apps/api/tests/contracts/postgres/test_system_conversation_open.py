@@ -42,7 +42,8 @@ async def _nothing() -> None:
 
 def _stored_log(clock: FakeClock) -> LogUnderTest:
     return LogUnderTest(
-        log=PausingLog(ConversationLogStore(ConversationLogRepository(), clock)), lapse=_nothing
+        log=PausingLog(ConversationLogStore(ConversationLogRepository(), clock)),
+        lapse=_nothing,
     )
 
 
@@ -62,7 +63,8 @@ class _FailingAppend(ConversationLogStore):
 
 def _failing_log(clock: FakeClock) -> LogUnderTest:
     return LogUnderTest(
-        log=PausingLog(_FailingAppend(ConversationLogRepository(), clock)), lapse=_nothing
+        log=PausingLog(_FailingAppend(ConversationLogRepository(), clock)),
+        lapse=_nothing,
     )
 
 

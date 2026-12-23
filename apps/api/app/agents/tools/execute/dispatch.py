@@ -676,4 +676,4 @@ def _validate_args(
         )
     # exclude_unset so tool-side defaults stay the tool's own — mirrors the
     # bind path, which forwards only the args the model actually supplied.
-    return model.model_dump(mode="json", exclude_unset=True)
+    return cast("dict[str, object]", model.model_dump(mode="json", exclude_unset=True))

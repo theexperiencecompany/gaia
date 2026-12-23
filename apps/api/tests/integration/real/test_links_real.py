@@ -67,6 +67,7 @@ from tests.helpers import (
     ensure_postgres_conversation,
     ensure_postgres_task,
     ensure_postgres_user,
+    present,
 )
 
 pytestmark = pytest.mark.service
@@ -712,7 +713,7 @@ class TestSharedFiles:
         )
         assert served.status_code == 404
         with pytest.raises(FileNotFoundError):
-            await link_content.read_snapshot(OWNER.user_id, cid)
+            await link_content.read_snapshot(OWNER.user_id, present(cid))
 
     async def test_rotation_keeps_the_bytes_for_the_new_url(
         self, client: AsyncClient, viewer: Viewer, workspace: Workspace, content_origin: None
@@ -794,7 +795,7 @@ async def accounts() -> AsyncIterator[Accounts]:
         for user in users:
             await user_repository.delete(user.user_id)
             await user_repository.create(
-                UserDocument(id=user.user_id, email=user.email, created_at=created_at)
+                UserDocument(id=user.user_id, email=present(user.email), created_at=created_at)
             )
             stored.append(user.user_id)
 
@@ -941,7 +942,7 @@ class TestDeletingTheSource:
                 )
             )
         file_slug = (await _share(client, workspace.write("chart.png", PNG)))["slug"]
-        cid = (await _stored(file_slug)).snapshot.content_id
+        cid = present((await _stored(file_slug)).snapshot).content_id
         artifact_id = await _artifact("conv-1")
         artifact_slug = (await _share(client, _rec(OPENUI, artifact_id)))["slug"]
         elsewhere_slug = (await _share(client, _rec(OPENUI, await _artifact("conv-2"))))["slug"]
@@ -955,7 +956,7 @@ class TestDeletingTheSource:
             assert (gone.status_code, gone.json()["code"]) == (410, "link_target_deleted")
             assert (await _stored(slug)).revoked_reason is RevokeReason.TARGET_DELETED
         with pytest.raises(FileNotFoundError):
-            await link_content.read_snapshot(OWNER.user_id, cid)
+            await link_content.read_snapshot(OWNER.user_id, present(cid))
         assert await openui_artifact_repository.ids_in_conversation(OWNER.user_id, "conv-1") == []
         assert (await _open(client, elsewhere_slug)).status_code == 200
 
@@ -1003,7 +1004,7 @@ class TestRemovingTheOwner:
         captured: list,
     ) -> None:
         file_slug = (await _share(client, workspace.write("chart.png", PNG)))["slug"]
-        cid = (await _stored(file_slug)).snapshot.content_id
+        cid = present((await _stored(file_slug)).snapshot).content_id
         todo_slug = (await _share(client, _rec(TODO, await _task())))["slug"]
         others = await share(
             RECIPIENT.user_id,
@@ -1020,7 +1021,7 @@ class TestRemovingTheOwner:
             assert (gone.status_code, gone.json().get("code")) == (410, "link_revoked"), gone.text
             assert (await _stored(slug)).revoked_reason is RevokeReason.ACCOUNT_REMOVED
         with pytest.raises(FileNotFoundError):
-            await link_content.read_snapshot(OWNER.user_id, cid)
+            await link_content.read_snapshot(OWNER.user_id, present(cid))
         assert (await _open(client, others_slug)).status_code == 200
         todo_target = (await _stored(todo_slug)).target
         assert not isinstance(todo_target, DeletedTarget)

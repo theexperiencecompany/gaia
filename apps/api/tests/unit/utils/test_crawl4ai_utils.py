@@ -1,13 +1,13 @@
 """Unit tests for app.utils.crawl4ai_utils."""
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable
+from collections.abc import AsyncGenerator, Awaitable
 from contextlib import asynccontextmanager, suppress
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from crawl4ai import BrowserConfig
+from crawl4ai import BrowserConfig, ProxyConfig
 import pytest
 
 from app.config.settings import settings
@@ -22,6 +22,7 @@ from app.utils.crawl4ai_utils import (
     batch_fetch_with_crawl4ai,
     managed_crawler,
 )
+from tests.helpers import last_await, present
 
 
 @pytest.fixture(autouse=True)
@@ -115,7 +116,7 @@ def _stub_crawler(mock_crawler_cls: MagicMock) -> AsyncMock:
 
 
 @asynccontextmanager
-async def _held_engine() -> AsyncIterator[str]:
+async def _held_engine() -> AsyncGenerator[str]:
     """Stand in for holding the crawl Obscura: its endpoint, for the crawler's life."""
     yield "http://127.0.0.1:9223"
 
@@ -320,6 +321,7 @@ class TestBrowserConfig:
         assert config.browser_mode == "dedicated"
         assert config.headless is True
         assert config.verbose is False
+        assert isinstance(config.proxy_config, ProxyConfig)
         assert config.proxy_config.server == "http://127.0.0.1:8888"
         assert config.extra_args == ["--proxy-bypass-list=<-loopback>"]
 
@@ -337,7 +339,10 @@ class TestBuildRunConfig:
             )
         )
 
-        assert config.markdown_generator.content_filter.user_query == "quantum error correction"
+        assert (
+            present(config.markdown_generator.content_filter).user_query
+            == "quantum error correction"
+        )
 
     def test_no_content_query_keeps_the_full_raw_markdown(self) -> None:
         config = _build_run_config(
@@ -380,6 +385,7 @@ class TestManagedCrawler:
             pass
 
         config = mock_crawler_cls.call_args.kwargs["config"]
+        assert isinstance(config.proxy_config, ProxyConfig)
         assert config.proxy_config.server == "http://127.0.0.1:8888"
         assert config.extra_args == ["--proxy-bypass-list=<-loopback>"]
 
@@ -818,7 +824,7 @@ class TestChromiumBatchWiring:
         urls = ["https://a.example", "https://b.example"]
         await batch_fetch_with_crawl4ai(urls, self._params(page_timeout_ms=11_000))
 
-        call = crawler_inst.arun_many.await_args
+        call = last_await(crawler_inst.arun_many)
         assert call.kwargs["urls"] == urls
         assert call.kwargs["config"].page_timeout == 11_000
         assert call.kwargs["config"].semaphore_count == 5
@@ -1060,7 +1066,7 @@ class TestManagedCrawlerSSRFHook:
         await hook(page)
 
         page.route.assert_awaited_once()
-        pattern, handler = page.route.await_args.args
+        pattern, handler = last_await(page.route).args
         assert pattern == "**/*"
         blocked = MagicMock()
         blocked.request.url = "http://127.0.0.1/private"

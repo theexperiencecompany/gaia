@@ -14,6 +14,7 @@ dead for the rest of it.
 from __future__ import annotations
 
 import json
+from typing import cast
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
 from langchain_core.messages.tool import tool_call
@@ -26,6 +27,7 @@ from app.agents.middleware.completion import (
     playbook_decision_pending,
     playbook_nudges_spent,
 )
+from app.agents.tools.step_tools import Step
 from app.constants.agents import (
     PLAYBOOK_CHECK_TAG,
     PLAYBOOK_DECISION_NUDGE_MESSAGE,
@@ -37,6 +39,7 @@ from app.constants.agents import (
 from app.constants.general import FINISH_TASK_NAME
 from app.constants.llm import COMPLETION_PROMISE_MARKERS, FINISH_GATE_REFUSAL
 from app.override.langgraph_bigtool.utils import State
+from tests.helpers import present
 
 pytestmark = pytest.mark.unit
 
@@ -60,6 +63,11 @@ def _nudge() -> HumanMessage:
             AgentTag.FINISH_GATE, FINISH_GATE_REFUSAL.format(problem="no work call succeeded")
         )
     )
+
+
+def _partial_todos(*items: dict[str, str]) -> list[Step]:
+    """Return work-list items carrying only the keys the gate reads."""
+    return cast("list[Step]", list(items))
 
 
 def _tool_result(text: str = "result", call_id: str = "call_1") -> ToolMessage:
@@ -99,7 +107,7 @@ def _worked(count: int) -> list[AnyMessage]:
     for i in range(count):
         call = tool_call(name="search", args={"page": i}, id=f"call_{i}")
         messages.extend(
-            [AIMessage(content="", tool_calls=[call]), _tool_result(call_id=call["id"])]
+            [AIMessage(content="", tool_calls=[call]), _tool_result(call_id=present(call["id"]))]
         )
     return messages
 
@@ -150,7 +158,7 @@ class TestCurrentDelegation:
         assert current_delegation(state)[0] is interjection
 
     def test_falls_back_to_the_whole_thread_when_no_task_turn_exists(self) -> None:
-        messages = [AIMessage(content="orphan"), _tool_result()]
+        messages: list[AnyMessage] = [AIMessage(content="orphan"), _tool_result()]
         state = State(messages=messages)
 
         assert current_delegation(state) == messages
@@ -217,10 +225,11 @@ class TestCurrentDelegation:
 
     def test_a_state_without_a_messages_channel_yields_nothing(self) -> None:
         """An absent messages channel must read as empty, not raise, since predicates run against partially-built states."""
-        assert current_delegation(State()) == []
+        empty = cast(State, {})  # a state with no channels written yet
+        assert current_delegation(empty) == []
 
     def test_returns_a_copy_rather_than_a_live_view(self) -> None:
-        messages = [_task(), AIMessage(content="hi")]
+        messages: list[AnyMessage] = [_task(), AIMessage(content="hi")]
         state = State(messages=messages)
 
         current_delegation(state).append(AIMessage(content="mutated"))
@@ -263,7 +272,7 @@ class TestTheFinishGateOnAPlainStop:
     def test_an_open_work_list_item_is_refused_by_name(self, status: str) -> None:
         state = State(
             messages=[_task(), *_worked(2), AIMessage(content="all done")],
-            todos=[{"id": "t1", "content": "draft the reply", "status": status}],
+            todos=_partial_todos({"id": "t1", "content": "draft the reply", "status": status}),
         )
 
         assert finish_gate(state) == "work-list items are still open: draft the reply"
@@ -272,7 +281,7 @@ class TestTheFinishGateOnAPlainStop:
     def test_a_closed_work_list_does_not_hold_the_stop(self, status: str) -> None:
         state = State(
             messages=[_task(), *_worked(2), AIMessage(content="all done")],
-            todos=[{"id": "t1", "content": "draft the reply", "status": status}],
+            todos=_partial_todos({"id": "t1", "content": "draft the reply", "status": status}),
         )
 
         assert finish_gate(state) is None
@@ -361,7 +370,7 @@ class TestTheFinishGateOnAFinish:
     def test_done_backed_by_work_with_a_closed_list_finishes(self) -> None:
         state = State(
             messages=[_task(), *_worked(1), _finishing("done")],
-            todos=[{"id": "t1", "content": "send it", "status": "completed"}],
+            todos=_partial_todos({"id": "t1", "content": "send it", "status": "completed"}),
         )
 
         assert finish_gate(state) is None
@@ -369,10 +378,10 @@ class TestTheFinishGateOnAFinish:
     def test_done_while_items_are_open_is_refused_by_name(self) -> None:
         state = State(
             messages=[_task(), *_worked(1), _finishing("done")],
-            todos=[
+            todos=_partial_todos(
                 {"id": "t1", "content": "send it", "status": "completed"},
                 {"id": "t2", "content": "file the receipt", "status": "pending"},
-            ],
+            ),
         )
 
         assert finish_gate(state) == (
@@ -389,7 +398,7 @@ class TestTheFinishGateOnAFinish:
         """A run finishes, or waits on its question through ask_user: these two ended it with neither."""
         state = State(
             messages=[_task(), _finishing(outcome)],
-            todos=[{"id": "t1", "content": "send it", "status": "pending"}],
+            todos=_partial_todos({"id": "t1", "content": "send it", "status": "pending"}),
         )
 
         assert finish_gate(state) == "finish_task declared no valid outcome"

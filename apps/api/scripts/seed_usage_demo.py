@@ -13,7 +13,7 @@ from datetime import UTC, date, datetime, timedelta
 import math
 import subprocess
 import sys
-from typing import NamedTuple
+from typing import NamedTuple, cast
 
 import redis
 
@@ -44,8 +44,8 @@ _parser = argparse.ArgumentParser(
 _parser.add_argument("email", nargs="?", default="aryan.k.randeriya@gmail.com")
 _parser.add_argument("plan", nargs="?", choices=("free", "pro"), default="pro")
 _args = _parser.parse_args()
-EMAIL: str = _args.email
-PLAN: str = _args.plan
+EMAIL = cast("str", _args.email)
+PLAN = cast("str", _args.plan)
 NAME = "Aryan"
 
 r = redis.Redis(host="127.0.0.1", port=6379, decode_responses=True)

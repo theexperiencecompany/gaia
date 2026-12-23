@@ -111,7 +111,7 @@ from app.services.integrations.user_integrations import (
 )
 from app.utils.redis_utils import RedisPoolManager
 from tests.factories import make_oauth_integration
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await, present
 from tests.integration_account_factories import EXPIRED_AT
 
 # ---------------------------------------------------------------------------
@@ -258,7 +258,7 @@ class TestIntegrationResolverResolve:
         assert result.managed_by == "mcp"
         assert result.platform_integration is None
         # custom_doc is the integration's model_dump (backward-compat dict).
-        assert result.custom_doc["integration_id"] == CUSTOM_INTEGRATION_ID
+        assert present(result.custom_doc)["integration_id"] == CUSTOM_INTEGRATION_ID
         assert isinstance(result.mcp_config, MCPConfig)
         assert result.mcp_config.server_url == SERVER_URL
 
@@ -738,7 +738,9 @@ class TestUpdateUserIntegrationStatus:
         mock_repo.get_for_user = AsyncMock(return_value=None)
         mock_ws.announce = AsyncMock()
 
-        result = await _uncached(update_user_integration_status)(USER_ID, INTEGRATION_ID, "created")
+        result = await _uncached(update_user_integration_status)(
+            USER_ID, INTEGRATION_ID, IntegrationStatus.CREATED
+        )
 
         assert result is True
         mock_repo.set_status.assert_awaited_once_with(
@@ -1300,7 +1302,7 @@ class TestCapabilitiesPayloadAndArguments:
                 tools=[StoredIntegrationTool(name="create_issue", description="Create")],
             )
         }
-        assert mock_details.await_args.kwargs == {"user_id": USER_ID}
+        assert last_await(mock_details).kwargs == {"user_id": USER_ID}
 
     async def test_a_tool_without_a_description_carries_an_empty_string(self) -> None:
         """A None description would render as the literal word "None" in the model's context."""
@@ -1527,7 +1529,7 @@ class TestCreateCustomIntegration:
         assert result.mcp_config.server_url == SERVER_URL
         # The repository persists THIS object — a create(None) mutant would
         # silently drop the write while returning a phantom.
-        assert mock_repo.create.await_args.args[0] is result
+        assert last_await(mock_repo.create).args[0] is result
         mock_add_user.assert_awaited_once_with(
             USER_ID, result.integration_id, initial_status=IntegrationStatus.CREATED
         )
@@ -1567,8 +1569,8 @@ class TestCreateCustomIntegration:
 
         result = await create_custom_integration(USER_ID, request)
 
-        assert result.mcp_config.requires_auth is True
-        assert result.mcp_config.auth_type == "oauth"
+        assert present(result.mcp_config).requires_auth is True
+        assert present(result.mcp_config).auth_type == "oauth"
 
     @patch(
         "app.services.integrations.custom_crud.add_user_integration",
@@ -1727,7 +1729,7 @@ class TestUpdateCustomIntegration:
         request = UpdateCustomIntegrationRequest(server_url="https://new-server.com/mcp/")
         await update_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID, request)
 
-        update = mock_repo.update.await_args.args[1]
+        update = last_await(mock_repo.update).args[1]
         assert update.mcp_config is not None
         assert update.mcp_config.server_url == "https://new-server.com/mcp/"
         assert update.mcp_config.server_url_normalized == "https://new-server.com/mcp"
@@ -1848,7 +1850,7 @@ class TestUpdateCustomIntegration:
         request = UpdateCustomIntegrationRequest(auth_type="oauth")
         await update_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID, request)
 
-        update = mock_repo.update.await_args.args[1]
+        update = last_await(mock_repo.update).args[1]
         assert update.mcp_config is not None
         assert update.mcp_config.auth_type == "oauth"
 
@@ -1870,7 +1872,7 @@ class TestUpdateCustomIntegration:
         request = UpdateCustomIntegrationRequest(requires_auth=True)
         await update_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID, request)
 
-        update = mock_repo.update.await_args.args[1]
+        update = last_await(mock_repo.update).args[1]
         assert update.mcp_config is not None
         assert update.mcp_config.requires_auth is True
         assert update.mcp_config.auth_type == "none"
@@ -1892,7 +1894,7 @@ class TestUpdateCustomIntegration:
         result = await update_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID, request)
 
         assert result is not None
-        update = mock_repo.update.await_args.args[1]
+        update = last_await(mock_repo.update).args[1]
         assert update.mcp_config is not None
         assert update.mcp_config.server_url == "https://new-server.com/mcp"
         assert update.mcp_config.server_url_normalized == "https://new-server.com/mcp"
@@ -2224,7 +2226,9 @@ class TestDeleteCustomIntegration:
         assert result is True
         mock_session.execute.assert_awaited_once()
         rendered = str(
-            mock_session.execute.await_args.args[0].compile(compile_kwargs={"literal_binds": True}),
+            last_await(mock_session.execute)
+            .args[0]
+            .compile(compile_kwargs={"literal_binds": True}),
         )
         assert CUSTOM_INTEGRATION_ID in rendered
         assert USER_ID in rendered
@@ -2654,7 +2658,9 @@ class TestConnectMcpIntegration:
             "Test",
             connect_failure_copy("Test"),
         )
-        mock_update_status.assert_awaited_once_with(USER_ID, INTEGRATION_ID, "created")
+        mock_update_status.assert_awaited_once_with(
+            USER_ID, INTEGRATION_ID, IntegrationStatus.CREATED
+        )
 
     @patch(
         "app.services.integrations.integration_connection_service.update_user_integration_status",
@@ -2682,8 +2688,10 @@ class TestConnectMcpIntegration:
 
         assert result.status == "redirect"
         assert result.redirect_url == "https://auth.example.com"
-        mock_update_status.assert_awaited_once_with(USER_ID, INTEGRATION_ID, "created")
-        assert build_oauth_auth_url.await_args.kwargs["redirect_path"] == ("/integrations")
+        mock_update_status.assert_awaited_once_with(
+            USER_ID, INTEGRATION_ID, IntegrationStatus.CREATED
+        )
+        assert last_await(build_oauth_auth_url).kwargs["redirect_path"] == ("/integrations")
 
     @patch(
         "app.services.integrations.integration_connection_service.update_user_integration_status",
@@ -2721,7 +2729,9 @@ class TestConnectMcpIntegration:
             "action": "connect_mcp",
             "status": "error",
         }
-        mock_update_status.assert_awaited_once_with(USER_ID, INTEGRATION_ID, "created")
+        mock_update_status.assert_awaited_once_with(
+            USER_ID, INTEGRATION_ID, IntegrationStatus.CREATED
+        )
 
     @patch(
         "app.services.integrations.integration_connection_service.update_user_integration_status",
@@ -2829,7 +2839,9 @@ class TestConnectMcpIntegration:
         assert result.status == "error"
         assert result.error is not None
         mock_store.delete_credentials.assert_awaited_once()
-        mock_update_status.assert_awaited_once_with(USER_ID, INTEGRATION_ID, "created")
+        mock_update_status.assert_awaited_once_with(
+            USER_ID, INTEGRATION_ID, IntegrationStatus.CREATED
+        )
 
     @patch(
         "app.services.integrations.integration_connection_service.get_mcp_client",
@@ -3537,7 +3549,7 @@ class TestRedirectToOauth:
 
         await _redirect_to_oauth(mcp_client, "int-1", "gmail", "/cb", challenge_data=challenge)
 
-        args, kwargs = build_oauth_auth_url.await_args
+        args, kwargs = present(build_oauth_auth_url.await_args)
         assert args == (mcp_client.token_store,)
         assert kwargs["challenge_data"] == challenge
 
@@ -3580,7 +3592,7 @@ class TestHandleAuthRequired:
         )
 
         assert response.status == "redirect"
-        kwargs = build_oauth_auth_url.await_args.kwargs
+        kwargs = last_await(build_oauth_auth_url).kwargs
         assert kwargs["challenge_data"] == {"scope": "s"}
         assert kwargs["redirect_path"] == "/cb"
 
@@ -3636,7 +3648,7 @@ class TestConnectProbeDetection:
             redirect_path="/integrations",
         )
 
-        assert mock_handle.await_args.kwargs["detected_auth_type"] is None
+        assert last_await(mock_handle).kwargs["detected_auth_type"] is None
 
     @patch(
         "app.services.integrations.integration_connection_service.update_user_integration_status",
@@ -3669,7 +3681,7 @@ class TestConnectProbeDetection:
 
         assert result.status == "redirect"
         mock_client.probe_connection.assert_awaited_once_with(SERVER_URL)
-        kwargs = build_oauth_auth_url.await_args.kwargs
+        kwargs = last_await(build_oauth_auth_url).kwargs
         assert kwargs["challenge_data"] == {"state": "s"}
 
     @patch(
@@ -3758,7 +3770,9 @@ class TestConnectMorePaths:
         )
 
         assert result.status == "redirect"
-        mock_update_status.assert_awaited_once_with(USER_ID, INTEGRATION_ID, "created")
+        mock_update_status.assert_awaited_once_with(
+            USER_ID, INTEGRATION_ID, IntegrationStatus.CREATED
+        )
 
     @patch(
         "app.services.integrations.integration_connection_service.get_mcp_client",

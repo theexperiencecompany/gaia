@@ -76,6 +76,7 @@ from app.services.conversation.work_log import (
     record_work_started,
 )
 from app.utils import background_tasks
+from tests.helpers import disconnect_pool, last_await
 from tests.unit.services.browser.conftest import record as browser_record
 from tests.unit.services.conversation.log_helpers import SEND_EMAIL, user
 from tests.unit.services.conversation.runtime_doubles import RecordingEffects, Runtime
@@ -291,7 +292,7 @@ async def fake_redis(
     # Typed as the app types its own client: redis-py's shared stubs make every await ambiguous.
     yield cast(AsyncRedisCommands, client)
     await client.flushall()
-    await client.connection_pool.disconnect()
+    await disconnect_pool(client)
 
 
 @pytest.fixture(autouse=True)
@@ -882,7 +883,7 @@ class TestCallExecutorLockContention:
 
         assert redirect_budget == []
         assert record.await_args is not None
-        assert record.await_args.kwargs["joins"] == ""
+        assert last_await(record).kwargs["joins"] == ""
         assert spawned_runs == []
         assert await inbox().read() == []
 

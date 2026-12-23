@@ -18,6 +18,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.contracts.postgres.test_payment_webhook_claim import _delivery
+from tests.helpers import last_await
 
 from app.constants.outbox import (
     OUTBOX_BATCH_SIZE,
@@ -293,7 +294,8 @@ async def test_billing_writes_its_outbox_rows_with_the_change_and_the_drain_runs
     assert await _rows(pg_engine, "SELECT DISTINCT status FROM outbox") == [("done",)]
     assert mailed.await_args is not None
     assert (
-        mailed.await_args.kwargs["idempotency_key"] == "pro-subscription-email:sub_claim_regression"
+        last_await(mailed).kwargs["idempotency_key"]
+        == "pro-subscription-email:sub_claim_regression"
     )
     desk.assert_awaited_once_with(user_id)
     [paid] = identified.call_args_list

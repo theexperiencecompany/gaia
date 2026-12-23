@@ -16,6 +16,7 @@ from app.services.openui_artifacts.validate import (
     ArtifactValidatorError,
     validate_program,
 )
+from tests.helpers import last_await
 
 _NODE = "/usr/bin/node"
 _VERDICT = {
@@ -73,7 +74,7 @@ async def test_the_program_and_brief_go_to_the_bundle_on_stdin_and_its_verdict_c
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
-    sent = json.loads(process.communicate.await_args.args[0])
+    sent = json.loads(last_await(process.communicate).args[0])
     assert sent == {"program": "reply text", "brief": "the brief", "interactive": True}
 
 
@@ -122,7 +123,7 @@ async def test_a_validator_that_hangs_is_killed_and_reaped() -> None:
         await validate_program("r", "b", interactive=False)
 
     assert refused.value.message == "artifact validator timed out"
-    assert wait.await_args.kwargs["timeout"] == ARTIFACT_VALIDATOR_TIMEOUT_SECONDS
+    assert last_await(wait).kwargs["timeout"] == ARTIFACT_VALIDATOR_TIMEOUT_SECONDS
     process.kill.assert_called_once_with()
     process.wait.assert_awaited_once_with()
 

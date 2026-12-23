@@ -221,6 +221,8 @@ export default async function IntegrationPage({ params }: Props) {
           ...contentSchemas,
         ]}
       />
+      {/* Many integration logos come from this host. */}
+      <link rel="preconnect" href="https://cdn.jsdelivr.net" />
       <TemplateIconElementsProvider icons={templateIconElements(templates)}>
         <IntegrationDetailClient
           integration={integration}

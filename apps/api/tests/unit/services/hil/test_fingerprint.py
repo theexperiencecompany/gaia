@@ -27,8 +27,16 @@ class TestApprovalFingerprint:
     def test_a_submit_asked_again_in_other_words_is_the_same_approval(self) -> None:
         bound = {"index": 7, "label": "Create account", "site": "forms.example.com"}
         stamped = {"kind": "submit", "terms": [], "session": "s1", "form": "f1"}
-        first = {**bound, **stamped, "why": "Create the account for aryan@example.com"}
-        reworded = {**bound, **stamped, "why": "Create it with the user's changed email"}
+        first: dict[str, object] = {
+            **bound,
+            **stamped,
+            "why": "Create the account for aryan@example.com",
+        }
+        reworded: dict[str, object] = {
+            **bound,
+            **stamped,
+            "why": "Create it with the user's changed email",
+        }
         assert approval_fingerprint("browser_submit", first) == approval_fingerprint(
             "browser_submit", reworded
         )

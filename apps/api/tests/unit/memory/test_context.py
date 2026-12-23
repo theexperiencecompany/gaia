@@ -10,6 +10,7 @@ import pytest
 from app.db.repositories.users import user_repository
 from app.db.tables.memory import MemoryEpisode, MemoryEpisodeEntry
 from app.memory import context, pg_store, user_time
+from tests.helpers import last_await
 
 USER = "user-1"
 
@@ -54,7 +55,7 @@ class TestGetCoreContextLocalDay:
         await context.get_core_context(USER)
         # "Today" comes from THIS user's stored timezone, not someone else's.
         seams.get_user.assert_awaited_once_with(USER)
-        assert seams.episodes.await_args.args == (
+        assert last_await(seams.episodes).args == (
             USER,
             date_type(2026, 6, 30),
             KOLKATA_TODAY,
@@ -80,7 +81,7 @@ class TestGetCoreContextLocalDay:
     async def test_missing_user_falls_back_to_utc_today(self, seams: SimpleNamespace) -> None:
         seams.get_user.return_value = None
         await context.get_core_context(USER)
-        assert seams.episodes.await_args.args == (
+        assert last_await(seams.episodes).args == (
             USER,
             date_type(2026, 6, 29),
             date_type(2026, 6, 30),

@@ -17,7 +17,7 @@ import asyncio
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import ClassVar, Final
+from typing import ClassVar, Final, cast, override
 
 from sqlalchemy import (
     ColumnElement,
@@ -273,6 +273,7 @@ class ConversationRepository(
 
     # ---- targeted reads ----
 
+    @override
     async def get(self, doc_id: str, *, user_id: str) -> StoredConversation | None:
         """Read the conversation with its newest page of entries."""
         heads = await self._read_heads(*head_is(doc_id, user_id))
@@ -415,6 +416,7 @@ class ConversationRepository(
         found = await self._scalars(select(_Head.task_id).where(*head_is(conversation_id, user_id)))
         return None if not found or found[0] is None else str(found[0])
 
+    @override
     async def create(self, doc: ConversationDocument) -> StoredConversation:
         """Insert the conversation's head at an empty log.
 
@@ -478,6 +480,7 @@ class ConversationRepository(
             message=f"conversation {doc.conversation_id} already exists", meta=meta
         )
 
+    @override
     async def delete(self, doc_id: str, *, user_id: str) -> bool:
         """Delete the conversation; its entries and everything else it owns go with it."""
         return bool(await self._delete_conversations(user_id, _Head.conversation_id == doc_id))
@@ -586,14 +589,19 @@ class ConversationRepository(
 
     # ---- the document and the head ----
 
+    @override
     def _document_select(self) -> Select[tuple[object, ...]]:
-        return select(
-            *self._document_columns(),
-            self._column(_CREATED_AT),
-            self._column(_ACTIVITY_AT),
-            _Head.awaiting_approval,
+        return cast(
+            "Select[tuple[object, ...]]",
+            select(
+                *self._document_columns(),
+                self._column(_CREATED_AT),
+                self._column(_ACTIVITY_AT),
+                _Head.awaiting_approval,
+            ),
         )
 
+    @override
     def _to_model(self, row: RowMapping) -> ConversationDocument:
         return ConversationDocument.model_validate(
             {
@@ -609,7 +617,10 @@ class ConversationRepository(
         )
 
     def _head_select(self) -> Select[tuple[object, ...]]:
-        return self._document_select().add_columns(_Head.log_head, _Head.state)
+        return cast(
+            "Select[tuple[object, ...]]",
+            self._document_select().add_columns(_Head.log_head, _Head.state),
+        )
 
     def _head_from_row(self, row: RowMapping) -> Head:
         log_head = int(row[_HEAD_COLUMNS.log_head] or 0)

@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 import json
 import os
 from pathlib import Path
+from typing import cast
 from uuid import uuid4
 
 from app.db.repositories.analytics_ground_truth import UserEmail
@@ -117,7 +118,7 @@ def _persons(
         parsed = json.loads(properties) if isinstance(properties, str) else properties
         if not isinstance(parsed, dict):
             raise SystemExit(f"person {person_id} has non-object properties: {type(parsed)}")
-        persons[str(person_id)] = (str(created_at), parsed)
+        persons[str(person_id)] = (str(created_at), cast("dict[str, object]", parsed))
     return persons
 
 

@@ -26,6 +26,7 @@ from app.services.question_service import (
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.agents import QuestionAnswered, QuestionAsked
 from tests.factories import stable_object_id
+from tests.helpers import present
 
 MODULE = "app.services.question_service"
 USER = "6812f0b3c9a14e2b7d5a91cc"
@@ -166,7 +167,7 @@ class TestAnAnswerResumesTheRun:
             assert await resume_with_answer(asked, "the first one", "reply") is True
 
         _closes.assert_awaited_once_with(asked, "reply")
-        (chat, user, task), _ = delivered.await_args
+        (chat, user, task), _ = present(delivered.await_args)
         assert (chat, user.user_id, task) == (
             "chat-a",
             USER,

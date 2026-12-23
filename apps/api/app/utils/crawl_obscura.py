@@ -12,7 +12,7 @@ agent's live session, or the reverse.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
@@ -38,7 +38,7 @@ _lock = asyncio.Lock()
 
 
 @asynccontextmanager
-async def crawl_obscura() -> AsyncIterator[str]:
+async def crawl_obscura() -> AsyncGenerator[str]:
     """Yield the CDP http endpoint of the crawl Obscura, held for the crawl's whole life."""
     engine = await _acquire()
     try:

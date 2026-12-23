@@ -46,7 +46,7 @@ async def repo(make_user: MakeUser) -> LLMCallsRepository:
     return LLMCallsRepository()
 
 
-def _call(user: str = USER, at: datetime = NOON, **overrides: object) -> LLMCallDocument:
+def _call(user: str | None = USER, at: datetime = NOON, **overrides: object) -> LLMCallDocument:
     fields: dict[str, object] = {
         "created_at": at,
         "user_id": user,

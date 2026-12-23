@@ -196,9 +196,9 @@ def role_of_need(need: OnboardingNeed) -> str | None:
 
 class OnboardingPreferences(BaseModel):
     profession: str | None = Field(
-        # default= by keyword: mypy's dataclass-transform support ignores a
+        # default= by keyword: the checker's dataclass-transform support ignores a
         # positional default, so Field(None, ...) typed as REQUIRED while runtime
-        # defaulted it — red for mypy, green for pydantic. Keyword form both agree on.
+        # defaulted it — red for the checker, green for pydantic. Keyword form both agree on.
         default=None,
         description="User's profession or main area of focus",
     )
@@ -445,7 +445,7 @@ class UserDocument(StoredDocument, HoldsQuietHours):
     email_memory_count: Int32 | None = None
     gmail_scanned_at: datetime | None = None
 
-    @computed_field  # type: ignore[prop-decorator]  # pydantic’s computed_field over @property trips mypy’s prop-decorator check
+    @computed_field
     @property
     def email_memory_processed(self) -> bool:
         """Whether the user's email has been turned into memories: exactly when it was stamped done."""
@@ -637,7 +637,7 @@ class AuthenticatedUserResponse(BaseModel):
     created_at: datetime | None = None
     updated_at: datetime | None = None
     last_active_at: datetime | None = None
-    hil_preferences: dict[str, Any] | None = None
+    hil_preferences: HILPreferences | None = None
     notification_channel_prefs: dict[str, bool] | None = None
     platform_links: dict[str, PlatformLinkRecord] | None = None
     platform_links_connected_at: dict[str, datetime] | None = None

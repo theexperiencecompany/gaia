@@ -29,7 +29,7 @@ from app.services.conversation_service import (
     delete_conversation,
 )
 from app.utils.errors import AppError
-from tests.helpers import users_get
+from tests.helpers import last_await, users_get
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -152,8 +152,8 @@ class TestConversationDeletionCleanup:
             result = await delete_conversation(conv_id, FAKE_USER)
 
         assert result.conversation_id == conv_id
-        assert mock_delete.await_args.args[0] == conv_id
-        assert mock_delete.await_args.kwargs["user_id"] == USER_ID
+        assert last_await(mock_delete).args[0] == conv_id
+        assert last_await(mock_delete).kwargs["user_id"] == USER_ID
         revoke_links.assert_awaited_once_with(USER_ID, conv_id)
 
     async def test_delete_conversation_not_found_raises(self) -> None:
@@ -194,7 +194,7 @@ class TestConversationDeletionCleanup:
             result = await delete_all_conversations(FAKE_USER)
 
         assert "deleted" in result.message.lower() or "All" in result.message
-        assert mock_delete_all.await_args.args[0] == USER_ID
+        assert last_await(mock_delete_all).args[0] == USER_ID
         expected = [((USER_ID, conv_id),) for conv_id in conv_ids]
         assert [(c.args,) for c in revoke_links.await_args_list] == expected
 

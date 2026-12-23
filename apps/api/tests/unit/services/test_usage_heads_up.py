@@ -21,6 +21,7 @@ from app.models.tell_models import AllowanceNotice, AllowanceState
 from app.services import usage_heads_up
 from app.services.usage_heads_up import notify_monthly_heads_up_once, tasks_paused_notice
 from app.utils.timezone import Timezone
+from tests.helpers import disconnect_pool, last_await
 
 USER = "u-heads-up"
 WINDOW = "20990115"
@@ -33,7 +34,7 @@ async def fake_redis() -> AsyncIterator[fakeredis.aioredis.FakeRedis]:
     with patch.object(redis_cache, "redis", client):
         yield client
     await client.flushall()
-    await client.connection_pool.disconnect()
+    await disconnect_pool(client)
 
 
 @pytest.fixture
@@ -67,7 +68,7 @@ class TestMonthlyHeadsUp:
     ) -> None:
         await notify_monthly_heads_up_once(USER)
 
-        request = created.await_args.args[0]
+        request = last_await(created).args[0]
         assert request.id == str(
             uuid5(NAMESPACE_URL, "gaia-notification:u-heads-up:usage_heads_up:monthly:20990115")
         )

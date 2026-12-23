@@ -8,10 +8,8 @@ no approximate index to miss a hit.
 from datetime import datetime
 from typing import Any
 
-from pgvector.sqlalchemy import Vector
 from sqlalchemy import ForeignKey, Index, Integer, Text
-from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped
 
 from app.db.postgresql import Base
 from app.db.tables.columns import (
@@ -19,8 +17,11 @@ from app.db.tables.columns import (
     AwareDateTime,
     OnDelete,
     created_at_column,
+    jsonb,
+    mapped_column,
     owned_reference,
     updated_at_column,
+    vector,
 )
 
 
@@ -37,12 +38,12 @@ class CatalogEmbedding(Base):
     key: Mapped[str] = mapped_column(Text, primary_key=True)
     model: Mapped[str] = mapped_column(Text, primary_key=True)
     value: Mapped[dict[str, Any]] = mapped_column(
-        JSONB,
+        jsonb(),
         nullable=False,
         comment="The catalog document this row embeds; read and written whole.",
     )
     content_hash: Mapped[str] = mapped_column(Text, nullable=False)
-    embedding: Mapped[list[float]] = mapped_column(Vector(), nullable=False)
+    embedding: Mapped[list[float]] = mapped_column(vector(), nullable=False)
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
@@ -65,7 +66,7 @@ class TaskEmbedding(Base):
     revision: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
     #: The part of the text a search shows.
     snippet: Mapped[str] = mapped_column(Text, nullable=False)
-    embedding: Mapped[list[float]] = mapped_column(Vector(), nullable=False)
+    embedding: Mapped[list[float]] = mapped_column(vector(), nullable=False)
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
@@ -90,7 +91,7 @@ class DocumentEmbedding(Base):
     )
     file_id: Mapped[str] = mapped_column(Text, nullable=False)
     page_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    embedding: Mapped[list[float]] = mapped_column(Vector(), nullable=False)
+    embedding: Mapped[list[float]] = mapped_column(vector(), nullable=False)
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
@@ -107,7 +108,7 @@ class PublicIntegrationEmbedding(Base):
 
     integration_id: Mapped[str] = mapped_column(Text, primary_key=True)
     model: Mapped[str] = mapped_column(Text, primary_key=True)
-    embedding: Mapped[list[float]] = mapped_column(Vector(), nullable=False)
+    embedding: Mapped[list[float]] = mapped_column(vector(), nullable=False)
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (Index("ix_public_integration_embeddings_model", "model"),)

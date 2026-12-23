@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from tests.helpers import last_await
 
 from app.constants.tasks import HEAR_APP_EVENT
 from app.constants.triggers import INTEGRATION_CONNECTED_TRIGGER
@@ -85,7 +86,7 @@ class TestTheEvent:
         ):
             await emit_integration_connected(_connection())
 
-        args = enqueue.await_args.args
+        args = last_await(enqueue).args
         assert args[0] is pool
         assert args[1] == HEAR_APP_EVENT
         assert args[2].trigger_name == INTEGRATION_CONNECTED_TRIGGER

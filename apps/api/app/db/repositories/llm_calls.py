@@ -11,7 +11,7 @@ from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from datetime import date as calendar_date, datetime, time, timedelta
 import re
-from typing import NamedTuple
+from typing import NamedTuple, override
 
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import (
@@ -36,6 +36,7 @@ from app.db.repositories.postgres_base import PostgresRepository
 from app.db.tables.conversations import ConversationRow
 from app.db.tables.tasks import TaskRow, TaskRunRow
 from app.db.tables.usage import LLMCallRow
+from app.db.typed_sql import typed_sql
 from app.db.unit_of_work import unit_of_work
 from app.models.llm_call_models import LLMCallDocument, LLMCallUpdate
 from app.utils.timezone import Timezone
@@ -102,7 +103,7 @@ _DailyUsageSelect = Select[tuple[str, calendar_date, int, int, int, int, int]]
 
 
 def _utc_day() -> ColumnElement[calendar_date]:
-    return func.date(func.timezone(_UTC_ZONE, LLMCallRow.created_at))
+    return typed_sql(func.date(func.timezone(_UTC_ZONE, LLMCallRow.created_at)))
 
 
 def _local_midnight(day: calendar_date, zone: Timezone) -> datetime:
@@ -126,6 +127,7 @@ class LLMCallsRepository(PostgresRepository[LLMCallDocument, LLMCallUpdate]):
     uses_object_id = True
 
     @unit_of_work
+    @override
     async def create(self, doc: LLMCallDocument) -> LLMCallDocument:
         """Insert one call; a run id naming no live row of the call's user is stored as NULL."""
         [kept] = await self._clear_gone_runs([doc])

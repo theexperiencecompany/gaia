@@ -39,7 +39,7 @@ from shared.py.analytics.catalog.briefings import BriefingDayZeroHelloSent
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
 from tests.brief_schedule_helpers import NO_BRIEFS, WEEKLY_ONLY, make_schedule
 from tests.factories import make_user_id
-from tests.helpers import WideEventRecorder
+from tests.helpers import WideEventRecorder, last_await
 
 _USER = make_user_id()
 _MINUTE = f"{slot_minute(_USER):02d}"
@@ -194,7 +194,7 @@ class TestDelivery:
     ) -> None:
         assert await seams.send() == f"sent day-zero hello to {_USER} on telegram"
 
-        post = seams.post.await_args.kwargs
+        post = last_await(seams.post).kwargs
         assert post["channel"] == ChatChannel(
             source=ConversationSource.TELEGRAM, platform_user_id="42"
         )
@@ -216,12 +216,12 @@ class TestDelivery:
         await seams.send()
 
         seams.goal.assert_awaited_once_with(_USER)
-        schema, prompt = seams.agent.await_args.args
+        schema, prompt = last_await(seams.agent).args
         assert schema is hello.HelloBubbles
         assert "texting Ada for the first time" in prompt
         assert "- raise a seed round" in prompt
         assert "OFFER one specific" in prompt
-        assert seams.agent.await_args.kwargs == {
+        assert last_await(seams.agent).kwargs == {
             "label": _TASK,
             "config": {"configurable": {"user_id": _USER}},
         }
@@ -249,7 +249,7 @@ class TestDelivery:
 
         await seams.send()
 
-        prompt = seams.agent.await_args.args[1]
+        prompt = last_await(seams.agent).args[1]
         assert promised.format(minute=_MINUTE) in prompt
         assert "around 8" not in prompt
 
@@ -266,7 +266,7 @@ class TestDelivery:
         with time_machine.travel(datetime(2026, 10, 17, 9, tzinfo=UTC), tick=False):
             await seams.send()
 
-        prompt = seams.agent.await_args.args[1]
+        prompt = last_await(seams.agent).args[1]
         assert f"their first brief lands tomorrow at 5:{_MINUTE} PM." in prompt
 
     async def test_a_user_with_briefs_off_is_promised_none(self, seams: Seams) -> None:
@@ -274,7 +274,7 @@ class TestDelivery:
 
         await seams.send()
 
-        prompt = seams.agent.await_args.args[1]
+        prompt = last_await(seams.agent).args[1]
         assert "first brief lands" not in prompt
         assert "never promise them one" in prompt
 
@@ -287,7 +287,7 @@ class TestDelivery:
 
         await seams.send()
 
-        prompt = seams.agent.await_args.args[1]
+        prompt = last_await(seams.agent).args[1]
         assert "texting there for the first time" in prompt
         assert "ask ONE specific question" in prompt
         seams.capture.assert_called_once_with(

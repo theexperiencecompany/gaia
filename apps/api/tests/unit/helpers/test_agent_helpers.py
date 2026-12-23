@@ -1,7 +1,7 @@
 """Comprehensive tests for app/helpers/agent_helpers.py."""
 
 from collections.abc import Iterator
-from typing import ClassVar
+from typing import ClassVar, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID
 
@@ -11,7 +11,7 @@ from app.agents.llm.lane import AgentRole, ModelLane
 from app.agents.llm.ttft import LLMTtftCallback
 from app.constants import hil as hil_constants
 from app.constants.hil import HIL_JUDGE_MAX_ASSISTANT_CHARS
-from app.constants.llm import LLM_LABEL_METADATA_KEY, LLMProviderName
+from app.constants.llm import LLM_LABEL_METADATA_KEY, DevModelOption, LLMProviderName
 from app.helpers import agent_helpers
 from app.helpers.agent_helpers import (
     AgentIdentity,
@@ -23,6 +23,7 @@ from app.helpers.agent_helpers import (
     _stamp_langfuse,
     build_agent_config,
 )
+from app.models.agent_config import AgentConfigurable
 from app.models.agent_models import AgentUserContext, run_analytics_context
 from app.models.message_models import MessageDict
 from app.models.payment_models import PlanType
@@ -30,6 +31,7 @@ from app.models.presence_models import PresenceSnapshot
 from app.utils.general_utils import clip_text
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.context import AnalyticsContext, analytics_context, worker_context
+from tests.helpers import at, last_await
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -187,13 +189,13 @@ class TestBuildAgentConfig:
                     identity=AgentIdentity(
                         conversation_id=CONV_ID, user=FAKE_USER, agent_name="executor"
                     ),
-                    thread=AgentThread(base_configurable=root),
+                    thread=AgentThread(base_configurable=cast(AgentConfigurable, root)),
                 )
             )["configurable"]
 
         expected = users_turn.acting_as(Actor.AGENT)
-        assert run_analytics_context(root) == expected
-        assert run_analytics_context(resumed) == expected
+        assert run_analytics_context(cast(AgentConfigurable, root)) == expected
+        assert run_analytics_context(cast(AgentConfigurable, resumed)) == expected
         # Stored as plain JSON: the configurable is checkpointed and queued past this process.
         assert root["analytics_context"] == {
             "attribution": {"actor": "agent", "trigger": "interactive", "surface": "bot"},
@@ -216,7 +218,7 @@ class TestBuildAgentConfig:
     async def test_uses_home_profile_timezone(self):
         """The agent operates in the user's stored home zone (IANA, DST-aware)."""
 
-        home_user = {**FAKE_USER, "timezone": "Asia/Kolkata"}
+        home_user: AgentUserContext = {**FAKE_USER, "timezone": "Asia/Kolkata"}
         config = await build_agent_config(
             identity=AgentIdentity(
                 conversation_id=CONV_ID,
@@ -256,12 +258,12 @@ class TestBuildAgentConfig:
 
     async def test_base_configurable_inheritance(self):
         parent_lane = ModelLane(
-            provider="gemini",
+            provider=LLMProviderName("gemini"),
             model="parent-model",
             reasoning={"effort": "high"},
             provider_pin={"provider": {"only": ["parent-vendor"]}},
         )
-        base = {
+        base: AgentConfigurable = {
             "lane": parent_lane.to_configurable(),
             "selected_tool": "web_search",
             "vfs_session_id": "vfs-sess-1",
@@ -343,11 +345,11 @@ class TestBuildAgentConfig:
         assert ModelLane.from_configurable(configurable["lane"]) == executor_lane
         assert configurable["provider"] == LLMProviderName.OPENROUTER
         assert configurable["model"] == "work-model"
-        assert mock_resolve.await_args.args[1] is AgentRole.EXECUTOR
+        assert last_await(mock_resolve).args[1] is AgentRole.EXECUTOR
 
     async def test_every_parent_fallback_key_fills_only_its_own_blank(self):
         """Each fallback key inherits from the same key on the parent, and no other — a crossed key would type-check fine since both are str | None."""
-        base = {
+        base: AgentConfigurable = {
             "selected_tool": "parent-tool",
             "tool_category": "parent-category",
             "subagent_id": "parent-subagent",
@@ -706,7 +708,10 @@ class TestBuildAgentConfig:
             "configurable"
         ]
         child = (
-            await build_agent_config(identity=identity, thread=AgentThread(base_configurable=root))
+            await build_agent_config(
+                identity=identity,
+                thread=AgentThread(base_configurable=cast(AgentConfigurable, root)),
+            )
         )["configurable"]
         unflagged = (await build_agent_config(identity=identity))["configurable"]
 
@@ -726,7 +731,7 @@ class TestBuildAgentConfig:
                 usage_metadata_callback=usage_cb,
             ),
         )
-        assert usage_cb in config["callbacks"]
+        assert usage_cb in at(config, "callbacks")
 
     async def test_selected_tool_and_category(self):
         config = await build_agent_config(
@@ -827,7 +832,7 @@ class TestStampLangfuse:
     """
 
     def test_a_traced_run_stamps_every_langfuse_key_by_name(self):
-        configurable = {}
+        configurable: AgentConfigurable = {}
         metadata = {}
 
         _stamp_langfuse(
@@ -855,7 +860,7 @@ class TestStampLangfuse:
     @pytest.mark.regression
     def test_an_untraced_run_still_stamps_session_and_user(self):
         """Session and user are stamped even without a trace id."""
-        configurable = {}
+        configurable: AgentConfigurable = {}
         metadata = {}
 
         _stamp_langfuse(configurable, metadata, None, None, USER_ID, CONV_ID)
@@ -868,7 +873,7 @@ class TestStampLangfuse:
 
     def test_tags_reach_the_configurable_even_without_a_trace_id(self):
         """Tags are stamped from their own guard, so a child inherits them even when this run has no trace of its own."""
-        configurable = {}
+        configurable: AgentConfigurable = {}
         metadata = {}
 
         _stamp_langfuse(configurable, metadata, None, ["tag-one"], USER_ID, CONV_ID)
@@ -882,7 +887,7 @@ class TestStampLangfuse:
 
     def test_an_anonymous_user_leaves_the_user_dimension_off(self):
         """A background run has no user id, so Langfuse gets no user key at all rather than a null one."""
-        configurable = {}
+        configurable: AgentConfigurable = {}
         metadata = {}
 
         _stamp_langfuse(configurable, metadata, "trace-abc", None, None, CONV_ID)
@@ -905,12 +910,7 @@ DEV_LANE = ModelLane(
     provider_pin=None,
 )
 
-DEV_OPTION = {
-    "provider": LLMProviderName.OPENROUTER,
-    "model": "dev/model",
-    "model_kwargs": None,
-    "reasoning": False,
-}
+DEV_OPTION = DevModelOption(provider=LLMProviderName.OPENROUTER, model="dev/model", reasoning=False)
 
 
 class TestBuildAgentCallbacks:
@@ -1339,7 +1339,7 @@ class TestRecentConversation:
         history: list[MessageDict] = [
             {"role": "user", "content": "oldest line"},
             {"role": "user", "content": long_turn},
-            *({"role": "assistant", "content": f"reply {i}"} for i in range(20)),
+            *(MessageDict(role="assistant", content=f"reply {i}") for i in range(20)),
         ]
 
         lines = agent_helpers.recent_conversation(history, ["send"])
@@ -1354,7 +1354,7 @@ class TestRecentConversation:
         history: list[MessageDict] = [
             {"role": "user", "content": oldest},
             {"role": "user", "content": newer},
-            *({"role": "assistant", "content": f"reply {i}"} for i in range(20)),
+            *(MessageDict(role="assistant", content=f"reply {i}") for i in range(20)),
         ]
 
         lines = agent_helpers.recent_conversation(history, ["send"])

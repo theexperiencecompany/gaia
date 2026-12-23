@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, time, timedelta
+from typing import Any
 
 from pydantic import TypeAdapter
 import pytest
@@ -64,8 +65,8 @@ async def _edit(task_id: str, **fields: object) -> TaskDetailResponse:
     return await reading.get_task(ME, task_id)
 
 
-async def _listed(**options: object) -> dict[str, TaskResponse]:
-    page = await reading.list_tasks(ME, KOLKATA, **options)  # type: ignore[arg-type]  # the options are the finder's own keywords
+async def _listed(**options: Any) -> dict[str, TaskResponse]:
+    page = await reading.list_tasks(ME, KOLKATA, **options)
     return {task.title: task for task in page.tasks}
 
 

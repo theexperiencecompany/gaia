@@ -2,6 +2,7 @@
 
 from collections.abc import Collection, Sequence
 from datetime import datetime, timedelta
+from typing import override
 
 from sqlalchemy import (
     ColumnElement,
@@ -30,6 +31,7 @@ from app.db.tables.tasks import (
     TaskWatchRow,
     TaskWebhookRow,
 )
+from app.db.typed_sql import typed_sql
 from app.db.unit_of_work import unit_of_work
 from app.models.task_models import (
     DueTrigger,
@@ -50,7 +52,7 @@ def _side_row(
 ) -> ColumnElement[object]:
     """Read a trigger's side row as one JSON object, or NULL when its kind has none."""
     pairs = [part for name in fields for part in (name, getattr(table, name))]
-    return (
+    return typed_sql(
         select(cast(func.jsonb_build_object(*pairs), JSONB))
         .where(table.trigger_id == _THIS_TRIGGER)
         .scalar_subquery()
@@ -64,6 +66,7 @@ class TaskTriggerRepository(UserScopedPostgresRepository[TaskTriggerDocument, Ta
     uses_object_id = False
     composed_fields = frozenset({"watch", "webhook", "gate"})
 
+    @override
     def _document_columns(self) -> list[ColumnElement[object]]:
         return [
             *super()._document_columns(),
@@ -74,9 +77,11 @@ class TaskTriggerRepository(UserScopedPostgresRepository[TaskTriggerDocument, Ta
             ).label("gate"),
         ]
 
+    @override
     def _row_values(self, doc: TaskTriggerDocument) -> dict[str, object]:
         return {**super()._row_values(doc), "gate": stored_gate(doc.gate)}
 
+    @override
     def _to_model(self, row: RowMapping) -> TaskTriggerDocument:
         return TaskTriggerDocument.model_validate(
             {

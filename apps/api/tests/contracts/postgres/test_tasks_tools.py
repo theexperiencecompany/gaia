@@ -14,6 +14,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.contracts.postgres.task_world import ME, World
+from tests.helpers import at
 
 from app.agents.tools import task_tools
 from app.agents.tools.task_tools import create_task, get_task, list_tasks, start_task_when
@@ -51,9 +52,7 @@ async def _says(tool: BaseTool, **asked: object) -> dict[str, object]:
 async def test_a_list_with_dates_in_it_reads_as_json() -> None:
     await _says(create_task, who="user", title="Renew the passport", due="2027-02-10T09:30")
     listed = await _says(list_tasks)
-    rows = listed["tasks"]
-    assert isinstance(rows, list)
-    [row] = rows
+    [row] = at(listed, "tasks")
     assert (row["title"], row["due_on"], row["due_time"]) == (
         "Renew the passport",
         "2027-02-10",

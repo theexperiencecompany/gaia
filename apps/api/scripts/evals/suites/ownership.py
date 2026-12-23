@@ -33,10 +33,11 @@ import os
 from pathlib import Path
 import re
 import time
-from typing import Any, ClassVar
+from typing import Any, ClassVar, override
 import uuid
 
 import httpx
+from opik.evaluation.metrics.base_metric import BaseMetric
 
 from app.constants.task_work import CANVAS_DONE_WHEN_SECTION
 from app.services.canvas_markdown import section_body
@@ -208,6 +209,7 @@ class OwnershipTransport(ChatTransport):
         super().__init__()
         self.user_prefix = "ownership"
 
+    @override
     async def run(
         self,
         case: Case,
@@ -406,12 +408,14 @@ class OwnershipSuite(Suite):
         self._cases: list[Case] | None = None
         self._transport = OwnershipTransport()
 
+    @override
     def load_cases(self, cfg: EvalConfig) -> list[Case]:
         del cfg
         if self._cases is None:
             self._cases = load_case_files(DATA_DIR, self.name, self.EXTRA_GATES)
         return self._cases
 
+    @override
     def transport(
         self,
         case: Case,
@@ -421,10 +425,12 @@ class OwnershipSuite(Suite):
     ) -> Awaitable[CaseRun]:
         return self._transport.run(case, cfg, tracker, provider)
 
+    @override
     def score(self, case: Case, run: CaseRun) -> dict[str, float]:
         return score_gates(case, run, self.EXTRA_GATES)
 
-    def finalize_scorers(self, cfg: EvalConfig) -> list[object]:
+    @override
+    def finalize_scorers(self, cfg: EvalConfig) -> list[BaseMetric]:
         return [
             DelegationGate(),
             CommunicateGate(),

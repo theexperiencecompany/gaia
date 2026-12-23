@@ -140,7 +140,7 @@ class TestMCPConnectionFlow:
 
     async def test_cached_tools_returned_on_second_connect(self):
         client = _build_client_with_no_auth("user-cache-hit")
-        pre_seeded = [_make_fake_tool("cached_tool")]
+        pre_seeded: list[BaseTool] = [_make_fake_tool("cached_tool")]
         stamp_tool_metadata(pre_seeded, "my-integration", "https://test-server", "Test")
         client._tools["my-integration"] = pre_seeded
 
@@ -216,7 +216,7 @@ class TestMCPConnectionFlow:
     async def test_ensure_connected_still_serves_a_live_integration_from_cache(self):
         """Control: a still-connected integration keeps its warm-path return."""
         client = _build_client_with_no_auth("user-still-live")
-        warm = [_make_fake_tool("live_tool")]
+        warm: list[BaseTool] = [_make_fake_tool("live_tool")]
         stamp_tool_metadata(warm, "live", "https://test-server", "Test")
         client._tools["live"] = warm
         client.is_connected_db = AsyncMock(return_value=True)
@@ -612,7 +612,7 @@ class TestMCPConnectionFlow:
     # 11. Token refresh retry on 401 — exercises _do_connect's retry loop
     # ------------------------------------------------------------------
 
-    async def test_token_refresh_on_401(self):
+    async def test_token_refresh_on_401(self, monkeypatch: pytest.MonkeyPatch):
         """Retries once via the _retry_<integration_id> flag in _do_connect() after a 401 triggers refresh_oauth_grant()."""
         oauth_token_after_refresh = "refreshed-oauth-token"  # nosec B105
 
@@ -682,7 +682,7 @@ class TestMCPConnectionFlow:
                 # Simulate successful refresh: token store now has a new token
                 return True
 
-            client.refresh_oauth_grant = _mock_refresh
+            monkeypatch.setattr(client, "refresh_oauth_grant", _mock_refresh)
 
             tools = await client.connect("auth-integration")
 

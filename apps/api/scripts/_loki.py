@@ -21,7 +21,7 @@ from collections import Counter
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any, TypeVar
+from typing import Any, TypeVar, cast
 
 import httpx
 
@@ -106,9 +106,9 @@ async def fetch_day(
                 client, loki_url, cursor_nanos, taken_at_cursor, rows, parse
             ):
                 raise UndrainableTimestampError(day, cursor_nanos)
-            cursor_nanos, taken_at_cursor = cursor_nanos + 1, Counter()
+            cursor_nanos, taken_at_cursor = cursor_nanos + 1, Counter[str]()
         elif page.latest == cursor_nanos:
-            taken_at_cursor += page.at_latest
+            taken_at_cursor.update(page.at_latest)
         else:
             cursor_nanos, taken_at_cursor = page.latest, Counter(page.at_latest)
         if cursor_nanos >= end_nanos:
@@ -198,7 +198,7 @@ def _fold_page(
             continue
         fresh += 1
         if at > latest:
-            latest, at_latest = at, Counter()
+            latest, at_latest = at, Counter[str]()
         if at == latest:
             at_latest[line] += 1
         row = parse(line)
@@ -210,5 +210,5 @@ def _fold_page(
 def page_values(streams: list[dict[str, Any]]) -> Iterator[tuple[int, str]]:
     """Every (nanosecond, line) in a Loki page, across its streams."""
     for stream in streams:
-        for at_nanos, line in stream["values"]:
+        for at_nanos, line in cast("list[tuple[str, str]]", stream["values"]):
             yield int(at_nanos), line

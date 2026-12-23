@@ -14,7 +14,7 @@ through here, and that real call (name, args, result) is the record.
 from collections.abc import Mapping
 from dataclasses import dataclass
 import json
-from typing import cast
+from typing import cast, override
 
 from langchain_core.messages import ToolCall, ToolMessage
 from langchain_core.messages.tool import tool_call
@@ -349,22 +349,25 @@ class RecordingTool(BaseTool):
             model_args=dict(model_args),
         )
 
+    @override
     async def ainvoke(
         self,
-        input: str | dict[str, object] | ToolCall,  # noqa: A002 -- BaseTool's own parameter name
+        input: str | dict[str, object] | ToolCall,
         config: RunnableConfig | None = None,
         **_kwargs: object,
     ) -> object:
         return await invoke_tool(self.inner, _mapping(input), config, call_args=self.model_args)
 
+    @override
     def invoke(
         self,
-        input: str | dict[str, object] | ToolCall,  # noqa: A002 -- BaseTool's own parameter name
+        input: str | dict[str, object] | ToolCall,
         config: RunnableConfig | None = None,
         **_kwargs: object,
     ) -> object:
         return invoke_tool_sync(self.inner, _mapping(input), config, call_args=self.model_args)
 
+    @override
     def _run(self, *args: object, **kwargs: object) -> object:
         raise NotImplementedError("RecordingTool runs only through invoke/ainvoke")
 

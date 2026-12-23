@@ -1,5 +1,6 @@
 """get_tool_schema — the host-side depth behind the discovery pointer."""
 
+from collections.abc import Mapping
 from datetime import UTC, datetime
 import json
 from typing import Annotated
@@ -8,6 +9,7 @@ from unittest.mock import AsyncMock, patch
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import InjectedToolCallId, StructuredTool, tool
 from langgraph.prebuilt import InjectedState
+from pydantic import JsonValue
 import pytest
 
 from app.agents.tools.execute.resolver import ResolvedTool
@@ -111,7 +113,7 @@ class TestGetToolSchemaLayout:
         }
 
 
-def _catalog_tool(response_schema: dict[str, object] | None) -> StructuredTool:
+def _catalog_tool(response_schema: Mapping[str, object] | None) -> StructuredTool:
     return StructuredTool.from_function(
         func=lambda max_results: None,
         name="GMAIL_FETCH_EMAILS",
@@ -120,7 +122,7 @@ def _catalog_tool(response_schema: dict[str, object] | None) -> StructuredTool:
     )
 
 
-def _observed(schema: dict[str, object], calls: int) -> ToolOutputShapeDocument:
+def _observed(schema: Mapping[str, object], calls: int) -> ToolOutputShapeDocument:
     return ToolOutputShapeDocument(
         tool_name="GMAIL_FETCH_EMAILS",
         output_schema=schema,
@@ -129,12 +131,12 @@ def _observed(schema: dict[str, object], calls: int) -> ToolOutputShapeDocument:
     )
 
 
-PROVIDER: dict[str, object] = {
+PROVIDER: dict[str, JsonValue] = {
     "type": "object",
     "properties": {"data": {"type": "object"}},
     "required": ["data"],
 }
-OBSERVED: dict[str, object] = {"type": "object", "properties": {"ok": {"type": "boolean"}}}
+OBSERVED: dict[str, JsonValue] = {"type": "object", "properties": {"ok": {"type": "boolean"}}}
 
 
 @pytest.mark.unit
@@ -153,7 +155,7 @@ class TestFullToolInfo:
     )
     async def test_the_contract_carries_both_shapes_and_the_effective_one(
         self,
-        provider: dict[str, object] | None,
+        provider: dict[str, JsonValue] | None,
         observed: ToolOutputShapeDocument,
         compact: str,
     ) -> None:

@@ -193,10 +193,10 @@ async def test_mail_that_came_while_the_user_was_away_is_read_when_they_return(
 async def test_one_task_that_breaks_does_not_hold_up_the_rest(world: World) -> None:
     tasks = [await world.make(DAILY) for _ in range(3)]
 
-    async def _breaks(task: TaskDocument, *how: object) -> None:
+    async def _breaks(task: TaskDocument, reason: DeactivationReason, now: datetime) -> None:
         if task.id == tasks[1]:
             raise ConnectionError("lost")
-        await pause_for(task, *how)  # type: ignore[arg-type]  # passes pause_for's own arguments on
+        await pause_for(task, reason, now)
 
     with patch.object(circumstances, "pause_for", _breaks), pytest.raises(ExceptionGroup):
         await plan_lapsed(ME)

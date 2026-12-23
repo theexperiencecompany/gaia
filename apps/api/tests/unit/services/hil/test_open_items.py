@@ -41,6 +41,7 @@ from app.services.hil.open_items import (
 from app.services.hil.pending import PendingApproval
 from app.services.hil.prompts import INSTANT_DENY_FACT
 from tests.factories import stable_object_id
+from tests.helpers import last_await
 
 MODULE = "app.services.hil.open_items"
 QUESTIONS = "app.services.question_service"
@@ -186,22 +187,19 @@ class TestTheList:
         background = _row("ap2").model_copy(
             update={"owner_run_type": "task", "owner_id": "task-7", "created_at": asked}
         )
-        undated = _row("ap3").model_copy(update={"created_at": None})
-        with _waiting(_row("ap1"), background, undated):
+        with _waiting(_row("ap1"), background):
             items = await open_items(USER, CHAT)
 
         assert [(item.owner, item.summary) for item in items] == [
             ("this chat", "Email bob@x.com about Q3"),
             ("task:task-7", "Email bob@x.com about Q3"),
-            ("this chat", "Email bob@x.com about Q3"),
             ("task:task-1", "Which calendar?"),
         ]
         assert items[1].created_at == asked
         assert items[1].expires_at == asked + timedelta(seconds=HIL_APPROVAL_TIMEOUT_SECONDS)
-        assert items[2].expires_at is None
         question_asked = datetime(2026, 12, 10, 11, 57, tzinfo=UTC)
-        assert items[3].created_at == question_asked
-        assert items[3].expires_at == question_asked + QUESTION_TTL
+        assert items[2].created_at == question_asked
+        assert items[2].expires_at == question_asked + QUESTION_TTL
 
     async def test_an_approval_background_work_sent_here_is_listed_without_a_number(
         self, seams: Seams
@@ -255,8 +253,8 @@ class TestTheList:
 
         assert answered == PlainReplyAnswer(turn_fact=None)
         seams.decide.assert_awaited_once()
-        assert seams.decide.await_args.args == ("ap9",)
-        assert seams.decide.await_args.kwargs["kind"] == "approve"
+        assert last_await(seams.decide).args == ("ap9",)
+        assert last_await(seams.decide).kwargs["kind"] == "approve"
 
     async def test_a_web_chat_lists_no_question_sent_elsewhere(self, seams: Seams) -> None:
         with (
@@ -607,7 +605,7 @@ class TestTheAiAnswer:
                 USER, CHAT, Q1, ItemAnswer(why=why, sure=True), _said("the work one", _notice())
             )
 
-        assert seams.resume.await_args.args[1:] == ("the work one", "reply")
+        assert last_await(seams.resume).args[1:] == ("the work one", "reply")
 
     async def test_not_sure_answers_nothing_and_says_which_item(self, seams: Seams) -> None:
         seams.sent.return_value = [_question()]

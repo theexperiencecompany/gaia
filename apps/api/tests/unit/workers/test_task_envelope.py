@@ -30,7 +30,7 @@ from shared.py.analytics.context import (
     worker_context,
 )
 from shared.py.logging import env_context
-from tests.helpers import WideEventRecorder
+from tests.helpers import WideEventRecorder, arq_over, last_await
 
 pytestmark = pytest.mark.unit
 
@@ -244,7 +244,7 @@ async def test_enqueue_hands_arq_the_job_and_every_control_unchanged() -> None:
             "posthog_session_id": None,
         },
     )
-    carried = pool.enqueue_job.await_args.kwargs["_gaia_analytics_context"]
+    carried = last_await(pool.enqueue_job).kwargs["_gaia_analytics_context"]
     assert type(carried["attribution"]["actor"]) is str
 
 
@@ -290,7 +290,7 @@ async def test_a_failing_job_reaches_sentry_once_tagged_as_the_api(
 @time_machine.travel(datetime(2026, 12, 3, 12, 0, tzinfo=UTC), tick=False)
 async def test_a_job_deferred_to_a_moment_long_past_is_queued_in_its_place() -> None:
     """Regression: past a day overdue, ARQ set the job key a negative expiry and Redis refused it."""
-    redis = ArqRedis(pool_or_conn=fakeredis.aioredis.FakeRedis().connection_pool)
+    redis = arq_over(fakeredis.aioredis.FakeRedis())
     start = datetime.now(UTC) - timedelta(days=2)
 
     job = await enqueue_worker_job(redis, "overdue", _job_id="overdue-1", _defer_until=start)
@@ -331,9 +331,9 @@ async def test_a_start_time_now_or_past_keeps_its_key_a_day_from_now(
         _job_try=3,
     )
 
-    kwargs = pool.enqueue_job.await_args.kwargs
+    kwargs = last_await(pool.enqueue_job).kwargs
     assert kwargs["_expires"] == expires
-    assert pool.enqueue_job.await_args.args == ("process_reminder", "reminder-1")
+    assert last_await(pool.enqueue_job).args == ("process_reminder", "reminder-1")
     assert (
         kwargs["_job_id"],
         kwargs["_queue_name"],
@@ -351,4 +351,4 @@ async def test_an_overdue_job_keeps_the_expiry_its_caller_set() -> None:
         pool, "f", _defer_until=_NOW - timedelta(days=2), _expires=timedelta(hours=1)
     )
 
-    assert pool.enqueue_job.await_args.kwargs["_expires"] == timedelta(hours=1)
+    assert last_await(pool.enqueue_job).kwargs["_expires"] == timedelta(hours=1)

@@ -18,6 +18,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from tests.helpers import last_await
 
 from app.constants.log_tags import LogTag
 from app.constants.notifications import MEMORY_SETTINGS_URL, LinkPurpose, NotificationKind
@@ -153,7 +154,7 @@ class TestScanThenEnqueueMemory:
             await _scan_then_enqueue_memory(USER, InboxScanContext())
 
         assert order == ["scan", "enqueue:process_gmail_emails_to_memory"]
-        assert pool.enqueue_job.await_args.args == ("process_gmail_emails_to_memory", USER)
+        assert last_await(pool.enqueue_job).args == ("process_gmail_emails_to_memory", USER)
 
     async def test_the_memory_job_runs_with_the_attribution_that_queued_it(self) -> None:
         """The job carries its producer's run, so its events are not system work, and the agent does them."""
@@ -173,7 +174,7 @@ class TestScanThenEnqueueMemory:
             manager.get_pool = AsyncMock(return_value=pool)
             await _scan_then_enqueue_memory(USER, InboxScanContext())
 
-        call = pool.enqueue_job.await_args
+        call = last_await(pool.enqueue_job)
         # ARQ consumes its own _-prefixed controls; the task sees the rest.
         job_kwargs = {
             key: value
@@ -339,7 +340,7 @@ class TestProcessOnboardingIntelligenceGuards:
     async def test_the_connection_check_names_gmail_and_the_user(self, pipeline_stack: Any) -> None:
         await process_onboarding_intelligence(USER)
 
-        assert pipeline_stack["composio"].check_connection_status.await_args.args == (
+        assert last_await(pipeline_stack["composio"].check_connection_status).args == (
             ["gmail"],
             USER,
         )
@@ -361,12 +362,12 @@ class TestProcessOnboardingIntelligenceHappyPath:
         """Triage starts as soon as the scan buffers its first batch, which only works if both hold the same context object."""
         await process_onboarding_intelligence(USER)
 
-        scanned_ctx = pipeline_stack["scan"].await_args.args[1]
+        scanned_ctx = last_await(pipeline_stack["scan"]).args[1]
         assert isinstance(scanned_ctx, InboxScanContext)
         # The scan runs detached, so a lost user id reads nobody's mailbox and
         # nothing downstream notices — the DAG still completes, empty.
-        assert pipeline_stack["scan"].await_args.args[0] == USER
-        assert pipeline_stack["triage"].await_args.args[1] is scanned_ctx
+        assert last_await(pipeline_stack["scan"]).args[0] == USER
+        assert last_await(pipeline_stack["triage"]).args[1] is scanned_ctx
 
     async def test_the_pipeline_brackets_itself_with_a_start_and_a_done_line(
         self, quiet_logs: MagicMock, pipeline_stack: Any
@@ -410,11 +411,11 @@ class TestProcessOnboardingIntelligenceHappyPath:
         """Every node reads its inputs off one context, so a field dropped where it is built degrades several nodes at once."""
         await process_onboarding_intelligence(USER)
 
-        assert pipeline_stack["triage"].await_args.args[0] == USER
-        assert pipeline_stack["triage"].await_args.args[2:] == ("lawyer",)
-        assert pipeline_stack["style"].await_args.args == (USER, "lawyer")
-        assert pipeline_stack["social"].await_args.args == (USER, "Ann", "ann@x.com")
-        assert pipeline_stack["holo"].await_args.args[0] == replace(
+        assert last_await(pipeline_stack["triage"]).args[0] == USER
+        assert last_await(pipeline_stack["triage"]).args[2:] == ("lawyer",)
+        assert last_await(pipeline_stack["style"]).args == (USER, "lawyer")
+        assert last_await(pipeline_stack["social"]).args == (USER, "Ann", "ann@x.com")
+        assert last_await(pipeline_stack["holo"]).args[0] == replace(
             _expected_ctx(), triage=None, writing_style=None
         )
 
@@ -429,7 +430,7 @@ class TestProcessOnboardingIntelligenceHappyPath:
         await process_onboarding_intelligence(USER)
 
         expected = replace(_expected_ctx(), triage=triage, writing_style=style)
-        assert pipeline_stack["holo"].await_args.args[0] == expected
+        assert last_await(pipeline_stack["holo"]).args[0] == expected
 
     async def test_the_learned_profiles_are_persisted_before_the_card_is_built(
         self, pipeline_stack: Any
@@ -452,7 +453,7 @@ class TestProcessOnboardingIntelligenceHappyPath:
         await process_onboarding_intelligence(USER)
 
         assert order == ["persist", "holo"]
-        assert pipeline_stack["persist"].await_args.args == (USER, style, triage)
+        assert last_await(pipeline_stack["persist"]).args == (USER, style, triage)
 
     async def test_the_extracted_social_profiles_reach_the_card(self, pipeline_stack: Any) -> None:
         # The card renders them; recomputing or dropping them empties that row.
@@ -461,7 +462,7 @@ class TestProcessOnboardingIntelligenceHappyPath:
 
         await process_onboarding_intelligence(USER)
 
-        assert pipeline_stack["holo"].await_args.args[2] is profiles
+        assert last_await(pipeline_stack["holo"]).args[2] is profiles
 
     async def test_the_loaded_user_document_reaches_the_card(self, pipeline_stack: Any) -> None:
         # Without it the card node re-reads Postgres for metadata it already has.
@@ -470,7 +471,7 @@ class TestProcessOnboardingIntelligenceHappyPath:
 
         await process_onboarding_intelligence(USER)
 
-        assert pipeline_stack["holo"].await_args.args[1] is user
+        assert last_await(pipeline_stack["holo"]).args[1] is user
 
     async def test_the_marker_is_stamped_once_for_the_user(self, pipeline_stack: Any) -> None:
         await process_onboarding_intelligence(USER)
@@ -481,8 +482,8 @@ class TestProcessOnboardingIntelligenceHappyPath:
     async def test_the_card_outcome_decides_what_is_announced(self, pipeline_stack: Any) -> None:
         await process_onboarding_intelligence(USER)
 
-        assert pipeline_stack["announce"].await_args.args == (USER,)
-        assert pipeline_stack["announce"].await_args.kwargs == {"card_ready": True}
+        assert last_await(pipeline_stack["announce"]).args == (USER,)
+        assert last_await(pipeline_stack["announce"]).kwargs == {"card_ready": True}
 
     async def test_a_card_that_failed_to_generate_is_announced_as_absent(
         self, pipeline_stack: Any
@@ -492,7 +493,7 @@ class TestProcessOnboardingIntelligenceHappyPath:
 
         await process_onboarding_intelligence(USER)
 
-        assert pipeline_stack["announce"].await_args.kwargs == {"card_ready": False}
+        assert last_await(pipeline_stack["announce"]).kwargs == {"card_ready": False}
 
     async def test_a_nameless_user_is_searched_for_by_no_name(self, pipeline_stack: Any) -> None:
         """The name identifies the user to the social-profile filter; "there" made it match nobody."""
@@ -500,8 +501,8 @@ class TestProcessOnboardingIntelligenceHappyPath:
 
         await process_onboarding_intelligence(USER)
 
-        assert pipeline_stack["social"].await_args.args[1] is None
-        assert pipeline_stack["holo"].await_args.args[0].name is None
+        assert last_await(pipeline_stack["social"]).args[1] is None
+        assert last_await(pipeline_stack["holo"]).args[0].name is None
 
     async def test_a_missing_onboarding_subdoc_does_not_crash_the_pipeline(
         self, pipeline_stack: Any
@@ -510,7 +511,7 @@ class TestProcessOnboardingIntelligenceHappyPath:
 
         await process_onboarding_intelligence(USER)
 
-        assert pipeline_stack["holo"].await_args.args[0] == OnboardingContext(
+        assert last_await(pipeline_stack["holo"]).args[0] == OnboardingContext(
             user_id=USER, name="Ann", user_email="ann@x.com"
         )
         assert pipeline_stack["repo"].mark_gmail_personalization_done.await_count == 1
@@ -574,7 +575,7 @@ class TestAnnouncePersonalization:
         await _announce_personalization(USER, card_ready=True)
 
         told.assert_awaited_once()
-        tell = told.await_args.args[0]
+        tell = last_await(told).args[0]
         assert (tell.user_id, tell.source) == (USER, NotificationSourceEnum.BACKGROUND_JOB)
         assert tell.facts == (MemoriesAdded(learned_from=MemorySource.INBOX, holo_card_ready=True),)
         # The memories and the card are buttons under GAIA's words, never in them.
@@ -586,7 +587,7 @@ class TestAnnouncePersonalization:
 
         await _announce_personalization(USER, card_ready=False)
 
-        tell = told.await_args.args[0]
+        tell = last_await(told).args[0]
         assert tell.links == (MEMORIES,)
         assert tell.facts == (
             MemoriesAdded(learned_from=MemorySource.INBOX, holo_card_ready=False),
@@ -611,7 +612,7 @@ class TestAnnouncePersonalization:
 
         await _announce_personalization(USER, card_ready=True)
 
-        tell = told.await_args.args[0]
+        tell = last_await(told).args[0]
         assert (tell.type, tell.priority) == (NotificationType.SUCCESS, 2)
         assert tell.details == GmailPersonalizedNotification(
             kind=NotificationKind.GMAIL_PERSONALIZED

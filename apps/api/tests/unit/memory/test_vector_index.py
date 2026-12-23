@@ -1,6 +1,6 @@
 """index_memories: the hosted-model vectors a self-host's fast lane needs beside its local ones."""
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from unittest.mock import AsyncMock, patch
 import uuid
@@ -22,7 +22,7 @@ def _run(
     configured: bool = True,
     embed: AsyncMock | None = None,
     upsert: AsyncMock | None = None,
-) -> Iterator[tuple[AsyncMock, AsyncMock]]:
+) -> Generator[tuple[AsyncMock, AsyncMock]]:
     embed = embed or AsyncMock(return_value=[[1.0, 0.0], [0.0, 1.0]])
     upsert = upsert or AsyncMock()
     with (

@@ -18,6 +18,7 @@ from app.services.user_activity.reactivation import reactivate_user
 from app.services.user_activity.recording import mark_user_seen
 from app.services.user_activity.status import activity_status_of
 from shared.py.analytics.catalog.attribution import EntrySurface
+from tests.helpers import last_await
 
 RECORDING = "app.services.user_activity.recording"
 REACTIVATION = "app.services.user_activity.reactivation"
@@ -86,8 +87,8 @@ class TestRecordActivity:
         await mark_user_seen("u1", EntrySurface.VOICE)
 
         assert seam.calls == ["enqueue", "write"]
-        assert seam.enqueue.await_args.args == ("pool", REACTIVATE_USER_TASK, "u1")
-        assert seam.enqueue.await_args.kwargs["_job_id"] == f"{REACTIVATE_USER_TASK}:u1"
+        assert last_await(seam.enqueue).args == ("pool", REACTIVATE_USER_TASK, "u1")
+        assert last_await(seam.enqueue).kwargs["_job_id"] == f"{REACTIVATE_USER_TASK}:u1"
 
     async def test_a_failed_reactivation_enqueue_leaves_the_user_dormant(self, seam):
         seam.status.return_value = ActivityStatus.DORMANT

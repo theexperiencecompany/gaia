@@ -10,6 +10,7 @@ from app.agents.tools import account_tools
 from app.constants import hil as hil_constants
 from app.models import hil_models
 from app.utils.errors import AppError
+from tests.helpers import last_await
 
 pytestmark = pytest.mark.unit
 
@@ -107,7 +108,7 @@ async def test_a_tool_grant_passes_the_tool_through_and_names_it_as_what_it_cove
             config=_config(),
         )
 
-    assert grant.await_args.kwargs["tool"] == "GMAIL_SEND_DRAFT"
+    assert last_await(grant).kwargs["tool"] == "GMAIL_SEND_DRAFT"
     assert reply == hil_constants.STANDING_PERMISSION_SAVED.format(
         id="sp_2", covers="GMAIL_SEND_DRAFT", where="everywhere in GAIA"
     )

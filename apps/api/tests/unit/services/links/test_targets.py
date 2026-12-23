@@ -116,7 +116,7 @@ class TestTaskDeliverable:
         with patch(_DELIVERABLE, repo):
             view = await _project(ShortLinkTargetType.TODO_DELIVERABLE, "owner", TASK.id)
 
-        assert view is not None
+        assert isinstance(view, PublicTodoDeliverable)
         body = view.model_dump_json()
         assert "Draft is ready for review." in body
         assert "Tuesday works for us." in body
@@ -134,7 +134,7 @@ class TestTaskDeliverable:
         with patch(_DELIVERABLE, _tasks(TASK)):
             view = await _project(ShortLinkTargetType.TODO_DELIVERABLE, "owner", TASK.id)
 
-        assert view is not None
+        assert isinstance(view, PublicTodoDeliverable)
         assert view.content == ""
 
     async def test_someone_elses_task_projects_to_nothing(self):
@@ -307,7 +307,7 @@ class TestTaskRun:
         )
         view = await _shared_run(run, TASK)
 
-        assert view is not None
+        assert isinstance(view, PublicWorkflowRun)
         body = view.model_dump_json()
         for leaked in ("conv-secret", "internal stack trace", TASK.id, "run-1"):
             assert leaked not in body
@@ -607,7 +607,7 @@ class TestOpenUIArtifact:
                 ShortLinkTargetType.OPENUI_ARTIFACT, "owner", "f55ff16f66f43360266b95db"
             )
 
-        assert view is not None and view.shared_by is None
+        assert isinstance(view, PublicOpenUIArtifact) and view.shared_by is None
         users.get.assert_awaited_once_with("owner")
 
     async def test_a_vanished_owner_shares_anonymously(self):
@@ -632,7 +632,7 @@ class TestOpenUIArtifact:
                 ShortLinkTargetType.OPENUI_ARTIFACT, "owner", "f55ff16f66f43360266b95db"
             )
 
-        assert view is not None and view.shared_by is None
+        assert isinstance(view, PublicOpenUIArtifact) and view.shared_by is None
 
     async def test_someone_elses_artifact_projects_to_nothing(self):
         with patch(

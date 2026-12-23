@@ -26,6 +26,7 @@ from tests.briefing_run_world import (
     wrote,
 )
 from tests.factories import stable_object_id
+from tests.helpers import last_await
 
 from app.constants.briefing import (
     BriefAction,
@@ -78,7 +79,7 @@ class TestHeldResults:
             ("Digest: first", "GAIA", "note")
         ]
         # A report's body never reaches the voice to be claimed from.
-        assert "two cite your draft" not in world.voice.await_args.args[1]
+        assert "two cite your draft" not in last_await(world.voice).args[1]
         assert (world.pending.consumed, world.held) == (
             [["33112ee14ee469c3eb52fe90", "f998fe06afa0cfbe73e0449d"]],
             [],

@@ -34,6 +34,7 @@ from app.services.conversation.reply_text import ReplyText
 from app.services.links.placeholders import link_placeholder
 from app.utils.errors import ShownReplyRetriedError
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
+from tests.helpers import last_await
 
 _NODE_RUN = {"langgraph_checkpoint_ns": "agent:1"}
 
@@ -247,7 +248,7 @@ async def test_a_run_without_a_user_fetches_the_resource_as_no_one() -> None:
     ):
         payloads = await _stream([_ANNOUNCE, _result("ok")], None)
 
-    assert fetch.await_args.kwargs["user_id"] == ""
+    assert last_await(fetch).kwargs["user_id"] == ""
     assert len(_apps(payloads)) == 1
 
 

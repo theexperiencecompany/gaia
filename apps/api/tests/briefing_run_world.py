@@ -9,7 +9,7 @@ frozen. Everything between runs for real. The stand-in model answers from what t
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Sequence
+from collections.abc import AsyncGenerator, Awaitable, Callable, Iterator, Sequence
 import contextlib
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
@@ -967,7 +967,7 @@ class _InProcessLock:
         self.held = held
 
     @contextlib.asynccontextmanager
-    async def hold(self) -> AsyncIterator[bool]:
+    async def hold(self) -> AsyncGenerator[bool]:
         if self.key in self.held:
             yield False
             return

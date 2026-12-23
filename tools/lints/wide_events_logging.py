@@ -145,7 +145,9 @@ def _reserved_key_calls(tree: ast.Module) -> list[tuple[int, str]]:
             )
             reserved = [str(namespace)] if namespace in taken else []
         else:
-            reserved = sorted(kw.arg for kw in node.keywords if kw.arg in taken)
+            reserved = sorted(
+                kw.arg for kw in node.keywords if kw.arg is not None and kw.arg in taken
+            )
         if reserved:
             hits.append((node.lineno, f"{func.value.id}.{func.attr}({', '.join(reserved)}=...)"))
     return hits

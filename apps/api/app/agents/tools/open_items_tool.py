@@ -114,7 +114,7 @@ async def answer_open_item(
         )
     seq = message if message is not None else (sent[-1] if sent else None)
     said = None if seq is None else await load_said_turn(conversation_id, get_user_id(config), seq)
-    if said is None:
+    if seq is None or said is None:
         raise ToolException("There's no message from the user in this turn to read an answer from.")
     why = Justification(
         user_words=user_words,

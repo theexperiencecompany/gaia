@@ -15,8 +15,7 @@ from sqlalchemy import (
     column,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped
 
 from app.agents.skills.models import SkillSource
 from app.constants.waits import AskAnnouncement, WaitCondition, WaiterKind
@@ -31,7 +30,10 @@ from app.db.tables.columns import (
     INTEGRATIONS_ID,
     AwareDateTime,
     OnDelete,
+    array_of,
     created_at_column,
+    jsonb,
+    mapped_column,
     members,
     object_id,
     one_of,
@@ -61,7 +63,7 @@ class PlaybookRow(Base):
     user_id: Mapped[str] = user_id_column()
     description: Mapped[str] = mapped_column(Text, nullable=False)
     steps: Mapped[list[dict[str, object]]] = mapped_column(
-        JSONB,
+        jsonb(),
         nullable=False,
         comment="The authored steps (tool and for_each union, nested), replaced whole per revision",
     )
@@ -119,7 +121,7 @@ class WaitRow(Base):
     #: The name a question is about, as the user would say it; naming it answers it.
     about: Mapped[str | None] = mapped_column(Text)
     #: The answers a question offered; an answer must be one of them.
-    choices: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default="{}")
+    choices: Mapped[list[str]] = mapped_column(array_of(Text), nullable=False, server_default="{}")
     #: The integration whose sign-in this question rides with: telling that sign-in covers the question.
     connects_integration: Mapped[str | None] = mapped_column(Text)
     claimed_by: Mapped[str | None] = mapped_column(Text)
@@ -222,21 +224,21 @@ class SkillRow(Base):
     license: Mapped[str | None] = mapped_column(Text)
     compatibility: Mapped[str | None] = mapped_column(Text)
     metadata_: Mapped[dict[str, str]] = mapped_column(
-        "metadata",
-        JSONB,
+        jsonb(),
+        name="metadata",
         nullable=False,
         server_default="{}",
         comment="Free-form frontmatter key-values from SKILL.md, read and written whole",
     )
     allowed_tools: Mapped[list[str]] = mapped_column(
-        ARRAY(Text), nullable=False, server_default="{}"
+        array_of(Text), nullable=False, server_default="{}"
     )
     body_content: Mapped[str | None] = mapped_column(Text)
     vfs_path: Mapped[str] = mapped_column(Text, nullable=False)
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
     source: Mapped[str] = mapped_column(Text, nullable=False)
     source_url: Mapped[str | None] = mapped_column(Text)
-    files: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default="{}")
+    files: Mapped[list[str]] = mapped_column(array_of(Text), nullable=False, server_default="{}")
     installed_at: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
     updated_at: Mapped[datetime] = updated_at_column()
 
@@ -302,7 +304,7 @@ class ToolOutputShapeRow(Base):
         Text, ForeignKey(INTEGRATIONS_ID, ondelete="CASCADE")
     )
     output_schema: Mapped[dict[str, object]] = mapped_column(
-        JSONB,
+        jsonb(),
         nullable=False,
         comment="The tool's observed output as a JSON-schema-like shape, replaced whole per call",
     )

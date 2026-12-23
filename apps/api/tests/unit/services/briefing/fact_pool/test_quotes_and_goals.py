@@ -3,6 +3,7 @@
 from datetime import UTC, date, datetime, timedelta
 
 from tests.factories import make_brief_task
+from tests.helpers import present
 
 from app.constants.briefing import GOAL_WORK_STALLED_AFTER, QUOTE_MAX_CHARS, QUOTE_MIN_CHARS
 from app.constants.task_work import TaskCompleter
@@ -51,7 +52,7 @@ class TestAQuoteIsItsAuthorsAlone:
     def test_words_whose_author_the_app_does_not_name_are_never_quoted(self) -> None:
         """Audit: the first person on an item was taken as the author of words read elsewhere."""
         unattributed = _message(MAYA, ["Ravi Rao", "Maya Chen"], author="")
-        unattributed.signal = unattributed.signal.model_copy(update={"author": None})
+        unattributed.signal = present(unattributed.signal).model_copy(update={"author": None})
 
         assert quote_spans({1: unattributed}) == []
 

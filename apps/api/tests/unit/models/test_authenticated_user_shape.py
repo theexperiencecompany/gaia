@@ -16,6 +16,7 @@ import pytest
 
 from app.models.user_models import AuthenticatedUser, UserDocument
 from app.utils.auth_utils import build_user_context
+from tests.helpers import unchecked
 from tests.user_document_factories import user_document_sample_values
 
 # Set by build_user_context(), not present on the document.
@@ -74,7 +75,7 @@ def test_build_user_context_copies_every_document_field() -> None:
 def test_authenticated_user_is_frozen_and_closed() -> None:
     user = AuthenticatedUser(user_id="u1")
     with pytest.raises(ValidationError):
-        user.user_id = "u2"
+        unchecked(user).user_id = "u2"
     with pytest.raises(ValidationError):
         AuthenticatedUser.model_validate({"user_id": "u1", "_id": "legacy"})
 

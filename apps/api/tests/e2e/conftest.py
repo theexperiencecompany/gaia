@@ -12,7 +12,7 @@ here — and every test using them — fails.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Sequence
 from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import UTC, datetime
 import os
@@ -23,9 +23,11 @@ from uuid import uuid4
 
 from arq.connections import ArqRedis
 from fastapi import FastAPI
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.store.memory import InMemoryStore
+from psycopg import AsyncConnection
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -52,6 +54,7 @@ from app.override.langgraph_bigtool.agent_config import (
 )
 from app.override.langgraph_bigtool.create_agent import create_agent
 from app.override.langgraph_bigtool.hooks import HookType
+from app.override.langgraph_bigtool.utils import State
 from app.services.conversation.composition import build_runtime_ports
 from app.services.conversation.runtime import install_runtime_ports
 from app.utils.redis_utils import RedisPoolManager
@@ -154,7 +157,7 @@ async def memory_saver():
         from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
         from psycopg_pool import AsyncConnectionPool
 
-        pool = AsyncConnectionPool(
+        pool = AsyncConnectionPool[AsyncConnection[dict[str, Any]]](
             conninfo=_POSTGRES_URL,
             min_size=1,
             max_size=3,
@@ -200,7 +203,7 @@ def thread_config() -> dict[str, Any]:
     }
 
 
-def make_gaia_state(**overrides) -> dict[str, Any]:
+def make_gaia_state(**overrides) -> State:
     """Build a minimal GAIA State dict for direct node testing.
 
     Uses the real State fields from app.override.langgraph_bigtool.utils
@@ -212,7 +215,7 @@ def make_gaia_state(**overrides) -> dict[str, Any]:
         "todos": [],
     }
     defaults.update(overrides)
-    return defaults
+    return cast(State, defaults)
 
 
 def make_mock_store() -> MagicMock:
@@ -220,7 +223,7 @@ def make_mock_store() -> MagicMock:
     return MagicMock(spec=["asearch", "aput", "aget", "adelete"])
 
 
-def make_node_config(user_id: str | None = None, thread_id: str | None = None) -> dict[str, Any]:
+def make_node_config(user_id: str | None = None, thread_id: str | None = None) -> RunnableConfig:
     """Build a RunnableConfig dict suitable for GAIA node invocation."""
     return {
         "configurable": {
@@ -286,7 +289,7 @@ def open_stack(
         *,
         executor: Sequence[Any] | StreamingScriptedModel,
         comms: Sequence[Any] = (),
-    ) -> AsyncIterator[Stack]:
+    ) -> AsyncGenerator[Stack]:
         built = Stack(
             checkpointer=checkpointer,
             executor_model=executor

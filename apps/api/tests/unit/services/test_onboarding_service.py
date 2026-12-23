@@ -65,7 +65,7 @@ from shared.py.analytics.catalog.onboarding import (
     OnboardingStep,
 )
 from shared.py.ids import new_object_id
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 SERVICE = "app.services.onboarding.onboarding_service"
 
@@ -198,7 +198,7 @@ class TestCompleteOnboarding:
         with patch(f"{SERVICE}.seed_first_conversation", AsyncMock(return_value="conv-1")) as seed:
             await complete_onboarding(sample_user_id, sample_onboarding_request)
 
-        composed = seed.await_args.args[1]
+        composed = last_await(seed).args[1]
         assert composed.question == "You're an engineer. What's first?"
         assert composed.follow_ups == [
             "Find investors",
@@ -221,7 +221,7 @@ class TestCompleteOnboarding:
         with patch(f"{SERVICE}.seed_first_conversation", AsyncMock(return_value="conv-1")) as seed:
             await complete_onboarding(sample_user_id, sample_onboarding_request)
 
-        composed = seed.await_args.args[1]
+        composed = last_await(seed).args[1]
         assert composed.follow_ups == [SOMETHING_ELSE_CHIP]
 
     async def test_successful_onboarding(
@@ -261,7 +261,7 @@ class TestCompleteOnboarding:
         result = await complete_onboarding(sample_user_id, sample_onboarding_request)
 
         assert (
-            persisting_repo.complete_onboarding.await_args.kwargs["phase"]
+            last_await(persisting_repo.complete_onboarding).kwargs["phase"]
             == OnboardingPhase.COMPLETED
         )
         assert result.onboarding.phase == OnboardingPhase.COMPLETED.value
@@ -299,8 +299,8 @@ class TestCompleteOnboarding:
         with patch(f"{SERVICE}.seed_first_conversation", AsyncMock(return_value="conv-1")) as seed:
             result = await complete_onboarding(sample_user_id, sample_onboarding_request)
 
-        assert seed.await_args.args[0] == sample_user_id
-        composed = seed.await_args.args[1]
+        assert last_await(seed).args[0] == sample_user_id
+        composed = last_await(seed).args[1]
         assert composed.question == "You're an engineer. What's first?"
         mock_repo.set_first_conversation_id.assert_awaited_once_with(sample_user_id, "conv-1")
         assert result.onboarding.getting_started_conversation_id == "conv-1"
@@ -328,7 +328,7 @@ class TestCompleteOnboarding:
         with patch(f"{SERVICE}.seed_first_conversation", AsyncMock(return_value="conv-1")):
             await complete_onboarding(sample_user_id, sample_onboarding_request)
 
-        user_arg, prefs_arg, platform_arg = no_llm_question.await_args.args
+        user_arg, prefs_arg, platform_arg = last_await(no_llm_question).args
         assert user_arg == sample_user_id
         assert prefs_arg.profession == sample_onboarding_request.profession
         assert prefs_arg.needs == sample_onboarding_request.needs
@@ -376,8 +376,8 @@ class TestCompleteOnboarding:
         with patch(f"{SERVICE}.seed_first_conversation", AsyncMock(return_value="conv-1")) as seed:
             await complete_onboarding(sample_user_id, sample_onboarding_request)
 
-        assert no_llm_question.await_args.args[2] == "telegram"
-        assert "I'm on your Telegram too." in seed.await_args.args[1].lines[1]
+        assert last_await(no_llm_question).args[2] == "telegram"
+        assert "I'm on your Telegram too." in last_await(seed).args[1].lines[1]
 
     async def test_a_failed_seed_still_completes_onboarding(
         self,
@@ -1264,7 +1264,7 @@ class TestSaveOnboardingAnswers:
         ):
             await save_onboarding_answers(sample_user_id, answers)
 
-        step = mock_repo.record_onboarding_step.await_args.args[1]
+        step = last_await(mock_repo.record_onboarding_step).args[1]
         assert step is OnboardingStep.QUESTIONS_ANSWERED
         assert capture.call_args.args[1] == OnboardingPhaseCompleted(
             phase=OnboardingStep.QUESTIONS_ANSWERED,
@@ -1289,7 +1289,7 @@ class TestSaveOnboardingAnswers:
         ):
             await save_onboarding_answers(sample_user_id, answers)
 
-        stored = mock_repo.update_onboarding_preferences.await_args.args[1]
+        stored = last_await(mock_repo.update_onboarding_preferences).args[1]
         assert stored.heard_from is HeardFrom.REDDIT
         assert capture.call_args.args[1].heard_from is HeardFrom.REDDIT
         identify.assert_called_once_with(UserId(sample_user_id), {"heard_from": "reddit"})
@@ -1306,7 +1306,7 @@ class TestSaveOnboardingAnswers:
         with patch(f"{SERVICE}.spawn_background_task"), patch(f"{SERVICE}.capture"):
             await save_onboarding_answers(sample_user_id, answers)
 
-        stored = mock_repo.update_onboarding_preferences.await_args.args[1]
+        stored = last_await(mock_repo.update_onboarding_preferences).args[1]
         assert "heard_from" not in stored.model_dump(exclude_unset=True)
 
     @pytest.mark.regression
@@ -1321,7 +1321,7 @@ class TestSaveOnboardingAnswers:
         with patch(f"{SERVICE}.spawn_background_task"), patch(f"{SERVICE}.capture"):
             await save_onboarding_answers(sample_user_id, answers)
 
-        stored = mock_repo.update_onboarding_preferences.await_args.args[1]
+        stored = last_await(mock_repo.update_onboarding_preferences).args[1]
         assert stored.model_dump(exclude_unset=True) == {
             "profession": "founder",
             "needs": [OnboardingNeed.INBOX],
@@ -1364,7 +1364,7 @@ class TestSaveOnboardingAnswers:
         ):
             await save_onboarding_answers(sample_user_id, answers)
 
-        written_for, written = mock_repo.update_onboarding_preferences.await_args.args
+        written_for, written = last_await(mock_repo.update_onboarding_preferences).args
         assert written_for == sample_user_id
         assert (written.profession, written.needs, written.other_need, written.language) == (
             "founder",
@@ -1372,7 +1372,7 @@ class TestSaveOnboardingAnswers:
             "chasing invoices",
             "de",
         )
-        assert mock_repo.record_onboarding_step.await_args.args[0] == sample_user_id
+        assert last_await(mock_repo.record_onboarding_step).args[0] == sample_user_id
 
     async def test_a_missing_user_is_a_404_and_stamps_nothing(
         self, mock_repo: MagicMock, sample_user_id: str
@@ -1397,7 +1397,7 @@ class TestRecordOnboardingStep:
         with patch(f"{SERVICE}.capture") as capture:
             assert await record_onboarding_step(sample_user_id, OnboardingStep.PAYWALL_REACHED)
 
-        _, _, reached_at = mock_repo.record_onboarding_step.await_args.args
+        _, _, reached_at = last_await(mock_repo.record_onboarding_step).args
         capture.assert_called_once_with(
             UserId(sample_user_id),
             OnboardingPhaseCompleted(phase=OnboardingStep.PAYWALL_REACHED),
@@ -1626,7 +1626,7 @@ class TestCompleteOnboardingExactKwargs:
         )
         await complete_onboarding(sample_user_id, request)
 
-        kwargs = mock_repo.complete_onboarding.await_args.kwargs
+        kwargs = last_await(mock_repo.complete_onboarding).kwargs
         assert kwargs["preferences"] == OnboardingPreferences(
             profession="Engineer",
             needs=[OnboardingNeed.MORNINGS],
@@ -1664,7 +1664,7 @@ class TestCompleteOnboardingOnPlatformLink:
             await complete_onboarding_on_platform_link(sample_user_id)
 
         mock_repo.get.assert_awaited_once_with(sample_user_id)
-        user_id, request = complete.await_args.args
+        user_id, request = last_await(complete).args
         assert user_id == sample_user_id
         assert (request.profession, request.needs, request.other_need) == (
             "founder",

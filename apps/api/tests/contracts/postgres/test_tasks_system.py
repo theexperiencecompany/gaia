@@ -10,6 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.contracts.postgres.task_world import DAY, HARMFUL, HARMLESS, HOUR, ME, MINUTE, OK, World
+from tests.helpers import at, present, unchecked
 
 from app.constants.brief_slots import BRIEF_QUEUE, SCOUT_QUEUE
 from app.constants.briefing import DAILY_BRIEFING_TASK_KEY, WEEKLY_DIGEST_TASK_KEY
@@ -63,7 +64,7 @@ async def _owed(world: World, effect: str) -> list[dict[str, object]]:
 
 
 async def _bad_news(world: World) -> list[dict[str, object]]:
-    return [owed["tell"]["facts"][0] for owed in await _owed(world, "tell")]  # type: ignore[index]  # a tell's JSON
+    return [at(owed, "tell", "facts", 0) for owed in await _owed(world, "tell")]
 
 
 async def test_a_brief_runs_its_pipeline_and_not_the_agent(world: World) -> None:
@@ -75,11 +76,11 @@ async def test_a_brief_runs_its_pipeline_and_not_the_agent(world: World) -> None
         patch.dict(SYSTEM_RUNS, {DAILY_BRIEFING_TASK_KEY: write_it}),
         patch.object(pipelines, "do_with_agent", agent),
     ):
-        result = await do_the_work(task, None, [])
+        result = await do_the_work(task, unchecked(None), [])
     write_it.assert_awaited_once_with(ME)
     agent.assert_not_awaited()
     assert result is not None
-    assert (result.status, result.summary, result.run_mode.value) == (
+    assert (result.status, result.summary, present(result.run_mode).value) == (
         "success",
         "Sent your brief",
         "system",

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from typing import cast
 
 from posthog import Posthog
 import pytest
@@ -27,7 +28,9 @@ class FakeReader:
         bound = dict(values or {})
         self.queries.append((query, bound))
         answer = self.answers[query]
-        return answer(bound) if callable(answer) else answer
+        if callable(answer):
+            return cast(Callable[[dict[str, object]], Rows], answer)(bound)
+        return answer
 
     def project(self) -> dict[str, object]:
         """Return the project's token, as the API does."""

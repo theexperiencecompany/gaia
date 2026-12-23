@@ -383,7 +383,6 @@ def test_the_mail_subagent_is_given_everything_it_needs_in_its_task() -> None:
     assert "CONNECTED INTEGRATIONS" not in task
 
 
-@pytest.mark.regression
 def test_a_thread_task_opens_with_its_draft_already_recorded() -> None:
     """Regression: a live desk saved drafts and left every new thread todo without its draft id."""
     step = "\n".join(_step(THREAD_TODO_STEP))

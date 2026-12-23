@@ -7,6 +7,7 @@ merge field-wise in priority order; results are cached per (user, email).
 from collections.abc import Awaitable, Callable
 import hashlib
 from types import SimpleNamespace
+from typing import cast
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -34,10 +35,12 @@ from app.services.email_profile_service import (
     _merge_profiles,
     _person_to_profile,
     _pick_photo,
+    _ProfileFields,
     _search_google_people,
     fetch_email_profile,
     fetch_email_profiles,
 )
+from tests.helpers import last_await, present
 
 _MOD = "app.services.email_profile_service"
 USER_ID = "507f1f77bcf86cd799439011"
@@ -126,7 +129,7 @@ class TestFetchEmailProfile:
         assert response.favicon == "https://photos.example/real.jpg"
         assert response.website_name == GOOGLE_CONTACTS_SOURCE_NAME
         mock_http.set.assert_awaited_once()
-        key, value, ttl = mock_http.set.await_args.args
+        key, value, ttl = last_await(mock_http.set).args
         assert key == EMAIL_PROFILE_CACHE_KEY_TEMPLATE.format(user_id=USER_ID, email=EMAIL)
         assert "url" not in value
         assert value["title"] == "Alice Example"
@@ -274,7 +277,7 @@ class TestFetchEmailProfiles:
 
 
 def _cold_search(
-    search_payloads: list[dict],
+    search_payloads: list[dict | None],
 ) -> tuple[list[ProxyRequest], Callable[[ProxyRequest], Awaitable[dict | None]]]:
     """Answer each People search call in turn, and people.get with nothing."""
     requests: list[ProxyRequest] = []
@@ -304,7 +307,7 @@ class TestSearchWarmupRetry:
         assert profile is not None
         assert profile.title == "Alice Example"
         searches = [r for r in requests if r.endpoint == PEOPLE_SEARCH_ENDPOINT]
-        assert [r.query["query"] for r in searches] == [EMAIL, "", EMAIL]
+        assert [present(r.query)["query"] for r in searches] == [EMAIL, "", EMAIL]
         assert searches[2] == ProxyRequest(
             user_id=USER_ID,
             toolkit="GMAIL",
@@ -391,11 +394,14 @@ class TestPersonToProfile:
 class TestMergeProfiles:
     def test_first_non_empty_field_wins_in_priority_order(self):
         merged = _merge_profiles(
-            [
-                None,
-                URLResponse(title="Second", favicon="https://second/f.png", url=""),
-                URLResponse(title="First", description="d", url=""),
-            ]
+            cast(
+                "list[_ProfileFields | None]",  # URLResponse stands in for the same fields
+                [
+                    None,
+                    URLResponse(title="Second", favicon="https://second/f.png", url=""),
+                    URLResponse(title="First", description="d", url=""),
+                ],
+            )
         )
 
         assert merged.title == "Second"
@@ -403,7 +409,9 @@ class TestMergeProfiles:
         assert merged.favicon == "https://second/f.png"
 
     def test_empty_string_never_wins_a_field(self):
-        merged = _merge_profiles([URLResponse(title="", favicon="", url="")])
+        merged = _merge_profiles(
+            cast("list[_ProfileFields | None]", [URLResponse(title="", favicon="", url="")])
+        )
 
         assert merged.title is None
         assert merged.favicon is None

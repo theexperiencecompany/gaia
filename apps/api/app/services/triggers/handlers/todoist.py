@@ -1,6 +1,6 @@
 """Todoist trigger handler."""
 
-from typing import Any, ClassVar
+from typing import Any, ClassVar, override
 
 from app.models.trigger_configs import TodoistNewTaskCreatedConfig
 from app.models.workflow_models import TriggerConfig
@@ -20,13 +20,16 @@ class TodoistTriggerHandler(TriggerHandler):
     }
 
     @property
+    @override
     def trigger_names(self) -> list[str]:
         return self.SUPPORTED_TRIGGERS
 
     @property
+    @override
     def event_types(self) -> set[str]:
         return self.SUPPORTED_EVENTS
 
+    @override
     async def register(
         self,
         user_id: str,
@@ -49,7 +52,7 @@ class TodoistTriggerHandler(TriggerHandler):
         trigger_data = trigger_config.trigger_data
 
         # Validate trigger_data type if provided
-        if trigger_data is not None and not isinstance(trigger_data, TodoistNewTaskCreatedConfig):
+        if not isinstance(trigger_data, TodoistNewTaskCreatedConfig):
             raise TypeError(
                 f"Expected TodoistNewTaskCreatedConfig for trigger '{trigger_name}', "
                 f"but got {type(trigger_data).__name__}"

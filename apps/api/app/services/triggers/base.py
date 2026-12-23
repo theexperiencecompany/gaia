@@ -192,6 +192,7 @@ class TriggerHandler(ABC):
         owner_id: str,
         trigger_name: str,
         trigger_config: TriggerConfig,
+        /,
     ) -> list[str]:
         """Register triggers for whatever owns them.
 
@@ -343,7 +344,7 @@ class TriggerHandler(ABC):
         produce flat options override this returning list[TriggerOption].
         Empty when no dynamic options are available.
         """
-        return []
+        return list[TriggerOption]()
 
     async def process_event(
         self,

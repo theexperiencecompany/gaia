@@ -47,9 +47,13 @@ async def _rows(engine: AsyncEngine, user_id: str) -> list[tuple[object, ...]]:
         return [tuple(row) for row in result.fetchall()]
 
 
+async def _numbers(repo: PendingPlatformRegistrationsRepository, user: str) -> list[str]:
+    return [row.platform_user_id for row in await repo.list_for_user(USERS[user], "imessage")]
+
+
 class TestPendingPlatformRegistrationsRepository:
-    async def test_record_then_get_for_user(self, repo):
-        assert await repo.get_for_user(USERS["u1"], "imessage") is None
+    async def test_record_then_list_for_user(self, repo):
+        assert await _numbers(repo, "u1") == []
 
         recorded = await repo.record(
             user_id=USERS["u1"],
@@ -59,12 +63,11 @@ class TestPendingPlatformRegistrationsRepository:
         )
 
         assert recorded is not None
-        found = await repo.get_for_user(USERS["u1"], "imessage")
-        assert found is not None
+        (found,) = await repo.list_for_user(USERS["u1"], "imessage")
         assert found.platform_user_id == "+15550000001"
         assert found.created_at == NOW
-        assert await repo.get_for_user(USERS["u1"], "discord") is None
-        assert await repo.get_for_user(USERS["u2"], "imessage") is None
+        assert await repo.list_for_user(USERS["u1"], "discord") == []
+        assert await repo.list_for_user(USERS["u2"], "imessage") == []
 
     async def test_record_stores_the_platform_and_handle(self, repo, pg_engine):
         await repo.record(
@@ -76,24 +79,16 @@ class TestPendingPlatformRegistrationsRepository:
 
         assert await _rows(pg_engine, USERS["u1"]) == [("imessage", "+15550000001")]
 
-    async def test_record_replaces_the_users_previous_number(self, repo, pg_engine):
-        await repo.record(
-            user_id=USERS["u1"],
-            platform="imessage",
-            platform_user_id="+15550000001",
-            created_at=NOW,
-        )
-        await repo.record(
-            user_id=USERS["u1"],
-            platform="imessage",
-            platform_user_id="+15550000002",
-            created_at=NOW + timedelta(minutes=5),
-        )
+    async def test_a_user_may_have_several_numbers_pending_oldest_first(self, repo):
+        for number, minutes in (("+15550000002", 5), ("+15550000001", 0)):
+            await repo.record(
+                user_id=USERS["u1"],
+                platform="imessage",
+                platform_user_id=number,
+                created_at=NOW + timedelta(minutes=minutes),
+            )
 
-        assert await _rows(pg_engine, USERS["u1"]) == [("imessage", "+15550000002")]
-        found = await repo.get_for_user(USERS["u1"], "imessage")
-        assert found is not None
-        assert found.platform_user_id == "+15550000002"
+        assert await _numbers(repo, "u1") == ["+15550000001", "+15550000002"]
 
     async def test_recording_a_number_on_one_platform_keeps_the_users_number_on_another(
         self, repo, pg_engine
@@ -126,9 +121,9 @@ class TestPendingPlatformRegistrationsRepository:
         )
 
         assert refused is None
-        assert await repo.get_for_user(USERS["u2"], "imessage") is None
-        held = await repo.get_for_user(USERS["u1"], "imessage")
-        assert held is not None and held.created_at == NOW
+        assert await repo.list_for_user(USERS["u2"], "imessage") == []
+        (held,) = await repo.list_for_user(USERS["u1"], "imessage")
+        assert held.created_at == NOW
 
     async def test_find_older_than_returns_expired_records_of_that_platform_oldest_first(
         self, repo
@@ -179,7 +174,7 @@ class TestPendingPlatformRegistrationsRepository:
 
         assert await repo.delete_for_user(USERS["u1"], "imessage") == 1
 
-        assert await repo.get_for_user(USERS["u1"], "discord") is not None
+        assert await repo.list_for_user(USERS["u1"], "discord") != []
 
     async def test_delete_by_platform_user_id_takes_only_that_platforms_handle(self, repo):
         await repo.record(
@@ -194,8 +189,8 @@ class TestPendingPlatformRegistrationsRepository:
 
         assert await repo.delete_by_platform_user_id("imessage", "+1") == 1
 
-        assert await repo.get_for_user(USERS["u2"], "discord") is not None
-        assert await repo.get_for_user(USERS["other"], "imessage") is not None
+        assert await repo.list_for_user(USERS["u2"], "discord") != []
+        assert await repo.list_for_user(USERS["other"], "imessage") != []
 
     async def test_delete_for_user_removes_only_that_users_platform_record(self, repo):
         await repo.record(
@@ -214,8 +209,8 @@ class TestPendingPlatformRegistrationsRepository:
         deleted = await repo.delete_for_user(USERS["u1"], "imessage")
 
         assert deleted == 1
-        assert await repo.get_for_user(USERS["u1"], "imessage") is None
-        assert await repo.get_for_user(USERS["u2"], "imessage") is not None
+        assert await repo.list_for_user(USERS["u1"], "imessage") == []
+        assert await repo.list_for_user(USERS["u2"], "imessage") != []
 
     async def test_delete_by_platform_user_id(self, repo):
         await repo.record(
@@ -228,7 +223,7 @@ class TestPendingPlatformRegistrationsRepository:
         deleted = await repo.delete_by_platform_user_id("imessage", "+15550000001")
 
         assert deleted == 1
-        assert await repo.get_for_user(USERS["u1"], "imessage") is None
+        assert await repo.list_for_user(USERS["u1"], "imessage") == []
         assert await repo.delete_by_platform_user_id("imessage", "+15550000001") == 0
 
     async def test_a_refused_number_keeps_the_users_earlier_registration(self, repo):
@@ -253,8 +248,7 @@ class TestPendingPlatformRegistrationsRepository:
         )
 
         assert refused is None
-        kept = await repo.get_for_user(USERS["u2"], "imessage")
-        assert kept is not None and kept.platform_user_id == "+15550000002"
+        assert await _numbers(repo, "u2") == ["+15550000002"]
 
     async def test_rerecording_the_same_number_restarts_its_clock(self, repo):
         await repo.record(

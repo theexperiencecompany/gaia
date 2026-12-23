@@ -30,6 +30,7 @@ from app.services.providers.provider_credentials_service import ProviderConfig
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.onboarding import NurtureEmailSent
 from tests.factories import stable_object_id
+from tests.helpers import last_await
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 NOW = datetime(2026, 6, 1, 12, 0, tzinfo=UTC)
@@ -210,7 +211,7 @@ class TestSendStep:
             mock_settings.FRONTEND_URL = "https://app.example.com"
             await _send_step(user, step)
 
-        message = mock_send.await_args.args[0]
+        message = last_await(mock_send).args[0]
         assert message.to == ["u@example.com"]
         assert message.subject == "Subject"
         render_kwargs = mock_render.call_args.kwargs
@@ -238,7 +239,7 @@ class TestSendStep:
         ):
             await _send_step(user, step)
 
-        rendered = mock_send.await_args.args[0].html
+        rendered = last_await(mock_send).args[0].html
         assert rendered == "<html>"
 
 
@@ -399,7 +400,7 @@ class TestRunNurtureSequence:
             mock_settings.EMAIL_UNSUBSCRIBE_SECRET = "s"
             await run_nurture_sequence()
 
-        [cutoff] = mock_find.await_args.args
+        [cutoff] = last_await(mock_find).args
         assert cutoff.utcoffset() == timedelta(0)
 
     @time_machine.travel(NOW, tick=False)
@@ -452,7 +453,7 @@ class TestRunNurtureSequence:
             mock_settings.EMAIL_UNSUBSCRIBE_SECRET = "s"
             await run_nurture_sequence()
 
-        [cutoff] = mock_find.await_args.args
+        [cutoff] = last_await(mock_find).args
         assert cutoff == NOW - timedelta(days=6)
 
     def _user(self, user_id: str) -> UserDocument:

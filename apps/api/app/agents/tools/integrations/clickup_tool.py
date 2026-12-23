@@ -2,12 +2,12 @@
 
 from datetime import UTC, datetime
 
-from composio import Composio
 from composio.types import ExecuteRequestFn
 
 from app.models.common_models import GatherContextInput
 from app.models.integrations.clickup import ClickUpTask, ClickUpTaskList
 from app.models.integrations.composio import CustomToolAuthCredentials
+from app.services.composio.langchain_composio_service import ComposioClient
 from app.utils.context_utils import execute_tool
 
 
@@ -18,7 +18,7 @@ def _is_overdue(task: ClickUpTask, today_ms: int) -> bool:
     return status_type not in ("closed",)
 
 
-def register_clickup_custom_tools(composio: Composio) -> list[str]:
+def register_clickup_custom_tools(composio: ComposioClient) -> list[str]:
     """Register ClickUp tools as Composio custom tools."""
 
     @composio.tools.custom_tool(toolkit="CLICKUP")

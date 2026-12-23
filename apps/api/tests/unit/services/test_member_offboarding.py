@@ -10,7 +10,7 @@ import pytest
 from app.models.scheduler_models import DeactivationReason
 from app.services.member_offboarding import stop_acting_for_removed_member
 from app.utils.errors import AppError
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 _MOD = "app.services.member_offboarding"
 USER = "member-1"
@@ -151,7 +151,7 @@ class TestStopActingForRemovedMember:
 
         for finder in seams.finders:
             finder.assert_awaited_once()
-            assert finder.await_args.args == (USER,)
+            assert last_await(finder).args == (USER,)
 
     async def test_a_clean_stop_counts_every_item(self, seams: Seams) -> None:
         async with captured_wide_event() as event:

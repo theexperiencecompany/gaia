@@ -17,7 +17,7 @@ from app.models.chat_models import ConversationSource
 from app.services import outbound_delivery as od
 from app.services.platform_link_service import PlatformLinkService
 from app.utils.log_identifiers import hash_platform_user_id
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 
 class TestPublishOutboundMessage:
@@ -87,7 +87,7 @@ class TestPublishOutboundMessage:
         # a concurrent consumer can't reorder them. The blank middle part is
         # dropped; the remaining two keep their order in ``text_parts``.
         assert publisher.publish_outbound.await_count == 1
-        queue, body = publisher.publish_outbound.await_args.args
+        queue, body = last_await(publisher.publish_outbound).args
         assert queue == "outbound.whatsapp"
         envelope = json.loads(body)
         assert envelope["destination_id"] == "15551234567"
@@ -111,7 +111,7 @@ class TestPublishOutboundMessage:
             await od.publish_outbound_message(ConversationSource.WHATSAPP, "user-1", ["hi"])
 
         assert (
-            publisher.publish_outbound.await_args.kwargs["expiration"]
+            last_await(publisher.publish_outbound).kwargs["expiration"]
             == OUTBOUND_TTL_SECONDS_DEFAULT
         )
 
@@ -133,7 +133,7 @@ class TestPublishOutboundMessage:
                 ConversationSource.WHATSAPP, "user-1", ["hi"], ttl_seconds=42
             )
 
-        assert publisher.publish_outbound.await_args.kwargs["expiration"] == 42
+        assert last_await(publisher.publish_outbound).kwargs["expiration"] == 42
 
     async def test_single_part_uses_plain_text_envelope(self) -> None:
         publisher = AsyncMock()
@@ -153,7 +153,7 @@ class TestPublishOutboundMessage:
             )
         assert ok is od.OutboundResult.PUBLISHED
         assert publisher.publish_outbound.await_count == 1
-        _queue, body = publisher.publish_outbound.await_args.args
+        _queue, body = last_await(publisher.publish_outbound).args
         envelope = json.loads(body)
         # A lone part stays in ``text`` (the common executor-reply shape).
         assert envelope["text"] == "just one"
@@ -180,7 +180,7 @@ class TestPublishOutboundMessage:
             )
         assert ok is od.OutboundResult.PUBLISHED
         resolve.assert_not_awaited()  # the DM link is bypassed entirely
-        _queue, body = publisher.publish_outbound.await_args.args
+        _queue, body = last_await(publisher.publish_outbound).args
         envelope = json.loads(body)
         assert envelope["destination_id"] == "-100999"
         assert envelope["is_channel"] is True
@@ -232,7 +232,7 @@ class TestPublishOutboundMessageBrutalEdges:
         ):
             ok = await od.publish_outbound_message(ConversationSource.TELEGRAM, "u1", ["hi"])
         assert ok is od.OutboundResult.PUBLISHED
-        _queue, body = publisher.publish_outbound.await_args.args
+        _queue, body = last_await(publisher.publish_outbound).args
         envelope = json.loads(body)
         assert envelope["destination_id"] == "123456789"
 
@@ -252,7 +252,7 @@ class TestPublishOutboundMessageBrutalEdges:
         ):
             ok = await od.publish_outbound_message(ConversationSource.WHATSAPP, "u1", [text])
         assert ok is od.OutboundResult.PUBLISHED
-        _queue, body = publisher.publish_outbound.await_args.args
+        _queue, body = last_await(publisher.publish_outbound).args
         assert json.loads(body.decode("utf-8"))["text"] == text
 
     async def test_publish_error_is_failed_with_a_single_attempt(self) -> None:
@@ -295,7 +295,7 @@ class TestNotifyAccountLinked:
             result = await od.notify_account_linked("telegram", "user-1")
 
         assert result is od.OutboundResult.PUBLISHED
-        envelope = json.loads(publisher.publish_outbound.await_args.args[1])
+        envelope = json.loads(last_await(publisher.publish_outbound).args[1])
         assert envelope["destination_id"] == "tg-123"
         # The friendly display name, not the raw enum value.
         assert "Your Telegram account is linked." in envelope["text"]
@@ -316,7 +316,7 @@ class TestNotifyAccountLinked:
         ):
             await od.notify_account_linked("telegram", "user-1")
 
-        envelope = json.loads(publisher.publish_outbound.await_args.args[1])
+        envelope = json.loads(last_await(publisher.publish_outbound).args[1])
         assert envelope["text"] == (
             "\u2705 **You're connected**\n\n"
             "Your Telegram account is linked. "
@@ -343,7 +343,7 @@ class TestNotifyAccountLinked:
 
         linked.assert_awaited_once_with("user-1")
         assert (
-            publisher.publish_outbound.await_args.kwargs["expiration"]
+            last_await(publisher.publish_outbound).kwargs["expiration"]
             == OUTBOUND_TTL_SECONDS_GREETING
         )
         assert OUTBOUND_TTL_SECONDS_GREETING < OUTBOUND_TTL_SECONDS_DEFAULT
@@ -365,7 +365,7 @@ class TestNotifyAccountLinked:
             result = await od.notify_account_linked("whatsapp", "user-1")
 
         assert result is od.OutboundResult.PUBLISHED
-        envelope = json.loads(publisher.publish_outbound.await_args.args[1])
+        envelope = json.loads(last_await(publisher.publish_outbound).args[1])
         assert "Your WhatsApp account is linked." in envelope["text"]
         assert "Your Whatsapp account" not in envelope["text"]
 
@@ -386,7 +386,7 @@ class TestNotifyAccountLinked:
             result = await od.notify_account_linked("imessage", "user-1")
 
         assert result is od.OutboundResult.PUBLISHED
-        envelope = json.loads(publisher.publish_outbound.await_args.args[1])
+        envelope = json.loads(last_await(publisher.publish_outbound).args[1])
         assert "Your iMessage account is linked." in envelope["text"]
         assert "Your Imessage account" not in envelope["text"]
 
@@ -422,7 +422,7 @@ class TestOutboundBubbleSplitting:
                 ["all set.<NEW_MESSAGE_BREAK>8 tasks created[NEW_LINE_BREAK]2 nudges"],
             )
         assert ok is od.OutboundResult.PUBLISHED
-        envelope = json.loads(publisher.publish_outbound.await_args.args[1])
+        envelope = json.loads(last_await(publisher.publish_outbound).args[1])
         assert envelope["text_parts"] == ["all set.", "8 tasks created", "2 nudges"]
         assert envelope.get("text") is None
 
@@ -505,7 +505,7 @@ class TestAFailedOutboundSendIsExplainedOnTheWideEvent:
 
 def _alert(report: AsyncMock) -> dict[str, object]:
     """Return the one failure report_delivery_failure got, minus its timestamp."""
-    (failure,) = report.await_args.args
+    (failure,) = last_await(report).args
     return failure.model_dump(exclude={"occurred_at"})
 
 
@@ -655,8 +655,8 @@ class TestPublishConversationWake:
                 _session(Platform.TELEGRAM, BotDelivery(delivered_seq=3))
             )
 
-        assert publisher.publish_outbound.await_args.args[0] == "outbound.telegram"
-        body = json.loads(publisher.publish_outbound.await_args.args[1])
+        assert last_await(publisher.publish_outbound).args[0] == "outbound.telegram"
+        body = json.loads(last_await(publisher.publish_outbound).args[1])
         assert (body["destination_id"], body["follow"]["conversation_id"]) == ("556677", "conv-1")
         assert (body["follow"]["after_seq"], body["is_channel"]) == (3, False)
 
@@ -674,7 +674,7 @@ class TestPublishConversationWake:
                 _session(Platform.TELEGRAM, BotDelivery(delivered_seq=3))
             )
 
-        envelope = json.loads(publisher.publish_outbound.await_args.args[1])
+        envelope = json.loads(last_await(publisher.publish_outbound).args[1])
         assert result == od.OutboundResult.FAILED
         logger.error.assert_called_once_with(
             "conversation wake publish failed",

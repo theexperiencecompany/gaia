@@ -5,7 +5,9 @@ reconnect-retry, declare-or-not, and dead-letter topology code.
 """
 
 import asyncio
+from collections.abc import Awaitable
 import time
+from typing import cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import aio_pika
@@ -16,7 +18,7 @@ from app.constants.log_tags import LogTag
 from app.constants.outbound import OUTBOUND_DLX, OUTBOUND_QUEUES, dlq_name, work_queue_arguments
 from app.db import rabbitmq
 from app.db.rabbitmq import RabbitMQPublisher
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 
 @pytest.fixture
@@ -50,7 +52,7 @@ class TestPublishWithRetry:
         with patch.object(pub, "_publish_with_retry", new=AsyncMock()) as publish_with_retry:
             await pub.publish_outbound("outbound.whatsapp", b"{}")
 
-        assert publish_with_retry.await_args.kwargs["declare"] is False
+        assert last_await(publish_with_retry).kwargs["declare"] is False
 
     async def test_publish_outbound_routes_to_the_queue_it_was_given(
         self, connected_publisher
@@ -59,21 +61,22 @@ class TestPublishWithRetry:
         pub, channel = connected_publisher
         await pub.publish_outbound("outbound.whatsapp", b"{}")
         assert (
-            channel.default_exchange.publish.await_args.kwargs["routing_key"] == "outbound.whatsapp"
+            last_await(channel.default_exchange.publish).kwargs["routing_key"]
+            == "outbound.whatsapp"
         )
 
     async def test_publish_outbound_stamps_the_broker_ttl(self, connected_publisher) -> None:
         """The TTL rides on the AMQP message so the broker expires it with no consumer."""
         pub, channel = connected_publisher
         await pub.publish_outbound("outbound.whatsapp", b"{}", expiration=3600)
-        message = channel.default_exchange.publish.await_args.args[0]
+        message = last_await(channel.default_exchange.publish).args[0]
         assert message.expiration == 3600
 
     async def test_every_published_message_is_persistent(self, connected_publisher) -> None:
         """A durable queue only keeps persistent messages; published transient, a reply is lost on restart while the queue survives."""
         pub, channel = connected_publisher
         await pub.publish_outbound("outbound.whatsapp", b"{}")
-        message = channel.default_exchange.publish.await_args.args[0]
+        message = last_await(channel.default_exchange.publish).args[0]
         assert message.delivery_mode == aio_pika.DeliveryMode.PERSISTENT
 
     async def test_publish_outbound_retries_once_then_succeeds(self, connected_publisher) -> None:
@@ -301,7 +304,7 @@ class TestAmqpAwaitsAreBounded:
 
         await pub.connect()
 
-        kwargs = connect_robust.await_args.kwargs
+        kwargs = last_await(connect_robust).kwargs
         assert kwargs["timeout"] == rabbitmq.RABBITMQ_CONNECT_TIMEOUT_SECONDS
         assert kwargs["heartbeat"] == rabbitmq.RABBITMQ_HEARTBEAT_SECONDS
 
@@ -363,7 +366,7 @@ class TestTopologyArgumentsMatchTheConsumer:
 
     async def test_no_channel_after_connecting_is_a_named_failure(self) -> None:
         pub = RabbitMQPublisher("amqp://test")
-        pub.ensure_connected = AsyncMock()  # type: ignore[method-assign] -- the seam under test is what follows it
+        pub.ensure_connected = AsyncMock()
 
         with pytest.raises(RuntimeError, match="^Failed to establish RabbitMQ connection$"):
             await pub.declare_outbound_topology()
@@ -411,4 +414,43 @@ class TestTopologyArgumentsMatchTheConsumer:
 
         await pub.connect()
 
-        assert connect_robust.await_args.args == ("amqp://broker.example/vhost",)
+        assert last_await(connect_robust).args == ("amqp://broker.example/vhost",)
+
+
+async def _load_publisher() -> RabbitMQPublisher:
+    return await cast(
+        "Awaitable[RabbitMQPublisher]", rabbitmq.init_rabbitmq_publisher().loader_func()
+    )
+
+
+async def test_the_publisher_connects_to_the_configured_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(rabbitmq.settings, "RABBITMQ_URL", "amqp://configured")
+    with patch.object(RabbitMQPublisher, "connect", new=AsyncMock()) as connect:
+        publisher = await _load_publisher()
+
+    connect.assert_awaited_once()
+    assert publisher.amqp_url == "amqp://configured"
+
+
+async def test_an_unset_url_is_named_instead_of_connecting(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(rabbitmq.settings, "RABBITMQ_URL", None)
+
+    with pytest.raises(RuntimeError, match="^RABBITMQ_URL is not set$"):
+        await _load_publisher()
+
+
+async def test_the_publisher_comes_from_its_provider(monkeypatch: pytest.MonkeyPatch) -> None:
+    publisher = RabbitMQPublisher("amqp://test")
+    aget = AsyncMock(return_value=publisher)
+    monkeypatch.setattr(rabbitmq.providers, "aget", aget)
+
+    assert await rabbitmq.get_rabbitmq_publisher() is publisher
+    aget.assert_awaited_once_with("rabbitmq_publisher")
+
+    aget.return_value = None
+    with pytest.raises(RuntimeError, match="^RabbitMQ publisher not available$"):
+        await rabbitmq.get_rabbitmq_publisher()

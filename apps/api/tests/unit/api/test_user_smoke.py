@@ -21,6 +21,7 @@ from app.models.user_models import (
     UserDocument,
 )
 from tests.conftest import FAKE_USER
+from tests.helpers import last_await
 
 
 class TestGetMe:
@@ -116,12 +117,12 @@ class TestUpdateTimezone:
         assert body["timezone"] == "America/New_York"
         # The write must go through the users repository, scoped to the caller.
         mock_repo.update.assert_awaited_once()
-        user_id, update = mock_repo.update.await_args.args
+        user_id, update = last_await(mock_repo.update).args
         assert user_id == FAKE_USER.user_id
         assert update.timezone == "America/New_York"
         # The briefs move onto the new clock with it.
         resync.assert_awaited_once_with(updated, has_moved=True)
-        assert follow.await_args.args[:2] == (FAKE_USER.user_id, "America/New_York")
+        assert last_await(follow).args[:2] == (FAKE_USER.user_id, "America/New_York")
 
     async def test_unknown_user_returns_404(self, client: AsyncClient, resync: AsyncMock):
         with patch("app.services.user_timezone.user_repository") as mock_repo:

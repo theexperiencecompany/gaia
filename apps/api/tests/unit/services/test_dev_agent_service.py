@@ -5,7 +5,7 @@ an empty string as the agent's answer. A direct run has no approval channel to
 resume on, so the only honest outcome is an error naming that.
 """
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -127,7 +127,7 @@ PARENT_CONFIGURABLE = {"thread_id": "parent-thread"}
 @contextmanager
 def _direct_run(
     prepare_target: str, prepared: tuple[object, ...], outcome: SubagentOutcome
-) -> Iterator[SimpleNamespace]:
+) -> Generator[SimpleNamespace]:
     """Stand in for the dev user lookup, the config build and the graph run of a direct run."""
     seams = SimpleNamespace(
         dev_user=AsyncMock(return_value=_dev_user_doc()),

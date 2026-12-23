@@ -38,7 +38,7 @@ from app.services.providers.provider_credentials_service import (
 from app.services.runtime import secrets_store
 from app.services.runtime.config_updates import RUNTIME_CONFIG_CHANNEL
 from app.services.runtime.secrets_store import fernet_key_from
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, present
 
 INSTANCE_SECRET = "test-instance-secret"
 
@@ -605,7 +605,7 @@ class TestInvalidate:
 
         assert registry_reset_calls == ["openrouter_llm"]
         _, cached = service_module._cache[CredentialProviderName.OPENROUTER]
-        assert cached.api_key == "sk-v1"
+        assert present(cached).api_key == "sk-v1"
 
     async def test_delete_invalidates_too(
         self, repo, fixed_secret, redis_fake, registry_reset_calls, aux_cache_calls, monkeypatch

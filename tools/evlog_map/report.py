@@ -50,8 +50,49 @@ def _top_issue(entry: RouteEntry) -> str:
     for rule in sorted(REQUIREMENTS, key=lambda r: r.weight, reverse=True):
         result = entry.checks.get(rule.id)
         if result is not None and result.status == "fail":
-            return result.message
+            return str(result.message)
     return "ok"
+
+
+def _fix_lines(failing: list[RouteEntry]) -> list[str]:
+    lines: list[str] = []
+    lines.append("")
+    lines.append("FIX FIRST")
+    for entry in failing[:_FIX_FIRST_COUNT]:
+        lines.append(
+            f"  {entry.score:>3}  {_route_label(entry)}  "
+            f"({_display(entry.file)}:{entry.handler.line})"
+        )
+        lines.append(f"       {_top_issue(entry)}")
+    rest = failing[_FIX_FIRST_COUNT:]
+    if rest:
+        lines.append("")
+        lines.append(f"THEN ({len(rest)} more)")
+        by_issue: dict[str, list[RouteEntry]] = {}
+        for entry in rest:
+            by_issue.setdefault(_top_issue(entry), []).append(entry)
+        for issue, group in sorted(by_issue.items(), key=lambda kv: -len(kv[1])):
+            lines.append(f"  {len(group):>3}x  {issue}")
+    return lines
+
+
+def _going_further_lines(scored: list[RouteEntry]) -> list[str]:
+    lines: list[str] = []
+    suggestions = [
+        (entry, check_id, res)
+        for entry in scored
+        for check_id, res in entry.suggestions.items()
+        if res.status == "fail"
+    ]
+    if suggestions:
+        lines.append("")
+        lines.append(f"GOING FURTHER ({len(suggestions)} suggestion(s), no score impact)")
+        by_id: dict[str, int] = {}
+        for _, check_id, _res in suggestions:
+            by_id[check_id] = by_id.get(check_id, 0) + 1
+        for check_id, count in sorted(by_id.items(), key=lambda kv: -kv[1]):
+            lines.append(f"  {count:>3}x  {check_id}")
+    return lines
 
 
 def render_terminal(result: MapResult, *, show_all: bool) -> str:
@@ -80,38 +121,8 @@ def render_terminal(result: MapResult, *, show_all: bool) -> str:
         key=lambda e: (e.sensitivity.level != "high", e.score),
     )
     if failing:
-        lines.append("")
-        lines.append("FIX FIRST")
-        for entry in failing[:_FIX_FIRST_COUNT]:
-            lines.append(
-                f"  {entry.score:>3}  {_route_label(entry)}  "
-                f"({_display(entry.file)}:{entry.handler.line})"
-            )
-            lines.append(f"       {_top_issue(entry)}")
-        rest = failing[_FIX_FIRST_COUNT:]
-        if rest:
-            lines.append("")
-            lines.append(f"THEN ({len(rest)} more)")
-            by_issue: dict[str, list[RouteEntry]] = {}
-            for entry in rest:
-                by_issue.setdefault(_top_issue(entry), []).append(entry)
-            for issue, group in sorted(by_issue.items(), key=lambda kv: -len(kv[1])):
-                lines.append(f"  {len(group):>3}x  {issue}")
-
-    suggestions = [
-        (entry, check_id, res)
-        for entry in scored
-        for check_id, res in entry.suggestions.items()
-        if res.status == "fail"
-    ]
-    if suggestions:
-        lines.append("")
-        lines.append(f"GOING FURTHER ({len(suggestions)} suggestion(s), no score impact)")
-        by_id: dict[str, int] = {}
-        for _, check_id, _res in suggestions:
-            by_id[check_id] = by_id.get(check_id, 0) + 1
-        for check_id, count in sorted(by_id.items(), key=lambda kv: -kv[1]):
-            lines.append(f"  {count:>3}x  {check_id}")
+        lines += _fix_lines(failing)
+    lines += _going_further_lines(scored)
 
     if show_all:
         lines.append("")

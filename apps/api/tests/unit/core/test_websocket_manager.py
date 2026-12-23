@@ -13,7 +13,7 @@ Covers:
 import asyncio
 from contextlib import asynccontextmanager
 import json
-from typing import Any
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import fakeredis.aioredis
@@ -26,7 +26,7 @@ from app.constants.websocket import (
 )
 from app.core import websocket_broadcast_listener as listener
 from app.core.websocket_manager import WebSocketBroadcastError, WebSocketManager, websocket_manager
-from app.db.redis import redis_cache
+from app.db.redis import AsyncRedisCommands, redis_cache
 
 
 @pytest.fixture
@@ -34,7 +34,7 @@ async def fake_redis():
     """Point redis_cache at an in-process Redis with real pub/sub semantics."""
     client = fakeredis.aioredis.FakeRedis(decode_responses=True)
     original = redis_cache.redis
-    redis_cache.redis = client
+    redis_cache.redis = cast(AsyncRedisCommands, client)
     yield client
     redis_cache.redis = original
     await client.aclose()

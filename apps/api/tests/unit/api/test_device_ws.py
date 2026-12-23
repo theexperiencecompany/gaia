@@ -36,6 +36,8 @@ from tests.helpers import (
     JOSE_MINTED_DEVICE_TOKEN,
     captured_wide_event,
     hostile_jwts,
+    last_await,
+    present,
 )
 
 _MODULE = "app.api.v1.endpoints.device_ws"
@@ -100,7 +102,7 @@ async def test_warmup_enqueued_only_after_relay_subscribes():
         order.append("relay-start")
         seen["relay"] = (websocket, device_id, ready)
         await asyncio.sleep(0)
-        ready.set()
+        present(ready).set()
         order.append("relay-subscribed")
 
     async def fake_enqueue(device_id, *args, **kwargs):
@@ -113,13 +115,15 @@ async def test_warmup_enqueued_only_after_relay_subscribes():
     # relay/warmup/reader must all get the same socket, device id, and
     # readiness event — a blanked or swapped arg here would silently
     # misroute the connection without failing any assertion by itself.
-    relay_ws, relay_device, relay_ready = seen["relay"]
+    relay = seen["relay"]
+    assert isinstance(relay, tuple)
+    relay_ws, relay_device, relay_ready = relay
     assert relay_ws is ws
     assert relay_device == "d1"
     assert isinstance(relay_ready, asyncio.Event) and relay_ready.is_set()
     assert seen["enqueue"] == ("d1", (), {})
-    assert receive.await_args.args[:3] == (ws, "d1", "u1")
-    state = receive.await_args.args[3]
+    assert last_await(receive).args[:3] == (ws, "d1", "u1")
+    state = last_await(receive).args[3]
     assert set(state) == {"last_recv"} and isinstance(state["last_recv"], float)
 
 
@@ -152,7 +156,7 @@ async def test_enqueue_failure_is_logged_with_its_cause_and_not_fatal():
     enqueued = asyncio.Event()
 
     async def fake_relay(websocket, device_id, sessions, ready=None):
-        ready.set()
+        present(ready).set()
 
     async def failing_enqueue(device_id, *args, **kwargs):
         enqueued.set()
@@ -284,7 +288,7 @@ async def test_a_closing_socket_fails_each_session_it_still_carries():
         ws_module._track_session(
             sessions, {"t": FRAME_MCP_OPEN, "sid": "s-unanswered", "pod": "pod-c"}
         )
-        ready.set()
+        present(ready).set()
 
     async def receive(websocket, device_id, user_id, state, sessions):
         await asyncio.sleep(0)
@@ -375,3 +379,29 @@ async def test_the_down_relay_forgets_a_session_it_closes_and_forwards_the_frame
 
     assert sessions == {}
     ws.send_text.assert_awaited_once_with(raw)
+
+
+@pytest.mark.asyncio
+async def test_the_relay_polls_for_real_messages_with_a_one_second_wait() -> None:
+    polled = asyncio.Event()
+
+    async def poll(**_kwargs: object) -> None:
+        polled.set()
+        await asyncio.sleep(0.01)
+
+    pubsub = MagicMock()
+    pubsub.get_message = AsyncMock(side_effect=poll)
+    pubsub.subscribe = AsyncMock()
+    pubsub.unsubscribe = AsyncMock()
+    pubsub.aclose = AsyncMock()
+    redis = MagicMock()
+    redis.pubsub = MagicMock(return_value=pubsub)
+
+    with patch.object(ws_module.redis_cache, "redis", redis):
+        task = asyncio.create_task(ws_module._down_relay(_socket(), "d1", {}, asyncio.Event()))
+        await asyncio.wait_for(polled.wait(), 5)
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+    pubsub.get_message.assert_awaited_with(ignore_subscribe_messages=True, timeout=1.0)

@@ -14,8 +14,7 @@ from sqlalchemy import (
     column,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped
 
 from app.constants.payments import CLAIMED_STATUS
 from app.db.postgresql import Base
@@ -29,8 +28,10 @@ from app.db.tables.column_kinds import (
 from app.db.tables.columns import (
     USERS_ID,
     AwareDateTime,
+    array_of,
     created_at_column,
     iso_currency,
+    mapped_column,
     members,
     not_blank,
     object_id,
@@ -56,7 +57,7 @@ class SubscriptionPlanRow(Base):
     currency: Mapped[str] = mapped_column(Text, nullable=False)
     duration: Mapped[str] = mapped_column(Text, nullable=False)
     max_users: Mapped[int | None] = mapped_column(Integer)
-    features: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default="{}")
+    features: Mapped[list[str]] = mapped_column(array_of(Text), nullable=False, server_default="{}")
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()

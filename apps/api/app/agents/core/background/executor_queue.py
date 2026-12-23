@@ -131,7 +131,9 @@ async def break_holder_lock(conversation_id: str, expected_value: str) -> bool:
     return True
 
 
-async def get_lock_state(conversation_id: str, stream_id: str, task_id: str | None) -> LockState:
+async def get_lock_state(
+    conversation_id: str, stream_id: str | None, task_id: str | None
+) -> LockState:
     """Classify the busy lock relative to this run: OURS, FREE, or FOREIGN.
 
     OURS carries this run's value; FREE has no lock (reclaim only via NX);
@@ -301,7 +303,9 @@ async def _hand_over_lock(lock_key: str, held: str, lock_value: str) -> bool:
     return True
 
 
-async def release_lock_if_owned(conversation_id: str, stream_id: str, task_id: str | None) -> None:
+async def release_lock_if_owned(
+    conversation_id: str, stream_id: str | None, task_id: str | None
+) -> None:
     """Delete the busy lock only while this run still owns it.
 
     Unconditional deletion let a stale run's finalize free a lock a NEWER run

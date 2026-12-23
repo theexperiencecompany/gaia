@@ -32,6 +32,7 @@ from app.models.message_models import FileData, SelectedCalendarEventData
 from app.models.user_models import AuthenticatedUser, OnboardingSubdocument
 from shared.py.conversation_wire import ReplyToMessageData
 from tests._harness.context_chain import comms_turn_messages
+from tests.helpers import last_await
 
 SYSTEM_MSG = SystemMessage(content="System prompt here")
 DYNAMIC_MSG = SystemMessage(
@@ -539,7 +540,7 @@ class TestTheCommsContextKnowsWhereTheTurnIs:
                 ),
             )
 
-        ctx = assemble.await_args.args[0]
+        ctx = last_await(assemble).args[0]
         assert (ctx.conversation_id, ctx.onboarding) == ("conv-1", onboarding)
 
     @pytest.mark.asyncio

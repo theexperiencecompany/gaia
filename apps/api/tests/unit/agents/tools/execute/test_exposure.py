@@ -42,6 +42,8 @@ from app.models.execute_models import (
     Exposure,
 )
 from app.models.hil_models import ApprovalLedgerDocument
+from app.utils.callables import callable_name
+from tests.helpers import present
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 CONFIG: RunnableConfig = {"configurable": {"user_id": USER_ID}}
@@ -250,7 +252,7 @@ async def test_an_outside_app_runs_an_exposed_tool(connected: dict[str, bool]) -
 
 async def test_gaias_own_agent_still_decides_what_starts_a_task() -> None:
     run = AsyncMock(return_value="created")
-    args = {
+    args: dict[str, object] = {
         "task_id": "t1",
         "start": {"kind": "schedule", "cron": "0 9 * * *"},
         "asked_by_user": True,
@@ -791,7 +793,7 @@ def _graph_bound_tools(registry: ToolRegistry) -> set[str]:
         *executor_tool_dict(registry),
         *(spawn.name for spawn in SubagentMiddleware().tools),
         *(tool.name for tool in create_step_tools()),
-        get_retrieve_tools_function().__name__,
+        callable_name(get_retrieve_tools_function()),
     }
 
 
@@ -801,7 +803,7 @@ def _turn_machinery(registry: ToolRegistry) -> set[str]:
         name
         for name in _graph_bound_tools(registry)
         if (meta := registry.get_tool_meta(name)) is None
-        or registry.get_category(registry.get_category_of_tool(meta.name)).turn_machinery
+        or present(registry.get_category(registry.get_category_of_tool(meta.name))).turn_machinery
     }
 
 

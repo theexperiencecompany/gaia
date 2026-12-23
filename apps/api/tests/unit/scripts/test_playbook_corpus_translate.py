@@ -42,7 +42,9 @@ def test_a_reference_inside_a_renamed_group_follows_its_own_child() -> None:
     ]
     post = {"subagent_id": "github", "task": "Post $steps.gather.summary"}
     github = _group("github", "gather", "GitHub status")
-    github["steps"] = [*github["steps"], {"id": "post", "tool": "handoff", "args": post}]
+    nested = github["steps"]
+    assert isinstance(nested, list)
+    github["steps"] = [*nested, {"id": "post", "tool": "handoff", "args": post}]
     steps = [_group("linear", "gather", "Linear status"), github]
 
     picks = translate({"steps": steps}, entries(calls, 3), frozenset()).picks

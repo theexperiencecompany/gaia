@@ -16,6 +16,7 @@ from app.constants.waits import WaitCondition, WaiterKind
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.models.agent_config import AgentConfigurableView
 from app.models.wait_models import WaitDocument
+from tests.helpers import last_await
 
 USER = "6812f0b3c9a14e2b7d5a91cc"
 CONFIG: RunnableConfig = {
@@ -112,11 +113,11 @@ class TestAskUser:
 
         worded = "Which database? Tasks or Projects?"
         assert (asked.status, asked.content) == ("success", worded)
-        run, user, question = seams.ask.await_args.args
+        run, user, question = last_await(seams.ask).args
         assert isinstance(run, AgentConfigurableView)
         assert (run.active_task_id, user, question) == ("todo-1", USER, worded)
         # What it is about and what it offered are kept with it: an answer is checked against them.
-        assert seams.ask.await_args.kwargs == {
+        assert last_await(seams.ask).kwargs == {
             "about": "Notion",
             "choices": ["Tasks", "Projects"],
             "connects_integration": None,
@@ -132,9 +133,9 @@ class TestAskUser:
         # The wait it keeps for the connection is queued with the question for the ask batch.
         seams.notify.assert_awaited_once_with(KEPT, seams.wait.return_value)
         # The question is kept as the one that rides with that sign-in, and no other question is.
-        assert seams.ask.await_args.kwargs["connects_integration"] == "notion"
-        run, user, condition, subject, name = seams.wait.await_args.args
-        assert run is seams.ask.await_args.args[0]
+        assert last_await(seams.ask).kwargs["connects_integration"] == "notion"
+        run, user, condition, subject, name = last_await(seams.wait).args
+        assert run is last_await(seams.ask).args[0]
         assert (user, condition, subject, name) == (
             USER,
             WaitCondition.INTEGRATION_CONNECTED,
@@ -185,7 +186,7 @@ class TestAskUser:
     async def test_choices_are_kept_as_shown(self, seams: SimpleNamespace) -> None:
         await _ask(question="Which calendar?", about="Google Calendar", choices=[" Work ", "Home"])
 
-        assert seams.ask.await_args.kwargs["choices"] == ["Work", "Home"]
+        assert last_await(seams.ask).kwargs["choices"] == ["Work", "Home"]
 
     @pytest.mark.parametrize("question", ["", "   \n "])
     async def test_a_question_with_no_words_is_refused_before_anything_is_kept(

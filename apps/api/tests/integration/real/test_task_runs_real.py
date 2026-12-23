@@ -46,6 +46,7 @@ from app.services.tasks.engine import agent, checks
 from app.services.tasks.engine.arriving import Pace, receive
 from app.services.tasks.engine.starting import run_now, start_due
 from app.workers.tasks.task_run_tasks import continue_task_run, execute_task_run
+from tests.helpers import last_await
 from tests.integration.real import test_conversation_runtime_real as runtime
 from tests.unit.services.conversation.test_comms_runner import gated
 
@@ -164,7 +165,7 @@ async def test_a_run_works_in_the_tasks_own_chat_and_sends_what_gaia_wrote(gaia:
     chat = await conversation_repository.find_task_conversation_id(gaia.rig.user_id, task)
     assert run.conversation_id == chat
     gaia.sent.assert_awaited_once()
-    request = gaia.sent.await_args.args[0]
+    request = last_await(gaia.sent).args[0]
     assert request.message == "Two invoices are unpaid: Acme and Globex"
     assert request.details.task_id == task
     assert run.delivery is not None
@@ -254,7 +255,7 @@ async def test_a_silent_task_never_messages_you(gaia: Gaia) -> None:
 @pytest.mark.service
 async def test_a_task_set_to_slack_asks_for_slack(gaia: Gaia) -> None:
     await gaia.run(await gaia.make(delivery_channel="slack"))
-    channels = gaia.sent.await_args.args[0].channels
+    channels = last_await(gaia.sent).args[0].channels
     assert [channel.channel_type for channel in channels] == [
         NotificationChannel.INAPP,
         NotificationChannel.SLACK,

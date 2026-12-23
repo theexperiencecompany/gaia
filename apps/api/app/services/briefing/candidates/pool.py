@@ -129,6 +129,8 @@ def _deduplicated(candidates: list[BriefCandidate]) -> tuple[list[BriefCandidate
                     duplicates.append(held_id)
                     continue
                 seen.add(key)
+            case CandidateOrigin():
+                pass
         kept.append(candidate)
     return kept, duplicates
 

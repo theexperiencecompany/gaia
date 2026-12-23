@@ -259,7 +259,7 @@ def _part(entry: Element, name: str) -> Element | None:
 
 
 def _name(node: Element) -> str:
-    return node.tag.rpartition("}")[2] if isinstance(node.tag, str) else ""
+    return node.tag.rpartition("}")[2]
 
 
 def _text(node: Element | None) -> str | None:

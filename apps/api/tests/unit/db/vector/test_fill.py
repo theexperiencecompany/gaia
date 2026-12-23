@@ -19,6 +19,7 @@ from app.models.integration_models import StoredIntegrationTool
 from app.models.task_models import TaskDocument
 from tests._harness.pg_session import compiled, executed, new_session, patched_session
 from tests.factories import stable_object_id
+from tests.helpers import last_await
 
 _SESSION = "app.db.vector.fill.get_db_session"
 REAL_PRESENT = fill._present
@@ -181,9 +182,9 @@ class TestTasks:
         assert [call.args for call in page_after.await_args_list] == [(None,), (need.id,)]
         assert page_after.await_args_list[0].kwargs == {"limit": PAGE, "user_id": "u1"}
         present.assert_awaited_once_with(fill.TASK_TABLE, [have.id, need.id])
-        [text] = embed.await_args.args[0]
+        [text] = last_await(embed).args[0]
         assert "need" in text
-        (texts, vectors) = upsert.await_args.args
+        (texts, vectors) = last_await(upsert).args
         assert ([each.text for each in texts], vectors) == ([text], [[float(len(text))]])
         assert tally == Tally(seen=2, present=1, embed=1, embed_chars=len(text), written=1)
         assert ids == {have.id, need.id}
@@ -239,9 +240,9 @@ class TestDocuments:
 
         assert page_after.await_args_list[0].kwargs == {"limit": PAGE, "user_id": "u1"}
         assert page_after.await_args_list[1].args == (partial.file_id,)
-        assert present.await_args.args == (fill.DOCUMENT_TABLE, ["3f524cdc07a11d7c6220bdb0", "f2"])
+        assert last_await(present).args == (fill.DOCUMENT_TABLE, ["3f524cdc07a11d7c6220bdb0", "f2"])
         embed.assert_awaited_once_with(["bravo"])
-        (owner, file_id, chunks, vectors) = replace.await_args.args
+        (owner, file_id, chunks, vectors) = last_await(replace).args
         assert (owner, file_id, vectors) == ("u2", "f2", [[5.0]])
         assert chunks == [DocumentChunk("f2", "f2", None, "bravo")]
         assert tally == Tally(seen=2, present=1, embed=1, embed_chars=5, written=1)
@@ -331,7 +332,7 @@ class TestPublicIntegrations:
 
         tally, ids = await fill._fill_public_integrations(dry_run=False)
 
-        assert present.await_args.args == (fill.INTEGRATION_TABLE, ["a", "b"])
+        assert last_await(present).args == (fill.INTEGRATION_TABLE, ["a", "b"])
         embed.assert_awaited_once_with(["Beta\ndesc\nt: d"])
         upsert.assert_awaited_once_with(["b"], [[14.0]])
         assert tally == Tally(seen=2, present=1, embed=1, embed_chars=14, written=1)

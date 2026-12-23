@@ -27,6 +27,7 @@ from app.services.hil.prompts import TOOL_CLASSIFY_PROMPT
 from app.services.hil.tool_key import MCPToolIdentity
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
 from tests.factories import make_tool
+from tests.helpers import last_await
 
 MODULE = "app.services.hil.classification"
 
@@ -196,10 +197,10 @@ class TestRegistryAndCache:
             repo.upsert_classification = AsyncMock()
 
             await is_tool_destructive("custom_tool", "Lists files.")
-            first_hash = repo.find_classification.await_args.args[1]
+            first_hash = last_await(repo.find_classification).args[1]
 
             await is_tool_destructive("custom_tool", "Deletes files.")
-            second_hash = repo.find_classification.await_args.args[1]
+            second_hash = last_await(repo.find_classification).args[1]
 
         assert first_hash != second_hash
 
@@ -218,7 +219,7 @@ class TestRegistryAndCache:
             repo.find_classification = AsyncMock(return_value=None)
             repo.upsert_classification = AsyncMock()
             result = await is_tool_destructive("wipe_db", "Wipes the database.")
-            persisted = repo.upsert_classification.await_args.args[0]
+            persisted = last_await(repo.upsert_classification).args[0]
 
         assert result is True
         assert persisted.is_destructive is True
@@ -283,14 +284,14 @@ class TestTheClassifierCallItself:
             result = await _classify_with_llm("delete_file", "Deletes a file.")
 
         assert result.is_destructive is True
-        schema, prompt = llm.await_args.args
+        schema, prompt = last_await(llm).args
         assert schema is _ClassifyResult
         assert prompt == TOOL_CLASSIFY_PROMPT.format(
             name="delete_file", description="Deletes a file."
         )
-        assert llm.await_args.kwargs["label"] == "hil_tool_classification"
-        assert llm.await_args.kwargs["config"] == SILENT_LLM_CONFIG
-        assert llm.await_args.kwargs["options"] == StructuredCallOptions(
+        assert last_await(llm).kwargs["label"] == "hil_tool_classification"
+        assert last_await(llm).kwargs["config"] == SILENT_LLM_CONFIG
+        assert last_await(llm).kwargs["options"] == StructuredCallOptions(
             timeout=HIL_LLM_TIMEOUT_SECONDS
         )
 
@@ -303,7 +304,7 @@ class TestTheClassifierCallItself:
         ) as llm:
             await _classify_with_llm("mystery_tool", "")
 
-        _schema, prompt = llm.await_args.args
+        _schema, prompt = last_await(llm).args
         assert prompt == TOOL_CLASSIFY_PROMPT.format(
             name="mystery_tool", description="(none provided)"
         )
@@ -332,7 +333,7 @@ class TestMcpVerdictsAreScopedToTheirServer:
             )
 
         assert result is True
-        assert classification_repo.find_classification.await_args.args[0] == "mcp:srv_a:send_email"
+        assert last_await(classification_repo.find_classification).args[0] == "mcp:srv_a:send_email"
         registry.is_tool_destructive.assert_not_called()
         registry.mark_tool_destructive.assert_not_called()
 
@@ -348,11 +349,11 @@ class TestMcpVerdictsAreScopedToTheirServer:
             )
 
         assert (
-            classification_repo.upsert_classification.await_args.args[0].tool_name
+            last_await(classification_repo.upsert_classification).args[0].tool_name
             == "mcp:srv_a:delete_item"
         )
         # The LLM classifies the tool by its real name, not the storage key.
-        _schema, prompt = llm.await_args.args
+        _schema, prompt = last_await(llm).args
         assert prompt == TOOL_CLASSIFY_PROMPT.format(name="delete_item", description="Deletes.")
 
     async def test_a_renamed_tools_verdict_is_keyed_on_its_server_side_name(
@@ -367,7 +368,7 @@ class TestMcpVerdictsAreScopedToTheirServer:
             )
 
         assert (
-            classification_repo.upsert_classification.await_args.args[0].tool_name
+            last_await(classification_repo.upsert_classification).args[0].tool_name
             == "mcp:srv_a:delete_item"
         )
 

@@ -15,7 +15,7 @@ narration time it would ask the narrator for a tool it cannot reach.
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 import pytest
 
 from app.agents.prompts.playbook_prompts import (
@@ -371,7 +371,9 @@ def test_the_check_says_nothing_is_retyped():
 
 def test_the_tools_own_schema_carries_the_pick_shape():
     """Regression: an opaque YAML string schema ("argument 2 is a string") let a live run invent a goal field three times running."""
-    schema = write_playbook.tool_call_schema.model_json_schema()
+    args = write_playbook.tool_call_schema
+    assert isinstance(args, type) and issubclass(args, BaseModel)
+    schema = args.model_json_schema()
 
     assert {"description", "steps"} == set(schema["properties"])
     # The workflow is resolved from the run's config server-side. Exposing it as

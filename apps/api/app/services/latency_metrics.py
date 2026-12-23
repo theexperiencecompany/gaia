@@ -13,7 +13,7 @@ never the per-call row uuid.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Generator, Mapping
 import contextlib
 from enum import StrEnum
 import time
@@ -354,7 +354,7 @@ def create_chat_turn_series() -> None:
 
 
 @contextlib.contextmanager
-def span() -> Iterator[Callable[[], float]]:
+def span() -> Generator[Callable[[], float]]:
     """Time one span, yielding an elapsed() reader in seconds."""
     start = time.perf_counter()
     yield lambda: time.perf_counter() - start

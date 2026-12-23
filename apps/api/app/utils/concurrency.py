@@ -19,7 +19,7 @@ from collections.abc import Callable, Coroutine
 from concurrent.futures import Future, ThreadPoolExecutor
 import contextvars
 import functools
-from typing import ParamSpec, TypeVar
+from typing import ParamSpec, TypeVar, override
 
 _T = TypeVar("_T")
 _P = ParamSpec("_P")
@@ -90,6 +90,7 @@ def loop_bound_semaphore(key: str, size: int) -> asyncio.Semaphore:
 class ContextThreadPoolExecutor(ThreadPoolExecutor):
     """A thread pool whose tasks see the submitting thread's context variables."""
 
+    @override
     def submit(self, fn: Callable[_P, _T], /, *args: _P.args, **kwargs: _P.kwargs) -> Future[_T]:
         # One copy per task: a Context cannot be entered by two threads at once.
         return super().submit(

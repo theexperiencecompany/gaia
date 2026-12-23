@@ -232,6 +232,7 @@ def test_the_sync_graph_tool_node_records_the_call(monkeypatch: pytest.MonkeyPat
     recorded = client.lrange(f"run_record:{RUN_ID}", 0, -1)
     assert isinstance(recorded, list)
     (raw,) = recorded
+    assert isinstance(raw, str)
     assert '"tool_name":"probe_sync"' in raw
 
 
@@ -256,6 +257,7 @@ def test_the_sync_node_records_an_error_message_as_failed(monkeypatch: pytest.Mo
     recorded = client.lrange(f"run_record:{RUN_ID}", 0, -1)
     assert isinstance(recorded, list)
     (raw,) = recorded
+    assert isinstance(raw, str)
     assert '"failed":true' in raw
 
 

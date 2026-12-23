@@ -27,6 +27,7 @@ from app.services.triggers.handlers.todoist import (
 from app.utils.exceptions import (
     TriggerRegistrationError,
 )
+from tests.helpers import last_await  # after the stubs: helpers imports app modules
 
 TRIGGER_CONFIGS = {
     "asana": (
@@ -116,7 +117,7 @@ class TestTriggerHandlerRegister:
 
         assert result == ["ok"]
         mock_register.assert_awaited_once()
-        call_kwargs = mock_register.await_args.kwargs
+        call_kwargs = last_await(mock_register).kwargs
         assert call_kwargs["user_id"] == "u-1"
         assert call_kwargs["trigger_name"] == trigger_name
         assert call_kwargs["composio_slug"] == instance.TRIGGER_TO_COMPOSIO[trigger_name]
@@ -151,4 +152,4 @@ class TestAsanaProjectGidRequirement:
         ) as mock_register:
             await asana_trigger_handler.register("u-1", "wf-1", "asana_task_trigger", config)
 
-        assert mock_register.await_args.kwargs["configs"] == [{"project_gid": "1213430481840948"}]
+        assert last_await(mock_register).kwargs["configs"] == [{"project_gid": "1213430481840948"}]

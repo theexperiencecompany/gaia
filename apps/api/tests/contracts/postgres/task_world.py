@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Iterator, Mapping
+from collections.abc import AsyncGenerator, Generator, Mapping
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta, tzinfo
-from typing import Any
+from typing import Any, Self
 from unittest.mock import patch
 
 import httpx
@@ -69,14 +69,14 @@ class Web:
         self.says[url] = httpx.ConnectError("no route")
 
     @contextmanager
-    def open(self) -> Iterator[None]:
+    def open(self) -> Generator[None]:
         """Answer watches from here; only the network is pretend, the reading is real.
 
         Two at once share one stand-in: patches undone in another order would leave one behind.
         """
 
         @asynccontextmanager
-        async def _answer(url: str, _opener: object) -> AsyncIterator[httpx.Response]:
+        async def _answer(url: str, _opener: object) -> AsyncGenerator[httpx.Response]:
             self.asked.append(url)
             said = self.says[url]
             if isinstance(said, Exception):
@@ -111,7 +111,7 @@ class World:
     _clocks: list[Any] = field(default_factory=list)
 
     @contextmanager
-    def clock(self) -> Iterator[None]:
+    def clock(self) -> Generator[None]:
         """Make the services live at this world's time, for as long as anyone here still needs it.
 
         Two at once share one clock: patches undone in another order would leave one behind.
@@ -127,8 +127,8 @@ class World:
 
         class _Clock(datetime):
             @classmethod
-            def now(cls, tz: tzinfo | None = None) -> datetime:  # type: ignore[override]  # stands in for datetime.now
-                return world.now.astimezone(tz or UTC)
+            def now(cls, tz: tzinfo | None = None) -> Self:
+                return cls.fromtimestamp(world.now.timestamp(), tz or UTC)
 
         self._clocks = [patch.object(module, "datetime", _Clock) for module in (writing, reading)]
         for clock in self._clocks:

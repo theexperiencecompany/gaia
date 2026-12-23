@@ -6,7 +6,7 @@ Handles the account-level Gmail triggers: new inbox messages and mail the user s
 
 from collections.abc import Mapping
 from types import MappingProxyType
-from typing import ClassVar
+from typing import ClassVar, override
 
 from app.constants.log_tags import LogTag
 from app.constants.triggers import (
@@ -43,27 +43,33 @@ class GmailTriggerHandler(TriggerHandler):
     SUPPORTED_EVENTS: ClassVar[set[str]] = set(_EVENTS)
 
     @property
+    @override
     def trigger_names(self) -> list[str]:
         return self.SUPPORTED_TRIGGERS
 
     @property
+    @override
     def event_types(self) -> set[str]:
         return self.SUPPORTED_EVENTS
 
+    @override
     def trigger_names_for_event(self, event_type: str) -> list[str]:
         return [_EVENTS[event_type]]
 
+    @override
     def event_signals(self, event_type: str, data: Mapping[str, object]) -> Mapping[str, object]:
         if _EVENTS[event_type] != GMAIL_NEW_MESSAGE_TRIGGER_NAME:
             return {}
         return gmail_message_signals(data)
 
     @property
+    @override
     def registers_instances(self) -> bool:
         # Composio fires both Gmail triggers on the connected account (armed once
         # at connect), not on a per-owner instance — register() has no ids to return.
         return False
 
+    @override
     async def register(
         self,
         _user_id: str,
@@ -78,7 +84,7 @@ class GmailTriggerHandler(TriggerHandler):
         trigger_data = trigger_config.trigger_data
         expected = TRIGGER_CONFIG_CLASSES[trigger_name]
 
-        if trigger_data is not None and not isinstance(trigger_data, expected):
+        if not isinstance(trigger_data, expected):
             raise TypeError(
                 f"Expected {expected.__name__} for trigger '{trigger_name}', "
                 f"but got {type(trigger_data).__name__}"

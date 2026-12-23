@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock
 import pytest
 from tests.briefing_helpers import unfenced, user_clock
 from tests.factories import make_user_id
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 from app.constants.briefing import BRIEF_HEADING_CHECK_LABEL
 from app.models.brief_candidate_models import BriefCandidate, CandidateOrigin
@@ -120,14 +120,14 @@ def model(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
 async def test_each_group_is_shown_with_its_items_states_and_sides(model: AsyncMock) -> None:
     await heading_problems(USER_ID, COMPOSITION, POOL)
 
-    schema, prompt = model.await_args.args
+    schema, prompt = last_await(model).args
     assert schema is HeadingVerdicts
     assert (
         'block 2, heading "Landed overnight", state done:\n'
         "- item 1: Offsite venues | waiting on you | action review\n"
         "- item 2: Investor update | done | outcome sent"
     ) in prompt
-    assert model.await_args.kwargs["options"].schema_held is True
+    assert last_await(model).kwargs["options"].schema_held is True
 
 
 async def test_each_group_is_its_own_paragraph(model: AsyncMock) -> None:
@@ -139,13 +139,13 @@ async def test_each_group_is_its_own_paragraph(model: AsyncMock) -> None:
         "- item 1: Offsite venues | waiting on you | action review\n"
         "\n"
         'block 2, heading "Landed overnight", state done:\n'
-    ) in model.await_args.args[1]
+    ) in last_await(model).args[1]
 
 
 async def test_item_titles_are_fenced_as_data(model: AsyncMock) -> None:
     await heading_problems(USER_ID, COMPOSITION, POOL)
 
-    prompt = model.await_args.args[1]
+    prompt = last_await(model).args[1]
     assert "Offsite venues" in prompt
     assert "Offsite venues" not in unfenced(prompt)
 
@@ -153,8 +153,8 @@ async def test_item_titles_are_fenced_as_data(model: AsyncMock) -> None:
 async def test_the_call_is_labelled_and_metered_to_the_user(model: AsyncMock) -> None:
     await heading_problems(USER_ID, COMPOSITION, POOL)
 
-    assert model.await_args.kwargs["label"] == BRIEF_HEADING_CHECK_LABEL
-    assert model.await_args.kwargs["config"] == {"configurable": {"user_id": USER_ID}}
+    assert last_await(model).kwargs["label"] == BRIEF_HEADING_CHECK_LABEL
+    assert last_await(model).kwargs["config"] == {"configurable": {"user_id": USER_ID}}
 
 
 async def test_an_item_with_neither_side_is_shown_as_neither(model: AsyncMock) -> None:
@@ -174,7 +174,7 @@ async def test_an_item_with_neither_side_is_shown_as_neither(model: AsyncMock) -
 
     await heading_problems(USER_ID, bare, POOL)
 
-    assert "- item 1: Offsite venues | waiting on you | neither" in model.await_args.args[1]
+    assert "- item 1: Offsite venues | waiting on you | neither" in last_await(model).args[1]
 
 
 async def test_every_misfit_is_named_with_its_side_or_without_one(model: AsyncMock) -> None:
@@ -334,7 +334,7 @@ async def test_an_item_an_earlier_brief_saw_unchanged_is_shown_as_not_new(model:
 
     await heading_problems(USER_ID, COMPOSITION, known)
 
-    prompt = model.await_args.args[1]
+    prompt = last_await(model).args[1]
     assert "- item 1: Offsite venues | waiting on you | action review | not new" in prompt
     # The rule names the very marker the item carries, or "new" headings are judged blind.
     assert 'only items not marked "not new"' in prompt
@@ -367,7 +367,7 @@ async def test_an_item_the_app_made_before_the_last_brief_is_shown_as_not_new(
 
     await heading_problems(USER_ID, COMPOSITION, pool)
 
-    prompt = model.await_args.args[1]
+    prompt = last_await(model).args[1]
     assert "- item 1: Offsite venues | waiting on you | action review | not new" in prompt
     (made_after,) = [line for line in prompt.splitlines() if line.startswith("- item 2:")]
     assert not made_after.endswith("not new")
@@ -386,4 +386,6 @@ async def test_an_item_the_app_made_the_moment_of_the_last_brief_is_new(model: A
 
     await heading_problems(USER_ID, COMPOSITION, pool)
 
-    assert "- item 1: Offsite venues | waiting on you | action review\n" in model.await_args.args[1]
+    assert (
+        "- item 1: Offsite venues | waiting on you | action review\n" in last_await(model).args[1]
+    )

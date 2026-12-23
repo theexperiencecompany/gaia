@@ -29,7 +29,7 @@ def fernet_key_from(instance_secret: str) -> bytes:
 
 async def existing_instance_secret() -> str | None:
     """Return the instance's root secret if one exists yet; never creates it, so a decrypt never writes."""
-    # Annotated locally: settings attrs resolve to Any for mypy without the
+    # Annotated locally: settings attrs resolve to Any for ty without the
     # pydantic plugin's help.
     env_secret: str | None = settings.INSTANCE_SECRET
     if env_secret:

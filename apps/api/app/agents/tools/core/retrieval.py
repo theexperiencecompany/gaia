@@ -717,10 +717,10 @@ async def _run_searches(
     store_hits, *answers = await asyncio.gather(
         store.abatch(search_ops), *public, return_exceptions=True
     )
-    public_hits = cast(list[SearchTaskResult | BaseException], answers)
+    public_hits = cast(list[SearchTaskResult | BaseException], answers)  # ty: ignore[disjoint-cast]  # gather types every answer as the union of all of them
     if isinstance(store_hits, BaseException):
         return [store_hits, *public_hits]
-    return [*cast(list[SearchTaskResult], store_hits), *public_hits]
+    return [*cast(list[SearchTaskResult], store_hits), *public_hits]  # ty: ignore[disjoint-cast]  # a batch of only searches answers only with hits
 
 
 def _process_public_integration_result(
@@ -1530,7 +1530,7 @@ async def search_exposed_tools(
     )
     namespaces = sorted((user_namespaces | exposed_spaces) - {SUBAGENTS_NAMESPACE})
     store = await get_catalog_store()
-    hit_lists = cast(
+    hit_lists = cast(  # ty: ignore[disjoint-cast]  # a batch of only searches answers only with hits
         list[list[SearchItem]],
         await store.abatch(
             [_search_op(namespace, query, limit + withheld[namespace]) for namespace in namespaces]

@@ -131,7 +131,6 @@ def _past(run_id: str, day: int, **told: object) -> TaskRunDocument:
     )
 
 
-@pytest.mark.regression
 async def test_the_record_says_what_reached_the_user_not_only_that_the_run_worked() -> None:
     """A run that kept quiet read as "success", so its news counted as already told."""
     run = typed_todo_run().model_copy(update={"run_id": "run-now", "title": DESK.title})

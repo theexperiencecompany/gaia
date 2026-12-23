@@ -519,7 +519,7 @@ class TestSyncUsageRealTime:
             limit=0,
             reset_time=datetime(2026, 4, 1, tzinfo=UTC),
         )
-        self.limiter._collect_feature_usage = AsyncMock(return_value=[usage])  # type: ignore[method-assign]  # test monkeypatches the limiter method with an AsyncMock
+        self.limiter._collect_feature_usage = AsyncMock(return_value=[usage])
 
         await self.limiter._sync_usage_real_time(USER_ID, "chat_messages", PlanType.PRO)
 
@@ -533,7 +533,7 @@ class TestSyncUsageRealTime:
         new_callable=AsyncMock,
     )
     async def test_no_usage_means_no_snapshot(self, mock_save: AsyncMock) -> None:
-        self.limiter._collect_feature_usage = AsyncMock(return_value=[])  # type: ignore[method-assign]  # test monkeypatches the limiter method with an AsyncMock
+        self.limiter._collect_feature_usage = AsyncMock(return_value=[])
 
         await self.limiter._sync_usage_real_time(USER_ID, "chat_messages", PlanType.PRO)
 
@@ -541,9 +541,7 @@ class TestSyncUsageRealTime:
 
     @patch("app.api.v1.middleware.tiered_rate_limiter.log")
     async def test_error_logged_not_raised(self, mock_log: MagicMock) -> None:
-        self.limiter._collect_feature_usage = AsyncMock(  # type: ignore[method-assign]  # test monkeypatches the limiter method with an AsyncMock
-            side_effect=RuntimeError("boom")
-        )
+        self.limiter._collect_feature_usage = AsyncMock(side_effect=RuntimeError("boom"))
 
         # Should not raise
         await self.limiter._sync_usage_real_time(USER_ID, "chat_messages", PlanType.PRO)

@@ -1,6 +1,5 @@
 .venv
 .ruff_cache
-.mypy_cache
 .terraform
 .vscode
 __pycache__/

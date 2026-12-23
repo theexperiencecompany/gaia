@@ -53,7 +53,7 @@ from shared.py.analytics.catalog.chat import ChatMessageSubmitted
 from shared.py.conversation_wire import ConversationUpdatedFrame, ReplyOutcome
 from shared.py.wide_events import _spawned_tasks
 from tests.conftest import FAKE_USER
-from tests.helpers import log_history
+from tests.helpers import last_await, log_history
 from tests.unit.services.conversation.runtime_doubles import (
     EffectCall,
     RecordingAnalytics,
@@ -632,7 +632,7 @@ async def test_a_new_conversation_is_titled_and_its_title_streamed(
     updates = [f for f in sends.frames.published if isinstance(f, ConversationUpdatedFrame)]
     assert first.status_code == 202, first.text
     assert titled.await_count == 1
-    assert titled.await_args.args[1] == {"role": "user", "content": "fly me to Lisbon"}
+    assert last_await(titled).args[1] == {"role": "user", "content": "fly me to Lisbon"}
     assert [u.description for u in updates] == ["Flights to Lisbon"]
 
 

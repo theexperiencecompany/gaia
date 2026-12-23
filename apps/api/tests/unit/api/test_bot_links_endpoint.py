@@ -42,6 +42,7 @@ from app.utils.errors import AppError
 from app.utils.log_identifiers import hash_platform_user_id
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
 from shared.py.wide_events import log, log_context
+from tests.helpers import last_await
 from tests.unit.services.conversation.runtime_doubles import Runtime
 
 from app.api.v1.endpoints.bot_links import (  # isort: skip
@@ -158,6 +159,7 @@ class TestCreateLinkToken:
         redis_client = AsyncMock()
         response, _ = await _create_link_token(_CREATE_BODY, redis_client)
 
+        assert isinstance(response, CreateLinkTokenResponse)
         assert response.token
         assert (
             response.auth_url
@@ -181,6 +183,7 @@ class TestCreateLinkToken:
             response, _ = await _create_link_token(_CREATE_BODY, redis_client)
 
         mock_token.assert_called_once_with(32)
+        assert isinstance(response, CreateLinkTokenResponse)
         assert response.token == "TOKEN"
 
     async def test_two_calls_mint_two_different_tokens(self):
@@ -188,6 +191,8 @@ class TestCreateLinkToken:
         first, _ = await _create_link_token(_CREATE_BODY, AsyncMock())
         second, _ = await _create_link_token(_CREATE_BODY, AsyncMock())
 
+        assert isinstance(first, CreateLinkTokenResponse)
+        assert isinstance(second, CreateLinkTokenResponse)
         assert first.token != second.token
 
     async def test_the_display_fields_are_stored_only_when_the_bot_sent_them(self):
@@ -201,12 +206,13 @@ class TestCreateLinkToken:
         )
         response, _ = await _create_link_token(body, redis_client)
 
-        assert redis_client.hset.await_args.kwargs["mapping"] == {
+        assert last_await(redis_client.hset).kwargs["mapping"] == {
             "platform": "discord",
             "platform_user_id": "user123",
             "username": "alice",
             "display_name": "Alice",
         }
+        assert isinstance(response, CreateLinkTokenResponse)
         assert response.token
 
     async def test_issuing_a_token_stamps_the_wide_event_and_the_audit_trail(self):
@@ -225,6 +231,7 @@ class TestCreateLinkToken:
                 "provider": "discord",
             }
         ]
+        assert isinstance(response, CreateLinkTokenResponse)
         assert response.token not in str(event)
 
     async def test_a_platform_header_mismatch_is_refused_and_audited(self):
@@ -281,6 +288,7 @@ class TestCreateLinkToken:
             bot_platform_user_id="user123",
         )
 
+        assert isinstance(response, CreateLinkTokenResponse)
         assert response.token
         assert event["outcome"] == "success"
         redis_client.hset.assert_awaited_once()
@@ -552,7 +560,7 @@ class TestRedeemLinkCode:
             )
 
         assert response.status_code == 200
-        assert mock_persist.await_args.args[1].first_message == OWN_MESSAGE
+        assert last_await(mock_persist).args[1].first_message == OWN_MESSAGE
 
     @patch("app.api.v1.endpoints.bot_links.require_bot_api_key", new_callable=AsyncMock)
     async def test_expired_or_unknown_code_is_rejected_without_linking(

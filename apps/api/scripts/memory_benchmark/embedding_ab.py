@@ -42,7 +42,7 @@ import random
 import sqlite3
 import sys
 import time
-from typing import Final, NotRequired, Protocol, TypedDict
+from typing import Final, Protocol, TypedDict, cast
 
 import httpx
 import numpy as np
@@ -54,7 +54,7 @@ from app.config.settings import settings
 from app.constants.memory import RERANK_CANDIDATES
 from app.embeddings.local import embed_local_query_sync, embed_local_sync, rerank_local_sync
 
-from .dataset import SCENARIOS
+from .dataset import SCENARIOS, LmeItem
 
 Vector = NDArray[np.float32]
 
@@ -209,8 +209,7 @@ class _CloudflareClient:
                 payload = response.json()
                 if not payload.get("success", False):
                     raise RuntimeError(f"{model}: {payload.get('errors')}")
-                result: dict[str, object] = payload["result"]
-                return result
+                return cast("dict[str, object]", payload["result"])
         raise RuntimeError(f"{model}: retries exhausted")
 
 
@@ -258,13 +257,24 @@ CLOUDFLARE_EMBEDDERS: Final[dict[str, CloudflareModelSpec]] = {
 }
 
 
+class _IndexedEmbedding(TypedDict):
+    index: int
+    embedding: list[float]
+
+
+class _RerankScore(TypedDict):
+    id: int
+    score: float
+
+
 def _result_vectors(result: dict[str, object]) -> list[list[float]]:
     """Vectors from a Workers AI embedding result, native (bare lists) or OpenAI-shaped."""
     data = result["data"]
     assert isinstance(data, list)
     if data and isinstance(data[0], dict):
-        return [item["embedding"] for item in sorted(data, key=lambda item: item["index"])]
-    return data
+        items = cast(list[_IndexedEmbedding], data)
+        return [item["embedding"] for item in sorted(items, key=lambda item: item["index"])]
+    return cast("list[list[float]]", data)
 
 
 def padded_batches(texts: list[str], max_texts: int, max_padded: int) -> list[list[int]]:
@@ -337,7 +347,8 @@ def _openai_body(model: str) -> Callable[[list[str]], dict[str, object]]:
 def _openai_vectors(payload: dict[str, object]) -> list[list[float]]:
     data = payload["data"]
     assert isinstance(data, list)
-    return [item["embedding"] for item in sorted(data, key=lambda item: item["index"])]
+    items = cast(list[_IndexedEmbedding], data)
+    return [item["embedding"] for item in sorted(items, key=lambda item: item["index"])]
 
 
 def _gemini_body(task: str) -> Callable[[list[str]], dict[str, object]]:
@@ -352,7 +363,7 @@ def _gemini_body(task: str) -> Callable[[list[str]], dict[str, object]]:
 def _gemini_vectors(payload: dict[str, object]) -> list[list[float]]:
     embeddings = payload["embeddings"]
     assert isinstance(embeddings, list)
-    return [item["values"] for item in embeddings]
+    return [item["values"] for item in cast("list[dict[str, list[float]]]", embeddings)]
 
 
 HOSTED_EMBEDDERS: Final[dict[str, HostedSpec]] = {
@@ -447,7 +458,7 @@ class CloudflareReranker:
         scores = [0.0] * len(docs)
         response = result["response"]
         assert isinstance(response, list)
-        for item in response:
+        for item in cast(list[_RerankScore], response):
             scores[int(item["id"])] = float(item["score"])
         return scores
 
@@ -468,19 +479,6 @@ class Dataset:
     corpora: dict[str, list[str]]
     queries: list[Query]
     skipped: int = 0
-
-
-class LmeTurn(TypedDict):
-    role: str
-    content: str
-    has_answer: NotRequired[bool]
-
-
-class LmeItem(TypedDict):
-    question_id: str
-    question_type: str
-    question: str
-    haystack_sessions: list[list[LmeTurn]]
 
 
 def bench_file(name: str) -> Path:
@@ -516,7 +514,7 @@ def _user_turns(item: LmeItem) -> tuple[list[str], frozenset[int]]:
 
 
 def load_lme(path: Path, num: int, seed: int) -> Dataset:
-    raw: list[LmeItem] = json.loads(path.read_text())
+    raw = cast("list[LmeItem]", json.loads(path.read_text()))
     eligible = [item for item in raw if _answerable(item)]
     by_type: dict[str, list[LmeItem]] = {}
     for item in eligible:

@@ -17,7 +17,7 @@ notification_channel_prefs and feature_flags stay JSONB, merged in place by one 
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import UTC, datetime
-from typing import ClassVar
+from typing import ClassVar, cast as typing_cast, override
 
 from pydantic import BaseModel, TypeAdapter
 from sqlalchemy import (
@@ -60,6 +60,7 @@ from app.db.tables.identity import (
     UserRow,
     UserStandingPermissionRow,
 )
+from app.db.typed_sql import typed_sql
 from app.db.unit_of_work import unit_of_work
 from app.models.first_steps_models import FirstStepsState
 from app.models.hil_models import HILPreferences, StandingPermission
@@ -124,12 +125,12 @@ def _json_object(columns: Iterable[Column[object]]) -> ColumnElement[object]:
     pairs: list[object] = []
     for column in columns:
         pairs.extend((literal(column.key), column))
-    return func.jsonb_build_object(*pairs)
+    return typed_sql(func.jsonb_build_object(*pairs))
 
 
 def _onboarding_subquery() -> ColumnElement[object]:
     columns = [column for column in _ONBOARDING_COLUMNS if column.key not in _ONBOARDING_KEYS_ONLY]
-    return (
+    return typed_sql(
         select(_json_object(columns))
         .where(UserOnboardingRow.user_id == _OUTER_USER_ID)
         .scalar_subquery()
@@ -138,7 +139,7 @@ def _onboarding_subquery() -> ColumnElement[object]:
 
 
 def _steps_subquery() -> ColumnElement[object]:
-    return (
+    return typed_sql(
         select(func.jsonb_object_agg(UserOnboardingStepRow.step, UserOnboardingStepRow.reached_at))
         .where(UserOnboardingStepRow.user_id == _OUTER_USER_ID)
         .scalar_subquery()
@@ -151,7 +152,7 @@ def _links_subquery() -> ColumnElement[object]:
         _LINK_COLUMNS[name]
         for name in ("platform", "platform_user_id", "username", "display_name", "connected_at")
     ]
-    return (
+    return typed_sql(
         select(func.jsonb_agg(_json_object(columns)))
         .where(UserPlatformLinkRow.user_id == _OUTER_USER_ID)
         .scalar_subquery()
@@ -160,7 +161,7 @@ def _links_subquery() -> ColumnElement[object]:
 
 
 def _tool_overrides_subquery() -> ColumnElement[object]:
-    return (
+    return typed_sql(
         select(func.jsonb_object_agg(UserHilToolOverrideRow.tool_name, UserHilToolOverrideRow.ask))
         .where(UserHilToolOverrideRow.user_id == _OUTER_USER_ID)
         .scalar_subquery()
@@ -170,7 +171,7 @@ def _tool_overrides_subquery() -> ColumnElement[object]:
 
 def _standing_permissions_subquery() -> ColumnElement[object]:
     columns = [_PERMISSION_COLUMNS[name] for name in StandingPermission.model_fields]
-    return (
+    return typed_sql(
         select(
             func.jsonb_agg(
                 aggregate_order_by(
@@ -188,7 +189,7 @@ def _standing_permissions_subquery() -> ColumnElement[object]:
 
 def _nurture_history_subquery() -> ColumnElement[object]:
     columns = [_NURTURE_COLUMNS[name] for name in ("step", "at", "status")]
-    return (
+    return typed_sql(
         select(func.jsonb_agg(aggregate_order_by(_json_object(columns), UserNurtureEventRow.id)))
         .where(UserNurtureEventRow.user_id == _OUTER_USER_ID)
         .scalar_subquery()
@@ -303,7 +304,7 @@ def _activity_window(status: ActivityStatus, now: datetime) -> ColumnElement[boo
 def _jsonb_merge(column: Column[object], patch: Mapping[str, object]) -> ColumnElement[object]:
     """Column's object with patch's keys set over it (a jsonb || merge of a subdocument patch)."""
     base = func.coalesce(column, cast(literal({}, JSONB), JSONB))
-    return base.op("||")(cast(literal(dict(patch), JSONB), JSONB))
+    return typed_sql(base.op("||")(cast(literal(dict(patch), JSONB), JSONB)))
 
 
 def _json_fields(
@@ -313,7 +314,9 @@ def _json_fields(
 ) -> dict[str, object]:
     """Dump model as the JSON its column stores."""
     # pragma: no mutate start — the models written here hold only strings and str enums
-    return model.model_dump(mode="json", exclude_unset=exclude_unset)
+    return typing_cast(
+        "dict[str, object]", model.model_dump(mode="json", exclude_unset=exclude_unset)
+    )
     # pragma: no mutate end
 
 
@@ -344,6 +347,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
 
     # ------------------------------------------------- row <-> document mapping
 
+    @override
     def _document_columns(self) -> list[ColumnElement[object]]:
         return [
             *super()._document_columns(),
@@ -356,6 +360,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             _links_subquery(),
         ]
 
+    @override
     def _to_model(self, row: RowMapping) -> UserDocument:
         fields: dict[str, object] = {
             name: row[name]
@@ -383,6 +388,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         fields["platform_links_connected_at"] = connected_at
         return UserDocument.model_validate(fields)
 
+    @override
     def _row_values(self, doc: UserDocument) -> dict[str, object]:
         preferences = doc.hil_preferences
         if (
@@ -526,7 +532,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         The account-erasure inventory: what DELETE FROM users removes, read from the schema's
         own foreign keys, so a table added later is counted without being listed here.
         """
-        counts = {UserRow.__tablename__: await self._count(UserRow.id == user_id)}
+        counts: dict[str, int] = {UserRow.__tablename__: await self._count(UserRow.id == user_id)}
         for table in metadata.sorted_tables:
             for key in table.foreign_keys:
                 if key.column is UserRow.__table__.c.id and key.ondelete == _CASCADE:

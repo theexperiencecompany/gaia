@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncGenerator, Iterator
 from contextlib import asynccontextmanager
 from unittest.mock import patch
 
 import httpx
+from pydantic import BaseModel
 import pytest
 
 from app.constants.tasks import WatchRung
@@ -15,7 +16,7 @@ from app.services.tasks.watching import planning, sources
 
 SHOP = "https://shop.example/desk"
 SHOP_API = "https://shop.example/api/desk"
-PLAN = {
+PLAN: dict[str, object] = {
     "template": "threshold",
     "label": "Desk",
     "rung": "page",
@@ -32,7 +33,13 @@ PLAN = {
     "every_minutes": 60,
     "question": None,
 }
-RIGHT = {"found": True, "kind": "css", "at": "#p", "id_key": None, "title_key": None}
+RIGHT: dict[str, object] = {
+    "found": True,
+    "kind": "css",
+    "at": "#p",
+    "id_key": None,
+    "title_key": None,
+}
 
 
 class Model:
@@ -42,9 +49,9 @@ class Model:
         self.answers: list[dict[str, object]] = []
         self.asked: list[str] = []
 
-    async def __call__(self, schema: type, prompt: str, **_: object) -> object:
+    async def __call__(self, schema: type[BaseModel], prompt: str, **_: object) -> object:
         self.asked.append(prompt)
-        return schema.model_validate(self.answers.pop(0))  # type: ignore[attr-defined]  # always a pydantic model
+        return schema.model_validate(self.answers.pop(0))
 
 
 @pytest.fixture
@@ -55,7 +62,7 @@ def pages() -> dict[str, tuple[int, str]]:
 @pytest.fixture
 def model(pages: dict[str, tuple[int, str]]) -> Iterator[Model]:
     @asynccontextmanager
-    async def _answer(url: str, _: object) -> AsyncIterator[httpx.Response]:
+    async def _answer(url: str, _: object) -> AsyncGenerator[httpx.Response]:
         status, body = pages[url]
         yield httpx.Response(status, html=body, request=httpx.Request("GET", url))
 

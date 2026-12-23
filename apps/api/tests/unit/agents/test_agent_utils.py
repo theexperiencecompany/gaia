@@ -4,6 +4,7 @@ from collections.abc import Iterator
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from langchain_core.messages import ToolCall
 from langchain_core.tools import StructuredTool
 import pytest
 
@@ -11,6 +12,8 @@ from app.agents.core.agent_utils import (
     _general_tool_category,
     _registry_mcp_ui_metadata,
     _resolve_mcp_ui_metadata,
+    format_subagent_end_event,
+    format_subagent_start_event,
     format_tool_call_entry,
 )
 from app.agents.tools.core.registry import CategoryOptions, CategoryRisk, ToolRegistry
@@ -20,6 +23,7 @@ from app.models.composio_toolkit_models import ToolkitRecord
 from app.models.integration_models import Integration
 from app.services.composio.instance_toolkits import build_toolkit_integration
 from app.services.mcp.mcp_client import McpToolOwner
+from tests.helpers import present, unchecked
 
 
 def _integration(integration_id: str, name: str) -> Integration:
@@ -42,19 +46,19 @@ def _integration(integration_id: str, name: str) -> Integration:
 class TestFormatToolCallEntry:
     @pytest.mark.asyncio
     async def test_missing_tool_name_returns_none(self) -> None:
-        tool_call: dict[str, Any] = {"name": None, "args": {}, "id": "tc1"}
+        tool_call = unchecked({"name": None, "args": {}, "id": "tc1"})  # a call with no name
         mock_registry = MagicMock()
         with patch(
             "app.agents.core.agent_utils.get_tool_registry",
             new_callable=AsyncMock,
             return_value=mock_registry,
         ):
-            result = await format_tool_call_entry(tool_call)  # type: ignore[arg-type]  # hand-built dict stands in for a ToolCall
+            result = await format_tool_call_entry(tool_call)
         assert result is None
 
     @pytest.mark.asyncio
     async def test_special_tool_retrieve_tools(self) -> None:
-        tool_call = {"name": "retrieve_tools", "args": {}, "id": "tc2"}
+        tool_call: ToolCall = {"name": "retrieve_tools", "args": {}, "id": "tc2"}
         mock_registry = MagicMock()
         mock_registry.get_all_tools_for_search.return_value = []
         with patch(
@@ -62,7 +66,7 @@ class TestFormatToolCallEntry:
             new_callable=AsyncMock,
             return_value=mock_registry,
         ):
-            result = await format_tool_call_entry(tool_call)  # type: ignore[arg-type]  # hand-built dict stands in for a ToolCall
+            result = await format_tool_call_entry(tool_call)
 
         assert result is not None
         assert result["data"]["message"] == "Finding the right tools"
@@ -73,7 +77,7 @@ class TestFormatToolCallEntry:
     async def test_activate_integration_is_categorised_not_unknown(self) -> None:
         # Bound straight into the graph, so it is in no registry category: without
         # a _SPECIAL_TOOLS entry the card read "unknown: activate integration".
-        tool_call = {"name": "activate_integration", "args": {}, "id": "tc3"}
+        tool_call: ToolCall = {"name": "activate_integration", "args": {}, "id": "tc3"}
         mock_registry = MagicMock()
         mock_registry.get_category_of_tool.return_value = "unknown"
         mock_registry.get_all_tools_for_search.return_value = []
@@ -82,7 +86,7 @@ class TestFormatToolCallEntry:
             new_callable=AsyncMock,
             return_value=mock_registry,
         ):
-            result = await format_tool_call_entry(tool_call)  # type: ignore[arg-type]  # hand-built dict stands in for a ToolCall
+            result = await format_tool_call_entry(tool_call)
 
         assert result is not None
         # "integrations" is the frontend icon-config key carrying ConnectIcon.
@@ -92,7 +96,7 @@ class TestFormatToolCallEntry:
 
     @pytest.mark.asyncio
     async def test_activate_integration_names_the_app_it_connects_to(self) -> None:
-        tool_call = {
+        tool_call: ToolCall = {
             "name": "activate_integration",
             "args": {"integration_id": "int_weather"},
             "id": "tc3b",
@@ -101,7 +105,7 @@ class TestFormatToolCallEntry:
             patch(
                 "app.agents.core.agent_utils.get_tool_registry",
                 new_callable=AsyncMock,
-                return_value=_FakeRegistry({}),
+                return_value=_registry({}),
             ),
             patch(
                 "app.agents.core.agent_utils._integration_display",
@@ -114,7 +118,7 @@ class TestFormatToolCallEntry:
                 return_value=MagicMock(id="int_weather"),
             ),
         ):
-            result = await format_tool_call_entry(tool_call)  # type: ignore[arg-type]  # hand-built dict stands in for a ToolCall
+            result = await format_tool_call_entry(tool_call)
 
         assert result is not None
         assert result["data"]["message"] == "Connecting to Bundle Weather"
@@ -122,7 +126,7 @@ class TestFormatToolCallEntry:
 
     @pytest.mark.asyncio
     async def test_regular_tool_with_integration_id(self) -> None:
-        tool_call = {"name": "send_email", "args": {}, "id": "tc4"}
+        tool_call: ToolCall = {"name": "send_email", "args": {}, "id": "tc4"}
         mock_registry = MagicMock()
         mock_registry.get_category_of_tool.return_value = "unknown"
         mock_registry.get_all_tools_for_search.return_value = []
@@ -139,7 +143,7 @@ class TestFormatToolCallEntry:
             ),
         ):
             result = await format_tool_call_entry(
-                tool_call,  # type: ignore[arg-type]  # hand-built dict stands in for a ToolCall
+                tool_call,
                 integration_id="gmail_integration",
             )
 
@@ -149,7 +153,7 @@ class TestFormatToolCallEntry:
 
     @pytest.mark.asyncio
     async def test_mcp_ui_metadata_extracted(self) -> None:
-        tool_call = {"name": "ui_tool", "args": {}, "id": "tc7"}
+        tool_call: ToolCall = {"name": "ui_tool", "args": {}, "id": "tc7"}
         mock_registry_tool = MagicMock()
         mock_registry_tool.name = "ui_tool"
         mock_registry_tool.tool.metadata = {
@@ -166,7 +170,7 @@ class TestFormatToolCallEntry:
             new_callable=AsyncMock,
             return_value=mock_registry,
         ):
-            result = await format_tool_call_entry(tool_call)  # type: ignore[arg-type]  # hand-built dict stands in for a ToolCall
+            result = await format_tool_call_entry(tool_call)
 
         assert result is not None
         assert result["mcp_ui"] == {"type": "form"}
@@ -174,7 +178,7 @@ class TestFormatToolCallEntry:
 
     @pytest.mark.asyncio
     async def test_integration_name_passed_through(self) -> None:
-        tool_call = {"name": "tool_x", "args": {}, "id": "tc8"}
+        tool_call: ToolCall = {"name": "tool_x", "args": {}, "id": "tc8"}
         mock_registry = MagicMock()
         mock_registry.get_category_of_tool.return_value = None
         mock_registry.get_all_tools_for_search.return_value = []
@@ -184,10 +188,12 @@ class TestFormatToolCallEntry:
             new_callable=AsyncMock,
             return_value=mock_registry,
         ):
-            result = await format_tool_call_entry(
-                tool_call,  # type: ignore[arg-type]  # hand-built dict stands in for a ToolCall
-                icon_url="https://icon.png",
-                integration_name="My Service",
+            result = present(
+                await format_tool_call_entry(
+                    tool_call,
+                    icon_url="https://icon.png",
+                    integration_name="My Service",
+                )
             )
 
         assert result["data"]["icon_url"] == "https://icon.png"
@@ -268,17 +274,12 @@ class TestResolveMcpIconName:
 # ---------------------------------------------------------------------------
 
 
-class _FakeRegistry:
-    """Answers by tool name, so a call that loses the name shows up as a miss."""
-
-    def __init__(self, categories: dict[str, str]) -> None:
-        self._categories = categories
-
-    def get_category_of_tool(self, tool_name: str) -> str | None:
-        return self._categories.get(tool_name)
-
-    def get_all_tools_for_search(self) -> list[Any]:
-        return []
+def _registry(categories: dict[str, str]) -> MagicMock:
+    """Answer by tool name, so a call that loses the name shows up as a miss."""
+    registry = MagicMock(spec=ToolRegistry)
+    registry.get_category_of_tool.side_effect = categories.get
+    registry.get_all_tools_for_search.return_value = []
+    return registry
 
 
 def _mcp_lookup(integration_id: str = "notion_int") -> Any:
@@ -296,7 +297,7 @@ class TestGeneralToolCategory:
     async def test_a_core_tool_keeps_its_category_and_never_consults_the_mcp_client(self) -> None:
         with _mcp_lookup() as mock_resolve:
             result = await _general_tool_category(
-                _FakeRegistry({"vfs_cmd": "files"}),  # type: ignore[arg-type]  # name-keyed stand-in for ToolRegistry
+                _registry({"vfs_cmd": "files"}),
                 "vfs_cmd",
                 None,
                 "u1",
@@ -308,7 +309,7 @@ class TestGeneralToolCategory:
     @pytest.mark.asyncio
     async def test_an_unknown_registry_category_is_not_a_core_tool(self) -> None:
         result = await _general_tool_category(
-            _FakeRegistry({"mystery": "unknown"}),  # type: ignore[arg-type]  # name-keyed stand-in for ToolRegistry
+            _registry({"mystery": "unknown"}),
             "mystery",
             None,
             None,
@@ -322,7 +323,7 @@ class TestGeneralToolCategory:
     ) -> None:
         with _mcp_lookup() as mock_resolve:
             result = await _general_tool_category(
-                _FakeRegistry({}),  # type: ignore[arg-type]  # name-keyed stand-in for ToolRegistry
+                _registry({}),
                 "notion_tool",
                 None,
                 "u1",
@@ -334,7 +335,7 @@ class TestGeneralToolCategory:
     @pytest.mark.asyncio
     async def test_an_unauthenticated_platform_mcp_tool_is_owned_by_its_integration(self) -> None:
         result = await _general_tool_category(
-            _FakeRegistry({"ask_question": "deepwiki"}),  # type: ignore[arg-type]  # name-keyed stand-in for ToolRegistry
+            _registry({"ask_question": "deepwiki"}),
             "ask_question",
             None,
             None,
@@ -345,7 +346,7 @@ class TestGeneralToolCategory:
     @pytest.mark.asyncio
     async def test_an_internal_integrations_category_is_a_core_tool_not_an_owner(self) -> None:
         result = await _general_tool_category(
-            _FakeRegistry({"create_todo": "todos"}),  # type: ignore[arg-type]  # name-keyed stand-in for ToolRegistry
+            _registry({"create_todo": "todos"}),
             "create_todo",
             None,
             None,
@@ -433,7 +434,7 @@ class TestFormatToolCallEntryCategoryWiring:
 
     @pytest.mark.asyncio
     async def test_the_category_is_looked_up_under_the_tool_being_called(self) -> None:
-        registry_patch, ui_patch, icon_patch = self._patches(_FakeRegistry({"vfs_cmd": "files"}))
+        registry_patch, ui_patch, icon_patch = self._patches(_registry({"vfs_cmd": "files"}))
         with registry_patch, ui_patch, icon_patch, _mcp_lookup("wrong_integration"):
             result = await format_tool_call_entry(
                 {"name": "vfs_cmd", "args": {}, "id": "tc"},
@@ -446,7 +447,7 @@ class TestFormatToolCallEntryCategoryWiring:
     @pytest.mark.asyncio
     async def test_the_calling_user_is_carried_into_the_mcp_provenance_lookup(self) -> None:
         """No user id means no MCPClient to ask; the category falls back to the frontend's empty state."""
-        registry_patch, ui_patch, icon_patch = self._patches(_FakeRegistry({}))
+        registry_patch, ui_patch, icon_patch = self._patches(_registry({}))
         with registry_patch, ui_patch, icon_patch, _mcp_lookup():
             result = await format_tool_call_entry(
                 {"name": "notion_tool", "args": {}, "id": "tc"},
@@ -458,7 +459,7 @@ class TestFormatToolCallEntryCategoryWiring:
 
     @pytest.mark.asyncio
     async def test_a_tool_with_no_integration_never_borrows_an_integrations_icon(self) -> None:
-        registry_patch, ui_patch, _ = self._patches(_FakeRegistry({"vfs_cmd": "files"}))
+        registry_patch, ui_patch, _ = self._patches(_registry({"vfs_cmd": "files"}))
         display = patch(
             "app.agents.core.agent_utils._integration_display",
             new_callable=AsyncMock,
@@ -638,3 +639,12 @@ class TestWrapAgentPayload:
             "<platform_delivery>\na card is up\n</platform_delivery>\n"
             "<last_run>\n3 unread\n</last_run>\n"
         )
+
+
+def test_subagent_events_are_stamped_in_utc_and_carry_their_token_count() -> None:
+    start = format_subagent_start_event("researcher", "spawned", "sa-1")
+    end = format_subagent_end_event("sa-1", 12, token_count=345)
+
+    assert str(start["started_at"]).endswith("+00:00")
+    assert None not in start.values()
+    assert end["token_count"] == 345

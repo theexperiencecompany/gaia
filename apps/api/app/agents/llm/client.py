@@ -1,14 +1,15 @@
 import asyncio
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from functools import cache, partial
 import time
-from typing import Any, Literal, TypedDict, TypeVar, cast
+from typing import Any, Literal, TypedDict, TypeVar, cast, override
 
 from langchain_core.callbacks import (
     AsyncCallbackHandler,
     BaseCallbackHandler,
+    BaseCallbackManager,
     UsageMetadataCallbackHandler,
 )
 from langchain_core.language_models import LanguageModelInput, LanguageModelLike
@@ -57,7 +58,7 @@ from app.agents.llm.openai_direct import ChatOpenAIDirect
 from app.agents.llm.schema_caps import without_size_caps
 from app.agents.llm.transcript import provider_input
 from app.agents.llm.types import LLMFallback, LLMProvider, ProviderLLM
-from app.agents.llm.wire import bind_sticky_session, is_openai_wire, wire_client
+from app.agents.llm.wire import ModelRunnable, bind_sticky_session, is_openai_wire, wire_client
 from app.agents.llm.workers_ai import ChatWorkersAI
 from app.config.settings import settings
 from app.constants.llm import (
@@ -136,6 +137,7 @@ from app.services.providers.provider_credentials_service import (
     resolved_configs,
 )
 from app.services.providers.provider_registry import PROVIDER_SPECS
+from app.utils.configured import configured
 from shared.py.wide_events import log
 
 _StructuredT = TypeVar("_StructuredT", bound=BaseModel)
@@ -198,25 +200,28 @@ class _StallWatch(AsyncCallbackHandler):
         when = None if seconds is None else asyncio.get_running_loop().time() + seconds
         self._scope.reschedule(when)
 
+    @override
     async def on_chat_model_start(
         self,
         serialized: dict[str, object],
-        messages: list[list[BaseMessage]],  # noqa: ARG002 -- LangChain AsyncCallbackHandler contract
+        messages: list[list[BaseMessage]],
         **_kwargs: object,
     ) -> None:
         """Start the first-chunk deadline when the run streams; a run that does not sends nothing until its end."""
         if _SerializedChatModel.model_validate(serialized).kwargs.streaming is True:
             self._deadline_in(LLM_FIRST_CHUNK_DEADLINE_SECONDS)
 
+    @override
     async def on_llm_new_token(
         self,
-        token: str | Sequence[str | Mapping[str, object]],  # noqa: ARG002 -- LangChain AsyncCallbackHandler contract
+        token: str | Sequence[str | Mapping[str, object]],
         **_kwargs: object,
     ) -> None:
         """Push the deadline out by the idle allowance on every chunk."""
         self._deadline_in(LLM_CHUNK_IDLE_DEADLINE_SECONDS)
 
-    async def on_llm_end(self, response: LLMResult, **_kwargs: object) -> None:  # noqa: ARG002 -- LangChain AsyncCallbackHandler contract
+    @override
+    async def on_llm_end(self, response: LLMResult, **_kwargs: object) -> None:
         """Lift the deadline once the run has answered."""
         self._deadline_in(None)
 
@@ -228,21 +233,23 @@ class _StallGuarded(Runnable[LanguageModelInput, object]):
     stream events see the model exactly as before.
     """
 
-    def __init__(self, bound: Runnable) -> None:
+    def __init__(self, bound: ModelRunnable) -> None:
         self.bound = bound
 
+    @override
     def invoke(
         self,
-        input: LanguageModelInput,  # noqa: A002 -- Runnable.invoke contract
+        input: LanguageModelInput,
         config: RunnableConfig | None = None,
         **kwargs: object,
     ) -> object:
         """Run the attempt unguarded: a sync call cannot be cancelled mid-read."""
         return self.bound.invoke(input, config=config, **kwargs)
 
+    @override
     async def ainvoke(
         self,
-        input: LanguageModelInput,  # noqa: A002 -- Runnable.ainvoke contract
+        input: LanguageModelInput,
         config: RunnableConfig | None = None,
         **kwargs: object,
     ) -> object:
@@ -260,12 +267,12 @@ class _StallGuarded(Runnable[LanguageModelInput, object]):
 
 
 def with_llm_retry(
-    runnable: Runnable,
+    runnable: ModelRunnable,
     *,
     max_attempts: int = LLM_RETRY_MAX_ATTEMPTS,
     retry_rate_limits: bool = True,
     retry_stalls: bool = True,
-) -> Runnable:
+) -> ModelRunnable:
     """Wrap runnable with the single, canonical LLM retry policy and the stream stall deadlines.
 
     Applied AFTER bind_tools so the RunnableRetry wrapper never has to expose
@@ -364,6 +371,13 @@ def chat_model(provider: LLMProviderName) -> str | None:
     return configured or LLM_MODEL_PROFILES[provider].chat
 
 
+def _named(model: str | None) -> str:
+    """Return the model a catalogue provider runs; only a custom endpoint may be saved without one."""
+    if model is None:
+        raise RuntimeError("this provider has no chat model")
+    return model
+
+
 def comms_model(provider: LLMProviderName) -> str | None:
     """Return the model comms runs on provider: the operator's configured one, else the catalog's comms pick."""
     config: ProviderConfig | None = resolved_config(CredentialProviderName(provider))
@@ -448,6 +462,12 @@ def init_gemini_llm() -> LanguageModelLike:
     return llm.configurable_fields(model=_MODEL_FIELD)
 
 
+class _BaseUrlKwargs(TypedDict, total=False):
+    """ChatOpenRouter's base_url, passed only when the resolved config carries one."""
+
+    base_url: str
+
+
 class _AppAttribution(TypedDict):
     """Keyword shape of ChatOpenRouter's attribution params, checked against the client's signature."""
 
@@ -498,17 +518,17 @@ def init_openrouter_llm() -> LanguageModelLike:
     # would override the field's OPENROUTER_API_BASE env default_factory.
     # Redirecting to the stub is sim mode's job (_sim_llm).
     base_url = config.base_url
-    base_url_kwargs: dict[str, Any] = {"base_url": base_url} if base_url else {}
+    base_url_kwargs: _BaseUrlKwargs = {"base_url": base_url} if base_url else {}
     llm = without_sdk_retry(
         ChatOpenRouter(
-            model=config.model or LLM_MODEL_PROFILES[LLMProviderName.OPENROUTER].chat,
+            model=_named(config.model or LLM_MODEL_PROFILES[LLMProviderName.OPENROUTER].chat),
             temperature=DEFAULT_LLM_TEMPERATURE,
             streaming=True,
             stream_usage=True,
             # Output cap; must stay well under the model's shared input+output context
             # window (see OPENROUTER_MAX_OUTPUT_TOKENS) or OpenRouter rejects the request.
             max_tokens=OPENROUTER_MAX_OUTPUT_TOKENS,
-            api_key=SecretStr(config.api_key),
+            api_key=SecretStr(configured(config.api_key, "OPENROUTER_API_KEY")),
             **base_url_kwargs,
             # App attribution → OpenRouter rankings/analytics. ChatOpenRouter exposes
             # these as dedicated params (NOT `default_headers`, which it forwards to
@@ -542,7 +562,7 @@ def init_ollama_llm() -> LanguageModelLike:
         return _sim_llm()
     config: ProviderConfig = _require_provider_config(LLMProviderName.OLLAMA)
     llm = ChatOpenAI(
-        model=config.model or LLM_MODEL_PROFILES[LLMProviderName.OLLAMA].chat,
+        model=_named(config.model or LLM_MODEL_PROFILES[LLMProviderName.OLLAMA].chat),
         temperature=DEFAULT_LLM_TEMPERATURE,
         streaming=True,
         base_url=_ollama_openai_url(config),
@@ -602,7 +622,7 @@ def init_openai_llm() -> LanguageModelLike:
     config: ProviderConfig = _require_provider_config(LLMProviderName.OPENAI)
     llm = without_sdk_retry(
         ChatOpenAIDirect(
-            model=chat_model(LLMProviderName.OPENAI),
+            model=_named(chat_model(LLMProviderName.OPENAI)),
             reasoning_effort=COMMS_REASONING_EFFORT,
             temperature=DEFAULT_LLM_TEMPERATURE,
             streaming=True,
@@ -634,7 +654,7 @@ def init_cloudflare_llm() -> LanguageModelLike:
     config: ProviderConfig = _require_provider_config(LLMProviderName.CLOUDFLARE)
     llm = without_sdk_retry(
         ChatWorkersAI(
-            model=chat_model(LLMProviderName.CLOUDFLARE),
+            model=_named(chat_model(LLMProviderName.CLOUDFLARE)),
             reasoning_effort=CLOUDFLARE_REASONING_EFFORT,
             temperature=DEFAULT_LLM_TEMPERATURE,
             streaming=True,
@@ -999,7 +1019,8 @@ def _openrouter_one_shot(
     update: dict[str, object] = {"max_tokens": HELPER_MAX_OUTPUT_TOKENS, "model_name": model_name}
     if reasoning is not None:
         update["reasoning"] = {"effort": OPENROUTER_REASONING_EFFORT[reasoning]}
-    model_kwargs: dict[str, object] = {**OPENROUTER_PROVIDER_ROUTING.get(model_name, {})}
+    routing = OPENROUTER_PROVIDER_ROUTING.get(model_name)
+    model_kwargs: dict[str, object] = {**routing} if routing else {}
     if fallback_model_names:
         model_kwargs["models"] = [model_name, *fallback_model_names]
     if model_kwargs:
@@ -1084,13 +1105,15 @@ def _allowed_fallback(fallback: LLMFallback) -> LLMFallback:
     return None if custom_lane_forced() else fallback
 
 
-def _materialize_fallback(fallback: LLMFallback) -> Runnable | None:
+def _materialize_fallback(fallback: LLMFallback) -> ModelRunnable | None:
     """Resolve a fallback to a concrete runnable, calling a zero-arg factory."""
-    return fallback() if callable(fallback) and not isinstance(fallback, Runnable) else fallback
+    if callable(fallback) and not isinstance(fallback, Runnable):
+        return fallback()
+    return cast("ModelRunnable | None", fallback)
 
 
 def _primary_leg(
-    label: str, provider: LLMProviderName | None, primary: Runnable
+    label: str, provider: LLMProviderName | None, primary: ModelRunnable
 ) -> dict[str, object]:
     """Return the llm log fields naming a call, and the provider and model it asked first."""
     return {
@@ -1105,10 +1128,10 @@ def _fallback_attempt(
     leg: dict[str, object],
     primary_error: BaseException,
     *,
-    fallback: Runnable,
+    fallback: ModelRunnable,
     config: RunnableConfig | None,
     model: str,
-) -> Iterator[None]:
+) -> Generator[None]:
     """Count the fallback call inside the block; when it fails too, log both legs and both failures on one line.
 
     fallback is the runnable before its retry wrapper, which hides the client the provider is read off.
@@ -1140,10 +1163,10 @@ def _resolve_fallback(
     label: str,
     primary_error: BaseException,
     *,
-    primary: Runnable,
+    primary: ModelRunnable,
     provider: LLMProviderName | None,
     session_id: str | None = None,
-) -> tuple[Runnable, str, Runnable]:
+) -> tuple[ModelRunnable, str, ModelRunnable]:
     """Materialize the fallback, log the downgrade, and return it retry-wrapped, the model it asks for, and unwrapped.
 
     Re-raises primary_error when no fallback is available.
@@ -1177,7 +1200,9 @@ def _retries_rate_limits(provider: LLMProviderName | None, fallback: LLMFallback
     return provider is not LLMProviderName.CLOUDFLARE or fallback is None
 
 
-def _call_provider(runnable: Runnable, config: RunnableConfig | None) -> LLMProviderName | None:
+def _call_provider(
+    runnable: ModelRunnable, config: RunnableConfig | None
+) -> LLMProviderName | None:
     """Return the provider a call runs on: the lane's when its config names one, else the client's own; None when neither says."""
     configurable: AgentConfigurable = agent_configurable(config)
     named = configurable.get("provider")
@@ -1210,7 +1235,7 @@ def _sticky_session_id(config: RunnableConfig | None, *, auxiliary: bool = False
     return f"{session_id}{AUX_SESSION_SUFFIX}" if auxiliary else str(session_id)
 
 
-def _requested_model(runnable: Runnable) -> str:
+def _requested_model(runnable: ModelRunnable) -> str:
     """Return the model id this runnable was going to ask for, or UNKNOWN_MODEL_NAME.
 
     A failed call has no reply to read the served model off, so the ledger's
@@ -1298,7 +1323,7 @@ _DEFAULT_STRUCTURED_OPTIONS = StructuredCallOptions()
 
 
 async def ainvoke_llm(
-    primary: Runnable,
+    primary: ModelRunnable,
     messages: LanguageModelInput,
     *,
     fallback: LLMFallback = None,
@@ -1422,7 +1447,7 @@ async def ainvoke_llm(
 
 
 def invoke_llm(
-    primary: Runnable,
+    primary: ModelRunnable,
     messages: LanguageModelInput,
     *,
     fallback: LLMFallback = None,
@@ -1483,9 +1508,8 @@ def invoke_llm(
 # it as assistant text: EVERY structured call made while a graph streams must carry it, or its
 # tokens leak into the chat as a bot message. Merges with the ambient run config, keeping trace.
 SILENT_LLM_CONFIG: RunnableConfig = {
-    "silent": True,
     "metadata": {"silent": True},
-}  # type: ignore[typeddict-unknown-key]  # custom key consumed by GAIA's stream helpers, not part of RunnableConfig
+}
 
 
 def metered_config(user_id: str) -> RunnableConfig:
@@ -1495,7 +1519,7 @@ def metered_config(user_id: str) -> RunnableConfig:
     budget. Callers already forwarding a graph config (carries
     configurable.user_id) don't need this.
     """
-    return cast(RunnableConfig, {"configurable": {"user_id": user_id}})
+    return {"configurable": {"user_id": user_id}}
 
 
 def silent_metered_config(user_id: str) -> RunnableConfig:
@@ -1505,10 +1529,7 @@ def silent_metered_config(user_id: str) -> RunnableConfig:
     specific user. Both halves matter: without silent, structured output leaks
     into the chat as a bot message; without user_id, COGS lands on nobody.
     """
-    return cast(
-        RunnableConfig,
-        {**SILENT_LLM_CONFIG, **metered_config(user_id)},
-    )
+    return {**SILENT_LLM_CONFIG, **metered_config(user_id)}
 
 
 class _TokenUsageOutput(TypedDict, total=False):
@@ -1617,6 +1638,7 @@ class _GenerationIdCallback(BaseCallbackHandler):
             return None
         return self._cost_total
 
+    @override
     def on_llm_end(
         self,
         response: LLMResult,
@@ -1696,12 +1718,12 @@ def _with_usage_handler(
     existing = merged.get("callbacks")
     if existing is None:
         merged["callbacks"] = [handler]
-    elif isinstance(existing, list):
-        merged["callbacks"] = [*existing, handler]
-    else:
+    elif isinstance(existing, BaseCallbackManager):
         manager = existing.copy()
         manager.add_handler(handler, inherit=True)
         merged["callbacks"] = manager
+    else:
+        merged["callbacks"] = [*existing, handler]
     return merged
 
 
@@ -1877,7 +1899,7 @@ def _structured_tool_choice(llm: BaseChatModel) -> str:
 
 def _structured_tool_runnable(
     llm: BaseChatModel, schema: type[_StructuredT], *, strict: bool = False
-) -> Runnable:
+) -> ModelRunnable:
     """Build the one-tool structured runnable every non-Gemini one-shot runs on.
 
     Not with_structured_output: it forces the tool by name, and it parses streamed
@@ -1922,7 +1944,9 @@ def _parse_json_reply(message: BaseMessage, schema: type[_StructuredT]) -> _Stru
         ) from error
 
 
-def _gemini_schema_runnable(llm: ChatGoogleGenerativeAI, schema: type[_StructuredT]) -> Runnable:
+def _gemini_schema_runnable(
+    llm: ChatGoogleGenerativeAI, schema: type[_StructuredT]
+) -> ModelRunnable:
     """Build a Gemini one-shot whose reply the response schema holds: JSON that fits, field for field."""
     bound = llm.bind(
         response_mime_type="application/json",
@@ -1935,7 +1959,7 @@ def _gemini_schema_runnable(llm: ChatGoogleGenerativeAI, schema: type[_Structure
 
 def structured_runnable(
     model: BaseChatModel, schema: type[_StructuredT], *, held: bool
-) -> Runnable:
+) -> ModelRunnable:
     """Build the runnable that has model answer in schema; held has the provider hold the reply to it."""
     if held and isinstance(model, ChatGoogleGenerativeAI):
         return _gemini_schema_runnable(model, schema)
@@ -1947,7 +1971,7 @@ def _structured_runnable(
     config: RunnableConfig | None,
     options: StructuredCallOptions,
     exclude: LLMProviderName | None = None,
-) -> Runnable:
+) -> ModelRunnable:
     """Build the structured runnable a one-shot runs on, on the model resolve_model picks for it off exclude.
 
     Aux one-shots get their OWN suffixed sticky session, bound after bind_tools
@@ -2001,7 +2025,7 @@ async def ainvoke_structured(
 
 def _memory_structured_runnable(
     schema: type[_StructuredT], temperature: float, exclude: LLMProviderName | None = None
-) -> Runnable:
+) -> ModelRunnable:
     """Build the memory-lane structured runnable the memory pipeline falls back to, off exclude."""
     return resolve_model(
         ModelUse.MEMORY, temperature=temperature, exclude=exclude

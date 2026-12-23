@@ -303,7 +303,9 @@ async def deep_research(
             error=None,
             integrity_note=_INTEGRITY_NOTE,
         )
-        result = research.model_dump(mode="json")  # pragma: no mutate -- every field is JSON-native
+        result = cast(
+            "dict[str, object]", research.model_dump(mode="json")
+        )  # pragma: no mutate -- every field is JSON-native
 
         # Only cache when we have content — avoid masking transient fetch failures
         if valid_sources:

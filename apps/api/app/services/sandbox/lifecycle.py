@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 import contextlib
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -121,7 +121,7 @@ async def use_local_sandbox() -> bool:
 
 
 @contextlib.asynccontextmanager
-async def _acquire_local_sandbox(user_id: str) -> AsyncIterator[LocalDockerSandbox]:
+async def _acquire_local_sandbox(user_id: str) -> AsyncGenerator[LocalDockerSandbox]:
     """Yield the local Docker-exec sandbox with the E2B path acquire guarantees.
 
     Per-user serialized with death-eviction of dead containers; JuiceFS mounts
@@ -611,7 +611,7 @@ async def _reuse_cached_entry(
     """
     pool = get_sandbox_pool()
     entry = pool.get(user_id)
-    if entry is None or entry.sandbox is None:
+    if entry is None:
         return None
 
     if _needs_agent_lab_upgrade(entry.template_id, template_id):
@@ -975,7 +975,7 @@ async def pause_idle_sandbox(user_id: str) -> bool:
 
 
 @contextlib.asynccontextmanager
-async def acquire_sandbox(user_id: str) -> AsyncIterator[CodingSandbox]:
+async def acquire_sandbox(user_id: str) -> AsyncGenerator[CodingSandbox]:
     """Yield a live sandbox for the user, serialized per user with debounced pause.
 
     On self-host without an E2B key this yields the local Docker-exec backend
@@ -1009,7 +1009,7 @@ async def acquire_sandbox(user_id: str) -> AsyncIterator[CodingSandbox]:
             raise
         finally:
             entry.refcount -= 1
-            if sandbox_dead:
+            if sandbox_dead:  # ty: ignore[redundant-condition-strict]  # ty does not follow the except branch into finally
                 with contextlib.suppress(Exception):
                     await mark_sandbox_dead(user_id)
             else:
@@ -1040,7 +1040,7 @@ async def _start_ephemeral_sandbox(
 @contextlib.asynccontextmanager
 async def acquire_ephemeral_sandbox(
     user_id: str, *, lifetime_seconds: int
-) -> AsyncIterator[CodingSandbox]:
+) -> AsyncGenerator[CodingSandbox]:
     """Yield a new sandbox holding none of the user's files, removed when the block exits.
 
     No workspace mount, record or lock, so nothing written in it reaches the user's own

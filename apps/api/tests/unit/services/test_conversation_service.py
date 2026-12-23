@@ -9,6 +9,7 @@ repository's own behaviour (user-scoping, source persistence, message stripping,
 pin semantics) is covered by the real-DB contract suite.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -69,7 +70,9 @@ from shared.py.analytics.catalog.chat import (
     ChatMessagePinned,
     ChatMessageUnpinned,
 )
+from shared.py.conversation_wire import ReplyItem
 from tests.factories import make_reply_item
+from tests.helpers import last_await
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 
@@ -303,14 +306,23 @@ def _linked_reply_entries() -> list[dict[str, object]]:
     return [EntryFrame(seq=4, at=datetime(2026, 1, 1, tzinfo=UTC), entry=reply).model_dump()]
 
 
+def _bubbles(items: Sequence[object]) -> list[object]:
+    """Return each item's bubbles, failing on an item that is not a reply."""
+    bubbles: list[object] = []
+    for item in items:
+        assert isinstance(item, ReplyItem)
+        bubbles.append(item.bubbles)
+    return bubbles
+
+
 class TestAReplysLinkReachesTheClientResolvedForItsUser:
     """Each read a client renders from resolves the placeholders the log keeps, under the reader's id."""
 
     async def test_a_loaded_conversation(self, mock_repo, test_user, live_link):
         mock_repo.get.return_value = _document(entries=_linked_reply_entries())
         loaded = await get_conversation("conv_abc", test_user)
-        assert [item.bubbles for item in loaded.items] == [_LINKED_SHOWN]
-        assert live_link.await_args.args[0] == USER_ID
+        assert _bubbles(loaded.items) == [_LINKED_SHOWN]
+        assert last_await(live_link).args[0] == USER_ID
 
     async def test_an_older_page(self, mock_repo, test_user, live_link):
         mock_repo.read_entries_before.return_value = LogPage.model_validate(
@@ -320,23 +332,23 @@ class TestAReplysLinkReachesTheClientResolvedForItsUser:
             }
         )
         page = await get_entries_before("conv_abc", test_user, before_seq=9, limit=20)
-        assert [item.bubbles for item in page.items] == [_LINKED_SHOWN]
-        assert live_link.await_args.args[0] == USER_ID
+        assert _bubbles(page.items) == [_LINKED_SHOWN]
+        assert last_await(live_link).args[0] == USER_ID
 
     async def test_a_synced_row(self, mock_repo, test_user, live_link):
         mock_repo.find_updated_since.return_value = [_document(entries=_linked_reply_entries())]
         request = BatchSyncRequest(conversations=[ConversationSyncItem(conversation_id="conv_abc")])
         result = await batch_sync_conversations(request, test_user)
-        assert [item.bubbles for item in result.conversations[0].items] == [_LINKED_SHOWN]
-        assert live_link.await_args.args[0] == USER_ID
+        assert _bubbles(result.conversations[0].items) == [_LINKED_SHOWN]
+        assert last_await(live_link).args[0] == USER_ID
 
     async def test_a_pinned_message(self, mock_repo, test_user, live_link):
         mock_repo.list_pinned_messages.return_value = [
             ConversationMessageHit(conversation_id="conv_1", item=make_reply_item(_LINKED_TEXT))
         ]
         result = await get_starred_messages(test_user)
-        assert [hit.item.bubbles for hit in result.results] == [_LINKED_SHOWN]
-        assert live_link.await_args.args[0] == USER_ID
+        assert _bubbles([hit.item for hit in result.results]) == [_LINKED_SHOWN]
+        assert last_await(live_link).args[0] == USER_ID
 
 
 class TestStarConversation:
@@ -704,7 +716,7 @@ class TestTaskChat:
             USER_ID, "task-1", "Watch the deploy"
         )
 
-        (created,) = mock_repo.try_create.await_args.args
+        (created,) = last_await(mock_repo.try_create).args
         assert conversation_id == created.conversation_id
         assert (created.user_id, created.task_id, created.description) == (
             USER_ID,

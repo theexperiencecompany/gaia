@@ -18,7 +18,7 @@ from datetime import UTC, datetime, timedelta, timezone as _timezone, tzinfo as 
 from enum import Enum
 import functools
 import re
-from typing import Annotated
+from typing import Annotated, overload, override
 from zoneinfo import ZoneInfo, available_timezones
 
 from pydantic import AfterValidator
@@ -165,15 +165,19 @@ class Timezone:
         """Render instant as local time, leading zero stripped ("9:05 AM")."""
         return self.localize(instant).strftime(fmt).lstrip("0")
 
+    @override
     def __eq__(self, other: object) -> bool:
         return isinstance(other, Timezone) and other.value == self.value
 
+    @override
     def __hash__(self) -> int:
         return hash(self.value)
 
+    @override
     def __repr__(self) -> str:
         return f"Timezone({self.value!r})"
 
+    @override
     def __str__(self) -> str:
         return self.value
 
@@ -189,6 +193,18 @@ def _require_valid_timezone(raw: str) -> str:
 
 #: A timezone field's type: an IANA name or ±HH:MM offset in its canonical form, refused otherwise.
 ValidTimezone = Annotated[str, AfterValidator(_require_valid_timezone)]
+
+
+@overload
+def as_utc(dt: datetime) -> datetime: ...
+
+
+@overload
+def as_utc(dt: None) -> None: ...
+
+
+@overload
+def as_utc(dt: datetime | None) -> datetime | None: ...
 
 
 def as_utc(dt: datetime | None) -> datetime | None:

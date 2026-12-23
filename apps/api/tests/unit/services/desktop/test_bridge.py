@@ -1,6 +1,6 @@
 """The desktop request/response bridge: a tool parks a request, the desktop app answers over Redis."""
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 import json
 from types import SimpleNamespace
@@ -24,6 +24,7 @@ from app.services.desktop.bridge import (
     relay_desktop_result,
     request_desktop_action,
 )
+from tests.helpers import last_await
 
 pytestmark = pytest.mark.unit
 
@@ -43,7 +44,7 @@ def _pubsub(messages: list[dict[str, object] | None]) -> MagicMock:
 
 
 @contextmanager
-def _redis(pubsub: MagicMock, stored: object = None) -> Iterator[SimpleNamespace]:
+def _redis(pubsub: MagicMock, stored: object = None) -> Generator[SimpleNamespace]:
     """Stand in for redis_cache: a key store plus the pub/sub client under it."""
     cache = SimpleNamespace(
         redis=MagicMock(pubsub=MagicMock(return_value=pubsub), publish=AsyncMock()),
@@ -66,14 +67,14 @@ class TestRequestDesktopAction:
             outcome = await request_desktop_action(user_id="u1", tool="read_clipboard")
 
         assert outcome == DesktopToolOutcome(ok=True, data={"text": "hi"}, error=None)
-        request_key, pending = cache.set.await_args.args
+        request_key, pending = last_await(cache.set).args
         request_id = request_key.removeprefix(DESKTOP_REQUEST_PREFIX)
         assert pending == {"user_id": "u1", "tool": "read_clipboard"}
-        assert cache.set.await_args.kwargs == {
+        assert last_await(cache.set).kwargs == {
             "ttl": int(bridge.DESKTOP_TOOL_TIMEOUT_SECONDS) + DESKTOP_REQUEST_TTL_GRACE_SECONDS
         }
         pubsub.subscribe.assert_awaited_once_with(f"{DESKTOP_RESULT_CHANNEL_PREFIX}{request_id}")
-        user_id, message = broadcast.await_args.args
+        user_id, message = last_await(broadcast).args
         assert user_id == "u1"
         assert message == {
             "type": DESKTOP_TOOL_REQUEST_MESSAGE,
@@ -134,7 +135,7 @@ class TestRelayDesktopResult:
 
         cache.get.assert_awaited_once_with(f"{DESKTOP_REQUEST_PREFIX}req-1")
         cache.delete.assert_awaited_once_with(f"{DESKTOP_REQUEST_PREFIX}req-1")
-        channel, payload = cache.redis.publish.await_args.args
+        channel, payload = last_await(cache.redis.publish).args
         assert channel == f"{DESKTOP_RESULT_CHANNEL_PREFIX}req-1"
         assert json.loads(payload) == {"ok": True, "data": {"text": "hi"}, "error": None}
 

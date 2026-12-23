@@ -31,6 +31,7 @@ from tests.briefing_run_world import (
     wrote,
 )
 from tests.factories import stable_object_id
+from tests.helpers import last_await
 
 from app.agents.llm.client import metered_config
 from app.agents.llm.exceptions import MalformedStructuredOutputError
@@ -101,15 +102,15 @@ class TestTheComposition:
 
         await run_brief(USER, BriefingKind.DAILY)
 
-        assert world.composer.await_args.kwargs["config"] == metered_config(USER)
+        assert last_await(world.composer).kwargs["config"] == metered_config(USER)
 
 
 class TestTheVoice:
     async def test_the_voice_is_one_structured_call_metered_to_the_user(self, world: World) -> None:
         await run_brief(USER, BriefingKind.DAILY)
 
-        schema, _ = world.voice.await_args.args
-        kwargs = world.voice.await_args.kwargs
+        schema, _ = last_await(world.voice).args
+        kwargs = last_await(world.voice).kwargs
         assert schema is BriefVoice
         assert (kwargs["label"], kwargs["config"]) == (BRIEF_VOICE_LABEL, metered_config(USER))
         assert kwargs["options"].schema_held
@@ -374,7 +375,7 @@ class TestLinks:
         links = {it.todo_id: it.link for sec in payload.sections for it in sec.items}
         assert links == {stable_object_id("b1"): reply_link, stable_object_id("c1"): None}
         assert [c.args[2] for c in world.mint.await_args_list] == [stable_object_id("b1"), BRIEF_ID]
-        assert f"[the reply]({reply_link}) waits" in world.post.await_args.kwargs["message"].text
+        assert f"[the reply]({reply_link}) waits" in last_await(world.post).kwargs["message"].text
 
     async def test_a_slot_with_no_link_behind_it_leaves_its_phrase_as_text(
         self, world: World

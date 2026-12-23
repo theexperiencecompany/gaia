@@ -148,7 +148,9 @@ def _builds_write(method: ast.AST, module: Module, index: CallIndex, depth: int 
 def _helper_builds_write(name: str, module: Module, index: CallIndex, depth: int) -> bool:
     target = index.name_in(module, name)
     found = index.split(target) if target and target.startswith("app.db.") else None
-    helper = found[0].functions.get(found[1]) if found else None
+    if found is None:
+        return False
+    helper = found[0].functions.get(found[1])
     return helper is not None and _builds_write(helper.node, found[0], index, depth + 1)
 
 

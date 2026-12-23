@@ -28,6 +28,7 @@ from app.services.turn_timings import (
     TurnTimings,
     begin_turn_timings,
 )
+from tests.helpers import present
 
 
 @pytest.fixture(autouse=True)
@@ -108,7 +109,7 @@ async def test_a_failed_statement_is_counted_by_its_error_class_and_does_not_ske
         with pytest.raises(OperationalError):
             await conn.execute(text("select * from no_such_table"))
         await conn.execute(text("select 1"))
-        assert not conn.sync_connection.info[store_timing._PG_STARTED]
+        assert not present(conn.sync_connection).info[store_timing._PG_STARTED]
     await engine.dispose()
 
     assert _sample("gaia_db_errors_total", {"sqlstate_class": "none"}) == errors_before + 1

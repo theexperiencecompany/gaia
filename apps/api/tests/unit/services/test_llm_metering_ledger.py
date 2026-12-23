@@ -49,6 +49,7 @@ from app.services.llm_metering import (
 )
 from shared.py.analytics.catalog.agents import AiLlmCallCompleted
 from shared.py.wide_events import TaskRunContext, log
+from tests.helpers import last_await
 
 CONVERSATION = "8f2a1c4e-0b3d-4a71-9c62-5d8e1f0a7b34"
 
@@ -111,7 +112,7 @@ async def _record(**overrides: Any) -> LLMCallDocument:
         await _drain()
 
     create.assert_awaited_once()
-    doc = create.await_args.args[0]
+    doc = last_await(create).args[0]
     assert isinstance(doc, LLMCallDocument)
     return doc
 
@@ -389,7 +390,6 @@ def test_the_surface_the_turn_came_from_is_recorded_verbatim(source: str) -> Non
     assert resolve_channel({"conversation_source": source}) == source
 
 
-@pytest.mark.regression
 def test_a_tasks_run_is_its_own_channel() -> None:
     """Regression: task runs carry no surface, so 78% of executor spend booked as "system"."""
     assert resolve_channel({"source_category": "bg", "active_task_id": "task-1"}) == "todo"
@@ -517,7 +517,7 @@ async def test_a_failed_call_books_no_money_and_no_tokens() -> None:
         )
         await _drain()
 
-    doc = create.await_args.args[0]
+    doc = last_await(create).args[0]
     assert doc.status == "error"
     assert doc.error_family == "timeout"
     assert (doc.cost_usd, doc.input_tokens, doc.output_tokens) == (0.0, 0, 0)
@@ -601,7 +601,7 @@ async def test_the_error_row_carries_the_calls_identity_like_any_other() -> None
         )
         await _drain()
 
-    doc = create.await_args.args[0]
+    doc = last_await(create).args[0]
     assert doc.error_family == "rate_limit"
     assert doc.agent_name == "executor_agent"
     assert doc.conversation_id == CONVERSATION
@@ -625,7 +625,7 @@ async def test_a_failed_call_is_never_charged_to_the_user() -> None:
         )
         await _drain()
 
-    assert create.await_args.args[0].root_request_id is None
+    assert last_await(create).args[0].root_request_id is None
 
 
 async def test_a_ledger_failure_on_an_error_row_still_does_not_raise() -> None:
@@ -668,7 +668,7 @@ async def test_the_error_row_is_booked_against_the_user_whose_call_failed() -> N
         )
         await _drain()
 
-    assert create.await_args.args[0].user_id == "u-42"
+    assert last_await(create).args[0].user_id == "u-42"
 
 
 # Failed calls emit an llm_call wide event too: live evidence showed 4 failed

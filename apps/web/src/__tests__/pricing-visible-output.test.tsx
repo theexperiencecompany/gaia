@@ -359,7 +359,7 @@ describe("sidebar promo", () => {
   it("quotes the monthly catalogue price to a never-subscribed user", () => {
     const { container } = render(<SidebarTopButtons />);
     expect(visibleText(container)).toMatchInlineSnapshot(
-      `"GAIA is paid onlyGAIA is paid only right now. $30 a month gets you all of it.SubscribeHomeTasksIntegrationsWorkflowsBriefingsChats"`,
+      `"GAIA is paid onlyGAIA is paid only right now. $30 a month gets you all of it.SubscribeHomeTasksNewIntegrationsBriefingsChats"`,
     );
   });
 
@@ -367,7 +367,7 @@ describe("sidebar promo", () => {
     paidState.hasEverSubscribed = true;
     const { container } = render(<SidebarTopButtons />);
     expect(visibleText(container)).toMatchInlineSnapshot(
-      `"Your subscription endedResubscribe for $30 a month to pick up where you left offResubscribeHomeTasksIntegrationsWorkflowsBriefingsChats"`,
+      `"Your subscription endedResubscribe for $30 a month to pick up where you left offResubscribeHomeTasksNewIntegrationsBriefingsChats"`,
     );
   });
 
@@ -376,7 +376,7 @@ describe("sidebar promo", () => {
     mockPlansLoading = true;
     const { container } = render(<SidebarTopButtons />);
     expect(visibleText(container)).toMatchInlineSnapshot(
-      `"GAIA is paid onlySubscribeHomeTasksIntegrationsWorkflowsBriefingsChats"`,
+      `"GAIA is paid onlySubscribeHomeTasksNewIntegrationsBriefingsChats"`,
     );
     expect(container.querySelector(SKELETON)).not.toBeNull();
   });
@@ -385,7 +385,7 @@ describe("sidebar promo", () => {
     mockPlans = [];
     const { container } = render(<SidebarTopButtons />);
     expect(visibleText(container)).toMatchInlineSnapshot(
-      `"GAIA is paid onlySubscribeHomeTasksIntegrationsWorkflowsBriefingsChats"`,
+      `"GAIA is paid onlySubscribeHomeTasksNewIntegrationsBriefingsChats"`,
     );
     expect(container.querySelector(SKELETON)).toBeNull();
   });
@@ -459,7 +459,7 @@ describe("subscription settings", () => {
     };
     const { container } = render(<SubscriptionSettings />);
     expect(visibleText(container)).toMatchInlineSnapshot(
-      `"Current PlanNot subscribedInactiveSubscribe to GAIA Pro to keep chatting and running workflows.Subscribe to GAIA ProSubscribe and you get chat, workflows, priority support and the private Discord.View plans"`,
+      `"Current PlanNot subscribedInactiveSubscribe to GAIA Pro to keep chatting, and to have GAIA do your tasks.Subscribe to GAIA ProSubscribe and you get chat, workflows, priority support and the private Discord.View plans"`,
     );
   });
 });

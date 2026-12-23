@@ -15,7 +15,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.runnables import RunnableConfig
 import pytest
-from tests.helpers import acquire_yielding, fake_sandbox
+from tests.helpers import acquire_yielding, fake_sandbox, last_await
 
 from app.agents.tools.coding.bash_tool import bash
 from app.services.agent_lab import lab_runs
@@ -79,7 +79,7 @@ class TestFailedLaunchUnsubscribes:
         ):
             out = await bash.ainvoke({"command": "sleep 60", "background": True}, config=CONFIG)
         assert out == "Error: failed to start background command (stderr: no shell)"
-        exc_type = acquire.return_value.__aexit__.await_args.args[0]
+        exc_type = last_await(acquire.return_value.__aexit__).args[0]
         assert exc_type is None, "the start failure reached the sandbox's crash handling"
         error_log.assert_not_called()
 

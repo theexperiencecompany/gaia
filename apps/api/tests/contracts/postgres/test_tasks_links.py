@@ -15,6 +15,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.contracts.postgres.task_world import ME, World
+from tests.helpers import last_await
 
 from app.constants.tasks import TaskNeed
 from app.db.repositories.task_triggers import task_trigger_repository
@@ -258,7 +259,7 @@ async def test_an_app_that_refuses_leaves_no_task_and_nothing_listening(
         await _listens(PR, PR)
     async with world.db.connect() as connection:
         assert await connection.scalar(text("SELECT count(*) FROM tasks")) == 0
-    assert apps.let_go.await_args.args[2] == ["ti_1"]
+    assert last_await(apps.let_go).args[2] == ["ti_1"]
 
 
 async def test_an_event_of_an_app_not_connected_yet_is_asked_for_once_it_is(
@@ -298,7 +299,7 @@ async def test_a_finished_task_lets_its_app_go_and_a_reopened_one_asks_again(
     await world.change(task, is_done=True)
     assert await _ids(task) == [[]]
     await _settle_apps(world)
-    assert apps.let_go.await_args.args[2] == ["ti_1"]
+    assert last_await(apps.let_go).args[2] == ["ti_1"]
     await world.change(task, is_done=False)
     await _settle_apps(world)
     assert await _ids(task) == [["ti_2"]]
@@ -345,4 +346,4 @@ async def test_a_task_deleted_while_the_app_is_asked_again_leaves_nothing_behind
             user_id=ME, trigger_id=trigger.id, trigger_name="github_pr_event", is_wanted=True
         )
     )
-    assert apps.let_go.await_args.args[2] == ["ti_9"]
+    assert last_await(apps.let_go).args[2] == ["ti_9"]

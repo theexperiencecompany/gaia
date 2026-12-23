@@ -27,6 +27,7 @@ from app.utils.timezone import (
     is_within_local_daytime,
     resolve_home_timezone,
 )
+from tests.helpers import present
 
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -122,10 +123,10 @@ class TestTimezoneTryParse:
         assert result is not None and result.is_utc
 
     def test_valid_zone_returns_timezone(self) -> None:
-        assert Timezone.try_parse("Asia/Kolkata").value == "Asia/Kolkata"
+        assert present(Timezone.try_parse("Asia/Kolkata")).value == "Asia/Kolkata"
 
     def test_offset_returns_timezone(self) -> None:
-        assert Timezone.try_parse("+05:30").value == "+05:30"
+        assert present(Timezone.try_parse("+05:30")).value == "+05:30"
 
 
 # ---------------------------------------------------------------------------

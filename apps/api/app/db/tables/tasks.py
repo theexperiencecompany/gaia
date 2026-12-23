@@ -27,8 +27,7 @@ from sqlalchemy import (
     literal_column,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped
 
 from app.constants.notifications import NotificationChannel
 from app.constants.task_work import InboxDeskAsk, TaskCompleter, WaitingOn
@@ -60,9 +59,12 @@ from app.db.tables.columns import (
     AwareDateTime,
     OnDelete,
     WallClock,
+    array_of,
     created_at_column,
     each_one_of,
+    jsonb,
     literal_members,
+    mapped_column,
     members,
     not_blank,
     one_of,
@@ -175,7 +177,7 @@ class TaskRow(Base):
 
     icon: Mapped[str | None] = mapped_column(Text)
     icon_color: Mapped[str | None] = mapped_column(Text)
-    flags: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default="{}")
+    flags: Mapped[list[str]] = mapped_column(array_of(Text), nullable=False, server_default="{}")
     suggestion: Mapped[str | None] = mapped_column(
         Text, comment="The one thing GAIA offers to take off the user's to-do"
     )
@@ -496,10 +498,10 @@ class TaskTriggerRow(Base):
         comment="The one connected account whose events count; NULL counts every account",
     )
     config: Mapped[dict[str, object] | None] = mapped_column(
-        JSONB, comment="The event's provider settings, shaped by trigger_name, read whole"
+        jsonb(), comment="The event's provider settings, shaped by trigger_name, read whole"
     )
     provider_trigger_ids: Mapped[list[str]] = mapped_column(
-        ARRAY(Text), nullable=False, server_default="{}"
+        array_of(Text), nullable=False, server_default="{}"
     )
     resolution: Mapped[str | None] = mapped_column(Text)
     after_task_id: Mapped[str | None] = mapped_column(
@@ -509,19 +511,19 @@ class TaskTriggerRow(Base):
     )
 
     conditions: Mapped[list[dict[str, object]]] = mapped_column(
-        JSONB,
+        jsonb(),
         nullable=False,
         server_default="[]",
         comment="Field conditions checked in code before the gate, written whole",
     )
     match: Mapped[str] = mapped_column(Text, nullable=False, server_default="all")
     gate: Mapped[dict[str, object] | None] = mapped_column(
-        JSONB, comment="Only if: the condition in words the model checks, written whole"
+        jsonb(), comment="Only if: the condition in words the model checks, written whole"
     )
     gate_skipped_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     cooldown_seconds: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     repeat_cooldown: Mapped[dict[str, object] | None] = mapped_column(
-        JSONB,
+        jsonb(),
         comment="Which payload fields name an event's subject and how long one subject holds off its repeats",
     )
 
@@ -664,10 +666,12 @@ class TaskWatchRow(Base):
     sentence: Mapped[str] = mapped_column(Text, nullable=False)
     template: Mapped[str] = mapped_column(Text, nullable=False)
     source: Mapped[dict[str, object]] = mapped_column(
-        JSONB, nullable=False, comment="Where the value is read: an app, an API, a feed or a page"
+        jsonb(), nullable=False, comment="Where the value is read: an app, an API, a feed or a page"
     )
     condition: Mapped[dict[str, object]] = mapped_column(
-        JSONB, nullable=False, comment="The change asked for, shaped by template, compared in code"
+        jsonb(),
+        nullable=False,
+        comment="The change asked for, shaped by template, compared in code",
     )
     every_minutes: Mapped[int] = mapped_column(Integer, nullable=False)
     confirm_twice: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
@@ -738,7 +742,7 @@ class TaskEventRow(Base):
         comment="The provider's own id for it: the same event sent twice is one",
     )
     payload: Mapped[dict[str, object] | None] = mapped_column(
-        JSONB, comment="What the provider sent, shaped by the trigger, dropped once handled"
+        jsonb(), comment="What the provider sent, shaped by the trigger, dropped once handled"
     )
     received_at: Mapped[datetime] = mapped_column(
         AwareDateTime(), nullable=False, server_default=func.now()
@@ -841,7 +845,7 @@ class TaskTriggerSkipRow(Base):
     )
     event: Mapped[str] = mapped_column(Text, nullable=False)
     at: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
-    certainty: Mapped[float | None] = mapped_column(Float)
+    certainty: Mapped[float | None] = mapped_column(Float())
 
     __table_args__ = (
         CheckConstraint("certainty BETWEEN 0 AND 1", name="certainty_is_a_probability"),
@@ -907,7 +911,7 @@ class TaskRunRow(Base):
     summary: Mapped[str | None] = mapped_column(Text)
     error_message: Mapped[str | None] = mapped_column(Text)
     trace: Mapped[list[dict[str, object]]] = mapped_column(
-        JSONB,
+        jsonb(),
         nullable=False,
         server_default="[]",
         comment="The run's tool calls in order, written once at completion and read whole",
@@ -1025,10 +1029,13 @@ class TaskTemplateRow(Base):
     icon: Mapped[str | None] = mapped_column(Text)
     icon_color: Mapped[str | None] = mapped_column(Text)
     trigger: Mapped[dict[str, object] | None] = mapped_column(
-        JSONB, comment="The trigger a copy starts with, checked as a new trigger when it is copied"
+        jsonb(),
+        comment="The trigger a copy starts with, checked as a new trigger when it is copied",
     )
     delivery: Mapped[str] = mapped_column(Text, nullable=False, server_default="now")
-    categories: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default="{}")
+    categories: Mapped[list[str]] = mapped_column(
+        array_of(Text), nullable=False, server_default="{}"
+    )
     is_featured: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     published_at: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
     created_at: Mapped[datetime] = created_at_column()

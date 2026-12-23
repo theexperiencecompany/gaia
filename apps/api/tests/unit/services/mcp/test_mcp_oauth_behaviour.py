@@ -1,6 +1,6 @@
 """MCP OAuth flow: exact client_id resolution errors, scope string, DCR request and callback side effects."""
 
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncGenerator, Iterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 import secrets
@@ -34,7 +34,7 @@ from app.services.mcp.mcp_oauth import (
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from app.utils.url_safety import CredentialsNeedHttpsError
 from shared.py.wide_events import log
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 AUTH = "https://auth.mcp.example"
 INTEGRATION_ID = "custom_oauth"
@@ -230,8 +230,8 @@ class TestBuildOauthAuthUrlNonce:
             url = await build_oauth_auth_url(store, INTEGRATION_ID, REDIRECT_URI)
 
         assert call(16) in token_urlsafe.call_args_list
-        stored_nonce = store.store_oauth_nonce.await_args.args[1]
-        assert store.store_oauth_nonce.await_args.args[0] == INTEGRATION_ID
+        stored_nonce = last_await(store.store_oauth_nonce).args[1]
+        assert last_await(store.store_oauth_nonce).args[0] == INTEGRATION_ID
         assert len(stored_nonce) == 22
         assert parse_qs(url.split("?", 1)[1])["nonce"] == [stored_nonce]
 
@@ -301,7 +301,7 @@ class TestRegisterClient:
             await _register_client(store, INTEGRATION_ID, _metadata(), REDIRECT_URI)
 
         store.store_dcr_client.assert_awaited_once()
-        integration_id, stored = store.store_dcr_client.await_args.args
+        integration_id, stored = last_await(store.store_dcr_client).args
         assert integration_id == INTEGRATION_ID
         assert stored["client_id"] == "registered"
         assert stored["redirect_uris"] == [REDIRECT_URI]
@@ -412,7 +412,7 @@ class TestHandleOauthCallback:
         events: list[str] = []
 
         @asynccontextmanager
-        async def hold() -> AsyncIterator[bool]:
+        async def hold() -> AsyncGenerator[bool]:
             events.append("lock")
             yield True
             events.append("unlock")
@@ -433,7 +433,7 @@ class TestHandleOauthCallback:
         flow = _Callback()
 
         @asynccontextmanager
-        async def not_held() -> AsyncIterator[bool]:
+        async def not_held() -> AsyncGenerator[bool]:
             yield False
 
         flow.store.grant_lock.return_value.hold = not_held

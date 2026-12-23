@@ -25,6 +25,7 @@ from app.services.triggers.subscription_validation import (
     validate_conditions,
     validate_scope,
 )
+from tests.helpers import present
 
 pytestmark = pytest.mark.unit
 
@@ -35,7 +36,7 @@ GITHUB = "github_pr_event"  # per-resource: scope field 'repos'
 
 
 def _condition(
-    field_name: str, operator: ConditionOperator, value: str | int | float
+    field_name: str, operator: ConditionOperator, value: str | float
 ) -> SubscriptionCondition:
     return SubscriptionCondition(field_name=field_name, operator=operator, value=value)
 
@@ -182,7 +183,7 @@ class TestRejection:
         # so a broken separator collapses them into one unreadable token).
         assert "recipient_domain" in outcome.errors[0]
         assert GMAIL in outcome.errors[0]
-        assert ", ".join(get_matchable_trigger(GMAIL).field_names) in outcome.errors[0]
+        assert ", ".join(present(get_matchable_trigger(GMAIL)).field_names) in outcome.errors[0]
 
     def test_an_excluded_payload_field_is_not_matchable(self) -> None:
         # 'payload' is a real Gmail payload field, deliberately excluded from the

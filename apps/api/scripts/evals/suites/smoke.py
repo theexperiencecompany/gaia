@@ -9,6 +9,9 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable
+from typing import override
+
+from opik.evaluation.metrics.base_metric import BaseMetric
 
 from scripts.evals.core.cost import EvalCostTracker
 from scripts.evals.core.gates import score_gates, validate_gates
@@ -73,6 +76,7 @@ class SmokeSuite(Suite):
         del cfg
         self._transport = SmokeTransport()
 
+    @override
     def load_cases(self, cfg: EvalConfig) -> list[Case]:
         del cfg
         cases = self._cases()
@@ -119,6 +123,7 @@ class SmokeSuite(Suite):
             ),
         ]
 
+    @override
     def transport(
         self,
         case: Case,
@@ -128,10 +133,12 @@ class SmokeSuite(Suite):
     ) -> Awaitable[CaseRun]:
         return self._transport.run(case, cfg, tracker, provider)
 
+    @override
     def score(self, case: Case, run: CaseRun) -> dict[str, float]:
         return score_gates(case, run)
 
-    def finalize_scorers(self, cfg: EvalConfig) -> list[object]:
+    @override
+    def finalize_scorers(self, cfg: EvalConfig) -> list[BaseMetric]:
         del cfg
         return [
             BubbleBoundary(),

@@ -17,7 +17,7 @@ count separately as tool_bash_exit_code_total in app/services/sandbox/script_run
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 import contextlib
 import contextvars
 from dataclasses import dataclass, field
@@ -323,7 +323,7 @@ def add_fs_bytes(op: str, n: int) -> None:
 
 
 @contextlib.asynccontextmanager
-async def fs_timer(op: str, **labels: str) -> AsyncIterator[None]:
+async def fs_timer(op: str, **labels: str) -> AsyncGenerator[None]:
     """Async context manager that records the wall-clock duration of op.
 
     On exception the op is still recorded (error=<exception>) so failure-path
@@ -357,7 +357,7 @@ async def fs_timer(op: str, **labels: str) -> AsyncIterator[None]:
                 error_type=type(e).__name__,
             )
         # cast: **labels is homogeneously str, but record_fs_op also has a
-        # same-spelled `byte_count: int` keyword — mypy can't rule out a collision
+        # same-spelled `byte_count: int` keyword — ty can't rule out a collision
         # from the splat alone, even though no caller ever passes that label.
         record_fs_op(op, duration_ms=elapsed_ms, error=err, **cast(dict[str, Any], labels))
 

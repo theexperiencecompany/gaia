@@ -6,7 +6,7 @@ client edges (stream start, websocket, message persistence) are the doubled seam
 """
 
 import asyncio
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Generator, Iterator
 from contextlib import contextmanager
 from dataclasses import replace
 from types import SimpleNamespace
@@ -55,7 +55,7 @@ from app.services.conversation.tool_cards import FoldedCards
 from app.utils import background_tasks
 from shared.py.conversation_wire import ImageData, ToolDataEntry
 from shared.py.wide_events import log
-from tests.helpers import WideEventRecorder, captured_wide_event
+from tests.helpers import WideEventRecorder, captured_wide_event, last_await
 from tests.unit.services.conversation.log_helpers import user
 from tests.unit.services.conversation.runtime_doubles import Runtime
 
@@ -209,7 +209,7 @@ class TestWhereARunRuns:
 
 
 @contextmanager
-def _blocking(outcomes: list[Any]) -> Iterator[Any]:
+def _blocking(outcomes: list[Any]) -> Generator[Any]:
     writer = MagicMock()
     execute = AsyncMock(side_effect=outcomes)
     with (
@@ -432,10 +432,10 @@ class TestABackgroundRunOwnsItsStream:
             await delegate(_delegation(), background=True)
             await _drain()
 
-        (own,) = carried.await_args.args[2:]
+        (own,) = last_await(carried).args[2:]
         carried.assert_awaited_once_with(CONVERSATION, "u1", own, detached=True)
         opened.assert_called_once_with(own, RunKind.QUEUED)
-        assert finished.await_args.args[:3] == (CONVERSATION, "u1", own)
+        assert last_await(finished).args[:3] == (CONVERSATION, "u1", own)
 
     async def test_a_run_with_no_user_opens_and_closes_its_work_under_one_owner(
         self, redis: Any, client_edges: SimpleNamespace
@@ -456,7 +456,7 @@ class TestABackgroundRunOwnsItsStream:
             await delegate(run, background=True)
             await _drain()
 
-        assert carried.await_args.args[1] == finished.await_args.args[1] == ""
+        assert last_await(carried).args[1] == last_await(finished).args[1] == ""
 
     async def test_its_approval_cards_and_image_ride_on_its_finished_work(
         self, redis: Any, client_edges: SimpleNamespace
@@ -816,7 +816,7 @@ class TestABackgroundRunsStreamLifecycle:
         assert [next(iter(f)) for f in frames] == ["subagent_start", "subagent_end"]
         assert frames[0]["subagent_start"]["subagent"] == "linear"
         assert frames[0]["subagent_start"]["icon_url"] == "https://icons.example/linear.png"
-        kwargs = execute.await_args.kwargs
+        kwargs = last_await(execute).kwargs
         assert kwargs["integration_metadata"] is metadata
         assert kwargs["subagent_id"] == "row-1"
 

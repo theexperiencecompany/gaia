@@ -35,7 +35,7 @@ from app.services.bot_token_service import (
 )
 from shared.py.analytics.catalog.attribution import EntrySurface
 import shared.py.logging as shared_logging
-from tests.helpers import JOSE_MINTED_BOT_TOKEN, bot_jwt_claims, forge_jwt, hostile_jwts
+from tests.helpers import JOSE_MINTED_BOT_TOKEN, bot_jwt_claims, forge_jwt, hostile_jwts, last_await
 
 # ---------------------------------------------------------------------------
 # Test constants
@@ -255,7 +255,7 @@ class TestBotAuthMiddlewareJWT:
 
         assert request.state.authenticated is True
         assert request.state.user == cached_user
-        assert mock_redis_cache["get"].await_args.args[0] == "bot_user:telegram:tg-jose"
+        assert last_await(mock_redis_cache["get"]).args[0] == "bot_user:telegram:tg-jose"
 
     @pytest.mark.parametrize("kind", sorted(hostile_jwts({}, "s")))
     async def test_a_hostile_bot_token_authenticates_nobody(

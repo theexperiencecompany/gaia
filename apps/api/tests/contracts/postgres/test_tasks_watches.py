@@ -11,6 +11,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.contracts.postgres.task_world import DAY, HARMLESS, HOUR, ME, MINUTE, World
+from tests.helpers import at
 
 from app.constants.tasks import TaskNeed, TriggerStatus
 from app.db.repositories.tasks import task_repository
@@ -474,7 +475,7 @@ async def test_a_page_that_cannot_be_watched_is_refused_and_nothing_is_kept(
 )
 async def test_an_address_inside_the_house_is_never_read(world: World, url: str) -> None:
     asked = _below(100)
-    asked["source"] = {**asked["source"], "url": url}  # type: ignore[dict-item]  # a source is a dict here
+    asked["source"] = {**at(asked, "source"), "url": url}
     request = TaskCreateRequest.model_validate(
         {"title": "x", "assignee": "gaia", "triggers": [{"kind": "watch", **asked}]}
     )

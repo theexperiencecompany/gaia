@@ -223,7 +223,7 @@ def create_step_tools(source: str = "executor", source_label: str | None = None)
         _emit_todo_progress(new_todos, source, source_label)
 
         first_step = next((todo["content"] for todo in new_todos), "none")
-        return Command(
+        return Command[str](
             update={
                 "todos": new_todos,
                 "messages": [
@@ -250,7 +250,7 @@ def create_step_tools(source: str = "executor", source_label: str | None = None)
         todo_map = _by_id(todos)
         problems = _batch_problems(updates, todo_map)
         if problems:
-            return Command(
+            return Command[str](
                 update={
                     "messages": [
                         ToolMessage(
@@ -272,7 +272,7 @@ def create_step_tools(source: str = "executor", source_label: str | None = None)
         updated_todos, summary = _apply_updates(updates, todos)
         _emit_todo_progress(updated_todos, source, source_label)
 
-        return Command(
+        return Command[str](
             update={
                 "todos": updated_todos,
                 "messages": [

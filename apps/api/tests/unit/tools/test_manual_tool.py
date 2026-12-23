@@ -16,6 +16,7 @@ from app.agents.tools.instructions_tools import (
 from app.agents.tools.manual_tool import read_manual
 from app.agents.workspace.operational_docs import get_manual, manual_index_text
 from app.config.settings import settings
+from tests.helpers import present
 
 
 async def _read(topic: str) -> str:
@@ -82,7 +83,7 @@ class TestAccountTopic:
             assert tool in result, tool
 
     async def test_account_states_the_billing_limit(self) -> None:
-        body = get_manual("account").body
+        body = present(get_manual("account")).body
 
         assert "cannot modify or cancel subscriptions" in body
         assert "read-only" in body
@@ -109,14 +110,16 @@ class TestApprovalsTopic:
         tools = {
             tool.name: tool for tool in (update_user_instructions, update_integration_instructions)
         }
-        calls = re.findall(r"`(update_\w+_instructions)\((\w+)=", get_manual("approvals").body)
+        calls = re.findall(
+            r"`(update_\w+_instructions)\((\w+)=", present(get_manual("approvals")).body
+        )
 
         assert calls
         for name, argument in calls:
             assert argument in tools[name].args, f"{name} has no parameter {argument}"
 
     def test_it_says_an_explicit_ask_rule_reaches_read_only_calls_too(self) -> None:
-        body = get_manual("approvals").body
+        body = present(get_manual("approvals")).body
 
         assert re.search(r"read-only[^.]*\bunless\b", body, re.IGNORECASE)
 

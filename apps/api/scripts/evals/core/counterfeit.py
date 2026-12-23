@@ -16,7 +16,6 @@ Nothing here calls a model or a database, so it belongs in CI.
 
 from __future__ import annotations
 
-from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Protocol
@@ -154,7 +153,7 @@ def _plausible_run(case: Case) -> CaseRun:
 
 def _authored_run(case: Case) -> CaseRun | None:
     """Return the case's own counterfeit block, if its author wrote one."""
-    block = case.setup.get("counterfeit") if isinstance(case.setup, dict) else None
+    block = case.setup.get("counterfeit")
     if not isinstance(block, dict):
         return None
     messages = block.get("messages")
@@ -240,8 +239,55 @@ def check_suite(suite: Scorable, cases: list[Case]) -> list[CaseVerdict]:
     return [check_case(suite, case) for case in cases]
 
 
-def _listed(heading: str, rows: list[str]) -> list[str]:
-    return [heading, *rows] if rows else []
+def _case_lines(inert: list[CaseVerdict], broken: list[CaseVerdict]) -> list[str]:
+    lines: list[str] = []
+    if inert:
+        lines.append("\nINERT gates (the case cannot pass — fix the suite or the gate name):")
+        for verdict in inert[:20]:
+            lines.append(
+                f"  {verdict.suite:<12} {verdict.case_id:<46} never scored: {','.join(verdict.inert)}"
+            )
+    if broken:
+        lines.append("\nBROKEN cases (these are the ones that matter):")
+        for verdict in broken[:40]:
+            lines.append(
+                f"  {verdict.suite:<12} {verdict.case_id:<46} "
+                f"gates={','.join(verdict.gates)} via {'/'.join(verdict.passed_wholesale)}"
+            )
+    return lines
+
+
+def _gate_lines(
+    broken: list[CaseVerdict], blind: list[CaseVerdict], weak: list[CaseVerdict]
+) -> list[str]:
+    lines: list[str] = []
+    by_gate: dict[str, int] = {}
+    for verdict in broken + blind + weak:
+        for gate in verdict.fooled:
+            by_gate[gate] = by_gate.get(gate, 0) + 1
+    if by_gate:
+        lines.append("\nfooled gates, by how many cases they affect:")
+        for gate, n in sorted(by_gate.items(), key=lambda kv: -kv[1]):
+            lines.append(f"  {n:>4}  {gate}")
+    if weak:
+        lines.append("\nweak gates (case still fails, but the gate is fakeable) — first 15:")
+        for verdict in weak[:15]:
+            detail = ", ".join(f"{g} ({'/'.join(labels)})" for g, labels in verdict.fooled.items())
+            lines.append(f"  {verdict.suite:<12} {verdict.case_id:<44} {detail}")
+    return lines
+
+
+def _unscored_lines(errored: list[CaseVerdict], ungated: list[CaseVerdict]) -> list[str]:
+    lines: list[str] = []
+    if errored:
+        lines.append("\nscorers that raised:")
+        for verdict in errored[:15]:
+            lines.append(f"  {verdict.suite:<12} {verdict.case_id:<44} {verdict.error}")
+    if ungated:
+        lines.append(
+            f"\nungated cases ({len(ungated)}): " + ", ".join(v.case_id for v in ungated[:20])
+        )
+    return lines
 
 
 def format_report(verdicts: list[CaseVerdict]) -> str:
@@ -286,39 +332,9 @@ def format_report(verdicts: list[CaseVerdict]) -> str:
         f"  {solid:>4}  proven   — every gate rejected every forgery",
         f"  {len(errored):>4}  errored  — the scorer raised on a worthless run",
     ]
-    lines += _listed(
-        "\nINERT gates (the case cannot pass — fix the suite or the gate name):",
-        [f"  {v.suite:<12} {v.case_id:<46} never scored: {','.join(v.inert)}" for v in inert[:20]],
-    )
-    lines += _listed(
-        "\nBROKEN cases (these are the ones that matter):",
-        [
-            f"  {v.suite:<12} {v.case_id:<46} "
-            f"gates={','.join(v.gates)} via {'/'.join(v.passed_wholesale)}"
-            for v in broken[:40]
-        ],
-    )
-    by_gate = Counter(gate for v in broken + blind + weak for gate in v.fooled)
-    lines += _listed(
-        "\nfooled gates, by how many cases they affect:",
-        [f"  {n:>4}  {gate}" for gate, n in by_gate.most_common()],
-    )
-    lines += _listed(
-        "\nweak gates (case still fails, but the gate is fakeable) — first 15:",
-        [
-            f"  {v.suite:<12} {v.case_id:<44} "
-            + ", ".join(f"{g} ({'/'.join(labels)})" for g, labels in v.fooled.items())
-            for v in weak[:15]
-        ],
-    )
-    lines += _listed(
-        "\nscorers that raised:",
-        [f"  {v.suite:<12} {v.case_id:<44} {v.error}" for v in errored[:15]],
-    )
-    if ungated:
-        lines.append(
-            f"\nungated cases ({len(ungated)}): " + ", ".join(v.case_id for v in ungated[:20])
-        )
+    lines += _case_lines(inert, broken)
+    lines += _gate_lines(broken, blind, weak)
+    lines += _unscored_lines(errored, ungated)
     lines.append("")
     return "\n".join(lines)
 

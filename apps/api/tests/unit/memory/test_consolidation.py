@@ -33,7 +33,7 @@ from app.db.tables.memory import MemoryRecord
 from app.memory import consolidation, pg_store
 from app.memory.consolidation import _get_user_name, consolidate, render_agenda_document
 from app.memory.schemas import ExtractedFact, VerifiedDocument
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 USER = "user-1"
 
@@ -88,7 +88,7 @@ class TestDocumentSizeCap:
     async def test_a_document_within_the_cap_is_written(self, boundaries: MagicMock) -> None:
         await consolidate(USER, [MemoryDocType.USER_MD])
 
-        assert boundaries.update_document.await_args.args[2] == "# About\n- something"
+        assert last_await(boundaries.update_document).args[2] == "# About\n- something"
 
     async def test_an_oversized_document_is_retried_with_a_trim_instruction(
         self, boundaries: MagicMock
@@ -98,9 +98,9 @@ class TestDocumentSizeCap:
         await consolidate(USER, [MemoryDocType.USER_MD])
 
         assert boundaries.rewrite.await_count == 2
-        retry_prompt = boundaries.rewrite.await_args.args[1]
+        retry_prompt = last_await(boundaries.rewrite).args[1]
         assert str(DOCUMENT_TARGET_MAX_CHARS) in retry_prompt
-        assert boundaries.update_document.await_args.args[2] == "# Short"
+        assert last_await(boundaries.update_document).args[2] == "# Short"
 
     async def test_a_document_that_stays_oversized_is_rejected(self, boundaries: MagicMock) -> None:
         # The prompt asking nicely was the only enforcement, and production
@@ -121,7 +121,7 @@ class TestDocumentSizeCap:
         await consolidate(USER, [MemoryDocType.USER_MD])
 
         assert boundaries.rewrite.await_count == 1
-        assert boundaries.update_document.await_args.args[2] == "x" * DOCUMENT_TARGET_MAX_CHARS
+        assert last_await(boundaries.update_document).args[2] == "x" * DOCUMENT_TARGET_MAX_CHARS
 
     async def test_the_retry_names_the_cap_and_forbids_truncation(
         self, boundaries: MagicMock
@@ -242,7 +242,7 @@ class TestVerificationPass:
 
         await consolidate(USER, [MemoryDocType.USER_MD])
 
-        assert boundaries.update_document.await_args.args[2] == "# About\n- Sam is vegetarian"
+        assert last_await(boundaries.update_document).args[2] == "# About\n- Sam is vegetarian"
 
     @pytest.mark.regression
     async def test_a_struck_line_is_removed_even_when_the_model_left_it_in(
@@ -258,7 +258,7 @@ class TestVerificationPass:
 
         await consolidate(USER, [MemoryDocType.USER_MD])
 
-        landed = boundaries.update_document.await_args.args[2]
+        landed = last_await(boundaries.update_document).args[2]
         assert corrupted not in landed
         assert "- Sam is vegetarian" in landed
 
@@ -274,7 +274,7 @@ class TestVerificationPass:
 
         await consolidate(USER, [MemoryDocType.USER_MD])
 
-        assert "## Identity" in boundaries.update_document.await_args.args[2]
+        assert "## Identity" in last_await(boundaries.update_document).args[2]
 
     async def test_an_indented_heading_survives_a_struck_verdict(
         self, boundaries: MagicMock
@@ -286,7 +286,7 @@ class TestVerificationPass:
 
         await consolidate(USER, [MemoryDocType.USER_MD])
 
-        assert "  ## Identity" in boundaries.update_document.await_args.args[2]
+        assert "  ## Identity" in last_await(boundaries.update_document).args[2]
 
     async def test_the_source_facts_are_what_the_check_is_given(
         self, boundaries: MagicMock
@@ -296,7 +296,7 @@ class TestVerificationPass:
 
         await consolidate(USER, [MemoryDocType.USER_MD])
 
-        assert boundaries.verify.await_args.args[1] == ["sam is vegetarian"]
+        assert last_await(boundaries.verify).args[1] == ["sam is vegetarian"]
 
     async def test_the_check_is_given_the_document_and_the_owner(
         self, boundaries: MagicMock
@@ -318,7 +318,7 @@ class TestVerificationPass:
 
         await consolidate(USER, [MemoryDocType.USER_MD])
 
-        assert boundaries.update_document.await_args.args[2] == "# About\n- something"
+        assert last_await(boundaries.update_document).args[2] == "# About\n- something"
 
     async def test_a_failed_check_is_reported_on_the_wide_event(
         self, boundaries: MagicMock
@@ -559,7 +559,7 @@ class TestConsolidationInputs:
         # into a document injected on every turn.
         await consolidate(USER, [MemoryDocType.USER_MD])
 
-        assert boundaries.get_facts.await_args.kwargs["shelf_life"] == (
+        assert last_await(boundaries.get_facts).kwargs["shelf_life"] == (
             MemoryShelfLife.DURABLE.value
         )
 
@@ -607,7 +607,7 @@ class TestConsolidationInputs:
     ) -> None:
         await consolidate(USER, [MemoryDocType.MEMORY_MD])
 
-        assert boundaries.get_facts.await_args.kwargs["category_prefixes"] == [
+        assert last_await(boundaries.get_facts).kwargs["category_prefixes"] == [
             "preferences",
             "food-preferences",
             "communication",
@@ -621,10 +621,10 @@ class TestConsolidationInputs:
 
         await consolidate(USER, [MemoryDocType.PEOPLE_MD])
 
-        assert boundaries.get_entities.await_args.args == (USER, MemoryEntityType.PERSON.value)
+        assert last_await(boundaries.get_entities).args == (USER, MemoryEntityType.PERSON.value)
         assert (
             "## Known people (entity register)\n- Khyati Sheth"
-            in boundaries.rewrite.await_args.args[1]
+            in last_await(boundaries.rewrite).args[1]
         )
 
     async def test_the_facts_corpus_reaches_the_prompt(self, boundaries: MagicMock) -> None:
@@ -633,9 +633,13 @@ class TestConsolidationInputs:
 
         await consolidate(USER, [MemoryDocType.USER_MD])
 
-        assert boundaries.rewrite.await_args.args[1].endswith(
-            "## Every fact this document is written from\n"
-            f"- sam is vegetarian (stored {row.created_at:%Y-%m-%d})"
+        assert (
+            last_await(boundaries.rewrite)
+            .args[1]
+            .endswith(
+                "## Every fact this document is written from\n"
+                f"- sam is vegetarian (stored {row.created_at:%Y-%m-%d})"
+            )
         )
 
     async def test_the_owner_is_named_in_the_prompt_the_model_receives(
@@ -645,7 +649,7 @@ class TestConsolidationInputs:
         # people in it, so its prompt is the one carrying the owner's name.
         await consolidate(USER, [MemoryDocType.PEOPLE_MD])
 
-        system_prompt = boundaries.rewrite.await_args.args[0]
+        system_prompt = last_await(boundaries.rewrite).args[0]
         assert system_prompt == consolidation._system_prompt(MemoryDocType.PEOPLE_MD, "Sam")
         assert "Sam" in system_prompt
 
@@ -654,13 +658,13 @@ class TestConsolidationInputs:
     ) -> None:
         await consolidate(USER, [MemoryDocType.USER_MD])
 
-        assert boundaries.update_document.await_args.args == (
+        assert last_await(boundaries.update_document).args == (
             USER,
             MemoryDocType.USER_MD,
             "# About\n- something",
         )
-        assert boundaries.rewrite.await_args.kwargs == {"user_id": USER}
-        assert boundaries.verify.await_args.kwargs == {"user_id": USER}
+        assert last_await(boundaries.rewrite).kwargs == {"user_id": USER}
+        assert last_await(boundaries.verify).kwargs == {"user_id": USER}
 
 
 @pytest.mark.unit
@@ -706,7 +710,7 @@ class TestRenderAgendaDocument:
 
         await render_agenda_document(USER)
 
-        doc_type, content = boundaries.update_document.await_args.args[1:3]
+        doc_type, content = last_await(boundaries.update_document).args[1:3]
         assert doc_type is MemoryDocType.AGENDA_MD
         assert "- ship the billing migration" in content
         assert "- file the tax return by March 3" in content
@@ -730,7 +734,7 @@ class TestRenderAgendaDocument:
 
         await render_agenda_document(USER)
 
-        assert boundaries.update_document.await_args.args == (
+        assert last_await(boundaries.update_document).args == (
             USER,
             MemoryDocType.AGENDA_MD,
             "# Current agenda\n- ship the billing migration\n- file the tax return by March 3",
@@ -741,7 +745,7 @@ class TestRenderAgendaDocument:
         # not the previous version left standing.
         await render_agenda_document(USER)
 
-        content = boundaries.update_document.await_args.args[2]
+        content = last_await(boundaries.update_document).args[2]
         assert content == "# Current agenda\n- (nothing open)"
 
 

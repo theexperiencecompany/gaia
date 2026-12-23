@@ -281,6 +281,8 @@ def reply_channel_of_run(configurable: AgentConfigurableView) -> ReplyChannel | 
             return NotificationChannel.INAPP
         case SourceCategory.BOT:
             return source
+        case SourceCategory.BG:
+            pass
     return None
 
 

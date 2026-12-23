@@ -12,6 +12,7 @@ import pytest
 from tests.briefing_factories import make_brief_item, make_briefing_payload
 from tests.briefing_helpers import user_clock
 from tests.factories import make_brief_task, make_task_run, make_user_id
+from tests.helpers import last_await
 
 from app.constants.briefing import WINBACK_THRESHOLD, BriefingKind
 from app.constants.task_work import TaskCompleter
@@ -128,7 +129,7 @@ class TestFormatLookbackBlock:
             "- Task mail [success]: 3 drafts\n"
             "- Task sync [failed]"
         )
-        assert runs.await_args.args == (USER_ID, since)
+        assert last_await(runs).args == (USER_ID, since)
 
     async def test_a_first_look_back_with_nothing_done_says_both_plainly(
         self, runs: AsyncMock
@@ -207,7 +208,7 @@ class TestComputeWinbackState:
         await compute_winback_state(_WINBACK_USER)
 
         briefs.assert_awaited_once_with(USER_ID, limit=10, kind=BriefingKind.DAILY)
-        assert last_active.await_args.args[0] == USER_ID
+        assert last_await(last_active).args[0] == USER_ID
 
     async def test_no_briefs_is_not_winback(
         self, briefs: AsyncMock, last_active: AsyncMock
@@ -275,5 +276,5 @@ class TestComputeWinbackState:
 
         state = await compute_winback_state(_WINBACK_USER)
 
-        assert last_active.await_args.args[1] == datetime(2026, 10, 12, 8, tzinfo=UTC)
+        assert last_await(last_active).args[1] == datetime(2026, 10, 12, 8, tzinfo=UTC)
         assert state.unacknowledged == 0

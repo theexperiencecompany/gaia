@@ -2,8 +2,7 @@
 
 from dataclasses import dataclass, replace
 from datetime import datetime
-
-from typing_extensions import override
+from typing import override
 
 from app.agents.prompts.briefing_prompts import VoicePromptBlocks, build_weekly_voice_prompt
 from app.constants.briefing import BriefingRunOutcome
@@ -32,14 +31,14 @@ class WeeklyStanding(Standing):
     user: UserDocument
     state: BriefingStateDocument
     clock: UserClock
-    goals: list[StatedGoal]
+    goals: list[StatedGoal]  # ty: ignore[incompatible-attribute-override]  # frozen once built, and nothing writes it through Standing
     #: Where the idle ladder stood before this digest.
     prior: BriefingWindDown
     #: This digest is a weekly-only reader's goodbye: the loop winds down after it.
     goodbye: bool = False
 
-    @override
     @property
+    @override
     def since(self) -> datetime:
         return self.clock.this_week().start
 

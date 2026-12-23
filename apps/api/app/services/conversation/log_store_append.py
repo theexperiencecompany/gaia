@@ -8,15 +8,24 @@ from app.constants.chat import CONVERSATION_APPEND_JITTER_SECONDS, CONVERSATION_
 from app.db.repositories.conversation_log_append import LogHead
 from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.conversation_log_models import (
+    ApprovalDecided,
+    ApprovalRequested,
+    BargeIn,
     ConversationState,
     Entry,
     LoggedEntry,
     Notice,
     Rejected,
+    Reply,
     ReplySettled,
     StepClaim,
+    StopRequested,
     TodoWoke,
     UserMessage,
+    WaitMet,
+    WorkFinished,
+    WorkflowFired,
+    WorkStarted,
 )
 from app.services.conversation.log_store_base import LogStoreBase
 from app.services.conversation.log_store_hint import publish_hint
@@ -126,6 +135,21 @@ class LogAppends(LogStoreBase):
                 return not any(
                     isinstance(logged.entry, UserMessage | TodoWoke) for logged in answered or ()
                 )
+            case (
+                UserMessage()
+                | StopRequested()
+                | BargeIn()
+                | WorkflowFired()
+                | TodoWoke()
+                | WorkStarted()
+                | ApprovalRequested()
+                | ApprovalDecided()
+                | WorkFinished()
+                | Reply()
+                | ReplySettled()
+                | WaitMet()
+            ):
+                pass
         return False
 
     async def _duplicate(self, head: LogHead, seq: int) -> Appended:

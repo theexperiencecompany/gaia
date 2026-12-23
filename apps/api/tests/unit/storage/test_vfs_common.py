@@ -707,3 +707,26 @@ def test_a_datetime_in_meta_is_serialized_rather_than_raising() -> None:
     # json.dumps raises TypeError and the whole materialization dies.
     body = meta_body({**META, "due_date": datetime(2026, 8, 3, 10, 0, tzinfo=UTC)})
     assert "2026-08-03" in json.loads(body)["due_date"]
+
+
+def test_remove_tree_retries_a_file_whose_first_unlink_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "tree"
+    folder.mkdir()
+    write_readonly_body(folder / "canvas.md", "body")
+    unlink = os.unlink
+    refused: list[object] = []
+
+    def flaky_unlink(path: str, *, dir_fd: int | None = None) -> None:
+        if not refused:
+            refused.append(path)
+            raise PermissionError(path)
+        unlink(path, dir_fd=dir_fd)
+
+    monkeypatch.setattr(os, "unlink", flaky_unlink)
+
+    remove_tree(folder)
+
+    assert refused
+    assert not folder.exists()

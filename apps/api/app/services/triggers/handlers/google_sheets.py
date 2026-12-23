@@ -2,7 +2,7 @@
 
 import asyncio
 from collections.abc import Sequence
-from typing import Any, ClassVar
+from typing import Any, ClassVar, override
 
 from composio.types import ToolExecutionResponse
 
@@ -45,13 +45,16 @@ class GoogleSheetsTriggerHandler(TriggerHandler):
     }
 
     @property
+    @override
     def trigger_names(self) -> list[str]:
         return self.SUPPORTED_TRIGGERS
 
     @property
+    @override
     def event_types(self) -> set[str]:
         return self.SUPPORTED_EVENTS
 
+    @override
     async def get_config_options(
         self, query: TriggerOptionsQuery
     ) -> Sequence[TriggerOption | TriggerOptionGroup]:
@@ -72,7 +75,7 @@ class GoogleSheetsTriggerHandler(TriggerHandler):
                 )
                 if not tool:
                     log.error(f"{LogTag.TRIGGER} Google Sheets search spreadsheets tool not found")
-                    return []
+                    return list[TriggerOption]()
 
                 # Invoke tool with typed input
                 input_model = GoogleSheetsSearchSpreadsheetsInput(
@@ -95,7 +98,7 @@ class GoogleSheetsTriggerHandler(TriggerHandler):
                         user_id=query.user_id,
                         integration_id=query.integration_id,
                     )
-                    return []
+                    return list[TriggerOption]()
 
                 # Extract and parse data
                 data = GoogleSheetsSearchSpreadsheetsData.model_validate(result["data"])
@@ -131,7 +134,7 @@ class GoogleSheetsTriggerHandler(TriggerHandler):
                 )
                 if not tool:
                     log.error(f"{LogTag.TRIGGER} Google Sheets get sheet names tool not found")
-                    return []
+                    return list[TriggerOption]()
 
                 # Fetch sheet names for all spreadsheets in parallel
                 async def fetch_sheets_for_spreadsheet(
@@ -183,7 +186,7 @@ class GoogleSheetsTriggerHandler(TriggerHandler):
                 )
                 return grouped_results
 
-            return []
+            return list[TriggerOption]()
 
         except Exception as e:
             log.error(
@@ -194,8 +197,9 @@ class GoogleSheetsTriggerHandler(TriggerHandler):
                 user_id=query.user_id,
                 integration_id=query.integration_id,
             )
-            return []
+            return list[TriggerOption]()
 
+    @override
     async def register(
         self,
         user_id: str,

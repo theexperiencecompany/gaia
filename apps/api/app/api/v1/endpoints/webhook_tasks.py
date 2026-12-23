@@ -15,7 +15,7 @@ router = APIRouter()
 
 
 @router.post("/webhook/task/{path_token}", status_code=status.HTTP_202_ACCEPTED)
-@limiter.limit(WEBHOOK_RATE_LIMIT)
+@limiter.route(WEBHOOK_RATE_LIMIT)
 async def call_task_link(path_token: str, request: Request) -> WebhookAckResponse:
     """Take a request for a task: answered at once, whatever the task then does about it."""
     body = bytearray()

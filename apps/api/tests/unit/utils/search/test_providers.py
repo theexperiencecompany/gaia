@@ -12,6 +12,7 @@ import pytest
 import respx
 
 from app.config.settings import settings
+from app.constants.providers import CredentialProviderName
 from app.services.providers import provider_credentials_service
 from app.services.providers.provider_credentials_service import ProviderConfig, resolve
 from app.utils.log_identifiers import user_text_shape
@@ -392,7 +393,7 @@ async def test_selfhost_search_providers_report_a_stored_credential_as_configure
     selfhost_credential_store.save("brave", api_key="stored-brave-key")
     selfhost_credential_store.save("searxng", base_url="http://searxng:8080")
     for provider in providers:
-        await resolve(provider.name)
+        await resolve(CredentialProviderName(provider.name))
 
     assert all(p.is_configured() for p in providers)
 
@@ -425,7 +426,7 @@ async def test_production_exa_and_brave_use_env_keys_and_never_read_the_store(
     for name in ("exa", "brave"):
         monkeypatch.setitem(
             provider_credentials_service.resolved_configs,
-            name,
+            CredentialProviderName(name),
             ProviderConfig(api_key="stored-key", base_url=None, model=None, preset=None),
         )
     exa_route = respx.post(_EXA_ENDPOINT).mock(return_value=httpx.Response(200, json=_EXA_PAYLOAD))

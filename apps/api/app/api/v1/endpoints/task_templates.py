@@ -27,7 +27,7 @@ UserTimezone = Annotated[str, Depends(get_user_timezone_from_preferences)]
 
 
 @router.get("/task-templates")
-@limiter.limit("500/minute")
+@limiter.route("500/minute")
 async def list_task_templates(
     request: Request,  # noqa: ARG001 -- the limiter reads it
     is_featured: bool | None = None,
@@ -43,7 +43,7 @@ async def list_task_templates(
 
 
 @router.get("/task-templates/{reference}")
-@limiter.limit("500/minute")
+@limiter.route("500/minute")
 async def get_task_template(
     request: Request,  # noqa: ARG001 -- the limiter reads it
     reference: str,

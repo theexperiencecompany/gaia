@@ -1,6 +1,6 @@
 """Asana trigger handler."""
 
-from typing import Any, ClassVar
+from typing import Any, ClassVar, override
 
 from app.models.trigger_configs import AsanaTaskTriggerConfig
 from app.models.workflow_models import TriggerConfig
@@ -21,13 +21,16 @@ class AsanaTriggerHandler(TriggerHandler):
     }
 
     @property
+    @override
     def trigger_names(self) -> list[str]:
         return self.SUPPORTED_TRIGGERS
 
     @property
+    @override
     def event_types(self) -> set[str]:
         return self.SUPPORTED_EVENTS
 
+    @override
     async def register(
         self,
         user_id: str,

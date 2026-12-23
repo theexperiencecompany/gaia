@@ -6,14 +6,21 @@ context slots, and the instant reaction, which is never asked for.
 """
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence
+from collections.abc import (
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Generator,
+    Mapping,
+    Sequence,
+)
 from contextlib import AsyncExitStack, contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from functools import partial
 import json
 import time
-from typing import Any, Protocol, TypeVar, cast
+from typing import Any, Protocol, TypeVar
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
@@ -368,20 +375,17 @@ class RigFactory(Protocol):
 
 
 def _run_config(conversation_id: str, user_id: str) -> AgentRunnableConfig:
-    return cast(
-        AgentRunnableConfig,
-        {
-            "configurable": {
-                "thread_id": conversation_id,
-                "conversation_id": conversation_id,
-                "user_id": user_id,
-                "agent_name": "comms_agent",
-            },
-            "metadata": {"user_id": user_id},
-            "recursion_limit": 25,
+    return {
+        "configurable": {
+            "thread_id": conversation_id,
+            "conversation_id": conversation_id,
+            "user_id": user_id,
             "agent_name": "comms_agent",
         },
-    )
+        "metadata": {"user_id": user_id},
+        "recursion_limit": 25,
+        "agent_name": "comms_agent",
+    }
 
 
 def _turn_builder(
@@ -950,7 +954,7 @@ WORK_TURN = _Budget(postgres=46, postgres_before_text=21, redis=32, redis_before
 
 
 @contextmanager
-def _counting_statements(engine: AsyncEngine) -> Iterator[list[str]]:
+def _counting_statements(engine: AsyncEngine) -> Generator[list[str]]:
     """Record every statement the repository engine sends while the block runs."""
     statements: list[str] = []
 
@@ -974,7 +978,7 @@ def _counting_statements(engine: AsyncEngine) -> Iterator[list[str]]:
 @contextmanager
 def _marking_reply_opens(
     rig: Rig, statements: list[str], trips: list[float], marks: list[tuple[int, int]]
-) -> Iterator[None]:
+) -> Generator[None]:
     """Just before the turn's reply is appended, note the statements and Redis trips so far."""
     append_fenced = rig.ports.log.append_fenced
 
@@ -2213,7 +2217,7 @@ def _playbook(user_id: str) -> PlaybookDocument:
 
 
 @contextmanager
-def _replay_seams(rig: Rig, replay: _GatedReplay) -> Iterator[None]:
+def _replay_seams(rig: Rig, replay: _GatedReplay) -> Generator[None]:
     """Replay against the rig's conversation; the tools answer through replay, the narration says Two sent."""
     with (
         patch.object(
@@ -3268,7 +3272,7 @@ async def test_a_tool_heavy_turn_shows_the_same_screen_live_and_on_reload(
 
 
 @contextmanager
-def _jev_out_of_credit() -> Iterator[None]:
+def _jev_out_of_credit() -> Generator[None]:
     """Refuse every classifier call, as OpenRouter does with no credit left."""
     refused = httpx.Response(402, request=httpx.Request("POST", decisions_url(None)))
     with (

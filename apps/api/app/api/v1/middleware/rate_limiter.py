@@ -6,14 +6,16 @@ by user id, GAIA's web server by the address presenting INTERNAL_API_TOKEN
 the bucket; authentication never reads it.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 import ipaddress
 import math
 import time
+from typing import cast, override
 
 from fastapi import FastAPI
-from fastapi.responses import UJSONResponse
+from fastapi.responses import JSONResponse
 from fastapi.routing import iter_route_contexts
 from limits import RateLimitItem, RateLimitItemPerMinute
 from limits.errors import StorageError
@@ -44,6 +46,7 @@ from app.db.redis import redis_cache
 from app.models.user_models import AuthenticatedUser
 from app.schemas.errors import ErrorEnvelope, error_response
 from app.utils.auth_utils import carries_internal_token
+from app.utils.callables import SameSignature
 from app.utils.loggable_path import loggable_request_path
 from shared.py.wide_events import log
 
@@ -112,12 +115,25 @@ def request_charges(request: Request) -> list[BucketCharge]:
     return charges
 
 
-def build_limiter(storage_uri: str) -> Limiter:
+class RouteLimiter(Limiter):
+    """slowapi's limiter, whose limit decorator keeps the route's signature."""
+
+    def route(
+        self, limit_value: str, key_func: Callable[[Request], str] | None = None
+    ) -> SameSignature:
+        """Limit one route to limit_value per key, by default per viewer_ip."""
+        # slowapi types limit as returning a bare Callable; it wraps with functools.wraps.
+        return cast(SameSignature, self.limit(limit_value, key_func=key_func))
+
+
+def build_limiter(storage_uri: str) -> RouteLimiter:
     """Build the limiter: per-route decorator limits, keyed on viewer_ip, against storage_uri."""
     # Without the fallback, slowapi hands a storage ConnectionError to its 429
     # handler, which crashes on exc.detail; with it, each replica counts in
     # memory until the storage answers a ping again.
-    return Limiter(key_func=viewer_ip, storage_uri=storage_uri, in_memory_fallback_enabled=True)
+    return RouteLimiter(
+        key_func=viewer_ip, storage_uri=storage_uri, in_memory_fallback_enabled=True
+    )
 
 
 # Redis-backed, not slowapi's in-memory default: every replica has to count
@@ -165,12 +181,12 @@ def _retry_after_seconds(request: Request) -> int | None:
     upper bound when storage cannot answer. Read the limiter off request.app.state
     — the module-level one queries a storage that never saw the request.
     """
-    current_limit: tuple[RateLimitItem, list[str]] | None = getattr(
-        request.state, "view_rate_limit", None
+    current_limit = cast(
+        "tuple[RateLimitItem, list[str]] | None", getattr(request.state, "view_rate_limit", None)
     )
     if current_limit is None:
         return None
-    request_limiter: Limiter = request.app.state.limiter
+    request_limiter = cast("Limiter", request.app.state.limiter)
     window, identifiers = current_limit
     try:
         reset_time, _remaining = request_limiter.limiter.get_window_stats(window, *identifiers)
@@ -179,7 +195,7 @@ def _retry_after_seconds(request: Request) -> int | None:
     return max(1, math.ceil(reset_time - time.time()))
 
 
-def _refusal(request: Request, message: str) -> UJSONResponse:
+def _refusal(request: Request, message: str) -> JSONResponse:
     """Render a rate-limit refusal as the envelope, with a real Retry-After."""
     retry_after = _retry_after_seconds(request)
     log.warning(
@@ -198,7 +214,7 @@ def _refusal(request: Request, message: str) -> UJSONResponse:
     )
 
 
-def rate_limit_handler(request: Request, exc: RateLimitExceeded) -> UJSONResponse:
+def rate_limit_handler(request: Request, exc: RateLimitExceeded) -> JSONResponse:
     """Answer a per-route decorator limit's refusal the way the bucket middleware answers its own.
 
     Deliberately sync: slowapi answers a decorator limit through sync_check_limits,
@@ -210,13 +226,14 @@ def rate_limit_handler(request: Request, exc: RateLimitExceeded) -> UJSONRespons
 class RateLimitMiddleware(BaseHTTPMiddleware):
     """Charge each routed request to its caller's bucket; refuse it once one is exhausted."""
 
+    @override
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         """Count this request against its caller's ceilings, then hand it to the route."""
         if request.url.path in _PROBE_PATHS:
             return await call_next(request)
 
-        app: FastAPI = request.app
-        limiter_for_app: Limiter = app.state.limiter
+        app = cast("FastAPI", request.app)
+        limiter_for_app = cast("Limiter", app.state.limiter)
         if not limiter_for_app.enabled or settings.DEV_UNLIMITED_RATE_LIMITS:
             return await call_next(request)
 

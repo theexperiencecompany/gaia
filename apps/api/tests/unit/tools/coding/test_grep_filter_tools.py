@@ -16,9 +16,10 @@ from unittest.mock import AsyncMock, patch
 
 from langchain_core.runnables import RunnableConfig
 import pytest
+from tests.helpers import last_await
 
 from app.agents.tools.coding import _filter
-from app.agents.tools.coding._filter import _cap, _resolve_binary, _run, run_file_filter
+from app.agents.tools.coding._filter import FilterSpec, _cap, _resolve_binary, _run, run_file_filter
 from app.agents.tools.coding.grep_tool import grep
 from app.constants.offload import FILTER_MAX_MEMORY_BYTES, MAX_FILTER_OUTPUT_CHARS
 from app.services.storage import JuiceFSUnavailable
@@ -212,12 +213,11 @@ def test_resolve_binary_known_is_absolute() -> None:
 async def test_run_file_filter_bad_path_is_error() -> None:
     out = await run_file_filter(
         config=CONFIG,
-        binary="grep",
         args=["-n", "-e", "x", "--"],
         path="",
-        ok_returncodes=(0, 1),
-        empty_message="(no matches)",
-        error_label="grep",
+        spec=FilterSpec(
+            binary="grep", ok_returncodes=(0, 1), empty_message="(no matches)", error_label="grep"
+        ),
     )
     assert out.startswith("Error:")
 
@@ -225,12 +225,11 @@ async def test_run_file_filter_bad_path_is_error() -> None:
 async def test_run_file_filter_workspace_root_rejected_clearly() -> None:
     out = await run_file_filter(
         config=CONFIG,
-        binary="grep",
         args=["-n", "-e", "x", "--"],
         path="/workspace",
-        ok_returncodes=(0, 1),
-        empty_message="(no matches)",
-        error_label="grep",
+        spec=FilterSpec(
+            binary="grep", ok_returncodes=(0, 1), empty_message="(no matches)", error_label="grep"
+        ),
     )
     assert out.startswith("Error:") and out.strip() != "Error:"
 
@@ -241,12 +240,14 @@ async def test_run_file_filter_file_not_found_is_error() -> None:
     ):
         out = await run_file_filter(
             config=CONFIG,
-            binary="grep",
             args=["-n", "-e", "x", "--"],
             path="g/x.jsonl",
-            ok_returncodes=(0, 1),
-            empty_message="(no matches)",
-            error_label="grep",
+            spec=FilterSpec(
+                binary="grep",
+                ok_returncodes=(0, 1),
+                empty_message="(no matches)",
+                error_label="grep",
+            ),
         )
     assert out == "Error: g/x.jsonl"
 
@@ -257,12 +258,14 @@ async def test_run_file_filter_surfaces_juicefs_unavailable() -> None:
     ):
         out = await run_file_filter(
             config=CONFIG,
-            binary="grep",
             args=["-n", "-e", "x", "--"],
             path="x.jsonl",
-            ok_returncodes=(0, 1),
-            empty_message="(no matches)",
-            error_label="grep",
+            spec=FilterSpec(
+                binary="grep",
+                ok_returncodes=(0, 1),
+                empty_message="(no matches)",
+                error_label="grep",
+            ),
         )
     assert "Error running grep" in out and "no mount" in out
 
@@ -271,12 +274,14 @@ async def test_run_file_filter_happy_path(tmp_path: Path) -> None:
     with _mock_resolve(_log(tmp_path)):
         out = await run_file_filter(
             config=CONFIG,
-            binary="grep",
             args=["-n", "-e", "ERROR", "--"],
             path="run.log",
-            ok_returncodes=(0, 1),
-            empty_message="(no matches)",
-            error_label="grep",
+            spec=FilterSpec(
+                binary="grep",
+                ok_returncodes=(0, 1),
+                empty_message="(no matches)",
+                error_label="grep",
+            ),
         )
     assert out.strip() == "2:ERROR boom"
 
@@ -287,15 +292,17 @@ async def test_run_file_filter_resolves_relative_paths_against_the_session_dir()
     with patch.object(_filter, "resolve_user_file", mock_resolve):
         await run_file_filter(
             config=CONFIG,
-            binary="grep",
             args=["-n", "-e", "ERROR", "--"],
             path="run.log",
-            ok_returncodes=(0, 1),
-            empty_message="(no matches)",
-            error_label="grep",
+            spec=FilterSpec(
+                binary="grep",
+                ok_returncodes=(0, 1),
+                empty_message="(no matches)",
+                error_label="grep",
+            ),
         )
 
-    user_arg, rel_arg = mock_resolve.await_args.args
+    user_arg, rel_arg = last_await(mock_resolve).args
     assert user_arg == "u1"
     assert rel_arg == "sessions/c1/run.log"
 
@@ -349,3 +356,35 @@ async def test_grep_tool_alternation_also_works_case_sensitively(tmp_path: Path)
     with _mock_resolve(f):
         out = await grep.ainvoke({"pattern": "job|recruit", "path": "mail.jsonl"}, config=CONFIG)
     assert out.splitlines() == ['1:{"subject": "New job"}', '3:{"subject": "recruit now"}']
+
+
+async def test_grep_tool_reports_no_matches_for_a_miss(tmp_path: Path) -> None:
+    """Grep exits 1 on a miss, which must read as an answer and not as an error."""
+    with _mock_resolve(_log(tmp_path)):
+        out = await grep.ainvoke({"pattern": "zzz", "path": "run.log"}, config=CONFIG)
+
+    assert out == "(no matches)"
+
+
+async def test_a_failed_filter_run_is_logged_under_its_tool(tmp_path: Path) -> None:
+    with (
+        _mock_resolve(_log(tmp_path)),
+        patch.object(_filter, "_run", AsyncMock(side_effect=RuntimeError("boom"))),
+        patch.object(_filter, "log") as log,
+    ):
+        await grep.ainvoke({"pattern": "x", "path": "run.log"}, config=CONFIG)
+
+    assert log.error.call_args.kwargs["tool_name"] == "grep"
+
+
+async def test_run_file_filter_hands_the_spec_to_the_run(tmp_path: Path) -> None:
+    spec = FilterSpec(binary=PY, ok_returncodes=(0,), empty_message="nothing", error_label="py")
+
+    with _mock_resolve(tmp_path / "f"):
+        empty = await run_file_filter(config=CONFIG, args=["-c", "pass"], path="f", spec=spec)
+        failed = await run_file_filter(
+            config=CONFIG, args=["-c", "raise SystemExit(2)"], path="f", spec=spec
+        )
+
+    assert empty == "nothing"
+    assert failed == "py exited with code 2"

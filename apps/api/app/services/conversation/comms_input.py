@@ -43,6 +43,9 @@ from app.constants.conversation import (
 from app.models.artifact_models import ArtifactCard
 from app.models.chat_models import ReactionBy, tool_fields
 from app.models.conversation_log_models import (
+    ApprovalDecided,
+    ApprovalRequested,
+    BargeIn,
     Batch,
     LoggedEntry,
     MadeInApp,
@@ -50,11 +53,13 @@ from app.models.conversation_log_models import (
     Reply,
     ReplySettled,
     StopRequested,
+    TodoWoke,
     UserMessage,
     WaitMet,
     WorkFinished,
     WorkflowFired,
     WorkOutcome,
+    WorkStarted,
 )
 from app.utils.timezone import age_since
 from shared.py.conversation_wire import FailureReason, ToolDataEntry
@@ -89,7 +94,8 @@ def verbatim_message_ids(
             before = seq if isinstance(seq, int) else None
             if any(after < r and (before is None or r < before) for r in replies):
                 kept.update(words)
-            after, words = (before if before is not None else after), []
+            after = before if before is not None else after
+            words = []
         elif isinstance(message, AIMessage) and message.text and message.id is not None:
             words.append(message.id)
     return sorted(kept)
@@ -190,6 +196,20 @@ def _note_text(logged: LoggedEntry) -> str | None:
         # A dead holder's open reply is settled failed by recovery.
         case ReplySettled(failure=FailureReason.SERVER_RESTART):
             note = SERVER_RESTART_NOTE
+        case (
+            UserMessage()
+            | StopRequested()
+            | BargeIn()
+            | WorkflowFired()
+            | TodoWoke()
+            | WorkStarted()
+            | ApprovalRequested()
+            | ApprovalDecided()
+            | WorkFinished()
+            | Reply()
+            | ReplySettled()
+        ):
+            pass
     return note
 
 

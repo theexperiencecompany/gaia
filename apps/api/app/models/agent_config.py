@@ -72,7 +72,7 @@ class AgentConfigurable(TypedDict, total=False):
     This is the one place the bag is described. Anything an agent, tool,
     middleware or node expects to find in ``configurable`` is declared here, so
     a reader can answer "what is actually in this thing" without grepping, and
-    mypy rejects a subscript for a key nobody writes.
+    ty rejects a subscript for a key nobody writes.
 
     ``total=False`` is the honest shape, not a shortcut. ``build_agent_config``
     is the main producer and fills nearly all of it, but several paths
@@ -104,9 +104,9 @@ class AgentConfigurable(TypedDict, total=False):
     conversation_id: str
     user_id: str | None
     email: str | None
-    user_name: str
+    user_name: str | None
     #: IANA home zone, DST-aware. Read via ``home_timezone_from_config``.
-    user_timezone: str
+    user_timezone: str | None
     #: The user's own recent turns, verbatim and oldest first. The HIL intent
     #: judge grounds gated calls against these, so they are never an agent's
     #: paraphrase of the request.
@@ -137,7 +137,7 @@ class AgentConfigurable(TypedDict, total=False):
     #: One id for the WHOLE user turn, minted at the top-level
     #: ``build_agent_config`` call and inherited by every child agent, so the
     #: accounting middleware's token ceiling binds across the tree.
-    root_request_id: str
+    root_request_id: str | None
     #: The run tree's AnalyticsContext dump, acting as the agent: stamped at the
     #: root from what started the turn and inherited whole, so a queued or
     #: resumed run is still attributed to it. Read via run_analytics_context.

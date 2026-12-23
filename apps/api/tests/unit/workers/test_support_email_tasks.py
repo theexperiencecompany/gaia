@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
 from arq import Retry
+from arq.worker import Function
 import pytest
 
 from app.constants.email import (
@@ -23,6 +24,7 @@ from app.services.email.support_delivery import enqueue_support_emails
 from app.utils.redis_utils import RedisPoolManager
 from app.worker import TASK_FUNCTIONS
 from app.workers.tasks.support_email_tasks import send_support_team_email, send_support_user_email
+from tests.helpers import last_await
 
 REQUEST_ID = "5c1f9a52-0000-4000-8000-000000000001"
 TICKET_ID = "GAIA-20260320-ABCD1234"
@@ -133,7 +135,7 @@ class TestUserEmailJob:
 
         await send_support_user_email({}, REQUEST_ID)
 
-        assert "Thanks for reaching out, User" in provider.await_args.args[0].html
+        assert "Thanks for reaching out, User" in last_await(provider).args[0].html
 
     async def test_a_missing_request_fails_loud_and_sends_nothing(self, stored_request, provider):
         stored_request.get.return_value = None
@@ -208,5 +210,9 @@ class TestEnqueue:
     def test_both_jobs_are_registered_with_the_worker_under_the_names_they_are_enqueued_by(self):
         registered = {getattr(f, "name", None): f for f in TASK_FUNCTIONS}
 
-        assert registered[SUPPORT_TEAM_EMAIL_TASK].max_tries == SUPPORT_EMAIL_MAX_TRIES
-        assert registered[SUPPORT_USER_EMAIL_TASK].max_tries == SUPPORT_EMAIL_MAX_TRIES
+        task = registered[SUPPORT_TEAM_EMAIL_TASK]
+        assert isinstance(task, Function)
+        assert task.max_tries == SUPPORT_EMAIL_MAX_TRIES
+        task = registered[SUPPORT_USER_EMAIL_TASK]
+        assert isinstance(task, Function)
+        assert task.max_tries == SUPPORT_EMAIL_MAX_TRIES

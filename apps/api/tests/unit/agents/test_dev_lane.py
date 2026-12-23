@@ -494,6 +494,7 @@ class TestAFailedAttemptOnTheEndpoint:
         assert isinstance(llm.request_timeout, httpx.Timeout)
         read = llm.request_timeout.read
         assert read is not None
+        assert isinstance(read, (int, float))
         assert read * LLM_RETRY_MAX_ATTEMPTS < LLM_INVOKE_TIMEOUT_SECONDS
 
     def test_an_unreachable_endpoint_gives_up_before_a_slow_reply_would(self) -> None:
@@ -505,6 +506,8 @@ class TestAFailedAttemptOnTheEndpoint:
         connect, read = llm.request_timeout.connect, llm.request_timeout.read
         assert connect is not None
         assert read is not None
+        assert isinstance(connect, (int, float))
+        assert isinstance(read, (int, float))
         assert connect < read
 
 

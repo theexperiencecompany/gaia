@@ -17,7 +17,7 @@ nx dev api
 nx lint api                            # ruff check
 nx run api:lint:fix                    # ruff check --fix
 nx format api                          # ruff format
-nx type-check api                      # mypy app --ignore-missing-imports
+nx type-check api                      # ty check apps/api
 
 # Tests (see Testing section below)
 nx test api                            # unit + integration, 4 workers
@@ -71,7 +71,7 @@ Tool-use validity is not a hook: `ainvoke_llm`/`invoke_llm` pass every message l
 
 ## Code Style
 
-- All functions and methods require full type annotations (enforced by mypy).
+- All functions and methods require full type annotations (enforced by ty).
 - No inline imports — all imports at the top of the file.
 - Use `ruff` for linting and formatting (not black/flake8/isort).
 - Raise `AppError` (from `app/utils/errors.py`) for domain errors — it serializes to a structured JSON response automatically.
@@ -93,7 +93,7 @@ After every `.py` edit, a PostToolUse hook runs `uv run --project apps/api --gro
 
 What the hook does NOT fix, you handle:
 
-- **Type errors** — `nx type-check api` (mypy strict). Add the missing annotation or correct the type. Use `Any` only for genuinely untyped third-party code.
+- **Type errors** — `nx type-check api` (ty, every rule an error). Add the missing annotation or correct the type. Use `Any` only for genuinely untyped third-party code.
 - **Lint warnings ruff can't auto-resolve** — `nx lint api`, read the rule, fix the cause.
 
 Python 3.11+: use modern syntax (`X | Y` unions, `match` statements).
@@ -241,7 +241,7 @@ async def get_todo(todo_id: str, user_id: str) -> TodoDocument | None:
 
 ## Type Safety
 
-Every value has a real, precise type — parameters, return types, class attributes, local variables, collection elements. `Any` and unparametrized generics (`dict`, `list`, `Callable` with no type arguments) are exactly as unsafe as no annotation at all: they satisfy mypy without adding any real protection. This is not just an endpoint/service concern — it applies everywhere in the codebase.
+Every value has a real, precise type — parameters, return types, class attributes, local variables, collection elements. `Any` and unparametrized generics (`dict`, `list`, `Callable` with no type arguments) are exactly as unsafe as no annotation at all: they satisfy the checker without adding any real protection. This is not just an endpoint/service concern — it applies everywhere in the codebase.
 
 ### 1. Every parameter and return type is real and specific, not just the return
 
@@ -253,7 +253,7 @@ def apply_discount(order: dict[str, Any]) -> float:
     return order["subtotal"] * (1 - order.get("discount_pct", 0))
 
 
-# correct — mypy catches a missing field or a typo'd key at every call site
+# correct — ty catches a missing field or a typo'd key at every call site
 class Order(BaseModel):
     subtotal: float
     discount_pct: float = 0.0
@@ -320,7 +320,7 @@ async def get_assignee(todo_id: str) -> str | None:
     return data.get("assignee_id")
 
 
-# correct — real attribute access; a typo'd field name is a mypy error, not
+# correct — real attribute access; a typo'd field name is a ty error, not
 # a silent None at runtime
 async def get_assignee(todo_id: str) -> str | None:
     doc = await todo_repository.get(todo_id)
@@ -337,7 +337,7 @@ def set_status(todo: TodoDocument, status: str) -> None:
     todo.status = status
 
 
-# correct — mypy rejects a typo or an invalid value at the call site
+# correct — ty rejects a typo or an invalid value at the call site
 class TodoStatus(str, Enum):
     TODO = "todo"
     IN_PROGRESS = "in_progress"
@@ -351,7 +351,7 @@ def set_status(todo: TodoDocument, status: TodoStatus) -> None:
 ### 6. TypedDict vs Pydantic — pick by whether the boundary needs validation
 
 - `BaseModel`: crosses a validation/serialization boundary (API request/response, DB document, anything built from untrusted or external input).
-- `TypedDict`: a pure in-process shape contract with no need for runtime validation/coercion — cheaper, still fully checked by mypy.
+- `TypedDict`: a pure in-process shape contract with no need for runtime validation/coercion — cheaper, still fully checked by ty.
 
 ### 7. Class attributes and instance state are typed too, not just function signatures
 
@@ -408,7 +408,7 @@ If the wrapper's own call pattern (e.g. a two-step decorator factory) genuinely 
 
 ### 10. Never use a `TYPE_CHECKING`-guarded import to route around a circular import
 
-A circular import is a real architectural problem — two modules that need each other. Hiding it behind `if TYPE_CHECKING:` (plus a string forward-reference) makes mypy happy without fixing anything: the cycle still exists, it's just invisible to anyone not specifically checking import order, and it signals "this dependency direction is wrong" to nobody. Fix the actual dependency instead.
+A circular import is a real architectural problem — two modules that need each other. Hiding it behind `if TYPE_CHECKING:` (plus a string forward-reference) makes ty happy without fixing anything: the cycle still exists, it's just invisible to anyone not specifically checking import order, and it signals "this dependency direction is wrong" to nobody. Fix the actual dependency instead.
 
 ```python
 # wrong — TYPE_CHECKING import hides a real circular dependency; the cycle is
@@ -469,7 +469,7 @@ Stop before forcing full type safety through:
 - A change to data actually returned to an external consumer (frontend contract, external API caller, another service) — that's a product decision, not a typing fix.
 - Rewriting a third-party library's call signature or a framework's calling convention.
 - A change that ripples across more files than can be reviewed and verified in one pass.
-- Anything whose correctness can't be confirmed by running the real test suite — "mypy is happy" is not proof; "the tests still pass and I can explain why" is.
+- Anything whose correctness can't be confirmed by running the real test suite — "ty is happy" is not proof; "the tests still pass and I can explain why" is.
 
 A narrower type that's provably correct beats a "complete" one that required guessing.
 
@@ -498,9 +498,9 @@ Then annotate what it *is*, and pick the type that actually declares the methods
 
 ### 17. Prove the tightened annotation can fail
 
-mypy passing before *and* after a "tightening" proves nothing changed — a decorative annotation is as green as a load-bearing one. Same rule as tests: if it cannot fail, it is not doing work.
+ty passing before *and* after a "tightening" proves nothing changed — a decorative annotation is as green as a load-bearing one. Same rule as tests: if it cannot fail, it is not doing work.
 
-Write a throwaway probe, run mypy on it, confirm it errors, delete it:
+Write a throwaway probe, run ty on it, confirm it errors, delete it:
 
 ```python
 # _typeprobe.py — delete after running
@@ -661,7 +661,7 @@ Self-host sets `local_workspace`: files live in a Docker volume. Code runs in lo
 
 ## Pre-commit Hooks & Security Scanners
 
-The API pre-commit config (`.pre-commit-config.yaml`) runs the fast per-file checks at commit: **ruff**, **ruff-format**, **mypy** and **gaia-python-lints** on the staged files (the custom AST rules in `tools/lints/` — route contract, no service classes, wide-events logging).
+The API pre-commit config (`.pre-commit-config.yaml`) runs the fast per-file checks at commit: **ruff**, **ruff-format**, **gaia-python-lints** on the staged files, and **ty** over the whole API (the custom AST rules in `tools/lints/` — route contract, no service classes, wide-events logging).
 
 ### Bandit
 
@@ -698,7 +698,7 @@ nx run-many -t lint --projects=web,desktop
 - **`app/core/lazy_loader.py` `providers` is a global singleton** — unique provider names are critical. Use UUID suffixes in tests to avoid cross-test pollution (the registry is never reset between tests).
 - **LangGraph checkpointer**: Uses PostgreSQL (`langgraph-checkpoint-postgres`) in production, falls back to in-memory `InMemorySaver` if the checkpointer manager is unavailable.
 - **Background memory storage**: memory ingestion (`memory_node.py`) is fire-and-forget on the end-of-graph hook. Spawn it — and all fire-and-forget work — via `spawn_background_task()` (`app/utils/background_tasks.py`) so the task isn't garbage-collected mid-flight (see Anti-Patterns).
-- **`UJSONResponse`** is the default response class (faster JSON serialization), and `error_response` (`app/schemas/errors.py`) uses it too — success and failure bodies go through one serializer so they cannot drift. The dump is in JSON mode, so an error may carry a datetime or a UUID.
+- **Every error body goes through `error_response`** (`app/schemas/errors.py`), dumped in JSON mode, so an error may carry a datetime or a UUID. Success bodies are serialized by FastAPI straight from the response model.
 - **The exception handlers live in `app/core/exception_handlers.py`**, registered by `register_exception_handlers` on the FastAPI app. A crash is converted to the envelope by `UnhandledExceptionMiddleware` *inside* CORS; the handler Starlette runs in `ServerErrorMiddleware` is a last resort, and its body is unreadable cross-origin by construction.
 - **`ENABLE_LAZY_LOADING=true`** (default) means startup blocks until services initialize. Setting it to `false` makes the server start immediately and warm up in the background — safe for requests because `LazyLoader` uses per-provider locks.
 - **Context-assembly sections are the one deliberate exception to "fail loud" (root `CLAUDE.md`).** Every fetcher in `app/agents/context/fetchers.py` catches broadly and returns `""` instead of raising — a context section is enrichment, and failing a user's whole turn because a memory recall or a knowledge-base lookup timed out trades a degraded answer for no answer. The exception is narrow and enforced: only these fetchers and `assemble_context`'s outer catch swallow; every swallow still calls `log.warning`/`log.error` so the failure is visible in the wide event, and a persistent failure degrades to a byte-stable empty block rather than a different one every call (which would itself invalidate the prompt cache). Do not generalize this pattern to other services — see `app/agents/context/fetchers.py`'s module docstring for the full reasoning.

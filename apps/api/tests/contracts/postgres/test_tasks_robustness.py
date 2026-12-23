@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, tzinfo
+from typing import Self
 from unittest.mock import patch
 
 import pytest
@@ -46,8 +47,8 @@ async def _state_after(task_id: str, wait: timedelta) -> TaskState:
 
     class _Later(datetime):
         @classmethod
-        def now(cls, tz: object = None) -> datetime:  # type: ignore[override]  # stands in for datetime.now
-            return later.astimezone(tz)  # type: ignore[arg-type]  # callers pass a tzinfo
+        def now(cls, tz: tzinfo | None = None) -> Self:
+            return cls.fromtimestamp(later.timestamp(), tz)
 
     with patch.object(reading, "datetime", _Later):
         return (await reading.get_task(ME, task_id)).state

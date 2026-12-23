@@ -11,7 +11,7 @@ import asyncio
 from collections.abc import Iterator
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, TypedDict
 from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
 import pytest
@@ -79,6 +79,11 @@ from app.services.hil.prompts import (
 )
 from app.services.integrations.user_integrations import ConnectedIntegration
 from app.utils.artifact_utils import FILE_LINKS
+
+
+class _Missing(TypedDict, total=False):
+    user_id: None
+    query: None
 
 
 def ctx(
@@ -1266,7 +1271,7 @@ class TestASectionDeclinesWhenItsContextIsAbsent:
             assert await build_core_memory_block(ctx(user_id=None)) == ""
 
     @pytest.mark.parametrize("missing", [{"user_id": None}, {"query": None}])
-    async def test_recall_needs_both_a_user_and_a_query(self, missing: dict[str, None]) -> None:
+    async def test_recall_needs_both_a_user_and_a_query(self, missing: _Missing) -> None:
         results = MemorySearchResult(memories=[memory("User likes coffee")], total_count=1)
         with patch("app.memory.engine.memory_engine.recall", AsyncMock(return_value=results)):
             assert await build_memory_recall_block(ctx(**missing)) == ""

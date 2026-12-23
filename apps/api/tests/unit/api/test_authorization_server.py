@@ -1,7 +1,7 @@
 """The root OAuth routes: metadata, resource metadata, registration, revocation and failures."""
 
 import base64
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
@@ -37,6 +37,7 @@ from app.services.connected_apps.access import AccessTokenRecord
 from app.services.connected_apps.grants import HeldCredential
 from app.services.refresh_credential import RetryRecordNotStored
 from tests.connected_app_fakes import client_row, serving_at
+from tests.helpers import last_await
 
 pytestmark = pytest.mark.unit
 
@@ -89,7 +90,7 @@ ACCESS_RECORD = AccessTokenRecord(
 
 
 @asynccontextmanager
-async def _served(routes: list[Route]) -> AsyncIterator[AsyncClient]:
+async def _served(routes: list[Route]) -> AsyncGenerator[AsyncClient]:
     transport = ASGITransport(app=Starlette(routes=routes), raise_app_exceptions=False)
     async with AsyncClient(transport=transport, base_url=ISSUER) as http:
         yield http
@@ -225,7 +226,7 @@ class TestRegistration:
         assert response.status_code == 201
         assert response.json()["scope"] == "gaia:read gaia:write"
         assert stored.await_args is not None
-        assert stored.await_args.args[0].scope == "gaia:read gaia:write"
+        assert last_await(stored).args[0].scope == "gaia:read gaia:write"
 
     async def test_an_app_that_registers_no_redirect_uri_is_refused_not_a_server_error(
         self, server: AsyncClient

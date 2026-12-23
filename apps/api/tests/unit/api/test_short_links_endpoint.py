@@ -43,7 +43,7 @@ from app.services.storage import JuiceFSUnavailable
 from app.utils.errors import AppError
 from app.utils.log_identifiers import hash_short_link_slug
 from tests.conftest import FAKE_USER
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await, present
 
 BASE = "/api/v1/l"
 SLUG = "abcdefghijk"
@@ -111,7 +111,7 @@ class TestRecordOpen:
         assert response.json() == _ENVELOPE.model_dump(mode="json")
         assert response.headers["cache-control"] == "private, no-store"
         known_slug.assert_awaited_once_with(SLUG)
-        ((link, viewer), _) = record.await_args
+        ((link, viewer), _) = present(record.await_args)
         assert link == _LINK
         assert viewer == _SIGNED_OUT
         assert event["short_link"] == {
@@ -131,7 +131,7 @@ class TestRecordOpen:
             del test_app.dependency_overrides[get_optional_user]
 
         assert response.status_code == 200
-        ((_, viewer), _) = record.await_args
+        ((_, viewer), _) = present(record.await_args)
         assert viewer.user_id == FAKE_USER.user_id
         assert viewer.signed_in_as == FAKE_USER.email
 
@@ -161,7 +161,7 @@ class TestRecordOpen:
         with patch(f"{_ENDPOINT}.record_open", AsyncMock(return_value=_ENVELOPE)) as record:
             await unauthed_client.post(f"{BASE}/{SLUG}/opened")
 
-        ((_, viewer), _) = record.await_args
+        ((_, viewer), _) = present(record.await_args)
         assert viewer.user_agent == ""
 
 
@@ -229,7 +229,7 @@ class TestResolveOpens:
         finally:
             del test_app.dependency_overrides[get_optional_user]
 
-        ((_, viewer), _) = resolve.await_args
+        ((_, viewer), _) = present(resolve.await_args)
         assert viewer.user_id == FAKE_USER.user_id
 
 
@@ -486,7 +486,7 @@ class TestEveryRouteThatChecksAViewer:
             del test_app.dependency_overrides[get_optional_user]
 
         assert response.status_code == 403
-        assert openable.await_args.args[1].user_id == FAKE_USER.user_id
+        assert last_await(openable).args[1].user_id == FAKE_USER.user_id
 
 
 class TestDownload:
@@ -567,7 +567,7 @@ class TestShortLinkPdf:
         assert event["short_link"] == {"operation": "pdf", "slug_hash": hash_short_link_slug(SLUG)}
         assert "operation" not in event
         known_slug.assert_awaited_once_with(SLUG)
-        assert openable.await_args.args == (_LINK, _SIGNED_OUT)
+        assert last_await(openable).args == (_LINK, _SIGNED_OUT)
         assert response.content == b"%PDF-1.7"
         assert response.headers["content-type"] == "application/pdf"
         assert response.headers["content-disposition"] == 'attachment; filename="Q3 plan.pdf"'

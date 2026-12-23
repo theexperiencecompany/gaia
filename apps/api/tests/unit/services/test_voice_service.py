@@ -29,6 +29,7 @@ from app.services.voice_service import (
     set_voice_star,
 )
 from app.utils.errors import AppError
+from tests.helpers import last_await
 
 _MOD = "app.services.voice_service"
 USER_ID = "507f1f77bcf86cd799439011"
@@ -129,7 +130,7 @@ class TestFetchElevenlabsVoices:
             )
         ]
         assert seen[0].headers["xi-api-key"] == "el-key"
-        assert cache_miss.await_args.kwargs["value"] == voices
+        assert last_await(cache_miss).kwargs["value"] == voices
 
     async def test_upstream_error_raises_and_is_not_cached(self, mock_settings, cache_miss):
         with (
@@ -278,8 +279,8 @@ class TestGetStarredVoiceIds:
 
         assert await get_starred_voice_ids(USER_ID) == list(DEFAULT_STARRED_VOICE_IDS)
 
-    async def test_returns_stored_list_filtered_to_strings(self, mock_user_repo):
-        mock_user_repo.get.return_value = SimpleNamespace(starred_voice_ids=["a", 42, "b"])
+    async def test_returns_the_stored_list(self, mock_user_repo):
+        mock_user_repo.get.return_value = SimpleNamespace(starred_voice_ids=["a", "b"])
 
         assert await get_starred_voice_ids(USER_ID) == ["a", "b"]
 

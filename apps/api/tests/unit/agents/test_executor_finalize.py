@@ -11,7 +11,7 @@ Session state and the routing logic under test are real.
 """
 
 import asyncio
-from collections.abc import Iterator, Mapping
+from collections.abc import Generator, Iterator, Mapping
 from contextlib import ExitStack, contextmanager
 import dataclasses
 from dataclasses import replace
@@ -76,7 +76,7 @@ from app.services.conversation.work_log import Continuing, WorkReport
 from app.utils.errors import ConversationNotFoundError
 from shared.py.conversation_wire import ImageData, ToolDataEntry
 from shared.py.wide_events import log, log_context
-from tests.helpers import WideEventRecorder
+from tests.helpers import WideEventRecorder, last_await
 from tests.unit.services.conversation.runtime_doubles import Runtime
 
 # The task text the finalize step now receives; forwarded to comms on a cancel.
@@ -159,7 +159,7 @@ class TestACompletedResultIsNeverDiscarded:
 
         await er._finalize_executor_run(_run(RunKind.LIVE), "the answer", "final")
 
-        assert boundaries.logged.await_args.args[1].result_text == "the answer"
+        assert last_await(boundaries.logged).args[1].result_text == "the answer"
 
 
 def _tool_turn(name: str, args: Mapping[str, object], call_id: str) -> list[AnyMessage]:
@@ -187,7 +187,7 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
             async with log_context("executor_finalize_test"):
                 await er._finalize_executor_run(_run(RunKind.QUEUED), "result", "final", ctx)
                 event = dict(log.get())
-        return boundaries.logged.await_args.args[1].review, event
+        return last_await(boundaries.logged).args[1].review, event
 
     @pytest.mark.parametrize("waits", [True, False], ids=["ask", "done"])
     async def test_the_runs_browser_is_settled_before_its_end_is_logged(
@@ -303,8 +303,8 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
         with patch.object(er, "made_in_apps", read):
             _, event = await self._finalize(boundaries, thread)
 
-        assert boundaries.logged.await_args.args[1].made == made
-        assert read.await_args.args[0] == USER_ID
+        assert last_await(boundaries.logged).args[1].made == made
+        assert last_await(read).args[0] == USER_ID
         assert event["executor"]["made_in_apps"] == 1
 
     async def test_a_reading_of_what_was_made_that_fails_keeps_the_review(
@@ -316,7 +316,7 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
         with patch.object(er, "made_in_apps", failing):
             review, event = await self._finalize(boundaries, thread)
 
-        assert boundaries.logged.await_args.args[1].made == ()
+        assert last_await(boundaries.logged).args[1].made == ()
         assert review == OutcomeReview(OutcomeState.DONE, None)
         assert [e["error_type"] for e in event["errors"]] == ["TimeoutError"]
 
@@ -342,7 +342,7 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
         with patch.object(er, "_carry_pending_into_new_run", carry):
             await self._finalize(boundaries, _delegation(outcome="ask"))
 
-        assert boundaries.logged.await_args.args[1].decision_waits is True
+        assert last_await(boundaries.logged).args[1].decision_waits is True
         assert order == ["carried", "finished", "carried"]
         run, ctx = carry.await_args_list[0].args
         assert (run.task_id, ctx is not None) == ("task-1", True)
@@ -357,7 +357,7 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
         with patch.object(er, "thread_state", AsyncMock(return_value={})):
             await er._finalize_executor_run(_run(RunKind.QUEUED), "result", "final", ctx)
 
-        assert boundaries.logged.await_args.args[1].decision_waits is True
+        assert last_await(boundaries.logged).args[1].decision_waits is True
 
     async def test_a_decision_the_run_already_read_leaves_nothing_waiting(
         self, boundaries: _Boundaries
@@ -367,7 +367,7 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
 
         await self._finalize(boundaries, [as_interjection(entry), *_delegation(outcome="ask")])
 
-        assert boundaries.logged.await_args.args[1].decision_waits is False
+        assert last_await(boundaries.logged).args[1].decision_waits is False
 
     @pytest.mark.parametrize(
         "pending",
@@ -383,7 +383,7 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
 
         await self._finalize(boundaries, _delegation(outcome="ask"))
 
-        assert boundaries.logged.await_args.args[1].decision_waits is False
+        assert last_await(boundaries.logged).args[1].decision_waits is False
 
     async def test_a_run_whose_thread_cannot_be_read_does_not_wait_on_a_decision(
         self, boundaries: _Boundaries
@@ -396,7 +396,7 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
                 _run(RunKind.QUEUED), "result", "final", _executor_ctx()
             )
 
-        assert boundaries.logged.await_args.args[1].decision_waits is False
+        assert last_await(boundaries.logged).args[1].decision_waits is False
 
     async def test_an_unreadable_inbox_still_delivers_the_result(
         self, boundaries: _Boundaries
@@ -410,7 +410,7 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
                 _run(RunKind.QUEUED), "result", "final", _executor_ctx()
             )
 
-        logged = boundaries.logged.await_args.args[1]
+        logged = last_await(boundaries.logged).args[1]
         assert (logged.result_text, logged.decision_waits) == ("result", False)
 
     async def test_a_failed_run_does_not_wait_on_a_decision(self, boundaries: _Boundaries) -> None:
@@ -419,7 +419,7 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
 
         await er._finalize_executor_run(_run(RunKind.QUEUED), "boom", "error", _executor_ctx())
 
-        assert boundaries.logged.await_args.args[1].decision_waits is False
+        assert last_await(boundaries.logged).args[1].decision_waits is False
 
     async def test_a_review_that_cannot_read_the_thread_still_delivers_the_result(
         self, boundaries: _Boundaries
@@ -433,8 +433,8 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
                 )
                 event = dict(log.get())
 
-        assert boundaries.logged.await_args.args[1].result_text == "result"
-        assert boundaries.logged.await_args.args[1].review is NOT_REVIEWED
+        assert last_await(boundaries.logged).args[1].result_text == "result"
+        assert last_await(boundaries.logged).args[1].review is NOT_REVIEWED
         assert [(e["msg"], e["error_type"]) for e in event["errors"]] == [
             (f"{LogTag.AGENT} Executor outcome review failed", "ConnectionError")
         ]
@@ -461,7 +461,7 @@ class TestTheRunsDeclaredOutcomeIsCheckedAtFinalize:
 
         await er._finalize_executor_run(_run(RunKind.QUEUED), "result", "final")
 
-        assert boundaries.logged.await_args.args[1].review is NOT_REVIEWED
+        assert last_await(boundaries.logged).args[1].review is NOT_REVIEWED
 
 
 class TestDoneSignalAndOrdering:
@@ -501,7 +501,7 @@ async def test_a_live_run_carries_only_its_sessions_approval_cards_to_work_finis
         ]
     )
     await er._finalize_executor_run(_run(RunKind.LIVE), "the digest", "final")
-    outcome = boundaries.logged.await_args.args[1]
+    outcome = last_await(boundaries.logged).args[1]
     assert [card["tool_name"] for card in outcome.approval_cards] == ["approval_request"]
 
 
@@ -529,10 +529,10 @@ class TestCancelStillCarriesHandedOverWork:
         # A run is started to drain the inbox, seeded (not stuffed) with the ask;
         # the handed-over entry is never retired before a run is durably going to
         # take it, so a crash here cannot strand it.
-        assert boundaries.prepare.await_args.args[1]["task"] == EXECUTOR_CARRY_TASK
+        assert last_await(boundaries.prepare).args[1]["task"] == EXECUTOR_CARRY_TASK
         boundaries.inbox_cls.return_value.retire.assert_not_awaited()
         spawn.assert_awaited_once()
-        assert boundaries.logged.await_args.kwargs == {"cut": er.RunCut.STOPPED}
+        assert last_await(boundaries.logged).kwargs == {"cut": er.RunCut.STOPPED}
 
     async def test_a_run_that_failed_setup_does_not_restart_itself_for_its_pending_work(
         self, boundaries
@@ -807,7 +807,7 @@ class TestFinalizeCarriesOnlyWorkTheThreadNeverTook:
 
         prepare.assert_awaited_once()
         # The run is seeded to drain the inbox, not stuffed with the late work.
-        assert prepare.await_args.args[1]["task"] == EXECUTOR_CARRY_TASK
+        assert last_await(prepare).args[1]["task"] == EXECUTOR_CARRY_TASK
         # e1 was committed to the thread, so it is retired. e2 was not — it stays
         # for the new run's own drain to inject, commit, and retire crash-safely.
         assert still_pending == ["e2"]
@@ -826,7 +826,7 @@ class TestFinalizeCarriesOnlyWorkTheThreadNeverTook:
 
             await er._carry_pending_into_new_run(_run(RunKind.QUEUED), _executor_ctx())
 
-        assert start.await_args.kwargs["continues"] == "task-1"
+        assert last_await(start).kwargs["continues"] == "task-1"
 
     async def test_work_staged_into_a_model_call_that_failed_is_still_carried(self) -> None:
         """BUG: the run marked an entry delivered BEFORE the model call, so a call that then failed left it neither answered nor carried — it sat in Redis until its TTL."""
@@ -846,7 +846,7 @@ class TestFinalizeCarriesOnlyWorkTheThreadNeverTook:
 
         # Seeded to drain; the un-committed entry stays for that drain, never
         # retired before a run exists to take it.
-        assert prepare.await_args.args[1]["task"] == EXECUTOR_CARRY_TASK
+        assert last_await(prepare).args[1]["task"] == EXECUTOR_CARRY_TASK
         assert still_pending == ["e1"]
 
     async def test_a_bare_stop_starts_no_run(self) -> None:
@@ -885,7 +885,7 @@ class TestFinalizeCarriesOnlyWorkTheThreadNeverTook:
             still_pending = [entry.text for entry in await inbox.read()]
 
         spawn.assert_called_once()
-        assert prepare.await_args.args[1]["task"] == EXECUTOR_CARRY_TASK
+        assert last_await(prepare).args[1]["task"] == EXECUTOR_CARRY_TASK
         # Both entries stay in the inbox, each keeping its own tag, for the new
         # run's drain to inject and retire — never stuffed into the seed task.
         assert still_pending == [INTERRUPTION_NOTICE, "book the flight instead"]
@@ -1041,7 +1041,7 @@ class TestARunHandsFinalizeWhatItProduced:
         execute: Any = None,
         prepare: Any = None,
         committed: tuple[str, ...] = (),
-    ) -> Iterator[SimpleNamespace]:
+    ) -> Generator[SimpleNamespace]:
         ctx = _executor_ctx()
         prepare = prepare or AsyncMock(return_value=(ctx, None))
         execute = execute or AsyncMock(return_value=SubagentOutcome(text="all done"))
@@ -1054,7 +1054,7 @@ class TestARunHandsFinalizeWhatItProduced:
             return thread if read_ctx is ctx else []
 
         async def _state_of(read_ctx: SubagentExecutionContext) -> State:
-            return State(messages=await _thread_of(read_ctx))
+            return State(messages=[*await _thread_of(read_ctx)])
 
         with ExitStack() as stack:
             enter = stack.enter_context
@@ -1081,7 +1081,7 @@ class TestARunHandsFinalizeWhatItProduced:
 
     @staticmethod
     def _delivered(deliver: AsyncMock) -> tuple[str, str]:
-        run, outcome = deliver.await_args.args
+        run, outcome = last_await(deliver).args
         assert run.stream_id == "s1"
         return outcome.result_text, outcome.result_type
 
@@ -1180,8 +1180,8 @@ async def test_a_stopped_run_reports_who_stopped_it(
         patch.object(er, "work_cards", new=AsyncMock(return_value=FoldedCards())),
     ):
         await er._log_work_finished(run, stopped, cut=er.RunCut(cut) if cut else None)
-    report = record.await_args.args[4]
-    assert record.await_args.args[3] is WorkOutcome.CANCELLED
+    report = last_await(record).args[4]
+    assert last_await(record).args[3] is WorkOutcome.CANCELLED
     assert report.text == getattr(conversation_constants, said)
 
 
@@ -1207,7 +1207,7 @@ async def test_only_a_run_that_ended_asking_leaves_its_work_awaiting_the_users_a
         patch.object(er, "work_cards", new=AsyncMock(return_value=FoldedCards())),
     ):
         await er._log_work_finished(_run(RunKind.LIVE), finished, cut=None)
-    assert record.await_args.args[4].awaits_decision is awaits
+    assert last_await(record).args[4].awaits_decision is awaits
 
 
 class TestWhatAStopCancels:
@@ -1217,7 +1217,7 @@ class TestWhatAStopCancels:
 
         await er._finalize_executor_run(_run(RunKind.LIVE), "the answer", "final")
 
-        assert boundaries.logged.await_args.args[1].was_cancelled is False
+        assert last_await(boundaries.logged).args[1].was_cancelled is False
 
     async def test_a_stopped_run_is_cancelled_when_its_own_stream_was_told_to_stop(
         self, boundaries
@@ -1229,7 +1229,7 @@ class TestWhatAStopCancels:
             _run(RunKind.LIVE), "partial", "final", cut=er.RunCut.STOPPED
         )
 
-        assert boundaries.logged.await_args.args[1].was_cancelled is True
+        assert last_await(boundaries.logged).args[1].was_cancelled is True
         boundaries.stop_requested.assert_awaited_once_with("s1")
 
     async def test_finalizing_drops_the_runs_session(self, boundaries) -> None:
@@ -1316,7 +1316,7 @@ class TestARunsEndIsLoggedAsItEnded:
 
         logged = await self._log(_run(RunKind.LIVE), outcome)
 
-        note = logged.record.await_args.args[4].note
+        note = last_await(logged.record).args[4].note
         assert note == outcome_delivery_note(OutcomeState.SCHEDULE, None)
         assert note != outcome_delivery_note(None, None)
 
@@ -1330,7 +1330,7 @@ class TestARunsEndIsLoggedAsItEnded:
 
         logged = await self._log(_run(RunKind.LIVE), outcome)
 
-        report = logged.record.await_args.args[4]
+        report = last_await(logged.record).args[4]
         assert report.note == outcome_delivery_note(None, None, asked=True)
         assert "waits on their answer" in report.note
         assert report.awaits_decision is True
@@ -1346,7 +1346,7 @@ class TestARunsEndIsLoggedAsItEnded:
 
         logged = await self._log(run, outcome)
 
-        assert logged.record.await_args.kwargs == {"continued_by_decision": False}
+        assert last_await(logged.record).kwargs == {"continued_by_decision": False}
 
     @pytest.mark.parametrize(
         ("result_type", "cancelled", "cut", "ended_as"),
@@ -1367,7 +1367,7 @@ class TestARunsEndIsLoggedAsItEnded:
 
         logged = await self._log(_run(RunKind.LIVE), outcome, cut=cut)
 
-        assert logged.record.await_args.args[3] is ended_as
+        assert last_await(logged.record).args[3] is ended_as
 
     @pytest.mark.parametrize("task_id", [None, ""])
     async def test_a_run_with_no_logged_work_logs_nothing(self, task_id: str | None) -> None:
@@ -1419,7 +1419,7 @@ class TestFinalizeOnlyReviewsAFinalAnswer:
             await er._finalize_executor_run(_run(RunKind.LIVE), "boom", "error", _executor_ctx())
 
         review.assert_not_awaited()
-        assert boundaries.logged.await_args.args[1].review == NOT_REVIEWED
+        assert last_await(boundaries.logged).args[1].review == NOT_REVIEWED
 
     async def test_a_final_answer_without_a_context_is_not_reviewed(self, boundaries) -> None:
         with patch.object(er, "_review_outcome", new_callable=AsyncMock) as review:
@@ -1445,7 +1445,7 @@ class TestStartingACarryRun:
             )
 
         assert started is False
-        task_id = prepare.await_args.args[3]
+        task_id = last_await(prepare).args[3]
         carried.assert_awaited_once_with("conv-1", USER_ID, task_id, None)
         release.assert_awaited_once_with("conv-1", "s9", task_id)
         teardown.assert_called_once_with("s9")
@@ -1465,7 +1465,7 @@ class TestStartingACarryRun:
             )
 
         assert started is True
-        task_id = prepare.await_args.args[3]
+        task_id = last_await(prepare).args[3]
         carried.assert_awaited_once_with("conv-1", USER_ID, task_id, Continuing("t-asked"))
         spawn.assert_called_once_with(prepared, "conv-1")
 
@@ -1489,7 +1489,7 @@ class TestARunPausedAtItsTimeSlot:
             await er._finalize_executor_run(_run(RunKind.LIVE), "", "final", cut=er.RunCut.PAUSED)
 
         carry.assert_not_awaited()
-        assert boundaries.logged.await_args.kwargs["cut"] is er.RunCut.PAUSED
+        assert last_await(boundaries.logged).kwargs["cut"] is er.RunCut.PAUSED
 
     async def test_its_browser_stays_open_for_the_run_that_continues_it(self, boundaries) -> None:
         """A paused run's end read as a Stop: after_run released the browser its continuation resumes on."""
@@ -1509,7 +1509,7 @@ class TestARunPausedAtItsTimeSlot:
             cut = await er.run_executor_background(run=run, task="the task", configurable={})
 
         assert cut is er.RunCut.PAUSED
-        conversation_id, item = queued.await_args.args
+        conversation_id, item = last_await(queued).args
         assert conversation_id == run.conversation_id
         assert (item["task"], item["task_id"], item["resumes"]) == ("the task", run.task_id, True)
         assert item["task_run_id"] == "exec-9"

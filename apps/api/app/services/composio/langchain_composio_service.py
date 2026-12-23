@@ -7,7 +7,9 @@ import keyword
 import re
 import types
 import typing as t
+from typing import override
 
+from composio import Composio
 from composio.core.models.tools import ToolExecutionResponse
 from composio.core.provider import AgenticProvider, AgenticProviderExecuteFn
 from composio.core.provider.base import BaseProviderConfig
@@ -227,10 +229,6 @@ def _reinstate_original_argument_names(
     return request
 
 
-_P = t.ParamSpec("_P")
-_R = t.TypeVar("_R")
-
-
 class ValidationFailure(t.TypedDict):
     """The failure result a tool call with invalid arguments returns instead of raising."""
 
@@ -255,24 +253,17 @@ def _argument_failure(tool: object, tool_input: object) -> ValidationFailure | N
     return None
 
 
-def _validation_failure_as_result(
-    run: t.Callable[_P, _R],
-) -> t.Callable[_P, _R | ValidationFailure]:
-    """Wrap a tool's run so invalid arguments come back as a failure result, not a raise."""
-
-    def wrapper(*args: _P.args, **kwargs: _P.kwargs) -> _R | ValidationFailure:
-        # Unmutated: this wraps run at class definition, before mutmut can switch a
-        # mutant in; run(self, tool_input, ...) always gets both positionally.
-        failure = _argument_failure(args[0], args[1])  # pragma: no mutate
-        return run(*args, **kwargs) if failure is None else failure  # pragma: no mutate
-
-    return wrapper
-
-
 class StructuredTool(BaseStructuredTool):
     """StructuredTool that returns a structured failure instead of raising on invalid args."""
 
-    run = _validation_failure_as_result(BaseStructuredTool.run)
+    @override
+    def run(self, tool_input: str | dict[str, object], *args: object, **kwargs: object) -> object:
+        """Run the tool, handing invalid arguments back as a failure result."""
+        failure = _argument_failure(self, tool_input)
+        if failure is not None:
+            return failure
+        run = t.cast("t.Callable[..., object]", super().run)
+        return run(tool_input, *args, **kwargs)
 
 
 class LangchainProvider(
@@ -415,7 +406,7 @@ class LangchainProvider(
                 return self._handle_dead_connected_account(tool, toolkit, run_metadata, str(e))
 
             _log_invocation_outcome(tool, toolkit, user_id, result)
-            return result
+            return t.cast(dict[str, object], result)
 
         parameters = get_signature_format_from_schema_params(
             schema_params=t.cast(dict[str, object], schema_params)
@@ -438,7 +429,7 @@ class LangchainProvider(
         )
         # typeshed does not declare __signature__ on FunctionType, but inspect.signature()
         # honours it at runtime — that is how the tool's schema is advertised to LangChain.
-        action_func.__signature__ = Signature(parameters=parameters)  # type: ignore[attr-defined]  # signature injected at runtime so FastAPI introspects synthesized tool params
+        action_func.__dict__["__signature__"] = Signature(parameters=parameters)
         action_func.__doc__ = description
 
         # Create __annotations__ only for __runnable_config__
@@ -446,6 +437,7 @@ class LangchainProvider(
 
         return action_func
 
+    @override
     def wrap_tool(self, tool: Tool, execute_tool: AgenticProviderExecuteFn) -> StructuredTool:
         """Wrap a single Composio tool as a LangChain StructuredTool."""
         # Second chance at the loop capture: the provider singleton may have been
@@ -462,12 +454,8 @@ class LangchainProvider(
         # The provider's output schema feeds the Returns section of the execute
         # schema docs (schema_docs.py). A shapeless schema (no properties)
         # documents nothing, so it must not render a Returns section at all.
-        output_parameters: _JsonSchema | None = (
-            t.cast(_JsonSchema, tool.output_parameters)
-            if isinstance(tool.output_parameters, dict)
-            else None
-        )
-        if output_parameters and output_parameters.get("properties"):
+        output_parameters: _JsonSchema = t.cast(_JsonSchema, tool.output_parameters)
+        if output_parameters.get("properties"):
             metadata["output_parameters"] = output_parameters
 
         return t.cast(
@@ -493,6 +481,7 @@ class LangchainProvider(
             ),
         )
 
+    @override
     def wrap_tools(
         self,
         tools: t.Sequence[Tool],
@@ -512,3 +501,7 @@ class LangchainProvider(
                     error_type=type(exc).__name__,
                 )
         return wrapped
+
+
+#: The Composio SDK client as GAIA builds it, on the provider above.
+ComposioClient = Composio[StructuredTool, list[StructuredTool]]

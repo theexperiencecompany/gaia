@@ -13,7 +13,6 @@ import re
 import time
 from typing import NamedTuple
 
-from composio import Composio
 from composio.types import ExecuteRequestFn
 from pydantic import BaseModel, Field
 
@@ -72,6 +71,7 @@ from app.services.composio.custom_tools.gmail_constants import (
     RELATIVE_TIMEFRAME_DEFAULT_MAX,
     RELATIVE_TIMEFRAME_LONG_MAX,
 )
+from app.services.composio.langchain_composio_service import ComposioClient
 from app.services.composio.proxy_client import ProxyMethod, ProxyRequest, proxy_request_sync
 from app.services.contact_service import build_contact_index
 from app.utils.concurrency import ContextThreadPoolExecutor, run_on_captured_loop
@@ -886,7 +886,7 @@ def _recent_inbox_ids(user_id: str, *, since: str | None, max_results: int) -> l
     return [ref.id for ref in messages_data.messages if ref.id]
 
 
-def register_gmail_custom_tools(composio: Composio) -> list[str]:
+def register_gmail_custom_tools(composio: ComposioClient) -> list[str]:
     """Register custom Gmail tools with the Composio client. Returns the registered tool names."""
 
     @composio.tools.custom_tool(toolkit="gmail")

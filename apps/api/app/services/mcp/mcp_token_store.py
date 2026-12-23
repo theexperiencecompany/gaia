@@ -170,7 +170,7 @@ async def grants_due_for_renewal(now: datetime) -> list[DueGrant]:
 class MCPTokenStore:
     """PostgreSQL-based token storage for MCP credentials."""
 
-    def __init__(self, user_id: str):
+    def __init__(self, user_id: str) -> None:
         self.user_id = user_id
         self._cipher: Fernet | None = None
 

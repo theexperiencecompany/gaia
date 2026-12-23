@@ -25,6 +25,7 @@ from app.utils.favicon_utils import (
     fetch_favicon_from_url,
     legacy_favicon_url,
 )
+from tests.helpers import unchecked
 
 # ---------------------------------------------------------------------------
 # _get_domain_cache_key / _get_host_url — keyed by full host
@@ -149,7 +150,7 @@ class TestParseFaviconSize:
 
     def test_none_returns_zero(self) -> None:
         """None sizes attribute returns 0 (falsy check)."""
-        assert _parse_favicon_size(None) == 0
+        assert _parse_favicon_size(unchecked(None)) == 0
 
     def test_invalid_format_returns_zero(self) -> None:
         """Non-numeric size string returns 0."""

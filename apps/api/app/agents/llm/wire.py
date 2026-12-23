@@ -3,6 +3,7 @@
 import hashlib
 from urllib.parse import urlparse
 
+from langchain_core.language_models import LanguageModelInput
 from langchain_core.runnables import Runnable, RunnableBinding, RunnableSequence
 from langchain_openai import ChatOpenAI
 from langchain_openrouter import ChatOpenRouter
@@ -10,13 +11,16 @@ from langchain_openrouter import ChatOpenRouter
 from app.agents.llm.dev_lane import session_headers
 from app.constants.llm import OPENAI_PROMPT_CACHE_KEY_MAX_CHARS
 
+#: A model as callers hold it: plain, tool-bound or structured, so only its input is known.
+ModelRunnable = Runnable[LanguageModelInput, object]
+
 #: How many wrapper hops to follow looking for the underlying client. Two is
 #: what production builds (sequence -> binding -> model); the margin absorbs a
 #: future wrapper without ever letting the walk run away.
 _WIRE_WALK_MAX_HOPS = 6
 
 
-def wire_client(runnable: Runnable) -> object:
+def wire_client(runnable: ModelRunnable) -> object:
     """Return the chat model runnable ultimately calls, or None when the walk finds none.
 
     A tool-bound or structured runnable arrives wrapped, so the two wrappers
@@ -40,7 +44,7 @@ def _is_default_or_host(base: object, host: str) -> bool:
     return base is None or urlparse(str(base)).hostname == host
 
 
-def is_openrouter_wire(runnable: Runnable) -> bool:
+def is_openrouter_wire(runnable: ModelRunnable) -> bool:
     """Whether runnable calls OpenRouter's own service, the only one that understands session_id."""
     client = wire_client(runnable)
     if not isinstance(client, ChatOpenRouter):
@@ -50,7 +54,7 @@ def is_openrouter_wire(runnable: Runnable) -> bool:
     return _is_default_or_host(base, "openrouter.ai")
 
 
-def is_openai_wire(runnable: Runnable) -> bool:
+def is_openai_wire(runnable: ModelRunnable) -> bool:
     """Whether runnable calls OpenAI's own API, the only one that understands prompt_cache_key."""
     client = wire_client(runnable)
     if not isinstance(client, ChatOpenAI):
@@ -69,7 +73,7 @@ def _fit_openai_cache_key(key: str) -> str:
     return hashlib.sha256(key.encode()).hexdigest()
 
 
-def bind_sticky_session(runnable: Runnable, key: str | None) -> Runnable:
+def bind_sticky_session(runnable: ModelRunnable, key: str | None) -> ModelRunnable:
     """Bind key as the sticky-routing session in the one form runnable's endpoint speaks; unchanged when it speaks none.
 
     Bound, not passed in config: a config value is dropped before the wire, a bind

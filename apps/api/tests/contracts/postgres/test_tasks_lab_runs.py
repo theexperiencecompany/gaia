@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.contracts.postgres.task_world import DAY, HARMLESS, ME, World
 from tests.e2e._harness.fake_sandbox import FakeAsyncSandbox
+from tests.helpers import present
 
 from app.agents.tools.coding.bash_tool import _LabRun, _setup_lab_run
 from app.config.settings import settings
@@ -137,7 +138,7 @@ async def test_a_report_during_the_tasks_own_run_waits_for_the_next_one(world: W
     await world.tick()
     live = await world.live(task)
     events = await task_event_repository.of_run(live.id)
-    assert [event.payload["kind"] for event in events] == ["finished"]
+    assert [present(event.payload)["kind"] for event in events] == ["finished"]
 
 
 async def test_a_report_is_read_again_when_the_run_that_read_it_breaks(world: World) -> None:
@@ -150,7 +151,7 @@ async def test_a_report_is_read_again_when_the_run_that_read_it_breaks(world: Wo
     world.now += DAY
     await world.tick()
     [event] = await task_event_repository.of_run((await world.live(task)).id)
-    assert event.payload["kind"] == "Stop"
+    assert present(event.payload)["kind"] == "Stop"
 
 
 async def test_a_report_after_the_task_ended_is_turned_away(world: World) -> None:

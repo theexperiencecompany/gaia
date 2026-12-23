@@ -8,7 +8,7 @@ app.services.composio.auth_config_resolver's call; this refuses entries that
 could never connect, and builds a hosted MCP server's config from its id.
 """
 
-from collections.abc import Mapping, Sequence, Set
+from collections.abc import Mapping, Sequence, Set as AbstractSet
 
 from app.config.settings import settings
 from app.constants.mcp import COMPOSIO_MCP_HOST, COMPOSIO_MCP_SERVER_IDS
@@ -17,7 +17,7 @@ from app.models.oauth_models import OAuthIntegration
 
 
 def _check_ids(
-    owners: Set[str], ids: Mapping[str, str], *, origin: str, owner_kind: str, id_kind: str
+    owners: AbstractSet[str], ids: Mapping[str, str], *, origin: str, owner_kind: str, id_kind: str
 ) -> None:
     """Raise ValueError when an entry names no owner of this kind or has a blank id."""
     unknown = sorted(ids.keys() - owners)

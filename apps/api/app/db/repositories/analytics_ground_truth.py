@@ -50,7 +50,9 @@ CHANGE_COLUMNS = {
 
 
 def _within(
-    column: InstrumentedAttribute[datetime], start: datetime, end: datetime
+    column: InstrumentedAttribute[datetime] | InstrumentedAttribute[datetime | None],
+    start: datetime,
+    end: datetime,
 ) -> ColumnElement[bool]:
     return and_(column >= start, column < end)
 

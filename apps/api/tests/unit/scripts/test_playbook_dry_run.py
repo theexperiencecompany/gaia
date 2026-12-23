@@ -25,6 +25,7 @@ from shared.py.analytics.context import (
     current_analytics_context,
     worker_context,
 )
+from tests.helpers import last_await
 
 MODULE = "app.scripts.playbook_dry_run"
 REMINDER = "calendar:meeting_reminder"
@@ -154,7 +155,7 @@ class TestPlaybookDryRun:
             failed = await script._run(argparse.Namespace(user_id="u1", key=REMINDER))
 
         assert failed == 0
-        kwargs = run.await_args.kwargs
+        kwargs = last_await(run).kwargs
         assert isinstance(kwargs["dry_run"], DryRun)
         assert kwargs["fire"].instructions == "p"
         assert kwargs["fire"].trigger == {
@@ -168,8 +169,8 @@ class TestPlaybookDryRun:
         }
         assert kwargs["user"] == PlaybookUser(email="dana@acme.com", name="Dana", timezone="UTC")
         assert kwargs["conversation_id"] == "dry_run_wf_1"
-        assert run.await_args.args[0].created_at.tzinfo is UTC
-        playbook = run.await_args.args[0]
+        assert last_await(run).args[0].created_at.tzinfo is UTC
+        playbook = last_await(run).args[0]
         assert (playbook.task_id, playbook.user_id) == ("wf_1", "u1")
         assert playbook.authored_run_id is None
         assert playbook.task_hash == task_hash("t", "p")
@@ -311,7 +312,7 @@ class TestPlaybookDryRun:
         ):
             await script._run(argparse.Namespace(user_id="u1", key=REMINDER))
 
-        assert run.await_args.kwargs["user"] == PlaybookUser(email=OWNER, name="", timezone="UTC")
+        assert last_await(run).kwargs["user"] == PlaybookUser(email=OWNER, name="", timezone="UTC")
 
     async def test_every_stopped_recipe_is_counted(self) -> None:
         task = MagicMock(id="wf_1", system_key=REMINDER, title="t", body="p")

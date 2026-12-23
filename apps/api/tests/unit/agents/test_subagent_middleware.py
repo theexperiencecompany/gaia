@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
@@ -9,6 +10,7 @@ from langchain_core.tools import BaseTool
 import pytest
 
 from app.agents.core.subagents.subagent_runner import subagent_row_id
+from tests.helpers import last_await
 
 MODULE = "app.agents.middleware.subagent"
 ACTIVATION = "app.agents.core.subagents.integration_activation"
@@ -23,7 +25,7 @@ def _make_middleware(**kwargs):
     """Create SubagentMiddleware with default test wiring."""
     from app.agents.middleware.subagent import SubagentMiddleware, SubagentMiddlewareConfig
 
-    defaults = {
+    defaults: dict[str, Any] = {
         "llm": None,
         "available_tools": [],
         "tool_registry": None,
@@ -164,7 +166,7 @@ class TestSubagentMiddlewareInit:
                 config=_make_spawn_config(),
             )
 
-        assert mw._spawn_graph_provider.await_args.kwargs["registry"] == {}
+        assert last_await(mw._spawn_graph_provider).kwargs["registry"] == {}
 
     def test_excluded_tools_include_spawn_subagent(self):
         mw = _make_middleware(excluded_tool_names={"some_tool"})
@@ -283,7 +285,7 @@ class TestSpawnSubagentTool:
                 integration_ids=["gmail", "googlecalendar"],
             )
 
-        assert build.await_args.kwargs["integration_ids"] == ["gmail", "googlecalendar"]
+        assert last_await(build).kwargs["integration_ids"] == ["gmail", "googlecalendar"]
 
     async def test_unexpected_failure_becomes_a_tool_error(self):
         mw = _ready_middleware()
@@ -313,7 +315,7 @@ class TestSpawnSubagentTool:
                 config=_make_spawn_config(conversation_id="conv-9"),
             )
 
-        ctx = h.execute.await_args.kwargs["ctx"]
+        ctx = last_await(h.execute).kwargs["ctx"]
         assert ctx.config["configurable"]["thread_id"] == "spawn_conv-9_call_abc"
         assert ctx.initial_state["selected_tool_ids"] == []
 
@@ -334,7 +336,7 @@ class TestSpawnToolInheritance:
 
         # Orchestration tools drop; the integration tools carry over.
         assert ctx.initial_state["selected_tool_ids"] == ["gmail_send", "read"]
-        runtime = mw._spawn_graph_provider.await_args.kwargs["runtime"]
+        runtime = last_await(mw._spawn_graph_provider).kwargs["runtime"]
         assert "gmail_send" in runtime.initial_tool_names
         assert "handoff" not in runtime.initial_tool_names
 
@@ -350,7 +352,7 @@ class TestSpawnToolInheritance:
             )
 
         assert ctx.initial_state["selected_tool_ids"] == []
-        runtime = mw._spawn_graph_provider.await_args.kwargs["runtime"]
+        runtime = last_await(mw._spawn_graph_provider).kwargs["runtime"]
         assert "gmail_send" not in runtime.initial_tool_names
 
 
@@ -593,7 +595,7 @@ class TestBuildDelegation:
             )
 
         load.assert_awaited_once()
-        assert load.await_args.args[:2] == ("gmail", parent)
+        assert last_await(load).args[:2] == ("gmail", parent)
         call_message, result = delegation.ctx.initial_state["messages"][-2:]
         assert isinstance(call_message, AIMessage) and isinstance(result, ToolMessage)
         # The spawn's own turn says nothing; it only calls the tool, as a model would.
@@ -691,7 +693,7 @@ class TestSpawnRunsInTheBackgroundByDefault:
         start.assert_called_once()
         # Nothing ran inside the executor's tool call: the run belongs to the task.
         h.execute.assert_not_awaited()
-        assert h.registry.claim.await_args.args[0].subagent_thread_id == "spawn_conv-1_call_bg"
+        assert last_await(h.registry.claim).args[0].subagent_thread_id == "spawn_conv-1_call_bg"
 
     async def test_background_false_waits_and_returns_the_result(self):
         mw = _ready_middleware()
@@ -748,7 +750,7 @@ class TestLargeResultsPointToSpawns:
     async def test_a_large_result_in_content_blocks_gets_the_hint_as_a_text_block(self):
         from app.agents.prompts import spawn_subagent_prompts
 
-        blocks = [{"type": "text", "text": "y" * 30_000}]
+        blocks: list[str | dict] = [{"type": "text", "text": "y" * 30_000}]
         wrapped = await self._wrap(ToolMessage(content=blocks, tool_call_id="c1"))
 
         assert wrapped.content[0] == blocks[0]

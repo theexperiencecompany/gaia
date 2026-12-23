@@ -13,6 +13,7 @@ from app.constants.tasks import TaskAssignee, TaskOrigin
 from app.db.repositories.tasks import task_repository
 from app.models.external_ref_models import ExternalRefSource
 from app.models.task_models import DeskProgress, TaskDocument
+from tests.helpers import last_await
 
 USER_ID = "507f1f77bcf86cd799439011"
 CONFIG = RunnableConfig(configurable={"user_id": USER_ID})
@@ -83,7 +84,7 @@ async def test_a_cursor_at_the_epoch_or_at_now_is_recorded() -> None:
     _, write = await _record({"processed_at": cursors})
 
     assert write.await_args is not None
-    assert write.await_args.args[1].processed_at == cursors
+    assert last_await(write).args[1].processed_at == cursors
 
 
 @time_machine.travel(datetime(2026, 12, 2, 3, 0, tzinfo=ZoneInfo("Asia/Kolkata")), tick=False)
@@ -91,7 +92,7 @@ async def test_an_ask_is_dated_by_the_utc_day_not_the_servers_own() -> None:
     _, write = await _record({"asked": "todos"})
 
     assert write.await_args is not None
-    assert write.await_args.args[1].asked == {InboxDeskAsk.TODOS: date(2026, 12, 1)}
+    assert last_await(write).args[1].asked == {InboxDeskAsk.TODOS: date(2026, 12, 1)}
 
 
 async def test_nothing_to_record_is_refused_unwritten() -> None:

@@ -17,8 +17,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped
 
 from app.constants.briefing import (
     BriefChannel,
@@ -37,9 +36,12 @@ from app.db.tables.columns import (
     AwareDateTime,
     EnumText,
     OnDelete,
+    array_of,
     created_at_column,
     each_one_of,
+    jsonb,
     literal_members,
+    mapped_column,
     members,
     object_id,
     one_of,
@@ -76,7 +78,7 @@ class BriefingRow(Base):
     date: Mapped[dt.date] = mapped_column(Date, nullable=False)
     kind: Mapped[str] = mapped_column(Text, nullable=False, server_default="daily")
     payload: Mapped[dict[str, object]] = mapped_column(
-        JSONB,
+        jsonb(),
         nullable=False,
         comment="The composed brief (sections, calendar, blocks, pool), written and read whole",
     )
@@ -87,31 +89,31 @@ class BriefingRow(Base):
         Text, Computed("payload ->> 'stamp_city'", persisted=True)
     )
     delivered_channels: Mapped[list[str]] = mapped_column(
-        ARRAY(Text), nullable=False, server_default="{}"
+        array_of(Text), nullable=False, server_default="{}"
     )
     link: Mapped[str | None] = mapped_column(Text)
     edition: Mapped[dict[str, object] | None] = mapped_column(
-        JSONB,
+        jsonb(),
         comment="The rendered edition's layout and image key, written and read whole",
     )
     edition_key: Mapped[str | None] = mapped_column(
         Text, Computed("edition ->> 'key'", persisted=True)
     )
     delivery_push: Mapped[bool | None] = mapped_column(Boolean)
-    delivery_channels: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    delivery_channels: Mapped[list[str] | None] = mapped_column(array_of(Text))
     delivery_notification_kind: Mapped[str | None] = mapped_column(Text)
-    delivery_held_ids: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    delivery_held_ids: Mapped[list[str] | None] = mapped_column(array_of(Text))
     delivery_draws: Mapped[list[dict[str, object]] | None] = mapped_column(
-        JSONB,
+        jsonb(),
         comment="The shuffle-bag draws this brief made and the bag states they leave, read whole",
     )
     delivery_shown: Mapped[list[dict[str, object]] | None] = mapped_column(
-        JSONB,
+        jsonb(),
         comment="The sightings this brief shows, written whole into signal memory on delivery",
     )
     delivery_settlement_asked_goal: Mapped[bool | None] = mapped_column(Boolean)
     delivery_settlement_winds_down: Mapped[bool | None] = mapped_column(Boolean)
-    delivery_done: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    delivery_done: Mapped[list[str] | None] = mapped_column(array_of(Text))
     delivery_completed_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     opened_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     created_at: Mapped[datetime] = created_at_column()
@@ -145,13 +147,13 @@ class BriefingStateRow(Base):
 
     user_id: Mapped[str] = user_id_column()
     schedule: Mapped[dict[str, object]] = mapped_column(
-        JSONB,
+        jsonb(),
         nullable=False,
         server_default="{}",
         comment="Daily and weekly brief settings, replaced whole; {} reads as the defaults",
     )
     editions: Mapped[dict[str, object]] = mapped_column(
-        JSONB,
+        jsonb(),
         nullable=False,
         server_default="{}",
         comment="Edition family to on/off/favourite, replaced whole by the settings page",
@@ -161,7 +163,7 @@ class BriefingStateRow(Base):
     wind_down_wound_down_since: Mapped[datetime | None] = mapped_column(AwareDateTime())
     wind_down_goal_asked_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     day_zero_hello: Mapped[dict[str, object] | None] = mapped_column(
-        JSONB,
+        jsonb(),
         comment="When and on which platform GAIA's first text after a link went out, set whole once",
     )
     updated_at: Mapped[datetime] = updated_at_column()
@@ -181,7 +183,7 @@ class BriefingShuffleBagRow(Base):
         Text, ForeignKey("briefing_state.user_id", ondelete="CASCADE"), nullable=False
     )
     bag: Mapped[str] = mapped_column(Text, nullable=False)
-    member_order: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False)
+    member_order: Mapped[list[str]] = mapped_column(array_of(Text), nullable=False)
     next_index: Mapped[int] = mapped_column(Integer, nullable=False)
     updated_at: Mapped[datetime] = updated_at_column()
 
@@ -206,7 +208,7 @@ class PendingBriefItemRow(Base):
     ask_wait_id: Mapped[str | None] = mapped_column(Text)
     source_title: Mapped[str] = mapped_column(Text, nullable=False)
     conversation_id: Mapped[str] = mapped_column(Text, nullable=False)
-    text_: Mapped[str] = mapped_column("text", Text, nullable=False)
+    text_: Mapped[str] = mapped_column(Text, name="text", nullable=False)
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
@@ -251,7 +253,7 @@ class ScoutRecipeRow(Base):
     tool_fingerprint: Mapped[str] = mapped_column(Text, nullable=False)
     user_id: Mapped[str | None] = mapped_column(Text, ForeignKey(USERS_ID, ondelete="CASCADE"))
     watch: Mapped[dict[str, object] | None] = mapped_column(
-        JSONB,
+        jsonb(),
         comment="The learned ScoutWatch (its calls, one per question), replaced whole on every learn",
     )
     learned_at: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
@@ -342,7 +344,7 @@ class SignalMemoryRow(Base):
     last_due_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     last_title: Mapped[str | None] = mapped_column(Text)
     last_assignees: Mapped[list[str]] = mapped_column(
-        ARRAY(Text), nullable=False, server_default="{}"
+        array_of(Text), nullable=False, server_default="{}"
     )
     last_amount: Mapped[float | None] = mapped_column(Numeric(asdecimal=False))
     changed_at: Mapped[datetime | None] = mapped_column(
@@ -381,13 +383,13 @@ class EmailVerdictRow(Base):
     user_id: Mapped[str] = user_id_column()
     message_id: Mapped[str] = mapped_column(Text, nullable=False)
     answers: Mapped[dict[str, float]] = mapped_column(
-        JSONB,
+        jsonb(),
         nullable=False,
         comment="Judgment name to the classifier's probability, written and read whole",
     )
     bucket: Mapped[str | None] = mapped_column(Text)
     urgency: Mapped[dict[str, object] | None] = mapped_column(
-        JSONB,
+        jsonb(),
         comment="How likely the email is worth waking the user for, and the urgent choice; whole",
     )
     created_at: Mapped[datetime] = created_at_column()

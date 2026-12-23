@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from fastapi import HTTPException
 import pytest
 from tests.factories import make_integration_config
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await, unchecked
 import time_machine
 
 from app.constants.integrations import AccountConnectOutcome
@@ -133,7 +133,9 @@ class TestStoreUserInfo:
 
     async def test_raises_400_when_email_is_none(self, mock_user_repo):
         with pytest.raises(HTTPException) as exc_info:
-            await store_user_info("Test", None, "https://pic.example.com/pic.jpg", auth_method=None)
+            await store_user_info(
+                "Test", unchecked(None), "https://pic.example.com/pic.jpg", auth_method=None
+            )
         assert exc_info.value.status_code == 400
 
     async def test_updates_existing_user_with_picture(self, mock_user_repo, mock_track_login):
@@ -384,11 +386,11 @@ class TestStoreUserInfo:
         # The queued delivery reads the name back off the row, so it greets without one.
         # Not assert_awaited_once_with: enqueue_worker_job also attaches the caller's trace id,
         # which is not this test's subject.
-        assert mock_redis_pool_manager.enqueue_job.await_args.args == (
+        assert last_await(mock_redis_pool_manager.enqueue_job).args == (
             "deliver_signup_emails",
             uid,
         )
-        assert mock_redis_pool_manager.enqueue_job.await_args.kwargs[
+        assert last_await(mock_redis_pool_manager.enqueue_job).kwargs[
             "_job_id"
         ] == signup_email_job_id(uid)
 
@@ -449,11 +451,11 @@ class TestStoreUserInfo:
         assert created.marketing_contact_added_at is None
         # Not assert_awaited_once_with: enqueue_worker_job also attaches the
         # caller's trace id, which is not this test's subject.
-        assert mock_redis_pool_manager.enqueue_job.await_args.args == (
+        assert last_await(mock_redis_pool_manager.enqueue_job).args == (
             "deliver_signup_emails",
             uid,
         )
-        assert mock_redis_pool_manager.enqueue_job.await_args.kwargs[
+        assert last_await(mock_redis_pool_manager.enqueue_job).kwargs[
             "_job_id"
         ] == signup_email_job_id(uid)
 
@@ -664,7 +666,7 @@ class TestHandleOAuthConnection:
                 connected_account_id="ca_new",
             )
 
-        (connection,) = publish.await_args.args
+        (connection,) = last_await(publish).args
         assert (connection.newly_connected, connection.reconnected) == (
             newly_connected,
             reconnected,
@@ -1014,7 +1016,7 @@ class TestHandleOAuthConnection:
                 connected_account_id="ca_new",
             )
 
-        (connection,) = publish.await_args.args
+        (connection,) = last_await(publish).args
         assert connection.primary_live is primary_live
 
     async def test_a_new_primary_moves_what_tasks_listen_to_onto_it(self, mock_record_account):

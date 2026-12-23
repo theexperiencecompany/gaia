@@ -7,7 +7,7 @@ seeded first — no standing sandbox-wide token, ever.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import AbstractAsyncContextManager, contextmanager
 import time
 from types import SimpleNamespace
@@ -17,7 +17,13 @@ from unittest.mock import AsyncMock, MagicMock, call, patch
 from e2b import TimeoutException
 from langchain_core.runnables import RunnableConfig
 import pytest
-from tests.helpers import FAKE_SANDBOX_ID, acquire_yielding, captured_wide_event, fake_sandbox
+from tests.helpers import (
+    FAKE_SANDBOX_ID,
+    acquire_yielding,
+    captured_wide_event,
+    fake_sandbox,
+    last_await,
+)
 
 from app.agents.tools.coding._artifacts import artifact_links_note
 from app.agents.tools.coding.bash_tool import _publish_artifacts, bash, build_bash_tool
@@ -47,7 +53,7 @@ EXECUTE_ENV = {
 
 
 @contextmanager
-def _code_mode_on(mint: MagicMock) -> Iterator[AsyncMock]:
+def _code_mode_on(mint: MagicMock) -> Generator[AsyncMock]:
     """Turn code mode on for the run, minting through mint; yields the client-seed mock."""
     seed = AsyncMock()
     with (
@@ -70,7 +76,7 @@ class TestBashExecuteEnv:
         ):
             await bash.ainvoke({"command": "python3 script.py", "timeout": 45}, config=CONFIG)
         seed.assert_awaited_once_with(sbx, WORKSPACE_LAYOUT)
-        run_kwargs = sbx.commands.run.await_args.kwargs
+        run_kwargs = last_await(sbx.commands.run).kwargs
         assert run_kwargs["envs"]["GAIA_EXECUTE_TOKEN"] == "tok-1"
         grant = mint.call_args.args[0]
         assert grant.user_id == "u1"
@@ -104,7 +110,7 @@ class TestBashExecuteEnv:
         ):
             await bash.ainvoke({"command": "echo hi"}, config=CONFIG)
         seed.assert_not_awaited()
-        assert sbx.commands.run.await_args.kwargs["envs"] == {}
+        assert last_await(sbx.commands.run).kwargs["envs"] == {}
 
     async def test_flag_off_mints_nothing_despite_env_config(self) -> None:
         """The per-user flag is the rollout gate: env-configured but unflagged runs bash with no execute env, same as unconfigured."""
@@ -119,7 +125,7 @@ class TestBashExecuteEnv:
             await bash.ainvoke({"command": "echo hi"}, config=CONFIG)
         seed.assert_not_awaited()
         mint.assert_not_called()
-        assert sbx.commands.run.await_args.kwargs["envs"] == {}
+        assert last_await(sbx.commands.run).kwargs["envs"] == {}
 
     async def test_background_run_carries_the_env_too(self) -> None:
         sbx = fake_sandbox()
@@ -131,7 +137,7 @@ class TestBashExecuteEnv:
             _code_mode_on(MagicMock(return_value=EXECUTE_ENV)),
         ):
             await bash.ainvoke({"command": "python3 long.py", "background": True}, config=CONFIG)
-        assert sbx.commands.run.await_args.kwargs["envs"]["GAIA_EXECUTE_TOKEN"] == "tok-1"
+        assert last_await(sbx.commands.run).kwargs["envs"]["GAIA_EXECUTE_TOKEN"] == "tok-1"
 
     async def test_code_mode_flag_is_read_for_the_invoking_user(self) -> None:
         sbx = fake_sandbox()
@@ -227,8 +233,8 @@ class TestBashRunContract:
         with patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(sbx)):
             out = await build_bash_tool(space).ainvoke({"command": "echo hi"}, config=CONFIG)
         assert out.startswith("exit_code: 0")
-        assert sbx.commands.run.await_args.args[0] == "echo hi"
-        assert sbx.commands.run.await_args.kwargs["cwd"] == WORKSPACE_ROOT
+        assert last_await(sbx.commands.run).args[0] == "echo hi"
+        assert last_await(sbx.commands.run).kwargs["cwd"] == WORKSPACE_ROOT
 
     @pytest.mark.parametrize("space", SPACES, ids=["executor", "subagent"])
     async def test_an_explicit_cwd_is_where_the_command_runs(
@@ -240,7 +246,7 @@ class TestBashRunContract:
                 {"command": "ls", "cwd": "/workspace/proj"}, config=CONFIG
             )
         sbx.files.make_dir.assert_awaited_once_with("/workspace/proj")
-        assert sbx.commands.run.await_args.kwargs["cwd"] == "/workspace/proj"
+        assert last_await(sbx.commands.run).kwargs["cwd"] == "/workspace/proj"
 
     @pytest.mark.parametrize("space", SPACES, ids=["executor", "subagent"])
     async def test_a_background_launch_runs_in_its_cwd_with_the_short_launcher_deadline(
@@ -262,7 +268,7 @@ class TestBashRunContract:
                 config=CONFIG,
             )
         assert "pid=12345" in out
-        launch = sbx.commands.run.await_args.kwargs
+        launch = last_await(sbx.commands.run).kwargs
         assert launch["cwd"] == "/workspace/proj"
         assert launch["timeout"] == 10
 
@@ -301,7 +307,7 @@ class TestBashRunContract:
                     {"command": "sleep 99", "background": True}, config=SESSION_CONFIG
                 )
         publish.assert_awaited_once()
-        assert publish.await_args.args == (foreground, "u1", "conv1")
+        assert last_await(publish).args == (foreground, "u1", "conv1")
 
     async def test_the_background_started_event_carries_the_runs_id(self) -> None:
         sbx = fake_sandbox()
@@ -325,7 +331,7 @@ class TestBashRunContract:
         ):
             await bash.ainvoke({"command": "echo hi"}, config=CONFIG)
         run_id = emit.call_args_list[0].args[0]["bash_data"]["id"]
-        path, body = sbx.files.write.await_args.args
+        path, body = last_await(sbx.files.write).args
         assert path == f"{runs_log_dir()}/{run_id}.log"
         assert body.startswith("ok")
 
@@ -361,8 +367,8 @@ class TestBashArtifactLinks:
             after = time.time()
         assert out.endswith(artifact_links_note({"report.html": SHORT_URL}))
         assert FsOps.TOOL_BASH_PUBLISH in timed
-        assert publish.await_args.args == (sbx, "u1", "conv1")
-        assert before <= publish.await_args.kwargs["changed_since"] <= after
+        assert last_await(publish).args == (sbx, "u1", "conv1")
+        assert before <= last_await(publish).kwargs["changed_since"] <= after
 
     async def test_the_links_follow_the_runs_output_instead_of_replacing_it(self) -> None:
         sbx = fake_sandbox()
@@ -500,7 +506,7 @@ class TestBashRequestValidation:
         sbx = fake_sandbox()
         with patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(sbx)):
             await bash.ainvoke({"command": "echo hi", "timeout": 1}, config=CONFIG)
-        assert sbx.commands.run.await_args.kwargs["timeout"] == 1
+        assert last_await(sbx.commands.run).kwargs["timeout"] == 1
 
     async def test_a_session_call_without_cwd_runs_in_the_session_root(self) -> None:
         sbx = fake_sandbox()
@@ -509,7 +515,7 @@ class TestBashRequestValidation:
             patch(f"{MODULE}._publish_artifacts", new=AsyncMock(return_value={})),
         ):
             await bash.ainvoke({"command": "pwd"}, config=SESSION_CONFIG)
-        assert sbx.commands.run.await_args.kwargs["cwd"] == session_dir("conv1")
+        assert last_await(sbx.commands.run).kwargs["cwd"] == session_dir("conv1")
 
 
 @pytest.mark.unit
@@ -619,4 +625,4 @@ class TestBashFailures:
         assert emit.call_args_list[-1] == _error_event(run_id, reason, "conv1")
         log_error.assert_not_called()
         # The sandbox still sees the failure, so its liveness probe can evict a dead one.
-        assert acquire.return_value.__aexit__.await_args.args[0] is not None
+        assert last_await(acquire.return_value.__aexit__).args[0] is not None

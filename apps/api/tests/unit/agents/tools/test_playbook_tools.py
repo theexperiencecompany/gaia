@@ -42,6 +42,7 @@ from app.models.workflow_execution_models import RecordedCall
 from app.services.tasks.engine.missing_apps import MissingApps
 from app.services.workflow.playbook.record import PlaybookPick
 from app.services.workflow.playbook.task_hash import task_hash
+from tests.helpers import at
 
 TOOLS_MODULE = "app.agents.tools.playbook_tools"
 PARSER_MODULE = "app.services.workflow.playbook.parser"
@@ -1346,7 +1347,7 @@ class TestWritePlaybookAgainstTheAuthoringRun:
         assert first["tool"] == "execute"
         args = first["args"]
         assert isinstance(args, dict)
-        assert args["data"] == {"query": "is:unread"}
+        assert at(args, "data") == {"query": "is:unread"}
 
 
 @pytest.mark.unit

@@ -298,7 +298,7 @@ in `app/services/outbox/effects.py`, and add it with `outbox_repository.add(...)
 **Why:** services reach Postgres through typed domain repositories
 (`app/db/repositories/CLAUDE.md`). Rows and dict-shaped documents must not cross
 that boundary: that is what keeps ids `str` above the layer, invalidation
-automatic, and every returned value a typed model. mypy strictness cannot catch
+automatic, and every returned value a typed model. a type checker cannot catch
 all of this (a strict module can still hand a `dict[str, Any]` outward), so the
 boundary is held mechanically here.
 
@@ -358,7 +358,8 @@ trailing on the entry's line, or in a comment block directly above it:
 | --- | --- |
 | ``[tool.ruff.lint] ignore`` | a rule switched off everywhere |
 | ``[tool.ruff.lint.per-file-ignores]`` | a rule switched off for a path glob |
-| ``[[tool.mypy.overrides]]`` | a per-module setting that *weakens* checking (rationale goes above the block header) |
+| ``[tool.ty.rules]``, ``[tool.ty.overrides.rules]`` | a rule held below ``error`` |
+| ``[tool.ty.src] exclude`` | files the type checker skips |
 
 Adjacency is strict: a distant group comment does not cover a newly appended
 entry. One rationale may still document a short run of siblings by sitting
@@ -385,7 +386,7 @@ python3 tools/lints/check_suppressions.py app/foo.py # scoped
 written reason on that same line:
 
 ```python
-builder = create_agent(**kwargs)  # type: ignore[arg-type]  # langgraph ships no stubs
+builder = create_agent(**kwargs)  # ty: ignore[invalid-argument-type]  # langgraph ships no stubs
 result = run(cmd)  # noqa: S603 -- operator-supplied command is the feature
 ```
 
@@ -404,8 +405,8 @@ The bar is presence; review judges quality.
 **There is no baseline and no memory.** Two stateless properties hold the line:
 
 1. HERE — a suppression without a why fails at its exact line.
-2. The compilers hunt staleness: mypy's ``warn_unused_ignores`` flags dead
-   ``# type: ignore``, ruff's RUF100 flags dead ``# noqa``, and biome emits
+2. The compilers hunt staleness: ty's ``unused-ignore-comment`` flags dead
+   ``# ty: ignore``, ruff's RUF100 flags dead ``# noqa``, and biome emits
    ``suppressions/unused`` for dead ``// biome-ignore`` (gated in CI). A
    suppression that no longer masks anything breaks the build on its own —
    strictly stronger than any growth ratchet, because nothing can rot silently.
@@ -490,32 +491,6 @@ any other diff, and `--update` preserves the field.
 
 ---
 
-## mypy-tests-ratchet
-
-A touch-to-fix ratchet like `plr-complexity-ratchet`, sharing its mechanics
-(`_ratchet.py`) and its baseline format:
-
-```bash
-python3 tools/lints/check_mypy_tests.py           # check
-python3 tools/lints/check_mypy_tests.py --update  # record the current baseline
-```
-
-**Rule:** `mypy apps/api/tests` (the `api:type-check` environment and flags,
-under the root config's loose `tests.*` override) reports no error the
-baseline `tools/lints/mypy_tests_baseline.txt` does not already list per
-(file, error code), and none in a file the PR touches.
-
-**Why:** `api:type-check` covers `apps/api/app` only, so a test calling a
-renamed function, a removed attribute or a wrong signature type-checked clean
-and failed (or silently passed against a mock) at runtime. The existing debt
-was too large to fix in one pass; touching a file is when its debt gets paid.
-
-**Fix:** type the fixture, mock or call properly. If the file is
-grandfathered and your PR touches it, fix its listed errors and delete their
-lines from the baseline. Deferrals work exactly as in `plr-complexity-ratchet`.
-
----
-
 ## typed-boundaries
 
 A touch-to-fix ratchet like `plr-complexity-ratchet`, sharing its mechanics
@@ -535,11 +510,11 @@ by a *protocol* rather than a shape (`os.environ`, `request.headers`,
 not a read; a `.get(...)` call used as a decorator (`@router.get("/path")`) is
 a registration, not a read. A read on a name annotated with a TypedDict
 (a parameter or annotated assignment in the same function or module) is a
-declared shape that mypy key-checks — Type Safety item 6 — so it is exempt too:
+declared shape that ty key-checks — Type Safety item 6 — so it is exempt too:
 TypedDicts are discovered from `class X(TypedDict)` across the scan, and the
 library ones (`ToolCall`, `RunnableConfig`) are named in `EXTERNAL_TYPEDDICTS`.
 A TypeVar bound to a TypedDict (`T = TypeVar("T", bound=SomeTypedDict)`) counts
-as one within the module that declares it: mypy key-checks a read through it
+as one within the module that declares it: ty key-checks a read through it
 against the bound.
 The check is syntactic: a TypedDict reached through an attribute chain or an
 unannotated loop variable is still flagged — bind it to an annotated local.
@@ -551,7 +526,7 @@ rule postdates — `improvedPrompt` vs `improved_prompt`, `total_count` never
 sent, a `status` no endpoint emitted, `error_code` vs `code` — was a string
 key nobody could type-check. The shape belongs in a model at the boundary
 (repository, provider client, request body), read once by string there and by
-attribute everywhere else; mypy then owns every read.
+attribute everywhere else; ty then owns every read.
 
 **Fix:** declare the shape — a Pydantic model for anything that crosses a
 validation boundary (a document, a provider payload, a request) or a
@@ -745,7 +720,7 @@ never drift against each other:
   than a second hardcoded path list. The repo root is auto-detected by
   walking up from the scanned files to the nearest `pyproject.toml` that
   actually configures ruff (skipping one like `apps/api/pyproject.toml`
-  that exists only for `uv`/mypy/coverage); `run.py --repo-root PATH`
+  that exists only for `uv`/coverage); `run.py --repo-root PATH`
   overrides that for the rare case a scan targets a tree where
   auto-detection can't find it.
 - **What ruff's per-file config cannot see**, because it is not file-shaped:
@@ -826,7 +801,7 @@ first line for its arguments), or wrap the statement in
 ## tool-pins
 
 **Rule:** the Python lint and audit tools (ruff, bandit, interrogate, xenon,
-import-linter, pip-audit, and mypy's version) are declared once, in the root
+import-linter, pip-audit and ty) are declared once, in the root
 `pyproject.toml`'s `lint` dependency group at exact versions, and locked in
 `uv.lock`. Every surface runs them from it (`uv run --frozen --no-build
 --isolated --only-group lint <tool>`), and the guard fails on a `uvx` run of

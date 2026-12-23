@@ -8,12 +8,13 @@ from sqlalchemy import (
     Text,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped
 
 from app.db.postgresql import Base
 from app.db.tables.columns import (
+    array_of,
     created_at_column,
+    mapped_column,
     object_id,
     updated_at_column,
     user_id_column,
@@ -45,7 +46,7 @@ class CalendarPreferencesRow(Base):
 
     user_id: Mapped[str] = user_id_column()
     selected_calendars: Mapped[list[str]] = mapped_column(
-        ARRAY(Text), nullable=False, server_default="{}"
+        array_of(Text), nullable=False, server_default="{}"
     )
     updated_at: Mapped[datetime] = updated_at_column()
 

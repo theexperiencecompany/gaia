@@ -19,14 +19,14 @@ Record: uv run --group backend python -m scripts.evals.record_trigger_gate <run-
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from enum import StrEnum
 import hashlib
 import json
 from pathlib import Path
 import time
-from typing import Final, TypedDict
+from typing import Final, TypedDict, cast, override
 
 import httpx
 
@@ -148,7 +148,11 @@ def jev_body(state: Mapping[str, object], questions: Mapping[str, object]) -> di
 
 def _view(setup: Mapping[str, object]) -> GmailGateView:
     message = setup["message"]
-    view = gmail_gate_view(message) if isinstance(message, Mapping) else None
+    view = (
+        gmail_gate_view(cast("Mapping[str, object]", message))
+        if isinstance(message, Mapping)
+        else None
+    )
     if view is None:
         raise ValueError("corpus message is not a readable Gmail payload")
     return view
@@ -234,7 +238,7 @@ def quiet_wake(case: Case, run: CaseRun) -> float:
     return 0.0 if woke and not case.expected["urgent"] else 1.0
 
 
-EXTRA = {
+EXTRA: dict[str, Callable[[Case, CaseRun], float]] = {
     "gate_outcome": lambda case, run: (
         1.0 if (run.end_state or {}).get("outcome") == case.expected.get("outcome") else 0.0
     ),
@@ -342,7 +346,7 @@ class VerdictTransport:
 
 BUCKET_GATE: Final = "email_bucket"
 # The corpus declares the gate's scorers, so the verdict suite still implements them.
-VERDICT_EXTRA = {
+VERDICT_EXTRA: dict[str, Callable[[Case, CaseRun], float]] = {
     **EXTRA,
     BUCKET_GATE: lambda case, run: (
         1.0 if (run.end_state or {}).get("bucket") == case.expected["bucket"] else 0.0
@@ -361,6 +365,7 @@ class EmailVerdictSuite(TransportSuite):
     extra = VERDICT_EXTRA
     transport_type = VerdictTransport
 
+    @override
     def load_cases(self, cfg: EvalConfig) -> list[Case]:
         """Return the corpus with each case gated on its bucket instead of the gate's outcome."""
         return [

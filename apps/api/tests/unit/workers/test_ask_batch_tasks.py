@@ -40,6 +40,7 @@ from app.utils.artifact_utils import FILE_LINKS
 from app.workers.task_envelope import ArqJobContext
 from app.workers.tasks.ask_batch_tasks import deliver_ask_batch
 from tests.factories import stable_object_id
+from tests.helpers import last_await
 
 USER = "6812f0b3c9a14e2b7d5a91cc"
 MODULE = "app.workers.tasks.ask_batch_tasks"
@@ -219,7 +220,7 @@ def world(fake_redis: FakeRedis) -> Iterator[World]:
 
 def _tell(world: World) -> Tell:
     world.told.assert_awaited_once()
-    return world.told.await_args.args[0]
+    return last_await(world.told).args[0]
 
 
 async def test_five_asks_inside_one_window_are_one_tell_with_every_question_in_order(
@@ -308,8 +309,8 @@ async def test_an_ask_of_a_brief_delivery_task_is_held_for_the_brief_and_tells_n
     result = await deliver_ask_batch(CTX, USER)
 
     world.told.assert_not_awaited()
-    assert world.hold.await_args.args[0] == USER
-    source = world.hold.await_args.args[1]
+    assert last_await(world.hold).args[0] == USER
+    source = last_await(world.hold).args[1]
     assert (source.kind, source.id, source.title, source.conversation_id) == (
         BriefItemSource.ASK,
         "task-1",
@@ -317,7 +318,7 @@ async def test_an_ask_of_a_brief_delivery_task_is_held_for_the_brief_and_tells_n
         "chat-1",
     )
     assert source.ask_wait_id == wid(1)
-    assert world.hold.await_args.args[2] == ["Question 1?"]
+    assert last_await(world.hold).args[2] == ["Question 1?"]
     assert world.announced == [wid(1)]
     assert result == f"ask batch {USER}: told 0, held 1"
 
@@ -459,7 +460,7 @@ async def test_a_retried_batch_tells_the_browser_steps_it_held_and_leaves_newer_
     world.told.side_effect = None
     await deliver_ask_batch({**CTX, "job_try": 2}, USER)
 
-    told = world.told.await_args.args[0]
+    told = last_await(world.told).args[0]
     assert [f.step for f in told.facts if isinstance(f, BrowserAsk)] == ["Solve the captcha"]
     assert list(world.handoffs) == ["h2"]
     assert (world.leases_taken, world.leases_finished) == (["batch-1", "batch-1"], ["batch-1"])
@@ -601,7 +602,7 @@ async def test_an_ask_queued_while_the_batch_hands_over_is_left_for_the_next_bat
     world.told.side_effect = None
     world.batch_id = "batch-2"
     await deliver_ask_batch({"job_id": "batch-2"}, USER)
-    assert [f.question for f in world.told.await_args.args[0].facts] == ["Question 2?"]
+    assert [f.question for f in last_await(world.told).args[0].facts] == ["Question 2?"]
     assert world.announced == [wid(1), wid(2)]
 
 
@@ -679,12 +680,12 @@ async def test_a_retry_hands_over_the_same_tell_so_it_is_told_once(world: World)
     world.told.side_effect = RuntimeError("queue down")
     with pytest.raises(Retry):
         await deliver_ask_batch(CTX, USER)
-    first = world.told.await_args.args[0]
+    first = last_await(world.told).args[0]
 
     world.told.side_effect = None
     await deliver_ask_batch({**CTX, "job_try": 2}, USER)
 
-    assert world.told.await_args.args[0].id == first.id
+    assert last_await(world.told).args[0].id == first.id
     assert world.announced == [wid(1)]
 
 
@@ -704,7 +705,7 @@ async def test_the_same_asks_in_a_later_batch_are_the_same_tell(world: World) ->
     await deliver_ask_batch({"job_id": "batch-2"}, USER)
 
     assert first == again
-    assert world.told.await_args.args[0].id != first
+    assert last_await(world.told).args[0].id != first
 
 
 async def test_a_batch_that_handed_over_but_could_not_record_it_keeps_its_asks(
@@ -841,7 +842,7 @@ async def test_a_held_question_remembers_its_wait_so_answering_it_removes_it_fro
 
     await deliver_ask_batch(CTX, USER)
 
-    assert world.hold.await_args.args[1].ask_wait_id == wid(1)
+    assert last_await(world.hold).args[1].ask_wait_id == wid(1)
 
 
 async def test_every_brief_ask_is_held_and_counted(world: World) -> None:

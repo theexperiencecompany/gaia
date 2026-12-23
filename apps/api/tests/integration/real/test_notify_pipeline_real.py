@@ -67,7 +67,7 @@ from app.workers.tasks import ask_batch_tasks
 from app.workers.tasks.ask_batch_tasks import deliver_ask_batch
 from shared.py.conversation_wire import ReplyOutcome
 from shared.py.ids import new_object_id
-from tests.helpers import delete_bot_sessions, quiet_hours_excluding_now
+from tests.helpers import at, delete_bot_sessions, quiet_hours_excluding_now
 from tests.unit.services.conversation.runtime_doubles import (
     RecordingAnalytics,
     RecordingEffects,
@@ -404,7 +404,7 @@ async def test_an_approval_in_a_chat_app_conversation_pushes_once_and_leaves_the
     assert message["categoryId"] == "hil_approval"
     data = message["data"]
     assert isinstance(data, dict)
-    assert data["approval_id"] == approval.approval_id
+    assert at(data, "approval_id") == approval.approval_id
     assert delivered.bot_messages == []
     assert await _notices(pg_engine) == []
     assert delivered.socket_events == []

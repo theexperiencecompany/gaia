@@ -1,6 +1,7 @@
 """Integration tests for user integration management API endpoints."""
 
 from datetime import UTC, datetime
+from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -29,7 +30,7 @@ _BASE = _USER_BASE
 
 
 def _make_my_integration_item(**overrides) -> MyIntegrationItem:
-    defaults = {
+    defaults: dict[str, Any] = {
         "id": "gmail",
         "name": "Gmail",
         "description": "Google Mail integration",

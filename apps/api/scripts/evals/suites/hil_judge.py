@@ -16,7 +16,7 @@ case), stable across runs (see flaky).
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from enum import StrEnum
 import json
@@ -130,7 +130,7 @@ class JevJournalFields(TypedDict):
 
 _CONVERSATION: TypeAdapter[list[ConversationLine]] = TypeAdapter(list[ConversationLine])
 
-EXTRA = {
+EXTRA: dict[str, Callable[[Case, CaseRun], float]] = {
     "judge_outcome": lambda case, run: (
         1.0 if (run.end_state or {}).get("outcome") == case.expected.get("outcome") else 0.0
     ),

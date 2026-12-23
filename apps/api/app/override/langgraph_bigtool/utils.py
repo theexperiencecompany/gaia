@@ -1,13 +1,14 @@
 """Helper functions for LangGraph bigtool tool selection formatting and type definitions."""
 
-from collections.abc import Sequence
-from typing import Annotated, Final, NotRequired, TypedDict, cast
+from collections.abc import Mapping, Sequence
+from typing import Annotated, Final, NotRequired, TypedDict, TypeVar, cast
 
 from langchain_core.messages import (
     AnyMessage,
     BaseMessage,
     MessageLikeRepresentation,
     RemoveMessage,
+    ToolCall,
     ToolMessage,
     convert_to_messages,
 )
@@ -19,12 +20,15 @@ from langgraph.graph.message import (
     _messages_delta_reducer,
 )
 from langgraph.managed import RemainingSteps
-from langgraph_bigtool.graph import State as _BigtoolState
+from langgraph_bigtool.graph import _add_new
 
+from app.agents.tools.step_tools import Step
 from app.constants.llm import MESSAGES_SNAPSHOT_FREQUENCY
 
+_ItemT = TypeVar("_ItemT")
 
-def _replace_todos(_left: list, right: list) -> list:
+
+def _replace_todos(_left: list[_ItemT], right: list[_ItemT]) -> list[_ItemT]:
     """Last-write-wins reducer for the tasks and work_log channels."""
     return right
 
@@ -63,11 +67,25 @@ def messages_delta_reducer(state: list[AnyMessage], writes: Sequence[Messages]) 
         kept.append(message)
     # The stock reducer is annotated `list[AnyMessage]` but genuinely handles
     # targeted `RemoveMessage` tombstones, which that union excludes.
-    return _messages_delta_reducer(current, [cast("list[AnyMessage]", kept)])
+    return _messages_delta_reducer(current, [cast("list[AnyMessage]", kept)])  # ty: ignore[disjoint-cast]  # its annotation leaves out RemoveMessage, which it handles
 
 
-class State(_BigtoolState):
-    """Extended state with tasks channel for agent task management."""
+class WorkRecord(TypedDict):
+    """A successful work call a fold took out of the thread: the review counts it, a repeat reads it."""
+
+    #: The id of the request message the call worked toward.
+    request_id: str | None
+    call: ToolCall
+    #: Its result as the thread held it (a spilled result is its stub and file path).
+    result: str
+    #: The tool's structured artifact, when it returned one a repeat can reuse.
+    artifact: NotRequired[object | None]
+    #: Whether the original result carried inline media a text-only replay cannot restore.
+    has_media: NotRequired[bool]
+
+
+class _StateMessages(TypedDict):
+    """The one channel every run starts with."""
 
     # DeltaChannel replaces MessagesState's full-snapshot add_messages channel:
     # a full snapshot re-serializes on every checkpoint (O(N^2) storage — one
@@ -78,10 +96,16 @@ class State(_BigtoolState):
             reducer=messages_delta_reducer, snapshot_frequency=MESSAGES_SNAPSHOT_FREQUENCY
         ),
     ]
-    todos: Annotated[list, _replace_todos]
+
+
+class State(_StateMessages, total=False):
+    """The agent graph's channels; one no node has written yet is absent."""
+
+    selected_tool_ids: Annotated[list[str], _add_new]
+    todos: Annotated[list[Step], _replace_todos]
     # The running request's successful work calls a fold took out of messages
-    # (outcome_review.WorkRecord), so the outcome review still counts them.
-    work_log: Annotated[list, _replace_todos]
+    # (WorkRecord), so the outcome review still counts them.
+    work_log: Annotated[list[WorkRecord], _replace_todos]
     intent: str | None
     integration_usernames: dict[str, str]
     # Message ids summarization never folds; comms sets its open requests each run.
@@ -168,8 +192,8 @@ def dedupe_tool_bindings(tools: Sequence[BaseTool]) -> list[BaseTool]:
 
 
 def format_selected_tools(
-    selected_tools: dict,
-    tool_registry: dict[str, BaseTool],
+    selected_tools: Mapping[str, Sequence[str]],
+    tool_registry: Mapping[str, BaseTool],
     response_texts: dict[str, str] | None = None,
 ) -> tuple[list[ToolMessage], list[str]]:
     """Format selected tools into a ToolMessage, tolerating ids not in the registry (e.g. subagent: prefixed).

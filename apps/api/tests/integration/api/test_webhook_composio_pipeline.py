@@ -17,6 +17,7 @@ from app.constants.integrations import IntegrationStatus
 from app.constants.tasks import HEAR_APP_EVENT
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
 from shared.py.wide_events import spawn_logged_task
+from tests.helpers import last_await
 
 ENDPOINT = "/api/v1/webhook/composio"
 MODULE = "app.api.v1.endpoints.webhook_composio"
@@ -184,7 +185,7 @@ class TestTriggerDeliveryToQueuedExecution:
 
         assert response.json()["message"] == "Webhook accepted"
         enqueue.assert_awaited_once()
-        _pool, job, event = enqueue.await_args.args
+        _pool, job, event = last_await(enqueue).args
         assert job == HEAR_APP_EVENT
         assert (event.trigger_name, event.provider_trigger_id, event.user_id) == (
             "gmail_email_sent",
@@ -248,14 +249,14 @@ class TestConnectionExpiryDelivery:
         assert response.status_code == 200
         assert response.json()["message"] == "Connection event accepted"
 
-        saved = repository.save_accounts.await_args.kwargs
+        saved = last_await(repository.save_accounts).kwargs
         assert saved["status"] == "expired"
         assert [a.status for a in saved["accounts"]] == ["expired"]
         # The integration's only account died, so what listens to any of its accounts stops too.
         pause.assert_awaited_once_with(
             USER_ID, "googlecalendar", record.accounts[0].id, is_primary=True, is_last=True
         )
-        user_id, integration_id, expired, paused, reason = announce.await_args.args
+        user_id, integration_id, expired, paused, reason = last_await(announce).args
         assert (user_id, integration_id, paused, reason) == (
             USER_ID,
             "googlecalendar",

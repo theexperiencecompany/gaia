@@ -24,6 +24,7 @@ from app.agents.core.interruption import (
     record_interruption,
 )
 from app.constants.log_tags import LogTag
+from tests.helpers import last_await
 
 
 def _call(call_id: str, name: str = "web_search") -> dict[str, Any]:
@@ -152,14 +153,14 @@ class TestRecordInterruption:
         with patch("app.agents.core.interruption.log") as mock_log:
             await record_interruption(graph, config)
 
-        written = graph.aupdate_state.await_args.args[1]["messages"]
+        written = last_await(graph.aupdate_state).args[1]["messages"]
         assert [type(m) for m in written] == [AIMessage, ToolMessage, HumanMessage]
         assert written[0].id == "ai-1"
         assert written[1].tool_call_id == "c1"
         assert all(m.id for m in written)
         graph.aupdate_state.assert_awaited_once()
-        assert graph.aupdate_state.await_args.args[0] == config
-        assert graph.aupdate_state.await_args.kwargs == {"as_node": "tools"}
+        assert last_await(graph.aupdate_state).args[0] == config
+        assert last_await(graph.aupdate_state).kwargs == {"as_node": "tools"}
         mock_log.info.assert_called_once_with(
             f"{LogTag.AGENT} Recorded user interruption in checkpoint",
             thread_id="thread-1",

@@ -12,6 +12,7 @@ from mcp.types import (
     ListPromptsResult,
     ListResourcesResult,
     ListResourceTemplatesResult,
+    PaginatedRequestParams,
     ReadResourceResult,
 )
 from mcp_use.client.session import MCPSession
@@ -220,10 +221,15 @@ async def _get_session_for_server(client: MCPSessionHost, server_url: str) -> Cl
     client_session = session.connector.client_session
     if client_session is None:
         raise ValueError(f"MCP integration {matching_integration_id} has no active session")
-    # mcp_use ships no py.typed marker, so mypy treats its whole surface as
+    # mcp_use ships no py.typed marker, so ty treats its whole surface as
     # Any; BaseConnector.client_session is genuinely typed ClientSession | None
     # in its source (verified), narrowed to non-None by the check above.
-    return cast(ClientSession, client_session)
+    return client_session
+
+
+def _page(cursor: str | None) -> PaginatedRequestParams | None:
+    """Return the request params for one page; None asks for the first, sending no params."""
+    return None if cursor is None else PaginatedRequestParams(cursor=cursor)
 
 
 async def list_resources_on_server(
@@ -233,7 +239,7 @@ async def list_resources_on_server(
 ) -> ListResourcesResult:
     """List resources on an MCP server identified by server_url."""
     session = await _get_session_for_server(client, server_url)
-    return await session.list_resources(cursor=cursor)
+    return await session.list_resources(params=_page(cursor))
 
 
 async def list_resource_templates_on_server(
@@ -243,7 +249,7 @@ async def list_resource_templates_on_server(
 ) -> ListResourceTemplatesResult:
     """List resource templates on an MCP server identified by server_url."""
     session = await _get_session_for_server(client, server_url)
-    return await session.list_resource_templates(cursor=cursor)
+    return await session.list_resource_templates(params=_page(cursor))
 
 
 async def read_resource_on_server(
@@ -263,7 +269,7 @@ async def list_prompts_on_server(
 ) -> ListPromptsResult:
     """List prompts on an MCP server identified by server_url."""
     session = await _get_session_for_server(client, server_url)
-    return await session.list_prompts(cursor=cursor)
+    return await session.list_prompts(params=_page(cursor))
 
 
 async def read_ui_resource_details(

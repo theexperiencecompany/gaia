@@ -63,10 +63,10 @@ router = APIRouter(dependencies=[Depends(_require_gaia_support)])
     summary="Submit a support or feature request",
     description="Create a new support request or feature request. Sends email notifications to support team and support to user.",
 )
-@limiter.limit("5/hour")  # 5 support requests per hour per user
-@limiter.limit("10/day")  # 10 support requests per day per user
+@limiter.route("5/hour")  # 5 support requests per hour per user
+@limiter.route("10/day")  # 10 support requests per day per user
 async def submit_support_request(
-    request: Request,  # noqa: ARG001 -- slowapi's @limiter.limit requires this param in the signature
+    request: Request,  # noqa: ARG001 -- slowapi's limit requires this param in the signature
     request_data: SupportRequestCreate,
     current_user: AuthenticatedUser = Depends(get_current_user),
 ) -> SupportRequestSubmissionResponse:
@@ -119,10 +119,10 @@ async def submit_support_request(
     summary="Submit a support or feature request with images",
     description="Create a new support request or feature request with image attachments. Sends email notifications to support team and user.",
 )
-@limiter.limit("5/hour")  # 5 support requests per hour per user
-@limiter.limit("10/day")  # 10 support requests per day per user
+@limiter.route("5/hour")  # 5 support requests per hour per user
+@limiter.route("10/day")  # 10 support requests per day per user
 async def submit_support_request_with_attachments(
-    request: Request,  # noqa: ARG001 -- slowapi's @limiter.limit requires this param in the signature
+    request: Request,  # noqa: ARG001 -- slowapi's limit requires this param in the signature
     # Renamed from the wire field `type` to avoid shadowing the builtin;
     # `alias="type"` keeps the multipart field name the frontend sends
     # (apps/web/src/features/support/api/supportApi.ts) unchanged.
@@ -201,8 +201,8 @@ async def submit_support_request_with_attachments(
     summary="Submit a contact request without signing in",
     description="Create a support or feature request from the public contact form. Verifies a Cloudflare Turnstile token and is rate-limited per client IP.",
 )
-@limiter.limit("5/hour")  # per client IP: the limiter keys on the remote address
-@limiter.limit("10/day")
+@limiter.route("5/hour")  # per client IP: the limiter keys on the remote address
+@limiter.route("10/day")
 async def submit_public_support_request(
     request: Request,
     request_data: PublicSupportRequestCreate,
@@ -246,9 +246,9 @@ async def submit_public_support_request(
     summary="Get user's support requests",
     description="Retrieve all support requests created by the current user with pagination.",
 )
-@limiter.limit("30/minute")  # Rate limit: 30 requests per minute for fetching support requests
+@limiter.route("30/minute")  # Rate limit: 30 requests per minute for fetching support requests
 async def get_my_support_requests(
-    request: Request,  # noqa: ARG001 -- slowapi's @limiter.limit requires this param in the signature
+    request: Request,  # noqa: ARG001 -- slowapi's limit requires this param in the signature
     page: int = Query(1, ge=1, le=MAX_PAGE_NUMBER, description="Page number"),
     per_page: int = Query(10, ge=1, le=50, description="Items per page"),
     status: SupportRequestStatus | None = Query(None, description="Filter by status"),
@@ -277,7 +277,7 @@ async def get_my_support_requests(
     description="Check current rate limit status for the authenticated user's support requests.",
 )
 async def get_support_rate_limit_status(
-    request: Request,  # noqa: ARG001 -- slowapi's @limiter.limit requires this param in the signature
+    request: Request,  # noqa: ARG001 -- slowapi's limit requires this param in the signature
     current_user: AuthenticatedUser = Depends(get_current_user),  # noqa: ARG001 -- injected for auth side-effect only
 ) -> SupportRateLimitStatusResponse:
     """

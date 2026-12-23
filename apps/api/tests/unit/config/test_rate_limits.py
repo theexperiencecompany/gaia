@@ -35,7 +35,7 @@ from app.config.rate_limits import (
     get_time_window_key,
 )
 from app.models.payment_models import PlanType
-from tests.helpers import effective_limit
+from tests.helpers import effective_limit, unchecked
 
 # ---------------------------------------------------------------------------
 # Tests: RateLimitPeriod
@@ -139,7 +139,7 @@ class TestTieredRateLimits:
 
     def test_info_is_required(self) -> None:
         with pytest.raises(Exception):
-            TieredRateLimits()  # type: ignore[call-arg]  # bare construction exercises required-arg validation
+            unchecked(TieredRateLimits)()
 
 
 # ---------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 """A detached run's stream: opened as a queued session once logged, dropped when it closes."""
 
 import asyncio
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from unittest.mock import AsyncMock, patch
 
@@ -32,7 +32,7 @@ def no_session() -> Iterator[None]:
 
 
 @contextmanager
-def _closing() -> Iterator[None]:
+def _closing() -> Generator[None]:
     with (
         patch(f"{FOLDED}.stop_requested", new=AsyncMock(return_value=False)),
         patch(f"{FOLDED}.work_cards", new=AsyncMock(return_value=FoldedCards())),
@@ -113,7 +113,7 @@ async def test_the_run_is_alive_to_the_sweep_before_its_work_is_logged() -> None
 
 
 @contextmanager
-def _beating(logged: AsyncMock) -> Iterator[list[asyncio.Task[None]]]:
+def _beating(logged: AsyncMock) -> Generator[list[asyncio.Task[None]]]:
     beats: list[asyncio.Task[None]] = []
 
     async def beat(conversation_id: str, lock_value: str) -> asyncio.Task[None]:

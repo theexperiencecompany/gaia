@@ -28,8 +28,11 @@ from app.constants.summarization import (
 )
 from app.models.conversation_frame_models import (
     ArtifactDeltaEvent,
+    FollowUpActionsEvent,
     ImageEvent,
+    MessageBoundaryEvent,
     ReasoningEvent,
+    ResponseEvent,
     StreamPayload,
     SubagentEndEvent,
     SubagentStartEvent,
@@ -46,6 +49,7 @@ from app.models.stream_events import (
 )
 from app.models.tool_card_registry import tool_card_data
 from app.utils.bash_command import summarize_bash_failure
+from app.utils.narrowing import is_json_object
 from shared.py.conversation_wire import ImageData, ToolDataEntry
 
 TODO_PROGRESS_CARD = "todo_progress"
@@ -107,6 +111,10 @@ def fold_cards(
                 image = made
             case ArtifactDeltaEvent(artifact_delta=delta):
                 _take_artifact_delta(cards, delta)
+            case (
+                ResponseEvent() | ReasoningEvent() | MessageBoundaryEvent() | FollowUpActionsEvent()
+            ):
+                pass
     return FoldedCards(tool_data=capped_outputs(cards), image=image)
 
 
@@ -157,11 +165,11 @@ def _capped_card(card: ToolDataEntry, budget: _Budget) -> ToolDataEntry | None:
     if name == TOOL_CALLS_CARD:
         if not isinstance(data, list):
             call = _capped_call(data, budget)
-            return None if _is_empty_thinking(call) else cast(ToolDataEntry, {**card, "data": call})
+            return None if _is_empty_thinking(call) else {**card, "data": call}
         capped = _capped_calls(data, budget)
-        return cast(ToolDataEntry, {**card, "data": capped}) if capped or not data else None
+        return {**card, "data": capped} if capped or not data else None
     if name == SUBAGENT_GROUP_TOOL_NAME and isinstance(data, dict):
-        return cast(ToolDataEntry, {**card, "data": _capped_group(data, budget)})
+        return {**card, "data": _capped_group(data, budget)}
     return card
 
 
@@ -170,7 +178,7 @@ def _capped_group(group: _Group, budget: _Budget) -> _Group:
         **group,
         "tool_calls": _capped_calls(_calls(group), budget),
         "nested_subagents": [
-            _capped_group(nested, budget) if isinstance(nested, dict) else nested
+            _capped_group(nested, budget) if is_json_object(nested) else nested
             for nested in _nested(group)
         ],
     }
@@ -224,14 +232,13 @@ def merged_thinking(calls: Iterable[dict[str, _Value]]) -> list[dict[str, _Value
 def _merged_group(group: _Group) -> _Group:
     """Return the subagent group with its thinking merged, and its nested groups' the same way."""
     calls = _calls(group)
-    steps = [call for call in calls if isinstance(call, dict)]
+    steps = [call for call in calls if is_json_object(call)]
     return {
         **group,
         # A call that is no step is kept as stored: nothing reads it, and nothing here guesses at it.
         "tool_calls": merged_thinking(steps) if len(steps) == len(calls) else calls,
         "nested_subagents": [
-            _merged_group(nested) if isinstance(nested, dict) else nested
-            for nested in _nested(group)
+            _merged_group(nested) if is_json_object(nested) else nested for nested in _nested(group)
         ],
     }
 
@@ -239,7 +246,7 @@ def _merged_group(group: _Group) -> _Group:
 def _thinking_step(card: ToolDataEntry) -> _Json | None:
     """Return the step of a card that is one thinking step and nothing else."""
     data = card["data"]
-    if card["tool_name"] != TOOL_CALLS_CARD or not isinstance(data, dict):
+    if card["tool_name"] != TOOL_CALLS_CARD or not is_json_object(data):
         return None
     return data if isinstance(data.get("reasoning"), str) else None
 
@@ -253,7 +260,7 @@ def coalesced_thinking(cards: Iterable[ToolDataEntry]) -> tuple[ToolDataEntry, .
     for card in cards:
         data = card["data"]
         if card["tool_name"] == SUBAGENT_GROUP_TOOL_NAME and isinstance(data, dict):
-            merged.append(cast(ToolDataEntry, {**card, "data": _merged_group(data)}))
+            merged.append({**card, "data": _merged_group(data)})
             continue
         last = merged[-1] if merged else None
         step = _thinking_step(card)
@@ -262,7 +269,7 @@ def coalesced_thinking(cards: Iterable[ToolDataEntry]) -> tuple[ToolDataEntry, .
             merged.append(card)
             continue
         (both,) = merged_thinking([held, step])
-        merged[-1] = cast(ToolDataEntry, {**last, "data": both})
+        merged[-1] = {**last, "data": both}
     return tuple(merged)
 
 
@@ -272,7 +279,7 @@ def _subagent(card: ToolDataEntry) -> str | None:
 
 def _copy(card: ToolDataEntry) -> ToolDataEntry:
     data = card["data"]
-    return cast(ToolDataEntry, {**card, "data": dict(data) if isinstance(data, dict) else data})
+    return {**card, "data": dict(data) if isinstance(data, dict) else data}
 
 
 def _refs(card: ToolDataEntry) -> _CardRefs:
@@ -348,10 +355,7 @@ def _take_output(cards: list[ToolDataEntry], output: ToolOutputPayload) -> None:
         data = card["data"]
         if isinstance(data, dict) and _refs(card).tool_call_id == output.tool_call_id:
             field = "tool_result" if card["tool_name"] == MCP_APP_CARD else "output"
-            cards[index] = cast(
-                ToolDataEntry,
-                {**card, "data": {**data, field: output.output, **_run_outcome(output)}},
-            )
+            cards[index] = {**card, "data": {**data, field: output.output, **_run_outcome(output)}}
 
 
 def _with_output(call: object, output: ToolOutputPayload) -> object:
@@ -405,7 +409,7 @@ def _take_reasoning(cards: list[ToolDataEntry], content: str, subagent_id: str |
         and isinstance(steps[-1], dict)
         and "reasoning" in steps[-1]
     ):
-        cards[-1] = cast(ToolDataEntry, {**last, "data": _with_reasoning(list(steps), content)})
+        cards[-1] = {**last, "data": _with_reasoning(list(steps), content)}
         return
     cards.append(
         {

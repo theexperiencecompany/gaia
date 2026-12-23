@@ -44,7 +44,7 @@ from app.services.delivery.chat_channel import ChatChannel, InApp
 from app.services.notification.orchestrator import Notified
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.notifications import NotificationAgentSent
-from tests.helpers import captured_wide_event
+from tests.helpers import at, captured_wide_event, last_await
 from tests.tool_helpers import tool_coroutine
 
 # ---------------------------------------------------------------------------
@@ -165,7 +165,7 @@ class TestGetNotifications:
             offset=3,
         )
 
-        call = mock_service.get_user_notifications.await_args
+        call = last_await(mock_service.get_user_notifications)
         assert call.args[0] == FAKE_USER_ID
         filters = call.kwargs["filters"]
         assert filters.status == NotificationStatus.READ
@@ -319,7 +319,7 @@ class TestSearchNotifications:
             status=NotificationStatus.READ,
         )
 
-        call = mock_service.get_user_notifications.await_args
+        call = last_await(mock_service.get_user_notifications)
         assert call.args[0] == FAKE_USER_ID
         filters = call.kwargs["filters"]
         assert filters.status == NotificationStatus.READ
@@ -464,7 +464,7 @@ class TestSendNotificationChannels:
         assert _requested_channels(mock_service) == ["telegram"]
         assert result["delivered_channels"] == ["telegram"]
         # The tool call is the fact, so a replayed call names the same notification.
-        sent: NotificationRequest = mock_service.notify.await_args.args[0]
+        sent: NotificationRequest = last_await(mock_service.notify).args[0]
         assert sent.id == str(
             uuid5(NAMESPACE_URL, f"gaia-notification:{FAKE_USER_ID}:agent_notification:call-1:")
         )
@@ -608,7 +608,7 @@ async def test_a_sent_notification_is_streamed_as_the_result_it_returns(
     # The rate-limiting decorator adds its own _rate_limit_info key.
     assert {k: v for k, v in result.items() if k != "_rate_limit_info"} == {
         "success": True,
-        "notification_id": mock_service.notify.await_args.args[0].id,
+        "notification_id": last_await(mock_service.notify).args[0].id,
         "title": "Build",
         "message": "Build done",
         "notification_type": NotificationType.INFO.value,
@@ -651,7 +651,7 @@ async def _delivered_on_every_channel(request: NotificationRequest) -> Notified:
 
 
 def _requested_channels(mock_service: MagicMock) -> list[str]:
-    request: NotificationRequest = mock_service.notify.await_args.args[0]
+    request: NotificationRequest = last_await(mock_service.notify).args[0]
     return [ch.channel_type for ch in request.channels]
 
 
@@ -1064,4 +1064,4 @@ async def test_a_run_on_its_own_never_sends_its_own_notification(
 
     mock_service.notify.assert_not_called()
     assert isinstance(result, dict)
-    assert (result["error"], result["success"]) == (TASK_RESULT_ROUTED_BY_DELIVERY, False)
+    assert (at(result, "error"), at(result, "success")) == (TASK_RESULT_ROUTED_BY_DELIVERY, False)

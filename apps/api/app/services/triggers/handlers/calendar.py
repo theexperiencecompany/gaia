@@ -8,7 +8,7 @@ Handles all calendar-specific trigger logic including:
 """
 
 from collections.abc import Mapping
-from typing import ClassVar, Final
+from typing import ClassVar, Final, override
 
 from app.models.composio_schemas import (
     GoogleCalendarEventStartingSoonPayload,
@@ -48,13 +48,16 @@ class CalendarTriggerHandler(TriggerHandler):
     }
 
     @property
+    @override
     def trigger_names(self) -> list[str]:
         return self.SUPPORTED_TRIGGERS
 
     @property
+    @override
     def event_types(self) -> set[str]:
         return self.SUPPORTED_EVENTS
 
+    @override
     def occurrence_key(self, event_type: str, data: Mapping[str, object]) -> str | None:
         """Key a starting-soon event by event and start, so one meeting fires once across calendars.
 
@@ -68,10 +71,12 @@ class CalendarTriggerHandler(TriggerHandler):
             return None
         return f"{event.event_id}:{event.start_time or event.start_timestamp}"
 
+    @override
     def is_timed(self, event_type: str) -> bool:
         """Say a meeting about to start waits for nothing."""
         return event_type == STARTING_SOON_EVENT
 
+    @override
     async def register(
         self,
         user_id: str,

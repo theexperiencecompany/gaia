@@ -12,8 +12,7 @@ from sqlalchemy import (
     Text,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped
 
 from app.constants.notifications import DELIVERY_CHANNEL_TYPES, ProactiveMessageClass
 from app.db.postgresql import Base
@@ -21,6 +20,8 @@ from app.db.tables.columns import (
     AwareDateTime,
     OnDelete,
     created_at_column,
+    jsonb,
+    mapped_column,
     members,
     one_of,
     owned_reference,
@@ -50,18 +51,18 @@ class NotificationRow(Base):
     request_type: Mapped[str] = mapped_column(Text, nullable=False, server_default="info")
     request_priority: Mapped[int] = mapped_column(Integer, nullable=False, server_default="3")
     request_channels: Mapped[list[dict[str, object]]] = mapped_column(
-        JSONB,
+        jsonb(),
         nullable=False,
         server_default="[]",
         comment="The ChannelConfig list the producer asked for, read whole when routing",
     )
     request_content: Mapped[dict[str, object]] = mapped_column(
-        JSONB,
+        jsonb(),
         nullable=False,
         comment="NotificationContent (title, body, actions, rich content), rewritten whole when an action runs",
     )
     request_details: Mapped[dict[str, object] | None] = mapped_column(
-        JSONB,
+        jsonb(),
         comment="The kind-discriminated NotificationDetails card payload, written once and read whole",
     )
     request_message_class: Mapped[str] = mapped_column(

@@ -45,7 +45,7 @@ from shared.py.analytics.catalog.billing import (
     SubscriptionLapsed,
     SubscriptionRenewed,
 )
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 from tests.unit.services.conftest import (
     FAKE_EMAIL,
     FAKE_USER_ID,
@@ -100,7 +100,7 @@ def _event(event_type: str, timestamp: str, **data_overrides: Any) -> dict[str, 
 
 
 def _written_fields(repo: MagicMock) -> dict[str, Any]:
-    return repo.apply_update_by_dodo_id.await_args.args[1].model_dump(exclude_unset=True)
+    return last_await(repo.apply_update_by_dodo_id).args[1].model_dump(exclude_unset=True)
 
 
 @pytest.mark.unit
@@ -304,7 +304,7 @@ class TestActivationCreatesTheRow:
     ) -> None:
         result = await _apply(SubscriptionEventKind.ACTIVATED)
 
-        created = mock_webhook_subscription_repository.create.await_args.args[0]
+        created = last_await(mock_webhook_subscription_repository.create).args[0]
         assert created.dodo_subscription_id == "sub_xyz789"
         assert created.user_id == FAKE_USER_ID
         assert created.customer_id == "cust_001"
@@ -824,9 +824,9 @@ class TestResultsNameTheOwnerAndTheRow:
         assert {
             c.args for c in mock_webhook_subscription_repository.get_by_dodo_id.await_args_list
         } == {("sub_xyz789",)}
-        dodo_id, update = (
-            mock_webhook_subscription_repository.apply_update_by_dodo_id.await_args.args
-        )
+        dodo_id, update = last_await(
+            mock_webhook_subscription_repository.apply_update_by_dodo_id
+        ).args
         assert dodo_id == "sub_xyz789"
         assert update.last_event_at == NOW
         mock_subscription_plan_cache_drop.assert_awaited_once_with(FAKE_USER_ID)
@@ -900,7 +900,7 @@ class TestTheWriteTimeStaleFence:
 
         await _apply(SubscriptionEventKind.ON_HOLD)
 
-        assert mock_webhook_subscription_repository.apply_update_by_dodo_id.await_args.kwargs == {
+        assert last_await(mock_webhook_subscription_repository.apply_update_by_dodo_id).kwargs == {
             "if_not_newer_than": NOW
         }
 

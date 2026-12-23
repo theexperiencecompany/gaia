@@ -1,6 +1,6 @@
 """Google Docs trigger handler."""
 
-from typing import Any, ClassVar
+from typing import Any, ClassVar, override
 
 from app.models.trigger_configs import (
     GoogleDocsDocumentDeletedConfig,
@@ -34,13 +34,16 @@ class GoogleDocsTriggerHandler(TriggerHandler):
     }
 
     @property
+    @override
     def trigger_names(self) -> list[str]:
         return self.SUPPORTED_TRIGGERS
 
     @property
+    @override
     def event_types(self) -> set[str]:
         return self.SUPPORTED_EVENTS
 
+    @override
     async def register(
         self,
         user_id: str,
@@ -68,7 +71,7 @@ class GoogleDocsTriggerHandler(TriggerHandler):
             GoogleDocsDocumentDeletedConfig,
             GoogleDocsDocumentUpdatedConfig,
         )
-        if trigger_data is not None and not isinstance(trigger_data, valid_types):
+        if not isinstance(trigger_data, valid_types):
             raise TypeError(
                 f"Expected one of {[t.__name__ for t in valid_types]} for trigger '{trigger_name}', "
                 f"but got {type(trigger_data).__name__}"

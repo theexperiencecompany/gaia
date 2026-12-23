@@ -753,7 +753,7 @@ async def _seeded_watch(ctx: SubagentExecutionContext) -> WatchState | None:
     of silently resetting the run's budget policy.
     """
     key = _watch_key(ctx)
-    if key is None or redis_cache.client is None:
+    if key is None:
         return None
     try:
         stored = await redis_cache.client.get(key)
@@ -795,7 +795,7 @@ async def _store_watch(
     acknowledging it on stale state would resume counting from the old turns.
     """
     key = _watch_key(ctx)
-    if key is None or redis_cache.client is None:
+    if key is None:
         return
     state = watcher.snapshot(invocation_progress=invocation_progress)
     if state.turns <= 0:

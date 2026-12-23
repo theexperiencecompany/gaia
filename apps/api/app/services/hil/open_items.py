@@ -293,11 +293,7 @@ def _approval_item(row: ApprovalLedgerDocument, number: int | None) -> OpenItem:
         owner=f"{row.owner_run_type}:{row.owner_id}" if row.owner_run_type else "this chat",
         summary=row.summary,
         created_at=row.created_at,
-        expires_at=(
-            row.created_at + timedelta(seconds=HIL_APPROVAL_TIMEOUT_SECONDS)
-            if row.created_at is not None
-            else None
-        ),
+        expires_at=row.created_at + timedelta(seconds=HIL_APPROVAL_TIMEOUT_SECONDS),
         number=number,
         consent=row.tool_name in SEPARATE_TURN_CONSENT_TOOLS,
         about=row.about,

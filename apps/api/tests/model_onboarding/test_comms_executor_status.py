@@ -18,6 +18,7 @@ import fakeredis.aioredis
 from langchain_core.messages import AIMessage, AnyMessage, BaseMessage, ToolMessage
 from langchain_core.runnables import Runnable
 from langchain_openai import ChatOpenAI
+from langgraph.store.memory import InMemoryStore
 from pydantic import SecretStr
 import pytest
 
@@ -41,6 +42,7 @@ from app.constants.llm import (
     DEFAULT_LLM_TEMPERATURE,
     OPENAI_MAX_OUTPUT_TOKENS,
 )
+from app.override.langgraph_bigtool.utils import State
 from tests._harness.context_chain import comms_turn_messages
 
 pytestmark = [pytest.mark.model_onboarding]
@@ -191,7 +193,7 @@ async def _own_dispatch(model: Runnable[Any, BaseMessage]) -> list[AnyMessage]:
     criterion) and the model "fixed" it with a second call, a fixture artifact.
     """
     built = await comms_turn_messages(query=REQUEST, scope=_scope())
-    ordered = manage_system_prompts_node(cast(Any, {"messages": built}), _config(), None)
+    ordered = manage_system_prompts_node(State(messages=[*built]), _config(), InMemoryStore())
     first = cast(AIMessage, await model.ainvoke(ordered["messages"]))
     calls = [call for call in first.tool_calls if call["name"] == CALL_EXECUTOR_NAME]
     if not calls:
@@ -217,8 +219,8 @@ async def _request(case: Case, dispatched: list[AnyMessage]) -> list[AnyMessage]
         # The earlier dispatch's ack, then the error the user saw, then their new message.
         acknowledged = [AIMessage(content="on it")] if dispatched else []
         thread = [*dispatched, *acknowledged, *built]
-    ordered = manage_system_prompts_node(cast(Any, {"messages": thread}), _config(), None)
-    return cast(list[AnyMessage], ordered["messages"])
+    ordered = manage_system_prompts_node(State(messages=[*thread]), _config(), InMemoryStore())
+    return ordered["messages"]
 
 
 @pytest.mark.parametrize("attempt", range(REPEATS))
@@ -231,7 +233,7 @@ async def test_comms_acts_on_the_live_status(
     thread = await _own_dispatch(model) if case.handoff_in_thread else []
     await _set_lock(fake_redis, case.lock)
 
-    reply = cast(AIMessage, await model.ainvoke(await _request(case, thread)))
+    reply = await model.ainvoke(await _request(case, thread))
 
     dispatched = any(call["name"] == CALL_EXECUTOR_NAME for call in reply.tool_calls)
     print(f"\n[{case_id}|{attempt}] dispatched={dispatched} text={reply.content!r}")
@@ -274,8 +276,8 @@ async def _fresh_chat(message: str, *, follow_up: bool) -> list[AnyMessage]:
     else:
         earlier = await comms_turn_messages(query="hi, how are you?", scope=_scope())
         thread = [*earlier, AIMessage(content="Doing well! What can I help with?"), *built]
-    ordered = manage_system_prompts_node(cast(Any, {"messages": thread}), _config(), None)
-    return cast(list[AnyMessage], ordered["messages"])
+    ordered = manage_system_prompts_node(State(messages=[*thread]), _config(), InMemoryStore())
+    return ordered["messages"]
 
 
 @pytest.mark.parametrize("attempt", range(REPEATS))
@@ -288,7 +290,7 @@ async def test_an_idle_chat_with_no_hand_offs_is_ordinary_conversation(
     request = await _fresh_chat(FRESH_CHAT_MESSAGES[case_id], follow_up=follow_up)
     assert any("No background work is running" in str(m.content) for m in request)
 
-    reply = cast(AIMessage, await model.ainvoke(request))
+    reply = await model.ainvoke(request)
 
     dispatched = any(call["name"] == CALL_EXECUTOR_NAME for call in reply.tool_calls)
     said = str(reply.content).lower()

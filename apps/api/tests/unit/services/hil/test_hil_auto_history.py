@@ -26,20 +26,19 @@ USER_TURNS = ["draft an email to bob about the deck", "looks good, send it"]
 
 
 def _row(state: ApprovalOutcome | ActionResult | None, **overrides: Any) -> ApprovalLedgerDocument:
-    return ApprovalLedgerDocument(
-        **{
-            "approval_id": "ap_x",
-            "conversation_id": "c",
-            "user_id": "u",
-            "fingerprint": "f",
-            "tool_name": "send_email",
-            "args": {},
-            "summary": "s",
-            **ledger_facts(state),
-            "decided_at": datetime.now(UTC),
-            **overrides,
-        }
-    )
+    fields: dict[str, Any] = {
+        "approval_id": "ap_x",
+        "conversation_id": "c",
+        "user_id": "u",
+        "fingerprint": "f",
+        "tool_name": "send_email",
+        "args": {},
+        "summary": "s",
+        **ledger_facts(state),
+        "decided_at": datetime.now(UTC),
+        **overrides,
+    }
+    return ApprovalLedgerDocument(**fields)
 
 
 def test_counts_and_last_deny_come_from_the_rows() -> None:

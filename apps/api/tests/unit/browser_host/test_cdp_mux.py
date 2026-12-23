@@ -23,7 +23,7 @@ from app.browser_host.cdp_mux import CdpConnectionClosed, CdpMux
 from app.constants.log_tags import LogTag
 from app.utils import background_tasks
 from shared.py.wide_events import log
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 _URL = "ws://127.0.0.1:9222/devtools/browser/fake"
 # The one message every path that ends the connection reports, spelled out here
@@ -107,7 +107,7 @@ async def test_start_dials_the_session_url_and_a_call_gets_its_own_reply() -> No
 
     assert await asyncio.wait_for(call, timeout=1.0) == {"targetInfos": []}
     assert connect.await_args is not None
-    assert connect.await_args.args == (_URL,)
+    assert last_await(connect).args == (_URL,)
     assert sent["method"] == "Target.getTargets"
     assert sent["params"] == {"a": 1}
     await mux.close()
@@ -695,7 +695,7 @@ async def test_the_connection_is_dialed_with_no_frame_cap_no_pings_and_short_wai
         await mux.start()
 
     assert connect.await_args is not None
-    assert connect.await_args.kwargs == {
+    assert last_await(connect).kwargs == {
         "max_size": None,
         "ping_interval": None,
         "open_timeout": 10.0,

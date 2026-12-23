@@ -26,6 +26,7 @@ from app.config.settings import Settings
 from app.constants.browser import BROWSER_SESSION_TOOLS, BrowserTool
 from app.constants.db import LANGGRAPH_REDUNDANT_INDEXES, LANGGRAPH_SETUP_LOCK_ID
 from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
+from tests.helpers import last_await
 
 _MOD = "app.agents.core.graph_builder.build_graph"
 _CM_MOD = "app.agents.core.graph_builder.checkpointer_manager"
@@ -167,6 +168,8 @@ class TestCheckpointerManager:
         mock_saver.setup.assert_awaited_once()
         assert mgr.pool is mock_pool
         assert mgr.checkpointer is mock_saver
+        assert mock_saver_cls.call_args_list == [call(conn=mock_pool), call(conn=self.lock_conn)]
+        self.connect.assert_awaited_once_with(_TEST_DB_URL, autocommit=True, prepare_threshold=0)
 
     @patch(f"{_CM_MOD}.AsyncPostgresSaver")
     @patch(f"{_CM_MOD}.AsyncConnectionPool")
@@ -220,7 +223,7 @@ class TestCheckpointerManager:
 
         await self._make_manager(conninfo="postgresql://localhost/own").setup()
 
-        assert self.connect.await_args.args == ("postgresql://localhost/own",)
+        assert last_await(self.connect).args == ("postgresql://localhost/own",)
 
     async def test_close_closes_pool(self):
         mgr = self._make_manager()

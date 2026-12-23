@@ -8,6 +8,7 @@ from typing import cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from tests.helpers import last_await
 
 from app.agents.tools.coding import _artifacts, bash_tool
 from app.agents.tools.coding._artifacts import (
@@ -172,9 +173,11 @@ async def test_bash_cards_every_file_find_lists_in_one_round_trip() -> None:
         await bash_tool._publish_artifacts(sandbox, "u1", "c1", changed_since=MTIME)
 
     sandbox.commands.run.assert_awaited_once()
-    (command,) = sandbox.commands.run.await_args.args
+    (command,) = last_await(sandbox.commands.run).args
     # Unbounded, a find on a wedged mount holds the tool past the command it followed.
-    assert sandbox.commands.run.await_args.kwargs == {"timeout": ARTIFACT_ENUMERATE_TIMEOUT_SECONDS}
+    assert last_await(sandbox.commands.run).kwargs == {
+        "timeout": ARTIFACT_ENUMERATE_TIMEOUT_SECONDS
+    }
     assert command.startswith(f"find {sh_quote(session_artifacts('c1'))} -type f ")
     # The trailing record is cut short (no mtime), so only the complete one is carded.
     assert [card["artifact_data"] for card in written] == [

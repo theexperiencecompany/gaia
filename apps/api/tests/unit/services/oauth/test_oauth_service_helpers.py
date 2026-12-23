@@ -7,7 +7,7 @@ base revision — the regression-proof lane runs its marked tests there.
 import asyncio
 from unittest.mock import patch
 
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 from app.constants.log_tags import LogTag
 from app.models.user_models import BioStatus, OnboardingSubdocument, UserDocument
@@ -101,11 +101,11 @@ class TestRunSignupSideEffects:
 
         # Not assert_awaited_once_with: enqueue_worker_job also attaches the
         # caller's trace id, which is not this test's subject.
-        assert mock_redis_pool_manager.enqueue_job.await_args.args == (
+        assert last_await(mock_redis_pool_manager.enqueue_job).args == (
             "deliver_signup_emails",
             user_id,
         )
-        assert mock_redis_pool_manager.enqueue_job.await_args.kwargs[
+        assert last_await(mock_redis_pool_manager.enqueue_job).kwargs[
             "_job_id"
         ] == signup_email_job_id(user_id)
 
@@ -176,11 +176,11 @@ class TestRunSignupSideEffects:
         ]
         # Not assert_awaited_once_with: enqueue_worker_job also attaches the
         # caller's trace id, which is not this test's subject.
-        assert mock_redis_pool_manager.enqueue_job.await_args.args == (
+        assert last_await(mock_redis_pool_manager.enqueue_job).args == (
             "deliver_signup_emails",
             user_id,
         )
-        assert mock_redis_pool_manager.enqueue_job.await_args.kwargs[
+        assert last_await(mock_redis_pool_manager.enqueue_job).kwargs[
             "_job_id"
         ] == signup_email_job_id(user_id)
         mock_schedule_user_provision.assert_called_once_with(user_id)

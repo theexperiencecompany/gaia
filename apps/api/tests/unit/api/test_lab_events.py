@@ -21,7 +21,7 @@ from app.services.agent_lab import lab_events, sandbox_setup
 from app.services.sandbox.execute_token import ExecuteGrant, mint_execute_token
 from app.services.sandbox.local_sandbox import LocalDockerSandbox
 from app.utils.errors import AppError
-from tests.helpers import captured_wide_event, signed_sandbox_token
+from tests.helpers import captured_wide_event, last_await, signed_sandbox_token
 
 # A real ObjectId: analytics refuses anything that is not a GAIA user id.
 USER_ID = "507f1f77bcf86cd799439011"
@@ -147,8 +147,8 @@ class TestLabEventsIdentityFromToken:
             patch(f"{BUDGET}.redis_cache", _redis()),
         ):
             await report_lab_event(_request({"kind": "idle"}), authorization=f"Bearer {token}")
-        assert record.await_args.args[0] == "run-1"
-        assert record.await_args.kwargs["user_id"] == USER_ID
+        assert last_await(record).args[0] == "run-1"
+        assert last_await(record).kwargs["user_id"] == USER_ID
 
     async def test_claude_hook_with_its_own_session_id_is_accepted_for_the_token_run(
         self,
@@ -164,7 +164,7 @@ class TestLabEventsIdentityFromToken:
             patch(f"{BUDGET}.redis_cache", _redis()),
         ):
             await report_lab_event(_request(body), authorization=_bearer(run_id="run-1"))
-        assert record.await_args.args[0] == "run-1"
+        assert last_await(record).args[0] == "run-1"
 
     async def test_body_is_forwarded_verbatim_with_the_token_user(self) -> None:
         body = {"kind": "permission", "raw": {"nested": {"list": [1, {"deep": True}]}}}
@@ -173,7 +173,7 @@ class TestLabEventsIdentityFromToken:
             patch(f"{BUDGET}.redis_cache", _redis()),
         ):
             response = await report_lab_event(_request(body), authorization=_bearer(user_id="u7"))
-        assert record.await_args.kwargs == {"user_id": "u7", "body": body}
+        assert last_await(record).kwargs == {"user_id": "u7", "body": body}
         assert response == LabEventResponse(ok=True, run_id="run-1")
 
     async def test_non_object_json_is_422(self) -> None:

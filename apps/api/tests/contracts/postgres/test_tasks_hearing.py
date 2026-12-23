@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -17,6 +18,7 @@ from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.repositories.tasks import task_repository
 from app.models.app_event_models import AppEvent
 from app.models.scheduler_models import DeactivationReason
+from app.models.task_models import TaskTriggerDocument
 from app.services.tasks.engine import hearing
 from app.services.tasks.engine.arriving import receive
 from app.services.tasks.engine.hearing import hear
@@ -210,10 +212,10 @@ async def test_one_broken_listener_is_tried_again_without_the_others_hearing_twi
     await world.listen(broken)
     await world.listen(fine)
 
-    async def _receive(trigger: object, *args: object, **how: object) -> bool:
-        if getattr(trigger, "task_id", None) == broken:
+    async def _receive(trigger: TaskTriggerDocument, *args: Any) -> bool:
+        if trigger.task_id == broken:
             raise RuntimeError("boom")
-        return await receive(trigger, *args, **how)  # type: ignore[arg-type]  # passes through what hear gave
+        return await receive(trigger, *args)
 
     with patch.object(hearing, "receive", _receive), pytest.raises(ExceptionGroup, match="1 of 2"):
         await hear(_mail(), world.now)

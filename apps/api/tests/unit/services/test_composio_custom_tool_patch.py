@@ -9,7 +9,7 @@ dispatch paths funnel through), so GAIA's custom tools can keep reading it.
 from __future__ import annotations
 
 import inspect
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from composio.core.models.custom_tools import CustomTool
 
@@ -69,3 +69,11 @@ class TestPatchedGetAuthCredentials:
         original_creds: dict = {"refresh_token": "rt"}
         _call_get_auth(original_creds, user_id="user_42")
         assert "user_id" not in original_creds
+
+
+def test_the_original_lookup_gets_the_tool_and_the_user() -> None:
+    tool = MagicMock(spec=CustomTool)
+    with patch.object(patch_module, "_original_get_auth_credentials", return_value={}) as original:
+        getattr(CustomTool, _PRIVATE_AUTH_METHOD)(tool, "user_42")
+
+    original.assert_called_once_with(tool, "user_42")

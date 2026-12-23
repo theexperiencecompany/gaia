@@ -548,7 +548,10 @@ class TestALoopingRunThroughTheRunner:
 
 
 # The gate fails closed on a run with no identity; every real executor run carries one.
-_RUN_IDENTITY = {"stream_id": "repeat-stream", "conversation_id": "repeat-conversation"}
+_RUN_IDENTITY: dict[str, Any] = {
+    "stream_id": "repeat-stream",
+    "conversation_id": "repeat-conversation",
+}
 
 
 class TestARepeatedCallIsNotRerun:

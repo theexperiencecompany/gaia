@@ -3,11 +3,11 @@
 from datetime import datetime
 
 from sqlalchemy import Text
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped
 
 from app.db.postgresql import Base
 from app.db.tables.column_kinds import cli_owned
-from app.db.tables.columns import AwareDateTime
+from app.db.tables.columns import AwareDateTime, mapped_column
 
 
 class DeployStepRow(Base):

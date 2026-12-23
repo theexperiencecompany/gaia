@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from langchain_core.language_models import LanguageModelLike
@@ -175,7 +175,7 @@ def executor_middleware(chat_llm: LanguageModelLike | None) -> AgentMiddlewareSt
 async def build_executor_graph(
     chat_llm: LanguageModelLike | None = None,
     in_memory_checkpointer: bool = False,
-) -> AsyncIterator[CompiledAgentGraph]:
+) -> AsyncGenerator[CompiledAgentGraph]:
     """Construct and compile the executor agent graph with the activation tool."""
     if chat_llm is None:
         chat_llm = init_llm()
@@ -270,7 +270,7 @@ COMMS_LOOKUPS: tuple[BaseTool, ...] = (web_search_tool, fetch_webpages, get_weat
 async def build_comms_graph(
     chat_llm: LanguageModelLike | None = None,
     in_memory_checkpointer: bool = False,
-) -> AsyncIterator[CompiledAgentGraph]:
+) -> AsyncGenerator[CompiledAgentGraph]:
     """Build the comms agent graph with only the executor tool."""
     if chat_llm is None:
         chat_llm = init_llm()

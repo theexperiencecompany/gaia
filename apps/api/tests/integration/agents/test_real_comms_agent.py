@@ -59,7 +59,7 @@ from tests.helpers import (
 
 
 @pytest.fixture
-def full_production_middleware():
+def full_production_middleware(monkeypatch: pytest.MonkeyPatch):
     """Build the SAME middleware stack as production, not the degraded test default.
 
     Summarization middleware is gated on GOOGLE_API_KEY; unset (the test
@@ -70,10 +70,10 @@ def full_production_middleware():
 
     prev = os.environ.get("GOOGLE_API_KEY")
     os.environ["GOOGLE_API_KEY"] = "test-key"  # pragma: allowlist secret
-    factory_mod._summarization_llm = None
+    monkeypatch.setattr(factory_mod, "_summarization_llm", None, raising=False)
     with patch.object(settings, "GOOGLE_API_KEY", "test-key"):  # pragma: allowlist secret
         yield
-    factory_mod._summarization_llm = None
+    monkeypatch.setattr(factory_mod, "_summarization_llm", None, raising=False)
     if prev is None:
         os.environ.pop("GOOGLE_API_KEY", None)
     else:
@@ -85,7 +85,7 @@ def full_production_middleware():
 # ---------------------------------------------------------------------------
 
 
-def _thread_config(extra: dict[str, Any] | None = None) -> dict:
+def _thread_config(extra: dict[str, Any] | None = None) -> RunnableConfig:
     """Return a LangGraph config dict with a unique thread_id."""
     configurable: dict[str, Any] = {
         "thread_id": str(uuid4()),

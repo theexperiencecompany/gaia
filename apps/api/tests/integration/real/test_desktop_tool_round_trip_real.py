@@ -6,8 +6,9 @@ receives the pushed request, runs it over IPC, and POSTs the result.
 
 import asyncio
 import contextlib
-from typing import Any
+from typing import Any, cast
 
+from fastapi import WebSocket
 import pytest
 
 from app.agents.tools.desktop_tools import read_clipboard
@@ -61,7 +62,7 @@ async def listening(real_redis):
 @pytest.fixture
 def desktop(listening):
     app = DesktopApp(clipboard="copied on the desktop")
-    websocket_manager.connections[USER_ID] = {app}
+    websocket_manager.connections[USER_ID] = {cast(WebSocket, app)}
     yield app
     websocket_manager.connections.pop(USER_ID, None)
 

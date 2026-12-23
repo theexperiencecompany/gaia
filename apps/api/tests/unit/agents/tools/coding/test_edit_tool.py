@@ -17,7 +17,7 @@ this file only checks how edit routes through them.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Callable, Iterator
+from collections.abc import AsyncGenerator, Callable, Iterator
 import contextlib
 from contextlib import AbstractAsyncContextManager
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -109,7 +109,7 @@ def _sandbox_cm(sbx: AsyncMock) -> Callable[[str], AbstractAsyncContextManager[A
     """Stand-in for acquire_sandbox: yields a fixed sandbox for the config's user."""
 
     @contextlib.asynccontextmanager
-    async def _cm(user_id: str) -> AsyncIterator[AsyncMock]:
+    async def _cm(user_id: str) -> AsyncGenerator[AsyncMock]:
         assert user_id == USER_ID, "the sandbox must be acquired for the config's user"
         yield sbx
 
@@ -119,7 +119,7 @@ def _sandbox_cm(sbx: AsyncMock) -> Callable[[str], AbstractAsyncContextManager[A
 @contextlib.asynccontextmanager
 async def _do_edit_env(
     content: bytes = b"", *, read_error: Exception | None = None
-) -> AsyncIterator[tuple[AsyncMock, AsyncMock, MagicMock, AsyncMock]]:
+) -> AsyncGenerator[tuple[AsyncMock, AsyncMock, MagicMock, AsyncMock]]:
     """Patch the emit seams for direct _do_edit runs; yields (sbx, atomic, emit, publish)."""
     sbx = _sbx(content, read_error=read_error)
     with (

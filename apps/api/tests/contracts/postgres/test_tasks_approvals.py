@@ -15,6 +15,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.contracts.postgres.task_world import DAY, HOUR, ME, MINUTE, World
+from tests.helpers import present
 
 from app.constants.tasks import RunCause
 from app.db.repositories.approval_ledger import approval_ledger_repository, new_approval_id
@@ -141,7 +142,7 @@ async def _note_of_next_run(world: World, task: str) -> str:
     run = await world.live(task)
     assert run.cause is RunCause.RESUME
     [event] = await task_event_repository.of_run(run.id)
-    return str(event.payload["note"])
+    return str(present(event.payload)["note"])
 
 
 async def _one_off(world: World) -> str:

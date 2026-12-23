@@ -24,6 +24,7 @@ from shared.py.analytics.catalog.integrations import (
     IntegrationAccountRenamed,
     IntegrationDisconnected,
 )
+from tests.helpers import last_await
 from tests.integration_account_factories import (
     make_integration_account,
     make_integration_record,
@@ -273,7 +274,7 @@ class TestDisconnectIntegration:
         assert {c.args for c in seams.get_record.await_args_list} == {(USER_ID, "googlecalendar")}
         seams.revoke.assert_awaited_once_with(provider_account_id("ca_1"))
         seams.save.assert_awaited_once()
-        assert seams.save.await_args.args[2:] == (
+        assert last_await(seams.save).args[2:] == (
             [seams.get_record.return_value.accounts[1]],
             "ca_2",
         )

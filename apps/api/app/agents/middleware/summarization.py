@@ -165,6 +165,7 @@ class WorkspaceArchivingSummarizationMiddleware(SummarizationMiddleware):
         self.archive = archive
         self.excluded_tools = excluded_tools or set()
 
+    @override
     async def abefore_model(
         self, state: AgentState[object], runtime: Runtime[None]
     ) -> dict[str, list[AnyMessage | RemoveMessage] | list[WorkRecord]] | None:
@@ -313,6 +314,7 @@ class WorkspaceArchivingSummarizationMiddleware(SummarizationMiddleware):
             log.error(f"{LogTag.AGENT} Archive failed", error_type=type(e).__name__)
         return None
 
+    @override
     def _get_profile_limits(self) -> int | None:
         """Return the model's window, capped at the price tier of the model the current run calls.
 

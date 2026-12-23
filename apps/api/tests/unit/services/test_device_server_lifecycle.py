@@ -11,12 +11,13 @@ import contextlib
 from datetime import UTC, datetime
 import hashlib
 from types import SimpleNamespace
+from typing import cast
 from unittest.mock import AsyncMock, Mock, patch
 
 import fakeredis.aioredis
 import pytest
 from redis.exceptions import ConnectionError as RedisConnectionError
-from sqlalchemy import select
+from sqlalchemy import Table, select
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
@@ -36,7 +37,7 @@ from app.services.device import device_service
 from app.services.refresh_credential import RetryRecordNotStored, hash_refresh_token
 from app.utils.errors import AppError
 from shared.py.wide_events import log
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, present
 from tests.refresh_credential_fakes import InMemoryDeviceStore, device_document
 
 pytestmark = pytest.mark.unit
@@ -108,7 +109,7 @@ async def sqlite_session():
     async with engine.begin() as conn:
         await conn.run_sync(
             lambda c: Base.metadata.create_all(
-                c, tables=[Device.__table__, DeviceMCPServer.__table__]
+                c, tables=cast("list[Table]", [Device.__table__, DeviceMCPServer.__table__])
             )
         )
     maker = async_sessionmaker(engine, expire_on_commit=False)
@@ -218,19 +219,21 @@ class TestServerIntegration:
             'MCP server hosted on your device "My Laptop". Its tools run '
             "locally on that machine, not the cloud sandbox."
         )
-        assert integration.mcp_config.server_url == "device://dev1/fs"
+        assert present(integration.mcp_config).server_url == "device://dev1/fs"
         # The dedup key is the normalized device URL — a None key would opt the
         # mirror out of the per-creator unique index.
-        assert integration.mcp_config.server_url_normalized == "device://dev1/fs"
+        assert present(integration.mcp_config).server_url_normalized == "device://dev1/fs"
         assert integration.category == DEVICE_CATEGORY
         assert integration.managed_by == "mcp"
         assert integration.source == "custom"
         assert integration.is_public is False
         assert integration.created_by == "u1"
-        assert integration.mcp_config.server_url == device_service._device_server_url("dev1", "fs")
-        assert integration.mcp_config.transport == DEVICE_TRANSPORT
-        assert integration.mcp_config.requires_auth is False
-        assert integration.mcp_config.auth_type == "none"
+        assert present(integration.mcp_config).server_url == device_service._device_server_url(
+            "dev1", "fs"
+        )
+        assert present(integration.mcp_config).transport == DEVICE_TRANSPORT
+        assert present(integration.mcp_config).requires_auth is False
+        assert present(integration.mcp_config).auth_type == "none"
 
 
 class TestRemoveServerCloudMirror:

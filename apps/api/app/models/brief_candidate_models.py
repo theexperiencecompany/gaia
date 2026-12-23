@@ -7,6 +7,7 @@ candidates; they are the fact pool's items, which the composition places by id.
 
 from datetime import datetime
 from enum import StrEnum
+from typing import override
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -80,6 +81,7 @@ class GaiaRef(BaseModel):
     kind: GaiaRefKind
     id: str
 
+    @override
     def __str__(self) -> str:
         return f"{self.kind.value}:{self.id}"
 

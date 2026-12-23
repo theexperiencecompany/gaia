@@ -185,18 +185,27 @@ async def _release_imessage_number(user_id: str, phone_number: str) -> bool:
     return True
 
 
+async def _release_pending_numbers(user_id: str, *, keep: str | None = None) -> None:
+    """Give back every number the user has pending but keep.
+
+    A number Photon did not take back stays recorded, so the abandoned-registration sweep retries it.
+    """
+    for pending in await pending_platform_registration_repository.list_for_user(
+        user_id, Platform.IMESSAGE.value
+    ):
+        number = pending.platform_user_id
+        if number != keep and await _release_imessage_number(user_id, number):
+            await pending_platform_registration_repository.delete_by_platform_user_id(
+                Platform.IMESSAGE.value, number
+            )
+
+
 async def register_pending_imessage_number(user_id: str, phone_number: str) -> None:
     """Record a Photon registration that is waiting for the user to text /auth.
 
     Swapping numbers releases the previous one: the user who mistyped their
     number and retried must not leave the first registration holding a pool seat.
     """
-    pending = await pending_platform_registration_repository.get_for_user(
-        user_id, Platform.IMESSAGE.value
-    )
-    if pending is not None and pending.platform_user_id != phone_number:
-        await _release_imessage_number(user_id, pending.platform_user_id)
-
     recorded = await pending_platform_registration_repository.record(
         user_id=user_id,
         platform=Platform.IMESSAGE,
@@ -210,23 +219,19 @@ async def register_pending_imessage_number(user_id: str, phone_number: str) -> N
             fix="finish or disconnect the other account's iMessage setup, or use a different number",
             status_code=409,
         )
+    await _release_pending_numbers(user_id, keep=phone_number)
 
 
 async def _clear_pending_imessage_registration(user_id: str, linked_phone_number: str) -> None:
-    """Retire the pending record once the link lands, releasing a stale number.
+    """Retire the pending record once the link lands, releasing any other number.
 
     The registered and linked numbers differ when a user registers one handle and
     texts /auth from another — the registered one is then abandoned by definition.
     """
-    pending = await pending_platform_registration_repository.get_for_user(
-        user_id, Platform.IMESSAGE.value
+    await pending_platform_registration_repository.delete_by_platform_user_id(
+        Platform.IMESSAGE.value, linked_phone_number
     )
-    if pending is None:
-        return
-
-    await pending_platform_registration_repository.delete_for_user(user_id, Platform.IMESSAGE.value)
-    if pending.platform_user_id != linked_phone_number:
-        await _release_imessage_number(user_id, pending.platform_user_id)
+    await _release_pending_numbers(user_id)
 
 
 async def _is_linked_number(user_id: str, phone_number: str) -> bool:
@@ -616,7 +621,6 @@ class PlatformLinkService:
         # Read before the link is removed, or the number to release is already gone.
         linked = await PlatformLinkService.get_linked_platforms(user_id)
         entry: PlatformLinkEntry | None = linked.get(platform)
-        pending = await pending_platform_registration_repository.get_for_user(user_id, platform)
 
         # A session outlives nothing but its link: left in place, the next GAIA user this
         # account links to continues this user's conversation and agent thread. Ended before
@@ -631,52 +635,20 @@ class PlatformLinkService:
                 raise ValueError("User not found")
             if platform != Platform.IMESSAGE.value:
                 await pending_platform_registration_repository.delete_for_user(user_id, platform)
+            elif entry is not None:
+                # Until Photon takes the number back, the sweep must be able to find it. Refused
+                # when another account has it pending, which still needs it.
+                await pending_platform_registration_repository.record(
+                    user_id=user_id,
+                    platform=Platform.IMESSAGE,
+                    platform_user_id=entry["platformUserId"],
+                    created_at=datetime.now(UTC),
+                )
 
         await unlink()
 
-        if platform != Platform.IMESSAGE.value:
-            return DisconnectPlatformResponse(status="disconnected", platform=platform)
-
-        # Every number with a Photon seat, not just the linked one — a second
-        # connect run can leave the first still holding a seat, and deleting the
-        # pending record without releasing it strands that seat unswept.
-        seats: list[str] = []
-        if pending is not None:
-            seats.append(pending.platform_user_id)
-        if entry and entry["platformUserId"] not in seats:
-            seats.append(entry["platformUserId"])
-
-        unreleased = [
-            number for number in seats if not await _release_imessage_number(user_id, number)
-        ]
-
-        # Photon unreachable: hand the number back to the pending record so the
-        # sweep retries it (see reap_abandoned_imessage_registrations). Deleting
-        # the record instead made a failed release of a LINKED number unrecoverable.
-        if not unreleased:
-            await pending_platform_registration_repository.delete_for_user(user_id, platform)
-        else:
-            await pending_platform_registration_repository.record(
-                user_id=user_id,
-                platform=Platform.IMESSAGE,
-                platform_user_id=unreleased[0],
-                created_at=datetime.now(UTC),
-            )
-            # One record per user and platform, so any further unreleased
-            # number has nowhere to live. Say so loudly rather than dropping it
-            # in silence — those need releasing on Photon by hand.
-            if len(unreleased) > 1:
-                log.error(
-                    "imessage seats left registered with nothing tracking them",
-                    user={"id": user_id},
-                    provider=Platform.IMESSAGE.value,
-                    stranded=len(unreleased) - 1,
-                    # Named, not just counted: the pending record holds only the
-                    # first, so nothing else records these and "release them by
-                    # hand" is not actionable without knowing which.
-                    untracked=unreleased[1:],
-                    fix="release these numbers on Photon by hand; the sweep cannot see them",
-                )
+        if platform == Platform.IMESSAGE.value:
+            await _release_pending_numbers(user_id)
 
         return DisconnectPlatformResponse(status="disconnected", platform=platform)
 

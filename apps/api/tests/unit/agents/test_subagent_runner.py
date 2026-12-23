@@ -4,7 +4,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 import json
 import time
-from typing import Any
+from typing import Any, Literal
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import fakeredis.aioredis
@@ -22,6 +22,7 @@ import pytest
 from app.agents.context.assemble import AssembledContext
 from app.agents.context.slots import PromptSlot
 from app.agents.context.tiers import AgentTier
+from app.agents.core.agent_utils import IntegrationMetadata
 from app.agents.core.background.session import RunKind, StreamSession, create_session
 from app.agents.core.background.session_writer import make_session_writer
 from app.agents.core.background.subagent_channel import SubagentCancel
@@ -63,11 +64,13 @@ from app.constants.llm import (
     STOP_ANSWER_METADATA_KEY,
 )
 from app.helpers.agent_helpers import AgentIdentity, AgentLane, AgentThread
+from app.models.agent_config import AgentConfigurable
 from app.models.mcp_config import MCPConfig, SubAgentConfig
 from app.models.stream_events import ToolRunOutcome
 from app.models.subagent_models import Subagent
 from app.override.langgraph_bigtool.utils import NUDGE_CONTINUE_NODE
 from tests._harness.context_chain import slots_of
+from tests.helpers import at, present
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -91,21 +94,21 @@ def _make_subagent(
     short_name: str | None = "gh",
     agent_name: str = "github_agent",
     provider: str = "github",
-    managed_by: str = "composio",
+    managed_by: Literal["composio", "mcp", "internal"] = "composio",
 ) -> Subagent:
     """Create a real Subagent instance for tests."""
     return Subagent(
         id=subagent_id,
         name=subagent_id.title(),
         provider=provider,
-        managed_by=managed_by,  # type: ignore[arg-type]  # fixture uses a plain string for the managed_by Literal
+        managed_by=managed_by,
         config=_make_subagent_config(agent_name=agent_name),
         short_name=short_name,
     )
 
 
 def _make_ctx(**overrides) -> SubagentExecutionContext:
-    defaults: dict[str, object] = {
+    defaults: dict[str, Any] = {
         "subagent_graph": AsyncMock(),
         "agent_name": "test_agent",
         "config": {"configurable": {"thread_id": "t1"}},
@@ -116,7 +119,7 @@ def _make_ctx(**overrides) -> SubagentExecutionContext:
         "stream_id": None,
     }
     defaults.update(overrides)
-    return SubagentExecutionContext(**defaults)  # type: ignore[arg-type]  # fixture spreads an untyped defaults dict into the model
+    return SubagentExecutionContext(**defaults)
 
 
 def _graph_with_an_empty_thread() -> MagicMock:
@@ -132,7 +135,7 @@ def _make_run(**overrides) -> _StreamRun:
     The per-mode handlers and the finalizer all take this by reference, so a
     test can drive them directly instead of through the astream loop.
     """
-    defaults: dict[str, object] = {
+    defaults: dict[str, Any] = {
         "ctx": _make_ctx(),
         "stream_writer": None,
         "integration_metadata": None,
@@ -142,7 +145,7 @@ def _make_run(**overrides) -> _StreamRun:
     if ctx_overrides is not None:
         defaults["ctx"] = _make_ctx(**ctx_overrides)
     defaults.update(overrides)
-    return _StreamRun(**defaults)  # type: ignore[arg-type]  # fixture spreads an untyped defaults dict
+    return _StreamRun(**defaults)
 
 
 def _mcp_subagent(subagent_id: str, *, requires_auth: bool) -> Subagent:
@@ -751,7 +754,7 @@ class TestExecuteSubagentStream:
 
     @pytest.mark.asyncio
     async def test_integration_metadata_passed_to_extract(self):
-        metadata = {"icon_url": "https://icon.png", "name": "Custom MCP"}
+        metadata = IntegrationMetadata(icon_url="https://icon.png", name="Custom MCP")
 
         async def _fake_astream(*args, **kwargs):
             yield ("updates", {"agent": {"messages": []}})
@@ -814,7 +817,7 @@ class TestProcessUpdatesPayload:
         ai = AIMessage(content="", tool_calls=[{"name": "web_search", "args": {}, "id": "tc-1"}])
         writer = MagicMock()
         run = _make_run(stream_writer=writer)
-        payload = {
+        payload: dict[str, object] = {
             "manage_system_prompts_node": {"messages": []},
             "agent": {"messages": [ai]},
         }
@@ -1225,7 +1228,7 @@ class TestPrepareExecutorExecution:
     async def test_the_executors_config_is_built_from_the_conversation_it_belongs_to(self):
         """The executor gets its OWN config, derived from comms's; every argument here is load-bearing."""
         build_config = AsyncMock(return_value={"configurable": {"thread_id": "executor_t1"}})
-        configurable = {
+        configurable: AgentConfigurable = {
             "user_id": "u1",
             "thread_id": "t1",
             "email": "t@t.com",
@@ -1358,7 +1361,7 @@ class TestPrepareExecutorExecution:
         assert ctx.subagent_graph is mock_graph
         get_graph.assert_awaited_once_with(GraphName.EXECUTOR)
         # A fresh executor run starts with no todos carried over from the last one.
-        assert ctx.initial_state["todos"] == []
+        assert present(ctx.initial_state)["todos"] == []
 
     @pytest.mark.asyncio
     async def test_executor_graph_unavailable(self):
@@ -1373,7 +1376,7 @@ class TestPrepareExecutorExecution:
             )
 
         assert ctx is None
-        assert "not available" in error
+        assert "not available" in present(error)
 
     @pytest.mark.asyncio
     async def test_direct_handoff_hint_injected(self):
@@ -1425,7 +1428,7 @@ class TestPrepareExecutorExecution:
         # index-based lookup would silently read the wrong message.
         task_msg = next(
             m
-            for m in ctx.initial_state["messages"]
+            for m in present(present(ctx).initial_state)["messages"]
             if m.type == "human" and not m.additional_kwargs.get("time_context")
         )
         assert "DIRECT EXECUTION HINT" in task_msg.content
@@ -1469,7 +1472,7 @@ class TestPrepareExecutorExecution:
                 },
             )
 
-        human_msg = ctx.initial_state["messages"][-1]
+        human_msg = present(present(ctx).initial_state)["messages"][-1]
         assert "DIRECT EXECUTION HINT" not in human_msg.content
 
     @pytest.mark.asyncio
@@ -1507,7 +1510,7 @@ class TestPrepareExecutorExecution:
                 stream_id="my-stream-id",
             )
 
-        assert ctx.stream_id == "my-stream-id"
+        assert present(ctx).stream_id == "my-stream-id"
 
     @pytest.mark.asyncio
     async def test_vfs_session_id_fallback_to_thread_id(self):
@@ -1565,7 +1568,7 @@ class TestPrepareExecutorExecution:
 
         task_msg = next(
             m
-            for m in ctx.initial_state["messages"]
+            for m in present(present(ctx).initial_state)["messages"]
             if m.type == "human" and not m.additional_kwargs.get("time_context")
         )
         assert task_msg.additional_kwargs["visible_to"] == {"executor_agent"}
@@ -1593,7 +1596,7 @@ class TestPrepareExecutorExecution:
         assert ctx is not None
         return next(
             str(m.content)
-            for m in ctx.initial_state["messages"]
+            for m in present(present(ctx).initial_state)["messages"]
             if m.type == "human" and not m.additional_kwargs.get("time_context")
         )
 
@@ -2334,10 +2337,10 @@ class TestSegments:
 
         checkin_input = graph.calls[1][0]
         assert isinstance(checkin_input, dict)
-        messages = checkin_input["messages"]
+        messages = at(checkin_input, "messages")
         assert len(messages) == 1
-        assert isinstance(messages[0], HumanMessage)
-        assert "Run check-in" in messages[0].content
+        assert isinstance(at(messages, 0), HumanMessage)
+        assert "Run check-in" in at(messages, 0).content
         assert (outcome.text, outcome.checkins, outcome.turns) == ("done", 1, 4)
         assert (outcome.segments, outcome.spawns, outcome.watch_cut) == (2, 0, None)
 
@@ -2369,7 +2372,7 @@ class TestSegments:
         assert graph.calls[1][0] is None
         checkin_input = graph.calls[2][0]
         assert isinstance(checkin_input, dict)
-        message = checkin_input["messages"][0]
+        message = at(checkin_input, "messages", 0)
         assert isinstance(message, HumanMessage)
         assert "<run_checkin>" in str(message.content)
         assert "Run check-in" in str(message.content)
@@ -2504,7 +2507,7 @@ class TestSegments:
         assert isinstance(graph.calls[1][0], dict)
         second = graph.calls[2][0]
         assert isinstance(second, dict)
-        assert "no new verified progress" in str(second["messages"][0].content)
+        assert "no new verified progress" in str(at(second, "messages", 0).content)
         assert outcome.checkins == 2
 
     async def test_a_paused_run_keeps_its_checkin_and_spawn_counts(self) -> None:
@@ -2594,7 +2597,7 @@ class TestSegments:
         assert graph.calls[2][0] is None
         delivered = graph.calls[3][0]
         assert isinstance(delivered, dict)
-        assert "Run check-in" in str(delivered["messages"][0].content)
+        assert "Run check-in" in str(at(delivered, "messages", 0).content)
         assert (second.text, second.paused, second.checkins, second.watch_cut) == (
             "done",
             False,
@@ -2661,7 +2664,7 @@ class TestSegments:
 
         delivered = graph.calls[2][0]
         assert isinstance(delivered, dict)
-        content = str(delivered["messages"][0].content)
+        content = str(at(delivered, "messages", 0).content)
         assert "same sub-task more than once" in content
         assert outcome.checkins == 1
         assert outcome.spawns == 2
@@ -2713,7 +2716,8 @@ class TestSegments:
         )
 
         with patch("app.agents.core.subagents.subagent_runner.redis_cache") as cache:
-            cache.client = None
+            cache.client.get = AsyncMock(return_value=None)
+            cache.client.set = AsyncMock()
             outcome = await execute_subagent_stream(
                 ctx, stream_writer=MagicMock(), subagent_id="sub-1"
             )
@@ -3225,7 +3229,8 @@ class TestSegments:
             patch("app.agents.core.subagents.subagent_runner.redis_cache") as cache,
             patch("app.agents.core.subagents.subagent_runner.log") as mock_log,
         ):
-            cache.client = None
+            cache.client.get = AsyncMock(return_value=None)
+            cache.client.set = AsyncMock()
             assert await _seeded_watch(ctx) is None
 
         assert not any(

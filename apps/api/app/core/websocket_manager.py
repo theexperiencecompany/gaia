@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 import json
-from typing import ClassVar, NotRequired, TypedDict, TypeVar, cast
+from typing import ClassVar, NotRequired, Self, TypedDict, TypeVar, cast
 
 from fastapi import WebSocket
 from redis.exceptions import RedisError
@@ -42,13 +42,13 @@ class WebSocketManager:
 
     _instance: ClassVar[WebSocketManager | None] = None
 
-    def __new__(cls: type[T]) -> T:
+    def __new__(cls) -> Self:
         if cls._instance is None:
             cls._instance = super().__new__(cls)
             # Initialize the instance in __new__ for singleton pattern
             cls._instance.initialized = False
             log.info(f"{LogTag.STARTUP} Created new WebSocketManager instance")
-        return cast(T, cls._instance)
+        return cast(Self, cls._instance)
 
     def __init__(self) -> None:
         # Only initialize once

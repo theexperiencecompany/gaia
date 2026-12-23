@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
+from tests.helpers import last_await
 
 from app.models.files_models import PageWiseSummary
 from app.services.files import sandbox
@@ -227,7 +228,7 @@ class TestWriteSummarySidecar:
             await sandbox.write_summary_sidecar(USER, CONV, "f-1_table.png", "summary")
 
         overwrite.assert_awaited_once_with(USER, CONV, "user-uploaded/f-1_table.png.summary.md")
-        kwargs = writer.await_args.kwargs
+        kwargs = last_await(writer).kwargs
         assert kwargs["user_id"] == USER
         assert kwargs["conversation_id"] == CONV
         assert kwargs["relative_path"] == "user-uploaded/f-1_table.png.summary.md"

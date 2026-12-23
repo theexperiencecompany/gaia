@@ -11,9 +11,9 @@ Covers the shape-scoped contract:
 """
 
 from copy import deepcopy
-from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
+from composio.types import Tool, ToolExecuteParams
 from pydantic import BaseModel, ValidationError
 import pytest
 
@@ -29,6 +29,7 @@ from app.services.composio.hooks.file_upload_hooks import (
 )
 from app.services.composio.hooks.registry import HookAbortError
 from app.utils.errors import AppError
+from tests.helpers import at
 
 HOOKS = "app.services.composio.hooks.file_upload_hooks"
 
@@ -41,8 +42,14 @@ def _clean_swap_registry():
     file_upload_hooks._swapped_upload_params.clear()
 
 
-def _schema(props: dict, required: list[str] | None = None) -> SimpleNamespace:
-    return SimpleNamespace(input_parameters={"properties": props, "required": required or []})
+def _tool(input_parameters: dict | None) -> MagicMock:
+    tool = MagicMock(spec=Tool)
+    tool.input_parameters = input_parameters
+    return tool
+
+
+def _schema(props: dict, required: list[str] | None = None) -> MagicMock:
+    return _tool({"properties": props, "required": required or []})
 
 
 def _native_attachment_schema() -> dict:
@@ -223,7 +230,7 @@ class TestFindNativeUploadParam:
         assert find_native_upload_param(out) is None
 
     def test_non_dict_input_parameters_do_not_match(self):
-        assert find_native_upload_param(SimpleNamespace(input_parameters=None)) is None
+        assert find_native_upload_param(_tool(None)) is None
 
 
 class TestFileUploadSchemaModifier:
@@ -233,10 +240,10 @@ class TestFileUploadSchemaModifier:
             required=["attachment"],
         )
         out = file_upload_schema_modifier("OUTLOOK_SEND_EMAIL", "outlook", schema)
-        props = out.input_parameters["properties"]
+        props = at(out.input_parameters, "properties")
         assert "attachment" not in props
-        assert props["attachments"]["type"] == "array"
-        assert "attachment" not in out.input_parameters["required"]
+        assert at(props, "attachments", "type") == "array"
+        assert "attachment" not in at(out.input_parameters, "required")
 
     def test_swap_records_the_native_param_name(self):
         schema = _schema({"file": _native_attachment_schema()}, required=["file"])
@@ -254,7 +261,7 @@ class TestFileUploadSchemaModifier:
         schema = _schema({"attachment": _native_attachment_schema()})
         out = file_upload_schema_modifier("OUTLOOK_SEND_EMAIL", "outlook", schema)
         assert (
-            out.input_parameters["properties"]["attachments"]["description"]
+            at(out.input_parameters, "properties", "attachments", "description")
             == EMAIL_ATTACHMENTS_PARAM_DESCRIPTION
         )
 
@@ -264,7 +271,7 @@ class TestFileUploadSchemaModifier:
         # nothing else in the stack would notice.
         schema = _schema({"attachment": _native_attachment_schema()})
         out = file_upload_schema_modifier("OUTLOOK_SEND_EMAIL", "outlook", schema)
-        friendly = out.input_parameters["properties"]["attachments"]
+        friendly = at(out.input_parameters, "properties", "attachments")
         assert set(friendly) == {"type", "description", "items"}
         assert friendly["type"] == "array"
         assert set(friendly["items"]) == {"type", "properties"}
@@ -276,7 +283,7 @@ class TestFileUploadSchemaModifier:
     def test_item_properties_derive_from_the_reference_model(self):
         schema = _schema({"attachment": _native_attachment_schema()})
         out = file_upload_schema_modifier("OUTLOOK_SEND_EMAIL", "outlook", schema)
-        props = out.input_parameters["properties"]["attachments"]["items"]["properties"]
+        props = at(out.input_parameters, "properties", "attachments", "items", "properties")
         assert set(props) == set(AttachmentReference.model_fields)
         for name, field in AttachmentReference.model_fields.items():
             assert props[name]["description"] == field.description
@@ -301,7 +308,7 @@ class TestFileUploadSchemaModifier:
         schema = _schema({"attachment": _native_attachment_schema()})
         once = file_upload_schema_modifier("T", "tk", schema)
         twice = file_upload_schema_modifier("T", "tk", once)
-        assert set(twice.input_parameters["properties"]) == {"attachments"}
+        assert set(at(twice.input_parameters, "properties")) == {"attachments"}
 
     def test_composite_param_survives_the_modifier(self):
         composite = {
@@ -333,8 +340,8 @@ class TestRealToolkitShapes:
             required=["attachment"],
         )
         out = file_upload_schema_modifier("GMAIL_SEND_EMAIL", "gmail", schema)
-        assert out.input_parameters["properties"]["attachments"]["type"] == "array"
-        assert "attachment" not in out.input_parameters["required"]
+        assert at(out.input_parameters, "properties", "attachments", "type") == "array"
+        assert "attachment" not in at(out.input_parameters, "required")
 
     def test_outlook_path_string_passes_through(self):
         # OUTLOOK_SEND_EMAIL / OUTLOOK_CREATE_DRAFT render `attachment` as a
@@ -390,7 +397,7 @@ class TestRealToolkitShapes:
 
 class TestResolveToolAttachments:
     def test_references_resolve_into_the_native_param(self):
-        params = {
+        params: ToolExecuteParams = {
             "arguments": {
                 "to": "a@b.com",
                 "attachments": [{"workspace_path": "sessions/c/deck.pdf"}],
@@ -411,7 +418,10 @@ class TestResolveToolAttachments:
         ]
 
     def test_resolution_writes_back_under_the_tools_own_param_name(self):
-        params = {"arguments": {"attachments": [{"url": "https://x/y.png"}]}, "user_id": "u1"}
+        params: ToolExecuteParams = {
+            "arguments": {"attachments": [{"url": "https://x/y.png"}]},
+            "user_id": "u1",
+        }
         resolved = [{"name": "y.png", "mimetype": "image/png", "s3key": "k/2"}]
         with patch(f"{HOOKS}.resolve_attachments_sync", return_value=resolved):
             resolve_tool_attachments("SLACK_UPLOAD_FILE", "slack", params, native_param="file")
@@ -419,7 +429,7 @@ class TestResolveToolAttachments:
         assert "attachment" not in params["arguments"]
 
     def test_several_files_stay_a_list(self):
-        params = {
+        params: ToolExecuteParams = {
             "arguments": {"attachments": [{"url": "https://x/1"}, {"url": "https://x/2"}]},
             "user_id": "u1",
         }
@@ -432,7 +442,10 @@ class TestResolveToolAttachments:
         assert params["arguments"]["attachment"] == resolved
 
     def test_single_dict_reference_is_accepted(self):
-        params = {"arguments": {"attachments": {"url": "https://x/y.pdf"}}, "user_id": "u1"}
+        params: ToolExecuteParams = {
+            "arguments": {"attachments": {"url": "https://x/y.pdf"}},
+            "user_id": "u1",
+        }
         resolved = [{"name": "y.pdf", "mimetype": "application/pdf", "s3key": "k/1"}]
         with patch(f"{HOOKS}.resolve_attachments_sync", return_value=resolved) as res:
             resolve_tool_attachments("T", "tk", params, native_param="attachment")
@@ -441,14 +454,14 @@ class TestResolveToolAttachments:
     def test_display_falls_back_to_empty_strings_per_field(self):
         # Composio's uploader always sets both, but the card renders whatever is
         # here — a missing key must not put "None" in front of the user.
-        params = {"arguments": {"attachment": {"s3key": "k"}}, "user_id": "u1"}
+        params: ToolExecuteParams = {"arguments": {"attachment": {"s3key": "k"}}, "user_id": "u1"}
         assert [
             d.model_dump()
             for d in resolve_tool_attachments("T", "tk", params, native_param="attachment")
         ] == [{"name": "", "mimetype": ""}]
 
     def test_no_attachments_derives_display_from_native(self):
-        params = {
+        params: ToolExecuteParams = {
             "arguments": {
                 "attachment": {"name": "a.pdf", "mimetype": "application/pdf", "s3key": "k"}
             },
@@ -460,25 +473,25 @@ class TestResolveToolAttachments:
         ] == [{"name": "a.pdf", "mimetype": "application/pdf"}]
 
     def test_non_list_aborts(self):
-        params = {"arguments": {"attachments": "not-a-list"}, "user_id": "u1"}
+        params: ToolExecuteParams = {"arguments": {"attachments": "not-a-list"}, "user_id": "u1"}
         with pytest.raises(HookAbortError, match="must be a list"):
             resolve_tool_attachments("GMAIL_SEND_EMAIL", "gmail", params, native_param="attachment")
 
     def test_empty_string_attachments_aborts(self):
         # Falsy but not a valid no-op: it must abort, not silently send unattached.
-        params = {"arguments": {"attachments": ""}, "user_id": "u1"}
+        params: ToolExecuteParams = {"arguments": {"attachments": ""}, "user_id": "u1"}
         with pytest.raises(HookAbortError, match="must be a list"):
             resolve_tool_attachments("GMAIL_SEND_EMAIL", "gmail", params, native_param="attachment")
 
     def test_empty_dict_attachments_aborts(self):
-        params = {"arguments": {"attachments": {}}, "user_id": "u1"}
+        params: ToolExecuteParams = {"arguments": {"attachments": {}}, "user_id": "u1"}
         with pytest.raises(HookAbortError, match="Invalid attachment reference"):
             resolve_tool_attachments("GMAIL_SEND_EMAIL", "gmail", params, native_param="attachment")
 
     def test_empty_list_attachments_is_a_noop(self):
         # An explicit empty list is the one supported falsy value: attach nothing,
         # and never write the native param or touch the friendly one.
-        params = {"arguments": {"attachments": []}, "user_id": "u1"}
+        params: ToolExecuteParams = {"arguments": {"attachments": []}, "user_id": "u1"}
         assert [
             d.model_dump()
             for d in resolve_tool_attachments("T", "tk", params, native_param="attachment")
@@ -486,12 +499,18 @@ class TestResolveToolAttachments:
         assert params["arguments"] == {"attachments": []}
 
     def test_reference_without_a_source_aborts(self):
-        params = {"arguments": {"attachments": [{"name": "no-source"}]}, "user_id": "u1"}
+        params: ToolExecuteParams = {
+            "arguments": {"attachments": [{"name": "no-source"}]},
+            "user_id": "u1",
+        }
         with pytest.raises(HookAbortError, match="Invalid attachment reference"):
             resolve_tool_attachments("GMAIL_SEND_EMAIL", "gmail", params, native_param="attachment")
 
     def test_broken_reference_still_aborts_loudly(self):
-        params = {"arguments": {"attachments": [{"url": "https://bad"}]}, "user_id": "u1"}
+        params: ToolExecuteParams = {
+            "arguments": {"attachments": [{"url": "https://bad"}]},
+            "user_id": "u1",
+        }
         with (
             patch(
                 f"{HOOKS}.resolve_attachments_sync",
@@ -504,7 +523,7 @@ class TestResolveToolAttachments:
             )
 
     def test_references_without_user_abort(self):
-        params = {"arguments": {"attachments": [{"url": "https://x"}]}}
+        params: ToolExecuteParams = {"arguments": {"attachments": [{"url": "https://x"}]}}
         with pytest.raises(HookAbortError, match="user context"):
             resolve_tool_attachments("T", "tk", params, native_param="attachment")
 
@@ -514,7 +533,7 @@ class TestResolveToolAttachments:
             url: str | None = None
             name: str | None = None
 
-        params = {
+        params: ToolExecuteParams = {
             "arguments": {"attachments": [_GenItem(url="https://x/y.pdf", name="y.pdf")]},
             "user_id": "u1",
         }
@@ -541,7 +560,7 @@ class TestGenericBeforeHook:
         # carry a `url` key, so shape alone would claim them — only the record of
         # our own schema swap distinguishes ours from the tool's.
         blocks = [{"title": "hi", "url": "https://example.com/x"}]
-        params = {"arguments": {"attachments": blocks}, "user_id": "u1"}
+        params: ToolExecuteParams = {"arguments": {"attachments": blocks}, "user_id": "u1"}
         with patch(f"{HOOKS}.resolve_attachments_sync") as res:
             out = file_upload_before_hook("SLACK_SEND_MESSAGE", "slack", params)
         assert res.called is False
@@ -552,7 +571,10 @@ class TestGenericBeforeHook:
         file_upload_schema_modifier(
             "SLACK_UPLOAD_FILE", "slack", _schema({"file": _native_attachment_schema()})
         )
-        params = {"arguments": {"attachments": [{"url": "https://x/y.png"}]}, "user_id": "u1"}
+        params: ToolExecuteParams = {
+            "arguments": {"attachments": [{"url": "https://x/y.png"}]},
+            "user_id": "u1",
+        }
         resolved = [{"name": "y.png", "mimetype": "image/png", "s3key": "k/1"}]
         with patch(f"{HOOKS}.resolve_attachments_sync", return_value=resolved) as res:
             out = file_upload_before_hook("SLACK_UPLOAD_FILE", "slack", params)
@@ -565,7 +587,7 @@ class TestGenericBeforeHook:
         file_upload_schema_modifier(
             "OUTLOOK_SEND_EMAIL", "outlook", _schema({"attachment": _native_attachment_schema()})
         )
-        params = {"arguments": {"attachments": "legacy-string"}, "user_id": "u1"}
+        params: ToolExecuteParams = {"arguments": {"attachments": "legacy-string"}, "user_id": "u1"}
         with pytest.raises(HookAbortError, match="must be a list"):
             file_upload_before_hook("OUTLOOK_SEND_EMAIL", "outlook", params)
 
@@ -578,8 +600,8 @@ class TestSchemaModifierRequiredAndKeyOrder:
 
     def test_rewritten_schema_keeps_the_provider_key_order(self):
         # The schema reaches the model as JSON text, so key order is part of it.
-        schema = SimpleNamespace(
-            input_parameters={
+        schema = _tool(
+            {
                 "required": ["subject"],
                 "properties": {"attachment": _native_attachment_schema()},
                 "type": "object",

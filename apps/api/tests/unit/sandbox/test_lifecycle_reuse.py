@@ -16,7 +16,7 @@ import uuid
 
 from e2b import AsyncSandbox, NotFoundException, SandboxState
 import pytest
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 from app.config.settings import settings
 from app.constants.log_tags import LogTag
@@ -191,7 +191,7 @@ async def test_evicting_a_dead_cached_sandbox_marks_only_that_sandbox_dead() -> 
         patch.object(lifecycle, "e2b_sandbox_repository", repo),
     ):
         await _reuse(entry)
-    assert repo.mark_dead.await_args.kwargs["sandbox_id"] == "sbx-stale"
+    assert last_await(repo.mark_dead).kwargs["sandbox_id"] == "sbx-stale"
 
 
 async def test_an_agent_lab_sandbox_refreshes_to_its_own_lifetime_on_its_own_window() -> None:

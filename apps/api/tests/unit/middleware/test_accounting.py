@@ -9,7 +9,7 @@ runs for real.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 import time
@@ -18,6 +18,7 @@ from unittest.mock import AsyncMock, patch
 
 from langchain.agents.middleware.types import AgentState, ModelRequest, ModelResponse
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
+from langgraph.runtime import Runtime
 from prometheus_client import REGISTRY
 import pytest
 
@@ -58,7 +59,7 @@ from app.services.limit_upsell import LimitHitOrigin
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.billing import LimitWindow
 from shared.py.wide_events import log
-from tests.helpers import emitted_log_records
+from tests.helpers import emitted_log_records, last_await, unchecked
 
 #: A stored lane, whole: to_configurable writes every key, so a fixture must too.
 _LANE: dict[str, object] = {
@@ -131,7 +132,7 @@ async def _answering_handler(_request: Any) -> Any:
 
 
 @contextmanager
-def _metered_env(clock: list[float]) -> Iterator[AsyncMock]:
+def _metered_env(clock: list[float]) -> Generator[AsyncMock]:
     """Run under the ledger config, within budget, on a pinned clock; yield the record_llm_call spy."""
     config_patch, cost_patch, usage_patch = _accounting_env(_LEDGER_CONFIG)
     with (
@@ -153,8 +154,8 @@ async def _call(
     """Drive one before/after model pair and return the emitted model context."""
     config_patch, cost_patch, usage_patch = _accounting_env(config)
     with config_patch, cost_patch, usage_patch:
-        await mw.abefore_model({"messages": []}, None)
-        await mw.aafter_model(_state(message), None)
+        await mw.abefore_model({"messages": []}, Runtime())
+        await mw.aafter_model(_state(message), Runtime())
     return dict(log.get().get("model") or {})
 
 
@@ -214,9 +215,9 @@ async def _ledger_context(message: AIMessage, config: dict[str, Any] = _LEDGER_C
         usage_patch,
         patch.object(accounting, "record_llm_call", AsyncMock(return_value=0.5)) as record,
     ):
-        await mw.abefore_model({"messages": []}, None)
-        await mw.aafter_model(_state(message), None)
-    return record.await_args.kwargs["context"]
+        await mw.abefore_model({"messages": []}, Runtime())
+        await mw.aafter_model(_state(message), Runtime())
+    return last_await(record).kwargs["context"]
 
 
 async def test_the_metered_call_states_which_lane_and_whose_budget_it_is() -> None:
@@ -311,9 +312,9 @@ async def test_the_provider_calls_wall_time_reaches_the_ledger_in_milliseconds()
     # measurement from one scaled, offset or rounded differently.
     with _metered_env([100.0, 100.4994]) as record:
         await mw.awrap_model_call(_model_request(), _answering_handler)
-        await mw.aafter_model(_state(_ai()), None)
+        await mw.aafter_model(_state(_ai()), Runtime())
 
-    assert record.await_args.kwargs["context"].duration_ms == 499
+    assert last_await(record).kwargs["context"].duration_ms == 499
 
 
 async def test_one_model_call_emits_exactly_one_llm_call_line_with_its_wall_time() -> None:
@@ -330,7 +331,7 @@ async def test_one_model_call_emits_exactly_one_llm_call_line_with_its_wall_time
         emitted_log_records() as records,
     ):
         await mw.awrap_model_call(_model_request(), _answering_handler)
-        await mw.aafter_model(_state(_ai()), None)
+        await mw.aafter_model(_state(_ai()), Runtime())
 
     (line,) = [record for record in records if record["message"] == "llm_call"]
     assert line["extra"]["duration_ms"] == 499
@@ -366,8 +367,8 @@ async def test_the_latency_is_consumed_by_the_call_it_measured() -> None:
 
     with _metered_env([100.0, 100.4994]) as record:
         await mw.awrap_model_call(_model_request(), _answering_handler)
-        await mw.aafter_model(_state(_ai()), None)
-        await mw.aafter_model(_state(_ai()), None)
+        await mw.aafter_model(_state(_ai()), Runtime())
+        await mw.aafter_model(_state(_ai()), Runtime())
 
     assert record.await_args_list[0].kwargs["context"].duration_ms == 499
     assert record.await_args_list[1].kwargs["context"].duration_ms is None
@@ -380,8 +381,8 @@ async def test_overlapping_stamps_do_not_clobber() -> None:
     with _metered_env([100.0, 100.4994, 200.0, 200.4994]) as record:
         await mw.awrap_model_call(_model_request(), _answering_handler)
         await mw.awrap_model_call(_model_request(), _answering_handler)
-        await mw.aafter_model(_state(_ai()), None)
-        await mw.aafter_model(_state(_ai()), None)
+        await mw.aafter_model(_state(_ai()), Runtime())
+        await mw.aafter_model(_state(_ai()), Runtime())
 
     assert record.await_args_list[0].kwargs["context"].duration_ms == 499
     assert record.await_args_list[1].kwargs["context"].duration_ms == 499
@@ -407,7 +408,7 @@ async def test_a_raised_model_call_leaves_no_stamp_behind() -> None:
             AsyncMock(return_value=_WITHIN_BUDGET),
         ),
     ):
-        await mw.abefore_model({"messages": []}, None)
+        await mw.abefore_model({"messages": []}, Runtime())
         with pytest.raises(RuntimeError):
             await mw.awrap_model_call(_model_request(), _handler)
 
@@ -426,7 +427,7 @@ async def test_metered_call_observes_llm_call_histogram() -> None:
     )
     with _metered_env([100.0, 100.4994]):
         await mw.awrap_model_call(_model_request(), _answering_handler)
-        await mw.aafter_model(_state(_ai()), None)
+        await mw.aafter_model(_state(_ai()), Runtime())
 
     assert (
         REGISTRY.get_sample_value(
@@ -444,7 +445,7 @@ async def test_metered_call_records_the_exact_provider_seconds() -> None:
 
     with _metered_env([100.0, 100.4994]):
         await mw.awrap_model_call(_model_request(), _answering_handler)
-        await mw.aafter_model(_state(_ai()), None)
+        await mw.aafter_model(_state(_ai()), Runtime())
 
     # 499 ms of provider time -> 0.499 s.
     assert REGISTRY.get_sample_value("llm_call_seconds_sum", labels) == before + 499 / 1000.0
@@ -460,9 +461,9 @@ async def test_the_metered_call_carries_the_request_tree_it_belongs_to() -> None
         usage_patch,
         patch.object(accounting, "record_llm_call", AsyncMock(return_value=0.5)) as record,
     ):
-        await mw.aafter_model(_state(_ai()), None)
+        await mw.aafter_model(_state(_ai()), Runtime())
 
-    assert record.await_args.kwargs["root_request_id"] == "req-1"
+    assert last_await(record).kwargs["root_request_id"] == "req-1"
 
 
 # --- the emitted model context ------------------------------------------------ #
@@ -479,9 +480,9 @@ async def test_a_call_in_a_chat_step_is_stamped_with_the_seq_that_caused_it() ->
         usage_patch,
         patch.object(accounting, "record_llm_call", AsyncMock(return_value=0.5)) as record,
     ):
-        await mw.aafter_model(_state(_ai()), None)
+        await mw.aafter_model(_state(_ai()), Runtime())
 
-    assert record.await_args.kwargs["context"].cause_seq == 17
+    assert last_await(record).kwargs["context"].cause_seq == 17
 
 
 async def test_a_call_outside_a_chat_step_has_no_cause_seq() -> None:
@@ -493,9 +494,9 @@ async def test_a_call_outside_a_chat_step_has_no_cause_seq() -> None:
         usage_patch,
         patch.object(accounting, "record_llm_call", AsyncMock(return_value=0.5)) as record,
     ):
-        await mw.aafter_model(_state(_ai()), None)
+        await mw.aafter_model(_state(_ai()), Runtime())
 
-    assert record.await_args.kwargs["context"].cause_seq is None
+    assert last_await(record).kwargs["context"].cause_seq is None
 
 
 async def test_model_context_carries_the_usage_and_identity_of_the_call() -> None:
@@ -584,7 +585,7 @@ async def test_cached_tokens_are_passed_to_the_pricing_call_not_discarded() -> N
         patch.object(llm_metering, "calculate_token_cost", spy),
         patch.object(llm_metering, "record_model_call_usage", AsyncMock()),
     ):
-        await mw.aafter_model(_state(_ai(input_tokens=100, output_tokens=20, cached=40)), None)
+        await mw.aafter_model(_state(_ai(input_tokens=100, output_tokens=20, cached=40)), Runtime())
 
     assert seen == {
         "model_name": "gemini-3-pro",
@@ -604,7 +605,7 @@ async def test_a_pricing_failure_is_logged_and_charged_as_zero() -> None:
         patch.object(llm_metering, "calculate_token_cost", broken),
         patch.object(llm_metering, "record_model_call_usage", AsyncMock()),
     ):
-        await mw.aafter_model(_state(_ai()), None)
+        await mw.aafter_model(_state(_ai()), Runtime())
 
     model = log.get()["model"]
     assert model["cost_usd"] == 0.0
@@ -618,7 +619,7 @@ async def test_a_turn_with_no_model_response_emits_nothing() -> None:
     with patch.object(accounting, "current_run_config", lambda: CONFIG):
         assert (
             await mw.aafter_model(
-                cast(AgentState[Any], {"messages": [HumanMessage(content="h")]}), None
+                cast(AgentState[Any], {"messages": [HumanMessage(content="h")]}), Runtime()
             )
             is None
         )
@@ -665,8 +666,8 @@ async def test_handoff_latency_is_the_gap_between_the_two_hooks_in_ms() -> None:
         usage_patch,
         patch.object(time, "monotonic", lambda: next(clock)),
     ):
-        await mw.abefore_model({"messages": []}, None)
-        await mw.aafter_model(_state(_ai()), None)
+        await mw.abefore_model({"messages": []}, Runtime())
+        await mw.aafter_model(_state(_ai()), Runtime())
 
     assert log.get()["model"]["handoff_latency_ms"] == 250.0
 
@@ -675,7 +676,7 @@ async def test_handoff_latency_is_zero_when_the_pre_hook_never_ran() -> None:
     mw = LLMAccountingMiddleware(agent_name="a")
     config_patch, cost_patch, usage_patch = _accounting_env()
     with config_patch, cost_patch, usage_patch:
-        await mw.aafter_model(_state(_ai()), None)
+        await mw.aafter_model(_state(_ai()), Runtime())
     assert log.get()["model"]["handoff_latency_ms"] == 0.0
 
 
@@ -719,7 +720,7 @@ def test_thread_id_prefers_the_thread_over_the_stream() -> None:
 def test_thread_id_is_unknown_without_any_identifier() -> None:
     mw = LLMAccountingMiddleware(agent_name="a")
     assert mw._thread_id({}) == "unknown"
-    assert mw._thread_id({"configurable": None}) == "unknown"
+    assert mw._thread_id(unchecked({"configurable": None})) == "unknown"
 
 
 # --- budget wall / wrap-up notice --------------------------------------------- #
@@ -837,9 +838,9 @@ async def test_a_turn_the_budget_wall_stopped_writes_no_ledger_row() -> None:
         patch.object(accounting, "get_budget_stop_reason", AsyncMock(return_value=check)),
         patch.object(llm_calls_repository, "create", AsyncMock()) as ledger,
     ):
-        await mw.abefore_model({"messages": []}, None)
+        await mw.abefore_model({"messages": []}, Runtime())
         response = await mw.awrap_model_call(_model_request(), AsyncMock())
-        await mw.aafter_model(_state(cast(AIMessage, response.result[0])), None)
+        await mw.aafter_model(_state(cast(AIMessage, response.result[0])), Runtime())
         await asyncio.gather(
             *(t for t in asyncio.all_tasks() if t.get_name().startswith("llm_calls_ledger"))
         )
@@ -871,13 +872,13 @@ async def test_a_fallback_reply_is_priced_as_the_model_that_served_it() -> None:
         patch.object(llm_calls_repository, "create", AsyncMock()) as ledger,
         patch.object(llm_metering, "capture_llm_call"),
     ):
-        await mw.abefore_model({"messages": []}, None)
-        await mw.aafter_model(_state(reply), None)
+        await mw.abefore_model({"messages": []}, Runtime())
+        await mw.aafter_model(_state(reply), Runtime())
         await asyncio.gather(
             *(t for t in asyncio.all_tasks() if t.get_name().startswith("llm_calls_ledger"))
         )
 
-    row = ledger.await_args.args[0]
+    row = last_await(ledger).args[0]
     expected = calculate_token_cost(
         model_name=served, input_tokens=10_000, output_tokens=2_000, cached_tokens=0
     )["total_cost"]
@@ -1159,7 +1160,7 @@ def test_the_default_recursion_limit_is_the_shipped_constant() -> None:
 def test_sync_pre_hook_records_the_start_timestamp() -> None:
     mw = LLMAccountingMiddleware(agent_name="a")
     with patch.object(accounting, "current_run_config", lambda: CONFIG):
-        assert mw.before_model({"messages": []}, None) is None
+        assert mw.before_model({"messages": []}, Runtime()) is None
     # The stamp itself must be a clock reading: a None pushed here still puts a
     # key in the map, so a membership check alone would pass while every
     # handoff latency computed from it becomes a crash or a zero.
@@ -1170,9 +1171,9 @@ def test_sync_pre_hook_records_the_start_timestamp() -> None:
 def test_sync_post_hook_consumes_the_threads_start_stamp() -> None:
     mw = LLMAccountingMiddleware(agent_name="a")
     with patch.object(accounting, "current_run_config", lambda: CONFIG):
-        mw.before_model({"messages": []}, None)
+        mw.before_model({"messages": []}, Runtime())
         assert "conv-1" in mw._start_ts
-        mw.after_model({"messages": []}, None)
+        mw.after_model({"messages": []}, Runtime())
     # Consumed for THIS thread: a pop against the wrong key leaves the stamp to
     # be attributed to the next call on this conversation.
     assert "conv-1" not in mw._start_ts
@@ -1183,7 +1184,7 @@ def test_sync_post_hook_advances_the_step_and_emits_the_high_water_mark() -> Non
     mw = LLMAccountingMiddleware(agent_name="a", recursion_limit=limit)
     with patch.object(accounting, "current_run_config", lambda: CONFIG):
         for _ in range(_hwm_cap(limit)):
-            assert mw.after_model({"messages": []}, None) is None
+            assert mw.after_model({"messages": []}, Runtime()) is None
 
     assert mw._step_counts["conv-1"] == _hwm_cap(limit)
     events = _hwm_events()
@@ -1195,14 +1196,14 @@ def test_sync_post_hook_advances_the_step_and_emits_the_high_water_mark() -> Non
 def test_sync_post_hook_stays_silent_below_the_cap() -> None:
     mw = LLMAccountingMiddleware(agent_name="a", recursion_limit=10)
     with patch.object(accounting, "current_run_config", lambda: CONFIG):
-        mw.after_model({"messages": []}, None)
+        mw.after_model({"messages": []}, Runtime())
     assert _hwm_events() == []
 
 
 def test_a_tiny_recursion_limit_still_yields_a_usable_cap_on_the_sync_path() -> None:
     mw = LLMAccountingMiddleware(agent_name="a", recursion_limit=1)
     with patch.object(accounting, "current_run_config", lambda: CONFIG):
-        mw.after_model({"messages": []}, None)
+        mw.after_model({"messages": []}, Runtime())
 
     events = _hwm_events()
     assert len(events) == 1
@@ -1214,15 +1215,15 @@ def test_sync_high_water_mark_is_emitted_only_once_per_thread() -> None:
     mw = LLMAccountingMiddleware(agent_name="a", recursion_limit=limit)
     with patch.object(accounting, "current_run_config", lambda: CONFIG):
         for _ in range(_hwm_cap(limit) + 4):
-            mw.after_model({"messages": []}, None)
+            mw.after_model({"messages": []}, Runtime())
     assert len(_hwm_events()) == 1
 
 
 def test_sync_and_async_paths_share_one_step_counter() -> None:
     mw = LLMAccountingMiddleware(agent_name="a", recursion_limit=10)
     with patch.object(accounting, "current_run_config", lambda: CONFIG):
-        mw.after_model({"messages": []}, None)
-        mw.after_model({"messages": []}, None)
+        mw.after_model({"messages": []}, Runtime())
+        mw.after_model({"messages": []}, Runtime())
     assert mw._step_counts["conv-1"] == 2
 
 
@@ -1241,8 +1242,8 @@ async def test_the_llm_call_event_carries_the_per_step_attribution() -> None:
         usage_patch,
         patch.object(log, "info", lambda message, **kw: emitted.append((message, kw))),
     ):
-        await mw.aafter_model(_state(_ai(input_tokens=100, output_tokens=20, cached=40)), None)
-        await mw.aafter_model(_state(_ai(input_tokens=7, output_tokens=3)), None)
+        await mw.aafter_model(_state(_ai(input_tokens=100, output_tokens=20, cached=40)), Runtime())
+        await mw.aafter_model(_state(_ai(input_tokens=7, output_tokens=3)), Runtime())
 
     assert [message for message, _ in emitted] == ["llm_call", "llm_call"]
     assert emitted[0][1] == {
@@ -1287,10 +1288,10 @@ async def test_the_llm_call_event_says_whether_the_price_was_the_providers_or_ou
         usage_patch,
         patch.object(log, "info", lambda message, **kw: emitted.append((message, kw))),
     ):
-        await mw.aafter_model(_state(priced), None)
+        await mw.aafter_model(_state(priced), Runtime())
         # No reported price: the pricing table answers instead, and _fixed_cost
         # gives it a figure nothing could confuse with 0.0031.
-        await mw.aafter_model(_state(_ai(input_tokens=100, output_tokens=20)), None)
+        await mw.aafter_model(_state(_ai(input_tokens=100, output_tokens=20)), Runtime())
 
     assert emitted[0][1]["cost_source"] == "provider"
     assert emitted[0][1]["cost_usd"] == pytest.approx(0.0031)
@@ -1313,7 +1314,7 @@ async def test_the_llm_call_event_carries_the_upstream_generation_id() -> None:
         usage_patch,
         patch.object(log, "info", lambda message, **kw: emitted.append((message, kw))),
     ):
-        await mw.aafter_model(_state(ai_message), None)
+        await mw.aafter_model(_state(ai_message), Runtime())
 
     assert emitted[0][1]["generation_id"] == "gen-xyz789"
 
@@ -1341,7 +1342,7 @@ async def test_a_bag_with_no_lane_says_so_instead_of_undercharging_silently() ->
         usage_patch,
         patch.object(log, "warning", lambda message, **kw: warned.append((message, kw))),
     ):
-        await mw.aafter_model(_state(_ai()), None)
+        await mw.aafter_model(_state(_ai()), Runtime())
 
     assert len(warned) == 1
     assert warned[0][0] == (
@@ -1364,7 +1365,7 @@ async def test_a_bag_that_does_carry_a_lane_warns_about_nothing() -> None:
         usage_patch,
         patch.object(log, "warning", lambda message, **kw: warned.append(message)),
     ):
-        await mw.aafter_model(_state(_ai()), None)
+        await mw.aafter_model(_state(_ai()), Runtime())
 
     assert warned == []
 

@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from tests.helpers import last_await
 
 from app.constants.integrations import IntegrationStatus
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
@@ -99,7 +100,7 @@ class TestVerifyComposio:
             expected_last_verified_at=None,
         )
         mock_repo.invalidate_caches.assert_awaited_once_with(USER_ID)
-        published = mock_repo.publish_connected.await_args.args[0]
+        published = last_await(mock_repo.publish_connected).args[0]
         assert (published.user_id, published.integration_id) == (USER_ID, "gmail")
         assert published.newly_connected is True
         assert published.reconnected is False
@@ -595,7 +596,7 @@ class TestReconcile:
             ("other-user", "slack"),
             ("other-user", "gmail"),
         }
-        kwargs = mock_repo.list_unverified.await_args.kwargs
+        kwargs = last_await(mock_repo.list_unverified).kwargs
         assert kwargs["limit"] == 7
         assert before - timedelta(hours=1) <= kwargs["before"] <= after - timedelta(hours=1)
         assert kwargs["before"].tzinfo is UTC
@@ -626,7 +627,7 @@ class TestReconcile:
             after = datetime.now(UTC)
 
         assert verified == 0
-        kwargs = mock_repo.list_unverified.await_args.kwargs
+        kwargs = last_await(mock_repo.list_unverified).kwargs
         assert kwargs["limit"] == 500
         assert kwargs["exclude"] == []
         assert before - timedelta(hours=12) <= kwargs["before"] <= after - timedelta(hours=12)

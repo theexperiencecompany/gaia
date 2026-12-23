@@ -13,7 +13,7 @@ status writer calls it), the Telegram transport, an ARQ worker process.
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Generator, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -141,7 +141,7 @@ def _ask(question: str = QUESTION, **args: Any) -> Any:
 
 
 @contextmanager
-def _told_in_telegram() -> Iterator[None]:
+def _told_in_telegram() -> Generator[None]:
     """Make Telegram the user's chat app, so a question is sent there and a reply there answers it."""
     with (
         patch("app.services.hil.notify.unwatched_chat", AsyncMock(return_value=TELEGRAM_CHAT)),

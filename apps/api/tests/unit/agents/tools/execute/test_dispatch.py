@@ -50,7 +50,7 @@ from app.models.integration_models import IntegrationAccount, UserIntegrationDoc
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.agents import ToolExecuteFailed, ToolUsed
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 from tests.integration_account_factories import EXPIRED_AT
 
 pytestmark = pytest.mark.usefixtures("no_stored_home_timezone")
@@ -138,7 +138,7 @@ async def _dispatch_send(account: str | None, tool: MagicMock) -> ToolExecutionR
 
 
 def _invoked_account(tool: MagicMock) -> object:
-    return tool.ainvoke.await_args.kwargs["config"]["metadata"]["composio_account"]
+    return last_await(tool.ainvoke).kwargs["config"]["metadata"]["composio_account"]
 
 
 @pytest.mark.unit
@@ -280,7 +280,7 @@ class TestAccountChoice:
         ]
         tool.ainvoke.assert_awaited_once()
         assert "composio_account" not in (
-            tool.ainvoke.await_args.kwargs["config"].get("metadata") or {}
+            last_await(tool.ainvoke).kwargs["config"].get("metadata") or {}
         )
 
     async def test_a_personless_run_cannot_choose_an_account(
@@ -319,7 +319,7 @@ class TestAccountChoice:
         assert result.ok is True
         tool.ainvoke.assert_awaited_once()
         assert "composio_account" not in (
-            tool.ainvoke.await_args.kwargs["config"].get("metadata") or {}
+            last_await(tool.ainvoke).kwargs["config"].get("metadata") or {}
         )
 
     async def test_the_chosen_account_joins_the_callers_metadata(
@@ -344,7 +344,7 @@ class TestAccountChoice:
                 space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
             )
 
-        assert tool.ainvoke.await_args.kwargs["config"]["metadata"] == {
+        assert last_await(tool.ainvoke).kwargs["config"]["metadata"] == {
             "user_id": USER_ID,
             "composio_account": {"toolkit": "GMAIL", "connected_account_id": "ca_personal"},
         }

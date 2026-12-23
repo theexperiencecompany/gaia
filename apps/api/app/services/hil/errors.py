@@ -57,7 +57,7 @@ class LedgerWakeUndeliveredError(RuntimeError):
 class UnknownResumeOwnerError(RuntimeError):
     """An approved row names a background owner no resume knows how to continue."""
 
-    def __init__(self, approval_id: str, owner_run_type: str) -> None:
+    def __init__(self, approval_id: str, owner_run_type: str | None) -> None:
         super().__init__(f"approval {approval_id} names unknown owner {owner_run_type!r}")
 
 

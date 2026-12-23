@@ -25,14 +25,11 @@ def apply() -> None:
                     return valid_types[0]
                 if len(valid_types) == 0:
                     return str
-                from functools import reduce
-
-                cast_types = [t.cast(type, ptype) for ptype in valid_types]
-                return reduce(lambda a, b: t.Union[a, b], cast_types)  # type: ignore[arg-type,return-value]  # composio/langchain boundary typed Any upstream
+                return t.Union[tuple(valid_types)]
 
             return original_json_schema_to_pydantic_type(json_schema)
 
-        shared.json_schema_to_pydantic_type = patched_json_schema_to_pydantic_type
+        shared.json_schema_to_pydantic_type = patched_json_schema_to_pydantic_type  # ty: ignore[invalid-assignment]  # the patch replaces it on purpose
 
         log.info(f"{LogTag.PATCH} Applied composio_langchain_patch", patch="composio_langchain")
     except Exception as e:

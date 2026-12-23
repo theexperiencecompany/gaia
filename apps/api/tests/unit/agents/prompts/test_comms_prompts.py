@@ -36,7 +36,6 @@ class TestTaskDeliveryNote:
         assert STAY_SILENT_TOOL_NAME not in once
         assert "not worth a message" not in once
 
-    @pytest.mark.regression
     def test_a_task_that_runs_once_never_answers_with_a_reaction(self) -> None:
         """A reaction is an invalid directive for a task run, so the awaited answer was dropped."""
         once = task_delivery_note("Umbrella check", None, None, runs_once=True, run_history=())

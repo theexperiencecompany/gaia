@@ -15,7 +15,7 @@ Runs as a LangChain AgentMiddleware via create_agent(middleware=...).
 from collections.abc import Awaitable, Callable
 from datetime import datetime
 import time
-from typing import Any, TypeVar
+from typing import Any, TypeVar, override
 
 from langchain.agents.middleware.types import (
     AgentMiddleware,
@@ -204,6 +204,7 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
 
     # --- hooks -----------------------------------------------------------
 
+    @override
     async def abefore_model(
         self,
         state: AgentState[object],
@@ -222,6 +223,7 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
         self._start_ts.setdefault(thread_id, []).append(time.monotonic())
         return None
 
+    @override
     async def awrap_model_call(
         self,
         request: ModelRequest,
@@ -378,6 +380,7 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
             )
         return _serving_model(ai_msg, lane), lane.provider if lane else UNKNOWN_MODEL_NAME
 
+    @override
     async def aafter_model(
         self,
         state: AgentState[object],
@@ -508,6 +511,7 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
 
     # Synchronous fallbacks (LangChain middleware dispatch to the sync path
     # when the graph is compiled without an async runtime).
+    @override
     def before_model(
         self, state: AgentState[object], runtime: Runtime[None]
     ) -> dict[str, object] | None:
@@ -516,6 +520,7 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
         self._start_ts.setdefault(thread_id, []).append(time.monotonic())
         return None
 
+    @override
     def after_model(
         self, state: AgentState[object], runtime: Runtime[None]
     ) -> dict[str, object] | None:

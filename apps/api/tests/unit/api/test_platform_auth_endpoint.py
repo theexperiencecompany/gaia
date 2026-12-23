@@ -14,6 +14,7 @@ from app.constants.platform_links import Platform
 from app.models.platform_models import PlatformLinkCompletion, PlatformLinkResult
 from app.utils.errors import create_error
 from app.utils.log_identifiers import hash_platform_user_id
+from tests.helpers import last_await
 
 _MODULE = "app.api.v1.endpoints.platform_auth"
 BASE = "/api/v1/platform-auth"
@@ -97,7 +98,7 @@ class TestPlatformOAuthCallback:
         # no WorkOS session. One shared follow-through implementation for every
         # route that creates a link; this one used to inline three and skip the sync.
         mock_complete.assert_awaited_once()
-        assert mock_complete.await_args.args == ("uid1", "discord", "DISC1")
+        assert last_await(mock_complete).args == ("uid1", "discord", "DISC1")
 
     async def test_a_link_owned_by_another_account_redirects_with_already_linked(
         self, client: AsyncClient
@@ -492,10 +493,10 @@ class TestLinkPlatformAccount:
                 "uid1", PLATFORM_CONFIGS[Platform.DISCORD], "DISC1", profile
             )
 
-        assert mock_complete.await_args.args == ("uid1", "discord", "DISC1")
+        assert last_await(mock_complete).args == ("uid1", "discord", "DISC1")
         # The profile is what puts a username on the linked account; dropping
         # it or forcing it to None links a nameless stub.
-        assert mock_complete.await_args.kwargs == {"profile": profile}
+        assert last_await(mock_complete).kwargs == {"profile": profile}
         log.audit.assert_called_once_with(
             "platform account linked",
             actor="uid1",

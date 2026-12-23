@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import subprocess
 import threading
+from typing import TypedDict
 
 import pytest
 
@@ -33,16 +34,24 @@ call().then(call).then(() => console.log("both sent"), (error) => console.log(St
 """
 
 
+class _Message(TypedDict):
+    content: list[dict[str, object]]
+
+
+class _Request(TypedDict):
+    messages: list[_Message]
+
+
 class _Provider(HTTPServer):
-    requests: list[dict[str, object]]
+    requests: list[_Request]
 
 
 class _Handler(BaseHTTPRequestHandler):
-    server: _Provider
-
     def do_POST(self) -> None:
         body = self.rfile.read(int(self.headers["content-length"]))
-        self.server.requests.append(json.loads(body))
+        provider = self.server
+        assert isinstance(provider, _Provider)
+        provider.requests.append(json.loads(body))
         answer = json.dumps(
             {
                 "id": "1",
@@ -70,7 +79,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(answer)
 
-    def log_message(self, *_: object) -> None:
+    def log_message(self, format: str, *args: object) -> None:  # noqa: A002  # stdlib signature
         """Keep the request log out of the test output."""
 
 
@@ -111,7 +120,6 @@ def test_a_screenshot_is_sent_as_an_image_not_as_base64_text(
 
     assert "both sent" in out
     messages = provider.requests[0]["messages"]
-    assert isinstance(messages, list)
     assert [part["type"] for part in messages[-1]["content"]] == ["image_url"]
 
 

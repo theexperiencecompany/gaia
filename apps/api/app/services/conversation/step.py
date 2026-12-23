@@ -2,7 +2,7 @@
 
 import asyncio
 import bisect
-from collections.abc import Iterator, Sequence
+from collections.abc import Generator, Sequence
 import contextlib
 import itertools
 from typing import cast
@@ -84,7 +84,7 @@ async def fold_history(ports: RuntimePorts, conversation_id: str, user_id: str) 
 
 
 @contextlib.contextmanager
-def _until_claim_lost(claim: StepClaim) -> Iterator[None]:
+def _until_claim_lost(claim: StepClaim) -> Generator[None]:
     """Stop writing once another holder took the claim: it recovers whatever this one left."""
     try:
         yield

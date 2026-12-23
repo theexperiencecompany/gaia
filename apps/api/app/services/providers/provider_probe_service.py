@@ -182,7 +182,7 @@ def _wire_error_reason(response: httpx.Response, api_key: str | None) -> str:
         message = detail.get("message")
     else:
         message = error
-    if not message:
+    if not isinstance(message, str) or not message:
         return fallback
     if api_key:
         message = message.replace(api_key, "[redacted]")

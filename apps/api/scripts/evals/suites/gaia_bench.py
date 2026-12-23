@@ -57,12 +57,13 @@ from pathlib import Path
 import re
 import string
 import sys
-from typing import Any, ClassVar
+from typing import Any, ClassVar, cast, override
 import uuid
 import warnings
 
 import httpx
 from opik.evaluation.metrics import base_metric, score_result
+from opik.evaluation.metrics.base_metric import BaseMetric
 import pandas as pd
 
 from app.constants.files import CSV_MIME, DOCX_MIME, PDF_MIME, PPTX_MIME, XLSX_MIME
@@ -135,7 +136,7 @@ REQUIRED_COLUMNS = ("task_id", "Question", "Level", "Final answer")
 # whitespace/punctuation then lowercases — no article/month/unicode normalization.
 
 
-def is_float(element: str | int | float) -> bool:
+def is_float(element: str | float) -> bool:
     try:
         float(element)
         return True
@@ -157,7 +158,7 @@ def normalize_number_str(number_str: str) -> float:
 
 def split_string(s: str, char_list: tuple[str, ...] = (",", ";")) -> list[str]:
     pattern = f"[{''.join(char_list)}]"
-    return re.split(pattern, s)
+    return cast("list[str]", re.split(pattern, s))
 
 
 def normalize_str(input_str: str, remove_punct: bool = True) -> str:
@@ -252,6 +253,7 @@ class GaiaExactMetric(base_metric.BaseMetric):
     def __init__(self) -> None:
         super().__init__("gaia_exact")
 
+    @override
     def score(
         self,
         output: str,
@@ -281,10 +283,15 @@ class GaiaExactMetric(base_metric.BaseMetric):
             )
         # core's journal drops run.text, so finalize replays give output="";
         # fall back to the stored end_state / transcript.
+        stored = (
+            cast("dict[str, object]", end_state).get("final_answer")
+            if isinstance(end_state, dict)
+            else None
+        )
         if output:
             model_answer = extract_final_answer(output)
-        elif isinstance(end_state, dict) and isinstance(end_state.get("final_answer"), str):
-            model_answer = end_state["final_answer"]
+        elif isinstance(stored, str):
+            model_answer = stored
         else:
             model_answer = extract_final_answer(_last_assistant_text(messages))
         matched = question_scorer(model_answer, ground_truth)
@@ -331,12 +338,15 @@ def _read_parquet(path: Path) -> list[dict[str, object]]:
         ) from exc
     del pa
     frame = pd.read_parquet(path, engine="pyarrow")
-    return frame.to_dict(orient="records")
+    return [
+        {str(key): value for key, value in row.items()} for row in frame.to_dict(orient="records")
+    ]
 
 
 def _rows_from_datasets() -> list[dict[str, object]] | None:
     try:
-        from datasets import load_dataset
+        # Optional: without it the rows are fetched another way.
+        from datasets import load_dataset  # ty: ignore[import-not-found]  # not installed here
     except ImportError:
         return None
     dataset = load_dataset(DATASET_REPO, "2023_all", split="validation")
@@ -802,7 +812,7 @@ class DevExecutorTransport:
             raise RuntimeError(f"dev executor returned non-JSON: {_body_snippet(resp)}") from exc
         if not isinstance(payload, dict):
             raise RuntimeError(f"dev executor returned unexpected JSON: {payload!r}")
-        return payload
+        return cast("dict[str, object]", payload)
 
     @staticmethod
     def _extract_message(payload: dict[str, object]) -> str:
@@ -839,6 +849,7 @@ class GaiaBenchSuite(Suite):
         self._dataset_available = False
         self._transport: DevExecutorTransport | None = None
 
+    @override
     def load_cases(self, cfg: EvalConfig) -> list[Case]:
         del cfg
         if self._cases is None:
@@ -856,6 +867,7 @@ class GaiaBenchSuite(Suite):
                 validate_gates(self.name, case.id, case.gates, self.EXTRA_GATES)
         return self._cases
 
+    @override
     def transport(
         self,
         case: Case,
@@ -867,6 +879,7 @@ class GaiaBenchSuite(Suite):
             self._transport = DevExecutorTransport(self._dataset_available)
         return self._transport.run(case, cfg, tracker, provider)
 
+    @override
     def score(self, case: Case, run: CaseRun) -> dict[str, float]:
         if run.error or not run.end_state:
             return {}
@@ -880,7 +893,8 @@ class GaiaBenchSuite(Suite):
         matched = question_scorer(final_answer, ground_truth)
         return {"gaia_exact": 1.0 if matched else 0.0}
 
-    def finalize_scorers(self, cfg: EvalConfig) -> list[object]:
+    @override
+    def finalize_scorers(self, cfg: EvalConfig) -> list[BaseMetric]:
         del cfg
         return [GaiaExactMetric()]
 

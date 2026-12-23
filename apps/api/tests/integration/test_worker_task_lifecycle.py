@@ -18,6 +18,7 @@ from freezegun import freeze_time as _freeze_time
 import pytest
 
 from app.models.user_models import OnboardingPhase, UserDocument
+from app.workers.task_envelope import ArqJobContext
 from app.workers.tasks.cleanup_tasks import cleanup_stuck_personalization
 from app.workers.tasks.memory_email_tasks import process_gmail_emails_to_memory
 from app.workers.tasks.onboarding_tasks import process_onboarding_intelligence_task
@@ -42,7 +43,7 @@ def freeze_time(*args, **kwargs):
 
 FAKE_USER_ID = "507f1f77bcf86cd799439011"
 FAKE_REMINDER_ID = new_object_id()
-ARQ_CTX: dict = {}
+ARQ_CTX: ArqJobContext = {}
 
 # ---------------------------------------------------------------------------
 # TEST 1: Reminder task execution

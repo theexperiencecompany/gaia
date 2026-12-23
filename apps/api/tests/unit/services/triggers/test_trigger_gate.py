@@ -13,7 +13,7 @@ from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime
 import json
 from types import SimpleNamespace
-from typing import NotRequired, TypedDict, get_args
+from typing import NotRequired, TypedDict, cast, get_args
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -49,7 +49,7 @@ from app.services.triggers.trigger_gate import (
 from app.utils.general_utils import ELLIPSIS
 from app.utils.timezone import Timezone
 from shared.py.analytics.catalog.triggers import TriggerGateDecided
-from tests.helpers import captured_wide_event, email_verdict_answers, trigger_gate_seams
+from tests.helpers import at, captured_wide_event, email_verdict_answers, trigger_gate_seams
 
 pytestmark = pytest.mark.unit
 
@@ -176,7 +176,11 @@ def one_second_answer() -> Iterator[None]:
 def _jev_failures(event: Mapping[str, object]) -> list[dict[str, object]]:
     warnings = event.get("warnings", [])
     assert isinstance(warnings, list)
-    return [w for w in warnings if w["msg"] == "trigger_gate.jev_failed"]
+    return [
+        w
+        for w in cast("list[dict[str, object]]", warnings)
+        if w["msg"] == "trigger_gate.jev_failed"
+    ]
 
 
 def _decided(seams: SimpleNamespace) -> TriggerGateDecided:
@@ -1073,7 +1077,7 @@ class TestQuietHoursRecording:
 def _recorded(event: Mapping[str, object]) -> object:
     gates = event["trigger_gate"]
     assert isinstance(gates, dict)
-    return gates[OWNER_ID]
+    return at(gates, OWNER_ID)
 
 
 class TestTheNightRecord:
@@ -1108,12 +1112,15 @@ class TestTheNightRecord:
 
         recorded = _recorded(event)
         assert isinstance(recorded, dict)
-        assert {k: recorded[k] for k in ("reason", "skip_probability", "choice")} == {
+        assert {k: at(recorded, k) for k in ("reason", "skip_probability", "choice")} == {
             "reason": "jev_skip",
             "skip_probability": 0.99,
             "choice": "not_needed",
         }
-        assert (recorded["urgent_probability"], recorded["urgent_choice"]) == (0.25, "meeting")
+        assert (at(recorded, "urgent_probability"), at(recorded, "urgent_choice")) == (
+            0.25,
+            "meeting",
+        )
 
     async def test_a_held_thread_reply_records_only_its_urgency(
         self, night: SimpleNamespace
@@ -1126,7 +1133,7 @@ class TestTheNightRecord:
         recorded = _recorded(event)
         assert isinstance(recorded, dict)
         assert {
-            k: recorded[k]
+            k: at(recorded, k)
             for k in ("reason", "skip_probability", "choice", "urgent_probability", "urgent_choice")
         } == {
             "reason": "jev_can_wait",
@@ -1144,7 +1151,7 @@ class TestTheNightRecord:
 
         recorded = _recorded(event)
         assert isinstance(recorded, dict)
-        assert {k: recorded[k] for k in ("reason", "skip_probability", "choice")} == {
+        assert {k: at(recorded, k) for k in ("reason", "skip_probability", "choice")} == {
             "reason": "jev_run",
             "skip_probability": 0.1,
             "choice": "needed",
@@ -1337,7 +1344,7 @@ class TestTheDeskGateReadsTheEmailVerdict:
 
         recorded = _recorded(event)
         assert isinstance(recorded, dict)
-        assert {k: recorded[k] for k in ("kind", "reason", "choice", "skip_probability")} == {
+        assert {k: at(recorded, k) for k in ("kind", "reason", "choice", "skip_probability")} == {
             "kind": "system",
             "reason": "jev_run",
             "choice": "act",
@@ -1355,7 +1362,7 @@ class TestTheDeskGateReadsTheEmailVerdict:
         self, seams: SimpleNamespace
     ) -> None:
         body = email_verdict_answers("junk")
-        answers = body["answers"]
+        answers: dict[str, object] = at(body, "answers")
         assert isinstance(answers, dict)
         del answers["reports_issue"]
         seams.jev.mock(return_value=httpx.Response(200, json=body))
@@ -1448,7 +1455,7 @@ class TestTheDeskGateAtNight:
         self, night: SimpleNamespace
     ) -> None:
         body = email_verdict_answers("fyi")
-        answers = body["answers"]
+        answers: dict[str, object] = at(body, "answers")
         assert isinstance(answers, dict)
         del answers["urgent"]
         night.jev.mock(return_value=httpx.Response(200, json=body))
@@ -1471,10 +1478,10 @@ class TestTheDeskGateAtNight:
 
         recorded = _recorded(event)
         assert isinstance(recorded, dict)
-        assert recorded["choice"] == "reply"
-        assert recorded["skip_probability"] == pytest.approx(0.05)
-        assert recorded["urgent_probability"] == pytest.approx(0.8)
-        assert recorded["urgent_choice"] == "meeting"
+        assert at(recorded, "choice") == "reply"
+        assert at(recorded, "skip_probability") == pytest.approx(0.05)
+        assert at(recorded, "urgent_probability") == pytest.approx(0.8)
+        assert at(recorded, "urgent_choice") == "meeting"
 
     @pytest.mark.parametrize("bucket", ["reply", "act"])
     async def test_mail_just_under_the_wake_line_is_held(
@@ -1488,9 +1495,9 @@ class TestTheDeskGateAtNight:
 
         recorded = _recorded(event)
         assert isinstance(recorded, dict)
-        assert recorded["choice"] == bucket
-        assert recorded["skip_probability"] == pytest.approx(0.05)
-        assert recorded["urgent_probability"] == pytest.approx(0.799)
+        assert at(recorded, "choice") == bucket
+        assert at(recorded, "skip_probability") == pytest.approx(0.05)
+        assert at(recorded, "urgent_probability") == pytest.approx(0.799)
 
     async def test_fyi_is_skipped(self, night: SimpleNamespace) -> None:
         night.jev.mock(return_value=_verdict("fyi"))
@@ -1500,9 +1507,9 @@ class TestTheDeskGateAtNight:
 
         recorded = _recorded(event)
         assert isinstance(recorded, dict)
-        assert recorded["choice"] == "fyi"
-        assert recorded["skip_probability"] == pytest.approx(0.95)
-        assert recorded["urgent_probability"] == 0.0
+        assert at(recorded, "choice") == "fyi"
+        assert at(recorded, "skip_probability") == pytest.approx(0.95)
+        assert at(recorded, "urgent_probability") == 0.0
 
     async def test_a_reply_on_a_thread_the_user_wrote_in_is_held_never_skipped(
         self, night: SimpleNamespace
@@ -1519,9 +1526,9 @@ class TestTheDeskGateAtNight:
 
         recorded = _recorded(event)
         assert isinstance(recorded, dict)
-        assert recorded["choice"] == "reply"
-        assert recorded["skip_probability"] == pytest.approx(0.95)
-        assert recorded["urgent_probability"] == 0.0
+        assert at(recorded, "choice") == "reply"
+        assert at(recorded, "skip_probability") == pytest.approx(0.95)
+        assert at(recorded, "urgent_probability") == 0.0
 
     async def test_a_jev_failure_is_held(self, night: SimpleNamespace) -> None:
         night.jev.mock(return_value=httpx.Response(500))

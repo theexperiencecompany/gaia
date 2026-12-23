@@ -40,6 +40,7 @@ from app.browser_host.sandbox_wire import (
 )
 from app.constants.browser import BROWSER_REFUSAL_SUMMARY_MAX_CHARS, IrreversibleKind, UserOnlyStep
 from tests.browser_factories import element, form
+from tests.helpers import present
 from tests.unit.browser_host.conftest import FakeMux
 
 pytestmark = pytest.mark.unit
@@ -467,7 +468,7 @@ async def test_enter_in_a_form_whose_enter_submits_is_its_submit(key: str, text:
     assert refusal.kind is RefusalKind.NEEDS_APPROVAL
     assert refusal.summary == 'Press Enter in "Message"'
     assert refusal.permit == PermitKey(_PAGE, PermitAction.ENTER, "4")
-    assert engine.params_for(EVALUATE_METHOD)[0]["throwOnSideEffect"] is True
+    assert present(engine.params_for(EVALUATE_METHOD)[0])["throwOnSideEffect"] is True
 
 
 @pytest.mark.parametrize(("key", "text"), [(" ", ""), ("Space", ""), ("Spacebar", ""), ("", " ")])

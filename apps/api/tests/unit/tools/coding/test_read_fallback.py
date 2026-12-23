@@ -7,7 +7,7 @@ arguments are pinned. Asserts behavior, not call counts.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 import contextlib
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -212,7 +212,7 @@ async def test_read_sandbox_fallback_forwards_exact_args() -> None:
     sbx = object()
 
     @contextlib.asynccontextmanager
-    async def _cm(user_id: str) -> AsyncIterator[object]:
+    async def _cm(user_id: str) -> AsyncGenerator[object]:
         assert user_id == "user-1"
         yield sbx
 

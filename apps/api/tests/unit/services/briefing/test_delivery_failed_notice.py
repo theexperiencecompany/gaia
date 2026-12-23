@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from tests.helpers import last_await
 
 from app.constants.briefing import BRIEF_FAILED_NOTICE, BriefingKind
 from app.constants.chat import ConversationSource
@@ -35,14 +36,14 @@ async def test_the_chat_app_is_told_once_a_day_that_the_brief_failed(seams) -> N
     assert await delivery.tell_brief_failed(USER, BriefingKind.DAILY) is True
 
     post = seams.post
-    message = post.await_args.kwargs["message"]
+    message = last_await(post).kwargs["message"]
     assert message.text == BRIEF_FAILED_NOTICE
     assert message.origin == "daily brief"
-    assert post.await_args.kwargs["channel"] == CHAT
-    assert post.await_args.kwargs["user"] == {"user_id": USER.id}
+    assert last_await(post).kwargs["channel"] == CHAT
+    assert last_await(post).kwargs["user"] == {"user_id": USER.id}
     seams.context.assert_called_once_with(USER, auth_provider=None)
     seams.target.assert_awaited_once_with(USER.id)
-    user_id, clock, kind = seams.delivered.await_args.args
+    user_id, clock, kind = last_await(seams.delivered).args
     assert (user_id, kind) == (USER.id, BriefingKind.DAILY)
     assert clock.now_local.utcoffset() == timedelta(hours=5, minutes=30)
     today = clock.today.isoformat()

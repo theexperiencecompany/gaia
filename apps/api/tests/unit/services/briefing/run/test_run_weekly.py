@@ -33,7 +33,7 @@ from tests.briefing_run_world import (
     weekly_reply,
 )
 from tests.factories import stable_object_id
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 from app.agents.llm.client import metered_config
 from app.constants.briefing import (
@@ -95,13 +95,13 @@ class TestAWeeklyDigest:
         # The tallies count the week's completions themselves: the user's one todo.
         assert payload.tallies == BriefingTallies(done_by_you=1, done_by_gaia=0)
         assert payload.headline == "A good week"
-        request = world.notify.await_args.args[0]
+        request = last_await(world.notify).args[0]
         assert request.details.kind == NotificationKind.BRIEFING_WEEKLY
         assert payload.message == "Gym"
         assert request.content.body == notification_body(payload)
         assert request.content.email_subject == email_subject(BriefingKind.WEEKLY, payload)
         # The recap reaches the chat app when the user chose it, not only the in-app page.
-        assert world.post.await_args.kwargs["message"].origin == "weekly brief"
+        assert last_await(world.post).kwargs["message"].origin == "weekly brief"
         assert world.pending.consumed == []
 
     async def test_a_digest_set_to_email_only_never_posts_to_the_chat_app(
@@ -114,7 +114,7 @@ class TestAWeeklyDigest:
 
         world.render.assert_awaited_once()
         world.post.assert_not_awaited()
-        assert [c.channel_type for c in world.notify.await_args.args[0].channels] == ORCHESTRATED
+        assert [c.channel_type for c in last_await(world.notify).args[0].channels] == ORCHESTRATED
         assert world.delivered_to(BriefingKind.WEEKLY) == ORCHESTRATED
 
     async def test_code_builds_the_sections_from_the_weeks_candidates(self, world: World) -> None:
@@ -276,7 +276,7 @@ class TestAWeeklyDigest:
 
         await run_brief(USER, BriefingKind.WEEKLY)
 
-        assert world.voice.await_args.kwargs["config"] == metered_config(USER)
+        assert last_await(world.voice).kwargs["config"] == metered_config(USER)
         seen = world.memories.calls_to("record_seen")
         assert seen and all(c.args[0] == USER and c.args[2] == NOW for c in seen)
         assert world.pool is not None
@@ -372,7 +372,7 @@ class TestAWeeklyDigest:
         await run_brief(USER, BriefingKind.WEEKLY)
 
         assert {c.args for c in world.runs.calls_to("of_user_since")} == {(USER, WEEK_START)}
-        assert world.composer.await_args.kwargs["config"] == metered_config(USER)
+        assert last_await(world.composer).kwargs["config"] == metered_config(USER)
         assert world.pool is not None
         context = world.pool.context
         assert (context.reader, str(context.clock.tz), context.calendar) == ("Ada", TZ, 1)

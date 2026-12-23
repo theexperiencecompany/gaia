@@ -14,6 +14,7 @@ import contextlib
 from datetime import UTC
 import posixpath
 import time
+from typing import cast
 
 from langchain_core.runnables import RunnableConfig
 
@@ -34,6 +35,7 @@ from app.models.agent_models import (
 )
 from app.services import gaia_task_files
 from app.services.sandbox import CodingSandbox
+from app.utils.narrowing import is_json_object
 from shared.py.wide_events import log
 
 _SESSION_EVENT_KEYS = ("bash_data", "file_data", "artifact_data")
@@ -114,7 +116,9 @@ async def atomic_write(sbx: CodingSandbox, abs_path: str, data: bytes) -> float:
             await sbx.files.remove(tmp_path)
         raise
     mtime = getattr(info, "modified_time", None)
-    return mtime.replace(tzinfo=UTC).timestamp() if mtime is not None else time.time()
+    return cast(
+        "float", mtime.replace(tzinfo=UTC).timestamp() if mtime is not None else time.time()
+    )
 
 
 def safe_emit(event: Mapping[str, object], *, session_id: str | None = None) -> None:
@@ -127,7 +131,7 @@ def safe_emit(event: Mapping[str, object], *, session_id: str | None = None) -> 
     if session_id is not None:
         for key in _SESSION_EVENT_KEYS:
             payload = event.get(key)
-            if isinstance(payload, dict):
+            if is_json_object(payload):
                 payload.setdefault("session_id", session_id)
     try:
         current_stream_writer()(event)

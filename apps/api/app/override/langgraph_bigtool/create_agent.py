@@ -17,12 +17,13 @@ from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import (
     AIMessage,
     AnyMessage,
+    BaseMessage,
     HumanMessage,
     MessageLikeRepresentation,
     ToolCall,
     ToolMessage,
 )
-from langchain_core.runnables import Runnable, RunnableConfig
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool, StructuredTool
 
 # LangGraph's default limit (env-overridable) has no public export.
@@ -47,7 +48,7 @@ from app.agents.llm.client import (
 )
 from app.agents.llm.lane import ModelLane
 from app.agents.llm.multimodal import MessageContent, extract_text_content
-from app.agents.llm.wire import bind_sticky_session
+from app.agents.llm.wire import ModelRunnable, bind_sticky_session
 from app.agents.middleware.completion import (
     playbook_decision_pending,
     playbook_nudges_spent,
@@ -107,6 +108,24 @@ REJECT_UNBOUND_TOOLS_NODE = "reject_unbound_tools"
 _RETRIEVE_TOOLS_RESPONSE: TypeAdapter[RetrieveToolsResponse] = TypeAdapter(RetrieveToolsResponse)
 
 
+class _ModelReplyUpdate(TypedDict):
+    """What the sync model node writes: pruning tombstones, injected messages and the reply."""
+
+    messages: list[BaseMessage]
+
+
+class _ToolResultsUpdate(TypedDict):
+    """The tool results a node answers its calls with."""
+
+    messages: list[ToolMessage]
+
+
+class _ToolBindingUpdate(_ToolResultsUpdate):
+    """What retrieval writes: its results and the tools it binds."""
+
+    selected_tool_ids: list[str]
+
+
 @dataclasses.dataclass(frozen=True)
 class _AgentDeps:
     """Resolved dependencies the node factories build their closures from."""
@@ -129,22 +148,25 @@ class _AgentDeps:
 
 def _fallback_config(config: RunnableConfig, lane: "ModelLane") -> RunnableConfig:
     """Config rebound onto lane — the config the fallback attempt runs under."""
-    return cast(
-        RunnableConfig,
-        {**config, "configurable": lane.rebind(config.get("configurable") or {})},
-    )
+    return {**config, "configurable": lane.rebind(config.get("configurable") or {})}
 
 
-def _with_tools(model: Runnable, tools: Sequence[BaseTool | dict[str, Any]]) -> Runnable:
+def _configured_model(llm: LanguageModelLike, configurable: dict[str, object]) -> BaseChatModel:
+    """Return llm with this run's configurable applied, as the chat model the registry really holds."""
+    # cast: the registry holds a tool-binding chat model LanguageModelLike doesn't declare.
+    return cast(BaseChatModel, llm.with_config(configurable=configurable))
+
+
+def _with_tools(model: BaseChatModel, tools: Sequence[BaseTool | dict[str, Any]]) -> ModelRunnable:
     """Bind tools onto model; with none, the bare model, since providers reject an empty tools array."""
-    return model.bind_tools(tools) if tools else model  # type: ignore[attr-defined]  # langchain model-lane stubs omit bind_tools for this lane type
+    return model.bind_tools(tools) if tools else model
 
 
 def _prepare_fallback(
     llm: LanguageModelLike,
     tools_to_bind: Sequence[BaseTool | dict[str, Any]],
     model_configurations: AgentConfigurable,
-) -> tuple[Callable[[], Runnable], "ModelLane"] | None:
+) -> tuple[Callable[[], ModelRunnable], "ModelLane"] | None:
     """Rebind this run onto the next configured provider; None if none exists.
 
     Zero-arg so the per-turn binding only happens if the primary actually fails.
@@ -158,18 +180,15 @@ def _prepare_fallback(
         return None
     # Selected before bind_tools, as the primary is: on the bare alternatives
     # bind_tools binds the DEFAULT provider, re-running the one that just failed.
-    # cast: the registry holds a tool-binding chat model LanguageModelLike doesn't declare.
-    bindable = cast(
-        BaseChatModel, llm.with_config(configurable=fallback_lane.rebind(model_configurations))
-    )
+    bindable = _configured_model(llm, fallback_lane.rebind(model_configurations))
     return (lambda: _with_tools(bindable, tools_to_bind), fallback_lane)
 
 
 def _bind_session_id(
-    llm_with_tools: Runnable,
+    llm_with_tools: ModelRunnable,
     model_configurations: AgentConfigurable,
     agent_name: str | None = None,
-) -> Runnable:
+) -> ModelRunnable:
     """Bind the sticky-routing session id onto llm_with_tools, if applicable.
 
     agent_name gives each agent class its own cache chain (extends the -aux
@@ -262,7 +281,7 @@ def _maybe_inject_wrapup(state: State, config: RunnableConfig) -> State:
             "Summarize what you did, what you found and what remains to be done.]"
         )
     )
-    return cast(State, {**state, "messages": [*state.get("messages", []), notice]})
+    return {**state, "messages": [*state.get("messages", []), notice]}
 
 
 def _tools_to_bind(deps: _AgentDeps, state: State) -> list[BaseTool]:
@@ -350,7 +369,7 @@ def _model_node(deps: _AgentDeps) -> RunnableCallable:
     middleware_executor = deps.middleware_executor
     pre_model_hooks = deps.pre_model_hooks
 
-    def call_model(state: State, config: RunnableConfig, *, store: BaseStore) -> State:
+    def call_model(state: State, config: RunnableConfig, *, store: BaseStore) -> _ModelReplyUpdate:
         state = sync_execute_hooks(pre_model_hooks, state, config, store)
         tombstones = pop_pruned_tombstones(state)
         injected = pop_injected_messages(state)
@@ -363,7 +382,7 @@ def _model_node(deps: _AgentDeps) -> RunnableCallable:
 
         # The raw bag goes back to LangChain untouched (it owns the keys it
         # merged in); the typed view is what GAIA reads its own keys through.
-        _llm = llm.with_config(configurable=config.get("configurable", {}))
+        _llm = _configured_model(llm, config.get("configurable", {}))
         model_configurations = agent_configurable(config)
         tools_to_bind = _tools_to_bind(deps, state)
         llm_with_tools = _bind_session_id(
@@ -390,9 +409,11 @@ def _model_node(deps: _AgentDeps) -> RunnableCallable:
                 *injected,
                 _finalize_model_response(cast(AIMessage, response), deps.agent_name),
             ]
-        }  # type: ignore[return-value]  # helper's declared return is wider than the dict actually built
+        }
 
-    async def acall_model(state: State, config: RunnableConfig, *, store: BaseStore) -> State:
+    async def acall_model(
+        state: State, config: RunnableConfig, *, store: BaseStore
+    ) -> dict[str, object]:
         """Async model invocation with middleware support."""
         state = await execute_hooks(pre_model_hooks, state, config, store)
         tombstones = pop_pruned_tombstones(state)
@@ -410,7 +431,7 @@ def _model_node(deps: _AgentDeps) -> RunnableCallable:
 
         # The raw bag goes back to LangChain untouched (it owns the keys it
         # merged in); the typed view is what GAIA reads its own keys through.
-        _llm = llm.with_config(configurable=config.get("configurable", {}))
+        _llm = _configured_model(llm, config.get("configurable", {}))
         model_configurations = agent_configurable(config)
 
         tools_to_bind: list[BaseTool | dict[str, Any]] = [*_tools_to_bind(deps, state)]
@@ -445,7 +466,7 @@ def _model_node(deps: _AgentDeps) -> RunnableCallable:
 
         if middleware_executor and middleware_executor.has_wrap_model_call():
             response = await middleware_executor.wrap_model_invocation(
-                model=_llm,  # type: ignore[arg-type]  # tool-registry element types are wider than the helper's narrowed params
+                model=_llm,
                 state=state,
                 config=config,
                 store=store,
@@ -458,7 +479,7 @@ def _model_node(deps: _AgentDeps) -> RunnableCallable:
         response = _finalize_model_response(response, deps.agent_name)
 
         # Build updated state with response for after_model hooks
-        updated_state: State = dict(state)  # type: ignore[assignment]  # langgraph state schema fields are typed loosely upstream
+        updated_state = state.copy()
         updated_state["messages"] = list(state.get("messages", [])) + [response]
 
         # Execute middleware after_model hooks
@@ -467,7 +488,7 @@ def _model_node(deps: _AgentDeps) -> RunnableCallable:
                 updated_state, config, store
             )
 
-        return _after_model_result(tombstones, injected, response, updated_state, middleware_writes)  # type: ignore[return-value]  # helper's declared return is wider than the dict actually built
+        return _after_model_result(tombstones, injected, response, updated_state, middleware_writes)
 
     return RunnableCallable(call_model, acall_model)
 
@@ -550,7 +571,7 @@ async def _through_loop_guard(
 def _select_tools_node(deps: _AgentDeps) -> RunnableCallable | Callable[..., Any]:
     def select_tools(
         tool_calls: list[dict[str, Any]], config: RunnableConfig, *, store: BaseStore
-    ) -> State:
+    ) -> _ToolBindingUpdate:
         if deps.retrieve_tools is None:
             raise RuntimeError("retrieve_tools is disabled and select_tools should not be called")
 
@@ -568,13 +589,13 @@ def _select_tools_node(deps: _AgentDeps) -> RunnableCallable | Callable[..., Any
             selected_tools[tool_call["id"]] = dedupe_str_list(filtered_bind)
             response_tools[tool_call["id"]] = dedupe_str_list(response)
 
-        tool_messages, _ = format_selected_tools(response_tools, deps.tool_registry, response_texts)  # type: ignore[arg-type]  # tool-registry element types are wider than the helper's narrowed params
-        _, bind_ids = format_selected_tools(selected_tools, deps.tool_registry)  # type: ignore[arg-type]  # tool-registry element types are wider than the helper's narrowed params
-        return {"messages": tool_messages, "selected_tool_ids": bind_ids}  # type: ignore[return-value]  # helper's declared return is wider than the dict actually built
+        tool_messages, _ = format_selected_tools(response_tools, deps.tool_registry, response_texts)
+        _, bind_ids = format_selected_tools(selected_tools, deps.tool_registry)
+        return {"messages": tool_messages, "selected_tool_ids": bind_ids}
 
     async def aselect_tools(
         tool_calls: list[dict[str, Any]], config: RunnableConfig, *, store: BaseStore
-    ) -> State:
+    ) -> _ToolBindingUpdate:
         """Async twin of select_tools — resolve retrieve_tools calls into bindings.
 
         Each call passes through the stack's loop guard: retrieve_tools never
@@ -604,7 +625,7 @@ def _select_tools_node(deps: _AgentDeps) -> RunnableCallable | Callable[..., Any
             selected_tools[tool_call_id] = dedupe_str_list(filtered_bind)
             messages, _ = format_selected_tools(
                 {tool_call_id: dedupe_str_list(response)},
-                deps.tool_registry,  # type: ignore[arg-type]  # tool-registry element types are wider than the helper's narrowed params
+                deps.tool_registry,
                 response_texts,
             )
             return messages[0]
@@ -619,8 +640,8 @@ def _select_tools_node(deps: _AgentDeps) -> RunnableCallable | Callable[..., Any
         ]
 
         # A call the guard blocked never ran, so it binds nothing.
-        _, bind_ids = format_selected_tools(selected_tools, deps.tool_registry)  # type: ignore[arg-type]  # tool-registry element types are wider than the helper's narrowed params
-        return {"messages": tool_messages, "selected_tool_ids": bind_ids}  # type: ignore[return-value]  # helper's declared return is wider than the dict actually built
+        _, bind_ids = format_selected_tools(selected_tools, deps.tool_registry)
+        return {"messages": tool_messages, "selected_tool_ids": bind_ids}
 
     select_tools_node: RunnableCallable | Callable[..., Any]
     if deps.retrieve_tools_function is not None and deps.retrieve_tools_coroutine is not None:
@@ -656,7 +677,11 @@ def _end_graph_hooks_node(end_graph_hooks: list[HookType]) -> RunnableCallable:
     return RunnableCallable(execute_end_graph_hooks_node, aexecute_end_graph_hooks_node)
 
 
-def reject_unbound_tools(tool_calls: list[dict[str, Any]], *, store: BaseStore) -> State:  # noqa: ARG001 -- langgraph injects store positionally at graph-execution time
+def reject_unbound_tools(
+    tool_calls: list[dict[str, Any]],
+    *,
+    store: BaseStore,  # noqa: ARG001 -- langgraph injects store positionally at graph-execution time
+) -> _ToolResultsUpdate:
     """Return error ToolMessages for tool calls that were not bound."""
     messages = [
         ToolMessage(
@@ -670,10 +695,12 @@ def reject_unbound_tools(tool_calls: list[dict[str, Any]], *, store: BaseStore) 
         )
         for call in tool_calls
     ]
-    return {"messages": messages}  # type: ignore[return-value]  # helper's declared return is wider than the dict actually built
+    return {"messages": messages}
 
 
-async def areject_unbound_tools(tool_calls: list[dict[str, Any]], *, store: BaseStore) -> State:
+async def areject_unbound_tools(  # NOSONAR python:S7503
+    tool_calls: list[dict[str, Any]], *, store: BaseStore
+) -> _ToolResultsUpdate:
     """Async twin of reject_unbound_tools for the async graph path."""
     return reject_unbound_tools(tool_calls, store=store)
 
@@ -685,7 +712,7 @@ class FinishTaskInput(TypedDict):
     refusal: str | None
 
 
-def finish_task_node(finish: FinishTaskInput, *, store: BaseStore) -> State:  # noqa: ARG001 -- langgraph injects store positionally at graph-execution time
+def finish_task_node(finish: FinishTaskInput, *, store: BaseStore) -> _ToolResultsUpdate:  # noqa: ARG001 -- langgraph injects store positionally at graph-execution time
     """Answer each finish_task call with its result, or with the gate's refusal as an error."""
     refusal = finish["refusal"]
     messages = []
@@ -701,10 +728,12 @@ def finish_task_node(finish: FinishTaskInput, *, store: BaseStore) -> State:  # 
                 status="error" if refusal else "success",
             )
         )
-    return {"messages": messages}  # type: ignore[return-value]  # helper's declared return is wider than the dict actually built
+    return {"messages": messages}
 
 
-async def afinish_task_node(finish: FinishTaskInput, *, store: BaseStore) -> State:
+async def afinish_task_node(  # NOSONAR python:S7503
+    finish: FinishTaskInput, *, store: BaseStore
+) -> _ToolResultsUpdate:
     """Async twin of finish_task_node for the async graph path."""
     return finish_task_node(finish, store=store)
 
@@ -912,7 +941,7 @@ def _tool_node(deps: _AgentDeps) -> DynamicToolNode:
     )
 
 
-def _wire_edges(builder: StateGraph, deps: _AgentDeps) -> None:
+def _wire_edges(builder: StateGraph[State], deps: _AgentDeps) -> None:  # ty: ignore[invalid-type-arguments]  # langgraph's state bound names dunder keys ty does not see on a TypedDict
     retrieve_enabled = deps.retrieve_tools is not None
 
     path_map = ["tools", FINISH_TASK_NAME, REJECT_UNBOUND_TOOLS_NODE, END]
@@ -966,7 +995,7 @@ def create_agent(
     tools_config: ToolRetrievalConfig | None = None,
     hooks_config: HookConfig | None = None,
     agent_config: AgentConfig | None = None,
-) -> StateGraph:
+) -> StateGraph[State]:  # ty: ignore[invalid-type-arguments]  # langgraph's state bound names dunder keys ty does not see on a TypedDict
     """Create a ReAct agent that starts with only a tool-retrieval tool and binds retrieved tools as it runs.
 
     hooks_config.require_finish_to_end nudges-and-loops instead of ending early
@@ -997,7 +1026,7 @@ def create_agent(
         turn_ending=hooks.turn_ending,
     )
 
-    builder = StateGraph(State, context_schema=agent_cfg.context_schema)
+    builder = StateGraph(State, context_schema=agent_cfg.context_schema)  # ty: ignore[invalid-argument-type]  # langgraph's state bound names dunder keys ty does not see on a TypedDict
 
     builder.set_entry_point("agent")
     builder.add_node("agent", _model_node(deps))

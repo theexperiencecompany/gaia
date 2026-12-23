@@ -39,6 +39,7 @@ from app.services.triggers import (
     trigger_registry,
 )
 from app.services.triggers.base import TriggerHandler
+from tests.helpers import last_await
 from tests.integration_account_factories import EXPIRED_AT
 
 pytestmark = pytest.mark.e2e
@@ -120,7 +121,7 @@ class TestProcessWebhookEvent:
         await _process_webhook_event(handler, _event())
 
         handler.process_event.assert_awaited_once()
-        kwargs = handler.process_event.await_args.kwargs
+        kwargs = last_await(handler.process_event).kwargs
         assert kwargs["trigger_id"] == "ti_nano"
         assert kwargs["user_id"] == USER_ID
         assert kwargs["event_type"] == "GMAIL_NEW_GMAIL_MESSAGE"
@@ -130,7 +131,7 @@ class TestProcessWebhookEvent:
         handler = AsyncMock()
         await _process_webhook_event(handler, _event(trigger_nano_id=""))
 
-        assert handler.process_event.await_args.kwargs["trigger_id"] == "uuid-1"
+        assert last_await(handler.process_event).kwargs["trigger_id"] == "uuid-1"
 
     async def test_handler_timeout_is_swallowed_not_raised(self) -> None:
         """The route already acked Composio; a slow handler must not 500 the ack."""

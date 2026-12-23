@@ -21,8 +21,7 @@ from sqlalchemy import (
     or_,
     text as sql_text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped
 
 from app.constants.chat import ConversationSource
 from app.constants.hil import CONNECTED_APP_OWNER, BackgroundOwner
@@ -33,7 +32,10 @@ from app.db.tables.columns import (
     CONVERSATION_ID,
     AwareDateTime,
     OnDelete,
+    array_of,
     created_at_column,
+    jsonb,
+    mapped_column,
     members,
     not_blank,
     object_id,
@@ -85,7 +87,7 @@ class ConversationRow(Base):
         Text, comment="The connected app's grant whose ask opened the conversation; set once"
     )
     artifacts: Mapped[list[dict[str, object]]] = mapped_column(
-        JSONB,
+        jsonb(),
         nullable=False,
         server_default="[]",
         comment="The conversation's artifact registry (ArtifactRegistryEntry list), replaced whole",
@@ -100,7 +102,7 @@ class ConversationRow(Base):
     )
     log_head: Mapped[int | None] = mapped_column(Integer)
     state: Mapped[dict[str, object] | None] = mapped_column(
-        JSONB,
+        jsonb(),
         comment=(
             "The log runtime's ConversationState, replaced whole under compare-and-set on"
             " log_head and comms; SQL reads it through the generated columns below"
@@ -182,12 +184,12 @@ class ConversationEntryRow(Base):
     approval_id: Mapped[str | None] = mapped_column(Text, **own_handle())
     pinned: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     tool_data: Mapped[list[dict[str, object]] | None] = mapped_column(
-        JSONB,
+        jsonb(),
         comment="The entry's tool cards; the retention sweep rewrites them apart from the body",
     )
     outputs_dropped: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     body: Mapped[dict[str, object]] = mapped_column(
-        JSONB,
+        jsonb(),
         nullable=False,
         server_default="{}",
         comment="The entry's remaining message fields, shaped by its kind, read and written whole",
@@ -252,7 +254,7 @@ class BotSessionRow(Base):
         Text, **process_id(Process.STREAMING_REPLY)
     )
     partial_reply_bubbles: Mapped[int | None] = mapped_column(Integer)
-    partial_reply_open_message_ids: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    partial_reply_open_message_ids: Mapped[list[str] | None] = mapped_column(array_of(Text))
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
@@ -303,7 +305,7 @@ class ApprovalLedgerRow(Base):
     tool_name: Mapped[str] = mapped_column(Text, nullable=False)
     tool_key: Mapped[str | None] = mapped_column(Text)
     args: Mapped[dict[str, object]] = mapped_column(
-        JSONB,
+        jsonb(),
         nullable=False,
         server_default="{}",
         comment="The gated tool call's arguments as proposed, read and executed whole",

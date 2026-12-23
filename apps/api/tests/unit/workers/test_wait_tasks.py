@@ -24,6 +24,7 @@ from app.workers.task_envelope import ArqJobContext
 from app.workers.tasks.wait_tasks import resume_waiter
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.agents import WaitResumed
+from tests.helpers import last_await
 
 MODULE = "app.workers.tasks.wait_tasks"
 USER = "6812f0b3c9a14e2b7d5a91cc"
@@ -159,7 +160,7 @@ class TestResumeWaiter:
         seams.claim.return_value = wait
         await resume_waiter(CTX, USER, "60c5590f72eef292f9545afc")
 
-        user_id, task_id, key, answer, at = seams.keep.await_args.args
+        user_id, task_id, key, answer, at = last_await(seams.keep).args
         assert (user_id, task_id, at) == (USER, "task-1", NOW)
         # The same wait reported twice is one answer, so it starts one run.
         assert key == f"integration_connected:{wait.id}:{wait.created_at.isoformat()}"

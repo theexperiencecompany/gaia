@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# mypy: ignore-errors -- dev eval script; typing not maintained here
 """
 Does GAIA's first reply act on each Q2 pain the way its playbook says?
 

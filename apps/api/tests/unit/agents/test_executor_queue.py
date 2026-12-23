@@ -13,7 +13,7 @@ comes back quoted, so the run that wrote it reads its own lock as FOREIGN.
 """
 
 import asyncio
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -98,7 +98,7 @@ def _racing_pipeline(
     real_pipeline = client.pipeline
 
     @asynccontextmanager
-    async def _pipeline() -> AsyncIterator[Any]:
+    async def _pipeline() -> AsyncGenerator[Any]:
         async with real_pipeline() as pipe:
             read = pipe.get
 
@@ -592,7 +592,6 @@ class TestPrepareRunFromItem:
         assert prepared.run.bot_message_id is None
 
 
-@pytest.mark.regression
 class TestRunItemCarriesTheTasksRun:
     """The task's run id exists only on the wide event of the job that runs it.
 

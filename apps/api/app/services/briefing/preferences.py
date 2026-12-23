@@ -95,8 +95,7 @@ async def retire_changed_dismissals(
     changed = [i for i in remembered if i.previous_state is not None or i.previous is not None]
     retired = [r for r in rules if any(_dismisses(r, item) for item in changed)]
     for rule in retired:
-        if rule.id is not None:
-            await brief_preferences_repository.remove(user_id, rule.id)
+        await brief_preferences_repository.remove(user_id, rule.id)
     return [r for r in rules if r not in retired]
 
 

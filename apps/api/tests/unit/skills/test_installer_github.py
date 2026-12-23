@@ -15,6 +15,7 @@ import pytest
 import respx
 
 from app.agents.skills.installer import (
+    _parse_github_url,
     install_from_github,
     install_from_inline,
     update_skill_inline,
@@ -31,7 +32,7 @@ from app.constants.skills import LEARNED_SKILL_METADATA
 from app.utils.errors import AppError
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import SkillInstalled, SkillUpdated
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 #: Analytics attributes events to a real ObjectId-format user id, so the event tests use one.
 _UID = "507f1f77bcf86cd799439011"
@@ -125,7 +126,7 @@ class TestInstallFromGithubSuccess:
         assert contents_route.calls.last.request.url.params["ref"] == "main"
         assert result is not None
         install_mock.assert_awaited_once()
-        request = install_mock.await_args.args[0]
+        request = last_await(install_mock).args[0]
         assert request.name == "my-skill"
         assert request.integration_id is None
         # Body-only (frontmatter stripped) must reach VFS, not the raw SKILL.md.
@@ -172,7 +173,7 @@ class TestInstallFromGithubSuccess:
 
         assert result is not None
         install_mock.assert_awaited_once()
-        request = install_mock.await_args.args[0]
+        request = last_await(install_mock).args[0]
         files = request.files
         assert files == ["SKILL.md", "resources/reference.md"]
         written_paths = [c.args[2] for c in write_mock.await_args_list]
@@ -259,7 +260,7 @@ class TestInstallFromGithubValidation:
                 author=SkillAuthor.USER,
             )
 
-        assert install_mock.await_args.args[0].integration_id == "gmail"
+        assert last_await(install_mock).args[0].integration_id == "gmail"
 
     async def test_no_skill_path_raises_value_error(self, storage_seams):
         with pytest.raises(ValueError, match="Provide a path"):
@@ -291,7 +292,7 @@ class TestInstallFromGithubValidation:
                 user_id=_UID, repo_url="org/repo/skills/x", author=SkillAuthor.USER
             )
 
-        assert storage_seams[1].await_args.args[0].name == "my-skill"
+        assert last_await(storage_seams[1]).args[0].name == "my-skill"
 
     async def test_dot_segment_path_is_rejected_before_any_request(self, storage_seams):
         """Httpx collapses dot segments: unchecked, this path sent the server's GitHub token to /user/keys."""
@@ -339,7 +340,7 @@ class TestInstallFromGithubRequestShape:
                 user_id=_UID, repo_url="org/repo/skills/my-skill", author=SkillAuthor.USER
             )
 
-        request = install_mock.await_args.args[0]
+        request = last_await(install_mock).args[0]
         assert request.user_id == _UID
         assert request.name == "my-skill"
         assert request.description == "A rich skill from GitHub"
@@ -371,7 +372,7 @@ class TestInstallFromInline:
         )
 
         assert result is not None
-        request = install_mock.await_args.args[0]
+        request = last_await(install_mock).args[0]
         assert request.user_id == _UID
         assert request.name == "my-skill"
         assert request.description == "An inline skill"
@@ -398,7 +399,7 @@ class TestInstallFromInline:
             ),
             author=SkillAuthor.USER,
         )
-        assert install_mock.await_args.args[0].integration_id is None
+        assert last_await(install_mock).args[0].integration_id is None
 
     async def test_invalid_name_raises_value_error(self, storage_seams):
         with pytest.raises(ValueError):
@@ -440,7 +441,7 @@ class TestInstallFromInline:
             author=SkillAuthor.USER,
         )
 
-        request = install_mock.await_args.args[0]
+        request = last_await(install_mock).args[0]
         assert request.license_name == "MIT"
         assert request.compatibility == "Python >=3.10"
         assert request.allowed_tools == ["web_search"]
@@ -568,7 +569,7 @@ class TestSkillEventsAndContext:
             UserId(_UID),
             SkillInstalled(skill_id="sk-1", target="executor", source="inline", author="user"),
         )
-        assert install_mock.await_args.args[0].metadata == {}
+        assert last_await(install_mock).args[0].metadata == {}
         assert event["skill"] == {"operation": "install", "skill_name": "my-skill"}
 
     async def test_an_update_writes_the_revised_description_target_and_body(self, storage_seams):
@@ -603,3 +604,38 @@ class TestSkillEventsAndContext:
                 body_content="New steps.",
             ),
         )
+
+
+@pytest.mark.parametrize(
+    ("url", "parsed"),
+    [
+        ("https://github.com/org/repo", ("org", "repo", None)),
+        ("https://github.com/org/repo/tree/main/skills/a", ("org", "repo", "skills/a")),
+    ],
+)
+def test_a_github_url_parses_to_owner_repo_and_path(
+    url: str, parsed: tuple[str, str, str | None]
+) -> None:
+    assert _parse_github_url(url) == parsed
+
+
+async def test_an_update_files_the_skill_under_its_new_targets_integration(storage_seams) -> None:
+    existing = Skill(
+        id="sk-1",
+        user_id=_UID,
+        name="my-skill",
+        description="Old description",
+        vfs_path=f"/skills/{_UID}/my-skill",
+        source=SkillSource.INLINE,
+        installed_at=datetime(2026, 1, 1, tzinfo=UTC),
+    )
+    with (
+        patch("app.agents.skills.installer.get_skill", new_callable=AsyncMock) as get,
+        patch("app.agents.skills.installer.update_skill", new_callable=AsyncMock) as update,
+    ):
+        get.return_value = existing
+        update.return_value = existing
+        await update_skill_inline(_UID, "sk-1", target="gmail_agent", author=SkillAuthor.USER)
+
+    changes = last_await(update).args[2]
+    assert changes.integration_id == "gmail"

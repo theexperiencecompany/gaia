@@ -11,6 +11,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.contracts.postgres.task_world import ME, World
+from tests.helpers import last_await
 
 from app.constants.tasks import TASK_OFFER_MAX_CHARS, TaskOrigin
 from app.db.repositories.tasks import task_repository
@@ -58,7 +59,7 @@ async def test_a_to_do_you_write_is_read_once_and_gets_its_offer(world: World) -
     assert await _owed(world) == [todo]
     offer, asked = await _offer(todo, f"  {OFFER} ")
     assert offer == OFFER
-    assert "Find a dentist" in asked.await_args.args[1]
+    assert "Find a dentist" in last_await(asked).args[1]
     _, again = await _offer(todo, "Something else")
     again.assert_not_awaited()
 

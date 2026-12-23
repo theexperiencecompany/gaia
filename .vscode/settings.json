@@ -16,7 +16,6 @@
     "**/.next": false,
     "**/.venv": false,
     "**/__pycache__": false,
-    "**/.mypy_cache": false,
     "**/.ruff_cache": false,
     "**/dist": false,
     "**/.nx": false,

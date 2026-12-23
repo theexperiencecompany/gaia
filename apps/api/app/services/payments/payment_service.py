@@ -481,7 +481,7 @@ class DodoPaymentService:
             return None
 
         payment = await asyncio.to_thread(self.client.payments.retrieve, payment_id)
-        subscription_id: str | None = getattr(payment, "subscription_id", None)
+        subscription_id = cast("str | None", getattr(payment, "subscription_id", None))
         if not subscription_id:
             # Payment settled but has no subscription behind it.
             return None

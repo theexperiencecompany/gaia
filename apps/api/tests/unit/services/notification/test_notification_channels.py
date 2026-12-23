@@ -39,6 +39,7 @@ from app.services.notification.channels.slack import SlackChannelAdapter
 from app.services.notification.channels.telegram import TelegramChannelAdapter
 from app.services.notification.channels.whatsapp import WhatsAppChannelAdapter
 from app.services.outbound_delivery import OutboundResult
+from tests.helpers import last_await
 
 _SENTINEL = object()
 _DETAILS = TaskNotification(kind=NotificationKind.TASK, task_id="todo-1")
@@ -224,7 +225,7 @@ class TestExternalPlatformDeliver:
                 _payload("hello"), "c6c289e49e9c05b214586038"
             )
 
-        kwargs = post.await_args.kwargs
+        kwargs = last_await(post).kwargs
         assert kwargs["user"].user_id == "c6c289e49e9c05b214586038"
         assert kwargs["channel"] == ChatChannel(
             source=ConversationSource.DISCORD, platform_user_id="dc-7"
@@ -258,7 +259,7 @@ class TestExternalPlatformDeliver:
         ):
             await DiscordChannelAdapter().deliver(payload, "c6c289e49e9c05b214586038")
 
-        message = post.await_args.kwargs["message"]
+        message = last_await(post).kwargs["message"]
         assert (message.text, message.links) == ("hello", (link,))
 
     async def test_an_unlinked_platform_is_skipped_without_posting(self) -> None:

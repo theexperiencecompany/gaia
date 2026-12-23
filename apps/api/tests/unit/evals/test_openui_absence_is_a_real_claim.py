@@ -21,6 +21,8 @@ from typing import Any
 import pytest
 from scripts.evals.core.scorers import NOTHING_TO_INSPECT, OpenUICheck
 
+from tests.helpers import present
+
 FENCE = ':::openui\n{"component": "Stat", "props": {"value": 42}}\n:::'
 FORBIDDEN: dict[str, Any] = {"openui": False}
 REQUIRED: dict[str, Any] = {"openui": True}
@@ -30,7 +32,7 @@ def test_a_forbidden_fence_that_was_emitted_fails() -> None:
     result = OpenUICheck().score(output=f"here you go\n{FENCE}", expected=FORBIDDEN)
 
     assert result.value == 0.0
-    assert "forbids" in result.reason
+    assert "forbids" in present(result.reason)
 
 
 def test_an_unterminated_forbidden_fence_still_fails() -> None:

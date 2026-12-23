@@ -1,13 +1,14 @@
 """Comprehensive unit tests for provider_subagents (app/agents/core/subagents/provider_subagents.py)."""
 
 import asyncio
+from typing import Any, Literal
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from app.agents.tools.core.registry import integration_destructive_tools
 from app.models.integration_models import Integration
-from app.models.mcp_config import MCPConfig, SubAgentConfig
+from app.models.mcp_config import ComposioConfig, MCPConfig, SubAgentConfig
 from app.models.oauth_models import OAuthIntegration
 from app.models.subagent_models import Subagent
 
@@ -37,7 +38,7 @@ def _noop_create_task(coro, **kwargs):
 
 
 def _make_subagent_config(**overrides) -> SubAgentConfig:
-    defaults = {
+    defaults: dict[str, Any] = {
         "has_subagent": True,
         "agent_name": "test_agent",
         "tool_space": "test_space",
@@ -48,23 +49,21 @@ def _make_subagent_config(**overrides) -> SubAgentConfig:
         "disable_retrieve_tools": False,
     }
     defaults.update(overrides)
-    return SubAgentConfig(**defaults)  # type: ignore[arg-type]  # fixture spreads an untyped defaults dict into the model
+    return SubAgentConfig(**defaults)
 
 
 def _make_integration(
     integration_id: str = "test_int",
-    managed_by: str = "composio",
+    managed_by: Literal["composio", "mcp", "internal"] = "composio",
     mcp_config: MCPConfig | None = None,
     subagent_config: SubAgentConfig | None = None,
-    composio_config: MagicMock | None = None,
+    composio_config: ComposioConfig | MagicMock | None = None,
     provider: str = "test_provider",
 ) -> OAuthIntegration:
     if subagent_config is None:
         subagent_config = _make_subagent_config()
     if composio_config is None and managed_by == "composio":
-        from app.models.mcp_config import ComposioConfig
-
-        composio_config = ComposioConfig(  # type: ignore[assignment]  # real ComposioConfig replaces the mock in this test
+        composio_config = ComposioConfig(
             auth_config_id="test_auth",
             toolkit="test_toolkit",
         )
@@ -75,7 +74,7 @@ def _make_integration(
         description="Test",
         category="test",
         provider=provider,
-        managed_by=managed_by,  # type: ignore[arg-type]  # fixture uses a plain string for the managed_by Literal
+        managed_by=managed_by,
         mcp_config=mcp_config,
         subagent_config=subagent_config,
         composio_config=composio_config,
@@ -84,7 +83,7 @@ def _make_integration(
 
 def _make_subagent(
     integration_id: str = "test_int",
-    managed_by: str = "composio",
+    managed_by: Literal["composio", "mcp", "internal"] = "composio",
     mcp_config: MCPConfig | None = None,
     provider: str = "test_provider",
     subagent_config: SubAgentConfig | None = None,
@@ -97,7 +96,7 @@ def _make_subagent(
         id=integration_id,
         name="Test Integration",
         provider=provider,
-        managed_by=managed_by,  # type: ignore[arg-type]  # fixture uses a plain string for the managed_by Literal
+        managed_by=managed_by,
         config=subagent_config,
         mcp_config=mcp_config,
         available=available,

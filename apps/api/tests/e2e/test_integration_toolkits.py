@@ -39,7 +39,7 @@ from langchain_core.messages import (
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool, tool as lc_tool
-from langgraph.graph import END, START, StateGraph
+from langgraph.graph import END, START
 from langgraph.store.memory import InMemoryStore
 from langgraph.types import StreamMode
 import pytest
@@ -66,9 +66,10 @@ from app.models.integration_models import (
 )
 from app.models.user_models import UserDocument
 from app.services.composio.custom_tools.registry import CustomToolsRegistry
+from app.services.composio.langchain_composio_service import ComposioClient
 from app.utils.concurrency import capture_running_loop
 from app.utils.errors import AppError
-from tests.helpers import BindableToolsFakeModel
+from tests.helpers import BindableToolsFakeModel, state_graph
 from tests.integration_account_factories import EXPIRED_AT
 
 # Imported for its side effect: app.patches installs the custom-tool schema
@@ -86,7 +87,10 @@ PROXY_SEAM = "app.services.composio.proxy_client._get_composio"
 
 @pytest.fixture(scope="module")
 def composio_client() -> Composio:
-    client = Composio(api_key="test-key-not-real")  # pragma: allowlist secret
+    client = cast(
+        "ComposioClient",
+        Composio(api_key="test-key-not-real"),  # pragma: allowlist secret
+    )
     CustomToolsRegistry().initialize(client)
     return client
 
@@ -185,8 +189,8 @@ def run_in_graph(
     A bare call would make get_stream_writer() raise and get_config()
     fall back to UTC, so the timezone and card behaviour would go untested.
     """
-    graph = StateGraph(_GraphState)
-    graph.add_node("tool", lambda _state: {"result": call()})
+    graph = state_graph(_GraphState)
+    graph.add_node("tool", lambda state: {"result": call()})
     graph.add_edge(START, "tool")
     graph.add_edge("tool", END)
 
@@ -654,7 +658,7 @@ class TestGmailConnectionErrors:
     ):
         """403, never 401 — the web client's axios interceptor treats 401 as session expiry and pops the login modal on an already-logged-in user."""
         tool = tools["GMAIL_GET_UNREAD_COUNT"]
-        account_record.return_value = _accounts_record("expired")
+        account_record.return_value = _accounts_record(IntegrationStatus.EXPIRED)
         client = fake_composio(lambda **kwargs: FakeProxyResponse({}))
 
         with stub_auth(tool), patch(PROXY_SEAM, return_value=client):

@@ -20,7 +20,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, override
 
 from . import faults
 from .journal import RunJournal
@@ -63,6 +63,7 @@ class Accuracy:
     def pct(self) -> float:
         return self.passed / self.graded * 100 if self.graded else 0.0
 
+    @override
     def __str__(self) -> str:
         if not self.graded:
             return "no cases graded"

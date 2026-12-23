@@ -20,7 +20,7 @@ from pathlib import Path
 import re
 import string
 import sys
-from typing import NamedTuple
+from typing import NamedTuple, TypeGuard, cast
 from urllib.parse import urlparse
 
 survivor, workdir, changed_ranges = sys.argv[1].strip().split(": ", 1)[0], sys.argv[2], sys.argv[3]
@@ -53,7 +53,10 @@ orig_name = orig_match.group(1).rsplit(".", 1)[-1]
 # CONTAINER function at its first nested def — the header alone then compared
 # equal to every mutant and 788 real survivors on one module were stamped
 # provably equivalent. Both are the false green this script exists to prevent.
-blocks = re.split(r"^[ \t]*(?:async )?def (?=x[\w.ǁ]*__mutmut_)", src, flags=re.MULTILINE)
+# re types every part str | Any; a pattern with no groups yields only str.
+blocks = cast(
+    "list[str]", re.split(r"^[ \t]*(?:async )?def (?=x[\w.ǁ]*__mutmut_)", src, flags=re.MULTILINE)
+)
 
 
 def _def_lines(path: str) -> dict[str, int]:
@@ -86,6 +89,9 @@ qualified = ".".join(qualified.split("ǁ")[1:]) if "ǁ" in qualified else qualif
 orig_line = _def_lines(f"{workdir}/{module_path}").get(qualified)
 if orig_line is None:
     sys.exit(1)
+
+
+_Span = tuple[int, int, int, int]
 
 
 def _body(name: str) -> list[str]:
@@ -230,6 +236,13 @@ _READ_BACK_FIELDS = {
 }
 
 
+def _node_span(node: ast.expr | ast.stmt | ast.keyword) -> _Span:
+    """Start and end of a parsed node as (line, column, end line, end column)."""
+    if node.end_col_offset is None:
+        raise ValueError("a parsed node carries its end column")
+    return (node.lineno, node.col_offset, node.end_lineno or node.lineno, node.end_col_offset)
+
+
 def _log_names(tree: ast.Module) -> set[str]:
     """Names the module imports the wide-event logger as; a local merely named log is not it."""
     return {
@@ -242,12 +255,16 @@ def _log_names(tree: ast.Module) -> set[str]:
 
 
 def _writes_read_back_field(call: ast.Call) -> bool:
-    return call.func.attr == "set" and any(
-        keyword.arg is None or keyword.arg in _READ_BACK_FIELDS for keyword in call.keywords
+    return (
+        isinstance(call.func, ast.Attribute)
+        and call.func.attr == "set"
+        and any(
+            keyword.arg is None or keyword.arg in _READ_BACK_FIELDS for keyword in call.keywords
+        )
     )
 
 
-def _excluded_span(path: str, line_no: int):
+def _excluded_span(path: str, line_no: int) -> _Span | None:
     """Span of the wide-event log call covering line_no, or None."""
     try:
         tree = ast.parse(Path(path).read_text())
@@ -272,10 +289,10 @@ def _excluded_span(path: str, line_no: int):
                 best = node
     if best is None:
         return None
-    return (best.lineno, best.col_offset, best.end_lineno or best.lineno, best.end_col_offset)
+    return _node_span(best)
 
 
-def _falsy_literal(node) -> bool:
+def _falsy_literal(node: ast.expr) -> bool:
     """Return True for a literal that is falsy — None/False/0/"" and empty containers."""
     if isinstance(node, ast.Constant):
         return not node.value
@@ -286,7 +303,7 @@ def _falsy_literal(node) -> bool:
     return False
 
 
-def _mutated_token(span, line_no: int, orig_line: str, mut_line: str) -> str | None:
+def _mutated_token(span: _Span, line_no: int, orig_line: str, mut_line: str) -> str | None:
     """Return the text the mutation put where the literal at ``span`` was, or None.
 
     Column-exact rather than a common-prefix/suffix diff. mutmut changes ONE
@@ -324,7 +341,14 @@ def _falsy_replacement(replacement: str | None, *, removal_stays_falsy: bool) ->
         return False
 
 
-def _boolean_consumer(node) -> bool:
+def _link_parents(tree: ast.Module) -> None:
+    """Record on every node the node holding it, under "parent"."""
+    for node in ast.walk(tree):
+        for child in ast.iter_child_nodes(node):
+            vars(child)["parent"] = node
+
+
+def _boolean_consumer(node: ast.AST) -> bool:
     """Return True when node's own value reaches only a test every falsy value answers alike."""
     parent = getattr(node, "parent", None)
     if isinstance(parent, ast.BoolOp) and isinstance(parent.op, ast.Or):
@@ -355,7 +379,7 @@ def _boolean_consumer(node) -> bool:
     return isinstance(parent, ast.If | ast.IfExp) and parent.test is node
 
 
-def _is_not_name(node, name: str) -> bool:
+def _is_not_name(node: ast.expr, name: str) -> bool:
     return (
         isinstance(node, ast.UnaryOp)
         and isinstance(node.op, ast.Not)
@@ -364,7 +388,7 @@ def _is_not_name(node, name: str) -> bool:
     )
 
 
-def _early_exit_on_falsy(stmt, name: str) -> bool:
+def _early_exit_on_falsy(stmt: ast.stmt, name: str) -> bool:
     """Return True for ``if not name: <exit>`` — everything after runs only on truthy.
 
     An ``or`` chain holding ``not name`` is the same guard for that name: a falsy
@@ -384,7 +408,7 @@ def _early_exit_on_falsy(stmt, name: str) -> bool:
     return any(_is_not_name(operand, name) for operand in operands)
 
 
-def _tests_truthy(test, name: str) -> bool:
+def _tests_truthy(test: object, name: str) -> bool:
     """Return True when reaching a body past ``test`` requires ``name`` to be truthy.
 
     Either the test IS the name, or it is an ``and`` chain containing it: ``and``
@@ -399,7 +423,7 @@ def _tests_truthy(test, name: str) -> bool:
     return False
 
 
-def _guarded_by(node, name: str) -> bool:
+def _guarded_by(node: ast.AST, name: str) -> bool:
     """Return True when node sits in code that runs only while `name` is truthy."""
     child = node
     parent = getattr(node, "parent", None)
@@ -421,7 +445,7 @@ def _guarded_by(node, name: str) -> bool:
     return False
 
 
-def _through_casts(node):
+def _through_casts(node: ast.AST) -> ast.AST:
     """Hop out of enclosing ``cast(T, node)`` calls — cast returns node unchanged."""
     parent = getattr(node, "parent", None)
     while (
@@ -435,7 +459,7 @@ def _through_casts(node):
     return node
 
 
-def _through_conditionals(node):
+def _through_conditionals(node: ast.AST) -> ast.AST:
     """Hop out of an enclosing ``a if c else node`` — on that arm the expression IS the node.
 
     The reasoning extractor binds ``x.get(k) if isinstance(x, dict) else getattr(x, k, "")``
@@ -447,7 +471,7 @@ def _through_conditionals(node):
     return node
 
 
-def _only_boolean_uses(call) -> bool:
+def _only_boolean_uses(call: ast.AST) -> bool:
     """Return True when nothing downstream of `call` can tell one falsy value from another."""
     call = _through_conditionals(_through_casts(call))
     if _boolean_consumer(call):
@@ -477,7 +501,7 @@ def _only_boolean_uses(call) -> bool:
     return True
 
 
-def _lookup_with_default(node) -> bool:
+def _lookup_with_default(node: object) -> TypeGuard[ast.Call]:
     """Return True for ``x.get(k, d)``, ``x.pop(k, d)`` or ``getattr(o, n, d)``.
 
     Each hands back ``d`` only when the lookup misses, so the same reasoning
@@ -492,7 +516,7 @@ def _lookup_with_default(node) -> bool:
     return isinstance(func, ast.Name) and func.id == "getattr" and len(node.args) == 3
 
 
-def _outermost_lookup(node):
+def _outermost_lookup(node: ast.AST) -> ast.AST:
     """Follow a fallback that is itself another lookup's fallback, to the last one.
 
     ``a.get(k, b.get(j, 0))`` delivers that 0 through the OUTER call, so the outer
@@ -534,21 +558,14 @@ def _unobservable_get_default(
         tree = ast.parse(Path(path).read_text())
     except SyntaxError:
         return False
-    for node in ast.walk(tree):
-        for child in ast.iter_child_nodes(node):
-            child.parent = node
+    _link_parents(tree)
     for node in ast.walk(tree):
         if not _lookup_with_default(node):
             continue
         default = node.args[-1]
         if not _falsy_literal(default):
             continue
-        span = (
-            default.lineno,
-            default.col_offset,
-            default.end_lineno or default.lineno,
-            default.end_col_offset,
-        )
+        span = _node_span(default)
         if not _within(span, line_no, col):
             continue
         # Only ``.get`` survives losing its default with a falsy value (None);
@@ -579,7 +596,7 @@ def _reads_only_as_boolean(assign: ast.Assign) -> bool:
         return False
     scope = assign
     while scope is not None and not isinstance(scope, ast.FunctionDef | ast.AsyncFunctionDef):
-        scope = scope.parent
+        scope = getattr(scope, "parent", None)
     if scope is None:
         return False
     for node in ast.walk(scope):
@@ -616,21 +633,14 @@ def _unobservable_falsy_assignment(
         tree = ast.parse(Path(path).read_text())
     except SyntaxError:
         return False
-    for node in ast.walk(tree):
-        for child in ast.iter_child_nodes(node):
-            child.parent = node
+    _link_parents(tree)
     for node in ast.walk(tree):
         if not isinstance(node, ast.Assign) or len(node.targets) != 1:
             continue
         value = node.value
         if not _falsy_literal(value):
             continue
-        span = (
-            value.lineno,
-            value.col_offset,
-            value.end_lineno or value.lineno,
-            value.end_col_offset,
-        )
+        span = _node_span(value)
         if not _within(span, line_no, col):
             continue
         return _falsy_replacement(
@@ -679,22 +689,17 @@ def _unobservable_header_case(
         ):
             continue
         name = node.args[0]
-        span = (
-            name.lineno,
-            name.col_offset,
-            name.end_lineno or name.lineno,
-            name.end_col_offset,
-        )
+        span = _node_span(name)
         if not _within(span, line_no, col):
             continue
         replacement = _mutated_token(span, line_no, orig_line, mut_line)
         if replacement is None:
             return False
         try:
-            mutated = ast.literal_eval(replacement.strip())
+            mutated: object = ast.literal_eval(replacement.strip())
         except (ValueError, SyntaxError):
             return False
-        original = name.value
+        original = node.args[0].value
         return (
             isinstance(mutated, str) and mutated != original and mutated.lower() == original.lower()
         )
@@ -712,6 +717,7 @@ class _RecaseSite(NamedTuple):
     callee: ast.FunctionDef
     module: dict[str, ast.FunctionDef]
     literal: ast.Constant
+    text: str
     spot: _MutationSpot
 
 
@@ -754,7 +760,7 @@ def _recased_call_argument_is_equivalent(
         param = _positional_parameter(callee, index)
         if param is None:
             continue
-        site = _RecaseSite(callee, module, literal, spot)
+        site = _RecaseSite(callee, module, literal, literal.value, spot)
         if _recased_literal_is_equivalent(site, param):
             return True
     for keyword in node.keywords:
@@ -762,7 +768,7 @@ def _recased_call_argument_is_equivalent(
             continue
         if keyword.arg not in _parameter_names(callee):
             continue
-        site = _RecaseSite(callee, module, keyword.value, spot)
+        site = _RecaseSite(callee, module, keyword.value, keyword.value.value, spot)
         if _recased_literal_is_equivalent(site, keyword.arg):
             return True
     return False
@@ -784,12 +790,8 @@ def _recased_literal_is_equivalent(site: _RecaseSite, param: str) -> bool:
     # A case-only rewrite is usually a different length, so the slice ends where
     # the mutant's literal ends rather than where the original's did.
     literal, spot = site.literal, site.spot
-    mut_span = (
-        literal.lineno,
-        literal.col_offset,
-        literal.end_lineno or literal.lineno,
-        literal.end_col_offset + len(spot.mut_line) - len(spot.orig_line),
-    )
+    start_line, start_col, end_line, end_col = _node_span(literal)
+    mut_span = (start_line, start_col, end_line, end_col + len(spot.mut_line) - len(spot.orig_line))
     if not _within(mut_span, spot.line_no, spot.col):
         return False
     replacement = _mutated_token(mut_span, spot.line_no, spot.orig_line, spot.mut_line)
@@ -800,9 +802,7 @@ def _recased_literal_is_equivalent(site: _RecaseSite, param: str) -> bool:
     except (ValueError, SyntaxError):
         return False
     if not (
-        isinstance(mutated, str)
-        and mutated != literal.value
-        and mutated.lower() == literal.value.lower()
+        isinstance(mutated, str) and mutated != site.text and mutated.lower() == site.text.lower()
     ):
         return False
     return _heading_matched_case_insensitively(site.callee, site.module, {site.callee.name}, param)
@@ -930,19 +930,14 @@ def _unobservable_response_header_case(
             for key in keyword.value.keys:
                 if not (isinstance(key, ast.Constant) and isinstance(key.value, str)):
                     continue
-                span = (
-                    key.lineno,
-                    key.col_offset,
-                    key.end_lineno or key.lineno,
-                    key.end_col_offset,
-                )
+                span = _node_span(key)
                 if not _within(span, line_no, col):
                     continue
                 replacement = _mutated_token(span, line_no, orig_line, mut_line)
                 if replacement is None:
                     return False
                 try:
-                    mutated = ast.literal_eval(replacement.strip())
+                    mutated: object = ast.literal_eval(replacement.strip())
                 except (ValueError, SyntaxError):
                     return False
                 return (
@@ -1050,7 +1045,7 @@ def _unobservable_strip_of_capitals(
 def _unreachable_match_arm(path: str, line_no: int) -> bool:
     """Return True when line_no sits in a ``case _: assert_never(...)`` arm.
 
-    That arm exists for mypy, which uses it to prove the match exhaustive over
+    That arm exists for the type checker, which uses it to prove the match exhaustive over
     the enum or union it switches on; at runtime no input reaches it. Deleting
     the arm, or its argument, changes no execution, so no test can kill the
     mutant — and the arm must stay, since it is what turns a new enum member
@@ -1111,7 +1106,7 @@ _CALLEE_POSITIONAL_NAMES: dict[tuple[str, int], str] = {
 _MISSING = object()
 
 
-def _callee_name(func) -> str | None:
+def _callee_name(func: ast.expr) -> str | None:
     """Dotted source name of a call's callee — ``BrowserConfig``, ``int.from_bytes``."""
     if isinstance(func, ast.Name):
         return func.id
@@ -1121,21 +1116,17 @@ def _callee_name(func) -> str | None:
     return None
 
 
-def _node_span(node):
-    return (node.lineno, node.col_offset, node.end_lineno or node.lineno, node.end_col_offset)
-
-
-def _literal_equals(node, expected: object) -> bool:
+def _literal_equals(node: ast.expr, expected: object) -> bool:
     """Return True when ``node`` is a literal equal to ``expected``, same type and all."""
     try:
-        value = ast.literal_eval(node)
+        value: object = ast.literal_eval(node)
     except (ValueError, SyntaxError):
         return False
     # `True == 1` in Python, and a headless=1 would NOT be the default it looks like.
     return type(value) is type(expected) and value == expected
 
 
-def _argument_at(span, line_no: int, col: int, orig_line: str) -> bool:
+def _argument_at(span: _Span, line_no: int, col: int, orig_line: str) -> bool:
     """Return True when the mutation's column, or its whole line, is the argument at ``span``.
 
     The column alone is not enough for an argument mutmut DELETED off its own
@@ -1152,7 +1143,7 @@ def _argument_at(span, line_no: int, col: int, orig_line: str) -> bool:
     return not orig_line[:start_col].strip() and orig_line[end_col:].strip() in ("", ",")
 
 
-def _argument_deleted(orig_line: str, mut_line: str, span, keyword: str | None) -> bool:
+def _argument_deleted(orig_line: str, mut_line: str, span: _Span, keyword: str | None) -> bool:
     """Return True when the mutant DELETED the argument at ``span`` rather than re-valuing it.
 
     mutmut removes the argument's text and its separator, so what is left of the
@@ -1226,7 +1217,7 @@ def _unobservable_default_argument(
 _SERIALISING_CACHE_SETTERS = {"redis_cache.set", "set_cache"}
 
 
-def _value_argument(node):
+def _value_argument(node: ast.Call) -> ast.expr | None:
     """Return the ``value`` argument of a cache set call — second positional, or the kwarg."""
     for kw in node.keywords:
         if kw.arg == "value":
@@ -1317,9 +1308,7 @@ def _unobservable_urlparse_host_default(
         tree = ast.parse(Path(path).read_text())
     except SyntaxError:
         return False
-    for node in ast.walk(tree):
-        for child in ast.iter_child_nodes(node):
-            child.parent = node
+    _link_parents(tree)
     for node in ast.walk(tree):
         if not (isinstance(node, ast.Call) and _callee_name(node.func) == "urlparse"):
             continue
@@ -1347,7 +1336,7 @@ def _unobservable_urlparse_host_default(
     return False
 
 
-def _within(span, line_no: int, col: int) -> bool:
+def _within(span: _Span, line_no: int, col: int) -> bool:
     start_line, start_col, end_line, end_col = span
     if line_no < start_line or line_no > end_line:
         return False

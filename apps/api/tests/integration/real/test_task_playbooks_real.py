@@ -34,6 +34,7 @@ from app.services.workflow.playbook import runner
 from app.services.workflow.playbook.runner import PlaybookNarration
 from app.services.workflow.playbook.scripted_model import ScriptedCall
 from app.services.workflow.playbook.task_hash import task_hash
+from tests.helpers import last_await
 from tests.integration.real import (
     test_conversation_runtime_real as runtime,
     test_task_runs_real as task_runs,
@@ -134,7 +135,7 @@ async def test_a_run_done_from_its_playbook_tells_the_user_without_waking_the_ag
     )
     assert [call.tool_name for call in run.trace] == ["GMAIL_FETCH_EMAILS", "NOTION_ADD_PAGE"]
     gaia.sent.assert_awaited_once()
-    assert gaia.sent.await_args.args[0].message == "Two invoices are unpaid"
+    assert last_await(gaia.sent).args[0].message == "Two invoices are unpaid"
     kept = await _playbook(gaia, task)
     assert kept is not None
     assert kept.last_run_status is PlaybookRunStatus.SUCCESS
@@ -183,7 +184,7 @@ async def test_a_result_the_write_up_doubts_is_never_sent_as_it_is(
     assert run.playbook_reason is RunPathReason.REPLAY_SUSPECT
     assert "Only one page was read" in gaia.briefs[0]
     gaia.sent.assert_awaited_once()
-    assert gaia.sent.await_args.args[0].message != "Two invoices are unpaid"
+    assert last_await(gaia.sent).args[0].message != "Two invoices are unpaid"
 
 
 async def test_a_playbook_nobody_can_mend_is_dropped_in_the_end(gaia: Gaia, tools: Tools) -> None:

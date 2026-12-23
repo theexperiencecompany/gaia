@@ -29,6 +29,7 @@ from app.services.sandbox.execute_client import (
     seed_execute_client,
 )
 from app.services.sandbox.execute_token import SandboxExecuteClaims, verify_sandbox_token
+from tests.helpers import last_await
 
 SECRET = "unit-test-secret-0123456789abcdef0123456789abcdef"
 URL = "https://api.test/api/v1/sandbox/execute"
@@ -59,7 +60,7 @@ class TestExecuteClient:
     ) -> None:
         sbx = AsyncMock()
         await seed_execute_client(sbx, layout)
-        path, source = sbx.files.write.await_args.args
+        path, source = last_await(sbx.files.write).args
         assert path == f"{layout.client_dir}/gaia.py"
         assert "def execute(" in source
         assert "def schema(" in source
@@ -204,7 +205,7 @@ class TestClientTimeoutOutlivesTheHost:
         """The seeded source is what actually runs in the sandbox — an unsubstituted placeholder there is a NameError on the first tool call."""
         sbx = AsyncMock()
         await seed_execute_client(sbx, layout)
-        _, source = sbx.files.write.await_args.args
+        _, source = last_await(sbx.files.write).args
         expected = TOOL_EXECUTION_TIMEOUT_SECONDS + SANDBOX_EXECUTE_CLIENT_TIMEOUT_BUFFER_SECONDS
         assert f"_REQUEST_TIMEOUT_SECONDS = {expected}" in source
         assert re.search(r"__[A-Z_]+__", source) is None

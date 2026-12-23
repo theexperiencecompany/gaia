@@ -13,6 +13,7 @@ from app.models.task_models import WebhookLink
 from app.services.runtime.secrets_store import unseal
 from app.services.tasks.engine.arriving import receive
 from app.services.tasks.errors import link_not_found, request_refused
+from app.utils.narrowing import is_json_object
 from shared.py.ids import new_object_id
 
 #: Where each way of signing puts its signature.
@@ -101,4 +102,4 @@ def _said(body: bytes) -> dict[str, object]:
         said = json.loads(text)
     except ValueError:
         return {"body": text}
-    return said if isinstance(said, dict) else {"body": said}
+    return said if is_json_object(said) else {"body": said}

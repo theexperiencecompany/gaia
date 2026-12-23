@@ -11,6 +11,7 @@ from app.constants.cache import SUBSCRIPTION_PLAN_CACHE_TTL
 from app.models.payment_models import PlanType, SubscriptionDocument, UserSubscriptionStatus
 from app.services.payments import payment_service as payment_service_module
 from app.services.payments.payment_service import _billing_day, payment_service
+from tests.helpers import last_await
 from tests.unit.services.conftest import FAKE_USER_ID, SAMPLE_SUBSCRIPTION
 
 
@@ -78,10 +79,10 @@ class TestCachedBillingDay:
         assert await payment_service.get_cached_billing_day(FAKE_USER_ID) == 22
 
         subscription_lookup.assert_awaited_once_with(FAKE_USER_ID)
-        key, value = cache.set.await_args.args
+        key, value = last_await(cache.set).args
         assert key == f"subscription_billing_day:{FAKE_USER_ID}"
         assert value == {"billing_day": 22}
-        assert cache.set.await_args.kwargs == {"ttl": SUBSCRIPTION_PLAN_CACHE_TTL}
+        assert last_await(cache.set).kwargs == {"ttl": SUBSCRIPTION_PLAN_CACHE_TTL}
 
     async def test_a_user_with_no_subscription_caches_that_too(
         self, cache: MagicMock, subscription_lookup: AsyncMock
@@ -91,7 +92,7 @@ class TestCachedBillingDay:
         )
 
         assert await payment_service.get_cached_billing_day(FAKE_USER_ID) is None
-        assert cache.set.await_args.args[1] == {"billing_day": None}
+        assert last_await(cache.set).args[1] == {"billing_day": None}
 
     async def test_a_cached_billing_day_is_served_from_the_cache(
         self, cache: MagicMock, subscription_lookup: AsyncMock

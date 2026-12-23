@@ -28,6 +28,7 @@ from scripts.payment_setup import (
 from scripts.plan_catalogue import ProductPrice, build_plan_catalogue
 
 from app.models.payment_models import PlanDocument, PlanDuration, PlanTier, PlanUpdate
+from tests.helpers import last_await
 
 MONTHLY = ProductPrice(product_id="monthly-id", amount=3000, currency="USD")
 YEARLY = ProductPrice(product_id="yearly-id", amount=30000, currency="USD")
@@ -110,7 +111,7 @@ async def test_reconcile_updates_only_the_field_that_drifted(plans: MagicMock) -
     outcome = await reconcile_plan(plan, dry_run=False)
 
     assert outcome == "updated"
-    assert plans.update.await_args.args == (stored.id, PlanUpdate(amount=plan.amount))
+    assert last_await(plans.update).args == (stored.id, PlanUpdate(amount=plan.amount))
 
 
 async def test_reconcile_creates_a_missing_plan(plans: MagicMock) -> None:
@@ -164,7 +165,7 @@ async def test_deactivate_free_plan_marks_an_existing_active_free_row_inactive(
     changed = await deactivate_free_plan(dry_run=False)
 
     assert changed is True
-    assert plans.update.await_args.args == (
+    assert last_await(plans.update).args == (
         "6a0000000000000000000002",
         PlanUpdate(is_active=False, plan_type=PlanTier.FREE),
     )
@@ -200,7 +201,7 @@ async def test_invalidate_plan_cache_drops_every_key() -> None:
         cache.client = client
         await invalidate_plan_cache()
 
-    assert set(client.delete.await_args.args) == {"plans:active", "plans:all"}
+    assert set(last_await(client.delete).args) == {"plans:active", "plans:all"}
 
 
 async def test_apply_clears_the_cached_catalogue_after_the_writes(
@@ -300,7 +301,7 @@ async def test_deactivate_free_plan_tags_an_inactive_mistagged_free_row(plans: M
     plans.list_plans.return_value = [_free_row(is_active=False, plan_type=PlanTier.PRO)]
 
     assert await deactivate_free_plan(dry_run=False) is True
-    assert plans.update.await_args.args[1].plan_type is PlanTier.FREE
+    assert last_await(plans.update).args[1].plan_type is PlanTier.FREE
 
 
 @pytest.mark.parametrize(

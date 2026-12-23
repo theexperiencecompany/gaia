@@ -18,7 +18,7 @@ from app.workers.brief_slots import slot_minute
 from tests.brief_schedule_helpers import NO_BRIEFS, WEEKLY_ONLY, daily_brief, weekly_brief
 from tests.briefing_helpers import briefs_on
 from tests.factories import make_user_id
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 MODULE = "app.agents.tools.account_tools"
 USER_ID = make_user_id()
@@ -101,7 +101,7 @@ class TestSetBriefingSchedule:
                 {"weekly_channels": ["chat"]}, config=CONFIG
             )
 
-        assert setter.await_args.args[1] == BriefingSchedule(
+        assert last_await(setter).args[1] == BriefingSchedule(
             daily=daily_brief(channels=[BriefChannel.EMAIL]),
             weekly=weekly_brief(channels=[BriefChannel.CHAT]),
         )
@@ -120,7 +120,7 @@ class TestSetBriefingSchedule:
                 {"weekly_enabled": False, "daily_channels": ["email", "chat"]}, config=CONFIG
             )
 
-        sent = setter.await_args.args[1]
+        sent = last_await(setter).args[1]
         assert sent == BriefingSchedule(
             daily=daily_brief(hour=10, channels=[BriefChannel.EMAIL, BriefChannel.CHAT]),
             weekly=weekly_brief(enabled=False, channels=[BriefChannel.CHAT]),
@@ -133,7 +133,7 @@ class TestSetBriefingSchedule:
                 {"daily_enabled": False}, config=CONFIG
             )
 
-        assert setter.await_args.args[1] == WEEKLY_ONLY
+        assert last_await(setter).args[1] == WEEKLY_ONLY
         assert result.endswith(
             f"only the weekly digest on Sunday at 5:{MINUTE} PM, no daily brief."
         )
@@ -146,8 +146,8 @@ class TestSetBriefingSchedule:
                 config=CONFIG,
             )
 
-        assert setter.await_args.args[1] == NO_BRIEFS
-        assert setter.await_args.kwargs["brief_tasks_to"] is TaskDelivery.NOW
+        assert last_await(setter).args[1] == NO_BRIEFS
+        assert last_await(setter).kwargs["brief_tasks_to"] is TaskDelivery.NOW
 
     async def test_off_without_a_place_for_them_comes_back_as_what_to_ask(self) -> None:
         refused = BriefDeliveryTasksError([MagicMock(id="task-1", title="Digest")])

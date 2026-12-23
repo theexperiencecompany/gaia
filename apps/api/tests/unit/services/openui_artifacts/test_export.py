@@ -12,7 +12,7 @@ from app.services.openui_artifacts.export import (
 )
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.artifacts import ArtifactPdfExported
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 # Exports are cached per program; a real Redis would carry one test's print into the next.
 pytestmark = pytest.mark.usefixtures("fake_redis")
@@ -44,7 +44,7 @@ async def test_an_unshared_artifact_still_exports_for_its_owner(printer: MagicMo
     artifact, pdf = await owner_artifact_pdf(OWNER, "f55ff16f66f43360266b95db")
 
     assert (artifact, pdf) == (ARTIFACT, b"%PDF-1.7")
-    assert printer.await_args.args[0] == ARTIFACT.program
+    assert last_await(printer).args[0] == ARTIFACT.program
 
 
 async def test_an_export_reads_the_callers_artifact_prints_it_and_counts_it() -> None:

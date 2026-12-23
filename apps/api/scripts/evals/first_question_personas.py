@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# mypy: ignore-errors -- dev eval script; typing not maintained here
 """
 Run `compose_first_question` over the onboarding answers we actually see.
 
@@ -34,6 +33,7 @@ import os
 from pathlib import Path
 import re
 import sys
+from typing import cast
 
 try:
     from app.config.secrets import inject_infisical_secrets
@@ -51,6 +51,7 @@ from app.agents.prompts.new_user_prompts import TARGET_REPLY_EXAMPLE
 from app.models.user_models import OnboardingNeed, OnboardingPreferences
 from app.services.onboarding.first_question import (
     QUESTION_TIMEOUT_SECONDS,
+    FirstQuestion,
     compose_first_question,
 )
 from scripts.evals.core.dev_users import dev_client, provision
@@ -150,7 +151,7 @@ PERSONAS: list[tuple[str, OnboardingPreferences, str | None]] = [
 ]
 
 
-async def run_personas(timeout_seconds: float) -> list[tuple[str, object]]:
+async def run_personas(timeout_seconds: float) -> list[tuple[str, FirstQuestion | None]]:
     """One model call per persona, concurrently — they share nothing."""
     results = await asyncio.gather(
         *(
@@ -161,7 +162,7 @@ async def run_personas(timeout_seconds: float) -> list[tuple[str, object]]:
     return list(zip([label for label, _, _ in PERSONAS], results, strict=True))
 
 
-def print_personas(rows: list[tuple[str, object]]) -> None:
+def print_personas(rows: list[tuple[str, FirstQuestion | None]]) -> None:
     fallbacks = 0
     for label, result in rows:
         print(f"\n=== {label}")
@@ -332,7 +333,9 @@ class Graded(BaseModel):
     verdict: _Verdict | None = None
 
 
-async def run_follow(rows: list[tuple[str, object]], api_url: str, turns: int) -> None:
+async def run_follow(
+    rows: list[tuple[str, FirstQuestion | None]], api_url: str, turns: int
+) -> None:
     """Replay each chip of the first personas as a real thread of turns.
 
     Every persona gets its own minted dev user and every chip its own
@@ -418,7 +421,7 @@ def _scored_criteria(row: Graded) -> dict[str, int]:
     """
     if row.verdict is None:
         return {}
-    scores = row.verdict.model_dump()
+    scores = cast("dict[str, int]", row.verdict.model_dump())
     skip = ACCEPT_ONLY_CRITERIA if row.turn_number == 1 else OFFER_ONLY_CRITERIA
     for key in skip:
         scores.pop(key)

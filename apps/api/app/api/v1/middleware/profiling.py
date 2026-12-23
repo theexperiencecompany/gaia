@@ -6,7 +6,7 @@ Profiling is completely optional and must be explicitly enabled via environment 
 """
 
 import random
-from typing import Protocol
+from typing import Protocol, cast, override
 
 from fastapi.responses import HTMLResponse
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
@@ -40,7 +40,7 @@ Profiler: type[SupportsProfiling] | None = None
 try:
     from pyinstrument import Profiler as _Profiler
 
-    Profiler = _Profiler
+    Profiler = cast(type[SupportsProfiling], _Profiler)
     PYINSTRUMENT_AVAILABLE = True
     log.info(f"{LogTag.API} PyInstrument profiling available")
 except ImportError:
@@ -75,6 +75,7 @@ class ProfilingMiddleware(BaseHTTPMiddleware):
         else:
             log.info(f"{LogTag.API} PyInstrument profiling disabled (ENABLE_PROFILING=false)")
 
+    @override
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         # Check if profiling is available and enabled
         if not settings.ENABLE_PROFILING or not PYINSTRUMENT_AVAILABLE or Profiler is None:

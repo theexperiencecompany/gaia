@@ -49,6 +49,7 @@ from tests.e2e._harness.graph_run import (
     memory_engine_of,
     run_graph,
 )
+from tests.helpers import last_await
 
 pytestmark = pytest.mark.e2e
 
@@ -110,7 +111,7 @@ class TestCommsToolSurface:
         result = run.result_for("call_executor") or ""
         assert not result.startswith("Error"), result
         assert "task_id" in result, f"the handoff was never dispatched: {result!r}"
-        assert logged_work.await_args.args[0] == STEP
+        assert last_await(logged_work).args[0] == STEP
 
     @pytest.mark.regression
     async def test_a_handoff_missing_a_required_argument_is_corrected_then_dispatched(
