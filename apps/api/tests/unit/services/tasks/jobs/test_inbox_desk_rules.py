@@ -224,6 +224,11 @@ def test_the_users_rules_are_read_one_a_line_without_the_canvas_words() -> None:
     assert rules_in(starting_canvas("Inbox desk", rules)) == rules
     assert rules_in(starting_canvas("Inbox desk")) == []
     assert rules_in(None) == []
+    # As a person writes them.
+    assert rules_in("## Standing rules\n-Xero first\nXero second\n") == [
+        "Xero first",
+        "Xero second",
+    ]
 
 
 ACCOUNT = DeskAccount("acc_1", "work", [], [], Counter(), {})

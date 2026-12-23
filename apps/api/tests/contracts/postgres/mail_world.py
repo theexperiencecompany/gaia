@@ -78,6 +78,8 @@ class Mailbox:
     account_of: dict[str, str] = field(default_factory=dict)
     broken: set[str] = field(default_factory=set)
     judged_for: set[str] = field(default_factory=set)
+    #: Which of Gmail's formats each message was read in.
+    read_as: dict[str, set[str]] = field(default_factory=dict)
     #: Gmail answers nothing.
     unreadable: bool = False
     #: What the email verdict says of a message; "reply" unless said here.
@@ -147,6 +149,7 @@ class Mailbox:
             found = [each["id"] for each in reversed(everything) if _matches(each, query)]
             return {"messages": [{"id": id_} for id_ in found]}
         if kind == "messages":
+            self.read_as.setdefault(thread, set()).add(str((request.query or {})["format"]))
             return next(each for each in everything if each["id"] == thread)
         if thread not in self.threads:
             raise create_error("Not found", status_code=404)

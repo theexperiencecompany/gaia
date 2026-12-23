@@ -451,6 +451,21 @@ async def test_the_users_own_mail_starts_nothing_on_a_thread_that_is_read_or_fol
     assert len(gmail.prompts) == 1
 
 
+async def test_only_mail_worth_reading_is_read_with_its_words(gmail: Mailbox) -> None:
+    worth = gmail.receive("t-priya", NOW - HOUR)
+    counted = gmail.receive("t-shop", NOW - HOUR, labels=("CATEGORY_PROMOTIONS",))
+    own = gmail.send("t-mine", NOW - HOUR)
+    gmail.sorts = [_sorted({})]
+
+    await _morning(await _desk())
+
+    assert gmail.read_as == {
+        worth: {"metadata", "full"},
+        counted: {"metadata"},
+        own: {"metadata"},
+    }
+
+
 async def test_the_founders_mail_is_gaias_only_with_its_stamp(gmail: Mailbox) -> None:
     gmail.receive("t-stamped", NOW - HOUR, sender=FOUNDER_SENDER, headers={GAIA_MAIL_HEADER: "1"})
     gmail.receive("t-person", NOW - HOUR, sender=FOUNDER_SENDER)
@@ -512,8 +527,8 @@ async def test_gmail_being_down_fails_the_run_and_moves_nothing(gmail: Mailbox) 
 async def test_what_other_apps_need_and_rules_code_cannot_follow_go_to_the_agent_once(
     gmail: Mailbox, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    async def _apps(_user_id: str) -> set[str]:
-        return {"gmail", "googlecalendar"}
+    async def _apps(user_id: str) -> set[str]:
+        return {"gmail", "googlecalendar"} if user_id == ME else set()
 
     monkeypatch.setattr(reading, "get_connected_integration_ids", _apps)
     gmail.receive("t-hotel", NOW - HOUR, sender="Hotel <no-reply@hotel.in>")

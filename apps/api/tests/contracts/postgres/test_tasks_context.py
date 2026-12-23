@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
@@ -9,10 +11,13 @@ from tests.contracts.postgres.conftest import MakeUser
 from app.agents.context.fetchers import build_bound_task_banner, build_open_tasks_block
 from app.agents.context.section_context import SectionContext
 from app.agents.context.tiers import AgentTier
-from app.constants.tasks import TaskAssignee
+from app.constants.tasks import TaskAssignee, TaskDocumentKind
+from app.db.repositories.tasks import task_repository
 from app.models.task_models import TaskDocument
 from app.schemas.tasks import TaskCreateRequest, TaskUpdateRequest
 from app.services.tasks import writing
+from app.services.tasks.engine import prompt
+from app.services.tasks.engine.starting import run_now
 from app.services.tasks.making import make_task
 
 ME = "6812f0b3c9a14e2b7d5a9b01"
@@ -70,6 +75,19 @@ async def test_a_subtask_counts_on_its_parent_instead_of_taking_a_line() -> None
     told = await _told()
     assert "Find a hotel" not in told
     assert "0 of 1" in told
+
+
+async def test_a_run_reads_its_canvas_and_a_task_without_one_is_told_of_none() -> None:
+    task = await _gaias("Chase the rent")
+    run = await run_now(ME, task.id, datetime.now(UTC))
+    bare = await prompt.brief_run(task, run, [])
+    await task_repository.write_note(task.id, TaskDocumentKind.CANVAS, "# Rent\nOwed since May")
+
+    told = await prompt.brief_run(task, run, [])
+
+    canvas = "Canvas (canvas.md):\n# Rent\nOwed since May\n\n"
+    assert canvas in told
+    assert told.replace(canvas, "") == bare
 
 
 async def test_a_run_is_told_its_task_and_where_its_notes_are() -> None:

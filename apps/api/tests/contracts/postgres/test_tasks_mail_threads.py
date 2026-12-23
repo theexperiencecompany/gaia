@@ -6,7 +6,7 @@ import asyncio
 from collections.abc import AsyncIterator
 from datetime import UTC, date, datetime, time, timedelta
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from sqlalchemy import text
@@ -70,7 +70,7 @@ from app.services.question_service import (
     open_question_of,
     resume_with_answer,
 )
-from app.services.tasks import threads, writing
+from app.services.tasks import keeping_up, threads, writing
 from app.services.tasks.engine import agent, checks, delivering, pipelines, prompt
 from app.services.tasks.engine.arriving import Pace, receive
 from app.services.tasks.engine.circumstances import account_removed
@@ -1308,11 +1308,15 @@ async def test_who_follows_mail_and_which_threads_leaves_everything_else_out(
 
 
 async def test_a_run_leaves_its_record_without_touching_the_rest_of_the_notes(
-    db: AsyncEngine,
+    db: AsyncEngine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     task = await _task(await _follow())
+    index = AsyncMock()
+    monkeypatch.setattr(keeping_up, "index_task", index)
     record = TaskRecord(now_true="She waits.", log="Read\nit")
     await keep_record(task, record, NOW)
+    # Search finds the task by what the run left in it.
+    index.assert_called_once_with(ME, task.id)
     canvas = CANVAS_TEMPLATE.format(title=task.title)
     notes = {note.kind: note.body for note in await task_repository.notes(task.id)}
     assert section_body(notes[TaskDocumentKind.CANVAS], "Current State") == "She waits."

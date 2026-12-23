@@ -4,7 +4,6 @@ from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from http import HTTPStatus
-from urllib.parse import quote
 
 from app.agents.templates.mail_templates import build_message_view
 from app.constants.email import GAIA_MAIL_HEADER
@@ -114,7 +113,7 @@ async def _read(
                 ProxyRequest(
                     user_id=user_id,
                     toolkit=GMAIL_TOOLKIT,
-                    endpoint=f"{GMAIL_API_BASE}/users/me/threads/{quote(thread_id, safe='')}",
+                    endpoint=f"{GMAIL_API_BASE}/users/me/threads/{thread_id}",
                     method="GET",
                     query=query,
                 )
