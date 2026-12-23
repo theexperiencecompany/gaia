@@ -39,6 +39,7 @@ describe("a second person signing in on the phone", () => {
         await createQrCode(request, account),
         door.origin,
       );
+      await expect(screen.getByTestId("new-chat-hero")).toBeVisible();
       await screen.getByTestId("chat-menu-button").tap();
       const firstChat = screen.getByText(FIRST_PERSONS_CHAT, { exact: false });
       await expect(firstChat).toBeVisible();
