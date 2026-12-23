@@ -133,6 +133,12 @@ async def call_executor(
         "(needs attention over days). Deadline and ongoing work must leave a "
         "follow-up that wakes on its own.",
     ],
+    acknowledgement: Annotated[
+        str | None,
+        "Always write it: what the user reads now, while the work runs. The short line that says "
+        "you are on it ('on it', 'looking now', 'checking your calendar'). It ends your turn, so "
+        "write no text beside this call; left out, you are asked for it again.",
+    ] = None,
     defaults_assumed: Annotated[
         list[str] | None,
         "Every safe default you picked for a missing detail (e.g. '3pm for this "
@@ -178,6 +184,8 @@ async def call_executor(
     conversation as a new bot message when it completes.
 
     """
+    # Read off the call where the turn ends (turn_ending): the reply is the comms runner's to send.
+    del acknowledgement
     base_configurable: AgentConfigurable = agent_configurable(config)
     # Shallow-copy so the executor's overrides (todo binding) never mutate the
     # comms agent's live RunnableConfig. The model is inherited from the comms

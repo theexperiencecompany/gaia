@@ -15,7 +15,7 @@ from pydantic import ValidationError
 from app.agents.core.agent_utils import NodeMessagesUpdate
 from app.agents.core.held_replies import last_ai_message
 from app.agents.llm.multimodal import extract_text_content
-from app.agents.tools.comms_turn_tools import ReactArgs, TurnEnding, turn_ending
+from app.agents.tools.comms_turn_tools import HandedArgs, ReactArgs, TurnEnding, turn_ending
 from app.models.agent_models import StreamChunkMetadata
 from app.models.conversation_frame_models import (
     FollowUpActionsEvent,
@@ -154,6 +154,8 @@ class CommsEventMapper:
         if not has_tool_calls:
             self._answered = True
             self._answer = extract_text_content(answer.content)
+            if isinstance(self._ending, HandedArgs):
+                self._answer = f"{self._answer} {self._ending.acknowledgement}".strip()
         return [ModelOutput(has_tool_calls=has_tool_calls)]
 
     def _outcome(self) -> RunOutcome:

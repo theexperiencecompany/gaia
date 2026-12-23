@@ -3,8 +3,8 @@
 Each is a tool call, so the choice arrives as arguments its schema validated, never inside
 reply text. Every one names the messages it closes by their [#n] handle; a message stays open
 until one does. The comms graph ends the turn after a step whose calls are all of these
-(turn_ending), so no model call follows. A hand-off to the executor ends it too when its
-acknowledgement is written beside it.
+(turn_ending), so no model call follows. A hand-off to the executor ends it too: the call carries
+the acknowledgement the user reads.
 """
 
 from collections.abc import Sequence
@@ -14,7 +14,7 @@ from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolCal
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import ToolException, tool
 from langgraph.prebuilt import InjectedState
-from pydantic import BaseModel, Field, ValidationError, model_validator
+from pydantic import BaseModel, Field, StringConstraints, ValidationError, model_validator
 
 from app.agents.core.comms_ledger import Closing, attach_files, close
 from app.agents.llm.multimodal import extract_text_content
@@ -155,7 +155,9 @@ for _closer in (answered, react, stay_silent):
 
 
 class HandedArgs(BaseModel):
-    """A hand-off to the executor with its acknowledgement written beside it: those words are the reply."""
+    """A hand-off to the executor; its acknowledgement is the reply."""
+
+    acknowledgement: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
 TurnEnding = AnsweredArgs | ReactArgs | StaySilentArgs | HandedArgs
@@ -166,6 +168,8 @@ _ENDINGS: dict[str, type[TurnEnding]] = {
     STAY_SILENT_TOOL_NAME: StaySilentArgs,
     CALL_EXECUTOR_NAME: HandedArgs,
 }
+#: Which ending decides a turn that makes several; the first of these wins.
+_DECIDING_ORDER = (HandedArgs, ReactArgs, StaySilentArgs, AnsweredArgs)
 
 
 def turn_ending(message: AIMessage, config: RunnableConfig) -> TurnEnding | None:
@@ -173,8 +177,8 @@ def turn_ending(message: AIMessage, config: RunnableConfig) -> TurnEnding | None
 
     Only a message whose every call is a turn ending, each valid by its schema and a reaction
     the run's surface accepts, ends the turn: an invalid one goes back to the model as a failed call.
-    A hand-off with no words beside it does not end it: the user is owed an acknowledgement.
-    A reaction or silence wins over the others when a step makes both: it decides the outcome.
+    A hand-off without its acknowledgement does not end it: the user is owed one. It wins over
+    every other ending of its step, since its words are the reply; then a reaction or silence does.
     """
     calls: list[ToolCall] = message.tool_calls
     if not calls or any(call["name"] not in _ENDINGS for call in calls):
@@ -188,8 +192,4 @@ def turn_ending(message: AIMessage, config: RunnableConfig) -> TurnEnding | None
         for ending in endings
     ):
         return None
-    handed = any(isinstance(ending, HandedArgs) for ending in endings)
-    if handed and not extract_text_content(message.content).strip():
-        return None
-    wordless = [e for e in endings if isinstance(e, ReactArgs | StaySilentArgs)]
-    return wordless[0] if wordless else endings[0]
+    return min(endings, key=lambda ending: _DECIDING_ORDER.index(type(ending)))

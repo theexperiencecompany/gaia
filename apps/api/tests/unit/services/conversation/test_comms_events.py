@@ -137,17 +137,23 @@ async def test_a_turn_ending_call_is_the_answer_and_its_outcome(
     assert (await mapper.finish())[-1] == Finished(outcome=outcome)
 
 
-async def test_the_words_beside_a_hand_off_are_the_reply(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    ("written", "reply"), [("", "looking now"), ("36.", "36. looking now")], ids=["alone", "beside"]
+)
+async def test_a_hand_offs_acknowledgement_is_the_reply(
+    monkeypatch: pytest.MonkeyPatch, written: str, reply: str
+) -> None:
     monkeypatch.setattr(agent_utils, "get_tool_registry", AsyncMock())
     mapper = CommsEventMapper("u-1", WEB_RUN)
+    handed = ending(CALL_EXECUTOR_NAME, written, task="check mail", acknowledgement="looking now")
 
-    events = await mapper.map(ending(CALL_EXECUTOR_NAME, "looking now", task="check mail"))
+    events = await mapper.map(handed)
 
     assert ModelOutput(has_tool_calls=False) in events
     finished = (await mapper.finish())[-1]
     assert isinstance(finished, Finished)
     assert isinstance(finished.outcome, Replied)
-    assert finished.outcome.text == "looking now"
+    assert finished.outcome.text == reply
 
 
 @pytest.mark.parametrize(

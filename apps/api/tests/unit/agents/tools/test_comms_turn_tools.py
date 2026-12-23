@@ -236,30 +236,40 @@ def test_an_attachment_only_call_with_null_handles_ends_the_turn() -> None:
     )
 
 
-HAND_OFF = ToolCall(name=CALL_EXECUTOR_NAME, args={"task": "check mail"}, id="h")
+HAND_OFF = ToolCall(
+    name=CALL_EXECUTOR_NAME, args={"task": "check mail", "acknowledgement": "looking now"}, id="h"
+)
 
 
-def test_a_hand_off_worded_beside_its_call_ends_the_turn() -> None:
-    message = AIMessage(content="looking now", tool_calls=[HAND_OFF])
+def test_a_hand_off_ends_the_turn_on_its_acknowledgement() -> None:
+    message = AIMessage(content="", tool_calls=[HAND_OFF])
 
-    assert turn_ending(message, {}) == HandedArgs()
+    assert turn_ending(message, {}) == HandedArgs(acknowledgement="looking now")
 
 
-def test_a_hand_off_with_no_words_goes_back_for_its_acknowledgement() -> None:
-    reacted = ToolCall(name=REACT_TOOL_NAME, args={"emoji": "👍", "message_id": 1}, id="r")
+@pytest.mark.parametrize("args", [{}, {"acknowledgement": None}, {"acknowledgement": " "}])
+def test_a_hand_off_that_acknowledges_nothing_goes_back_to_the_model(
+    args: dict[str, str | None],
+) -> None:
+    call = ToolCall(name=CALL_EXECUTOR_NAME, args={"task": "check mail", **args}, id="h")
 
-    assert turn_ending(AIMessage(content="", tool_calls=[HAND_OFF]), {}) is None
-    assert turn_ending(AIMessage(content=" ", tool_calls=[HAND_OFF, reacted]), {}) is None
+    assert turn_ending(AIMessage(content="", tool_calls=[call]), {}) is None
 
 
 def test_a_hand_off_beside_a_lookup_goes_on_to_read_it() -> None:
     lookup = ToolCall(name="web_search_tool", args={"query": "x"}, id="w")
 
-    assert turn_ending(AIMessage(content="on it", tool_calls=[HAND_OFF, lookup]), {}) is None
+    assert turn_ending(AIMessage(content="", tool_calls=[HAND_OFF, lookup]), {}) is None
 
 
-def test_an_answer_and_a_hand_off_in_one_message_end_the_turn_as_the_answer() -> None:
-    named = ToolCall(name=ANSWERED_TOOL_NAME, args={"message_ids": [6]}, id="a")
-    message = AIMessage(content="36. Comparing those now.", tool_calls=[named, HAND_OFF])
+@pytest.mark.parametrize(
+    "beside",
+    [
+        ToolCall(name=ANSWERED_TOOL_NAME, args={"message_ids": [6]}, id="a"),
+        ToolCall(name=REACT_TOOL_NAME, args={"emoji": "\U0001f44d", "message_id": 1}, id="r"),
+    ],
+)
+def test_an_acknowledgement_is_said_whatever_else_the_step_closes(beside: ToolCall) -> None:
+    message = AIMessage(content="", tool_calls=[beside, HAND_OFF])
 
-    assert turn_ending(message, {}) == AnsweredArgs(message_ids=[6])
+    assert isinstance(turn_ending(message, {}), HandedArgs)
