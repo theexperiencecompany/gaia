@@ -42,7 +42,7 @@ from app.services.canvas_markdown import starting_canvas
 from app.services.mail import thread_reader
 from app.services.tasks import threads, writing
 from app.services.tasks.desk import INBOX_DESK_REF
-from app.services.tasks.engine import checks
+from app.services.tasks.engine import checks, delivering
 from app.services.tasks.engine.pipelines import do_the_work
 from app.services.tasks.engine.running import carry_out
 from app.services.tasks.engine.starting import run_now, start_due
@@ -94,7 +94,7 @@ async def gmail(
 
     monkeypatch.setattr(reading, "get_account_record", _record)
     monkeypatch.setattr(thread_reader, "get_account_record", _record)
-    monkeypatch.setattr(acting, "brief_carries_today", _brief_today)
+    monkeypatch.setattr(delivering, "brief_carries_today", _brief_today)
     monkeypatch.setattr(threads, "_messages_in", lambda _ref: [])
     box = Mailbox()
     with box.open():
@@ -421,7 +421,7 @@ async def test_a_user_with_no_brief_today_is_sent_the_findings(
     async def _none(_user_id: str) -> bool:
         return False
 
-    monkeypatch.setattr(acting, "brief_carries_today", _none)
+    monkeypatch.setattr(delivering, "brief_carries_today", _none)
     receipt = gmail.receive("t-receipt", NOW - HOUR)
     gmail.buckets = {receipt: DeskBucket.FYI}
     gmail.reports = [_report(fyi=["1 receipt · Shop", "1 report · Bank"])]
