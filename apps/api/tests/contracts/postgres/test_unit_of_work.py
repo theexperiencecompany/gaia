@@ -306,6 +306,33 @@ class TestParallelStepsOfARolledBackUnit:
 
         assert await _committed_ids(pg_engine) == set()
 
+    async def test_a_step_saves_nothing_after_a_caught_failure_undid_its_unit(
+        self, pg_engine: AsyncEngine
+    ) -> None:
+        first_write, undone = asyncio.Event(), asyncio.Event()
+        steps: list[asyncio.Task[None]] = []
+
+        async def keeps_going() -> None:
+            await webhooks.create(_webhook("before"))
+            first_write.set()
+            await undone.wait()
+            await webhooks.create(_webhook("after"))
+
+        @unit_of_work
+        async def catches() -> None:
+            steps.append(asyncio.create_task(keeps_going()))
+            await first_write.wait()
+            with contextlib.suppress(DBAPIError):
+                await current_unit().execute(_lose("22012"))
+
+        with pytest.raises(UnitFailedError):
+            await catches()
+        undone.set()
+        [outcome] = await asyncio.gather(*steps, return_exceptions=True)
+
+        assert isinstance(outcome, UnitFailedError)
+        assert await _committed_ids(pg_engine) == set()
+
     async def test_a_statement_that_fails_as_the_body_returns_is_not_reported_as_saved(
         self, pg_engine: AsyncEngine
     ) -> None:
