@@ -1889,6 +1889,40 @@ class TestGetUserSubscriptionStatus:
         assert status.subscription is None
         assert status.has_ever_subscribed is False
 
+    @pytest.mark.parametrize(
+        "unsaid", ["recurring_pre_tax_amount", "currency", "payment_frequency_interval"]
+    )
+    async def test_a_subscription_that_never_said_its_price_shows_none(
+        self,
+        payment_service,
+        mock_subscription_repository,
+        mock_plan_repository,
+        mock_redis_cache,
+        unsaid: str,
+    ):
+        """A granted plan has no price; half of one must not be shown, or refuse the whole status."""
+        said = {
+            "recurring_pre_tax_amount": 3000,
+            "currency": "USD",
+            "payment_frequency_interval": "Month",
+        }
+        granted = SubscriptionDocument.model_validate(
+            {
+                "dodo_subscription_id": "sub_1",
+                "user_id": FAKE_USER_ID,
+                "status": "active",
+                **said,
+                unsaid: None,
+            }
+        )
+        mock_subscription_repository.get_active_for_user = AsyncMock(return_value=granted)
+
+        with patch.object(payment_service, "get_plans", AsyncMock(return_value=[])):
+            status = await payment_service.get_user_subscription_status(FAKE_USER_ID)
+
+        assert status.is_subscribed is True
+        assert status.price is None
+
     async def test_lapsed_user_is_distinguishable_from_a_never_paid_one(
         self,
         payment_service,

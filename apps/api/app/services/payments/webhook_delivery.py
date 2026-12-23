@@ -153,9 +153,10 @@ def _log_undelivered(result: PaymentDeliveryResult, delivery_id: str) -> None:
                 event_type=result.event_type,
                 failure_reason=result.message,
             )
-        case (
-            WebhookProcessingStatus.PROCESSED | WebhookProcessingStatus.IGNORED
-        ):  # pragma: no mutate -- named so the type checker sees every status handled
+        # Named so the type checker sees every status handled.
+        case WebhookProcessingStatus.PROCESSED:  # pragma: no mutate
+            pass
+        case WebhookProcessingStatus.IGNORED:  # pragma: no mutate
             pass
 
 
