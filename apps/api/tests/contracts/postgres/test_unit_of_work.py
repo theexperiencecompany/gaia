@@ -48,6 +48,19 @@ async def _committed_ids(engine: AsyncEngine) -> set[str]:
         return {str(row[0]) for row in rows}
 
 
+#: One advisory lock two transactions fight over, so a statement stays in flight until it is let go.
+_HOLD_LOCK = text("SELECT pg_advisory_xact_lock(4207)")
+_WAIT_THEN_FAIL = text("SELECT 1 / (length(pg_advisory_xact_lock(4207)::text))")
+
+
+async def _until_a_statement_waits(engine: AsyncEngine) -> None:
+    """Return once Postgres itself reports a statement waiting on the advisory lock."""
+    waiting = text("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted")
+    async with asyncio.timeout(10), engine.connect() as connection:
+        while not (await connection.execute(waiting)).scalar_one():
+            pass
+
+
 class TestTransaction:
     async def test_writes_in_a_unit_commit_together_and_are_invisible_until_then(
         self, pg_engine: AsyncEngine
@@ -265,22 +278,75 @@ class TestParallelStepsOfARolledBackUnit:
     async def test_the_step_that_failed_is_what_the_caller_sees_while_a_statement_is_in_flight(
         self, pg_engine: AsyncEngine
     ) -> None:
-        async def slow() -> None:
-            await current_unit().execute(text("SELECT pg_sleep(0.3)"))
+        async with pg_engine.connect() as holder:
+            await holder.execute(_HOLD_LOCK)
 
-        async def fails() -> None:
-            await asyncio.sleep(0.1)
-            raise ConnectionError("one step failed")
+            async def waits() -> None:
+                await current_unit().execute(_HOLD_LOCK)
 
-        @unit_of_work
-        async def fans_out() -> None:
-            await webhooks.create(_webhook("a"))
-            await asyncio.gather(slow(), fails())
+            async def fails() -> None:
+                await _until_a_statement_waits(pg_engine)
+                releases.append(asyncio.create_task(holder.rollback()))
+                raise ConnectionError("one step failed")
 
-        with pytest.raises(ConnectionError):
-            await fans_out()
+            releases: list[asyncio.Task[None]] = []
+
+            @unit_of_work
+            async def fans_out() -> None:
+                await webhooks.create(_webhook("a"))
+                await asyncio.gather(waits(), fails())
+
+            with pytest.raises(ConnectionError):
+                await fans_out()
+            await asyncio.gather(*releases)
 
         assert await _committed_ids(pg_engine) == set()
+
+    async def test_a_statement_that_fails_as_the_body_returns_is_not_reported_as_saved(
+        self, pg_engine: AsyncEngine
+    ) -> None:
+        steps: list[asyncio.Task[object]] = []
+        async with pg_engine.connect() as holder:
+            await holder.execute(_HOLD_LOCK)
+
+            @unit_of_work
+            async def returns_early() -> None:
+                await webhooks.create(_webhook("a"))
+                steps.append(asyncio.create_task(current_unit().execute(_WAIT_THEN_FAIL)))
+                await _until_a_statement_waits(pg_engine)
+                steps.append(asyncio.create_task(holder.rollback()))
+
+            with pytest.raises(UnitFailedError):
+                await returns_early()
+            await asyncio.gather(*steps, return_exceptions=True)
+
+        assert await _committed_ids(pg_engine) == set()
+
+    async def test_a_step_still_connecting_when_the_body_returns_is_saved_with_the_unit(
+        self, pg_engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        connecting, connected = asyncio.Event(), asyncio.Event()
+        steps: list[asyncio.Task[object]] = []
+
+        async def slow_engine() -> AsyncEngine:
+            connecting.set()
+            await connected.wait()
+            return pg_engine
+
+        monkeypatch.setattr(postgresql_module, "get_postgresql_engine", slow_engine)
+        idle = pg_engine.pool.status()
+
+        @unit_of_work
+        async def returns_early() -> None:
+            steps.append(asyncio.create_task(webhooks.create(_webhook("a"))))
+            await connecting.wait()
+            asyncio.get_running_loop().call_soon(connected.set)
+
+        await returns_early()
+        await asyncio.gather(*steps)
+
+        assert await _committed_ids(pg_engine) == {"a"}
+        assert pg_engine.pool.status() == idle
 
     async def test_a_held_unit_refuses_a_statement_once_it_has_ended(self) -> None:
         held: list[UnitOfWork] = []

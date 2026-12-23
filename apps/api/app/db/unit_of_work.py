@@ -121,25 +121,35 @@ class UnitOfWork:
 
         It answers COMMIT without an error then, so a caught failure would read as success.
         """
-        if self._statement_failure is not None:
-            await self._roll_back()
-            raise UnitFailedError(
-                "a statement in this unit of work failed, so nothing it wrote was saved"
-            ) from self._statement_failure
-        await self._end(AsyncTransaction.commit)
+        self.closed = True
+        async with self._lock:
+            # Read under the lock: the statement in flight can still fail.
+            failure = self._statement_failure
+            if failure is None:
+                await self._end(AsyncTransaction.commit)
+                return
+            self._rolled_back = True
+            await self._end(AsyncTransaction.rollback)
+        raise UnitFailedError(
+            "a statement in this unit of work failed, so nothing it wrote was saved"
+        ) from failure
 
     async def _roll_back(self) -> None:
+        self.closed = True
         self._rolled_back = True
-        await self._end(AsyncTransaction.rollback)
+        async with self._lock:
+            await self._end(AsyncTransaction.rollback)
 
     async def _end(self, end: Callable[[AsyncTransaction], Awaitable[None]]) -> None:
-        """Close the unit, ending its transaction with end if it opened one, after the statement in flight."""
-        self.closed = True
+        """End the transaction with end if a statement opened one, and give its connection back.
+
+        The caller holds the lock, so a step still opening the transaction or running its
+        statement has finished with it.
+        """
         if self._transaction is None:
             return
         try:
-            async with self._lock:
-                await end(self._transaction)
+            await end(self._transaction)
         finally:
             await self._transaction.connection.close()
 

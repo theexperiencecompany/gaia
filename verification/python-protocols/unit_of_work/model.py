@@ -12,8 +12,9 @@ Code, one atomic step each (apps/api/app/db/unit_of_work.py):
   step_write  UnitOfWork.execute from a parallel step, or unit_of_work's wrapper once the unit ended
   step_fails  a parallel step raises, so the body does: _open_unit's rollback
   body_ends   the body returns: _commit, which rolls back and raises after a failed statement
-Not modelled: conflict retries (a retry is a new unit), discard() (a rollback with no error), and
-two statements at once (the unit's lock serializes them; the contract test covers the rollback's).
+Not modelled: conflict retries (a retry is a new unit), discard() (a rollback with no error), the
+process dying (its steps die with it, and Postgres rolls the open transaction back), and two
+statements at once (the unit's lock serializes them; the contract tests cover both ends).
 """
 
 from typing import Literal

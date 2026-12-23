@@ -114,7 +114,7 @@
   status: 'covered-by:apps/api/tests/contracts/postgres/test_outbox.py'
 
 - id: 'external.postgres_success_means_saved'
-  rule: 'An operation that reports success saved everything it wrote, and one that failed saved nothing, whatever its parallel steps go on to do.'
+  rule: 'A transaction that reports success saved everything it wrote, and one that rolled back saved nothing, whatever its parallel steps go on to do.'
   source: 'apps/api/app/db/unit_of_work.py:1'
   code: 'apps/api/app/db/unit_of_work.py'
   kind: failure-path
