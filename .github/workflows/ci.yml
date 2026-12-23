@@ -59,7 +59,7 @@ on:
         type: boolean
         default: false
       base:
-        description: Check the branch as a merge-queue run against this one would (master), its changed modules' mutation included, before it is queued
+        description: Check the branch as a merge-queue run against this one would (master), its changed modules' mutation included, before it is queued. Empty runs every check, changed or not
         type: string
         default: ""
 

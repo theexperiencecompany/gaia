@@ -117,7 +117,7 @@ Four layers, from cheap to precise, all decided in the one `detect` job:
 1. **The tier** — a PR push never starts a full-tier job (see above).
 2. **Affected nx tasks** — `changes.sh affected` asks `nx affected
    --explain` once (base: the PR's merge-base with `base_ref`, or
-   `nrwl/nx-set-shas` on every other event; every task on a dispatch). Every
+   `nrwl/nx-set-shas` on every other event; every task on a dispatch with no `base` input). Every
    check is an nx target and its `inputs` ARE the files that check reads.
    `detect` publishes `tasks` (`<project>:<target>`), and from each target's
    `metadata.ci.job` (filtered by its `events`/`branch` for this run) `jobs`
