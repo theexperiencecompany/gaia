@@ -41,7 +41,7 @@ from app.agents.llm.exceptions import (
     LLM_FALLBACK_EXCEPTIONS,
     LLM_RETRYABLE_EXCEPTIONS,
     LLMNotConfiguredError,
-    LLMStreamStallError,
+    LLMStallError,
     MalformedStructuredOutputError,
 )
 from app.agents.llm.failure_fields import FailedCallFields, failed_call_fields
@@ -79,6 +79,7 @@ from app.constants.llm import (
     LLM_FIRST_CHUNK_DEADLINE_SECONDS,
     LLM_INVOKE_TIMEOUT_SECONDS,
     LLM_LABEL_METADATA_KEY,
+    LLM_REPLY_DEADLINE_SECONDS,
     LLM_RETRY_MAX_ATTEMPTS,
     MODEL_FIELD_ID,
     MODEL_KWARGS_FIELD_ID,
@@ -191,7 +192,7 @@ class _SerializedChatModel(BaseModel):
 
 
 class _StallWatch(AsyncCallbackHandler):
-    """Hold a streaming model run to its first-chunk deadline, then each chunk to the idle one."""
+    """Hold a model run to its first-chunk deadline, then each chunk to the idle one; unstreamed, to one for the whole reply."""
 
     def __init__(self, scope: asyncio.Timeout) -> None:
         self._scope = scope
@@ -207,9 +208,11 @@ class _StallWatch(AsyncCallbackHandler):
         messages: list[list[BaseMessage]],
         **_kwargs: object,
     ) -> None:
-        """Start the first-chunk deadline when the run streams; a run that does not sends nothing until its end."""
-        if _SerializedChatModel.model_validate(serialized).kwargs.streaming is True:
-            self._deadline_in(LLM_FIRST_CHUNK_DEADLINE_SECONDS)
+        """Start the first-chunk deadline, or the whole reply's when the run does not stream."""
+        streams = _SerializedChatModel.model_validate(serialized).kwargs.streaming is True
+        self._deadline_in(
+            LLM_FIRST_CHUNK_DEADLINE_SECONDS if streams else LLM_REPLY_DEADLINE_SECONDS
+        )
 
     @override
     async def on_llm_new_token(
@@ -227,7 +230,7 @@ class _StallWatch(AsyncCallbackHandler):
 
 
 class _StallGuarded(Runnable[LanguageModelInput, object]):
-    """One model attempt that raises LLMStreamStallError when its stream goes silent past a deadline.
+    """One model attempt that raises LLMStallError when it stays silent past a deadline.
 
     A plain Runnable, not a binding: it opens no run of its own, so traces and
     stream events see the model exactly as before.
@@ -263,7 +266,7 @@ class _StallGuarded(Runnable[LanguageModelInput, object]):
         except TimeoutError as error:
             if not scope.expired():
                 raise
-            raise LLMStreamStallError from error
+            raise LLMStallError from error
 
 
 def with_llm_retry(
@@ -273,18 +276,18 @@ def with_llm_retry(
     retry_rate_limits: bool = True,
     retry_stalls: bool = True,
 ) -> ModelRunnable:
-    """Wrap runnable with the single, canonical LLM retry policy and the stream stall deadlines.
+    """Wrap runnable with the single, canonical LLM retry policy and the stall deadlines.
 
     Applied AFTER bind_tools so the RunnableRetry wrapper never has to expose
     bind_tools. max_attempts=1 disables retry for callers on a hard latency
     budget; retry_rate_limits=False sends a rate limit straight to the fallback,
-    retry_stalls=False a stalled stream.
+    retry_stalls=False a stalled call.
     """
     retryable = tuple(
         error
         for error in LLM_RETRYABLE_EXCEPTIONS
         if (retry_rate_limits or not issubclass(error, RATE_LIMIT_ERRORS))
-        and (retry_stalls or not issubclass(error, LLMStreamStallError))
+        and (retry_stalls or not issubclass(error, LLMStallError))
     )
     return _StallGuarded(runnable).with_retry(
         retry_if_exception_type=retryable,

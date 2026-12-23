@@ -42,7 +42,7 @@ from openrouter.errors import (
 )
 from pydantic import BaseModel, BeforeValidator, ConfigDict
 
-from app.agents.llm.exceptions import LLMStreamStallError
+from app.agents.llm.exceptions import LLMStallError
 from app.config.model_pricing import TokenCost, calculate_audio_cost, calculate_token_cost
 from app.constants.chat import ConversationSource
 from app.constants.llm import (
@@ -83,7 +83,7 @@ _TIMEOUT_ERRORS: tuple[type[BaseException], ...] = (
     # asyncio.TimeoutError IS TimeoutError on 3.11+, so the invoke seam's own
     # wall-clock ceiling lands here too.
     TimeoutError,
-    LLMStreamStallError,
+    LLMStallError,
 )
 _UNAVAILABLE_ERRORS: tuple[type[BaseException], ...] = (
     InternalServerResponseError,
