@@ -6,6 +6,7 @@ from app.agents.prompts.mail_thread_prompts import (
     MAIL_THREAD_PROMPT,
     MAIL_THREAD_REJECTED,
     MAIL_THREAD_UNREADABLE,
+    MAIL_THREAD_USER_WROTE_LAST,
 )
 from app.constants.mail_threads import MAIL_THREAD_LABEL
 from app.models.mail_thread_models import DraftChange, MailDecision, ReplyNeeds, ThreadState
@@ -52,6 +53,7 @@ async def decide(wake: JobRun, facts: MailFacts) -> MailDecision:
         "A NUDGE IS DUE: nobody has answered the user's last message."
         if facts.nudge_due
         else "No nudge is due.",
+        MAIL_THREAD_USER_WROTE_LAST if _has_their_word(facts) else "",
         f"THEIR NEXT BRIEF comes {facts.next_brief.astimezone(wake.zone):%A %d %B, %H:%M}."
         if facts.next_brief is not None
         else "They get no brief; take tomorrow 9:00 for it.",
@@ -85,13 +87,17 @@ async def decide(wake: JobRun, facts: MailFacts) -> MailDecision:
     )
 
 
+def _has_their_word(facts: MailFacts) -> bool:
+    """Whether the user wrote last and nothing gives GAIA something new to say after it."""
+    has_more = facts.nudge_due or facts.answers or facts.was_asked_for
+    return facts.newest.is_own and not has_more
+
+
 def problems_with(decision: MailDecision, facts: MailFacts, *, signs_as: str | None) -> list[str]:
     """List what in a decision contradicts itself or the facts."""
     writes = decision.draft is DraftChange.WRITE
-    # What the user promised in their own newest message is owed too, but it is theirs to send.
-    users_word_is_last = facts.newest.is_own and not (
-        facts.nudge_due or facts.answers or facts.was_asked_for
-    )
+    # What they promised in it is owed too, but it is theirs to send.
+    users_word_is_last = _has_their_word(facts)
     is_owed_a_reply = decision.state is ThreadState.NEEDS_REPLY and not users_word_is_last
     needs_answer = is_owed_a_reply and decision.reply_needs is ReplyNeeds.THEIR_ANSWER
     asks = bool(decision.question.strip())

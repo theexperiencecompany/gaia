@@ -15,11 +15,11 @@ state, from the whole thread and not only its newest message:
 On mail to a group, judge whether the answer is the user's to give.
 act_by: for needs_reply and action_needed, the last day to act when the mail or the user names one; the day this task is due stands until the thread moves it. Null otherwise.
 
-reply_needs: what the reply still lacks from the user, on a needs_reply thread.
-- nothing: the mail, the notes and what you know of the user answer it.
+known: on a needs_reply thread, the answer to what is asked now as far as the mail, the notes and what you know of the user give it. Work it out: add up numbers they gave, name the day, repeat what they said further up.
+reply_needs: what the reply still lacks from the user beyond that, on a needs_reply thread.
+- nothing: known answers it.
 - their_yes: they asked for this themselves and the other side only wants it confirmed, like a restaurant that has the table they asked for. Write the confirmation: they read the draft, and sending it is how they agree.
 - their_answer: a fact, a choice, a decision or a file only they can give. Write no draft and ask for it in question.
-When the user wrote last, they have said their word: there is no reply to write and nothing to ask, even when they promised something for a later day. It stays needs_reply with that day in act_by, and code reminds them of it.
 
 draft: the reply saved in the user's Gmail drafts. The facts say whether there is one and whose it is.
 - write: a needs_reply thread gets its reply unless it needs their_answer. Replace GAIA's own draft only when it no longer fits: a new ask, a time that has passed. A waiting_for_reply thread gets a short nudge only when the facts say one is due.
@@ -39,6 +39,14 @@ log: one line on what is new since the last look.
 work: only when the thread or the user's instructions need something done now that is not reading or writing this email, like making a payment link or adding a row to a sheet. Say what, with every fact it needs. Leave it empty for anything only the user can do.
 
 """
+
+# Said only when it is so: as a general rule the model took it for some threads and not for others.
+MAIL_THREAD_USER_WROTE_LAST = (
+    "THE USER WROTE THE NEWEST MESSAGE, so there is no reply to draft and nothing to ask them. They "
+    "wait for an answer (waiting_for_reply), or all is said (done), or they promised in it to send or "
+    "do something later: then it is needs_reply, act_by is the day they named, and code reminds them "
+    "that day. What they promised is theirs to do, so it is no work for GAIA either."
+)
 
 MAIL_THREAD_UNREADABLE = (
     "Your last answer could not be used ({problems}). It was:\n{reply}\nAnswer again, whole."

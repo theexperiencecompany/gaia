@@ -7,7 +7,7 @@ from collections.abc import AsyncIterator
 from datetime import UTC, date, datetime, time, timedelta
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock, Mock
+from unittest.mock import AsyncMock, MagicMock, Mock, call
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -30,6 +30,7 @@ from tests.integration_account_factories import (
 )
 
 from app.agents.core.background.todo_run import FinishedTodoRun, TodoRunRequest
+from app.agents.prompts.mail_thread_prompts import MAIL_THREAD_USER_WROTE_LAST
 from app.constants.integrations import GMAIL_INTEGRATION_ID
 from app.constants.mail_threads import BRIEF_IS_NEAR, THREAD_QUIET
 from app.constants.notifications import NotificationKind, ProactiveMessageClass
@@ -597,6 +598,8 @@ async def test_a_promise_the_user_made_gets_no_draft_and_is_in_the_brief_on_its_
     await _hear(db, task, gmail.send(THREAD, NOW, body="I will send them on Friday."))
     await _run(task)
 
+    # It is told so only once the user wrote last, and told again when it drafts all the same.
+    assert [MAIL_THREAD_USER_WROTE_LAST in read for read in gmail.prompts] == [False, True, True]
     # What was drafted for the message they answered themselves goes, and nothing takes its place.
     assert gmail.tools_used == [CREATE, DELETE]
     assert gmail.drafts(THREAD) == []
@@ -1685,7 +1688,9 @@ async def test_missed_mail_is_handed_over_as_its_event_would_have_been(
     monkeypatch.setattr(sweep.log, "error", unheard)
     dawn = _dawn()
     assert await sweep.read_missed_mail(dawn) == 0
-    unheard.assert_called_once_with("mail_threads.no_listener", task_id=task)
+    # Other code logs through the same logger while this runs.
+    ours = [each for each in unheard.call_args_list if each.args[0].startswith("mail_threads.")]
+    assert ours == [call("mail_threads.no_listener", task_id=task)]
 
     trigger = await _listen(db, task)
     assert await sweep.read_missed_mail(dawn) == 1
