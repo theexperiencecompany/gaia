@@ -11,7 +11,7 @@ const config = getDefaultConfig(projectRoot);
 
 // Release bundles (export, export:embed) run as production and keep every core.
 if (process.env.NODE_ENV === "development") {
-  config.maxWorkers = DEV_SERVER_MAX_WORKERS;
+  config.maxWorkers = Math.min(config.maxWorkers, DEV_SERVER_MAX_WORKERS);
 }
 config.resolver.nodeModulesPaths = [
   path.resolve(projectRoot, "node_modules"),
