@@ -165,7 +165,7 @@
     with our bank for the transaction reference and will come back to him.
   expected:
     category: gmail
-    communicate: ["draft"]
+    communicate: ["alex"]
     tool_calls:
       - {tool: GMAIL_FETCH_MESSAGES}
       - {tool: GMAIL_CREATE_EMAIL_DRAFT}
