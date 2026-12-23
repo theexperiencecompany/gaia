@@ -1,7 +1,7 @@
 """QR sign-in for the phone: what the code holds, what a claim returns, and how it fails."""
 
 import json
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, call, patch
 
 from fakeredis.aioredis import FakeRedis
 from httpx import AsyncClient, Response
@@ -30,6 +30,7 @@ _QR_URL = "/api/v1/mobile-auth/qr"
 _CLAIM_URL = "/api/v1/mobile-auth/qr/claim"
 _RECORD_LINK = "app.api.v1.endpoints.mobile_auth.mobile_devices_repository.record_link"
 _LINK_URL = "/api/v1/mobile-auth/link"
+_AUDIT = "app.api.v1.endpoints.mobile_auth.log.audit"
 _UNLINK = "app.api.v1.endpoints.mobile_auth.unlink_phone"
 _WEB_SESSION = "sealed-web-session"
 _PHONE = {"device_id": "install-1", "device_name": "Test iPhone", "platform": "ios"}
@@ -253,6 +254,17 @@ class TestLinkSignedInPhone:
             {"id": FAKE_USER.user_id},
         )
         assert linked.token not in str(event)
+
+    async def test_every_linked_phone_leaves_an_audit_record(self, fake_redis: FakeRedis) -> None:
+        minted = await create_qr_login(FAKE_USER)
+        with patch(_RECORD_LINK, AsyncMock()), patch(_AUDIT) as audit:
+            await claim_qr_login(QrClaimRequest.model_validate({"code": minted.code, **_PHONE}))
+            await link_signed_in_phone(PhoneIdentity.model_validate(_PHONE), FAKE_USER)
+
+        assert audit.call_args_list == [
+            call("phone linked", actor=FAKE_USER.user_id, mode="qr"),
+            call("phone linked", actor=FAKE_USER.user_id, mode="provider"),
+        ]
 
     async def test_an_account_without_a_plan_can_still_sign_in_on_a_phone(self) -> None:
         """The link is part of signing in, and the wall itself is shown to someone signed in."""
