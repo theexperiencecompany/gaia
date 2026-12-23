@@ -76,6 +76,7 @@
 @source "../../../lib/analytics.ts";
 @source "../../../lib/blog.ts";
 @source "../../../lib/canonicalLinks.ts";
+@source "../../../lib/cartoKey.ts";
 @source "../../../lib/chunkErrorRecovery.ts";
 @source "../../../lib/circularNeighbours.ts";
 @source "../../../lib/clipboard.ts";
