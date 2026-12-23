@@ -12,6 +12,7 @@ import { getDeviceInfo } from "@/lib/device-info";
 import { queryClient } from "@/lib/query-client";
 import {
   currentSession,
+  isPhoneToken,
   isSamePerson,
   type Session,
   useSessionStore,
@@ -27,6 +28,7 @@ import {
   fetchMe,
   getProviderLoginUrl,
   type LoginProvider,
+  linkPhone,
   toProfile,
 } from "./auth-api";
 import { oweSignOut, settleSignOuts } from "./owed-sign-outs";
@@ -70,8 +72,12 @@ export async function restoreSession(): Promise<void> {
   useSessionStore.getState().setSession(stored);
   try {
     const user = await fetchMe(stored.origin, { token: stored.token });
+    // A phone that signed in with Apple or Google before phones got their own token.
+    const token = isPhoneToken(stored.token)
+      ? stored.token
+      : await linkPhone(stored.origin, stored.token, await getDeviceInfo());
     if (currentSession()?.token !== stored.token) return;
-    await persist({ ...stored, user: { ...stored.user, ...user } });
+    await persist({ ...stored, token, user: { ...stored.user, ...user } });
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
       await endRefusedSession(stored.token);
@@ -79,14 +85,18 @@ export async function restoreSession(): Promise<void> {
   }
 }
 
-/** Exchange a WorkOS mobile-login token (Apple or Google) for a persisted session. */
+/** Finish an Apple or Google sign-in: the session it gave is traded for this phone's own token and dropped. */
 export async function signInWithToken(
   token: string,
   origin: string = CLOUD_API_ORIGIN,
 ): Promise<Session> {
   const cleanOrigin = normalizeOrigin(origin);
   const user = await fetchMe(cleanOrigin, { token });
-  return persist({ origin: cleanOrigin, token, user });
+  return persist({
+    origin: cleanOrigin,
+    token: await linkPhone(cleanOrigin, token, await getDeviceInfo()),
+    user,
+  });
 }
 
 const inflightQrClaims = new Map<string, Promise<Session>>();
