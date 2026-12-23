@@ -47,6 +47,15 @@ class DraftChange(StrEnum):
     REMOVE = "remove"
 
 
+class ReplyNeeds(StrEnum):
+    """What a reply that is owed still lacks from the user."""
+
+    NOTHING = "nothing"
+    #: They asked for it themselves, and the other side only wants it confirmed.
+    THEIR_YES = "their_yes"
+    THEIR_ANSWER = "their_answer"
+
+
 class MailDecision(BaseModel):
     """One look at a thread: where it stands, its draft, and what the user is told or asked."""
 
@@ -55,6 +64,9 @@ class MailDecision(BaseModel):
     state: ThreadState
     act_by: date | None = Field(
         description="needs_reply and action_needed: the last day to act, when one is named"
+    )
+    reply_needs: ReplyNeeds = Field(
+        description="What a needs_reply thread's reply still lacks; nothing in any other state"
     )
     draft: DraftChange
     draft_text: str = Field(description="The whole reply when draft is write; empty otherwise")

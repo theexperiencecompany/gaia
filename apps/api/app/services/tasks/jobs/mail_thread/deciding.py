@@ -8,7 +8,7 @@ from app.agents.prompts.mail_thread_prompts import (
     MAIL_THREAD_UNREADABLE,
 )
 from app.constants.mail_threads import MAIL_THREAD_LABEL
-from app.models.mail_thread_models import DraftChange, MailDecision, ThreadState
+from app.models.mail_thread_models import DraftChange, MailDecision, ReplyNeeds, ThreadState
 from app.services.checked_call import CheckedCall, Rejected, checked_structured_call
 from app.services.hil.utils import untrusted_fence
 from app.services.tasks.jobs.mail_thread.facts import MailFacts, written_out, written_times
@@ -89,6 +89,8 @@ def problems_with(decision: MailDecision, facts: MailFacts) -> list[str]:
     """List what in a decision contradicts itself or the facts."""
     writes = decision.draft is DraftChange.WRITE
     is_owed_a_reply = decision.state is ThreadState.NEEDS_REPLY
+    needs_answer = is_owed_a_reply and decision.reply_needs is ReplyNeeds.THEIR_ANSWER
+    asks = bool(decision.question.strip())
     rules = {
         "draft is write but draft_text is empty": writes and not decision.draft_text.strip(),
         "draft_text has a blank for someone to fill; ask for what is missing in question instead": writes
@@ -98,10 +100,15 @@ def problems_with(decision: MailDecision, facts: MailFacts) -> list[str]:
         "no nudge is due, so a waiting thread gets no draft": writes
         and decision.state is ThreadState.WAITING_FOR_REPLY
         and not facts.nudge_due,
-        "a reply is owed and there is no draft: write it, or ask the one thing it turns on": is_owed_a_reply
+        "a reply is owed that needs their_answer: write no draft, and ask for it in question": needs_answer
+        and (writes or not (asks or facts.open_question)),
+        f"the reply needs {decision.reply_needs}, so there is nothing to ask: leave question empty": is_owed_a_reply
+        and not needs_answer
+        and asks,
+        f"a reply is owed that needs {decision.reply_needs}, and there is no draft: write it": is_owed_a_reply
+        and not needs_answer
         and not writes
-        and facts.standing is DraftStanding.NONE
-        and not decision.question.strip(),
+        and facts.standing is DraftStanding.NONE,
         "tell_now is true but message is empty": decision.tell_now and not decision.message.strip(),
         "a done thread asks nothing of the user, so tell_now is false": decision.tell_now
         and decision.state is ThreadState.DONE
