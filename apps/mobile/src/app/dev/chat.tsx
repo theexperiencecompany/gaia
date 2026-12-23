@@ -1,7 +1,6 @@
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChatHeader } from "@/features/chat/components/chat/ChatHeader";
 import { ChatThread } from "@/features/chat/components/chat/ChatThread";
 import type { ChatListRow } from "@/features/chat/components/chat/chat-rows";
@@ -67,15 +66,12 @@ const nothing = () => undefined;
 export default function ChatPreview() {
   const { screen } = useLocalSearchParams<{ screen?: string }>();
   const [draft, setDraft] = useState("");
-  const insets = useSafeAreaInsets();
   const inputRef = useRef<TextInputRef>(null);
   if (!__DEV__) return <Redirect href="/" />;
   return (
     <View style={styles.root}>
       <ChatThread
         rows={screen === "new" ? [] : ROWS}
-        topInset={insets.top}
-        bottomInset={insets.bottom}
         emptyMode="new"
         draft={draft}
         onChangeDraft={setDraft}
