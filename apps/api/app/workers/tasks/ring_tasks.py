@@ -57,7 +57,7 @@ async def ring_for_reply(_ctx: ArqJobContext, ring: ReplyRing) -> str:
             loudness=loudness,
             sound=loudness is not Loudness.QUIET,
             category=policy.category,
-            channel=android_channel(loudness, kind),
+            channel=android_channel(loudness, policy),
             ttl_seconds=int(PUSH_TTL.total_seconds()),
             replaces=ring.conversation_id,
             data=PushData(
@@ -77,8 +77,8 @@ async def _words_of(ring: ReplyRing) -> str:
     entries = await conversation_log_repository.read_log(
         ring.conversation_id, user_id=ring.user_id, reply_ids=[ring.reply_id]
     )
-    said = "\n\n".join(
-        logged.entry.text for logged in entries or () if isinstance(logged.entry, Reply)
+    said = next(
+        (logged.entry.text for logged in entries or () if isinstance(logged.entry, Reply)), ""
     )
     return cut_at_word(spoken_text(said), PUSH_BODY_MAX_CHARS) or REPLY_WITHOUT_WORDS
 

@@ -17,6 +17,7 @@ In a chat someone follows, the reply that asks it is already in front of them.
 from pydantic import BaseModel
 from redis.exceptions import ResponseError
 
+from app.constants.chat import SourceCategory
 from app.constants.notifications import (
     ASK_BATCH_SCHEDULED_KEY_PREFIX,
     ASK_BATCH_SCHEDULED_MARGIN,
@@ -41,7 +42,7 @@ from app.models.wait_models import WaitDocument
 from app.services.conversation.phone_ring import ring_for_approval
 from app.services.conversation.tell_queue import tell_user
 from app.services.delivery.chat_channel import ChatChannel, Phone, bot_chat_address
-from app.services.delivery.unwatched import is_app_chat, is_unwatched, unwatched_place
+from app.services.delivery.unwatched import chat_category, is_unwatched, unwatched_place
 from app.services.hil.utils import GatedApproval
 from app.utils.redis_utils import RedisPoolManager
 from app.workers.queue import enqueue_worker_job
@@ -58,7 +59,8 @@ class PendingHandoffAsk(BaseModel):
 async def notify_approval_pending(approval: GatedApproval) -> None:
     """Tell the user about the pending approval on their phone or chat app; nothing when a bot already asks it."""
     place = await unwatched_place(approval.user_id, approval.conversation_id)
-    if place is None and not await is_app_chat(approval.user_id, approval.conversation_id):
+    category = await chat_category(approval.user_id, approval.conversation_id)
+    if place is None and category is SourceCategory.BOT:
         return
     chat = place if isinstance(place, ChatChannel) else None
     if chat is not None:
@@ -92,7 +94,7 @@ async def notify_approval_pending(approval: GatedApproval) -> None:
             approval_id=approval.approval_id,
         ),
     )
-    if place is None:
+    if category is SourceCategory.UI:
         # The chat shows the approval already: the phone rings only when nobody has read it there.
         await ring_for_approval(approval.conversation_id, approval.approval_id, tell)
     else:

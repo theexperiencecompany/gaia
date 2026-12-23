@@ -31,7 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from app.agents.core.background.platform_chat import ProactiveMessage, post_to_platform_chat
 from app.agents.prompts.wait_prompts import QUESTION_ANSWERED_LEAD
 from app.constants.chat import ConversationSource
-from app.constants.notifications import NotificationChannel, ProactiveMessageClass
+from app.constants.notifications import ProactiveMessageClass
 from app.constants.todos import TodoWakeKind
 from app.constants.waits import (
     QUESTION_ANSWERED_TRIGGER,
@@ -42,7 +42,6 @@ from app.db.repositories.todos import todo_repository
 from app.db.repositories.waits import wait_repository
 from app.models.conversation_log_models import Reply, TodoWoke, WorkFinished, WorkOutcome
 from app.models.conversation_send_models import SendMessageRequest
-from app.models.notification.notification_models import ChannelConfig
 from app.models.tell_models import AskedWhere, QuestionAsk, Tell
 from app.models.user_models import AuthenticatedUser
 from app.models.wait_models import WaitDocument
@@ -107,10 +106,6 @@ def _told_in_telegram() -> Generator[None]:
     """Make Telegram the user's chat app, so a question is sent there and a reply there answers it."""
     with (
         patch("app.services.hil.notify.unwatched_place", AsyncMock(return_value=TELEGRAM_CHAT)),
-        patch(
-            "app.services.hil.notify.waiting_channels",
-            AsyncMock(return_value=[ChannelConfig(channel_type=NotificationChannel.MOBILE)]),
-        ),
         patch(
             "app.workers.tasks.ask_batch_tasks.resolve_proactive_target",
             AsyncMock(return_value=TELEGRAM_CHAT),

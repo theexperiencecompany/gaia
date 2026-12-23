@@ -14,8 +14,7 @@ from app.services.delivery.chat_channel import ChatChannel, InApp, Phone, resolv
 
 async def is_unwatched(user_id: str, conversation_id: str) -> bool:
     """Return whether no client or bot follows the conversation: GAIA's background work, or a bot chat no session follows."""
-    source = await conversation_repository.get_source(conversation_id, user_id=user_id)
-    category = SourceCategory.from_source(source)
+    category = await chat_category(user_id, conversation_id)
     if category is SourceCategory.BG:
         return True
     return category is SourceCategory.BOT and await followed_session(conversation_id) is None
@@ -29,7 +28,7 @@ async def unwatched_place(user_id: str, conversation_id: str) -> ChatChannel | P
     return None if isinstance(target, InApp) else target
 
 
-async def is_app_chat(user_id: str, conversation_id: str) -> bool:
-    """Return whether the conversation is a chat of GAIA's own apps, on the web, the desktop or the phone."""
+async def chat_category(user_id: str, conversation_id: str) -> SourceCategory:
+    """Return whose conversation it is: a chat of GAIA's own apps, a chat app's, or GAIA's background work."""
     source = await conversation_repository.get_source(conversation_id, user_id=user_id)
-    return SourceCategory.from_source(source) is SourceCategory.UI
+    return SourceCategory.from_source(source)

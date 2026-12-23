@@ -94,7 +94,7 @@ class PushChannelAdapter(ChannelAdapter[PhoneNews]):
             loudness=loudness,
             sound=loudness is not Loudness.QUIET,
             category=policy.category,
-            channel=android_channel(loudness, details.kind),
+            channel=android_channel(loudness, policy),
             ttl_seconds=_ttl_seconds(notification, details.kind),
             data=PushData(
                 notification_id=notification.id,

@@ -183,6 +183,7 @@ async def test_quiet_hours_hush_news_but_not_the_answer_the_user_waits_for(
 
     sent = last_await(world.push).args[0]
     assert (sent.loudness, sent.channel) == (loudness, channel)
+    assert all(call.args == ("u1",) for call in world.quiet.await_args_list)
     assert sent.sound is (loudness is Loudness.BUZZ)
 
 
