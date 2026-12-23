@@ -98,19 +98,27 @@
 
 /* Light: the readable ink of each status, on its own soft tint. */
 .light {
-  /* Off-white, so a white card on a page stands off it. */
   --background: var(--background-color-primary-bg);
   --muted: var(--text-color-zinc-500);
+  /* A field on the bare page needs a fill; inside a card it is white (generated/palette-scopes.css). */
+  --field-background: var(--background-color-zinc-800);
+  --gaia-field-translucent: var(--background-color-zinc-800);
+  --gaia-field-subtle: var(--background-color-zinc-800);
   /* HeroUI's own light greys are paler than our sidebar, so a default button vanished on it. */
-  --default: var(--background-color-zinc-800);
-  --default-soft: color-mix(in oklab, var(--background-color-zinc-700) 40%, transparent);
-  --default-soft-hover: color-mix(in oklab, var(--background-color-zinc-700) 60%, transparent);
+  --default: var(--background-color-zinc-700);
+  --default-soft: var(--background-color-zinc-700);
+  --default-soft-hover: var(--background-color-zinc-600);
   --surface-secondary: color-mix(
     in oklab,
     var(--background-color-zinc-800) 70%,
     var(--background-color-zinc-900)
   );
   --surface-tertiary: var(--background-color-zinc-800);
+  /* Mixed into white, not see-through: over a warm card a tint turns to mud. */
+  --accent-soft: color-mix(in oklab, var(--accent) 27%, white);
+  --success-soft: color-mix(in oklab, var(--success) 22%, white);
+  --warning-soft: color-mix(in oklab, var(--warning) 26%, white);
+  --danger-soft: color-mix(in oklab, var(--danger) 18%, white);
   --accent-soft-foreground: var(--text-color-accent);
   --success-soft-foreground: var(--text-color-success);
   --warning-soft-foreground: var(--text-color-warning);
@@ -141,6 +149,11 @@ html {
 
 /* GAIA control dimensions: v2's sizes on v3's components, which ship pill radii,
    a 36px desktop button and font-weight 500. Read only by gaia.css. */
+/* White in both themes, unlike bg-white and its tints, which flip. */
+:root {
+  --paper: #ffffff;
+}
+
 :root {
   --gaia-hue-secondary-ink: #ae7ede;
   /* inkFromColor (utils/colorUtils.ts) */
@@ -260,7 +273,7 @@ html {
 
 :root.light {
   --gaia-hue-secondary-ink: #6b34a8;
-  --picked-ink-depth: 32%;
+  --picked-ink-depth: 38%;
   /* Behind onboarding's white bubbles: enough blue for white to stand off it. */
   --glow-sky: #e3eefb;
 }
@@ -273,13 +286,13 @@ html {
 
 /* Tool icons overlap in a stack, so in light each see-through tile sits on paper of its own. */
 .light .icon-tile-stacked {
-  background-color: var(--color-white);
+  background-color: var(--paper);
 }
 
-/* An icon needs less contrast than text, so a lone coloured icon keeps more of its colour. */
-.light svg:not(.on-media *, .bg-black *, .icon-tile *) {
-  --text-color-accent: #0092cc;
-  --text-color-success: #12994a;
-  --text-color-warning: #c27800;
-  --text-color-danger: #e0245e;
+/* The sidebar is a step darker than the page, so what sits on it is a step lighter. */
+.light [data-sidebar="sidebar"] {
+  --background-color-zinc-800: var(--paper);
+  --background-color-zinc-700: #eae7e3;
+  --default: #eae7e3;
+  --default-soft: #eae7e3;
 }

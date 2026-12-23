@@ -39,7 +39,7 @@ export default function WorkflowsSidebar() {
             onPress={open}
             data-keyboard-shortcut="create-workflow"
           >
-            <ZapIcon className="text-(--color-accent)" width={18} height={18} />
+            <ZapIcon width={18} height={18} />
             New Workflow
           </GaiaButton>
           <Tooltip.Content placement="right">

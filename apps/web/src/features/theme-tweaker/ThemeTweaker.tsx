@@ -7,13 +7,13 @@ import {
   ColorSlider,
   ColorSwatch,
 } from "@heroui/react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { type LightPalette, themeTokens } from "@/config/theme/palette";
 import {
-  PALETTE_PRESETS,
-  type PalettePreset,
-} from "@/features/theme-tweaker/presets";
+  LIGHT_PALETTE,
+  type LightPalette,
+  themeTokens,
+} from "@/config/theme/palette";
 import { copyWithFeedback } from "@/lib/clipboard";
 import { setThemePreference, useTheme } from "@/lib/theme/theme";
 import "./theme-tweaker.css";
@@ -26,48 +26,10 @@ const GROUPS: { key: Group; label: string }[] = [
   { key: "lines", label: "Borders and dividers" },
 ];
 
-const has = (shade: string) =>
-  `:is([class^="bg-${shade}"],[class*=" bg-${shade}"])`;
-const CARD = has("zinc-800");
-const PANEL = has("zinc-900");
-
-function overrideSheet(
-  palette: LightPalette,
-  {
-    wellInCard,
-
-    bubble,
-    sidebarControl,
-  }: Partial<PalettePreset>,
-): string {
+function overrideSheet(palette: LightPalette): string {
   const rows = themeTokens(palette).map((t) => `${t.token}:${t.light}`);
   // html.light outranks the shipped .light block, so the draft wins without a rebuild.
-  if (!wellInCard) return `html.light{${rows.join(";")}}`;
-  // White cards leave nothing for a default button to be: it takes the next shade down.
-  rows.push(
-    "--outline-color-zinc-800:transparent",
-    "--default:var(--background-color-zinc-700)",
-    "--default-soft:var(--background-color-zinc-700)",
-  );
-  if (bubble) rows.push(`--chat-bubble:${bubble}`);
-  const sheet = [
-    `html.light{${rows.join(";")}}`,
-    `html.light ${CARD}:not(.on-media *){--background-color-zinc-900:${wellInCard}}`,
-    // A field or a small button inside a card or panel needs a fill of its own to be seen.
-    `html.light :is(${CARD},${PANEL}):not(.on-media *){--field-background:${wellInCard}}`,
-    `html.light ${PANEL}:not(.on-media *){--background-color-zinc-800:var(--background-color-zinc-700)}`,
-  ];
-  // A table or code block in GAIA's message: white, with the card's grey for its rows.
-  if (bubble)
-    sheet.push(
-      `html.light .imessage-from-them{--background-color-zinc-900:${wellInCard}}`,
-      `html.light .imessage-from-them ${PANEL}{--background-color-zinc-800:${palette.surfaces["zinc-800"]}}`,
-    );
-  if (sidebarControl)
-    sheet.push(
-      `html.light [data-sidebar="sidebar"]{--background-color-zinc-700:${sidebarControl};--default:${sidebarControl};--default-soft:${sidebarControl};--background-color-zinc-800:var(--color-white)}`,
-    );
-  return sheet.join("");
+  return `html.light{${rows.join(";")}}`;
 }
 
 function ShadeRow({
@@ -115,63 +77,10 @@ function ShadeRow({
   );
 }
 
-const PRESET_KEY = "gaia-dev-palette";
-
-function PresetRow({
-  preset,
-  isPicked,
-  onPick,
-}: Readonly<{
-  preset: PalettePreset;
-  isPicked: boolean;
-  onPick: () => void;
-}>) {
-  const { surfaces } = preset.palette;
-  return (
-    <GaiaButton
-      variant={isPicked ? "primary" : "ghost"}
-      className="h-auto w-full justify-start gap-3 px-2 py-2 text-left"
-      onPress={onPick}
-    >
-      <span className="flex shrink-0 overflow-hidden rounded-lg outline-1 outline-(--image-edge)">
-        {["secondary-bg", "primary-bg", "zinc-800", "zinc-700"].map((shade) => (
-          <span
-            key={shade}
-            className="h-8 w-4"
-            style={{ backgroundColor: surfaces[shade] }}
-          />
-        ))}
-      </span>
-      <span className="min-w-0 flex-1 whitespace-normal">
-        <span className="block text-sm font-medium">{preset.name}</span>
-        <span className="block text-xs opacity-70">{preset.note}</span>
-      </span>
-    </GaiaButton>
-  );
-}
-
-/**
- * Dev only, on every page: flip between light palettes on the real screen, or edit one shade,
- * then paste the result into config/theme/palette.ts. The pick follows you from page to page.
- */
+/** Dev only: edit the light palette against real screens, then paste the result into config/theme/palette.ts. */
 export function ThemeTweaker() {
   const theme = useTheme();
-  const [palette, setPalette] = useState(PALETTE_PRESETS[0].palette);
-  const [presetId, setPresetId] = useState(PALETTE_PRESETS[0].id);
-  const [isOpen, setIsOpen] = useState(true);
-  const [isEditing, setIsEditing] = useState(false);
-
-  const preset =
-    PALETTE_PRESETS.find((p) => p.id === presetId) ?? PALETTE_PRESETS[0];
-
-  const pick = (id: string | null) => {
-    const next = PALETTE_PRESETS.find((p) => p.id === id) ?? PALETTE_PRESETS[0];
-    setPresetId(next.id);
-    setPalette(next.palette);
-    localStorage.setItem(PRESET_KEY, next.id);
-  };
-
-  useEffect(() => pick(localStorage.getItem(PRESET_KEY)), []);
+  const [palette, setPalette] = useState(LIGHT_PALETTE);
 
   const setShade = (group: Group, name: string, hex: string) =>
     setPalette((current) => ({
@@ -179,23 +88,13 @@ export function ThemeTweaker() {
       [group]: { ...current[group], [name]: hex },
     }));
 
-  if (!isOpen)
-    return (
-      <div className="fixed bottom-4 left-1/2 z-1000 -translate-x-1/2">
-        <style>{overrideSheet(palette, preset)}</style>
-        <GaiaButton size="sm" onPress={() => setIsOpen(true)}>
-          Palettes
-        </GaiaButton>
-      </div>
-    );
-
   return (
     <aside
       data-theme-tweaker
       aria-label="Theme tweaker"
       className="fixed right-4 bottom-4 z-1000 flex max-h-[70vh] w-80 flex-col rounded-2xl bg-zinc-800 shadow-xl"
     >
-      <style>{overrideSheet(palette, preset)}</style>
+      <style>{overrideSheet(palette)}</style>
       <div className="flex items-center gap-2 p-3">
         <GaiaButton
           size="sm"
@@ -208,38 +107,20 @@ export function ThemeTweaker() {
         <GaiaButton
           size="sm"
           variant="default-solid"
-          onPress={() => setIsOpen(false)}
+          onPress={() => setPalette(LIGHT_PALETTE)}
         >
-          Hide
+          Reset
         </GaiaButton>
         <GaiaButton
           size="sm"
           variant="default-solid"
           onPress={() => copyWithFeedback(JSON.stringify(palette, null, 2))}
         >
-          Copy
+          Copy palette
         </GaiaButton>
       </div>
       <div className="space-y-4 overflow-y-auto px-3 pb-3">
-        <div className="space-y-1">
-          {PALETTE_PRESETS.map((option) => (
-            <PresetRow
-              key={option.id}
-              preset={option}
-              isPicked={option.id === presetId}
-              onPick={() => pick(option.id)}
-            />
-          ))}
-        </div>
-        <GaiaButton
-          size="sm"
-          variant="default-soft"
-          fullWidth
-          onPress={() => setIsEditing((on) => !on)}
-        >
-          {isEditing ? "Hide shades" : "Edit shades"}
-        </GaiaButton>
-        {(isEditing ? GROUPS : []).map(({ key, label }) => (
+        {GROUPS.map(({ key, label }) => (
           <section key={key}>
             <h2 className="mb-1 px-2 text-xs font-medium text-zinc-400">
               {label}

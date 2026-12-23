@@ -52,11 +52,7 @@ export default function Sidebar() {
             className="mb-4 flex justify-start text-sm font-medium"
             data-keyboard-shortcut="create-chat"
           >
-            <BubbleChatAddIcon
-              className="text-(--color-accent)"
-              width={18}
-              height={18}
-            />
+            <BubbleChatAddIcon width={18} height={18} />
             New Chat
           </LinkButton>
           <Tooltip.Content placement="right">

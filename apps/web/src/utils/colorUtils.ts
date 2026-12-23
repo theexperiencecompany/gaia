@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 // Color utility functions for the RaisedButton component
 
 // Basic CSS color names for server-side parsing
@@ -249,4 +251,11 @@ function hslToRgb(
 /** Text or an icon in a colour the user picked: as picked on dark, deepened on light so it stays readable. */
 export function inkFromColor(color: string): string {
   return `color-mix(in oklab, ${color}, black var(--picked-ink-depth))`;
+}
+
+/** The same for a chip or row that holds text and an icon: the text deepens, the icon stays as picked. */
+export function inkStyle(
+  color: string,
+): CSSProperties & Record<"--icon-ink", string> {
+  return { color: inkFromColor(color), "--icon-ink": color };
 }

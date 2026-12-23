@@ -29,7 +29,7 @@ import {
   usePlatformDetection,
 } from "@/hooks/ui/usePlatformDetection";
 import { useConfirmation } from "@/hooks/useConfirmation";
-import { inkFromColor } from "@/utils/colorUtils";
+import { inkStyle } from "@/utils/colorUtils";
 import { useNestedMenu } from "../hooks/useNestedMenu";
 import {
   type SettingsMenuItem,
@@ -342,11 +342,7 @@ export default function SettingsMenu({
                         variant={item.color === "danger" ? "danger" : "default"}
                         onAction={() => handleItemAction(item)}
                         className={itemClassName}
-                        style={
-                          iconColor
-                            ? { color: inkFromColor(iconColor) }
-                            : undefined
-                        }
+                        style={iconColor ? inkStyle(iconColor) : undefined}
                       >
                         {item.iconElement ??
                           (Icon && (

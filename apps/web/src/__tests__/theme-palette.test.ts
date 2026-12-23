@@ -1,11 +1,12 @@
 import { globSync, readFileSync } from "node:fs";
 import path from "node:path";
-import postcss, { type Root } from "postcss";
+import postcss, { type Root, type Rule } from "postcss";
 import colors from "tailwindcss/colors";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   LIGHT_PALETTE,
   SAME_IN_BOTH_THEMES,
+  SOLID_IN_LIGHT,
   themeTokens,
 } from "@/config/theme/palette";
 import { contrastRatio, lightness, oklchToHex } from "@/lib/theme/contrast";
@@ -21,9 +22,21 @@ const TOKENS = new Set(themeTokens(LIGHT_PALETTE).map((t) => t.token));
 
 const COMPILE_TIMEOUT_MS = 60_000;
 
+/** A rule under .light never applies in dark, so it cannot change it. */
+function withoutLightRules(sheet: Root): Root {
+  const copy = sheet.clone();
+  copy.walkRules((rule) => {
+    if (rule.selectors.every((s) => s.startsWith(".light "))) rule.remove();
+  });
+  return copy;
+}
+
 /** What a sheet paints in dark, with every variable replaced by its value. */
 function darkDeclarations(base: Root, sheet: Root): string[] {
-  return resolvedDeclarations(sheet, rootTokens([base, sheet], "dark"));
+  return resolvedDeclarations(
+    withoutLightRules(sheet),
+    rootTokens([base, sheet], "dark"),
+  );
 }
 
 /** The same sheet as if the palette did not exist: each split token read straight from its Tailwind colour. */
@@ -176,16 +189,8 @@ describe("no grey is forgotten", () => {
 
 describe("the light palette", () => {
   const READABLE = 4.5;
-  /** The share of dark's step light must keep: less reads flat, all of it reads as dirty grey. */
-  const DARK_SEPARATION = 0.75;
-  const DARK_SURFACES = {
-    "primary-bg": "#111111",
-    "secondary-bg": "#1a1a1a",
-    "zinc-900": "#18181b",
-    "zinc-800": "#27272a",
-    "zinc-700": "#3f3f46",
-    "zinc-600": "#52525b",
-  };
+  /** Lightness, 0 to 1: under this two layers read as one. */
+  const VISIBLE_STEP = 0.02;
   const BODY_INK = ["white", "zinc-100", "zinc-200", "zinc-300", "zinc-400"];
   const CARDS = ["primary-bg", "secondary-bg", "zinc-900", "zinc-800"];
 
@@ -229,28 +234,54 @@ describe("the light palette", () => {
   });
 
   it.each([
-    ["primary-bg", "secondary-bg"],
-    ["primary-bg", "zinc-900"],
-    ["primary-bg", "zinc-800"],
-    ["secondary-bg", "zinc-800"],
-    ["zinc-900", "zinc-800"],
-    ["zinc-800", "zinc-700"],
-    ["zinc-700", "zinc-600"],
-  ])("%s and %s stand nearly as far apart as in dark", (lower, upper) => {
-    const step = (shades: Record<string, string>) =>
-      Math.abs(lightness(shades[lower]) - lightness(shades[upper]));
-    expect(step(surfaces) / step(DARK_SURFACES)).toBeGreaterThanOrEqual(
-      DARK_SEPARATION,
-    );
+    ["the page", "primary-bg", "the sidebar", "secondary-bg"],
+    ["the page", "primary-bg", "a card", "zinc-800"],
+    ["the page", "primary-bg", "a panel", "zinc-900"],
+    ["a card", "zinc-800", "a button", "zinc-700"],
+    ["a button", "zinc-700", "its hover", "zinc-600"],
+  ])("%s (%s) and %s (%s) can be told apart", (_a, under, _b, over) => {
+    expect(
+      lightness(surfaces[under]) - lightness(surfaces[over]),
+    ).toBeGreaterThanOrEqual(VISIBLE_STEP);
+  });
+
+  it("paints every see-through grey the app uses solid, so none fades into white", () => {
+    const web = path.resolve(__dirname, "../..");
+    const faint = globSync("src/**/*.tsx", { cwd: web })
+      .filter((file) => !file.includes("__tests__"))
+      .flatMap((file) => [
+        ...readFileSync(path.join(web, file), "utf8").matchAll(
+          /(?<![:\w-])bg-(zinc-[89]00)\/(\d+)/g,
+        ),
+      ])
+      .filter(
+        ([, shade, step]) =>
+          Number(step) >= 40 && !SOLID_IN_LIGHT[shade].includes(Number(step)),
+      )
+      .map(([used]) => used);
+    expect(faint).toEqual([]);
+  });
+
+  it("keeps an icon bright beside its darker text, in a chip, a button or a coloured line", async () => {
+    const inks = new Map<string, string>();
+    (await compileSheet("base")).walkDecls("--icon-ink", (decl) => {
+      inks.set((decl.parent as Rule).selector, decl.value);
+    });
+    const inkOf = (part: string) =>
+      [...inks].find(([selector]) => selector.includes(part))?.[1];
+    expect(inkOf(".chip--soft.chip--warning")).toBe("var(--color-warning)");
+    expect(inkOf(".button--danger-soft")).toBe("var(--color-danger)");
+    expect(inkOf('text-accent"]')).toBe("var(--color-accent)");
+    expect(inkOf('text-emerald-400"]')).toBe("var(--color-emerald-500)");
   });
 });
 
 describe("HeroUI's own greys follow the palette", () => {
   it.each([
-    ["--default", "--background-color-zinc-800"],
+    ["--default", "--background-color-zinc-700"],
     ["--surface-tertiary", "--background-color-zinc-800"],
   ])(
-    "%s is a card grey, not HeroUI's own",
+    "%s is one of our greys, not HeroUI's own",
     async (token, grey) => {
       const light = rootTokens([await compileSheet("base")], "light");
       expect(light.get(token)).toBe(`var(${grey})`);

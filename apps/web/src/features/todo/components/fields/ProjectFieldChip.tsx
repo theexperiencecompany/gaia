@@ -2,7 +2,7 @@
 
 import { Folder02Icon } from "@icons";
 import type { Project } from "@/types/features/todoTypes";
-import { inkFromColor } from "@/utils/colorUtils";
+import { inkStyle } from "@/utils/colorUtils";
 import BaseFieldChip from "./BaseFieldChip";
 import FieldChipOption from "./FieldChipOption";
 
@@ -25,7 +25,7 @@ export default function ProjectFieldChip({
   // Create a custom display value with project color indicator
   const displayValueWithColor = selectedProject ? (
     <div className="flex items-center gap-2">
-      <div style={{ color: inkFromColor(selectedProject.color || "#71717a") }}>
+      <div style={inkStyle(selectedProject.color || "#71717a")}>
         <Folder02Icon width={18} height={18} />
       </div>
       <span className="truncate text-zinc-200">{selectedProject.name}</span>
@@ -52,7 +52,7 @@ export default function ProjectFieldChip({
               }}
               className="gap-2 rounded-md text-zinc-300"
             >
-              <div style={{ color: inkFromColor(project.color || "#71717a") }}>
+              <div style={inkStyle(project.color || "#71717a")}>
                 <Folder02Icon width={18} height={18} />
               </div>
               <span className="truncate">{project.name}</span>

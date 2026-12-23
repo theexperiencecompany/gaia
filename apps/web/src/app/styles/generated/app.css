@@ -9,12 +9,6 @@
 @import "@heroui/styles/components/checkbox-group.css" layer(components);
 @import "@heroui/styles/components/chip.css" layer(components);
 @import "@heroui/styles/components/close-button.css" layer(components);
-@import "@heroui/styles/components/color-area.css" layer(components);
-@import "@heroui/styles/components/color-field.css" layer(components);
-@import "@heroui/styles/components/color-input-group.css" layer(components);
-@import "@heroui/styles/components/color-picker.css" layer(components);
-@import "@heroui/styles/components/color-slider.css" layer(components);
-@import "@heroui/styles/components/color-swatch.css" layer(components);
 @import "@heroui/styles/components/combo-box.css" layer(components);
 @import "@heroui/styles/components/description.css" layer(components);
 @import "@heroui/styles/components/dropdown.css" layer(components);
@@ -142,7 +136,6 @@
 @source "../../../components/browser/RecapSlideshow.tsx";
 @source "../../../components/common/MarkdownViewerModal.tsx";
 @source "../../../components/dev/AgentationProvider.tsx";
-@source "../../../components/dev/PaletteSwitcher.tsx";
 @source "../../../components/electron/ElectronRouteGuard.tsx";
 @source "../../../components/layout/StandalonePage.tsx";
 @source "../../../components/layout/StatusBanner.tsx";
@@ -259,8 +252,6 @@
 @source "../../../features/short-links/registry.tsx";
 @source "../../../features/skills/constants.ts";
 @source "../../../features/skills/utils.ts";
-@source "../../../features/theme-tweaker/presets.ts";
-@source "../../../features/theme-tweaker/ThemeTweaker.tsx";
 @source "../../../features/todo/constants.ts";
 @source "../../../hooks/api/useAxiosInterceptor.ts";
 @source "../../../hooks/layout/useHeader.ts";

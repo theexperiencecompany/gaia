@@ -7,6 +7,7 @@ import { BASE_MESSAGE_SCHEMA } from "@/config/registries/baseMessageRegistry";
 import ChatBubbleBot from "@/features/chat/components/bubbles/bot/ChatBubbleBot";
 import ChatBubbleUser from "@/features/chat/components/bubbles/user/ChatBubbleUser";
 import DummyComposer from "@/features/landing/components/demo/DummyComposer";
+import { ThemeTweaker } from "@/features/theme-tweaker/ThemeTweaker";
 import GalleryToolCard from "../tool-gallery/[tool]/GalleryToolCard";
 
 const SENT_AT = "2026-12-22T09:30:00Z";
@@ -86,6 +87,7 @@ export default function SeededChat(): JSX.Element {
           <DummyComposer />
         </div>
       </div>
+      <ThemeTweaker />
     </div>
   );
 }

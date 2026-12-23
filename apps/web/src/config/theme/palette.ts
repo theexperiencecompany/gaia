@@ -19,31 +19,31 @@ export interface LightPalette {
 
 export const LIGHT_PALETTE: LightPalette = {
   surfaces: {
-    "primary-bg": "#f6f6f8",
-    "secondary-bg": "#ebebef",
-    "panel-bg": "#fbfbfc",
-    "zinc-950": "#eaeaee",
-    "zinc-900": "#ffffff",
-    "zinc-800": "#dcdce1",
-    "zinc-700": "#c3c3c9",
-    "zinc-600": "#b0b0b7",
-    "zinc-500": "#a1a1aa",
-    white: "#18181b",
+    "primary-bg": "#ffffff",
+    "secondary-bg": "#f7f6f4",
+    "panel-bg": "#fbfaf9",
+    "zinc-950": "#f5f4f1",
+    "zinc-900": "#f2f0ed",
+    "zinc-800": "#f2f0ed",
+    "zinc-700": "#e4e1dc",
+    "zinc-600": "#d6d2cb",
+    "zinc-500": "#a8a49c",
+    white: "#32302c",
     "accent-deep": "#d6f2fd",
     selection: "#b8e9ff",
   },
   ink: {
-    white: "#18181b",
-    "zinc-50": "#09090b",
-    "zinc-100": "#18181b",
-    "zinc-200": "#27272a",
-    "zinc-300": "#3f3f46",
-    "zinc-400": "#52525b",
-    "zinc-500": "#5c5c65",
-    "zinc-600": "#6b6b74",
-    "zinc-700": "#9a9aa3",
+    white: "#32302c",
+    "zinc-50": "#1f1d1a",
+    "zinc-100": "#32302c",
+    "zinc-200": "#3b3934",
+    "zinc-300": "#4a4741",
+    "zinc-400": "#5b5851",
+    "zinc-500": "#66625b",
+    "zinc-600": "#6e6a62",
+    "zinc-700": "#8a867d",
     accent: "#00628c",
-    success: "#0a6b33",
+    success: "#0a6530",
     warning: "#7a4f00",
     danger: "#a80b42",
     "warning-300": "#8a5a00",
@@ -54,12 +54,12 @@ export const LIGHT_PALETTE: LightPalette = {
     "over-limit": "#c4231a",
   },
   lines: {
-    white: "#18181b",
-    "zinc-900": "#e6e6ea",
-    "zinc-800": "#d4d4da",
-    "zinc-700": "#c4c4cb",
-    "zinc-600": "#b2b2bb",
-    "zinc-500": "#a1a1aa",
+    white: "#32302c",
+    "zinc-900": "#eeebe7",
+    "zinc-800": "#e6e3de",
+    "zinc-700": "#dad6d0",
+    "zinc-600": "#c8c4bc",
+    "zinc-500": "#a8a49c",
   },
 };
 
@@ -88,6 +88,15 @@ export const SAME_IN_BOTH_THEMES: Readonly<Record<string, readonly string[]>> =
     ],
     fill: ["zinc-800"],
   };
+
+/**
+ * Dark layers greys by opacity (bg-zinc-800/50). Over white those all but vanish, so light
+ * paints these steps solid. A step used in the app and missing here fails the test.
+ */
+export const SOLID_IN_LIGHT: Readonly<Record<string, readonly number[]>> = {
+  "zinc-800": [40, 50, 60, 70, 80, 90, 95],
+  "zinc-900": [40, 50, 60, 70, 80, 90, 95],
+};
 
 const HUES = [
   "red",
@@ -184,7 +193,8 @@ export function themeTokens({
     "border-color": line,
     "divide-color": line,
     "ring-color": line,
-    "outline-color": line,
+    // Cards are told apart by their fill in light, so the edge dark draws around one is not drawn.
+    "outline-color": { ...line, "zinc-800": "transparent" },
     "text-decoration-color": text,
     "caret-color": withGray(ink),
   };

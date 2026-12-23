@@ -545,24 +545,24 @@
 }
 
 .light {
-  --background-color-primary-bg: #f6f6f8;
-  --background-color-secondary-bg: #ebebef;
-  --background-color-panel-bg: #fbfbfc;
-  --background-color-zinc-950: #eaeaee;
-  --background-color-zinc-900: #ffffff;
-  --background-color-zinc-800: #dcdce1;
-  --background-color-zinc-700: #c3c3c9;
-  --background-color-zinc-600: #b0b0b7;
-  --background-color-zinc-500: #a1a1aa;
-  --background-color-white: #18181b;
+  --background-color-primary-bg: #ffffff;
+  --background-color-secondary-bg: #f7f6f4;
+  --background-color-panel-bg: #fbfaf9;
+  --background-color-zinc-950: #f5f4f1;
+  --background-color-zinc-900: #f2f0ed;
+  --background-color-zinc-800: #f2f0ed;
+  --background-color-zinc-700: #e4e1dc;
+  --background-color-zinc-600: #d6d2cb;
+  --background-color-zinc-500: #a8a49c;
+  --background-color-white: #32302c;
   --background-color-accent-deep: #d6f2fd;
   --background-color-selection: #b8e9ff;
-  --background-color-gray-950: #eaeaee;
-  --background-color-gray-900: #ffffff;
-  --background-color-gray-800: #dcdce1;
-  --background-color-gray-700: #c3c3c9;
-  --background-color-gray-600: #b0b0b7;
-  --background-color-gray-500: #a1a1aa;
+  --background-color-gray-950: #f5f4f1;
+  --background-color-gray-900: #f2f0ed;
+  --background-color-gray-800: #f2f0ed;
+  --background-color-gray-700: #e4e1dc;
+  --background-color-gray-600: #d6d2cb;
+  --background-color-gray-500: #a8a49c;
   --background-color-red-900: var(--color-red-200);
   --background-color-red-950: var(--color-red-100);
   --background-color-orange-900: var(--color-orange-200);
@@ -597,17 +597,17 @@
   --background-color-pink-950: var(--color-pink-100);
   --background-color-rose-900: var(--color-rose-200);
   --background-color-rose-950: var(--color-rose-100);
-  --text-color-white: #18181b;
-  --text-color-zinc-50: #09090b;
-  --text-color-zinc-100: #18181b;
-  --text-color-zinc-200: #27272a;
-  --text-color-zinc-300: #3f3f46;
-  --text-color-zinc-400: #52525b;
-  --text-color-zinc-500: #5c5c65;
-  --text-color-zinc-600: #6b6b74;
-  --text-color-zinc-700: #9a9aa3;
+  --text-color-white: #32302c;
+  --text-color-zinc-50: #1f1d1a;
+  --text-color-zinc-100: #32302c;
+  --text-color-zinc-200: #3b3934;
+  --text-color-zinc-300: #4a4741;
+  --text-color-zinc-400: #5b5851;
+  --text-color-zinc-500: #66625b;
+  --text-color-zinc-600: #6e6a62;
+  --text-color-zinc-700: #8a867d;
   --text-color-accent: #00628c;
-  --text-color-success: #0a6b33;
+  --text-color-success: #0a6530;
   --text-color-warning: #7a4f00;
   --text-color-danger: #a80b42;
   --text-color-warning-300: #8a5a00;
@@ -616,14 +616,14 @@
   --text-color-reddit: #c23400;
   --text-color-twitter: #0b6bab;
   --text-color-over-limit: #c4231a;
-  --text-color-gray-50: #09090b;
-  --text-color-gray-100: #18181b;
-  --text-color-gray-200: #27272a;
-  --text-color-gray-300: #3f3f46;
-  --text-color-gray-400: #52525b;
-  --text-color-gray-500: #5c5c65;
-  --text-color-gray-600: #6b6b74;
-  --text-color-gray-700: #9a9aa3;
+  --text-color-gray-50: #1f1d1a;
+  --text-color-gray-100: #32302c;
+  --text-color-gray-200: #3b3934;
+  --text-color-gray-300: #4a4741;
+  --text-color-gray-400: #5b5851;
+  --text-color-gray-500: #66625b;
+  --text-color-gray-600: #6e6a62;
+  --text-color-gray-700: #8a867d;
   --text-color-red-200: var(--color-red-800);
   --text-color-red-300: var(--color-red-800);
   --text-color-red-400: var(--color-red-700);
@@ -692,17 +692,17 @@
   --text-color-rose-300: var(--color-rose-800);
   --text-color-rose-400: var(--color-rose-800);
   --text-color-rose-500: var(--color-rose-800);
-  --placeholder-color-white: #18181b;
-  --placeholder-color-zinc-50: #09090b;
-  --placeholder-color-zinc-100: #18181b;
-  --placeholder-color-zinc-200: #27272a;
-  --placeholder-color-zinc-300: #3f3f46;
-  --placeholder-color-zinc-400: #52525b;
-  --placeholder-color-zinc-500: #5c5c65;
-  --placeholder-color-zinc-600: #6b6b74;
-  --placeholder-color-zinc-700: #9a9aa3;
+  --placeholder-color-white: #32302c;
+  --placeholder-color-zinc-50: #1f1d1a;
+  --placeholder-color-zinc-100: #32302c;
+  --placeholder-color-zinc-200: #3b3934;
+  --placeholder-color-zinc-300: #4a4741;
+  --placeholder-color-zinc-400: #5b5851;
+  --placeholder-color-zinc-500: #66625b;
+  --placeholder-color-zinc-600: #6e6a62;
+  --placeholder-color-zinc-700: #8a867d;
   --placeholder-color-accent: #00628c;
-  --placeholder-color-success: #0a6b33;
+  --placeholder-color-success: #0a6530;
   --placeholder-color-warning: #7a4f00;
   --placeholder-color-danger: #a80b42;
   --placeholder-color-warning-300: #8a5a00;
@@ -711,25 +711,25 @@
   --placeholder-color-reddit: #c23400;
   --placeholder-color-twitter: #0b6bab;
   --placeholder-color-over-limit: #c4231a;
-  --placeholder-color-gray-50: #09090b;
-  --placeholder-color-gray-100: #18181b;
-  --placeholder-color-gray-200: #27272a;
-  --placeholder-color-gray-300: #3f3f46;
-  --placeholder-color-gray-400: #52525b;
-  --placeholder-color-gray-500: #5c5c65;
-  --placeholder-color-gray-600: #6b6b74;
-  --placeholder-color-gray-700: #9a9aa3;
-  --fill-white: #18181b;
-  --fill-zinc-50: #09090b;
-  --fill-zinc-100: #18181b;
-  --fill-zinc-200: #27272a;
-  --fill-zinc-300: #3f3f46;
-  --fill-zinc-400: #52525b;
-  --fill-zinc-500: #5c5c65;
-  --fill-zinc-600: #6b6b74;
-  --fill-zinc-700: #9a9aa3;
+  --placeholder-color-gray-50: #1f1d1a;
+  --placeholder-color-gray-100: #32302c;
+  --placeholder-color-gray-200: #3b3934;
+  --placeholder-color-gray-300: #4a4741;
+  --placeholder-color-gray-400: #5b5851;
+  --placeholder-color-gray-500: #66625b;
+  --placeholder-color-gray-600: #6e6a62;
+  --placeholder-color-gray-700: #8a867d;
+  --fill-white: #32302c;
+  --fill-zinc-50: #1f1d1a;
+  --fill-zinc-100: #32302c;
+  --fill-zinc-200: #3b3934;
+  --fill-zinc-300: #4a4741;
+  --fill-zinc-400: #5b5851;
+  --fill-zinc-500: #66625b;
+  --fill-zinc-600: #6e6a62;
+  --fill-zinc-700: #8a867d;
   --fill-accent: #00628c;
-  --fill-success: #0a6b33;
+  --fill-success: #0a6530;
   --fill-warning: #7a4f00;
   --fill-danger: #a80b42;
   --fill-warning-300: #8a5a00;
@@ -738,14 +738,14 @@
   --fill-reddit: #c23400;
   --fill-twitter: #0b6bab;
   --fill-over-limit: #c4231a;
-  --fill-gray-50: #09090b;
-  --fill-gray-100: #18181b;
-  --fill-gray-200: #27272a;
-  --fill-gray-300: #3f3f46;
-  --fill-gray-400: #52525b;
-  --fill-gray-500: #5c5c65;
-  --fill-gray-600: #6b6b74;
-  --fill-gray-700: #9a9aa3;
+  --fill-gray-50: #1f1d1a;
+  --fill-gray-100: #32302c;
+  --fill-gray-200: #3b3934;
+  --fill-gray-300: #4a4741;
+  --fill-gray-400: #5b5851;
+  --fill-gray-500: #66625b;
+  --fill-gray-600: #6e6a62;
+  --fill-gray-700: #8a867d;
   --fill-red-200: var(--color-red-800);
   --fill-red-300: var(--color-red-800);
   --fill-red-400: var(--color-red-700);
@@ -814,17 +814,17 @@
   --fill-rose-300: var(--color-rose-800);
   --fill-rose-400: var(--color-rose-800);
   --fill-rose-500: var(--color-rose-800);
-  --stroke-white: #18181b;
-  --stroke-zinc-50: #09090b;
-  --stroke-zinc-100: #18181b;
-  --stroke-zinc-200: #27272a;
-  --stroke-zinc-300: #3f3f46;
-  --stroke-zinc-400: #52525b;
-  --stroke-zinc-500: #5c5c65;
-  --stroke-zinc-600: #6b6b74;
-  --stroke-zinc-700: #9a9aa3;
+  --stroke-white: #32302c;
+  --stroke-zinc-50: #1f1d1a;
+  --stroke-zinc-100: #32302c;
+  --stroke-zinc-200: #3b3934;
+  --stroke-zinc-300: #4a4741;
+  --stroke-zinc-400: #5b5851;
+  --stroke-zinc-500: #66625b;
+  --stroke-zinc-600: #6e6a62;
+  --stroke-zinc-700: #8a867d;
   --stroke-accent: #00628c;
-  --stroke-success: #0a6b33;
+  --stroke-success: #0a6530;
   --stroke-warning: #7a4f00;
   --stroke-danger: #a80b42;
   --stroke-warning-300: #8a5a00;
@@ -833,14 +833,14 @@
   --stroke-reddit: #c23400;
   --stroke-twitter: #0b6bab;
   --stroke-over-limit: #c4231a;
-  --stroke-gray-50: #09090b;
-  --stroke-gray-100: #18181b;
-  --stroke-gray-200: #27272a;
-  --stroke-gray-300: #3f3f46;
-  --stroke-gray-400: #52525b;
-  --stroke-gray-500: #5c5c65;
-  --stroke-gray-600: #6b6b74;
-  --stroke-gray-700: #9a9aa3;
+  --stroke-gray-50: #1f1d1a;
+  --stroke-gray-100: #32302c;
+  --stroke-gray-200: #3b3934;
+  --stroke-gray-300: #4a4741;
+  --stroke-gray-400: #5b5851;
+  --stroke-gray-500: #66625b;
+  --stroke-gray-600: #6e6a62;
+  --stroke-gray-700: #8a867d;
   --stroke-red-200: var(--color-red-800);
   --stroke-red-300: var(--color-red-800);
   --stroke-red-400: var(--color-red-700);
@@ -909,61 +909,61 @@
   --stroke-rose-300: var(--color-rose-800);
   --stroke-rose-400: var(--color-rose-800);
   --stroke-rose-500: var(--color-rose-800);
-  --border-color-white: #18181b;
-  --border-color-zinc-900: #e6e6ea;
-  --border-color-zinc-800: #d4d4da;
-  --border-color-zinc-700: #c4c4cb;
-  --border-color-zinc-600: #b2b2bb;
-  --border-color-zinc-500: #a1a1aa;
-  --border-color-gray-900: #e6e6ea;
-  --border-color-gray-800: #d4d4da;
-  --border-color-gray-700: #c4c4cb;
-  --border-color-gray-600: #b2b2bb;
-  --border-color-gray-500: #a1a1aa;
-  --divide-color-white: #18181b;
-  --divide-color-zinc-900: #e6e6ea;
-  --divide-color-zinc-800: #d4d4da;
-  --divide-color-zinc-700: #c4c4cb;
-  --divide-color-zinc-600: #b2b2bb;
-  --divide-color-zinc-500: #a1a1aa;
-  --divide-color-gray-900: #e6e6ea;
-  --divide-color-gray-800: #d4d4da;
-  --divide-color-gray-700: #c4c4cb;
-  --divide-color-gray-600: #b2b2bb;
-  --divide-color-gray-500: #a1a1aa;
-  --ring-color-white: #18181b;
-  --ring-color-zinc-900: #e6e6ea;
-  --ring-color-zinc-800: #d4d4da;
-  --ring-color-zinc-700: #c4c4cb;
-  --ring-color-zinc-600: #b2b2bb;
-  --ring-color-zinc-500: #a1a1aa;
-  --ring-color-gray-900: #e6e6ea;
-  --ring-color-gray-800: #d4d4da;
-  --ring-color-gray-700: #c4c4cb;
-  --ring-color-gray-600: #b2b2bb;
-  --ring-color-gray-500: #a1a1aa;
-  --outline-color-white: #18181b;
-  --outline-color-zinc-900: #e6e6ea;
-  --outline-color-zinc-800: #d4d4da;
-  --outline-color-zinc-700: #c4c4cb;
-  --outline-color-zinc-600: #b2b2bb;
-  --outline-color-zinc-500: #a1a1aa;
-  --outline-color-gray-900: #e6e6ea;
-  --outline-color-gray-800: #d4d4da;
-  --outline-color-gray-700: #c4c4cb;
-  --outline-color-gray-600: #b2b2bb;
-  --outline-color-gray-500: #a1a1aa;
-  --text-decoration-color-white: #18181b;
-  --text-decoration-color-zinc-50: #09090b;
-  --text-decoration-color-zinc-100: #18181b;
-  --text-decoration-color-zinc-200: #27272a;
-  --text-decoration-color-zinc-300: #3f3f46;
-  --text-decoration-color-zinc-400: #52525b;
-  --text-decoration-color-zinc-500: #5c5c65;
-  --text-decoration-color-zinc-600: #6b6b74;
-  --text-decoration-color-zinc-700: #9a9aa3;
+  --border-color-white: #32302c;
+  --border-color-zinc-900: #eeebe7;
+  --border-color-zinc-800: #e6e3de;
+  --border-color-zinc-700: #dad6d0;
+  --border-color-zinc-600: #c8c4bc;
+  --border-color-zinc-500: #a8a49c;
+  --border-color-gray-900: #eeebe7;
+  --border-color-gray-800: #e6e3de;
+  --border-color-gray-700: #dad6d0;
+  --border-color-gray-600: #c8c4bc;
+  --border-color-gray-500: #a8a49c;
+  --divide-color-white: #32302c;
+  --divide-color-zinc-900: #eeebe7;
+  --divide-color-zinc-800: #e6e3de;
+  --divide-color-zinc-700: #dad6d0;
+  --divide-color-zinc-600: #c8c4bc;
+  --divide-color-zinc-500: #a8a49c;
+  --divide-color-gray-900: #eeebe7;
+  --divide-color-gray-800: #e6e3de;
+  --divide-color-gray-700: #dad6d0;
+  --divide-color-gray-600: #c8c4bc;
+  --divide-color-gray-500: #a8a49c;
+  --ring-color-white: #32302c;
+  --ring-color-zinc-900: #eeebe7;
+  --ring-color-zinc-800: #e6e3de;
+  --ring-color-zinc-700: #dad6d0;
+  --ring-color-zinc-600: #c8c4bc;
+  --ring-color-zinc-500: #a8a49c;
+  --ring-color-gray-900: #eeebe7;
+  --ring-color-gray-800: #e6e3de;
+  --ring-color-gray-700: #dad6d0;
+  --ring-color-gray-600: #c8c4bc;
+  --ring-color-gray-500: #a8a49c;
+  --outline-color-white: #32302c;
+  --outline-color-zinc-900: #eeebe7;
+  --outline-color-zinc-800: transparent;
+  --outline-color-zinc-700: #dad6d0;
+  --outline-color-zinc-600: #c8c4bc;
+  --outline-color-zinc-500: #a8a49c;
+  --outline-color-gray-900: #eeebe7;
+  --outline-color-gray-800: #e6e3de;
+  --outline-color-gray-700: #dad6d0;
+  --outline-color-gray-600: #c8c4bc;
+  --outline-color-gray-500: #a8a49c;
+  --text-decoration-color-white: #32302c;
+  --text-decoration-color-zinc-50: #1f1d1a;
+  --text-decoration-color-zinc-100: #32302c;
+  --text-decoration-color-zinc-200: #3b3934;
+  --text-decoration-color-zinc-300: #4a4741;
+  --text-decoration-color-zinc-400: #5b5851;
+  --text-decoration-color-zinc-500: #66625b;
+  --text-decoration-color-zinc-600: #6e6a62;
+  --text-decoration-color-zinc-700: #8a867d;
   --text-decoration-color-accent: #00628c;
-  --text-decoration-color-success: #0a6b33;
+  --text-decoration-color-success: #0a6530;
   --text-decoration-color-warning: #7a4f00;
   --text-decoration-color-danger: #a80b42;
   --text-decoration-color-warning-300: #8a5a00;
@@ -972,14 +972,14 @@
   --text-decoration-color-reddit: #c23400;
   --text-decoration-color-twitter: #0b6bab;
   --text-decoration-color-over-limit: #c4231a;
-  --text-decoration-color-gray-50: #09090b;
-  --text-decoration-color-gray-100: #18181b;
-  --text-decoration-color-gray-200: #27272a;
-  --text-decoration-color-gray-300: #3f3f46;
-  --text-decoration-color-gray-400: #52525b;
-  --text-decoration-color-gray-500: #5c5c65;
-  --text-decoration-color-gray-600: #6b6b74;
-  --text-decoration-color-gray-700: #9a9aa3;
+  --text-decoration-color-gray-50: #1f1d1a;
+  --text-decoration-color-gray-100: #32302c;
+  --text-decoration-color-gray-200: #3b3934;
+  --text-decoration-color-gray-300: #4a4741;
+  --text-decoration-color-gray-400: #5b5851;
+  --text-decoration-color-gray-500: #66625b;
+  --text-decoration-color-gray-600: #6e6a62;
+  --text-decoration-color-gray-700: #8a867d;
   --text-decoration-color-red-200: var(--color-red-800);
   --text-decoration-color-red-300: var(--color-red-800);
   --text-decoration-color-red-400: var(--color-red-700);
@@ -1048,17 +1048,17 @@
   --text-decoration-color-rose-300: var(--color-rose-800);
   --text-decoration-color-rose-400: var(--color-rose-800);
   --text-decoration-color-rose-500: var(--color-rose-800);
-  --caret-color-white: #18181b;
-  --caret-color-zinc-50: #09090b;
-  --caret-color-zinc-100: #18181b;
-  --caret-color-zinc-200: #27272a;
-  --caret-color-zinc-300: #3f3f46;
-  --caret-color-zinc-400: #52525b;
-  --caret-color-zinc-500: #5c5c65;
-  --caret-color-zinc-600: #6b6b74;
-  --caret-color-zinc-700: #9a9aa3;
+  --caret-color-white: #32302c;
+  --caret-color-zinc-50: #1f1d1a;
+  --caret-color-zinc-100: #32302c;
+  --caret-color-zinc-200: #3b3934;
+  --caret-color-zinc-300: #4a4741;
+  --caret-color-zinc-400: #5b5851;
+  --caret-color-zinc-500: #66625b;
+  --caret-color-zinc-600: #6e6a62;
+  --caret-color-zinc-700: #8a867d;
   --caret-color-accent: #00628c;
-  --caret-color-success: #0a6b33;
+  --caret-color-success: #0a6530;
   --caret-color-warning: #7a4f00;
   --caret-color-danger: #a80b42;
   --caret-color-warning-300: #8a5a00;
@@ -1067,14 +1067,14 @@
   --caret-color-reddit: #c23400;
   --caret-color-twitter: #0b6bab;
   --caret-color-over-limit: #c4231a;
-  --caret-color-gray-50: #09090b;
-  --caret-color-gray-100: #18181b;
-  --caret-color-gray-200: #27272a;
-  --caret-color-gray-300: #3f3f46;
-  --caret-color-gray-400: #52525b;
-  --caret-color-gray-500: #5c5c65;
-  --caret-color-gray-600: #6b6b74;
-  --caret-color-gray-700: #9a9aa3;
+  --caret-color-gray-50: #1f1d1a;
+  --caret-color-gray-100: #32302c;
+  --caret-color-gray-200: #3b3934;
+  --caret-color-gray-300: #4a4741;
+  --caret-color-gray-400: #5b5851;
+  --caret-color-gray-500: #66625b;
+  --caret-color-gray-600: #6e6a62;
+  --caret-color-gray-700: #8a867d;
   --show-on-dark: none;
   --show-on-light: block;
   --flip-on-dark: none;
@@ -1082,59 +1082,177 @@
   --image-edge: rgb(0 0 0 / 0.12);
 }
 
-.light .icon-tile {
+/* Icons keep their full colour; the text beside them darkens. */
+@layer base {
+  .light svg {
+    color: var(--icon-ink, inherit);
+  }
+}
+.light :is(.button, .chip, .on-media, .bg-black, [class*="text-zinc-"], [class~="text-white"], [class~="text-black"]) {
+  --icon-ink: initial;
+}
+.light :is([class~="text-accent"], .chip--soft.chip--accent, [class~="text-accent-soft-foreground"], .button--accent-soft, .menu-item--accent) {
+  --icon-ink: var(--color-accent);
+}
+.light :is([class~="text-success"], .chip--soft.chip--success, [class~="text-success-soft-foreground"], .button--success-soft, .menu-item--success) {
+  --icon-ink: var(--color-success);
+}
+.light :is([class~="text-warning"], .chip--soft.chip--warning, [class~="text-warning-soft-foreground"], .button--warning-soft, .menu-item--warning) {
+  --icon-ink: var(--color-warning);
+}
+.light :is([class~="text-danger"], .chip--soft.chip--danger, [class~="text-danger-soft-foreground"], .button--danger-soft, .menu-item--danger) {
+  --icon-ink: var(--color-danger);
+}
+.light :is([class~="text-red-200"], [class~="text-red-300"], [class~="text-red-400"], [class~="text-red-500"]) {
+  --icon-ink: var(--color-red-500);
+}
+.light :is([class~="text-orange-200"], [class~="text-orange-300"], [class~="text-orange-400"], [class~="text-orange-500"]) {
+  --icon-ink: var(--color-orange-500);
+}
+.light :is([class~="text-amber-200"], [class~="text-amber-300"], [class~="text-amber-400"], [class~="text-amber-500"]) {
+  --icon-ink: var(--color-amber-500);
+}
+.light :is([class~="text-yellow-200"], [class~="text-yellow-300"], [class~="text-yellow-400"], [class~="text-yellow-500"]) {
+  --icon-ink: var(--color-yellow-500);
+}
+.light :is([class~="text-lime-200"], [class~="text-lime-300"], [class~="text-lime-400"], [class~="text-lime-500"]) {
+  --icon-ink: var(--color-lime-500);
+}
+.light :is([class~="text-green-200"], [class~="text-green-300"], [class~="text-green-400"], [class~="text-green-500"]) {
+  --icon-ink: var(--color-green-500);
+}
+.light :is([class~="text-emerald-200"], [class~="text-emerald-300"], [class~="text-emerald-400"], [class~="text-emerald-500"]) {
+  --icon-ink: var(--color-emerald-500);
+}
+.light :is([class~="text-teal-200"], [class~="text-teal-300"], [class~="text-teal-400"], [class~="text-teal-500"]) {
+  --icon-ink: var(--color-teal-500);
+}
+.light :is([class~="text-cyan-200"], [class~="text-cyan-300"], [class~="text-cyan-400"], [class~="text-cyan-500"]) {
+  --icon-ink: var(--color-cyan-500);
+}
+.light :is([class~="text-sky-200"], [class~="text-sky-300"], [class~="text-sky-400"], [class~="text-sky-500"]) {
+  --icon-ink: var(--color-sky-500);
+}
+.light :is([class~="text-blue-200"], [class~="text-blue-300"], [class~="text-blue-400"], [class~="text-blue-500"]) {
+  --icon-ink: var(--color-blue-500);
+}
+.light :is([class~="text-indigo-200"], [class~="text-indigo-300"], [class~="text-indigo-400"], [class~="text-indigo-500"]) {
+  --icon-ink: var(--color-indigo-500);
+}
+.light :is([class~="text-violet-200"], [class~="text-violet-300"], [class~="text-violet-400"], [class~="text-violet-500"]) {
+  --icon-ink: var(--color-violet-500);
+}
+.light :is([class~="text-purple-200"], [class~="text-purple-300"], [class~="text-purple-400"], [class~="text-purple-500"]) {
+  --icon-ink: var(--color-purple-500);
+}
+.light :is([class~="text-fuchsia-200"], [class~="text-fuchsia-300"], [class~="text-fuchsia-400"], [class~="text-fuchsia-500"]) {
+  --icon-ink: var(--color-fuchsia-500);
+}
+.light :is([class~="text-pink-200"], [class~="text-pink-300"], [class~="text-pink-400"], [class~="text-pink-500"]) {
+  --icon-ink: var(--color-pink-500);
+}
+.light :is([class~="text-rose-200"], [class~="text-rose-300"], [class~="text-rose-400"], [class~="text-rose-500"]) {
+  --icon-ink: var(--color-rose-500);
+}
+.light svg:not(.on-media *, .bg-black *) {
+  --picked-ink-depth: 0%;
   --text-color-accent: var(--color-accent);
+  --text-color-success: var(--color-success);
+  --text-color-warning: var(--color-warning);
+  --text-color-danger: var(--color-danger);
+  --text-color-red-200: var(--color-red-500);
   --text-color-red-300: var(--color-red-500);
   --text-color-red-400: var(--color-red-500);
   --text-color-red-500: var(--color-red-500);
+  --text-color-orange-200: var(--color-orange-500);
   --text-color-orange-300: var(--color-orange-500);
   --text-color-orange-400: var(--color-orange-500);
   --text-color-orange-500: var(--color-orange-500);
+  --text-color-amber-200: var(--color-amber-500);
   --text-color-amber-300: var(--color-amber-500);
   --text-color-amber-400: var(--color-amber-500);
   --text-color-amber-500: var(--color-amber-500);
+  --text-color-yellow-200: var(--color-yellow-500);
   --text-color-yellow-300: var(--color-yellow-500);
   --text-color-yellow-400: var(--color-yellow-500);
   --text-color-yellow-500: var(--color-yellow-500);
+  --text-color-lime-200: var(--color-lime-500);
   --text-color-lime-300: var(--color-lime-500);
   --text-color-lime-400: var(--color-lime-500);
   --text-color-lime-500: var(--color-lime-500);
+  --text-color-green-200: var(--color-green-500);
   --text-color-green-300: var(--color-green-500);
   --text-color-green-400: var(--color-green-500);
   --text-color-green-500: var(--color-green-500);
+  --text-color-emerald-200: var(--color-emerald-500);
   --text-color-emerald-300: var(--color-emerald-500);
   --text-color-emerald-400: var(--color-emerald-500);
   --text-color-emerald-500: var(--color-emerald-500);
+  --text-color-teal-200: var(--color-teal-500);
   --text-color-teal-300: var(--color-teal-500);
   --text-color-teal-400: var(--color-teal-500);
   --text-color-teal-500: var(--color-teal-500);
+  --text-color-cyan-200: var(--color-cyan-500);
   --text-color-cyan-300: var(--color-cyan-500);
   --text-color-cyan-400: var(--color-cyan-500);
   --text-color-cyan-500: var(--color-cyan-500);
+  --text-color-sky-200: var(--color-sky-500);
   --text-color-sky-300: var(--color-sky-500);
   --text-color-sky-400: var(--color-sky-500);
   --text-color-sky-500: var(--color-sky-500);
+  --text-color-blue-200: var(--color-blue-500);
   --text-color-blue-300: var(--color-blue-500);
   --text-color-blue-400: var(--color-blue-500);
   --text-color-blue-500: var(--color-blue-500);
+  --text-color-indigo-200: var(--color-indigo-500);
   --text-color-indigo-300: var(--color-indigo-500);
   --text-color-indigo-400: var(--color-indigo-500);
   --text-color-indigo-500: var(--color-indigo-500);
+  --text-color-violet-200: var(--color-violet-500);
   --text-color-violet-300: var(--color-violet-500);
   --text-color-violet-400: var(--color-violet-500);
   --text-color-violet-500: var(--color-violet-500);
+  --text-color-purple-200: var(--color-purple-500);
   --text-color-purple-300: var(--color-purple-500);
   --text-color-purple-400: var(--color-purple-500);
   --text-color-purple-500: var(--color-purple-500);
+  --text-color-fuchsia-200: var(--color-fuchsia-500);
   --text-color-fuchsia-300: var(--color-fuchsia-500);
   --text-color-fuchsia-400: var(--color-fuchsia-500);
   --text-color-fuchsia-500: var(--color-fuchsia-500);
+  --text-color-pink-200: var(--color-pink-500);
   --text-color-pink-300: var(--color-pink-500);
   --text-color-pink-400: var(--color-pink-500);
   --text-color-pink-500: var(--color-pink-500);
+  --text-color-rose-200: var(--color-rose-500);
   --text-color-rose-300: var(--color-rose-500);
   --text-color-rose-400: var(--color-rose-500);
   --text-color-rose-500: var(--color-rose-500);
+}
+
+/* Layers: a card is grey on the page, and what sits inside it is white, then grey again. */
+.light :is([class~="bg-zinc-800/40"], [class~="bg-zinc-800/50"], [class~="bg-zinc-800/60"], [class~="bg-zinc-800/70"], [class~="bg-zinc-800/80"], [class~="bg-zinc-800/90"], [class~="bg-zinc-800/95"]):is(:not([class*="hover:bg-"]), :not(:hover)):not(.on-media, .on-media *, .bg-black *) {
+  background-color: var(--background-color-zinc-800);
+}
+.light :is([class~="bg-zinc-900/40"], [class~="bg-zinc-900/50"], [class~="bg-zinc-900/60"], [class~="bg-zinc-900/70"], [class~="bg-zinc-900/80"], [class~="bg-zinc-900/90"], [class~="bg-zinc-900/95"]):is(:not([class*="hover:bg-"]), :not(:hover)):not(.on-media, .on-media *, .bg-black *) {
+  background-color: var(--background-color-zinc-900);
+}
+.light :is(:is([class^="bg-zinc-800"], [class*=" bg-zinc-800"]), .imessage-from-them):not(.on-media, .on-media *, .bg-black *) {
+  --background-color-zinc-900: #ffffff;
+}
+.light :is([class^="bg-zinc-900"], [class*=" bg-zinc-900"]):not(.on-media, .on-media *, .bg-black *) {
+  --background-color-zinc-800: var(--background-color-zinc-700);
+}
+.light :is(:is([class^="bg-zinc-800"], [class*=" bg-zinc-800"]), .imessage-from-them) :is([class^="bg-zinc-900"], [class*=" bg-zinc-900"]):not(.on-media, .on-media *, .bg-black *) {
+  --background-color-zinc-800: #f2f0ed;
+}
+.light :is(:is([class^="bg-zinc-800"], [class*=" bg-zinc-800"]), :is([class^="bg-zinc-900"], [class*=" bg-zinc-900"])):not(.on-media, .on-media *, .bg-black *) {
+  --field-background: #ffffff;
+  --gaia-field-translucent: #ffffff;
+  --gaia-field-subtle: #ffffff;
+  --field-hover: #fbfaf9;
+  --gaia-field-translucent-hover: #fbfaf9;
+  --gaia-field-subtle-hover: #fbfaf9;
 }
 
 /* Text with no colour of its own inherits the page's, so a dark area inside a light page starts over. */
