@@ -639,3 +639,33 @@ async def test_an_ending_that_arrives_before_the_purchase_is_asked_for_again_onl
     )
 
     assert (answer.status, answer.message) == (status, message)
+
+
+async def test_a_second_account_named_within_a_paid_period_does_not_take_it(
+    pg_engine: AsyncEngine, make_user: MakeUser, apple: FakeApple
+) -> None:
+    """The first account's month is not over, so the plan stays there until it is."""
+    first, second = await make_user(new_object_id()), await make_user(new_object_id())
+    await _notify(apple, first, "SUBSCRIBED", 1)
+
+    recorded = await purchases.record_purchase(second, apple.sign(_bought(second, 2)))
+
+    assert recorded.outcome is ApplePurchaseOutcome.BELONGS_TO_OTHER_ACCOUNT
+    assert await _rows(pg_engine, "SELECT user_id, status FROM subscriptions") == [
+        (first, "active")
+    ]
+
+
+async def test_a_period_apple_made_longer_is_not_a_renewal(
+    pg_engine: AsyncEngine, make_user: MakeUser, apple: FakeApple, captured: MagicMock
+) -> None:
+    user_id = await make_user(new_object_id())
+    await _notify(apple, user_id, "SUBSCRIBED", 1)
+    captured.tracked.reset_mock()
+
+    await purchases.record_purchase(user_id, apple.sign(_bought(user_id, 2, expiresDate=NEXT_ENDS)))
+
+    until = "SELECT next_billing_date FROM subscriptions"
+    assert await _rows(pg_engine, until) == [(ENDS + timedelta(days=30),)]
+    said = [event.args[1].event for event in captured.tracked.call_args_list]
+    assert "subscription:renewed" not in said

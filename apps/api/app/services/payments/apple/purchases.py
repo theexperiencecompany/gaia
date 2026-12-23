@@ -171,19 +171,20 @@ async def _apply(
     owner: str,
 ) -> SubscriptionEventResult:
     """Give the reading to the billing writer, first ending what a former owner still has open."""
+    data = apple_snapshot(purchase, renewal, owner)
     if row is not None and row.user_id != owner and row.status == SubscriptionStatus.ACTIVE:
         await apply_subscription_event(
             SubscriptionEvent(
                 kind=SubscriptionEventKind.EXPIRED,
                 occurred_at=purchase.period_start,
-                data=apple_snapshot(purchase, None, row.user_id),
+                data=data,
             )
         )
     return await apply_subscription_event(
         SubscriptionEvent(
             kind=kind,
             occurred_at=purchase.signed_at,
-            data=apple_snapshot(purchase, renewal, owner),
+            data=data,
         )
     )
 

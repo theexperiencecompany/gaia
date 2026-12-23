@@ -370,7 +370,10 @@ async def test_apples_refunds_and_cancels_count_once_per_real_subscription(
     await _apple_row(USER, "revoked", **ended)
     await _apple_row(USER, "long-ago", **ended)
     await _apple_row(USER, "sandbox", is_test_purchase=True, **ended)
+    await _apple_row(USER, "sandbox-too", is_test_purchase=True, **ended)
     await _apple_row(USER, "turned-off", cancel_at_next_billing_date=True, last_event_at=INSIDE)
+    other = await make_user(new_object_id())
+    await _apple_row(other, "off-too", cancel_at_next_billing_date=True, last_event_at=INSIDE)
     await _apple_row(
         USER,
         "sandbox-off",
@@ -383,9 +386,11 @@ async def test_apples_refunds_and_cancels_count_once_per_real_subscription(
     await _delivery("r2", "REVOKE", subscription_id="revoked")
     await _delivery("r3", "REFUND", subscription_id="long-ago", processed_at=BEFORE)
     await _delivery("r4", "REFUND", subscription_id="sandbox")
+    await _delivery("r4b", "REFUND", subscription_id="sandbox-too")
     await _delivery("r5", "DID_RENEW", subscription_id="turned-off")
 
-    assert (await _signals()).billing["subscription:cancelled"] == 3
+    # One count per kind, so losing any one kind or name changes the total.
+    assert (await _signals()).billing["subscription:cancelled"] == 4
 
 
 async def test_someone_paying_both_sellers_is_one_subscriber_and_a_sandbox_buyer_none(
