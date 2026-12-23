@@ -936,3 +936,43 @@ async def test_an_attach_or_detach_the_engine_never_answers_fails_like_a_call() 
 
     assert attaching.value.args == ("Target.attachToTarget",)
     assert detaching.value.args == ("Target.detachFromTarget",)
+
+
+@pytest.mark.unit
+async def test_what_runs_before_a_write_runs_before_every_command_leaves() -> None:
+    ws = _FakeWebSocket()
+    mux = await _started_mux(ws)
+    sent_by_then: list[int] = []
+    mux.before_write = lambda: sent_by_then.append(len(ws.sent))
+
+    await mux.forward({"id": 1, "method": "Page.navigate"}, lambda _frame: None)
+    call = asyncio.create_task(mux.send_raw("Target.getTargets"))
+    await asyncio.sleep(0)
+
+    assert sent_by_then == [0, 1]
+    await mux.close()
+    with pytest.raises(CdpConnectionClosed):
+        await call
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("forwarded", [True, False])
+async def test_a_connection_owes_a_reply_until_it_is_delivered(forwarded: bool) -> None:
+    ws = _FakeWebSocket()
+    mux = await _started_mux(ws)
+    assert not mux.owes_reply
+
+    if forwarded:
+        await mux.forward({"id": 1, "method": "Page.navigate"}, lambda _frame: None)
+    else:
+        call = asyncio.create_task(mux.send_raw("Target.getTargets"))
+    await _next_write(ws)
+    assert mux.owes_reply
+
+    ws.deliver({"id": ws.sent[-1]["id"], "result": {}})
+    if forwarded:
+        await asyncio.sleep(0)
+    else:
+        await call
+    assert not mux.owes_reply
+    await mux.close()

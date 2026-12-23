@@ -28,6 +28,12 @@ class LeaseRequest(BaseModel):
     seconds: float = Field(gt=0, le=BROWSER_SESSION_LEASE_MAX_SECONDS)
 
 
+class CellRunningRequest(BaseModel):
+    """How long the agent's code may run from now, 0 once it has ended: the page stays awake meanwhile."""
+
+    seconds: float = Field(ge=0, le=BROWSER_SESSION_LEASE_MAX_SECONDS)
+
+
 class CreatedSession(BaseModel):
     """A session the host created: its CDP and live-view websocket URLs and the engine it runs on."""
 

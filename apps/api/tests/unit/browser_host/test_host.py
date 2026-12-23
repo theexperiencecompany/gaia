@@ -1257,3 +1257,98 @@ async def test_a_page_too_busy_to_say_where_it_is_reads_as_nowhere_inside_the_bu
     monkeypatch.setattr(host_mod, "BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS", 0.01)
 
     assert await asyncio.wait_for(host._focused_page_meta(session), 1.0) == (None, None)
+
+
+# --- a session nobody uses sleeps ---
+
+
+@pytest.mark.unit
+async def test_a_chromium_session_sleeps_when_unused_and_counts_requests_without_keeping_bodies(
+    engine: FakeEngine,
+) -> None:
+    host = make_host(StubEngine(kind=BrowserEngine.CHROMIUM), mux=engine)
+
+    session = await host.create_context(None)
+
+    assert session.sleeper is not None
+    assert engine.before_write == session.sleeper.note_use
+    assert engine.pages[session.target_id]["network"] == {
+        "maxTotalBufferSize": 0,
+        "maxResourceBufferSize": 0,
+    }
+    await host.stop()
+
+
+@pytest.mark.unit
+async def test_the_page_sessions_own_requests_reach_its_sleeper(engine: FakeEngine) -> None:
+    host = make_host(StubEngine(kind=BrowserEngine.CHROMIUM), mux=engine)
+    session = await host.create_context(None)
+    assert session.sleeper is not None
+
+    engine.emit(
+        {
+            "method": "Network.requestWillBeSent",
+            "sessionId": session.page_session,
+            "params": {"requestId": "r1"},
+        }
+    )
+
+    assert session.sleeper._requests == {"r1"}
+    await host.stop()
+
+
+@pytest.mark.unit
+async def test_an_obscura_session_never_sleeps_and_can_still_run_cells_and_be_watched(
+    engine: FakeEngine,
+) -> None:
+    host = make_host(StubEngine(kind=BrowserEngine.OBSCURA), mux=engine)
+
+    session = await host.create_context(None)
+
+    assert session.sleeper is None
+    assert "Network.enable" not in engine.methods
+    host.note_cell(session.session_id, 60)
+    with session.watched():
+        pass
+
+
+@pytest.mark.unit
+async def test_a_running_cell_reaches_its_own_sessions_sleeper() -> None:
+    host = make_host(StubEngine(kind=BrowserEngine.CHROMIUM))
+    session, other = await host.create_context(None), await host.create_context(None)
+    session.sleeper, other.sleeper = MagicMock(), MagicMock()
+
+    host.note_cell(session.session_id, 135)
+
+    session.sleeper.note_cell.assert_called_once_with(135)
+    other.sleeper.note_cell.assert_not_called()
+    with pytest.raises(SessionNotFoundError):
+        host.note_cell("gone", 135)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("how", ["disposed", "connection lost", "engine failed", "host stopped"])
+async def test_however_a_session_ends_its_pages_are_woken_first(
+    engine: FakeEngine, spawned: _Spawned, how: str
+) -> None:
+    stub = StubEngine(kind=BrowserEngine.CHROMIUM)
+    host = make_host(stub, mux=engine)
+    session = await host.create_context(None)
+    assert session.sleeper is not None
+    session.sleeper.close()
+    woken_before_the_engine_stopped: list[bool] = []
+    session.sleeper = MagicMock(
+        close=MagicMock(side_effect=lambda: woken_before_the_engine_stopped.append(stub.alive))
+    )
+
+    if how == "disposed":
+        await host.dispose_context(session.session_id)
+    elif how == "connection lost":
+        await engine.close()
+        await spawned.settled(session)
+    elif how == "engine failed":
+        await host._engine_lost(as_engine(stub))
+    else:
+        await host.stop()
+
+    assert woken_before_the_engine_stopped == [True]

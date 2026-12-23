@@ -137,6 +137,9 @@ class FakeMux:
         self.exchange_started = asyncio.Event()
         self._forwarded: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
         self._reply_sinks: list[Sink] = []
+        # What the host's page sleeper reads and sets on a connection (sleeping.py).
+        self.before_write: Callable[[], None] = lambda: None
+        self.owes_reply = False
 
     async def _hang(self) -> None:
         """Never answer, counting the calls left hanging."""
@@ -415,6 +418,10 @@ class FakeEngine(FakeMux):
                 "browserContextId": page["context"],
             }
         }
+
+    def _Network_enable(self, params: dict[str, Any], session_id: str | None) -> dict[str, Any]:
+        self._page_for(session_id)["network"] = params
+        return {}
 
     def _Page_enable(self, params: dict[str, Any], session_id: str | None) -> dict[str, Any]:
         self._page_for(session_id)

@@ -14,7 +14,9 @@ from __future__ import annotations
 import asyncio
 from collections import Counter
 from collections.abc import Awaitable, Callable
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
+from functools import partial
 import secrets
 from typing import Any
 import uuid
@@ -41,6 +43,8 @@ from app.browser_host.engine import (
 from app.browser_host.gate_records import GateRecord, SecretDocument
 from app.browser_host.memory import memory_usage_mb
 from app.browser_host.metrics import SessionMetrics
+from app.browser_host.page_processes import session_page_processes
+from app.browser_host.sleeping import PageSleeper
 from app.browser_host.storage import dump_storage_state, seed_storage_state
 from app.browser_host.wire import HealthResponse, SessionInfo
 from app.config.browser_host_settings import browser_host_settings
@@ -65,6 +69,8 @@ _ADMISSION_WAIT_SECONDS = 5.0
 # A context lives exactly as long as its session's connection: Chromium disposes
 # it when that connection drops, so no failure path can leave one behind.
 _CTX_OPTS: dict[str, Any] = {"disposeOnDetach": True}
+# The host only counts requests in flight, so the page's process buffers no response for it.
+_KEEP_NO_BODIES: dict[str, Any] = {"maxTotalBufferSize": 0, "maxResourceBufferSize": 0}
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,6 +109,8 @@ class HostSession:
     pointer_moved: asyncio.Event = field(default_factory=asyncio.Event)
     lease: asyncio.TimerHandle | None = None
     connection_watch: asyncio.Task[None] | None = None
+    # Stops the pages' processes while nobody uses them; None on Obscura, whose pages have none.
+    sleeper: PageSleeper | None = None
     metrics: SessionMetrics = field(default_factory=SessionMetrics)
     # What the CDP gate stopped and the exact actions since permitted (proxy_gate.py).
     gate: GateRecord = field(default_factory=GateRecord)
@@ -117,6 +125,22 @@ class HostSession:
         self.pointer = AgentPointer(x=x, y=y, clicks=clicks)
         moved, self.pointer_moved = self.pointer_moved, asyncio.Event()
         moved.set()
+
+    def watched(self) -> AbstractContextManager[None]:
+        """Keep the page running while a person watches it live."""
+        return nullcontext() if self.sleeper is None else self.sleeper.watched()
+
+    def end_timers(self) -> None:
+        """Cancel the lease and wake the pages for good, so they act on being closed."""
+        self.cancel_lease()
+        if self.sleeper is not None:
+            self.sleeper.close()
+
+    def cancel_lease(self) -> None:
+        """Stop the lease from running out."""
+        if self.lease is not None:
+            self.lease.cancel()
+            self.lease = None
 
 
 class AtCapacityError(RuntimeError):
@@ -227,7 +251,7 @@ class BrowserHost:
         """Tear everything down: sessions' timers and watchers, then every engine."""
         self._stopping.set()
         for session in list(self._sessions.values()):
-            self._cancel_lease(session)
+            session.end_timers()
             if session.connection_watch is not None:
                 session.connection_watch.cancel()
         async with self._engine_lock:
@@ -281,6 +305,8 @@ class BrowserHost:
             raise
         self._arm_lease(session, BROWSER_SESSION_LEASE_SECONDS)
         session.connection_watch = asyncio.create_task(self._watch_connection(session))
+        if session.sleeper is not None:
+            session.sleeper.start()
         self.sample_resources(session.session_id)
         log.set(browser={"session_id": session.session_id, "operation": "create"})
         log.info(f"{LogTag.BROWSER} browser context created")
@@ -301,13 +327,23 @@ class BrowserHost:
                 mux, "Target.createTarget", {"url": "about:blank", "browserContextId": context_id}
             )
         ).target_id
+        sleeper = (
+            PageSleeper(mux, partial(session_page_processes, engine, context_id))
+            if engine.kind is BrowserEngine.CHROMIUM
+            else None
+        )
         page_session = await cdp_attach(
-            mux, target_id, _ignore_host_page_events, timeout=BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS
+            mux,
+            target_id,
+            _ignore_host_page_events if sleeper is None else sleeper.note_page_event,
+            timeout=BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS,
         )
         # Chromium runs a session's init scripts only once Page is enabled on it.
         await cdp_call(mux, "Page.enable", session_id=page_session)
         if storage_state:
             await seed_storage_state(mux, context_id, page_session, storage_state)
+        if sleeper is not None:
+            await cdp_call(mux, "Network.enable", _KEEP_NO_BODIES, session_id=page_session)
         return HostSession(
             session_id=uuid.uuid4().hex,
             context_id=context_id,
@@ -318,6 +354,7 @@ class BrowserHost:
             cdp_token=secrets.token_urlsafe(),
             live_token=secrets.token_urlsafe(),
             focused_target_id=target_id,
+            sleeper=sleeper,
             metrics=SessionMetrics(page_count=1),
         )
 
@@ -325,7 +362,7 @@ class BrowserHost:
         """Dump the context's storage_state, then dispose it. Returns the dump."""
         session = self.session(session_id)
         # The caller is releasing it now; an expiry must not dispose it under the dump.
-        self._cancel_lease(session)
+        session.cancel_lease()
         self.sample_resources(session_id)
         state: StorageState | None = None
         try:
@@ -349,6 +386,12 @@ class BrowserHost:
     def renew_lease(self, session_id: str, seconds: float) -> None:
         """Hold the session for seconds from now: the lifetime of the record it backs."""
         self._arm_lease(self.session(session_id), seconds)
+
+    def note_cell(self, session_id: str, seconds: float) -> None:
+        """Keep the pages running while the agent's code does, at most seconds from now; 0 once it ended."""
+        sleeper = self.session(session_id).sleeper
+        if sleeper is not None:
+            sleeper.note_cell(seconds)
 
     def get(self, session_id: str) -> HostSession | None:
         """Return the live session, or None if unknown or gone."""
@@ -453,13 +496,8 @@ class BrowserHost:
         )
 
     def _arm_lease(self, session: HostSession, seconds: float) -> None:
-        self._cancel_lease(session)
+        session.cancel_lease()
         session.lease = asyncio.get_running_loop().call_later(seconds, self._lease_expired, session)
-
-    def _cancel_lease(self, session: HostSession) -> None:
-        if session.lease is not None:
-            session.lease.cancel()
-            session.lease = None
 
     def _lease_expired(self, session: HostSession) -> None:
         session.lease = None
@@ -483,7 +521,7 @@ class BrowserHost:
                 return
             del self._sessions[session.session_id]
             self._slot_freed.notify_all()
-        self._cancel_lease(session)
+        session.end_timers()
         await self._close_session_connection(session)
         log.set(browser={"session_id": session.session_id, "operation": how.value})
         log.set_ns("browser", metrics=session.metrics.snapshot())
@@ -587,7 +625,7 @@ class BrowserHost:
                 del self._sessions[session.session_id]
             self._slot_freed.notify_all()
         for session in dead:
-            self._cancel_lease(session)
+            session.end_timers()
         async with self._engine_lock:
             self._retiring.discard(engine)
             # Killed first, so its sessions' sockets drop at once instead of awaiting a frozen peer.
