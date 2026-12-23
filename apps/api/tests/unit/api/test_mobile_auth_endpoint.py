@@ -12,6 +12,7 @@ from app.api.v1.endpoints.mobile_auth import (
     QrClaimRequest,
     claim_qr_login,
     create_qr_login,
+    unlink_mobile_device,
 )
 from app.constants.auth import WOS_SESSION_COOKIE
 from app.models.device_token_models import PlatformType
@@ -25,6 +26,7 @@ pytestmark = pytest.mark.unit
 _QR_URL = "/api/v1/mobile-auth/qr"
 _CLAIM_URL = "/api/v1/mobile-auth/qr/claim"
 _RECORD_LINK = "app.api.v1.endpoints.mobile_auth.mobile_devices_repository.record_link"
+_UNLINK = "app.api.v1.endpoints.mobile_auth.unlink_phone"
 _WEB_SESSION = "sealed-web-session"
 _PHONE = {"device_id": "install-1", "device_name": "Test iPhone", "platform": "ios"}
 # 24 random bytes in unpadded base64.
@@ -176,3 +178,26 @@ class TestQrSignIn:
         response = await client.post(_CLAIM_URL, json={"code": await _new_code(client)})
 
         assert response.status_code == 422
+
+
+class TestUnlink:
+    async def test_the_owner_unlinks_their_phone_and_the_log_names_both(self) -> None:
+        with patch(_UNLINK, AsyncMock(return_value=True)) as unlink:
+            async with captured_wide_event() as live:
+                unlinked = await unlink_mobile_device("phone-1", FAKE_USER)
+                event = dict(live)
+
+        assert unlinked.ok is True
+        unlink.assert_awaited_once_with("phone-1", FAKE_USER.user_id)
+        assert (event["operation"], event["device_id"]) == ("mobile_device_unlink", "phone-1")
+        assert event["user"] == {"id": FAKE_USER.user_id}
+
+    async def test_a_phone_that_is_not_theirs_is_not_found(self, client: AsyncClient) -> None:
+        with patch(_UNLINK, AsyncMock(return_value=False)):
+            response = await client.delete("/api/v1/mobile-auth/devices/phone-1")
+
+        assert response.status_code == 404
+        assert _refusal(response) == {
+            "code": "device_not_found",
+            "message": "That device is not linked to this account.",
+        }
