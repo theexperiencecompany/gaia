@@ -41,6 +41,8 @@ def _qr_key(code: str) -> str:
 
 
 class QrCreateResponse(BaseModel):
+    """A fresh sign-in code for the web to show, and how many seconds it lives."""
+
     code: str
     expires_in: int
 
@@ -68,6 +70,8 @@ class PhoneLinkResponse(BaseModel):
 
 
 class QrUser(BaseModel):
+    """The account a code signs in to, as kept in Redis and returned to the phone."""
+
     user_id: str
     email: str
     name: str = ""
@@ -75,11 +79,15 @@ class QrUser(BaseModel):
 
 
 class QrClaimResponse(BaseModel):
+    """The phone's own token and the account it is signed in to."""
+
     token: str
     user: QrUser
 
 
 class QrDevice(BaseModel):
+    """One linked phone, as Settings lists it."""
+
     id: str
     name: str
     model: str | None = None
@@ -90,10 +98,14 @@ class QrDevice(BaseModel):
 
 
 class QrDevicesResponse(BaseModel):
+    """The user's linked phones."""
+
     devices: list[QrDevice]
 
 
 class QrUnlinkResponse(BaseModel):
+    """Whether the phone was unlinked."""
+
     ok: bool
 
 
