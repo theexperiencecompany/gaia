@@ -3241,7 +3241,7 @@ export interface paths {
         post?: never;
         /**
          * Unlink Mobile Device
-         * @description Unlink a phone; its bearer token stops authenticating on the next request.
+         * @description Unlink a phone: its bearer token and its pushes stop at once.
          */
         delete: operations["mobile_auth_unlink_mobile_device"];
         options?: never;
@@ -15674,6 +15674,8 @@ export interface components {
             /** Phase */
             phase: string | null;
             preferences: components["schemas"]["OnboardingPreferences"];
+            /** Steps Reached */
+            steps_reached?: components["schemas"]["OnboardingStep"][];
         };
         /**
          * OnboardingStep
@@ -17095,9 +17097,9 @@ export interface components {
         PushTokenRequest: {
             /**
              * Device Id
-             * @description Optional device identifier
+             * @description The phone's install id, the one it was linked with
              */
-            device_id?: string | null;
+            device_id: string;
             /** @description Device platform (ios or android) */
             platform: components["schemas"]["PlatformType"];
             /**

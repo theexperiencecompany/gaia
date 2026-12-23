@@ -432,14 +432,14 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         )
         stored = await self._one(statement)
         if stored is not None:
-            await self._after_write([stored], [])
+            await self._after_write([stored])
         return stored
 
     async def _refresh(self, user_id: str) -> UserDocument | None:
         """Read the user as this unit left it and refresh its cache on commit: a child write's tail."""
         stored = await self._fetch(user_id)
         if stored is not None:
-            await self._after_write([stored], [])
+            await self._after_write([stored])
         return stored
 
     async def _lock_user(self, user_id: str) -> None:
@@ -497,7 +497,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         )
         created = await self._one(claim)
         if created is not None:
-            await self._after_write([created], [])
+            await self._after_write([created])
             return created, True
         existing = await self._find_one(UserRow.email == canonical_email(doc.email))
         if existing is None:
@@ -1082,26 +1082,6 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         await self._lock_user(user_id)
         await self._rowcount(event)
         await self._refresh(user_id)
-
-    async def claim_limit_email_slot(self, user_id: str, *, stale_before: datetime) -> bool:
-        """Take the weekly limit-email slot; False when it is already taken.
-
-        One conditional UPDATE matches only a user whose marker is missing or older than
-        stale_before, so exactly one caller wins.
-        """
-        claimed = await self._set(
-            user_id,
-            {"last_limit_email_sent": _now()},
-            or_(
-                UserRow.last_limit_email_sent.is_(None),
-                UserRow.last_limit_email_sent < stale_before,
-            ),
-        )
-        return claimed is not None
-
-    async def release_limit_email_slot(self, user_id: str, previous: datetime | None) -> None:
-        """Put the weekly marker back after a claimed send failed, so the week is not burned."""
-        await self._set(user_id, {"last_limit_email_sent": previous})
 
     async def record_activity_tier_promotion(
         self, user_id: str, tier: str, lower_tiers: list[str]

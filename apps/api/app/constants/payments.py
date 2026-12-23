@@ -45,6 +45,11 @@ SOLD_BY_APPLE_MESSAGE = "Apple manages this subscription. Change or cancel it wi
 
 NO_USER_MESSAGE = "Could not identify the user, so their billing state is unavailable."
 
+#: What the billing tools say where no plan is sold (a self-hosted server).
+NO_PLANS_HERE_MESSAGE = (
+    "Everything is included on this server: there is no plan to buy and nothing to pay for."
+)
+
 #: Everything a checkout opened outside production prefills. The country
 #: matters: Dodo's test card (4242 4242 4242 4242) is a US Visa, and the
 #: Indian rail (chosen by the developer's IP) declines it.
