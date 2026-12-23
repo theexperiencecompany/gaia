@@ -21,6 +21,7 @@ from app.models.conversation_log_models import Notice, NoticeLink
 from app.models.notification.details_models import (
     AgentMessageNotification,
     ApprovalNotification,
+    BriefEditionNotification,
     BriefNoteNotification,
     BrowserStepNotification,
     DormantTodosNotification,
@@ -177,12 +178,16 @@ async def test_only_a_browser_step_carries_its_link() -> None:
 
 
 async def test_an_edition_is_headed_by_its_headline() -> None:
-    details = MagicMock(kind=NotificationKind.BRIEFING_DAILY)
-    request = _request(TODO, body="Two meetings, then a clear afternoon\n\nPriya moved 3 PM.")
+    edition = BriefEditionNotification.model_construct(
+        kind=NotificationKind.BRIEFING_DAILY, brief_url="https://x.test/b"
+    )
+    body = "Two meetings, then a clear afternoon\n\nPriya moved 3 PM.\n\nGym at 6."
 
-    assert push._words(request, details.kind) == (
+    sent = await _push(_request(edition, body=body))
+
+    assert (sent.title, sent.body) == (
         "Two meetings, then a clear afternoon",
-        "Priya moved 3 PM.",
+        "Priya moved 3 PM.\nGym at 6.",
     )
 
 
@@ -229,6 +234,7 @@ async def test_how_loud_it_is_follows_its_kind_its_urgency_and_the_users_quiet_h
     sent = await _push(_request(details, message_class=message_class))
 
     assert (sent.loudness, sent.channel) == (loudness, channel)
+    assert all(call.args == ("u1",) for call in quiet.await_args_list)
     assert sent.sound is (loudness is not Loudness.QUIET)
 
 
@@ -254,6 +260,7 @@ class World:
     """What delivering touches: the user's phones, the standing chat and the job queue."""
 
     phones: MagicMock
+    ports: MagicMock
     find_chat: AsyncMock
     log_notice: AsyncMock
     enqueue: AsyncMock
@@ -272,10 +279,12 @@ def world(fake_redis: FakeRedis) -> Iterator[World]:
         patch.object(push, "device_token_repository", phones),
         patch.object(push, "conversation_repository", conversations),
         patch.object(push, "log_in_system_conversation", log_notice),
-        patch.object(push, "runtime_ports"),
+        patch.object(push, "runtime_ports") as ports,
         patch.object(push.RedisPoolManager, "get_pool", AsyncMock(return_value=pool)),
     ):
-        yield World(phones, conversations.find_system_conversation, log_notice, pool.enqueue_job)
+        yield World(
+            phones, ports, conversations.find_system_conversation, log_notice, pool.enqueue_job
+        )
 
 
 async def _deliver(request: NotificationRequest) -> ChannelDeliveryStatus:
@@ -310,7 +319,9 @@ async def test_the_push_opens_the_standing_chat_its_message_was_logged_in(
     )
     world.find_chat.assert_awaited_once_with("u1", "from_gaia")
     assert world.log_notice.await_args is not None
-    _, chat, notice = world.log_notice.await_args.args
+    ports, chat, notice = world.log_notice.await_args.args
+    assert ports is world.ports.return_value
+    world.phones.list_active_tokens.assert_awaited_once_with("u1")
     assert tuple(chat) == ("u1", "From GAIA", "from_gaia", existing, None)
     assert notice.id == "notice:n1"
     (sent,) = world.sent()
@@ -318,6 +329,23 @@ async def test_the_push_opens_the_standing_chat_its_message_was_logged_in(
     assert world.enqueue.await_args is not None
     assert world.enqueue.await_args.args[0] == "send_push"
     assert world.enqueue.await_args.kwargs["_job_id"] == "push:n1"
+
+
+async def test_two_first_messages_at_once_share_one_chat(
+    world: World, fake_redis: FakeRedis
+) -> None:
+    held: list[int] = []
+
+    async def log_notice(*_: object) -> MagicMock:
+        held.append(await fake_redis.exists("from_gaia_chat:u1"))
+        return MagicMock(conversation_id="from-gaia")
+
+    world.log_notice.side_effect = log_notice
+
+    await _deliver(_request(TODO))
+
+    assert held == [1]
+    assert await fake_redis.exists("from_gaia_chat:u1") == 0
 
 
 async def test_an_approval_is_not_repeated_in_the_standing_chat(world: World) -> None:
@@ -337,4 +365,5 @@ async def test_a_burst_makes_one_sound_and_never_hushes_what_must_interrupt(
     await _deliver(_request(REMINDER, message_class=ProactiveMessageClass.USER_TIMED))
 
     assert [message.sound for message in world.sent()] == [False, True, False, True]
+    assert await fake_redis.get("push_sound:u1") == "1"
     assert 0 < await fake_redis.ttl("push_sound:u1") <= 60

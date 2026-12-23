@@ -28,6 +28,8 @@ def test_formatting_goes_and_the_words_stay(markdown: str, words: str) -> None:
         ("Price dropped again", 14, "Price dropped…"),
         ("Price dropped again", 13, "Price…"),
         ("Price dropped again", 8, "Price…"),
+        ("Price dropped again today", 22, "Price dropped again…"),
+        ("Price  dropped", 7, "Price…"),
         ("Supercalifragilistic", 6, "Super…"),
     ],
 )
