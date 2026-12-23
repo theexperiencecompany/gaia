@@ -1,4 +1,5 @@
 import { isKnownNeed, questions } from "../constants";
+import { isPreviewPlatform } from "../constants/platformPreviewMessages";
 import type { OnboardingState } from "./types";
 
 // v3 = the paid-first flow. A bumped key stops a half-finished v2 run from
@@ -25,6 +26,7 @@ interface PersistedShape {
   paidRevealAcked: boolean;
   platformsConfirmed: boolean;
   connectedPlatform: string | null;
+  preferredPlatform?: string | null;
 }
 
 function pick(state: OnboardingState): PersistedShape {
@@ -37,6 +39,7 @@ function pick(state: OnboardingState): PersistedShape {
     paidRevealAcked: state.paidRevealAcked,
     platformsConfirmed: state.platformsConfirmed,
     connectedPlatform: state.connectedPlatform,
+    preferredPlatform: state.preferredPlatform,
   };
 }
 
@@ -65,18 +68,25 @@ export function loadPersisted(userId: string): Partial<OnboardingState> | null {
       platformsConfirmed:
         parsed.platformsConfirmed ?? !!parsed.connectedPlatform,
       connectedPlatform: parsed.connectedPlatform ?? null,
+      preferredPlatform:
+        parsed.preferredPlatform && isPreviewPlatform(parsed.preferredPlatform)
+          ? parsed.preferredPlatform
+          : null,
     };
   } catch {
     return null;
   }
 }
 
-export function savePersisted(userId: string, state: OnboardingState): void {
-  if (typeof window === "undefined") return;
+/** Returns whether the draft was stored: persistence is best-effort, and callers may hold the only other copy. */
+export function savePersisted(userId: string, state: OnboardingState): boolean {
+  if (typeof window === "undefined") return false;
   try {
     localStorage.setItem(storageKey(userId), JSON.stringify(pick(state)));
+    return true;
   } catch {
-    // localStorage unavailable (private mode, quota, etc.) — persistence is best-effort.
+    // localStorage unavailable (private mode, quota, etc.)
+    return false;
   }
 }
 

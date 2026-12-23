@@ -195,6 +195,16 @@ SUPPORT_EMAIL_RETRY_DELAY = timedelta(seconds=30)
 # Delays double from the first (30s, 1m, 2m, 4m, 8m): about 15 minutes of provider outage is covered.
 SUPPORT_EMAIL_MAX_TRIES = 6
 
+# A guest who paid but has no account yet: one email soon after paying, then two reminders.
+# The first wait lets whoever signs up straight from the checkout never see one.
+GUEST_CLAIM_EMAIL_DELAYS = (timedelta(minutes=10), timedelta(days=1), timedelta(days=3))
+GUEST_CLAIM_EMAIL_TASK = "send_guest_claim_email"
+# Keyed on the payment, so Dodo redelivering its webhook queues and sends each email once.
+GUEST_CLAIM_EMAIL_JOB_ID_TEMPLATE = "guestclaim:{payment_id}:{attempt}"
+GUEST_CLAIM_EMAIL_IDEMPOTENCY_KEY_TEMPLATE = "guest-claim-email:{payment_id}:{attempt}"
+GUEST_CLAIM_EMAIL_RETRY_DELAY = timedelta(seconds=30)
+GUEST_CLAIM_EMAIL_MAX_TRIES = 6
+
 # Email profile previews (email links in chat markdown)
 MAILTO_PREFIX = "mailto:"
 EMAIL_PROFILE_CACHE_TTL_SECONDS = 24 * 60 * 60

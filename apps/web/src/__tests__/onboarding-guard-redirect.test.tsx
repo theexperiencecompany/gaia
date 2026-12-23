@@ -35,6 +35,11 @@ vi.mock("@/features/pricing/hooks/useEntitlement", () => ({
 
 import { useOnboardingGuard } from "@/features/auth/hooks/useOnboardingGuard";
 import {
+  addGuestCheckoutProof,
+  clearGuestCheckout,
+  setGuestCheckoutStatus,
+} from "@/features/pricing/lib/guestCheckout";
+import {
   clearPendingCheckout,
   writePendingCheckout,
 } from "@/features/pricing/lib/pendingCheckout";
@@ -53,6 +58,7 @@ describe("useOnboardingGuard", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     clearPendingCheckout();
+    clearGuestCheckout();
     useEntitlement.mockReturnValue("entitled");
     usePathname.mockReturnValue("/onboarding");
   });
@@ -130,6 +136,20 @@ describe("useOnboardingGuard", () => {
 
     renderHook(() => useOnboardingGuard());
 
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it("claims a guest payment first, until that checkout is set aside", () => {
+    addGuestCheckoutProof({ sessionId: "cks", claimToken: "token" }, "open");
+    useEntitlement.mockReturnValue("never_subscribed");
+    useCurrentUser.mockReturnValue(completedUser());
+
+    renderHook(() => useOnboardingGuard());
+    expect(redirect).toHaveBeenCalledExactlyOnceWith("/welcome", "replace");
+
+    redirect.mockClear();
+    setGuestCheckoutStatus("setAside");
+    renderHook(() => useOnboardingGuard());
     expect(redirect).not.toHaveBeenCalled();
   });
 

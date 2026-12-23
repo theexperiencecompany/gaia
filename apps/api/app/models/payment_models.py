@@ -48,6 +48,8 @@ class PlanDuration(StrEnum):
 
 PAYMENT_RESULT_PATH = "/payment/success"
 ONBOARDING_CHECKOUT_RETURN_PATH = "/onboarding?checkout=returned"
+# Where Dodo sends a visitor who paid before having an account: they sign up there.
+GUEST_CHECKOUT_RETURN_PATH = "/welcome"
 
 
 class CheckoutSource(StrEnum):
@@ -65,6 +67,7 @@ class CheckoutSource(StrEnum):
     PAYMENT_RETRY = "payment_retry"
     CHECKOUT_RESUME = "checkout_resume"
     ONBOARDING = "onboarding"
+    DEMO = "demo"
 
     @property
     def return_path(self) -> str:
@@ -376,6 +379,30 @@ class VerifyPaymentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     subscription_id: str | None = None
+
+
+class GuestCheckoutResponse(ResponseModel):
+    """A checkout minted for a visitor with no account, and the token that claims it."""
+
+    checkout_session_id: str = Field(..., description="Dodo checkout session ID")
+    checkout_url: str = Field(..., description="Hosted checkout URL")
+    claim_token: str = Field(
+        ...,
+        description="Shown once; the browser keeps it and sends it to the claim after sign-up",
+    )
+
+
+class ClaimGuestCheckoutRequest(BaseModel):
+    """Proof that the signed-in user is the visitor who paid for this checkout."""
+
+    checkout_session_id: str | None = Field(
+        None,
+        min_length=1,
+        description="Dodo checkout session ID; absent when claiming from the emailed link",
+    )
+    claim_token: str = Field(
+        ..., min_length=1, description="The token guest checkout returned, or the emailed link's"
+    )
 
 
 class PaymentVerificationResponse(BaseModel):

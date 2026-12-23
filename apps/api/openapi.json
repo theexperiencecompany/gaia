@@ -6233,10 +6233,40 @@
           "pricing_card",
           "payment_retry",
           "checkout_resume",
-          "onboarding"
+          "onboarding",
+          "demo"
         ],
         "title": "CheckoutSource",
         "type": "string"
+      },
+      "ClaimGuestCheckoutRequest": {
+        "description": "Proof that the signed-in user is the visitor who paid for this checkout.",
+        "properties": {
+          "checkout_session_id": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dodo checkout session ID; absent when claiming from the emailed link",
+            "title": "Checkout Session Id"
+          },
+          "claim_token": {
+            "description": "The token guest checkout returned, or the emailed link's",
+            "minLength": 1,
+            "title": "Claim Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "claim_token"
+        ],
+        "title": "ClaimGuestCheckoutRequest",
+        "type": "object"
       },
       "CliInstallCommands": {
         "description": "The GAIA CLI's install command per package manager.",
@@ -13224,6 +13254,33 @@
           }
         },
         "title": "GoogleSheetsNewSheetConfig",
+        "type": "object"
+      },
+      "GuestCheckoutResponse": {
+        "description": "A checkout minted for a visitor with no account, and the token that claims it.",
+        "properties": {
+          "checkout_session_id": {
+            "description": "Dodo checkout session ID",
+            "title": "Checkout Session Id",
+            "type": "string"
+          },
+          "checkout_url": {
+            "description": "Hosted checkout URL",
+            "title": "Checkout Url",
+            "type": "string"
+          },
+          "claim_token": {
+            "description": "Shown once; the browser keeps it and sends it to the claim after sign-up",
+            "title": "Claim Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "checkout_session_id",
+          "checkout_url",
+          "claim_token"
+        ],
+        "title": "GuestCheckoutResponse",
         "type": "object"
       },
       "HILPreferencesResponse": {
@@ -50497,6 +50554,130 @@
           }
         },
         "summary": "Get Discount Codes Endpoint",
+        "tags": [
+          "Payments"
+        ]
+      }
+    },
+    "/api/v1/payments/guest-checkout": {
+      "post": {
+        "description": "Mint a Pro checkout for a visitor who has no account yet; they sign up after paying.\n\nUnauthenticated on purpose. The claim token in the reply is the only way to attach\nthe paid subscription to an account later.",
+        "operationId": "payments_create_guest_checkout_endpoint",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCheckoutSessionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestCheckoutResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Create Guest Checkout Endpoint",
+        "tags": [
+          "Payments"
+        ]
+      }
+    },
+    "/api/v1/payments/guest-checkout/claim": {
+      "post": {
+        "description": "Attach a guest checkout the signed-in user paid for before signing up.",
+        "operationId": "payments_claim_guest_checkout_endpoint",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaimGuestCheckoutRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentVerificationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Claim Guest Checkout Endpoint",
         "tags": [
           "Payments"
         ]

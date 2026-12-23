@@ -9,6 +9,17 @@ import { canSubmitNeeds, isAtNeedsCap } from "./derive";
 import { initialState } from "./initial";
 import type { Action, OnboardingState } from "./types";
 
+/** The next question with no answer yet: a /demo link can carry a later one in before an earlier one is asked. */
+function nextQuestionIndex(
+  current: number,
+  responses: OnboardingState["responses"],
+): number {
+  let next = current + 1;
+  while (next < questions.length && responses[questions[next].fieldName])
+    next += 1;
+  return next;
+}
+
 export function reducer(
   state: OnboardingState,
   action: Action,
@@ -18,11 +29,11 @@ export function reducer(
       return { ...state, draftChoice: action.value };
 
     case "answer": {
-      const isLast = state.questionIndex >= questions.length - 1;
+      const responses = { ...state.responses, [action.field]: action.value };
       return {
         ...state,
-        responses: { ...state.responses, [action.field]: action.value },
-        questionIndex: isLast ? questions.length : state.questionIndex + 1,
+        responses,
+        questionIndex: nextQuestionIndex(state.questionIndex, responses),
         draftChoice: null,
       };
     }
@@ -60,7 +71,10 @@ export function reducer(
     // what the backend contract requires, so it lives with the transition.
     case "submitNeeds":
       if (!canSubmitNeeds(state)) return state;
-      return { ...state, questionIndex: state.questionIndex + 1 };
+      return {
+        ...state,
+        questionIndex: nextQuestionIndex(state.questionIndex, state.responses),
+      };
 
     case "preferencesPersisted":
       return { ...state, preferencesPersisted: true };

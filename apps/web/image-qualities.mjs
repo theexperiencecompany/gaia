@@ -5,7 +5,4 @@
 
 export const DEFAULT_IMAGE_QUALITY = 75;
 
-/** Full-bleed wallpapers: at 1920px the default quality's JPEG fallback passes 200 KB. */
-export const WALLPAPER_IMAGE_QUALITY = 60;
-
-export const IMAGE_QUALITIES = [WALLPAPER_IMAGE_QUALITY, DEFAULT_IMAGE_QUALITY];
+export const IMAGE_QUALITIES = [DEFAULT_IMAGE_QUALITY];

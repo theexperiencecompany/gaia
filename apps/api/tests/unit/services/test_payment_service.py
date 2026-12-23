@@ -646,6 +646,8 @@ class TestCreateSubscription:
 
         call_kwargs = mock_dodo_client.checkout_sessions.create.call_args[1]
         assert call_kwargs["discount_code"] == "SAVE20"
+        # The webhook finds the paying user by this id, so a checkout without it pays for nobody.
+        assert call_kwargs["metadata"] == {"user_id": FAKE_USER_ID, "product_id": "prod_abc123"}
 
     async def test_the_checkout_renders_dark_whatever_the_os_theme(
         self,
@@ -1743,7 +1745,7 @@ class TestVerifyPaymentCompletion:
         # getattr default makes that the quiet "no subscription" path, not an
         # AttributeError swallowed into the Dodo-failure warning.
         mock_dodo_client.payments = SimpleNamespace(
-            retrieve=self._exact_retrieve("pay_123", SimpleNamespace())
+            retrieve=self._exact_retrieve("pay_123", SimpleNamespace(subscription_id=None))
         )
 
         with patch("app.services.payments.payment_service.log") as mock_log:

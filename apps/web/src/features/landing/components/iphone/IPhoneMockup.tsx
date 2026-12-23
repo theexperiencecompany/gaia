@@ -17,12 +17,22 @@ export interface IPhoneMockupProps {
   homeIndicator?: boolean;
   /** Tint the home indicator. "auto" picks based on screen background brightness */
   homeIndicatorTone?: "auto" | "light" | "dark";
+  /**
+   * Draw the screen's content behind the status bar and home indicator, as a
+   * chat with a wallpaper does; the content reads the insets from
+   * `--screen-inset-top` / `--screen-inset-bottom`.
+   */
+  edgeToEdge?: boolean;
   /** Outer chassis className overrides */
   className?: string;
   /** Inner screen className overrides */
   screenClassName?: string;
   children?: React.ReactNode;
 }
+
+const STATUS_BAR_HEIGHT = 54;
+/** Room under the content for the home indicator bar. */
+const HOME_INDICATOR_SPACE = 22;
 
 /**
  * Realistic iPhone (Pro) mockup with Dynamic Island, side buttons,
@@ -36,6 +46,7 @@ export function IPhoneMockup({
   hideStatusBar = false,
   homeIndicator = true,
   homeIndicatorTone = "auto",
+  edgeToEdge = false,
   className,
   screenClassName,
   children,
@@ -125,8 +136,11 @@ export function IPhoneMockup({
 
         {!hideStatusBar && (
           <div
-            className="relative z-10 flex shrink-0 items-center justify-between"
-            style={{ height: 54, padding: "0 26px" }}
+            className={cn(
+              "z-10 flex shrink-0 items-center justify-between",
+              edgeToEdge ? "absolute inset-x-0 top-0" : "relative",
+            )}
+            style={{ height: STATUS_BAR_HEIGHT, padding: "0 26px" }}
           >
             <span
               style={{
@@ -154,10 +168,18 @@ export function IPhoneMockup({
         )}
 
         <div
-          className="relative z-0 flex min-h-0 flex-1 flex-col"
-          style={{
-            paddingBottom: homeIndicator ? 22 : 0,
-          }}
+          className={cn(
+            "z-0 flex min-h-0 flex-col",
+            edgeToEdge ? "absolute inset-0" : "relative flex-1",
+          )}
+          style={
+            edgeToEdge
+              ? ({
+                  "--screen-inset-top": `${hideStatusBar ? 0 : STATUS_BAR_HEIGHT}px`,
+                  "--screen-inset-bottom": `${homeIndicator ? HOME_INDICATOR_SPACE : 0}px`,
+                } as React.CSSProperties)
+              : { paddingBottom: homeIndicator ? HOME_INDICATOR_SPACE : 0 }
+          }
         >
           {children}
         </div>

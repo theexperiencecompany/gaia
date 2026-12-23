@@ -72,6 +72,10 @@ def _row(**overrides: object) -> SubscriptionDocument:
 # The reducer's side effects every webhook test wants kept in memory — opted
 # in here rather than made autouse in the shared conftest, which every other
 # unit/services test file also uses.
+ENQUEUE_GUEST_CLAIM_EMAILS = (
+    "app.services.payments.payment_webhook_service.enqueue_guest_claim_emails"
+)
+
 pytestmark = pytest.mark.usefixtures("owed", "mock_subscription_plan_cache_drop")
 
 
@@ -254,6 +258,66 @@ class TestProcessWebhookIdempotency:
 
         assert second.status == "ignored"
         assert owed.payloads.count(OWED_PAUSE) == 1
+
+    @pytest.mark.parametrize("event_type", ["subscription.active", "subscription.renewed"])
+    async def test_a_guest_payment_waiting_for_its_claim_is_acknowledged_quietly(
+        self,
+        event_type: str,
+        webhook_service,
+        mock_processed_webhook_repository,
+        mock_webhook_subscription_repository,
+        mock_webhook_user_repository,
+    ):
+        """Dodo announces a guest's subscription before they have signed up: no row, no error, no email match."""
+        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(return_value=None)
+        event_data = _make_webhook_event(
+            event_type,
+            {**SUBSCRIPTION_DATA_PAYLOAD, "metadata": {"guest_claim_hash": "abc"}},
+        )
+
+        async with captured_wide_event() as wide:
+            result = await webhook_service.process_webhook(event_data, "wh_guest")
+
+        assert (result.status, result.message) == (
+            WebhookProcessingStatus.IGNORED,
+            "Guest checkout not claimed yet",
+        )
+        mock_webhook_subscription_repository.create.assert_not_awaited()
+        mock_webhook_user_repository.get_by_email.assert_not_awaited()
+        assert not wide.get("errors")
+        assert wide["payment"]["subscription_outcome"] == "unclaimed"
+
+    async def test_an_unclaimed_guests_charge_is_left_for_the_claim_to_count(
+        self, webhook_service, mock_processed_webhook_repository, mock_payment_capture
+    ):
+        event_data = _make_webhook_event(
+            "payment.succeeded",
+            {**PAYMENT_DATA_PAYLOAD, "metadata": {"guest_claim_hash": "abc"}},
+        )
+
+        async with captured_wide_event() as wide:
+            with patch(ENQUEUE_GUEST_CLAIM_EMAILS, AsyncMock()) as enqueue:
+                result = await webhook_service.process_webhook(event_data, "wh_guest_payment")
+
+        assert result.status == WebhookProcessingStatus.PROCESSED
+        enqueue.assert_awaited_once_with(
+            PAYMENT_DATA_PAYLOAD["payment_id"], PAYMENT_DATA_PAYLOAD["subscription_id"]
+        )
+        mock_payment_capture.assert_not_called()
+        assert not wide.get("warnings")
+
+    async def test_a_charge_with_an_owner_sends_no_claim_email(
+        self, webhook_service, mock_processed_webhook_repository, mock_payment_capture
+    ):
+        claimed = {**PAYMENT_DATA_PAYLOAD["metadata"], "guest_claim_hash": "abc"}
+        event_data = _make_webhook_event(
+            "payment.succeeded", {**PAYMENT_DATA_PAYLOAD, "metadata": claimed}
+        )
+
+        with patch(ENQUEUE_GUEST_CLAIM_EMAILS, AsyncMock()) as enqueue:
+            await webhook_service.process_webhook(event_data, "wh_claimed_payment")
+
+        enqueue.assert_not_awaited()
 
     async def test_unknown_event_type_is_ignored_and_recorded(
         self,

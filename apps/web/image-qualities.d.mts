@@ -5,6 +5,4 @@
 
 export const DEFAULT_IMAGE_QUALITY: number;
 
-export const WALLPAPER_IMAGE_QUALITY: number;
-
 export const IMAGE_QUALITIES: readonly number[];

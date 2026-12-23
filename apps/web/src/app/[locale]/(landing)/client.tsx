@@ -3,8 +3,8 @@
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import { useEffect } from "react";
+import { HeroWallpaper } from "@/components/shared/HeroWallpaper";
 import { HydrateOnVisible } from "@/components/shared/HydrateOnVisible";
-import ProgressiveImage from "@/components/ui/ProgressiveImage";
 import HeroSection from "@/features/landing/components/hero/HeroSection";
 import LazyMotionProvider from "@/features/landing/components/LazyMotionProvider";
 import type { LatestRelease } from "@/features/landing/utils/getLatestRelease";
@@ -95,14 +95,7 @@ export default function LandingPageClient({
         {/* Hero — alpine-valley wallpaper behind the headline */}
         <section className="relative flex min-h-screen w-full flex-col items-center justify-center">
           <div className="absolute inset-0 z-0 h-full w-full">
-            {/* Webp loads first for the LCP; the higher-quality PNG then
-                fades in on top (lazy + low priority, never blocks the LCP). */}
-            <ProgressiveImage
-              webpSrc="/images/wallpapers/ethereal_alpine_valley.webp"
-              alt="Hero wallpaper"
-              priority
-              sizes="100vw"
-            />
+            <HeroWallpaper />
           </div>
           <div className="pointer-events-none absolute inset-0 z-0 bg-black/0" />
           {/* Top fade under the fixed navbar so nav text stays legible

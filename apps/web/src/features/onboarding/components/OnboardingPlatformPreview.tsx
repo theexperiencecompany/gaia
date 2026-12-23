@@ -39,16 +39,21 @@ const DWELL_MS = 4000;
 interface OnboardingPlatformPreviewProps {
   profession: string | undefined;
   hoveredPlatform: PlatformPreviewPlatform | null;
+  /** Where the rotation starts: the app they picked on /demo, if any. */
+  initialPlatform: PlatformPreviewPlatform | null;
   userFirstName: string | undefined;
 }
 
 export function OnboardingPlatformPreview({
   profession,
   hoveredPlatform,
+  initialPlatform,
   userFirstName,
 }: OnboardingPlatformPreviewProps) {
   const [rotatingPlatform, setRotatingPlatform] =
-    useState<PlatformPreviewPlatform>(PLATFORM_PREVIEW_ORDER[0]);
+    useState<PlatformPreviewPlatform>(
+      initialPlatform ?? PLATFORM_PREVIEW_ORDER[0],
+    );
 
   const activePlatform = hoveredPlatform ?? rotatingPlatform;
 

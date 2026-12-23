@@ -181,7 +181,7 @@ def mock_processed_webhook_repository():
 
 @pytest.fixture
 def mock_payment_capture():
-    with patch("app.services.payments.payment_webhook_service.capture") as mock_fn:
+    with patch("app.services.payments.payment_analytics.capture") as mock_fn:
         yield mock_fn
 
 

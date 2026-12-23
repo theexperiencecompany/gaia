@@ -19,6 +19,16 @@ export const PENDING_CHECKOUT_KEY = "gaia_pending_checkout_plan";
 export const PENDING_CHECKOUT_TTL_MS = 30 * 60 * 1000;
 
 /**
+ * localStorage key holding a checkout paid for (or started) before the visitor
+ * had an account, with the token that claims it. No TTL: it may be the only
+ * proof of a payment, so only a claim or the server's "not paid" clears it.
+ */
+export const GUEST_CHECKOUT_KEY = "gaia_guest_checkout";
+
+/** Where Dodo returns a guest, and where the payment is claimed after sign-up. Mirrors GUEST_CHECKOUT_RETURN_PATH in apps/api payment_models.py. */
+export const GUEST_WELCOME_PATH = "/welcome";
+
+/**
  * localStorage key holding the last product id sent to checkout, so the payment
  * result page can restart checkout for the same plan via "Try Again".
  */

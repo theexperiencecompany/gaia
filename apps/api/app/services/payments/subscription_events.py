@@ -39,7 +39,7 @@ from app.models.payment_models import (
     SubscriptionStatus,
     SubscriptionUpdate,
 )
-from app.models.webhook_models import DodoSubscriptionData
+from app.models.webhook_models import DodoSubscriptionData, DodoSubscriptionMetadata
 from app.services.analytics_service import identify_user, track_subscription_event
 from app.services.payments.plan_cache import invalidate_plan_cache
 from app.services.payments.revenue_properties import subscription_revenue_properties
@@ -101,6 +101,7 @@ class SubscriptionEventOutcome(StrEnum):
     STALE = "stale"
     NO_ROW = "no_row"
     NO_OWNER = "no_owner"
+    UNCLAIMED = "unclaimed"
 
 
 @dataclass(frozen=True)
@@ -111,16 +112,24 @@ class SubscriptionEventResult:
     user_id: str | None
 
 
+def is_unclaimed_guest(metadata: DodoSubscriptionMetadata) -> bool:
+    """Whether a visitor paid for this without an account and has not claimed it yet."""
+    return metadata.user_id is None and metadata.guest_claim_hash is not None
+
+
 async def resolve_subscription_owner(sub_data: DodoSubscriptionData) -> str | None:
     """Return the GAIA user this subscription belongs to.
 
-    Checkout stamps the user id into metadata; the customer email is the
-    fallback for sessions minted before that (or created in Dodo's dashboard).
+    Checkout stamps the user id into metadata; a guest checkout has no owner until
+    claimed. The customer email is the fallback for sessions made elsewhere.
     Callers acting on a client-supplied subscription id must compare this
     against the authenticated user before activating anything.
     """
     if sub_data.metadata.user_id:
         return sub_data.metadata.user_id
+    if is_unclaimed_guest(sub_data.metadata):
+        # Only the claim may name the owner.
+        return None
 
     user = await user_repository.get_by_email(sub_data.customer.email)
     return str(user.id) if user else None
@@ -466,6 +475,10 @@ async def apply_subscription_event(event: SubscriptionEvent) -> SubscriptionEven
     """
     data = event.data
     row = await subscription_repository.get_by_dodo_id(data.subscription_id)
+    if row is None and is_unclaimed_guest(data.metadata):
+        # Paid before signing up: the claim reads Dodo's current state and writes the row.
+        log.set_ns("payment", subscription_outcome=SubscriptionEventOutcome.UNCLAIMED.value)
+        return SubscriptionEventResult(SubscriptionEventOutcome.UNCLAIMED, None)
     if row is None:
         if event.kind is SubscriptionEventKind.ACTIVATED:
             return await _create_row(event)

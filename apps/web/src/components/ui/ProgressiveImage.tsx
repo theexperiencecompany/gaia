@@ -1,3 +1,5 @@
+"use client";
+
 import NextImage from "next/image";
 import { useState } from "react";
 
@@ -12,7 +14,6 @@ interface ProgressiveImageProps {
   sizes?: string | null;
   width?: number;
   height?: number;
-  quality?: number;
 }
 
 /**
@@ -29,7 +30,6 @@ export default function ProgressiveImage({
   sizes = "100vw",
   width = 1920,
   height = 1080,
-  quality,
 }: ProgressiveImageProps) {
   const [initialLoaded, setInitialLoaded] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -42,7 +42,6 @@ export default function ProgressiveImage({
         alt={alt && `${alt} webp`}
         width={width}
         height={height}
-        quality={quality}
         priority={priority}
         fetchPriority={priority ? "high" : undefined}
         sizes={sizes ?? undefined}
@@ -62,7 +61,6 @@ export default function ProgressiveImage({
           aria-hidden="true"
           width={width}
           height={height}
-          quality={quality}
           sizes={sizes ?? undefined}
           loading="lazy"
           fetchPriority="low"

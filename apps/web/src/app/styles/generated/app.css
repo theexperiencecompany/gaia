@@ -734,6 +734,7 @@
 @source "../../../features/onboarding/components/OnboardingPlatformPreview.tsx";
 @source "../../../features/onboarding/components/OnboardingProgress.tsx";
 @source "../../../features/onboarding/components/OnboardingShell.tsx";
+@source "../../../features/onboarding/components/OptionChips.tsx";
 @source "../../../features/onboarding/constants/bubbleDefaults.ts";
 @source "../../../features/onboarding/constants/index.ts";
 @source "../../../features/onboarding/constants/messages.ts";
@@ -752,6 +753,7 @@
 @source "../../../features/onboarding/hooks/useOnboardingSubmission.ts";
 @source "../../../features/onboarding/hooks/useReportFirstChatOpened.ts";
 @source "../../../features/onboarding/hooks/useTypedLines.ts";
+@source "../../../features/onboarding/state/demoHandoff.ts";
 @source "../../../features/onboarding/state/derive.ts";
 @source "../../../features/onboarding/state/initial.ts";
 @source "../../../features/onboarding/state/messages.ts";
@@ -797,6 +799,7 @@
 @source "../../../features/pricing/hooks/useUpgradeModal.ts";
 @source "../../../features/pricing/lib/dodoOverlay.ts";
 @source "../../../features/pricing/lib/dodoReturnUrl.ts";
+@source "../../../features/pricing/lib/guestCheckout.ts";
 @source "../../../features/pricing/lib/pendingCheckout.ts";
 @source "../../../features/pricing/stores/checkoutOverlayStore.ts";
 @source "../../../features/pricing/utils/annualSavings.ts";
@@ -1156,7 +1159,13 @@
 @source "../../../features/landing/components/demo/DummyComposer.tsx";
 @source "../../../features/landing/components/demo/DummySlashCommandDropdown.tsx";
 @source "../../../features/landing/components/iphone/ChatDemo.tsx";
+@source "../../../features/landing/components/iphone/glass.ts";
+@source "../../../features/landing/components/iphone/glassParts.tsx";
+@source "../../../features/landing/components/iphone/icons.tsx";
+@source "../../../features/landing/components/iphone/ios26.tsx";
+@source "../../../features/landing/components/iphone/telegramGlass.tsx";
 @source "../../../features/landing/components/iphone/useStaggeredMessages.ts";
+@source "../../../features/landing/components/iphone/whatsappGlass.tsx";
 @source "../../../features/onboarding/components/stages/Chat.tsx";
 @source "../../../features/onboarding/components/stages/index.ts";
 @source "../../../features/onboarding/components/stages/PaidReveal.tsx";

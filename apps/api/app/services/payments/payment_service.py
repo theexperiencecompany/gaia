@@ -6,7 +6,7 @@ from enum import StrEnum
 from typing import Any, Literal, TypedDict, cast
 
 from dodopayments import DodoPayments, NotFoundError
-from dodopayments.types import Subscription
+from dodopayments.types import CheckoutSessionResponse, Payment, Subscription
 from fastapi import HTTPException
 from pydantic import BaseModel
 
@@ -235,50 +235,13 @@ class DodoPaymentService:
 
         # Create hosted checkout session (preferred over deprecated subscriptions.create)
         try:
-            customer: dict[str, str] = {
-                "email": user.email,
-                "name": user.name or "User",
-            }
-            params: dict[str, Any] = {
-                "product_cart": [
-                    {
-                        "product_id": product_id,
-                        "quantity": quantity,
-                    }
-                ],
-                "customer": customer,
-                "feature_flags": {
-                    # This renders the promo/discount code input on the hosted page
-                    "allow_discount_code": True,
-                    # Allow customers to change their billing address country
-                    "allow_customer_editing_country": True,
-                    # Wallets, email, billing and card on one page, no Continue to Payment step
-                    "single_page": True,
-                },
-                "return_url": f"{settings.FRONTEND_URL}{return_path}",
-                # The app is dark-only; Dodo's default follows the OS, which
-                # flashed a white sheet over GAIA for every light-mode user.
-                "customization": {"theme": DODO_CHECKOUT_THEME},
-                "metadata": {"user_id": user_id, "product_id": product_id},
-                "subscription_data": {
-                    # Use product's stored price; override trial if needed
-                },
-            }
-            if discount_code:
-                # Pre-apply a known discount (customer can still edit it on the page)
-                params["discount_code"] = discount_code
-            if settings.deployment.dev_tools:
-                # Local dev only: prefills everything but the card, and a card
-                # used once is offered back as a saved method, so a developer
-                # pays in one click after the first run.
-                params["billing_address"] = dict(DODO_TEST_MODE_BILLING_ADDRESS)
-                customer["phone_number"] = DODO_TEST_MODE_PHONE_NUMBER
-                params["show_saved_payment_methods"] = True
-
-            # The Dodo SDK's client is synchronous — run it off the event loop so a
-            # slow HTTP round-trip doesn't stall other requests.
-            checkout_session = await asyncio.to_thread(
-                self.client.checkout_sessions.create, **params
+            checkout_session = await self.open_checkout_session(
+                product_id,
+                return_path=return_path,
+                customer={"email": user.email, "name": user.name or "User"},
+                metadata={"user_id": user_id, "product_id": product_id},
+                discount_code=discount_code,
+                quantity=quantity,
             )
         except Exception as e:
             log.error(
@@ -337,6 +300,54 @@ class DodoPaymentService:
             payment_link=checkout_session.checkout_url,
             status="payment_link_created",
         )
+
+    async def open_checkout_session(
+        self,
+        product_id: str,
+        *,
+        return_path: str,
+        customer: dict[str, str] | None,
+        metadata: dict[str, str],
+        discount_code: str | None,
+        quantity: int = 1,
+    ) -> CheckoutSessionResponse:
+        """Create a Dodo checkout session with the options every GAIA checkout shares.
+
+        customer is None for a guest checkout: Dodo then asks for the email itself.
+        """
+        params: dict[str, Any] = {
+            "product_cart": [{"product_id": product_id, "quantity": quantity}],
+            "feature_flags": {
+                # This renders the promo/discount code input on the hosted page
+                "allow_discount_code": True,
+                # Allow customers to change their billing address country
+                "allow_customer_editing_country": True,
+                # Wallets, email, billing and card on one page, no Continue to Payment step
+                "single_page": True,
+            },
+            "return_url": f"{settings.FRONTEND_URL}{return_path}",
+            # The app is dark-only; Dodo's default follows the OS, which
+            # flashed a white sheet over GAIA for every light-mode user.
+            "customization": {"theme": DODO_CHECKOUT_THEME},
+            "metadata": metadata,
+            "subscription_data": {},
+        }
+        if customer is not None:
+            params["customer"] = customer
+        if discount_code:
+            # Pre-apply a known discount (customer can still edit it on the page)
+            params["discount_code"] = discount_code
+        if settings.deployment.dev_tools:
+            # Local dev only: prefills everything but the card, and a card
+            # used once is offered back as a saved method, so a developer
+            # pays in one click after the first run.
+            params["billing_address"] = dict(DODO_TEST_MODE_BILLING_ADDRESS)
+            if customer is not None:
+                customer["phone_number"] = DODO_TEST_MODE_PHONE_NUMBER
+            params["show_saved_payment_methods"] = True
+        # The Dodo SDK's client is synchronous — run it off the event loop so a
+        # slow HTTP round-trip doesn't stall other requests.
+        return await asyncio.to_thread(self.client.checkout_sessions.create, **params)
 
     async def cancel_subscription(self, user_id: str) -> UserSubscriptionStatus:
         """Cancel the user's subscription in Dodo and mirror it locally.
@@ -422,9 +433,9 @@ class DodoPaymentService:
             )
             return None
 
-        return await self._activate_verified_subscription(user_id, remote)
+        return await self.activate_verified_subscription(user_id, remote)
 
-    async def _activate_verified_subscription(
+    async def activate_verified_subscription(
         self, user_id: str, remote: Subscription
     ) -> SubscriptionDocument | None:
         """Record a Dodo subscription for user_id through the shared write path.
@@ -463,9 +474,20 @@ class DodoPaymentService:
         )
         return await subscription_repository.get_latest_active_for_user(user_id)
 
-    async def _subscription_behind_checkout(
-        self, checkout: CheckoutSessionDocument
-    ) -> Subscription | None:
+    async def settled_payment(self, session_id: str) -> Payment | None:
+        """Return the payment that settled this checkout session, or None if nobody paid it."""
+        checkout_status = await asyncio.to_thread(
+            self.client.checkout_sessions.retrieve, session_id
+        )
+        payment_id = checkout_status.payment_id
+        if not payment_id or checkout_status.payment_status != "succeeded":
+            return None
+        return await self.retrieve_payment(payment_id)
+
+    async def retrieve_payment(self, payment_id: str) -> Payment:
+        return await asyncio.to_thread(self.client.payments.retrieve, payment_id)
+
+    async def subscription_behind_checkout(self, session_id: str) -> Subscription | None:
         """Return the Dodo subscription this checkout session was paid for, if it was.
 
         None is the ordinary answer for a session nobody paid, or for a
@@ -473,19 +495,12 @@ class DodoPaymentService:
         failure propagates: the scan decides what one unanswerable session
         means for the rest.
         """
-        checkout_status = await asyncio.to_thread(
-            self.client.checkout_sessions.retrieve, checkout.session_id
-        )
-        payment_id = checkout_status.payment_id
-        if not payment_id or checkout_status.payment_status != "succeeded":
+        payment = await self.settled_payment(session_id)
+        if payment is None or not payment.subscription_id:
             return None
+        return await self.retrieve_subscription(payment.subscription_id)
 
-        payment = await asyncio.to_thread(self.client.payments.retrieve, payment_id)
-        subscription_id: str | None = getattr(payment, "subscription_id", None)
-        if not subscription_id:
-            # Payment settled but has no subscription behind it.
-            return None
-
+    async def retrieve_subscription(self, subscription_id: str) -> Subscription:
         return await asyncio.to_thread(self.client.subscriptions.retrieve, subscription_id)
 
     async def _materialize_subscription_from_dodo(
@@ -496,7 +511,7 @@ class DodoPaymentService:
         Covers the webhook-vs-redirect race. Scans every session, not the newest — each paywall
         block mints a link, so the paid one is rarely latest; one failure doesn't end the scan.
         Only a conclusive miss is cached, for CHECKOUT_SCAN_MISS_TTL (client retries 8x in ~50s).
-        Ownership and the write are settled by _activate_verified_subscription.
+        Ownership and the write are settled by activate_verified_subscription.
         """
         miss_key = f"{CHECKOUT_SCAN_MISS_CACHE_PREFIX}{user_id}"
         if await redis_cache.get(miss_key):
@@ -521,7 +536,7 @@ class DodoPaymentService:
         outcome = CheckoutScanOutcome.MISS
         for checkout in sessions:
             try:
-                subscription = await self._subscription_behind_checkout(checkout)
+                subscription = await self.subscription_behind_checkout(checkout.session_id)
             except Exception as e:
                 log.warning(
                     f"{LogTag.PAYMENT} Failed to resolve checkout with Dodo during verify",
@@ -534,7 +549,7 @@ class DodoPaymentService:
                 continue
             if subscription is None:
                 continue
-            activated = await self._activate_verified_subscription(user_id, subscription)
+            activated = await self.activate_verified_subscription(user_id, subscription)
             if activated:
                 return activated
             outcome = CheckoutScanOutcome.INCONCLUSIVE

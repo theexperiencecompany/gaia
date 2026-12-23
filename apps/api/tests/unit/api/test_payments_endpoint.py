@@ -3,6 +3,7 @@
 Tests cover:
 - GET /api/v1/payments/plans
 - POST /api/v1/payments/subscriptions
+- POST /api/v1/payments/guest-checkout and /guest-checkout/claim
 - POST /api/v1/payments/verify-payment
 - GET /api/v1/payments/subscription-status
 - POST /api/v1/payments/webhooks/dodo
@@ -22,6 +23,7 @@ from app.models.payment_models import (
     CheckoutSource,
     CreateSubscriptionResponse,
     CustomerPortalLink,
+    GuestCheckoutResponse,
     PaymentHistoryEntry,
     PaymentVerificationResponse,
     PlanDuration,
@@ -46,6 +48,8 @@ from tests.unit.services.conftest import SUBSCRIPTION_DATA_PAYLOAD, _make_webhoo
 PLANS_URL = "/api/v1/payments/plans"
 SUBSCRIPTIONS_URL = "/api/v1/payments/subscriptions"
 CHECKOUT_SESSION_URL = "/api/v1/payments/checkout-session"
+GUEST_CHECKOUT_URL = "/api/v1/payments/guest-checkout"
+GUEST_CLAIM_URL = "/api/v1/payments/guest-checkout/claim"
 SUBSCRIPTIONS_CANCEL_URL = "/api/v1/payments/subscriptions/cancel"
 VERIFY_PAYMENT_URL = "/api/v1/payments/verify-payment"
 SUBSCRIPTION_STATUS_URL = "/api/v1/payments/subscription-status"
@@ -1248,3 +1252,70 @@ class TestInvoiceDownloadEndpoint:
 
         assert response.status_code == 500
         assert response.json()["message"] == "Failed to download invoice"
+
+
+@pytest.mark.unit
+class TestGuestCheckoutEndpoints:
+    """POST /guest-checkout is open to anyone; claiming it needs the new account."""
+
+    async def test_a_visitor_with_no_account_gets_a_checkout(self, unauthed_client: AsyncClient):
+        checkout = GuestCheckoutResponse(
+            checkout_session_id="cks_1", checkout_url="https://dodo.test/cks_1", claim_token="t"
+        )
+        with (
+            patch("app.api.v1.endpoints.payments.log") as mock_log,
+            patch(
+                "app.api.v1.endpoints.payments.create_guest_checkout",
+                AsyncMock(return_value=checkout),
+            ) as create,
+        ):
+            response = await unauthed_client.post(
+                GUEST_CHECKOUT_URL, json={"billing_cycle": "yearly", "source": "demo"}
+            )
+
+        assert response.status_code == 200
+        assert response.json() == checkout.model_dump()
+        create.assert_awaited_once_with(PlanDuration.YEARLY, CheckoutSource.DEMO)
+        mock_log.set.assert_called_once_with(
+            payment={
+                "operation": "create_guest_checkout",
+                "billing_cycle": PlanDuration.YEARLY,
+                "source": CheckoutSource.DEMO,
+            }
+        )
+        mock_log.set_ns.assert_called_once_with("payment", session_id="cks_1")
+        mock_log.audit.assert_called_once_with("guest checkout session created", provider="dodo")
+
+    async def test_the_signed_in_user_claims_with_the_token(self, client: AsyncClient):
+        verified = PaymentVerificationResponse(
+            payment_completed=True, subscription_id="sub_1", message="Payment completed"
+        )
+        with (
+            patch("app.api.v1.endpoints.payments.log") as mock_log,
+            patch(
+                "app.api.v1.endpoints.payments.claim_guest_checkout",
+                AsyncMock(return_value=verified),
+            ) as claim,
+        ):
+            response = await client.post(
+                GUEST_CLAIM_URL, json={"checkout_session_id": "cks_1", "claim_token": "t"}
+            )
+
+        assert response.status_code == 200
+        assert response.json() == verified.model_dump()
+        claim.assert_awaited_once_with(FAKE_USER.user_id, "cks_1", "t")
+        # The token is a bearer secret: the event names the session, never the token.
+        mock_log.set.assert_called_once_with(
+            user={"id": FAKE_USER.user_id},
+            payment={"operation": "claim_guest_checkout", "session_id": "cks_1"},
+        )
+        mock_log.set_ns.assert_called_once_with("payment", completed=True)
+        mock_log.audit.assert_called_once_with(
+            "guest checkout claim answered", actor=FAKE_USER.user_id, provider="dodo"
+        )
+
+    async def test_claiming_requires_an_account(self, unauthed_client: AsyncClient):
+        response = await unauthed_client.post(
+            GUEST_CLAIM_URL, json={"checkout_session_id": "cks_1", "claim_token": "t"}
+        )
+        assert response.status_code == 401

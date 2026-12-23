@@ -10,6 +10,8 @@ from app.constants.delivery_alerts import (
     REFRESH_DELIVERY_INCIDENT_TASK,
 )
 from app.constants.email import (
+    GUEST_CLAIM_EMAIL_MAX_TRIES,
+    GUEST_CLAIM_EMAIL_TASK,
     SIGNUP_EMAIL_TASK,
     SUPPORT_EMAIL_MAX_TRIES,
     SUPPORT_TEAM_EMAIL_TASK,
@@ -80,6 +82,7 @@ from app.workers.tasks.delivery_alert_tasks import (
 )
 from app.workers.tasks.device_tasks import warm_device_servers
 from app.workers.tasks.executor_tasks import continue_executor_run
+from app.workers.tasks.guest_claim_tasks import send_guest_claim_email
 from app.workers.tasks.inbox_desk_tasks import (
     provision_inbox_desk_task,
 )
@@ -212,6 +215,11 @@ _send_support_user_email = func(
     name=SUPPORT_USER_EMAIL_TASK,
     max_tries=SUPPORT_EMAIL_MAX_TRIES,
 )
+_send_guest_claim_email = func(
+    arq_task(send_guest_claim_email),
+    name=GUEST_CLAIM_EMAIL_TASK,
+    max_tries=GUEST_CLAIM_EMAIL_MAX_TRIES,
+)
 _warm_device_servers = arq_task(warm_device_servers)
 # Named from the constant delivery enqueues by; finish_tracked_todo_run bounds its own tries.
 _finish_tracked_todo_run = func(
@@ -282,6 +290,7 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _sweep_undelivered_signup_emails,
     _send_support_team_email,
     _send_support_user_email,
+    _send_guest_claim_email,
     _warm_device_servers,
     _provision_inbox_desk,
     _provision_app_learner,

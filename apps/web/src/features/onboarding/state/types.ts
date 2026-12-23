@@ -1,4 +1,5 @@
 import type { OnboardingNeed } from "../constants";
+import type { PlatformPreviewPlatform } from "../constants/platformPreviewMessages";
 /**
  * Onboarding state shape and the discriminated union of actions the reducer
  * accepts. The reducer is the single mutation point; every effect/component
@@ -36,6 +37,8 @@ export interface OnboardingState {
   paidRevealAcked: boolean;
   platformsConfirmed: boolean;
   connectedPlatform: string | null;
+  /** The chat app picked on /demo; the platform step's preview opens on it. */
+  preferredPlatform: PlatformPreviewPlatform | null;
 
   isRestarting: boolean;
 

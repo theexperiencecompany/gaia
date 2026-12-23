@@ -15,7 +15,6 @@ from app.db.unit_of_work import AfterCommitError, UnitOfWork, current_unit, unit
 from app.models.payment_models import ProcessedWebhookUpdate
 from app.models.webhook_models import (
     PAYMENT_EVENT_PREFIX,
-    DodoPaymentData,
     DodoWebhookEvent,
     DodoWebhookEventType,
     DodoWebhookLogFields,
@@ -24,17 +23,16 @@ from app.models.webhook_models import (
     WebhookProcessingStatus,
 )
 from app.services.account_fs import schedule_account_sync
-from app.services.analytics_service import capture
-from app.services.payments.revenue_properties import payment_revenue_properties
+from app.services.payments.guest_claim_link import enqueue_guest_claim_emails
+from app.services.payments.payment_analytics import capture_payment, capture_payment_succeeded
 from app.services.payments.subscription_events import (
     SubscriptionEvent,
     SubscriptionEventKind,
     SubscriptionEventOutcome,
     apply_subscription_event,
+    is_unclaimed_guest,
 )
-from app.utils.money import to_major_units
-from shared.py.analytics import UserId
-from shared.py.analytics.catalog.billing import PaymentFailed, PaymentSucceeded
+from shared.py.analytics.catalog.billing import PaymentFailed
 from shared.py.wide_events import log
 
 WebhookHandler = Callable[[DodoWebhookEvent], Awaitable[DodoWebhookProcessingResult]]
@@ -327,53 +325,22 @@ class PaymentWebhookService:
             return None
         return self.handlers.get(known)
 
-    async def _capture_payment(
-        self, event_type: type[PaymentSucceeded | PaymentFailed], payment_data: DodoPaymentData
-    ) -> None:
-        """Capture a payment against the GAIA user who made it.
-
-        A webhook has no authenticated request, so the id comes off the payment's
-        own metadata. Without a valid one the event is not sent (an anonymous
-        payment would split the person's funnel) and the gap is logged.
-        """
-        raw_user_id = payment_data.metadata.user_id
-        try:
-            user_id = UserId(str(raw_user_id))
-        except ValueError:
-            log.warning(
-                f"{LogTag.PAYMENT} Payment carries no valid GAIA user id; analytics not captured",
-                failure_reason="unattributable_payment",
-                analytics_event=event_type.event,
-                payment_id=payment_data.payment_id,
-            )
-            return
-
-        revenue = payment_revenue_properties(payment_data)
-        capture(
-            user_id,
-            event_type(
-                payment_id=payment_data.payment_id,
-                amount=float(to_major_units(payment_data.total_amount, payment_data.currency)),
-                currency=payment_data.currency,
-                amount_charged_pre_tax=revenue.amount_charged_pre_tax,
-                currency_charged=revenue.currency_charged,
-                amount_usd_pre_tax=revenue.amount_usd_pre_tax,
-            ),
-        )
-
     # Payment event handlers
     @unit_of_work
     async def _handle_payment_succeeded(
         self, event: DodoWebhookEvent
     ) -> DodoWebhookProcessingResult:
-        """Handle successful payment - just log, subscription activation handles the rest."""
+        """Count the charge, and email a payer with no account; activation is a separate event."""
         payment_data = event.get_payment_data()
         if not payment_data:
             raise ValueError("Invalid payment data")
 
         log.info(f"{LogTag.PAYMENT} Payment succeeded", payment_id=payment_data.payment_id)
 
-        current_unit().after_commit(partial(self._capture_payment, PaymentSucceeded, payment_data))
+        current_unit().after_commit(partial(capture_payment_succeeded, payment_data))
+        if payment_data.subscription_id and is_unclaimed_guest(payment_data.metadata):
+            # Before the commit: if the queue is down, Dodo redelivers instead of the email being lost.
+            await enqueue_guest_claim_emails(payment_data.payment_id, payment_data.subscription_id)
 
         return DodoWebhookProcessingResult(
             event_type=event.type,
@@ -391,7 +358,7 @@ class PaymentWebhookService:
 
         log.warning(f"{LogTag.PAYMENT} Payment failed", payment_id=payment_data.payment_id)
 
-        current_unit().after_commit(partial(self._capture_payment, PaymentFailed, payment_data))
+        current_unit().after_commit(partial(capture_payment, PaymentFailed, payment_data))
 
         return DodoWebhookProcessingResult(
             event_type=event.type,
@@ -473,6 +440,8 @@ class PaymentWebhookService:
                 return WebhookProcessingStatus.PROCESSED, SUBSCRIPTION_UNCHANGED_MESSAGE
             case SubscriptionEventOutcome.STALE:
                 return WebhookProcessingStatus.IGNORED, "Stale event"
+            case SubscriptionEventOutcome.UNCLAIMED:
+                return WebhookProcessingStatus.IGNORED, "Guest checkout not claimed yet"
             case SubscriptionEventOutcome.NO_OWNER:
                 return WebhookProcessingStatus.ABANDONED, "User not found"
             case SubscriptionEventOutcome.NO_ROW:

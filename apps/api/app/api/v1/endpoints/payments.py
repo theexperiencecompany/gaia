@@ -12,11 +12,13 @@ from app.api.v1.middleware.rate_limiter import limiter
 from app.constants.log_tags import LogTag
 from app.constants.payments import PAYMENT_HISTORY_LIMIT
 from app.models.payment_models import (
+    ClaimGuestCheckoutRequest,
     CreateCheckoutSessionRequest,
     CreateSubscriptionRequest,
     CreateSubscriptionResponse,
     CustomerPortalLink,
     DiscountCodesResponse,
+    GuestCheckoutResponse,
     PaymentHistoryEntry,
     PaymentVerificationResponse,
     PlanResponse,
@@ -30,6 +32,7 @@ from app.models.webhook_models import (
 )
 from app.services.analytics_service import capture
 from app.services.payments.discount_codes import get_discount_codes
+from app.services.payments.guest_checkout import claim_guest_checkout, create_guest_checkout
 from app.services.payments.payment_service import payment_service
 from app.services.payments.payment_webhook_service import payment_webhook_service
 from app.services.payments.webhook_metrics import PaymentWebhookRejection, observe_payment_webhook
@@ -165,6 +168,48 @@ async def create_checkout_session_endpoint(
         ),
     )
     return pro_checkout.checkout
+
+
+@router.post("/guest-checkout")
+@limiter.limit("5/minute")
+async def create_guest_checkout_endpoint(
+    request: Request,  # noqa: ARG001 -- framework contract
+    payload: CreateCheckoutSessionRequest,
+) -> GuestCheckoutResponse:
+    """Mint a Pro checkout for a visitor who has no account yet; they sign up after paying.
+
+    Unauthenticated on purpose. The claim token in the reply is the only way to attach
+    the paid subscription to an account later.
+    """
+    log.set(
+        payment={
+            "operation": "create_guest_checkout",
+            "billing_cycle": payload.billing_cycle,
+            "source": payload.source,
+        }
+    )
+    checkout = await create_guest_checkout(payload.billing_cycle, payload.source)
+    log.set_ns("payment", session_id=checkout.checkout_session_id)
+    log.audit("guest checkout session created", provider="dodo")
+    return checkout
+
+
+@router.post("/guest-checkout/claim")
+@limiter.limit("20/minute")
+async def claim_guest_checkout_endpoint(
+    request: Request,  # noqa: ARG001 -- framework contract
+    payload: ClaimGuestCheckoutRequest,
+    user_id: str = Depends(get_user_id),
+) -> PaymentVerificationResponse:
+    """Attach a guest checkout the signed-in user paid for before signing up."""
+    log.set(
+        user={"id": user_id},
+        payment={"operation": "claim_guest_checkout", "session_id": payload.checkout_session_id},
+    )
+    result = await claim_guest_checkout(user_id, payload.checkout_session_id, payload.claim_token)
+    log.set_ns("payment", completed=result.payment_completed)
+    log.audit("guest checkout claim answered", actor=user_id, provider="dodo")
+    return result
 
 
 @router.post("/subscriptions/cancel", response_model=UserSubscriptionStatus)
