@@ -1,11 +1,9 @@
 name: Setup Python test environment
 description: >
   Prepare the runner to execute the API pytest suite against live services:
-  install Node + pnpm deps (the device-bridge e2e tests drive the real
-  `gaia bridge` CLI via tsx; the artifact-validator tests build its bundle) when requested, sync Python deps with uv, install
-  headless Chromium when requested, and start
-  PostgreSQL/Redis/RabbitMQ containers on the local Docker
-  daemon.
+  sync Python deps with uv, install headless Chromium when requested, and start
+  PostgreSQL/Redis/RabbitMQ containers on the local Docker daemon. A job that also
+  needs Node runs setup-node-pnpm beside it.
 
 inputs:
   services:
@@ -15,22 +13,12 @@ inputs:
       passes "false" and skips ~30-40s of boot plus four containers' RAM.
     required: false
     default: "true"
-  node:
+  models:
     description: >
-      Install Node + pnpm deps. tests/integration/real/test_device_bridge_e2e.py
-      drives the real `gaia bridge` CLI via tsx, and
-      tests/integration/services/test_openui_artifact_validate.py builds the
-      validator bundle with esbuild; a lane that runs neither should pass "false"
-      and skip ~45s warm / minutes cold.
+      Restore (or fetch) the ~800 MB local embedding and reranker models. Only the
+      memory tests load them; everything else embeds through the hosted path.
     required: false
-    default: "true"
-  restore-models:
-    description: >
-      Whether to restore/prefetch the ~1.3GB embedding models. Only jobs that
-      run memory/embedding tests need them; the coverage merge job downloads
-      and pre-uploads 1.3GB it never uses (wasted restore time on every run).
-    required: false
-    default: "true"
+    default: "false"
   chromium:
     description: >
       Install Playwright's headless Chromium shell at the version uv.lock pins.
@@ -56,10 +44,6 @@ runs:
         nohup bash scripts/ci/test-services.sh up > "$LOG" 2>&1 < /dev/null &
         echo "$!" > "${RUNDIR}/gaia-test-services-${RUNNER_INDEX:-0}.start.pid"
         echo "services starting in background (pid $!, log $LOG)"
-
-    - name: Setup Node.js + pnpm
-      if: inputs.node == 'true'
-      uses: ./.github/actions/setup-node-pnpm
 
     - uses: ./.github/actions/setup-uv
 
@@ -128,12 +112,12 @@ runs:
     # where a failure is loud and names itself, and cache them so the download
     # happens once per key rather than on every run.
     - name: Restore embedding models
-      if: inputs.services == 'true' && inputs.restore-models == 'true'
+      if: inputs.models == 'true'
       id: model-cache
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ env.MODEL_CACHE_DIR }}
-        key: fastembed-${{ runner.os }}-${{ hashFiles('apps/api/app/constants/memory.py', 'uv.lock') }}
+        key: fastembed-${{ runner.os }}-${{ hashFiles('apps/api/app/constants/memory.py') }}
 
     # Join the background boot, then claim this lane's namespace and export its
     # endpoints. `prepare` owns the port arithmetic and the namespace names, so
@@ -152,7 +136,7 @@ runs:
         cat "$LOG"
         bash scripts/ci/test-services.sh prepare "${RUNNER_INDEX:-0}"
     - name: Prefetch embedding models
-      if: inputs.services == 'true' && inputs.restore-models == 'true' && steps.model-cache.outputs.cache-hit != 'true'
+      if: inputs.models == 'true' && steps.model-cache.outputs.cache-hit != 'true'
       shell: bash
       working-directory: apps/api
       # Goes through the app's own loaders, so the models, cache dir and ONNX
@@ -183,8 +167,8 @@ runs:
     # Only reached when the prefetch above succeeded, so a poisoned partial
     # download is never what gets cached for every later run.
     - name: Save embedding models
-      if: inputs.services == 'true' && inputs.restore-models == 'true' && steps.model-cache.outputs.cache-hit != 'true'
+      if: inputs.models == 'true' && steps.model-cache.outputs.cache-hit != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ env.MODEL_CACHE_DIR }}
-        key: fastembed-${{ runner.os }}-${{ hashFiles('apps/api/app/constants/memory.py', 'uv.lock') }}
+        key: fastembed-${{ runner.os }}-${{ hashFiles('apps/api/app/constants/memory.py') }}
