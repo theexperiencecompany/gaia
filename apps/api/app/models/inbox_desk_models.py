@@ -2,11 +2,12 @@
 
 from datetime import date
 from enum import StrEnum
+from typing import Annotated, Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.models.document_models import OwnedDocument
-from app.models.field_types import NonBlankStr
+from app.models.field_types import Int32, NonBlankStr
 
 
 class MailKind(StrEnum):
@@ -91,10 +92,16 @@ class MailSender(OwnedDocument):
     first_seen: date
     last_seen: date
     #: Days they were counted on, and messages over all of them.
-    days: int
-    mails: int
+    days: Annotated[Int32, Field(gt=0)]
+    mails: Annotated[Int32, Field(gt=0)]
     treatment: str | None = None
     suggested_on: date | None = None
+
+    @model_validator(mode="after")
+    def _seen_first_before_last(self) -> Self:
+        if self.first_seen > self.last_seen:
+            raise ValueError("a sender cannot be seen last before they were seen first")
+        return self
 
 
 class MailSenderUpdate(BaseModel):
