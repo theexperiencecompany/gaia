@@ -1,56 +1,20 @@
 """Docstring templates for reminder tools (see CREATE_REMINDER for limits/payload details)."""
 
-# TODO: Improve this prompt to be more concise and focused on the tool's purpose, LLM still sometimes misses that it has capabilities to create reminders with tools, not just static notifications.
-
 CREATE_REMINDER = """
-Create a reminder for the user.
+Create a reminder: a notification to the user at a time, once or on a schedule.
 
-This tool creates scheduled reminders that show simple notifications. Handles timezone
-conversion, recurring schedules, and validation automatically.
+When it fires, pick the one that matches what they said:
+- "in 5 minutes", "in 2 hours": delay_seconds. The server works out the time; never do it yourself.
+- "at 3 PM", "tomorrow at 9 AM": scheduled_at, as the clock time they said. It is read in their
+  home timezone; pass timezone_offset only when they name a timezone ("9 AM EST").
+- "every weekday at 9": repeat, a 5-field cron in their home timezone ("0 9 * * 1-5"), at most
+  once an hour. A faster one is refused: offer hourly or a one-off. Add scheduled_at only to move
+  the first run.
 
-TIMEZONE HANDLING:
-• RELATIVE TIME (e.g., "in 2 minutes", "in 5 minutes") → Calculate the actual future time by adding the duration to current time. DO NOT convert timezones - just calculate the new hours/minutes and STRICTLY use timezone_offset: "+00:00"
-• ABSOLUTE TIME (e.g., "at 3 PM", "tomorrow at 9 AM") → DO NOT use any timezone unless user explicitly mentions one
-• EXPLICIT TIMEZONE: Only use timezone_offset parameter if user explicitly mentions a timezone (e.g., "at 3 PM EST", "tomorrow at 9 AM +05:30")
+max_occurrences ("for 5 days") and stop_after (a date) end a repeating one, only when they ask.
 
-EXAMPLES (Current time: 2025-08-02T10:30:00Z):
-• User: "Remind me in 5 minutes" → Calculate: 10:30:00 + 5 minutes = 10:35:00 → scheduled_at: "2025-08-02 10:35:00", timezone_offset: "+00:00"
-• User: "Remind me in 2 hours" → Calculate: 10:30:00 + 2 hours = 12:30:00 → scheduled_at: "2025-08-02 12:30:00", timezone_offset: "+00:00"
-• User: "Remind me at 3 PM today" → scheduled_at: "2025-08-02 15:00:00" (NO timezone)
-• User: "Remind me tomorrow at 9 AM EST" → scheduled_at: "2025-08-03 09:00:00", timezone_offset: "-05:00"
-
-WORKFLOW:
-1. Create a reminder with a simple title+body notification.
-
-2. Schedule:
-   • One-time: use `scheduled_at` (YYYY-MM-DD HH:MM:SS format).
-   • Recurring: use `repeat`, a 5-field cron (minute hour day month weekday) that fires at most
-     once an hour. Faster schedules are refused; offer hourly ("0 * * * *") or a one-off instead.
-   • If "start now" but repeat is out of sync, set `scheduled_at` to align first run.
-   • Timezone: only use `timezone_offset` if user explicitly mentions a timezone in (+|-)HH:MM format.
-
-3. Limits (only when user asks, explicitly or implicitly):
-   • If user says “stop after 5 days” (daily reminders), set `max_occurrences=5`.
-   • Or use `stop_after` (ISO 8601) to cut off after a date.
-
-PAYLOAD:
-  {"title": str, "body": str}
-  Write title and body as a natural, human-readable message the user reads directly,
-  the way you'd text them (e.g. title "Drink water", body "time to drink some water,
-  stay hydrated!"). It's delivered as a push / WhatsApp / email notification, so use
-  second person, no IDs, no internal jargon, no markdown.
-
-Args:
-    repeat: cron string (e.g. "0 9 * * *", "0 */2 * * *", "30 18 * * 1-5")
-    scheduled_at: date/time for first run (YYYY-MM-DD HH:MM:SS format, optional)
-    timezone_offset: timezone offset in (+|-)HH:MM format (optional, only if user explicitly mentions timezone)
-    max_occurrences: int (optional)
-    stop_after: date/time cutoff (YYYY-MM-DD HH:MM:SS format, optional)
-    stop_after_timezone_offset: timezone offset for stop_after in (+|-)HH:MM format (optional)
-    payload: Required reminder content (see above)
-
-Returns:
-    str: success message or error message.
+Write title and body the way you would text them ("Drink water", "time to drink some water, stay
+hydrated!"): second person, no IDs, no internal jargon, no markdown.
 """
 
 

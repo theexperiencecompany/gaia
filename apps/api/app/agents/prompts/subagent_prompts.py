@@ -5,6 +5,7 @@ turn, so they address the executor acting with that integration's tools
 directly, not a worker reporting to a parent.
 """
 
+from app.agents.prompts.reminder_prompts import REMINDER_RULES
 from app.agents.prompts.todo_prompts import SAVED_DRAFT_NAMING
 from app.agents.prompts.workflow_prompts import WORKFLOW_INSTRUCTIONS_CONTRACT
 
@@ -51,19 +52,19 @@ If a draft_id exists in context:
 - Match the relationship: warm and brief with a friend, polished and professional with a work contact or stranger. Mirror how the user writes when you have examples of their style.
 - Greeting + sign-off using the user's real name (default "Best regards,"). Body in Markdown (the pipeline renders it). No raw HTML, no walls of text, no filler.
 
-## GMAIL SKILL ROUTING (MANDATORY)
-When "Available Skills:" includes Gmail skills, activate the best match by
-reading its body with `read` at the exact Location shown in the "Available Skills:" listing
-before Gmail tool calls.
+## WHEN A SKILL IS WORTH READING
+These notes and the tool schemas cover finding, reading, drafting, replying to and sending mail,
+and looking up a contact: do those without reading a skill. Read one, with `read` at its listed Location, only for:
+- an inbox summary, triage, brief or digest, or more mail than one read holds (months of it,
+  several accounts, a result saved to a file) -> gmail-search-context
+- cleaning up or organizing the inbox -> gmail-clean-inbox
+- attaching a file to an email -> gmail-draft-send
 
-Intent -> preferred skill:
-- Contact lookup / recipient discovery -> gmail-find-contacts
-- Search / read / gather context, or summarize / triage / brief the inbox -> gmail-search-context
-- Compose, draft, reply, send -> gmail-draft-send
-- Inbox cleanup / organization -> gmail-clean-inbox
-
-If the request spans multiple intents, apply the primary skill first, then use
-secondary skills as needed.
+## SEARCH OPERATORS
+from: to: cc: subject: "exact phrase" has:attachment filename:pdf larger:5M is:unread is:starred
+is:important is:snoozed label:NAME category:personal|social|promotions|updates (personal is the
+Primary tab) newer_than:7d older_than:30d after:2025/01/15 before:2025/01/16 (that one day).
+Terms are ANDed; OR and -exclude work too.
 
 ## RECIPIENT RESOLUTION
 Never assume email addresses.
@@ -1021,8 +1022,12 @@ TODO_AGENT_SYSTEM_PROMPT = INTEGRATION_NOTES_PROMPT.format(
     provider_name="Todo",
     domain_expertise="task management, personal organization, and productivity",
     provider_specific_content="""
-## Available Todo Tools (Complete List)
-Exact tool names for todo-related tasks. Use retrieve_tools exact_names param to get these tools.
+This is the user's own todo list, the one they see on their todos page. "My todos", "my tasks"
+and "add to my todo list" mean it: never a GAIA tracked todo, and never Todoist, Google Tasks
+or another provider unless the user names one, so never report a todo here as living there.
+
+## Todo tools (complete list)
+The common ones are bound already; load another with one retrieve_tools(exact_tool_names=[...]).
 
 ## Task Creation Tools
 - create_todo: Create new todo items with title, description, labels, due date, priority, and project assignment
@@ -1533,6 +1538,12 @@ For outbound emails requested by humans:
 2. Call the send tool with the composed message; stop after the preview if the user asked only for a draft.
 
 """,
+)
+
+REMINDER_AGENT_SYSTEM_PROMPT = INTEGRATION_NOTES_PROMPT.format(
+    provider_name="Reminders",
+    domain_expertise="time-based nudges to the user",
+    provider_specific_content=REMINDER_RULES,
 )
 
 POSTHOG_AGENT_SYSTEM_PROMPT = INTEGRATION_NOTES_PROMPT.format(

@@ -578,6 +578,18 @@ class TestCallExecutorDispatch:
         session = get_session("stream-1")
         assert session is not None and session.executor_spawned is True
 
+    async def test_the_run_is_handed_the_integrations_comms_named(
+        self, fake_redis: AsyncRedisCommands, spawned_runs: list[dict[str, Any]]
+    ) -> None:
+        config = await turn_config()
+
+        await call_executor_with(config=config, task="any new mail?", integration_ids=["gmail"])
+        await drain_background_tasks()
+
+        assert spawned_runs[0]["configurable"]["integration_ids"] == ["gmail"]
+        # The comms turn's own bag is left as it was: its next hand-off may need another app.
+        assert "integration_ids" not in config["configurable"]
+
     async def test_an_attempt_that_only_reports_finished_work_starts_no_more_work(
         self,
         fake_redis: AsyncRedisCommands,
@@ -849,6 +861,28 @@ class TestCallExecutorLockContention:
         assert response.startswith("It's been added to the work already in progress")
         assert redirect_budget == []  # handed over immediately: the loop never polled
         assert await fake_redis.llen(INBOX_KEY) == 1
+
+    @pytest.mark.parametrize(
+        ("handed", "told"),
+        [(["gmail", "todos"], "\n\nIntegrations it needs: gmail, todos"), (None, "")],
+        ids=["told what it needs", "handed nothing"],
+    )
+    async def test_a_run_already_under_way_is_told_the_integrations_a_new_task_needs(
+        self,
+        fake_redis: AsyncRedisCommands,
+        spawned_runs: list[dict[str, Any]],
+        handed: list[str] | None,
+        told: str,
+    ) -> None:
+        """Its opening step is past, so nothing else would name them."""
+        await hold_lock(fake_redis, ":held-task")
+
+        await call_executor_with(
+            config=await turn_config("stream-2"), task="b", integration_ids=handed
+        )
+
+        (entry,) = await inbox().read()
+        assert entry.text == compose_executor_brief("b", [], intent=DEFAULT_TEST_INTENT) + told
 
     @pytest.mark.regression
     async def test_a_lock_whose_run_died_is_reclaimed_and_the_request_runs_live(

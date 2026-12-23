@@ -47,32 +47,29 @@ async def create_reminder_tool(
     ] = None,
     delay_seconds: Annotated[
         int | None,
-        "Relative delay from NOW in seconds for 'in N minutes/hours/seconds' "
-        "requests (e.g. 'remind me in 1 minute' -> 60). PREFER this for relative "
-        "reminders; the server computes the exact time so you never do timezone "
-        "math. When set, scheduled_at and timezone_offset are ignored.",
+        "Seconds from now, for 'in N minutes' or hours ('remind me in 1 minute' is 60). "
+        "scheduled_at and timezone_offset are ignored when it is set.",
     ] = None,
     scheduled_at: Annotated[
         str | None,
-        "Absolute date/time the reminder should run (YYYY-MM-DD HH:MM:SS). Use ONLY "
-        "for explicit clock times/dates; for 'in N minutes' use delay_seconds. Base "
-        "any absolute time strictly on the provided current time, never on UTC.",
+        "The clock time it fires, YYYY-MM-DD HH:MM:SS. Work the date out from the user's "
+        "local time in your context, never from UTC.",
     ] = None,
     timezone_offset: Annotated[
         str | None,
-        "Timezone offset in (+|-)HH:MM format. Only use if user explicitly mentions a timezone.",
+        "(+|-)HH:MM, only when the user names a timezone.",
     ] = None,
     max_occurrences: Annotated[
         int | None,
-        "Maximum number of times to run the reminder. Use this when user explicitly sets a limit on how many times the reminder should run.",
+        "How many times it runs, when the user sets a limit.",
     ] = None,
     stop_after: Annotated[
         str | None,
-        "Date/time after which no more runs (YYYY-MM-DD HH:MM:SS format)",
+        "No runs after this time, YYYY-MM-DD HH:MM:SS.",
     ] = None,
     stop_after_timezone_offset: Annotated[
         str | None,
-        "Timezone offset for stop_after in (+|-)HH:MM format. Only use if user explicitly mentions a timezone.",
+        "(+|-)HH:MM for stop_after, only when the user names a timezone.",
     ] = None,
 ) -> dict[str, str] | str:
     """Create a new reminder tool function."""

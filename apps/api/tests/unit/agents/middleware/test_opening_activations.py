@@ -1,0 +1,82 @@
+"""A run's first step activates what it was handed; every other step is the model's."""
+
+from collections.abc import Sequence
+from typing import Any, cast
+from unittest.mock import AsyncMock, MagicMock
+
+from langchain.agents.middleware.types import ModelRequest, ModelResponse
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
+import pytest
+
+from app.agents.core.subagents.integration_activation import ActivationRecord
+from app.agents.middleware.opening_activations import OpeningActivationsMiddleware
+from app.constants.agents import AgentTag, wrap_agent_payload
+
+TASK = HumanMessage("what came in today?", id="task")
+MODELS_OWN = ModelResponse(result=[AIMessage("the model answered")])
+
+
+def _activation(integration_id: str) -> list[AnyMessage]:
+    record = ActivationRecord(activated_integration=integration_id).model_dump()
+    call = {"name": "activate_integration", "args": {"integration_id": integration_id}, "id": "c1"}
+    return [
+        AIMessage("", tool_calls=[call]),
+        ToolMessage(
+            "now active", name="activate_integration", tool_call_id="c1", artifact=record, id="r1"
+        ),
+    ]
+
+
+async def _first_reply(opens_with: Sequence[str], thread: Sequence[AnyMessage]) -> AIMessage:
+    """Return what the model node gets back for a call on thread in a run handed opens_with."""
+    request = ModelRequest(
+        model=MagicMock(),
+        messages=list(thread),
+        state=cast("Any", {"messages": list(thread), "opens_with": list(opens_with)}),
+    )
+    response = await OpeningActivationsMiddleware().awrap_model_call(
+        request, AsyncMock(return_value=MODELS_OWN)
+    )
+    return cast("AIMessage", response.result[0])
+
+
+def _opened(reply: AIMessage) -> list[str]:
+    assert {call["name"] for call in reply.tool_calls} == {"activate_integration"}
+    return [call["args"]["integration_id"] for call in reply.tool_calls]
+
+
+async def test_a_run_s_first_step_activates_everything_it_was_handed_once() -> None:
+    reply = await _first_reply(["gmail", "todos", "gmail"], [TASK])
+
+    assert _opened(reply) == ["gmail", "todos"]
+    assert len({call["id"] for call in reply.tool_calls}) == 2
+
+
+async def test_an_app_an_earlier_request_loaded_is_not_loaded_again() -> None:
+    thread = [HumanMessage("earlier", id="old"), *_activation("gmail"), AIMessage("done"), TASK]
+
+    assert _opened(await _first_reply(["gmail", "todos"], thread)) == ["todos"]
+
+
+@pytest.mark.parametrize(
+    ("opens_with", "thread"),
+    [
+        pytest.param([], [TASK], id="handed nothing"),
+        pytest.param(["gmail"], [TASK, AIMessage("working")], id="already under way"),
+        pytest.param(["gmail"], [AIMessage("a thread with no request")], id="no request"),
+        pytest.param(["gmail"], [*_activation("gmail"), TASK], id="everything still active"),
+        pytest.param(
+            ["gmail"],
+            [
+                TASK,
+                AIMessage("working"),
+                HumanMessage(wrap_agent_payload(AgentTag.FINISH_GATE, "keep going")),
+            ],
+            id="a notice mid-run is no new request",
+        ),
+    ],
+)
+async def test_every_other_step_is_the_models(
+    opens_with: list[str], thread: list[AnyMessage]
+) -> None:
+    assert await _first_reply(opens_with, thread) is MODELS_OWN.result[0]

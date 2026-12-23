@@ -42,6 +42,7 @@ from app.agents.middleware.hil_approval import HILApprovalMiddleware
 from app.agents.middleware.interrupted_lookups import InterruptedLookupsMiddleware
 from app.agents.middleware.loop_guard import LoopGuardMiddleware
 from app.agents.middleware.media import MediaDescriptionMiddleware
+from app.agents.middleware.opening_activations import OpeningActivationsMiddleware
 from app.agents.middleware.subagent import SubagentMiddleware
 from app.agents.middleware.summarization import (
     WorkspaceArchivingSummarizationMiddleware,
@@ -485,6 +486,7 @@ class TestExecutorStackComposition:
         stack = self._executor(_fake_llm(), ToolRuntimeConfig(), {})
 
         assert _types(stack) == [
+            OpeningActivationsMiddleware,
             BrowserSessionToolsMiddleware,
             BrowserStopMiddleware,
             LLMAccountingMiddleware,
