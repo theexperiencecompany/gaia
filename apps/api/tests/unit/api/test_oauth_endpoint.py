@@ -1263,8 +1263,10 @@ class TestOAuthStateHelpers:
 
         token.assert_called_once_with(32)
         mock_redis.client.setex.assert_awaited_once()
-        assert mock_redis.client.setex.await_args.args[0] == (
-            "oauth_login_state:desktop:fixedstate"
+        assert mock_redis.client.setex.await_args.args == (
+            "oauth_login_state:desktop:fixedstate",
+            LOGIN_STATE_TTL,
+            "",
         )
         assert (
             mock_workos.return_value.user_management.get_authorization_url.call_args.kwargs["state"]
@@ -1357,3 +1359,35 @@ class TestOAuthStateHelpers:
             follow_redirects=False,
         )
         assert response.headers["location"] == ("gaia://auth/callback?token=sealed%2Ftoken%2Bx")
+
+    @patch("app.api.v1.endpoints.oauth.store_user_info", new_callable=AsyncMock)
+    @patch("app.api.v1.endpoints.oauth.get_workos_client")
+    async def test_the_desktop_app_gets_back_the_nonce_it_started_the_sign_in_with(
+        self,
+        mock_workos: MagicMock,
+        mock_store: AsyncMock,
+        client: AsyncClient,
+        fake_redis: object,
+    ):
+        """Without it the app cannot tell its own sign-in from a link any page can open."""
+        user_management = mock_workos.return_value.user_management
+        user_management.get_authorization_url.return_value = "https://workos.example.com/desktop"
+        user_management.authenticate_with_code.return_value = _mock_auth_response(
+            sealed_session="sealed"
+        )
+        mock_store.return_value = (USER_ID, False)
+
+        await client.get(
+            f"{OAUTH_BASE}/login/workos/desktop?nonce=n%26%201", follow_redirects=False
+        )
+        state = user_management.get_authorization_url.call_args.kwargs["state"]
+        response = await client.get(
+            f"{OAUTH_BASE}/workos/desktop/callback?code=abc&state={state}",
+            follow_redirects=False,
+        )
+
+        assert response.headers["location"] == "gaia://auth/callback?token=sealed&nonce=n%26%201"
+
+    async def test_an_oversized_desktop_nonce_is_refused(self, client: AsyncClient):
+        response = await client.get(f"{OAUTH_BASE}/login/workos/desktop?nonce={'n' * 65}")
+        assert response.status_code == 422
