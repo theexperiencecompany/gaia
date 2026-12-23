@@ -33,14 +33,18 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/setup-node-pnpm
-
-      - uses: ./.github/actions/setup-uv
-
       - name: Prepare the runner and record this checkout as the install
         id: prepare
         shell: python3 scripts/ci/verdict.py check -- bash -e {0}
         run: bash scripts/ci/selfhost.sh prepare
+
+      - name: Start building the images
+        if: inputs.image_tag == ''
+        run: bash scripts/ci/selfhost.sh prebuild
+
+      - uses: ./.github/actions/setup-node-pnpm
+
+      - uses: ./.github/actions/setup-uv
 
       - name: Start the scripted LLM stub
         id: stub
