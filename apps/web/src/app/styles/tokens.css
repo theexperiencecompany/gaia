@@ -92,10 +92,11 @@ html {
 }
 
 /* A picture that needs another version on a light surface (generated/image-tones.css). */
-:root,
 .dark,
 .on-media,
-.bg-black {
+.bg-black,
+:root,
+:root:has([data-photo-hero]) [data-nav-clear] {
   --flip-on-light: none;
   --flip-on-dark: invert(1);
   --show-on-light: none;

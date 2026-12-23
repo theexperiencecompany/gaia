@@ -13,7 +13,7 @@ export const buttonVariants = tv({
       quiet: "text-ink-muted hover:bg-control-hover hover:text-ink",
       "quiet-danger": "text-ink-faint hover:bg-control-hover hover:text-danger",
       header: "hover:bg-accent-soft hover:text-accent",
-      media: "bg-black/60 text-white hover:bg-black/40",
+      media: "on-media bg-black/60 text-white hover:bg-black/40",
     },
     size: {
       default: "h-9 rounded-xl px-4 py-2 has-[>svg]:px-3",

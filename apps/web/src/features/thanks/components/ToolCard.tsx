@@ -42,7 +42,7 @@ function flipFor(data: Uint8ClampedArray | null): string {
   const [r, g, b] = sum.map((total) => Math.round(total / pixelCount));
   if (tinycolor({ r, g, b }).getBrightness() < 30) return "flip-on-dark";
   // A white mark on transparency; a white tile is opaque to its corners.
-  const isWhiteMark = white > opaque * 0.9 && opaque < pixelCount * 0.8;
+  const isWhiteMark = white > opaque * 0.7 && opaque < pixelCount * 0.8;
   return isWhiteMark ? "flip-on-light" : "";
 }
 

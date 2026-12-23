@@ -30,7 +30,7 @@ export function GalleryImage({
         unoptimized
       />
       {img.caption && (
-        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-3 py-2 pointer-events-none">
+        <div className="on-media absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-3 py-2 pointer-events-none">
           <p className="text-xs text-ink-strong font-medium leading-snug">
             {img.caption}
           </p>

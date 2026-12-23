@@ -36,7 +36,9 @@ export default function PricingPage({
 
   return (
     <div className="relative flex min-h-screen w-full flex-col items-center justify-center pt-24 sm:pt-[30vh] lg:pt-[35vh]">
-      <div className="absolute inset-0 top-0 z-0 h-[90vh] w-full bg-black light:max-sm:h-[62vh]">
+      <div className="absolute inset-0 top-0 z-0 h-[90vh] w-full light:max-sm:h-[62vh]">
+        {/* The photo is dark in both themes; the fade below it belongs to the page. */}
+        <div className="absolute inset-0 bg-black">
         <Image
           src={wallpapers.pricing.webp}
           alt="GAIA Pricing page Wallpaper"
@@ -51,11 +53,15 @@ export default function PricingPage({
             than the shared default — this wallpaper is bright and soft-focus,
             so it swallows grain the darker blog artwork shows readily. */}
         <GrainOverlay variant="strong" />
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[40vh] bg-linear-to-t from-background via-background to-transparent" />
+        </div>
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[40vh] bg-linear-to-t from-background via-background to-transparent light:h-[9vh] light:via-transparent" />
       </div>
 
       <div className="relative z-1 flex w-full flex-col items-center gap-2 px-4 sm:px-6 lg:px-8">
-        <div className="flex w-full flex-col items-center justify-center gap-3 text-ink-strong">
+        <div
+          data-photo-hero
+          className="on-media flex w-full flex-col items-center justify-center gap-3 text-white"
+        >
           <h1 className="font-serif text-3xl sm:text-5xl lg:text-7xl font-normal text-center">
             <ProDailyPriceHeading afterPrice="a day to never do busywork again." />
           </h1>

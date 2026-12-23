@@ -147,7 +147,7 @@ export default function AiChiefOfStaffClient() {
                 key={cap.headline}
                 className={surfaceVariants({ tone: "panel", size: "lg" })}
               >
-                <h3 className="mb-2 font-semibold text-white">
+                <h3 className="mb-2 font-semibold text-ink-strong">
                   {cap.headline}
                 </h3>
                 <p className="text-sm leading-relaxed text-ink-muted">
@@ -186,7 +186,7 @@ export default function AiChiefOfStaffClient() {
               >
                 <span className="mt-0.5 shrink-0 text-success">&#x2714;</span>
                 <div>
-                  <p className="font-semibold text-white">{item.title}</p>
+                  <p className="font-semibold text-ink-strong">{item.title}</p>
                   <p className="mt-1 text-sm leading-relaxed text-ink-muted">
                     {item.description}
                   </p>
@@ -242,7 +242,7 @@ export default function AiChiefOfStaffClient() {
 
       {/* FAQ */}
       <section className="mx-auto w-full max-w-3xl px-6 py-20 sm:py-28">
-        <h2 className="mb-2 text-center font-serif text-4xl font-normal text-white sm:text-5xl">
+        <h2 className="mb-2 text-center font-serif text-4xl font-normal text-ink-strong sm:text-5xl">
           Frequently asked questions
         </h2>
         <p className="mb-10 text-center text-ink-muted">

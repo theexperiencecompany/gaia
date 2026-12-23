@@ -290,7 +290,7 @@ export const HoloCard = ({
   return (
     <button
       type="button"
-      className="block w-full text-left"
+      className="on-media block w-full text-left"
       onClick={handleCardClick}
       style={containerStyle}
     >

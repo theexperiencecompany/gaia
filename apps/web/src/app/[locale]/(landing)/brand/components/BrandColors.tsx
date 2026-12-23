@@ -23,7 +23,7 @@ function ColorCard({ name, hex }: ColorCardProps) {
     <button
       type="button"
       onClick={() => copyToClipboard(hex)}
-      className={`group relative overflow-hidden rounded-3xl text-left h-50 flex flex-col justify-end bg-picked ${hex === "#000000" ? "outline-1 outline-line-strong text-ink-strong" : "text-black"}`}
+      className={`group relative overflow-hidden rounded-3xl text-left h-50 flex flex-col justify-end bg-picked ${hex === "#000000" ? "on-media outline-1 outline-line-strong text-ink-strong" : "text-black"}`}
       style={{ "--picked": hex }}
     >
       <div className="space-y-2 p-4">

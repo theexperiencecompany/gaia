@@ -44,7 +44,7 @@ export default function FinalSection({
 }) {
   return (
     <div className="relative w-full px-4 py-10 sm:px-6 sm:py-14">
-      <div className="relative mx-auto flex min-h-110 w-full max-w-7xl flex-col items-center justify-center gap-4 overflow-hidden rounded-4xl px-4 py-20 sm:min-h-130 sm:px-6">
+      <div className="on-media relative mx-auto flex min-h-110 w-full max-w-7xl flex-col items-center justify-center gap-4 overflow-hidden rounded-4xl px-4 py-20 sm:min-h-130 sm:px-6">
         <Image
           src="/images/wallpapers/creation_of_adam.webp"
           alt=""

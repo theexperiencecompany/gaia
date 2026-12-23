@@ -55,7 +55,7 @@ export function BlogCard({
                 variant="soft"
                 color="accent"
                 size="sm"
-                className="absolute top-3 right-3"
+                className="on-media absolute top-3 right-3"
               >
                 Featured
               </Chip>

@@ -60,7 +60,7 @@ class ErrorBoundary extends React.Component<
     if (this.state.hasError) {
       if (this.props.fallback !== undefined) return this.props.fallback;
       return (
-        <div className="fixed top-0 left-0 flex h-screen max-h-screen w-screen flex-col items-center justify-center bg-linear-to-b from-accent to-black">
+        <div className="on-media fixed top-0 left-0 flex h-screen max-h-screen w-screen flex-col items-center justify-center bg-linear-to-b from-accent to-black">
           <h1 className="text-3xl font-bold text-ink-strong">
             Something went wrong!
           </h1>
