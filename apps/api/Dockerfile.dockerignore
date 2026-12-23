@@ -12,7 +12,6 @@ __pycache__
 *.pyo
 *.egg-info
 .pytest_cache
-.mypy_cache
 .ruff_cache
 
 # Node
@@ -60,7 +59,6 @@ coverage
 **/__pycache__
 **/*.pyc
 **/.pytest_cache
-**/.mypy_cache
 **/.ruff_cache
 **/.venv
 

@@ -13,6 +13,7 @@ from app.schemas.mcp.responses import (
     MCPProxyResourceTemplatesListResponse,
     MCPProxyToolCallResponse,
 )
+from tests.helpers import unchecked
 
 
 class TestMCPConnectionTestResponse:
@@ -43,7 +44,7 @@ class TestMCPConnectionTestResponse:
     def test_each_status_parses_with_its_own_payload(
         self, status: str, kwargs: dict, expected: dict
     ) -> None:
-        response = MCPConnectionTestResponse(status=status, **kwargs)
+        response = unchecked(MCPConnectionTestResponse)(status=status, **kwargs)
         assert response.status == status
         assert response.tools_count == expected["tools_count"]
         assert response.oauth_url == expected["oauth_url"]
@@ -57,7 +58,7 @@ class TestMCPConnectionTestResponse:
 
     def test_unknown_status_is_rejected(self) -> None:
         with pytest.raises(ValidationError):
-            MCPConnectionTestResponse(status="maybe")
+            unchecked(MCPConnectionTestResponse)(status="maybe")
 
 
 class TestMCPProxyToolCallResponse:
@@ -71,11 +72,11 @@ class TestMCPProxyToolCallResponse:
 
     def test_content_is_required(self) -> None:
         with pytest.raises(ValidationError):
-            MCPProxyToolCallResponse()
+            unchecked(MCPProxyToolCallResponse)()
 
     def test_content_elements_must_be_dicts(self) -> None:
         with pytest.raises(ValidationError):
-            MCPProxyToolCallResponse(content=["not a dict"])
+            unchecked(MCPProxyToolCallResponse)(content=["not a dict"])
 
 
 class TestListResponses:
@@ -125,4 +126,4 @@ class TestMCPProxyResourceReadResponse:
 
     def test_contents_is_required(self) -> None:
         with pytest.raises(ValidationError):
-            MCPProxyResourceReadResponse()
+            unchecked(MCPProxyResourceReadResponse)()

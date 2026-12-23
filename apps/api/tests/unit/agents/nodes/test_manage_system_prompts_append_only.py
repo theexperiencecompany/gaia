@@ -48,7 +48,7 @@ PROVIDERS = [
 
 def _config(provider: LLMProviderName | None) -> RunnableConfig:
     lane = bound_for(provider) if provider is not None else {}
-    return cast(RunnableConfig, {"configurable": {"user_id": "u1", "thread_id": "t1", **lane}})
+    return {"configurable": {"user_id": "u1", "thread_id": "t1", **lane}}
 
 
 def _turn(n: int, *, stable: str = "stable context") -> list[AnyMessage]:

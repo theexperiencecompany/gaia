@@ -102,9 +102,14 @@ class _FakeCommands:
             timeout=timeout,
             cwd=str(workdir),
         )
+        assert isinstance(proc.stdout, str)
+        assert isinstance(proc.stderr, str)
         if proc.returncode != 0:
             raise CommandExitException(
-                stdout=proc.stdout, stderr=proc.stderr, exit_code=proc.returncode, error=None
+                stdout=proc.stdout,
+                stderr=proc.stderr,
+                exit_code=proc.returncode,
+                error=None,
             )
         return SimpleNamespace(exit_code=0, stdout=proc.stdout, stderr=proc.stderr)
 

@@ -20,17 +20,25 @@ from app.db.tables.conversations import ConversationEntryRow
 from app.models.conversation_log_models import (
     ApprovalDecided,
     ApprovalRequested,
+    BargeIn,
     CommsPhase,
     ConversationState,
     Entry,
     EntryKind,
     LoggedEntry,
+    Notice,
     Reply,
     ReplySettled,
+    StopRequested,
+    TodoWoke,
+    UserMessage,
+    WaitMet,
     WorkFinished,
+    WorkflowFired,
     WorkStarted,
 )
 from app.utils.errors import ConversationStoreError
+from app.utils.narrowing import is_json_object
 from shared.py.ids import new_object_id
 
 #: The fold of a log with no entries yet: what a head that stores no state holds.
@@ -126,7 +134,7 @@ def logged_from_row(row: RowMapping | Mapping[str, object]) -> LoggedEntry:
         message="a stored conversation entry is not a log entry this build reads",
         meta={"seq": str(stored.seq), "kind": stored.kind},
     )
-    if model is None or not isinstance(stored.body, dict):
+    if model is None or not is_json_object(stored.body):
         raise unreadable
     fields: dict[str, object] = {**stored.body, "id": stored.entry_id, "kind": stored.kind}
     for name in (*_COLUMN_FIELDS, _TOOL_DATA):
@@ -168,6 +176,16 @@ def openers_outside(
                 tasks.add(task_id)
             case ApprovalDecided(approval_id=approval_id):
                 approvals.add(approval_id)
+            case (
+                UserMessage()
+                | StopRequested()
+                | BargeIn()
+                | WorkflowFired()
+                | TodoWoke()
+                | Notice()
+                | WaitMet()
+            ):
+                pass
     wanted = {
         "reply_id": (replies, held_replies),
         "task_id": (tasks, held_tasks),

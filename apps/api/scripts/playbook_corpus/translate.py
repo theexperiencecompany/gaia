@@ -14,6 +14,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 import re
+from typing import cast
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
@@ -282,7 +283,7 @@ def _read(args: object, path: str) -> object:
     node = args
     for part in path.split("."):
         if isinstance(node, Mapping) and part in node:
-            node = node[part]
+            node = cast("Mapping[str, object]", node)[part]
         elif isinstance(node, list) and part.isdigit() and int(part) < len(node):
             node = node[int(part)]
         else:

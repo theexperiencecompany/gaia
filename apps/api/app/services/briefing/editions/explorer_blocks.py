@@ -90,7 +90,7 @@ class ExplorerSeries(TypedDict):
     name: str
     app: str
     logo: str | None
-    unit: str
+    unit: str | None
     values: list[float]
     #: Each value as printed: whole numbers bare, the rest to one decimal.
     shown: list[str]

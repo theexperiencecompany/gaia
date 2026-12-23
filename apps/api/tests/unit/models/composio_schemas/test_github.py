@@ -9,6 +9,7 @@ from app.models.composio_schemas.github import (
     GitHubPullRequestEventPayload,
     GitHubStarAddedEventPayload,
 )
+from tests.helpers import unchecked
 
 
 class TestGitHubCommitEventPayload:
@@ -31,7 +32,7 @@ class TestGitHubCommitEventPayload:
 
     def test_wrong_type_author(self):
         with pytest.raises(ValidationError):
-            GitHubCommitEventPayload(author=123)
+            unchecked(GitHubCommitEventPayload)(author=123)
 
 
 class TestGitHubPullRequestEventPayload:

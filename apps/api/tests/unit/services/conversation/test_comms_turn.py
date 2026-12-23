@@ -55,6 +55,7 @@ from shared.py.analytics.context import (
 )
 from shared.py.approvals import ApprovalOutcome
 from tests.factories import make_authenticated_user
+from tests.helpers import last_await
 from tests.unit.services.conversation.log_helpers import (
     at,
     finished,
@@ -172,7 +173,7 @@ async def test_the_judge_reads_the_batch_in_the_turns_and_replies_before_it(
 
     # Read from this user's own conversation, from the start of the lookback up to the batch.
     seams.log.read_after.assert_awaited_once_with(CONVERSATION, USER, 0)
-    agent_turn = seams.agent_config.await_args.kwargs["turn"]
+    agent_turn = last_await(seams.agent_config).kwargs["turn"]
     assert agent_turn.user_messages == ["text u0", "text u1"]
     assert agent_turn.recent_conversation == [
         {"speaker": "user", "text": "text u0"},
@@ -191,7 +192,7 @@ async def test_a_workflow_fire_never_borrows_the_chats_words_or_replies(seams: S
 
     await build_comms_turn(CLAIM, _batch(4, [fired("f1")]))
 
-    agent_turn = seams.agent_config.await_args.kwargs["turn"]
+    agent_turn = last_await(seams.agent_config).kwargs["turn"]
     assert "text u0" not in agent_turn.user_messages
     assert agent_turn.recent_conversation == []
     seams.log.read_after.assert_not_awaited()
@@ -211,7 +212,7 @@ async def test_a_users_messages_are_answered_on_the_surface_they_last_spoke_from
     seams.presence.assert_awaited_once_with(USER, last)
     seams.touch.assert_called_once_with(USER, CONVERSATION)
     seams.conversations.get_todo_id.assert_awaited_once_with(CONVERSATION, user_id=USER)
-    turn_query, scope = seams.turn_context.await_args.args
+    turn_query, scope = last_await(seams.turn_context).args
     assert turn_query == query
     assert (scope.user_id, scope.user_name, scope.user_dict) == (USER, "Priya", seams.user)
     assert (scope.conversation_id, scope.source, scope.active_todo_id) == (
@@ -226,7 +227,7 @@ async def test_a_users_messages_are_answered_on_the_surface_they_last_spoke_from
         True,
     )
 
-    kwargs = seams.agent_config.await_args.kwargs
+    kwargs = last_await(seams.agent_config).kwargs
     assert kwargs["identity"].conversation_id == CONVERSATION
     assert kwargs["identity"].agent_name == "comms_agent"
     assert kwargs["identity"].user["user_id"] == USER
@@ -284,9 +285,9 @@ async def test_each_attempt_gets_its_own_stream_and_a_later_batch_does_not_open_
     two = await build_comms_turn(CLAIM, batch)
 
     assert one.config["configurable"]["stream_id"] != two.config["configurable"]["stream_id"]
-    assert seams.turn_context.await_args.args[1].opens_thread is False
+    assert last_await(seams.turn_context).args[1].opens_thread is False
     assert one.opening == seams.context.chain
-    assert seams.agent_config.await_args.kwargs["turn"].selected_tool is None
+    assert last_await(seams.agent_config).kwargs["turn"].selected_tool is None
     assert "active_todo_id" not in one.state
 
 
@@ -312,11 +313,11 @@ async def test_a_workflow_fire_runs_in_the_background_on_its_own_record(seams: S
 
     seams.presence.assert_awaited_once_with(USER, None)
     seams.touch.assert_not_called()
-    query, scope = seams.turn_context.await_args.args
+    query, scope = last_await(seams.turn_context).args
     assert query == "Execute workflow: Morning brief"
     assert (scope.execution_mode, scope.source) == ("background", ConversationSource.WEB)
     assert scope.user_dict.timezone == "Asia/Kolkata"
-    agent_turn = seams.agent_config.await_args.kwargs["turn"]
+    agent_turn = last_await(seams.agent_config).kwargs["turn"]
     assert agent_turn.workflow_id == "wf_1"
     assert agent_turn.user_request == query
     assert any("Morning brief" in line for line in agent_turn.user_messages)
@@ -353,9 +354,9 @@ async def test_a_background_result_for_a_telegram_user_is_written_with_the_teleg
     await build_comms_turn(CLAIM, batch)
 
     seams.target.assert_awaited_once_with(USER)
-    scope = seams.turn_context.await_args.args[1]
+    scope = last_await(seams.turn_context).args[1]
     assert scope.source is ConversationSource.TELEGRAM
-    assert seams.agent_config.await_args.kwargs["turn"].source == "telegram"
+    assert last_await(seams.agent_config).kwargs["turn"].source == "telegram"
     stable = AssembledContext(stable=SystemMessage(content="context"), volatile=None)
     with patch("app.agents.core.messages.assemble_context", AsyncMock(return_value=stable)):
         system = (await build_turn_context("report", replace(scope, presence=None))).chain[0]
@@ -374,7 +375,7 @@ async def test_finished_work_with_no_one_asking_is_unprompted_and_quiet_by_defau
             actor=Actor.AGENT, trigger=Trigger.SYSTEM, surface=EntrySurface.WORKER
         )
     )
-    assert seams.turn_context.await_args.args[1].source is ConversationSource.WEB
+    assert last_await(seams.turn_context).args[1].source is ConversationSource.WEB
     seams.reported.assert_awaited_once_with(seams.log, CONVERSATION, USER, batch)
     seams.conversations.is_workflow_execution.assert_awaited_once_with(CONVERSATION)
     assert turn.closing == [seams.context.clock]
@@ -435,9 +436,9 @@ async def test_work_finishing_in_an_outside_apps_conversation_is_answered_there_
     turn = await build_comms_turn(CLAIM, _batch(6, [_with_cards()]))
 
     seams.target.assert_not_awaited()
-    scope = seams.turn_context.await_args.args[1]
+    scope = last_await(seams.turn_context).args[1]
     assert scope.source is ConversationSource.MCP
-    assert seams.agent_config.await_args.kwargs["turn"].source == "mcp"
+    assert last_await(seams.agent_config).kwargs["turn"].source == "mcp"
     assert turn.closing == [seams.context.clock]
     stable = AssembledContext(stable=SystemMessage(content="context"), volatile=None)
     with patch("app.agents.core.messages.assemble_context", AsyncMock(return_value=stable)):
@@ -511,9 +512,9 @@ async def test_an_asked_for_reply_and_its_handed_off_result_stay_in_the_chat_the
     seams.conversations.get_source.return_value = ConversationSource.TELEGRAM
 
     await build_comms_turn(CLAIM, _batch(1, [_said("u1", ConversationSource.TELEGRAM)]))
-    reply = seams.agent_config.await_args.kwargs["turn"].source
+    reply = last_await(seams.agent_config).kwargs["turn"].source
     await build_comms_turn(CLAIM, _batch(6, [finished("w6", "t1")]))
-    handed_off_result = seams.agent_config.await_args.kwargs["turn"].source
+    handed_off_result = last_await(seams.agent_config).kwargs["turn"].source
 
     assert (reply, handed_off_result) == ("telegram", "telegram")
     seams.target.assert_not_awaited()
@@ -531,8 +532,8 @@ async def test_finished_work_is_answered_with_the_prompt_of_the_conversations_ow
     await build_comms_turn(CLAIM, _batch(6, [finished("w6", "t1")]))
 
     seams.conversations.get_source.assert_awaited_once_with(CONVERSATION, user_id=USER)
-    scope = seams.turn_context.await_args.args[1]
-    assert seams.agent_config.await_args.kwargs["turn"].source == surface.value
+    scope = last_await(seams.turn_context).args[1]
+    assert last_await(seams.agent_config).kwargs["turn"].source == surface.value
     seams.presence.assert_not_awaited()
     assert scope.presence is None
     stable = AssembledContext(stable=SystemMessage(content="context"), volatile=None)
@@ -544,7 +545,7 @@ async def test_finished_work_is_answered_with_the_prompt_of_the_conversations_ow
 async def test_a_spoken_turn_is_answered_with_the_voice_prompt_not_the_apps(seams: Seams) -> None:
     await build_comms_turn(CLAIM, _batch(1, [_said("u1", ConversationSource.VOICE)]))
 
-    scope = seams.turn_context.await_args.args[1]
+    scope = last_await(seams.turn_context).args[1]
     assert scope.source is ConversationSource.VOICE
     stable = AssembledContext(stable=SystemMessage(content="context"), volatile=None)
     with (
@@ -561,7 +562,7 @@ async def test_an_outside_apps_message_is_answered_with_the_mcp_prompt_not_the_a
 ) -> None:
     await build_comms_turn(CLAIM, _batch(1, [_said("u1", ConversationSource.MCP)]))
 
-    scope = seams.turn_context.await_args.args[1]
+    scope = last_await(seams.turn_context).args[1]
     assert scope.source is ConversationSource.MCP
     stable = AssembledContext(stable=SystemMessage(content="context"), volatile=None)
     with (

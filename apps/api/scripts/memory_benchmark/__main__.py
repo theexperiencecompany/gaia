@@ -15,6 +15,8 @@ from pathlib import Path
 import sys
 import time
 
+from sqlalchemy.ext.asyncio import AsyncEngine
+
 
 async def _bootstrap() -> None:
     """Patch Postgres and Redis accessors to bypass the lazy-provider registry."""
@@ -33,12 +35,12 @@ async def _bootstrap() -> None:
     async with engine.begin() as conn:
         await postgresql_module.bootstrap_schema(conn)
 
-    async def _get_engine():  # type: ignore[no-untyped-def]  # benchmark shim, not part of the typed app surface
+    async def _get_engine() -> AsyncEngine:
         # Must be async: replaces get_postgresql_engine which is awaited by callers.
         await asyncio.sleep(0)
         return engine
 
-    postgresql_module.get_postgresql_engine = _get_engine
+    vars(postgresql_module)["get_postgresql_engine"] = _get_engine
     print("  [bootstrap] Postgres engine ready", flush=True)
 
     # ── Redis ─────────────────────────────────────────────────────────────────

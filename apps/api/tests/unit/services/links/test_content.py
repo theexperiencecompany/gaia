@@ -9,7 +9,7 @@ import io
 from pathlib import Path
 import random
 import struct
-from typing import Final
+from typing import Final, cast
 from unittest.mock import AsyncMock, call, patch
 import wave
 import zlib
@@ -557,7 +557,9 @@ def _noise() -> Image.Image:
 
 def _near(pixel: object, colour: tuple[int, int, int]) -> bool:
     assert isinstance(pixel, tuple)
-    return all(abs(a - b) <= 8 for a, b in zip(pixel, colour, strict=True))
+    return all(
+        abs(a - b) <= 8 for a, b in zip(cast("tuple[int, int, int]", pixel), colour, strict=True)
+    )
 
 
 class TestPreviewCard:

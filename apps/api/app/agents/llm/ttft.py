@@ -9,7 +9,7 @@ apart from "our setup was slow".
 
 from collections.abc import Mapping, Sequence
 import time
-from typing import cast
+from typing import cast, override
 from uuid import UUID
 
 from langchain_core.callbacks import BaseCallbackHandler
@@ -33,14 +33,15 @@ class LLMTtftCallback(BaseCallbackHandler):
         self._starts: dict[str, tuple[float, str, str, str]] = {}
         self._observed: set[str] = set()
 
+    @override
     def on_chat_model_start(
         self,
-        serialized: Mapping[str, object],  # noqa: ARG002 -- LangChain BaseCallbackHandler contract
-        messages: list[list[BaseMessage]],  # noqa: ARG002 -- LangChain BaseCallbackHandler contract
+        serialized: Mapping[str, object],
+        messages: list[list[BaseMessage]],
         *,
         run_id: UUID,
-        parent_run_id: UUID | None = None,  # noqa: ARG002 -- LangChain BaseCallbackHandler contract
-        tags: list[str] | None = None,  # noqa: ARG002 -- LangChain BaseCallbackHandler contract
+        parent_run_id: UUID | None = None,
+        tags: list[str] | None = None,
         metadata: Mapping[str, object] | None = None,
         **_kwargs: object,
     ) -> None:
@@ -57,14 +58,15 @@ class LLMTtftCallback(BaseCallbackHandler):
             str(meta.get(LLM_LABEL_METADATA_KEY) or "unknown"),
         )
 
+    @override
     def on_llm_new_token(
         self,
-        token: str | Sequence[str | Mapping[str, object]],  # noqa: ARG002 -- LangChain BaseCallbackHandler contract
+        token: str | Sequence[str | Mapping[str, object]],
         *,
-        chunk: GenerationChunk | ChatGenerationChunk | None = None,  # noqa: ARG002 -- LangChain BaseCallbackHandler contract
+        chunk: GenerationChunk | ChatGenerationChunk | None = None,
         run_id: UUID,
-        parent_run_id: UUID | None = None,  # noqa: ARG002 -- LangChain BaseCallbackHandler contract
-        tags: list[str] | None = None,  # noqa: ARG002 -- LangChain BaseCallbackHandler contract
+        parent_run_id: UUID | None = None,
+        tags: list[str] | None = None,
         **_kwargs: object,
     ) -> None:
         """Emit the TTFT sample on the first token of each run, once."""
@@ -76,26 +78,28 @@ class LLMTtftCallback(BaseCallbackHandler):
         self._observed.add(key)
         observe_llm_ttft(time.perf_counter() - start, model=model, lane=lane, agent=agent)
 
+    @override
     def on_llm_end(
         self,
-        response: LLMResult,  # noqa: ARG002 -- LangChain BaseCallbackHandler contract
+        response: LLMResult,
         *,
         run_id: UUID,
-        parent_run_id: UUID | None = None,  # noqa: ARG002 -- LangChain BaseCallbackHandler contract
-        tags: list[str] | None = None,  # noqa: ARG002 -- LangChain BaseCallbackHandler contract
+        parent_run_id: UUID | None = None,
+        tags: list[str] | None = None,
         **_kwargs: object,
     ) -> None:
         """Drop the run's tracking state once it completes."""
         self._starts.pop(str(run_id), None)
         self._observed.discard(str(run_id))
 
+    @override
     def on_llm_error(
         self,
-        error: BaseException,  # noqa: ARG002 -- LangChain BaseCallbackHandler contract
+        error: BaseException,
         *,
         run_id: UUID,
-        parent_run_id: UUID | None = None,  # noqa: ARG002 -- LangChain BaseCallbackHandler contract
-        tags: list[str] | None = None,  # noqa: ARG002 -- LangChain BaseCallbackHandler contract
+        parent_run_id: UUID | None = None,
+        tags: list[str] | None = None,
         **_kwargs: object,
     ) -> None:
         """Drop the run's tracking state on failure, emitting no sample."""

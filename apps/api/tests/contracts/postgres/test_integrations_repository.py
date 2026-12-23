@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 import uuid
@@ -73,7 +73,7 @@ async def _clone(make_user: MakeUser, integration_id: str, times: int = 1) -> No
 @asynccontextmanager
 async def _holding_advisory_lock(
     engine: AsyncEngine, lock_class: int, key: str
-) -> AsyncIterator[None]:
+) -> AsyncGenerator[None]:
     """Hold the transaction-scoped advisory lock the repository takes for this key until the block ends."""
     async with engine.connect() as connection, connection.begin():
         await connection.execute(

@@ -15,7 +15,7 @@ _merge.merge_dicts alone doesn't reach them). Unreported upstream as of
 langchain-core 1.x; drop once model_name joins the upstream idempotent set.
 """
 
-from typing import Any
+from typing import Any, cast
 
 from langchain_core.messages import (
     ai as _ai_messages,
@@ -43,6 +43,31 @@ _REBIND_TARGETS: tuple[Any, ...] = (
 )
 
 
+def _merge_value(key: str, left: object, right: object) -> object:
+    """Combine two non-None values already present under the same key."""
+    if type(left) is not type(right):
+        msg = (
+            f'additional_kwargs["{key}"] already exists in this message, but with a different type.'
+        )
+        raise TypeError(msg)
+    if isinstance(left, str):
+        if (key == "index" and left.startswith("lc_")) or (
+            key in _IDEMPOTENT_STRING_KEYS and left == right
+        ):
+            return left
+        return left + cast("str", right)
+    if isinstance(left, dict):
+        return merge_dicts(cast("dict[str, Any]", left), cast("dict[str, Any]", right))
+    if isinstance(left, list):
+        return _merge_module.merge_lists(left, cast("list[Any]", right))
+    if left == right:
+        return left
+    if isinstance(left, int):
+        return right if key in {"index", "created", "timestamp"} else left + cast("int", right)
+    msg = f"Additional kwargs key {key} already exists in left dict and value has unsupported type {type(left)}."
+    raise TypeError(msg)
+
+
 def merge_dicts(left: dict[str, Any], *others: dict[str, Any]) -> dict[str, Any]:
     """Merge dicts like upstream, but treat id/output_version/model_provider/model_name as idempotent strings."""
     merged = left.copy()
@@ -52,41 +77,14 @@ def merge_dicts(left: dict[str, Any], *others: dict[str, Any]) -> dict[str, Any]
                 merged[right_k] = right_v
             elif right_v is None:
                 continue
-            elif type(merged[right_k]) is not type(right_v):
-                msg = (
-                    f'additional_kwargs["{right_k}"] already exists in this message,'
-                    " but with a different type."
-                )
-                raise TypeError(msg)
-            elif isinstance(merged[right_k], str):
-                if (right_k == "index" and merged[right_k].startswith("lc_")) or (
-                    right_k in _IDEMPOTENT_STRING_KEYS and merged[right_k] == right_v
-                ):
-                    continue
-                merged[right_k] += right_v
-            elif isinstance(merged[right_k], dict):
-                merged[right_k] = merge_dicts(merged[right_k], right_v)
-            elif isinstance(merged[right_k], list):
-                merged[right_k] = _merge_module.merge_lists(merged[right_k], right_v)
-            elif merged[right_k] == right_v:
-                continue
-            elif isinstance(merged[right_k], int):
-                if right_k in {"index", "created", "timestamp"}:
-                    merged[right_k] = right_v
-                else:
-                    merged[right_k] += right_v
             else:
-                msg = (
-                    f"Additional kwargs key {right_k} already exists in left dict and "
-                    f"value has unsupported type {type(merged[right_k])}."
-                )
-                raise TypeError(msg)
+                merged[right_k] = _merge_value(right_k, merged[right_k], right_v)
     return merged
 
 
 def apply() -> None:
     """Rebind the module-level merge_dicts name everywhere it was imported."""
-    _merge_module.merge_dicts = merge_dicts
+    _merge_module.merge_dicts = merge_dicts  # ty: ignore[invalid-assignment]  # the patch replaces it on purpose
     for module in _REBIND_TARGETS:
         module.merge_dicts = merge_dicts
 

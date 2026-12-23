@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, patch
 from pydantic import BaseModel, ValidationError
 import pytest
 from tests.factories import make_user_id
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 from app.agents.llm.exceptions import MalformedStructuredOutputError
 from app.services.briefing import checked_call, metrics
@@ -72,7 +72,7 @@ class TestTheCheckedCall:
             result = await checked_structured_call(USER_ID, "PROMPT", _call())
 
         assert result == "held 3"
-        assert asked.await_args.args[1] == "PROMPT"
+        assert last_await(asked).args[1] == "PROMPT"
         assert event["brief_probe"] == {"attempts": 1, "salvaged": False, "rejections": []}
 
     async def test_a_rejected_answer_goes_back_with_its_note(

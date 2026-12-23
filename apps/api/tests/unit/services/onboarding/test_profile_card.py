@@ -5,6 +5,7 @@ import random
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from tests.helpers import last_await
 
 from app.agents.prompts.onboarding_prompts import HOLO_CARD_PROMPT
 from app.constants.profession_bios import PROFESSION_BIOS, get_random_bio_for_profession
@@ -290,7 +291,7 @@ class TestGenerateHoloCardContentProfession:
                 "uid", "inbox summary", user=user
             )
 
-        prompt = llm_output.await_args.args[1]
+        prompt = last_await(llm_output).args[1]
         assert "designer" in prompt
         assert phrase == "Pixel Wrangler"
         assert bio == "Ada designs things."
@@ -307,6 +308,6 @@ class TestGenerateHoloCardContentProfession:
         with patch("app.services.onboarding.profile_card.ainvoke_structured", llm_output):
             await generate_holo_card_content("uid", "inbox summary", user=user)
 
-        assert llm_output.await_args.args[1] == HOLO_CARD_PROMPT.format(
+        assert last_await(llm_output).args[1] == HOLO_CARD_PROMPT.format(
             name="Ada", profession="", context_summary="inbox summary"
         )

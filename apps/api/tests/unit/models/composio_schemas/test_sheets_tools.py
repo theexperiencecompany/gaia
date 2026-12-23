@@ -10,6 +10,7 @@ from app.models.composio_schemas.sheets_tools import (
     GoogleSheetsSearchSpreadsheetsInput,
     GoogleSheetsSpreadsheet,
 )
+from tests.helpers import unchecked
 
 
 class TestGoogleSheetsSearchSpreadsheetsInput:
@@ -49,7 +50,7 @@ class TestGoogleSheetsSearchSpreadsheetsInput:
     def test_field_name_kwargs_are_ignored(self):
         # No populate_by_name: field-name kwargs are silently dropped,
         # so the declared values never land on the model.
-        m = GoogleSheetsSearchSpreadsheetsInput(created_after="2024-01-01")
+        m = unchecked(GoogleSheetsSearchSpreadsheetsInput)(created_after="2024-01-01")
         assert m.created_after is None
 
     def test_round_trip_model_dump(self):
@@ -74,7 +75,7 @@ class TestGoogleSheetsGetSheetNamesInput:
 
     def test_wrong_type(self):
         with pytest.raises(ValidationError):
-            GoogleSheetsGetSheetNamesInput(spreadsheet_id=123)
+            unchecked(GoogleSheetsGetSheetNamesInput)(spreadsheet_id=123)
 
 
 class TestGoogleSheetsSpreadsheet:
@@ -103,7 +104,7 @@ class TestGoogleSheetsSpreadsheet:
         assert m.owners[0].emailAddress == "a@b.com"
 
     def test_extra_fields_ignored(self):
-        m = GoogleSheetsSpreadsheet(id="spr123", unknown="dropped")
+        m = unchecked(GoogleSheetsSpreadsheet)(id="spr123", unknown="dropped")
         assert not hasattr(m, "unknown")
 
     def test_wrong_type_owners(self):
@@ -124,7 +125,7 @@ class TestGoogleSheetsSearchSpreadsheetsData:
         assert [s.id for s in m.spreadsheets] == ["spr1", "spr2"]
 
     def test_extra_fields_ignored(self):
-        m = GoogleSheetsSearchSpreadsheetsData(spreadsheets=[], extra="dropped")
+        m = unchecked(GoogleSheetsSearchSpreadsheetsData)(spreadsheets=[], extra="dropped")
         assert not hasattr(m, "extra")
 
 
@@ -138,12 +139,12 @@ class TestGoogleSheetsGetSheetNamesData:
         assert m.sheet_names == ["Sheet1", "Sheet2"]
 
     def test_extra_fields_ignored(self):
-        m = GoogleSheetsGetSheetNamesData(sheet_names=[], extra="dropped")
+        m = unchecked(GoogleSheetsGetSheetNamesData)(sheet_names=[], extra="dropped")
         assert not hasattr(m, "extra")
 
     def test_wrong_type_sheet_names(self):
         with pytest.raises(ValidationError):
-            GoogleSheetsGetSheetNamesData(sheet_names=[1])
+            unchecked(GoogleSheetsGetSheetNamesData)(sheet_names=[1])
 
 
 # ---------------------------------------------------------------------------

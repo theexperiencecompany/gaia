@@ -1,5 +1,7 @@
 """Exa neural search (https://exa.ai) — primary free workhorse (20k req/mo)."""
 
+from typing import override
+
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -42,6 +44,7 @@ class ExaProvider(CredentialSearchProvider):
     name = "exa"
     monthly_free_limit = 20_000
 
+    @override
     async def search(self, query: str, count: int) -> SearchResponse:
         """Query Exa and map results to the shared search shape."""
         api_key = await self._credential()

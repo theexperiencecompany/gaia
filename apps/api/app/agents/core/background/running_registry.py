@@ -103,7 +103,8 @@ class RunningSubagents:
         for subagent in await self.live():
             if subagent.stream_id in stream_ids and await _stop(subagent):
                 stopped.append(subagent)
-                stopped.extend(await self.stop_dispatched_by(subagent.stream_id))
+                if subagent.stream_id is not None:
+                    stopped.extend(await self.stop_dispatched_by(subagent.stream_id))
         return stopped
 
 

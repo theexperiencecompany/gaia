@@ -1,6 +1,6 @@
 """Unit tests for trigger utility functions."""
 
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from app.models.trigger_config import TriggerConfig, WorkflowTriggerSchema
 from app.utils.trigger_utils import (
@@ -57,8 +57,8 @@ class _FakeIntegration:
 
 class TestGetIntegrationForTrigger:
     @patch("app.config.oauth_config.OAUTH_INTEGRATIONS")
-    def test_match_returns_integration_id(self, mock_integrations: list[object]) -> None:
-        mock_integrations.__iter__ = lambda self: iter(  # type: ignore[assignment, misc]  # __iter__ grafted onto the mock to fake iteration
+    def test_match_returns_integration_id(self, mock_integrations: MagicMock) -> None:
+        mock_integrations.__iter__ = lambda self: iter(
             [
                 _FakeIntegration(
                     "googlecalendar",
@@ -69,8 +69,8 @@ class TestGetIntegrationForTrigger:
         assert get_integration_for_trigger("calendar_event_created") == "googlecalendar"
 
     @patch("app.config.oauth_config.OAUTH_INTEGRATIONS")
-    def test_no_match_returns_none(self, mock_integrations: list[object]) -> None:
-        mock_integrations.__iter__ = lambda self: iter(  # type: ignore[assignment, misc]  # __iter__ grafted onto the mock to fake iteration
+    def test_no_match_returns_none(self, mock_integrations: MagicMock) -> None:
+        mock_integrations.__iter__ = lambda self: iter(
             [
                 _FakeIntegration(
                     "slack",
@@ -81,13 +81,13 @@ class TestGetIntegrationForTrigger:
         assert get_integration_for_trigger("nonexistent") is None
 
     @patch("app.config.oauth_config.OAUTH_INTEGRATIONS")
-    def test_empty_integrations_returns_none(self, mock_integrations: list[object]) -> None:
-        mock_integrations.__iter__ = lambda self: iter([])  # type: ignore[assignment, misc]  # __iter__ grafted onto the mock to fake iteration
+    def test_empty_integrations_returns_none(self, mock_integrations: MagicMock) -> None:
+        mock_integrations.__iter__ = lambda self: iter([])
         assert get_integration_for_trigger("anything") is None
 
     @patch("app.config.oauth_config.OAUTH_INTEGRATIONS")
-    def test_trigger_without_schema_returns_none(self, mock_integrations: list[object]) -> None:
-        mock_integrations.__iter__ = lambda self: iter(  # type: ignore[assignment, misc]  # __iter__ grafted onto the mock to fake iteration
+    def test_trigger_without_schema_returns_none(self, mock_integrations: MagicMock) -> None:
+        mock_integrations.__iter__ = lambda self: iter(
             [
                 _FakeIntegration(
                     "github",
@@ -98,9 +98,9 @@ class TestGetIntegrationForTrigger:
         assert get_integration_for_trigger("pr_opened") is None
 
     @patch("app.config.oauth_config.OAUTH_INTEGRATIONS")
-    def test_returns_first_matching_integration(self, mock_integrations: list[object]) -> None:
+    def test_returns_first_matching_integration(self, mock_integrations: MagicMock) -> None:
         """When the same slug appears in multiple integrations, the first wins."""
-        mock_integrations.__iter__ = lambda self: iter(  # type: ignore[assignment, misc]  # __iter__ grafted onto the mock to fake iteration
+        mock_integrations.__iter__ = lambda self: iter(
             [
                 _FakeIntegration(
                     "integration_a",
@@ -115,8 +115,8 @@ class TestGetIntegrationForTrigger:
         assert get_integration_for_trigger("shared_trigger") == "integration_a"
 
     @patch("app.config.oauth_config.OAUTH_INTEGRATIONS")
-    def test_integration_with_empty_triggers(self, mock_integrations: list[object]) -> None:
-        mock_integrations.__iter__ = lambda self: iter(  # type: ignore[assignment, misc]  # __iter__ grafted onto the mock to fake iteration
+    def test_integration_with_empty_triggers(self, mock_integrations: MagicMock) -> None:
+        mock_integrations.__iter__ = lambda self: iter(
             [
                 _FakeIntegration("slack", []),
                 _FakeIntegration(

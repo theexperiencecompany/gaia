@@ -1,5 +1,7 @@
-from langchain_core.messages import AIMessage, HumanMessage, RemoveMessage
-from langgraph.graph.message import REMOVE_ALL_MESSAGES, add_messages
+from typing import cast
+
+from langchain_core.messages import AIMessage, AnyMessage, BaseMessage, HumanMessage, RemoveMessage
+from langgraph.graph.message import REMOVE_ALL_MESSAGES, Messages, add_messages
 import pytest
 
 from app.override.langgraph_bigtool.utils import (
@@ -8,6 +10,7 @@ from app.override.langgraph_bigtool.utils import (
     messages_delta_reducer,
     pop_injected_messages,
 )
+from tests.helpers import unchecked
 
 
 class TestState:
@@ -25,17 +28,18 @@ class TestState:
         assert state["todos"] == []
 
     def test_with_messages(self):
-        msgs = [HumanMessage(content="hello")]
+        msgs: list[AnyMessage] = [HumanMessage(content="hello")]
         state = State(messages=msgs, selected_tool_ids=[], todos=[])
         assert len(state["messages"]) == 1
         assert state["messages"][0].content == "hello"
 
     def test_custom_values(self):
-        msgs = [HumanMessage(content="hi")]
+        msgs: list[AnyMessage] = [HumanMessage(content="hi")]
+        plain_todos = unchecked(["do something"])  # the channel stores whatever it is given
         state = State(
             messages=msgs,
             selected_tool_ids=["tool-a", "tool-b"],
-            todos=["do something"],
+            todos=plain_todos,
         )
         assert state["selected_tool_ids"] == ["tool-a", "tool-b"]
         assert state["todos"] == ["do something"]
@@ -53,10 +57,14 @@ class TestState:
             selected_tool_ids=[],
             todos=[],
         )
-        combined = add_messages(state1["messages"], state2["messages"])
+        combined = add_messages([*state1["messages"]], [*state2["messages"]])
+        assert isinstance(combined, list)
         assert len(combined) == 2
-        assert combined[0].content == "hello"
-        assert combined[1].content == "world"
+        first, second = combined
+        assert isinstance(first, BaseMessage)
+        assert isinstance(second, BaseMessage)
+        assert first.content == "hello"
+        assert second.content == "world"
 
     def test_todos_reducer_last_write_wins(self):
         # todos uses _replace_todos (last-write-wins) — the right list replaces left.
@@ -79,13 +87,13 @@ class TestMessagesDeltaReducer:
     """
 
     def test_ordinary_writes_accumulate(self):
-        state = [HumanMessage(content="hello", id="h1")]
+        state: list[AnyMessage] = [HumanMessage(content="hello", id="h1")]
         result = messages_delta_reducer(state, [[AIMessage(content="hi", id="a1")]])
 
         assert [m.id for m in result] == ["h1", "a1"]
 
     def test_remove_all_sentinel_clears_history_and_is_consumed(self):
-        state = [
+        state: list[AnyMessage] = [
             HumanMessage(content="old 1", id="h1"),
             AIMessage(content="old 2", id="a1"),
         ]
@@ -108,9 +116,11 @@ class TestMessagesDeltaReducer:
 
     def test_remove_all_sentinel_is_batching_invariant(self):
         """DeltaChannel requires reducer(reducer(s, xs), ys) == reducer(s, xs + ys); out-of-order REMOVE_ALL breaks it."""
-        state = [HumanMessage(content="old", id="h1")]
-        xs = [[RemoveMessage(id=REMOVE_ALL_MESSAGES), HumanMessage(content="summary", id="s1")]]
-        ys = [[AIMessage(content="new", id="a1")]]
+        state: list[AnyMessage] = [HumanMessage(content="old", id="h1")]
+        xs: list[Messages] = [
+            [RemoveMessage(id=REMOVE_ALL_MESSAGES), HumanMessage(content="summary", id="s1")]
+        ]
+        ys: list[Messages] = [[AIMessage(content="new", id="a1")]]
 
         split = messages_delta_reducer(messages_delta_reducer(state, xs), ys)
         batched = messages_delta_reducer(state, xs + ys)
@@ -118,7 +128,7 @@ class TestMessagesDeltaReducer:
         assert [m.id for m in split] == [m.id for m in batched] == ["s1", "a1"]
 
     def test_targeted_remove_message_still_tombstones_one_message(self):
-        state = [
+        state: list[AnyMessage] = [
             HumanMessage(content="keep", id="h1"),
             AIMessage(content="drop", id="a1"),
         ]
@@ -133,7 +143,8 @@ class TestPopInjectedMessages:
 
     def test_staged_messages_are_returned_and_the_relay_key_is_consumed(self):
         staged = [HumanMessage(content="also check spam")]
-        state = State(messages=[], **{INJECTED_MESSAGES_KEY: staged})
+        state = State(messages=[])
+        cast("dict[str, object]", state)[INJECTED_MESSAGES_KEY] = staged
 
         assert pop_injected_messages(state) == staged
         assert INJECTED_MESSAGES_KEY not in state
@@ -142,7 +153,8 @@ class TestPopInjectedMessages:
         assert pop_injected_messages(State(messages=[])) == []
 
     def test_a_malformed_relay_value_fails_loud_naming_its_type(self):
-        state = State(messages=[], **{INJECTED_MESSAGES_KEY: "not a list"})
+        state = State(messages=[])
+        cast("dict[str, object]", state)[INJECTED_MESSAGES_KEY] = "not a list"
 
         with pytest.raises(TypeError, match="^_injected_messages must be a list, got str$"):
             pop_injected_messages(state)

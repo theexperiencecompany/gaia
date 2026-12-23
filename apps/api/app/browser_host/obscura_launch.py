@@ -10,6 +10,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 import os
 import socket
+from typing import cast
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -58,7 +59,7 @@ def free_local_port() -> int:
     """Return a loopback port nothing listens on now, for an engine that only serves a port it is named."""
     with socket.socket() as probe:
         probe.bind((_LOOPBACK, 0))
-        port: int = probe.getsockname()[1]
+        port = cast("int", probe.getsockname()[1])
     return port
 
 

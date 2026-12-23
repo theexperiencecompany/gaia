@@ -1,7 +1,9 @@
 """Unit tests for app.services.device.device_auth — the device connect JWT."""
 
+from collections.abc import Callable
 import time
 
+import jwt
 import pytest
 
 from app.constants.auth import JWT_ALGORITHM
@@ -81,3 +83,25 @@ def test_a_signed_token_that_is_not_a_device_token_is_rejected(claims: dict[str,
 def test_an_audience_list_naming_the_bridge_verifies() -> None:
     token = forge_jwt(_claims(aud=["other", DEVICE_TOKEN_AUDIENCE]), _SECRET)
     assert verify_device_token(token) == {"user_id": "u-1", "device_id": "d-1"}
+
+
+@pytest.mark.parametrize(
+    "call", [lambda: create_device_token("d-1", "u-1"), lambda: verify_device_token("token")]
+)
+def test_device_tokens_without_a_secret_fail_naming_it(
+    call: Callable[[], object], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(device_auth, "_SECRET", None)
+
+    with pytest.raises(RuntimeError, match=r"^AGENT_SECRET is not set$"):
+        call()
+
+
+def test_a_device_token_is_signed_with_the_configured_algorithm(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(device_auth, "JWT_ALGORITHM", "HS512")
+
+    token, _ = create_device_token("d-1", "u-1")
+
+    assert jwt.get_unverified_header(token)["alg"] == "HS512"

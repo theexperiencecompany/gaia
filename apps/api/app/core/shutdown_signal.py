@@ -50,7 +50,7 @@ def install_shutdown_signal() -> None:
     loop = asyncio.get_running_loop()
     for stop in _STOP_SIGNALS:
         server_handler = signal.getsignal(stop)
-        if callable(server_handler):
+        if callable(server_handler) and not isinstance(server_handler, int):
             _installed.server_handlers[stop] = server_handler
             signal.signal(stop, _chained(loop, requested, server_handler))
 

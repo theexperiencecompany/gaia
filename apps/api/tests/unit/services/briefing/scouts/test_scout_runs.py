@@ -17,7 +17,7 @@ from langchain_core.tools import BaseTool, tool
 from prometheus_client import REGISTRY
 import pytest
 from tests.factories import make_user_id, stable_object_id
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 import time_machine
 
 from app.constants.integrations import IntegrationStatus, ReadIssue, ReadReason
@@ -956,7 +956,7 @@ class TestWhatEachScoutIsHanded:
 
         await service.run_scouts(bare)
 
-        [user, *_] = scouts.learn.await_args.args
+        [user, *_] = last_await(scouts.learn).args
         assert user == PlaybookUser(email="a@b.c", name="", timezone="UTC")
 
     async def test_a_replay_is_handed_the_frozen_watch_and_the_read_only_tools(

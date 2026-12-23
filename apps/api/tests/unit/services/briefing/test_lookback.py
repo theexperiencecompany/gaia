@@ -13,6 +13,7 @@ import pytest
 from tests.briefing_factories import make_brief_item, make_briefing_payload
 from tests.briefing_helpers import user_clock
 from tests.factories import make_todo, make_user_id, run_outcome
+from tests.helpers import last_await
 
 from app.constants.briefing import WINBACK_THRESHOLD, BriefingKind
 from app.constants.todos import GAIA_TRACKED_LABEL, TodoCompleter
@@ -233,7 +234,7 @@ class TestComputeWinbackState:
         await compute_winback_state(_WINBACK_USER)
 
         briefs.assert_awaited_once_with(USER_ID, limit=10, kind=BriefingKind.DAILY)
-        assert last_active.await_args.args[0] == USER_ID
+        assert last_await(last_active).args[0] == USER_ID
 
     async def test_no_briefs_is_not_winback(
         self, briefs: AsyncMock, last_active: AsyncMock
@@ -301,5 +302,5 @@ class TestComputeWinbackState:
 
         state = await compute_winback_state(_WINBACK_USER)
 
-        assert last_active.await_args.args[1] == datetime(2026, 10, 12, 8, tzinfo=UTC)
+        assert last_await(last_active).args[1] == datetime(2026, 10, 12, 8, tzinfo=UTC)
         assert state.unacknowledged == 0

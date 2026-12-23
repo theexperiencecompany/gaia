@@ -8,7 +8,7 @@ SYMLINKED root to lock in the resolve-anchor fix.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator, Iterator
 from contextlib import AbstractContextManager, contextmanager
 import errno
 import os
@@ -57,7 +57,7 @@ def _scandir_yielding(
     *entries: object,
 ) -> Callable[[str], AbstractContextManager[Iterator[object]]]:
     @contextmanager
-    def fake(_path: str) -> Iterator[Iterator[object]]:
+    def fake(_path: str) -> Generator[Iterator[object]]:
         yield iter(entries)
 
     return fake

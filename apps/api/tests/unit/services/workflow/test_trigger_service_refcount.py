@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.services.workflow.trigger_service import TriggerService
+from tests.helpers import last_await
 
 pytestmark = pytest.mark.unit
 
@@ -52,10 +53,10 @@ class TestGetTriggersSafeToDelete:
 
         # Each repository is asked about the same concrete trigger id positionally —
         # dropping or nulling it would count references for the wrong (or no) trigger.
-        assert workflow_count.await_args.args == ("ti_1",)
-        assert workflow_count.await_args.kwargs == {"excluding_workflow_id": "wf-1"}
-        assert todo_count.await_args.args == ("ti_1",)
-        assert todo_count.await_args.kwargs == {"excluding_todo_id": "todo-1"}
+        assert last_await(workflow_count).args == ("ti_1",)
+        assert last_await(workflow_count).kwargs == {"excluding_workflow_id": "wf-1"}
+        assert last_await(todo_count).args == ("ti_1",)
+        assert last_await(todo_count).kwargs == {"excluding_todo_id": "todo-1"}
 
     async def test_only_unreferenced_ids_come_back(self) -> None:
         with (

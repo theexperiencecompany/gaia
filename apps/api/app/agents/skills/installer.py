@@ -79,7 +79,10 @@ def _parse_github_url(url: str) -> tuple[str, str, str | None]:
         url,
     )
     if github_match:
-        return github_match.group(1), github_match.group(2), github_match.group(3)
+        return cast(
+            "tuple[str, str, str | None]",
+            (github_match.group(1), github_match.group(2), github_match.group(3)),
+        )
 
     # Shorthand: owner/repo or owner/repo/path/to/skill
     parts = url.split("/")
@@ -123,7 +126,7 @@ async def _fetch_github_contents(
         )
 
     resp.raise_for_status()
-    data: list[GitHubContentEntry] | GitHubContentEntry = resp.json()
+    data = cast("list[GitHubContentEntry] | GitHubContentEntry", resp.json())
 
     if isinstance(data, list):
         return data
@@ -233,25 +236,22 @@ async def install_from_github(
     # Register flat metadata in Postgres
     # install_skill is wrapped in @CacheInvalidator, whose __call__ erases the
     # return type to Awaitable[Any]; install_skill itself is annotated -> Skill.
-    installed = cast(
-        Skill,
-        await install_skill(
-            SkillInstallRequest(
-                user_id=user_id,
-                name=metadata.name,
-                description=metadata.description,
-                integration_id=integration_id,
-                vfs_path=storage_path,
-                source=SkillSource.GITHUB,
-                source_url=source_url,
-                body_content=body,
-                files=file_list,
-                license_name=metadata.license,
-                compatibility=metadata.compatibility,
-                metadata=metadata.metadata,
-                allowed_tools=metadata.allowed_tools,
-            )
-        ),
+    installed = await install_skill(
+        SkillInstallRequest(
+            user_id=user_id,
+            name=metadata.name,
+            description=metadata.description,
+            integration_id=integration_id,
+            vfs_path=storage_path,
+            source=SkillSource.GITHUB,
+            source_url=source_url,
+            body_content=body,
+            files=file_list,
+            license_name=metadata.license,
+            compatibility=metadata.compatibility,
+            metadata=metadata.metadata,
+            allowed_tools=metadata.allowed_tools,
+        )
     )
 
     log.info(
@@ -356,24 +356,21 @@ async def install_from_inline(
     # Register flat metadata in Postgres
     # install_skill is wrapped in @CacheInvalidator, whose __call__ erases the
     # return type to Awaitable[Any]; install_skill itself is annotated -> Skill.
-    installed = cast(
-        Skill,
-        await install_skill(
-            SkillInstallRequest(
-                user_id=user_id,
-                name=metadata.name,
-                description=metadata.description,
-                integration_id=integration_id,
-                vfs_path=storage_path,
-                source=SkillSource.INLINE,
-                body_content=body,
-                files=[SKILL_SOURCE_FILENAME],
-                license_name=metadata.license,
-                compatibility=metadata.compatibility,
-                metadata=metadata.metadata,
-                allowed_tools=metadata.allowed_tools,
-            )
-        ),
+    installed = await install_skill(
+        SkillInstallRequest(
+            user_id=user_id,
+            name=metadata.name,
+            description=metadata.description,
+            integration_id=integration_id,
+            vfs_path=storage_path,
+            source=SkillSource.INLINE,
+            body_content=body,
+            files=[SKILL_SOURCE_FILENAME],
+            license_name=metadata.license,
+            compatibility=metadata.compatibility,
+            metadata=metadata.metadata,
+            allowed_tools=metadata.allowed_tools,
+        )
     )
 
     log.info(
@@ -436,16 +433,13 @@ async def update_skill_inline(
 
     # update_skill is wrapped in @CacheInvalidator, whose __call__ erases the
     # return type to Awaitable[Any]; update_skill itself is annotated -> Skill | None.
-    updated = cast(
-        "Skill | None",
-        await update_skill(
-            user_id,
-            skill_id,
-            SkillUpdate(
-                description=metadata.description,
-                integration_id=target_integration_id(metadata.target),
-                body_content=body,
-            ),
+    updated = await update_skill(
+        user_id,
+        skill_id,
+        SkillUpdate(
+            description=metadata.description,
+            integration_id=target_integration_id(metadata.target),
+            body_content=body,
         ),
     )
 
@@ -484,5 +478,5 @@ async def uninstall_skill_full(user_id: str, skill_id: str) -> Skill | None:
     # Remove from registry
     # uninstall_skill is wrapped in @CacheInvalidator, whose __call__ erases the
     # return type to Awaitable[Any]; uninstall_skill itself is annotated -> bool.
-    removed = cast(bool, await uninstall_skill(user_id, skill_id))
+    removed = await uninstall_skill(user_id, skill_id)
     return skill if removed else None

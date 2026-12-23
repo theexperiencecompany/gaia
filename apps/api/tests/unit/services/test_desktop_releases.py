@@ -4,7 +4,7 @@ A failed lookup never errors the request: the last good release keeps serving,
 and with none cached the page gets a typed unavailable outcome to fall back on.
 """
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from unittest.mock import patch
@@ -58,7 +58,7 @@ class _Traffic:
 
 
 @contextmanager
-def _github(handler: Handler) -> Iterator[_Traffic]:
+def _github(handler: Handler) -> Generator[_Traffic]:
     """Drive the real client against a stubbed GitHub; yields every request and client it saw."""
     traffic = _Traffic()
     real_client = httpx.AsyncClient

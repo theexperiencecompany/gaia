@@ -15,6 +15,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from tests.helpers import last_await
 
 from app.agents.memory.email_processor import OnboardingFetchOptions
 from app.constants.email import ONBOARDING_EMAIL_SCAN_LIMIT
@@ -135,7 +136,7 @@ class TestRunInboxScanning:
         with patch(f"{MODULE}.fetch_emails_for_onboarding", fetch):
             await _run_inbox_scanning(USER, ctx)
 
-        kwargs = fetch.await_args.kwargs
+        kwargs = last_await(fetch).kwargs
         assert kwargs["months"] == 1
         assert kwargs["max_total"] == ONBOARDING_EMAIL_SCAN_LIMIT
         assert kwargs["into"] is ctx.emails
@@ -214,8 +215,8 @@ class TestRunWritingStyle:
         with patch(f"{MODULE}.learn_writing_style", learn):
             await _run_writing_style(USER, profession="lawyer")
 
-        assert learn.await_args.args[0] == USER
-        assert learn.await_args.kwargs["profession"] == "lawyer"
+        assert last_await(learn).args[0] == USER
+        assert last_await(learn).kwargs["profession"] == "lawyer"
 
 
 # ---------------------------------------------------------------------------
@@ -262,9 +263,9 @@ class TestRunTriage:
         with patch(f"{MODULE}.triage_inbox", triage_inbox):
             await _run_triage(USER, ctx, "lawyer")
 
-        assert triage_inbox.await_args.args[0] == USER
-        assert triage_inbox.await_args.args[1] == [GmailMessageSummary(id="1")]
-        assert triage_inbox.await_args.kwargs == {"profession": "lawyer"}
+        assert last_await(triage_inbox).args[0] == USER
+        assert last_await(triage_inbox).args[1] == [GmailMessageSummary(id="1")]
+        assert last_await(triage_inbox).kwargs == {"profession": "lawyer"}
 
     async def test_triage_reads_a_snapshot_not_the_live_buffer(self) -> None:
         # The scan keeps appending; the triager must not see the list mutate.
@@ -376,7 +377,7 @@ class TestRunSocialProfiles:
             result = await _run_social_profiles(USER, "Ann", "a@x.com")
 
         assert result == deduped
-        assert persist.await_args.args == (USER, deduped)
+        assert last_await(persist).args == (USER, deduped)
 
     async def test_full_bodies_are_fetched_including_sent_mail(self, scan_cache: Any) -> None:
         fetch = AsyncMock(return_value=[{"id": "1"}])
@@ -387,7 +388,7 @@ class TestRunSocialProfiles:
         ):
             await _run_social_profiles(USER, "Ann", "a@x.com")
 
-        opts = fetch.await_args.kwargs["options"]
+        opts = last_await(fetch).kwargs["options"]
         assert isinstance(opts, OnboardingFetchOptions)
         assert opts.fmt == "full"
         assert opts.include_sent is True
@@ -405,7 +406,7 @@ class TestRunSocialProfiles:
             await _run_social_profiles(USER, "Ann", "a@x.com")
 
         assert fetch.await_count == 0
-        assert extract.await_args.args[0] == [{"id": "cached"}]
+        assert last_await(extract).args[0] == [{"id": "cached"}]
 
     # BUG: an empty fetch was written to the cache. A cached [] is not None, so
     # every later run skipped both the fetch and the extraction, leaving the user
@@ -454,7 +455,7 @@ class TestPersistSocialProfiles:
             repo.set_social_profiles_if_unset = AsyncMock()
             await _persist_social_profiles(USER, profiles)
 
-        assert repo.set_social_profiles_if_unset.await_args.args == (
+        assert last_await(repo.set_social_profiles_if_unset).args == (
             USER,
             [SocialProfile(platform="x", url="u1")],
         )
@@ -479,7 +480,7 @@ class TestPersistProfiles:
             repo.set_writing_style_and_triage = AsyncMock()
             await _persist_profiles(USER, _style(), _triage())
 
-        kwargs = repo.set_writing_style_and_triage.await_args.kwargs
+        kwargs = last_await(repo.set_writing_style_and_triage).kwargs
         assert kwargs["writing_style_summary"] == "Terse"
         assert kwargs["triage_summary"].total_scanned == 100
         assert [e.model_dump() for e in kwargs["triage_summary"].important_emails] == [
@@ -496,7 +497,7 @@ class TestPersistProfiles:
             repo.set_writing_style_and_triage = AsyncMock()
             await _persist_profiles(USER, None, triage)
 
-        kwargs = repo.set_writing_style_and_triage.await_args.kwargs
+        kwargs = last_await(repo.set_writing_style_and_triage).kwargs
         assert len(kwargs["triage_summary"].important_emails) == 5
 
     async def test_nothing_is_written_when_both_are_absent(self) -> None:
@@ -511,7 +512,7 @@ class TestPersistProfiles:
             repo.set_writing_style_and_triage = AsyncMock()
             await _persist_profiles(USER, _style(), None)
 
-        kwargs = repo.set_writing_style_and_triage.await_args.kwargs
+        kwargs = last_await(repo.set_writing_style_and_triage).kwargs
         assert kwargs["writing_style_summary"] == "Terse"
         assert kwargs["triage_summary"] is None
 

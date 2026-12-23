@@ -8,7 +8,7 @@ tag and the handler name are what a reader already knows the operation by.
 from collections.abc import Sequence
 from enum import Enum
 import re
-from typing import Protocol
+from typing import Protocol, cast
 
 
 class OperationRoute(Protocol):
@@ -23,7 +23,7 @@ class OperationRoute(Protocol):
 
 def _slug(text: str | Enum) -> str:
     raw = text.value if isinstance(text, Enum) else text
-    return "_".join(re.findall(r"[a-z0-9]+", str(raw).lower()))
+    return cast("str", "_".join(re.findall(r"[a-z0-9]+", str(raw).lower())))
 
 
 def api_operation_id(route: OperationRoute) -> str:

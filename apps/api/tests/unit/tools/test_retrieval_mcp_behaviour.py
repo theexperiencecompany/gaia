@@ -13,7 +13,7 @@ from app.constants.log_tags import LogTag
 from app.models.mcp_config import MCPConfig
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.mcp.tool_naming import stamp_tool_metadata
-from tests.helpers import captured_wide_event, search_store
+from tests.helpers import captured_wide_event, last_await, search_store
 
 
 def _mcp(integration_id: str) -> CustomMcpSubagent:
@@ -179,7 +179,7 @@ class TestActivatedTargetsReachMcpLookup:
             await retrieval._discover_tools(store, "q", scope, registry, {"global_tool"}, 5)
 
         mcp_tools.assert_awaited_once_with("u1", targets)
-        (_, available, _, hit_filter) = process.await_args.args
+        (_, available, _, hit_filter) = last_await(process).args
         assert available == {"global_tool", "abc_search"}
         assert hit_filter == retrieval._HitFilter(
             include_subagents=False,

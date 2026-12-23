@@ -69,7 +69,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 import json
 import re
-from typing import Any
+from typing import Any, cast
 
 DEFAULT_REPLY = "ok (llm-stub)"
 # The front door's turn right after a hand-off: the result arrives on its own, so
@@ -420,7 +420,7 @@ def message_text(message: dict[str, Any]) -> str:
         return content
     if isinstance(content, list):
         parts = [
-            block.get("text", "")
+            cast("str", block.get("text", ""))
             for block in content
             if isinstance(block, dict) and block.get("type") == "text"
         ]
@@ -483,10 +483,12 @@ def _emitted_tool_names(messages: Sequence[dict[str, Any]]) -> list[str]:
 
 def _is_stub_ask(name: str, arguments: str | None) -> bool:
     """Whether a call is the ask the stub ends a run with while an approval waits: no scripted step."""
-    args = json.loads(arguments or "{}")
+    called: object = name
+    args: object = json.loads(arguments or "{}")
     if name == EXECUTE_TOOL:
-        name, args = args.get("tool_name"), args.get("data")
-    return name == FINISH_TASK_TOOL and args == ASK_FOR_APPROVAL_ARGS
+        wrapped = cast("dict[str, object]", args)
+        called, args = wrapped.get("tool_name"), wrapped.get("data")
+    return called == FINISH_TASK_TOOL and args == ASK_FOR_APPROVAL_ARGS
 
 
 def _retrieved_tool_names(messages: Sequence[dict[str, Any]]) -> set[str]:
@@ -648,10 +650,12 @@ def _terminal(script: _Script) -> SayResponse:
     say = next((d for d in reversed(closing) if isinstance(d, SayDirective)), None)
     fail = next((d for d in reversed(closing) if isinstance(d, FailDirective)), None)
     pace = next((d for d in reversed(closing) if isinstance(d, PaceDirective)), None)
-    timing = {"delay_ms": script.final_wait, "pace_ms": pace.ms if pace is not None else 0}
+    delay_ms, pace_ms = script.final_wait, pace.ms if pace is not None else 0
     if fail is not None:
-        return SayResponse(say.text if say is not None else "", fail=fail.message, **timing)
-    return SayResponse(say.text if say is not None else DEFAULT_REPLY, **timing)
+        text = say.text if say is not None else ""
+        return SayResponse(text, fail=fail.message, delay_ms=delay_ms, pace_ms=pace_ms)
+    text = say.text if say is not None else DEFAULT_REPLY
+    return SayResponse(text, delay_ms=delay_ms, pace_ms=pace_ms)
 
 
 def _scripts_front_door(script: _Script) -> bool:
@@ -879,7 +883,7 @@ def _responses_message(item: object) -> dict[str, Any]:
     content = item.get("content")
     if isinstance(content, list):
         content = "".join(
-            part.get("text", "")
+            cast("str", part.get("text", ""))
             for part in content
             if isinstance(part, dict) and part.get("type") in _RESPONSES_TEXT_PARTS
         )

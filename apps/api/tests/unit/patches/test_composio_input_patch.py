@@ -30,10 +30,10 @@ from app.patches.composio_custom_tool_input_patch import to_plain_data
 from tests.helpers import captured_wide_event
 
 
-def _lookalike_of(model: type) -> type:
+def _lookalike_of(model: type[BaseModel]) -> type[BaseModel]:
     """Build a same-shaped model the way Composio rebuilds ours from schema."""
     rebuilt = shared.json_schema_to_pydantic_type(model.model_json_schema())
-    assert isinstance(rebuilt, type), "expected a rebuilt model class"
+    assert isinstance(rebuilt, type) and issubclass(rebuilt, BaseModel), "expected a rebuilt model"
     return rebuilt
 
 

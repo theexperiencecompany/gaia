@@ -7,7 +7,6 @@ This module provides functions to create and configure the FastAPI application.
 import secrets
 
 from fastapi import Depends, FastAPI, HTTPException, status
-from fastapi.responses import UJSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from prometheus_fastapi_instrumentator import Instrumentator
@@ -69,7 +68,6 @@ def create_app() -> FastAPI:
         openapi_url="/openapi.json" if is_dev else None,
         docs_url="/docs" if is_dev else None,
         redoc_url="/redoc" if is_dev else None,
-        default_response_class=UJSONResponse,
         generate_unique_id_function=api_operation_id,
     )
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import UTC, datetime
+from typing import cast
 from uuid import UUID
 
 import pytest
@@ -93,7 +94,7 @@ class TestDeterminism:
 def _props(message: dict[str, object]) -> dict[str, object]:
     props = message["properties"]
     assert isinstance(props, dict)
-    return props
+    return cast("dict[str, object]", props)
 
 
 class TestPayload:

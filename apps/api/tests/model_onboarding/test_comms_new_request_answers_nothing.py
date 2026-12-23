@@ -11,10 +11,11 @@ Needs OPENAI_API_KEY (or COMMS_EVAL_VIA_OPENROUTER=1), and Mongo for the turn's 
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Any, cast
+from typing import Any
 from unittest.mock import AsyncMock, patch
 
 from langchain_core.messages import AIMessage, AnyMessage, ToolMessage
+from langgraph.store.memory import InMemoryStore
 from pydantic import BaseModel, ValidationError
 import pytest
 
@@ -28,6 +29,7 @@ from app.constants.conversation import MESSAGE_HANDLE
 from app.constants.general import CALL_EXECUTOR_NAME
 from app.constants.hil import ANSWER_OPEN_ITEM_TOOL_NAME
 from app.models.conversation_log_models import Entry, LoggedEntry, Notice, UserMessage
+from app.override.langgraph_bigtool.utils import State
 from app.services.conversation.comms_input import entry_messages
 from app.services.hil.answer_check import (
     Justification,
@@ -147,8 +149,8 @@ async def _turn(message: str, before: tuple[Notice, ...]) -> Turn:
     )
     turn = Turn(steps=[], taken=[])
     for _ in range(MAX_STEPS):
-        ordered = manage_system_prompts_node(cast(Any, {"messages": built}), config, None)
-        step = cast(AIMessage, await model.ainvoke(ordered["messages"]))
+        ordered = manage_system_prompts_node(State(messages=[*built]), config, InMemoryStore())
+        step = await model.ainvoke(ordered["messages"])
         turn.steps.append(step)
         if not step.tool_calls:
             return turn

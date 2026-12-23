@@ -15,9 +15,9 @@ from langchain_core.language_models import LanguageModelLike
 from langchain_core.tools import BaseTool
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import InMemorySaver
-from langgraph.graph.state import CompiledStateGraph
 
 from app.agents.core.graph_builder.checkpointer_manager import get_checkpointer_manager
+from app.agents.core.graph_manager import CompiledAgentGraph
 from app.agents.core.nodes.pre_model_hooks import worker_pre_model_hooks
 from app.agents.middleware import (
     SubagentStackOptions,
@@ -168,7 +168,7 @@ class SubAgentFactory:
         name: str,
         llm: LanguageModelLike,
         config: SubAgentToolConfig | None = None,
-    ) -> CompiledStateGraph:
+    ) -> CompiledAgentGraph:
         """Create a specialized subagent graph for one provider, wired to the tool registry.
 
         auto_bind_tools are available before the first model call (internal names
@@ -283,7 +283,7 @@ class SubAgentFactory:
 
         try:
             checkpointer_manager = await get_checkpointer_manager()
-            checkpointer: BaseCheckpointSaver = checkpointer_manager.get_checkpointer()
+            checkpointer: BaseCheckpointSaver[str] = checkpointer_manager.get_checkpointer()
             log.debug(
                 f"{LogTag.AGENT} Using PostgreSQL checkpointer for sub-agent", provider=provider
             )

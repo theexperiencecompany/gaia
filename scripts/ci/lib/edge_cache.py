@@ -11,6 +11,7 @@ from dataclasses import dataclass
 import http.client
 import sys
 import time
+from typing import override
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -43,6 +44,7 @@ class Answer:
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """Surface a 3xx as its own status, so the page it points at is not checked instead."""
 
+    @override
     def redirect_request(self, *_args: object, **_kwargs: object) -> None:
         return None
 

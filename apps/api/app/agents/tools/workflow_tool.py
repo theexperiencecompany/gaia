@@ -14,7 +14,7 @@ we can create them directly without user confirmation. Integration triggers
 always require confirmation due to config_fields (calendar_ids, channel_ids, etc).
 """
 
-from typing import Annotated
+from typing import Annotated, cast
 
 from langchain_core.runnables.config import RunnableConfig
 from langchain_core.tools import tool
@@ -279,7 +279,7 @@ async def get_workflow(
 
         # mode="json": plain json.dumps'd twice (tool result + SSE frame), so a
         # native datetime would raise TypeError and wedge the agent in a retry loop.
-        workflow_json: JsonObject = workflow.model_dump(mode="json")
+        workflow_json = cast("JsonObject", workflow.model_dump(mode="json"))
         writer = current_stream_writer()
         writer({"workflow_data": {"action": "get", "workflow": workflow_json}})
 

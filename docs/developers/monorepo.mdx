@@ -77,7 +77,7 @@ nx affected -t test           # only the projects your branch changed
 
 Project names mostly match the folder (`api`, `web`, `mobile`, `desktop`, `voice-agent`, `cli`, `docs`, `wake-word`), with a few exceptions: the bots are `bot-discord`, `bot-slack`, `bot-telegram`, `bot-whatsapp` and `bot-imessage`, the bot simulator is `bot-harness`, the shared bot tests are `bots-e2e`, the shared libraries are `shared-python` and `shared-typescript`, and the Docker services are `docker`.
 
-mise can also run a task defined in an app's own `mise.toml` from the root, with `//` syntax: `mise //apps/api:mypy` runs `mypy` from `apps/api/mise.toml`. [Commands](/developers/commands) lists them.
+mise can also run a task defined in an app's own `mise.toml` from the root, with `//` syntax: `mise //apps/api:type-check` runs `type-check` from `apps/api/mise.toml`. [Commands](/developers/commands) lists them.
 
 ## Next
 

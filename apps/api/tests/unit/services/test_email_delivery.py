@@ -19,7 +19,7 @@ from app.services.email.models import EmailMessage
 from app.services.email.providers.resend_provider import ResendEmailProvider
 from app.services.email.service import render_email_template, send_email
 from app.services.providers.provider_credentials_service import ProviderConfig
-from tests.helpers import InMemoryCredentialStore, captured_wide_event
+from tests.helpers import InMemoryCredentialStore, captured_wide_event, last_await
 
 SERVICE_MOD = "app.services.email.service"
 SENDERS_MOD = "app.services.email.senders"
@@ -262,7 +262,7 @@ class TestSendSupportTeamNotification:
             )
 
         assert m_render.call_args.args[0] == "support_to_admin.html"
-        message: EmailMessage = m_send.await_args.args[0]
+        message: EmailMessage = last_await(m_send).args[0]
         assert message.to == [SUPPORT_EMAIL]
         assert message.subject == "[TKT-1] New Feature Request: Cannot log in"
         assert message.reply_to == "alice@example.com"
@@ -311,7 +311,7 @@ class TestSendSupportTeamNotification:
 
             await send_support_team_notification(notification, SUPPORT_EMAIL)
 
-        html = m_send.await_args.args[0].html
+        html = last_await(m_send).args[0].html
         for expected in (
             "Feature Request",
             "[TKT-77]",
@@ -329,7 +329,7 @@ class TestSendSupportTeamNotification:
 
             await send_support_team_notification(_support_notification(), SUPPORT_EMAIL)
 
-        html = m_send.await_args.args[0].html
+        html = last_await(m_send).args[0].html
         assert "Support Request" in html
         assert "Feature Request" not in html
 
@@ -344,7 +344,7 @@ class TestSendSupportToUserEmail:
 
             await send_support_to_user_email(_support_notification())
 
-        message: EmailMessage = m_send.await_args.args[0]
+        message: EmailMessage = last_await(m_send).args[0]
         assert message.to == ["alice@example.com"]
         assert message.subject == "[TKT-1] Your support request has been received"
         assert message.reply_to is None
@@ -377,7 +377,7 @@ class TestSendSupportToUserEmail:
 
             await send_support_to_user_email(notification)
 
-        html = m_send.await_args.args[0].html
+        html = last_await(m_send).args[0].html
         for expected in (
             "Feature Request #TKT-88",
             "Dark mode please",
@@ -393,7 +393,7 @@ class TestSendSupportToUserEmail:
 
             await send_support_to_user_email(_support_notification())
 
-        html = m_send.await_args.args[0].html
+        html = last_await(m_send).args[0].html
         assert "Support Request #TKT-1" in html
 
 
@@ -409,7 +409,7 @@ class TestSendProSubscriptionEmail:
                 "Alice", "alice@example.com", user_id=PRO_USER_ID, idempotency_key="pro:sub_1"
             )
 
-        message: EmailMessage = m_send.await_args.args[0]
+        message: EmailMessage = last_await(m_send).args[0]
         assert message.idempotency_key == "pro:sub_1"
         assert message.to == ["alice@example.com"]
         assert message.subject == "Welcome to GAIA Pro! 🚀"

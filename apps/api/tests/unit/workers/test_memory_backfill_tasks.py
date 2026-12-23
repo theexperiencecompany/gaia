@@ -7,7 +7,7 @@ memory_engine.retain, consolidates inline, marks the user backfilled (the
 idempotency marker), and notifies only when facts were actually learned.
 """
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import ExitStack, contextmanager
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -36,7 +36,7 @@ from app.workers.tasks.memory_backfill_tasks import (
     backfill_user_memories,
 )
 from tests.factories import make_loaded_conversation
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 MODULE = "app.workers.tasks.memory_backfill_tasks"
 
@@ -229,7 +229,7 @@ class TestBackfillActiveUsers:
 
 class TestBackfillUserMemories:
     @contextmanager
-    def _patches(self, *, retain_facts: int = 3) -> Iterator[dict[str, AsyncMock]]:
+    def _patches(self, *, retain_facts: int = 3) -> Generator[dict[str, AsyncMock]]:
         docs = [_conversation()]
         retain = AsyncMock(return_value=MagicMock(facts_extracted=retain_facts))
         mocks = {
@@ -280,12 +280,12 @@ class TestBackfillUserMemories:
         assert result == f"backfilled {USER_ID}: 1 conversations, 3 facts"
         mocks["retain"].assert_awaited_once()
         # The task calls retain positionally: (user_id, messages, ...).
-        assert mocks["retain"].await_args.args[0] == USER_ID
-        assert mocks["retain"].await_args.args[1] == [
+        assert last_await(mocks["retain"]).args[0] == USER_ID
+        assert last_await(mocks["retain"]).args[1] == [
             {"role": "user", "content": "Remember I prefer morning meetings"},
             {"role": "assistant", "content": "Got it."},
         ]
-        retain_kwargs = mocks["retain"].await_args.kwargs
+        retain_kwargs = last_await(mocks["retain"]).kwargs
         assert retain_kwargs["source_type"] == MemorySourceType.CONVERSATION
         assert retain_kwargs["conversation_id"] == "conv-1"
         assert retain_kwargs["user_name"] == "Alice"
@@ -341,7 +341,7 @@ class TestNotifyMemoryReady:
         with patch(f"{MODULE}.tell_user", told):
             await _notify_memory_ready(USER_ID)
 
-        (tell,) = told.await_args.args
+        (tell,) = last_await(told).args
         # One id per user: a re-run backfill never tells them twice.
         assert tell.id == notification_id(USER_ID, "memory_ready", USER_ID)
         assert tell.user_id == USER_ID

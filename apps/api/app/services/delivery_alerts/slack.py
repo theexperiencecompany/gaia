@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from typing import cast
 
 from pydantic import BaseModel
 from slack_sdk.http_retry.builtin_async_handlers import (
@@ -153,5 +154,5 @@ def init_delivery_alerts_slack() -> DeliveryAlertsSlack:
 
 async def get_delivery_alerts_slack() -> DeliveryAlertsSlack | None:
     """Return the configured Slack poster, or None when delivery alerts are not configured."""
-    slack: DeliveryAlertsSlack | None = await providers.aget("delivery_alerts_slack")
+    slack = cast("DeliveryAlertsSlack | None", await providers.aget("delivery_alerts_slack"))
     return slack

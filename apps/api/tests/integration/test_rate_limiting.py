@@ -12,7 +12,8 @@ Uses fakeredis so no external Redis instance is required.
 import asyncio
 from collections.abc import Generator, Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime, timezone
+from datetime import UTC, datetime, tzinfo
+from typing import Self, cast
 from unittest.mock import AsyncMock, patch
 
 import fakeredis.aioredis
@@ -59,8 +60,8 @@ def frozen_time(iso: str) -> Generator[datetime, None, None]:
 
     class _FrozenDatetime(datetime):
         @classmethod
-        def now(cls, tz: timezone | None = None) -> datetime:  # type: ignore[override]  # fake clock deliberately narrows the datetime.now signature
-            return frozen
+        def now(cls, tz: tzinfo | None = None) -> Self:
+            return cast(Self, frozen)
 
     with (
         patch("app.config.rate_limits.datetime", _FrozenDatetime),
@@ -70,7 +71,7 @@ def frozen_time(iso: str) -> Generator[datetime, None, None]:
 
 
 @contextmanager
-def _limiter_with_fake_redis() -> Iterator[tuple[TieredRateLimiter, fakeredis.aioredis.FakeRedis]]:
+def _limiter_with_fake_redis() -> Generator[tuple[TieredRateLimiter, fakeredis.aioredis.FakeRedis]]:
     """Yield a TieredRateLimiter whose redis_cache is a duck-typed stand-in over fakeredis."""
     fake_redis = fakeredis.aioredis.FakeRedis(decode_responses=True)
     limiter = TieredRateLimiter()

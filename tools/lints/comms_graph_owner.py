@@ -62,7 +62,7 @@ def _is_owner(app_rel: str) -> bool:
 
 def _is_comms_member(node: ast.Attribute) -> bool:
     value = node.value
-    named = value.id if isinstance(value, ast.Name) else getattr(value, "attr", None)
+    named: object = value.id if isinstance(value, ast.Name) else getattr(value, "attr", None)
     return node.attr == COMMS_GRAPH_MEMBER and named == COMMS_GRAPH_SYMBOL
 
 

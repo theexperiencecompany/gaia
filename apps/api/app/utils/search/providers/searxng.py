@@ -5,6 +5,8 @@ Because it runs on our own infrastructure it has no per-query cost and is never
 budget-capped, so search can never incur a bill while it is reachable.
 """
 
+from typing import override
+
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -45,10 +47,12 @@ class SearxngProvider(CredentialSearchProvider):
     monthly_free_limit = None
 
     @staticmethod
+    @override
     def credential_of(config: ProviderConfig) -> str | None:
         """Return the self-hosted instance's base URL; SearXNG has no key."""
         return config.base_url
 
+    @override
     async def search(self, query: str, count: int) -> SearchResponse:
         """Query the SearXNG JSON API and map results to the shared shape."""
         base_url = (await self._credential()).rstrip("/")

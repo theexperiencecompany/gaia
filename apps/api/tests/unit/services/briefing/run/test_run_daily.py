@@ -32,6 +32,7 @@ from tests.briefing_run_world import (
     with_block,
 )
 from tests.factories import stable_object_id
+from tests.helpers import last_await, present
 
 from app.agents.prompts.brief_fact_prompts import UNNAMED_READER
 from app.constants.briefing import (
@@ -111,21 +112,21 @@ class TestADailyBrief:
         ]
         message = "Approve the Priya reply\nInvestor update\nSequoia"
         assert payload.message == message
-        assert world.today().edition == EditionRender(
+        assert present(world.today()).edition == EditionRender(
             key=EDITION_KEY, fold=0.3, paper=[0.1, 0.2, 0.9, 0.8]
         )
         world.store_edition.assert_awaited_once_with(USER, BRIEF_ID, RENDERED.image)
-        request = world.notify.await_args.args[0]
+        request = last_await(world.notify).args[0]
         assert request.details.card.edition.image_url.startswith(EDITION_URL)
         # One URL, minted before the render: the edition's codes, the email image and the chat post.
         world.mint.assert_awaited_with(USER, ShortLinkTargetType.BRIEFING, BRIEF_ID)
-        assert world.render.await_args.args[1] == BRIEF_LINK
+        assert last_await(world.render).args[1] == BRIEF_LINK
         assert request.details.brief_url == BRIEF_LINK
         assert request.content.actions[0].config.redirect.url == f"/brief/{BRIEF_ID}"
         assert [c.channel_type for c in request.channels] == ORCHESTRATED
         assert request.details.kind == NotificationKind.BRIEFING_DAILY
         # GAIA's Briefings-conversation message carries the same folded card the notification does.
-        user_id, briefing_id, text, card, _links = world.brief_message.await_args.args
+        user_id, briefing_id, text, card, _links = last_await(world.brief_message).args
         assert (user_id, briefing_id, text) == (USER, BRIEF_ID, brief_message(payload))
         assert (card.briefing_id, card.kind) == (BRIEF_ID, "daily")
         assert card.needs_you_count == 1
@@ -136,7 +137,7 @@ class TestADailyBrief:
         assert request.content.email_subject == email_subject(BriefingKind.DAILY, payload)
         assert request.content.rich_content is None
         world.render.assert_awaited_once()
-        post = world.post.await_args.kwargs
+        post = last_await(world.post).kwargs
         assert post["channel"] == CHAT
         assert post["message"].image_url.startswith(CHAT_EDITION_URL)
         # A chat gets GAIA's message alone, like a text: no "Your daily brief" header or headline.
@@ -150,7 +151,7 @@ class TestADailyBrief:
 
         await run_brief(USER, BriefingKind.DAILY)
 
-        assert [c.channel_type for c in world.notify.await_args.args[0].channels] == ["inapp"]
+        assert [c.channel_type for c in last_await(world.notify).args[0].channels] == ["inapp"]
         world.post.assert_awaited_once()
 
     async def test_a_brief_set_to_email_only_never_posts_to_the_chat_app(
@@ -160,7 +161,7 @@ class TestADailyBrief:
 
         await run_brief(USER, BriefingKind.DAILY)
 
-        assert [c.channel_type for c in world.notify.await_args.args[0].channels] == ORCHESTRATED
+        assert [c.channel_type for c in last_await(world.notify).args[0].channels] == ORCHESTRATED
         world.post.assert_not_awaited()
         assert world.delivered_to() == ORCHESTRATED
 
@@ -199,7 +200,7 @@ class TestADailyBrief:
 
         assert world.stored().recipient_name is None
         assert world.pool is not None and world.pool.context.reader == UNNAMED_READER
-        assert "Delivered" not in world.voice.await_args.args[1]
+        assert "Delivered" not in last_await(world.voice).args[1]
 
     async def test_the_pool_carries_memorys_note_on_the_reader_it_read_for_that_user(
         self, world: World, monkeypatch: pytest.MonkeyPatch
@@ -262,7 +263,7 @@ class TestADailyBrief:
 
         payload = world.stored()
         assert payload.sections == [] and payload.calendar == []
-        request = world.notify.await_args.args[0]
+        request = last_await(world.notify).args[0]
         assert [c.channel_type for c in request.channels] == ["inapp"]
         world.post.assert_not_awaited()
         assert world.bags == bags_before
@@ -293,7 +294,7 @@ class TestADailyBrief:
 
         payload = world.stored()
         assert [c.args[0] for c in world.render.await_args_list] == [payload]
-        request = world.notify.await_args.args[0]
+        request = last_await(world.notify).args[0]
         assert request.priority == 2
         action = request.content.actions[0]
         assert (action.label, action.style) == ("Open briefing", "primary")
@@ -301,7 +302,7 @@ class TestADailyBrief:
         assert (redirect.open_in_new_tab, redirect.close_notification) == (False, True)
         card = request.details.card
         assert (card.briefing_id, card.date) == (BRIEF_ID, DATE)
-        post = world.post.await_args.kwargs
+        post = last_await(world.post).kwargs
         assert post["user"].user_id == USER
         assert post["message"].origin == "daily brief"
         assert post["message"].notice_id == f"brief:{BRIEF_ID}:telegram"
@@ -314,7 +315,7 @@ class TestADailyBrief:
 
         await run_brief(USER, BriefingKind.DAILY)
 
-        request = world.notify.await_args.args[0]
+        request = last_await(world.notify).args[0]
         assert [c.channel_type for c in request.channels] == ["inapp"]
 
     async def test_a_calendar_that_did_not_answer_is_named_unavailable_never_empty(
@@ -394,10 +395,10 @@ class TestTheEdition:
             city="Tokyo", country="Japan", collected=1, total=85
         )
         # The stamp is a button; no code-written line announces it.
-        message = world.post.await_args.kwargs["message"]
+        message = last_await(world.post).kwargs["message"]
         assert "See your stamps" in [link.label for link in message.links]
         assert "New stamp" not in message.text
-        assert "New stamp" not in world.notify.await_args.args[0].content.body
+        assert "New stamp" not in last_await(world.notify).args[0].content.body
         assert world.capture.call_args.args[1].stamp_collected is True
 
     async def test_a_city_already_collected_is_not_announced_again(self, world: World) -> None:
@@ -416,7 +417,7 @@ class TestTheEdition:
 
         assert (world.stored().stamp_city, world.stored().new_stamp) == ("tokyo", None)
         assert "See your stamps" not in [
-            link.label for link in world.post.await_args.kwargs["message"].links
+            link.label for link in last_await(world.post).kwargs["message"].links
         ]
 
     async def test_the_next_framed_brief_hangs_the_next_painting_of_the_pass(

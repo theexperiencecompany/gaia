@@ -468,7 +468,9 @@ def _fire_facts(verdict: GateRun | GateHold | GateBypass, *, coalesced: bool) ->
         case GateBypass():
             return {"quiet_hours": "bypassed"}
         case GateRun():
-            return {"held": "next_run"} if coalesced else {}
+            if coalesced:
+                return {"held": "next_run"}
+            return dict[str, str]()
 
 
 async def _perform_action(
@@ -612,8 +614,6 @@ async def _notify(
 
 async def _complete(todo: TodoDocument, subscription: TriggerSubscription) -> None:
     """Complete through the ordinary path, which is idempotent and tears down."""
-    if todo.id is None:
-        return
     await complete_tracked_todo(
         todo.id,
         todo.user_id,
@@ -631,8 +631,6 @@ async def _unblock(
     A todo that was never blocked has nothing to unblock, and silently doing
     nothing would look identical to the subscription not firing at all.
     """
-    if todo.id is None:
-        return
     blocking = BLOCKING_LABELS.intersection(todo.labels)
     if not blocking:
         log.info("todo_subscription.unblock_degraded_to_notify", todo_id=todo.id)

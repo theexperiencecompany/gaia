@@ -1,10 +1,9 @@
 from datetime import datetime
-from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.document_models import OwnedDocument
-from app.models.field_types import Int64, MediaType, NonBlankStr
+from app.models.field_types import Int64, MediaType, NonBlankStr, WireJsonObject
 
 
 class DocumentPageModel(BaseModel):
@@ -30,7 +29,7 @@ class DocumentSummaryModel(BaseModel):
 
 # A page-wise summary is stored either as one summary (str/dict) or a list of
 # per-page summary dicts (``DocumentSummaryModel`` serialised to JSON).
-PageWiseSummary = list[dict[str, Any]] | dict[str, Any] | str | None
+PageWiseSummary = list[WireJsonObject] | WireJsonObject | str | None
 
 
 class FileDocument(OwnedDocument):

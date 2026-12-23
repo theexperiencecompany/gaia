@@ -42,49 +42,47 @@ def _baked_model_path(model_name: str) -> str | None:
 def _get_local_model() -> TextEmbedding:
     """Return the process's local embedding model, loading it on first call."""
     global _local_model
-    if _local_model is None:
-        with _local_model_lock:
-            if _local_model is None:
-                started = time.perf_counter()
-                baked_path = _baked_model_path(LOCAL_EMBEDDING_MODEL.name)
-                _local_model = TextEmbedding(
-                    model_name=LOCAL_EMBEDDING_MODEL.name,
-                    cache_dir=MODEL_CACHE_DIR,
-                    specific_model_path=baked_path,
-                    threads=ONNX_INTRA_OP_THREADS,
-                    enable_cpu_mem_arena=ONNX_ENABLE_CPU_MEM_ARENA,
-                )
-                log.info(
-                    "Loaded memory embedding model",
-                    model_name=LOCAL_EMBEDDING_MODEL.name,
-                    source="baked" if baked_path else "cache",
-                    duration_s=round(time.perf_counter() - started, 2),
-                )
-    return _local_model
+    with _local_model_lock:
+        if _local_model is None:
+            started = time.perf_counter()
+            baked_path = _baked_model_path(LOCAL_EMBEDDING_MODEL.name)
+            _local_model = TextEmbedding(
+                model_name=LOCAL_EMBEDDING_MODEL.name,
+                cache_dir=MODEL_CACHE_DIR,
+                specific_model_path=baked_path,
+                threads=ONNX_INTRA_OP_THREADS,
+                enable_cpu_mem_arena=ONNX_ENABLE_CPU_MEM_ARENA,
+            )
+            log.info(
+                "Loaded memory embedding model",
+                model_name=LOCAL_EMBEDDING_MODEL.name,
+                source="baked" if baked_path else "cache",
+                duration_s=round(time.perf_counter() - started, 2),
+            )
+        return _local_model
 
 
 def _get_reranker() -> TextCrossEncoder:
     """Return the process's reranker, loading it on first call."""
     global _reranker
-    if _reranker is None:
-        with _reranker_lock:
-            if _reranker is None:
-                started = time.perf_counter()
-                baked_path = _baked_model_path(RERANKER_MODEL_NAME)
-                _reranker = TextCrossEncoder(
-                    model_name=RERANKER_MODEL_NAME,
-                    cache_dir=MODEL_CACHE_DIR,
-                    specific_model_path=baked_path,
-                    threads=ONNX_INTRA_OP_THREADS,
-                    enable_cpu_mem_arena=ONNX_ENABLE_CPU_MEM_ARENA,
-                )
-                log.info(
-                    "Loaded memory reranker model",
-                    model_name=RERANKER_MODEL_NAME,
-                    source="baked" if baked_path else "cache",
-                    duration_s=round(time.perf_counter() - started, 2),
-                )
-    return _reranker
+    with _reranker_lock:
+        if _reranker is None:
+            started = time.perf_counter()
+            baked_path = _baked_model_path(RERANKER_MODEL_NAME)
+            _reranker = TextCrossEncoder(
+                model_name=RERANKER_MODEL_NAME,
+                cache_dir=MODEL_CACHE_DIR,
+                specific_model_path=baked_path,
+                threads=ONNX_INTRA_OP_THREADS,
+                enable_cpu_mem_arena=ONNX_ENABLE_CPU_MEM_ARENA,
+            )
+            log.info(
+                "Loaded memory reranker model",
+                model_name=RERANKER_MODEL_NAME,
+                source="baked" if baked_path else "cache",
+                duration_s=round(time.perf_counter() - started, 2),
+            )
+        return _reranker
 
 
 def rerank_local_sync(query: str, documents: list[str]) -> list[float]:

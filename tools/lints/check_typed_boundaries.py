@@ -87,7 +87,7 @@ PROTOCOL_MAP_ATTRIBUTES = ("headers", "query_params", "path_params", "cookies")
 # Attributes that always hold a TypedDict: pydantic's ``model_config`` is a ConfigDict.
 TYPEDDICT_ATTRIBUTES = ("model_config",)
 
-# A key read on a TypedDict is a declared shape, not a guess: mypy checks the key
+# A key read on a TypedDict is a declared shape, not a guess: ty checks the key
 # (apps/api/CLAUDE.md, Type Safety item 6). Repo TypedDicts are discovered from
 # ``class X(TypedDict)``; these come from libraries and cannot be discovered.
 EXTERNAL_TYPEDDICTS = (
@@ -236,9 +236,7 @@ def _annotation_ids(tree: ast.AST) -> set[int]:
     """Every node inside a type annotation: ``list["Group"]`` names a type, it reads no key."""
     annotations: list[ast.expr] = []
     for node in ast.walk(tree):
-        if isinstance(node, ast.AnnAssign) or (
-            isinstance(node, ast.arg) and node.annotation is not None
-        ):
+        if isinstance(node, ast.AnnAssign | ast.arg) and node.annotation is not None:
             annotations.append(node.annotation)
         elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.returns is not None:
             annotations.append(node.returns)
@@ -287,19 +285,24 @@ def _typeddict_aliases(trees: list[ast.AST], names: set[str]) -> set[str]:
     return found
 
 
+def _next_typeddicts(
+    trees: list[ast.AST], classes: list[ast.ClassDef], names: set[str]
+) -> set[str]:
+    """TypedDicts one step past ``names``: their subclasses and unions of them."""
+    subclasses = {
+        node.name
+        for node in classes
+        if node.name not in names and any(_base_name(base) in names for base in node.bases)
+    }
+    return subclasses | (_typeddict_aliases(trees, names - {"TypedDict"}) - names)
+
+
 def typeddict_names(trees: list[ast.AST]) -> set[str]:
     """Every TypedDict class name in ``trees``, subclasses and union aliases included, plus the external ones."""
     classes = [node for tree in trees for node in ast.walk(tree) if isinstance(node, ast.ClassDef)]
-    names = {"TypedDict", *EXTERNAL_TYPEDDICTS, *_imported_external_typeddicts(trees)}
-    grew = True
-    while grew:
-        found = {
-            node.name
-            for node in classes
-            if node.name not in names and any(_base_name(base) in names for base in node.bases)
-        } | (_typeddict_aliases(trees, names - {"TypedDict"}) - names)
-        names |= found
-        grew = bool(found)
+    names: set[str] = {"TypedDict", *EXTERNAL_TYPEDDICTS, *_imported_external_typeddicts(trees)}
+    while found := _next_typeddicts(trees, classes, names):
+        names.update(found)
     return names - {"TypedDict"}
 
 
@@ -322,7 +325,7 @@ def _typevar_bounds(nodes: Iterable[ast.AST]) -> list[tuple[str, ast.expr | None
 def _typeddict_bound_typevars(tree: ast.Module, typeddicts: set[str]) -> set[str]:
     """Module-level ``X = TypeVar(..., bound=SomeTypedDict)`` names in one module.
 
-    Mypy key-checks a read through one against its bound. Per module, and only
+    ty key-checks a read through one against its bound. Per module, and only
     names no other TypeVar in the module rebinds: the check is name-based, so a
     shadowed name stays flagged rather than borrowing the wrong bound.
     """
@@ -380,8 +383,9 @@ _SCOPES = (
 def _own_scope_nodes(scope: ast.AST) -> list[ast.AST]:
     """Nodes lexically in ``scope``, stopping at nested functions (their own scopes)."""
     nodes: list[ast.AST] = []
+    pending: list[ast.AST]
     if isinstance(scope, ast.FunctionDef | ast.AsyncFunctionDef):
-        pending: list[ast.AST] = [scope.args, *scope.body]
+        pending = [scope.args, *scope.body]
     elif isinstance(scope, ast.Lambda):
         pending = [scope.args, scope.body]
     else:

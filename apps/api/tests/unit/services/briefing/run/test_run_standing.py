@@ -27,6 +27,7 @@ from tests.briefing_run_world import (
     stored_brief,
     winback,
 )
+from tests.helpers import last_await
 
 from app.constants.briefing import (
     FIRST_WEEK_DAYS,
@@ -190,7 +191,7 @@ class TestTheIdleLadder:
 
         await run_brief(USER, BriefingKind.DAILY)
 
-        request = world.notify.await_args.args[0]
+        request = last_await(world.notify).args[0]
         assert [c.channel_type for c in request.channels] == ORCHESTRATED
         world.post.assert_awaited_once()
 

@@ -29,7 +29,7 @@ from app.models.trigger_config import TriggerOptionsQuery
 # Break the circular import (triggers -> handlers -> workflow.service -> workflow.trigger_service
 # -> triggers) by pre-seeding sys.modules with a workflow.trigger_service mock before importing.
 _trigger_service_stub = ModuleType("app.services.workflow.trigger_service")
-_trigger_service_stub.TriggerService = MagicMock()  # type: ignore[attr-defined]  # stub module gains the service attribute for patching
+vars(_trigger_service_stub)["TriggerService"] = MagicMock()
 
 # Only inject if not yet loaded (idempotent for repeated imports)
 _stub_injected = "app.services.workflow.trigger_service" not in sys.modules
@@ -94,7 +94,7 @@ from app.services.triggers.registry import (
     get_handler_by_name,
 )
 from app.utils.exceptions import TriggerRegistrationError
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 # ---------------------------------------------------------------------------
 # Restore real module after breaking circular import for initial loading
@@ -212,7 +212,7 @@ class _ConcreteTriggerHandler(TriggerHandler):
     async def register(
         self,
         user_id: str,
-        workflow_id: str,
+        owner_id: str,
         trigger_name: str,
         trigger_config: TriggerConfig,
     ) -> list[str]:
@@ -496,20 +496,10 @@ class TestTriggerHandlerBase:
         result = await handler.process_event("TEST_EVENT", TRIGGER_ID, USER_ID, {})
 
         assert "Queued 1 workflows" in result["message"]
-        assert mock_queue_svc.queue_workflow_execution.await_args.kwargs["context"] == {
+        assert last_await(mock_queue_svc.queue_workflow_execution).kwargs["context"] == {
             "trigger_data": {},
             "trigger_type": TriggerType.INTEGRATION.value,
         }
-
-    @patch("app.services.triggers.base.WorkflowQueueService")
-    async def test_process_event_skips_workflow_with_no_id(self, mock_queue_svc):
-        workflow = _make_workflow()
-        workflow.id = None
-        handler = _ConcreteTriggerHandler([workflow])
-
-        result = await handler.process_event("TEST_EVENT", TRIGGER_ID, USER_ID, {})
-        assert "Queued 0 workflows" in result["message"]
-        mock_queue_svc.queue_workflow_execution.assert_not_called()
 
     @patch("app.services.triggers.base.WorkflowQueueService")
     async def test_process_event_handles_queue_failure(self, mock_queue_svc):
@@ -682,7 +672,7 @@ class TestTriggerRegistry:
             def event_types(self) -> set[str]:
                 return {"SECOND_EVENT"}
 
-            async def register(self, user_id, workflow_id, trigger_name, trigger_config):
+            async def register(self, user_id, owner_id, trigger_name, trigger_config):
                 return []
 
             async def find_workflows(self, event_type, trigger_id, data):
@@ -858,7 +848,7 @@ class TestGmailTriggerHandler:
             )
 
         enqueue.assert_awaited_once()
-        assert enqueue.await_args.args[1:3] == (
+        assert last_await(enqueue).args[1:3] == (
             "dispatch_todo_subscriptions",
             ["gmail_email_sent"],
         )
@@ -946,18 +936,14 @@ class TestGmailPollTriggerHandler:
         with pytest.raises(TriggerRegistrationError, match="Expected GmailPollInboxConfig"):
             await handler.register(USER_ID, WORKFLOW_ID, "gmail_poll_inbox", config)
 
-    async def test_register_unknown_trigger_name_raises(self):
+    async def test_register_unknown_trigger_name_raises(self, monkeypatch: pytest.MonkeyPatch):
         handler = GmailPollTriggerHandler()
         data = GmailPollInboxConfig(interval=15)
         config = _make_trigger_config("unknown_trigger", trigger_data=data)
         # Override TRIGGER_TO_COMPOSIO to simulate unknown trigger
-        original = handler.TRIGGER_TO_COMPOSIO.copy()
-        handler.TRIGGER_TO_COMPOSIO = {}
-        try:
-            with pytest.raises(TriggerRegistrationError, match="Unknown gmail poll trigger"):
-                await handler.register(USER_ID, WORKFLOW_ID, "gmail_poll_inbox", config)
-        finally:
-            handler.TRIGGER_TO_COMPOSIO = original
+        monkeypatch.setattr(handler, "TRIGGER_TO_COMPOSIO", {})
+        with pytest.raises(TriggerRegistrationError, match="Unknown gmail poll trigger"):
+            await handler.register(USER_ID, WORKFLOW_ID, "gmail_poll_inbox", config)
 
     @patch("app.services.triggers.handlers.gmail_poll.workflow_repository")
     async def test_find_workflows_by_trigger_id(self, mock_repo):
@@ -1106,7 +1092,9 @@ class TestSlackTriggerHandler:
 
     @patch("app.services.triggers.base.get_composio_service")
     @patch("app.services.triggers.handlers.slack.get_composio_service")
-    async def test_register_partial_failure_rolls_back(self, mock_get_composio, mock_base_composio):
+    async def test_register_partial_failure_rolls_back(
+        self, mock_get_composio, mock_base_composio, monkeypatch: pytest.MonkeyPatch
+    ):
         """If some trigger registrations fail, all successful ones are rolled back."""
         call_count = 0
 
@@ -1126,7 +1114,7 @@ class TestSlackTriggerHandler:
 
         handler = SlackTriggerHandler()
         # Patch the sync helper so the exception propagates through asyncio.to_thread
-        handler._register_single_trigger_sync = sync_side_effect
+        monkeypatch.setattr(handler, "_register_single_trigger_sync", sync_side_effect)
 
         data = SlackNewMessageConfig(
             channel_ids=["C001"],
@@ -2148,7 +2136,7 @@ class TestCalendarStartingSoonFanOut:
         queue, results, _ = await self._fire([reminder], payloads)
 
         queue.assert_awaited_once()
-        assert queue.await_args.kwargs["context"]["trigger_data"]["event_id"] == "evt_weekly_sync"
+        assert last_await(queue).kwargs["context"]["trigger_data"]["event_id"] == "evt_weekly_sync"
         assert results == ["Queued 1 workflows", "Queued 0 workflows", "Queued 0 workflows"]
 
     async def test_distinct_events_and_distinct_workflows_each_still_run(self) -> None:

@@ -79,7 +79,7 @@ from shared.py.analytics.catalog.hil import (
     HilRevoked,
 )
 from shared.py.approvals import ActionResult, ApprovalDecider, ApprovalOutcome, ApprovalStatus
-from tests.helpers import ledger_facts, value_error_match
+from tests.helpers import last_await, ledger_facts, value_error_match
 from tests.unit.services.conversation.log_helpers import described
 
 pytestmark = pytest.mark.usefixtures("no_stored_home_timezone")
@@ -513,8 +513,8 @@ class TestConversationFlagSync:
 
         assert outcome.committed is True
         deliver.assert_awaited_once()
-        assert deliver.await_args.args[1] is ApprovalOutcome.DENIED
-        assert "nope" in str(deliver.await_args.args[2])
+        assert last_await(deliver).args[1] is ApprovalOutcome.DENIED
+        assert "nope" in str(last_await(deliver).args[2])
         wake.assert_not_awaited()
 
     async def test_deny_delivery_failure_raises(self) -> None:
@@ -570,7 +570,7 @@ class TestConversationFlagSync:
             await reconcile_conversation_ledger("conv-1")
 
         repo.list_stalled_executing.assert_awaited_once()
-        assert repo.list_stalled_executing.await_args.args[1] == "conv-1"
+        assert last_await(repo.list_stalled_executing).args[1] == "conv-1"
         repo.settle.assert_not_awaited()
         deliver.assert_not_awaited()
 
@@ -837,7 +837,7 @@ class TestRedeemIdentity:
                 run_config=RUN_CONFIG,
             )
 
-        config = dispatch.await_args.kwargs["config"]
+        config = last_await(dispatch).kwargs["config"]
         assert config["configurable"]["user_id"] == USER_ID
         assert config["metadata"]["user_id"] == USER_ID
 
@@ -876,7 +876,7 @@ class TestRedeemIdentity:
                 run_config=run_config,
             )
 
-        assert dispatch.await_args.kwargs["config"] == {
+        assert last_await(dispatch).kwargs["config"] == {
             "configurable": run_config["configurable"],
             "metadata": {"source": "chat", "user_id": USER_ID},
             "tags": ["executor"],
@@ -1306,7 +1306,7 @@ class TestApproveResumesBackgroundOwner:
             )
 
         dispatch.assert_awaited_once()
-        assert dispatch.await_args.kwargs["data"] == {"to": "b@x"}
+        assert last_await(dispatch).kwargs["data"] == {"to": "b@x"}
         assert result.ok is True
         assert "deleted xyz" in result.detail
 
@@ -1411,7 +1411,7 @@ class TestApproveWithAChange:
             "ap_abc", ApprovalOutcome.APPROVED, decided_by=USER_ID, feedback="cc finance"
         )
         verdict.assert_not_awaited()
-        ticket = approval_ticket(*deliver.await_args.args)
+        ticket = approval_ticket(*last_await(deliver).args)
         assert "'cc finance'" in ticket
         assert "Do not run the stored call" in ticket
 
@@ -1553,9 +1553,9 @@ class TestTicketCarriesAge:
 
         assert outcome.committed is True
         deliver.assert_awaited_once()
-        claimed_row = deliver.await_args.args[0]
+        claimed_row = last_await(deliver).args[0]
         assert claimed_row.approval_id == "ap_abc"
-        task = approval_ticket(*deliver.await_args.args)
+        task = approval_ticket(*last_await(deliver).args)
         assert task.startswith("APPROVAL_READY ap_abc")
         assert "72h" in task
         assert 'execute(tool_name="approve"' in task
@@ -1893,7 +1893,7 @@ class TestDecideLedgerOutcomes:
             HumanMessage(content=verdict),
             AIMessage(content="Skipped sending it, as you declined."),
         ]
-        assert finish_gate(State(messages=thread)) is None
+        assert finish_gate(State(messages=[*thread])) is None
 
     async def test_a_deny_settles_the_card_and_tells_the_agent_why(
         self, seams: LedgerSeams
@@ -1938,7 +1938,7 @@ class TestDecideLedgerOutcomes:
 
         await decide_ledger("ap_1", user_id=USER_ID, kind="deny", feedback="n" * 600, via="card")
 
-        assert seams.deliver.await_args.args[2] == wrap_agent_payload(
+        assert last_await(seams.deliver).args[2] == wrap_agent_payload(
             AgentTag.HIL_DECISION, f"DECISION ap_1=DENIED Send it :: {'n' * 500}{_DENY_TAIL}"
         )
 
@@ -2168,7 +2168,7 @@ class TestRedeemOutcomes:
             "ap_1", user_id="", conversation_id="conv-1", caller="executor_c", run_config=RUN_CONFIG
         )
 
-        assert seams.dispatch.await_args.kwargs["user_id"] is None
+        assert last_await(seams.dispatch).kwargs["user_id"] is None
 
     async def test_a_raised_dispatch_lands_unknown_and_says_why(self, seams: LedgerSeams) -> None:
         seams.rows["ap_1"] = _doc(outcome=ApprovalOutcome.APPROVED, action=None)
@@ -2569,7 +2569,7 @@ _UNLEDGERED = ApprovalRequested(
 async def test_an_unledgered_approval_is_decided_once_and_resumes_its_work(
     outcome: Literal[ApprovalOutcome.EXPIRED, ApprovalOutcome.WITHDRAWN], says: str
 ) -> None:
-    taken = DecisionTaken(stands=None, taken=True)
+    taken = DecisionTaken(stands=MagicMock(spec=ApprovalDecided), taken=True)
     with (
         patch(f"{MODULE}.record_approval_decided", new=AsyncMock(return_value=taken)) as decided,
         patch(
@@ -2580,8 +2580,8 @@ async def test_an_unledgered_approval_is_decided_once_and_resumes_its_work(
 
     decided.assert_awaited_once_with("c1", "u1", "ap-gone", outcome, None)
     # The verdict resumes the work that asked, not a new run of its own.
-    assert deliver.await_args.kwargs == {"continues": "t1"}
-    conversation_id, user, task = deliver.await_args.args
+    assert last_await(deliver).kwargs == {"continues": "t1"}
+    conversation_id, user, task = last_await(deliver).args
     assert (conversation_id, user) == ("c1", AuthenticatedUser(user_id="u1"))
     assert task == wrap_agent_payload(
         AgentTag.HIL_DECISION,
@@ -2591,7 +2591,7 @@ async def test_an_unledgered_approval_is_decided_once_and_resumes_its_work(
 
 
 async def test_an_unledgered_approval_a_decision_beat_resumes_nothing() -> None:
-    beaten = DecisionTaken(stands=None, taken=False)
+    beaten = DecisionTaken(stands=MagicMock(spec=ApprovalDecided), taken=False)
     with (
         patch(f"{MODULE}.record_approval_decided", new=AsyncMock(return_value=beaten)),
         patch(
@@ -2668,7 +2668,7 @@ async def test_the_sweep_hands_a_stale_decision_to_its_work_and_ends_the_lease(
     repo.claim_delivery.assert_awaited_once_with("ap_abc", TAPPED_AT, DECISION_HANDOFF_LEASE)
     repo.settle.assert_not_awaited()
     delivered = {"_deliver_ticket": ticket, "_deliver_verdict": verdict}
-    assert delivered.pop(delivered_by).await_args.args[0] is row
+    assert last_await(delivered.pop(delivered_by)).args[0] is row
     (untouched,) = delivered.values()
     untouched.assert_not_awaited()
     if outcome is ApprovalOutcome.EXPIRED:

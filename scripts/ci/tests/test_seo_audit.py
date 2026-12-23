@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -165,7 +165,7 @@ def _description_range() -> tuple[int, int]:
     return limits["min"], limits["max"]
 
 
-def _snippet_site(descriptions: dict[str, str]) -> Routes:
+def _snippet_site(descriptions: Mapping[str, str]) -> Routes:
     sitemap = "".join(f"<url><loc>{NAMED}{p}</loc></url>" for p in descriptions)
     pages: Routes = {
         p: (200, {}, _page(NAMED, p, Head(description=d))) for p, d in descriptions.items()
@@ -210,7 +210,7 @@ def test_a_cjk_description_counts_each_character_twice_toward_the_minimum() -> N
 
 
 @contextmanager
-def _truncating_site(truncated_replies: int) -> Iterator[str]:
+def _truncating_site(truncated_replies: int) -> Generator[str]:
     """Serve one clean page whose first truncated_replies answers close mid chunked body."""
     truncated = [0]
 
@@ -236,7 +236,7 @@ def _truncating_site(truncated_replies: int) -> Iterator[str]:
             self.end_headers()
             self.wfile.write(f"{len(body):x}\r\n{body}\r\n".encode())
 
-        def log_message(self, *_args: object) -> None:
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002 -- the parent names it format
             return None
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
@@ -266,7 +266,7 @@ def test_a_response_truncated_on_every_attempt_is_a_finding_not_a_crash() -> Non
 
 
 @contextmanager
-def _flaky_connection_site(dropped_connections: int) -> Iterator[tuple[str, list[int]]]:
+def _flaky_connection_site(dropped_connections: int) -> Generator[tuple[str, list[int]]]:
     """Serve 200 after dropped_connections connections closed unanswered; /gone is a 404."""
     requests = [0]
 
@@ -283,7 +283,7 @@ def _flaky_connection_site(dropped_connections: int) -> Iterator[tuple[str, list
                 self.end_headers()
                 self.wfile.write(b"ok")
 
-        def log_message(self, *_args: object) -> None:
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002 -- the parent names it format
             return None
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
@@ -296,7 +296,7 @@ def _flaky_connection_site(dropped_connections: int) -> Iterator[tuple[str, list
 
 
 @contextmanager
-def _resetting_site(resets: int) -> Iterator[tuple[str, list[int]]]:
+def _resetting_site(resets: int) -> Generator[tuple[str, list[int]]]:
     """Send a body's headers and a fragment, then RST the socket; answer normally after `resets`."""
     requests = [0]
 
@@ -326,7 +326,7 @@ def _resetting_site(resets: int) -> Iterator[tuple[str, list[int]]]:
             self.end_headers()
             self.wfile.write(body)
 
-        def log_message(self, *_args: object) -> None:
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002 -- the parent names it format
             return None
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)

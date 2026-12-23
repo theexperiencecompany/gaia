@@ -27,7 +27,7 @@ from app.services.delivery.chat_channel import ChatChannel
 from app.services.outbound_delivery import OutboundResult
 from app.utils.redis_utils import RedisPoolManager
 from app.worker import TASK_FUNCTIONS
-from tests.helpers import worker_redis_url
+from tests.helpers import last_await, worker_redis_url
 
 # 23:30 in Kolkata (UTC+5:30), inside a 22-8 window that ends at 08:00 IST = 02:30 UTC.
 SENT_AT = datetime(2026, 10, 14, 18, 0, tzinfo=UTC)
@@ -101,7 +101,7 @@ async def test_a_message_held_overnight_is_posted_when_the_window_ends(arq_pool:
 
     assert worker.jobs_complete == 1
     assert worker.jobs_failed == 0
-    (_, conversation_id, user_id, notice) = logged.await_args.args
+    (_, conversation_id, user_id, notice) = last_await(logged).args
     assert (conversation_id, user_id) == ("dm-conv", OWNER.id)
     assert notice == Notice(
         id=NOTICE_ID, text="Your digest is ready.", origin="result of workflow digest"

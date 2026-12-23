@@ -8,7 +8,7 @@ call is one request: every question rides in it, and no word list second-guesses
 what the user wrote.
 """
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -53,6 +53,7 @@ from app.services.hil.jev_judge import (
 from app.services.hil.prompts import JEV_QUESTION
 from app.services.hil.utils import PriorCall
 from app.services.providers.provider_credentials_service import ProviderConfig
+from tests.helpers import last_await
 
 MODULE = "app.services.hil.jev_judge"
 # The Decisions transport: the network boundary every JEV question crosses.
@@ -60,15 +61,14 @@ CLIENT_MODULE = "app.services.hil.jev_client"
 
 
 def _call(**overrides: Any) -> JudgedCall:
-    return JudgedCall(
-        **{
-            "tool_name": "send_email",
-            "description": "Send an email.",
-            "args": {"to": "bob@example.com", "subject": "deck"},
-            "summary": "Send email — to: bob@example.com",
-            **overrides,
-        }
-    )
+    fields: dict[str, Any] = {
+        "tool_name": "send_email",
+        "description": "Send an email.",
+        "args": {"to": "bob@example.com", "subject": "deck"},
+        "summary": "Send email — to: bob@example.com",
+        **overrides,
+    }
+    return JudgedCall(**fields)
 
 
 #: Nothing objects, with confidence to spare: the answer a plain request gets.
@@ -429,7 +429,7 @@ def _sequence_client(*answers: dict[str, Any] | Exception) -> AsyncMock:
 
 
 @contextmanager
-def _jev(client: AsyncMock, key: str | None = "or-key") -> Iterator[None]:
+def _jev(client: AsyncMock, key: str | None = "or-key") -> Generator[None]:
     """Serve client as the Decisions API with key configured."""
     with patch(f"{CLIENT_MODULE}.jev_http_client", client), _openrouter_key(key):
         yield
@@ -1237,7 +1237,7 @@ class TestAGoAheadForWhatTheRunIsDoing:
         assert decision.outcome == "accept"
         assert decision.reason.startswith(intent.GO_AHEAD_RUN_REASON)
         assert transport.await_count == 1
-        state, questions = transport.await_args.args
+        state, questions = last_await(transport).args
         assert questions[hil_constants.JEV_GO_AHEAD_QUESTION_KEY] == prompts.JEV_GO_AHEAD_QUESTION
         assert state["conversation"] == [
             {"speaker": "user", "text": "draft the confirmation to uzair"},

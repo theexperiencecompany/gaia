@@ -540,7 +540,7 @@ async def _record_decline(
     a decline inside a heal run removes the playbook that failed. Nothing is
     counted: the workflow is asked again on its next run until it has a playbook.
     """
-    workflow_id, user_id = workflow.id, workflow.user_id
+    workflow_id, user_id = workflow.id, workflow.owner_id
     if kind in BLOCKED_DECLINE_KINDS:
         return await _record_blocked_run(
             workflow_id,

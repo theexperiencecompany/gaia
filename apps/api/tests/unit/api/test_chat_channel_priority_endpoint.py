@@ -5,6 +5,8 @@ from unittest.mock import AsyncMock, patch
 from httpx import AsyncClient
 import pytest
 
+from tests.helpers import last_await
+
 API = "/api/v1"
 USER_ID = "507f1f77bcf86cd799439011"
 MODULE = "app.api.v1.endpoints.user"
@@ -82,4 +84,4 @@ class TestUpdateChatChannelPriority:
             )
         assert resp.status_code == 200
         assert resp.json() == {"priority": ["telegram", "slack"]}
-        assert save.await_args.args[1] == ["telegram", "slack"]
+        assert last_await(save).args[1] == ["telegram", "slack"]

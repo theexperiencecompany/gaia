@@ -110,7 +110,7 @@ async def test_an_error_that_names_no_code_ships_none() -> None:
             _request(), create_error(message="Nope", status_code=400)
         )
 
-    assert json.loads(response.body) == {"message": "Nope"}
+    assert json.loads(bytes(response.body)) == {"message": "Nope"}
 
 
 async def test_validation_failures_are_counted_and_listed() -> None:
@@ -129,7 +129,7 @@ async def test_validation_failures_are_counted_and_listed() -> None:
         ],
         error_count=1,
     )
-    assert json.loads(response.body) == {
+    assert json.loads(bytes(response.body)) == {
         "message": "Request validation failed",
         "code": "validation_error",
         "errors": [{"loc": ["body", "count"], "msg": "must be an int", "type": "int_parsing"}],
@@ -147,7 +147,7 @@ async def test_a_challenge_header_survives_the_envelope() -> None:
 
     assert response.status_code == 401
     assert response.headers["www-authenticate"] == "Bearer"
-    assert json.loads(response.body) == {"message": "Not authenticated"}
+    assert json.loads(bytes(response.body)) == {"message": "Not authenticated"}
 
 
 async def test_a_4xx_http_exception_is_a_warning_with_its_detail() -> None:

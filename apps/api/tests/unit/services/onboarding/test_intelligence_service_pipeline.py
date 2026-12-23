@@ -18,6 +18,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from tests.helpers import last_await
 
 from app.constants.log_tags import LogTag
 from app.constants.notifications import (
@@ -157,7 +158,7 @@ class TestScanThenEnqueueMemory:
             await _scan_then_enqueue_memory(USER, InboxScanContext())
 
         assert order == ["scan", "enqueue:process_gmail_emails_to_memory"]
-        assert pool.enqueue_job.await_args.args == ("process_gmail_emails_to_memory", USER)
+        assert last_await(pool.enqueue_job).args == ("process_gmail_emails_to_memory", USER)
 
     async def test_the_memory_job_runs_with_the_attribution_that_queued_it(self) -> None:
         """The job carries its producer's run, so its events are not system work, and the agent does them."""
@@ -177,7 +178,7 @@ class TestScanThenEnqueueMemory:
             manager.get_pool = AsyncMock(return_value=pool)
             await _scan_then_enqueue_memory(USER, InboxScanContext())
 
-        call = pool.enqueue_job.await_args
+        call = last_await(pool.enqueue_job)
         # ARQ consumes its own _-prefixed controls; the task sees the rest.
         job_kwargs = {
             key: value

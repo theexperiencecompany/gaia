@@ -9,6 +9,7 @@ from typing import Literal, TypedDict, cast
 
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.utils.json_args import decode_json_container
+from app.utils.narrowing import is_json_object
 
 # The execute args that describe the call rather than the tool's own arguments.
 ExecuteCallNote = Literal["account", "amends"]
@@ -40,7 +41,7 @@ def unwrap_execute_call(name: str, args: dict[str, object]) -> tuple[str, dict[s
         return name, args
     # The proxy runs a JSON-encoded data as its object, so every seam reads it that way.
     data = decode_json_container(execute_args.get("data"))
-    return real_name, data if isinstance(data, dict) else {}
+    return real_name, data if is_json_object(data) else {}
 
 
 def execute_call_note(name: str, args: dict[str, object], note: ExecuteCallNote) -> str | None:

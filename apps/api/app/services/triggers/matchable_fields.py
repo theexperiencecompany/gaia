@@ -16,6 +16,8 @@ nested value is itself a typed model.
 from collections.abc import Mapping
 from types import MappingProxyType
 
+from pydantic import BaseModel
+
 from app.constants.triggers import (
     GMAIL_EMAIL_SENT_TRIGGER_NAME,
     GMAIL_NEW_MESSAGE_TRIGGER_NAME,
@@ -135,7 +137,7 @@ _GMAIL_EMAIL_SENT = MatchableTrigger(
 _LINEAR_EVENT_EXCLUSIONS = MappingProxyType({"data": _NESTED_BLOB})
 
 
-def _linear(payload_model: type, action_example: str) -> MatchableTrigger:
+def _linear(payload_model: type[BaseModel], action_example: str) -> MatchableTrigger:
     """Linear's three triggers share one envelope; only the payload model differs."""
     return MatchableTrigger(
         payload_model=payload_model,
@@ -150,7 +152,7 @@ def _linear(payload_model: type, action_example: str) -> MatchableTrigger:
     )
 
 
-def _notion(payload_model: type, page_description: str) -> MatchableTrigger:
+def _notion(payload_model: type[BaseModel], page_description: str) -> MatchableTrigger:
     """Notion's three triggers share one envelope; only the page semantics differ."""
     return MatchableTrigger(
         payload_model=payload_model,
@@ -166,7 +168,7 @@ def _notion(payload_model: type, page_description: str) -> MatchableTrigger:
     )
 
 
-def _google_doc(payload_model: type, document_description: str) -> MatchableTrigger:
+def _google_doc(payload_model: type[BaseModel], document_description: str) -> MatchableTrigger:
     """Docs triggers carry a typed GoogleDocsDocument, so one level of dotting stays verified."""
     return MatchableTrigger(
         payload_model=payload_model,

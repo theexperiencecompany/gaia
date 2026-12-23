@@ -41,6 +41,7 @@ from app.services.openui_artifacts.generate import (
     repair_program,
     write_program,
 )
+from tests.helpers import last_await
 
 _GEN = "app.services.openui_artifacts.generate"
 USER_ID = "6ad86cdfb9e7ae0b43a0efea"
@@ -331,7 +332,9 @@ async def test_a_first_draft_is_asked_for_with_the_users_date_above_the_brief(
 
     await write_program(REQUEST, sink)
 
-    assert model.create.await_args.kwargs["input"] == "Today is 04 November 2026.\n\nSign-ups 1,840"
+    assert (
+        last_await(model.create).kwargs["input"] == "Today is 04 November 2026.\n\nSign-ups 1,840"
+    )
     sink.assert_awaited_once_with("root = A")
 
 
@@ -344,7 +347,7 @@ async def test_a_repair_is_asked_for_with_the_program_and_each_problem(model: Ca
 
     await repair_program(REQUEST, "root = A", ["p1", "p2"])
 
-    assert model.create.await_args.kwargs["input"] == (
+    assert last_await(model.create).kwargs["input"] == (
         "Today is 04 November 2026.\n\nSign-ups 1,840\n\nYour program:\nroot = A\n\n"
         f"Problems:\n- p1\n- p2\n{ARTIFACT_REPAIR_INSTRUCTION}."
     )

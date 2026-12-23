@@ -47,8 +47,8 @@ def _clean_connections():
 class TestWebsocketAuthGate:
     """/ws/connect — a rejected dial must never accept or register."""
 
-    @patch("app.core.websocket_manager.websocket_manager.add_connection", new=MagicMock())
-    async def test_auth_rejection_propagates_without_accepting(self):
+    @patch("app.core.websocket_manager.websocket_manager.add_connection", new_callable=MagicMock)
+    async def test_auth_rejection_propagates_without_accepting(self, add_connection: MagicMock):
         """The dependency raises rather than returning an empty dict typed AuthenticatedUser."""
         ws = _ws()
         with patch(
@@ -59,7 +59,7 @@ class TestWebsocketAuthGate:
                 await websocket_endpoint(ws)
 
         ws.accept.assert_not_awaited()
-        websocket_manager.add_connection.assert_not_called()
+        add_connection.assert_not_called()
 
 
 # ---------------------------------------------------------------------------

@@ -174,13 +174,13 @@ async def pause_workflow_before_fire(workflow: Workflow) -> list[IntegrationRef]
     649 bot messages in production were repeats, one thread had 22 identical).
     """
     required = compute_required_integrations(workflow.steps, workflow.trigger_config)
-    missing = await compute_missing_integrations(required, workflow.user_id)
+    missing = await compute_missing_integrations(required, workflow.owner_id)
     if not missing or not workflow.id:
         return []
 
     await WorkflowService.deactivate_workflow(
         workflow.id,
-        workflow.user_id,
+        workflow.owner_id,
         reason=DeactivationReason.INTEGRATION_NEVER_CONNECTED,
         blocked_on_integrations=[ref.id for ref in missing],
     )

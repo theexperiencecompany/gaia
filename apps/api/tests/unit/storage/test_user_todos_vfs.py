@@ -21,6 +21,7 @@ from typing import Any
 
 import pytest
 from tests.factories import make_user_todo_projection
+from tests.helpers import unchecked
 
 from app.services.storage import user_todos_vfs as utv
 from app.services.storage._vfs_common import remove_tree, write_readonly_body
@@ -323,7 +324,9 @@ def test_a_traversal_title_stays_inside_the_todos_root(tmp_path: Path, title: st
 def test_a_title_with_no_usable_ascii_still_yields_a_usable_folder(
     tmp_path: Path, title: str | None
 ) -> None:
-    written = materialize_user_todos(tmp_path, [make_user_todo_projection(ID_A, title)], GUIDE)
+    written = materialize_user_todos(
+        tmp_path, [make_user_todo_projection(ID_A, unchecked(title))], GUIDE
+    )
 
     assert written == 1
     assert folders(tmp_path) == {"untitled-00000001"}

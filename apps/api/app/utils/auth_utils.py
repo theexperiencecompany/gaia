@@ -1,7 +1,6 @@
 import asyncio
-from http import HTTPStatus
 import secrets
-from typing import Literal, TypedDict
+from typing import Literal, TypedDict, overload
 from urllib.parse import urlsplit
 
 from starlette.requests import HTTPConnection
@@ -23,7 +22,8 @@ from app.models.user_models import (
     OnboardingSubdocument,
     UserDocument,
 )
-from app.utils.errors import AppError
+from app.utils.configured import configured
+from app.utils.errors import OwnerNotFoundError
 from app.utils.sites import registrable_domain
 from shared.py.wide_events import log
 
@@ -116,20 +116,6 @@ def session_cookie_secure(connection: HTTPConnection) -> bool:
     return forwarded == "https" or connection.url.scheme == "https"
 
 
-class OwnerNotFoundError(AppError):
-    """Raised (403) when a record or background run names an owner that is not a user."""
-
-    def __init__(self, owner_id: str) -> None:
-        super().__init__(
-            message="The owner is not a GAIA user",
-            why="only a user may own a todo or workflow or have an agent act for them; "
-            "the template owner owns templates and never acts",
-            status_code=HTTPStatus.FORBIDDEN,
-            code="owner_not_a_user",
-            meta={"owner_id": owner_id},
-        )
-
-
 async def resolve_dev_bypass_user(connection: HTTPConnection) -> tuple[str, UserDocument | None]:
     """Resolve the dev-bypass target to its user; the single definition of bypass semantics for both HTTP and WS.
 
@@ -144,6 +130,16 @@ async def resolve_dev_bypass_user(connection: HTTPConnection) -> tuple[str, User
     return target_email, await user_repository.get_by_email(target_email)
 
 
+@overload
+def with_local_onboarding_completed(
+    onboarding: OnboardingSubdocument,
+) -> OnboardingSubdocument: ...
+@overload
+def with_local_onboarding_completed(onboarding: None) -> None: ...
+@overload
+def with_local_onboarding_completed(
+    onboarding: OnboardingSubdocument | None,
+) -> OnboardingSubdocument | None: ...
 def with_local_onboarding_completed(
     onboarding: OnboardingSubdocument | None,
 ) -> OnboardingSubdocument | None:
@@ -253,9 +249,9 @@ async def load_user_context(user_id: str) -> AuthenticatedUser | None:
     return build_user_context(user_doc, auth_provider=None)
 
 
-async def require_owner(user_id: str) -> AuthenticatedUser:
+async def require_owner(user_id: str | None) -> AuthenticatedUser:
     """Return the user a record or background run belongs to; raise OwnerNotFoundError for any other id."""
-    owner = await load_user_context(user_id)
+    owner = None if user_id is None else await load_user_context(user_id)
     if owner is None:
         raise OwnerNotFoundError(user_id)
     return owner
@@ -275,7 +271,9 @@ async def authenticate_workos_session(
         session = with_shared_signing_keys(
             await workos.user_management.load_sealed_session(
                 sealed_session=session_token,
-                cookie_password=settings.WORKOS_COOKIE_PASSWORD,
+                cookie_password=configured(
+                    settings.WORKOS_COOKIE_PASSWORD, "WORKOS_COOKIE_PASSWORD"
+                ),
             )
         )
 
@@ -296,7 +294,9 @@ async def authenticate_workos_session(
             # Try to refresh the session
             try:
                 refresh_result = await session.refresh(
-                    cookie_password=settings.WORKOS_COOKIE_PASSWORD
+                    cookie_password=configured(
+                        settings.WORKOS_COOKIE_PASSWORD, "WORKOS_COOKIE_PASSWORD"
+                    )
                 )
 
                 if not refresh_result.authenticated:

@@ -30,6 +30,7 @@ from app.models.execute_models import AllowedEffect, DispatchErrorKind, ToolEffe
 from app.models.hil_models import ToolReadOnlyVerdict
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
 from tests.factories import make_tool
+from tests.helpers import last_await
 
 MODULE = "app.agents.tools.execute.effect"
 READ_ONLY_HINT = {MCP_ANNOTATIONS_METADATA_KEY: {"readOnlyHint": True}}
@@ -357,7 +358,7 @@ class TestToolEffect:
 
         await tool_effect(_resolved(tool))
 
-        assert "n" * 5000 in verdicts.judge.await_args.args[1]
+        assert "n" * 5000 in last_await(verdicts.judge).args[1]
 
     async def test_a_silent_reading_tool_reads_when_the_model_agrees(
         self, verdicts: _Verdicts
@@ -398,12 +399,12 @@ class TestToolEffect:
         with patch(f"{MODULE}.untrusted_fence", return_value="<<fence>>"):
             await tool_effect(_resolved(tool))
 
-        schema, prompt = verdicts.judge.await_args.args
+        schema, prompt = last_await(verdicts.judge).args
         assert schema is _ReadOnlyJudgement
         assert prompt.count("<<fence>>") == 3
         assert "Tool name: lookup_contact\nDescription: (none provided)\n" in prompt
         assert 'Input schema: {"alpha": {"default": "/x"}, "zeta": {"type": "string"}}' in prompt
-        assert verdicts.judge.await_args.kwargs == {
+        assert last_await(verdicts.judge).kwargs == {
             "label": "hil_tool_read_only_classification",
             "config": SILENT_LLM_CONFIG,
             "options": StructuredCallOptions(timeout=HIL_LLM_TIMEOUT_SECONDS),

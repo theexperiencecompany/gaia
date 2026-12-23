@@ -6,9 +6,10 @@ into a single prioritized list of items needing attention.
 
 from typing import Literal
 
-from composio import Composio
 from composio.types import ExecuteRequestFn
 from pydantic import BaseModel, ConfigDict, Field
+
+from app.services.composio.langchain_composio_service import ComposioClient
 
 UrgencyPriority = Literal["high", "medium", "low"]
 
@@ -264,7 +265,7 @@ def _collect_urgent_items(integration: str, snapshot: IntegrationSnapshot) -> li
     ]
 
 
-def register_urgency_custom_tools(composio: Composio) -> list[str]:
+def register_urgency_custom_tools(composio: ComposioClient) -> list[str]:
     """Register urgency aggregator tool as a Composio custom tool."""
 
     @composio.tools.custom_tool(toolkit="GAIA")

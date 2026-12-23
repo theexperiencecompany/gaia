@@ -13,6 +13,7 @@ import pytest
 from app.agents.core.subagents.integration_target import CustomMcpSubagent
 from app.agents.core.subagents.registry import get_subagent_by_id
 from app.agents.tools.core import retrieval
+from app.agents.tools.core.retrieval import ScoredToolHit
 from app.constants.catalog import SUBAGENTS_NAMESPACE
 from app.models.integration_models import PublicIntegrationSearchHit, UserToolNamespaces
 from app.models.mcp_config import MCPConfig
@@ -20,7 +21,7 @@ from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.mcp import tool_naming
 from app.services.mcp.tool_naming import stamp_tool_metadata
 from app.utils.log_identifiers import user_text_shape
-from tests.helpers import captured_wide_event, search_store
+from tests.helpers import captured_wide_event, last_await, search_store, unchecked
 
 
 def _make_subagent_mock(
@@ -312,7 +313,10 @@ class TestProcessSearchResults:
         from app.agents.tools.core.retrieval import _process_search_results
 
         registry = MagicMock()
-        results = [RuntimeError("search fail"), []]
+        results: list[list[SearchItem] | list[PublicIntegrationSearchHit] | BaseException] = [
+            RuntimeError("search fail"),
+            [],
+        ]
         processed = await _process_search_results(
             results,
             set(),
@@ -326,8 +330,12 @@ class TestProcessSearchResults:
         from app.agents.tools.core.retrieval import _process_search_results
 
         registry = MagicMock()
+        empty: list[list[SearchItem] | list[PublicIntegrationSearchHit] | BaseException] = [
+            [],
+            unchecked(None),  # a lane that answered nothing at all
+        ]
         processed = await _process_search_results(
-            [[], None],
+            empty,
             set(),
             registry,
             retrieval._HitFilter(include_subagents=False),
@@ -360,7 +368,7 @@ class TestDeduplicateAndSort:
     def test_deduplicates(self):
         from app.agents.tools.core.retrieval import _deduplicate_and_sort
 
-        results = [
+        results: list[ScoredToolHit] = [
             {"id": "a", "score": 0.9},
             {"id": "a", "score": 0.8},
             {"id": "b", "score": 0.7},
@@ -371,7 +379,7 @@ class TestDeduplicateAndSort:
     def test_respects_limit(self):
         from app.agents.tools.core.retrieval import _deduplicate_and_sort
 
-        results = [
+        results: list[ScoredToolHit] = [
             {"id": "a", "score": 0.9},
             {"id": "b", "score": 0.8},
             {"id": "c", "score": 0.7},
@@ -382,7 +390,7 @@ class TestDeduplicateAndSort:
     def test_sorts_by_score_descending(self):
         from app.agents.tools.core.retrieval import _deduplicate_and_sort
 
-        results = [
+        results: list[ScoredToolHit] = [
             {"id": "c", "score": 0.3},
             {"id": "a", "score": 0.9},
             {"id": "b", "score": 0.6},
@@ -393,7 +401,7 @@ class TestDeduplicateAndSort:
     def test_handles_none_score(self):
         from app.agents.tools.core.retrieval import _deduplicate_and_sort
 
-        results = [
+        results: list[ScoredToolHit] = [
             {"id": "a", "score": None},
             {"id": "b", "score": 0.5},
         ]
@@ -1376,7 +1384,7 @@ class TestUnconnectedForTools:
 
         assert unconnected == {"GMAIL_SEND_EMAIL": _gmail(), "GMAIL_FETCH": _gmail()}
         status.assert_awaited_once()
-        ids, user_id = status.await_args.args
+        ids, user_id = last_await(status).args
         assert sorted(ids) == ["gmail", "googlecalendar"]
         assert user_id == "u1"
 

@@ -4,9 +4,10 @@ Tests normalize_schema_refs, _update_refs_recursive, and patch_tool_schema
 covering all branches and edge cases.
 """
 
-from typing import Any, ClassVar
+from typing import Any, ClassVar, cast
 from unittest.mock import MagicMock
 
+from mcp.types import Tool
 import pytest
 
 from app.utils.schema_fixes import (
@@ -14,6 +15,7 @@ from app.utils.schema_fixes import (
     normalize_schema_refs,
     patch_tool_schema,
 )
+from tests.helpers import at
 
 # ---------------------------------------------------------------------------
 # normalize_schema_refs
@@ -53,7 +55,7 @@ class TestNormalizeSchemaRefs:
         }
         result = normalize_schema_refs(schema)
         # Empty $defs is falsy, so no normalization occurs
-        assert result["$defs"] == {}
+        assert at(result, "$defs") == {}
 
     def test_dict_with_empty_definitions_returns_unchanged(self) -> None:
         schema: dict[str, Any] = {
@@ -61,7 +63,7 @@ class TestNormalizeSchemaRefs:
             "definitions": {},
         }
         result = normalize_schema_refs(schema)
-        assert result["definitions"] == {}
+        assert at(result, "definitions") == {}
 
     def test_dict_with_only_string_keys_returns_unchanged(self) -> None:
         schema: dict[str, Any] = {
@@ -78,11 +80,12 @@ class TestNormalizeSchemaRefs:
             },
         }
         result = normalize_schema_refs(schema)
+        assert isinstance(result, dict)
         assert "$defs" in result
-        assert "Address" in result["$defs"]
-        assert "Name" in result["$defs"]
+        assert "Address" in at(result, "$defs")
+        assert "Name" in at(result, "$defs")
         # $ref should remain unchanged
-        assert result["properties"]["address"]["$ref"] == "#/$defs/Address"
+        assert at(result, "properties", "address", "$ref") == "#/$defs/Address"
 
     def test_numeric_keys_in_defs_renamed(self) -> None:
         schema: dict[str, Any] = {
@@ -97,14 +100,14 @@ class TestNormalizeSchemaRefs:
             },
         }
         result = normalize_schema_refs(schema)
-        assert "Def0" in result["$defs"]
-        assert "Def1" in result["$defs"]
-        assert "0" not in result["$defs"]
-        assert "1" not in result["$defs"]
-        assert result["$defs"]["Def0"] == {"type": "string"}
-        assert result["$defs"]["Def1"] == {"type": "integer"}
-        assert result["properties"]["a"]["$ref"] == "#/$defs/Def0"
-        assert result["properties"]["b"]["$ref"] == "#/$defs/Def1"
+        assert "Def0" in at(result, "$defs")
+        assert "Def1" in at(result, "$defs")
+        assert "0" not in at(result, "$defs")
+        assert "1" not in at(result, "$defs")
+        assert at(result, "$defs", "Def0") == {"type": "string"}
+        assert at(result, "$defs", "Def1") == {"type": "integer"}
+        assert at(result, "properties", "a", "$ref") == "#/$defs/Def0"
+        assert at(result, "properties", "b", "$ref") == "#/$defs/Def1"
 
     def test_numeric_keys_in_definitions_renamed(self) -> None:
         schema: dict[str, Any] = {
@@ -119,12 +122,12 @@ class TestNormalizeSchemaRefs:
             },
         }
         result = normalize_schema_refs(schema)
-        assert "Def0" in result["definitions"]
-        assert "Def2" in result["definitions"]
-        assert "0" not in result["definitions"]
-        assert "2" not in result["definitions"]
-        assert result["properties"]["x"]["$ref"] == "#/definitions/Def0"
-        assert result["properties"]["y"]["$ref"] == "#/definitions/Def2"
+        assert "Def0" in at(result, "definitions")
+        assert "Def2" in at(result, "definitions")
+        assert "0" not in at(result, "definitions")
+        assert "2" not in at(result, "definitions")
+        assert at(result, "properties", "x", "$ref") == "#/definitions/Def0"
+        assert at(result, "properties", "y", "$ref") == "#/definitions/Def2"
 
     def test_mixed_numeric_and_string_keys(self) -> None:
         schema: dict[str, Any] = {
@@ -142,17 +145,17 @@ class TestNormalizeSchemaRefs:
         }
         result = normalize_schema_refs(schema)
         # Numeric keys renamed
-        assert "Def0" in result["$defs"]
-        assert "Def3" in result["$defs"]
+        assert "Def0" in at(result, "$defs")
+        assert "Def3" in at(result, "$defs")
         # String key preserved
-        assert "MyType" in result["$defs"]
+        assert "MyType" in at(result, "$defs")
         # Old numeric keys removed
-        assert "0" not in result["$defs"]
-        assert "3" not in result["$defs"]
+        assert "0" not in at(result, "$defs")
+        assert "3" not in at(result, "$defs")
         # Refs updated for numeric, preserved for string
-        assert result["properties"]["a"]["$ref"] == "#/$defs/Def0"
-        assert result["properties"]["b"]["$ref"] == "#/$defs/MyType"
-        assert result["properties"]["c"]["$ref"] == "#/$defs/Def3"
+        assert at(result, "properties", "a", "$ref") == "#/$defs/Def0"
+        assert at(result, "properties", "b", "$ref") == "#/$defs/MyType"
+        assert at(result, "properties", "c", "$ref") == "#/$defs/Def3"
 
     def test_nested_refs_updated_correctly(self) -> None:
         schema: dict[str, Any] = {
@@ -171,8 +174,8 @@ class TestNormalizeSchemaRefs:
             },
         }
         result = normalize_schema_refs(schema)
-        assert result["$defs"]["Def0"]["properties"]["child"]["$ref"] == "#/$defs/Def1"
-        assert result["properties"]["root"]["$ref"] == "#/$defs/Def0"
+        assert at(result, "$defs", "Def0", "properties", "child", "$ref") == "#/$defs/Def1"
+        assert at(result, "properties", "root", "$ref") == "#/$defs/Def0"
 
     def test_deep_nested_refs_updated(self) -> None:
         schema: dict[str, Any] = {
@@ -195,7 +198,9 @@ class TestNormalizeSchemaRefs:
             },
         }
         result = normalize_schema_refs(schema)
-        deep_ref = result["properties"]["level1"]["properties"]["level2"]["properties"]["level3"]
+        deep_ref = at(
+            result, "properties", "level1", "properties", "level2", "properties", "level3"
+        )
         assert deep_ref["$ref"] == "#/$defs/Def0"
 
     def test_original_schema_not_mutated(self) -> None:
@@ -230,9 +235,9 @@ class TestNormalizeSchemaRefs:
         }
         result = normalize_schema_refs(schema)
         # $defs numeric key renamed
-        assert "Def0" in result["$defs"]
+        assert "Def0" in at(result, "$defs")
         # definitions not processed (since $defs was found first)
-        assert "1" in result["definitions"]
+        assert "1" in at(result, "definitions")
 
     def test_refs_in_array_items(self) -> None:
         schema: dict[str, Any] = {
@@ -248,7 +253,7 @@ class TestNormalizeSchemaRefs:
             },
         }
         result = normalize_schema_refs(schema)
-        assert result["properties"]["items"]["items"]["$ref"] == "#/$defs/Def0"
+        assert at(result, "properties", "items", "items", "$ref") == "#/$defs/Def0"
 
     def test_refs_in_anyof(self) -> None:
         schema: dict[str, Any] = {
@@ -267,7 +272,7 @@ class TestNormalizeSchemaRefs:
             },
         }
         result = normalize_schema_refs(schema)
-        any_of = result["properties"]["value"]["anyOf"]
+        any_of = at(result, "properties", "value", "anyOf")
         assert any_of[0]["$ref"] == "#/$defs/Def0"
         assert any_of[1]["$ref"] == "#/$defs/Def1"
 
@@ -415,7 +420,7 @@ class TestPatchToolSchema:
         # Schema doesn't need changes (no numeric keys), so original returned
         assert result is tool
 
-    def test_tool_with_schema_needing_fixes(self) -> None:
+    def test_tool_with_schema_needing_fixes(self, monkeypatch: pytest.MonkeyPatch) -> None:
         schema: dict[str, Any] = {
             "type": "object",
             "$defs": {
@@ -438,7 +443,7 @@ class TestPatchToolSchema:
 
         # The constructor of the tool's type should return a new tool
         new_tool = MagicMock()
-        type(tool).__call__ = MagicMock(return_value=new_tool)  # type: ignore[method-assign]  # instance method stubbed with unittest.mock
+        monkeypatch.setattr(type(tool), "__call__", MagicMock(return_value=new_tool))
         # Patch: type(tool)(**tool_dict) creates a new tool instance
         type(tool).return_value = new_tool
 
@@ -448,7 +453,9 @@ class TestPatchToolSchema:
         # Result should be the newly constructed tool (not original)
         assert result is not tool
 
-    def test_tool_with_schema_needing_fixes_returns_correct_schema(self) -> None:
+    def test_tool_with_schema_needing_fixes_returns_correct_schema(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Verify the normalized schema is passed to the reconstructed tool."""
         schema: dict[str, Any] = {
             "type": "object",
@@ -473,7 +480,7 @@ class TestPatchToolSchema:
             captured_kwargs.update(kwargs)
             return MagicMock()
 
-        type(tool).__call__ = fake_constructor  # type: ignore[assignment]  # swaps class __call__ to fake tool construction
+        monkeypatch.setattr(type(tool), "__call__", fake_constructor)
         tool.model_dump.return_value = {
             "name": "test_tool",
             "inputSchema": schema.copy(),
@@ -532,7 +539,7 @@ class TestPatchToolSchema:
                 if kwargs:
                     raise ValueError("construction error")
 
-        tool = BrokenTool()
+        tool = cast(Tool, BrokenTool())  # only the fields patch_tool_schema reads
         result = patch_tool_schema(tool)
         assert result is tool
 
@@ -561,9 +568,9 @@ class TestNormalizeSchemaRefsParametrized:
             },
         }
         result = normalize_schema_refs(schema)
-        assert "Def7" in result[defs_key]
-        assert "7" not in result[defs_key]
-        assert result["properties"]["flag"]["$ref"] == f"#/{defs_key}/Def7"
+        assert "Def7" in at(result, defs_key)
+        assert "7" not in at(result, defs_key)
+        assert at(result, "properties", "flag", "$ref") == f"#/{defs_key}/Def7"
 
     @pytest.mark.parametrize(
         ("numeric_keys", "expected_def_keys"),
@@ -588,9 +595,9 @@ class TestNormalizeSchemaRefsParametrized:
         result = normalize_schema_refs(schema)
 
         for old_key, new_key in zip(numeric_keys, expected_def_keys):
-            assert new_key in result["$defs"]
-            assert old_key not in result["$defs"]
-            assert result["properties"][f"prop_{old_key}"]["$ref"] == f"#/$defs/{new_key}"
+            assert new_key in at(result, "$defs")
+            assert old_key not in at(result, "$defs")
+            assert at(result, "properties", f"prop_{old_key}", "$ref") == f"#/$defs/{new_key}"
 
     def test_ref_in_list_inside_allof(self) -> None:
         schema: dict[str, Any] = {
@@ -603,7 +610,7 @@ class TestNormalizeSchemaRefsParametrized:
             ],
         }
         result = normalize_schema_refs(schema)
-        assert result["allOf"][0]["$ref"] == "#/$defs/Def0"
+        assert at(result, "allOf", 0, "$ref") == "#/$defs/Def0"
 
     def test_no_refs_but_numeric_defs_still_renamed(self) -> None:
         """Defs with numeric keys are renamed even if no $ref points to them."""
@@ -617,5 +624,5 @@ class TestNormalizeSchemaRefsParametrized:
             },
         }
         result = normalize_schema_refs(schema)
-        assert "Def0" in result["$defs"]
-        assert "0" not in result["$defs"]
+        assert "Def0" in at(result, "$defs")
+        assert "0" not in at(result, "$defs")

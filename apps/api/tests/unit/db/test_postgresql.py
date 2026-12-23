@@ -7,11 +7,13 @@ Covers:
 - close_postgresql_db: disposal when initialized, error handling
 """
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import suppress
 import json
+from operator import attrgetter
 from pathlib import Path
 import ssl
+from typing import cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import certifi
@@ -646,7 +648,11 @@ class TestCreatePostgresEngine:
         engine = create_postgres_engine("postgresql://u:p@h/db")
 
         statement, parameters = "SELECT 1", ("a\x00b", {"k": ["c\x00"]})
-        for listener in engine.sync_engine.dispatch.before_cursor_execute:
+        listeners = cast(  # SQLAlchemy builds its dispatch attributes at run time
+            "Iterable[Callable[..., tuple[str, object]]]",
+            attrgetter("before_cursor_execute")(engine.sync_engine.dispatch),
+        )
+        for listener in listeners:
             statement, parameters = listener(None, None, statement, parameters, None, False)
 
         assert (statement, parameters) == ("SELECT 1", ("a\ufffdb", {"k": ["c\ufffd"]}))

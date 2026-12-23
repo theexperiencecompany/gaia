@@ -49,6 +49,7 @@ from app.services.composio.hooks.twitter_hooks import (
     twitter_timeline_after_hook,
     twitter_user_lookup_after_hook,
 )
+from tests.helpers import at, present
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -72,7 +73,7 @@ def _make_params(arguments: dict | None = None, **extra: Any) -> ToolExecutePara
     """Create a ToolExecuteParams-like dict."""
     params: dict[str, Any] = {"arguments": arguments or {}}
     params.update(extra)
-    return params  # type: ignore[return-value]  # helper builds a plain dict standing in for ToolExecuteParams
+    return cast(ToolExecuteParams, params)
 
 
 def _make_response(
@@ -103,7 +104,7 @@ class TestComposioHookRegistry:
         registry = ComposioHookRegistry()
 
         def double_value(tool: str, toolkit: str, params: ToolExecuteParams) -> ToolExecuteParams:
-            params["arguments"]["x"] = params["arguments"].get("x", 0) * 2
+            params["arguments"]["x"] = present(params["arguments"].get("x", 0)) * 2
             return params
 
         registry.register_before_hook(double_value)
@@ -687,10 +688,10 @@ class TestGmailSchemaModifiers:
         result = gmail_compose_require_subject_schema_modifier("GMAIL_SEND_EMAIL", "GMAIL", schema)
         properties = result.input_parameters["properties"]
         assert isinstance(properties, dict)
-        subject = properties["subject"]
+        subject = at(properties, "subject")
         assert result.input_parameters["required"] == ["subject"]
-        assert subject["minLength"] == 1
-        assert subject["description"] == (
+        assert at(subject, "minLength") == 1
+        assert at(subject, "description") == (
             "Email subject line. Required: write a clear, specific subject "
             "that summarizes the email. Never leave it blank."
         )
@@ -1154,7 +1155,7 @@ class TestGmailAfterHooks:
         response = _make_response({"id": "thread1", "messages": []})
         result = gmail_thread_after_hook("GMAIL_FETCH_MESSAGE_BY_THREAD_ID", "GMAIL", response)
         assert isinstance(result, dict)
-        assert result["id"] == "thread1"
+        assert at(result, "id") == "thread1"
         writer.assert_called_once()
         payload = writer.call_args[0][0]
         assert "email_thread_data" in payload
@@ -1178,7 +1179,7 @@ class TestGmailAfterHooks:
         response = _make_response({"drafts": [{"id": "d1"}]})
         result = gmail_drafts_after_hook("GMAIL_LIST_DRAFTS", "GMAIL", response)
         assert isinstance(result, dict)
-        assert result["drafts"][0]["id"] == "d1"
+        assert at(result, "drafts", 0, "id") == "d1"
 
     def test_drafts_after_hook_error_response(self) -> None:
         from app.services.composio.hooks.gmail_hooks import gmail_drafts_after_hook
@@ -1203,8 +1204,8 @@ class TestGmailAfterHooks:
         )
         result = gmail_send_draft_after_hook("GMAIL_SEND_DRAFT", "GMAIL", response)
         assert isinstance(result, dict)
-        assert result["successful"] is True
-        assert result["id"] == "sent_1"
+        assert at(result, "successful") is True
+        assert at(result, "id") == "sent_1"
         writer.assert_called_once()
         payload = writer.call_args[0][0]
         assert "email_sent_data" in payload
@@ -1253,10 +1254,10 @@ class TestGmailAfterHooks:
         )
         result = gmail_get_contacts_after_hook("GMAIL_GET_CONTACTS", "GMAIL", response)
         assert isinstance(result, dict)
-        assert result["contacts"][0]["name"] == "John Doe"
-        assert result["contacts"][0]["email"] == "john@example.com"
-        assert result["contacts"][0]["phone"] == "+1234567890"
-        assert result["total_count"] == 1
+        assert at(result, "contacts", 0, "name") == "John Doe"
+        assert at(result, "contacts", 0, "email") == "john@example.com"
+        assert at(result, "contacts", 0, "phone") == "+1234567890"
+        assert at(result, "total_count") == 1
         writer.assert_called_once()
 
     @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
@@ -1280,7 +1281,7 @@ class TestGmailAfterHooks:
         )
         result = gmail_get_contacts_after_hook("GMAIL_GET_CONTACTS", "GMAIL", response)
         assert isinstance(result, dict)
-        assert result["contacts"][0]["name"] == "Unknown"
+        assert at(result, "contacts", 0, "name") == "Unknown"
 
     @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_search_people_after_hook(self, mock_writer: MagicMock) -> None:
@@ -1316,8 +1317,8 @@ class TestGmailAfterHooks:
         )
         result = gmail_search_people_after_hook("GMAIL_SEARCH_PEOPLE", "GMAIL", response)
         assert isinstance(result, dict)
-        assert result["people"][0]["name"] == "Jane Doe"
-        assert result["result_count"] == 1
+        assert at(result, "people", 0, "name") == "Jane Doe"
+        assert at(result, "result_count") == 1
         writer.assert_called_once_with(
             {
                 "people_search_data": [
@@ -1355,9 +1356,9 @@ class TestSlackHooks:
         result = slack_search_schema_modifier("SLACK_SEARCH_MESSAGES", "SLACK", schema)
         props = result.input_parameters["properties"]
         assert isinstance(props, dict)
-        assert props["sort"]["default"] == "timestamp"
-        assert props["sort_dir"]["default"] == "desc"
-        assert props["count"]["default"] == 20
+        assert at(props, "sort", "default") == "timestamp"
+        assert at(props, "sort_dir", "default") == "desc"
+        assert at(props, "count", "default") == 20
         assert "NEWEST FIRST" in result.description
 
     def test_slack_search_schema_modifier_non_dict_input_params(self) -> None:
@@ -1429,7 +1430,7 @@ class TestTwitterSchemaModifiers:
         )
         properties = result.input_parameters["properties"]
         assert isinstance(properties, dict)
-        assert properties["max_results"]["default"] == 20
+        assert at(properties, "max_results", "default") == 20
 
     def test_twitter_timeline_schema_non_dict_input_params(self) -> None:
         from app.services.composio.hooks.twitter_hooks import (
@@ -1598,7 +1599,7 @@ class TestTwitterAfterHooks:
         response = _make_response({"data": [{"id": "tw1", "text": "hi"}], "meta": meta})
         result = twitter_search_after_hook("TWITTER_RECENT_SEARCH", "TWITTER", response)
         assert isinstance(result, dict)
-        assert result["result_count"] == expected_count
+        assert at(result, "result_count") == expected_count
         assert writer.call_args[0][0]["twitter_search_data"]["result_count"] == expected_count
 
     @patch("app.services.composio.hooks.twitter_hooks.current_stream_writer")
@@ -1613,7 +1614,7 @@ class TestTwitterAfterHooks:
         )
         result = twitter_search_after_hook("TWITTER_RECENT_SEARCH", "TWITTER", response)
         assert isinstance(result, dict)
-        assert result["tweets"] == [
+        assert at(result, "tweets") == [
             {
                 "id": "tw1",
                 "text": text_at_limit,
@@ -1665,7 +1666,7 @@ class TestTwitterAfterHooks:
         )
         result = twitter_search_after_hook("TWITTER_RECENT_SEARCH", "TWITTER", response)
         assert isinstance(result, dict)
-        assert len(result["tweets"][0]["text"]) == 203  # 200 + "..."
+        assert len(at(result, "tweets", 0, "text")) == 203  # 200 + "..."
 
     @patch("app.services.composio.hooks.twitter_hooks.current_stream_writer")
     def test_user_lookup_after_hook_single_user(self, mock_writer: MagicMock) -> None:
@@ -1776,7 +1777,7 @@ class TestTwitterAfterHooks:
             "TWITTER_USER_LOOKUP_BY_USERNAMES", "TWITTER", response
         )
         assert isinstance(result, dict)
-        assert len(result["users"]) == 2
+        assert len(at(result, "users")) == 2
 
     @patch("app.services.composio.hooks.twitter_hooks.current_stream_writer")
     def test_timeline_after_hook(self, mock_writer: MagicMock) -> None:
@@ -1902,7 +1903,7 @@ class TestTwitterAfterHooks:
         )
         result = twitter_followers_after_hook("TWITTER_FOLLOWING_BY_USER_ID", "TWITTER", response)
         assert isinstance(result, dict)
-        assert result["has_more"] is False
+        assert at(result, "has_more") is False
         writer.assert_called_once()
         payload = writer.call_args[0][0]
         assert "twitter_following_data" in payload
@@ -2250,8 +2251,8 @@ class TestRedditAfterHooks:
         )
         result = reddit_search_after_hook("REDDIT_SEARCH_ACROSS_SUBREDDITS", "REDDIT", response)
         assert isinstance(result, dict)
-        assert result["result_count"] == 1
-        assert result["posts"][0]["id"] == "p1"
+        assert at(result, "result_count") == 1
+        assert at(result, "posts", 0, "id") == "p1"
         writer.assert_called_once_with(
             {
                 "reddit_data": {
@@ -2299,8 +2300,8 @@ class TestRedditAfterHooks:
         )
         result = reddit_search_after_hook("REDDIT_SEARCH_ACROSS_SUBREDDITS", "REDDIT", response)
         assert isinstance(result, dict)
-        assert result["result_count"] == 1
-        assert result["posts"][0]["id"] == "p1"
+        assert at(result, "result_count") == 1
+        assert at(result, "posts", 0, "id") == "p1"
 
     @patch("app.services.composio.hooks.reddit_hooks.current_stream_writer")
     def test_search_after_hook_no_posts_streams_nothing(self, mock_writer: MagicMock) -> None:
@@ -2346,7 +2347,7 @@ class TestRedditAfterHooks:
         )
         result = reddit_post_detail_after_hook("REDDIT_RETRIEVE_REDDIT_POST", "REDDIT", response)
         assert isinstance(result, dict)
-        assert result["id"] == "p1"
+        assert at(result, "id") == "p1"
         writer.assert_called_once_with(
             {
                 "reddit_data": {
@@ -2420,8 +2421,8 @@ class TestRedditAfterHooks:
         )
         result = reddit_comments_after_hook("REDDIT_RETRIEVE_POST_COMMENTS", "REDDIT", response)
         assert isinstance(result, dict)
-        assert result["comment_count"] == 1
-        assert result["comments"][0]["body"] == "Nice post!"
+        assert at(result, "comment_count") == 1
+        assert at(result, "comments", 0, "body") == "Nice post!"
         writer.assert_called_once_with(
             {
                 "reddit_data": {
@@ -2460,8 +2461,8 @@ class TestRedditAfterHooks:
         response = _make_response({"comments": {"data": {"children": children}}})
         result = reddit_comments_after_hook("REDDIT_RETRIEVE_POST_COMMENTS", "REDDIT", response)
         assert isinstance(result, dict)
-        assert [comment["id"] for comment in result["comments"]] == ["c1"]
-        assert result["comment_count"] == 1
+        assert [comment["id"] for comment in at(result, "comments")] == ["c1"]
+        assert at(result, "comment_count") == 1
 
     @patch("app.services.composio.hooks.reddit_hooks.current_stream_writer")
     def test_comments_after_hook_dict_format(self, mock_writer: MagicMock) -> None:
@@ -2490,7 +2491,7 @@ class TestRedditAfterHooks:
         )
         result = reddit_comments_after_hook("REDDIT_RETRIEVE_POST_COMMENTS", "REDDIT", response)
         assert isinstance(result, dict)
-        assert result["comment_count"] == 1
+        assert at(result, "comment_count") == 1
 
     @patch("app.services.composio.hooks.reddit_hooks.current_stream_writer")
     def test_comments_after_hook_skips_non_t1(self, mock_writer: MagicMock) -> None:
@@ -2511,7 +2512,7 @@ class TestRedditAfterHooks:
         )
         result = reddit_comments_after_hook("REDDIT_RETRIEVE_POST_COMMENTS", "REDDIT", response)
         assert isinstance(result, dict)
-        assert result["comment_count"] == 0
+        assert at(result, "comment_count") == 0
 
     @patch("app.services.composio.hooks.reddit_hooks.current_stream_writer")
     def test_content_created_after_hook_post(self, mock_writer: MagicMock) -> None:
@@ -2530,8 +2531,8 @@ class TestRedditAfterHooks:
         )
         result = reddit_content_created_after_hook("REDDIT_CREATE_REDDIT_POST", "REDDIT", response)
         assert isinstance(result, dict)
-        assert result["success"] is True
-        assert result["id"] == "new_post"
+        assert at(result, "success") is True
+        assert at(result, "id") == "new_post"
         writer.assert_called_once_with(
             {
                 "reddit_data": {
@@ -2562,7 +2563,7 @@ class TestRedditAfterHooks:
         )
         result = reddit_content_created_after_hook("REDDIT_POST_REDDIT_COMMENT", "REDDIT", response)
         assert isinstance(result, dict)
-        assert result["success"] is True
+        assert at(result, "success") is True
         writer.assert_called_once_with(
             {
                 "reddit_data": {
@@ -2842,7 +2843,7 @@ class TestGmailAfterHookExceptions:
         )
         result = gmail_search_people_after_hook("GMAIL_SEARCH_PEOPLE", "GMAIL", response)
         assert isinstance(result, dict)
-        assert result["people"][0]["phone"] == "+1111"
+        assert at(result, "people", 0, "phone") == "+1111"
 
 
 # ============================================================================

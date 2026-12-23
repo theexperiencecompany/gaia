@@ -258,7 +258,7 @@ def _union_variants(node: JsonSchemaNode) -> list[JsonValue] | None:
         return variants
     type_ = node.get("type")
     if isinstance(type_, list):
-        return [cast(JsonValue, {**node, "type": t}) for t in type_]
+        return [cast(JsonValue, {**node, "type": t}) for t in type_]  # ty: ignore[disjoint-cast]  # a schema node is a JSON object
     return None
 
 

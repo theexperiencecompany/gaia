@@ -13,6 +13,7 @@ import inspect
 from typing import ParamSpec, TypeVar
 
 from app.db.repositories.errors import RepositoryError
+from app.utils.callables import callable_name
 from app.utils.errors import RepositoryMisconfiguredError
 from shared.py.wide_events import log
 
@@ -41,7 +42,7 @@ def _translating(
                 raise
             log.set(
                 repository_error={
-                    "operation": f"{type(args[0]).__name__}.{method.__name__}",
+                    "operation": f"{type(args[0]).__name__}.{callable_name(method)}",
                     "error_type": type(translated).__name__,
                     "cause_type": type(error).__name__,
                 }

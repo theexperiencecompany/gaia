@@ -115,7 +115,8 @@ from app.services.triggers.todo_trigger_window import (
 from app.services.triggers.trigger_gate import GateHold, quiet_hours_hold
 from app.services.usage_heads_up import notify_tracked_todos_paused
 from app.services.user_activity.status import activity_status_of
-from app.utils.auth_utils import OwnerNotFoundError, require_owner
+from app.utils.auth_utils import require_owner
+from app.utils.errors import OwnerNotFoundError
 from app.utils.occurrence import occurrence_stamp, parse_occurrence_stamp
 from app.utils.redis_utils import RedisPoolManager
 from app.utils.timezone import Timezone

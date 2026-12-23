@@ -45,7 +45,7 @@ from shared.py.analytics import UserId
 from shared.py.analytics.catalog.todos import TodosInboxDeskProvisioned
 from tests.brief_schedule_helpers import make_schedule
 from tests.factories import closed_when_completed
-from tests.helpers import captured_wide_event, local_timezone
+from tests.helpers import captured_wide_event, last_await, local_timezone, present
 
 MODULE = "app.services.todos.inbox_desk"
 USER_ID = "507f1f77bcf86cd799439011"
@@ -589,7 +589,7 @@ async def test_carried_lines_are_stamped_with_the_utc_day_they_moved(
     with local_timezone("Asia/Kolkata"):
         ready = await inbox_desk.with_desk_notes(stored[DESK_ID])
 
-    assert "first seen: before 2026-10-03" in ready.observations_content
+    assert "first seen: before 2026-10-03" in present(ready.observations_content)
 
 
 async def test_a_desk_whose_notes_moved_since_it_was_read_fails_its_run(
@@ -609,7 +609,7 @@ async def test_a_repair_writes_this_desks_own_notes_under_its_own_user(
 
     await inbox_desk.with_desk_notes(stored[DESK_ID])
 
-    assert _note_writes().await_args.args[:2] == (DESK_ID, USER_ID)
+    assert last_await(_note_writes()).args[:2] == (DESK_ID, USER_ID)
 
 
 async def test_an_older_desks_asked_once_line_moves_into_its_desk_state_once(

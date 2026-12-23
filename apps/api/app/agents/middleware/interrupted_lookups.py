@@ -11,6 +11,7 @@ message; a thread with none is one turn.
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Sequence
+from typing import override
 
 from langchain.agents.middleware import AgentMiddleware
 from langchain.agents.middleware.types import ToolCallRequest
@@ -34,6 +35,7 @@ class InterruptedLookupsMiddleware(AgentMiddleware):
         super().__init__()
         self._lookup_tools = lookup_tools
 
+    @override
     async def awrap_tool_call(
         self,
         request: ToolCallRequest,

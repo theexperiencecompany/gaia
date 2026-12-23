@@ -15,6 +15,7 @@ from app.services.notification.actions import (
     ActionHandler,
 )
 from app.services.notification.channels import ChannelAdapter
+from app.services.notification.channels.base import TContent
 from app.services.notification.channels.email import EmailRenderers
 from app.services.notification.orchestrator import NotificationOrchestrator, Notified
 
@@ -85,7 +86,7 @@ class NotificationService:
     # WebSocket management
 
     # Registration methods
-    def register_channel_adapter(self, adapter: ChannelAdapter) -> None:
+    def register_channel_adapter(self, adapter: ChannelAdapter[TContent]) -> None:
         self.orchestrator.register_channel_adapter(adapter)
 
     def register_action_handler(self, handler: ActionHandler) -> None:

@@ -1,7 +1,9 @@
 from collections.abc import Iterator
+from typing import cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.runnables import RunnableConfig
 from prometheus_client import REGISTRY
 import pytest
 
@@ -18,8 +20,9 @@ from app.agents.core.nodes.follow_up_actions_node import (
 from app.constants.general import CALL_EXECUTOR_NAME
 from app.constants.log_tags import LogTag
 from app.models import integration_models
+from app.override.langgraph_bigtool.utils import State
 from app.templates.docstrings.follow_up_actions_tool_docs import SUGGEST_FOLLOW_UP_ACTIONS
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 
 def _make_state(messages=None):
@@ -56,7 +59,7 @@ def previous_actions_lookup() -> Iterator[AsyncMock]:
 
 class TestPrettyPrintMessages:
     def test_excludes_system_messages_by_default(self):
-        messages = [
+        messages: list[AnyMessage] = [
             SystemMessage(content="system prompt"),
             HumanMessage(content="hello"),
             AIMessage(content="hi there"),
@@ -67,7 +70,7 @@ class TestPrettyPrintMessages:
         assert "hi there" in result
 
     def test_includes_system_messages_when_flag_false(self):
-        messages = [SystemMessage(content="system prompt")]
+        messages: list[AnyMessage] = [SystemMessage(content="system prompt")]
         result = _pretty_print_messages(messages, ignore_system_messages=False)
         assert "system prompt" in result
 
@@ -76,12 +79,12 @@ class TestPrettyPrintMessages:
         assert result == ""
 
     def test_only_system_messages_returns_empty_by_default(self):
-        messages = [SystemMessage(content="only system")]
+        messages: list[AnyMessage] = [SystemMessage(content="only system")]
         result = _pretty_print_messages(messages)
         assert result == ""
 
     def test_context_under_the_cap_is_returned_whole(self):
-        messages = [HumanMessage(content="hello"), AIMessage(content="hi there")]
+        messages: list[AnyMessage] = [HumanMessage(content="hello"), AIMessage(content="hi there")]
         expected = "".join(m.pretty_repr() for m in messages)
         assert len(expected) < _FOLLOW_UP_CONTEXT_MAX_CHARS
 
@@ -89,7 +92,10 @@ class TestPrettyPrintMessages:
 
     def test_context_over_the_cap_keeps_exactly_the_newest_chars(self):
         # The cap trims the HEAD, never the tail: follow-ups react to the newest exchange.
-        messages = [HumanMessage(content="A" * 4_000), AIMessage(content="B" * 4_000)]
+        messages: list[AnyMessage] = [
+            HumanMessage(content="A" * 4_000),
+            AIMessage(content="B" * 4_000),
+        ]
         full = "".join(m.pretty_repr() for m in messages)
         assert len(full) > _FOLLOW_UP_CONTEXT_MAX_CHARS
 
@@ -156,7 +162,7 @@ class TestFollowUpActionsNode:
 
     @pytest.mark.asyncio
     async def test_a_state_without_messages_writes_empty_actions(self):
-        state = {"selected_tool_ids": [], "todos": []}
+        state = cast(State, {"selected_tool_ids": [], "todos": []})  # no messages channel at all
         written_values = []
         mock_writer = MagicMock(side_effect=written_values.append)
 
@@ -172,7 +178,7 @@ class TestFollowUpActionsNode:
     @pytest.mark.asyncio
     async def test_node_emits_latency_span(self):
         state = _make_state([HumanMessage(content="hi")])
-        config = {
+        config: RunnableConfig = {
             "configurable": {
                 "user_id": "user-123",
                 "thread_id": "thread-abc",
@@ -208,7 +214,7 @@ class TestFollowUpActionsNode:
         # record 20.25, so this pins the direction of the subtraction, not just that
         # an observation happened.
         state = _make_state([HumanMessage(content="hi")])
-        config = {
+        config: RunnableConfig = {
             "configurable": {
                 "user_id": "user-123",
                 "thread_id": "thread-abc",
@@ -700,7 +706,7 @@ class TestPreviousActionsContext:
         # checkpoint thread_id), over a trailing window the repository slices on.
         assert _PREVIOUS_ACTIONS_MESSAGE_WINDOW == 10
         previous_actions_lookup.assert_awaited_once_with("user-123", "conv-abc", window=10)
-        dynamic_context = llm.await_args.args[1][1].content
+        dynamic_context = last_await(llm).args[1][1].content
         assert dynamic_context.startswith(
             "Available tools: ['mail_tool']\n"
             "Previously suggested actions (already shown to the user): "
@@ -731,7 +737,7 @@ class TestPreviousActionsContext:
         previous_actions_lookup.assert_not_awaited()
         assert (
             "Previously suggested actions (already shown to the user): []"
-            in llm.await_args.args[1][1].content
+            in last_await(llm).args[1][1].content
         )
 
     async def test_a_failing_lookup_yields_no_actions_and_an_error(
@@ -774,7 +780,7 @@ class TestThePresenceNoteIsNotContext:
 
         _, generate = await TestExecutorDelegationSkip._run(messages)
 
-        context = generate.await_args.args[0]
+        context = last_await(generate).args[0]
         assert "Surface change" not in context
         # The note does not take a slot in the four-message window either.
         assert "first question" in context

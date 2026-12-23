@@ -12,6 +12,7 @@ import pytest
 from app.services.render import chromium as chromium_module
 from app.services.render.chromium import chromium_page
 from app.services.render.image import render_html_to_image
+from tests.helpers import present
 
 pytestmark = pytest.mark.asyncio(loop_scope="package")
 
@@ -104,7 +105,7 @@ async def test_a_dead_driver_is_retired_at_once_and_leaves_no_unread_error() -> 
         launch = chromium_module._chromium._current
         assert launch is not None
         _kill_driver(launch.playwright)
-        await _until(lambda: launch.driver_error is not None)
+        await _until(lambda: present(launch).driver_error is not None)
 
         rendered = await render_html_to_image("<p>after the driver died</p>")
         # Dropped so the dead launch, and every future it held, is collected below.

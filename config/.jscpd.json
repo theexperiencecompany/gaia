@@ -20,7 +20,6 @@
     "**/.venv/**",
     "**/.venv311/**",
     "**/__pycache__/**",
-    "**/.mypy_cache/**",
     "**/.ruff_cache/**",
     "**/.pytest_cache/**",
     "**/*.d.ts",
