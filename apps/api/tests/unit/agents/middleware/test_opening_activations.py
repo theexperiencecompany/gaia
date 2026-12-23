@@ -11,6 +11,7 @@ import pytest
 from app.agents.core.subagents.integration_activation import ActivationRecord
 from app.agents.middleware.opening_activations import OpeningActivationsMiddleware
 from app.constants.agents import AgentTag, wrap_agent_payload
+from app.constants.llm import OPENING_STEP_METADATA_KEY
 
 TASK = HumanMessage("what came in today?", id="task")
 MODELS_OWN = ModelResponse(result=[AIMessage("the model answered")])
@@ -53,6 +54,8 @@ async def test_a_run_s_first_step_activates_everything_it_was_handed_once() -> N
     assert _opened(reply) == ["gmail", "todos"]
     assert len({call["id"] for call in reply.tool_calls}) == 2
     assert reply.content == ""
+    # What keeps accounting from pricing it, and the finish gate from counting it as work.
+    assert reply.response_metadata == {OPENING_STEP_METADATA_KEY: True}
 
 
 async def test_an_app_an_earlier_request_loaded_is_not_loaded_again() -> None:
