@@ -29,7 +29,12 @@ from langgraph.types import Command
 
 from app.agents.context.tiers import AgentTier
 from app.agents.core.graph_manager import CompiledAgentGraph
-from app.agents.core.subagents.delegation import Delegation, SubagentDisplay, delegate
+from app.agents.core.subagents.delegation import (
+    Delegation,
+    SubagentDisplay,
+    delegate,
+    runs_in_background,
+)
 from app.agents.core.subagents.integration_activation import preload_integrations
 from app.agents.core.subagents.subagent_runner import (
     SubagentExecutionContext,
@@ -46,7 +51,7 @@ from app.agents.prompts.spawn_subagent_prompts import (
 from app.agents.tools.core.tool_runtime_config import ToolRuntimeConfig
 from app.agents.workspace.offload import read_offload
 from app.agents.workspace.skill_loader import integration_subagent_ids
-from app.constants.agents import LARGE_TOOL_RESULT_CHARS
+from app.constants.agents import LARGE_TOOL_RESULT_CHARS, SUBAGENT_STEERING_TOOL_NAMES
 from app.constants.general import SPAWN_AGENT_NAME, SPAWN_THREAD_PREFIX
 from app.constants.llm import SPAWN_SEGMENT_STEPS
 from app.constants.log_tags import LogTag
@@ -63,6 +68,16 @@ def _tool_result(content: str, tool_call_id: str, status: str = "success") -> Co
     return Command[str](
         update={
             "messages": [ToolMessage(content=content, tool_call_id=tool_call_id, status=status)]
+        }
+    )
+
+
+def _started(ack: str, tool_call_id: str) -> Command[str]:
+    """Answer a spawn that runs on beside the executor, loading the tools that steer it."""
+    return Command[str](
+        update={
+            "messages": [ToolMessage(content=ack, tool_call_id=tool_call_id)],
+            "selected_tool_ids": list(SUBAGENT_STEERING_TOOL_NAMES),
         }
     )
 
@@ -222,6 +237,8 @@ class SubagentMiddleware(AgentMiddleware[SubagentState, Any]):
                     apps_read_only=apps_read_only,
                 )
                 result = await delegate(delegation, background=background)
+                if runs_in_background(background, delegation.ctx.configurable):
+                    return _started(result, tool_call_id)
                 return _tool_result(result, tool_call_id)
             except GraphBubbleUp:
                 # LangGraph control flow from a blocking spawn, not a failure.
@@ -308,24 +325,12 @@ class SubagentMiddleware(AgentMiddleware[SubagentState, Any]):
 
         middleware_factory = self._spawn_middleware_factory
         tool_space = self._tool_space
-        # Seed initial_tool_names, not just state: the spawn graph is cached with
-        # its bindable set frozen at compile time, so this changes the cache key
-        # (see spawn_agent._cache_key) for a fresh graph holding the tools.
-        runtime = self._tool_runtime_config
-        if inherited:
-            runtime = replace(
-                runtime,
-                initial_tool_names=[
-                    *runtime.initial_tool_names,
-                    *(n for n in inherited if n not in runtime.initial_tool_names),
-                ],
-            )
         graph = await self._spawn_graph_provider(
             llm=self._llm,
             registry=self._tool_registry or {t.name: t for t in self._available_tools},
             excluded_tool_names=self._excluded_tools,
             tool_space=tool_space,
-            runtime=runtime,
+            runtime=self._tool_runtime_config,
             middleware_factory=lambda: middleware_factory(tool_space),
         )
 
@@ -382,9 +387,8 @@ class SubagentMiddleware(AgentMiddleware[SubagentState, Any]):
                 # The integrations it was spawned with read as its own first activations.
                 "messages": [*messages, *preloaded_messages],
                 "todos": [],
-                # Empty unless inheriting: spawn binds its minimal set, retrieves
-                # the rest on demand; activated parent tools are seeded here and
-                # in initial_tool_names above, which makes them bindable.
+                # Empty unless inheriting: every spawn binds the same minimal set, so all
+                # of them share one cached prefix, and loads the parent's activated tools.
                 "selected_tool_ids": inherited,
             },
             user_id=user_id,

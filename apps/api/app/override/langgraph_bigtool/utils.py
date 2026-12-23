@@ -33,6 +33,11 @@ def _replace_todos(_left: list[_ItemT], right: list[_ItemT]) -> list[_ItemT]:
     return right
 
 
+def _replace_placements(_left: dict[str, str], right: dict[str, str]) -> dict[str, str]:
+    """Last-write-wins reducer for tool_placements, whose one writer is the model node."""
+    return right
+
+
 def _is_remove_all(message: BaseMessage) -> bool:
     return isinstance(message, RemoveMessage) and message.id == REMOVE_ALL_MESSAGES
 
@@ -102,6 +107,9 @@ class State(_StateMessages, total=False):
     """The agent graph's channels; one no node has written yet is absent."""
 
     selected_tool_ids: Annotated[list[str], _add_new]
+    # Name of each tool loaded mid-run -> id of the thread message it was first offered after
+    # (create_agent._place_loaded_tools), so every later request offers it at the same place.
+    tool_placements: Annotated[dict[str, str], _replace_placements]
     todos: Annotated[list[Step], _replace_todos]
     # The running request's successful work calls a fold took out of messages
     # (WorkRecord), so the outcome review still counts them.

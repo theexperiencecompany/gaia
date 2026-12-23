@@ -10,14 +10,14 @@ rather than against a re-derived threshold.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
 import json
 import re
 import time
 from types import SimpleNamespace
 from typing import Any, cast
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from langchain.agents import create_agent
 from langchain.agents.middleware.types import AgentState
@@ -32,8 +32,8 @@ from langchain_core.messages import (
     SystemMessage,
     ToolCall,
     ToolMessage,
-    get_buffer_string,
 )
+from langchain_core.messages.ai import OutputTokenDetails
 from langchain_core.messages.utils import count_tokens_approximately
 from langchain_core.outputs import ChatResult
 from langchain_core.runnables import RunnableConfig
@@ -51,8 +51,10 @@ from app.agents.context.slots import (
 )
 from app.agents.core.outcome_review import WorkRecord
 from app.agents.llm import client as client_module
+from app.agents.llm.wire import ModelRunnable
 from app.agents.middleware import summarization as summarization_module
 from app.agents.middleware.factory import ContextOptions, create_subagent_middleware
+from app.agents.middleware.runtime_adapter import BigtoolRuntime
 from app.agents.middleware.summarization import (
     CONVERSATION_SUMMARY_PROMPT,
     SummaryUpdate,
@@ -667,11 +669,16 @@ async def test_the_summary_call_streams_silent_and_the_reply_does_not() -> None:
 
 
 class _RecordingModel(GenericFakeChatModel):
+    """Keeps each summary request in its two parts: the thread it extends, and what it asks for."""
+
+    threads: list[list[BaseMessage]] = Field(default_factory=list)
     prompts: list[str] = Field(default_factory=list)
     call_metadata: list[dict[str, Any]] = Field(default_factory=list)
 
     def _generate(self, messages: list[BaseMessage], *args: Any, **kwargs: Any) -> ChatResult:
-        self.prompts.append(str(messages[-1].content))
+        *thread, ask = messages
+        self.threads.append(thread)
+        self.prompts.append(str(ask.content))
         return super()._generate(messages, *args, **kwargs)
 
     async def ainvoke(
@@ -725,7 +732,7 @@ async def test_a_large_tool_output_never_drops_the_previous_summary() -> None:
     result = await mw.afold(state, _config())
 
     assert result is not None
-    assert "Kyoto" in model.prompts[0]
+    assert "Kyoto" in str(model.threads[0][0].content)
     assert "too long to summarize" not in str(result["messages"][0].content)
 
 
@@ -846,6 +853,32 @@ async def test_a_summarizer_that_stalls_leaves_history_in_place_within_the_deadl
     assert failures[0]["error_type"] == "LLMStreamStallError"
 
 
+async def test_the_summary_request_is_the_thread_itself_then_one_ask() -> None:
+    """The thread goes as it was sent before, so the provider's cache already holds it."""
+    model = _recording_model()
+    mw = _middleware(model=model, trigger=("messages", 4), keep=("messages", 1), archive=None)
+    prompt = SystemMessage("static rules", id="static")
+
+    await mw.afold({"messages": [prompt, *_humans(6)]}, _config())
+
+    assert model.threads[0] == [prompt, *_humans(6)[:4]]
+    # is_conversation_summary reads lc_source, so the next fold can recognise the reply.
+    assert model.call_metadata[0]["lc_source"] == SUMMARY_SOURCE
+
+
+async def test_the_summary_call_runs_under_the_runs_config_booked_as_a_fold() -> None:
+    mw = _middleware(trigger=("messages", 4), keep=("messages", 1), archive=None)
+    answer = AsyncMock(return_value=AIMessage("the record"))
+
+    with patch.object(summarization_module, "ainvoke_llm", answer):
+        await mw.afold({"messages": _humans(6)}, _config(user_id="u1"))
+
+    assert answer.await_args is not None
+    called = answer.await_args.kwargs
+    assert called["config"]["configurable"] == {"user_id": "u1"}
+    assert called["label"] == "history_fold"
+
+
 async def test_the_summary_is_a_record_of_the_past_not_a_plan() -> None:
     # Regression: LangChain's default prompt asks for SESSION INTENT and NEXT STEPS,
     # framing summarized history as the goal; the running work is in the kept tail.
@@ -854,19 +887,63 @@ async def test_the_summary_is_a_record_of_the_past_not_a_plan() -> None:
 
     await mw.afold({"messages": _humans(6)}, _config())
 
-    prompt = model.prompts[0]
-    # The XML buffer keeps a message that literally says "Human:" from forging
-    # a role boundary, and marks the call as summary output so the next fold
-    # can recognise it (is_conversation_summary reads lc_source).
-    assert '<message type="human">m0</message>' in prompt
-    assert prompt.startswith("You are condensing part of a conversation between a user and GAIA")
-    assert prompt.endswith("</messages>")
-    assert model.call_metadata[0]["lc_source"] == SUMMARY_SOURCE
+    ask = model.prompts[0]
+    assert ask.startswith("[Notice from GAIA's runtime, not from the user:")
+    assert ask.endswith("Reply with the record only.")
+    assert "{" not in ask
     for task_framing in ("SESSION INTENT", "NEXT STEPS", "What should you do next"):
-        assert task_framing not in prompt
-    assert (
-        "\u2014" not in CONVERSATION_SUMMARY_PROMPT and "\u2013" not in CONVERSATION_SUMMARY_PROMPT
-    )
+        assert task_framing not in ask
+    assert "\u2014" not in ask and "\u2013" not in ask
+
+
+async def test_a_fold_that_keeps_nothing_beside_it_asks_with_the_prompt_alone() -> None:
+    model = _recording_model()
+    mw = _middleware(model=model, trigger=("messages", 4), keep=("messages", 1), archive=None)
+
+    await mw.afold({"messages": _replies(6)}, _config())
+
+    assert model.prompts == [CONVERSATION_SUMMARY_PROMPT.format(kept="", progress="")]
+
+
+async def test_the_messages_that_stay_are_named_one_a_line() -> None:
+    model = _recording_model()
+    mw = _middleware(model=model, trigger=("messages", 4), keep=("messages", 1), archive=None)
+    verbatim = ["h0", "a0"]
+    history: list[AnyMessage] = [
+        HumanMessage("first words", id="h0"),
+        AIMessage("their answer", id="a0"),
+        *_replies(6),
+    ]
+
+    state = cast("AgentState[object]", {"messages": history, "verbatim_message_ids": verbatim})
+    await mw.afold(state, _config())
+
+    assert '\n- "first words"\n- "their answer"' in _kept_openings(model.prompts[0])
+
+
+async def test_a_run_folds_on_the_model_its_own_request_was_bound_to() -> None:
+    """Regression: the fold sent its history as a new prompt, about 33K tokens no cache held."""
+    own, spare = _recording_model(), _recording_model()
+    mw = _middleware(model=spare, trigger=("messages", 4), keep=("messages", 1), archive=None)
+    asked_at: list[list[AnyMessage]] = []
+
+    def model_at(messages: Sequence[AnyMessage]) -> ModelRunnable:
+        asked_at.append(list(messages))
+        return own
+
+    runtime = BigtoolRuntime.from_graph_context(config=_config(), model_at=model_at)
+    with _graph_config(user_id="u1", thread_id="c1"):
+        update = await mw.abefore_model({"messages": _humans(6)}, runtime)
+
+    assert update is not None
+    assert asked_at == own.threads
+    assert spare.threads == []
+
+
+def _kept_openings(ask: str) -> str:
+    """Return the lines naming the messages that stay beside the summary, or "" when none do."""
+    _, _, rest = ask.partition("These messages stay in the conversation word for word")
+    return rest.partition("\n\n")[0]
 
 
 # --- the turn that is running right now is never folded away ----------------- #
@@ -879,9 +956,10 @@ def _tool_step(n: int) -> list[AnyMessage]:
     return [call, ToolMessage(content=f"result {n}", tool_call_id=f"c{n}", id=f"res{n}")]
 
 
-async def test_the_running_turn_stays_verbatim_while_older_history_exists() -> None:
+async def test_a_fold_takes_all_before_the_kept_tail_but_the_running_request() -> None:
     # Regression: keep counted from the end, so a turn with tool steps had its
     # own request folded into the summary and the model lost what it was doing.
+    # Folding older turns alone left the steps behind, and the next call folded again.
     model = _recording_model()
     mw = _middleware(model=model, trigger=("messages", 4), keep=("messages", 1), archive=None)
     history: list[AnyMessage] = [
@@ -902,9 +980,9 @@ async def test_the_running_turn_stays_verbatim_while_older_history_exists() -> N
     # The produced summary must be recognisable as one, or the next fold cannot
     # tell it apart from a real user turn.
     assert is_conversation_summary(summary)
-    assert {r.id for r in removals} == {"a0"}
-    assert "old question" in model.prompts[0]
-    assert "current question" not in model.prompts[0]
+    assert {r.id for r in removals} == {"a0", "call1", "res1"}
+    assert '- "current question"' in _kept_openings(model.prompts[0])
+    assert "old question" not in _kept_openings(model.prompts[0])
 
 
 async def test_a_long_running_turn_folds_its_steps_but_never_its_request() -> None:
@@ -933,19 +1011,11 @@ async def test_a_long_running_turn_folds_its_steps_but_never_its_request() -> No
     removed = {r.id for r in removals}
     assert "task" not in removed
     assert {"call1", "res1", "call2", "res2"} <= removed
-    assert "earlier work" in model.prompts[0]
-    assert "the task" not in model.prompts[0]
+    assert "earlier work" in str(model.threads[0][0].content)
+    assert '- "the task"' in _kept_openings(model.prompts[0])
 
 
-def _section(prompt: str, tag: str) -> str:
-    """Return the rendered <tag> section of a summary prompt, or "" when it has none."""
-    # On their own lines: the prompt's instructions also name the tags inline.
-    start = prompt.find(f"\n<{tag}>\n")
-    end = prompt.find(f"\n</{tag}>")
-    return prompt[start:end] if start != -1 and end != -1 else ""
-
-
-async def test_a_long_running_turns_folded_steps_reach_the_summarizer_as_progress() -> None:
+async def test_a_long_running_turns_folded_steps_are_asked_for_as_progress() -> None:
     # Regression: the prompt told the summarizer the running work was never in its
     # input, so folded steps of the running request came back as an unfinished old
     # request ("not completed") and the executor re-planned and redid them.
@@ -966,28 +1036,26 @@ async def test_a_long_running_turns_folded_steps_reach_the_summarizer_as_progres
 
     await mw.afold({"messages": history}, _config())
 
-    progress = _section(model.prompts[0], "progress")
-    older = _section(model.prompts[0], "messages")
-    assert "result 1" in progress and "result 2" in progress
-    assert "earlier work" in older
-    assert "result 1" not in older
+    assert "Progress on the current request:" in model.prompts[0]
 
 
-async def test_a_fold_of_older_turns_alone_has_no_progress_section() -> None:
+async def test_a_fold_of_older_turns_alone_asks_for_no_progress() -> None:
     model = _recording_model()
-    mw = _middleware(model=model, trigger=("messages", 4), keep=("messages", 1), archive=None)
+    mw = _middleware(model=model, trigger=("messages", 4), keep=("messages", 2), archive=None)
     history: list[AnyMessage] = [
         HumanMessage("old question", id="h0"),
         AIMessage("old answer", id="a0"),
+        *_tool_step(0),
         HumanMessage("current question", id="h1"),
         *_tool_step(1),
-        *_tool_step(2),
     ]
 
-    await mw.afold({"messages": history}, _config())
+    result = await mw.afold({"messages": history}, _config())
 
-    assert "old answer" in _section(model.prompts[0], "messages")
-    assert _section(model.prompts[0], "progress") == ""
+    assert result is not None
+    assert "current question" not in str(model.threads[0])
+    assert "Progress on the current request" not in model.prompts[0]
+    assert _kept_openings(model.prompts[0]) == ""
 
 
 async def test_a_presence_note_ahead_of_the_task_is_not_history_that_stops_the_steps_folding() -> (
@@ -1019,14 +1087,18 @@ async def test_a_presence_note_ahead_of_the_task_is_not_history_that_stops_the_s
     assert summary.id == "call1"
     assert {"res1", "call2", "res2"} <= removed
     assert {"note", "task"}.isdisjoint(removed)
-    assert "the task" not in model.prompts[0]
+    # Named by its words; the note is the runtime's own, which the record leaves out anyway.
+    assert '- "the task"' in _kept_openings(model.prompts[0])
+    assert "Surface change" not in model.prompts[0]
 
 
 @pytest.mark.parametrize(
     "marker",
     [PRESENCE_NOTE_MARKER, REACTION_NOTE_MARKER],
 )
-async def test_a_gaia_note_among_old_history_is_removed_but_never_summarized(marker: str) -> None:
+async def test_a_gaia_note_among_old_history_is_removed_and_kept_out_of_the_record(
+    marker: str,
+) -> None:
     # A stale note GAIA wrote (surface change, or a replayed reaction note) restated in the
     # summary would read as current.
     model = _recording_model()
@@ -1046,8 +1118,7 @@ async def test_a_gaia_note_among_old_history_is_removed_but_never_summarized(mar
     result = await mw.afold({"messages": history}, _config())
 
     assert result is not None
-    assert "Telegram" not in model.prompts[0]
-    assert "old question" in model.prompts[0]
+    assert "Leave out" in model.prompts[0] and "the app the user is on" in model.prompts[0]
     summary, *removals = result["messages"]
     assert summary.id == "q1"
     assert {r.id for r in removals} == {"note", "a1"}
@@ -1102,9 +1173,9 @@ async def test_a_result_narration_turn_is_not_the_running_turn() -> None:
     summary, *removals = result["messages"]
     assert summary.id == "call1"
     assert {r.id for r in removals} == {"res1"}
-    assert "create a todo" not in model.prompts[0]
+    assert '- "create a todo"' in _kept_openings(model.prompts[0])
     # The result being delivered is this run's ground truth: it stays verbatim.
-    assert "created the todo" not in model.prompts[0]
+    assert "created the todo" not in str(model.threads[0])
 
 
 def _approx_tokens(messages: Any) -> int:
@@ -1210,10 +1281,13 @@ async def test_the_smallest_foldable_prefix_is_folded() -> None:
     summary, *removals = result["messages"]
     assert summary.id == "m0"
     assert removals == []
-    assert "m0" in model.prompts[0]
+    assert [m.id for m in model.threads[0]] == ["m0"]
 
 
-# --- the summary prompt fits the summary model's window ---------------------- #
+# --- the summary request fits the summary model's window --------------------- #
+
+#: A window the request's own instructions take about a third of.
+WINDOW = 2_000
 
 
 def _sized(count: int, chars: int) -> list[AnyMessage]:
@@ -1226,8 +1300,8 @@ def _approx(messages: Any) -> int:
 
 @pytest.mark.regression
 async def test_a_prefix_too_big_for_the_summary_model_folds_only_what_fits() -> None:
-    """The whole prefix was sent as XML; past the window the call failed every turn and history only grew."""
-    model = _recording_model()
+    """Past the window the summary call failed on every turn, and history only grew."""
+    model = _recording_model(WINDOW)
     mw = _middleware(
         model=model,
         trigger=("messages", 4),
@@ -1235,21 +1309,21 @@ async def test_a_prefix_too_big_for_the_summary_model_folds_only_what_fits() -> 
         archive=None,
         token_counter=_approx,
     )
-    history = _sized(12, 400)  # ~100 tokens each, ~1.1k in total against a 1k window
+    history = _sized(20, 400)  # ~100 tokens each, ~2K in total against a 2K window
 
     result = await mw.afold({"messages": history}, _config())
 
     assert result is not None
-    assert _approx([HumanMessage(content=model.prompts[0])]) <= MAX_INPUT_TOKENS
+    assert _approx([*model.threads[0], HumanMessage(content=model.prompts[0])]) <= WINDOW
     summary, *removals = result["messages"]
     folded = {summary.id, *(r.id for r in removals)}
     assert summary.id == "m0"
-    assert 1 < len(folded) < 11, "some of the prefix fits, and the rest is left for a later pass"
+    assert 1 < len(folded) < 19, "some of the prefix fits, and the rest is left for a later pass"
     assert folded == {f"m{i}" for i in range(len(folded))}, "only a leading run is folded"
 
 
 async def test_a_cut_never_separates_a_tool_call_from_its_result() -> None:
-    model = _recording_model()
+    model = _recording_model(WINDOW)
     mw = _middleware(
         model=model,
         trigger=("messages", 4),
@@ -1259,7 +1333,7 @@ async def test_a_cut_never_separates_a_tool_call_from_its_result() -> None:
     )
     filler = _sized(5, 400)
     call = AIMessage(content="", id="call", tool_calls=[{"name": "web", "args": {}, "id": "c1"}])
-    big_result = ToolMessage(content="y" * 2400, tool_call_id="c1", id="res")
+    big_result = ToolMessage(content="y" * 4800, tool_call_id="c1", id="res")
     history = [
         *filler,
         call,
@@ -1294,7 +1368,7 @@ async def test_without_a_known_window_the_whole_prefix_folds() -> None:
 
 async def test_when_nothing_past_the_old_summary_fits_history_stays_and_says_why() -> None:
     log.reset()
-    model = _recording_model()
+    model = _recording_model(WINDOW)
     mw = _middleware(
         model=model,
         trigger=("messages", 3),
@@ -1341,14 +1415,14 @@ def _window_for(budget: int) -> int:
 
 
 @pytest.mark.parametrize(("fits", "folded"), [(0, 3), (-1, 2)], ids=["exactly_full", "one_over"])
-async def test_the_budget_is_measured_on_the_xml_and_a_full_budget_still_fits(
+async def test_the_budget_covers_the_whole_request_and_a_full_budget_still_fits(
     fits: int, folded: int
 ) -> None:
-    """The prompt template plus each message as the XML it is sent as; exactly full is not over."""
+    """The leading prompt and the ask are sent too, so they count; exactly full is not over."""
+    prompt = SystemMessage("static rules", id="static")
     history: list[AnyMessage] = [HumanMessage(content="a" * 40, id=f"m{i}") for i in range(6)]
-    per_message = len(get_buffer_string([history[0]], format="xml"))
-    template = len(CONVERSATION_SUMMARY_PROMPT.format(messages=""))
-    model = _recording_model(_window_for(template + 3 * per_message + fits))
+    fixed = len("static rules") + len(CONVERSATION_SUMMARY_PROMPT)
+    model = _recording_model(_window_for(fixed + 3 * 40 + fits))
     mw = _middleware(
         model=model,
         trigger=("messages", 4),
@@ -1357,7 +1431,7 @@ async def test_the_budget_is_measured_on_the_xml_and_a_full_budget_still_fits(
         token_counter=_chars,
     )
 
-    result = await mw.afold({"messages": history}, _config())
+    result = await mw.afold({"messages": [prompt, *history]}, _config())
 
     assert result is not None
     assert 1 + len(result["messages"][1:]) == folded
@@ -1384,37 +1458,112 @@ async def test_a_failed_fold_of_a_running_turn_counts_its_steps_too() -> None:
     assert await mw.afold({"messages": history}, _config()) is None
 
     [failure] = [e for e in log.get()["errors"] if e["msg"].endswith("Summary generation failed")]
-    # The old summary plus the two finished tool steps (a call and a result each).
-    assert failure["message_count"] == 5
+    # The old summary, the request and the two finished tool steps (a call and a result each).
+    assert failure["message_count"] == 6
 
 
-def test_with_no_running_request_everything_before_the_cutoff_is_older_history() -> None:
+def test_with_no_running_request_everything_before_the_cut_folds() -> None:
     conversation: list[AnyMessage] = [
         AIMessage("an unprompted note", id="a0"),
         AIMessage("another", id="a1"),
         AIMessage("latest", id="a2"),
     ]
 
-    folded = summarization_module._foldable(conversation, 2)
-
-    assert folded.older == conversation[:2]
-    assert folded.progress == []
+    assert summarization_module._foldable(conversation, 2) == conversation[:2]
 
 
-def test_the_running_requests_steps_are_rendered_as_the_same_xml_as_older_history() -> None:
-    steps: list[AnyMessage] = [AIMessage("fetched 40 emails", id="s1")]
-    older: list[AnyMessage] = [HumanMessage("earlier", id="o1")]
+async def test_a_fold_that_would_free_less_than_it_keeps_waits_for_more() -> None:
+    """Regression: one large result held the kept tail, so every next call folded the little before it."""
+    model = _recording_model(ROOMY_WINDOW)
+    mw = _middleware(
+        model=model,
+        trigger=("tokens", 1_000),
+        keep=("tokens", 300),
+        archive=None,
+        token_counter=_approx_tokens,
+    )
+    history: list[AnyMessage] = [
+        HumanMessage("the task", id="task"),
+        *_tool_step(1),
+        *_integration_result(100),
+    ]
+    assert mw.should_fold({"messages": history})
 
-    rendered = summarization_module._render_folded(
-        summarization_module._FoldedMessages(older=older, progress=steps)
+    assert await mw.afold({"messages": history}, _config()) is None
+
+    # Newer steps outgrow the kept tail, and the large result folds with its call at once.
+    newer = [AIMessage("n" * 1_300, id="newer")]
+    result = await mw.afold({"messages": [*history, *newer]}, _config())
+
+    assert result is not None
+    removed = {result["messages"][0].id, *(r.id for r in result["messages"][1:])}
+    assert removed == {"call1", "res1"}
+    assert len(model.threads) == 1
+
+
+@pytest.mark.parametrize(("old_steps", "folds"), [(2, True), (1, False)])
+async def test_a_fold_goes_ahead_once_it_frees_what_it_keeps(old_steps: int, folds: bool) -> None:
+    mw = _middleware(trigger=("tokens", 1), keep=("tokens", 2), archive=None)
+
+    result = await mw.afold({"messages": _replies(old_steps + 2)}, _config())
+
+    assert (result is not None) is folds
+
+
+def _thought(reasoning_tokens: int | None, blob_chars: int = 40_000) -> AIMessage:
+    """Build a reply that thought, as OpenAI's Responses API returns it with storage off."""
+    details = {} if reasoning_tokens is None else {"reasoning": reasoning_tokens}
+    return AIMessage(
+        content=[
+            {"type": "reasoning", "summary": [], "encrypted_content": "e" * blob_chars},
+            {"type": "text", "text": "x" * 400},
+        ],
+        id="thought",
+        usage_metadata={
+            "input_tokens": 60_000,
+            "output_tokens": 2_100,
+            "total_tokens": 62_100,
+            "output_token_details": OutputTokenDetails(**details),
+        },
     )
 
-    assert f"<progress>\n{get_buffer_string(steps, format='xml')}\n</progress>" in rendered
+
+@pytest.mark.regression
+def test_a_thought_counts_as_the_tokens_it_was_billed_not_as_its_encrypted_text() -> None:
+    """Regression: 92 reasoning tokens counted as 1,278, so runs folded history far under the trigger."""
+    mw = WorkspaceArchivingSummarizationMiddleware(
+        model=_model(), trigger=("tokens", 5_000), keep=("tokens", 1_000)
+    )
+
+    counted = mw.token_counter([_thought(2_000)])
+
+    assert 2_100 <= counted <= 2_120
+    assert mw.should_fold({"messages": [_thought(2_000)]}) is False
+    assert mw.should_fold({"messages": [_thought(5_000)]}) is True
 
 
-async def test_a_folded_turn_s_recall_and_clock_fold_with_it_and_are_never_summarized() -> None:
+@pytest.mark.parametrize(
+    "message",
+    [
+        pytest.param(_thought(None), id="a thought with no reported count"),
+        pytest.param(AIMessage([{"type": "text", "text": "plain words"}]), id="blocks, no thought"),
+        pytest.param(HumanMessage([{"type": "text", "text": "a question"}]), id="a user's blocks"),
+        pytest.param(AIMessage("plain words"), id="plain text"),
+    ],
+)
+def test_a_message_without_a_billed_thought_counts_as_langchain_counts_it(
+    message: AnyMessage,
+) -> None:
+    mw = WorkspaceArchivingSummarizationMiddleware(
+        model=_model(), trigger=("tokens", 5_000), keep=("tokens", 1_000)
+    )
+
+    assert mw.token_counter([message]) == count_tokens_approximately([message])
+
+
+async def test_a_folded_turn_s_recall_and_clock_fold_with_it() -> None:
     # Each turn's recall block and clock stay in the thread with that turn. Folding
-    # the turn removes them too, and their text never reaches the summary, where a
+    # the turn removes them too, and the ask keeps them out of the record, where a
     # stale fact restated would read as current.
     model = _recording_model(ROOMY_WINDOW)
     mw = WorkspaceArchivingSummarizationMiddleware(
@@ -1444,12 +1593,30 @@ async def test_a_folded_turn_s_recall_and_clock_fold_with_it_and_are_never_summa
     assert result is not None
     summary, *removals = result["messages"]
     assert summary.id == "r1"
-    assert {r.id for r in removals} == {"h1", "t1", "a1", "r2", "h2", "t2", "a2"}
-    [prompt] = model.prompts
-    assert "question 1" in prompt
-    assert "answer 2" in prompt
-    for note in ("recall 1", "clock 1", "recall 2", "clock 2"):
-        assert note not in prompt
+    assert {r.id for r in removals} == {"h1", "t1", "a1", "r2", "h2", "t2"}
+    [ask] = model.prompts
+    assert "the clock, the app the user is on, recalled memories" in ask
+    assert _kept_openings(ask) == ""
+
+
+@pytest.mark.regression
+async def test_a_run_keeps_the_clock_its_request_was_sent_with() -> None:
+    """Regression: a run's first fold took its clock, so the model no longer knew what day it was."""
+    mw = _middleware(trigger=("messages", 4), keep=("messages", 2), archive=None)
+    history: list[AnyMessage] = [
+        HumanMessage("the task", id="task"),
+        HumanMessage("[clock]", additional_kwargs={"time_context": True}, id="clock"),
+        *_tool_step(1),
+        *_tool_step(2),
+        *_tool_step(3),
+    ]
+
+    result = await mw.afold({"messages": history}, _config())
+
+    assert result is not None
+    summary, *removals = result["messages"]
+    assert summary.id == "call1"
+    assert {r.id for r in removals} == {"res1", "call2", "res2"}
 
 
 async def test_a_run_that_opens_the_thread_keeps_its_request_when_the_clock_ends_it() -> None:

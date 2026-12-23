@@ -179,6 +179,9 @@ class AgentConfigurable(TypedDict, total=False):
     execute_call_id: str | None
     active_task_id: str | None
     execution_mode: ExecutionMode
+    #: True for a comms turn that reports a task's run, which no one asked for in
+    #: a chat. It has no exchange to continue, so it offers no follow-up suggestions.
+    reports_automation: bool
     #: Set by the subagent runner on a run it drives in segments: the step limit
     #: ends a segment, not the run, so the model is never told it is out of steps.
     segmented: bool
@@ -276,6 +279,7 @@ class AgentConfigurableView(BaseModel):
     plan_type: str | None = None
     task_run_id: str | None = None
     apps_read_only: bool = False
+    reports_automation: bool = False
     langfuse_trace_id: str | None = None
     langfuse_tags: list[str] | None = None
 

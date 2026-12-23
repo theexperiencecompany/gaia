@@ -611,6 +611,11 @@ def _prepared_by_test_services(variable: str) -> str:
     return value
 
 
+def is_fold_ask(message: BaseMessage) -> bool:
+    """Whether message is the ask a context fold ends the run's own request with."""
+    return str(message.content).startswith("[Notice from GAIA's runtime")
+
+
 class BindableToolsFakeModel(FakeMessagesListChatModel):
     """Fake chat model whose pre-programmed responses survive bind_tools().
 

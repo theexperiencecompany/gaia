@@ -1,5 +1,6 @@
 """Shared tool runtime configuration for agent and child-agent execution."""
 
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field, replace
 from typing import TypedDict
 
@@ -33,7 +34,7 @@ def build_create_agent_tool_kwargs(
     tool_runtime_config: ToolRuntimeConfig,
     *,
     tool_space: str,
-    bindable_tool_names: set[str] | None = None,
+    bindable_tool_names: AbstractSet[str] | None = None,
 ) -> CreateAgentToolKwargs:
     """Build create_agent tool config from shared tool runtime config.
 
