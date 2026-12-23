@@ -20,14 +20,14 @@ import {
 import { type UserProfile, useSessionStore } from "@/lib/session";
 
 function usePlan(): PlanStatus {
-  const { data, isError, isFetching, refetch } = useQuery({
+  const { data, isError, refetch } = useQuery({
     ...subscriptionStatusQuery,
     // A plan can start while another app is in front.
     refetchOnWindowFocus: "always",
   });
   const answered = data?.plan_type === "pro" ? "active" : "none";
   const state = data ? answered : isError ? "failed" : "loading";
-  return { state, isChecking: isFetching, check: () => void refetch() };
+  return { state, check: refetch };
 }
 
 interface OnboardingProps {

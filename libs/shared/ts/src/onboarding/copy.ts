@@ -30,6 +30,13 @@ export const PLANS_SOON_LINES = [
   ANSWERS_SAVED_LINE,
   "Plans aren't in the app yet, so I can't start work for you here today.",
 ];
+export const STILL_NO_PLAN_MESSAGE =
+  "I looked again, and there's still no plan on this account.";
+export const STILL_SAVING_MESSAGE =
+  "Still saving your answers. The connection's a bit slow, hang on.";
+export const STILL_CHECKING_PLAN_MESSAGE =
+  "Still checking your plan. This is taking longer than usual.";
+export const STILL_FINISHING_MESSAGE = "Still on it. Almost there.";
 export const PLAN_CHECK_FAILED_MESSAGE =
   "Hmm, I couldn't check your plan. Check your connection and try again.";
 

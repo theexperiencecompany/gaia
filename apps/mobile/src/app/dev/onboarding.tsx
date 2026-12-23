@@ -7,6 +7,7 @@ import {
   type OnboardingPreview,
 } from "@/features/onboarding/dev/onboarding-previews";
 import { useFakePorts } from "@/features/onboarding/dev/useFakePorts";
+import { RehearsalContext } from "@/features/onboarding/motion";
 import { colors, fonts } from "@/ui/theme";
 
 function Preview({
@@ -16,7 +17,12 @@ function Preview({
   preview: OnboardingPreview;
   onLeave: () => void;
 }) {
-  return <OnboardingFlow ports={useFakePorts(preview, onLeave)} />;
+  const { slowness = 1, pick } = preview;
+  return (
+    <RehearsalContext.Provider value={{ slowness, pick }}>
+      <OnboardingFlow ports={useFakePorts(preview, onLeave)} />
+    </RehearsalContext.Provider>
+  );
 }
 
 /**

@@ -12,7 +12,7 @@ import {
   usePaceStore,
 } from "@gaia/shared/onboarding/state/paceStore";
 import { reducer } from "@gaia/shared/onboarding/state/reducer";
-import { useEffect, useReducer, useRef } from "react";
+import { useEffect, useReducer, useState } from "react";
 import type { OnboardingPorts } from "../onboarding-ports";
 
 export type PhoneStage = "questions" | "payment" | "chat";
@@ -29,7 +29,7 @@ const phoneLanguage = () => Intl.DateTimeFormat().resolvedOptions().locale;
 export function useOnboardingFlow(ports: OnboardingPorts) {
   const { user, serverDraft, progress, plan } = ports;
   const [state, dispatch] = useReducer(reducer, initialState);
-  const isReady = useOnboardingPersistence(
+  const isLoaded = useOnboardingPersistence(
     user.id,
     serverDraft,
     state,
@@ -43,16 +43,18 @@ export function useOnboardingFlow(ports: OnboardingPorts) {
     reached === "questions" || reached === "payment" ? reached : "chat";
 
   // What this phone already said when it was closed is simply there, not typed out again.
-  const revealedFor = useRef<string | null>(null);
+  // Settled before anything is drawn: a turn on the screen must not be forgotten under it.
+  const [pacedFor, setPacedFor] = useState<string | null>(null);
   useEffect(() => {
-    if (!isReady || revealedFor.current === user.id) return;
-    revealedFor.current = user.id;
+    if (!isLoaded || pacedFor === user.id) return;
     const { reset, markDone } = usePaceStore.getState();
     reset();
-    if (state.questionIndex === 0) return;
-    for (const { id } of questions.slice(0, state.questionIndex + 1))
-      markDone(questionRevealKey(id));
-  }, [isReady, user.id, state.questionIndex]);
+    if (state.questionIndex > 0)
+      for (const { id } of questions.slice(0, state.questionIndex + 1))
+        markDone(questionRevealKey(id));
+    setPacedFor(user.id);
+  }, [isLoaded, pacedFor, user.id, state.questionIndex]);
+  const isReady = isLoaded && pacedFor === user.id;
 
   const answersSave = useAnswersSave(state, dispatch, {
     save: ports.save,

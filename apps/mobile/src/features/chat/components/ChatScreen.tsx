@@ -165,7 +165,6 @@ export function ChatScreen() {
         />
         <ChatHeader
           title={title}
-          topInset={insets.top}
           onOpenSidebar={() => setDrawerOpen(true)}
           onNewChat={handleNewChat}
         />

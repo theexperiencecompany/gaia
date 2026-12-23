@@ -1,6 +1,5 @@
 import { FlashList } from "@shopify/flash-list";
 import { Image } from "expo-image";
-import { LinearGradient } from "expo-linear-gradient";
 import { useState } from "react";
 import {
   ActivityIndicator,
@@ -16,6 +15,7 @@ import { useConversationListStore } from "@/features/chat/chat-stores";
 import { useConversationListSync } from "@/features/chat/conversation-sync";
 import { useConversationMenu } from "@/features/chat/hooks/useConversationMenu";
 import type { UserProfile } from "@/lib/session";
+import { EdgeFade } from "@/ui/EdgeFade";
 import { GlassIconButton } from "@/ui/GlassIconButton";
 import { colors, fonts } from "@/ui/theme";
 import { ConversationRow } from "./ConversationRow";
@@ -122,12 +122,7 @@ export function ChatSidebar({
         pointerEvents="box-none"
         style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, 16) }]}
       >
-        <LinearGradient
-          pointerEvents="none"
-          colors={["rgba(17,17,17,0)", colors.bg]}
-          locations={[0, 0.55]}
-          style={StyleSheet.absoluteFill}
-        />
+        <EdgeFade edge="bottom" />
         <ProfileMenu user={user} />
         <RaisedButton
           testID="sidebar-new-chat"

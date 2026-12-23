@@ -11,8 +11,7 @@ import type { UserProfile } from "@/lib/session";
 export interface PlanStatus {
   /** Unknown is not "none": only a definite answer shows the plan step. */
   state: "loading" | "failed" | "none" | "active";
-  isChecking: boolean;
-  check: () => void;
+  check: () => Promise<unknown>;
 }
 
 /** Everything onboarding needs from outside, so /dev/onboarding can run it with no server. */

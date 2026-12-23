@@ -2,7 +2,7 @@ import { ApiError } from "@gaia/shared/api/apiError";
 import type { OnboardingResponse } from "@gaia/shared/api/generated";
 import { createOnboardingProgress } from "@gaia/shared/onboarding/state/persist";
 import { useState } from "react";
-import { Alert } from "react-native";
+import { Alert, Image } from "react-native";
 import type { OnboardingPorts, PlanStatus } from "../onboarding-ports";
 import type { Answering, OnboardingPreview } from "./onboarding-previews";
 
@@ -50,6 +50,10 @@ const FINISHED: OnboardingResponse = {
   },
 };
 
+const SOME_PICTURE = Image.resolveAssetSource(
+  require("@/assets/icons/gaialogo.png"),
+).uri;
+
 const report = () => Promise.resolve();
 
 /** Onboarding's whole outside world, made up for one preview and gone with it. */
@@ -76,11 +80,8 @@ export function useFakePorts(
   const [planState, setPlanState] = useState<PlanStatus["state"]>(
     preview.plan ?? "none",
   );
-  const [isChecking, setIsChecking] = useState(false);
   const check = async () => {
-    setIsChecking(true);
     await wait(QUICK_MS * 2);
-    setIsChecking(false);
     if (preview.planOnCheck) setPlanState(preview.planOnCheck);
   };
   const say = (what: string) =>
@@ -91,13 +92,14 @@ export function useFakePorts(
       id,
       email: "ada@example.com",
       name: name || "ada",
+      picture: preview.hasPicture ? SOME_PICTURE : null,
     },
     firstName: name.split(" ")[0] || undefined,
     serverDraft: draft,
     ...world,
     onSaved: () => undefined,
     report,
-    plan: { state: planState, isChecking, check: () => void check() },
+    plan: { state: planState, check },
     onFinished: () => say("The first chat opens here."),
     onSignOut: () => say("This signs out and shows the sign-in screen."),
     onContactSupport: () => say("Help and feedback opens here."),

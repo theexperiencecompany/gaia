@@ -12,9 +12,6 @@ interface FieldProps {
   isMultiline?: boolean;
   /** Return on a one-line field. */
   onSubmit?: () => void;
-  maxLength?: number;
-  /** Opens the keyboard as the field appears. */
-  isFocusedAtOnce?: boolean;
   className?: string;
 }
 
@@ -26,8 +23,6 @@ export function Field({
   error,
   isMultiline = false,
   onSubmit,
-  maxLength,
-  isFocusedAtOnce = false,
   className,
 }: FieldProps) {
   const [isFocused, setIsFocused] = useState(false);
@@ -59,8 +54,6 @@ export function Field({
           textAlignVertical={isMultiline ? "top" : "center"}
           submitBehavior={isMultiline ? "newline" : "submit"}
           onSubmitEditing={onSubmit}
-          maxLength={maxLength}
-          autoFocus={isFocusedAtOnce}
           onFocus={() => setIsFocused(true)}
           onBlur={() => setIsFocused(false)}
         />

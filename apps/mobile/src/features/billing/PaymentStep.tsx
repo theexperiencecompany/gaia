@@ -1,56 +1,48 @@
-import { PLANS_SOON_LINES } from "@gaia/shared/onboarding/copy";
-import { OnboardingButton } from "@/features/onboarding/components/OnboardingButton";
-import { PacedTurn } from "@/features/onboarding/components/PacedTurn";
-import { StepBody } from "@/features/onboarding/components/StepBody";
-import { Tray } from "@/features/onboarding/components/Tray";
-import type { PlanStatus } from "@/features/onboarding/onboarding-ports";
-
-const TURN = "payment";
+import {
+  PLANS_SOON_LINES,
+  STILL_NO_PLAN_MESSAGE,
+} from "@gaia/shared/onboarding/copy";
+import {
+  type Asking,
+  ClosingTurn,
+} from "@/features/onboarding/components/ClosingTurn";
+import { QuietLinks } from "@/features/onboarding/components/QuietLinks";
 
 interface PaymentStepProps {
-  plan: PlanStatus;
+  /** Looking at their plan again, and whether that is under way. */
+  planCheck: Asking;
   onSignOut: () => void;
   onContactSupport: () => void;
 }
 
 /**
- * Onboarding's plan step, for someone without one. Buying a plan in the app replaces this
- * whole file, and the words saying it cannot be done go with it.
+ * Onboarding's plan step, for someone without one, drawn at the end of the conversation.
+ * Buying a plan in the app replaces this whole file, and the words saying it cannot be done
+ * go with it.
  */
 export function PaymentStep({
-  plan,
+  planCheck: { isWaiting, attempt, ask },
   onSignOut,
   onContactSupport,
 }: PaymentStepProps) {
+  const lines = attempt === 0 ? PLANS_SOON_LINES : [STILL_NO_PLAN_MESSAGE];
   return (
-    <StepBody
-      revealKey={TURN}
-      tray={
-        <Tray
-          footer={
-            <>
-              <OnboardingButton
-                testID="onboarding-check-plan"
-                label="Check again"
-                isBusy={plan.isChecking}
-                onPress={plan.check}
-              />
-              <OnboardingButton
-                isQuiet
-                label="Use another account"
-                onPress={onSignOut}
-              />
-              <OnboardingButton
-                isQuiet
-                label="Contact support"
-                onPress={onContactSupport}
-              />
-            </>
-          }
-        />
-      }
+    <ClosingTurn
+      revealKey={`payment-${attempt}`}
+      lines={isWaiting ? null : lines}
+      waitingLine="Still looking for your plan."
+      action={{
+        label: "Check again",
+        testID: "onboarding-check-plan",
+        onPress: ask,
+      }}
     >
-      <PacedTurn lines={PLANS_SOON_LINES} revealKey={TURN} />
-    </StepBody>
+      <QuietLinks
+        links={[
+          { label: "Use another account", onPress: onSignOut },
+          { label: "Contact support", onPress: onContactSupport },
+        ]}
+      />
+    </ClosingTurn>
   );
 }

@@ -14,6 +14,11 @@ export interface OnboardingPreview {
   saving?: Answering;
   finishing?: Answering;
   plan?: PlanStatus["state"];
+  /** How many times slower than real, for a moment a still picture misses. */
+  slowness?: number;
+  /** An answer that picks itself after two seconds. */
+  pick?: string;
+  hasPicture?: boolean;
   /** What the plan turns out to be when it is checked again. */
   planOnCheck?: PlanStatus["state"];
 }
@@ -125,5 +130,61 @@ export const ONBOARDING_PREVIEWS: readonly OnboardingPreview[] = [
     draft: SAVED,
     plan: "active",
     finishing: "offline",
+  },
+  {
+    id: "long-words",
+    title: "A long name, and a long job in their own words",
+    name: "Wolfeschlegelsteinhausenbergerdorff Smythe",
+    draft: {
+      responses: {
+        [FIELD_NAMES.PROFESSION]:
+          "I run a small bakery and do its books, orders and socials all by myself",
+      },
+      questionIndex: 1,
+      otherNeed: "Answering the same supplier questions every single week",
+      otherNeedOpen: true,
+    },
+  },
+  {
+    id: "picture",
+    title: "Someone with a profile picture",
+    draft: { questionIndex: 0 },
+    hasPicture: true,
+  },
+  {
+    id: "slow-intro",
+    title: "Slow: the mark settles into the header",
+    slowness: 5,
+  },
+  {
+    id: "slow-dots",
+    title: "Slow: the dots become words, then the answers arrive",
+    draft: { questionIndex: 0 },
+    slowness: 5,
+  },
+  {
+    id: "slow-choose",
+    title: "Slow: a chosen answer becomes their message",
+    draft: { questionIndex: 0 },
+    slowness: 6,
+    pick: "engineering",
+  },
+  {
+    id: "slow-continue",
+    title: "Slow: Continue sends three picks",
+    draft: {
+      responses: FOUNDER,
+      questionIndex: 1,
+      selectedNeeds: ["founder_team_updates", "inbox", "reminders"],
+    },
+    slowness: 6,
+    pick: "submit",
+  },
+  {
+    id: "slow-save-failed",
+    title: "Slow: waiting dots, words, then the failure",
+    draft: ANSWERED,
+    saving: "offline",
+    slowness: 3,
   },
 ];
