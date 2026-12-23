@@ -98,14 +98,14 @@ class TestInitWebsocketBroadcastListener:
     @pytest.mark.asyncio
     async def test_success(self) -> None:
         with patch(
-            "app.helpers.lifespan_helpers.start_websocket_broadcast_listener",
+            "app.helpers.lifespan_helpers.websocket_broadcast_listener.start",
         ):
             await init_websocket_broadcast_listener()
 
     @pytest.mark.asyncio
     async def test_error_reraises(self) -> None:
         with patch(
-            "app.helpers.lifespan_helpers.start_websocket_broadcast_listener",
+            "app.helpers.lifespan_helpers.websocket_broadcast_listener.start",
             side_effect=RuntimeError("ws fail"),
         ):
             async with captured_wide_event() as event:
@@ -174,7 +174,7 @@ class TestCloseWebsocketAsync:
     @pytest.mark.asyncio
     async def test_success(self) -> None:
         with patch(
-            "app.helpers.lifespan_helpers.stop_websocket_broadcast_listener",
+            "app.helpers.lifespan_helpers.websocket_broadcast_listener.stop",
             new_callable=AsyncMock,
         ):
             await close_websocket_async()
@@ -182,7 +182,7 @@ class TestCloseWebsocketAsync:
     @pytest.mark.asyncio
     async def test_error_swallowed(self) -> None:
         with patch(
-            "app.helpers.lifespan_helpers.stop_websocket_broadcast_listener",
+            "app.helpers.lifespan_helpers.websocket_broadcast_listener.stop",
             new_callable=AsyncMock,
             side_effect=RuntimeError("ws stop fail"),
         ):

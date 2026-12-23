@@ -7,7 +7,7 @@ import type {
 } from "@gaia/shared/api/generated";
 import { apiRequest } from "@/lib/api";
 import { AUTH_REDIRECT_URI, normalizeOrigin } from "@/lib/constants";
-import type { Session, UserProfile } from "@/lib/session";
+import type { UserProfile } from "@/lib/session";
 
 interface Credentials {
   token?: string | null;
@@ -87,17 +87,4 @@ export async function claimQrCode(
     skipAuthFailure: true,
     timeoutMs,
   });
-}
-
-export async function logoutSession(session: Session): Promise<void> {
-  try {
-    await apiRequest("/oauth/logout", {
-      method: "POST",
-      origin: session.origin,
-      credentials: { token: session.token },
-      skipAuthFailure: true,
-    });
-  } catch {
-    // Local sign-out must succeed even if the server is unreachable.
-  }
 }

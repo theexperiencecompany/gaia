@@ -17,6 +17,7 @@
           "enum": [
             "web",
             "desktop",
+            "mobile",
             "bot",
             "voice",
             "mcp",

@@ -6,6 +6,7 @@ from app.utils.mobile_device_tokens import (
     MOBILE_DEVICE_TOKEN_PREFIX,
     hash_mobile_device_token,
     is_mobile_device_token,
+    mobile_device_bearer,
     new_mobile_device_token,
 )
 
@@ -32,3 +33,19 @@ def test_the_stored_hash_is_the_sha256_of_the_token() -> None:
 
 def test_a_web_session_is_not_a_phone_token() -> None:
     assert not is_mobile_device_token("sealed-web-session")
+
+
+@pytest.mark.parametrize(
+    ("authorization", "token"),
+    [
+        ("Bearer gmd_a-phone", "gmd_a-phone"),
+        ("Bearer sealed-web-session", None),
+        ("Basic gmd_a-phone", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_only_a_bearer_header_with_a_phones_token_carries_one(
+    authorization: str | None, token: str | None
+) -> None:
+    assert mobile_device_bearer(authorization) == token

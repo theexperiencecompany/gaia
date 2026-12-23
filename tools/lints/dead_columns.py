@@ -6,7 +6,8 @@ a generated, defaulted or identity column itself; a column a response schema car
 the client; a repository's name-prefixed family (snapshot_<field>) is read and written through the
 nested model whose field it spells. A column declared with recorded_fact(Reader) is written for
 analysis and read by SQL, so it needs no app reader. A column declared with cli_owned(...) is read
-and written by the self-host CLI over psql, so it needs neither.
+and written by the self-host CLI over psql, so it needs neither. One declared with leaving() is
+dropped by the next release and must be used by nothing.
 """
 
 from __future__ import annotations
@@ -42,6 +43,14 @@ def is_cli_owned(column: Column) -> bool:
     )
 
 
+def is_leaving(column: Column) -> bool:
+    """Return whether the column declares the next release drops it."""
+    return any(
+        isinstance(node, ast.Call) and getattr(node.func, "id", None) == "leaving"
+        for node in ast.walk(column.call)
+    )
+
+
 def _written_by_database(column: Column) -> bool:
     if any(keyword.arg in _DATABASE_WRITTEN for keyword in column.call.keywords):
         return True
@@ -66,6 +75,17 @@ def check(files: list[Path]) -> list[Violation]:
         served = set().union(*response_properties(root.parent / "openapi.json").values())
         for column in columns:
             if is_cli_owned(column):
+                continue
+            if is_leaving(column):
+                if usage.reaches(column, usage.reads) or usage.reaches(column, usage.writes):
+                    violations.append(
+                        Violation(
+                            path=column.path,
+                            line=column.line,
+                            detail=f"{column.owner}.{column.name} is leaving() but app/ still uses it",
+                            fix="stop using the column, or keep it and drop leaving()",
+                        )
+                    )
                 continue
             unread = not (
                 usage.reaches(column, usage.reads)
