@@ -119,7 +119,6 @@
 @source "../../../utils/interceptorUtils.ts";
 @source "../../../utils/playfulThinking.ts";
 @source "../../../utils/timezoneUtils.ts";
-@source "../../../../../../libs/shared/ts/src/index.ts";
 @source "../../../../../../libs/shared/ts/src/retry.ts";
 @source "../../[locale]/layout.tsx";
 @source "../../connect-phone/ConnectPhoneLanding.tsx";
@@ -309,7 +308,6 @@
 @source "../../../types/features/notificationTypes.ts";
 @source "../../../types/features/todoTypes.ts";
 @source "../../../utils/date/dateTimeLocalUtils.ts";
-@source "../../../../../../libs/shared/ts/src/analytics/identity.ts";
 @source "../../../../../../libs/shared/ts/src/api/apiClient.ts";
 @source "../../../../../../libs/shared/ts/src/api/apiError.ts";
 @source "../../../../../../libs/shared/ts/src/api/conversationsApi.ts";
@@ -414,7 +412,6 @@
 @source "../../../../../../libs/shared/ts/src/chat/streaming.ts";
 @source "../../../../../../libs/shared/ts/src/chat/types.ts";
 @source "../../../../../../libs/shared/ts/src/cli/command-manifest.ts";
-@source "../../../../../../libs/shared/ts/src/cli/index.ts";
 @source "../../../../../../libs/shared/ts/src/constants/attachments.ts";
 @source "../../../../../../libs/shared/ts/src/constants/bots.ts";
 @source "../../../../../../libs/shared/ts/src/constants/channels.ts";
@@ -449,13 +446,7 @@
 @source "../../../../../../libs/shared/ts/src/conversation/selectors.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/sync.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/view.ts";
-@source "../../../../../../libs/shared/ts/src/desktop-tools/index.ts";
-@source "../../../../../../libs/shared/ts/src/desktop-tools/types.ts";
 @source "../../../../../../libs/shared/ts/src/embed/protocol.ts";
-@source "../../../../../../libs/shared/ts/src/hooks/index.ts";
-@source "../../../../../../libs/shared/ts/src/hooks/useIntegrationsBase.ts";
-@source "../../../../../../libs/shared/ts/src/hooks/useNotificationsBase.ts";
-@source "../../../../../../libs/shared/ts/src/hooks/useWorkflowsBase.ts";
 @source "../../../../../../libs/shared/ts/src/icons/index.ts";
 @source "../../../../../../libs/shared/ts/src/icons/integration-logos.ts";
 @source "../../../../../../libs/shared/ts/src/icons/resolve-tool-icon.ts";
