@@ -144,7 +144,7 @@ export default function FilesShowcasePage() {
 
   return (
     <RightSidebarSlotProvider>
-      <div className="relative flex h-screen w-full bg-page dark">
+      <div className="relative flex h-screen w-full bg-page">
         <main className="min-w-0 flex-1 overflow-y-auto px-10 py-12 text-ink">
           <header className="mb-12 max-w-3xl">
             <h1 className="text-2xl font-semibold tracking-tight text-ink-strong">

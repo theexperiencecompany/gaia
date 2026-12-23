@@ -15,4 +15,6 @@
 @source "../../../components/ui/raised-button.tsx";
 @source "../../../lib/observability/reportToSentry.ts";
 @source "../../../lib/observability/sentryClient.ts";
+@source "../../../lib/theme/bootScript.ts";
+@source "../../../lib/theme/theme.ts";
 @source "../../../../../../libs/shared/ts/src/cards/brand-icons.tsx";
