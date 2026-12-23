@@ -18454,7 +18454,7 @@ export interface components {
          * @description GAIA's own files about a task.
          * @enum {string}
          */
-        TaskDocumentKind: "canvas" | "activity" | "observations" | "log" | "sources";
+        TaskDocumentKind: "canvas" | "activity" | "log" | "sources";
         /**
          * TaskFlag
          * @description What GAIA read about a mail thread's task.

@@ -8,8 +8,10 @@ from collections.abc import Awaitable, Iterable, Sequence
 from datetime import UTC, datetime
 
 from app.constants.integrations import GMAIL_INTEGRATION_ID
+from app.constants.log_tags import LogTag
 from app.constants.task_work import TaskCompleter
 from app.constants.tasks import TriggerStatus
+from app.db.repositories.subscriptions import subscription_repository
 from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.repositories.tasks import task_repository
 from app.db.repositories.users import user_repository
@@ -32,8 +34,12 @@ _FOR_AN_APP = (
 async def plan_lapsed(user_id: str) -> int:
     """Switch off everything GAIA does for a user whose plan ended; return how many.
 
-    Their own reminders wait: each is switched off when it would next ring.
+    Nothing stops while another subscription still pays. Their own reminders wait: each is
+    switched off when it would next ring.
     """
+    if await subscription_repository.get_active_for_user(user_id):
+        log.info(f"{LogTag.WORKFLOW} Lapse ignored: still subscribed", user_id=user_id)
+        return 0
     return await _switch_off(
         await task_repository.live_of_gaia(user_id), DeactivationReason.SUBSCRIPTION_LAPSED
     )

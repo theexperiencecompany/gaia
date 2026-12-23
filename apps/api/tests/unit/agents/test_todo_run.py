@@ -31,6 +31,7 @@ from app.agents.core.background.todo_run import (
     run_on_executor,
 )
 from app.agents.llm.lane import AgentRole
+from app.constants.agents import RUN_STALLED_NOTICE, AgentTag, wrap_agent_payload
 from app.constants.cache import BACKGROUND_EXECUTOR_WAIT_TIMEOUT
 from app.constants.log_tags import LogTag
 from app.constants.notifications import ProactiveMessageClass
@@ -469,6 +470,22 @@ class TestWhatTheRunsReplySettledTo:
             "written up",
             "report",
         )
+
+    @pytest.mark.parametrize("managed", ["Read 3 of 9 emails.", ""])
+    def test_a_run_that_got_stuck_keeps_its_own_words_and_fails_only_without_any(
+        self, managed: str
+    ) -> None:
+        done = _done("t1")
+        notice = RUN_STALLED_NOTICE.format(name="The run", segments=2, report=managed)
+        report = wrap_agent_payload(AgentTag.RUN_STALLED, notice)
+        stuck = done.work[0].model_copy(update={"report": report})
+        outcome = EntryOutcome(done.settled, done.reply, (stuck,))
+        if managed:
+            assert _finished_run(REQUEST, "t1", outcome).result_text == managed
+            return
+        with pytest.raises(TodoRunFailedError) as raised:
+            _finished_run(REQUEST, "t1", outcome)
+        assert str(raised.value) == "GAIA got stuck and stopped before it had anything to show"
 
     def test_an_urgent_run_is_handed_on_as_urgent(self) -> None:
         urgent = replace(

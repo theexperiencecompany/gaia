@@ -783,9 +783,6 @@ class TestSlackTriggerHandler:
         with pytest.raises(TriggerRegistrationError, match="Failed to register"):
             await handler.register(USER_ID, WORKFLOW_ID, "slack_new_message", config)
 
-    # find_workflows loads candidates via workflow_repository.find_active_by_composio_trigger
-    # (contract-tested) then applies Slack's per-workflow channel filtering. Here we
-    # feed typed workflows through the repo seam and verify that filtering.
     @patch("app.services.triggers.handlers.slack.get_composio_service")
     async def test_get_config_options_channels(self, mock_get_composio):
         """get_config_options returns channel list from Slack API."""
@@ -1124,9 +1121,6 @@ class TestGitHubTriggerHandler:
         finally:
             del handler.TRIGGER_TO_COMPOSIO["github_fake"]
 
-    # find_workflows validates the event's payload then loads candidates via
-    # workflow_repository.find_active_by_composio_trigger (contract-tested); each event
-    # test exercises a distinct payload-validation branch.
     @patch("app.services.triggers.handlers.github.get_composio_service")
     async def test_get_config_options_repos(self, mock_get_composio):
         mock_tool = MagicMock()
@@ -1398,8 +1392,6 @@ class TestCalendarTriggerHandler:
         with pytest.raises(TypeError, match="Expected CalendarEventStartingSoonConfig"):
             await handler.register(USER_ID, WORKFLOW_ID, "calendar_event_starting_soon", config)
 
-    # find_workflows validates the event's payload then loads candidates via
-    # workflow_repository.find_active_by_composio_trigger (contract-tested).
     @patch("app.services.calendar_service.list_calendars")
     async def test_fetch_user_calendars_success(self, mock_list_calendars):
         from app.models.calendar_models import CalendarListResponse
@@ -1621,8 +1613,6 @@ class TestLinearTriggerHandler:
         finally:
             del handler.TRIGGER_TO_COMPOSIO["linear_fake"]
 
-    # find_workflows validates the event's payload then loads candidates via
-    # workflow_repository.find_active_by_composio_trigger (contract-tested).
     @patch("app.services.triggers.handlers.linear.get_composio_service")
     async def test_get_config_options_team_id(self, mock_get_composio):
         mock_tool = MagicMock()

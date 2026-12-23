@@ -8841,7 +8841,7 @@
       "class": "TaskRan",
       "owner": "server",
       "domain": "task",
-      "description": "One of GAIA's tasks started a run; cause says what started it.",
+      "description": "One of GAIA's tasks started a run; trigger_type says what started it.",
       "previous_names": [
         "workflow:executed",
         "workflows:executed"
@@ -8851,11 +8851,11 @@
       "base_properties": "Attribution",
       "properties": {
         "additionalProperties": false,
-        "description": "One of GAIA's tasks started a run; cause says what started it.",
+        "description": "One of GAIA's tasks started a run; trigger_type says what started it.",
         "properties": {
-          "cause": {
+          "trigger_type": {
             "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
-            "title": "Cause",
+            "title": "Trigger Type",
             "type": "string"
           },
           "is_system": {
@@ -8864,7 +8864,7 @@
           }
         },
         "required": [
-          "cause",
+          "trigger_type",
           "is_system"
         ],
         "title": "TaskRan",

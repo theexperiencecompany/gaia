@@ -20,6 +20,8 @@ from app.constants.mail_threads import (
 from app.models.inbox_desk_models import DeskReport, SortedMail
 from app.models.mail_thread_models import DraftChange, MailDecision, ThreadState
 from app.services import checked_call
+from app.services.composio.account_scope import current_selection
+from app.services.composio.custom_tools.gmail_constants import GMAIL_TOOLKIT
 from app.services.composio.proxy_client import ProxyRequest
 from app.services.mail import mailbox_reader, thread_reader
 from app.services.mail.email_verdict import EmailVerdict
@@ -70,6 +72,12 @@ class Mailbox:
     while_it_thinks: Callable[[], Awaitable[None]] | None = None
     after_write: Callable[[], None] | None = None
     searches: list[str] = field(default_factory=list)
+    #: Whose Gmail was asked for, and as which connected account.
+    asked_as: set[tuple[str, str | None]] = field(default_factory=set)
+    #: The connected account a thread is in, when the user has several; and those that fail.
+    account_of: dict[str, str] = field(default_factory=dict)
+    broken: set[str] = field(default_factory=set)
+    judged_for: set[str] = field(default_factory=set)
     #: Gmail answers nothing.
     unreadable: bool = False
     #: What the email verdict says of a message; "reply" unless said here.
@@ -121,10 +129,18 @@ class Mailbox:
         self.threads[thread] = [m for m in self.threads[thread] if "DRAFT" not in _labels(m)]
 
     async def _read(self, request: ProxyRequest) -> dict[str, object]:
-        if self.unreadable:
+        selection = current_selection(GMAIL_TOOLKIT)
+        account = selection.connected_account_id if selection is not None else None
+        self.asked_as.add((request.user_id, account))
+        if self.unreadable or account in self.broken:
             raise create_error("Gmail is down", status_code=502)
         *_, kind, thread = request.endpoint.split("/")
-        everything = [each for messages in self.threads.values() for each in messages]
+        everything = [
+            each
+            for id_, messages in self.threads.items()
+            if self.account_of.get(id_, account) == account
+            for each in messages
+        ]
         if thread == "messages":
             query = str((request.query or {})["q"])
             self.searches.append(query)
@@ -159,8 +175,9 @@ class Mailbox:
         return ToolExecutionResult(ok=True, resolved_name=tool_name, output=output)
 
     async def _verdict(
-        self, _user_id: str, message_id: str, *_: object, **__: object
+        self, user_id: str, message_id: str, *_: object, **__: object
     ) -> EmailVerdict:
+        self.judged_for.add(user_id)
         return EmailVerdict(answers={}, bucket=self.buckets.get(message_id, DeskBucket.REPLY))
 
     async def _policy(self, _user_id: str, tool: str, *_: object) -> str:

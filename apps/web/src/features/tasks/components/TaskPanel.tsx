@@ -57,6 +57,21 @@ const canBeReminder = (task: Task) =>
   !task.body &&
   task.checklist.length === 0;
 
+/** Puts a task on Explore for others to copy, or takes it off. */
+async function switchPublished(task: Task) {
+  if (task.isPublished) {
+    await tasksApi.unpublish(task.id);
+    toast.info("Unpublished", {
+      description: "Tasks people already made from it keep working.",
+    });
+    return;
+  }
+  await tasksApi.publish(task.id);
+  toast.success("Published to Explore", {
+    description: "People can find it and make their own copy.",
+  });
+}
+
 /** The "..." menu: Stop for a one-off GAIA task, Disable for a repeating one, Delete for all. */
 function taskMenu(
   task: Task,
@@ -161,17 +176,7 @@ export default function TaskPanel({
   const ask = (text?: string) => void act(() => openChat(task, text));
   const togglePublished = () =>
     void act(async () => {
-      if (task.isPublished) {
-        await tasksApi.unpublish(task.id);
-        toast.info("Unpublished", {
-          description: "Tasks people already made from it keep working.",
-        });
-      } else {
-        await tasksApi.publish(task.id);
-        toast.success("Published to Explore", {
-          description: "People can find it and make their own copy.",
-        });
-      }
+      await switchPublished(task);
       await refresh();
     });
   const menu = taskMenu(task, {

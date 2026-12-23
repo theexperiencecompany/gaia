@@ -2,11 +2,7 @@
 
 import type { ReactNode } from "react";
 
-import { inputVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-
-/** Every field in the editor: 36px tall, 12px corners, one step darker than the popover. */
-export const EDITOR_FIELD = inputVariants({ variant: "sunken" });
 
 /** A quiet text action under a field, on the same 4px inset as the field labels. */
 export function TextAction({

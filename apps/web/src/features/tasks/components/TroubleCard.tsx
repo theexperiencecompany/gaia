@@ -27,6 +27,7 @@ function AskLine({
         value={text}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
           if (event.key === "Enter") send();
           if (event.key === "Escape") {
             event.stopPropagation();

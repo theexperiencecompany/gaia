@@ -82,8 +82,9 @@ export async function handleTodoList(
   try {
     const tasks = await gaia.listTasks(ctx, { includeDone: completed });
     const isAsked = (task: TaskResponse) =>
-      completed === undefined || completed === (task.state === "done");
-    return formatTodoList(tasks.filter(isTodo).filter(isAsked));
+      isTodo(task) &&
+      (completed === undefined || completed === (task.state === "done"));
+    return formatTodoList(tasks.filter(isAsked));
   } catch (error: unknown) {
     return reportCommandFailure("list_todos", error, ctx);
   }

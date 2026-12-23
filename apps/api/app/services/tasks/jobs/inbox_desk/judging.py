@@ -38,11 +38,12 @@ async def judged(
 
     Junk whose words hint at something the user keeps (a lead, a payment) is not taken for junk.
     """
-    buckets = await asyncio.gather(*(_bucket_of(user_id, account_id, each) for each in messages))
-    return [
-        Judged(message, None if bucket is DeskBucket.JUNK and _hints(message) else bucket)
-        for message, bucket in zip(messages, buckets, strict=True)
-    ]
+
+    async def _judge(message: GmailMessageView) -> Judged:
+        bucket = await _bucket_of(user_id, account_id, message)
+        return Judged(message, None if bucket is DeskBucket.JUNK and _hints(message) else bucket)
+
+    return await asyncio.gather(*(_judge(each) for each in messages))
 
 
 def _hints(message: GmailMessageView) -> bool:

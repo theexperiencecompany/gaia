@@ -14,7 +14,7 @@ turns:
     expect:
       - bubbles: ["Earlier answer."]
   - burst:
-      - send: 'research it [[tool:create_task {"title":"rw-1"}]] [[wait:18000]] [[tool:create_task {"title":"rw-2"}]] [[say:Research finished.]]'
+      - send: 'research it [[tool:create_task {"who":"user","title":"rw-1"}]] [[wait:18000]] [[tool:create_task {"who":"user","title":"rw-2"}]] [[say:Research finished.]]'
       - send: "quick side question: what's 15% of 240? [[say:36.]]"
         afterMs: 4000
     restartAfterMs: 5000

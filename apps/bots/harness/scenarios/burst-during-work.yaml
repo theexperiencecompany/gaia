@@ -17,7 +17,7 @@ emulate: telegram
 user: scenario-harness@gaia.local
 turns:
   - burst:
-      - send: 'stock up [[tool:call_executor {"acceptance_criteria":["both todos created"],"desired_outcome":"a stocked pantry","time_horizon":"one_shot","task":"stock up [[tool:create_task {\"title\":\"sc-1\"}]] [[wait:15000]] [[tool:create_task {\"title\":\"sc-2\"}]] [[say:Pantry stocked.]]"}]]'
+      - send: 'stock up [[tool:call_executor {"acceptance_criteria":["both todos created"],"desired_outcome":"a stocked pantry","time_horizon":"one_shot","task":"stock up [[tool:create_task {\"who\":\"user\",\"title\":\"sc-1\"}]] [[wait:15000]] [[tool:create_task {\"who\":\"user\",\"title\":\"sc-2\"}]] [[say:Pantry stocked.]]"}]]'
       - send: "one [[wait:2000]]"
         afterMs: 3000
       - send: "two"

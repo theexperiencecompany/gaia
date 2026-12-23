@@ -24,9 +24,9 @@ export function checklistChanges(
 ): ChecklistChange[] {
   const before = new Map(saved.map((item) => [item.id, item]));
   const after = new Set(edited.map((item) => item.id));
-  const changes: ChecklistChange[] = saved
-    .filter((item) => !after.has(item.id))
-    .map((item) => ({ kind: "remove", id: item.id }));
+  const changes = saved.flatMap<ChecklistChange>((item) =>
+    after.has(item.id) ? [] : { kind: "remove", id: item.id },
+  );
 
   const written = edited.filter(
     (item) => before.has(item.id) || isWritten(item),

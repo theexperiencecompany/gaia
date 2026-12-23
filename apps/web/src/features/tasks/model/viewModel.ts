@@ -58,7 +58,7 @@ export const matchesView = (task: Task, view: TaskView) =>
 export const appsIn = (tasks: Task[]): TaskAppRef[] =>
   [
     ...new Map(
-      tasks.flatMap((task) => task.apps).map((app) => [app.id, app]),
+      tasks.flatMap((task) => task.apps.map((app) => [app.id, app] as const)),
     ).values(),
   ].sort((a, b) => a.name.localeCompare(b.name));
 

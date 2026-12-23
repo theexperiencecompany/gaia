@@ -1009,7 +1009,7 @@ async def test_each_answer_and_each_message_may_leave_the_agent_work_of_its_own(
     _, opened, rest = first.note.split("\n", 2)[2].partition("<<")
     assert opened and "Can you send the floor plan?" in rest
     async with db.begin() as connection:
-        await connection.execute(text("UPDATE task_events SET handled_at = now()"))
+        await connection.execute(text("UPDATE task_events SET handled_at = now(), payload = NULL"))
 
     question = await open_question_of(ME, WaiterKind.TASK, task)
     assert question is not None
@@ -1118,6 +1118,7 @@ async def test_what_a_task_has_to_say_goes_to_its_chat_and_to_the_user_once(
 
     monkeypatch.setattr(delivering.notification_service, "notify", _notify)
     monkeypatch.setattr(delivering, "accept", _accept)
+    monkeypatch.setattr(delivering, "runtime_ports", lambda: None)
     monkeypatch.setattr(delivering, "capture", lambda _user, event: counted.append(event))
     task = await _follow()
     owed = TaskMessage(

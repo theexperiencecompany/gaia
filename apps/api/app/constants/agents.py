@@ -208,11 +208,21 @@ NO_ANSWER_NOTICE = (
 )
 
 #: What a delegator reads when a worker run stopped making progress: blocked, with its report.
+_STALLED_REPORT_FOLLOWS = "Its report on what it finished and what is left:\n"
 RUN_STALLED_NOTICE = (
     "outcome: blocked\nreason: no_progress\n"
     "{name} stopped after {segments} segments without progress, repeating work it had "
-    "already done. Its report on what it finished and what is left:\n{report}"
+    f"already done. {_STALLED_REPORT_FOLLOWS}{{report}}"
 )
+
+
+def stalled_report(payload: str) -> str | None:
+    """Return a stalled run's own report out of its payload, or None for a run that did not stall."""
+    if leading_agent_tag(payload) is not AgentTag.RUN_STALLED:
+        return None
+    report = payload.partition(_STALLED_REPORT_FOLLOWS)[2]
+    return report.rpartition(f"</{AgentTag.RUN_STALLED}>")[0].strip()
+
 
 #: The tag both playbook briefs open with. The executor's graph loop reads it
 #: off the task turn to know the run owes a decision, so the briefs and the

@@ -3,6 +3,7 @@ import type {
   Need,
   PauseReason,
   Task,
+  WhenKind,
 } from "@/features/tasks/model/taskModel.types";
 import { ago } from "@/features/tasks/model/watchModel";
 import { checkDay } from "@/features/tasks/model/whenModel";
@@ -69,3 +70,21 @@ export function needLabel(task: Task): string | undefined {
 /** What a task that is switched off is called: a repeat is disabled, a one-off stopped. */
 export const offLabel = (task: Pick<Task, "when">) =>
   isRepeating(task.when) ? "Disabled" : "Stopped";
+
+const STARTS: Record<WhenKind, string> = {
+  anytime: "Runs when you ask",
+  at: "Scheduled",
+  schedule: "Repeats",
+  event: "Runs when something happens",
+  watch: "Watching",
+  follow: "Runs after another task",
+};
+
+/** What a GAIA task is doing, or how it starts, in words, for the panel's tile to say on hover. */
+export function glyphLabel(task: Task): string {
+  if (task.state === "paused") return offLabel(task);
+  if (task.state === "running") return "Working on it";
+  if (task.state === "scheduled") return "Scheduled";
+  if (task.state === "waiting" && !task.when.watch) return "Waiting";
+  return STARTS[task.when.kind];
+}

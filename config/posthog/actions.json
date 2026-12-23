@@ -148,7 +148,13 @@
       "tags": ["canonical"],
       "steps": [
         {
-          "event": "todos:toggled"
+          "event": "todos:toggled",
+          "properties": [
+            {
+              "key": "properties.completed = true",
+              "type": "hogql"
+            }
+          ]
         },
         {
           "event": "task:finished"

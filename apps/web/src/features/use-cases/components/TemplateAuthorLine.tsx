@@ -1,12 +1,6 @@
 import { UserCircle02Icon } from "@icons";
-import type { TaskTemplateResponse } from "@shared/api/generated";
 import Image, { type ImageProps } from "next/image";
-
-/** GAIA's mark, for a template of its own; its author is null. */
-const GAIA_AUTHOR = { name: "GAIA Team", picture: "/brand/gaia_logo.svg" };
-
-export const authorOf = (template: Pick<TaskTemplateResponse, "author">) =>
-  template.author ?? GAIA_AUTHOR;
+import type { authorOf } from "@/features/use-cases/utils/templateAuthor";
 
 /** An author's picture, or a plain figure without one. */
 export function AuthorPicture({

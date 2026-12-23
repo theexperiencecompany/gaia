@@ -67,6 +67,12 @@ export const requestOriginHeaders = (
 ): Record<string, string> =>
   background ? { [REQUEST_ORIGIN_HEADER]: BACKGROUND_REQUEST_ORIGIN } : {};
 
+/** Whether no user action caused this request, so its refusal is not news to them. */
+export const isBackgroundRequest = (
+  config: InternalAxiosRequestConfig | undefined,
+): boolean =>
+  config?.headers.get(REQUEST_ORIGIN_HEADER) === BACKGROUND_REQUEST_ORIGIN;
+
 /**
  * Authenticated axios instance for API calls.
  * Includes credentials (cookies) for authentication.

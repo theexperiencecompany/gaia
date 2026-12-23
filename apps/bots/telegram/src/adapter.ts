@@ -46,6 +46,7 @@ import {
   recordBotFailure,
   redeemLinkCode,
   renderForPlatform,
+  retryTransientPlatformCall,
   type SentMessage,
   sanitizeErrorForLog,
   setPlatformConnected,
@@ -104,7 +105,9 @@ export class TelegramAdapter extends BaseBotAdapter {
     this.bot.use(sequentialize((ctx: Context) => ctx.chat?.id.toString()));
     this.registerErrorHandler();
     // Cache the bot username upfront to avoid calling getMe() on every message
-    const botInfo = await this.bot.api.getMe();
+    const botInfo = await retryTransientPlatformCall(() =>
+      this.bot.api.getMe(),
+    );
     this.botUsername = botInfo.username;
   }
 

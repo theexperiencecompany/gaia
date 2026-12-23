@@ -317,12 +317,13 @@ test.describe("screen surfaces", {
     const result = marker("result");
     await chatTurn(
       view,
-      `[[tool:create_task {"title":"${title}","who":"gaia","details":"[[say:${result}]]","starts":[{"kind":"at","at":"1m"}]}]] [[say:On it.]]`,
+      `[[tool:create_task {"title":"${title}","who":"gaia","details":"[[tool:list_tasks {}]] [[say:${result}]]","starts":[{"kind":"schedule","cron":"0 8 1 1 *"}]}]] [[say:On it.]]`,
       "On it.",
     );
     await app.open("/tasks");
     await screen.getByRole("button", `Open ${title}`).click();
-    // The page stays open: the run starts a minute later and its outcome reaches it live.
+    await screen.getByRole("button", "Run now").tap();
+    // The page stays open: the run's outcome reaches it live.
     const runs = screen.getByRole("button", { name: /^Runs/ });
     await runs.waitFor({ timeout: 2 * TURN_MS });
     await runs.click();

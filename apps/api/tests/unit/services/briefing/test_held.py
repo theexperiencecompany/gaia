@@ -194,6 +194,17 @@ class TestBriefCarriesToday:
         assert not await held.brief_carries_today(seams.user.id)
 
 
+class TestNextBriefAt:
+    async def test_it_is_when_the_carrying_brief_runs_and_none_when_none_will(
+        self, seams: _Seams
+    ) -> None:
+        seams.next_at = _NOW + timedelta(hours=23)
+        assert await held.next_brief_at(seams.user.id) == seams.next_at
+
+        seams.next_at = None
+        assert await held.next_brief_at(seams.user.id) is None
+
+
 class TestReleaseAfterDailyRun:
     @pytest.mark.parametrize(
         "outcome", [BriefingRunOutcome.DORMANT, BriefingRunOutcome.WINBACK_BACKOFF]

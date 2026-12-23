@@ -300,7 +300,7 @@ def _name_the_old_again() -> None:
             f"ix_pending_brief_items_{source}_id_user_id",
             "pending_brief_items",
             [f"{source}_id", "user_id"],
-            postgresql_where=sa.text(f"{source}_id IS NOT NULL"),
+            postgresql_where=sa.column(f"{source}_id").is_not(None),
         )
 
 
@@ -341,7 +341,7 @@ def _waits_name_all_they_did() -> None:
             ondelete="CASCADE",
         )
         op.create_index(
-            index, "waits", ["user_id", column], postgresql_where=sa.text(f"{column} IS NOT NULL")
+            index, "waits", ["user_id", column], postgresql_where=sa.column(column).is_not(None)
         )
     for name in ("waits_key", "waits_subject_shape_check", "waits_waiter_shape_check"):
         _breaking("ban-drop-constraint", f"ALTER TABLE waits DROP CONSTRAINT {name}")

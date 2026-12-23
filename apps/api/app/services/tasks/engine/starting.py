@@ -191,7 +191,9 @@ async def _open(
         )
     )
     state_changed(task.user_id)
-    count(task.user_id, TaskRan(cause=start.cause.value, is_system=task.system_key is not None))
+    count(
+        task.user_id, TaskRan(trigger_type=start.cause.value, is_system=task.system_key is not None)
+    )
     if start.answers is not None:
         await task_event_repository.take_answer(start.answers.id, run.id)
     else:

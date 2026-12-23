@@ -352,7 +352,9 @@ class TestProcessWebhookIdempotency:
         """Drift guard: an unknown Dodo event type failed validation live (subscription.updated, 2026-09-06)."""
         sdk_types = set(get_args(WebhookEventType))
         ours = {member.value for member in DodoWebhookEventType}
-        assert ours == sdk_types
+        # Dodo sends this one; the pinned SDK predates it.
+        assert ours - sdk_types == {"subscription.reactivated"}
+        assert sdk_types <= ours
 
     async def test_an_event_we_do_not_act_on_is_ignored_not_failed(
         self,
@@ -1382,6 +1384,7 @@ class TestPaymentWebhookServiceInit:
             DodoWebhookEventType.SUBSCRIPTION_FAILED,
             DodoWebhookEventType.SUBSCRIPTION_ON_HOLD,
             DodoWebhookEventType.SUBSCRIPTION_PLAN_CHANGED,
+            DodoWebhookEventType.SUBSCRIPTION_REACTIVATED,
         }
 
 
@@ -1573,6 +1576,7 @@ class TestAFailedHandlerReleasesItsClaim:
             "subscription.failed",
             "subscription.on_hold",
             "subscription.plan_changed",
+            "subscription.reactivated",
         ],
     )
     @pytest.mark.regression

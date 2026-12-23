@@ -122,7 +122,11 @@ def _spec(
 def _facts(spec: ToolDescription, args: Mapping[str, object], clock: UserClock) -> list[_Fact]:
     facts: list[_Fact] = []
     for field in spec.fields:
-        items = [_say(item, field.role, clock) for key in field.keys for item in _values(args, key)]
+        items = [
+            field.words.get(item) or _say(item, field.role, clock)
+            for key in field.keys
+            for item in _values(args, key)
+        ]
         if items:
             facts.append(_Fact(field.label, field.role, tuple(items)))
     return facts

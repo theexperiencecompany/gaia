@@ -6,17 +6,7 @@ import type { ReactNode } from "react";
 import { TaskIconTile } from "@/features/tasks/components/TaskIconTile";
 import { WHEN_ICONS } from "@/features/tasks/components/taskIcons";
 import { TASK_ICON_BG_ALPHA } from "@/features/tasks/icons/taskIconStyle";
-import { offLabel } from "@/features/tasks/model/statusModel";
-import type { Task, WhenKind } from "@/features/tasks/model/taskModel.types";
-
-const STARTS: Record<WhenKind, string> = {
-  anytime: "Runs when you ask",
-  at: "Scheduled",
-  schedule: "Repeats",
-  event: "Runs when something happens",
-  watch: "Watching",
-  follow: "Runs after another task",
-};
+import type { Task } from "@/features/tasks/model/taskModel.types";
 
 const GLYPH = "size-4";
 
@@ -31,15 +21,6 @@ function glyphOf(task: Task): ReactNode {
   if (task.when.kind === "anytime") return <SparklesIcon className={GLYPH} />;
   const Icon = WHEN_ICONS[task.when.kind];
   return <Icon className={GLYPH} />;
-}
-
-/** The same in words, for the panel's tile to say on hover. */
-export function glyphLabel(task: Task): string {
-  if (task.state === "paused") return offLabel(task);
-  if (task.state === "running") return "Working on it";
-  if (task.state === "scheduled") return "Scheduled";
-  if (task.state === "waiting" && !task.when.watch) return "Waiting";
-  return STARTS[task.when.kind];
 }
 
 /** The state's mark, in the colour you gave the task or a quiet grey. */
