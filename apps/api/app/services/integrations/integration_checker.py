@@ -5,10 +5,10 @@ connect button "has been shown to the user", so anything that produces it must
 also produce the card.
 
 The wording depends on the client: UI clients render a connect card, so the
-agent text points at it; bots need a link inline. An OAuth-capable MCP
-integration also gets its standalone provider authorization URL, so the user
-can (re)connect even when the card is not visible. A token-only MCP server
-says plainly that no such URL exists. A background run has no user present, so
+agent text points at it; bots get a connect placeholder, which becomes a
+single-use connect link only where the reply is delivered. No URL reaches the
+model: the provider's carries a one-time state a retyped copy breaks, so it is
+built only when the user opens the card or the link. A token-only MCP server says plainly that no such URL exists. A background run has no user present, so
 it is told to record the gap and carry on.
 """
 
@@ -25,7 +25,6 @@ from app.constants.integrations import (
 )
 from app.constants.waits import WaitCondition
 from app.db.repositories.user_integrations import user_integration_repository
-from app.helpers.mcp_helpers import get_mcp_oauth_redirect_uri
 from app.models.agent_models import (
     AgentConfigurableView,
     current_stream_writer,
@@ -38,11 +37,10 @@ from app.models.integration_card_models import (
 )
 from app.models.integration_models import IntegrationAccount
 from app.models.tool_card_registry import tool_card
-from app.services.connect_link_service import build_connect_link_url
+from app.services.connect_link_service import connect_placeholder_id
 from app.services.hil.notify import queue_for_ask_batch
 from app.services.integrations.integration_resolver import IntegrationResolver
-from app.services.mcp.mcp_client import get_mcp_client
-from app.services.mcp.mcp_oauth import build_oauth_auth_url
+from app.services.links.placeholders import PLACEHOLDER_NOTE, connect_placeholder
 from app.services.wait_service import wait_for_user
 from shared.py.wide_events import log
 
@@ -61,21 +59,13 @@ def _current_run() -> AgentConfigurableView | None:
 
 
 class _StandaloneAuth(NamedTuple):
-    """Whether an MCP integration can hand the model a provider OAuth URL, and what it is."""
+    """How an MCP integration authenticates, which decides what the user can be pointed at."""
 
     kind: Literal["oauth", "token_only", "unavailable", "not_mcp"]
-    url: str | None = None
 
 
-async def _standalone_mcp_auth(
-    user_id: str, integration_id: str, *, build_url: bool
-) -> _StandaloneAuth:
-    """Build the provider authorization URL for an OAuth MCP integration, or say why not.
-
-    Only MCP has one. A bearer server has no OAuth endpoint, so callers must never
-    offer it a login link. build_url=False classifies without paying for OAuth
-    discovery or minting a state nobody will spend (a background run, a chat app).
-    """
+async def _standalone_mcp_auth(integration_id: str) -> _StandaloneAuth:
+    """Classify an integration's sign-in; a bearer server has no OAuth endpoint to offer a link to."""
     try:
         resolved = await IntegrationResolver.resolve(integration_id)
         if resolved is None or resolved.managed_by != MANAGED_BY_MCP or resolved.mcp_config is None:
@@ -84,20 +74,10 @@ async def _standalone_mcp_auth(
             return _StandaloneAuth(kind="token_only")
         if not resolved.requires_auth:
             return _StandaloneAuth(kind="not_mcp")
-        if not build_url:
-            return _StandaloneAuth(kind="oauth")
-
-        mcp_client = await get_mcp_client(user_id=user_id)
-        auth_url = await build_oauth_auth_url(
-            mcp_client.token_store,
-            integration_id=integration_id,
-            redirect_uri=get_mcp_oauth_redirect_uri(),
-            redirect_path="/integrations",
-        )
-        return _StandaloneAuth(kind="oauth", url=auth_url)
+        return _StandaloneAuth(kind="oauth")
     except Exception as e:
         log.warning(
-            "MCP standalone authorization URL unavailable",
+            "MCP integration sign-in unavailable",
             integration_id=integration_id,
             error_type=type(e).__name__,
             error=str(e),
@@ -205,7 +185,7 @@ def _background_message(prompt: _Prompt) -> str:
 
 
 def _ui_message(prompt: _Prompt) -> str:
-    """Point at the card a UI client renders, relaying any standalone URL, and end the integration's part of the run."""
+    """Point at the card a UI client renders and end the integration's part of the run."""
     ask = prompt.ask
     # The run that showed the card cannot succeed with this integration: the
     # user's click starts a new turn, so retrying here only stacks failures.
@@ -214,12 +194,6 @@ def _ui_message(prompt: _Prompt) -> str:
         f"call any {prompt.integration_name} tool again this run; finish the rest of the task "
         "and say what is waiting on them."
     )
-    if prompt.auth.kind == "oauth" and prompt.auth.url:
-        return (
-            f"{ask.lead} A {ask.button} has been shown to the user, and a standalone "
-            f"authorization URL is available: {prompt.auth.url}. Relay that URL verbatim as a "
-            f"clickable link so the user can {ask.verb} even if the card is not visible. {stop}"
-        )
     if prompt.auth.kind == "token_only":
         return (
             f"{ask.lead} This integration authenticates with an API key, so no standalone "
@@ -238,7 +212,7 @@ def _ui_message(prompt: _Prompt) -> str:
 
 
 async def _text_only_message(prompt: _Prompt) -> str:
-    """Inline what a bot user needs: the login-free connect link or the integrations page."""
+    """Inline what a bot user needs: the connect placeholder or the integrations page."""
     ask = prompt.ask
     if prompt.auth.kind == "token_only":
         return (
@@ -253,18 +227,17 @@ async def _text_only_message(prompt: _Prompt) -> str:
             f"The user is on a text-only platform (no UI); ask them to open "
             f"{prompt.integrations_url} and {ask.verb} {prompt.integration_name} there."
         )
-    connect_url = await build_connect_link_url(
+    placeholder_id = await connect_placeholder_id(
         prompt.user_id, prompt.integration_id, prompt.account.id if prompt.account else None
     )
-    if not connect_url:
+    if placeholder_id is None:
         return (
             f"{ask.lead} The user is on a text-only platform (no UI). Ask them to open "
             f"{prompt.integrations_url} and {ask.verb} {prompt.integration_name} there."
         )
     return (
-        f"{ask.lead} The user is on a text-only platform (no UI). "
-        f"Include this URL verbatim in your result so the comms agent can relay it to the user, "
-        f"and tell them it is valid for 1 hour: {connect_url}"
+        f"{ask.lead} The user is on a text-only platform (no UI). {PLACEHOLDER_NOTE} Their link "
+        f"to {ask.verb} {prompt.integration_name}: {connect_placeholder(placeholder_id)}"
     )
 
 
@@ -289,9 +262,8 @@ async def request_integration_connection(
 ) -> str:
     """Show the connect card for mode and return the agent instruction.
 
-    In the app an OAuth MCP integration also yields its standalone provider URL; a chat
-    app gets the single-use connect link instead, and a token-only MCP server the
-    integrations page. A background run gets the integrations page and carries on.
+    In the app the card is the way in; a chat app gets a connect placeholder, and a
+    token-only MCP server the integrations page. A background run gets the integrations page and carries on.
     """
     # Only Composio grants ever reach the ``expired`` status, so MCP integrations
     # fall through to the never-connected wording without needing a special case.
@@ -330,11 +302,8 @@ async def request_integration_connection(
     # Login-required but permanent: the fallback when no single-use link applies.
     integrations_url = f"{settings.FRONTEND_URL.rstrip('/')}/integrations"
     background = run is not None and run.execution_mode == "background"
-    # Only a card shows the provider URL; a chat app gets the connect link, which starts its own flow.
     shows_card = source_category == SourceCategory.UI.value
-    auth = await _standalone_mcp_auth(
-        user_id, integration_id, build_url=shows_card and not background
-    )
+    auth = await _standalone_mcp_auth(integration_id)
     prompt = _Prompt(
         ask=ask,
         integration_id=integration_id,

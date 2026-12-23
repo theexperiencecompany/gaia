@@ -167,7 +167,7 @@ async def test_an_mcp_server_rejecting_its_token_asks_for_a_reconnect(fake_redis
         ) as lookup,
         patch(
             f"{CHECKER}._standalone_mcp_auth",
-            AsyncMock(return_value=MagicMock(kind="unavailable", url=None)),
+            AsyncMock(return_value=MagicMock(kind="unavailable")),
         ),
     ):
         await invoke_tool(list_meetings, {"limit": 5}, CONFIG)
@@ -267,7 +267,7 @@ async def test_bot_and_workflow_runs_stop_calling_the_integration_too(
     with (
         patch(f"{CHECKER}.get_config", return_value=config),
         patch(f"{CHECKER}.current_stream_writer", return_value=MagicMock()),
-        patch(f"{CHECKER}.build_connect_link_url", AsyncMock(return_value=None)),
+        patch(f"{CHECKER}.connect_placeholder_id", AsyncMock(return_value=None)),
         patch.object(user_integration_repository, "is_expired", AsyncMock(return_value=False)),
     ):
         await invoke_tool(gmail, {"query": "one"}, config)
@@ -285,7 +285,7 @@ async def test_a_workflow_run_records_both_blocked_calls_as_failed(fake_redis: A
     with (
         patch(f"{CHECKER}.get_config", return_value=config),
         patch(f"{CHECKER}.current_stream_writer", return_value=MagicMock()),
-        patch(f"{CHECKER}.build_connect_link_url", AsyncMock(return_value=None)),
+        patch(f"{CHECKER}.connect_placeholder_id", AsyncMock(return_value=None)),
         patch.object(user_integration_repository, "is_expired", AsyncMock(return_value=False)),
     ):
         first = await invoke_tool(_gmail_tool([]), {"query": "one"}, config)

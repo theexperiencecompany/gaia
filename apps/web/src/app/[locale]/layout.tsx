@@ -115,13 +115,6 @@ export async function generateMetadata({
       "mobile-web-app-capable": "yes",
       "apple-mobile-web-app-capable": "yes",
     },
-    authors: [
-      { name: "GAIA Team", url: siteConfig.url },
-      ...siteConfig.founders.map((founder) => ({
-        name: founder.name,
-        url: founder.linkedin,
-      })),
-    ],
     creator: siteConfig.short_name,
     publisher: siteConfig.short_name,
     robots: {

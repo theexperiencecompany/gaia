@@ -7,13 +7,16 @@ single-use consumption, and rejection of unknown/malformed codes.
 
 from collections.abc import Generator
 from contextlib import contextmanager
+import json
+import re
 from unittest.mock import AsyncMock, patch
 
-from pydantic import BaseModel, ValidationError
+from pydantic import ValidationError
 import pytest
 
 from app.config.settings import settings
-from app.constants.auth import CONNECT_LINK_TTL_MINUTES
+from app.constants.auth import CONNECT_LINK_TTL_MINUTES, CONNECT_PLACEHOLDER_TTL_DAYS
+from app.db.redis import deserialize_any, serialize_any
 from app.db.repositories.users import user_repository
 from app.models.user_models import UserDocument
 from app.schemas.integrations.responses import ConnectLinkPreviewResponse
@@ -21,8 +24,10 @@ import app.services.connect_link_service as svc
 from app.services.connect_link_service import (
     ConnectLinkBinding,
     build_connect_link_url,
+    connect_placeholder_id,
     preview_connect_code,
     resolve_and_consume_connect_code,
+    resolve_connect_placeholders,
 )
 from app.services.integrations.integration_resolver import (
     IntegrationResolver,
@@ -32,31 +37,40 @@ from tests.helpers import captured_wide_event
 
 
 @pytest.fixture
-def fake_store() -> Generator[dict[str, object], None, None]:
-    """In-memory stand-in for the Redis single-use store: set_cache writes, get_and_delete_cache reads-and-deletes."""
+def ttls() -> dict[str, int | None]:
+    """Record the TTL each key was last written with."""
+    return {}
+
+
+@pytest.fixture
+def fake_store(ttls: dict[str, int | None]) -> Generator[dict[str, object], None, None]:
+    """In-memory stand-in for Redis that stores JSON as the real cache does, so a value read without its model is a plain dict."""
     store: dict[str, object] = {}
 
     async def _set(
-        key: str, value: object, ttl: int | None = None, model: object | None = None
+        key: str, value: object, ttl: int | None = None, model: type[object] | None = None
     ) -> bool:
-        store[key] = value
+        assert isinstance(key, str)
+        store[key] = serialize_any(value, model)
+        ttls[key] = ttl
         return True
 
-    async def _getdel(key: str, model: type[BaseModel] | None = None) -> object | None:
-        # Like the real GETDEL: a value that fails its model reads as nothing.
-        value = store.pop(key, None)
-        if value is None or model is None:
-            return value
+    def _read(raw: object, model: type[object] | None) -> object | None:
+        if raw is None:
+            return None
         try:
-            return model.model_validate(value)
+            return deserialize_any(raw if isinstance(raw, str) else json.dumps(raw), model)
         except ValidationError:
+            # Like the real cache: a value that fails its model reads as nothing.
             return None
 
-    async def _get(key: str, model: type[BaseModel] | None = None) -> object | None:
-        value = store.get(key)
-        if value is None or model is None:
-            return value
-        return model.model_validate(value)
+    async def _getdel(key: str, model: type[object] | None = None) -> object | None:
+        assert isinstance(key, str)
+        return _read(store.pop(key, None), model)
+
+    async def _get(key: str, model: type[object] | None = None) -> object | None:
+        assert isinstance(key, str)
+        return _read(store.get(key), model)
 
     with (
         patch.object(svc, "set_cache", AsyncMock(side_effect=_set)),
@@ -210,3 +224,80 @@ class TestConnectLinkPreview:
 
     async def test_an_unknown_code_has_no_preview(self, fake_store: dict[str, object]) -> None:
         assert await preview_connect_code("nope") is None
+
+
+class TestConnectPlaceholder:
+    """A reply carries a placeholder id; the live single-use link is minted only where it is delivered."""
+
+    async def test_the_same_binding_always_gets_the_same_short_id(
+        self, fake_store: dict[str, object]
+    ) -> None:
+        first = await connect_placeholder_id("user1", "firecrawl")
+        again = await connect_placeholder_id("user1", "firecrawl")
+        other = await connect_placeholder_id("user1", "notion")
+
+        assert first == again
+        assert first is not None and re.fullmatch(r"[a-z2-7]{10}", first)
+        assert other != first
+
+    async def test_every_render_shows_one_link_while_its_code_is_unspent(
+        self, fake_store: dict[str, object]
+    ) -> None:
+        placeholder_id = await connect_placeholder_id("user1", "firecrawl", "acct_1")
+        assert placeholder_id is not None
+
+        first = (await resolve_connect_placeholders("user1", [placeholder_id]))[placeholder_id]
+        again = (await resolve_connect_placeholders("user1", [placeholder_id]))[placeholder_id]
+
+        assert first is not None and first == again
+        binding = await resolve_and_consume_connect_code(_code_from_url(first))
+        assert binding == ConnectLinkBinding(
+            user_id="user1", integration_id="firecrawl", account_id="acct_1"
+        )
+
+    async def test_a_spent_code_is_replaced_by_a_fresh_link(
+        self, fake_store: dict[str, object]
+    ) -> None:
+        placeholder_id = await connect_placeholder_id("user1", "firecrawl")
+        assert placeholder_id is not None
+        first = (await resolve_connect_placeholders("user1", [placeholder_id]))[placeholder_id]
+        await resolve_and_consume_connect_code(_code_from_url(first))
+
+        fresh = (await resolve_connect_placeholders("user1", [placeholder_id]))[placeholder_id]
+
+        assert fresh is not None and fresh != first
+
+    async def test_another_users_placeholder_names_no_link(
+        self, fake_store: dict[str, object]
+    ) -> None:
+        placeholder_id = await connect_placeholder_id("user1", "firecrawl")
+        assert placeholder_id is not None
+
+        assert await resolve_connect_placeholders("user2", [placeholder_id]) == {
+            placeholder_id: None
+        }
+
+    async def test_a_placeholder_lives_thirty_days_and_its_link_one_hour(
+        self, fake_store: dict[str, object], ttls: dict[str, int | None]
+    ) -> None:
+        placeholder_id = await connect_placeholder_id("user1", "firecrawl")
+        assert placeholder_id is not None
+        link = (await resolve_connect_placeholders("user1", [placeholder_id]))[placeholder_id]
+
+        placeholder_ttls = {ttl for key, ttl in ttls.items() if placeholder_id in key}
+        code_ttl = ttls[svc._code_key(_code_from_url(link))]
+        assert placeholder_ttls == {CONNECT_PLACEHOLDER_TTL_DAYS * 86_400}
+        assert code_ttl == CONNECT_LINK_TTL_MINUTES * 60 == 3600
+
+    async def test_the_link_is_under_the_frontend_without_a_doubled_slash(
+        self, fake_store: dict[str, object], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(settings, "FRONTEND_URL", "https://heygaia.io/appX/")
+        placeholder_id = await connect_placeholder_id("user1", "firecrawl")
+        assert placeholder_id is not None
+
+        link = (await resolve_connect_placeholders("user1", [placeholder_id]))[placeholder_id]
+
+        assert link is not None
+        # 12 random bytes read as 16 URL-safe characters.
+        assert re.fullmatch(r"https://heygaia\.io/appX/connect/[A-Za-z0-9_-]{16}", link)

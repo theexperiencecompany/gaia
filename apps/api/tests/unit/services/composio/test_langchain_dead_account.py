@@ -87,7 +87,7 @@ def _ui_chat_turn(writer: MagicMock, *, expired: bool = True) -> Generator[None]
     with (
         patch(f"{CHECKER}.get_config", return_value={"configurable": {"source_category": "ui"}}),
         patch(f"{CHECKER}.current_stream_writer", return_value=writer),
-        patch(f"{CHECKER}.build_connect_link_url", AsyncMock(return_value=None)),
+        patch(f"{CHECKER}.connect_placeholder_id", AsyncMock(return_value=None)),
         # Answers from its arguments: a fixed value cannot tell the real lookup
         # from one asked about the wrong user, which is how the prompt would
         # offer a first-time connect for a connection that plainly died.
