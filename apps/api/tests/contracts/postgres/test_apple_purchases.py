@@ -24,7 +24,7 @@ from app.models.payment_models import PlanDuration, Seller, SubscriptionPrice
 from app.models.webhook_models import WebhookProcessingStatus
 from app.services.payments.apple import products, purchases
 from app.services.payments.apple.account_token import account_token
-from app.services.payments.payment_service import payment_service
+from app.services.payments.payment_service import DodoPaymentService, payment_service
 from app.services.payments.payment_webhook_service import payment_webhook_service
 from shared.py.analytics.catalog.billing import PaymentSucceeded
 from shared.py.ids import new_object_id
@@ -82,13 +82,14 @@ async def _notify(
     renewal: dict[str, object] | None = None,
     **bought: object,
 ) -> WebhookProcessingStatus:
+    environment = str(bought.get("environment", "Production"))
     signed = notice(
         apple,
         kind,
         status,
-        renewal=renewal,
+        renewal={**(renewal or renewal_info()), "environment": environment},
         uuid=f"notice-{kind}-{minute}",
-        environment=str(bought.get("environment", "Production")),
+        environment=environment,
         signedTransactionInfo=apple.sign(_bought(user_id, minute, **bought)),
     )
     return (await purchases.process_notification(signed)).status
@@ -273,8 +274,10 @@ async def test_the_status_says_who_charges_how_much_and_that_two_do(
     await payment_webhook_service.process_webhook(_delivery(user_id), "wh_web")
     await _notify(apple, user_id, "SUBSCRIBED", 1, price=2999000, currency="INR")
 
-    with patch.object(payment_service, "get_plans", AsyncMock(return_value=[])):
-        status = await payment_service.get_user_subscription_status(user_id)
+    # The root conftest pins the shared instance's status to a free plan.
+    billing = DodoPaymentService()
+    with patch.object(billing, "get_plans", AsyncMock(return_value=[])):
+        status = await billing.get_user_subscription_status(user_id)
 
     assert (status.seller, status.also_paying) == (Seller.APPLE, Seller.DODO)
     assert status.price == SubscriptionPrice(
