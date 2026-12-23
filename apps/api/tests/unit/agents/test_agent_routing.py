@@ -31,7 +31,8 @@ from app.override.langgraph_bigtool.agent_config import (
     ToolRetrievalConfig,
 )
 from app.override.langgraph_bigtool.create_agent import create_agent
-from tests.helpers import BindableToolsFakeModel
+from app.override.langgraph_bigtool.utils import RetrieveToolsResult
+from tests.helpers import BindableToolsFakeModel, unchecked
 
 
 def _build_minimal_registry():
@@ -784,7 +785,7 @@ class TestRetrievedToolDiscoveryRendering:
         from langgraph.checkpoint.memory import MemorySaver
         from langgraph.store.memory import InMemoryStore
 
-        def retrieve_tools(query: str) -> dict:
+        def retrieve_tools(query: str) -> RetrieveToolsResult:
             """Retrieve tools matching the query."""
             return {
                 "tools_to_bind": ["dummy_tool"],
@@ -811,7 +812,7 @@ class TestRetrievedToolDiscoveryRendering:
         from langgraph.checkpoint.memory import MemorySaver
         from langgraph.store.memory import InMemoryStore
 
-        def retrieve_tools(query: str) -> dict:
+        def retrieve_tools(query: str) -> RetrieveToolsResult:
             """Retrieve tools matching the query."""
             return {
                 "tools_to_bind": ["dummy_tool"],
@@ -843,7 +844,7 @@ class TestRetrievedToolDiscoveryRendering:
             return {
                 "tools_to_bind": ["dummy_tool"],
                 "response": ["dummy_tool"],
-                "response_text": {"unexpected": "shape"},
+                "response_text": unchecked({"unexpected": "shape"}),
             }
 
         graph = self._compile(_retrieve)
@@ -858,12 +859,12 @@ class TestRetrievedToolDiscoveryRendering:
         from langgraph.checkpoint.memory import MemorySaver
         from langgraph.store.memory import InMemoryStore
 
-        def retrieve_tools(query: str) -> dict:
+        def retrieve_tools(query: str) -> RetrieveToolsResult:
             """Retrieve tools matching the query."""
             return {
                 "tools_to_bind": ["dummy_tool"],
                 "response": ["dummy_tool"],
-                "response_text": {"unexpected": "shape"},
+                "response_text": unchecked({"unexpected": "shape"}),
             }
 
         builder = create_agent(

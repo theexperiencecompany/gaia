@@ -19,10 +19,10 @@ interface SectionRowProps {
 export function SectionRow({ label, isOpen, onPress }: SectionRowProps) {
   const turn = useSharedValue(isOpen ? 0 : -90);
   useEffect(() => {
-    turn.value = withTiming(isOpen ? 0 : -90, { duration: 180 });
+    turn.set(withTiming(isOpen ? 0 : -90, { duration: 180 }));
   }, [isOpen, turn]);
   const arrow = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${turn.value}deg` }],
+    transform: [{ rotate: `${turn.get()}deg` }],
   }));
   return (
     <Pressable

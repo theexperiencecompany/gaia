@@ -404,7 +404,7 @@ class LinkEnvelope(ResponseModel):
 class LinkDenialEnvelope(ErrorEnvelope):
     """A link denial's body: code names the page the viewer sees."""
 
-    code: LinkDenial
+    code: LinkDenial  # ty: ignore[incompatible-mutable-override]  # a denial always names its page; the envelope is built once, never written
     #: Set on FORBIDDEN only: the account the viewer is signed in as.
     signed_in_as: str | None = None
 

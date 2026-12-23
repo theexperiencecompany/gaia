@@ -179,7 +179,7 @@ export function AiMessage({
         <View style={styles.followUps}>
           {followUps.map((action, index) => (
             <Pressable
-              key={`${index}-${action}`}
+              key={action}
               testID={`follow-up-${index}`}
               accessibilityRole="button"
               onPress={() => {

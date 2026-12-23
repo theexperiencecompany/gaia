@@ -1,7 +1,7 @@
 import { formatDate } from "@gaia/shared/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Alert } from "react-native";
+import { Alert, Pressable } from "react-native";
 import { toast } from "sonner-native";
 import { Button } from "@/components/card-kit/button";
 import { Text } from "@/components/card-kit/elements";
@@ -13,6 +13,7 @@ import { confirmSignOut } from "@/features/auth/confirm-sign-out";
 import { SettingsGroup } from "@/features/settings/components/SettingsGroup";
 import { SettingsRow } from "@/features/settings/components/SettingsRow";
 import { SettingsScreen } from "@/features/settings/components/SettingsScreen";
+import { pickProfilePhoto } from "@/features/settings/pick-profile-photo";
 import {
   accountQuery,
   linkedPhonesQuery,
@@ -54,12 +55,29 @@ export default function AccountRoute() {
   const user = useSessionStore((state) => state.session?.user);
   const setUser = useSessionStore((state) => state.setUser);
   const { data: account } = useQuery(accountQuery);
+  const cache = useQueryClient();
+  const refreshAccount = () =>
+    cache.invalidateQueries({ queryKey: accountQuery.queryKey });
   const [name, setName] = useState<string | null>(null);
   const { mutate: saveName } = useMutation({
     mutationFn: profileApi.updateName,
+    onSuccess: refreshAccount,
     onError: () => toast.error("Couldn't change your name"),
   });
+  const { mutate: savePhoto, isPending: isSavingPhoto } = useMutation({
+    mutationFn: profileApi.updatePicture,
+    onSuccess: refreshAccount,
+    onError: () => toast.error("Couldn't change your photo"),
+  });
   if (!user) return null;
+
+  const changePhoto = async () => {
+    const photo = await pickProfilePhoto();
+    if (photo)
+      savePhoto(photo, {
+        onSuccess: ({ picture }) => setUser({ ...user, picture }),
+      });
+  };
 
   const save = () => {
     const next = name?.trim();
@@ -70,11 +88,23 @@ export default function AccountRoute() {
 
   return (
     <SettingsScreen title="Account">
-      <Avatar
-        src={user.picture}
-        name={user.name}
-        className="size-20 self-center text-3xl"
-      />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Change your photo"
+        disabled={isSavingPhoto}
+        onPress={() => void changePhoto()}
+        className="items-center gap-2 self-center active:opacity-70"
+      >
+        <Avatar
+          key={user.picture}
+          src={user.picture}
+          name={user.name}
+          className="size-24 text-4xl"
+        />
+        <Text className="text-sm font-medium text-accent">
+          {isSavingPhoto ? "Saving…" : "Change photo"}
+        </Text>
+      </Pressable>
       <SettingsGroup>
         <SettingsRow
           label="Name"

@@ -78,15 +78,14 @@ function deletedIds(
     remote.length < SYNC_WINDOW
       ? 0
       : Math.min(...remote.map(({ createdAt }) => timeOf(createdAt)));
-  return local
-    .filter(
-      (record) =>
-        !listed.has(record.id) &&
-        record.listed !== false &&
-        record.createdAt.getTime() >= coveredFrom &&
-        lastSeen(record).getTime() <= settledBefore,
-    )
-    .map(({ id }) => id);
+  return local.flatMap((record) =>
+    !listed.has(record.id) &&
+    record.listed !== false &&
+    record.createdAt.getTime() >= coveredFrom &&
+    lastSeen(record).getTime() <= settledBefore
+      ? [record.id]
+      : [],
+  );
 }
 
 /** Keeps this device's conversations in step with the server's. */
@@ -149,12 +148,16 @@ export function createConversationSync<Origin = undefined>({
       storage.getAll(),
     ]);
     // An unlisted chat's news shows only when it is asked about by id.
-    const unlisted = local
-      .filter(({ listed }) => listed === false)
-      .map((record) => ({
-        conversation_id: record.id,
-        last_updated: lastSeen(record).toISOString(),
-      }));
+    const unlisted = local.flatMap((record) =>
+      record.listed === false
+        ? [
+            {
+              conversation_id: record.id,
+              last_updated: lastSeen(record).toISOString(),
+            },
+          ]
+        : [],
+    );
     if (remote.length === 0 && unlisted.length === 0) return;
     const deleted = deletedIds(local, remote);
     if (deleted.length > 0) await storage.remove(deleted);

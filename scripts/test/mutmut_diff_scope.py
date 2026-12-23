@@ -82,7 +82,7 @@ def apply() -> None:
     # absolute path of the file inside the mutants/ tree.
     key = str((Path("mutants") / module).absolute())
     mutmut._covered_lines = {key: {line for start, end in ranges for line in range(start, end + 1)}}
-    mutmut_main.create_mutants = _serial_create_mutants
+    vars(mutmut_main)["create_mutants"] = _serial_create_mutants
 
 
 apply()

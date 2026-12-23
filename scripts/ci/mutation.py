@@ -66,7 +66,7 @@ missing record means the module was killed or crashed, and says so.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Generator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, suppress
 import dataclasses
@@ -89,7 +89,7 @@ import sys
 import threading
 import time
 from types import FrameType
-from typing import IO
+from typing import IO, cast
 from urllib.parse import urlparse
 
 from lib import mutation_report as report
@@ -197,9 +197,10 @@ LOCAL_LOG_DIR = Path("verify-logs/mutation")
 LOCAL_WORKERS_PER_LANE = 2
 # Measured: a lane's mutmut process holds ~0.5 GB and each forked worker ~0.15 GB more.
 LOCAL_LANE_MEMORY_BYTES = 2 * 1024**3
-# Services lanes at once: each holds its own test databases, and test-services.sh makes 16
+# Worker ids the services lanes share out, one per mutant child: test-services.sh makes 16
 # RabbitMQ vhosts, gw0 being the unit lanes'.
-LOCAL_MAX_SERVICES_LANES = 8
+LOCAL_SERVICES_WORKERS = 15
+LOCAL_MAX_SERVICES_LANES = 7
 # Held for a whole local run: each run clears LOCAL_LOG_DIR, which a second one would do mid-run.
 LOCAL_LOCK = Path("verify-logs/mutation.lock")
 SHARD_LOG_TAIL_BYTES = 200_000
@@ -369,7 +370,9 @@ class ModuleWork:
             testfiles=tuple(str(f) for f in testfiles),
             ranges=_compact(item["changed_lines"]),
             mutants=int(str(item["mutants"])),
-            mutant_lines=tuple((int(line), int(count)) for line, count in mutant_lines),
+            mutant_lines=tuple(
+                (int(line), int(count)) for line, count in cast("list[list[int]]", mutant_lines)
+            ),
         )
 
     @classmethod
@@ -477,7 +480,7 @@ def _planned_group() -> str:
     if not plan or not label:
         return ""
     try:
-        groups: dict[str, str] = json.loads(Path(plan).read_text())
+        groups = cast("dict[str, str]", json.loads(Path(plan).read_text()))
         return groups[label]
     except (OSError, ValueError, KeyError) as exc:
         raise UsageError(
@@ -815,7 +818,7 @@ def floor_rates(history: Path) -> dict[str, float]:
         for module, rate in _run_floor_rates(run).items():
             if module not in measured:
                 floors[module] = max(floors.get(module, 0.0), rate)
-        measured |= _run_durations(run).keys()
+        measured.update(_run_durations(run))
     return floors
 
 
@@ -1016,7 +1019,7 @@ def services_precondition(work: Sequence[ModuleWork]) -> str | None:
 
 
 @contextmanager
-def shard_base() -> Iterator[Path | None]:
+def shard_base() -> Generator[Path | None]:
     """Stage ONE real copy of app/ + tests/ + scripts/ that every module hardlinks."""
     base = workdir_base() / f".mutation-base-{os.getpid()}"
     shutil.rmtree(base, ignore_errors=True)
@@ -1339,12 +1342,17 @@ def local_lanes(modules: list[ModuleWork], services_lanes: int = 1) -> list[list
     return shared + [[m] for m in modules if not m.needs_services]
 
 
-def local_services_worker(lane_index: int) -> str:
-    """Return the xdist worker id services lane lane_index runs its contract tests as.
+def local_services_children(services_lanes: int, workers: int) -> int:
+    """Return how many mutant children each services lane may run, every one on its own worker id."""
+    return max(min(workers, LOCAL_SERVICES_WORKERS // services_lanes), 1)
+
+
+def local_services_worker(lane_index: int, children: int) -> str:
+    """Return the first worker id of services lane lane_index; its mutant children count up from it.
 
     gw0 stays with the unit lanes, which share it as they always have.
     """
-    return f"gw{lane_index + 1}"
+    return f"gw{1 + lane_index * children}"
 
 
 def local_parallelism(lanes: int, budget: int, ram_bytes: int) -> tuple[int, int]:
@@ -1384,6 +1392,8 @@ def _run_local(args: list[str]) -> int:
     jobs, workers = local_parallelism(len(lanes), budget, ram)
     jobs = int(os.environ.get("MUTATION_JOBS") or jobs)
     children = isolated_children(os.environ.get("MUTMUT_MAX_CHILDREN"), workers)
+    services_lanes = sum(lane[0].needs_services for lane in lanes)
+    services_children = local_services_children(max(services_lanes, 1), int(children))
     print(
         f"mutation: {len(modules)} module(s) on {nproc} vCPUs — budget {budget}, "
         f"{jobs} in parallel x {children} mutant worker(s)",
@@ -1423,7 +1433,12 @@ def _run_local(args: list[str]) -> int:
 
     def run_lane(index: int, lane: list[ModuleWork]) -> list[tuple[ModuleWork, str]]:
         lane_env = (
-            {"PYTEST_XDIST_WORKER": local_services_worker(index)} if lane[0].needs_services else {}
+            {
+                "PYTEST_XDIST_WORKER": local_services_worker(index, services_children),
+                "MUTMUT_MAX_CHILDREN": str(services_children),
+            }
+            if lane[0].needs_services
+            else {}
         )
         return [run_one(work, lane_env) for work in lane]
 
@@ -1541,7 +1556,7 @@ def _testfiles(arg: str) -> tuple[str, ...]:
         raise UsageError("argument 2 must be a JSON array of path strings")
     if not files:
         raise UsageError("argument 2 is an empty JSON array — no test file to run")
-    return tuple(files)
+    return tuple(cast("list[str]", files))
 
 
 class Phases:

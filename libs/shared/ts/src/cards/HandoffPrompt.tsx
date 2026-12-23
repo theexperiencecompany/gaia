@@ -124,7 +124,7 @@ export function HandoffPrompt({
           resumable={takesOver}
           primary={
             takesOver &&
-            (signIn ?? (
+            (signIn || (
               <TakeOverButton
                 cta={takeOver.cta}
                 surface={surface}

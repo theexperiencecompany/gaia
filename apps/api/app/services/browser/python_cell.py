@@ -98,7 +98,7 @@ async def _type_secret(browser: LiveBrowser, name: str) -> TypedAnswer | AnswerE
 
 
 async def _answer(browser: LiveBrowser, question: Asked) -> Answer:
-    if question["type"] is Question.CHECK:
+    if question["type"] == Question.CHECK:
         return await _check(browser, question["refusal_id"])
     return await _type_secret(browser, question["name"])
 
@@ -136,12 +136,11 @@ async def _stopped_for_approval(browser: LiveBrowser, refusal_id: str, refusal: 
 def _page_said(page: Page) -> list[str]:
     """Say the tab the cell left the browser on and the other tabs open."""
     attached: Tab | None = page["attached"]
+    lines: list[str] = []
     if attached is not None:
         lines = [f"Page: {attached['title'] or '(untitled)'} — {attached['url']}"]
     elif page["unread"]:
         lines = [f"Page: not read after the cell ({page['unread']})"]
-    else:
-        lines = []
     others: list[Tab] = [tab for tab in page["tabs"] if tab != attached]
     if others:
         lines.append(

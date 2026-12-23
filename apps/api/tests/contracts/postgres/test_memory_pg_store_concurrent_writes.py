@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 
@@ -248,7 +248,7 @@ async def test_the_expiry_sweep_commits_no_more_than_one_batch_at_a_time(
     real_session = session_module.memory_session
 
     @asynccontextmanager
-    async def counting_session() -> AsyncIterator[AsyncSession]:
+    async def counting_session() -> AsyncGenerator[AsyncSession]:
         nonlocal transactions
         transactions += 1
         async with real_session() as session:

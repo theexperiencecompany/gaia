@@ -36,6 +36,7 @@ from app.workers.tasks.workflow_tasks import (
     _record_execution_failure,
     execute_workflow_by_id,
 )
+from tests.helpers import last_await
 
 MODULE = "app.workers.tasks.workflow_tasks"
 PAUSE_MODULE = "app.services.workflow.integration_pause"
@@ -52,6 +53,7 @@ def _workflow(user_id: str = "6812f0b3c9a14e2b7d5a91cc") -> MagicMock:
     wf = MagicMock()
     wf.id = "wf-1"
     wf.user_id = user_id
+    wf.owner_id = user_id
     wf.title = "Morning roadmap digest"
     wf.steps = []
     wf.recurrence = None
@@ -110,7 +112,8 @@ class TestADisconnectedIntegrationPausesTheWorkflow:
 
         assert "not connected" in result
         assert (
-            deactivate.await_args.kwargs["reason"] == DeactivationReason.INTEGRATION_NEVER_CONNECTED
+            last_await(deactivate).kwargs["reason"]
+            == DeactivationReason.INTEGRATION_NEVER_CONNECTED
         )
         # No run, so no spend and no agent turn to nag from.
         budget.assert_not_awaited()
@@ -119,7 +122,7 @@ class TestADisconnectedIntegrationPausesTheWorkflow:
         _, _, notify, _ = await _run_task(_workflow(), GMAIL, {"trigger_type": "schedule"})
 
         assert notify.await_count == 1
-        assert notify.await_args.args[0].facts == (
+        assert last_await(notify).args[0].facts == (
             WorkflowPaused(workflow="Morning roadmap digest", missing_apps=("Gmail",)),
         )
 
@@ -197,7 +200,7 @@ class TestTheNoticeTellsTheUserWhatToReconnect:
     async def _sent(missing: list[IntegrationRef]) -> Any:
         with patch(f"{MODULE}.tell_user", new_callable=AsyncMock) as notify:
             await _notify_workflow_paused_for_integrations(_workflow(), missing, FIRED_AT)
-        return notify.await_args.args[0]
+        return last_await(notify).args[0]
 
     @pytest.mark.regression
     async def test_it_names_the_workflow_and_links_every_app_it_waits_on(self) -> None:
@@ -279,13 +282,13 @@ class TestEachNoticeHasTheOneIdItsFactHas:
         with patch(f"{MODULE}.tell_user", new_callable=AsyncMock) as notify:
             await _notify_workflow_paused_for_integrations(_workflow(), GMAIL, FIRED_AT)
 
-        assert notify.await_args.args[0].id == "0c283fdd-c262-5a7c-a6b2-ba1839d4f004"
+        assert last_await(notify).args[0].id == "0c283fdd-c262-5a7c-a6b2-ba1839d4f004"
 
     async def test_a_failure_notice_is_keyed_by_its_execution(self) -> None:
         with patch(f"{MODULE}.tell_user", new_callable=AsyncMock) as notify:
             await _notify_workflow_failed(RuntimeError("boom"), _workflow(), "exec_1")
 
-        assert notify.await_args.args[0].id == "bbca019f-e409-551c-b121-e67c1ebd72f0"
+        assert last_await(notify).args[0].id == "bbca019f-e409-551c-b121-e67c1ebd72f0"
 
     # 02:00 in Kolkata is still 14 Nov in UTC: the day is UTC's, never the host's.
     @time_machine.travel(datetime(2026, 11, 15, 2, 0, tzinfo=ZoneInfo("Asia/Kolkata")), tick=False)
@@ -293,7 +296,7 @@ class TestEachNoticeHasTheOneIdItsFactHas:
         with patch(f"{MODULE}.tell_user", new_callable=AsyncMock) as notify:
             await _notify_workflow_failed(RuntimeError("boom"), _workflow(), None)
 
-        assert notify.await_args.args[0].id == "d8b0529b-1aee-5758-9a1e-6d540d28c8c0"
+        assert last_await(notify).args[0].id == "d8b0529b-1aee-5758-9a1e-6d540d28c8c0"
 
     async def test_closing_out_a_failed_run_notifies_under_that_run(self) -> None:
         with (
@@ -302,4 +305,4 @@ class TestEachNoticeHasTheOneIdItsFactHas:
         ):
             await _record_execution_failure(RuntimeError("boom"), _workflow(), "wf-1", "exec_9")
 
-        assert notify.await_args.args[0].id == "05240ce1-6da4-5618-9eb9-3abf4289f6f2"
+        assert last_await(notify).args[0].id == "05240ce1-6da4-5618-9eb9-3abf4289f6f2"

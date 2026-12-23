@@ -18,7 +18,7 @@ class RedisPoolManager:
     _lock: ClassVar[asyncio.Lock] = asyncio.Lock()
     _pool: ClassVar[ArqRedis | None] = None
 
-    def __new__(cls) -> RedisPoolManager:
+    def __new__(cls) -> RedisPoolManager:  # noqa: PYI034 -- one instance, whatever class asks
         if cls._instance is None:
             cls._instance = super().__new__(cls)
         return cls._instance
@@ -27,9 +27,6 @@ class RedisPoolManager:
     async def get_pool(cls) -> ArqRedis:
         """Get or create Redis pool."""
         log.set(operation="redis_get_pool", component="RedisPoolManager")
-        if cls._pool is not None:
-            return cls._pool
-
         async with cls._lock:
             if cls._pool is None:
                 # arq loads only when the lazy pool is first created.

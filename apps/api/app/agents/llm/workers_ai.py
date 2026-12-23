@@ -1,6 +1,7 @@
 """Workers AI's chat model: ChatOpenAI over its OpenAI-compatible API, with every way it differs from OpenAI handled here."""
 
 from collections.abc import AsyncIterator, Iterator
+from typing import cast, override
 
 from langchain_core.callbacks import AsyncCallbackManagerForLLMRun, CallbackManagerForLLMRun
 from langchain_core.language_models import LanguageModelInput
@@ -41,7 +42,7 @@ def _without_caps(tool: JsonValue) -> JsonValue:
     if spec.function is None or "parameters" not in spec.function.model_fields_set:
         return tool
     spec.function.parameters = without_size_caps(spec.function.parameters)
-    return spec.model_dump()
+    return cast("dict[str, JsonValue]", spec.model_dump())
 
 
 class _StreamReducer:
@@ -79,6 +80,7 @@ class ChatWorkersAI(ChatOpenAI):
     An empty tools array is a 400, so it is left off the request.
     """
 
+    @override
     def _get_request_payload(
         self,
         input_: LanguageModelInput,
@@ -86,7 +88,10 @@ class ChatWorkersAI(ChatOpenAI):
         stop: list[str] | None = None,
         **kwargs: object,
     ) -> dict[str, JsonValue]:
-        payload: dict[str, JsonValue] = super()._get_request_payload(input_, stop=stop, **kwargs)
+        # cast: langchain returns an unparametrized dict of the JSON request body.
+        payload = cast(
+            "dict[str, JsonValue]", super()._get_request_payload(input_, stop=stop, **kwargs)
+        )
         tools = payload.get(_TOOLS)
         if isinstance(tools, list) and tools:
             payload[_TOOLS] = [_without_caps(tool) for tool in tools]
@@ -95,6 +100,7 @@ class ChatWorkersAI(ChatOpenAI):
                 payload.pop(field, None)
         return payload
 
+    @override
     def _stream(
         self,
         messages: list[BaseMessage],
@@ -111,6 +117,7 @@ class ChatWorkersAI(ChatOpenAI):
         if (closing := reducer.closing_usage()) is not None:
             yield closing
 
+    @override
     async def _astream(
         self,
         messages: list[BaseMessage],

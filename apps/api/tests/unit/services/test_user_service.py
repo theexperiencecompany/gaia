@@ -1,6 +1,6 @@
 """Unit tests for user service operations."""
 
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 import contextlib
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -18,7 +18,7 @@ UPDATED_AT = datetime(2025, 7, 1, 12, 0, 0, tzinfo=UTC)
 
 
 @contextlib.contextmanager
-def _patched_store() -> Iterator[AsyncMock]:
+def _patched_store() -> Generator[AsyncMock]:
     """Yield the blob store's put; the store choice itself is covered in test_blob_store."""
     store = MagicMock(put=AsyncMock(return_value="https://res.cloudinary.com/pic.jpg"))
     with patch("app.services.user_service.blob_store", return_value=store):

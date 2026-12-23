@@ -29,6 +29,7 @@ from app.constants.cache import REPO_ENTITY_TTL, REPO_GLOBAL_SCOPE, REPO_QUERY_T
 from app.constants.log_tags import LogTag
 from app.db.redis import get_cache, redis_cache, serialize_any, set_cache
 from app.db.unit_of_work import written_in_open_unit
+from app.utils.callables import callable_name
 from shared.py.wide_events import log
 
 # Bound to the decorated finder itself so cached_query preserves its exact
@@ -205,7 +206,7 @@ async def read_through_query_cache(
     generation = await read_generation(policy, scope)
     if generation is None:
         return await fn(owner, *args, **kwargs)
-    key = policy.query_key(scope, generation, fn.__name__, query_arg_hash(call_args))
+    key = policy.query_key(scope, generation, callable_name(fn), query_arg_hash(call_args))
     cached = await get_cache(key, model=result_model)
     if cached is not None:
         return cached

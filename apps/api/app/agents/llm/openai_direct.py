@@ -6,7 +6,7 @@ this client says a preamble only when no final answer replaces it.
 """
 
 from collections.abc import AsyncIterator, Iterator, Sequence
-from typing import Literal
+from typing import Literal, cast, override
 
 from langchain_core.callbacks import AsyncCallbackManagerForLLMRun, CallbackManagerForLLMRun
 from langchain_core.language_models import LanguageModelInput
@@ -133,6 +133,7 @@ class ChatOpenAIDirect(ChatOpenAI):
     store: bool | None = False
     include: list[str] | None = Field(default_factory=lambda: [OPENAI_ENCRYPTED_REASONING])
 
+    @override
     def _get_request_payload(
         self,
         input_: LanguageModelInput,
@@ -140,7 +141,10 @@ class ChatOpenAIDirect(ChatOpenAI):
         stop: list[str] | None = None,
         **kwargs: object,
     ) -> dict[str, JsonValue]:
-        payload: dict[str, JsonValue] = super()._get_request_payload(input_, stop=stop, **kwargs)
+        # cast: langchain returns an unparametrized dict of the JSON request body.
+        payload = cast(
+            "dict[str, JsonValue]", super()._get_request_payload(input_, stop=stop, **kwargs)
+        )
         if self.reasoning is not None:
             # The lane's reasoning replaces comms' effort; a thinking model rejects temperature,
             # and its reasoning tokens count against the cap.
@@ -149,6 +153,7 @@ class ChatOpenAIDirect(ChatOpenAI):
             payload["max_output_tokens"] = OPENAI_AGENT_MAX_OUTPUT_TOKENS
         return payload
 
+    @override
     def _stream(
         self,
         messages: list[BaseMessage],
@@ -167,6 +172,7 @@ class ChatOpenAIDirect(ChatOpenAI):
             yield from hold.take(chunk)
         yield from hold.release()
 
+    @override
     async def _astream(
         self,
         messages: list[BaseMessage],
@@ -187,6 +193,7 @@ class ChatOpenAIDirect(ChatOpenAI):
         for ready in hold.release():
             yield ready
 
+    @override
     def _generate(
         self,
         messages: list[BaseMessage],
@@ -200,6 +207,7 @@ class ChatOpenAIDirect(ChatOpenAI):
         )
         return _without_replaced_preamble(result)
 
+    @override
     async def _agenerate(
         self,
         messages: list[BaseMessage],

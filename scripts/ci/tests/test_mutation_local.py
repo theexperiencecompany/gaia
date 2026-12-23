@@ -102,7 +102,18 @@ def test_services_modules_spread_over_lanes_that_each_have_their_own_worker() ->
         [contracts[1], contracts[3]],
         [unit],
     ]
-    assert [mutation.local_services_worker(i) for i in range(2)] == ["gw1", "gw2"]
+
+
+def test_no_two_services_lanes_mutant_children_share_a_worker_id() -> None:
+    """A lane's children take the ids from its own upwards, and test-services.sh makes gw0 to gw15."""
+    for lanes, workers in ((1, 40), (2, 6), (3, 9), (7, 2)):
+        children = mutation.local_services_children(lanes, workers)
+        first = [int(mutation.local_services_worker(i, children)[2:]) for i in range(lanes)]
+        ids = [start + slot for start in first for slot in range(children)]
+
+        assert len(set(ids)) == lanes * children
+        assert min(ids) == 1
+        assert max(ids) <= 15
 
 
 GIB = 1024**3

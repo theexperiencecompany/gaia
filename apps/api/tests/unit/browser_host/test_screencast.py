@@ -903,6 +903,7 @@ async def test_a_screen_no_page_can_be_laid_out_at_is_held_to_the_hosts_bounds()
     await _settle()
 
     fitted = run.mux.params_for(_FIT)[-1]
+    assert fitted is not None
     assert (fitted["width"], fitted["height"]) == (BROWSER_FIT_MIN_PX, BROWSER_FIT_MAX_PX)
     run.viewer.leave()
     await run.finish()

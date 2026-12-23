@@ -6,12 +6,13 @@ from pydantic import BaseModel, ConfigDict
 
 from app.models.device_token_models import PlatformType
 from app.models.document_models import UserScopedDocument
+from app.models.field_types import NonBlankStr
 
 
 class MobileDeviceDocument(UserScopedDocument):
     """One linked phone: its install id, display name, model and OS."""
 
-    device_id: str
+    device_id: NonBlankStr
     name: str
     model: str | None = None
     platform: PlatformType = PlatformType.IOS
@@ -19,7 +20,7 @@ class MobileDeviceDocument(UserScopedDocument):
     created_at: datetime
     last_seen_at: datetime | None = None
     updated_at: datetime
-    session_token_hash: str
+    session_token_hash: NonBlankStr
 
 
 class MobileDeviceUpdate(BaseModel):
@@ -40,9 +41,9 @@ class MobileDeviceLink(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     user_id: str
-    device_id: str
+    device_id: NonBlankStr
     name: str
     model: str | None = None
     platform: PlatformType = PlatformType.IOS
     os_version: str | None = None
-    token_hash: str
+    token_hash: NonBlankStr

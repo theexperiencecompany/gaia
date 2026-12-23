@@ -24,6 +24,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import re
+from typing import cast
 
 ALL_CHECKS = "*"
 
@@ -45,7 +46,8 @@ class Suppression:
 
 
 def _split_ids(raw: str | None) -> list[str]:
-    ids = [part.strip() for part in re.split(r"[\s,]+", (raw or "").strip()) if part.strip()]
+    parts = cast("list[str]", re.split(r"[\s,]+", (raw or "").strip()))
+    ids = [part.strip() for part in parts if part.strip()]
     return ids or [ALL_CHECKS]
 
 

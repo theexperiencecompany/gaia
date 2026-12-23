@@ -66,6 +66,8 @@ class TestDeviceTokensRepository:
             token=TOKEN,
         )
         assert (user_id, platform, device_id, is_active) == (USER, "ios", None, True)
+        assert isinstance(created_at, datetime)
+        assert isinstance(updated_at, datetime)
         assert before <= created_at == updated_at <= datetime.now(UTC)
 
     async def test_registering_a_known_token_updates_it_in_place_and_keeps_created_at(

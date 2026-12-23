@@ -6,8 +6,9 @@ it sends and how the probe's status maps to the connectivity snapshot.
 """
 
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
+from composio import Composio
 import pytest
 
 from app.agents.tools.integrations.google_maps_tool import register_google_maps_custom_tools
@@ -24,8 +25,8 @@ _SERVICES = ["geocoding", "places", "directions", "distance_matrix", "elevation"
 
 def _capture_tool() -> Any:
     tools: dict[str, Any] = {}
-    composio = type("Composio", (), {})()
-    composio.tools = type("Tools", (), {})()
+    composio = MagicMock(spec=Composio)
+    composio.tools = MagicMock()
 
     def custom_tool(**_kwargs: Any) -> Any:
         def decorator(fn: Any) -> Any:

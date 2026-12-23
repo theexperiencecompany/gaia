@@ -37,6 +37,7 @@ from app.workers.queue import TRACE_ID_KWARG
 from shared.py.analytics.catalog.integrations import IntegrationDisconnected
 from shared.py.ids import new_object_id
 from shared.py.wide_events import get_trace_id, log, log_context
+from tests.helpers import at, last_await, unchecked
 
 
 def _user(**fields) -> UserDocument:
@@ -104,14 +105,33 @@ def _pending(
 
 @pytest.fixture(autouse=True)
 def mock_pending_repo(sample_user_id):
+    """Keep the user's pending numbers in repo.numbers, in the order they were recorded."""
+    numbers: list[str] = []
+
+    def record(*, platform_user_id: str, **_: object) -> PendingPlatformRegistrationDocument:
+        if platform_user_id not in numbers:
+            numbers.append(platform_user_id)
+        return _pending(sample_user_id, platform_user_id)
+
+    def list_for_user(user_id: str, platform: str) -> list[PendingPlatformRegistrationDocument]:
+        mine = (user_id, platform) == (sample_user_id, "imessage")
+        return [_pending(user_id, number) for number in numbers] if mine else []
+
+    def delete(platform: str, number: str) -> int:
+        if platform != "imessage" or number not in numbers:
+            return 0
+        numbers.remove(number)
+        return 1
+
     with patch(
         "app.services.platform_link_service.pending_platform_registration_repository"
     ) as repo:
-        repo.get_for_user = AsyncMock(return_value=None)
-        repo.record = AsyncMock(return_value=_pending(sample_user_id, "+15551234567"))
+        repo.numbers = numbers
+        repo.record = AsyncMock(side_effect=record)
+        repo.list_for_user = AsyncMock(side_effect=list_for_user)
         repo.find_older_than = AsyncMock(return_value=[])
         repo.delete_for_user = AsyncMock(return_value=0)
-        repo.delete_by_platform_user_id = AsyncMock(return_value=0)
+        repo.delete_by_platform_user_id = AsyncMock(side_effect=delete)
         yield repo
 
 
@@ -258,7 +278,9 @@ class TestLinkAccount:
         mock_repo.get.return_value = _user(id=sample_user_id, platform_links={})
         mock_repo.link_platform.return_value = _user(id=sample_user_id)
 
-        result = await PlatformLinkService.link_account(sample_user_id, "telegram", 12345)
+        result = await PlatformLinkService.link_account(
+            sample_user_id, "telegram", unchecked(12345)
+        )
 
         assert result.platform_user_id == "12345"
 
@@ -267,15 +289,14 @@ class TestLinkAccount:
     ):
         mock_repo.get.return_value = _user(id=sample_user_id, platform_links={})
         mock_repo.link_platform.return_value = _user(id=sample_user_id)
-        mock_pending_repo.get_for_user.return_value = _pending(sample_user_id, "+15551234567")
+        mock_pending_repo.numbers.append("+15551234567")
 
         with patch(
             "app.services.platform_link_service.unregister_shared_user", new_callable=AsyncMock
         ) as mock_unregister:
             await PlatformLinkService.link_account(sample_user_id, "imessage", "+15551234567")
 
-        mock_pending_repo.get_for_user.assert_awaited_once_with(sample_user_id, "imessage")
-        mock_pending_repo.delete_for_user.assert_awaited_once_with(sample_user_id, "imessage")
+        assert mock_pending_repo.numbers == []
         mock_unregister.assert_not_awaited()
 
     async def test_imessage_link_from_another_number_releases_the_pending_one(
@@ -284,7 +305,7 @@ class TestLinkAccount:
         """They registered one number and texted /auth from another — release the stale one."""
         mock_repo.get.return_value = _user(id=sample_user_id, platform_links={})
         mock_repo.link_platform.return_value = _user(id=sample_user_id)
-        mock_pending_repo.get_for_user.return_value = _pending(sample_user_id, "+15550000000")
+        mock_pending_repo.numbers.append("+15550000000")
 
         with (
             patch(
@@ -296,12 +317,27 @@ class TestLinkAccount:
         ):
             await PlatformLinkService.link_account(sample_user_id, "imessage", "+15551234567")
 
-        mock_pending_repo.get_for_user.assert_awaited_once_with(sample_user_id, "imessage")
-        mock_pending_repo.delete_for_user.assert_awaited_once_with(sample_user_id, "imessage")
+        assert mock_pending_repo.numbers == []
         mock_unregister.assert_awaited_once_with("+15550000000")
         mock_log.audit.assert_called_once_with(
             "imessage number unregistered", actor=sample_user_id, provider="imessage"
         )
+
+    async def test_a_registered_number_photon_keeps_after_another_links_stays_tracked(
+        self, mock_repo, mock_pending_repo, sample_user_id
+    ):
+        mock_repo.get.return_value = _user(id=sample_user_id, platform_links={})
+        mock_repo.link_platform.return_value = _user(id=sample_user_id)
+        mock_pending_repo.numbers.append("+15550000000")
+
+        with patch(
+            "app.services.platform_link_service.unregister_shared_user",
+            new_callable=AsyncMock,
+            side_effect=_photon_down(),
+        ):
+            await PlatformLinkService.link_account(sample_user_id, "imessage", "+15551234567")
+
+        assert mock_pending_repo.numbers == ["+15550000000"]
 
     async def test_non_imessage_link_leaves_pending_records_alone(
         self, mock_repo, mock_pending_repo, sample_user_id
@@ -311,7 +347,7 @@ class TestLinkAccount:
 
         await PlatformLinkService.link_account(sample_user_id, "discord", "discord456")
 
-        mock_pending_repo.delete_for_user.assert_not_awaited()
+        mock_pending_repo.delete_by_platform_user_id.assert_not_awaited()
 
 
 class TestLinkSideEffects:
@@ -536,7 +572,7 @@ class TestUnlinkAccount:
             id=sample_user_id, platform_links={"imessage": {"id": "+15551234567"}}
         )
         mock_repo.unlink_platform.return_value = _user(id=sample_user_id)
-        mock_pending_repo.get_for_user.return_value = _pending(sample_user_id, "+15559999999")
+        mock_pending_repo.numbers.append("+15559999999")
 
         with patch(
             "app.services.platform_link_service.unregister_shared_user",
@@ -549,9 +585,7 @@ class TestUnlinkAccount:
             "+15551234567",
             "+15559999999",
         ]
-        # Scoped to this user and platform, not a bare table scan.
-        mock_pending_repo.get_for_user.assert_awaited_once_with(sample_user_id, "imessage")
-        mock_pending_repo.delete_for_user.assert_awaited_once_with(sample_user_id, "imessage")
+        assert mock_pending_repo.numbers == []
 
     async def test_a_number_photon_would_not_release_stays_tracked_for_the_sweep(
         self, mock_repo, mock_pending_repo, sample_user_id
@@ -573,8 +607,7 @@ class TestUnlinkAccount:
             result = await PlatformLinkService.unlink_account(sample_user_id, "imessage")
 
         assert result.status == "disconnected"
-        mock_pending_repo.delete_for_user.assert_not_awaited()
-        mock_pending_repo.record.assert_awaited_once()
+        assert mock_pending_repo.numbers == ["+15551234567"]
         recorded = mock_pending_repo.record.await_args.kwargs
         assert recorded["user_id"] == sample_user_id
         assert recorded["platform"] == "imessage"
@@ -582,9 +615,7 @@ class TestUnlinkAccount:
         # Timezone-aware, or the sweep's TTL comparison silently drifts by the
         # host's offset.
         assert recorded["created_at"].tzinfo is UTC
-        # One stranded number fits on the record, so nothing is unrecoverable
-        # and the error must stay quiet.
-        mock_log.error.assert_not_called()
+        mock_log.warning.assert_called_once()
 
     async def test_a_pending_record_for_the_linked_number_is_released_once(
         self, mock_repo, mock_pending_repo, sample_user_id
@@ -594,7 +625,7 @@ class TestUnlinkAccount:
             id=sample_user_id, platform_links={"imessage": {"id": "+15551234567"}}
         )
         mock_repo.unlink_platform.return_value = _user(id=sample_user_id)
-        mock_pending_repo.get_for_user.return_value = _pending(sample_user_id, "+15551234567")
+        mock_pending_repo.numbers.append("+15551234567")
 
         with patch(
             "app.services.platform_link_service.unregister_shared_user",
@@ -604,54 +635,35 @@ class TestUnlinkAccount:
             await PlatformLinkService.unlink_account(sample_user_id, "imessage")
 
         assert mock_unregister.await_count == 1
-        assert mock_unregister.await_args.args[0] == "+15551234567"
+        assert last_await(mock_unregister).args[0] == "+15551234567"
 
-    async def test_a_second_unreleasable_number_is_named_rather_than_dropped(
+    async def test_every_number_photon_would_not_release_stays_tracked(
         self, mock_repo, mock_pending_repo, sample_user_id
     ):
-        """Only one number fits on the pending record; the other can't be retried by the sweep, so it must be reported, not lost."""
         mock_repo.get.return_value = _user(
             id=sample_user_id, platform_links={"imessage": {"id": "+15551234567"}}
         )
         mock_repo.unlink_platform.return_value = _user(id=sample_user_id)
-        mock_pending_repo.get_for_user.return_value = _pending(sample_user_id, "+15559999999")
+        mock_pending_repo.numbers.append("+15559999999")
 
-        with (
-            patch(
-                "app.services.platform_link_service.unregister_shared_user",
-                new_callable=AsyncMock,
-                side_effect=_photon_down(),
-            ),
-            patch("app.services.platform_link_service.log") as mock_log,
+        with patch(
+            "app.services.platform_link_service.unregister_shared_user",
+            new_callable=AsyncMock,
+            side_effect=_photon_down(),
         ):
             await PlatformLinkService.unlink_account(sample_user_id, "imessage")
 
-        # The pending record keeps the first, so the sweep can retry it.
-        assert mock_pending_repo.record.await_args.kwargs["platform_user_id"] == "+15559999999"
-        mock_pending_repo.delete_for_user.assert_not_awaited()
-        # The second is unrecoverable and must not vanish quietly. Every field
-        # is asserted: an operator chasing these by hand has only this line.
-        assert mock_log.error.call_count == 1
-        assert (
-            mock_log.error.call_args.args[0]
-            == "imessage seats left registered with nothing tracking them"
-        )
-        assert mock_log.error.call_args.kwargs == {
-            "user": {"id": sample_user_id},
-            "provider": "imessage",
-            "stranded": 1,
-            # The number itself, not just how many: the pending record holds
-            # only the first, so this line is the sole trace of the second.
-            "untracked": ["+15551234567"],
-            "fix": "release these numbers on Photon by hand; the sweep cannot see them",
-        }
+        assert mock_pending_repo.numbers == ["+15559999999", "+15551234567"]
 
-    async def test_a_user_with_neither_a_link_nor_a_pending_record_calls_photon_never(
+    async def test_a_number_another_account_is_connecting_keeps_its_seat(
         self, mock_repo, mock_pending_repo, sample_user_id
     ):
-        mock_repo.get.return_value = _user(id=sample_user_id)
+        mock_repo.get.return_value = _user(
+            id=sample_user_id, platform_links={"imessage": {"id": "+15551234567"}}
+        )
         mock_repo.unlink_platform.return_value = _user(id=sample_user_id)
-        mock_pending_repo.get_for_user.return_value = None
+        mock_pending_repo.record.side_effect = None
+        mock_pending_repo.record.return_value = None
 
         with patch(
             "app.services.platform_link_service.unregister_shared_user", new_callable=AsyncMock
@@ -659,7 +671,20 @@ class TestUnlinkAccount:
             await PlatformLinkService.unlink_account(sample_user_id, "imessage")
 
         mock_unregister.assert_not_awaited()
-        mock_pending_repo.delete_for_user.assert_awaited_once_with(sample_user_id, "imessage")
+
+    async def test_a_user_with_neither_a_link_nor_a_pending_record_calls_photon_never(
+        self, mock_repo, mock_pending_repo, sample_user_id
+    ):
+        mock_repo.get.return_value = _user(id=sample_user_id)
+        mock_repo.unlink_platform.return_value = _user(id=sample_user_id)
+
+        with patch(
+            "app.services.platform_link_service.unregister_shared_user", new_callable=AsyncMock
+        ) as mock_unregister:
+            await PlatformLinkService.unlink_account(sample_user_id, "imessage")
+
+        mock_unregister.assert_not_awaited()
+        assert mock_pending_repo.numbers == []
 
     async def test_a_non_imessage_unlink_still_clears_its_pending_record(
         self, mock_repo, mock_pending_repo, sample_user_id
@@ -683,7 +708,7 @@ class TestUnlinkAccount:
             id=sample_user_id, platform_links={"imessage": {"id": "+15551234567"}}
         )
         mock_repo.unlink_platform.return_value = _user(id=sample_user_id)
-        mock_pending_repo.get_for_user.return_value = _pending(sample_user_id, "+15559999999")
+        mock_pending_repo.numbers.append("+15559999999")
 
         with patch(
             "app.services.platform_link_service._release_imessage_number",
@@ -697,16 +722,6 @@ class TestUnlinkAccount:
             (sample_user_id, "+15559999999"),
         ]
 
-    async def test_unlink_deletes_any_pending_registration(
-        self, mock_repo, mock_pending_repo, sample_user_id
-    ):
-        mock_repo.get.return_value = _user(id=sample_user_id)
-        mock_repo.unlink_platform.return_value = _user(id=sample_user_id)
-
-        await PlatformLinkService.unlink_account(sample_user_id, "imessage")
-
-        mock_pending_repo.delete_for_user.assert_awaited_once_with(sample_user_id, "imessage")
-
 
 class TestRegisterPendingImessageNumber:
     async def test_records_the_pending_registration(self, mock_pending_repo, sample_user_id):
@@ -715,7 +730,6 @@ class TestRegisterPendingImessageNumber:
         ) as mock_unregister:
             await register_pending_imessage_number(sample_user_id, "+15551234567")
 
-        mock_pending_repo.get_for_user.assert_awaited_once_with(sample_user_id, "imessage")
         recorded = mock_pending_repo.record.await_args.kwargs
         assert recorded["user_id"] == sample_user_id
         assert recorded["platform"] == "imessage"
@@ -728,7 +742,7 @@ class TestRegisterPendingImessageNumber:
     async def test_swapping_numbers_releases_the_previous_one(
         self, mock_pending_repo, sample_user_id
     ):
-        mock_pending_repo.get_for_user.return_value = _pending(sample_user_id, "+15550000000")
+        mock_pending_repo.numbers.append("+15550000000")
 
         with (
             patch(
@@ -740,15 +754,14 @@ class TestRegisterPendingImessageNumber:
         ):
             await register_pending_imessage_number(sample_user_id, "+15551234567")
 
-        mock_pending_repo.get_for_user.assert_awaited_once_with(sample_user_id, "imessage")
         mock_unregister.assert_awaited_once_with("+15550000000")
         mock_log.audit.assert_called_once_with(
             "imessage number unregistered", actor=sample_user_id, provider="imessage"
         )
-        assert mock_pending_repo.record.await_args.kwargs["platform_user_id"] == "+15551234567"
+        assert mock_pending_repo.numbers == ["+15551234567"]
 
     async def test_re_registering_the_same_number_keeps_it(self, mock_pending_repo, sample_user_id):
-        mock_pending_repo.get_for_user.return_value = _pending(sample_user_id, "+15551234567")
+        mock_pending_repo.numbers.append("+15551234567")
 
         with patch(
             "app.services.platform_link_service.unregister_shared_user", new_callable=AsyncMock
@@ -758,10 +771,10 @@ class TestRegisterPendingImessageNumber:
         mock_unregister.assert_not_awaited()
         mock_pending_repo.record.assert_awaited_once()
 
-    async def test_a_failed_release_still_records_the_new_number(
+    async def test_a_failed_release_keeps_both_numbers_recorded(
         self, mock_pending_repo, sample_user_id
     ):
-        mock_pending_repo.get_for_user.return_value = _pending(sample_user_id, "+15550000000")
+        mock_pending_repo.numbers.append("+15550000000")
 
         with (
             patch(
@@ -780,12 +793,14 @@ class TestRegisterPendingImessageNumber:
             mock_log.warning.call_args.kwargs["error"]
             == "Could not disconnect your number from iMessage"
         )
-        assert mock_pending_repo.record.await_args.kwargs["platform_user_id"] == "+15551234567"
+        assert mock_pending_repo.numbers == ["+15550000000", "+15551234567"]
 
     async def test_number_pending_on_another_account_is_a_conflict(
         self, mock_pending_repo, sample_user_id
     ):
+        mock_pending_repo.record.side_effect = None
         mock_pending_repo.record.return_value = None
+        mock_pending_repo.numbers.append("+15550000000")
 
         with pytest.raises(AppError) as exc_info:
             await register_pending_imessage_number(sample_user_id, "+15551234567")
@@ -799,6 +814,8 @@ class TestRegisterPendingImessageNumber:
         assert error.fix == (
             "finish or disconnect the other account's iMessage setup, or use a different number"
         )
+        # The number they had is still theirs: nothing replaced it.
+        assert mock_pending_repo.numbers == ["+15550000000"]
 
 
 class TestReapAbandonedImessageRegistrations:
@@ -1161,7 +1178,7 @@ class TestDisconnectPlatformAccount:
         assert event["distinct_id"] == sample_user_id
         properties = event["properties"]
         assert isinstance(properties, dict)
-        assert properties["integration_id"] == "discord"
+        assert at(properties, "integration_id") == "discord"
 
     async def test_never_linked_platform_is_a_404_not_a_silent_noop(self, sample_user_id):
         with (
@@ -1243,7 +1260,7 @@ class TestOpenPlatformChat:
         assert event["distinct_id"] == sample_user_id
         properties = event["properties"]
         assert isinstance(properties, dict)
-        assert properties["platform"] == "telegram"
+        assert at(properties, "platform") == "telegram"
 
     async def test_unlinked_platform_is_a_404(self, sample_user_id: str) -> None:
         user = AuthenticatedUser(user_id=sample_user_id, email="test@example.com")

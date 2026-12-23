@@ -14,5 +14,10 @@ export interface SystemMenuProps {
   trigger: ReactElement;
   /** A first row naming what the menu belongs to. */
   header?: { title: string; subtitle?: string; onPress: () => void };
-  sections: readonly { id: string; items: readonly SystemMenuItem[] }[];
+  sections: readonly {
+    id: string;
+    items: readonly SystemMenuItem[];
+    /** Its items sit side by side in one row, up to four of them. */
+    isRow?: boolean;
+  }[];
 }

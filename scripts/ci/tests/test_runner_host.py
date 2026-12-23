@@ -5,6 +5,7 @@ Each runs the real script; the API half talks to the local fake GitHub.
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 import os
 import subprocess
 
@@ -219,7 +220,7 @@ def queue_reply(*live: str, state: str = "AWAITING_CHECKS") -> Reply:
 
 def queue_cancel(
     github: FakeGitHub,
-    runs: list[dict[str, object]],
+    runs: Sequence[Mapping[str, object]],
     queue: Reply,
 ) -> subprocess.CompletedProcess[str]:
     def listing(req: Request) -> Reply:

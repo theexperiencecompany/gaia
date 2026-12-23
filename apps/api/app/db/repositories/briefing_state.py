@@ -8,7 +8,7 @@ briefing settings read it a few times a day, never per request.
 """
 
 from datetime import UTC, date, datetime
-from typing import ClassVar
+from typing import ClassVar, override
 
 from sqlalchemy import (
     ColumnClause,
@@ -25,6 +25,7 @@ from sqlalchemy.engine import RowMapping
 from app.constants.briefing import BriefingBag
 from app.db.repositories.postgres_base import PostgresRepository
 from app.db.tables.briefings import BriefingShuffleBagRow, BriefingStateRow
+from app.db.typed_sql import typed_sql
 from app.db.unit_of_work import unit_of_work
 from app.models.briefing_state_models import (
     BriefingStateDocument,
@@ -56,7 +57,7 @@ _OUTER_USER_ID: ColumnClause[str] = literal_column(
 
 def _shuffle_bags_subquery() -> ColumnElement[object]:
     bag = func.jsonb_build_object("order", _Bag.member_order, "index", _Bag.next_index)
-    return (
+    return typed_sql(
         select(func.jsonb_object_agg(_Bag.bag, bag))
         .where(_Bag.user_id == _OUTER_USER_ID)
         .scalar_subquery()
@@ -82,6 +83,7 @@ class BriefingStateRepository(PostgresRepository[BriefingStateDocument, Briefing
     identity_field = "user_id"
     composed_fields: ClassVar[frozenset[str]] = frozenset({_WIND_DOWN, _SHUFFLE_BAGS})
 
+    @override
     def _document_columns(self) -> list[ColumnElement[object]]:
         return [
             *super()._document_columns(),
@@ -89,6 +91,7 @@ class BriefingStateRepository(PostgresRepository[BriefingStateDocument, Briefing
             _shuffle_bags_subquery(),
         ]
 
+    @override
     def _to_model(self, row: RowMapping) -> BriefingStateDocument:
         fields: dict[str, object] = {
             name: row[name]

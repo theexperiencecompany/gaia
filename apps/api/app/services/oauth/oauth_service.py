@@ -43,7 +43,7 @@ from shared.py.wide_events import log
 
 
 def _returning_user_profile(
-    existing_user: UserDocument, name: str, picture_url: str | None
+    existing_user: UserDocument, name: str | None, picture_url: str | None
 ) -> tuple[dict[str, str], str]:
     """Profile fields to write on a login, plus the name analytics should report."""
     update_fields: dict[str, str] = {}
@@ -105,7 +105,7 @@ async def _run_signup_side_effects(
 
 
 async def store_user_info(
-    name: str,
+    name: str | None,
     email: str,
     picture_url: str | None,
     *,

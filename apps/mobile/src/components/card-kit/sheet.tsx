@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
-import { Modal, ScrollView, View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { SafeAreaView } from "@/components/safe-area-view";
+import { PageSheet } from "@/ui/PageSheet";
 import { Button } from "./button";
 import { Box, Text } from "./elements";
 
@@ -27,12 +28,7 @@ export function Sheet({
   children,
 }: SheetProps) {
   return (
-    <Modal
-      visible={isOpen}
-      animationType="slide"
-      presentationStyle="pageSheet"
-      onRequestClose={onClose}
-    >
+    <PageSheet isOpen={isOpen} onClose={onClose}>
       <SafeAreaView edges={["bottom"]} className="flex-1 bg-zinc-900">
         <View className="flex-row items-center justify-between gap-2 px-4 py-3">
           <View className="flex-1 items-start">{leading}</View>
@@ -56,7 +52,7 @@ export function Sheet({
         </ScrollView>
         {footer && <Box className="flex flex-col gap-3 p-4">{footer}</Box>}
       </SafeAreaView>
-    </Modal>
+    </PageSheet>
   );
 }
 

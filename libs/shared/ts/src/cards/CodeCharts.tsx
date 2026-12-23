@@ -77,14 +77,14 @@ function DrawnCharts({ charts }: { charts: CodeChartData[] }) {
 
 /** The charts a run drew: its pictures, and the ones it sent the numbers for. */
 export function CodeCharts({ charts }: { charts: CodeChartData[] }) {
-  const [broken, setBroken] = useState<readonly string[]>([]);
+  const [broken, setBroken] = useState<ReadonlySet<string>>(new Set());
   const pictures = charts.filter(
-    ({ id, url }) => url?.trim() && !broken.includes(id),
+    ({ id, url }) => url?.trim() && !broken.has(id),
   );
   const shownPictures = (
     <ChartPictures
       charts={pictures}
-      onError={(id) => setBroken((prev) => [...prev, id])}
+      onError={(id) => setBroken((prev) => new Set(prev).add(id))}
     />
   );
   const drawn = charts.filter((chart) => chart.chart_data);

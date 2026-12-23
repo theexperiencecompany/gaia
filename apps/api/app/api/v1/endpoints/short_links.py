@@ -122,9 +122,9 @@ async def _looked_up(request: Request, slug: str) -> ShortLink | None:
 
 
 @router.post("", responses=error_responses({404: "Target not found"}))
-@limiter.limit(MINT_RATE_LIMIT, key_func=_user_key)
+@limiter.route(MINT_RATE_LIMIT, key_func=_user_key)
 async def create_short_link_route(
-    request: Request,  # noqa: ARG001 -- slowapi's @limiter.limit requires request in the handler signature
+    request: Request,  # noqa: ARG001 -- slowapi's limit requires request in the handler signature
     body: ShareLinkRequest,
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> ShortLinkResponse:
@@ -175,7 +175,7 @@ async def stop_sharing_route(
 
 
 @router.get("/{slug}", responses=_DENIALS)
-@limiter.limit(RESOLVE_RATE_LIMIT)
+@limiter.route(RESOLVE_RATE_LIMIT)
 async def resolve_short_link_route(
     request: Request,
     response: Response,
@@ -192,7 +192,7 @@ async def resolve_short_link_route(
 
 
 @router.get("/{slug}/meta")
-@limiter.limit(RESOLVE_RATE_LIMIT)
+@limiter.route(RESOLVE_RATE_LIMIT)
 async def link_preview_meta_route(
     request: Request, response: Response, slug: str
 ) -> LinkPreviewMeta:
@@ -206,9 +206,9 @@ async def link_preview_meta_route(
 
 
 @router.patch("/{slug}", responses=error_responses({404: "Link not found"}))
-@limiter.limit(MINT_RATE_LIMIT, key_func=_user_key)
+@limiter.route(MINT_RATE_LIMIT, key_func=_user_key)
 async def update_link_settings_route(
-    request: Request,  # noqa: ARG001 -- slowapi's @limiter.limit requires request in the handler signature
+    request: Request,  # noqa: ARG001 -- slowapi's limit requires request in the handler signature
     slug: str,
     body: LinkSettingsUpdate,
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
@@ -220,9 +220,9 @@ async def update_link_settings_route(
 
 
 @router.post("/{slug}/rotate", responses=error_responses({404: "Link not found"}))
-@limiter.limit(MINT_RATE_LIMIT, key_func=_user_key)
+@limiter.route(MINT_RATE_LIMIT, key_func=_user_key)
 async def rotate_link_route(
-    request: Request,  # noqa: ARG001 -- slowapi's @limiter.limit requires request in the handler signature
+    request: Request,  # noqa: ARG001 -- slowapi's limit requires request in the handler signature
     slug: str,
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> ShortLinkResponse:
@@ -233,7 +233,7 @@ async def rotate_link_route(
 
 
 @router.post("/{slug}/opened", responses=_DENIALS)
-@limiter.limit(RESOLVE_RATE_LIMIT)
+@limiter.route(RESOLVE_RATE_LIMIT)
 async def record_open_route(
     request: Request,
     response: Response,
@@ -251,7 +251,7 @@ async def record_open_route(
 
 
 @router.post("/{slug}/content-token", responses=_DENIALS)
-@limiter.limit(CONTENT_URL_RATE_LIMIT, key_func=_slug_key)
+@limiter.route(CONTENT_URL_RATE_LIMIT, key_func=_slug_key)
 async def content_token_route(
     request: Request,
     slug: str,
@@ -259,7 +259,7 @@ async def content_token_route(
 ) -> ContentTokenResponse:
     """Sign a short-lived URL that loads the link's file from the content origin, after the link's access check."""
     log.set(short_link={"operation": "content_token", "slug_hash": hash_short_link_slug(slug)})
-    link = await openable_link(await get_link(slug), _viewer(request, user))
+    link = await openable_link(await _looked_up(request, slug), _viewer(request, user))
     content = framed_content(link, datetime.now(UTC)) if active_link_content() else None
     if content is None:
         raise LinkDeniedError.for_denial(LinkDenial.NOT_FOUND)
@@ -272,7 +272,7 @@ async def content_token_route(
     response_class=Response,
     responses={200: {"content": {"application/octet-stream": {}}}, **_DENIALS},
 )
-@limiter.limit(DOWNLOAD_RATE_LIMIT)
+@limiter.route(DOWNLOAD_RATE_LIMIT)
 async def download_link_file_route(
     request: Request,
     slug: str,
@@ -280,7 +280,7 @@ async def download_link_file_route(
 ) -> Response:
     """Save the file behind a link: always an attachment, so it never renders on this origin."""
     log.set(short_link={"operation": "download", "slug_hash": hash_short_link_slug(slug)})
-    link = await openable_link(await get_link(slug), _viewer(request, user))
+    link = await openable_link(await _looked_up(request, slug), _viewer(request, user))
     snapshot = servable_content(link, datetime.now(UTC))
     if snapshot is None or snapshot.content_id is None:  # pragma: no mutate — narrows the type
         raise LinkDeniedError.for_denial(LinkDenial.NOT_FOUND)
@@ -288,7 +288,7 @@ async def download_link_file_route(
 
 
 @router.post("/{slug}/report", status_code=status.HTTP_204_NO_CONTENT, responses=_DENIALS)
-@limiter.limit(REPORT_RATE_LIMIT)
+@limiter.route(REPORT_RATE_LIMIT)
 async def report_link_route(
     request: Request,
     slug: str,
@@ -301,7 +301,7 @@ async def report_link_route(
     # A signed-out reporter proves they are human on GAIA Cloud; a signed-in one is their account.
     if viewer.user_id is None and settings.deployment.gaia_support:
         await verify_turnstile_token(body.turnstile_token or "", viewer.ip)
-    link = await openable_link(await get_link(slug), viewer)
+    link = await openable_link(await _looked_up(request, slug), viewer)
     # One report per account, or per address for a signed-out reporter, however their browser varies.
     reporter_key = viewer.user_id or hash_link_viewer(viewer.ip, "")
     await abuse.report(link, body.reason, reporter_key, reporter_id=viewer.user_id)
@@ -312,7 +312,7 @@ async def report_link_route(
     response_class=Response,
     responses={200: {"content": {"application/pdf": {}}}, **_DENIALS},
 )
-@limiter.limit(PDF_EXPORT_RATE_LIMIT)
+@limiter.route(PDF_EXPORT_RATE_LIMIT)
 async def get_short_link_pdf_route(
     request: Request,
     slug: str,
@@ -320,6 +320,6 @@ async def get_short_link_pdf_route(
 ) -> Response:
     """What a link points at as a file to save (an artifact's A4 PDF), for whoever the link opens for."""
     log.set(short_link={"operation": "pdf", "slug_hash": hash_short_link_slug(slug)})
-    link = await openable_link(await get_link(slug), _viewer(request, user))
+    link = await openable_link(await _looked_up(request, slug), _viewer(request, user))
     exported = await export_target(link)
     return Response(exported.body, media_type=exported.media_type, headers=exported.headers)

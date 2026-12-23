@@ -62,6 +62,8 @@ OAUTH_FLOW_WEB = "web"
 # Deep link URIs for native apps
 MOBILE_DEEP_LINK = "gaiamobile://auth/callback"
 DESKTOP_DEEP_LINK = "gaia://auth/callback"
+# The desktop app sends a UUID; the rest is headroom.
+DESKTOP_NONCE_MAX_LENGTH = 64
 
 
 class MobileLoginProvider(StrEnum):

@@ -6,6 +6,7 @@ from pydantic import ValidationError
 import pytest
 
 from app.models.composio_schemas.base import ComposioResponse
+from tests.helpers import unchecked
 
 
 class TestComposioResponse:
@@ -32,11 +33,11 @@ class TestComposioResponse:
 
     def test_missing_required_fields(self):
         with pytest.raises(ValidationError):
-            ComposioResponse()
+            unchecked(ComposioResponse)()
 
     def test_missing_data(self):
         with pytest.raises(ValidationError):
-            ComposioResponse(successful=True)
+            unchecked(ComposioResponse)(successful=True)
 
     def test_wrong_type_successful(self):
         with pytest.raises(ValidationError):
@@ -44,7 +45,7 @@ class TestComposioResponse:
 
     def test_wrong_type_data(self):
         with pytest.raises(ValidationError):
-            ComposioResponse(successful=True, data=["not", "a", "dict"])
+            unchecked(ComposioResponse)(successful=True, data=["not", "a", "dict"])
 
 
 # ---------------------------------------------------------------------------

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import Any
+from typing import Any, cast
 
 from playwright.sync_api import StorageState, StorageStateCookie
 
@@ -201,7 +201,9 @@ async def _page_origin(
     if not isinstance(origin, str) or origin == _OPAQUE_ORIGIN:
         return None
     entries = value.get("localStorage")
-    return {"origin": origin, "localStorage": entries if isinstance(entries, list) else []}
+    # cast: untrusted page JSON; Playwright's storage state takes the entries as they are.
+    stored = cast("list[LocalStorageEntry]", entries) if isinstance(entries, list) else []
+    return {"origin": origin, "localStorage": stored}
 
 
 async def _read_page_storage(mux: CdpMux, page_session: str) -> object:

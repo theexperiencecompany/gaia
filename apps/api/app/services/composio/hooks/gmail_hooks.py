@@ -63,6 +63,7 @@ from app.models.mail_card_models import (
 )
 from app.models.tool_card_registry import tool_card
 from app.utils.markdown_utils import normalize_email_body_to_html
+from app.utils.narrowing import is_json_object
 from shared.py.wide_events import log
 
 from .file_upload_hooks import (
@@ -347,11 +348,12 @@ def _compose_recipients(tool: str, compose: GmailComposeArguments) -> list[str]:
     """Flatten the recipient set for the compose card, per tool."""
     if tool == "GMAIL_FORWARD_MESSAGE":
         recipients = compose.recipients
-        return [recipients] if isinstance(recipients, str) else recipients
+        return [recipients] if isinstance(recipients, str) else recipients or []
     extra_recipients = compose.extra_recipients
     if not isinstance(extra_recipients, list):
         extra_recipients = []
-    return [compose.recipient_email, *extra_recipients]
+    main = [] if compose.recipient_email is None else [compose.recipient_email]
+    return [*main, *extra_recipients]
 
 
 def _address_list(value: list[str] | str | None) -> list[str]:
@@ -502,7 +504,7 @@ def gmail_thread_after_hook(
     """Process thread response and send data to frontend."""
     raw = ComposioToolResponse.model_validate(response).data
     try:
-        if not isinstance(raw, dict) or "error" in raw:
+        if not is_json_object(raw) or "error" in raw:
             return raw
 
         processed_response = process_get_thread_response(raw)
@@ -550,7 +552,7 @@ def gmail_drafts_after_hook(
     """Process drafts list response to minimize raw data."""
     raw = ComposioToolResponse.model_validate(response).data
     try:
-        if not isinstance(raw, dict) or "error" in raw:
+        if not is_json_object(raw) or "error" in raw:
             return raw
 
         return process_list_drafts_response(raw)

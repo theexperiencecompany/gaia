@@ -64,7 +64,7 @@
   kind: boundary
   tool: crosshair
   harm: 'high - a yearly reminder fires once and dies with no notice'
-  status: 'known-broken:8'
+  status: 'covered-by:apps/api/tests/unit/services/test_reminder_service.py'
 
 - id: 'reminders.first_fire_before_stop'
   rule: 'A reminder is never created with its first fire after its own stop_after.'

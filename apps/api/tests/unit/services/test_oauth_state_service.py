@@ -1,11 +1,15 @@
 """Unit tests for OAuth state management service."""
 
+import asyncio
+from typing import cast
 from unittest.mock import AsyncMock, PropertyMock, patch
 
+import fakeredis
 import pytest
 
 from app.constants.cache import STATE_KEY_PREFIX, STATE_TOKEN_TTL
 from app.constants.log_tags import LogTag
+from app.db.redis import AsyncRedisCommands
 from app.models.oauth_models import OAuthStateData
 from app.services.oauth.oauth_state_service import (
     attach_connected_account,
@@ -13,6 +17,7 @@ from app.services.oauth.oauth_state_service import (
     is_safe_redirect_path,
     validate_and_consume_oauth_state,
 )
+from tests.helpers import overlapping, unchecked
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -25,8 +30,6 @@ def mock_redis_client():
     mock_client = AsyncMock()
     mock_client.hset = AsyncMock()
     mock_client.expire = AsyncMock()
-    mock_client.hgetall = AsyncMock(return_value={})
-    mock_client.delete = AsyncMock()
     with patch("app.services.oauth.oauth_state_service.redis_cache") as mock_cache:
         type(mock_cache).client = PropertyMock(return_value=mock_client)
         yield mock_client
@@ -60,7 +63,7 @@ class TestIsSafeRedirectPath:
 
     def test_none_returns_false(self):
         # Although type-hinted as str, the code handles falsy values
-        assert is_safe_redirect_path(None) is False
+        assert is_safe_redirect_path(unchecked(None)) is False
 
     def test_relative_path_without_slash_returns_false(self):
         assert is_safe_redirect_path("settings") is False
@@ -239,189 +242,93 @@ class TestCreateOAuthState:
 # ---------------------------------------------------------------------------
 
 
+async def _stored_state(redis: fakeredis.aioredis.FakeRedis, **fields: str) -> str:
+    """Store a state hash with exactly these fields and return its token."""
+    await cast(AsyncRedisCommands, redis).hset(f"{STATE_KEY_PREFIX}:stored_token", mapping=fields)
+    return "stored_token"
+
+
 class TestValidateAndConsumeOAuthState:
-    async def test_valid_token_returns_state_data(self, mock_redis_client):
-        mock_redis_client.hgetall = AsyncMock(
-            return_value={
-                "user_id": "user123",
-                "redirect_path": "/settings",
-                "integration_id": "gmail",
-            }
+    async def test_a_valid_token_returns_its_state_and_is_gone(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        token = await _stored_state(
+            fake_redis, user_id="user123", redirect_path="/settings", integration_id="gmail"
         )
 
-        result = await validate_and_consume_oauth_state("valid_token_abc")
+        result = await validate_and_consume_oauth_state(token)
 
-        assert result is not None
-        assert result["user_id"] == "user123"
-        assert result["redirect_path"] == "/settings"
-        assert result["integration_id"] == "gmail"
-
-    async def test_valid_token_is_deleted_after_consumption(self, mock_redis_client):
-        mock_redis_client.hgetall = AsyncMock(
-            return_value={
-                "user_id": "user123",
-                "redirect_path": "/c",
-                "integration_id": "gmail",
-            }
+        assert result == OAuthStateData(
+            user_id="user123",
+            redirect_path="/settings",
+            integration_id="gmail",
+            connected_account_id="",
         )
+        assert await fake_redis.keys("*") == []
 
-        await validate_and_consume_oauth_state("valid_token_abc")
+    async def test_consuming_one_token_leaves_the_others(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        first = await create_oauth_state("user123", "/c", "gmail")
+        second = await create_oauth_state("user123", "/c", "notion")
 
-        expected_key = f"{STATE_KEY_PREFIX}:valid_token_abc"
-        mock_redis_client.delete.assert_awaited_once_with(expected_key)
+        await validate_and_consume_oauth_state(first)
 
-    async def test_expired_token_returns_none(self, mock_redis_client):
-        """Expired/missing tokens return empty dict from hgetall."""
-        mock_redis_client.hgetall = AsyncMock(return_value={})
+        assert await fake_redis.keys("*") == [f"{STATE_KEY_PREFIX}:{second}"]
 
-        result = await validate_and_consume_oauth_state("expired_token")
+    async def test_a_used_token_is_refused(self, fake_redis: fakeredis.aioredis.FakeRedis) -> None:
+        token = await create_oauth_state("user123", "/c", "gmail")
 
-        assert result is None
-        # Should NOT try to delete a non-existent token
-        mock_redis_client.delete.assert_not_awaited()
+        assert await validate_and_consume_oauth_state(token) is not None
+        assert await validate_and_consume_oauth_state(token) is None
 
-    async def test_invalid_token_returns_none(self, mock_redis_client):
-        mock_redis_client.hgetall = AsyncMock(return_value={})
+    @pytest.mark.regression
+    async def test_two_callbacks_racing_on_one_token_admit_one(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        token = await create_oauth_state("user123", "/c", "gmail")
 
-        result = await validate_and_consume_oauth_state("nonexistent_token")
+        # A state read on its own, before its delete, would be seen by both callbacks.
+        with patch.object(
+            fake_redis, "hgetall", overlapping(cast(AsyncRedisCommands, fake_redis).hgetall)
+        ):
+            results = await asyncio.gather(
+                validate_and_consume_oauth_state(token), validate_and_consume_oauth_state(token)
+            )
 
-        assert result is None
+        assert sum(result is not None for result in results) == 1
 
-    async def test_incomplete_state_data_missing_user_id_returns_none(self, mock_redis_client):
-        """The warning tells a malformed state apart from an expired one."""
-        mock_redis_client.hgetall = AsyncMock(
-            return_value={
-                "user_id": "",
-                "redirect_path": "/c",
-                "integration_id": "gmail",
-            }
-        )
+    async def test_an_unknown_token_returns_none(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        assert await validate_and_consume_oauth_state("nonexistent_token") is None
+
+    @pytest.mark.parametrize("missing", ["user_id", "redirect_path", "integration_id"])
+    @pytest.mark.parametrize("blank", [True, False], ids=["blank", "absent"])
+    async def test_incomplete_state_is_refused_and_told_apart_from_an_expired_one(
+        self, fake_redis: fakeredis.aioredis.FakeRedis, missing: str, blank: bool
+    ) -> None:
+        fields = {"user_id": "user123", "redirect_path": "/c", "integration_id": "gmail"}
+        del fields[missing]
+        if blank:
+            fields[missing] = ""
+        token = await _stored_state(fake_redis, **fields)
 
         with patch("app.services.oauth.oauth_state_service.log") as mock_log:
-            result = await validate_and_consume_oauth_state("token_abc")
+            result = await validate_and_consume_oauth_state(token)
 
         assert result is None
         mock_log.warning.assert_called_once_with(
             f"{LogTag.OAUTH} Incomplete OAuth state data for token"
         )
 
-    async def test_incomplete_state_data_missing_redirect_path_returns_none(
-        self, mock_redis_client
-    ):
-        mock_redis_client.hgetall = AsyncMock(
-            return_value={
-                "user_id": "user123",
-                "redirect_path": "",
-                "integration_id": "gmail",
-            }
-        )
+    async def test_a_redis_failure_admits_nobody(
+        self, fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        token = await create_oauth_state("user123", "/c", "gmail")
 
-        result = await validate_and_consume_oauth_state("token_abc")
-
-        assert result is None
-
-    async def test_incomplete_state_data_missing_integration_id_returns_none(
-        self, mock_redis_client
-    ):
-        mock_redis_client.hgetall = AsyncMock(
-            return_value={
-                "user_id": "user123",
-                "redirect_path": "/c",
-                "integration_id": "",
-            }
-        )
-
-        result = await validate_and_consume_oauth_state("token_abc")
-
-        assert result is None
-
-    async def test_all_fields_missing_returns_none(self, mock_redis_client):
-        """Hgetall returns data with empty-string defaults for missing keys."""
-        mock_redis_client.hgetall = AsyncMock(
-            return_value={
-                "user_id": "",
-                "redirect_path": "",
-                "integration_id": "",
-            }
-        )
-
-        result = await validate_and_consume_oauth_state("token_abc")
-
-        assert result is None
-
-    async def test_redis_exception_returns_none(self, mock_redis_client):
-        """Any Redis error should be caught and return None."""
-        mock_redis_client.hgetall = AsyncMock(side_effect=Exception("Redis connection lost"))
-
-        result = await validate_and_consume_oauth_state("token_abc")
-
-        assert result is None
-
-    async def test_redis_error_on_delete_still_returns_data(self, mock_redis_client):
-        """A delete failure after a good hgetall is caught by the outer try/except, so validate still returns None."""
-        mock_redis_client.hgetall = AsyncMock(
-            return_value={
-                "user_id": "user123",
-                "redirect_path": "/c",
-                "integration_id": "gmail",
-            }
-        )
-        mock_redis_client.delete = AsyncMock(side_effect=Exception("Redis delete error"))
-
-        result = await validate_and_consume_oauth_state("token_abc")
-
-        # The exception is caught by the outer try/except, returns None
-        assert result is None
-
-    async def test_correct_redis_key_format(self, mock_redis_client):
-        """Verify the correct Redis key format is used."""
-        mock_redis_client.hgetall = AsyncMock(
-            return_value={
-                "user_id": "user123",
-                "redirect_path": "/c",
-                "integration_id": "notion",
-            }
-        )
-
-        await validate_and_consume_oauth_state("my_state_token_xyz")
-
-        expected_key = f"{STATE_KEY_PREFIX}:my_state_token_xyz"
-        mock_redis_client.hgetall.assert_awaited_once_with(expected_key)
-
-    async def test_state_data_defaults_for_missing_keys(self, mock_redis_client):
-        """If hgetall returns a dict without some keys, they default to ''."""
-        mock_redis_client.hgetall = AsyncMock(
-            return_value={
-                "user_id": "user123",
-                # redirect_path and integration_id are missing from Redis
-            }
-        )
-
-        result = await validate_and_consume_oauth_state("token_abc")
-
-        # Both redirect_path and integration_id would be empty -> validation fails
-        assert result is None
-
-    async def test_replay_attack_prevention(self, mock_redis_client):
-        """Token is deleted after first successful validation (one-time use)."""
-        state_data = {
-            "user_id": "user123",
-            "redirect_path": "/c",
-            "integration_id": "gmail",
-        }
-
-        # First call: token exists
-        mock_redis_client.hgetall = AsyncMock(return_value=state_data)
-        result1 = await validate_and_consume_oauth_state("one_time_token")
-        assert result1 is not None
-
-        # Token deleted
-        mock_redis_client.delete.assert_awaited_once()
-
-        # Second call: token gone
-        mock_redis_client.hgetall = AsyncMock(return_value={})
-        result2 = await validate_and_consume_oauth_state("one_time_token")
-        assert result2 is None
+        with patch.object(fake_redis, "pipeline", side_effect=ConnectionError("Redis is down")):
+            assert await validate_and_consume_oauth_state(token) is None
 
 
 class TestTheAccountAttachedAtInitiate:

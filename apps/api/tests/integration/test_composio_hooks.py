@@ -45,6 +45,7 @@ from app.services.composio.hooks.twitter_hooks import (
     twitter_search_after_hook,
     twitter_search_schema_modifier,
 )
+from tests.helpers import at
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -122,8 +123,8 @@ class TestHookRegistry:
         )
 
         assert isinstance(result, dict)
-        assert result["processed"] is True
-        assert result["original"] == {"raw": "data"}
+        assert at(result, "processed") is True
+        assert at(result, "original") == {"raw": "data"}
         assert call_log == ["after:MY_TOOL"]
 
     def test_register_and_execute_schema_modifier(self) -> None:
@@ -617,9 +618,9 @@ class TestSlackSchemaModifiers:
 
         props = result.input_parameters["properties"]
         assert isinstance(props, dict)
-        assert props["sort"]["default"] == "timestamp"
-        assert props["sort_dir"]["default"] == "desc"
-        assert props["count"]["default"] == 20
+        assert at(props, "sort", "default") == "timestamp"
+        assert at(props, "sort_dir", "default") == "desc"
+        assert at(props, "count", "default") == 20
         assert "NEWEST FIRST" in result.description
 
 
@@ -672,8 +673,8 @@ class TestEndToEndHookChain:
         )
 
         assert isinstance(final_result, dict)
-        assert final_result["summary"] == "Got 3 items"
-        assert final_result["tool_used"] == "GMAIL_FETCH_EMAILS"
+        assert at(final_result, "summary") == "Got 3 items"
+        assert at(final_result, "tool_used") == "GMAIL_FETCH_EMAILS"
 
 
 # ---------------------------------------------------------------------------
@@ -814,9 +815,9 @@ class TestTwitterHooks:
 
         assert isinstance(result, dict)
         assert "tweets" in result
-        assert result["tweets"][0]["id"] == "tweet1"
-        assert result["tweets"][0]["author_username"] == "testuser"
-        assert result["result_count"] == 1
+        assert at(result, "tweets", 0, "id") == "tweet1"
+        assert at(result, "tweets", 0, "author_username") == "testuser"
+        assert at(result, "result_count") == 1
 
 
 # ---------------------------------------------------------------------------
@@ -866,9 +867,9 @@ class TestRedditHooks:
 
         assert isinstance(result, dict)
         assert "posts" in result
-        assert result["posts"][0]["id"] == "post1"
-        assert result["posts"][0]["title"] == "Test Post"
-        assert result["result_count"] == 1
+        assert at(result, "posts", 0, "id") == "post1"
+        assert at(result, "posts", 0, "title") == "Test Post"
+        assert at(result, "result_count") == 1
 
     def test_process_reddit_post_extracts_fields(self) -> None:
         """process_reddit_post extracts only essential fields."""

@@ -14,6 +14,8 @@ export default function Spinner({
           src={"/images/logos/logo.webp"}
           width={30}
           height={30}
+          // Often the first thing on screen: lazy would hold it until the page's scripts are in.
+          loading="eager"
         />
       </div>
     );

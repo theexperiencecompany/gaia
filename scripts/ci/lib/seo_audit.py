@@ -22,6 +22,7 @@ from pathlib import Path
 import re
 import sys
 import time
+from typing import cast, override
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -46,6 +47,7 @@ EXAMPLES = 8
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """Surface every 3xx as an HTTPError carrying its status, so a redirect is a finding."""
 
+    @override
     def redirect_request(self, *_args: object, **_kwargs: object) -> None:
         return None
 
@@ -62,7 +64,10 @@ class Response:
 
 def fetch(url: str, method: str = "GET", host: str | None = None) -> Response:
     """One request without following redirects; retries 5xx a few times and a transport failure longer, since a deploy's cold edge drops connections for seconds."""
-    headers = {"User-Agent": USER_AGENT} | ({"Host": host} if host else {})
+    # no-cache: judge the page the deploy just shipped, not the copy the edge still holds.
+    headers = {"User-Agent": USER_AGENT, "Cache-Control": "no-cache"} | (
+        {"Host": host} if host else {}
+    )
     request = urllib.request.Request(url, method=method, headers=headers)  # noqa: S310 - http(s) URLs from the audited site's own sitemap and pages
     server_errors = transport_errors = 0
     while True:
@@ -107,6 +112,7 @@ class _PageParser(HTMLParser):
         self._svg_depth = 0
         self._buffer: list[str] = []
 
+    @override
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         a = {k: v or "" for k, v in attrs}
         if tag == "svg":
@@ -131,6 +137,7 @@ class _PageParser(HTMLParser):
             self._in_jsonld = True
             self._buffer = []
 
+    @override
     def handle_endtag(self, tag: str) -> None:
         if tag == "svg":
             self._svg_depth = max(0, self._svg_depth - 1)
@@ -140,6 +147,7 @@ class _PageParser(HTMLParser):
             self.jsonld.append("".join(self._buffer))
             self._in_jsonld = False
 
+    @override
     def handle_data(self, data: str) -> None:
         if self._in_title:
             self.title += data
@@ -278,7 +286,7 @@ def check_og_images(
 
 def locale_of(url: str) -> str:
     match = LOCALE_PREFIX.match(urllib.parse.urlparse(url).path)
-    return match.group(1) if match else "en"
+    return cast("str", match.group(1)) if match else "en"
 
 
 def report_shared(pages: dict[str, _PageParser], findings: Findings) -> None:

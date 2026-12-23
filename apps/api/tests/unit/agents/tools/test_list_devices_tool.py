@@ -2,7 +2,10 @@
 
 from datetime import UTC, datetime
 from types import SimpleNamespace
+from typing import cast
 from unittest.mock import AsyncMock, patch
+
+from langchain_core.runnables import RunnableConfig
 
 from app.agents.tools.integration_tool import list_devices
 from tests.helpers import captured_wide_event
@@ -32,7 +35,7 @@ def _server(synced: bool) -> SimpleNamespace:
 
 
 async def _run(config=_CONFIG):
-    return await list_devices.ainvoke({}, config=config)
+    return await list_devices.ainvoke({}, config=cast(RunnableConfig, config))
 
 
 async def test_lists_devices_with_online_and_server_mapping():

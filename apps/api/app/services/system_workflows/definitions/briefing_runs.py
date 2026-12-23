@@ -22,16 +22,16 @@ from shared.py.wide_events import log
 
 async def _run_brief(kind: BriefingKind, workflow: Workflow) -> str:
     try:
-        outcome = await run_brief(workflow.user_id, kind)
+        outcome = await run_brief(workflow.owner_id, kind)
     except Exception:
         # Broad on purpose: whatever stopped the brief, the user hears one line, then it fails loud.
-        user = await user_repository.get(workflow.user_id)
+        user = await user_repository.get(workflow.owner_id)
         if kind is BriefingKind.DAILY and user is not None:
             await tell_brief_failed(user, kind)
         raise
     # The weekly digest never carries held results, so only the daily run lets them go.
     if kind is BriefingKind.DAILY:
-        await release_after_daily_run(workflow.user_id, outcome)
+        await release_after_daily_run(workflow.owner_id, outcome)
     log.set_ns("workflow", briefing_outcome=outcome.value)
     return BRIEFING_RUN_SUMMARIES[outcome]
 

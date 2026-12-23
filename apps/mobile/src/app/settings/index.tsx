@@ -6,7 +6,9 @@ import { Text } from "@/components/card-kit/elements";
 import { Skeleton } from "@/components/card-kit/loading";
 import { Avatar } from "@/components/card-kit/media";
 import {
+  ChartRingIcon,
   ConnectIcon,
+  Contact01Icon,
   CreditCardIcon,
   CustomerSupportIcon,
   MagicWand01Icon,
@@ -66,6 +68,12 @@ export default function SettingsRoute() {
           pushes
           onPress={() => router.push("/settings/account")}
         />
+        <SettingsRow
+          label="Profile card"
+          icon={<Contact01Icon {...ICON} />}
+          pushes
+          onPress={() => router.push("/settings/profile-card")}
+        />
       </SettingsGroup>
 
       <SettingsGroup>
@@ -76,10 +84,10 @@ export default function SettingsRoute() {
           onPress={() => router.push("/settings/personalize")}
         />
         <SettingsRow
-          label="Notifications"
+          label="Briefings and alerts"
           icon={<Notification01Icon {...ICON} />}
           pushes
-          onPress={() => router.push("/settings/notifications")}
+          onPress={() => router.push("/settings/alerts")}
         />
         <SettingsRow
           label="Connections"
@@ -91,6 +99,12 @@ export default function SettingsRoute() {
 
       <SettingsGroup>
         <PlanRow />
+        <SettingsRow
+          label="Usage"
+          icon={<ChartRingIcon {...ICON} />}
+          pushes
+          onPress={() => router.push("/settings/usage")}
+        />
       </SettingsGroup>
 
       <View className="gap-3">

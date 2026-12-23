@@ -7,7 +7,7 @@ fails loudly here instead of quietly reaching Postgres/Redis in a unit test
 and passing for the wrong reason.
 """
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -90,7 +90,7 @@ def _fence(name: str) -> AsyncMock:
 
 
 @contextmanager
-def fake_context_sources(sources: ContextSources) -> Iterator[None]:
+def fake_context_sources(sources: ContextSources) -> Generator[None]:
     """Pin every context IO edge, and fence the clients beneath them."""
     recalled = MemorySearchResult(
         memories=list(sources.memories), total_count=len(sources.memories)
@@ -188,7 +188,7 @@ def fake_context_sources(sources: ContextSources) -> Iterator[None]:
 
 
 @contextmanager
-def _patch_live_work(task_id: str | None) -> Iterator[None]:
+def _patch_live_work(task_id: str | None) -> Generator[None]:
     """Pin what the comms turn-start live-work section reads.
 
     task_id None is an idle executor; otherwise a live run holding the lock with

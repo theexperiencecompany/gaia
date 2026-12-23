@@ -18,7 +18,7 @@ describe("QR login from web chat", () => {
     await device.clearKeychain();
     await app.clearState();
     await app.open();
-    await expect(screen.getByTestId("login-screen")).toBeVisible();
+    await expect(screen.getByTestId("login-wordmark")).toBeVisible();
 
     const code = await createQrCode(request, account);
     await device.openLink(qrDeepLink(code));
@@ -32,7 +32,7 @@ describe("QR login from web chat", () => {
     await expect(screen.getByTestId("new-chat-hero")).toBeVisible();
 
     await screen.getByTestId("chat-menu-button").tap();
-    await expect(screen.getByTestId("sidebar-panel")).toBeVisible();
+    await expect(screen.getByTestId("sidebar-chats")).toBeVisible();
     const seeded = screen.getByText("Sample conversation 1", {
       exact: false,
     });
@@ -53,7 +53,7 @@ describe("QR login from web chat", () => {
     await device.clearKeychain();
     await app.clearState();
     await app.open();
-    await expect(screen.getByTestId("login-screen")).toBeVisible();
+    await expect(screen.getByTestId("login-wordmark")).toBeVisible();
 
     await device.openLink(qrDeepLink("not-a-real-code"));
     await screen
@@ -66,6 +66,6 @@ describe("QR login from web chat", () => {
     );
 
     await screen.getByTestId("qr-login-screen-back").tap();
-    await expect(screen.getByTestId("login-screen")).toBeVisible();
+    await expect(screen.getByTestId("login-wordmark")).toBeVisible();
   });
 });

@@ -7,7 +7,7 @@ seeded first — no standing sandbox-wide token, ever.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import AbstractAsyncContextManager, contextmanager
 import time
 from types import SimpleNamespace
@@ -17,7 +17,13 @@ from unittest.mock import AsyncMock, MagicMock, call, patch
 from e2b import TimeoutException
 from langchain_core.runnables import RunnableConfig
 import pytest
-from tests.helpers import FAKE_SANDBOX_ID, acquire_yielding, captured_wide_event, fake_sandbox
+from tests.helpers import (
+    FAKE_SANDBOX_ID,
+    acquire_yielding,
+    captured_wide_event,
+    fake_sandbox,
+    last_await,
+)
 
 from app.agents.tools.coding._artifacts import artifact_links_note
 from app.agents.tools.coding.bash_tool import _publish_artifacts, bash, build_bash_tool
@@ -47,7 +53,7 @@ EXECUTE_ENV = {
 
 
 @contextmanager
-def _code_mode_on(mint: MagicMock) -> Iterator[AsyncMock]:
+def _code_mode_on(mint: MagicMock) -> Generator[AsyncMock]:
     """Turn code mode on for the run, minting through mint; yields the client-seed mock."""
     seed = AsyncMock()
     with (
@@ -131,7 +137,7 @@ class TestBashExecuteEnv:
             _code_mode_on(MagicMock(return_value=EXECUTE_ENV)),
         ):
             await bash.ainvoke({"command": "python3 long.py", "background": True}, config=CONFIG)
-        assert sbx.commands.run.await_args.kwargs["envs"]["GAIA_EXECUTE_TOKEN"] == "tok-1"
+        assert last_await(sbx.commands.run).kwargs["envs"]["GAIA_EXECUTE_TOKEN"] == "tok-1"
 
     async def test_code_mode_flag_is_read_for_the_invoking_user(self) -> None:
         sbx = fake_sandbox()
@@ -262,7 +268,7 @@ class TestBashRunContract:
                 config=CONFIG,
             )
         assert "pid=12345" in out
-        launch = sbx.commands.run.await_args.kwargs
+        launch = last_await(sbx.commands.run).kwargs
         assert launch["cwd"] == "/workspace/proj"
         assert launch["timeout"] == 10
 
@@ -301,7 +307,7 @@ class TestBashRunContract:
                     {"command": "sleep 99", "background": True}, config=SESSION_CONFIG
                 )
         publish.assert_awaited_once()
-        assert publish.await_args.args == (foreground, "u1", "conv1")
+        assert last_await(publish).args == (foreground, "u1", "conv1")
 
     async def test_the_background_started_event_carries_the_runs_id(self) -> None:
         sbx = fake_sandbox()
@@ -361,8 +367,8 @@ class TestBashArtifactLinks:
             after = time.time()
         assert out.endswith(artifact_links_note({"report.html": SHORT_URL}))
         assert FsOps.TOOL_BASH_PUBLISH in timed
-        assert publish.await_args.args == (sbx, "u1", "conv1")
-        assert before <= publish.await_args.kwargs["changed_since"] <= after
+        assert last_await(publish).args == (sbx, "u1", "conv1")
+        assert before <= last_await(publish).kwargs["changed_since"] <= after
 
     async def test_the_links_follow_the_runs_output_instead_of_replacing_it(self) -> None:
         sbx = fake_sandbox()

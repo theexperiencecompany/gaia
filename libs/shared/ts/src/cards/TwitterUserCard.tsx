@@ -14,7 +14,7 @@ import {
 } from "@icons";
 import { format, parseISO } from "date-fns";
 import type { TwitterUserCard as TwitterUserData } from "../api/generated";
-import { formatCompactNumber } from "../utils";
+import { formatCompactNumber } from "../utils/formatters";
 import { TwitterIcon } from "./brand-icons";
 import { CollapsibleList } from "./CollapsibleList";
 

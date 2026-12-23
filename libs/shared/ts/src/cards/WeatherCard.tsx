@@ -32,7 +32,7 @@ import {
   FIXED_LOCALE,
   formatTime as formatTimeOfDay,
   formatWeekday,
-} from "../utils";
+} from "../utils/dateUtils";
 import { CloudFogIcon } from "./brand-icons";
 import { WeatherDetailItem } from "./WeatherDetailItem";
 

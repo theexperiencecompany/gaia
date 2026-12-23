@@ -73,8 +73,8 @@ function localeResponse(request: NextRequest): NextResponse {
   // routing) but force default locale — no locale prefix in URL.
   const response = intlMiddlewareDefaultOnly(request);
   // These routes have an invariant locale, so next-intl's NEXT_LOCALE cookie here is inert.
-  // Dropping it lets Cloudflare edge-cache the ISR HTML (CF bypasses cache on any Set-Cookie),
-  // skipping the Worker's cold start; translated routes above keep the cookie since locale varies.
+  // Dropping it lets the edge cache hold the page (Workers Cache stores no response with a Set-Cookie);
+  // translated routes keep theirs, which worker/locale.mjs carries past the cache.
   response.headers.delete("set-cookie");
   return response;
 }

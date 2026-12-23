@@ -37,13 +37,13 @@ export default function ChatsList() {
   // Every section starts expanded; only the ones the user closed stay closed.
   const [collapsedSections, setCollapsedSections] = useState<string[]>([]);
   const collapsed = new Set(collapsedSections);
-  const openAccordions = sections
-    .map(({ label }) => label)
-    .filter((label) => !collapsed.has(label));
+  const openAccordions = sections.flatMap(({ label }) =>
+    collapsed.has(label) ? [] : [label],
+  );
   const setOpenAccordions = (open: string[]) => {
     const opened = new Set(open);
     setCollapsedSections(
-      sections.map(({ label }) => label).filter((label) => !opened.has(label)),
+      sections.flatMap(({ label }) => (opened.has(label) ? [] : [label])),
     );
   };
 

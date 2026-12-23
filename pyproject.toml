@@ -27,6 +27,8 @@ exclude-dependencies = ["patchright", "unclecode-litellm"]
 # only in 1.45.2, and 1.8.7+ needs openai>=3, an upgrade of its own. livekit uses only the stable tracer/exporter API, so lift the cap; drop
 # these once livekit allows 1.45.
 override-dependencies = [
+  # e2b caps wcmatch below 13, which fixes CVE-2026-141598; it only globs our own template folders with it.
+  "wcmatch>=13.0.0",
   "pillow>=13.0.0",
   "opentelemetry-api>=1.45.2",
   "opentelemetry-sdk>=1.45.2",
@@ -36,7 +38,6 @@ constraint-dependencies = [
   "aiohttp>=3.14.4",
   "anyio>=4.14.2",
   "soupsieve>=4.0",
-  "wcmatch>=11.2",
   "pyjwt>=2.15.1",
   "urllib3>=2.8.0",
   "cryptography>=50.0.0",
@@ -69,7 +70,7 @@ constraint-dependencies = [
   "httpx2>=2.12.0",
   "oauthlib>=4.0.1",
   "dnspython>=2.9.2",
-  "pypdf>=6.21.4",
+  "pypdf>=7.2.0",
   "setuptools>=84.1.0",
 ]
 
@@ -119,7 +120,6 @@ ignore_decorators = [
   "@register_suite", # eval suite classes, resolved by name via SUITE_REGISTRY
   "@on_grant_ended",    # connected-app grant hooks, run by grants.py when a revoke commits
   "@on_grant_narrowed", # connected-app grant hooks, run by grants.narrow_to_read
-  "@*.on",          # LiveKit event handlers (@session.on / @ctx.room.on)
   "@app.websocket", # Starlette websocket handlers — registered via decorator (browser host)
   "@app.middleware", # Starlette HTTP middleware — registered via decorator (browser host)
   "@override",      # typing.override: a base-class hook the framework dispatches to
@@ -131,6 +131,7 @@ ignore_names = [
   "dispatch",       # Starlette BaseHTTPMiddleware.dispatch override
   "do_POST",        # http.server BaseHTTPRequestHandler hook, called per POST by the server
   "__getattr__",    # module-level dunder called by Python's import machinery
+  "__call__",       # run by calling the object, which never spells the name
   "__instancecheck__",  # metaclass dunder called by isinstance()
   "wrap_tools",     # AgenticProvider abstract-method override (called by Composio SDK)
   "on_llm_end",     # LangChain BaseCallbackHandler override (called by the framework)
@@ -164,7 +165,6 @@ extend-exclude = [
   ".venv311",
   "venv",
   "__pycache__",
-  ".mypy_cache",
   ".ruff_cache",
   ".pytest_cache",
   "node_modules",
@@ -249,7 +249,8 @@ select = [
   "DOC502", # Raises: X that is never raised
   "PT",    # pytest style (see the ignores below for the noisy half)
   "PIE",   # unnecessary placeholders / dict kwargs / container lambdas
-  "ANN401", # disallow explicit `Any` in type annotations
+  "ANN",     # every function annotated; ty reads what is written, it does not ask for it
+  "PYI",     # precise annotations
 ]
 # Only the DOC rules named above are preview. Without explicit-preview-rules,
 # preview = true would also switch on every preview rule inside PL/RUF/S/FURB
@@ -480,7 +481,7 @@ unfixable = [
 "apps/api/app/api/v1/endpoints/todos.py" = ["ARG001", "PLC0415"]  # lazy imports on untested error/background paths; inline noqas trip the diff-coverage gate
 "apps/api/app/patches/composio_langchain_patch.py" = ["ANN401", "PLC0415"]  # lazy imports on untested error/background paths; inline noqas trip the diff-coverage gate
 "apps/api/app/services/composio/composio_service.py" = ["PLC0415"]  # lazy imports on untested error/background paths; inline noqas trip the diff-coverage gate
-"apps/api/app/services/composio/proxy_client.py" = ["ANN401", "PLC0415"]  # lazy imports on untested error/background paths; inline noqas trip the diff-coverage gate
+"apps/api/app/services/composio/proxy_client.py" = ["PLC0415"]  # lazy imports on untested error/background paths; inline noqas trip the diff-coverage gate
 "apps/api/app/services/workflow/trigger_search.py" = ["PLC0415"]  # lazy imports on untested error/background paths; inline noqas trip the diff-coverage gate
 "apps/api/app/services/workflow/workflow_utils.py" = ["PLC0415"]  # lazy imports on untested error/background paths; inline noqas trip the diff-coverage gate
 "apps/api/app/workers/tasks/maintenance_sweep_tasks.py" = ["PLC0415"]  # lazy imports on untested error/background paths; inline noqas trip the diff-coverage gate
@@ -551,8 +552,6 @@ unfixable = [
 # regardless of body usage (verified against starlette/_exception_handler.py).
 # ARG001: ARQ's mandated first positional param on every registered task
 # (app/worker.py's WorkerSettings.functions/cron_jobs).
-"apps/api/app/services/notification/channels/email.py" = ["ARG002"]  # ChannelAdapter protocol requires `notification`; this adapter always claims delivery
-"apps/api/app/db/tables/columns.py" = ["ARG002"]  # EnumText overrides TypeDecorator.process_*_value, whose dialect argument SQLAlchemy always passes
 # ARG001: ARQ injects the job context (`ctx`) into every task function; the
 # nurture task doesn't use it.
 # ANN401: ARQ's job API is dynamically typed — enqueue_worker_job forwards an
@@ -642,148 +641,54 @@ skip-magic-trailing-comma = false
 docstring-code-format = true
 
 # ---------------------------------------------------------------------------
-# mypy — staged-strict configuration.
-#
-# Baseline matches the existing codebase's surface; the strict flags that
-# the codebase already satisfies (no_implicit_optional, warn_redundant_casts,
-# warn_unused_configs) are enabled globally. The fully strict bar is held in
-# `shared.*` (small, library code) where it is achievable.
+# ty: the type checker, at its strictest. Every rule is an error.
 # ---------------------------------------------------------------------------
-[tool.mypy]
-python_version = "3.12"
-warn_redundant_casts = false  # cast() is sometimes intentional for clarity
-warn_unused_configs = true
-warn_no_return = true
-no_implicit_optional = true
-ignore_missing_imports = true  # third-party stubs absent; per-module strictness grows via overrides
-follow_imports = "silent"  # silent: follow imports without surfacing their errors — staged-strict tradeoff
-# gaia-shared is an import-hook editable install mypy cannot follow; without its source on
-# the path every shared.* type reads as Any.
-mypy_path = "$MYPY_CONFIG_FILE_DIR/libs"
-show_error_codes = true
-enable_error_code = ["ignore-without-code"]
-show_column_numbers = true
-pretty = true
-# The legacy app code is untyped at many seams; tightening these is staged work.
-strict_optional = false
-no_implicit_reexport = true
-check_untyped_defs = true
-disallow_untyped_defs = true
-# A partially-annotated signature is the worst of both worlds: it reads as typed
-# and mypy checks the body, but the unannotated parameters are silently `Any`.
-# Enforced globally — the tree is already at zero violations.
-disallow_incomplete_defs = true
-disallow_untyped_calls = false
-# Third-party APIs with no annotations the strict island calls into: redis-py's command
-# entry points and SQLAlchemy's Postgres dialect constructor. mypy matches a call here by
-# its full name, which a super() call has none of, so overrides call the base by name.
-untyped_calls_exclude = ["redis.asyncio.client", "sqlalchemy.dialects.postgresql"]
-disallow_untyped_decorators = false
-disallow_any_generics = false
-warn_return_any = true
-warn_unreachable = true
-warn_unused_ignores = true
-# Builtin-skill resource files (templates/, scripts/) are sandbox-executed assets,
-# not importable API modules — they run in the docgen sandbox toolchain (Typst,
-# openpyxl, docx-js), so they are not type-checked against the API environment.
-exclude = "app/agents/skills/builtin/[^/]+/(templates|scripts)/"
+[tool.ty.environment]
+python-version = "3.12"
+root = ["apps/api", "apps/voice-agent", "libs", "scripts/ci", "scripts/ci/tests", "tools/lints", "tools/alert-rules", "tools/evlog_map", "tools/logcheck", "tools/db-migration/src", "verification", "verification/python-protocols", "verification/python-contracts"]
 
-# Shared library code: ratchet stricter than apps once legacy gaps are closed.
-# Today it inherits the global baseline; the per-module override exists so
-# individual flags can be flipped on without churning the rest of the config.
-[[tool.mypy.overrides]]
-module = "shared.*"
-warn_no_return = true
+[tool.ty.project-manager]
+project = "uv"
 
-# Strict-mypy island (API repository layer) — grows as each domain is migrated
-# onto it, never shrinks. The generics only bite (rejecting cross-domain confusion
-# at the call site) when the repositories and their document/update models are
-# checked strictly. This override lives in the ROOT config (not apps/api) so the
-# app-level pyproject.toml cannot shadow this baseline; `nx type-check api` runs
-# mypy from apps/api and discovers this file, applying baseline + island together.
-#
-# The strict flags are enumerated individually, NOT via `strict = true`: mypy
-# applies a bare `strict = true` inside a per-module override GLOBALLY (it turns
-# the whole app strict — 2000+ errors), whereas the individual flags are correctly
-# scoped to the matched module. This set is exactly what `--strict` enables, minus
-# `disallow_any_explicit`.
-#
-# `disallow_any_explicit` is deliberately omitted: subclassing `pydantic.BaseModel`
-# trips mypy's `explicit-any` at the class-definition line (BaseModel's own typing
-# carries an Any the check attributes to every subclass — the pydantic mypy plugin
-# does not change this), so the flag is incompatible with any module holding a
-# document/update model. The explicit `Any` / `dict[str, Any]` ban is instead
-# enforced on repository public signatures by the `repository-boundaries` lint
-# (Type-Safety Layer 2).
-[[tool.mypy.overrides]]
-module = [
-  "app.db.*",
-  "app.models.notes_models",
-  "app.models.browser_models",
-  "app.models.todo_models",
-  "app.models.mail_models",
-  "app.models.workflow_execution_models",
-  "app.models.playbook_models",
-  "app.models.conversation_models",
-  "app.models.payment_models",
-  "app.models.usage_models",
-  "app.models.llm_call_models",
-  "app.models.search_models",
-  "app.models.user_instructions_models",
-  "app.models.user_models",
-  "app.models.workflow_models",
-  "app.models.reminder_models",
-  "app.models.integration_models",
-  "app.models.calendar_models",
-  "app.models.files_models",
-  "app.models.bot_models",
-  "app.models.sandbox_models",
-  "app.models.support_models",
-  "app.models.notification.notification_models",
-  "app.models.brief_document_models",
-  "app.models.brief_item_models",
-  "app.models.brief_payload_models",
-  "app.models.brief_settings_models",
-  "app.models.briefing_state_models",
-  "app.models.brief_view_models",
-  "app.models.platform_models",
-  "app.models.device_token_models",
-  "app.models.device_models",
-  "app.models.connected_app_models",
-  "app.models.short_link_models",
+[tool.ty.src]
+# Skipped because they run inside a sandbox (docgen, browser) with its own packages, which this environment lacks.
+exclude = [
+  "apps/api/app/agents/skills/builtin/*/templates/",
+  "apps/api/app/agents/skills/builtin/*/scripts/",
+  "apps/api/scripts/sandbox_browser/",
 ]
-disallow_untyped_defs = true
-disallow_incomplete_defs = true
-disallow_untyped_calls = true
-disallow_untyped_decorators = true
-disallow_any_generics = true
-disallow_subclassing_any = true
-check_untyped_defs = true
-warn_return_any = true
-no_implicit_reexport = true
-strict_equality = true
-extra_checks = true
-warn_unused_ignores = true
 
-# Tests stay loose everywhere — fixtures and mocks often pass through Any.
-# This block comes last so it wins for test modules under shared/.
-[[tool.mypy.overrides]]
-module = [
-  "tests.*",
-  "shared.*.tests.*",
-  "*.tests.*",
-]
-disallow_untyped_defs = false
-disallow_incomplete_defs = false
-disallow_untyped_calls = false
-check_untyped_defs = false
-strict_optional = false
-warn_return_any = false
-# `with pytest.raises(X): raise X()` makes every following line "unreachable" to
-# mypy, though pytest.raises suppresses the exception and they all run. The
-# assertions after the block are the point of those tests — the warning is a
-# false positive here, and only here.
-warn_unreachable = false
+[tool.ty.terminal]
+error-on-warning = true
+
+[tool.ty.analysis]
+respect-type-ignore-comments = false  # only a ty: ignore naming its rule counts
+# strict-equality-semantics stays off: it stops ty proving that int == str is always false.
+strict-generic-narrowing = true
+
+[tool.ty.rules]
+all = "error"
+truthiness-test-of-none-union = "ignore"  # bans "if text:" on str | None; nearly every hit treats "" and None alike on purpose
+
+[[tool.ty.overrides]]
+include = ["tools/heroui-migration/**"]
+[tool.ty.overrides.rules]
+missing-direct-dependency = "ignore"  # it is no package of its own: it runs in the API's environment
+
+# Tests hold every default rule; these extra-strict ones buy little on fixtures and mocks.
+[[tool.ty.overrides]]
+include = ["**/tests/**", "**/test_*.py"]
+[tool.ty.overrides.rules]
+missing-type-argument = "ignore"  # a bare dict on a fixture hides no production type
+missing-override-decorator = "ignore"  # fakes override whole client classes; a drifted one fails its test
+unsound-return = "ignore"  # a fixture returning a mock's Any is the normal way to fake a value
+unsound-assignment = "ignore"  # same: json and mock values reach typed names as Any
+unsound-yield = "ignore"  # same, for yield fixtures
+dynamic-function-decorator-return = "ignore"  # pytest and hypothesis decorators are untyped by design
+redundant-condition-strict = "ignore"  # tests assert conditions the types already promise, on purpose
+non-exhaustive-match = "ignore"  # a fake answers only the cases its test sends
+possibly-unresolved-reference = "ignore"  # a name bound inside pytest.raises or with is always bound when read
+disjoint-cast = "ignore"  # tests cast stand-ins to the real class to pass them in
 
 # ---------------------------------------------------------------------------
 # bandit — security linter. Strict mode: zero warnings policy.
@@ -872,6 +777,9 @@ exclude = [
 ]
 
 # The CI harness tests' own deps (ci.yml harness-tests), locked here so the lane never resolves "latest".
+[tool.uv.sources]
+gaia-shared = { workspace = true }
+
 [dependency-groups]
 harness = [
   "pytest>=9.1.1",
@@ -885,6 +793,13 @@ harness = [
   # tools/lints/test_docstring_coverage.py runs the interrogate the lint group pins.
   "interrogate==1.7.0",
 ]
+# What the CI scripts that run inside the API's environment import; that environment installs them.
+harness-in-api = [
+  "coverage>=7.13.4",
+  "gaia-shared",
+  "libcst>=1.9.0",
+  "mutmut>=3.7.0",
+]
 # The Python lint and audit tools CI, the hooks and mise run, at the one version
 # each: run them with `uv run --frozen --no-build --isolated --only-group lint`.
 # Exact pins, so a re-lock never moves a linter; bump one here and re-lock.
@@ -895,7 +810,5 @@ lint = [
   "xenon==0.9.3",
   "import-linter==2.6",
   "pip-audit==2.10.1",
-  # Not run from this group (mypy needs each app's environment), but the one
-  # workspace lock resolves one mypy, so this pins theirs.
-  "mypy==1.19.1",
+  "ty==1.5.0",
 ]

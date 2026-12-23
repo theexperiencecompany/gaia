@@ -6,18 +6,17 @@ import type {
 } from "@gaia/shared/api/generated";
 import type { LiveSurface } from "@gaia/shared/cards/browser-task";
 import type { BrowserTaskState } from "@gaia/shared/cards/useBrowserTask";
-import {
-  type BrowserHandoffSnapshot,
-  HANDOFF_TAKE_OVER,
-} from "@gaia/shared/conversation/browser-cards.types";
+import type { BrowserHandoffSnapshot } from "@gaia/shared/conversation/browser-cards.types";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Platform } from "react-native";
+import { useRouter } from "expo-router";
 import { toast } from "sonner-native";
 import { api } from "@/lib/api";
 import { webUrl } from "@/lib/constants";
-import { signInToSite } from "../../../modules/site-sign-in";
-import { Button, LinkButton } from "./button";
-import { Text } from "./elements";
+import { canSignInToSites, signInToSite } from "../../../modules/site-sign-in";
+import { Button } from "./button";
+import { Box, Text } from "./elements";
+import { Picture } from "./media";
+import { Press } from "./press";
 
 /** A fresh token this long before the old one lapses. */
 const TOKEN_RENEW_LEAD_SECONDS = 60;
@@ -59,44 +58,78 @@ function useLivePageUrl(sessionId: string | null | undefined): string | null {
   );
 }
 
-/** A phone has no side panel: the live browser opens as its own page. */
+/** A phone has no side panel: the live browser fills the screen, inside the app. */
 export function useBrowserSurface({
   session,
   phase,
+  steps,
   superseded,
 }: BrowserTaskState) {
-  const surface: LiveSurface = { kind: "mobile" };
+  const router = useRouter();
   const pageUrl = useLivePageUrl(
     phase.ended || superseded ? null : session?.session_id,
   );
+  const open = () => {
+    if (pageUrl)
+      router.push({
+        pathname: "/file",
+        params: { url: pageUrl, name: "Live browser" },
+      });
+  };
+  const surface: LiveSurface = { kind: "card", openPanel: open };
   return {
     surface,
     panel: null,
-    preview: phase.working && pageUrl && (
-      <LinkButton href={pageUrl} variant="default-soft" size="sm">
-        <Text>Watch live</Text>
-      </LinkButton>
+    preview: !phase.ended && !superseded && (
+      <LatestScreen steps={steps} onOpen={pageUrl ? open : undefined} />
     ),
   };
 }
 
+/** What GAIA's browser shows now: its newest photo, replaced at every step, opening the live view. */
+function LatestScreen({
+  steps,
+  onOpen,
+}: {
+  steps: BrowserTaskState["steps"];
+  onOpen: (() => void) | undefined;
+}) {
+  const latest = steps.filter((step) => step.screenshot).at(-1);
+  if (!latest?.screenshot) return null;
+  return (
+    <Box className="gap-2">
+      <Press
+        onPress={onOpen}
+        disabled={!onOpen}
+        className="w-full overflow-hidden rounded-xl"
+        aria-label="Watch live"
+      >
+        <Picture
+          src={latest.screenshot}
+          alt={latest.goal}
+          width={1280}
+          height={800}
+          className="h-auto w-full"
+        />
+      </Press>
+      {onOpen && (
+        <Button variant="default-soft" size="sm" onPress={onOpen}>
+          <Text>Watch live</Text>
+        </Button>
+      )}
+    </Box>
+  );
+}
+
+/** Taking over opens the card's own live browser, so the ask shows no screen of its own. */
 export function useHandoffView(
   handoff: BrowserHandoffSnapshot,
   _surface: LiveSurface,
 ) {
-  // A question opens no live view: the answer is typed in chat.
-  const pageUrl = useLivePageUrl(
-    handoff.mode === HANDOFF_TAKE_OVER ? handoff.session_id : null,
-  );
-  const canSignInHere = Platform.OS === "ios" && !!handoff.sign_in_url;
   return {
-    screen: canSignInHere && pageUrl && (
-      <LinkButton href={pageUrl} variant="text" size="sm" tone="faint">
-        <Text>Use the live view instead</Text>
-      </LinkButton>
-    ),
-    pageUrl,
-    signIn: canSignInHere && handoff.sign_in_url && (
+    screen: null,
+    pageUrl: null,
+    signIn: canSignInToSites && handoff.sign_in_url && (
       <SignInButton handoffId={handoff.handoff_id} url={handoff.sign_in_url} />
     ),
   };

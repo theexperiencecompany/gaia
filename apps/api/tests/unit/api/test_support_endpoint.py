@@ -38,6 +38,7 @@ from app.services.support_service import SUPPORT_EMAILS
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.support import SupportFormSubmitted
 from tests.conftest import FAKE_USER
+from tests.helpers import last_await
 
 SUPPORT_ENDPOINT = "app.api.v1.endpoints.support"
 
@@ -130,7 +131,7 @@ class TestSubmitSupportRequest:
             )
 
         assert resp.status_code == 200
-        kwargs = create.await_args.kwargs
+        kwargs = last_await(create).kwargs
         assert kwargs["request_data"].title == "Need help"
         assert kwargs["user_id"] == "507f1f77bcf86cd799439011"
         assert kwargs["user_email"] == "test@example.com"
@@ -175,7 +176,7 @@ class TestSubmitSupportRequest:
 
         assert resp.status_code == 200
         create.assert_awaited_once()
-        kwargs = create.await_args.kwargs
+        kwargs = last_await(create).kwargs
         assert kwargs["request_data"].type is SupportRequestType.FEATURE
         assert kwargs["request_data"].title == "New idea"
         assert kwargs["request_data"].description == "Add a thing"

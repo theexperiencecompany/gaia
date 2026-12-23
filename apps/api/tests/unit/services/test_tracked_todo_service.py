@@ -4,7 +4,7 @@ Covers the VFS label + canvas/log persistence + pgvector indexing pipeline,
 completion/archival, and the context-summary renderers the agent sees.
 """
 
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
@@ -75,7 +75,7 @@ from app.utils.timezone import Timezone
 from app.workers.brief_slots import slot_minute
 from shared.py.analytics import UserId
 from tests.factories import closed_when_completed
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 _GAIA = agent_actor(None)
 _MOD = "app.services.tracked_todo_service"
@@ -622,7 +622,7 @@ class TestACreateForACompletedRefReopensIt:
 
 
 @asynccontextmanager
-async def _reopening(*_args: object, **_kwargs: object) -> AsyncIterator[None]:
+async def _reopening(*_args: object, **_kwargs: object) -> AsyncGenerator[None]:
     yield
 
 
@@ -1237,12 +1237,12 @@ class TestReconcileParentCompletion:
         with patch(f"{_MOD}.complete_tracked_todo", new_callable=AsyncMock) as complete:
             await _reconcile_parent_completion(USER_ID, _PARENT_ID, _CHILD_ID)
 
-        assert complete.await_args.args[:2] == (_CHILD_ID, USER_ID)
+        assert last_await(complete).args[:2] == (_CHILD_ID, USER_ID)
         assert (
-            complete.await_args.kwargs["summary"]
+            last_await(complete).kwargs["summary"]
             == "Parent completed while this sub-todo was being created."
         )
-        assert complete.await_args.kwargs["by"] is TodoCompleter.SYSTEM
+        assert last_await(complete).kwargs["by"] is TodoCompleter.SYSTEM
 
     async def test_a_parent_deleted_mid_create_completes_the_newborn(self, mock_repo):
         mock_repo.get.return_value = None
@@ -1251,7 +1251,7 @@ class TestReconcileParentCompletion:
 
         complete.assert_awaited_once()
         assert (
-            complete.await_args.kwargs["summary"]
+            last_await(complete).kwargs["summary"]
             == "Parent completed while this sub-todo was being created."
         )
 
@@ -1579,9 +1579,9 @@ class TestMigrateLegacyCanvas:
         ) as write:
             assert await TrackedTodoService.normalize_stored_canvas(doc) is True
 
-        notes = write.await_args.args[2]
-        assert write.await_args.args[:2] == (doc.id, doc.user_id)
-        assert write.await_args.kwargs["expected_updated_at"] == doc.updated_at
+        notes = last_await(write).args[2]
+        assert last_await(write).args[:2] == (doc.id, doc.user_id)
+        assert last_await(write).kwargs["expected_updated_at"] == doc.updated_at
         assert "## Activity Log" not in notes.canvas_content
         assert "## Timeline" not in notes.canvas_content
         assert notes.activity_content.index("first") < notes.activity_content.index("second")
@@ -1594,7 +1594,7 @@ class TestMigrateLegacyCanvas:
         ) as write:
             await TrackedTodoService.normalize_stored_canvas(doc)
 
-        activity = write.await_args.args[2].activity_content
+        activity = last_await(write).args[2].activity_content
         assert activity == (
             "- 2026-01-01T00:00:00+00:00 first\n\n- 2026-01-02T00:00:00+00:00 second\n\n"
             "- did x\n\n- already here"

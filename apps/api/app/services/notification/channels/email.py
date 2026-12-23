@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Protocol, override
 
 from app.config.settings import settings
 from app.constants.log_tags import LogTag
@@ -72,9 +72,11 @@ class EmailChannelAdapter(ChannelAdapter[RenderableEmail]):
         self._renderers = renderers
 
     @property
+    @override
     def channel_type(self) -> DeliveryChannelType:
         return NotificationChannel.EMAIL
 
+    @override
     def can_handle(self, notification: NotificationRequest) -> bool:
         """Claim every notification.
 
@@ -82,6 +84,7 @@ class EmailChannelAdapter(ChannelAdapter[RenderableEmail]):
         """
         return True
 
+    @override
     async def transform(self, notification: NotificationRequest) -> RenderableEmail:
         details = notification.details
         renderer = self._renderers.get(details.kind) if details is not None else None
@@ -90,6 +93,7 @@ class EmailChannelAdapter(ChannelAdapter[RenderableEmail]):
             return PlainEmail(title=content.title, body=content.body, subject=content.email_subject)
         return await renderer(notification)
 
+    @override
     async def deliver(self, content: RenderableEmail, user_id: str) -> ChannelDeliveryStatus:
         if not settings.RESEND_API_KEY or not settings.EMAIL_UNSUBSCRIBE_SECRET:
             log.info(f"{LogTag.NOTIFICATION} Email skipped: ESP not configured")

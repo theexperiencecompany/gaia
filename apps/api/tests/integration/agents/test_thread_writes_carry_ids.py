@@ -13,15 +13,20 @@ from typing import TypedDict
 from langchain_core.messages import AnyMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.memory import InMemorySaver
-from langgraph.graph import END, StateGraph
+from langgraph.graph import END
 from langgraph.graph.state import CompiledStateGraph
 import pytest
 
 from app.agents.core.interruption import record_interruption
 from app.override.langgraph_bigtool.utils import State
+from tests.helpers import state_graph
 
 THREAD = "thread-ids"
 CONFIG: RunnableConfig = {"configurable": {"thread_id": THREAD}}
+
+
+def _write_nothing(state: State) -> dict[str, object]:
+    return {}
 
 
 class _TurnInput(TypedDict):
@@ -39,8 +44,8 @@ async def _ids(graph: CompiledStateGraph) -> list[str | None]:
 @pytest.fixture
 def thread_graph() -> CompiledStateGraph:
     """Build a checkpointed graph over GAIA's real State."""
-    builder = StateGraph(State)
-    builder.add_node("tools", lambda _state: {})
+    builder = state_graph(State)
+    builder.add_node("tools", _write_nothing)
     builder.set_entry_point("tools")
     return builder.compile(checkpointer=InMemorySaver())
 
@@ -58,9 +63,9 @@ class TestOutOfBandThreadWritesCarryIds:
     async def test_interruption_write_is_attributed_to_the_tool_node(self) -> None:
         # Without as_node the write inherits the model node that last wrote, so
         # the checkpoint would queue a tools re-entry on resume.
-        builder = StateGraph(State, input_schema=_TurnInput)
-        builder.add_node("tools", lambda _state: {})
-        builder.add_node("model", lambda _state: {})
+        builder = state_graph(State, input_schema=_TurnInput)
+        builder.add_node("tools", _write_nothing)
+        builder.add_node("model", _write_nothing)
         builder.set_entry_point("model")
         builder.add_edge("model", "tools")
         builder.add_edge("tools", END)

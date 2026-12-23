@@ -14,7 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 import json
 from pathlib import Path
-from typing import Annotated, TypeAliasType
+from typing import Annotated, TypeAliasType, cast
 
 from langchain_core.runnables.config import RunnableConfig
 from langchain_core.tools import tool
@@ -165,7 +165,7 @@ def _load_records(target: Path) -> tuple[list[JSONRecord], int, bool]:
 
     if text.lstrip()[:1] == "[":
         try:
-            data = json.loads(text)
+            data = cast("JSONValue", json.loads(text))
         except (json.JSONDecodeError, RecursionError, ValueError):
             # Array-shaped but unparseable — almost always the byte cap cut it off.
             # Signal truncation instead of re-parsing as JSONL (which would drop
@@ -184,7 +184,7 @@ def _load_records(target: Path) -> tuple[list[JSONRecord], int, bool]:
         if not line:
             continue
         try:
-            obj = json.loads(line)
+            obj = cast("JSONValue", json.loads(line))
         except (json.JSONDecodeError, RecursionError, ValueError):
             dropped += 1
             continue

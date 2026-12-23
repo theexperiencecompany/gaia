@@ -17,6 +17,7 @@ from app.constants.conversation import MADE_ARGUMENT_TEXT_LIMIT, MADE_ARGUMENT_T
 from app.models.conversation_log_models import MadeInApp
 from app.models.workflow_execution_models import parse_result
 from app.override.langgraph_bigtool.utils import State
+from app.utils.narrowing import is_json_object
 
 _JSON_OBJECT: TypeAdapter[dict[str, JsonValue]] = TypeAdapter(dict[str, JsonValue])
 # "id", "draft_id", "threadId": the keys an app names an id by.
@@ -52,7 +53,7 @@ def returned_ids_and_links(result: str) -> dict[str, str]:
     parsed = parse_result(result)
     if isinstance(parsed, str):
         return {}
-    if isinstance(parsed, dict) and _RESULT_DATA_KEY in parsed:
+    if is_json_object(parsed) and _RESULT_DATA_KEY in parsed:
         parsed = parsed[_RESULT_DATA_KEY]
     found: dict[str, str] = {}
     for path, value in _scalars(parsed):

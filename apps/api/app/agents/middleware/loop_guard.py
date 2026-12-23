@@ -19,7 +19,7 @@ from __future__ import annotations
 import asyncio
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable
-from typing import Any, TypedDict, cast
+from typing import Any, TypedDict, cast, override
 
 from langchain.agents.middleware import AgentMiddleware
 from langchain.agents.middleware.types import ToolCallRequest
@@ -138,6 +138,7 @@ class LoopGuardMiddleware(AgentMiddleware):
         self._max_tracked_runs = max_tracked_runs
         self._runs: OrderedDict[RunKey, _RunCounters] = OrderedDict()
 
+    @override
     async def awrap_tool_call(
         self,
         request: ToolCallRequest,

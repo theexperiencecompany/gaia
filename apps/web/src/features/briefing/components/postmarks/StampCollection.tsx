@@ -3,11 +3,11 @@
 import { Tooltip } from "@heroui/react";
 import type { Postmark } from "@shared/api/generated";
 import { foldedBrief } from "@shared/cards/brief";
+import { stampSheet } from "@shared/settings";
 import Image from "next/image";
 import { Focusable } from "react-aria-components";
 import { overlayVariants } from "@/components/shared/controlVariants";
 import { useGridColumnCount } from "../../hooks/useGridColumnCount";
-import { stampSheet } from "../../utils/stampSheet";
 import { BriefingFold } from "../BriefingFold";
 import { BriefTrigger } from "../BriefTrigger";
 import { PostmarkCard } from "./PostmarkCard";

@@ -15,7 +15,7 @@ import pytest
 from sentry_sdk.types import Event
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse
-from starlette.types import Receive, Scope, Send
+from starlette.types import Message, Receive, Scope, Send
 
 from app.api.v1.middleware.unhandled_exception import UnhandledExceptionMiddleware
 
@@ -98,12 +98,12 @@ async def test_the_request_body_still_reaches_the_app() -> None:
 
 async def test_a_scope_without_a_path_still_records_the_crash() -> None:
     """A raw ASGI scope need not carry path; reading it must not raise here."""
-    sent: list[dict[str, Any]] = []
+    sent: list[Message] = []
 
-    async def _send(message: dict[str, Any]) -> None:
+    async def _send(message: Message) -> None:
         sent.append(message)
 
-    async def _receive() -> dict[str, Any]:
+    async def _receive() -> Message:
         return {"type": "http.request"}
 
     with patch("app.api.v1.middleware.unhandled_exception.log") as mock_log:

@@ -27,10 +27,14 @@ MessageFieldLiteral = Literal[
     "attachments",
     "labels",
     "bucket",
+    "hints",
 ]
 
 # The Inbox desk's verdict on a message its own run fetched; carried whatever fields were asked for.
 DESK_BUCKET_FIELD: MessageFieldLiteral = "bucket"
+
+# Deterministic area hints a fetched message carries into the desk; a nudge, never a verdict.
+MAIL_HINT_FIELD: MessageFieldLiteral = "hints"
 
 # Gmail API / Composio / snake_case spellings models send for a projected field (prod: "date"
 # alone was 61 refused GMAIL_FETCH_MESSAGES calls), read as the field they name.
@@ -121,7 +125,7 @@ SUPPORT_SENDER = f"GAIA Support <{SUPPORT_EMAIL}>"
 # Notification and brief email; a self-host sends it from this mailbox at its own web domain.
 BRIEF_SENDER_NAME = "GAIA"
 BRIEF_SENDER_MAILBOX = "brief"
-#: GAIA Cloud's own mail domain: mail from it is GAIA's, never the user's work.
+#: GAIA Cloud's own mail domain.
 GAIA_MAIL_DOMAIN = "heygaia.io"
 
 

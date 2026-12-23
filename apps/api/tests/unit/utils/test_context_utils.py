@@ -3,7 +3,7 @@
 from concurrent.futures import TimeoutError as FuturesTimeout
 from datetime import UTC, datetime, timedelta
 import json
-from typing import Any
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from pydantic import BaseModel
@@ -13,6 +13,7 @@ from app.models.agent_config import ComposioAccountSelection
 from app.models.integration_models import UserToolNamespaces
 from app.services.composio.account_scope import PIN_ACCOUNT_MODIFIER, account_scope
 from app.utils.context_utils import execute_tool, fetch_all_providers, resolve_providers
+from tests.helpers import at
 
 # Patch targets — these are lazy (inline) imports inside the production code,
 # so we patch at the *source* module, not at app.utils.context_utils.
@@ -140,10 +141,10 @@ class TestExecuteTool:
         result = execute_tool("SOME_TOOL", {}, "user_123", output_model=_DatedOutputModel)
 
         json.dumps(result)
-        assert isinstance(result["run_at"], str)
+        assert isinstance(at(result, "run_at"), str)
         # Pydantic's JSON mode renders UTC with a Z suffix; parse it back to
         # compare instants rather than pin one spelling.
-        assert datetime.fromisoformat(result["run_at"].replace("Z", "+00:00")) == run_at
+        assert datetime.fromisoformat(at(result, "run_at").replace("Z", "+00:00")) == run_at
 
     @patch(_COMPOSIO_SERVICE_PATCH)
     def test_with_output_model_validation_fails_returns_raw_data(
@@ -255,7 +256,7 @@ class TestFetchAllProviders:
             def result(self, timeout: float | None = None) -> tuple[str, dict[str, Any] | None]:
                 if self._outcome is FuturesTimeout:
                     raise FuturesTimeout()
-                return self._outcome
+                return cast("tuple[str, dict[str, Any] | None]", self._outcome)
 
         def fake_submit(fn: Any, provider: str) -> _ImmediateFuture:
             if provider == "slow_provider":

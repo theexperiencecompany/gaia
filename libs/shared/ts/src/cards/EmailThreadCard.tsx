@@ -10,7 +10,7 @@ import {
 } from "@card-kit";
 import type { EmailThreadItem } from "../api/generated";
 import type { EmailThreadData } from "../chat";
-import { FIXED_LOCALE, formatInboxTime, YESTERDAY } from "../utils";
+import { FIXED_LOCALE, formatInboxTime, YESTERDAY } from "../utils/dateUtils";
 import { Gmail } from "./brand-icons";
 import { parseEmail } from "./parseEmail";
 

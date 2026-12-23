@@ -1,6 +1,9 @@
 import type { ChannelPlatform } from "@gaia/shared/types";
 import type { QuietHours } from "@shared/api/generated";
-import { channelPreferencesOptions, quietHoursOptions } from "@shared/settings";
+import {
+  channelPreferencesOptions,
+  quietHoursOptions,
+} from "@shared/settings/queries";
 import { queryOptions } from "@tanstack/react-query";
 
 import type { NotificationPlatform } from "@/features/notification/constants";

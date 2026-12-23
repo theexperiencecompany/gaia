@@ -6,7 +6,7 @@ import {
   type ToolDataMap,
 } from "@gaia/shared/chat";
 import { Redirect, useLocalSearchParams } from "expo-router";
-import { type ReactNode, useCallback, useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { useIntegrations } from "@/components/card-kit/app";
 import { SafeAreaView } from "@/components/safe-area-view";
@@ -40,7 +40,7 @@ function MeasuredCard({
   const card = useRef<View>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [overflow, setOverflow] = useState(0);
-  const measure = useCallback(() => {
+  const measure = () => {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       if (!card.current) return;
@@ -48,7 +48,7 @@ function MeasuredCard({
       setOverflow(px);
       onMeasured(name, px);
     }, MEASURE_AFTER_MS);
-  }, [name, onMeasured]);
+  };
   return (
     <View testID={`card-${name}`} style={{ gap: 8 }}>
       <Text
@@ -74,11 +74,8 @@ interface MeasuredCardProps {
 export default function CardGallery() {
   const { tool } = useLocalSearchParams<{ tool?: string }>();
   const [measured, setMeasured] = useState<Record<string, number>>({});
-  const onMeasured = useCallback(
-    (name: string, overflow: number) =>
-      setMeasured((current) => ({ ...current, [name]: overflow })),
-    [],
-  );
+  const onMeasured = (name: string, overflow: number) =>
+    setMeasured((current) => ({ ...current, [name]: overflow }));
   const { integrations } = useIntegrations();
   const needsKey = integrations.find(
     ({ authType, status }) => authType === "bearer" && status !== "connected",

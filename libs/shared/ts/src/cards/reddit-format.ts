@@ -1,4 +1,4 @@
-import { FIXED_LOCALE, formatRelativeDate } from "../utils";
+import { FIXED_LOCALE, formatRelativeDate } from "../utils/dateUtils";
 
 /** A post's age; past a week its date is read in UTC, so the server and the browser agree. */
 export function formatPostTime(timestamp: number): string {

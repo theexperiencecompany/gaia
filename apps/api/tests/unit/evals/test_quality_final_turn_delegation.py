@@ -18,6 +18,8 @@ from scripts.evals.core.types import Case, CaseRun
 from scripts.evals.suites import quality
 from scripts.evals.suites.quality import QUALITY_GATES, ChatTransport
 
+from tests.helpers import present
+
 HANDOFF: dict[str, object] = {
     "name": EXECUTOR_HANDOFF_TOOL,
     "args": {"task": "Pull the user's PostHog dashboards"},
@@ -52,12 +54,12 @@ def _run(final_turn_tool_calls: list[dict[str, object]]) -> CaseRun:
 
 @pytest.mark.regression
 def test_an_earlier_handoff_does_not_satisfy_the_final_turn() -> None:
-    assert QUALITY_GATES["final_turn_delegation"](_case(), _run([])) == 0.0
+    assert present(QUALITY_GATES["final_turn_delegation"])(_case(), _run([])) == 0.0
 
 
 @pytest.mark.regression
 def test_a_final_turn_handoff_passes() -> None:
-    assert QUALITY_GATES["final_turn_delegation"](_case(), _run([HANDOFF])) == 1.0
+    assert present(QUALITY_GATES["final_turn_delegation"])(_case(), _run([HANDOFF])) == 1.0
 
 
 @pytest.mark.regression

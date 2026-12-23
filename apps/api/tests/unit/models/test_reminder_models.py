@@ -5,7 +5,6 @@ from typing import Any
 
 from pydantic import ValidationError
 import pytest
-import time_machine
 
 from app.models.reminder_models import (
     CreateReminderRequest,
@@ -17,6 +16,7 @@ from app.models.reminder_models import (
     UpdateReminderRequest,
 )
 from app.models.scheduler_models import ScheduledTaskStatus
+from tests.helpers import present, unchecked
 
 # ---------------------------------------------------------------------------
 # ReminderStatus alias
@@ -48,15 +48,15 @@ class TestStaticReminderPayload:
 
     def test_missing_title(self):
         with pytest.raises(ValidationError):
-            StaticReminderPayload(body="Body")
+            unchecked(StaticReminderPayload)(body="Body")
 
     def test_missing_body(self):
         with pytest.raises(ValidationError):
-            StaticReminderPayload(title="Title")
+            unchecked(StaticReminderPayload)(title="Title")
 
     def test_missing_both(self):
         with pytest.raises(ValidationError):
-            StaticReminderPayload()
+            unchecked(StaticReminderPayload)()
 
 
 # ---------------------------------------------------------------------------
@@ -100,7 +100,7 @@ class TestReminderModel:
         kolkata = timezone(timedelta(hours=5, minutes=30))
         aware = datetime(2030, 1, 1, 12, 0, 0, tzinfo=kolkata)
         m = ReminderModel(**self._base_data(scheduled_at=aware))
-        assert m.scheduled_at.utcoffset() == timedelta(hours=5, minutes=30)
+        assert present(m.scheduled_at).utcoffset() == timedelta(hours=5, minutes=30)
 
     def test_a_reminder_with_no_scheduled_at_stays_without_one(self):
         m = ReminderModel(**self._base_data(scheduled_at=None))
@@ -146,7 +146,7 @@ class TestCreateReminderRequest:
             payload=StaticReminderPayload(title="T", body="B"),
             scheduled_at=future_naive,
         )
-        assert m.scheduled_at.tzinfo is not None
+        assert present(m.scheduled_at).tzinfo is not None
 
     def test_valid_cron_repeat(self):
         m = CreateReminderRequest(
@@ -291,13 +291,10 @@ class TestCreateReminderToolRequestConversion:
         return data
 
     def test_basic_conversion_no_schedule(self):
-        """The agent's path passes stop_after=None explicitly; it still gets the six-month cutoff."""
-        now = datetime.now(UTC)
-        with time_machine.travel(now, tick=False):
-            result = CreateReminderToolRequest(**self._base_data()).to_create_reminder_request()
+        result = CreateReminderToolRequest(**self._base_data()).to_create_reminder_request()
         assert isinstance(result, CreateReminderRequest)
         assert result.scheduled_at is None
-        assert result.stop_after == now + timedelta(days=180)
+        assert result.stop_after is None
 
     def test_source_conversation_id_is_threaded_through(self):
         # The originating chat captured at the tool boundary must survive the
@@ -343,7 +340,7 @@ class TestCreateReminderToolRequestConversion:
             )
         )
         result = m.to_create_reminder_request()
-        offset = result.stop_after.utcoffset()
+        offset = present(result.stop_after).utcoffset()
         assert offset == timedelta(hours=3)
 
     def test_conversion_preserves_all_fields(self):
@@ -433,12 +430,12 @@ class TestUpdateReminderRequest:
     def test_naive_scheduled_at_becomes_utc(self):
         future_naive = datetime(2030, 6, 15, 12, 0, 0)
         m = UpdateReminderRequest(scheduled_at=future_naive)
-        assert m.scheduled_at.tzinfo is not None
+        assert present(m.scheduled_at).tzinfo is not None
 
     def test_naive_stop_after_becomes_utc(self):
         future_naive = datetime(2030, 6, 15, 12, 0, 0)
         m = UpdateReminderRequest(stop_after=future_naive)
-        assert m.stop_after.tzinfo is not None
+        assert present(m.stop_after).tzinfo is not None
 
     def test_serializer_datetime_to_iso(self):
         future = datetime.now(UTC) + timedelta(days=30)

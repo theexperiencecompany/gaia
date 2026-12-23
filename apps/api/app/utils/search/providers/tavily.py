@@ -4,6 +4,7 @@ Uniquely returns an LLM-ready answer and inline images alongside results.
 """
 
 import asyncio
+from typing import override
 
 from pydantic import BaseModel, ConfigDict, Field
 from tavily import TavilyClient
@@ -50,6 +51,7 @@ class TavilyProvider(CredentialSearchProvider):
     name = "tavily"
     monthly_free_limit = 1_000
 
+    @override
     async def search(self, query: str, count: int) -> SearchResponse:
         """Query Tavily (off the event loop) and map results to the shared shape."""
         api_key = await self._credential()

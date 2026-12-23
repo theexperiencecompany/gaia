@@ -1,4 +1,4 @@
-import { platformLinksOptions } from "@shared/settings";
+import { platformLinksOptions } from "@shared/settings/queries";
 import { queryOptions } from "@tanstack/react-query";
 
 import type { BotPlatform } from "@/config/botPlatforms";

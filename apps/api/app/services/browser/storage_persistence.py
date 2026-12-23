@@ -9,6 +9,7 @@ counts and the domain.
 
 from datetime import datetime
 import json
+from typing import cast
 
 from cryptography.fernet import Fernet, InvalidToken
 from playwright.sync_api import StorageState, StorageStateCookie
@@ -56,7 +57,7 @@ def _encrypt_state(state: StorageState) -> str:
 
 
 def _decrypt_state(blob: str) -> StorageState:
-    decrypted: StorageState = json.loads(_get_cipher().decrypt(blob.encode()).decode())
+    decrypted = cast("StorageState", json.loads(_get_cipher().decrypt(blob.encode()).decode()))
     return decrypted
 
 

@@ -3,7 +3,7 @@ import { approvalsApi, toast } from "@card-kit/app";
 import { ShieldIcon } from "@icons";
 import { useState } from "react";
 import type { ApprovalDecision, ApprovalRequestData } from "../chat";
-import { isSettledOutcome } from "../chat";
+import { isSettledOutcome } from "../chat/batchOutcome";
 import { ApprovalRequestCard } from "./ApprovalRequestCard";
 import { ApprovalReviewSheet } from "./ApprovalReviewSheet";
 import { DraftedWorkflowCard } from "./DraftedWorkflowCard";

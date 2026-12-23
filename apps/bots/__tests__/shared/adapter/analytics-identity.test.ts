@@ -20,6 +20,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const PLATFORM_USER_ID = "123456789";
 const PLATFORM_DISTINCT_ID = "discord:123456789";
 const GAIA_USER_ID = "68f0a1b2c3d4e5f6a7b8c9d0";
+const OTHER_GAIA_USER_ID = "68f0a1b2c3d4e5f6a7b8c9d1";
 
 /** Concrete adapter exposing the protected identity helpers to the test. */
 class TestAdapter extends BaseBotAdapter {
@@ -144,6 +145,57 @@ describe("BaseBotAdapter.resolveDistinctId", () => {
     expect(analytics.alias).toHaveBeenCalledTimes(1);
     // ...and the cache spares the link lookup on every subsequent event.
     expect(checkAuthStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it("follows a user who relinks to another account, without merging the two", async () => {
+    vi.useFakeTimers();
+    const answer = (user_id?: string) => ({
+      authenticated: user_id !== undefined,
+      platform: "discord",
+      platform_user_id: PLATFORM_USER_ID,
+      user_id,
+    });
+    const checkAuthStatus = vi
+      .fn()
+      .mockResolvedValueOnce(answer(GAIA_USER_ID))
+      .mockResolvedValueOnce(answer(OTHER_GAIA_USER_ID));
+    const { adapter, analytics } = setup(checkAuthStatus);
+    await expect(adapter.resolve(PLATFORM_USER_ID)).resolves.toBe(GAIA_USER_ID);
+
+    await vi.advanceTimersByTimeAsync(10 * 60_000 - 1);
+    await expect(adapter.resolve(PLATFORM_USER_ID)).resolves.toBe(GAIA_USER_ID);
+    expect(checkAuthStatus).toHaveBeenCalledTimes(1);
+
+    // The event that finds the id old does not wait for the new one; the next has it.
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(adapter.resolve(PLATFORM_USER_ID)).resolves.toBe(GAIA_USER_ID);
+    await vi.advanceTimersByTimeAsync(0);
+    await expect(adapter.resolve(PLATFORM_USER_ID)).resolves.toBe(
+      OTHER_GAIA_USER_ID,
+    );
+    expect(analytics.alias).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
+  it("drops the old account as soon as a link check sees the user unlinked", async () => {
+    const status = { platform: "discord", platform_user_id: PLATFORM_USER_ID };
+    const { adapter } = setup(
+      vi
+        .fn()
+        .mockResolvedValueOnce({
+          ...status,
+          authenticated: true,
+          user_id: GAIA_USER_ID,
+        })
+        .mockResolvedValue({ ...status, authenticated: false }),
+    );
+    await adapter.resolve(PLATFORM_USER_ID);
+
+    await adapter.link(PLATFORM_USER_ID);
+
+    await expect(adapter.resolve(PLATFORM_USER_ID)).resolves.toBe(
+      PLATFORM_DISTINCT_ID,
+    );
   });
 
   it("falls back to the platform id while the account is unlinked", async () => {

@@ -37,9 +37,8 @@ export function useAddCommunityIntegration({
       else if (status !== "dismissed") toast.error(`Couldn't connect ${name}`);
     } catch {
       toast.error(`Couldn't add ${name}, please try again`);
-    } finally {
-      setIsAdding(false);
     }
+    setIsAdding(false);
   };
   return { isAdding, add };
 }

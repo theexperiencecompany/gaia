@@ -16,6 +16,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from typing import cast
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -158,7 +159,8 @@ def parse_locales(text: str) -> tuple[tuple[str, ...], str]:
     default = re.search(r'export const defaultLocale: Locale = "([^"]+)"', text)
     if not listed or not default:
         raise SystemExit(f"indexnow: cannot read locales / defaultLocale from {LOCALE_CONFIG}")
-    return tuple(re.findall(r'"([^"]+)"', listed.group(1))), default.group(1)
+    locales = cast("list[str]", re.findall(r'"([^"]+)"', listed.group(1)))
+    return tuple(locales), cast("str", default.group(1))
 
 
 def read_key(root: Path) -> str:
@@ -185,7 +187,7 @@ def _overlay_at(repo: Repo, rev: str | None, path: str) -> dict[str, object]:
         return {}
     if not isinstance(data, dict):
         raise SystemExit(f"indexnow: {path} at {rev} is not a JSON object keyed by slug")
-    return data
+    return cast("dict[str, object]", data)
 
 
 def _slugs_at(repo: Repo, rev: str | None, path: str) -> set[str]:
@@ -195,14 +197,14 @@ def _slugs_at(repo: Repo, rev: str | None, path: str) -> set[str]:
         return set()
     if not isinstance(data, list) or not all(isinstance(slug, str) for slug in data):
         raise SystemExit(f"indexnow: {path} at {rev} is not a JSON list of slugs")
-    return set(data)
+    return set(cast("list[str]", data))
 
 
 def _blog_slug(repo: Repo, rev: str | None, path: str, stem: str) -> str | None:
     if rev is None:
         return None
     match = FRONTMATTER_SLUG.search(repo.show(rev, path))
-    return match.group(1) if match else stem
+    return cast("str", match.group(1)) if match else stem
 
 
 def _route_of(feature: str) -> tuple[str, bool]:

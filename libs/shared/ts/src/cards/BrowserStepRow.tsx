@@ -42,7 +42,7 @@ export function BrowserStepRow({ step }: { step: BrowserStepSnapshot }) {
             src={screenshot}
             alt={`Step ${step.index} screenshot`}
             width={1280}
-            height={720}
+            height={800}
             className="h-auto w-full transition group-hover:opacity-90"
           />
         </Press>

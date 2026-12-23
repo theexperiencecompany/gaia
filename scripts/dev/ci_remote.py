@@ -54,6 +54,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from fnmatch import fnmatch
+from functools import cache
 from http import HTTPStatus
 import io
 import json
@@ -80,6 +81,8 @@ from lib.mutation_report import failures_beside_runner_fault, runner_fault, spli
 SCHEMA_VERSION = 2
 MAX_CHECK_PAGES = 6  # 100/page -> up to 600 check runs; plenty for any PR
 MAX_PARALLEL_FETCHES = 8
+# The required status gitea-mq posts on a PR in its queue.
+QUEUE_CHECK = "gitea-mq"
 TRUNK = "master"
 VERDICT_RELIST_ATTEMPTS = 3
 VERDICT_PREFIX = "verdict-"
@@ -473,11 +476,17 @@ def displayed_name(job_id: str, job: dict) -> str:
     return job_id if name.startswith("${{") else name
 
 
+@cache
+def read_workflow(path: Path) -> dict:
+    """Parse a workflow file, once per process: all of them take over a second, and a watch asks every poll."""
+    return yaml.safe_load(path.read_text()) or {}
+
+
 def workflows_running_jobs(names: set[str] | frozenset[str]) -> frozenset[str]:
     """Return the workflow files (repo-relative) that define a job displayed under one of names."""
     paths: set[str] = set()
     for path in sorted(WORKFLOWS_DIR.glob("*.y*ml")):
-        jobs = (yaml.safe_load(path.read_text()) or {}).get("jobs") or {}
+        jobs = read_workflow(path).get("jobs") or {}
         if any(displayed_name(job_id, job) in names for job_id, job in jobs.items()):
             paths.add(path.relative_to(REPO_ROOT).as_posix())
     return frozenset(paths)
@@ -485,7 +494,7 @@ def workflows_running_jobs(names: set[str] | frozenset[str]) -> frozenset[str]:
 
 def runs_on_push_to(workflow: str, branch: str) -> bool:
     """Return whether a push to branch triggers workflow (repo-relative path)."""
-    doc = yaml.safe_load((REPO_ROOT / workflow).read_text()) or {}
+    doc = read_workflow(REPO_ROOT / workflow)
     triggers = doc.get(True, doc.get("on")) or {}  # YAML 1.1 reads the bare key `on` as True
     if isinstance(triggers, str | list):
         return "push" in triggers
@@ -1618,7 +1627,9 @@ def snapshot_once(repo: Repo, target: Target, with_stack: bool) -> tuple[dict, i
     ]
     # quality-gate is only created once every lane it needs has finished, so a
     # head whose lanes are all done can still be waiting on it.
-    report["unreported_required"] = sorted(gate.required - {c["name"] for c in checks})
+    # The queue reports its own check only on a PR it has taken, so its silence is not a wait.
+    reported = {c["name"] for c in checks} | {QUEUE_CHECK}
+    report["unreported_required"] = sorted(gate.required - reported)
     report["gate_runs"] = len(gate.run_ids)
     # On a push past its gate, what still runs is the deploy, rollback included.
     report["gate_passed"] = (

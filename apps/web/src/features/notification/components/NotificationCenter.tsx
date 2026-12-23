@@ -2,15 +2,17 @@
 
 import { Badge, Popover, Spinner, Tabs, Tooltip } from "@heroui/react";
 import { NotificationIcon } from "@icons";
-import { NotificationCard } from "@shared/cards/NotificationCard";
 import { formatDay } from "@shared/utils";
-import { useMemo, useState } from "react";
+import dynamic from "next/dynamic";
+import { useEffect, useMemo, useState } from "react";
 import { overlayVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { tabsVariants } from "@/components/shared/tabsVariants";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useNotifications } from "@/features/notification/hooks/useNotifications";
 import { track } from "@/lib/analytics";
+import { whenIdle } from "@/lib/idle";
 import { NotificationStatus } from "../../../types/features/notificationTypes";
 import { NotificationConnectBanner } from "./NotificationConnectBanner";
 import { NotificationsEmptyState } from "./NotificationsEmptyState";
@@ -19,6 +21,16 @@ import { UnreadCountChip } from "./UnreadCountChip";
 interface NotificationCenterProps {
   className?: string;
 }
+
+// The bell sits in every page header; its cards (markdown, whole briefings) load once the page is idle.
+const loadCard = () =>
+  import("@shared/cards/NotificationCard").then(
+    (module) => module.NotificationCard,
+  );
+const NotificationCard = dynamic(loadCard, {
+  ssr: false,
+  loading: () => <Skeleton className="h-20 w-full rounded-2xl bg-zinc-800" />,
+});
 
 const PANEL_TABS = tabsVariants({
   variant: "solid",
@@ -32,6 +44,10 @@ export function NotificationCenter({
 }: NotificationCenterProps) {
   const [activeTab, setActiveTab] = useState<"unread" | "all">("unread");
   const [isMarkingAllRead, setIsMarkingAllRead] = useState(false);
+
+  useEffect(() => {
+    whenIdle(loadCard, { timeoutMs: 10_000, fallbackDelayMs: 4_000 });
+  }, []);
 
   const notificationOptions = useMemo(
     () => ({

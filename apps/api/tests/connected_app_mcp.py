@@ -1,6 +1,6 @@
 """Drive the connected-app MCP server with the real MCP client, signed in as an injected app."""
 
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncGenerator, Generator
 from contextlib import asynccontextmanager, contextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -62,7 +62,7 @@ def mcp_test_app(principal: ConnectedAppPrincipal) -> FastAPI:
 
 
 @asynccontextmanager
-async def mcp_client_session(principal: ConnectedAppPrincipal) -> AsyncIterator[ClientSession]:
+async def mcp_client_session(principal: ConnectedAppPrincipal) -> AsyncGenerator[ClientSession]:
     """Connect the real MCP client to the real server, signed in as principal."""
     app = mcp_test_app(principal)
     async with (
@@ -91,7 +91,7 @@ def _sandbox_callback() -> Request:
 
 
 @contextmanager
-def sandbox_scripting(*calls: dict[str, object]) -> Iterator[list[SandboxExecuteResponse]]:
+def sandbox_scripting(*calls: dict[str, object]) -> Generator[list[SandboxExecuteResponse]]:
     """Run each script in a stand-in sandbox whose gaia client sends calls to the real execute route.
 
     Each call is the client's request body, sent with the token the script was started with and
@@ -116,7 +116,7 @@ def sandbox_scripting(*calls: dict[str, object]) -> Iterator[list[SandboxExecute
     )
 
     @asynccontextmanager
-    async def acquire(user_id: str, *, lifetime_seconds: int) -> AsyncIterator[SimpleNamespace]:
+    async def acquire(user_id: str, *, lifetime_seconds: int) -> AsyncGenerator[SimpleNamespace]:
         del user_id, lifetime_seconds
         yield sandbox
 

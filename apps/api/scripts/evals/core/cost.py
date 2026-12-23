@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
 import threading
+from typing import override
 
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.outputs import LLMResult
@@ -47,7 +48,7 @@ class EvalCostTracker(BaseCallbackHandler):
         self._provider = provider
 
     @contextmanager
-    def case_scope(self, case_id: str) -> Iterator[None]:
+    def case_scope(self, case_id: str) -> Generator[None]:
         """Meter everything spent inside this block against case_id."""
         token = _CURRENT_CASE.set(case_id)
         try:
@@ -94,6 +95,7 @@ class EvalCostTracker(BaseCallbackHandler):
         with self._lock:
             return sum(self.cost_usd(p) for p in self.providers)
 
+    @override
     def on_llm_end(self, response: LLMResult, **_kwargs: object) -> None:
         provider = self._provider or "opencode"
         usage = (response.llm_output or {}).get("usage_metadata") or (

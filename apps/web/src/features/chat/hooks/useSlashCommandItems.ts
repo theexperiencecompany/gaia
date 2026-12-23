@@ -1,6 +1,6 @@
 "use client";
 
-import { formatToolName } from "@shared/utils";
+import { matchesToolSearch } from "@shared/tool-utils";
 import { useEffect, useMemo } from "react";
 import type { VirtualItemType } from "@/features/chat/components/composer/virtualItemTypes";
 import type { SlashCommandMatch } from "@/features/chat/hooks/useSlashCommands";
@@ -62,12 +62,8 @@ export function useSlashCommandItems({
 
     // Filter by search query (when opened via button or slash command)
     if (searchQuery.trim()) {
-      const query = searchQuery.toLowerCase();
-      return filtered.filter(
-        (match) =>
-          formatToolName(match.tool.name).toLowerCase().includes(query) ||
-          match.tool.category.toLowerCase().includes(query) ||
-          match.tool.display_name?.toLowerCase().includes(query),
+      return filtered.filter(({ tool }) =>
+        matchesToolSearch(tool, searchQuery),
       );
     }
 

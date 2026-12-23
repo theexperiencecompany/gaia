@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
@@ -9,6 +10,7 @@ from langchain_core.tools import BaseTool
 import pytest
 
 from app.agents.core.subagents.subagent_runner import subagent_row_id
+from tests.helpers import last_await
 
 MODULE = "app.agents.middleware.subagent"
 ACTIVATION = "app.agents.core.subagents.integration_activation"
@@ -23,7 +25,7 @@ def _make_middleware(**kwargs):
     """Create SubagentMiddleware with default test wiring."""
     from app.agents.middleware.subagent import SubagentMiddleware, SubagentMiddlewareConfig
 
-    defaults = {
+    defaults: dict[str, Any] = {
         "llm": None,
         "available_tools": [],
         "tool_registry": None,
@@ -95,6 +97,7 @@ def _context_harness(spawn_configurable=None):
         captured.identity = identity
         captured.lane = lane
         captured.thread = thread
+        captured.turn = turn
         return captured.spawn_config
 
     async def build_initial_messages(*, system_message, agent_name, task, seed):
@@ -147,6 +150,7 @@ class TestSubagentMiddlewareInit:
             "context",
             "background",
             "integration_ids",
+            "apps_read_only",
         }
         assert "spawn_subagent" in mw._excluded_tools
 
@@ -281,7 +285,7 @@ class TestSpawnSubagentTool:
                 integration_ids=["gmail", "googlecalendar"],
             )
 
-        assert build.await_args.kwargs["integration_ids"] == ["gmail", "googlecalendar"]
+        assert last_await(build).kwargs["integration_ids"] == ["gmail", "googlecalendar"]
 
     async def test_unexpected_failure_becomes_a_tool_error(self):
         mw = _ready_middleware()
@@ -516,6 +520,56 @@ class TestBuildDelegation:
         assert h.task == "Context:\nthe user's notes\n\nTask:\ndraw the flowchart"
         assert delegation.ctx.initial_state["selected_tool_ids"] == ["create_flowchart"]
 
+    async def test_a_reader_spawn_is_apps_read_only(self):
+        mw = _ready_middleware()
+        parent = _make_spawn_config()["configurable"]
+        with _context_harness() as h:
+            await mw.build_delegation(
+                task="read slack",
+                context="",
+                parent_configurable=parent,
+                tool_call_id="call_abc",
+                inherited_tool_names=None,
+                apps_read_only=True,
+            )
+
+        assert h.turn is not None and h.turn.apps_read_only is True
+
+    async def test_a_regular_spawn_is_not_apps_read_only_by_default(self):
+        mw = _ready_middleware()
+        parent = _make_spawn_config()["configurable"]
+        with _context_harness() as h:
+            await mw.build_delegation(
+                task="handle records",
+                context="",
+                parent_configurable=parent,
+                tool_call_id="call_abc",
+                inherited_tool_names=None,
+            )
+
+        assert h.turn is not None and h.turn.apps_read_only is False
+
+    async def test_the_spawn_tool_defaults_to_writable_apps(self):
+        mw = _ready_middleware()
+        with _context_harness() as h, _spawn_harness(outcomes=[_done("ok")]):
+            await mw.tools[0].coroutine(
+                task="handle records",
+                tool_call_id="call_abc",
+                selected_tool_ids=[],
+                config=_make_spawn_config(),
+            )
+
+        assert h.turn is not None and h.turn.apps_read_only is False
+
+    async def test_build_context_defaults_to_writable_apps(self):
+        mw = _ready_middleware()
+        with _context_harness() as h:
+            await mw._build_context(
+                "handle records", "", _make_spawn_config()["configurable"], "call_abc", []
+            )
+
+        assert h.turn is not None and h.turn.apps_read_only is False
+
     async def test_listed_integrations_are_active_before_the_spawn_starts(self):
         """A spawn given integration_ids opens with each one activated, as if it had called it."""
         from app.agents.core.subagents import integration_activation
@@ -541,7 +595,7 @@ class TestBuildDelegation:
             )
 
         load.assert_awaited_once()
-        assert load.await_args.args[:2] == ("gmail", parent)
+        assert last_await(load).args[:2] == ("gmail", parent)
         call_message, result = delegation.ctx.initial_state["messages"][-2:]
         assert isinstance(call_message, AIMessage) and isinstance(result, ToolMessage)
         # The spawn's own turn says nothing; it only calls the tool, as a model would.
@@ -696,7 +750,7 @@ class TestLargeResultsPointToSpawns:
     async def test_a_large_result_in_content_blocks_gets_the_hint_as_a_text_block(self):
         from app.agents.prompts import spawn_subagent_prompts
 
-        blocks = [{"type": "text", "text": "y" * 30_000}]
+        blocks: list[str | dict] = [{"type": "text", "text": "y" * 30_000}]
         wrapped = await self._wrap(ToolMessage(content=blocks, tool_call_id="c1"))
 
         assert wrapped.content[0] == blocks[0]

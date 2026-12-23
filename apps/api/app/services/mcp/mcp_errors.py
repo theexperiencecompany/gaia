@@ -44,7 +44,7 @@ class StepUpAuthRequiredError(Exception):
     Per MCP spec, this triggers re-authorization with additional scopes.
     """
 
-    def __init__(self, integration_id: str, required_scopes: list[str]):
+    def __init__(self, integration_id: str, required_scopes: list[str]) -> None:
         self.integration_id = integration_id
         self.required_scopes = required_scopes
         super().__init__(f"Step-up authorization required for {integration_id}: {required_scopes}")

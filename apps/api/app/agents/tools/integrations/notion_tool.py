@@ -11,7 +11,6 @@ Note: Errors are raised as exceptions - Composio wraps responses automatically.
 
 from typing import Literal
 
-from composio import Composio
 from composio.types import ExecuteRequestFn
 from pydantic import BaseModel
 
@@ -48,6 +47,7 @@ from app.models.notion_models import (
     MovePageInput,
 )
 from app.services.composio.account_scope import scoped_connected_account_id
+from app.services.composio.langchain_composio_service import ComposioClient
 from app.services.composio.proxy_client import ProxyRequest, proxy_request_sync
 from app.templates.docstrings.notion_tool_docs import (
     FETCH_DATA_DOC,
@@ -72,7 +72,7 @@ _SEARCH_OBJECT: dict[Literal["databases", "pages"], Literal["page", "database"]]
 
 
 def _execute_notion_action(
-    composio: Composio,
+    composio: ComposioClient,
     slug: str,
     arguments: BaseModel,
     auth_credentials: CustomToolAuthCredentials,
@@ -130,7 +130,7 @@ def _move_page(request: MovePageInput, user_id: str) -> dict[str, object]:
 
 
 def _fetch_page_title(
-    composio: Composio,
+    composio: ComposioClient,
     page_id: str,
     auth_credentials: CustomToolAuthCredentials,
 ) -> str:
@@ -153,7 +153,7 @@ def _fetch_page_title(
 
 
 def _fetch_page_blocks(
-    composio: Composio,
+    composio: ComposioClient,
     request: FetchPageAsMarkdownInput,
     auth_credentials: CustomToolAuthCredentials,
 ) -> list[NotionBlock]:
@@ -175,7 +175,7 @@ def _fetch_page_blocks(
 
 
 def _fetch_page_as_markdown(
-    composio: Composio,
+    composio: ComposioClient,
     request: FetchPageAsMarkdownInput,
     auth_credentials: CustomToolAuthCredentials,
 ) -> dict[str, object]:
@@ -195,7 +195,7 @@ def _fetch_page_as_markdown(
 
 
 def _append_table_block(
-    composio: Composio,
+    composio: ComposioClient,
     request: InsertMarkdownInput,
     block: NotionTableBlock,
     auth_credentials: CustomToolAuthCredentials,
@@ -221,7 +221,7 @@ def _append_table_block(
 
 
 def _append_content_block(
-    composio: Composio,
+    composio: ComposioClient,
     request: InsertMarkdownInput,
     block: NotionPageContentBlock,
     after: str | None,
@@ -241,7 +241,7 @@ def _append_content_block(
 
 
 def _insert_markdown(
-    composio: Composio,
+    composio: ComposioClient,
     request: InsertMarkdownInput,
     auth_credentials: CustomToolAuthCredentials,
 ) -> dict[str, object]:
@@ -351,7 +351,7 @@ def _fetch_data(
     return {"values": values, "count": len(values), "has_more": has_more}
 
 
-def register_notion_custom_tools(composio: Composio) -> list[str]:
+def register_notion_custom_tools(composio: ComposioClient) -> list[str]:
     """Register Notion tools as Composio custom tools."""
 
     @composio.tools.custom_tool(toolkit="NOTION")

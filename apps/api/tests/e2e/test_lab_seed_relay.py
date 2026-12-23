@@ -21,6 +21,7 @@ from tests.e2e._harness.agent_lab import lab_world, token_from_seeded_env
 from tests.e2e._harness.fake_sandbox import FakeAsyncSandbox
 from tests.e2e._harness.fake_todos import InMemoryTodos
 from tests.factories import stable_object_id
+from tests.helpers import last_await
 
 TODO_ID = stable_object_id("t1")
 
@@ -71,7 +72,7 @@ async def test_claude_hook_push_wakes_the_todo_that_launched_the_run(
 
     assert response.status_code == 202, response.text
     assert response.json() == {"ok": True, "run_id": lab.run_id}
-    _, job, todo_id, origin = enqueue.await_args.args
+    _, job, todo_id, origin = last_await(enqueue).args
     assert (job, todo_id) == ("execute_tracked_todo", TODO_ID)
     assert origin.trigger_name == SANDBOX_RUN_TRIGGER
     assert origin.payload == {"kind": hook_body["hook_event_name"], "event": hook_body}
@@ -96,7 +97,7 @@ async def test_opencode_plugin_push_wakes_the_todo(client: AsyncClient) -> None:
         )
 
     assert response.status_code == 202, response.text
-    assert enqueue.await_args.args[3].payload == {"kind": "permission", "event": plugin_body}
+    assert last_await(enqueue).args[3].payload == {"kind": "permission", "event": plugin_body}
 
 
 @pytest.mark.usefixtures("fake_redis")

@@ -74,7 +74,7 @@ from math import isfinite
 import os
 from pathlib import Path
 import sys
-from typing import TYPE_CHECKING, TextIO, TypedDict
+from typing import TYPE_CHECKING, TextIO, TypedDict, override
 
 from loguru import logger
 
@@ -653,6 +653,7 @@ class _InterceptHandler(logging.Handler):
     that escapes the sink.
     """
 
+    @override
     def emit(self, record: logging.LogRecord) -> None:
         level: str | int
         try:

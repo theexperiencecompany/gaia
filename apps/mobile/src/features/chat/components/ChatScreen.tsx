@@ -4,7 +4,7 @@ import {
   sendingLoadingRow,
 } from "@gaia/shared/conversation";
 import { getRandomThinkingMessage } from "@gaia/shared/utils";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Keyboard, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useConversationListStore } from "@/features/chat/chat-stores";
@@ -54,7 +54,7 @@ export function ChatScreen() {
   useOpenConversation(activeId);
   const { view, sends } = useLiveConversation(activeId);
 
-  const loading = useMemo(() => sendingLoadingRow(view, sends), [view, sends]);
+  const loading = sendingLoadingRow(view, sends);
   // One playful line per thinking phase, not a new one per frame.
   const thinkingPhase = loading.status === DISPLAY_STATE.THINKING;
   const [thinkingLine, setThinkingLine] = useState(() =>
@@ -70,70 +70,62 @@ export function ChatScreen() {
         : DISPLAY_STATUS_TEXT[loading.status]))
     : null;
 
-  const rows = useMemo(() => {
-    const base = composeChatRows(view, sends, new Date());
-    return withLoadingStatus(base, statusText);
-  }, [statusText, sends, view]);
+  const rows = withLoadingStatus(
+    composeChatRows(view, sends, new Date()),
+    statusText,
+  );
 
   const title = useConversationListStore(
     ({ conversations }) =>
       conversations.find(({ id }) => id === activeId)?.title ?? null,
   );
 
-  const handleSend = useCallback(() => {
+  const handleSend = () => {
     const text = draft.trim();
-    const { replyTo, setReplyTo, attachments, setAttachments } =
+    const { replyTo, setReplyTo, attachments, setAttachments, tool, setTool } =
       useDraftStore.getState();
     const files = attachments.flatMap(({ uploaded }) => uploaded ?? []);
-    if (!text && files.length === 0) return;
+    if (!text && files.length === 0 && !tool) return;
     setDraft("");
     setReplyTo(null);
     setAttachments(() => []);
-    sendMessage(activeId, text, replyTo, files);
-  }, [activeId, draft, setDraft]);
+    setTool(null);
+    sendMessage(activeId, { text, replyTo, files, tool });
+  };
 
-  const handleStop = useCallback(() => {
+  const handleStop = () => {
     if (!activeId) return;
     void stopConversation(activeId).catch((error: unknown) => {
       console.warn("[chat] stop failed:", error);
     });
-  }, [activeId]);
+  };
 
-  const handleRetry = useCallback(
-    (rowId: string) => {
-      if (!activeId) return;
-      void retryMessage(activeId, rowId).catch((error: unknown) => {
-        console.warn("[chat] retry failed:", error);
-      });
-    },
-    [activeId],
-  );
+  const handleRetry = (rowId: string) => {
+    if (!activeId) return;
+    void retryMessage(activeId, rowId).catch((error: unknown) => {
+      console.warn("[chat] retry failed:", error);
+    });
+  };
 
-  const handleFollowUp = useCallback(
-    (action: string) => {
-      setDraft(action);
-      requestAnimationFrame(() => inputRef.current?.focus());
-    },
-    [setDraft],
-  );
+  const handleFollowUp = (action: string) => {
+    setDraft(action);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  };
 
-  const handleNewChat = useCallback(() => {
+  const handleNewChat = () => {
     Keyboard.dismiss();
     showConversation(null);
     setDrawerOpen(false);
     setDraft("");
     requestAnimationFrame(() => inputRef.current?.focus());
-  }, [setDraft]);
+  };
 
-  const handleSelectChat = useCallback(
-    (id: string) => {
-      Keyboard.dismiss();
-      showConversation(id);
-      setDrawerOpen(false);
-      setDraft("");
-    },
-    [setDraft],
-  );
+  const handleSelectChat = (id: string) => {
+    Keyboard.dismiss();
+    showConversation(id);
+    setDrawerOpen(false);
+    setDraft("");
+  };
 
   if (!session) return null;
 

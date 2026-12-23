@@ -7,9 +7,9 @@ import {
   type ApprovalRequestData,
   approvalAgeSeconds,
   formatApprovalAge,
-  isSettledOutcome,
-} from "../chat";
-import { flattenArgsPreview } from "../utils";
+} from "../chat/approvals";
+import { isSettledOutcome } from "../chat/batchOutcome";
+import { flattenArgsPreview } from "../utils/argsPreview";
 
 interface SheetDecision {
   decision: ApprovalDecision;

@@ -28,23 +28,6 @@ def generate_trigger_specific_guidance(trigger_config: TriggerConfig | None) -> 
 
     trigger_type = trigger_config.type
 
-    if trigger_type == "email":
-        return """
-**EMAIL TRIGGER - IMPORTANT:**
-- The triggering email (sender, subject, content) is ALREADY AVAILABLE during execution
-- DO NOT create steps to fetch, search, or retrieve the triggering email
-- DO NOT use: fetch_gmail_messages, search_gmail_messages, get_email_thread for the trigger email
-- FOCUS ON: Actions to take BASED ON the email content (reply, forward, create tasks, etc.)
-- Example good steps: compose_email (reply), create_calendar_event (meeting), create_reminder (follow-up)
-- The LLM will automatically understand the email content and extract relevant information
-"""
-    if trigger_type == "calendar":
-        return """
-**CALENDAR TRIGGER - IMPORTANT:**
-- The triggering calendar event details are ALREADY AVAILABLE during execution
-- DO NOT create steps to fetch or search for the triggering event
-- FOCUS ON: Actions to take BASED ON the event (notifications, preparations, follow-ups)
-"""
     if trigger_type == "schedule":
         return """
 **SCHEDULED TRIGGER:**

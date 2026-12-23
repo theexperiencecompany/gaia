@@ -18,7 +18,7 @@ from contextlib import suppress
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import threading
-from typing import Any
+from typing import Any, override
 
 from langchain_openrouter import ChatOpenRouter
 from pydantic import SecretStr
@@ -51,7 +51,8 @@ class _Sink(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b"{}")
 
-    def log_message(self, *args: Any) -> None:
+    @override
+    def log_message(self, format: str, *args: Any) -> None:
         """Silence the default stderr access log."""
 
 

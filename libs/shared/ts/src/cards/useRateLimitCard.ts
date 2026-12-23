@@ -1,10 +1,7 @@
 import { usePlans } from "@card-kit/app";
 import type { RateLimitCardData } from "../api/generated";
-import {
-  formatFeatureName,
-  formatPlanName,
-  rateLimitResetInfo,
-} from "../utils";
+import { formatFeatureName, formatPlanName } from "../utils/formatters";
+import { rateLimitResetInfo } from "../utils/rateLimitReset";
 
 function getSubtitle(
   message: string | null,

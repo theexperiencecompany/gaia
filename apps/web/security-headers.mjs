@@ -1,7 +1,7 @@
 /**
  * The one source of truth for the security headers every response carries.
  * Worker-rendered routes get them from next.config.mjs headers(); Workers Static
- * Assets (promoted landing HTML, public/ files) never reach the worker, so
+ * Assets (public/ files) never reach the app, so
  * scripts/write-static-headers.mjs renders the same rules into their _headers.
  *
  * Plain-js on purpose: `next.config.mjs` (Node) imports it and cannot load TS.
@@ -39,7 +39,7 @@ const apiOrigin = apiBaseUrl ? URL.parse(apiBaseUrl)?.origin : undefined;
 const devScriptSources = process.env.NODE_ENV === "development" ? ["'unsafe-eval'"] : [];
 
 // Report-Only: self-host, Electron and `next start` have no nonce. On Cloudflare the worker
-// adds one (voiding 'unsafe-inline') and enforces per CSP_MODE (scripts/inline-worker-css.mjs).
+// adds one (voiding 'unsafe-inline') and enforces per CSP_MODE (worker/nonce.mjs).
 // Images, media and fetches are open-ended (OAuth avatars, LiveKit, user MCP), so scheme-wide.
 const CSP_DIRECTIVES = [
   ["default-src", "'self'"],

@@ -18,7 +18,7 @@ function detectLiquidGlass(): boolean {
 }
 
 /** True on iOS 26+ where the native Liquid Glass effect is available. */
-export const liquidGlassAvailable = detectLiquidGlass();
+const liquidGlassAvailable = detectLiquidGlass();
 
 export interface GlassSurfaceProps extends ViewProps {
   children?: ReactNode;

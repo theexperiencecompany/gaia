@@ -8,7 +8,7 @@ so a test asserts on what the script actually sent.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 import datetime
@@ -63,10 +63,12 @@ class Route:
         return all(req.query.get(k) == v for k, v in self.query.items())
 
     def answer(self, req: Request) -> Reply:
-        if callable(self.replies):
-            return self.replies(req)
-        # Consumed in order; the last reply repeats.
-        return self.replies.pop(0) if len(self.replies) > 1 else self.replies[0]
+        if isinstance(self.replies, list):
+            # Consumed in order; the last reply repeats.
+            reply = self.replies.pop(0) if len(self.replies) > 1 else self.replies[0]
+            assert isinstance(reply, Reply)
+            return reply
+        return self.replies(req)
 
 
 @dataclass
@@ -158,7 +160,7 @@ def _handler_for(fake: FakeGitHub) -> type[BaseHTTPRequestHandler]:
 
 
 @contextmanager
-def serve() -> Iterator[FakeGitHub]:
+def serve() -> Generator[FakeGitHub]:
     fake = FakeGitHub()
     server = ThreadingHTTPServer(("127.0.0.1", 0), _handler_for(fake))
     fake.url = f"http://127.0.0.1:{server.server_address[1]}"

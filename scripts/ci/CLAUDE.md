@@ -21,12 +21,12 @@ lane without grepping the workflow first.
 | The self-host stack an end-to-end lane boots and drives | `selfhost.sh` | `prepare`, `stub`, `up`, `postgres`, `journey`, `logs`, `e2e` |
 | The sim stack (API, worker, web, LLM stub) a browser e2e lane boots and drives | `sim-stack.sh` | `up` |
 | Standing dependency, pin, secret and SAST gates | `audit.sh` | `pnpm`, `pip`, `playwright-pin`, `model-pin`, `alert-rule-tools`, `db-tools`, `evlog`, `uv-lock`, `secrets`, `semgrep` |
-| The PostHog project: the event catalog contract, and the CSP soak its violation reports measure | `analytics.py` | `check`, `sync-actions`, `sync-loop-alert`, `csp-soak` |
+| The PostHog project: the event catalog contract, the CSP soak its violation reports measure, and real visitors' page speed | `analytics.py` | `check`, `sync-actions`, `sync-loop-alert`, `csp-soak`, `page-speed` |
 | Turning a run's output into a verdict | `verdict.py` | `emit`, `consolidate`, `dir`, `check-ownership`, `pytest-verdict`, `regression-proof-scope`, `regression-proof-select`, `regression-proof-verdict`, `check`, `sarif`, `post-statuses`, `reuse-plan`, `queue-verified`, `flaky-tests`, `flaky-issues` |
-| Publishing what a green master produced | `release.sh` | `mirror-semgrep`, `resolve-image-tags`, `promote-latest`, `dispatch-cli-publish`, `cli-release-images`, `pin-selfhost-release`, `cli-beta-release`, `selfhost-bots-arm64`, `selfhost-bots-manifest`, `connect-cross-check`, `connect-binaries`, `selfhost-bundle`, `disable-cf-builds` |
+| Publishing what a green master produced | `release.sh` | `mirror-semgrep`, `images`, `resolve-image-tags`, `promote-latest`, `dispatch-cli-publish`, `cli-release-images`, `pin-selfhost-release`, `cli-beta-release`, `selfhost-bots-arm64`, `selfhost-bots-manifest`, `connect-cross-check`, `connect-binaries`, `selfhost-bundle`, `disable-cf-builds` |
 | The release-metadata guards | `release.mjs` | `validate-manifest`, `verify-cli` |
-| Shipping to production | `deploy.sh` | `plan`, `stack`, `migrate`, `verify`, `smoke`, `retag`, `notify`, `failing-checks`, `served-commit`, `verify-commit`, `changelog`, `unwedge` |
-| What search engines see of, and are told about, the live marketing site | `smoke-web.sh` | `audit`, `squirrel`, `tighten`, `indexnow` |
+| Shipping to production | `deploy.sh` | `plan`, `stack`, `migrate`, `verify`, `smoke`, `retag`, `notify`, `failing-checks`, `keep-web-static`, `served-commit`, `verify-commit`, `changelog`, `unwedge` |
+| What search engines see of, and are told about, the live marketing site, and whether its pages come from the edge cache | `smoke-web.sh` | `audit`, `squirrel`, `tighten`, `edge-cache`, `indexnow` |
 | The ratchet baselines, which only shrink | `baselines.py` | `growth` |
 | The declared PR label set | `pr.py` | `sync-labels` |
 
@@ -75,16 +75,19 @@ the founder has approved the growth in so many words.
 
 `lib/` holds what the entrypoints share or delegate to: `output_findings.py`
 (what a tool printed, read back as findings at file:line — pytest, vitest,
-Playwright, mypy, tsc, ruff, biome, the lints, workflow annotations — behind
+Playwright, ty, tsc, ruff, biome, the lints, workflow annotations — behind
 `verdict.py check` and `collect`), `github.py` (the one
 GitHub REST client `runner.py`, `verdict.py` and `test_impact.py` call the API
 through — retries, timeouts, and a raised `GitHubError` instead of an empty
 answer; a caller with a safe fallback catches it at the call site), `log.sh` (the log
 convention),
 `webhook.sh` (`post_webhook`, the one Discord/Slack webhook sender: `deploy.sh
-notify` sources it and `analytics.py csp-soak` runs it through bash),
+notify` sources it and `analytics.py csp-soak` and `page-speed` run it through bash),
 `csp_soak.py` (the CSP soak's header classification, HogQL query and Slack
 message behind `analytics.py csp-soak`, kept out of the catalog checks' file),
+`page_speed.py` (the load-time query, thresholds and Slack message behind
+`analytics.py page-speed`), `edge_cache.py` (the live-page reads behind
+`smoke-web.sh edge-cache`),
 `pinned-release.sh` (`fetch_verified`, the one download of a pinned release:
 checked against its digest and fetched again up to `DOWNLOAD_ATTEMPTS` times),
 `service-images.sh` (the digest-pinned test-service images),
@@ -98,7 +101,7 @@ observability scanner behind `checks.mjs evlog-map-bots`),
 api-schema-types` and `api-client-imports` — pure functions over a file's
 source text plus openapi.json, with the file list, baselines and reporting
 left in checks-commands.mjs), `heroui-usage.mjs` (the HeroUI rules behind `checks.mjs heroui-style-overrides` and `heroui-usage`, on one parse and binding table), `doc-comments.mjs` (the JSDoc/line-comment content gate
-behind `checks.mjs doc-comments`), `generated-artifacts.mjs` (the
+behind `checks.mjs doc-comments`), `duplication.mjs` (the jscpd scan behind `checks.mjs duplication`), `generated-artifacts.mjs` (the
 regenerate-and-diff gates behind `checks.mjs api-schema`, `analytics-catalog`,
 `cli-config-schema`, `deploy-templates`, `link-constants` and `openui-prompts`), `deploy_templates.py` (the Coolify and
 Render template generator behind `checks.mjs deploy-templates`; Python for
@@ -325,8 +328,8 @@ and dispatches `sys.argv[1]` into `cmd_<sub>` functions like `verdict.py`. It
 imports its `lib/` modules as `from lib import x` (the script's directory is on
 `sys.path`) instead of shelling out to them, so data crosses as dataclasses, and
 every external call that can fail either raises or is checked. The
-`mypy` check (`ci:mypy`) checks `scripts/ci`, but not strictly, so check a changed
-entrypoint with `mypy --strict` run from `scripts/ci` as well.
+`types-tooling` check (`ci:types`) holds `scripts/ci` to the same strict ty rules as
+the apps.
 
 ## Conventions every bash script here follows
 
@@ -429,7 +432,7 @@ build chains (a target with `dependsOn`) in one `nx run-many` so a shared
 dependency builds once, and every other check on its own, in parallel: its
 command straight from the project graph when it is one shell command (starting nx
 costs ~3 s of CPU), else `nx run`. A failed check's status is posted (`post-statuses --check`) the
-moment its last task ends, so a red lint check shows while mypy is still running,
+moment its last task ends, so a red lint check shows while a slower one is still running,
 and its output prints in its own log group; a pass posts nothing.
 `verdict.py post-statuses --job <job>` at the end posts every failure run-job did
 not (a step's check, a post that did not land), writes a `<job>/<check>` verdict

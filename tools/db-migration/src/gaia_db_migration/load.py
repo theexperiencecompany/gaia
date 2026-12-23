@@ -6,10 +6,11 @@ failed collection leaves nothing half-loaded. Foreign keys stay enforced through
 names a missing row fails its COPY, which is the backstop behind the reference rules.
 """
 
-from collections.abc import AsyncIterator, Collection, Iterable, Mapping, Sequence
+from collections.abc import AsyncGenerator, Collection, Iterable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from enum import Enum
+from typing import cast as type_cast
 
 import asyncpg
 from sqlalchemy import (
@@ -84,7 +85,7 @@ def table(name: str) -> Table:
 def row_key(target: Table) -> Column[object]:
     """Return the one column a table's rows are keyed by: its primary key, when it has one column."""
     (column,) = target.primary_key.columns
-    return column
+    return type_cast("Column[object]", column)
 
 
 #: The key of the Mongo document a parent row was moved from, one value per document_key column.
@@ -206,7 +207,7 @@ def kept_tables(
     while grown:
         named = {b for a, b in references if a in kept and b in owned and b not in kept}
         grown = bool(named)
-        kept |= named
+        kept.update(named)
     return kept
 
 
@@ -241,7 +242,7 @@ async def copy(connection: AsyncConnection, name: str, rows: Sequence[Row]) -> N
 
 
 @asynccontextmanager
-async def row_triggers_off(connection: AsyncConnection) -> AsyncIterator[None]:
+async def row_triggers_off(connection: AsyncConnection) -> AsyncGenerator[None]:
     """Suspend every row trigger (the updated_at stamp, the rollback change log) for a load's write.
 
     A transaction-local setting, not ALTER TABLE, so pending deferred foreign-key checks cannot

@@ -1,5 +1,4 @@
-import ChatPage from "@/features/chat/components/interface/ChatPage";
-
+/** ChatLayout renders the conversation from the URL's id. */
 export default function Page() {
-  return <ChatPage />;
+  return null;
 }

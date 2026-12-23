@@ -7,11 +7,11 @@ import {
 } from "@card-kit";
 import { useMemo, useState } from "react";
 import type { ToolTimeline } from "../../api/generated";
+import type { ToolCallEntry } from "../../chat";
 import {
   APPROVAL_REQUEST_TOOL_NAME,
   type ApprovalRequestData,
-  type ToolCallEntry,
-} from "../../chat";
+} from "../../chat/approvals";
 import { cardData } from "../../conversation/selectors";
 import { ChevronDown } from "../brand-icons";
 import { StepRow } from "./StepRow";

@@ -4,7 +4,7 @@ Reminder models for task scheduling system.
 
 from datetime import UTC, datetime, timedelta
 import re
-from typing import NamedTuple
+from typing import NamedTuple, override
 
 from pydantic import (
     BaseModel,
@@ -15,7 +15,6 @@ from pydantic import (
     model_validator,
 )
 
-from app.constants.reminders import REMINDER_DEFAULT_LIFETIME
 from app.constants.scheduling import ScheduleRejection
 from app.models.document_models import StoredDocument
 from app.models.field_types import Int32, UnassignedObjectIdStr
@@ -99,10 +98,12 @@ class ReminderModel(BaseScheduledTask):
         return self
 
     @property
+    @override
     def recurrence(self) -> str | None:
         return self.repeat
 
     @property
+    @override
     def due_at(self) -> datetime | None:
         return self.scheduled_at
 
@@ -134,7 +135,7 @@ class CreateReminderRequest(BaseModel):
     )
     stop_after: datetime | None = Field(
         default=None,
-        description="Stop executing after this date (optional); defaults to 180 days after creation",
+        description="Stop executing after this date (optional); without one it never stops on its own",
     )
     payload: StaticReminderPayload = Field(..., description="The title and body the user reads")
     timezone: ValidTimezone | None = Field(
@@ -188,13 +189,6 @@ class CreateReminderRequest(BaseModel):
             if v <= datetime.now(UTC):
                 raise ValueError("stop_after must be in the future")
         return v
-
-    @model_validator(mode="after")
-    def default_stop_after(self) -> "CreateReminderRequest":
-        """Resolve an omitted stop_after here, so the schedule and the stored reminder get one value."""
-        if self.stop_after is None:
-            self.stop_after = datetime.now(UTC) + REMINDER_DEFAULT_LIFETIME
-        return self
 
     @field_serializer("scheduled_at", "stop_after", when_used="json")
     def serialize_datetime(self, value: datetime | None) -> str | None:
@@ -449,7 +443,7 @@ class ReminderDocument(ReminderModel, StoredDocument):
 
     # Resolve the ReminderModel.id (str | None) vs StoredDocument.id (str) diamond:
     # a stored reminder always carries its id.
-    id: UnassignedObjectIdStr = ""
+    id: UnassignedObjectIdStr = ""  # ty: ignore[incompatible-mutable-override]  # a stored reminder always has its id
 
 
 class ReminderUpdate(BaseModel):

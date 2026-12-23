@@ -13,6 +13,7 @@ from app.agents.tools.execute.schema_notation import (
     render_compact_type_budgeted,
 )
 from app.utils.general_utils import clip_text
+from tests.helpers import unchecked
 
 UNBOUNDED = 10**9
 
@@ -107,7 +108,7 @@ class TestCompactType:
 
     def test_a_python_enum_member_renders_as_json(self) -> None:
         when = datetime(2026, 1, 1, tzinfo=UTC)
-        assert render_compact_type({"enum": [when]}) == '"2026-01-01 00:00:00+00:00"'
+        assert render_compact_type(unchecked({"enum": [when]})) == '"2026-01-01 00:00:00+00:00"'
 
     @pytest.mark.parametrize(
         ("schema", "rendered"),
@@ -492,14 +493,14 @@ class TestRenderArgs:
         assert render_args_budgeted(schema, UNBOUNDED) == "n?: int|null  # [default: 1]"
 
     def test_args_enums_list_more_members_than_return_enums(self) -> None:
-        members = [f"m{i}" for i in range(25)]
+        members: list[JsonValue] = [f"m{i}" for i in range(25)]
         schema = _args({"kind": {"type": "string", "enum": members}})
         assert render_args_budgeted(schema, UNBOUNDED) == "kind?: " + "|".join(
             f'"{m}"' for m in members
         )
 
     def test_a_root_enum_uses_the_args_cap(self) -> None:
-        members = [f"m{i}" for i in range(7)]
+        members: list[JsonValue] = [f"m{i}" for i in range(7)]
         rendered = render_args_budgeted({"type": "string", "enum": members}, UNBOUNDED)
         assert rendered == "|".join(f'"{m}"' for m in members)
 
@@ -572,7 +573,7 @@ class TestRenderArgs:
         assert render_args_budgeted(schema, UNBOUNDED) == "meta?: null|{\n  k?: str\n}"
 
     def test_every_other_arm_prefixes_a_nested_object(self) -> None:
-        members = [f"m{i}" for i in range(7)]
+        members: list[JsonValue] = [f"m{i}" for i in range(7)]
         schema = _args(
             {
                 "v": {

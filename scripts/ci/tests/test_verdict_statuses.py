@@ -1,7 +1,7 @@
 """post-statuses: a commit status per check that did not pass, and the job's check record.
 
 ci.yml folds a dozen checks into one job each (lint-node, lint-python,
-lint-mixed, scan), so the checks list shows the job, not biome or mypy. Each
+lint-mixed, scan), so the checks list shows the job, not biome or ty. Each
 check's outcome — its nx tasks' results, or its step's for a check an action
 runs — is posted back, when it did not pass, as its own `ci / <area> / <check>`
 status pointing at the job, so a red biome reads as `ci / node / biome` on the

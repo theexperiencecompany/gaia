@@ -1,7 +1,7 @@
 import { Box, ExternalLink, Paragraph, ScrollShadow, Text } from "@card-kit";
 import { ArrowUp02Icon, RedditIcon, UserCircle02Icon } from "@icons";
 import type { RedditCardComment } from "../api/generated";
-import { formatCompactNumber } from "../utils";
+import { formatCompactNumber } from "../utils/formatters";
 import { CollapsibleList } from "./CollapsibleList";
 import { formatPostTime } from "./reddit-format";
 

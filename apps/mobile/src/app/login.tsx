@@ -39,9 +39,8 @@ export default function LoginScreen() {
           ? cause.message
           : "Sign-in could not be completed. Please try again.",
       );
-    } finally {
-      setBusy(null);
     }
+    setBusy(null);
   };
 
   return (

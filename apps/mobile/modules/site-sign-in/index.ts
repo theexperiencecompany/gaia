@@ -1,5 +1,5 @@
 import type { SiteLoginRequest } from "@gaia/shared/api/generated";
-import { requireNativeModule } from "expo";
+import { requireOptionalNativeModule } from "expo";
 
 /** What the native sheet hands back: the site's stored values, localStorage still as its JSON. */
 interface NativeLogin {
@@ -9,9 +9,13 @@ interface NativeLogin {
   localStorage: string;
 }
 
-const SiteSignIn = requireNativeModule<{
+// Null on an app built before the sheet existed, which can still get this code as an update.
+const SiteSignIn = requireOptionalNativeModule<{
   signIn(url: string): Promise<NativeLogin | null>;
 }>("SiteSignIn");
+
+/** Whether this app can open the sign-in sheet: iOS only, in builds that carry it. */
+export const canSignInToSites = SiteSignIn !== null;
 
 /**
  * Opens the real site on the phone for the user to sign in to; null when they close it.
@@ -20,6 +24,7 @@ const SiteSignIn = requireNativeModule<{
 export async function signInToSite(
   url: string,
 ): Promise<SiteLoginRequest | null> {
+  if (!SiteSignIn) throw new Error("This app has no sign-in sheet");
   const login = await SiteSignIn.signIn(url);
   if (!login) return null;
   const stored = JSON.parse(login.localStorage) as [string, string][];

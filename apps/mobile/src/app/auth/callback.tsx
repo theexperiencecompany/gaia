@@ -20,26 +20,16 @@ export default function AuthCallbackScreen() {
   const token = firstParam(params.token);
   const error = firstParam(params.error);
   const apiOrigin = firstParam(params.api)?.trim() || CLOUD_API_ORIGIN;
-  const [state, setState] = useState<{
-    phase: "working" | "error";
-    message: string;
-  }>({ phase: "working", message: "Finishing sign-in…" });
+  const [failure, setFailure] = useState<string | null>(null);
+  const refusal = error
+    ? `Sign-in was not completed: ${error}`
+    : token
+      ? null
+      : "This sign-in link has no session. Please try again.";
+  const shown = refusal ?? failure;
 
   useEffect(() => {
-    if (error) {
-      setState({
-        phase: "error",
-        message: `Sign-in was not completed: ${error}`,
-      });
-      return;
-    }
-    if (!token) {
-      setState({
-        phase: "error",
-        message: "This sign-in link has no session. Please try again.",
-      });
-      return;
-    }
+    if (error || !token) return;
     let cancelled = false;
     signInWithToken(token, apiOrigin)
       .then(() => {
@@ -47,13 +37,11 @@ export default function AuthCallbackScreen() {
       })
       .catch((cause: unknown) => {
         if (cancelled) return;
-        setState({
-          phase: "error",
-          message:
-            cause instanceof Error
-              ? cause.message
-              : "Could not complete sign-in. Please try again.",
-        });
+        setFailure(
+          cause instanceof Error
+            ? cause.message
+            : "Could not complete sign-in. Please try again.",
+        );
       });
     return () => {
       cancelled = true;
@@ -63,9 +51,9 @@ export default function AuthCallbackScreen() {
   return (
     <AuthStatusScreen
       testID="auth-callback-screen"
-      phase={state.phase}
-      title={state.phase === "working" ? "Signing you in" : "Sign-in failed"}
-      message={state.message}
+      phase={shown ? "error" : "working"}
+      title={!shown ? "Signing you in" : "Sign-in failed"}
+      message={shown ?? "Finishing sign-in…"}
       onBack={() => router.replace("/login")}
     />
   );

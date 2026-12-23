@@ -20,7 +20,7 @@ _named_tests = mutmut_main.tests_for_mutant_names
 
 def covering_tests() -> set[str]:
     """Return every test the stats run saw call a mutated function."""
-    return set().union(*mutmut.tests_by_mangled_function_name.values())
+    return {test for tests in mutmut.tests_by_mangled_function_name.values() for test in tests}
 
 
 def _tests_for_mutant_names(mutant_names: tuple[str, ...] | list[str]) -> set[str]:
@@ -31,5 +31,5 @@ def _run_forced_fail(runner: mutmut_main.PytestRunner) -> int:
     return runner.run_tests(mutant_name=None, tests=covering_tests())
 
 
-mutmut_main.tests_for_mutant_names = _tests_for_mutant_names
-mutmut_main.PytestRunner.run_forced_fail = _run_forced_fail
+mutmut_main.tests_for_mutant_names = _tests_for_mutant_names  # ty: ignore[invalid-assignment]  # replacing mutmut's function is the patch
+mutmut_main.PytestRunner.run_forced_fail = _run_forced_fail  # ty: ignore[invalid-assignment]  # replacing mutmut's method is the patch

@@ -1,7 +1,7 @@
 """The comms fast lane: query tokens, the semantic deadline, the rendered block, and the next-turn precompute."""
 
 import asyncio
-from collections.abc import AsyncIterator, Coroutine
+from collections.abc import AsyncGenerator, Coroutine
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from types import SimpleNamespace
@@ -87,7 +87,7 @@ async def _store(
 
 
 @asynccontextmanager
-async def _lane(semantic: AsyncMock, *, budget: float) -> AsyncIterator[_Lane]:
+async def _lane(semantic: AsyncMock, *, budget: float) -> AsyncGenerator[_Lane]:
     """Patch the lane's sources; on exit, cancel and await any step still running."""
     steps: list[asyncio.Task[list[str]]] = []
 

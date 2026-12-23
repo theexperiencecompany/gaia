@@ -19,3 +19,6 @@ export function showActions(actions: MenuAction[], onClose: () => void) {
     },
   );
 }
+
+/** The system draws its own sheet, so there is nothing to mount. */
+export const ActionSheetHost = () => null;

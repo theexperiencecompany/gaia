@@ -152,7 +152,7 @@ class FileService:
             file_id=str(uuid.uuid4()),
             # validate_upload() guarantees a filename; narrow the type without an assert (bandit B101).
             # React Native percent-encodes it, and browsers do for quotes (RFC 7578).
-            filename=unquote(file.filename or ""),
+            filename=unquote(file.filename or ""),  # pragma: no mutate -- never empty here
             content=content,
             content_type=content_type,
             resource_type=resource_type,

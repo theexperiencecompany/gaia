@@ -262,6 +262,7 @@ class TestCloseCheckpointerManager:
             mock_providers.aget = AsyncMock(return_value=mock_mgr)
             await close_checkpointer_manager()
             mock_mgr.close.assert_awaited_once()
+            mock_providers.aget.assert_awaited_once_with("checkpointer_manager")
 
     @pytest.mark.asyncio
     async def test_manager_is_none(self) -> None:
@@ -339,6 +340,7 @@ class TestCloseMcpClientPool:
             mock_providers.aget = AsyncMock(return_value=mock_pool)
             await close_mcp_client_pool()
             mock_pool.shutdown.assert_awaited_once()
+            mock_providers.aget.assert_awaited_once_with("mcp_client_pool")
 
     @pytest.mark.asyncio
     async def test_pool_is_none(self) -> None:
@@ -362,7 +364,7 @@ class TestCloseMcpClientPool:
 
 def _svc(name: str, *, required: bool = True) -> StartupService:
     """Build a minimal StartupService for _process_results tests."""
-    return StartupService(func=lambda: None, name=name, required=required)
+    return StartupService(func=AsyncMock(), name=name, required=required)
 
 
 class TestProcessResults:
@@ -371,7 +373,7 @@ class TestProcessResults:
         _process_results(["ok", 42], [_svc("svc_a"), _svc("svc_b")])
 
     def test_single_failure_raises(self) -> None:
-        results = [RuntimeError("boom"), "ok"]
+        results: list[object] = [RuntimeError("boom"), "ok"]
         with pytest.raises(RuntimeError, match="Failed to initialize required services"):
             _process_results(results, [_svc("svc_a"), _svc("svc_b")])
 

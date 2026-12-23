@@ -5,7 +5,7 @@ import {
   FIXED_LOCALE,
   formatRelativeDate,
   formatTime as formatTimeOfDay,
-} from "../utils";
+} from "../utils/dateUtils";
 import { Gmail } from "./brand-icons";
 
 interface EmailSentCardProps {

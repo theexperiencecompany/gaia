@@ -12,6 +12,7 @@ from app.services.integrations.integration_content_fallback import (
     first_sentence,
     humanize_tool_name,
 )
+from tests.helpers import present
 
 
 def _tools() -> list[StoredIntegrationTool]:
@@ -129,7 +130,7 @@ class TestExactFallbackContent:
     """Pin the deterministic copy verbatim: every literal is the contract."""
 
     def test_exact_use_cases(self):
-        content = build_fallback_content("ArXiv", "desc", _tools(), "education", "none")
+        content = present(build_fallback_content("ArXiv", "desc", _tools(), "education", "none"))
 
         assert content.use_cases == [
             "Ask GAIA to search papers in ArXiv — Search arXiv for papers by keyword.",
@@ -145,14 +146,14 @@ class TestExactFallbackContent:
             StoredIntegrationTool(name="do_this", description="Do things well."),
             StoredIntegrationTool(name="do_that", description="Do things well."),
         ]
-        content = build_fallback_content("ArXiv", "desc", tools, "education", "none")
+        content = present(build_fallback_content("ArXiv", "desc", tools, "education", "none"))
 
         assert "Do things well." in content.use_cases[0]
         assert content.use_cases[1].endswith("with a plain-English instruction")
 
     def test_exact_how_it_works(self):
         content = build_fallback_content("ArXiv", "desc", _tools(), "education", "oauth")
-        steps = content.how_it_works
+        steps = present(content).how_it_works
 
         assert steps[0].title == "Connect ArXiv to GAIA"
         assert steps[0].body == (
@@ -177,14 +178,14 @@ class TestExactFallbackContent:
     def test_exact_bearer_connect_copy(self):
         content = build_fallback_content("ArXiv", "desc", _tools(), "education", "bearer")
 
-        assert "Paste your ArXiv API token when asked" in content.how_it_works[0].body
+        assert "Paste your ArXiv API token when asked" in present(content).how_it_works[0].body
 
     def test_exact_capability_answer(self):
         content = build_fallback_content(
             "ArXiv", "A handy tool for research work", _tools(), "education", "none"
         )
 
-        assert content.faqs[1].answer == (
+        assert present(content).faqs[1].answer == (
             "A handy tool for research work GAIA exposes all 3 ArXiv actions — "
             "including search papers, fetch pdf, list authors — so you can run any "
             "of them by describing it in plain English. It can also combine ArXiv "
@@ -196,7 +197,7 @@ class TestExactFallbackContent:
     def test_exact_tool_answer(self):
         content = build_fallback_content("ArXiv", "desc", _tools(), "education", "none")
 
-        assert content.faqs[2].answer == (
+        assert present(content).faqs[2].answer == (
             "Search arXiv for papers by keyword. Just describe it in plain English — "
             'for example "search papers and show me the result" — and GAIA calls '
             "the action for you."
@@ -205,7 +206,7 @@ class TestExactFallbackContent:
     def test_many_tools_list_remaining_count(self):
         content = build_fallback_content("ArXiv", "desc", _five_tools(), "education", "none")
 
-        assert content.faqs[2].answer == (
+        assert present(content).faqs[2].answer == (
             "Anything the available ArXiv actions support — "
             "search papers, fetch pdf, list authors and 2 more — combined with "
             "your email, calendar, and tasks. Describe the outcome once and GAIA "
@@ -217,17 +218,17 @@ class TestExactFallbackContent:
             "ArXiv", "GAIA exposes all 3 ArXiv actions", _tools(), "education", "none"
         )
 
-        assert content.faqs[1].answer.startswith("GAIA exposes all 3 ArXiv actions —")
+        assert present(content).faqs[1].answer.startswith("GAIA exposes all 3 ArXiv actions —")
 
     def test_connect_faq_names_integration(self):
         content = build_fallback_content("ArXiv", "desc", _tools(), "education", "none")
 
-        assert "find ArXiv" in content.faqs[0].answer
+        assert "find ArXiv" in present(content).faqs[0].answer
 
     def test_free_faq_names_integration(self):
         content = build_fallback_content("ArXiv", "desc", _tools(), "education", "none")
 
-        assert "like ArXiv are" in content.faqs[3].answer
+        assert "like ArXiv are" in present(content).faqs[3].answer
 
     def test_no_named_tools_yields_no_content(self):
         assert build_fallback_content("ArXiv", "desc", [], "education", "none") is None
@@ -236,25 +237,33 @@ class TestExactFallbackContent:
         description = "word " * 40
         content = build_fallback_content("ArXiv", description, _tools(), "education", "none")
 
-        assert content.faqs[1].answer.startswith(
-            ("word " * 23).strip() + "… GAIA exposes all 3 ArXiv actions"
+        assert (
+            present(content)
+            .faqs[1]
+            .answer.startswith(("word " * 23).strip() + "… GAIA exposes all 3 ArXiv actions")
         )
 
     def test_spaceless_prefix_trims_to_hard_cut(self):
         description = "x" * 150 + " tail here"
         content = build_fallback_content("ArXiv", description, _tools(), "education", "none")
 
-        assert content.faqs[1].answer.startswith("x" * 119 + "… GAIA exposes")
+        assert present(content).faqs[1].answer.startswith("x" * 119 + "… GAIA exposes")
 
     def test_five_tool_description_lists_three(self):
         content = build_fallback_content("ArXiv", "desc", _five_tools(), "education", "none")
 
-        assert content.faqs[1].answer.startswith(
-            "GAIA exposes all 5 ArXiv actions — including search papers, fetch pdf, list authors —"
+        assert (
+            present(content)
+            .faqs[1]
+            .answer.startswith(
+                "GAIA exposes all 5 ArXiv actions — including search papers, fetch pdf, list authors —"
+            )
         )
 
     def test_two_tool_counts(self):
-        content = build_fallback_content("ArXiv", "desc", _two_tools(), "education", "none")
+        content = present(
+            build_fallback_content("ArXiv", "desc", _two_tools(), "education", "none")
+        )
 
         assert "all 2 ArXiv actions are ready" in content.how_it_works[0].body
         assert content.faqs[1].answer.startswith(
@@ -264,7 +273,7 @@ class TestExactFallbackContent:
 
     def test_single_tool_counts_are_singular(self):
         tools = [StoredIntegrationTool(name="search_papers", description="Search arXiv.")]
-        content = build_fallback_content("ArXiv", "desc", tools, "education", "none")
+        content = present(build_fallback_content("ArXiv", "desc", tools, "education", "none"))
 
         assert "all 1 ArXiv action are ready to use." in content.how_it_works[0].body
         assert content.faqs[1].answer.startswith(
@@ -277,7 +286,7 @@ class TestExactFallbackContent:
             "ArXiv", "desc", _three_tools_no_first_description(), "education", "none"
         )
 
-        assert content.faqs[2].answer == (
+        assert present(content).faqs[2].answer == (
             "Describe the outcome in plain English — for example "
             '"search papers and report back" — and GAIA runs the ArXiv '
             "education actions for you."
@@ -286,7 +295,7 @@ class TestExactFallbackContent:
     def test_blank_category_exact_body(self):
         content = build_fallback_content("ArXiv", "desc", _tools(), "", "none")
 
-        assert content.how_it_works[2].body == (
+        assert present(content).how_it_works[2].body == (
             "Schedule it — a daily ArXiv briefing or an alert when search papers "
             "returns something new — and GAIA runs it around the clock "
             "across your other stack."
@@ -295,11 +304,11 @@ class TestExactFallbackContent:
     def test_whitespace_category_defaults(self):
         content = build_fallback_content("ArXiv", "desc", _tools(), "   ", "none")
 
-        assert " your other stack" in content.how_it_works[2].body
+        assert " your other stack" in present(content).how_it_works[2].body
 
     def test_how_it_works_names_integration(self):
         content = build_fallback_content("ArXiv", "desc", _tools(), "education", "none")
-        steps = content.how_it_works
+        steps = present(content).how_it_works
 
         assert "ArXiv" in steps[0].title
         assert "find ArXiv" in steps[0].body
@@ -308,7 +317,7 @@ class TestExactFallbackContent:
 
 class TestBuildFallbackContent:
     def test_satisfies_cardinality_contract(self):
-        content = build_fallback_content("ArXiv", "desc", _tools(), "education", "none")
+        content = present(build_fallback_content("ArXiv", "desc", _tools(), "education", "none"))
 
         assert len(content.use_cases) == USE_CASES_COUNT
         assert len(content.how_it_works) == HOW_IT_WORKS_COUNT
@@ -318,31 +327,31 @@ class TestBuildFallbackContent:
         content = build_fallback_content("ArXiv", "desc", _tools(), "education", "none")
         humanized = {humanize_tool_name(t.name) for t in _tools()}
 
-        for line in content.use_cases:
+        for line in present(content).use_cases:
             assert any(tool in line.lower() for tool in humanized), line
 
     def test_capability_faq_inventories_top_tools(self):
         content = build_fallback_content("ArXiv", "desc", _tools(), "education", "none")
-        capability = content.faqs[1]
+        capability = present(content).faqs[1]
 
         assert "search papers" in capability.answer
         assert "fetch pdf" in capability.answer
 
     def test_tool_specific_faq_uses_real_description(self):
         content = build_fallback_content("ArXiv", "desc", _tools(), "education", "none")
-        specific = content.faqs[2]
+        specific = present(content).faqs[2]
 
         assert "search papers" in specific.question
         assert "arXiv" in specific.answer
 
     def test_oauth_connect_copy(self):
-        content = build_fallback_content("ArXiv", "desc", _tools(), "education", "oauth")
+        content = present(build_fallback_content("ArXiv", "desc", _tools(), "education", "oauth"))
 
         assert "OAuth consent" in content.how_it_works[0].body
         assert "OAuth consent" in content.faqs[0].answer
 
     def test_bearer_connect_copy(self):
-        content = build_fallback_content("ArXiv", "desc", _tools(), "education", "bearer")
+        content = present(build_fallback_content("ArXiv", "desc", _tools(), "education", "bearer"))
 
         assert "API token" in content.how_it_works[0].body
         assert "API token" in content.faqs[0].answer
@@ -350,12 +359,12 @@ class TestBuildFallbackContent:
     def test_no_auth_connect_copy(self):
         content = build_fallback_content("ArXiv", "desc", _tools(), "education", "none")
 
-        assert "No credentials needed" in content.how_it_works[0].body
+        assert "No credentials needed" in present(content).how_it_works[0].body
 
     def test_unknown_auth_stays_generic(self):
         content = build_fallback_content("ArXiv", "desc", _tools(), "education", None)
 
-        assert "if asked" in content.how_it_works[0].body
+        assert "if asked" in present(content).how_it_works[0].body
 
     def test_deterministic(self):
         first = build_fallback_content("ArXiv", "desc", _tools(), "education", "none")
@@ -366,7 +375,7 @@ class TestBuildFallbackContent:
     def test_blank_category_defaults(self):
         content = build_fallback_content("ArXiv", "desc", _tools(), "", "none")
 
-        assert "other" in content.how_it_works[2].body
+        assert "other" in present(content).how_it_works[2].body
 
 
 class TestSameCategoryUniqueness:
@@ -386,7 +395,7 @@ class TestSameCategoryUniqueness:
             "SchoolHub", "desc", self._other_tools(), "education", "none"
         )
 
-        assert set(left.use_cases).isdisjoint(right.use_cases)
+        assert set(present(left).use_cases).isdisjoint(present(right).use_cases)
 
     def test_faq_answers_differ_beyond_name(self):
         left = build_fallback_content("ArXiv", "desc", _tools(), "education", "none")
@@ -399,6 +408,9 @@ class TestSameCategoryUniqueness:
             return [f.answer.replace("ArXiv", "N").replace("SchoolHub", "N") for f in faqs]
 
         differing = sum(
-            a != b for a, b in zip(normalized(left.faqs), normalized(right.faqs), strict=True)
+            a != b
+            for a, b in zip(
+                normalized(present(left).faqs), normalized(present(right).faqs), strict=True
+            )
         )
         assert differing >= 3

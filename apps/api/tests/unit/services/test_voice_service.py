@@ -278,8 +278,8 @@ class TestGetStarredVoiceIds:
 
         assert await get_starred_voice_ids(USER_ID) == list(DEFAULT_STARRED_VOICE_IDS)
 
-    async def test_returns_stored_list_filtered_to_strings(self, mock_user_repo):
-        mock_user_repo.get.return_value = SimpleNamespace(starred_voice_ids=["a", 42, "b"])
+    async def test_returns_the_stored_list(self, mock_user_repo):
+        mock_user_repo.get.return_value = SimpleNamespace(starred_voice_ids=["a", "b"])
 
         assert await get_starred_voice_ids(USER_ID) == ["a", "b"]
 

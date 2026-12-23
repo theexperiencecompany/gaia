@@ -9,6 +9,7 @@ from app.schemas.integrations.responses import (
     CommunityIntegrationItem,
     CommunityListResponse,
 )
+from tests.helpers import last_await
 
 # __init__.py: prefix="/integrations", community.py router mounted at /community
 BASE = "/api/v1/integrations/community"
@@ -47,7 +48,7 @@ class TestListCommunityIntegrations:
             resp = await client.get(BASE)
 
         assert resp.status_code == 200
-        assert mock_list.await_args.args == ("popular", "all", 20, 0, None)
+        assert last_await(mock_list).args == ("popular", "all", 20, 0, None)
 
         body = resp.json()
         assert body["total"] == 1
@@ -81,7 +82,7 @@ class TestListCommunityIntegrations:
             )
 
         assert resp.status_code == 200
-        assert mock_list.await_args.args == ("newest", "productivity", 10, 5, "calendar")
+        assert last_await(mock_list).args == ("newest", "productivity", 10, 5, "calendar")
 
     @pytest.mark.asyncio
     async def test_empty_list(self, client: AsyncClient) -> None:

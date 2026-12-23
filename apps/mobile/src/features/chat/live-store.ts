@@ -19,6 +19,7 @@ import {
   useLiveConversationStore,
 } from "./chat-stores";
 import { conversationSync } from "./conversation-sync";
+import type { ChosenTool } from "./draft-store";
 
 /** The live state of one conversation; the empty view for one not opened. */
 export const useLiveConversation = (conversationId: string | null) =>
@@ -96,15 +97,20 @@ function abandonConversation(conversationId: string): void {
   useConversationListStore.getState().removeConversation(conversationId);
 }
 
+interface OutgoingMessage {
+  text: string;
+  replyTo: ReplyToMessageData | null;
+  files: readonly FileData[];
+  tool: ChosenTool | null;
+}
+
 /**
  * Send a user message into a conversation, or a new one when it is null.
  * The bubble shows at once; the reply arrives on the conversation's events.
  */
 export function sendMessage(
   conversationId: string | null,
-  text: string,
-  replyTo: ReplyToMessageData | null,
-  files: readonly FileData[],
+  { text, replyTo, files, tool }: OutgoingMessage,
 ): void {
   const { conversationId: target, delivered } = delivery.send(
     conversationId,
@@ -115,6 +121,8 @@ export function sendMessage(
         reply_to: replyTo?.id ?? null,
         reply_to_message: replyTo,
         file_ids: files.map(({ fileId }) => fileId),
+        selected_tool: tool?.name ?? null,
+        tool_category: tool?.category ?? null,
       },
       sentAt: new Date().toISOString(),
       files,

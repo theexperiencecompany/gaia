@@ -36,6 +36,7 @@ from app.services.workflow.workflow_subagent import (
     WorkflowSubagentRunner,
     register_workflow_subagent_tools,
 )
+from tests.helpers import last_await
 
 _MOD = "app.services.workflow.workflow_subagent"
 
@@ -172,7 +173,7 @@ class TestTheLaneItInherits:
         """Memory and section recall must search on the request being authored, for the caller, not an empty query."""
         run = await _execute('{"title": "x"}')
 
-        (section_context,) = run.assemble.await_args.args
+        (section_context,) = last_await(run.assemble).args
         assert section_context.query == "every monday, summarize my inbox"
         assert section_context.user_id == "u1"
 
@@ -480,7 +481,7 @@ class TestStreamTurnModes:
                 dedup,
             )
 
-        assert extract.await_args.kwargs["emitted_tool_calls"] == dedup
+        assert last_await(extract).kwargs["emitted_tool_calls"] == dedup
         assert consume.call_args.args[1] is writer
 
     @pytest.mark.filterwarnings(_TEXT_DEPRECATION)

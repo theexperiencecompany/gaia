@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 import os
 from pathlib import Path
 import subprocess
 import time
-from typing import Any
+from typing import Any, TypeVar, cast
 import uuid
+
+from opik.evaluation.metrics.base_metric import BaseMetric
 
 from . import baseline, faults, opiksink
 from .cost import EvalCostTracker
@@ -32,13 +35,18 @@ RUNS_DIR = Path(__file__).resolve().parent.parent / "runs"
 
 _MARKERS = {"passed": "✓", "failed": "✗", "errored": "!"}
 
+#: A suite class, or a function building one.
+SuiteFactoryT = TypeVar("SuiteFactoryT", bound="Callable[[EvalConfig], Suite]")
+
 SUITE_REGISTRY: dict[str, Callable[[EvalConfig], Suite]] = {}
 
 
 def register_suite(
     name: str,
-) -> Callable[[Callable[[EvalConfig], Suite]], Callable[[EvalConfig], Suite]]:
-    def decorator(factory: Callable[[EvalConfig], Suite]) -> Callable[[EvalConfig], Suite]:
+) -> Callable[[SuiteFactoryT], SuiteFactoryT]:
+    """Register a suite under name, handing the class or factory back unchanged."""
+
+    def decorator(factory: SuiteFactoryT) -> SuiteFactoryT:
         SUITE_REGISTRY[name] = factory
         return factory
 
@@ -63,44 +71,55 @@ class Suite:
     ) -> Awaitable[CaseRun]:
         raise NotImplementedError
 
-    def finalize_scorers(self, cfg: EvalConfig) -> list[object]:
+    def finalize_scorers(self, cfg: EvalConfig) -> list[BaseMetric]:
         del cfg
         return []
 
 
+def project_of(entry: Callable[[EvalConfig], Suite]) -> str:
+    """Return the Opik project a registered suite writes to.
+
+    SUITE_REGISTRY is annotated as a factory callable but the suites register
+    their classes, which carry project as a class attribute.
+    """
+    return str(cast("type[Suite]", entry).project)
+
+
+@dataclass(kw_only=True)
 class RunOptions:
-    def __init__(
-        self,
-        *,
-        suite: str,
-        resume: str | None = None,
-        limit: int | None = None,
-        from_case: str | None = None,
-        only: list[str] | None = None,
-        only_failed: bool = False,
-        providers: list[str] | None = None,
-        exclude: list[str] | None = None,
-        max_usd: float | None = None,
-        sim: bool = False,
-        no_finalize: bool = False,
-        tags: list[str] | None = None,
-        concurrency: int = 1,
-        rebaseline: bool = False,
-    ) -> None:
-        self.suite = suite
-        self.resume = resume
-        self.limit = limit
-        self.from_case = from_case
-        self.only = only or []
-        self.only_failed = only_failed
-        self.providers = providers
-        self.exclude = exclude or []
-        self.max_usd = max_usd
-        self.sim = sim
-        self.no_finalize = no_finalize
-        self.tags = tags or []
-        self.concurrency = max(1, concurrency)
-        self.rebaseline = rebaseline
+    suite: str
+    resume: str | None = None
+    limit: int | None = None
+    from_case: str | None = None
+    only: list[str] | None = None
+    only_failed: bool = False
+    providers: list[str] | None = None
+    exclude: list[str] | None = None
+    max_usd: float | None = None
+    sim: bool = False
+    no_finalize: bool = False
+    tags: list[str] | None = None
+    concurrency: int = 1
+    rebaseline: bool = False
+
+    def __post_init__(self) -> None:
+        self.concurrency = max(1, self.concurrency)
+
+
+#: Journals one finished case: case, run, scores, status, error.
+RecordCase = Callable[[Case, CaseRun, dict[str, float], str, str | None], None]
+
+
+@dataclass(frozen=True)
+class _ActiveRun:
+    """Everything the case loops of one invocation share."""
+
+    cfg: EvalConfig
+    opts: RunOptions
+    suite: Suite
+    journal: RunJournal
+    tracker: EvalCostTracker
+    record_case: RecordCase
 
 
 def select_cases(cases: list[Case], opts: RunOptions, journal: RunJournal) -> list[Case]:
@@ -142,18 +161,8 @@ def select_cases(cases: list[Case], opts: RunOptions, journal: RunJournal) -> li
     return cases
 
 
-async def run_suite(cfg: EvalConfig, opts: RunOptions) -> Path:
-    factory = SUITE_REGISTRY.get(opts.suite)
-    if factory is None:
-        raise SystemExit(
-            f"unknown suite '{opts.suite}'. Available: {', '.join(sorted(SUITE_REGISTRY))}"
-        )
-    suite = factory(cfg)
-
-    order = rotation_chain(cfg, opts.providers, opts.exclude)
-    if not order:
-        raise SystemExit("no providers available (all excluded or unknown)")
-
+def _open_journal(opts: RunOptions, suite: Suite, order: list[str]) -> RunJournal:
+    """Create a new run's journal, or reopen the one being resumed."""
     run_id = (
         opts.resume
         or f"{opts.suite}-{datetime.now(UTC).strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}"
@@ -171,7 +180,7 @@ async def run_suite(cfg: EvalConfig, opts: RunOptions) -> Path:
                 suite=suite.name,
                 started_at=datetime.now(UTC).isoformat(timespec="seconds"),
                 provider_order=order,
-                tags=opts.tags,
+                tags=opts.tags or [],
                 app_version=_app_version(),
                 extra={"sim": opts.sim},
             )
@@ -181,9 +190,10 @@ async def run_suite(cfg: EvalConfig, opts: RunOptions) -> Path:
         # place made a mid-append run look finished to ingest, whose read-back
         # then chased a moving target and failed on a phantom mismatch.
         journal.update_meta(status="running")
+    return journal
 
-    tracker = EvalCostTracker(cfg.providers, opts.max_usd or cfg.default_max_usd)
 
+def _healthy_providers(cfg: EvalConfig, order: list[str]) -> list[str]:
     # Boot-time provider health: dead providers are skipped for the whole run.
     healthy: list[str] = []
     skipped: dict[str, str] = {}
@@ -197,6 +207,27 @@ async def run_suite(cfg: EvalConfig, opts: RunOptions) -> Path:
             print(f"[health] skipping {name}: {check.reason}")
     if not healthy:
         raise SystemExit(f"no healthy providers: {skipped}")
+    return healthy
+
+
+async def run_suite(cfg: EvalConfig, opts: RunOptions) -> Path:
+    factory = SUITE_REGISTRY.get(opts.suite)
+    if factory is None:
+        raise SystemExit(
+            f"unknown suite '{opts.suite}'. Available: {', '.join(sorted(SUITE_REGISTRY))}"
+        )
+    suite = factory(cfg)
+
+    order = rotation_chain(cfg, opts.providers, opts.exclude or [])
+    if not order:
+        raise SystemExit("no providers available (all excluded or unknown)")
+
+    journal = _open_journal(opts, suite, order)
+    run_id = journal.dir.name
+
+    tracker = EvalCostTracker(cfg.providers, opts.max_usd or cfg.default_max_usd)
+
+    healthy = _healthy_providers(cfg, order)
 
     cases = select_cases(suite.load_cases(cfg), opts, journal)
 
@@ -229,6 +260,7 @@ async def run_suite(cfg: EvalConfig, opts: RunOptions) -> Path:
         if not _sink_deferred():
             _log_trace(suite.project, run_id, record, prices, suite.name, app_version)
 
+    active = _ActiveRun(cfg, opts, suite, journal, tracker, record_case)
     aborted: str | None = None
     run_status = "finished"
 
@@ -236,33 +268,7 @@ async def run_suite(cfg: EvalConfig, opts: RunOptions) -> Path:
     # way: before this handler existed, Ctrl-C left traces unflushed and
     # run.json saying "running" forever, which resume/sweep/ingest read as live.
     try:
-        # Concurrency deliberately pins ONE provider (rotation is sequential
-        # only): pin_settings mutates a shared settings singleton, so re-pinning
-        # mid-flight once turned one Postgres blip into 76 fabricated zeros.
-        if opts.concurrency > 1:
-            pinned_name = healthy[0]
-            pin_settings(cfg.providers[pinned_name])
-            tracker.set_provider(pinned_name)
-            print(
-                f"[run] concurrency={opts.concurrency} · provider pinned to {pinned_name} "
-                f"(rotation disabled: the app's provider settings are process-global)"
-            )
-            aborted = await _run_cases_concurrently(
-                cases,
-                suite,
-                cfg,
-                opts,
-                tracker,
-                cfg.providers[pinned_name],
-                pinned_name,
-                record_case,
-            )
-            if aborted:
-                print(f"\n[abort] {aborted}")
-        else:
-            aborted = await _run_cases_sequentially(
-                cases, suite, cfg, tracker, journal, healthy, record_case
-            )
+        aborted = await _run_cases(active, cases, healthy)
     except KeyboardInterrupt:
         print("\n[run] interrupted — finishing current case, journal is resumable")
         run_status = "stopped"
@@ -274,23 +280,38 @@ async def run_suite(cfg: EvalConfig, opts: RunOptions) -> Path:
             status=run_status, finished_at=datetime.now(UTC).isoformat(timespec="seconds")
         )
 
-    return _publish_run(journal, suite, cfg, opts, cases, prices, tracker, run_records)
+    return _publish_run(active, cases, prices, run_records)
+
+
+async def _run_cases(ctx: _ActiveRun, cases: list[Case], healthy: list[str]) -> str | None:
+    """Run the cases concurrently or one at a time; return an abort reason, if any."""
+    # Concurrency deliberately pins ONE provider (rotation is sequential
+    # only): pin_settings mutates a shared settings singleton, so re-pinning
+    # mid-flight once turned one Postgres blip into 76 fabricated zeros.
+    if ctx.opts.concurrency <= 1:
+        return await _run_cases_sequentially(ctx, cases, healthy)
+    pinned_name = healthy[0]
+    pin_settings(ctx.cfg.providers[pinned_name])
+    ctx.tracker.set_provider(pinned_name)
+    print(
+        f"[run] concurrency={ctx.opts.concurrency} · provider pinned to {pinned_name} "
+        f"(rotation disabled: the app's provider settings are process-global)"
+    )
+    aborted = await _run_cases_concurrently(ctx, cases, ctx.cfg.providers[pinned_name], pinned_name)
+    if aborted:
+        print(f"\n[abort] {aborted}")
+    return aborted
 
 
 async def _run_cases_sequentially(
-    cases: list[Case],
-    suite: Suite,
-    cfg: EvalConfig,
-    tracker: EvalCostTracker,
-    journal: RunJournal,
-    healthy: list[str],
-    record_case: Callable[[Case, CaseRun, dict[str, float], str, str | None], None],
+    ctx: _ActiveRun, cases: list[Case], healthy: list[str]
 ) -> str | None:
     """Run cases one at a time, rotating providers within each case.
 
     Returns an abort reason when a backend is confirmed down — the remaining
     cases are left unrun rather than journaled as scores nobody measured.
     """
+    cfg, suite, tracker, record_case = ctx.cfg, ctx.suite, ctx.tracker, ctx.record_case
     transport = suite.transport
     aborted: str | None = None
     for case in cases:
@@ -360,35 +381,49 @@ async def _run_cases_sequentially(
                 break
         if aborted:
             break
-        # Every case leaves a record: without the `or` clause, a case that
-        # never entered the loop (every provider over budget) vanished from
-        # the run without ever being counted as unrun.
-        if journal.record_for(case.id) is None:
-            reason = last_error or (
-                f"no provider available: every lane in {healthy} was over budget "
-                f"or exhausted before this case was attempted"
-            )
-            record_case(
-                case,
-                _failed_run(
-                    case,
-                    healthy[provider_index - 1] if provider_index else "?",
-                    "?",
-                    0,
-                    reason,
-                ),
-                {},
-                "errored",
-                reason,
-            )
+        _record_unrun(ctx, case, healthy, provider_index, last_error)
     if aborted:
-        print(f"\n[abort] {aborted}")
-        if not tracker.total_exceeded:
-            print(
-                f"[abort] {len(cases) - len(journal.records())} case(s) did not run. "
-                "Fix the backend and resume — no scores were recorded for them."
-            )
+        _report_abort(ctx, cases, aborted)
     return aborted
+
+
+def _record_unrun(
+    ctx: _ActiveRun,
+    case: Case,
+    healthy: list[str],
+    provider_index: int,
+    last_error: str | None,
+) -> None:
+    # Every case leaves a record: without the `or` clause, a case that
+    # never entered the loop (every provider over budget) vanished from
+    # the run without ever being counted as unrun.
+    if ctx.journal.record_for(case.id) is None:
+        reason = last_error or (
+            f"no provider available: every lane in {healthy} was over budget "
+            f"or exhausted before this case was attempted"
+        )
+        ctx.record_case(
+            case,
+            _failed_run(
+                case,
+                healthy[provider_index - 1] if provider_index else "?",
+                "?",
+                0,
+                reason,
+            ),
+            {},
+            "errored",
+            reason,
+        )
+
+
+def _report_abort(ctx: _ActiveRun, cases: list[Case], aborted: str) -> None:
+    print(f"\n[abort] {aborted}")
+    if not ctx.tracker.total_exceeded:
+        print(
+            f"[abort] {len(cases) - len(ctx.journal.records())} case(s) did not run. "
+            "Fix the backend and resume — no scores were recorded for them."
+        )
 
 
 def _app_version() -> str:
@@ -426,16 +461,13 @@ def _require_meta(journal: RunJournal) -> RunMeta:
 
 
 def _publish_run(
-    journal: RunJournal,
-    suite: Suite,
-    cfg: EvalConfig,
-    opts: RunOptions,
+    ctx: _ActiveRun,
     cases: list[Case],
     prices: PriceBook,
-    tracker: EvalCostTracker,
     run_records: list[dict[str, Any]],
 ) -> Path:
     """Validate the run's numbers against themselves, then finalize and report."""
+    journal, suite, cfg, opts, tracker = ctx.journal, ctx.suite, ctx.cfg, ctx.opts, ctx.tracker
     meta = _require_meta(journal)
 
     # A loud stop beats a plausible figure: both defects this catches
@@ -473,14 +505,7 @@ def _publish_run(
 
 
 async def _run_cases_concurrently(
-    cases: list[Case],
-    suite: Suite,
-    cfg: EvalConfig,
-    opts: RunOptions,
-    tracker: EvalCostTracker,
-    provider: ProviderConfig,
-    provider_name: str,
-    record_case: Callable[[Case, CaseRun, dict[str, float], str, str | None], None],
+    ctx: _ActiveRun, cases: list[Case], provider: ProviderConfig, provider_name: str
 ) -> str | None:
     """Run cases against one pinned provider, at most concurrency at a time.
 
@@ -489,9 +514,10 @@ async def _run_cases_concurrently(
     a backend is down — nothing about the agent was measured, so journaling those
     cases would publish an outage as a score.
     """
-    semaphore = asyncio.Semaphore(opts.concurrency)
+    semaphore = asyncio.Semaphore(ctx.opts.concurrency)
     aborted: str | None = None
     done = 0
+    cfg, suite, tracker, record_case = ctx.cfg, ctx.suite, ctx.tracker, ctx.record_case
 
     async def run_one(case: Case) -> None:
         nonlocal aborted, done
@@ -507,13 +533,13 @@ async def _run_cases_concurrently(
             start = time.monotonic()
             try:
                 with tracker.case_scope(case.id):
-                    run = await suite.transport(case, cfg, tracker, provider)
-                run.provider = provider_name
-                run.model = provider.model
-                run.duration_s = time.monotonic() - start
-                scores = {} if run.error else suite.score(case, run)
-                status = _status_from_scores(case, scores, run.error)
-                record_case(case, run, scores, status, run.error)
+                    outcome = await suite.transport(case, cfg, tracker, provider)
+                outcome.provider = provider_name
+                outcome.model = provider.model
+                outcome.duration_s = time.monotonic() - start
+                scores = {} if outcome.error else suite.score(case, outcome)
+                status = _status_from_scores(case, scores, outcome.error)
+                record_case(case, outcome, scores, status, outcome.error)
             except Exception as e:
                 fault = faults.classify(e)
                 if fault is not None and faults.confirmed_down(fault):
@@ -691,7 +717,7 @@ def _finalize_experiment(
     judge_env(cfg.judge["base_url_env"], cfg.judge["api_key_env"])
     replay = _make_replay(journal)
     scorers = suite.finalize_scorers(cfg)
-    tags = opts.tags + [journal.dir.name]
+    tags = (opts.tags or []) + [journal.dir.name]
     opiksink.finalize(
         project=suite.project,
         cases=cases,
@@ -706,7 +732,7 @@ def _finalize_experiment(
 def _make_replay(journal: RunJournal) -> Callable[[dict[str, object]], dict[str, object]]:
     records = {r["case_id"]: r for r in journal.records()}
 
-    def replay(item: dict[str, Any]) -> dict[str, Any]:
+    def replay(item: dict[str, object]) -> dict[str, object]:
         case_id = item.get("case_id", "")
         rec = records.get(case_id, {})
         return {

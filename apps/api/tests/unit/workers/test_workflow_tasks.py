@@ -5,13 +5,15 @@ from collections.abc import Awaitable, Callable, Iterator
 from contextlib import ExitStack
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, call, patch
 from uuid import uuid4
 
+import fakeredis
 from prometheus_client import REGISTRY
 import pytest
 
+from app.agents.tools.run_record import append_call
 from app.api.v1.middleware.tiered_rate_limiter import (
     CostBudgetExceededException,
     RateLimitExceededException,
@@ -27,6 +29,7 @@ from app.constants.notifications import (
     ProactiveMessageClass,
 )
 from app.constants.workflows import WorkflowDelivery
+from app.db.redis import AsyncRedisCommands
 from app.db.repositories.short_links import short_link_repository
 from app.db.repositories.workflow_executions import workflow_executions_repository
 from app.db.repositories.workflows import workflow_repository
@@ -117,7 +120,7 @@ from shared.py.analytics.context import (
 from shared.py.conversation_wire import ReplyOutcome
 from shared.py.ids import new_object_id
 from shared.py.wide_events import WorkflowContext
-from tests.helpers import UNKNOWN_USER_ID, users_get
+from tests.helpers import UNKNOWN_USER_ID, last_await, users_get
 from tests.workflow_run_ledger import RunLedger
 
 #: An owner id that names no GAIA user.
@@ -160,6 +163,7 @@ def _make_workflow(
     wf = MagicMock()
     wf.id = workflow_id or str(uuid4())
     wf.user_id = user_id
+    wf.owner_id = user_id
     wf.title = title
     wf.description = "A test workflow"
     wf.prompt = "Run the standup"
@@ -379,7 +383,7 @@ class TestExecuteWorkflowById:
             answered = await WorkflowService.execute_workflow(
                 workflow.id, WorkflowExecutionRequest(), workflow.user_id
             )
-        _, _, job_context = queued.await_args.args
+        _, _, job_context = last_await(queued).args
         stored = AsyncMock(side_effect=lambda document: document)
 
         _, p_scheduler = _patch_scheduler(workflow)
@@ -403,7 +407,7 @@ class TestExecuteWorkflowById:
         execution_id = str(uuid4())
         mock_execution = MagicMock()
         mock_execution.execution_id = execution_id
-        context = {"trigger_type": "manual"}
+        context: dict[str, object] = {"trigger_type": "manual"}
 
         scheduler, p_scheduler = _patch_scheduler(workflow)
         rearm = AsyncMock()
@@ -429,7 +433,7 @@ class TestExecuteWorkflowById:
             result = await execute_workflow_by_id(ctx, workflow.id, context=context)
 
         assert "executed successfully" in result
-        assert execute_chat.await_args.args == (
+        assert last_await(execute_chat).args == (
             workflow,
             AuthenticatedUser(user_id=workflow.user_id),
             context,
@@ -449,7 +453,7 @@ class TestExecuteWorkflowById:
         execution_id = str(uuid4())
         mock_execution = MagicMock()
         mock_execution.execution_id = execution_id
-        context = {"trigger_type": "manual"}
+        context: dict[str, object] = {"trigger_type": "manual"}
         error = ValueError("boom")
 
         scheduler, p_scheduler = _patch_scheduler(workflow)
@@ -680,7 +684,7 @@ class TestAWorkflowWhoseOwnerIsNotAUser:
 
         assert "executed successfully" in result
         execute_chat.assert_awaited_once()
-        assert execute_chat.await_args.args[1].user_id == workflow.user_id
+        assert last_await(execute_chat).args[1].user_id == workflow.user_id
 
 
 # ---------------------------------------------------------------------------
@@ -1041,6 +1045,7 @@ class TestExecuteWorkflowAsChat:
         wf.id = "wf_morning"
         wf.due_at = None
         wf.user_id = USER_ID
+        wf.owner_id = USER_ID
         wf.title = "Morning Briefing"
         wf.description = "Daily morning workflow"
         wf.prompt = "Run the morning briefing"
@@ -1109,7 +1114,7 @@ class TestExecuteWorkflowAsChat:
             await execute_workflow_as_chat(
                 self._make_workflow(),
                 AuthenticatedUser(user_id=USER_ID, timezone="Europe/Paris"),
-                {},
+                {"trigger_type": "integration", "trigger_batch_key": "trigger_batch:wf_morning"},
                 execution_id="exec_1",
                 close=close,
             )
@@ -1129,8 +1134,9 @@ class TestExecuteWorkflowAsChat:
                 "log_in_workflow_conversation"
             ].return_value.accepted.appended.logged,
             "run": fired.run,
-            "trigger_type": "manual",
+            "trigger_type": "integration",
             "close": close,
+            "trigger_batch_key": "trigger_batch:wf_morning",
         }
         boundaries["_notify_run_finished"].assert_not_awaited()
 
@@ -1365,6 +1371,7 @@ class TestRunResultRoutesByDelivery:
         wf = MagicMock()
         wf.id = "wf_1"
         wf.user_id = USER_ID
+        wf.owner_id = USER_ID
         wf.title = "Morning Briefing"
         wf.delivery_channel = None
         return wf
@@ -1415,7 +1422,7 @@ class TestRunResultRoutesByDelivery:
 
     async def test_a_run_let_through_quiet_hours_notifies_as_urgent(self) -> None:
         notify, _ = await self._route(WorkflowDelivery.NOW, broke_through=True)
-        assert notify.await_args.kwargs["run"].message_class is ProactiveMessageClass.URGENT
+        assert last_await(notify).kwargs["run"].message_class is ProactiveMessageClass.URGENT
 
     async def test_brief_holds_the_result_for_the_next_brief(self) -> None:
         notify, hold = await self._route(WorkflowDelivery.BRIEF)
@@ -1463,7 +1470,7 @@ class TestRunResultRoutesByDelivery:
                 broke_through=False,
             )
         url = build_url("run123")
-        run = notify.await_args.kwargs["run"]
+        run = last_await(notify).kwargs["run"]
         assert (run.text, run.run_url) == (f"Done: {url}", url)
         attach.assert_awaited_once_with(USER_ID, target)
         assert {call.args[0] for call in live.await_args_list} == {USER_ID}
@@ -2103,7 +2110,7 @@ EXECUTION_SERVICE = "app.services.workflow.execution_service"
 SCHEDULED_FOR = datetime(2026, 5, 1, 9, 0, tzinfo=UTC)
 
 #: The trigger context of a fire the scheduler armed.
-SCHEDULED_FIRE = {
+SCHEDULED_FIRE: dict[str, object] = {
     "trigger_type": TriggerType.SCHEDULE.value,
     "scheduled_for": SCHEDULED_FOR.timestamp(),
 }
@@ -2285,7 +2292,10 @@ FIRE_JOB = {
     "job_id": "execute_workflow_by_id:9f2c41",
     "enqueue_time": datetime(2026, 12, 2, 17, 0, tzinfo=UTC),
 }
-MANUAL_FIRE = {"trigger_type": TriggerType.MANUAL.value, "execution_id": "exec_manual"}
+MANUAL_FIRE: dict[str, object] = {
+    "trigger_type": TriggerType.MANUAL.value,
+    "execution_id": "exec_manual",
+}
 
 
 async def _fire_try(
@@ -2305,7 +2315,7 @@ async def _fire_try(
 
 
 def _opened_id(seams: _FirePatches) -> str | None:
-    return seams.create_execution.await_args.kwargs["execution_id"]
+    return last_await(seams.create_execution).kwargs["execution_id"]
 
 
 class TestARetriedFireClosesTheRunItsDeadTryLeftOpen:
@@ -2319,7 +2329,7 @@ class TestARetriedFireClosesTheRunItsDeadTryLeftOpen:
 
         assert _opened_id(first) is not None
         assert _opened_id(second) not in (None, _opened_id(first))
-        assert closed.await_args.args[0] == [_opened_id(first)]
+        assert last_await(closed).args[0] == [_opened_id(first)]
 
     async def test_a_scheduled_retry_its_claim_refuses_still_closes_the_dead_try(self):
         """Try 1 claimed the occurrence before it died, so try 2 stops at the claim, before any run."""
@@ -2329,7 +2339,7 @@ class TestARetriedFireClosesTheRunItsDeadTryLeftOpen:
             workflow, {**FIRE_JOB, "job_try": 2}, SCHEDULED_FIRE, claimed=False
         )
 
-        assert closed.await_args.args[0] == [_opened_id(first)]
+        assert last_await(closed).args[0] == [_opened_id(first)]
         second.create_execution.assert_not_awaited()
 
     async def test_a_retried_manual_run_closes_the_id_it_was_started_with(self):
@@ -2337,7 +2347,7 @@ class TestARetriedFireClosesTheRunItsDeadTryLeftOpen:
         first, _ = await _fire_try(workflow, {**FIRE_JOB, "job_try": 1}, MANUAL_FIRE)
         _, closed = await _fire_try(workflow, {**FIRE_JOB, "job_try": 3}, MANUAL_FIRE)
 
-        earlier = closed.await_args.args[0]
+        earlier = last_await(closed).args[0]
         assert _opened_id(first) == "exec_manual"
         assert earlier[0] == "exec_manual"
         assert len(earlier) == 2
@@ -2354,7 +2364,9 @@ class TestARetriedFireClosesTheRunItsDeadTryLeftOpen:
     async def test_the_same_job_enqueued_again_is_a_new_run(self):
         """The recovery scan re-enqueues an occurrence under its old job id; that is a new fire."""
         workflow = _make_workflow()
-        later = FIRE_JOB["enqueue_time"] + timedelta(hours=1)
+        enqueued = FIRE_JOB["enqueue_time"]
+        assert isinstance(enqueued, datetime)
+        later = enqueued + timedelta(hours=1)
         first, _ = await _fire_try(workflow, {**FIRE_JOB, "job_try": 1})
         again, _ = await _fire_try(workflow, {**FIRE_JOB, "enqueue_time": later, "job_try": 1})
 
@@ -2372,7 +2384,7 @@ class TestTheCoalescedBatchIsTakenUnderItsOwnKey:
     async def test_the_batch_is_drained_and_refill_checked_under_the_context_key(self):
         workflow = _make_workflow()
         seams = _FirePatches(workflow)
-        context = {
+        context: dict[str, object] = {
             "trigger_batch_key": "batch_77",
             "trigger_type": TriggerType.INTEGRATION.value,
         }
@@ -2383,7 +2395,7 @@ class TestTheCoalescedBatchIsTakenUnderItsOwnKey:
 
         seams.drain.assert_awaited_once_with("batch_77")
         seams.reschedule.assert_awaited_once()
-        assert seams.reschedule.await_args.args[1] == "batch_77"
+        assert last_await(seams.reschedule).args[1] == "batch_77"
 
     async def test_a_fire_with_no_batch_key_drains_nothing(self):
         workflow = _make_workflow()
@@ -2400,7 +2412,7 @@ class TestTheCoalescedBatchIsTakenUnderItsOwnKey:
         workflow = _make_workflow()
         seams = _FirePatches(workflow)
         seams.drain = AsyncMock(return_value=[{"event": "a"}, {"event": "b"}])
-        context = {
+        context: dict[str, object] = {
             "trigger_batch_key": "batch_77",
             "trigger_type": TriggerType.INTEGRATION.value,
         }
@@ -2409,7 +2421,7 @@ class TestTheCoalescedBatchIsTakenUnderItsOwnKey:
             seams.enter(stack)
             await execute_workflow_by_id({}, workflow.id, context)
 
-        ran_with = seams.chat.await_args.args[2]
+        ran_with = last_await(seams.chat).args[2]
         assert ran_with["trigger_data"] == {
             "events": [{"event": "a"}, {"event": "b"}],
             "count": 2,
@@ -2511,7 +2523,7 @@ class TestAFireCutOffByTheJobTimeoutIsBookedAgainstTheRightIds:
                 await execute_workflow_by_id({}, workflow.id, SCHEDULED_FIRE)
 
         seams.record_run_outcome.assert_awaited_once()
-        recorded = seams.record_run_outcome.await_args
+        recorded = last_await(seams.record_run_outcome)
         assert recorded.args[0] == workflow.id
         assert recorded.args[1] == workflow.user_id
         assert recorded.args[2].status is PlaybookRunStatus.FAILED
@@ -2702,7 +2714,7 @@ class TestABlockedRunsFacts:
         ):
             await _notify_workflow_failed(error, _make_workflow(), "exec_1")
 
-        assert told.await_args.args[0].type is kind
+        assert last_await(told).args[0].type is kind
 
     async def test_a_feature_off_the_plan_is_not_on_plan(self) -> None:
         error = RateLimitExceededException(feature="workflow_executions", current_plan="free")
@@ -2843,6 +2855,76 @@ class TestAFireWhoseRunOutlivedItsJob:
         )
         seams["_record_success"].assert_not_awaited()
 
+    def _batched_wait(self) -> FireWait:
+        wait = self._wait()
+        trigger = wait.run.trigger.model_copy(
+            update={"trigger_data": {"events": [{"id": "email-1"}], "count": 1}}
+        )
+        return wait.model_copy(
+            update={
+                "run": wait.run.model_copy(update={"trigger": trigger}),
+                "trigger_type": "integration",
+                "trigger_batch_key": "trigger_batch:wf_morning",
+            }
+        )
+
+    @pytest.mark.regression
+    async def test_a_failed_batched_fire_gives_its_events_back_and_schedules_their_run(
+        self, seams: dict[str, Any], fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        seams["_finish_chat_fire"].side_effect = WorkflowTurnFailed(
+            "the run failed", conversation_id="conv_wf", trace=[]
+        )
+        with (
+            patch(
+                "app.services.workflow.unhandled_events.coalesce_window_seconds", return_value=900
+            ),
+            patch(f"{MODULE}.coalesce_window_seconds", return_value=900),
+            patch(f"{MODULE}.reschedule_if_refilled", new_callable=AsyncMock) as reschedule,
+        ):
+            await continue_workflow_fire({}, self._batched_wait())
+
+        key = "trigger_batch:wf_morning"
+        assert await cast(AsyncRedisCommands, fake_redis).lrange(key, 0, -1) == [
+            '{"id": "email-1"}'
+        ]
+        reschedule.assert_awaited_once_with(
+            "wf_morning", key, 900, {"trigger_type": "integration", "trigger_batch_key": key}
+        )
+
+    @pytest.mark.parametrize(
+        "acted", [True, False], ids=["it had sent mail", "the user stopped it"]
+    )
+    async def test_a_failed_batched_fire_that_must_not_repeat_keeps_its_events(
+        self, seams: dict[str, Any], fake_redis: fakeredis.aioredis.FakeRedis, acted: bool
+    ) -> None:
+        seams["_finish_chat_fire"].side_effect = WorkflowTurnFailed(
+            "the run failed", conversation_id="conv_wf", trace=[], stopped=not acted
+        )
+        if acted:
+            await append_call("exec_1", RecordedCall(tool_name="GMAIL_SEND_EMAIL"))
+        rule = "app.services.workflow.unhandled_events"
+        with (
+            patch(f"{rule}.coalesce_window_seconds", return_value=900),
+            patch(f"{rule}.resolve_tool", new_callable=AsyncMock),
+            patch(f"{rule}.reads_only", new_callable=AsyncMock, return_value=False),
+            patch(f"{MODULE}.coalesce_window_seconds", return_value=900),
+        ):
+            await continue_workflow_fire({}, self._batched_wait())
+
+        assert await fake_redis.exists("trigger_batch:wf_morning") == 0
+
+    @pytest.mark.regression
+    async def test_a_batched_fire_that_succeeds_restarts_its_failure_count(
+        self, seams: dict[str, Any], fake_redis: fakeredis.aioredis.FakeRedis
+    ) -> None:
+        seams["_finish_chat_fire"].return_value = []
+        await fake_redis.set("trigger_batch:wf_morning:returns", 2)
+
+        await continue_workflow_fire({}, self._batched_wait())
+
+        assert await fake_redis.keys("*") == []
+
     async def test_a_workflow_deleted_since_drops_the_fire(self, seams: dict[str, Any]) -> None:
         seams["scheduler"].get_task = AsyncMock(return_value=None)
 
@@ -2853,7 +2935,7 @@ class TestAFireWhoseRunOutlivedItsJob:
 
 
 async def test_a_fire_whose_run_continues_arms_its_next_occurrence_and_records_nothing() -> None:
-    workflow = MagicMock(id="wf_morning", user_id=USER_ID)
+    workflow = MagicMock(id="wf_morning", user_id=USER_ID, owner_id=USER_ID)
     fire = workflow_tasks._Fire(
         workflow=workflow,
         workflow_id="wf_morning",
@@ -2886,7 +2968,7 @@ async def test_a_fire_that_outlived_its_job_closes_as_its_run_kind_said() -> Non
         heal=workflow_tasks.PendingHeal(playbook_id="pb-1", revision=3),
     )
     wait = TestAFireWhoseRunOutlivedItsJob._wait().model_copy(update={"close": close})
-    workflow = MagicMock(id="wf_morning", user_id=USER_ID)
+    workflow = MagicMock(id="wf_morning", user_id=USER_ID, owner_id=USER_ID)
     with (
         patch(f"{MODULE}.workflow_scheduler") as scheduler,
         patch(f"{MODULE}.runtime_ports"),
@@ -2897,13 +2979,13 @@ async def test_a_fire_that_outlived_its_job_closes_as_its_run_kind_said() -> Non
         scheduler.get_task = AsyncMock(return_value=workflow)
         await continue_workflow_fire({}, wait)
 
-    closed = recorded.await_args.args[4]
+    closed = last_await(recorded).args[4]
     assert (closed.summary, closed.close) == (workflow_tasks.REPLAY_STOPPED_SUMMARY, close)
 
 
 async def test_a_heal_spends_its_attempt_in_the_unit_that_closes_its_execution() -> None:
     """A heal counts exactly when its run closes: a failed closeout rolls the attempt back with it."""
-    workflow = MagicMock(id="wf_morning", user_id=USER_ID)
+    workflow = MagicMock(id="wf_morning", user_id=USER_ID, owner_id=USER_ID)
     close = workflow_tasks.FireClose(
         summary=workflow_tasks.HEAL_RUN_SUMMARY,
         checks_fresh_playbook=False,
@@ -2946,7 +3028,7 @@ async def test_a_heal_spends_its_attempt_in_the_unit_that_closes_its_execution()
 
 async def test_quiet_hours_never_make_an_ordinary_run_read_as_a_heal() -> None:
     """Regression: the heal check read the display summary, which quiet hours prefix."""
-    workflow = MagicMock(id="wf_morning", user_id=USER_ID)
+    workflow = MagicMock(id="wf_morning", user_id=USER_ID, owner_id=USER_ID)
     fire = workflow_tasks._Fire(
         workflow=workflow,
         workflow_id="wf_morning",
@@ -2967,14 +3049,14 @@ async def test_quiet_hours_never_make_an_ordinary_run_read_as_a_heal() -> None:
     ):
         await workflow_tasks._run_and_record_success(fire, "schedule", "exec_1")
 
-    closed = recorded.await_args.args[4]
+    closed = last_await(recorded).args[4]
     assert closed.close.checks_fresh_playbook is True
     assert closed.summary.endswith(workflow_tasks.AGENT_RUN_SUMMARY)
 
 
 async def test_a_system_run_never_checks_a_fresh_playbook() -> None:
     """A system pipeline authors no playbook, so there is nothing fresh to distrust."""
-    workflow = MagicMock(id="wf_morning", user_id=USER_ID)
+    workflow = MagicMock(id="wf_morning", user_id=USER_ID, owner_id=USER_ID)
     fire = workflow_tasks._Fire(
         workflow=workflow,
         workflow_id="wf_morning",
@@ -2990,7 +3072,7 @@ async def test_a_system_run_never_checks_a_fresh_playbook() -> None:
     ):
         await workflow_tasks._run_and_record_success(fire, "schedule", "exec_1")
 
-    closed = recorded.await_args.args[4]
+    closed = last_await(recorded).args[4]
     assert closed.close == workflow_tasks.FireClose(
         summary="Brief sent", checks_fresh_playbook=False
     )
@@ -3080,7 +3162,7 @@ class TestAFireTheGateRefusesSaysWhy:
             seams.scheduler.claim_task_for_execution = AsyncMock(return_value=True)
             await execute_workflow_by_id({}, workflow.id, SCHEDULED_FIRE)
 
-        skipped = seams.skipped_row.await_args.args[0]
+        skipped = last_await(seams.skipped_row).args[0]
         assert skipped.summary == "Skipped: Gmail, Notion is not connected"
 
 
@@ -3111,7 +3193,7 @@ class TestARunnerThatQuotaStopsAFireMidRunRecordsNoSkip:
             await execute_workflow_by_id({}, workflow.id)
 
         seams.create_execution.assert_not_awaited()
-        assert seams.skipped_row.await_args.args[0].end_reason is RunEndReason.QUOTA_EXHAUSTED
+        assert last_await(seams.skipped_row).args[0].end_reason is RunEndReason.QUOTA_EXHAUSTED
 
 
 class TestADeadTriesOpenRunsAreClosedAndFailTheirShortcut:
@@ -3133,7 +3215,7 @@ class TestADeadTriesOpenRunsAreClosedAndFailTheirShortcut:
             await execute_workflow_by_id({**FIRE_JOB, "job_try": 2}, workflow.id)
 
         interrupted = str(WorkflowFireInterrupted())
-        assert closed.await_args.args[1] == interrupted
+        assert last_await(closed).args[1] == interrupted
         seams.record_run_outcome.assert_any_await(
             "wf_dead",
             "u_dead",

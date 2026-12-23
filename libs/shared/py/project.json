@@ -35,7 +35,7 @@
     "type-check": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "uv run --project apps/api --frozen --group backend --group dev mypy libs/shared/py --ignore-missing-imports"
+        "command": "uv run --project apps/api --frozen --group backend --group dev ty check --output-format concise libs/shared/py"
       },
       "cache": true,
       "inputs": [
@@ -49,7 +49,7 @@
       "metadata": {
         "ci": {
           "job": "lint-python",
-          "check": "mypy-shared",
+          "check": "types-shared",
           "area": "python"
         }
       }

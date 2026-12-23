@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 from mcp.shared.auth import OAuthClientMetadata
 import pytest
 from tests.contracts.postgres.conftest import MakeUser
+from tests.helpers import present
 
 from app.db.repositories.connected_app_clients import ConnectedAppClientsRepository
 from app.db.repositories.connected_app_credentials import ConnectedAppCredentialsRepository
@@ -80,8 +81,8 @@ class TestCredentials:
         rotated = await repo.rotate("a" * 64, "b" * 64, at=NOW + timedelta(minutes=5))
 
         assert rotated is not None and rotated.id == stored.id
-        assert (await repo.find_by_refresh_hash("b" * 64)).id == stored.id
-        assert (await repo.find_by_previous_hash("a" * 64)).id == stored.id
+        assert (present(await repo.find_by_refresh_hash("b" * 64))).id == stored.id
+        assert (present(await repo.find_by_previous_hash("a" * 64))).id == stored.id
         assert await repo.find_by_refresh_hash("a" * 64) is None
 
     async def test_rotation_records_the_devices_last_use(self, grant):
@@ -106,7 +107,7 @@ class TestCredentials:
         repo = ConnectedAppCredentialsRepository()
         stored = await repo.create(_credential(grant.id, "a" * 64))
 
-        assert (await repo.revoke(stored.id)).status is ConnectedAppGrantStatus.REVOKED
+        assert (present(await repo.revoke(stored.id))).status is ConnectedAppGrantStatus.REVOKED
         assert await repo.revoke(stored.id) is None
         assert not await repo.has_active_under(grant.id)
 
@@ -129,7 +130,7 @@ class TestCredentials:
 
         assert await repo.narrow_all_under(grant.id, [ConnectedAppScope.READ]) == 1
         untouched = await repo.find_by_refresh_hash("b" * 64)
-        assert untouched.scopes == [ConnectedAppScope.READ, ConnectedAppScope.WRITE]
+        assert present(untouched).scopes == [ConnectedAppScope.READ, ConnectedAppScope.WRITE]
 
     async def test_narrowing_sets_every_device_of_the_grant(self, grant):
         repo = ConnectedAppCredentialsRepository()
@@ -139,7 +140,7 @@ class TestCredentials:
         assert await repo.narrow_all_under(grant.id, [ConnectedAppScope.READ]) == 2
         for token_hash in ("a" * 64, "b" * 64):
             narrowed = await repo.find_by_refresh_hash(token_hash)
-            assert narrowed.scopes == [ConnectedAppScope.READ]
+            assert present(narrowed).scopes == [ConnectedAppScope.READ]
 
     async def test_deleting_the_user_deletes_their_credentials(self, grant):
         repo = ConnectedAppCredentialsRepository()
@@ -159,7 +160,7 @@ class TestClients:
 
         assert again.client_id_issued_at == first.client_id_issued_at
         assert again.refreshed_at == NOW
-        assert (await repo.get(DCR_APP)).refreshed_at == NOW
+        assert (present(await repo.get(DCR_APP))).refreshed_at == NOW
 
     async def test_an_app_refreshed_exactly_at_the_retention_cutoff_is_kept(self):
         repo = ConnectedAppClientsRepository()
@@ -183,4 +184,4 @@ class TestClients:
 
         assert await repo.prune_unused(RETENTION_CUTOFF) == [APP]
         revoked = await ConnectedAppGrantsRepository().get(grant.id, user_id=USER)
-        assert revoked.revoke_reason is ConnectedAppRevokeReason.REFRESH_REUSE
+        assert present(revoked).revoke_reason is ConnectedAppRevokeReason.REFRESH_REUSE

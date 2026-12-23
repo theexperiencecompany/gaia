@@ -187,7 +187,7 @@ def test_a_stored_copy_of_a_derived_enum_keeps_its_member(anonymiser: Anonymiser
     class _Account(BaseModel):
         expired_at: datetime | None = None
 
-        @computed_field  # type: ignore[prop-decorator]  # pydantic's computed_field over @property trips mypy's prop-decorator check
+        @computed_field
         @property
         def status(self) -> IntegrationStatus:
             return IntegrationStatus.CONNECTED

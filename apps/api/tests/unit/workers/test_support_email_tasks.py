@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
 from arq import Retry
+from arq.worker import Function
 import pytest
 
 from app.constants.email import (
@@ -208,5 +209,9 @@ class TestEnqueue:
     def test_both_jobs_are_registered_with_the_worker_under_the_names_they_are_enqueued_by(self):
         registered = {getattr(f, "name", None): f for f in TASK_FUNCTIONS}
 
-        assert registered[SUPPORT_TEAM_EMAIL_TASK].max_tries == SUPPORT_EMAIL_MAX_TRIES
-        assert registered[SUPPORT_USER_EMAIL_TASK].max_tries == SUPPORT_EMAIL_MAX_TRIES
+        task = registered[SUPPORT_TEAM_EMAIL_TASK]
+        assert isinstance(task, Function)
+        assert task.max_tries == SUPPORT_EMAIL_MAX_TRIES
+        task = registered[SUPPORT_USER_EMAIL_TASK]
+        assert isinstance(task, Function)
+        assert task.max_tries == SUPPORT_EMAIL_MAX_TRIES

@@ -14,6 +14,7 @@ import asyncio
 import json
 from pathlib import Path
 import re
+from typing import cast
 
 import pytest
 from scripts.playbook_corpus.__main__ import _tally_key
@@ -48,7 +49,7 @@ LEAKS = {
 def _strings(node: object) -> list[str]:
     """Every key and string in a fixture, nested JSON text (a result digest) decoded too."""
     if isinstance(node, dict):
-        return [text for key, item in node.items() for text in [key, *_strings(item)]]
+        return [text for key, item in node.items() for text in [cast(str, key), *_strings(item)]]
     if isinstance(node, list):
         return [text for item in node for text in _strings(item)]
     if not isinstance(node, str):

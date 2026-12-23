@@ -1,8 +1,6 @@
 import { Text } from "react-native";
-import {
-  isPlainText,
-  MarkdownRenderer,
-} from "@/components/ui/markdown-renderer";
+import { MarkdownRenderer } from "@/components/ui/markdown-renderer";
+import { isPlainText } from "@/components/ui/plain-text";
 import { bigEmojiSize } from "./big-emoji";
 import { MessageBubble } from "./MessageBubble";
 

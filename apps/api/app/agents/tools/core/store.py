@@ -1,3 +1,5 @@
+from typing import override
+
 from google.genai.errors import APIError
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
 
@@ -41,6 +43,7 @@ def _log_embed_retry(attempt: int, error: BaseException) -> None:
 class RetryingGeminiEmbeddings(GoogleGenerativeAIEmbeddings):
     """Gemini embeddings whose query embed survives a rate-limit or server blip."""
 
+    @override
     async def aembed_query(
         self,
         text: str,

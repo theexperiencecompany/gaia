@@ -227,7 +227,6 @@
 @source "../../../features/briefing/paperMaterial.ts";
 @source "../../../features/browser/constants.ts";
 @source "../../../features/chat/constants.tsx";
-@source "../../../features/chat/index.ts";
 @source "../../../features/contact/constants.ts";
 @source "../../../features/download/constants.ts";
 @source "../../../features/notification/constants.ts";
@@ -342,7 +341,13 @@
 @source "../../../../../../libs/shared/ts/src/icons/integration-logos.ts";
 @source "../../../../../../libs/shared/ts/src/icons/resolve-tool-icon.ts";
 @source "../../../../../../libs/shared/ts/src/icons/tool-icon-config.ts";
+@source "../../../../../../libs/shared/ts/src/markdown/math.ts";
+@source "../../../../../../libs/shared/ts/src/markdown/plugins.ts";
+@source "../../../../../../libs/shared/ts/src/markdown/remarkBareListMarker.ts";
+@source "../../../../../../libs/shared/ts/src/settings/briefingSchedule.ts";
+@source "../../../../../../libs/shared/ts/src/settings/briefsOffBlock.ts";
 @source "../../../../../../libs/shared/ts/src/settings/channels.ts";
+@source "../../../../../../libs/shared/ts/src/settings/houses.ts";
 @source "../../../../../../libs/shared/ts/src/settings/index.ts";
 @source "../../../../../../libs/shared/ts/src/settings/instructions.ts";
 @source "../../../../../../libs/shared/ts/src/settings/memories.ts";
@@ -350,6 +355,8 @@
 @source "../../../../../../libs/shared/ts/src/settings/queries.ts";
 @source "../../../../../../libs/shared/ts/src/settings/quietHours.ts";
 @source "../../../../../../libs/shared/ts/src/settings/skills.ts";
+@source "../../../../../../libs/shared/ts/src/settings/stampSheet.ts";
+@source "../../../../../../libs/shared/ts/src/settings/usage.ts";
 @source "../../../../../../libs/shared/ts/src/todos/createTodoApi.ts";
 @source "../../../../../../libs/shared/ts/src/todos/index.ts";
 @source "../../../../../../libs/shared/ts/src/todos/runWake.ts";
@@ -362,6 +369,7 @@
 @source "../../../../../../libs/shared/ts/src/tool-utils/date-formatting.ts";
 @source "../../../../../../libs/shared/ts/src/tool-utils/index.ts";
 @source "../../../../../../libs/shared/ts/src/tool-utils/tool-cards.ts";
+@source "../../../../../../libs/shared/ts/src/tool-utils/tool-list.ts";
 @source "../../../../../../libs/shared/ts/src/types/index.ts";
 @source "../../../../../../libs/shared/ts/src/types/notification.ts";
 @source "../../../../../../libs/shared/ts/src/types/subscription.ts";
@@ -407,7 +415,6 @@
 @source "../../../components/ui/holo-card/constants.ts";
 @source "../../../components/ui/holo-card/FrontCardContent.tsx";
 @source "../../../components/ui/holo-card/HoloCard.tsx";
-@source "../../../components/ui/holo-card/houses.ts";
 @source "../../../components/ui/holo-card/LogoHeader.tsx";
 @source "../../../components/ui/holo-card/RotatingExperienceLogo.tsx";
 @source "../../../components/ui/holo-card/stampShape.ts";
@@ -459,11 +466,8 @@
 @source "../../../features/briefing/hooks/useGridColumnCount.ts";
 @source "../../../features/briefing/hooks/useNightGlobeBasemap.ts";
 @source "../../../features/briefing/hooks/useOpenBrief.ts";
-@source "../../../features/briefing/utils/briefSchedule.ts";
-@source "../../../features/briefing/utils/briefsOffBlock.ts";
 @source "../../../features/briefing/utils/frontPaper.ts";
 @source "../../../features/briefing/utils/preparedEdition.ts";
-@source "../../../features/briefing/utils/stampSheet.ts";
 @source "../../../features/browser/api/browserApi.ts";
 @source "../../../features/browser/components/AgentCursor.tsx";
 @source "../../../features/browser/components/dragFeatures.ts";
@@ -483,6 +487,7 @@
 @source "../../../features/chat/constants/files.ts";
 @source "../../../features/chat/constants/mcpApp.ts";
 @source "../../../features/chat/hooks/useFileText.ts";
+@source "../../../features/chat/hooks/useMathPlugins.ts";
 @source "../../../features/chat/hooks/useSidebarPreview.tsx";
 @source "../../../features/chat/hooks/useStopStream.ts";
 @source "../../../features/chat/hooks/useUrlMetadata.ts";
@@ -493,7 +498,7 @@
 @source "../../../features/chat/live/useLiveChat.ts";
 @source "../../../features/chat/utils/AutoInvertIcon.tsx";
 @source "../../../features/chat/utils/currentConversationId.ts";
-@source "../../../features/chat/utils/remarkBareListMarker.ts";
+@source "../../../features/chat/utils/mathPlugin.ts";
 @source "../../../features/chat/utils/toolIcons.tsx";
 @source "../../../features/comparisons/data/comparisonsData.ts";
 @source "../../../features/comparisons/data/getTranslatedComparison.ts";
@@ -629,6 +634,7 @@
 @source "../../../features/workflows/components/TriggerConfigForm.tsx";
 @source "../../../features/workflows/components/WorkflowExecutionHistory.tsx";
 @source "../../../features/workflows/components/WorkflowModal.tsx";
+@source "../../../features/workflows/components/WorkflowModalDialog.tsx";
 @source "../../../features/workflows/constants/explore.ts";
 @source "../../../features/workflows/constants/gates.ts";
 @source "../../../features/workflows/constants/regeneration.ts";
@@ -789,9 +795,11 @@
 @source "../../../features/workflows/components/shared/WorkflowIcons.tsx";
 @source "../../../features/workflows/components/shared/WorkflowStep.tsx";
 @source "../../../features/workflows/components/shared/WorkflowSteps.tsx";
+@source "../../../features/workflows/components/workflow-modal/draftFormValues.ts";
 @source "../../../features/workflows/components/workflow-modal/modalState.ts";
 @source "../../../features/workflows/components/workflow-modal/PanelHeader.tsx";
 @source "../../../features/workflows/components/workflow-modal/useDraftApproval.ts";
+@source "../../../features/workflows/components/workflow-modal/useWorkflowForm.ts";
 @source "../../../features/workflows/components/workflow-modal/useWorkflowModalActions.ts";
 @source "../../../features/workflows/components/workflow-modal/useWorkflowSaveGate.ts";
 @source "../../../features/workflows/components/workflow-modal/WorkflowChannelField.tsx";

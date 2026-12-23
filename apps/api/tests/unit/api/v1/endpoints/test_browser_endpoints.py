@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import cast
 from unittest.mock import AsyncMock, MagicMock
 
 from fastapi import HTTPException
+from fastapi.routing import APIRoute
 from pydantic import ValidationError
 import pytest
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 from app.api.v1.endpoints import browser as browser_ep
 from app.constants.browser import BrowserSessionStatus
@@ -176,7 +178,7 @@ class TestRouterRegistration:
         assert "Browser" in browser_ep.router.tags
 
     def test_routes_exist(self):
-        paths = {route.path for route in browser_ep.router.routes}
+        paths = {route.path for route in cast("list[APIRoute]", browser_ep.router.routes)}
         assert "/browser/handoffs/{handoff_id}/decision" in paths
         assert "/browser/sessions/{session_id}/live-view-token" in paths
         assert "/browser/tasks" in paths
@@ -194,7 +196,7 @@ class TestMintBrowserImportToken:
         assert resp.expires_in_seconds > 0
         # The code authorises overwriting this user's logins — it must be minted
         # against the caller's real id, not a placeholder.
-        assert mint.await_args.args[0] == USER_ID
+        assert last_await(mint).args[0] == USER_ID
 
     async def test_wide_event_names_the_actor_and_operation(self, monkeypatch):
         """Support reads these fields to answer "who minted an import code, and when" — an unattributed event cannot answer it."""
@@ -265,9 +267,9 @@ class TestImportBrowserSessions:
         assert resp.imported[0].domain == "github.com"
         # The route must hand the service a real user id from the consumed token,
         # the browser it came from, and the first-hop client IP.
-        assert imp.await_args.args[0] == USER_ID
-        assert imp.await_args.kwargs["source_browser"] == "Arc"
-        assert imp.await_args.kwargs["source_ip"] == "203.0.113.7"
+        assert last_await(imp).args[0] == USER_ID
+        assert last_await(imp).kwargs["source_browser"] == "Arc"
+        assert last_await(imp).kwargs["source_ip"] == "203.0.113.7"
 
     async def test_uploaded_cookies_and_origins_reach_the_store(self, monkeypatch):
         """Drop a wrong-keyed payload silently, importing nothing."""
@@ -278,7 +280,7 @@ class TestImportBrowserSessions:
 
         await browser_ep.import_browser_sessions(self._payload(), self._request())
 
-        state = imp.await_args.args[1]
+        state = last_await(imp).args[1]
         assert [c["name"] for c in state["cookies"]] == ["s"]
         assert [c["domain"] for c in state["cookies"]] == [".github.com"]
         assert [o["origin"] for o in state["origins"]] == ["https://github.com"]
@@ -318,7 +320,7 @@ class TestImportBrowserSessions:
 
         await browser_ep.import_browser_sessions(self._payload(), self._request())
 
-        assert imp.await_args.kwargs["source_ip"] == "198.51.100.9"
+        assert last_await(imp).kwargs["source_ip"] == "198.51.100.9"
 
     async def test_captures_analytics_attributed_to_token_owner(self, monkeypatch):
         monkeypatch.setattr(browser_ep, "consume_import_token", AsyncMock(return_value=USER_ID))

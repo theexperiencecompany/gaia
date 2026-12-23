@@ -4,6 +4,7 @@ The config helpers must fail loud when the key is absent; the edit helpers must
 change exactly the trigger fields the draft actually changed, and no others.
 """
 
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.runnables.config import RunnableConfig
@@ -31,6 +32,7 @@ from app.services.workflow.workflow_utils import (
 )
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.workflows import WorkflowCreated
+from tests.helpers import last_await
 
 USER_ID = "507f1f77bcf86cd799439011"
 CONVERSATION_ID = "conv_workflow_request"
@@ -39,7 +41,7 @@ UTILS = "app.services.workflow.workflow_utils"
 
 
 def _draft(**overrides: object) -> FinalizedOutput:
-    fields: dict[str, object] = {
+    fields: dict[str, Any] = {
         "type": "finalized",
         "title": "Morning digest",
         "description": "A daily digest",
@@ -47,11 +49,11 @@ def _draft(**overrides: object) -> FinalizedOutput:
         "trigger_type": "scheduled",
     }
     fields.update(overrides)
-    return FinalizedOutput(**fields)  # type: ignore[arg-type]  # overrides bag is dict[str, object] by design; pydantic validates
+    return FinalizedOutput(**fields)
 
 
 def _workflow(trigger_config: TriggerConfig, **overrides: object) -> Workflow:
-    fields: dict[str, object] = {
+    fields: dict[str, Any] = {
         "user_id": USER_ID,
         "title": "Morning digest",
         "description": "A daily digest",
@@ -61,7 +63,7 @@ def _workflow(trigger_config: TriggerConfig, **overrides: object) -> Workflow:
         "delivery": WorkflowDelivery.NOW,
     }
     fields.update(overrides)
-    return Workflow(**fields)  # type: ignore[arg-type]  # overrides bag is dict[str, object] by design; pydantic validates
+    return Workflow(**fields)
 
 
 @pytest.mark.unit
@@ -236,10 +238,10 @@ class TestApplyWorkflowEdit:
             )
 
         mock_update.assert_awaited_once()
-        workflow_id, request, user_id = mock_update.await_args.args
+        workflow_id, request, user_id = last_await(mock_update).args
         assert (workflow_id, user_id) == (workflow.id, USER_ID)
         # The default timezone reaches both the service call and the new config.
-        assert mock_update.await_args.kwargs == {"user_timezone": "UTC"}
+        assert last_await(mock_update).kwargs == {"user_timezone": "UTC"}
         # exclude_unset is what keeps a trigger edit from rewriting the prompt.
         assert set(request.model_dump(exclude_unset=True)) == {"trigger_config"}
         assert request.trigger_config is not None
@@ -262,7 +264,7 @@ class TestApplyWorkflowEdit:
                 run=AgentConfigurableView(),
             )
 
-        _, request, _ = mock_update.await_args.args
+        _, request, _ = last_await(mock_update).args
         assert request.model_dump(exclude_unset=True) == {
             "delivery": WorkflowDelivery.NOW,
             "delivery_channel": NotificationChannel.TELEGRAM,
@@ -284,7 +286,7 @@ class TestApplyWorkflowEdit:
                 run=AgentConfigurableView(),
             )
 
-        _, request, _ = mock_update.await_args.args
+        _, request, _ = last_await(mock_update).args
         assert request.model_dump(exclude_unset=True) == {"title": "Evening digest"}
 
     async def test_a_prompt_edit_regenerates_as_the_editing_user(self) -> None:
@@ -440,7 +442,7 @@ class TestEditKeepsTheGate:
                 run=AgentConfigurableView(),
             )
 
-        request = mock_update.await_args.args[1]
+        request = last_await(mock_update).args[1]
         assert set(request.model_dump(exclude_unset=True)) == {"prompt"}
 
     async def test_an_edit_that_names_a_new_condition_replaces_it_and_keeps_it_off(
@@ -459,7 +461,7 @@ class TestEditKeepsTheGate:
                 run=AgentConfigurableView(),
             )
 
-        request = mock_update.await_args.args[1]
+        request = last_await(mock_update).args[1]
         assert request.gate == GateEdit(condition="The email is from my boss", enabled=False)
 
     async def test_a_condition_drafted_for_a_trigger_the_editor_must_set_is_not_sent(
@@ -479,7 +481,7 @@ class TestEditKeepsTheGate:
                 run=AgentConfigurableView(),
             )
 
-        request = mock_update.await_args.args[1]
+        request = last_await(mock_update).args[1]
         assert set(request.model_dump(exclude_unset=True)) == {"title"}
 
     async def test_a_condition_drafted_for_an_ungated_workflow_is_added_turned_on(
@@ -498,7 +500,7 @@ class TestEditKeepsTheGate:
                 run=AgentConfigurableView(),
             )
 
-        request = mock_update.await_args.args[1]
+        request = last_await(mock_update).args[1]
         assert request.gate == GateEdit(condition="The email is from my boss", enabled=True)
 
     async def test_a_condition_drafted_for_a_new_integration_trigger_is_not_sent(
@@ -572,7 +574,7 @@ class TestCreateWorkflowDirectly:
                 source_conversation_id=CONVERSATION_ID,
             )
 
-        request = mock_create.await_args.kwargs["request"]
+        request = last_await(mock_create).kwargs["request"]
         assert request.description == "Priority-ordered digest of my unread Gmail"
         assert request.prompt == draft.prompt
         assert request.description != request.prompt
@@ -591,7 +593,7 @@ class TestCreateWorkflowDirectly:
                 source_conversation_id=CONVERSATION_ID,
             )
 
-        request = mock_create.await_args.kwargs["request"]
+        request = last_await(mock_create).kwargs["request"]
         assert request.description == "Morning digest"
         assert request.prompt == "Summarize my inbox"
 
@@ -610,7 +612,7 @@ class TestCreateWorkflowDirectly:
                 source_conversation_id=CONVERSATION_ID,
             )
 
-        request = mock_create.await_args.kwargs["request"]
+        request = last_await(mock_create).kwargs["request"]
         assert request.prompt == "Summarize my unread Gmail"
         assert request.description == "Summarize my unread Gmail"
 
@@ -632,7 +634,7 @@ class TestCreateWorkflowDirectly:
                 source_conversation_id=CONVERSATION_ID,
             )
 
-        assert mock_create.await_args.kwargs["request"].delivery is WorkflowDelivery.BRIEF
+        assert last_await(mock_create).kwargs["request"].delivery is WorkflowDelivery.BRIEF
 
     def test_a_chat_app_named_for_results_is_the_workflows_delivery(self) -> None:
         """Prod 2026-12-10: "tell me ... in the notification of whatsapp" lived in a brief workflow's prompt."""
@@ -661,7 +663,7 @@ class TestCreateWorkflowDirectly:
                 source_conversation_id=CONVERSATION_ID,
             )
 
-        created = mock_create.await_args.kwargs
+        created = last_await(mock_create).kwargs
         assert created["source_conversation_id"] == CONVERSATION_ID
         assert created["created_via"] is WorkflowOrigin.CHAT_AGENT
 
@@ -677,7 +679,7 @@ class TestCreateWorkflowDirectly:
                 source_conversation_id=None,
             )
 
-        kwargs = mock_create.await_args.kwargs
+        kwargs = last_await(mock_create).kwargs
         assert kwargs["user_id"] == USER_ID
         assert kwargs["user_timezone"] == "Asia/Kolkata"
         assert kwargs["request"].trigger_config.timezone == "Asia/Kolkata"
@@ -707,7 +709,7 @@ class TestCreateDrafted:
                 source_conversation_id=CONVERSATION_ID,
             )
 
-        kwargs = mock_create.await_args.kwargs
+        kwargs = last_await(mock_create).kwargs
         assert kwargs["user_id"] == USER_ID
         assert kwargs["user_timezone"] == "Asia/Kolkata"
         assert kwargs["request"].generate_immediately is True

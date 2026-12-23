@@ -20,7 +20,7 @@ from app.constants.delivery_alerts import DeliveryFailureKind
 from app.core.bot_auth_middleware import BotAuthMiddleware
 from app.core.exception_handlers import register_exception_handlers
 from app.models.chat_models import ConversationSource
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 BOT_KEY = "test-bot-api-key-for-delivery-failures"
 URL = "/api/v1/bot/delivery-failures"
@@ -73,7 +73,7 @@ class TestReportDeliveryFailure:
 
         assert response.status_code == 202
         assert response.json() == {"status": "queued"}
-        (failure,) = queued.await_args.args
+        (failure,) = last_await(queued).args
         assert failure.model_dump() == {
             "platform": ConversationSource.WHATSAPP,
             "kind": DeliveryFailureKind.PLATFORM_REJECTED,

@@ -345,32 +345,49 @@ def _write_meta(
     )
 
 
+@dataclass(frozen=True)
+class TrainConfig:
+    """Hyperparameters of one training run."""
+
+    epochs: int
+    batch_size: int
+    lr: float
+    weight_decay: float
+    val_split: float
+    hard_negative_weight: float
+    use_specaugment: bool
+    seed: int
+    arch: str = "conv"
+
+
+@dataclass(frozen=True)
+class Splits:
+    train: TrainingData
+    val: TrainingData
+
+
 def _fit(
     model: nn.Module,
     loader: DataLoader,
-    train_data: TrainingData,
-    val_data: TrainingData,
+    splits: Splits,
     device: torch.device,
-    epochs: int,
-    lr: float,
-    weight_decay: float,
-    use_specaugment: bool,
+    config: TrainConfig,
 ) -> tuple[dict | None, list[dict]]:
     """Train with early stopping; return the best state dict and epoch history."""
-    optim = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
-    sched = torch.optim.lr_scheduler.CosineAnnealingLR(optim, T_max=epochs)
+    optim = torch.optim.AdamW(model.parameters(), lr=config.lr, weight_decay=config.weight_decay)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(optim, T_max=config.epochs)
 
     best_val_score = -math.inf  # higher is better
     best_state: dict | None = None
     history: list[dict] = []
     patience = 0
 
-    for epoch in range(epochs):
-        mean_loss = _train_one_epoch(model, loader, optim, device, use_specaugment)
+    for epoch in range(config.epochs):
+        mean_loss = _train_one_epoch(model, loader, optim, device, config.use_specaugment)
         sched.step()
 
-        train_metrics = evaluate(model, train_data, device)
-        val_metrics = evaluate(model, val_data, device)
+        train_metrics = evaluate(model, splits.train, device)
+        val_metrics = evaluate(model, splits.val, device)
 
         # Composite score: prioritise recall, penalise FP heavily
         val_score = val_metrics["recall"] - 5.0 * val_metrics["fp_rate"]
@@ -410,49 +427,31 @@ def _fit(
 def train_run(
     features_dir: Path,
     out_onnx: Path,
-    epochs: int,
-    batch_size: int,
-    lr: float,
-    weight_decay: float,
-    val_split: float,
-    hard_negative_weight: float,
-    use_specaugment: bool,
-    seed: int,
+    config: TrainConfig,
     gates: dict | None,
-    arch: str = "conv",
 ) -> dict:
-    torch.manual_seed(seed)
-    np.random.seed(seed)
+    torch.manual_seed(config.seed)
+    np.random.seed(config.seed)
 
     device = get_device()
     print(f"device: {device}")
 
-    data = load_features(features_dir, hard_negative_weight)
+    data = load_features(features_dir, config.hard_negative_weight)
     print(f"loaded {len(data.X)} samples: {data.n_positive} positive, {data.n_negative} negative")
-    train_data, val_data = split_train_val(data, val_split, seed)
+    train_data, val_data = split_train_val(data, config.val_split, config.seed)
     print(
         f"  train: {len(train_data.X)} ({train_data.n_positive}+ {train_data.n_negative}-) "
         f" val: {len(val_data.X)} ({val_data.n_positive}+ {val_data.n_negative}-)"
     )
 
-    model = make_model(arch).to(device)
+    model = make_model(config.arch).to(device)
     n_params = sum(p.numel() for p in model.parameters())
-    print(f"  arch={arch}  params={n_params:,}")
+    print(f"  arch={config.arch}  params={n_params:,}")
 
     train_ds = TensorDataset(train_data.X, train_data.y, train_data.w)
-    loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True, num_workers=0)
+    loader = DataLoader(train_ds, batch_size=config.batch_size, shuffle=True, num_workers=0)
 
-    best_state, history = _fit(
-        model,
-        loader,
-        train_data,
-        val_data,
-        device,
-        epochs,
-        lr,
-        weight_decay,
-        use_specaugment,
-    )
+    best_state, history = _fit(model, loader, Splits(train_data, val_data), device, config)
 
     if best_state is not None:
         model.load_state_dict(best_state)
@@ -467,13 +466,13 @@ def train_run(
         final,
         history,
         {
-            "epochs": epochs,
-            "batch_size": batch_size,
-            "lr": lr,
-            "weight_decay": weight_decay,
-            "hard_negative_weight": hard_negative_weight,
-            "use_specaugment": use_specaugment,
-            "seed": seed,
+            "epochs": config.epochs,
+            "batch_size": config.batch_size,
+            "lr": config.lr,
+            "weight_decay": config.weight_decay,
+            "hard_negative_weight": config.hard_negative_weight,
+            "use_specaugment": config.use_specaugment,
+            "seed": config.seed,
         },
     )
     print(f"exported {out_onnx} ({out_onnx.stat().st_size / 1024:.1f} KB)")
@@ -504,9 +503,7 @@ def main() -> None:
         }
     )
 
-    train_run(
-        features_dir=args.features,
-        out_onnx=args.output,
+    config = TrainConfig(
         epochs=args.epochs,
         batch_size=args.batch_size,
         lr=args.lr,
@@ -515,8 +512,13 @@ def main() -> None:
         hard_negative_weight=args.hard_negative_weight,
         use_specaugment=not args.no_specaugment,
         seed=args.seed,
-        gates=explicit_gates,
         arch=args.arch,
+    )
+    train_run(
+        features_dir=args.features,
+        out_onnx=args.output,
+        config=config,
+        gates=explicit_gates,
     )
 
 

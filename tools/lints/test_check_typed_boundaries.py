@@ -125,7 +125,7 @@ def test_a_read_on_a_name_annotated_with_a_typeddict_is_not_a_guess(
 def test_an_alias_of_a_typeddict_union_is_a_declared_shape(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Mypy key-checks a read through an alias whose every arm is a TypedDict."""
+    """The checker key-checks a read through an alias whose every arm is a TypedDict."""
     monkeypatch.setattr("check_typed_boundaries.REPO_ROOT", tmp_path)
     source = (
         "from typing import Annotated, Any, Literal, TypedDict\n"
@@ -237,7 +237,7 @@ def test_a_loop_over_a_typeddict_collection_binds_a_typed_target(
 def test_a_typevar_bound_to_a_typeddict_is_a_declared_shape(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Mypy key-checks a read through a TypeVar against its TypedDict bound."""
+    """The checker key-checks a read through a TypeVar against its TypedDict bound."""
     monkeypatch.setattr("check_typed_boundaries.REPO_ROOT", tmp_path)
     source = (
         "from collections.abc import Mapping\n"

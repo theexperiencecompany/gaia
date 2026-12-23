@@ -8,7 +8,7 @@ for real so we exercise the actual eviction path all four tools depend on.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from typing import Any
@@ -28,7 +28,7 @@ async def _run(
     *,
     body_error: Exception | None,
     control_plane: AsyncMock | None = None,
-) -> AsyncIterator[tuple[str, Any, AsyncMock, Any, Exception | None]]:
+) -> AsyncGenerator[tuple[str, Any, AsyncMock, Any, Exception | None]]:
     """Drive acquire_sandbox for a fresh user; yield (user_id, pool, coll, sched).
 
     control_plane stands in for E2B's get_info; by default the sandbox is gone.

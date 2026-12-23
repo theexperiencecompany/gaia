@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import re
 
+from _common import parse_module
 from _schema_index import Column, SchemaIndex, string_constants
 
 _TABLES_DIR = "db/tables/"
@@ -33,7 +34,7 @@ class Usage:
             self.families |= _families(tree, index)
         for source in _OUTSIDE_APP_SOURCES:
             for path in sorted((index.root.parent / source).rglob("*.py")):
-                self._collect(ast.parse(path.read_text(encoding="utf-8")), strings=False)
+                self._collect(parse_module(path), strings=False)
 
     def _collect(self, tree: ast.AST, *, strings: bool = True) -> None:
         for node in ast.walk(tree):

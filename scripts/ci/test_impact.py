@@ -346,7 +346,7 @@ class SliceScope:
 
     `paths` and `exclude` come from the same slice definition (`SLICE_PATHS`
     and its `--ignore` flags): unit-b's paths are `tests/unit tests/meta` and it
-    ignores the three directories unit-a owns, so neither list alone says what
+    ignores the directories the other unit slices own, so neither list alone says what
     the slice runs. `always` is the API contract, which every slice runs.
     """
 
@@ -381,9 +381,9 @@ def select_tests(
 
     def in_scope(path: str) -> bool:
         # A slice's paths and its --ignore flags together define what it runs.
-        # unit-b's paths are "tests/unit tests/meta" but it ignores the three
-        # directories unit-a owns, so without the exclusions unit-b re-ran
-        # every unit-a file the diff touched — and counted unit-a's tests in
+        # unit-b's paths are "tests/unit tests/meta" but it ignores the
+        # directories the other unit slices own, so without the exclusions it re-ran
+        # every file of theirs the diff touched — and counted their tests in
         # its own `total`, which made the 30% ALL_THRESHOLD read against the
         # wrong denominator too.
         if any(_under(path, root) for root in excluded):

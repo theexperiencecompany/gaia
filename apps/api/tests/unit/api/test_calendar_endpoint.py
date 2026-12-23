@@ -32,6 +32,7 @@ from shared.py.analytics.catalog.calendars import (
     CalendarEventUpdated,
 )
 from tests.conftest import FAKE_USER
+from tests.helpers import last_await
 
 API = "/api/v1"
 USER_ID = FAKE_USER.user_id
@@ -900,8 +901,8 @@ class TestCalendarAnalytics:
 
         assert resp.status_code == 200
         mock_capture.assert_called_once_with(UserId(USER_ID), CalendarEventUpdated())
-        assert len(mock_update.await_args.args) == 2
-        assert all(arg is not None for arg in mock_update.await_args.args)
+        assert len(last_await(mock_update).args) == 2
+        assert all(arg is not None for arg in last_await(mock_update).args)
         mock_log.set.assert_any_call(user={"id": USER_ID}, calendar={"operation": "update_event"})
 
     async def test_delete_event_captures_event_deleted(self, client: AsyncClient) -> None:
@@ -918,8 +919,8 @@ class TestCalendarAnalytics:
 
         assert resp.status_code == 200
         mock_capture.assert_called_once_with(UserId(USER_ID), CalendarEventDeleted())
-        assert len(mock_delete.await_args.args) == 2
-        assert all(arg is not None for arg in mock_delete.await_args.args)
+        assert len(last_await(mock_delete).args) == 2
+        assert all(arg is not None for arg in last_await(mock_delete).args)
         mock_log.set.assert_any_call(user={"id": USER_ID}, calendar={"operation": "delete_event"})
 
     async def test_batch_create_captures_counts(self, client: AsyncClient) -> None:

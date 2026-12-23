@@ -47,10 +47,11 @@ from collections.abc import Awaitable
 import os
 from pathlib import Path
 import time
-from typing import Any
+from typing import Any, override
 import uuid
 
 import httpx
+from opik.evaluation.metrics.base_metric import BaseMetric
 
 from scripts.evals.core.cases import load_case_files
 from scripts.evals.core.cost import EvalCostTracker, estimate_tokens
@@ -394,12 +395,14 @@ class HilSuite(Suite):
         self._cases: list[Case] | None = None
         self._transport = HilTransport()
 
+    @override
     def load_cases(self, cfg: EvalConfig) -> list[Case]:
         del cfg
         if self._cases is None:
             self._cases = load_case_files(DATA_DIR, self.name)
         return self._cases
 
+    @override
     def transport(
         self,
         case: Case,
@@ -409,10 +412,12 @@ class HilSuite(Suite):
     ) -> Awaitable[CaseRun]:
         return self._transport.run(case, cfg, tracker, provider)
 
+    @override
     def score(self, case: Case, run: CaseRun) -> dict[str, float]:
         return score_gates(case, run)
 
-    def finalize_scorers(self, cfg: EvalConfig) -> list[object]:
+    @override
+    def finalize_scorers(self, cfg: EvalConfig) -> list[BaseMetric]:
         return [
             EndStateEquality(),
             CommunicateGate(),

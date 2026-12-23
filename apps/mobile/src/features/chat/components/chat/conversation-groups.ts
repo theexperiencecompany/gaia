@@ -15,16 +15,12 @@ export function sidebarRows(
 ): SidebarRow[] {
   const wanted = query.trim().toLowerCase();
   if (wanted)
-    return conversations
-      .filter(
-        ({ listed, title }) =>
-          listed !== false && title.toLowerCase().includes(wanted),
-      )
-      .map((conversation) => ({
-        kind: "chat",
-        key: conversation.id,
-        conversation,
-      }));
+    return conversations.flatMap((conversation): SidebarRow[] =>
+      conversation.listed !== false &&
+      conversation.title.toLowerCase().includes(wanted)
+        ? [{ kind: "chat", key: conversation.id, conversation }]
+        : [],
+    );
   return conversationSections(conversations).flatMap(
     ({ label, conversations: chats }): SidebarRow[] => {
       const isOpen = !closed.has(label);

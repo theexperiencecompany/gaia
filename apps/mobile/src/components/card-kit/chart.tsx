@@ -115,18 +115,21 @@ function PiePlot({ data, width, accent }: PlotProps) {
     const angle = 2 * Math.PI * share - Math.PI / 2;
     return `${width / 2 + PIE_RADIUS * Math.cos(angle)} ${HEIGHT / 2 + PIE_RADIUS * Math.sin(angle)}`;
   };
-  let start = 0;
+  // An arc that ends where it starts draws nothing, so a whole pie stops just short.
+  const shares = data.elements.map(({ value }) =>
+    Math.min(value / total, 0.9999),
+  );
+  const startOf = (slice: number) =>
+    shares.slice(0, slice).reduce((sum, share) => sum + share, 0);
   return (
     <Svg width={width} height={HEIGHT}>
-      {data.elements.map(({ label, value }, i) => {
-        // An arc that ends where it starts draws nothing, so a whole pie stops just short.
-        const share = Math.min(value / total, 0.9999);
-        const from = start;
-        start += share;
+      {data.elements.map(({ label }, i) => {
+        const share = shares[i];
+        const from = startOf(i);
         return (
           <Path
             key={label}
-            d={`M${width / 2} ${HEIGHT / 2}L${point(from)}A${PIE_RADIUS} ${PIE_RADIUS} 0 ${share > 0.5 ? 1 : 0} 1 ${point(start)}Z`}
+            d={`M${width / 2} ${HEIGHT / 2}L${point(from)}A${PIE_RADIUS} ${PIE_RADIUS} 0 ${share > 0.5 ? 1 : 0} 1 ${point(from + share)}Z`}
             fill={accent}
             fillOpacity={PIE_FADE ** i}
           />

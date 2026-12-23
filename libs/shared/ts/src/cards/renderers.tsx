@@ -9,18 +9,17 @@ import type {
   SuggestedIntegrationCard,
   TwitterUserCard as TwitterUserData,
 } from "../api/generated";
+import { ArtifactCardDataSchema } from "../artifacts/schema";
+import type { RenderedToolName, ToolDataMap } from "../chat";
 import {
-  ArtifactCardDataSchema,
   groupRedditData,
   mergeIntegrationList,
   mergeSearchResults,
-  type RenderedToolName,
   readDeviceApprovals,
   readIntegrationConnections,
   readRateLimits,
-  type ToolDataMap,
   toolCardItems,
-} from "../chat";
+} from "../tool-utils/tool-cards";
 import { ApprovalGroupCard } from "./ApprovalGroupCard";
 import { ArtifactCard } from "./ArtifactCard";
 import { BrowserTaskCard } from "./BrowserTaskCard";

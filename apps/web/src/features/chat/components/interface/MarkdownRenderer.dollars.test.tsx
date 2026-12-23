@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { render } from "@testing-library/react";
+import { render, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import MarkdownRenderer from "@/features/chat/components/interface/MarkdownRenderer";
 
@@ -13,17 +13,21 @@ describe("MarkdownRenderer dollar signs", () => {
     expect(container.textContent).toContain(PRICES);
   });
 
-  it("renders inline double-dollar math", () => {
+  it("renders inline double-dollar math", async () => {
     const { container } = render(
       <MarkdownRenderer content="Energy is $$E=mc^2$$ here." />,
     );
-    expect(container.querySelector(".katex")).not.toBeNull();
+    await waitFor(() =>
+      expect(container.querySelector(".katex")).not.toBeNull(),
+    );
   });
 
-  it("renders a double-dollar block as display math", () => {
+  it("renders a double-dollar block as display math", async () => {
     const { container } = render(
       <MarkdownRenderer content={"$$\n\\int_0^1 x\\,dx\n$$"} />,
     );
-    expect(container.querySelector(".katex-display")).not.toBeNull();
+    await waitFor(() =>
+      expect(container.querySelector(".katex-display")).not.toBeNull(),
+    );
   });
 });

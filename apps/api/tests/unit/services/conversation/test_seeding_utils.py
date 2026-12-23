@@ -23,6 +23,7 @@ from app.services.onboarding.first_conversation import (
 )
 from app.utils.message_breaks import split_message_bubbles
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
+from tests.helpers import last_await
 from tests.unit.services.conversation.runtime_doubles import Runtime
 
 MODULE = "app.services.conversation.seeding_utils"
@@ -68,12 +69,12 @@ class TestSeedFirstConversation:
         conversation_id = await seed_first_conversation(USER, composed)
 
         assert conversation_id is not None
-        conversation = create.await_args.args[0]
+        conversation = last_await(create).args[0]
         assert conversation.description == "Getting started"
         assert conversation.is_system_generated is True
         assert conversation.is_unread is True
         assert conversation.conversation_id == conversation_id
-        assert create.await_args.args[1].user_id == USER
+        assert last_await(create).args[1].user_id == USER
 
         opening, buttons, question = await _notices(runtime, conversation_id)
         assert [notice.id for notice in (opening, buttons, question)] == [

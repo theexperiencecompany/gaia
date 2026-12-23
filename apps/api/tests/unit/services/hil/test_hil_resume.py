@@ -77,6 +77,12 @@ class TestResumeAfterApproval:
         ):
             await resume_owner_after_approval(_row(owner_run_type="cron", owner_id="x"), _YES)
 
+    async def test_an_approved_row_with_no_owner_id_raises(self) -> None:
+        with pytest.raises(
+            UnknownResumeOwnerError, match=r"^approval ap_bg1 names unknown owner 'todo'$"
+        ):
+            await resume_owner_after_approval(_row(owner_run_type="todo"), _YES)
+
     async def test_a_resume_failure_raises_to_the_tap(self) -> None:
         with patch(
             f"{MODULE}._resume_workflow",
@@ -107,7 +113,7 @@ class TestResumeTodo:
             ),
             patch(f"{MODULE}.record_todo_activity", new=AsyncMock()),
         ):
-            await _resume_todo(_row(owner_run_type="todo", owner_id="todo-9"))
+            await _resume_todo(_row(owner_run_type="todo", owner_id="todo-9"), "todo-9")
         # The parked conversation — never a fresh session. A fresh uuid would
         # orphan the parked run's thread, checkpoint, and partial results.
         assert enqueued["fn"] == "resume_tracked_todo"
@@ -126,7 +132,7 @@ class TestResumeWorkflow:
             "app.services.workflow.queue_service.WorkflowQueueService.queue_workflow_execution",
             new=_fake_queue,
         ):
-            await _resume_workflow(_row(owner_run_type="workflow", owner_id="wf-7"), _YES)
+            await _resume_workflow(_row(owner_run_type="workflow", owner_id="wf-7"), "wf-7", _YES)
         assert queued["workflow_id"] == "wf-7"
         assert queued["context"] == {
             APPROVAL_TICKET_CONTEXT_KEY: (
@@ -158,7 +164,7 @@ class TestResumeWorkflow:
                 match=r"^the workflow resume for approval ap_bg1 was not queued$",
             ),
         ):
-            await _resume_workflow(_row(owner_run_type="workflow", owner_id="wf-7"), _YES)
+            await _resume_workflow(_row(owner_run_type="workflow", owner_id="wf-7"), "wf-7", _YES)
 
 
 class TestResumedEvent:
@@ -176,7 +182,7 @@ class TestResumedEvent:
             patch(f"{MODULE}.record_todo_activity", new=AsyncMock()),
             patch("app.services.hil.resume.capture") as capture,
         ):
-            await _resume_todo(_row(owner_run_type="todo", owner_id="todo-9"))
+            await _resume_todo(_row(owner_run_type="todo", owner_id="todo-9"), "todo-9")
 
         capture.assert_called_once_with(
             UserId(USER_ID), HilResumed(approval_id="ap_bg1", owner_run_type="todo")
@@ -193,7 +199,7 @@ class TestResumedEvent:
             ),
             patch("app.services.hil.resume.capture") as capture,
         ):
-            await _resume_workflow(_row(owner_run_type="workflow", owner_id="wf-7"), _YES)
+            await _resume_workflow(_row(owner_run_type="workflow", owner_id="wf-7"), "wf-7", _YES)
 
         capture.assert_called_once_with(
             UserId(USER_ID), HilResumed(approval_id="ap_bg1", owner_run_type="workflow")

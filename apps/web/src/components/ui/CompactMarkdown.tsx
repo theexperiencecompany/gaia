@@ -2,7 +2,7 @@
 
 import { formatJsonLikeString, normalizeValue } from "@shared/utils";
 import type { Components } from "streamdown";
-import { MarkdownRenderer } from "@/features/chat";
+import MarkdownRenderer from "@/features/chat/components/interface/MarkdownRenderer";
 
 interface CompactMarkdownProps {
   content: unknown;

@@ -8,6 +8,7 @@ missing from the other the next time someone copies a parser.
 from __future__ import annotations
 
 import math
+from typing import cast
 
 
 def finite_cost(value: object) -> float | None:
@@ -21,7 +22,7 @@ def finite_cost(value: object) -> float | None:
     if value is None:
         return 0.0
     try:
-        cost = float(value)  # type: ignore[arg-type]  # guarded by the except below
+        cost = float(cast("str | float", value))
     except (TypeError, ValueError):
         return None
     if not math.isfinite(cost) or cost < 0:

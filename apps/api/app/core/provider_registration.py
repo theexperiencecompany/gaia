@@ -81,7 +81,7 @@ setup_warnings()
 # Warmup tasks are tracked so shutdown can cancel them. `spawn_logged_task`
 # already keeps its own strong reference for GC safety and gives each task a
 # wide-event boundary; this list exists purely for the cancel-on-shutdown pass.
-_background_tasks: list[asyncio.Task] = []
+_background_tasks: list[asyncio.Task[None]] = []
 
 
 def _initialize_in_background(
@@ -222,9 +222,8 @@ async def unified_startup() -> asyncio.Event:
             required=True,
         )
     )
-    startup_services.append(
-        StartupService(warmup_tools_cache, "tools_cache_warmup", required=False)
-    )
+    # Detached: with a local model, embedding every connected app's tools takes minutes.
+    _background_tasks.append(spawn_logged_task("tools_cache_warmup", warmup_tools_cache()))
 
     # Hot reloading disabled: start serving quickly, initialize in the background.
     if not settings.ENABLE_LAZY_LOADING:

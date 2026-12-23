@@ -10,7 +10,8 @@ MOBILE_DEVICE_TOKEN_PREFIX = "gmd_"  # nosec B105 -- a public token prefix, not 
 
 def new_mobile_device_token() -> str:
     """Return a fresh device bearer token."""
-    return f"{MOBILE_DEVICE_TOKEN_PREFIX}{secrets.token_urlsafe(32)}"
+    secret = secrets.token_urlsafe(32)  # pragma: no mutate -- None means 32 bytes too
+    return f"{MOBILE_DEVICE_TOKEN_PREFIX}{secret}"
 
 
 def hash_mobile_device_token(token: str) -> str:

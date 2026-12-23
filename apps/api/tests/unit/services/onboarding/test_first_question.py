@@ -17,6 +17,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from pydantic import ValidationError
 import pytest
+from tests.helpers import last_await
 
 from app.constants.log_tags import LogTag
 from app.models.user_models import (
@@ -278,7 +279,7 @@ class TestComposeFirstQuestionPrompt:
         ):
             await compose_first_question(_prefs(), None)
 
-        assert invoke.await_args.args[1] == QUESTION_PROMPT_TEMPLATE.format(
+        assert last_await(invoke).args[1] == QUESTION_PROMPT_TEMPLATE.format(
             voice=comms_voice_rules(), answers=DEFAULT_BLOCK
         )
 
@@ -289,7 +290,7 @@ class TestComposeFirstQuestionPrompt:
         ):
             await compose_first_question(_prefs(), "telegram")
 
-        assert invoke.await_args.args[1] == QUESTION_PROMPT_TEMPLATE.format(
+        assert last_await(invoke).args[1] == QUESTION_PROMPT_TEMPLATE.format(
             voice=comms_voice_rules(),
             answers=DEFAULT_BLOCK + "\n- They already text you on telegram",
         )
@@ -302,10 +303,10 @@ class TestComposeFirstQuestionPrompt:
         ):
             await compose_first_question(_prefs(), None, user_id="bb82030dbc2bcaba32a90bf2")
 
-        assert invoke.await_args.args[0] is _QuestionDraft
-        assert invoke.await_args.kwargs["options"].temperature == QUESTION_TEMPERATURE
+        assert last_await(invoke).args[0] is _QuestionDraft
+        assert last_await(invoke).kwargs["options"].temperature == QUESTION_TEMPERATURE
         assert QUESTION_TEMPERATURE == 0.4
-        assert invoke.await_args.kwargs["label"] == "onboarding_first_question"
+        assert last_await(invoke).kwargs["label"] == "onboarding_first_question"
 
     async def test_a_user_id_attributes_the_spend_to_that_user(self) -> None:
         """The call is auxiliary COGS: unattributed, it lands on nobody."""
@@ -316,7 +317,7 @@ class TestComposeFirstQuestionPrompt:
             await compose_first_question(_prefs(), None, user_id="bb82030dbc2bcaba32a90bf2")
 
         expected = {"configurable": {"user_id": "bb82030dbc2bcaba32a90bf2"}}
-        assert invoke.await_args.kwargs["config"] == expected
+        assert last_await(invoke).kwargs["config"] == expected
 
     @pytest.mark.parametrize("user_id", [None, ""])
     async def test_without_a_user_id_no_config_is_invented(self, user_id: str | None) -> None:
@@ -326,7 +327,7 @@ class TestComposeFirstQuestionPrompt:
         ):
             await compose_first_question(_prefs(), None, user_id=user_id)
 
-        assert invoke.await_args.kwargs["config"] is None
+        assert last_await(invoke).kwargs["config"] is None
 
 
 @pytest.mark.unit
@@ -352,7 +353,7 @@ class TestComposeFirstQuestionBudget:
         ):
             await compose_first_question(_prefs(), None, timeout_seconds=timeout_seconds)
 
-        options = invoke.await_args.kwargs["options"]
+        options = last_await(invoke).kwargs["options"]
         assert options.max_attempts == expected_attempts
         assert options.timeout == timeout_seconds
 
@@ -365,7 +366,7 @@ class TestComposeFirstQuestionBudget:
 
         assert QUESTION_TIMEOUT_SECONDS == 20.0
         assert LIVE_QUESTION_TIMEOUT_SECONDS == 6.0
-        assert invoke.await_args.kwargs["options"].timeout == 20.0
+        assert last_await(invoke).kwargs["options"].timeout == 20.0
 
 
 @pytest.mark.unit
@@ -482,8 +483,8 @@ class TestPrewarmWrites:
             await prewarm_first_question("bb82030dbc2bcaba32a90bf2", _prefs(), "telegram")
 
         repository.set_starting_jobs.assert_awaited_once_with("bb82030dbc2bcaba32a90bf2", _stored())
-        assert compose.await_args.args == (_prefs(), "telegram")
-        assert compose.await_args.kwargs == {"user_id": "bb82030dbc2bcaba32a90bf2"}
+        assert last_await(compose).args == (_prefs(), "telegram")
+        assert last_await(compose).kwargs == {"user_id": "bb82030dbc2bcaba32a90bf2"}
 
     async def test_a_miss_stores_nothing(self) -> None:
         """An empty entry would read as drafted jobs and suppress the one live attempt."""
@@ -561,8 +562,8 @@ class TestResolveBranches:
             result = await resolve_first_question("bb82030dbc2bcaba32a90bf2", _prefs(), "telegram")
 
         assert result is written
-        assert compose.await_args.args == (_prefs(), "telegram")
-        assert compose.await_args.kwargs == {
+        assert last_await(compose).args == (_prefs(), "telegram")
+        assert last_await(compose).kwargs == {
             "user_id": "bb82030dbc2bcaba32a90bf2",
             "timeout_seconds": LIVE_QUESTION_TIMEOUT_SECONDS,
         }

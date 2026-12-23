@@ -43,7 +43,7 @@ from app.services.integrations import custom_crud
 from app.services.mcp.device_connector import DeviceConnector
 from app.services.mcp.device_exec import DeviceExecError, run_device_command
 from app.workers.tasks.device_tasks import warm_device_servers
-from tests.helpers import forge_jwt, hostile_jwts, pick_free_port, read_jwt
+from tests.helpers import forge_jwt, hostile_jwts, last_await, pick_free_port, present, read_jwt
 
 pytestmark = [pytest.mark.service, pytest.mark.slow]
 
@@ -177,8 +177,8 @@ class BridgeDaemon:
 
     async def start_login(self, api_url: str, name: str) -> None:
         self.login_process = await self._spawn("login", "--api", api_url, "--name", name)
-        self._pump(self.login_process.stdout, self.login_output, "login/out")
-        self._pump(self.login_process.stderr, self.login_output, "login/err")
+        self._pump(present(self.login_process.stdout), self.login_output, "login/out")
+        self._pump(present(self.login_process.stderr), self.login_output, "login/err")
 
     async def _drain(self, timeout: float = 2.0) -> None:
         """Let the output pumps reach EOF so a dead child's last words make it into the raised message."""
@@ -263,8 +263,8 @@ class BridgeDaemon:
         failure. Captures the daemon's pid so teardown can reap it.
         """
         self.up_process = await self._spawn("up")
-        self._pump(self.up_process.stdout, self.up_output, "up/out")
-        self._pump(self.up_process.stderr, self.up_output, "up/err")
+        self._pump(present(self.up_process.stdout), self.up_output, "up/out")
+        self._pump(present(self.up_process.stderr), self.up_output, "up/err")
         await asyncio.wait_for(self.up_process.wait(), timeout=timeout)
         await self._drain()
         output = "".join(self.up_output)
@@ -280,8 +280,8 @@ class BridgeDaemon:
         """
         proc = await self._spawn(*args)
         out: list[str] = []
-        self._pump(proc.stdout, out, f"{args[0]}/out")
-        self._pump(proc.stderr, out, f"{args[0]}/err")
+        self._pump(present(proc.stdout), out, f"{args[0]}/out")
+        self._pump(present(proc.stderr), out, f"{args[0]}/err")
         await asyncio.wait_for(proc.wait(), timeout=timeout)
         await self._drain()
         output = "".join(out)
@@ -665,7 +665,7 @@ class TestDeviceServerRemoval:
             deleted = await owner.delete(f"/api/v1/integrations/custom/{integration_id}")
             assert deleted.status_code == 200, deleted.text
             self.catalog_cleanup.assert_awaited_once()
-            assert self.catalog_cleanup.await_args.args[0] == integration_id
+            assert last_await(self.catalog_cleanup).args[0] == integration_id
             daemon.mark("integration deleted in cloud")
 
             # The cloud drops the server row immediately...
@@ -932,7 +932,7 @@ class TestDeviceSocketAuth:
             async with websockets.connect(
                 url, additional_headers={"Authorization": f"Bearer {token}"}, open_timeout=10
             ) as socket:
-                return socket.response.status_code
+                return present(socket.response).status_code
         except websockets.InvalidStatus as refused:
             return refused.response.status_code
 
@@ -950,10 +950,10 @@ class TestDeviceSocketAuth:
         genuine = await self._pair_and_exchange(live_api_server, make_user)
         claims = read_jwt(genuine)[1]
         tokens = {
-            **hostile_jwts(claims, settings.AGENT_SECRET),
+            **hostile_jwts(claims, present(settings.AGENT_SECRET)),
             "agent_token": create_agent_token(claims["sub"]),
             "no_audience": forge_jwt(
-                {k: v for k, v in claims.items() if k != "aud"}, settings.AGENT_SECRET
+                {k: v for k, v in claims.items() if k != "aud"}, present(settings.AGENT_SECRET)
             ),
         }
 

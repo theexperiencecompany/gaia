@@ -16,7 +16,7 @@ import {
 } from "@icons";
 import { useEffect, useMemo, useRef } from "react";
 import type { TodoProgressData, TodoProgressItem } from "../chat";
-import { toTitleCase } from "../utils";
+import { toTitleCase } from "../utils/formatters";
 
 const accordionStyles = accordionVariants({ density: "compact" });
 

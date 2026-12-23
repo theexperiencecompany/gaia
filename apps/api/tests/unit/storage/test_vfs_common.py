@@ -780,3 +780,26 @@ def test_updated_at_wins_over_created_at() -> None:
         "created_at": datetime(2026, 1, 1, 0, 0),
     }
     assert updated_at_key(meta) == "2026-08-03T12:00:00"
+
+
+def test_remove_tree_retries_a_file_whose_first_unlink_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "tree"
+    folder.mkdir()
+    write_readonly_body(folder / "canvas.md", "body")
+    unlink = os.unlink
+    refused: list[object] = []
+
+    def flaky_unlink(path: str, *, dir_fd: int | None = None) -> None:
+        if not refused:
+            refused.append(path)
+            raise PermissionError(path)
+        unlink(path, dir_fd=dir_fd)
+
+    monkeypatch.setattr(os, "unlink", flaky_unlink)
+
+    remove_tree(folder)
+
+    assert refused
+    assert not folder.exists()

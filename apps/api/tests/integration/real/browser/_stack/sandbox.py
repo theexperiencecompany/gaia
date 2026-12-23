@@ -11,7 +11,7 @@ the runner's install step finds it already there.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
 import hashlib
@@ -173,7 +173,7 @@ class HostSandbox:
 
 
 @asynccontextmanager
-async def acquire_host_sandbox(user_id: str) -> AsyncIterator[HostSandbox]:
+async def acquire_host_sandbox(user_id: str) -> AsyncGenerator[HostSandbox]:
     """Yield the user's sandbox; the stack's API runs browser cells through it in place of E2B."""
     root = Path(os.environ[SANDBOX_ROOT_ENV]) / user_id
     root.mkdir(parents=True, exist_ok=True)

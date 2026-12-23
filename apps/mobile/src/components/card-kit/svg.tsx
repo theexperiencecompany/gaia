@@ -1,6 +1,6 @@
 /** The phone half of `@card-kit/svg`: web's svg props, with size and `currentColor` taken from classes. */
 
-import { type ReactNode, useMemo } from "react";
+import type { ReactNode } from "react";
 import NativeSvg, { Path, type SvgProps } from "react-native-svg";
 import { useResolveClassNames } from "uniwind";
 import { cn } from "@/lib/utils";
@@ -15,10 +15,9 @@ export interface IconProps
 export function Svg({ className, width, height, color, ...props }: IconProps) {
   const inherited = useInheritedTextStyle();
   const style = useResolveClassNames(cn("text-white", inherited, className));
-  const transform = useMemo(
-    () => (style.transform ? { transform: style.transform } : undefined),
-    [style.transform],
-  );
+  const transform = style.transform
+    ? { transform: style.transform }
+    : undefined;
   return (
     <NativeSvg
       {...props}

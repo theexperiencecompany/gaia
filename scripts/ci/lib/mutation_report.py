@@ -45,6 +45,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from typing import cast
 
 # The replay's pytest invocation, kept local-friendly: one module's mapped test
 # files, no xdist (every worker is a full API import), and a per-test timeout so
@@ -433,12 +434,12 @@ def apply_hunk(source: list[str], diff: str, hint: int | None) -> tuple[list[str
         consumed += 1
         if marker == " ":
             block.append(file_line)
-            prefixes, added = [], 0
+            prefixes, added = list[str](), 0
             continue
         if mutated is None:
             mutated = start + consumed
         if added:
-            prefixes, added = [], 0
+            prefixes, added = list[str](), 0
         # A line inside a multi-line string was printed at its file column, so its replacement is too.
         prefixes.append("" if file_line.rstrip() == text.rstrip() else indent)
     return source[:start] + block + source[start + len(before) :], mutated or start + 1
@@ -599,7 +600,7 @@ def _as_list(value: object) -> list[dict[str, object]]:
         return []
     if not isinstance(value, list):
         raise SystemExit(f"mutation report: expected a list in the verdict, got {type(value)}")
-    return value
+    return cast("list[dict[str, object]]", value)
 
 
 def write_record(path: Path, verdict: ModuleVerdict) -> None:
@@ -847,7 +848,7 @@ def split_shard_log(text: str) -> list[tuple[str, str]]:
         if marker:
             if current is not None:
                 sections.append((current, "\n".join(body)))
-            current = marker.group("module")
+            current = cast("str", marker.group("module"))
             body = []
             continue
         body.append(line)
@@ -860,7 +861,7 @@ def _testfiles_from_section(section: str) -> list[str]:
     for line in section.splitlines():
         match = _MUTATING_LINE.match(line)
         if match:
-            return match.group("tests").split()
+            return cast("str", match.group("tests")).split()
     return []
 
 
@@ -1213,7 +1214,7 @@ if __name__ == "__main__":
 def runner_fault(log: str) -> str | None:
     """Return the first error in log that says the runner ran out of a resource, or None."""
     found = _RUNNER_FAULT.search(log)
-    return found.group("error") if found else None
+    return cast("str", found.group("error")) if found else None
 
 
 def failures_beside_runner_fault(log: str) -> list[str]:

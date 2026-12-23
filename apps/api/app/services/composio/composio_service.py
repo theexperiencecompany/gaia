@@ -1,4 +1,5 @@
 import asyncio
+from collections.abc import Sequence
 import time
 from typing import cast
 
@@ -17,6 +18,7 @@ from composio_client.types.toolkit_list_response import Item as ToolkitListItem
 from composio_client.types.trigger_instance_upsert_response import (
     TriggerInstanceUpsertResponse,
 )
+from langchain_core.tools import BaseTool
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.config.oauth_config import get_composio_integrations_by_provider
@@ -94,7 +96,7 @@ def _callback_url(state_token: str) -> str:
 class ComposioService:
     """GAIA's Composio client: connect links, connected accounts, toolkits and triggers."""
 
-    def __init__(self, api_key: str):
+    def __init__(self, api_key: str) -> None:
         from app.config.oauth_config import all_integrations
 
         toolkit_versions: dict[str, str] = {}
@@ -138,6 +140,8 @@ class ComposioService:
                 ),
             )
 
+            if connection_request.redirect_url is None:
+                raise RuntimeError("Composio minted a connection without its Connect Link")
             return {
                 "status": "pending",
                 "redirect_url": connection_request.redirect_url,
@@ -234,7 +238,7 @@ class ComposioService:
         )
         return result
 
-    async def _store_tool_metadata(self, toolkit_name: str, tools: list) -> None:
+    async def _store_tool_metadata(self, toolkit_name: str, tools: Sequence[BaseTool]) -> None:
         """Store Composio tool metadata for frontend visibility."""
         if not tools:
             return
@@ -316,7 +320,9 @@ class ComposioService:
         def _fetch() -> list[Tool]:
             if specific_tools:
                 return self.composio.tools.get_raw_composio_tools(tools=specific_tools)
-            return self.composio.tools.get_raw_composio_tools(toolkits=[tool_kit], limit=1000)
+            return self.composio.tools.get_raw_composio_tools(
+                toolkits=None if tool_kit is None else [tool_kit], limit=1000
+            )
 
         return await asyncio.to_thread(_fetch)
 
@@ -437,7 +443,7 @@ class ComposioService:
 
     async def get_toolkit(self, slug: str) -> ToolkitRetrieveResponse:
         """Return one toolkit with its auth schemes and the fields each needs."""
-        return await asyncio.to_thread(self.composio.toolkits.get, slug)
+        return await asyncio.to_thread(lambda: self.composio.toolkits.get(slug))
 
     async def create_auth_config(self, slug: str, options: AuthConfig) -> str:
         """Create an auth config for the toolkit in this key's project; return its id."""

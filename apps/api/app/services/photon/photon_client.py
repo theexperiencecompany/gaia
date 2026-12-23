@@ -13,6 +13,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.config.settings import settings
 from app.utils.errors import create_error
+from app.utils.narrowing import is_json_object
 
 SPECTRUM_API_BASE = "https://spectrum.photon.codes"
 _REQUEST_TIMEOUT_SECONDS = 15.0
@@ -137,7 +138,7 @@ async def _photon_request(
         )
 
     data = envelope.data
-    if not isinstance(data, dict):
+    if not is_json_object(data):
         raise create_error(
             message=failure_message,
             why=_UPSTREAM_WHY,

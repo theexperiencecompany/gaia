@@ -2,8 +2,9 @@
 
 from datetime import UTC, datetime, timedelta, timezone
 import json
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
+from aio_pika.abc import AbstractIncomingMessage
 from pydantic import ValidationError
 import pytest
 from tests.helpers import WideEventRecorder, captured_wide_event
@@ -96,21 +97,21 @@ class TestDeadLetterFailure:
             dead_letter_failure({}, ENVELOPE)
 
 
-class FakeMessage:
-    """The parts of an aio-pika incoming message the tap settles."""
-
-    def __init__(self, headers: dict[str, object], body: bytes = ENVELOPE) -> None:
-        self.headers = headers
-        self.body = body
-        self.routing_key = "outbound.telegram.dlq"
-        self.ack = AsyncMock()
-        self.nack = AsyncMock()
-        self.reject = AsyncMock()
+def _message(headers: dict[str, object], body: bytes = ENVELOPE) -> MagicMock:
+    """Return the parts of an aio-pika incoming message the tap settles."""
+    message = MagicMock(spec=AbstractIncomingMessage)
+    message.headers = headers
+    message.body = body
+    message.routing_key = "outbound.telegram.dlq"
+    message.ack = AsyncMock()
+    message.nack = AsyncMock()
+    message.reject = AsyncMock()
+    return message
 
 
 class TestHandle:
     async def test_a_queued_alert_acks_the_copy(self) -> None:
-        message = FakeMessage(_headers("expired"))
+        message = _message(_headers("expired"))
         recorder = WideEventRecorder()
         with (
             patch("shared.py.wide_events._loguru", recorder),
@@ -125,7 +126,7 @@ class TestHandle:
         assert event["delivery_failure"] == {"platform": "telegram", "reason": "expired"}
 
     async def test_a_bot_rejection_is_acked_without_an_alert(self) -> None:
-        message = FakeMessage(_headers("rejected"))
+        message = _message(_headers("rejected"))
         with patch.object(dead_letter_tap, "queue_delivery_failure", AsyncMock()) as queued:
             await dead_letter_tap._handle(message)
 
@@ -133,7 +134,7 @@ class TestHandle:
         message.ack.assert_awaited_once()
 
     async def test_unreadable_metadata_is_dropped_not_requeued(self) -> None:
-        message = FakeMessage({})
+        message = _message({})
         with patch.object(dead_letter_tap, "queue_delivery_failure", AsyncMock()) as queued:
             await dead_letter_tap._handle(message)
 
@@ -141,7 +142,7 @@ class TestHandle:
         message.reject.assert_awaited_once_with(requeue=False)
 
     async def test_unreadable_metadata_is_logged_as_an_error(self) -> None:
-        message = FakeMessage(_headers("expired", queue="websocket.events"))
+        message = _message(_headers("expired", queue="websocket.events"))
         recorder = WideEventRecorder()
         with patch("shared.py.wide_events._loguru", recorder):
             await dead_letter_tap._handle(message)
@@ -156,7 +157,7 @@ class TestHandle:
         ]
 
     async def test_an_alert_redis_could_not_take_is_requeued_after_a_pause(self) -> None:
-        message = FakeMessage(_headers("expired"))
+        message = _message(_headers("expired"))
         pause = AsyncMock()
         recorder = WideEventRecorder()
         with (

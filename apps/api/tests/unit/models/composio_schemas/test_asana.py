@@ -4,6 +4,7 @@ from pydantic import ValidationError
 import pytest
 
 from app.models.composio_schemas.asana import AsanaTaskCreatedPayload
+from tests.helpers import unchecked
 
 
 class TestAsanaTaskCreatedPayload:
@@ -25,7 +26,7 @@ class TestAsanaTaskCreatedPayload:
 
     def test_wrong_type_project_gid(self):
         with pytest.raises(ValidationError):
-            AsanaTaskCreatedPayload(project_gid=123)
+            unchecked(AsanaTaskCreatedPayload)(project_gid=123)
 
 
 # ---------------------------------------------------------------------------

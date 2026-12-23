@@ -21,6 +21,7 @@ from app.services.todo_activity import (
     run_finished_recorded,
     waiting_change_line,
 )
+from tests.helpers import last_await
 
 pytestmark = pytest.mark.unit
 
@@ -148,7 +149,7 @@ class TestRecordActivity:
                 "t1", "u1", TodoActivityEvent.COMPLETED, {"by": "user"}
             )
 
-        todo_id, user_id, line = append.await_args.args
+        todo_id, user_id, line = last_await(append).args
         assert (recorded, todo_id, user_id) == (True, "t1", "u1")
         assert line.endswith(" [completed] by=user")
 
@@ -272,12 +273,12 @@ class TestRecentRunOutcomes:
         ):
             await todo_activity.record_run_finished("t1", "u1", "r1", "outcome=delivered")
 
-        assert append.await_args.args == (
+        assert last_await(append).args == (
             "t1",
             "u1",
             "- 2026-09-26T04:30:00+00:00 [run_finished] run=r1 outcome=delivered",
         )
-        assert append.await_args.kwargs == {"once": run_finished_markers("r1")}
+        assert last_await(append).kwargs == {"once": run_finished_markers("r1")}
         assert run_finished_markers("r1") == (
             "[run_finished] run=r1 ",
             "[run_finished] run r1:",
@@ -309,4 +310,4 @@ async def test_a_finish_with_no_facts_ends_without_a_trailing_space() -> None:
     ):
         await todo_activity.record_run_finished("t1", "u1", "r1", "")
 
-    assert append.await_args.args[2] == "- 2026-09-26T04:30:00+00:00 [run_finished] run=r1"
+    assert last_await(append).args[2] == "- 2026-09-26T04:30:00+00:00 [run_finished] run=r1"

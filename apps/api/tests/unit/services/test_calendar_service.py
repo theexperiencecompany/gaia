@@ -7,9 +7,9 @@ those two seams and assert the shape of each request. Pure helpers
 """
 
 from collections.abc import Iterator
-from datetime import UTC, datetime
-from typing import Any
-from unittest.mock import AsyncMock, Mock, patch
+from datetime import UTC, datetime, tzinfo
+from typing import Any, Self
+from unittest.mock import AsyncMock, Mock, call, patch
 
 from fastapi import HTTPException
 import pytest
@@ -50,6 +50,7 @@ from app.services.calendar_service import (
 )
 from app.services.integrations.integration_accounts import toolkit_not_connected
 from app.utils.errors import AppError, IntegrationNotConnectedError
+from tests.helpers import last_await, unchecked
 
 USER_ID = "user_test_123"
 PROXY_PATH = "app.services.calendar_service.proxy_request"
@@ -468,7 +469,7 @@ class _UTCOnlyDateTime(datetime):
     """datetime stand-in whose local-time read lands on the previous day, exposing a non-UTC clock."""
 
     @classmethod
-    def now(cls, tz: datetime | None = None) -> datetime:  # type: ignore[override]  # mirrors datetime.now's optional-tz signature deliberately
+    def now(cls, tz: tzinfo | None = None) -> Self:
         if tz is None:
             return cls(2026, 6, 14, 20, 0)  # naive local read: previous day
         return cls(2026, 6, 15, 2, 0, tzinfo=UTC)
@@ -609,7 +610,7 @@ class TestCreateCalendarEvent:
             start="2025-01-15T10:00:00Z",
             end="2025-01-15T11:00:00Z",
         )
-        event.timezone = 123  # type-invalid value; set post-construction like above
+        unchecked(event).timezone = 123  # type-invalid value; set post-construction like above
         with pytest.raises(HTTPException) as exc:
             await create_calendar_event(event, USER_ID)
         assert exc.value.status_code == 400
@@ -689,10 +690,79 @@ class TestUpdateCalendarEvent:
             USER_ID,
         )
         assert result.calendarId == "primary"
-        # Two calls: GET existing + PUT update
-        assert mock_proxy.call_args_list[0].args[0].method == "GET"
-        assert mock_proxy.call_args_list[1].args[0].method == "PUT"
-        assert mock_proxy.call_args_list[1].args[0].body["summary"] == "New"
+        read, write = (call.args[0] for call in mock_proxy.call_args_list)
+        assert read.method == "GET"
+        # A PUT would clear the guests, location and meeting link this request does not name.
+        assert (write.method, write.body) == ("PATCH", {"summary": "New"})
+        assert (write.user_id, write.endpoint) == (USER_ID, read.endpoint)
+
+    @pytest.mark.regression
+    @pytest.mark.parametrize(
+        ("stored", "request_fields", "start", "end"),
+        [
+            (
+                {
+                    "start": {"dateTime": "2026-01-10T09:00:00Z", "timeZone": "Europe/Paris"},
+                    "end": {"dateTime": "2026-01-10T10:00:00Z", "timeZone": "Europe/Paris"},
+                },
+                {"end": "2026-01-10T11:00:00Z"},
+                {"dateTime": "2026-01-10T09:00:00Z", "timeZone": "Europe/Paris"},
+                {"dateTime": "2026-01-10T11:00:00Z", "timeZone": "Europe/Paris"},
+            ),
+            (
+                {
+                    "start": {"dateTime": "2026-01-10T09:00:00Z"},
+                    "end": {"dateTime": "2026-01-10T10:00:00Z"},
+                },
+                {"start": "2026-01-10T08:00:00Z"},
+                {"dateTime": "2026-01-10T08:00:00Z"},
+                {"dateTime": "2026-01-10T10:00:00Z"},
+            ),
+            (
+                {
+                    "start": {"dateTime": "2026-01-10T09:00:00Z", "timeZone": "Europe/Paris"},
+                    "end": {"dateTime": "2026-01-10T10:00:00Z"},
+                },
+                {"is_all_day": True, "start": "2026-01-10", "end": "2026-01-11"},
+                {"date": "2026-01-10", "dateTime": None, "timeZone": None},
+                {"date": "2026-01-11", "dateTime": None},
+            ),
+            (
+                {"start": {"date": "2026-01-10"}, "end": {"date": "2026-01-11"}},
+                {
+                    "is_all_day": False,
+                    "start": "2026-01-10T09:00:00Z",
+                    "end": "2026-01-10T10:00:00Z",
+                    "timezone": "Europe/Paris",
+                },
+                {"date": None, "dateTime": "2026-01-10T09:00:00Z", "timeZone": "Europe/Paris"},
+                {"date": None, "dateTime": "2026-01-10T10:00:00Z", "timeZone": "Europe/Paris"},
+            ),
+        ],
+        ids=["one end moved", "no zone anywhere", "timed to all-day", "all-day to timed"],
+    )
+    async def test_new_times_replace_the_stored_ones_whole(
+        self, mock_proxy, stored, request_fields, start, end
+    ):
+        mock_proxy.side_effect = [stored, {"id": "evt"}]
+
+        await update_calendar_event(EventUpdateRequest(event_id="evt", **request_fields), USER_ID)
+
+        assert mock_proxy.call_args.args[0].body == {"start": start, "end": end}
+
+    @pytest.mark.regression
+    async def test_a_new_repeat_rule_is_sent_alone(self, mock_proxy):
+        mock_proxy.side_effect = [{"summary": "Old", "recurrence": ["RRULE:OLD"]}, {"id": "evt"}]
+        rule = RecurrenceData(rrule=RecurrenceRule(frequency="DAILY"))
+
+        await update_calendar_event(
+            EventUpdateRequest(event_id="evt", description="", recurrence=rule), USER_ID
+        )
+
+        assert mock_proxy.call_args.args[0].body == {
+            "description": "",
+            "recurrence": rule.to_google_calendar_format(),
+        }
 
     async def test_percent_encodes_calendar_id_with_reserved_chars(self, mock_proxy):
         """Same bug as delete_calendar_event: the GET+PUT endpoint interpolates the id unencoded."""
@@ -723,7 +793,7 @@ class TestUpdateCalendarEvent:
         assert exc.value.detail == "Event not found or access denied"
         assert mock_proxy.await_count == 1
 
-    async def test_put_404_raises_not_found_detail(self, mock_proxy):
+    async def test_write_404_raises_not_found_detail(self, mock_proxy):
         mock_proxy.side_effect = [
             {"summary": "Old", "description": "d", "start": {}, "end": {}},
             _http_error(404),
@@ -735,7 +805,7 @@ class TestUpdateCalendarEvent:
             )
         assert exc.value.status_code == 404
         assert exc.value.detail == "Event not found or access denied"
-        assert [call.args[0].method for call in mock_proxy.call_args_list] == ["GET", "PUT"]
+        assert [call.args[0].method for call in mock_proxy.call_args_list] == ["GET", "PATCH"]
 
     async def test_failing_recurrence_conversion_logs_and_raises_400(self, mock_proxy):
         existing = {
@@ -776,7 +846,7 @@ class TestUpdateCalendarEvent:
             start="2025-01-15T10:00:00Z",
             end="2025-01-15T11:00:00Z",
         )
-        request.timezone_offset = 123  # type-invalid value; set post-construction
+        unchecked(request).timezone_offset = 123  # type-invalid value; set post-construction
         with pytest.raises(HTTPException) as exc:
             await update_calendar_event(request, USER_ID)
         assert exc.value.status_code == 400
@@ -811,6 +881,53 @@ class TestGetCalendarEvents:
         mock_calendar_repo.repair_selected_calendars.assert_awaited_once_with(
             USER_ID, None, ["c1", "c2"]
         )
+
+    @pytest.mark.parametrize(("fetch_all", "announced"), [(True, True), (False, False)])
+    async def test_only_an_unpaged_read_announces_that_it_fetches_everything(
+        self, mock_proxy, mock_calendar_repo, fetch_all: bool, announced: bool
+    ):
+        mock_proxy.return_value = {"items": [{"id": "c1"}]}
+        mock_calendar_repo.get_for_user.return_value = _prefs(["c1"])
+        with (
+            patch(
+                "app.services.calendar_service.fetch_calendar_events", new_callable=AsyncMock
+            ) as mock_page,
+            patch(
+                "app.services.calendar_service.fetch_all_calendar_events", new_callable=AsyncMock
+            ) as mock_all,
+            patch("app.services.calendar_service.log") as mock_log,
+        ):
+            mock_page.return_value = GoogleCalendarEventsPage()
+            mock_all.return_value.items = []
+            mock_all.return_value.truncated = False
+            await get_calendar_events(USER_ID, fetch_all=fetch_all)
+
+        messages = [logged.args[0] for logged in mock_log.info.call_args_list]
+        assert ("Fetching ALL events for calendars in date range" in messages) is announced
+
+    @pytest.mark.regression
+    async def test_a_calendar_with_another_page_is_reported_as_cut_short(
+        self, mock_proxy, mock_calendar_repo
+    ):
+        mock_proxy.return_value = {"items": [{"id": "c1"}, {"id": "c2"}]}
+        mock_calendar_repo.get_for_user.return_value = _prefs(["c1", "c2"])
+        event = {"id": "e1", "start": {"date": "2026-01-10"}}
+        pages = [
+            GoogleCalendarEventsPage.model_validate({"items": [event], "nextPageToken": "more"}),
+            GoogleCalendarEventsPage(),
+        ]
+        fetch = AsyncMock(side_effect=pages)
+        with patch("app.services.calendar_service.fetch_calendar_events", fetch):
+            result = await get_calendar_events(
+                USER_ID, time_min="from", time_max="until", max_results=1
+            )
+
+        assert [found.id for found in result.events] == ["e1"]
+        assert result.has_more
+        assert result.calendars_truncated == ["c1"]
+        assert fetch.await_args_list == [
+            call(cal_id, USER_ID, None, "from", "until", 1) for cal_id in ("c1", "c2")
+        ]
 
 
 class TestGetCalendarEventsById:
@@ -901,7 +1018,7 @@ class TestSearchCalendarEventsNativePins:
         assert result.total_events_searched == 0
         assert result.searched_calendars == ["Work"]
         # time bounds are forwarded to every per-calendar search
-        search_kwargs = mock_search.await_args.kwargs
+        search_kwargs = last_await(mock_search).kwargs
         assert search_kwargs["time_min"] == "2025-01-01"
         assert search_kwargs["time_max"] == "2025-02-01"
 
@@ -1007,8 +1124,8 @@ class TestSearchArgumentPropagation:
         # The calendar listing ran for the requesting user.
         assert mock_proxy.call_args.args[0].user_id == USER_ID
         # The per-calendar search got every argument, positionally intact.
-        assert mock_search.await_args.args == ("c1", "lunch", USER_ID)
-        assert mock_search.await_args.kwargs == {
+        assert last_await(mock_search).args == ("c1", "lunch", USER_ID)
+        assert last_await(mock_search).kwargs == {
             "time_min": "2025-01-01",
             "time_max": "2025-02-01",
         }

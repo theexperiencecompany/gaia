@@ -43,7 +43,7 @@ def sink() -> Iterator[Sink]:
     state = Sink(url="")
 
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *_: object) -> None:
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002 -- the parent names it format
             pass
 
         def _reply(self, path: str, default: dict[str, object]) -> None:

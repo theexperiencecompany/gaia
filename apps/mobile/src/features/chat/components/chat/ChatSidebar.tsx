@@ -1,7 +1,7 @@
 import { FlashList } from "@shopify/flash-list";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -49,10 +49,7 @@ export function ChatSidebar({
   const sync = useConversationListSync();
   const menu = useConversationMenu();
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
-  const rows = useMemo(
-    () => sidebarRows(conversations, closed, query ?? ""),
-    [conversations, closed, query],
-  );
+  const rows = sidebarRows(conversations, closed, query ?? "");
   const toggleSection = (label: string) =>
     setClosed((current) => {
       const next = new Set(current);

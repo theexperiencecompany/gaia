@@ -21,8 +21,6 @@ import time
 from typing import NamedTuple
 from uuid import uuid4
 
-from langsmith import traceable
-
 from app.agents.core.background.executor_capture import (
     session_approval_cards,
 )
@@ -119,6 +117,7 @@ from app.services.latency_metrics import (
 from app.utils.background_tasks import spawn_background_task
 from app.utils.errors import ConversationNotFoundError
 from app.utils.redis_utils import RedisPoolManager
+from app.utils.traced import traced
 from app.workers.queue import enqueue_worker_job
 from shared.py.analytics.catalog.agents import AgentRunStarted
 from shared.py.analytics.context import analytics_context
@@ -145,7 +144,7 @@ class RunCut(StrEnum):
     PAUSED = "paused"
 
 
-@traceable(name="executor_background", run_type="chain")
+@traced("executor_background")
 async def run_executor_background(
     run: ExecutorRun,
     task: str,
@@ -613,9 +612,8 @@ async def _settle_executor_run(
                 run.conversation_id,
                 run.user.user_id,
                 run.task_id,
-                WorkOutcome.FAILED if outcome is None else _work_outcome(outcome, cut=cut),
-                waits_on_user=outcome is not None
-                and (outcome.review.asked is not None or bool(outcome.approval_cards)),
+                _work_outcome(outcome, cut=cut),
+                waits_on_user=outcome.review.asked is not None or bool(outcome.approval_cards),
             )
     finally:
         await _log_work_finished(run, outcome, cut=cut)

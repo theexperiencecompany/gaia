@@ -106,7 +106,7 @@ def _scrubbed_request(request: _Request, url: SplitResult, route: str | None) ->
         for name, value in request.headers.items()
         if name.lower() not in _DROPPED_HEADERS
     }
-    return request.model_dump(exclude_none=True)
+    return cast("dict[str, object]", request.model_dump(exclude_none=True))
 
 
 def _filtered(value: object, secrets: tuple[str, ...]) -> object:
@@ -126,7 +126,7 @@ def _without_query(span: object) -> dict[str, object]:
     parsed = _Span.model_validate(span)
     if parsed.data is not None:
         parsed.data.pop(_SPAN_QUERY_KEY, None)
-    return parsed.model_dump(exclude_unset=True)
+    return cast("dict[str, object]", parsed.model_dump(exclude_unset=True))
 
 
 def scrub_request(event: Event) -> Event:

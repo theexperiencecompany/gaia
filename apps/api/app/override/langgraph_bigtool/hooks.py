@@ -1,8 +1,7 @@
 """Sync and async hook execution utilities for LangGraph agents (pre_model, end_graph, etc)."""
 
 import asyncio
-from collections.abc import Awaitable, Callable
-import inspect
+from collections.abc import Callable, Coroutine
 from typing import Union, cast
 
 from langchain_core.runnables import RunnableConfig
@@ -12,7 +11,7 @@ from app.override.langgraph_bigtool.utils import State
 
 HookType = Union[
     Callable[[State, RunnableConfig, BaseStore], State],
-    Callable[[State, RunnableConfig, BaseStore], Awaitable[State]],
+    Callable[[State, RunnableConfig, BaseStore], Coroutine[object, None, State]],
 ]
 
 
@@ -28,10 +27,7 @@ async def execute_hooks(
 
     for hook in hooks:
         result = hook(state, config, store)
-        if inspect.iscoroutine(result):
-            state = await result
-        else:
-            state = result  # type: ignore[assignment]  # inspect.iscoroutine() can't narrow HookType union; sync branch yields State
+        state = cast(State, await result) if isinstance(result, Coroutine) else result
     return state
 
 

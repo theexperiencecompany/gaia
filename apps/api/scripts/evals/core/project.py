@@ -12,6 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import json
 from pathlib import Path
+from typing import cast
 
 from .types import PriceBook, ProviderPrice
 
@@ -46,8 +47,12 @@ class Spend:
 
     def add(self, record: dict[str, object], price: ProviderPrice) -> None:
         tokens = record.get("tokens")
-        tokens_in = int(tokens.get("input", 0)) if isinstance(tokens, dict) else 0
-        tokens_out = int(tokens.get("output", 0)) if isinstance(tokens, dict) else 0
+        tokens_in = (
+            int(cast("dict[str, int]", tokens).get("input", 0)) if isinstance(tokens, dict) else 0
+        )
+        tokens_out = (
+            int(cast("dict[str, int]", tokens).get("output", 0)) if isinstance(tokens, dict) else 0
+        )
         self.cases += 1
         self.tokens_in += tokens_in
         self.tokens_out += tokens_out

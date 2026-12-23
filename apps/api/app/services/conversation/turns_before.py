@@ -3,7 +3,21 @@
 import itertools
 
 from app.constants.conversation import RECENT_TURNS_LOOKBACK_SEQS
-from app.models.conversation_log_models import Reply, ReplySettled, UserMessage
+from app.models.conversation_log_models import (
+    ApprovalDecided,
+    ApprovalRequested,
+    BargeIn,
+    Notice,
+    Reply,
+    ReplySettled,
+    StopRequested,
+    TodoWoke,
+    UserMessage,
+    WaitMet,
+    WorkFinished,
+    WorkflowFired,
+    WorkStarted,
+)
 from app.models.message_models import MessageDict
 from app.services.conversation.ports import ConversationLog
 
@@ -29,4 +43,19 @@ async def turns_before(
                 heard_text = text if heard is None else text[:heard]
                 if heard_text:
                     turns.append({"role": "assistant", "content": heard_text})
+            case (
+                StopRequested()
+                | BargeIn()
+                | WorkflowFired()
+                | TodoWoke()
+                | Notice()
+                | WorkStarted()
+                | ApprovalRequested()
+                | ApprovalDecided()
+                | WorkFinished()
+                | Reply()
+                | ReplySettled()
+                | WaitMet()
+            ):
+                pass
     return turns

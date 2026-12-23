@@ -1,5 +1,6 @@
 import type {
   AuthenticatedUserResponse,
+  BriefingScheduleState,
   ChannelPreferences,
   DisconnectPlatformResponse,
   GetPlatformLinksResponse,
@@ -8,20 +9,25 @@ import type {
   MemoryListResponse,
   MemorySearchResult,
   OnboardingPreferences,
+  PersonalizationResponse,
+  PostmarksResponse,
   QrDevicesResponse,
   QuietHours,
   SkillListResponse,
   SkillTargetsResponse,
   UpdateInstructionsRequest,
   UserSubscriptionStatus,
+  UserUpdateResponse,
 } from "@gaia/shared/api/generated";
 import type {
+  BriefingScheduleApi,
   MemoryListApi,
   PlatformLinksApi,
   PreferencesApi,
   SkillsApi,
 } from "@gaia/shared/settings";
-import { api } from "@/lib/api";
+import type { UsageActivity, UsageSummary } from "@gaia/shared/types";
+import { api, type UploadedFile } from "@/lib/api";
 
 const CHANNELS_PATH = "/notifications/preferences/channels";
 
@@ -32,6 +38,17 @@ export const preferencesApi: PreferencesApi = {
   fetchQuietHours: () => api.get<QuietHours>("/user/quiet-hours"),
   updateQuietHours: (hours) =>
     api.patch<QuietHours>("/user/quiet-hours", hours),
+};
+
+export const postmarksQuery = {
+  queryKey: ["briefings", "postmarks"],
+  queryFn: () => api.get<PostmarksResponse>("/briefings/postmarks"),
+};
+
+export const briefingApi: BriefingScheduleApi = {
+  fetchSchedule: () => api.get<BriefingScheduleState>("/briefings/schedule"),
+  updateSchedule: (update) =>
+    api.put<BriefingScheduleState>("/briefings/schedule", update),
 };
 
 export const platformLinksApi: PlatformLinksApi = {
@@ -57,11 +74,34 @@ export const planName = ({ current_plan, plan_type }: UserSubscriptionStatus) =>
 export const profileApi = {
   updateName: (name: string) =>
     api.patch("/user/me", undefined, { form: { name } }),
+  updatePicture: (picture: UploadedFile) =>
+    api.patch<UserUpdateResponse>("/user/me", undefined, {
+      form: { picture },
+    }),
   updateTimezone: (timezone: string) =>
     api.patch("/user/timezone", undefined, { form: { timezone } }),
   updatePreferences: (preferences: OnboardingPreferences) =>
     api.patch("/onboarding/preferences", preferences),
   unlinkPhone: (id: string) => api.delete(`/mobile-auth/devices/${id}`),
+};
+
+export const profileCardQuery = {
+  queryKey: ["user", "profile-card"],
+  queryFn: () =>
+    api.get<PersonalizationResponse>("/onboarding/personalization"),
+};
+
+export const usageQuery = {
+  queryKey: ["usage", "summary"],
+  queryFn: () => api.get<UsageSummary>("/usage/summary"),
+};
+
+const ACTIVITY_DAYS = 365;
+
+export const activityQuery = {
+  queryKey: ["usage", "activity"],
+  queryFn: () =>
+    api.get<UsageActivity>(`/usage/activity?days=${ACTIVITY_DAYS}`),
 };
 
 export const accountQuery = {

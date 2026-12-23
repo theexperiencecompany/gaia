@@ -50,7 +50,7 @@ EMPTY_INBOX_DAY = 5
 
 @dataclass
 class Seeded:
-    rendered: list[tuple[BriefingPayload, str]]
+    rendered: list[tuple[BriefingPayload, str | None]]
     owners: list[str]
     upsert: AsyncMock
     deliver: AsyncMock
@@ -72,7 +72,7 @@ def user() -> UserDocument:
 
 @pytest.fixture
 def seeded() -> Iterator[Seeded]:
-    rendered: list[tuple[BriefingPayload, str]] = []
+    rendered: list[tuple[BriefingPayload, str | None]] = []
     owners: list[str] = []
 
     async def fake_render(payload: BriefingPayload, link: str | None) -> RenderedImage:
@@ -351,6 +351,8 @@ class TestSampleEditionPayload:
         await seed_dev_editions(user, 1)
         first = seeded.payloads()[0]
 
-        sample = dev_postmarks_seed.sample_edition_payload(first.template_family, "Ada")
+        sample = dev_postmarks_seed.sample_edition_payload(
+            EditionFamily(first.template_family), "Ada"
+        )
 
         assert sample == first

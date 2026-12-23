@@ -2,7 +2,7 @@ import { Box, Hint, Press, ScrollShadow, Text } from "@card-kit";
 import { useAppendToInput } from "@card-kit/app";
 import { type ReactNode, useEffect, useState } from "react";
 import type { EmailFetchData } from "../chat";
-import { FIXED_LOCALE, formatInboxTime, YESTERDAY } from "../utils";
+import { FIXED_LOCALE, formatInboxTime, YESTERDAY } from "../utils/dateUtils";
 import { Gmail } from "./brand-icons";
 import { CollapsibleList } from "./CollapsibleList";
 

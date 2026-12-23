@@ -7,7 +7,7 @@ primitives it relies on, bulk writes and their user-scope enforcement.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 import time
@@ -143,7 +143,7 @@ _LONG_AGO = datetime(2000, 1, 1, tzinfo=UTC)
 
 
 async def _insert_vector(
-    engine: AsyncEngine, table: type[TodoEmbedding] | type[CanvasEmbedding], todo: str, model: str
+    engine: AsyncEngine, table: type[TodoEmbedding | CanvasEmbedding], todo: str, model: str
 ) -> None:
     """Store a vector for the todo under model, behind the vector writers."""
     owner = select(TodoRow.user_id).where(TodoRow.id == todo).scalar_subquery()
@@ -162,7 +162,7 @@ async def _set_columns(engine: AsyncEngine, todo_id: str, **values: object) -> N
 
 
 async def _raw_rows(
-    engine: AsyncEngine, row: type[TodoRow] | type[TodoTriggerSubscriptionRow], todo_id: str
+    engine: AsyncEngine, row: type[TodoRow | TodoTriggerSubscriptionRow], todo_id: str
 ) -> list[dict[str, object]]:
     key = TodoRow.id if row is TodoRow else TodoTriggerSubscriptionRow.todo_id
     async with engine.connect() as connection:
@@ -289,7 +289,7 @@ def _all_params(**overrides: object) -> TodoSearchParams:
 
 
 @contextmanager
-def _host_zone_ahead_of_utc(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+def _host_zone_ahead_of_utc(monkeypatch: pytest.MonkeyPatch) -> Generator[None]:
     """Run the block on a host clock 5h30 ahead of UTC, so a naive local stamp is caught."""
     monkeypatch.setenv("TZ", "Asia/Kolkata")
     time.tzset()
@@ -2798,7 +2798,10 @@ class TestWatchLastEvent:
 
         await repo.note_watch_event(created.id, watch.id)
 
-        assert (await self._stamp(pg_engine, watch.id) > before) is renewed
+        stamped = await self._stamp(pg_engine, watch.id)
+        assert isinstance(stamped, datetime)
+        assert isinstance(before, datetime)
+        assert (stamped > before) is renewed
 
 
 class TestPauseAndResumeTriggerSubscriptions:

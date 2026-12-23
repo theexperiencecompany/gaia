@@ -16,11 +16,12 @@ trip. See app/db/repositories/CLAUDE.md.
 """
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
+from collections.abc import AsyncGenerator, Awaitable, Callable, Coroutine
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 import functools
-from typing import ParamSpec, TypeVar
+from types import CoroutineType
+from typing import Any, ParamSpec, TypeVar, cast
 
 from sqlalchemy import Executable, Result
 from sqlalchemy.ext.asyncio import AsyncTransaction
@@ -87,7 +88,10 @@ class UnitOfWork:
             if self._transaction is None:
                 engine = await postgresql.get_postgresql_engine()
                 self._transaction = await (await engine.connect()).begin()
-            return await self._transaction.connection.execute(statement)
+            return cast(
+                "Result[tuple[object, ...]]",
+                await self._transaction.connection.execute(statement),
+            )
 
     async def _finish(self, end: Callable[[AsyncTransaction], Awaitable[None]]) -> None:
         """Close the unit, ending its transaction with end (commit or rollback) if it opened one."""
@@ -122,7 +126,7 @@ _current: ContextVar[UnitOfWork | None] = ContextVar("unit_of_work", default=Non
 
 
 @asynccontextmanager
-async def _open_unit() -> AsyncIterator[UnitOfWork]:
+async def _open_unit() -> AsyncGenerator[UnitOfWork]:
     """Open a fresh unit as this context's, committing it when the block ends and rolling it back when it raises."""
     uow = UnitOfWork()
     token = _current.set(uow)
@@ -182,7 +186,7 @@ _CONFLICT_RETRY = AsyncRetrying(
 
 def unit_of_work(
     function: Callable[_P, Coroutine[object, object, _T]],
-) -> Callable[_P, Coroutine[object, object, _T]]:
+) -> Callable[_P, "CoroutineType[Any, Any, _T]"]:
     """Make function one transaction, re-run whole in a fresh unit when Postgres aborts it as a conflict loser.
 
     Only the attempt that commits runs its after-commit effects. Called inside an open unit, it
