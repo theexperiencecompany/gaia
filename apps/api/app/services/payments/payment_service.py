@@ -906,15 +906,18 @@ class DodoPaymentService:
 
         plan = await self._plan_for_subscription(subscription)
         payments = await self.get_payment_history(user_id, history_limit)
+        # Apple's price is its own, in the buyer's currency; the catalogue holds the web's.
+        price = _price_paid(subscription) if subscription.seller is Seller.APPLE else None
 
         return SubscriptionDetails(
             plan_type=PlanType.PRO,
             is_subscribed=True,
             status=_subscription_status(subscription.status),
+            seller=subscription.seller,
             plan_name=plan.name if plan else None,
-            amount=plan.amount if plan else None,
-            currency=plan.currency if plan else None,
-            billing_cycle=plan.duration if plan else None,
+            amount=price.amount if price else plan.amount if plan else None,
+            currency=price.currency if price else plan.currency if plan else None,
+            billing_cycle=price.billing_cycle if price else plan.duration if plan else None,
             next_billing_date=subscription.next_billing_date,
             cancel_at_next_billing_date=bool(subscription.cancel_at_next_billing_date),
             payments=payments,
