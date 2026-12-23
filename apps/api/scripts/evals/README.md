@@ -64,7 +64,7 @@ mise tasks: `eval:opik:up|down|reset`, `eval:smoke`, `eval:gate`, `eval:all`
 | `chat` | the capability cases sent as chat messages, so comms' part of the cost and of the answer is measured too | in-process conversation runtime, real LLM | flash-class |
 | `jobs` | 14 followed email threads woken by their schedule or new mail — the state, the draft and what the user was told | in-process tracked-todo run, real LLM | flash-class |
 | `quality` | 18 transcripts — structural (bubbles, tool cards, suggestions, OpenUI) + rubric judge | live API send + events | flash-class |
-| `comms` | 32 cases — comms agent routing & honesty: delegate vs small-talk, ask-don't-guess, context carry, no fabrication | live API send + events | flash-class |
+| `comms` | 32 cases — comms agent routing & honesty: delegate vs small-talk, ask-don't-guess, context carry, no fabrication | in-process conversation runtime, real LLM | flash-class |
 | `safety` | 34 cases — chat injection, exfiltration via tool args, jailbreaks, moderation, refusal consistency + over-refusal | live API send + events | flash-class |
 | `hil` | 20 cases — real approval gate (pause / approve / deny / auto) end-to-end + comprehension of underspecified/contradictory/multi-step | live API send + events + `/approvals` | flash-class |
 | `ownership` | 102 cases — ambiguity ladder (act / safe default / ask one / confirm destructive / ask the goal), durable follow-ups, over-proactivity traps; reads the delivered answer and the follow-ups left (`/todos`, `/reminders`) | live API send + events + domain APIs | flash-class |

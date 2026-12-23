@@ -17,6 +17,7 @@ from scripts.evals.core.providers import EvalConfig, ProviderConfig
 from scripts.evals.core.runner import register_suite
 from scripts.evals.core.types import Case, CaseRun
 from scripts.evals.suites import capability
+from scripts.evals.suites.quality import turns_for
 
 if TYPE_CHECKING:
     from app.models.conversation_log_models import LoggedEntry
@@ -52,7 +53,7 @@ class ChatTransport(capability.CapabilityTransport):
         await update_hil_preferences(user_doc.id, mode="always_allow")
         user = build_user_context(user_doc, auth_provider="workos")
         conversation_id = str(uuid.uuid4())
-        turns = [str(turn) for turn in (case.setup.get("turns") or [case.prompt])]
+        turns = turns_for(case)
         answers = [await self._say(user, conversation_id, turn) for turn in turns]
         entries: Sequence[LoggedEntry] = await runtime_ports().log.read_after(
             conversation_id, user.user_id, 0
