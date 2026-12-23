@@ -55,7 +55,7 @@ OPERATION = {
     "read": "pg.select subscriptions",
     "insert": "pg.insert subscriptions",
     "update": "pg.update subscriptions",
-    "owe": "pg.insert outbox",
+    "owe": "pg.select",
     "finish": "pg.commit",
 }
 #: Where the real code is for each model phase between steps.
@@ -94,6 +94,8 @@ async def replay(behaviour: Behaviour) -> None:
                 await scheduler.crash(report)
             else:
                 await scheduler.step(report, OPERATION[step.action])
+                if step.action == "owe":
+                    await scheduler.step(report, "pg.insert outbox")
 
         with ExitStack() as stack:
             for effect in ("_after_activation", "_after_transition"):

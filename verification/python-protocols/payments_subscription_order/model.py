@@ -15,7 +15,8 @@ work; apps/api/app/db/repositories/subscriptions.py), one Postgres statement per
   insert    create_if_absent            INSERT ... ON CONFLICT DO NOTHING RETURNING; waits for an
             uncommitted insert of the same subscription, then inserts nothing if it committed
   update    apply_update_by_seller_id     the changed fields and the clock, or the clock alone
-  owe       outbox_repository.add       only when the status changed or the row is new
+  owe       outbox_repository.add       only when the status changed or the row is new; its lock
+            on the user's moves is never waited for here, as the row is already held
   finish    COMMIT
 The two reports are "old" (at 1) and "new" (at 2); a row that already exists is active, at 0. A
 crash is the process dying where the report is: the server rolls back and frees the row. Not

@@ -6,9 +6,9 @@ tests:
   - name: gaia-payment-webhook-failing fires when one delivery is abandoned
     interval: 1m
     input_series:
-      - series: 'gaia_payment_webhook_total{job="gaia-api",outcome="abandoned"}'
+      - series: 'gaia_payment_webhook_total{job="gaia-api",outcome="abandoned", seller="dodo"}'
         values: '0x30 1x60'
-      - series: 'gaia_payment_webhook_total{job="gaia-api",outcome="processed"}'
+      - series: 'gaia_payment_webhook_total{job="gaia-api",outcome="processed", seller="dodo"}'
         values: '0+1x90'
     alert_rule_test:
       - eval_time: 60m
@@ -26,13 +26,13 @@ tests:
   - name: gaia-payment-webhook-failing stays quiet when every delivery is processed, ignored or still retryable
     interval: 1m
     input_series:
-      - series: 'gaia_payment_webhook_total{job="gaia-api",outcome="abandoned"}'
+      - series: 'gaia_payment_webhook_total{job="gaia-api",outcome="abandoned", seller="dodo"}'
         values: '0x90'
-      - series: 'gaia_payment_webhook_total{job="gaia-api",outcome="processed"}'
+      - series: 'gaia_payment_webhook_total{job="gaia-api",outcome="processed", seller="dodo"}'
         values: '0+1x90'
-      - series: 'gaia_payment_webhook_total{job="gaia-api",outcome="ignored"}'
+      - series: 'gaia_payment_webhook_total{job="gaia-api",outcome="ignored", seller="dodo"}'
         values: '0+1x90'
-      - series: 'gaia_payment_webhook_total{job="gaia-api",outcome="failed"}'
+      - series: 'gaia_payment_webhook_total{job="gaia-api",outcome="failed", seller="dodo"}'
         values: '0+1x90'
     alert_rule_test:
       - eval_time: 60m

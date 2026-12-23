@@ -60,10 +60,15 @@ _LAPSED_KIND = {
 }
 
 
-async def prepare_purchase(user_id: str, billing_cycle: PlanDuration) -> PreparedApplePurchase:
-    """Return what the phone needs to open Apple's sheet, unless the user already pays somewhere."""
+def _require_sold() -> None:
+    """Refuse everything Apple where Pro is not sold through it, as if the route did not exist."""
     if not is_sold_through_apple():
         raise HTTPException(404, "Pro is not sold in the app here")
+
+
+async def prepare_purchase(user_id: str, billing_cycle: PlanDuration) -> PreparedApplePurchase:
+    """Return what the phone needs to open Apple's sheet, unless the user already pays somewhere."""
+    _require_sold()
     if await subscription_repository.get_active_for_user(user_id):
         raise HTTPException(409, "Active subscription exists")
     return PreparedApplePurchase(
@@ -141,6 +146,7 @@ async def record_purchase(user_id: str, signed_transaction: str) -> ApplePurchas
     A purchase that names no living account belongs to whoever's phone holds it. Only an active
     one is written: a phone cannot see a grace period, so it must not end anything.
     """
+    _require_sold()
     purchase = await asyncio.to_thread(read_purchase, signed_transaction, datetime.now(UTC))
     log.set_ns(
         "payment",
@@ -178,6 +184,7 @@ async def process_notification(signed_payload: str) -> PaymentDeliveryResult:
     Raises AppleSignatureError when Apple did not sign it for this app, and
     AppleVerificationUnavailable when that cannot be told now.
     """
+    _require_sold()
     notification = await asyncio.to_thread(read_notification, signed_payload)
     log.set(
         payment={

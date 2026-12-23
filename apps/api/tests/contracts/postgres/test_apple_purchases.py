@@ -295,3 +295,20 @@ async def test_gaia_never_tries_to_cancel_what_apple_sold(
         with pytest.raises(HTTPException, match="Apple manages this") as refused:
             await manage(user_id)
         assert refused.value.status_code == 409
+
+
+async def test_nothing_apple_is_answered_where_pro_is_not_sold_through_it(
+    make_user: MakeUser, apple: FakeApple
+) -> None:
+    user_id = await make_user(new_object_id())
+    signed = apple.sign(_bought(user_id))
+
+    with patch.object(products.settings, "APPLE_APP_ID", None):
+        for refused in (
+            purchases.prepare_purchase(user_id, PlanDuration.MONTHLY),
+            purchases.record_purchase(user_id, signed),
+            purchases.process_notification(signed),
+        ):
+            with pytest.raises(HTTPException) as answer:
+                await refused
+            assert answer.value.status_code == 404

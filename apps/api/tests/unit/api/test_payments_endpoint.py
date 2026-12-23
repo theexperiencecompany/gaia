@@ -34,6 +34,7 @@ from app.models.payment_models import (
     PlanDuration,
     PlanResponse,
     ProCheckout,
+    Seller,
     SubscriptionDocument,
     SubscriptionStatus,
     UserSubscriptionStatus,
@@ -76,8 +77,13 @@ _WEBHOOK_HEADERS = {
 }
 
 
-def _webhook_count(outcome: str) -> float:
-    return REGISTRY.get_sample_value("gaia_payment_webhook_total", {"outcome": outcome}) or 0.0
+def _webhook_count(outcome: str, seller: Seller = Seller.DODO) -> float:
+    return (
+        REGISTRY.get_sample_value(
+            "gaia_payment_webhook_total", {"seller": seller, "outcome": outcome}
+        )
+        or 0.0
+    )
 
 
 def _make_plan(**overrides) -> dict:
@@ -1075,13 +1081,17 @@ class TestDodoWebhook:
         create_payment_webhook_series()
 
         assert series_labels("gaia_payment_webhook_total") == {
-            ("processed",),
-            ("ignored",),
-            ("failed",),
-            ("deferred",),
-            ("abandoned",),
-            ("invalid_signature",),
-            ("error",),
+            (seller, outcome)
+            for seller in ("dodo", "apple")
+            for outcome in (
+                "processed",
+                "ignored",
+                "failed",
+                "deferred",
+                "abandoned",
+                "invalid_signature",
+                "error",
+            )
         }
 
     async def test_webhook_processing_error_returns_500(self, client: AsyncClient):
@@ -1340,6 +1350,11 @@ class TestApplePurchases:
                 )
             )
         )
+        counted_as = {
+            AppleSignatureError: "invalid_signature",
+            AppleVerificationUnavailable: None,
+        }.get(type(outcome), outcome)
+        before = _webhook_count(str(counted_as), Seller.APPLE)
         with patch(f"{ENDPOINTS}.process_notification", process):
             response = await unauthed_client.post(
                 f"{BASE_URL}/webhooks/apple", json={"signedPayload": "jws"}
@@ -1347,3 +1362,5 @@ class TestApplePurchases:
 
         assert response.status_code == status
         process.assert_awaited_once_with("jws")
+        counted = _webhook_count(str(counted_as), Seller.APPLE) - before
+        assert counted == (0 if counted_as is None else 1)

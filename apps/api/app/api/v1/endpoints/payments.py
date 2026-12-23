@@ -25,6 +25,7 @@ from app.models.payment_models import (
     PaymentHistoryEntry,
     PaymentVerificationResponse,
     PlanResponse,
+    Seller,
     UserSubscriptionStatus,
     VerifyPaymentRequest,
 )
@@ -428,7 +429,7 @@ async def handle_dodo_webhook(
 
         # Verify webhook signature using Standard Webhooks library
         if not payment_webhook_service.verify_webhook_signature(payload, headers):
-            observe_payment_webhook(PaymentWebhookRejection.INVALID_SIGNATURE)
+            observe_payment_webhook(Seller.DODO, PaymentWebhookRejection.INVALID_SIGNATURE)
             log.warning(f"{LogTag.PAYMENT} Invalid webhook signature", webhook_id=webhook_id)
             raise HTTPException(status_code=401, detail="Invalid webhook signature")
 
@@ -439,7 +440,7 @@ async def handle_dodo_webhook(
 
         # Process the webhook with idempotency check using webhook_id
         result = await payment_webhook_service.process_webhook(webhook_data, webhook_id)
-        observe_payment_webhook(result.status)
+        observe_payment_webhook(Seller.DODO, result.status)
         log.set_ns("payment", event_type=result.event_type)
 
         log.audit(
@@ -453,13 +454,13 @@ async def handle_dodo_webhook(
     except HTTPException:
         raise
     except json.JSONDecodeError as exc:
-        observe_payment_webhook(PaymentWebhookRejection.ERROR)
+        observe_payment_webhook(Seller.DODO, PaymentWebhookRejection.ERROR)
         log.error(
             f"{LogTag.PAYMENT} Invalid JSON in webhook payload", error_type=type(exc).__name__
         )
         raise HTTPException(status_code=400, detail="Invalid JSON payload") from exc
     except Exception as e:
-        observe_payment_webhook(PaymentWebhookRejection.ERROR)
+        observe_payment_webhook(Seller.DODO, PaymentWebhookRejection.ERROR)
         log.error(
             f"{LogTag.PAYMENT} Error processing webhook",
             error_type=type(e).__name__,
@@ -531,13 +532,13 @@ async def handle_apple_webhook(payload: AppleWebhookPayload) -> PaymentWebhookAc
     try:
         result = await process_notification(payload.signedPayload)
     except AppleSignatureError as error:
-        observe_payment_webhook(PaymentWebhookRejection.INVALID_SIGNATURE)
+        observe_payment_webhook(Seller.APPLE, PaymentWebhookRejection.INVALID_SIGNATURE)
         log.warning(f"{LogTag.PAYMENT} Invalid webhook signature", error=str(error))
         raise HTTPException(status_code=401, detail="Invalid webhook signature") from error
     except AppleVerificationUnavailable as error:
         log.warning(f"{LogTag.PAYMENT} Webhook not verified; asking for it again", error=str(error))
         raise HTTPException(status_code=503, detail="Could not verify the signature") from error
-    observe_payment_webhook(result.status)
+    observe_payment_webhook(Seller.APPLE, result.status)
     log.set_ns("payment", event_type=result.event_type)
     log.audit(
         "payment webhook processed",
