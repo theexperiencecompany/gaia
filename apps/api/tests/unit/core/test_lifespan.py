@@ -255,6 +255,10 @@ async def test_shutdown_stops_the_jobs_before_tearing_the_services_down(
         new=mocker.AsyncMock(side_effect=lambda: order.append("drain")),
     )
     mocker.patch(
+        "app.core.lifespan.drain_background_tasks",
+        new=mocker.AsyncMock(side_effect=lambda grace: order.append(f"tasks within {grace}s")),
+    )
+    mocker.patch(
         "app.core.lifespan.unified_shutdown",
         new=mocker.AsyncMock(side_effect=lambda: order.append("services")),
     )
@@ -262,7 +266,7 @@ async def test_shutdown_stops_the_jobs_before_tearing_the_services_down(
     async with lifespan(FastAPI()):
         pass
 
-    assert order == ["jobs", "drain", "services"]
+    assert order == ["jobs", "drain", "tasks within 10.0s", "services"]
 
 
 async def test_shutdown_before_the_services_are_ready_starts_no_jobs(
