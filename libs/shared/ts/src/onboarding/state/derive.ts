@@ -66,7 +66,7 @@ export function draftFromServerPreferences(
     otherNeedOpen: otherNeed !== "",
     preferencesPersisted: true,
     paidRevealAcked:
-      onboarding.steps_reached?.includes("paid_reveal_seen") ?? false,
+      onboarding?.steps_reached?.includes("paid_reveal_seen") ?? false,
   };
 }
 
