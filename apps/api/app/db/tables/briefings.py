@@ -43,6 +43,7 @@ from app.db.tables.columns import (
     literal_members,
     mapped_column,
     members,
+    not_blank,
     object_id,
     one_of,
     owned_reference,
@@ -396,6 +397,7 @@ class MailSenderRow(Base):
 
     __table_args__ = (
         PrimaryKeyConstraint("user_id", "address"),
+        not_blank("address"),
         CheckConstraint("days > 0 AND mails > 0 AND first_seen <= last_seen", name="counted"),
         Index("ix_mail_senders_updated_at", "updated_at"),
     )
