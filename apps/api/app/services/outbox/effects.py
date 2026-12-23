@@ -17,6 +17,7 @@ from app.models.outbox_models import (
     OutboxPayload,
     PaidPersonSync,
     ProviderAccountRevoke,
+    SellerOverlap,
     SubscriptionAutomationSync,
     SubscriptionWelcomeEmail,
     SupportEmails,
@@ -24,6 +25,7 @@ from app.models.outbox_models import (
 from app.services.composio.composio_service import get_composio_service
 from app.services.email import send_pro_subscription_email
 from app.services.email.support_delivery import enqueue_support_emails
+from app.services.payments.seller_overlap import settle_seller_overlap
 from app.services.payments.subscription_events import sync_paid_person_properties
 from app.services.todos.inbox_desk import queue_inbox_desk_provision
 from app.services.workflow.subscription_pause import SYNC_ACTIONS
@@ -80,6 +82,7 @@ EFFECTS: dict[OutboxEffect, RunEffect] = dict(
         _effect(SubscriptionAutomationSync, _sync_workflows),
         _effect(InboxDeskProvision, _queue_inbox_desk),
         _effect(PaidPersonSync, sync_paid_person_properties),
+        _effect(SellerOverlap, settle_seller_overlap),
         _effect(SupportEmails, enqueue_support_emails),
         _effect(ProviderAccountRevoke, _revoke_provider_account),
     )

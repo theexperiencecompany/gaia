@@ -168,6 +168,7 @@ WELCOME_EMAIL_IDEMPOTENCY_KEY_TEMPLATE = "welcome-email:{user_id}"
 # The same 24h memory, so an outbox retry after a send whose outcome was never recorded
 # does not welcome a subscriber twice; the outbox's retries end well inside it.
 PRO_SUBSCRIPTION_EMAIL_IDEMPOTENCY_KEY_TEMPLATE = "pro-subscription-email:{subscription_id}"
+PAYING_TWICE_EMAIL_IDEMPOTENCY_KEY_TEMPLATE = "paying-twice-email:{dodo_id}:{apple_id}"
 # Past Resend's 24h key memory a retry could be a second copy, so an older owed
 # welcome email is abandoned; the hour of margin covers queue-to-send latency.
 WELCOME_EMAIL_RESEND_WINDOW = timedelta(hours=23)

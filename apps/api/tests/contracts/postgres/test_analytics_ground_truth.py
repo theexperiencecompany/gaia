@@ -292,6 +292,43 @@ async def test_cancellations_count_in_app_and_webhook_cancels_once_per_subscript
     assert (await _signals()).billing["subscription:cancelled"] == 5
 
 
+async def test_apple_purchases_count_beside_dodos_and_test_purchases_do_not(
+    make_user: MakeUser,
+) -> None:
+    await make_user(USER)
+    for apple_id, is_test in (("2001", False), ("2002", True)):
+        await subscription_repository.create(
+            SubscriptionDocument.model_validate(
+                {
+                    "apple_original_transaction_id": apple_id,
+                    "user_id": USER,
+                    "status": "active",
+                    "is_test_purchase": is_test,
+                    "cancel_at_next_billing_date": is_test,
+                    "last_event_at": INSIDE,
+                    "created_at": INSIDE,
+                }
+            )
+        )
+        for event_type in ("SUBSCRIBED.INITIAL_BUY", "DID_RENEW", "DID_RENEW.BILLING_RECOVERY"):
+            await _delivery(f"{apple_id}-{event_type}", event_type, subscription_id=apple_id)
+    await _delivery("p1", "payment.succeeded", payment_id="pay_1")
+
+    signals = await _signals()
+    assert signals.billing == {
+        "payment:succeeded": 4,
+        "payment:failed": 0,
+        "subscription:activated": 1,
+        "subscription:renewed": 2,
+        "subscription:cancelled": 0,
+    }
+    assert (signals.subscriptions_started, signals.subscribers_now) == (1, 1)
+
+    for apple_id in ("2001", "2002"):
+        await _delivery(f"{apple_id}-refund", "REFUND", subscription_id=apple_id)
+    assert (await _signals()).billing["subscription:cancelled"] == 1
+
+
 def _call(**fields: object) -> LLMCallDocument:
     return LLMCallDocument.model_validate(
         {

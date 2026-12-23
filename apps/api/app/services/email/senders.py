@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 from app.config.rate_limits import derive_pro_benefits, get_feature_info
 from app.config.settings import settings
+from app.constants.apple_purchases import APPLE_SUBSCRIPTIONS_URL
 from app.constants.email import (
     CONTACT_EMAIL,
     DISCORD_URL,
@@ -16,6 +17,7 @@ from app.constants.email import (
     WHATSAPP_URL,
 )
 from app.constants.log_tags import LogTag
+from app.constants.notifications import SUBSCRIPTION_SETTINGS_PATH
 from app.db.repositories.users import user_repository
 from app.models.support_models import SupportEmailNotification, SupportRequestType
 from app.models.user_models import UserDocument
@@ -130,6 +132,29 @@ async def send_pro_subscription_email(
             error_type=type(e).__name__,
         )
         raise
+
+
+async def send_paying_twice_email(
+    *, user_name: str | None, user_email: str, user_id: str, idempotency_key: str
+) -> None:
+    """Tell someone they pay both Apple and the web for Pro, and how to end either."""
+    await send_email(
+        EmailMessage(
+            sender=FOUNDER_SENDER,
+            to=[user_email],
+            subject="You're paying for GAIA twice",
+            html=render_email_template(
+                "paying_twice.html",
+                user_name=user_name,
+                plan_url=f"{settings.FRONTEND_URL}{SUBSCRIPTION_SETTINGS_PATH}",
+                apple_url=APPLE_SUBSCRIPTIONS_URL,
+                contact_email=CONTACT_EMAIL,
+            ),
+            reply_to=CONTACT_EMAIL,
+            idempotency_key=idempotency_key,
+        )
+    )
+    log.info(f"{LogTag.MAIL} Paying-twice email sent", user={"id": user_id})
 
 
 async def send_welcome_email(

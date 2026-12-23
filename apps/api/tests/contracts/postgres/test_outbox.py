@@ -263,6 +263,7 @@ async def test_billing_writes_its_outbox_rows_with_the_change_and_the_drain_runs
     assert owed == [
         ("inbox_desk_provision", None, user_id),
         ("paid_person_sync", None, user_id),
+        ("seller_overlap", None, user_id),
         ("subscription_welcome_email", None, user_id),
         ("subscription_workflow_sync", SubscriptionWorkflowSync.PAUSE.value, user_id),
         ("subscription_workflow_sync", SubscriptionWorkflowSync.RESUME.value, user_id),
@@ -288,7 +289,7 @@ async def test_billing_writes_its_outbox_rows_with_the_change_and_the_drain_runs
 
     # The three automation moves share the user's ordering key: one per drain, in write order.
     done = OutboxOutcome.DONE
-    assert drained == [{done: 4}, {done: 1}, {done: 1}, {}]
+    assert drained == [{done: 5}, {done: 1}, {done: 1}, {}]
     assert [name for name, _, _ in moved.mock_calls] == [
         SubscriptionWorkflowSync.RESUME.value,
         SubscriptionWorkflowSync.RESUME_PAUSED.value,

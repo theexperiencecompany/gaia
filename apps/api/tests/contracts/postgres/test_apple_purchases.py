@@ -312,3 +312,64 @@ async def test_nothing_apple_is_answered_where_pro_is_not_sold_through_it(
             with pytest.raises(HTTPException) as answer:
                 await refused
             assert answer.value.status_code == 404
+
+
+NEXT_ENDS = ms(ENDS + timedelta(days=30))
+NEXT = {"purchaseDate": ms(ENDS), "expiresDate": NEXT_ENDS}
+MOVES = "SELECT user_id, payload->>'sync' FROM outbox WHERE payload->>'sync' = 'pause'"
+
+
+@pytest.mark.parametrize("lapse_reported", [True, False])
+async def test_buying_again_on_a_second_account_moves_the_subscription_there(
+    pg_engine: AsyncEngine, make_user: MakeUser, apple: FakeApple, lapse_reported: bool
+) -> None:
+    """Apple keeps one subscription per Apple Account, so the old row is the one that comes back."""
+    first, second = await make_user(new_object_id()), await make_user(new_object_id())
+    await _notify(apple, first, "SUBSCRIBED", 1)
+    if lapse_reported:
+        await _notify(apple, first, "EXPIRED", 2, status=2)
+
+    recorded = await purchases.record_purchase(
+        second, apple.sign(_bought(second, 60 * 24 * 31, **NEXT))
+    )
+
+    assert recorded.outcome is ApplePurchaseOutcome.ACTIVE
+    assert await _rows(pg_engine, "SELECT user_id, status FROM subscriptions") == [
+        (second, "active")
+    ]
+    assert await _rows(pg_engine, MOVES) == [(first, "pause")]
+    welcomed = (
+        f"SELECT count(*) FROM outbox WHERE user_id = '{second}' AND payload->>'sync' = 'resume'"  # noqa: S608 -- an id this test made
+    )
+    assert await _rows(pg_engine, welcomed) == [(1,)]
+
+
+async def test_a_refund_of_the_first_accounts_purchase_does_not_move_it_back(
+    pg_engine: AsyncEngine, make_user: MakeUser, apple: FakeApple
+) -> None:
+    first, second = await make_user(new_object_id()), await make_user(new_object_id())
+    await _notify(apple, first, "SUBSCRIBED", 1)
+    await _notify(apple, first, "EXPIRED", 2, status=2)
+    await purchases.record_purchase(second, apple.sign(_bought(second, 3, **NEXT)))
+    await _notify(
+        apple, second, "EXPIRED", 4, status=2, purchaseDate=ms(ENDS), expiresDate=NEXT_ENDS
+    )
+
+    await _notify(apple, first, "REFUND", 5, status=5)
+
+    assert await _rows(pg_engine, "SELECT user_id FROM subscriptions") == [(second,)]
+
+
+async def test_a_renewal_the_phone_reports_first_is_counted_once(
+    make_user: MakeUser, apple: FakeApple, captured: MagicMock
+) -> None:
+    user_id = await make_user(new_object_id())
+    await _notify(apple, user_id, "SUBSCRIBED", 1)
+    captured.tracked.reset_mock()
+
+    await purchases.record_purchase(user_id, apple.sign(_bought(user_id, 2, **NEXT)))
+    await purchases.record_purchase(user_id, apple.sign(_bought(user_id, 3, **NEXT)))
+    await _notify(apple, user_id, "DID_RENEW", 4, purchaseDate=ms(ENDS), expiresDate=NEXT_ENDS)
+
+    [renewed] = captured.tracked.call_args_list
+    assert renewed.args[1].event == "subscription:renewed"

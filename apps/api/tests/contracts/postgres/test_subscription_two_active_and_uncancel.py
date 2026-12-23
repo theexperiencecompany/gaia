@@ -40,6 +40,7 @@ def _only_the_automation_effect_runs() -> Iterator[None]:
             OutboxEffect.SUBSCRIPTION_WELCOME_EMAIL,
             OutboxEffect.INBOX_DESK_PROVISION,
             OutboxEffect.PAID_PERSON_SYNC,
+            OutboxEffect.SELLER_OVERLAP,
         )
     }
     with (

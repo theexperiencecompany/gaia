@@ -31,6 +31,7 @@ from app.models.outbox_models import (
     InboxDeskProvision,
     Owed,
     PaidPersonSync,
+    SellerOverlap,
     SubscriptionAutomationSync,
     SubscriptionWelcomeEmail,
 )
@@ -138,6 +139,9 @@ def _active_state(data: SubscriptionSnapshot) -> SubscriptionUpdate:
     rather than write null over the stored value.
     """
     desired = SubscriptionUpdate(status=SubscriptionStatus.ACTIVE, customer_id=data.customer_id)
+    if data.seller is Seller.APPLE:
+        # Bought again on a second GAIA account, it is that one's from now on.
+        desired.user_id = data.user_id
     if data.next_billing_date is not None:
         desired.next_billing_date = data.next_billing_date
     if data.previous_billing_date is not None:
@@ -437,6 +441,7 @@ def _owed_automation(event: SubscriptionEvent, user_id: str, status: str | None)
                 )
             ),
             Owed(payload=InboxDeskProvision(user_id=user_id), key=key),
+            Owed(payload=SellerOverlap(user_id=user_id), key=key),
         ]
     if status in LAPSED_STATUSES:
         pause = SubscriptionWorkflowSync.PAUSE
@@ -575,6 +580,7 @@ async def apply_subscription_event(event: SubscriptionEvent) -> SubscriptionEven
         )
         return SubscriptionEventResult(SubscriptionEventOutcome.UNCHANGED, row.user_id)
 
+    owner = changes.user_id or row.user_id
     # The staleness rule again, as a condition on the write itself.
     applied = await subscription_repository.apply_update_by_seller_id(
         data.seller,
@@ -583,9 +589,7 @@ async def apply_subscription_event(event: SubscriptionEvent) -> SubscriptionEven
         if_not_newer_than=event.occurred_at,
     )
     if applied:
-        await outbox_repository.add(
-            _owed_by_transition(event, row.user_id, changes), user_id=row.user_id
-        )
+        await outbox_repository.add(_owed_by_transition(event, owner, changes), user_id=owner)
     if not applied:
         log.warning(
             f"{LogTag.PAYMENT} Stale subscription event ignored at write time",
@@ -594,7 +598,7 @@ async def apply_subscription_event(event: SubscriptionEvent) -> SubscriptionEven
             event_at=event.occurred_at.strftime(EVENT_TIME_FORMAT),
         )
         return SubscriptionEventResult(SubscriptionEventOutcome.STALE, row.user_id)
-    current_unit().after_commit(partial(_after_transition, event, row.user_id, changes))
+    current_unit().after_commit(partial(_after_transition, event, owner, changes))
 
     log.info(
         f"{LogTag.PAYMENT} Subscription event applied",
@@ -602,7 +606,7 @@ async def apply_subscription_event(event: SubscriptionEvent) -> SubscriptionEven
         subscription_id=data.subscription_id,
         changed_fields=sorted(changes.model_fields_set),
     )
-    return SubscriptionEventResult(SubscriptionEventOutcome.APPLIED, row.user_id)
+    return SubscriptionEventResult(SubscriptionEventOutcome.APPLIED, owner)
 
 
 async def _after_transition(

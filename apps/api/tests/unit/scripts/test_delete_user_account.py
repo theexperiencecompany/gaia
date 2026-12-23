@@ -69,6 +69,27 @@ def resolved_users():
         yield finder
 
 
+@pytest.fixture(autouse=True)
+def stop_billing():
+    """Stand in for ending the user's Dodo subscriptions, which a run does first."""
+    with patch(
+        "app.scripts.delete_user_account.cancel_all_for_deletion",
+        new_callable=AsyncMock,
+        return_value=1,
+    ) as cancel:
+        yield cancel
+
+
+@pytest.fixture(autouse=True)
+def subscriptions():
+    with patch(
+        "app.scripts.delete_user_account.subscription_repository.list_for_user",
+        new_callable=AsyncMock,
+        return_value=[],
+    ) as listed:
+        yield listed
+
+
 # ---------------------------------------------------------------------------
 # Teardown helpers (the execute-mode phases)
 # ---------------------------------------------------------------------------
@@ -905,6 +926,28 @@ class TestRunExecuteMode:
             pytest.raises(SystemExit, match=r"^ABORT: --confirm-email does not match email$"),
         ):
             await _run(args)
+
+    async def test_nothing_is_deleted_while_dodo_could_still_charge(
+        self, resolved_users: AsyncMock, stop_billing: AsyncMock
+    ) -> None:
+        args = argparse.Namespace(
+            email="user@example.com", execute=True, uid=UID, confirm_email="user@example.com"
+        )
+        stop_billing.side_effect = RuntimeError("Dodo down")
+
+        with (
+            patch(
+                "app.scripts.delete_user_account._build_footprint",
+                new_callable=AsyncMock,
+                return_value=_footprint(),
+            ),
+            patch("app.scripts.delete_user_account._revoke_external_access") as revoke,
+            pytest.raises(SystemExit, match=r"^ABORT: nothing deleted.*Dodo down"),
+        ):
+            await _run(args)
+
+        stop_billing.assert_awaited_once_with(UID)
+        revoke.assert_not_called()
 
     async def test_execute_mode_runs_every_phase_then_verifies(
         self, resolved_users: AsyncMock, capsys: Any

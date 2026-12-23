@@ -13,6 +13,7 @@ class OutboxEffect(StrEnum):
     PAID_PERSON_SYNC = "paid_person_sync"
     SUPPORT_EMAILS = "support_emails"
     PROVIDER_ACCOUNT_REVOKE = "provider_account_revoke"
+    SELLER_OVERLAP = "seller_overlap"
 
 
 class OutboxStatus(StrEnum):
