@@ -6,7 +6,9 @@ import asyncio
 from collections.abc import AsyncIterator
 from datetime import UTC, date, datetime, time, timedelta
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock, Mock
+from zoneinfo import ZoneInfo
 
 import pytest
 from sqlalchemy import text
@@ -21,16 +23,21 @@ from tests.contracts.postgres.mail_world import (
     decision,
 )
 from tests.contracts.postgres.task_world import ME
-from tests.integration_account_factories import make_integration_account, make_integration_record
+from tests.integration_account_factories import (
+    make_integration_account,
+    make_integration_record,
+    provider_account_id,
+)
 
 from app.agents.core.background.todo_run import FinishedTodoRun, TodoRunRequest
 from app.constants.integrations import GMAIL_INTEGRATION_ID
-from app.constants.mail_threads import THREAD_QUIET
+from app.constants.mail_threads import BRIEF_IS_NEAR, THREAD_QUIET
 from app.constants.notifications import NotificationKind, ProactiveMessageClass
 from app.constants.task_work import TaskCompleter, WaitingOn
 from app.constants.tasks import TaskDelivery, TaskDocumentKind, TaskFlag
 from app.constants.user_activity import ActivityStatus
 from app.constants.waits import AskAnnouncement, WaitCondition, WaiterKind
+from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.task_runs import task_run_repository
 from app.db.repositories.task_triggers import task_trigger_repository
@@ -58,28 +65,38 @@ from app.models.task_models import (
     TaskTriggerDocument,
     TaskUpdate,
 )
-from app.models.wait_models import WaitDocument
+from app.models.wait_models import WaitDocument, WaitKey, WaitUpdate
 from app.models.workflow_models import TriggerType
-from app.schemas.tasks import DueInput, TaskCreateRequest
+from app.schemas.tasks import (
+    DueInput,
+    EventTriggerInput,
+    TaskCreateRequest,
+    TaskUpdateRequest,
+)
 from app.services.canvas_markdown import CANVAS_TEMPLATE, section_body
 from app.services.conversation_service import get_or_create_task_conversation
 from app.services.delivery.chat_channel import ChatChannel
+from app.services.mail import thread_reader
 from app.services.question_service import (
     ask_for_task,
     ask_question,
+    close_question,
     open_question_of,
     resume_with_answer,
 )
 from app.services.tasks import keeping_up, threads, writing
+from app.services.tasks.desk import INBOX_DESK_REF
 from app.services.tasks.engine import agent, checks, delivering, pipelines, prompt
 from app.services.tasks.engine.arriving import Pace, receive
 from app.services.tasks.engine.circumstances import account_removed
+from app.services.tasks.engine.closing import close_if_open
 from app.services.tasks.engine.expiring import end_expired
 from app.services.tasks.engine.finishing import begin, close_lost
 from app.services.tasks.engine.pipelines import do_the_work
 from app.services.tasks.engine.running import carry_out
 from app.services.tasks.engine.starting import run_now, start_due
-from app.services.tasks.jobs.mail_thread import asking, sweep
+from app.services.tasks.jobs import running as jobs_running
+from app.services.tasks.jobs.mail_thread import asking, facts as mail_facts, sweep
 from app.services.tasks.jobs.mail_thread.timing import nudge_at
 from app.services.tasks.reading import require_task
 from app.services.tasks.record import TaskRecord, keep_record
@@ -94,6 +111,8 @@ ZONE = Timezone.parse_strict(KOLKATA).tzinfo
 NOW = datetime.now(UTC).replace(microsecond=0)
 MINUTE, HOUR, DAY = timedelta(minutes=1), timedelta(hours=1), timedelta(days=1)
 THREAD = "18c2f0a9b7d4e611"
+#: Stands for the conversation runtime's connections.
+PORTS = object()
 
 
 @pytest.fixture
@@ -199,6 +218,12 @@ async def _planned(task_id: str) -> datetime | None:
     return next((t.next_fire_at for t in triggers if t.kind.value == "at"), None)
 
 
+async def _looks(task_id: str) -> list[tuple[str, datetime | None]]:
+    """Return every look at the task there ever was a plan for: how it stands, and when it is."""
+    triggers = (await task_trigger_repository.for_tasks(ME, [task_id])).get(task_id, [])
+    return [(t.status.value, t.next_fire_at) for t in triggers if t.kind.value == "at"]
+
+
 async def _question(task_id: str) -> str | None:
     asked = await open_question_of(ME, WaiterKind.TASK, task_id)
     return asked.subject_name if asked is not None else None
@@ -207,8 +232,11 @@ async def _question(task_id: str) -> str | None:
 async def _owed(db: AsyncEngine, effect: str = "task_message") -> list[dict[str, object]]:
     async with db.connect() as connection:
         rows = await connection.execute(
-            text("SELECT payload FROM outbox WHERE effect = :effect ORDER BY created_at, id"),
-            {"effect": effect},
+            text(
+                "SELECT payload FROM outbox WHERE effect = :effect AND user_id = :me"
+                " ORDER BY created_at, id"
+            ),
+            {"effect": effect, "me": ME},
         )
         return [dict(row[0]) for row in rows]
 
@@ -345,6 +373,70 @@ async def test_what_cannot_wait_is_told_once_however_often_the_message_is_heard(
         "Priya · floor plan\nShe needs it by 5 today.",
         "routine",
     )
+
+
+@pytest.mark.parametrize(
+    ("brief_in", "told"),
+    [(BRIEF_IS_NEAR, []), (BRIEF_IS_NEAR + MINUTE, ["She moved the visit to noon."])],
+)
+async def test_news_with_a_brief_about_to_come_waits_for_it(
+    db: AsyncEngine,
+    gmail: Mailbox,
+    monkeypatch: pytest.MonkeyPatch,
+    brief_in: timedelta,
+    told: list[str],
+) -> None:
+    async def _brief(user_id: str) -> datetime | None:
+        return NOW + brief_in if user_id == ME else None
+
+    monkeypatch.setattr(mail_facts, "next_brief_at", _brief)
+    monkeypatch.setattr(jobs_running, "datetime", SimpleNamespace(now=lambda _zone: NOW))
+    task = await _follow()
+    gmail.says = [decision(tell_now=True, message="She moved the visit to noon.")]
+    await _hear(db, task, gmail.receive(THREAD, NOW))
+    await _run(task)
+    assert [owed["message"] for owed in await _owed(db)] == told
+
+
+async def test_a_task_the_user_finishes_while_the_mail_is_read_keeps_nothing_of_it(
+    db: AsyncEngine, gmail: Mailbox
+) -> None:
+    task = await _follow()
+    gmail.says = [decision(question="Which floor plan?", tell_now=True, message="She asks.")]
+
+    async def _finished() -> None:
+        await writing.update_task(ME, task, TaskUpdateRequest(is_done=True), KOLKATA)
+
+    gmail.while_it_thinks = _finished
+    await _hear(db, task, gmail.receive(THREAD, NOW))
+    await _run(task)
+    assert await task_repository.mail_thread(task) is None
+    assert await _question(task) is None
+    assert await _owed(db) == []
+
+
+async def test_a_message_is_asked_about_once_until_the_user_answers(
+    db: AsyncEngine, gmail: Mailbox
+) -> None:
+    task = await _follow()
+    gmail.says = [decision(question="Which floor plan?")]
+    await _hear(db, task, gmail.receive(THREAD, NOW))
+    await _run(task)
+    question = await open_question_of(ME, WaiterKind.TASK, task)
+    assert question is not None
+
+    # The answer raises a question of its own about the same message, and that one is asked.
+    gmail.says = [decision(question="With the balcony or without?")]
+    await resume_with_answer(question, "The second floor", "reply")
+    await _run(task)
+    again = await open_question_of(ME, WaiterKind.TASK, task)
+    assert again is not None and again.subject_name == "With the balcony or without?"
+
+    # Let go unanswered, it is not asked again for that message.
+    assert await close_question(again, "new_run")
+    await _run_by_hand(task)
+    assert len(gmail.prompts) == 3
+    assert await _question(task) is None
 
 
 async def test_a_silent_thread_tells_nobody(db: AsyncEngine, gmail: Mailbox) -> None:
@@ -757,8 +849,8 @@ async def test_the_days_questions_go_out_once_after_nine_to_a_user_with_no_brief
 async def test_a_user_whose_brief_will_ask_is_not_asked_twice(
     db: AsyncEngine, gmail: Mailbox, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    async def _yes(_user_id: str) -> bool:
-        return True
+    async def _yes(user_id: str) -> bool:
+        return user_id == ME
 
     monkeypatch.setattr(asking, "brief_will_carry", _yes)
     task = await _follow()
@@ -798,6 +890,7 @@ async def test_a_follow_up_time_the_user_named_stands(
     assert await _planned(opened.task.id) == at
     assert opened.task.expires_at == at + THREAD_QUIET
     assert opened.task.waiting_for == "Rahul to answer"
+    assert await _looks(opened.task.id) == [("active", at)]
 
 
 @pytest.mark.parametrize(
@@ -835,12 +928,67 @@ async def test_a_thread_has_one_task_however_often_it_is_opened(
     assert (third.task.external_ref_source, third.task.external_ref_id) == (REF.source, THREAD)
 
 
+async def test_a_thread_another_run_opened_first_is_that_ones(
+    gmail: Mailbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(threads, "_messages_in", lambda _ref: [])
+    gmail.receive(THREAD, NOW)
+    make = threads._make
+    theirs: list[TaskDocument] = []
+
+    async def _beaten(*asked: Any) -> TaskDocument:
+        theirs.append(await make(*asked))
+        raise AlreadyExistsError("tasks", "uq_tasks_open_external_ref")
+
+    monkeypatch.setattr(threads, "_make", _beaten)
+    opened = await threads.open_thread(ME, REF, REQUEST, KOLKATA, Opening(TaskExtras()))
+    assert (opened.task.id, opened.was_open, opened.came_back) == (theirs[0].id, True, False)
+
+
+async def test_a_thread_opened_again_waits_and_is_looked_at_as_asked(
+    db: AsyncEngine, gmail: Mailbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    heard: list[ExternalRef] = []
+
+    def _messages_in(ref: ExternalRef) -> list[EventTriggerInput]:
+        heard.append(ref)
+        return []
+
+    monkeypatch.setattr(threads, "_messages_in", _messages_in)
+    gmail.send(THREAD, NOW)
+    first = (await threads.open_thread(ME, REF, REQUEST, KOLKATA, Opening(TaskExtras()))).task
+    assert heard == [REF]
+    await writing.update_task(ME, first.id, TaskUpdateRequest(is_done=True), KOLKATA)
+    due = (NOW + 3 * DAY).astimezone(ZONE).date()
+    step = NextStep(
+        waiting_on=WaitingOn.EVENT, waiting_for="Rahul to answer", check_at=NOW + 20 * DAY
+    )
+    opened = await threads.open_thread(
+        ME,
+        REF,
+        REQUEST.model_copy(update={"due": DueInput(on=due)}),
+        KOLKATA,
+        Opening(TaskExtras(), step),
+    )
+    back = opened.task
+    assert (back.id, opened.came_back, back.waiting_on, back.waiting_for) == (
+        first.id,
+        True,
+        WaitingOn.EVENT,
+        "Rahul to answer",
+    )
+    assert (back.due_on, back.due_timezone) == (due, KOLKATA)
+    assert back.expires_at == NOW + 20 * DAY + THREAD_QUIET
+    # The look it had is the one that moves; it never has two.
+    assert await _looks(first.id) == [("active", NOW + 20 * DAY)]
+
+
 async def test_what_an_opened_thread_asks_sets_its_last_day(
     gmail: Mailbox, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(threads, "_messages_in", lambda _ref: [])
     gmail.receive(THREAD, NOW)
-    due = (NOW + 20 * DAY).astimezone(ZONE).date()
+    due = (NOW + 2 * DAY).astimezone(ZONE).date()
     request = REQUEST.model_copy(update={"due": DueInput(on=due)})
     opened = await threads.open_thread(
         ME, REF, request, KOLKATA, Opening(TaskExtras(flags=[TaskFlag.ACTION_NEEDED]))
@@ -981,6 +1129,10 @@ async def test_a_look_planned_before_goes_once_nobody_is_waited_for(
     await _hear(db, task, gmail.send(THREAD, NOW - HOUR))
     await _run(task)
     assert await _planned(task) == nudge_at(NOW - HOUR, NOW, ZONE)
+    # They write once more: the wait starts over from that.
+    await _hear(db, task, gmail.send(THREAD, NOW + 5 * DAY))
+    await _run(task)
+    assert await _looks(task) == [("active", nudge_at(NOW + 5 * DAY, NOW, ZONE))]
 
     # A time the user named stands while the thread does not move, and goes when it does.
     theirs = NOW + 30 * DAY
@@ -993,7 +1145,7 @@ async def test_a_look_planned_before_goes_once_nobody_is_waited_for(
     gmail.says = [decision()]
     await _hear(db, task, gmail.receive(THREAD, NOW))
     await _run(task)
-    assert await _planned(task) is None
+    assert await _looks(task) == [("ended", None)]
 
 
 async def test_each_answer_and_each_message_may_leave_the_agent_work_of_its_own(
@@ -1061,8 +1213,11 @@ async def test_a_question_is_answerable_in_the_chat_app_its_brief_goes_to(
         gmail.says = [decision(question=words)]
         await _hear(db, task, gmail.receive(THREAD, NOW, body=words))
         await _run(task)
+        (asked,) = await wait_repository.find_open(ME, WaitCondition.QUESTION_ANSWERED)
+        # That the first was told says nothing of the second.
+        assert asked.announcement is None
+        await wait_repository.mark_told(asked.id)
     # The newer question stands alone, about the task by its name, in the task's own chat.
-    (asked,) = await wait_repository.find_open(ME, WaitCondition.QUESTION_ANSWERED)
     chat = await get_or_create_task_conversation(ME, task, "any")
     assert (asked.subject_name, asked.about, asked.reply_to, asked.subject_id, asked.waiter_id) == (
         "Which room?",
@@ -1096,6 +1251,24 @@ async def test_only_questions_from_before_nine_that_code_asked_and_nobody_told_g
                 text("UPDATE waits SET created_at = :at, stream_id = :stream WHERE id = :id"),
                 {"at": asked_at, "id": wait.id, "stream": "s1" if name == "agent's" else None},
             )
+    # One the agent asked in a chat goes out where that chat is.
+    in_a_chat = WaitKey(
+        user_id=ME,
+        condition=WaitCondition.QUESTION_ANSWERED,
+        subject_id=chat,
+        waiter=WaiterKind.CHAT,
+        waiter_id=chat,
+    )
+    wait = await wait_repository.keep(
+        in_a_chat, WaitUpdate(subject_name="in a chat", stream_id=None)
+    )
+    async with db.begin() as connection:
+        await connection.execute(
+            text("UPDATE waits SET created_at = :at WHERE id = :id"),
+            {"at": nine - HOUR, "id": wait.id},
+        )
+    # Past midnight for them, and still the day before in UTC.
+    assert await asking.ask_the_days_questions(nine - 8 * HOUR - 30 * MINUTE) == 0
     assert await asking.ask_the_days_questions(nine - MINUTE) == 0
     assert await asking.ask_the_days_questions(nine) == 1
     assert told == ["due"]
@@ -1113,12 +1286,13 @@ async def test_what_a_task_has_to_say_goes_to_its_chat_and_to_the_user_once(
         record = SimpleNamespace(status=NotificationStatus.DELIVERED)
         return SimpleNamespace(record=record, chat_app=ConversationSource.TELEGRAM, target=None)
 
-    async def _accept(_ports: object, chat: str, user_id: str, notice: Notice) -> None:
+    async def _accept(ports: object, chat: str, user_id: str, notice: Notice) -> None:
+        assert ports is PORTS
         logged.append((chat, user_id, notice))
 
     monkeypatch.setattr(delivering.notification_service, "notify", _notify)
     monkeypatch.setattr(delivering, "accept", _accept)
-    monkeypatch.setattr(delivering, "runtime_ports", lambda: None)
+    monkeypatch.setattr(delivering, "runtime_ports", lambda: PORTS)
     monkeypatch.setattr(delivering, "capture", lambda _user, event: counted.append(event))
     task = await _follow()
     owed = TaskMessage(
@@ -1132,6 +1306,8 @@ async def test_what_a_task_has_to_say_goes_to_its_chat_and_to_the_user_once(
     await delivering.send_message(owed)
     await delivering.send_message(owed)
     await delivering.send_message(owed.model_copy(update={"task_id": "6a86d47d4d42eebf6a5670b3"}))
+    # A task is only ever its own user's.
+    await delivering.send_message(owed.model_copy(update={"user_id": "6812f0b3c9a14e2b7d5a9c01"}))
 
     first, again = sent
     assert first.id == again.id == notification_id(ME, "task_message", task, "m1")
@@ -1215,9 +1391,46 @@ async def test_the_agent_starts_on_what_was_left_with_nothing_else_to_do(
     await task_event_repository.answer(ME, task, "left_over:m1", left, datetime.now(UTC))
     run = await _run(task)
     assert run.status == "success"
-    (request,) = asked
+    request = asked.pop()
     assert request.task.startswith("Make a payment link\n\n")
     assert "Execute this task" not in request.task
+
+    # News nobody waited for comes on top of the task, not in its place.
+    (answered,) = await task_event_repository.of_run(run.id)
+    news = TaskAnswer(note="They connected Notion").model_dump(mode="json")
+    await agent.do_with_agent(
+        await _task(task), run, [answered.model_copy(update={"payload": news})]
+    )
+    request = asked.pop()
+    assert request.task.startswith("They connected Notion\n\nExecute this task: ")
+
+
+async def test_a_thread_code_closes_is_closed_once(db: AsyncEngine) -> None:
+    task = await _task(await _follow())
+    assert await close_if_open(task, TaskCompleter.SYSTEM, NOW) is True
+    assert await close_if_open(task, TaskCompleter.USER, NOW + HOUR) is False
+    closed = await _task(task.id)
+    assert (closed.completed_at, closed.completed_by) == (NOW, TaskCompleter.SYSTEM)
+
+
+async def test_the_morning_reads_a_thread_in_its_own_account_and_lets_an_empty_one_go(
+    db: AsyncEngine, gmail: Mailbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    record = make_integration_record(make_integration_account("ca_2"), user_id=ME)
+
+    async def _record(user_id: str, _integration_id: str) -> object:
+        return record if user_id == ME else None
+
+    monkeypatch.setattr(thread_reader, "get_account_record", _record)
+    # Only a draft of the user's is on one; Gmail no longer has the other.
+    gmail.receive("t-empty", NOW, labels=("DRAFT",))
+    tasks = [await _follow(thread="t-empty"), await _follow(thread="t-gone")]
+    async with db.begin() as connection:
+        await connection.execute(text("UPDATE tasks SET external_ref_account = 'ca_2'"))
+    assert await sweep.read_missed_mail(_dawn()) == 2
+    assert gmail.asked_as == {(ME, provider_account_id("ca_2"))}
+    for task in tasks:
+        assert (await _task(task)).completed_by is TaskCompleter.SYSTEM
 
 
 async def test_the_morning_read_goes_on_past_users_whose_morning_it_is_not(
@@ -1240,6 +1453,10 @@ async def test_the_morning_read_goes_on_past_users_whose_morning_it_is_not(
     assert await sweep.read_missed_mail(dawn) == 2
     assert await task_repository.followed_threads(ME) == []
     assert len(await task_repository.followed_threads(earlier)) == 2
+    # Two mornings at the same hour are counted together.
+    gmail.threads.clear()
+    in_new_york = dawn.astimezone(ZoneInfo("America/New_York")).replace(hour=5)
+    assert await sweep.read_missed_mail(in_new_york) == 4
     closed = await task_repository.latest_about(
         ME, ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="t-a")
     )
@@ -1261,6 +1478,9 @@ async def test_missed_mail_is_handed_over_as_its_event_would_have_been(
 
     trigger = await _listen(db, task)
     assert await sweep.read_missed_mail(dawn) == 1
+    stored = await task_trigger_repository.get(trigger.id, user_id=ME)
+    # It has waited long enough: its run may start at once.
+    assert stored is not None and stored.next_fire_at == dawn
     # The same morning finds it once; the next one again, for as long as nobody has dealt with it.
     assert await sweep.read_missed_mail(dawn) == 0
     assert await sweep.read_missed_mail(dawn + DAY) == 1
@@ -1302,7 +1522,9 @@ async def test_who_follows_mail_and_which_threads_leaves_everything_else_out(
             text("UPDATE tasks SET paused_at = now() WHERE id = :id OR user_id = :user"),
             {"id": paused, "user": others["off"]},
         )
-    assert [task.id for task in await task_repository.followed_threads(ME)] == [second, first]
+    desk = TaskExtras(external_ref=INBOX_DESK_REF)
+    await writing.create_task(others["idle"], REQUEST, KOLKATA, extras=desk)
+    assert {task.id for task in await task_repository.followed_threads(ME)} == {second, first}
     assert plain.id not in {first, second}
     assert await task_repository.followers_of_mail() == {ME: KOLKATA}
 

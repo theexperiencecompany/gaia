@@ -208,13 +208,13 @@ def _view(id_: str, thread: str, *labels: str) -> GmailMessageView:
 
 def test_a_thread_is_what_its_most_pressing_message_is_and_says_where_it_is() -> None:
     newest_first = [
-        Judged(_view("m4", "t1", "CATEGORY_FORUMS"), DeskBucket.JUNK),
+        Judged(_view("m4", "t1", "CATEGORY_FORUMS", "CATEGORY_UPDATES"), DeskBucket.JUNK),
         Judged(_view("m3", "t2"), DeskBucket.FYI),
         Judged(_view("m2", "t1"), None),
         Judged(_view("m1", "t2"), DeskBucket.ACT),
     ]
     first, second = _by_thread(newest_first, "work")
-    assert (first.id, first.bucket, first.where) == ("t1", None, "work, Forums")
+    assert (first.id, first.bucket, first.where) == ("t1", None, "work, Updates")
     assert (second.id, second.bucket, second.where) == ("t2", DeskBucket.ACT, "work")
     assert [each.id for each in second.messages] == ["m1", "m3"]
 

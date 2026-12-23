@@ -570,11 +570,19 @@ async def test_a_long_run_shows_life_and_stops_once_it_was_closed_without_it(
     db: AsyncEngine, allowed: dict[str, object], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(running, "TASK_RUN_HEARTBEAT", timedelta(milliseconds=20))
-    was_stopped = asyncio.Event()
+    was_stopped, showed_life = asyncio.Event(), asyncio.Event()
+    stay_alive = running.stay_alive
+
+    async def _seen(run_id: str, now: datetime) -> bool:
+        is_alive = await stay_alive(run_id, now)
+        showed_life.set()
+        return is_alive
+
+    monkeypatch.setattr(running, "stay_alive", _seen)
 
     async def _slow(task: TaskDocument, run: TaskRunDocument, _events: object) -> RunResult:
         first = (await _live(task.id)).lease_expires_at
-        await asyncio.sleep(0.2)
+        await showed_life.wait()
         assert (await _live(task.id)).lease_expires_at != first
         await finish(run, HARMLESS, NOW)
         try:

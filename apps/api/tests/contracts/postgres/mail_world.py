@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from itertools import count
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 from app.agents.tools.execute.dispatch import ToolExecutionResult
 from app.constants.desk_buckets import DeskBucket
@@ -77,7 +77,7 @@ class Mailbox:
     #: The connected account a thread is in, when the user has several; and those that fail.
     account_of: dict[str, str] = field(default_factory=dict)
     broken: set[str] = field(default_factory=set)
-    judged_for: set[str] = field(default_factory=set)
+    judged_for: set[tuple[str, str | None]] = field(default_factory=set)
     #: Which of Gmail's formats each message was read in.
     read_as: dict[str, set[str]] = field(default_factory=dict)
     #: Gmail answers nothing.
@@ -151,7 +151,7 @@ class Mailbox:
         if kind == "messages":
             self.read_as.setdefault(thread, set()).add(str((request.query or {})["format"]))
             return next(each for each in everything if each["id"] == thread)
-        if thread not in self.threads:
+        if thread not in self.threads or self.account_of.get(thread, account) != account:
             raise create_error("Not found", status_code=404)
         return {"id": thread, "messages": self.threads[thread]}
 
@@ -177,10 +177,12 @@ class Mailbox:
             self.after_write()
         return ToolExecutionResult(ok=True, resolved_name=tool_name, output=output)
 
+    async def _thread_facts(self, user_id: str, account_id: str | None, *_: object) -> None:
+        self.judged_for.add((user_id, account_id))
+
     async def _verdict(
-        self, user_id: str, message_id: str, *_: object, **__: object
+        self, _user_id: str, message_id: str, *_: object, **__: object
     ) -> EmailVerdict:
-        self.judged_for.add(user_id)
         return EmailVerdict(answers={}, bucket=self.buckets.get(message_id, DeskBucket.REPLY))
 
     async def _policy(self, _user_id: str, tool: str, *_: object) -> str:
@@ -208,7 +210,7 @@ class Mailbox:
             patch.object(thread_reader, "proxy_request", self._read),
             patch.object(mailbox_reader, "proxy_request", self._read),
             patch.object(judging, "email_verdict", self._verdict),
-            patch.object(judging, "_thread_facts", AsyncMock()),
+            patch.object(judging, "_thread_facts", self._thread_facts),
             patch.object(shape, "dispatch_tool", self._write),
             patch.object(shape, "call_policy", self._policy),
             patch.object(checked_call, "ainvoke_structured", self._answer),

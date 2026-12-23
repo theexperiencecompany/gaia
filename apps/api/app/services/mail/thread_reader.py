@@ -134,5 +134,5 @@ def _head_message(message: RelayedGmailMessage) -> HeadMessage:
         id=message.id,
         at=datetime.fromtimestamp(int(message.internal_date) / 1000, UTC),
         is_own=GMAIL_SENT_LABEL in (message.label_ids or ()),
-        from_gaia=sent_by_gaia(sender or "", headers),
+        from_gaia=sender is not None and sent_by_gaia(sender, headers),
     )

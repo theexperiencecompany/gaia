@@ -6,6 +6,7 @@ from collections.abc import AsyncIterator
 from datetime import UTC, date, datetime, timedelta
 from importlib import import_module
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 from sqlalchemy import text
@@ -24,6 +25,7 @@ from app.constants.desk_buckets import DeskBucket
 from app.constants.email import FOUNDER_SENDER, GAIA_MAIL_HEADER
 from app.constants.task_work import DESK_FIRST_WINDOW, DESK_SUBJECTS_READ, InboxDeskAsk
 from app.constants.tasks import (
+    RunCause,
     TaskAssignee,
     TaskDelivery,
     TaskDocumentKind,
@@ -46,6 +48,7 @@ from app.models.inbox_desk_models import (
 )
 from app.models.task_models import (
     DeskProgress,
+    RunResult,
     TaskAnswer,
     TaskDocument,
     TaskExtras,
@@ -56,7 +59,7 @@ from app.services.canvas_markdown import starting_canvas
 from app.services.mail import thread_reader
 from app.services.tasks import threads, writing
 from app.services.tasks.desk import INBOX_DESK_REF
-from app.services.tasks.engine import checks
+from app.services.tasks.engine import checks, pipelines
 from app.services.tasks.engine.pipelines import do_the_work
 from app.services.tasks.engine.running import carry_out
 from app.services.tasks.engine.starting import run_now, start_due
@@ -239,7 +242,7 @@ async def test_a_morning_follows_what_needs_the_user_and_says_the_rest_once(gmai
     assert int(run.started_at.timestamp()) <= read_at <= datetime.now(UTC).timestamp()
     # Everything was asked for as the user, on their own account.
     assert gmail.asked_as == {(ME, provider_account_id("ca_1"))}
-    assert gmail.judged_for == {ME}
+    assert gmail.judged_for == {(ME, "ca_1")}
     since = int((NOW - DESK_FIRST_WINDOW).timestamp())
     assert {query.split()[0] for query in gmail.searches} <= {
         f"after:{second}" for second in range(since, since + 600)
@@ -449,6 +452,29 @@ async def test_the_users_own_mail_starts_nothing_on_a_thread_that_is_read_or_fol
     gmail.send("t-reply", NOW)
     await _morning(desk)
     assert len(gmail.prompts) == 1
+
+
+async def test_a_thread_the_user_started_that_was_answered_is_sorted_once(gmail: Mailbox) -> None:
+    gmail.send("t-roof", NOW - HOUR, body="Could you quote for the roof?")
+    gmail.receive("t-roof", NOW - HOUR, body="It is 40,000.")
+    gmail.sorts = [_sorted({"kind": "reply", "title": "Priya · roof"})]
+    run = await _morning(await _desk())
+    assert run.summary == "Read 1 new emails in 1 inboxes, followed 1 threads"
+    assert gmail.prompts[0].count("Could you quote for the roof?") == 1
+
+
+async def test_what_the_user_has_the_desk_watch_for_goes_to_the_agent(
+    gmail: Mailbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ran = AsyncMock(return_value=RunResult(status="success", summary="Told them"))
+    monkeypatch.setattr(pipelines, "do_with_agent", ran)
+    gmail.receive("t-reply", NOW - HOUR)
+    desk = await _desk()
+    run = await run_now(ME, desk.id, datetime.now(UTC))
+    event = run.model_copy(update={"cause": RunCause.EVENT})
+    assert await do_the_work(desk, event, []) == ran.return_value
+    ran.assert_awaited_once_with(desk, event, [])
+    assert gmail.searches == []
 
 
 async def test_only_mail_worth_reading_is_read_with_its_words(gmail: Mailbox) -> None:
