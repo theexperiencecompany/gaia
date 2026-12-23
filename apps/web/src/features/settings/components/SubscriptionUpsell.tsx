@@ -18,7 +18,7 @@ export function SubscriptionUpsell({
   hasEverSubscribed,
 }: SubscriptionUpsellProps) {
   const openUpgradeModal = useUpgradeModalStore((s) => s.openModal);
-  const copy = paywallCopyFor(hasEverSubscribed);
+  const copy = paywallCopyFor({ hasEverSubscribed });
 
   return (
     <SettingsPage>

@@ -25,7 +25,7 @@ jobs:
   e2e:
     name: e2e (web)
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 16
     env:
       CI: "true"
       E2E_TELEMETRY_DISABLED: "1"

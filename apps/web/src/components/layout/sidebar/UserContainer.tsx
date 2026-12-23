@@ -12,7 +12,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "../../ui/avatar";
 
 export default function UserContainer() {
   const user = useCurrentUser();
-  const { isPaid, isUnknown, hasEverSubscribed } = useIsPaid();
+  const { isPaid, isUnknown, hasEverSubscribed, paymentFailed } = useIsPaid();
   // Self-host instances have no billing — the plan chip makes no sense there.
   const billingHidden = !useDeployment().bills;
   const [isOpen, setIsOpen] = React.useState(false);
@@ -45,7 +45,8 @@ export default function UserContainer() {
                 <span className="text-2xs text-ink-faint">
                   {isPaid
                     ? "GAIA Pro"
-                    : paywallCopyFor(hasEverSubscribed).planLabel}
+                    : paywallCopyFor({ hasEverSubscribed, paymentFailed })
+                        .planLabel}
                 </span>
               ))}
           </div>

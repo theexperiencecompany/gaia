@@ -15605,6 +15605,8 @@ export interface components {
             /** Phase */
             phase: string | null;
             preferences: components["schemas"]["OnboardingPreferences"];
+            /** Steps Reached */
+            steps_reached?: components["schemas"]["OnboardingStep"][];
         };
         /**
          * OnboardingStep

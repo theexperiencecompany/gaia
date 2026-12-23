@@ -3,7 +3,6 @@
 import { Chip, ModalBody, Tabs } from "@heroui/react";
 import { surfaceVariants } from "@shared/cards/surface";
 import type { ReactNode } from "react";
-import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { RaisedButton } from "@/components/ui/raised-button";
 import type { Plan } from "../api/pricingApi";
@@ -13,6 +12,7 @@ import {
   isCheckoutSettled,
 } from "../stores/checkoutOverlayStore";
 import { CheckoutConfirming } from "./CheckoutConfirming";
+import { LogOutLink } from "./LogOutLink";
 import { PlanFeature } from "./PlanFeature";
 import { PricingCards } from "./PricingCards";
 
@@ -156,17 +156,7 @@ export function UpgradeModalOffer({
         >
           See all plans
         </LinkButton>
-        <GaiaButton
-          variant="text"
-          size="sm"
-          tone="faint"
-          hoverTone="body"
-          inset="none"
-          className="text-xs data-[hover=true]:underline"
-          onPress={() => onLogout()}
-        >
-          Log out
-        </GaiaButton>
+        <LogOutLink onLogout={onLogout} />
       </div>
     </ModalBody>
   );

@@ -71,9 +71,14 @@ on:
 # PR's base and head together gets two pull_request events from GitHub, with
 # the same before/after. This group cancels the older run, whose gate then
 # fails on lanes that never ran; `mise ci:remote` reads each workflow's newest run only.
+#
+# A manual run takes one of three lines instead, and waits there for the run before it
+# (`queue: max` keeps every waiting run). Manual runs took 62% of all machine time on
+# 2026-12-23, and merge batches waited minutes behind them. Not on master: that one deploys.
 concurrency:
-  group: ci-${{ github.head_ref || github.ref }}-${{ github.sha }}
-  cancel-in-progress: true
+  group: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/master' && format('ci-manual-{0}', (endsWith(github.run_number, '0') || endsWith(github.run_number, '1') || endsWith(github.run_number, '2')) && 1 || (endsWith(github.run_number, '3') || endsWith(github.run_number, '4') || endsWith(github.run_number, '5')) && 2 || 3) || format('ci-{0}-{1}', github.head_ref || github.ref, github.sha) }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/master' }}
+  queue: ${{ github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/master' && 'max' || 'single' }}
 
 permissions:
   contents: read
@@ -93,6 +98,9 @@ env:
   # Empty on a gitea-mq branch: a batch is one change against master.
   QUEUE_BASE_SHA: ${{ github.event.merge_group.base_sha }}
 
+# Every job's timeout-minutes is about twice its slowest of 40 green runs (December 2026), not
+# a wide safety margin: a change that makes a job slow fails here, not weeks later. Do not raise
+# one to get green; make the job faster (scripts/ci/tests/test_workflow_time_limits.py).
 jobs:
   # ── Detect: the one place this run decides what it has to check ──────────
   # One checkout, one nx-set-shas, one install: the tier, the PR's real base,
@@ -100,7 +108,7 @@ jobs:
   # the reuse plan, and (full tier) the mutation plan.
   detect:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 8
     permissions:
       contents: read
       pull-requests: read
@@ -181,6 +189,17 @@ jobs:
           MUTATION_HISTORY_DIR: ${{ runner.temp }}/mutation-history
         run: python3 scripts/ci/mutation.py history
 
+      # What the slices step packs the pooled slices by. Started here because every job
+      # waits for this one.
+      - name: Fetch the test timings earlier batches recorded
+        id: timings
+        if: steps.tier.outputs.tier == 'full'
+        background: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TEST_TIMINGS_DIR: ${{ runner.temp }}/test-timings
+        run: bash scripts/ci/pytest.sh timings
+
       - name: Install nx
         id: nx
         background: true
@@ -207,8 +226,14 @@ jobs:
       - name: Validate release manifest
         run: node scripts/ci/release.mjs validate-manifest
 
+      - name: Wait for the test timings
+        wait: timings
+
       - name: Read the test-python slice matrices
         id: slices
+        env:
+          CI_TIER: ${{ steps.tier.outputs.tier }}
+          TEST_TIMINGS_DIR: ${{ runner.temp }}/test-timings
         run: bash scripts/ci/pytest.sh slices >> "$GITHUB_OUTPUT"
 
       - name: Wait for nx
@@ -318,7 +343,7 @@ jobs:
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
       # gitleaks scans the pushed commits on a push (audit.sh secrets).
       PUSH_BEFORE_SHA: ${{ github.event.before }}
-    timeout-minutes: 30
+    timeout-minutes: 10
     permissions:
       contents: read
       statuses: write # a `ci / <area> / <check>` status for each check that did not pass
@@ -397,8 +422,7 @@ jobs:
       # Negated: `cond && '' || x` is always x, since '' is falsy in an expression.
       NO_POST: ${{ !(contains(fromJSON('["pull_request", "merge_group", "push"]'), github.event_name) && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))) && '--no-post' || '' }}
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
-    # 35 for the static checks, plus the schema gates, which take the services lane one at a time.
-    timeout-minutes: 45
+    timeout-minutes: 14
     permissions:
       contents: read
       statuses: write # a `ci / <area> / <check>` status for each check that did not pass
@@ -488,7 +512,7 @@ jobs:
       # Negated: `cond && '' || x` is always x, since '' is falsy in an expression.
       NO_POST: ${{ !(contains(fromJSON('["pull_request", "merge_group", "push"]'), github.event_name) && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))) && '--no-post' || '' }}
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
-    timeout-minutes: 25
+    timeout-minutes: 14
     permissions:
       contents: read
       statuses: write # a `ci / <area> / <check>` status for each check that did not pass
@@ -570,7 +594,7 @@ jobs:
       # Negated: `cond && '' || x` is always x, since '' is falsy in an expression.
       NO_POST: ${{ !(contains(fromJSON('["pull_request", "merge_group", "push"]'), github.event_name) && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))) && '--no-post' || '' }}
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
-    timeout-minutes: 25
+    timeout-minutes: 10
     permissions:
       contents: read
       statuses: write # a `ci / <area> / <check>` status for each check that did not pass
@@ -641,7 +665,7 @@ jobs:
       NO_POST: ${{ !(contains(fromJSON('["pull_request", "merge_group", "push"]'), github.event_name) && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))) && '--no-post' || '' }}
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
       DEAD_CODE_LANE: lint-mixed/dead-code
-    timeout-minutes: 35
+    timeout-minutes: 18
     permissions:
       contents: read
       statuses: write # a `ci / <area> / <check>` status for each check that did not pass
@@ -756,7 +780,7 @@ jobs:
       # As in ts-build-test.
       NO_POST: ${{ !(contains(fromJSON('["pull_request", "merge_group", "push"]'), github.event_name) && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))) && '--no-post' || '' }}
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
-    timeout-minutes: 20
+    timeout-minutes: 10
     permissions:
       contents: read
       statuses: write # a `ci / <area> / <check>` status for each check that did not pass
@@ -822,7 +846,7 @@ jobs:
       # Negated: `cond && '' || x` is always x, since '' is falsy in an expression.
       NO_POST: ${{ !(contains(fromJSON('["pull_request", "merge_group", "push"]'), github.event_name) && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))) && '--no-post' || '' }}
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
-    timeout-minutes: 40
+    timeout-minutes: 20
     permissions:
       contents: read
       statuses: write # a `ci / <area> / <check>` status for each check that did not pass
@@ -882,7 +906,7 @@ jobs:
       # As in ts-build-test.
       NO_POST: ${{ !(contains(fromJSON('["pull_request", "merge_group", "push"]'), github.event_name) && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))) && '--no-post' || '' }}
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
-    timeout-minutes: 20
+    timeout-minutes: 18
     permissions:
       contents: read
       statuses: write # a `ci / <area> / <check>` status for each check that did not pass
@@ -976,7 +1000,7 @@ jobs:
       # Negated: `cond && '' || x` is always x, since '' is falsy in an expression.
       NO_POST: ${{ !(contains(fromJSON('["pull_request", "merge_group", "push"]'), github.event_name) && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))) && '--no-post' || '' }}
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
-    timeout-minutes: 25
+    timeout-minutes: 10
     permissions:
       contents: read
       statuses: write # a `ci / <area> / <check>` status for each check that did not pass
@@ -1083,6 +1107,7 @@ jobs:
     env: &slice-env
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
       SLICE_NAME: ${{ matrix.slice }}
+      SLICE_POOL: ${{ fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].pool }}
       SLICE_PATHS: ${{ fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].paths }}
       SLICE_IGNORE: ${{ fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].ignore }}
       SLICE_PACKAGES: ${{ fromJSON(needs.detect.outputs.slice_defs)[matrix.slice].packages }}
@@ -1103,6 +1128,8 @@ jobs:
       issues: write # `verdict.py flaky-issues` files the flaky tests
     strategy:
       fail-fast: false
+      # All at once, but 4 at a time on a manual run, which leaves machines for the queue.
+      max-parallel: ${{ github.event_name == 'workflow_dispatch' && 4 || 24 }}
       matrix:
         # scripts/ci/lib/test-slices.json, cut to this run's tier by
         # `pytest.sh slices`.
@@ -1257,6 +1284,14 @@ jobs:
           path: apps/api/.coverage.${{ matrix.slice }}
           include-hidden-files: true
           retention-days: 1
+      # What the next run's `pytest.sh slices` packs the pooled slices by. Green slices only.
+      - name: Upload this slice's test file timings
+        if: github.event_name != 'pull_request' && env.SLICE_POOL != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-timings-${{ matrix.slice }}
+          path: ${{ runner.temp }}/test-timings-${{ matrix.slice }}.json
+          retention-days: 30
       - name: Release the test services
         if: always()
         run: bash scripts/ci/test-services.sh down
@@ -1316,9 +1351,10 @@ jobs:
     needs: [detect]
     if: ${{ !cancelled() && contains(fromJSON(needs.detect.outputs.jobs), 'web-e2e-screen') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 18
     strategy:
       fail-fast: false
+      max-parallel: ${{ github.event_name == 'workflow_dispatch' && 2 || 5 }}
       matrix:
         shard: [1, 2, 3, 4, 5]
     env:
@@ -1408,9 +1444,10 @@ jobs:
     needs: [detect]
     if: ${{ !cancelled() && contains(fromJSON(needs.detect.outputs.jobs), 'bot-harness-e2e') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 16
     strategy:
       fail-fast: false
+      max-parallel: ${{ github.event_name == 'workflow_dispatch' && 2 || 5 }}
       matrix:
         shard: [1, 2, 3, 4, 5]
     env:
@@ -1456,7 +1493,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
-    timeout-minutes: 8
+    timeout-minutes: 4
     permissions:
       contents: read
     steps:
@@ -1501,7 +1538,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
-    timeout-minutes: 40
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
@@ -1579,8 +1616,8 @@ jobs:
       # Equal to MUTATION_WAVE (= MAX_SHARDS) in mutation.py: every shard a plan
       # makes starts at once. 6 was sized for the old 20-job pool, where shards
       # waited a p90 of 19 min for a runner; the Team plan's 60 hold a batch's
-      # ~23 other jobs beside the 24 shards a plan can make.
-      max-parallel: 24
+      # ~23 other jobs beside the 24 shards a plan can make. A manual run takes 4 at a time.
+      max-parallel: ${{ github.event_name == 'workflow_dispatch' && 4 || 24 }}
       matrix:
         shard: ${{ fromJSON(needs.detect.outputs.mutation_shards) }}
     steps:
