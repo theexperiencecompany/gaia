@@ -1,6 +1,7 @@
 """A repository's cached row: two writers save it and clear its cached copy while a reader fills it.
 
-Rule: once every save has done its cache work, the cache holds the newest row or nothing.
+Rule: once every save has done its cache work, the cache holds the newest row or nothing. A writer
+that died before its cache work is the one exception: the older copy then lives out its TTL.
 
 Why: a save's cache work runs after its commit, so of two saves the older can do its work last.
 When each writer stored its own copy, that left the older row cached for a day: a user's change
@@ -14,7 +15,7 @@ Code, one atomic step each (apps/api/app/db/repositories/):
   read_version  cache.py read_entity_version
   read_row      the SELECT and the end of its transaction
   publish       cache.py publish_entity_if_unwritten, one script: store unless the version moved
-Not modelled: a writer that dies between its commit and its cache work (the copy lives out its TTL).
+  crash         the writer's process dies after its commit, before its cache work
 """
 
 from typing import Literal
@@ -48,6 +49,11 @@ def forget(w: Writer) -> None:
         writer[w] = "done"
 
 
+def crash(w: Writer) -> None:
+    if writer[w] == "saved" and all(writer[other] != "dead" for other in WRITERS):
+        writer[w] = "dead"
+
+
 def look() -> None:
     global reader
     if reader == "idle":
@@ -77,4 +83,5 @@ def publish() -> None:
 
 
 def a_settled_cache_holds_the_newest_row() -> bool:
-    return any(writer[w] == "saved" for w in WRITERS) or cached in (-1, row)
+    owed = any(writer[w] in ("saved", "dead") for w in WRITERS)
+    return owed or cached in (-1, row)

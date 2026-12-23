@@ -45,6 +45,9 @@ async def replay(behaviour: Behaviour) -> None:
         async def take(step: Step) -> None:
             nonlocal saves
             actor = str(step.arguments[0]) if step.arguments else READER
+            if step.action == "crash":
+                await scheduler.crash(actor)
+                return
             if step.action == "save":
                 saves += 1
                 update = NoteUpdate(content=str(saves), plaintext=str(saves))
@@ -63,6 +66,9 @@ async def replay(behaviour: Behaviour) -> None:
             phase = str(state["reader"])
             if phase in READER_AT:
                 _expect("the reader's next step", READER_AT[phase], scheduler.at(READER))
+            elif phase == "done":
+                outcome = scheduler.outcome(READER)
+                _expect("the reader returned a note", True, isinstance(outcome, NoteDocument))
 
         try:
             await follow(behaviour, take, check)
