@@ -8,7 +8,7 @@ those two seams and assert the shape of each request. Pure helpers
 
 from collections.abc import Iterator
 from datetime import UTC, datetime, tzinfo
-from typing import Any, Self
+from typing import Any, ClassVar, Self
 from unittest.mock import AsyncMock, Mock, call, patch
 
 from fastapi import HTTPException
@@ -42,6 +42,7 @@ from app.services.calendar_service import (
     get_calendar_metadata_map,
     get_user_calendar_preferences,
     list_calendars,
+    read_calendar_event,
     search_calendar_events_native,
     search_events_in_calendar,
     to_calendar_summaries,
@@ -1171,3 +1172,32 @@ class TestDeleteCalendarEventPins:
         request = EventDeleteRequest(event_id="evt1", calendar_id="cal-9")
         await delete_calendar_event(request, USER_ID)
         assert last_await(mock_proxy).args[0].endpoint.endswith("/calendars/cal-9/events/evt1")
+
+
+class TestReadCalendarEvent:
+    EVENT: ClassVar[dict[str, object]] = {"summary": "Standup", "status": "confirmed"}
+
+    async def test_it_is_read_as_it_is_now(self, mock_proxy: AsyncMock) -> None:
+        mock_proxy.return_value = self.EVENT
+
+        event = await read_calendar_event(USER_ID, "team@x.co", "e1")
+
+        assert event is not None and event.summary == "Standup"
+        (asked,) = mock_proxy.await_args_list
+        request = asked.args[0]
+        assert (request.user_id, request.method) == (USER_ID, "GET")
+        assert request.endpoint.endswith("/calendars/team%40x.co/events/e1")
+
+    async def test_a_cancelled_one_is_none(self, mock_proxy: AsyncMock) -> None:
+        mock_proxy.return_value = {**self.EVENT, "status": "cancelled"}
+        assert await read_calendar_event(USER_ID, "primary", "e1") is None
+
+    @pytest.mark.parametrize("status", [404, 410])
+    async def test_a_deleted_one_is_none(self, mock_proxy: AsyncMock, status: int) -> None:
+        mock_proxy.side_effect = _http_error(status)
+        assert await read_calendar_event(USER_ID, "primary", "e1") is None
+
+    async def test_any_other_refusal_is_raised(self, mock_proxy: AsyncMock) -> None:
+        mock_proxy.side_effect = _http_error(500)
+        with pytest.raises(HTTPException):
+            await read_calendar_event(USER_ID, "primary", "e1")

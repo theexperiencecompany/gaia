@@ -4,6 +4,7 @@ Every step takes its task's lock or claims its row first, so two workers on one 
 tick beside the next one, do nothing twice.
 """
 
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 
 from arq import cron
@@ -21,6 +22,9 @@ from app.services.tasks.jobs.mail_thread.sweep import read_missed_mail
 from app.services.tasks.watching.checking import check_due
 from app.workers.task_envelope import ArqJobContext, arq_task
 from shared.py.wide_events import log
+
+#: One of the clock's jobs, as the worker calls it.
+ClockJob = Callable[[ArqJobContext], Awaitable[str]]
 
 
 async def start_due_tasks(_ctx: ArqJobContext) -> str:

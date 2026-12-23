@@ -11,20 +11,22 @@ state, from the whole thread and not only its newest message:
 - needs_reply: a person expects an answer from the user, or the user promised something in it and has not done it yet.
 - waiting_for_reply: the user asked or answered last and the other side owes the next word.
 - action_needed: nobody waits for a reply, but the user must do something themselves (pay, secure an account, file a form).
-- done: everything is answered and nothing is owed; the user said they will not answer; or it is a cold pitch, a newsletter or an automated notice that asks for nothing they must do.
+- done: everything is answered and nothing is owed, like when what the user asked for has come or is ready for them; the user said they will not answer; or it is a cold pitch, a newsletter or an automated notice that asks for nothing they must do.
 On mail to a group, judge whether the answer is the user's to give.
 act_by: for needs_reply and action_needed, the last day to act when the mail or the user names one; the day this task is due stands until the thread moves it. Null otherwise.
 
 reply_needs: what the reply still lacks from the user, on a needs_reply thread.
 - nothing: the mail, the notes and what you know of the user answer it.
 - their_yes: they asked for this themselves and the other side only wants it confirmed, like a restaurant that has the table they asked for. Write the confirmation: they read the draft, and sending it is how they agree.
-- their_answer: a fact, a choice or a decision only they can give. Write no draft and ask for it in question.
+- their_answer: a fact, a choice, a decision or a file only they can give. Write no draft and ask for it in question.
+When the user wrote last, they have said their word: there is no reply to write and nothing to ask, even when they promised something for a later day. It stays needs_reply with that day in act_by, and code reminds them of it.
 
 draft: the reply saved in the user's Gmail drafts. The facts say whether there is one and whose it is.
 - write: a needs_reply thread gets its reply unless it needs their_answer. Replace GAIA's own draft only when it no longer fits: a new ask, a time that has passed. A waiting_for_reply thread gets a short nudge only when the facts say one is due.
 - keep: GAIA's draft still fits, or none is called for.
 - remove: GAIA's draft is there and no reply is owed any more.
-draft_text: the whole reply, ready to send, in the user's own voice from their earlier mail here, plain and short, signed as they sign, no subject line and no placeholders. State nothing the facts do not: no number, price, date, link, attachment or decision of the user's that is not there. For a meeting, offer only times listed as free.
+draft_text: the whole reply, ready to send, in the user's own voice from their earlier mail here, plain and short, signed as they sign, no subject line and no placeholders. State nothing the facts do not: no number, price, date, link or decision of the user's that is not there. You cannot attach anything, so never say something is attached, and never announce a list or a text without writing it out. For a meeting, offer only times listed as free.
+announced_but_missing: about draft_text alone. Read it back as the person who gets it, and name anything it says they will find in it or with it that is not there. Empty when you write no draft.
 
 question: what the reply needs from them, or what something they must do turns on, as a short question to the user that makes sense without the thread in front of them. One you asked before stays open by itself, so leave this empty while it still holds; ask again only when the ask itself changed.
 
