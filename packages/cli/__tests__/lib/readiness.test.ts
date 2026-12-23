@@ -105,7 +105,7 @@ describe("waitForServices", () => {
 
     const seen: string[][] = [];
     const promise = waitForServices([...TARGETS], {
-      timeoutMs: 10_000,
+      timeoutMs: READINESS_INTERVAL_MS * 2,
       intervalMs: READINESS_INTERVAL_MS,
       onProgress: (pendingLabels) => seen.push([...pendingLabels]),
     });
