@@ -178,9 +178,9 @@ class RabbitMQPublisher:
                 error_type=type(e).__name__,
             )
             if isinstance(e, PublishError):
-                self._outbound_topology_declared = (
-                    False  # pragma: no mutate — read only as a truth test
-                )
+                # pragma: no mutate start — read only as a truth test
+                self._outbound_topology_declared = False
+                # pragma: no mutate end
             try:
                 if not self._outbound_topology_declared:
                     await self.declare_outbound_topology()

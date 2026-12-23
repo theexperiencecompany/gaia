@@ -264,6 +264,25 @@ class TestLazyOutboundTopologyDeclare:
             }
         ]
 
+    async def test_a_dead_letter_queue_with_other_arguments_is_reported_by_name(
+        self, connected_publisher
+    ) -> None:
+        pub, channel = connected_publisher
+        channel.reopen = AsyncMock()
+        divergent = dlq_name("outbound.whatsapp")
+
+        async def declare_queue(name: str, **_kwargs: object) -> MagicMock:
+            if name == divergent:
+                raise ChannelPreconditionFailed("inequivalent arg")
+            return MagicMock(bind=AsyncMock())
+
+        channel.declare_queue = AsyncMock(side_effect=declare_queue)
+
+        async with captured_wide_event() as wide:
+            await pub.declare_outbound_topology()
+
+        assert [error["name"] for error in wide["errors"]] == [divergent]
+
     async def test_an_exchange_with_other_arguments_is_reported_by_name(
         self, connected_publisher
     ) -> None:
