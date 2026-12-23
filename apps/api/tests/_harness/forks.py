@@ -17,15 +17,17 @@ import os
 import struct
 import sys
 import traceback
-from typing import Any, NoReturn, cast
+from typing import TYPE_CHECKING, Any, NoReturn, cast
 import warnings
 
 from _pytest.capture import CaptureManager
 from _pytest.reports import TestReport
 from _pytest.terminal import TerminalReporter
 from _pytest.tmpdir import TempPathFactory
-from coverage import Coverage
 import pytest
+
+if TYPE_CHECKING:
+    from coverage import Coverage
 
 #: Chunks per worker: few enough that a module's fixtures are reused, enough to end together.
 CHUNKS_PER_WORKER = 16
@@ -243,7 +245,7 @@ def _tmp_factory(config: pytest.Config) -> TempPathFactory:
     return factory
 
 
-def _own_coverage(config: pytest.Config) -> Coverage | None:
+def _own_coverage(config: pytest.Config) -> "Coverage | None":
     """Measure this worker in a session of its own, as coverage does after any fork.
 
     The inherited one is dropped the moment a test starts another. pytest-cov combines
@@ -254,7 +256,7 @@ def _own_coverage(config: pytest.Config) -> Coverage | None:
     if controller is None:
         return None
     controller.cov.stop()
-    controller.cov = Coverage(
+    controller.cov = type(controller.cov)(
         source=controller.cov_source,
         branch=controller.cov_branch,
         data_suffix=True,
