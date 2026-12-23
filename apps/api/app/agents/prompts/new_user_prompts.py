@@ -243,6 +243,7 @@ class NewUserFacts:
 
 
 def _mail_facts(facts: NewUserFacts) -> str:
+    """Return what their mail said as lines for the guidance; empty when it was never read."""
     lines = [
         line.format(text=value)
         for line, value in (

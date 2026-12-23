@@ -401,6 +401,7 @@ async def build_workspace_session_banner(ctx: SectionContext) -> str:
 
 
 def format_active_todo_banner(todo: TodoDocument) -> str:
+    """Return the banner that binds a run to todo and names the files it writes to."""
     folder = f"/workspace/gaia-tasks/{folder_name(todo.id, todo.title)}"
     files = f"{folder}/canvas.md, {folder}/activity.md"
     if todo.observations_content:
