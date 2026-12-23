@@ -20120,6 +20120,13 @@
           },
           "preferences": {
             "$ref": "#/components/schemas/OnboardingPreferences"
+          },
+          "steps_reached": {
+            "items": {
+              "$ref": "#/components/schemas/OnboardingStep"
+            },
+            "title": "Steps Reached",
+            "type": "array"
           }
         },
         "required": [

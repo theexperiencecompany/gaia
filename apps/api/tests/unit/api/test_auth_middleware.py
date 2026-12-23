@@ -922,13 +922,14 @@ class TestRequestAttribution:
 
         assert self._attribution(posthog_events) == ("user", "interactive", "web")
 
-    def test_the_desktop_app_is_its_own_surface(self, posthog_events):
+    @pytest.mark.parametrize("app", ["desktop", "mobile"])
+    def test_each_app_is_its_own_surface(self, posthog_events, app: str):
         user = AuthenticatedUser(user_id=GAIA_USER_ID)
         self._client({"user": user}).post(
-            "/api/v1/conversations/conv-1/messages", headers={CLIENT_TYPE_HEADER: "desktop"}
+            "/api/v1/conversations/conv-1/messages", headers={CLIENT_TYPE_HEADER: app}
         )
 
-        assert self._attribution(posthog_events) == ("user", "interactive", "desktop")
+        assert self._attribution(posthog_events) == ("user", "interactive", app)
 
     def test_a_bot_request_is_the_bot_surface(self, posthog_events):
         user = AuthenticatedUser(user_id=GAIA_USER_ID, bot_authenticated=True)

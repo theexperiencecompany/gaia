@@ -605,6 +605,8 @@ class OnboardingStatusResponse(BaseModel):
     # The "Getting started" conversation seeded at completion — what the web
     # redirects into once the wizard closes.
     getting_started_conversation_id: str | None = None
+    # How far this run got on any device, so a screen seen on one is not repeated on another.
+    steps_reached: list[OnboardingStep] = Field(default_factory=list)
 
 
 class OnboardingUser(BaseModel):
