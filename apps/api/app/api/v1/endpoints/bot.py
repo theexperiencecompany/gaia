@@ -11,9 +11,9 @@ from app.constants.log_tags import LogTag
 from app.constants.platform_links import Platform
 from app.decorators import (
     SubscriptionRequiredException,
+    enforce_tiered_limit,
     is_paid,
     require_active_subscription,
-    tiered_rate_limit,
 )
 from app.models.bot_models import (
     BotAuthStatusResponse,
@@ -391,13 +391,9 @@ async def unlink_account(request: Request) -> UnlinkAccountResponse:
         }
     ),
 )
-@tiered_rate_limit("audio_transcription")
 async def transcribe_bot_audio(
     request: Request,
     file: Annotated[UploadFile, File(...)],
-    # `tiered_rate_limit` reads "user_id" off the `user` kwarg FastAPI injects,
-    # so this stays the full auth dict — narrowing it to a `get_user_id`
-    # string would silently skip rate limiting for this route.
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
     content_length: Annotated[int | None, Header(alias="content-length")] = None,
 ) -> TranscribeAudioResponse:
@@ -406,7 +402,7 @@ async def transcribe_bot_audio(
     log.set(operation="bot_transcribe_audio", user={"id": user.user_id})
 
     # Imperative gate, not @require_subscription(): the bot API key is checked in the body, so a decorator would 402 an unverified caller (unlinked callers 401 earlier at get_current_user).
-    # tiered_rate_limit already charged one transcription by this point — harmless, since a blocked user can't spend it. Outcome value matches _bot_turn_refused for one query across both bot surfaces.
+    # Outcome value matches _bot_turn_refused for one query across both bot surfaces.
     # No ChatMessageRefused here since a transcribe isn't a chat turn.
     try:
         await require_active_subscription(user.user_id, feature="bot_transcribe")
@@ -415,6 +411,8 @@ async def transcribe_bot_audio(
             outcome="subscription_required", reason=BotRequestFailure.SUBSCRIPTION_REQUIRED
         )
         raise
+    # After the gate, so someone without Pro hears that and not about a limit.
+    await enforce_tiered_limit(user.user_id, "audio_transcription")
 
     too_large = f"Audio exceeds the {MAX_AUDIO_BYTES // (1024 * 1024)} MB limit."
     if content_length is not None and content_length > MAX_AUDIO_BYTES:

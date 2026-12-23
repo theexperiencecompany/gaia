@@ -387,18 +387,19 @@ def _queue_slice(tmp_path: Path, test_body: str, event: str) -> subprocess.Compl
     maps = tmp_path / "maps"
     maps.mkdir()
     state = "tests/test_state.py::test_worker_state"
-    (maps / "test-impact-map-unit-a.json").write_text(
-        json.dumps(
-            {
-                "meta": {"sha": head, "slice": "unit-a", "version": 1},
-                "files": {"app/x.py": ["tests/test_x.py::test_x"], "app/s.py": [state]},
-                "test_files": {
-                    "tests/test_x.py": ["tests/test_x.py::test_x"],
-                    "tests/test_state.py": [state],
-                },
-            }
-        )
+    record = json.dumps(
+        {
+            "meta": {"sha": head, "slice": "unit-a", "version": 1},
+            "files": {"app/x.py": ["tests/test_x.py::test_x"], "app/s.py": [state]},
+            "test_files": {
+                "tests/test_x.py": ["tests/test_x.py::test_x"],
+                "tests/test_state.py": [state],
+            },
+        }
     )
+    # unit-a is pooled, so it reads every map of the pool.
+    for letter in "abcd":
+        (maps / f"test-impact-map-unit-{letter}.json").write_text(record)
     return _run_slice(
         tmp_path,
         root,
