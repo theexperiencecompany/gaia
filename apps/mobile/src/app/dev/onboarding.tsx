@@ -1,3 +1,4 @@
+import { QueryClientProvider } from "@tanstack/react-query";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -6,6 +7,8 @@ import {
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import { SafeAreaView } from "@/components/safe-area-view";
+import { answering } from "@/features/billing/dev/preview-client";
+import { PLAN_STATES } from "@/features/billing/dev/states";
 import { OnboardingFlow } from "@/features/onboarding/components/OnboardingFlow";
 import {
   ONBOARDING_PREVIEWS,
@@ -58,11 +61,14 @@ function Preview({ preview, onLeave }: PreviewProps) {
   const rehearsal = useRehearsal(preview);
   const ports = useFakePorts(preview, onLeave);
   const insets = useSafeAreaInsets();
+  const [selling] = useState(() => answering(PLAN_STATES.offer));
   const flow = (
     <RehearsalContext.Provider value={rehearsal}>
       <OnboardingFlow ports={ports} />
     </RehearsalContext.Provider>
   );
+  if (preview.sells)
+    return <QueryClientProvider client={selling}>{flow}</QueryClientProvider>;
   if (!preview.height) return flow;
   return (
     <View style={styles.shorter}>

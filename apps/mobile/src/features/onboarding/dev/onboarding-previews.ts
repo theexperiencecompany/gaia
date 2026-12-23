@@ -18,6 +18,8 @@ export interface OnboardingPreview {
   saving?: Answering;
   finishing?: Answering;
   plan?: PlanStatus["state"];
+  /** This server sells plans in the app. */
+  sells?: boolean;
   /** What the plan turns out to be when it is checked again. */
   planOnCheck?: PlanStatus["state"];
   /** How many times slower than real. The keyboard is the system's and keeps its own pace. */
@@ -244,6 +246,13 @@ export const ONBOARDING_PREVIEWS: readonly OnboardingPreview[] = [
     title: "Saving offline: tries for a few seconds first",
     draft: ANSWERED,
     saving: "offline",
+  },
+  {
+    id: "plan-sold",
+    title: "Plan step where Pro is sold in the app",
+    draft: SAVED,
+    sells: true,
+    planOnCheck: "none",
   },
   {
     id: "plan-loading",

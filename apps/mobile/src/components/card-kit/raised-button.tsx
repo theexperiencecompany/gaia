@@ -31,7 +31,7 @@ export function RaisedButton({
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={detail ? `${label}, ${detail}` : label}
       accessibilityState={{ busy: isBusy }}
       disabled={isBusy}
       onPress={() => {
