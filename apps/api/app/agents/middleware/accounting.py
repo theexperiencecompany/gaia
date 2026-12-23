@@ -58,7 +58,7 @@ from app.services.cost_budget import (
     is_monthly_heads_up_due,
 )
 from app.services.latency_metrics import observe_llm_call
-from app.services.limit_upsell import capture_limit_hit, current_limit_origin
+from app.services.limit_hits import capture_limit_hit, current_limit_origin
 from app.services.usage_heads_up import notify_monthly_heads_up_once
 from app.utils.background_tasks import spawn_background_task
 from shared.py.analytics import UserId

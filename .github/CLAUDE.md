@@ -80,6 +80,11 @@ to route through and no runner-kind branch in any lane.
   cancelling. Superseded runs are cancelled through the API instead, by
   `detect`'s first step (`scripts/ci/runner.py cancel-superseded`), so a new
   push starts at once.
+- **A manual run waits in one of three lines** (`ci-manual-1` to `-3`, `queue: max`, so none is
+  dropped) and takes 4 backend slices, 4 mutation shards and 2 shards of each e2e suite at a time.
+  Manual runs took 62% of all machine time on 2026-12-23 and merge batches waited minutes behind
+  them. `pending` on a manual run means it is in line. A second one on the same branch skips the
+  modules its earlier manual runs already mutated clean.
 - **What keeps fork code from secrets is GitHub, not routing**: a fork's
   `pull_request` run gets no Actions secrets and a read-only token, and the
   repo's fork-PR approval policy holds every outside collaborator's workflow

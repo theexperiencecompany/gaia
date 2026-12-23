@@ -5,8 +5,11 @@ import type {
 import { openDatabaseSync } from "expo-sqlite";
 import type { MobileSend } from "./chat-stores";
 
-/** Raise it when a stored shape changes: older rows are dropped and fetched again. */
-const SCHEMA_VERSION = 2;
+/**
+ * Raise it when a stored shape changes: older rows are dropped and fetched again.
+ * 3 dropped the chats of a previous person that a phone could still hold.
+ */
+const SCHEMA_VERSION = 3;
 
 type SavedChat = SavedConversation<MobileSend>;
 
@@ -25,11 +28,18 @@ function open() {
     PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS conversations (id TEXT PRIMARY KEY, record TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS screens (conversation_id TEXT PRIMARY KEY, screen TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS clears (count INTEGER NOT NULL);
+    INSERT INTO clears (count) SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM clears);
   `);
   return database;
 }
 
 const db = open();
+
+/** How often the chats were cleared. A save states the count it began at, so one still queued behind a clear saves nothing. */
+let clears =
+  db.getFirstSync<{ count: number }>("SELECT count FROM clears")?.count ?? 0;
+const SINCE_THIS_CLEAR = "(SELECT count FROM clears) = ?";
 
 function parseRecord(json: string): ConversationRecord {
   const record = JSON.parse(json);
@@ -52,8 +62,10 @@ export const chatDb = {
   saveConversations: (records: readonly ConversationRecord[]) =>
     db.runAsync(
       `INSERT OR REPLACE INTO conversations (id, record)
-       SELECT json_extract(value, '$.id'), value FROM json_each(?)`,
+       SELECT json_extract(value, '$.id'), value FROM json_each(?)
+       WHERE ${SINCE_THIS_CLEAR}`,
       JSON.stringify(records),
+      clears,
     ),
 
   removeConversations: async (ids: readonly string[]) => {
@@ -78,10 +90,17 @@ export const chatDb = {
 
   saveScreen: (conversationId: string, screen: SavedChat) =>
     db.runAsync(
-      "INSERT OR REPLACE INTO screens (conversation_id, screen) VALUES (?, ?)",
+      `INSERT OR REPLACE INTO screens (conversation_id, screen)
+       SELECT ?, ? WHERE ${SINCE_THIS_CLEAR}`,
       conversationId,
       JSON.stringify(screen),
+      clears,
     ),
 
-  clear: () => db.execSync("DELETE FROM conversations; DELETE FROM screens;"),
+  clear: () => {
+    clears += 1;
+    db.execSync(
+      `UPDATE clears SET count = ${clears}; DELETE FROM conversations; DELETE FROM screens;`,
+    );
+  },
 };
