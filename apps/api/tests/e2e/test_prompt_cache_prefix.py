@@ -16,7 +16,7 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 from langchain_core.language_models import LanguageModelLike
-from langchain_core.messages import AnyMessage, HumanMessage
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
 from langgraph.store.memory import InMemoryStore
 import pytest
 
@@ -200,3 +200,32 @@ async def test_a_spawn_is_offered_its_parents_tools_after_the_prefix_every_spawn
         "get_weather",
         "fetch_webpages",
     ]
+
+
+async def test_a_fold_reads_the_run_back_and_the_run_goes_on_from_what_it_kept() -> None:
+    """The summary call extends the run's request, and the call after it opens with the run's first one."""
+    pages = [("retrieve_tools", {"exact_tool_names": ["get_weather"]})]
+    thread = [
+        message
+        for page in range(12)
+        for message in (
+            AIMessage(
+                "", id=f"ai{page}", tool_calls=[{"name": "read", "args": {}, "id": f"p{page}"}]
+            ),
+            ToolMessage("row " * 5_000, tool_call_id=f"p{page}", id=f"page{page}"),
+        )
+    ]
+
+    fresh, before, fold, after = await _requests(
+        AgentTier.EXECUTOR,
+        [pages, DONE, "The record.", DONE],
+        follow_ups=[thread],
+    )
+
+    assert "no longer fits in memory" in json.dumps(fold["input"][-1])
+    # Same tools, prompt and history; only the ask is new, and nothing is callable.
+    assert fold["input"][: len(before["input"])] == before["input"]
+    assert fold["tools"] == before["tools"]
+    assert fold["tool_choice"] == "none"
+    assert "The record." in json.dumps(after["input"])
+    assert after["input"][: len(fresh["input"])] == fresh["input"]

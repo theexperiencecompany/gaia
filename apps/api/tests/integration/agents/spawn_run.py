@@ -44,6 +44,7 @@ from app.agents.middleware.subagent import SubagentMiddleware
 from app.agents.tools.core.tool_runtime_config import ToolRuntimeConfig
 from app.constants.general import FINISH_TASK_NAME
 from app.models.agent_models import AnyAgentMiddleware
+from tests.helpers import is_fold_ask
 
 #: What the step-cap wrap-up notice says; a model shown it answers at once, as on Dec 3.
 WRAP_UP_MARKER = "almost out of steps"
@@ -105,7 +106,7 @@ class ScriptedWorker(BaseChatModel):
 
     def _reply(self, messages: list[BaseMessage], *, tools_bound: bool) -> AIMessage:
         log = self._log
-        if not isinstance(messages[0], SystemMessage):
+        if is_fold_ask(messages[-1]):
             log.fold_points.append(len(log.request_tokens))
             return AIMessage(content="Summary: the earlier turns did their part of the task.")
         if _DIGEST_MARKER in str(messages[-1].content):

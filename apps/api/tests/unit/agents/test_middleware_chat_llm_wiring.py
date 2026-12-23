@@ -16,7 +16,7 @@ from unittest.mock import AsyncMock, patch
 from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.language_models import BaseChatModel, LanguageModelInput, LanguageModelLike
 from langchain_core.messages import AIMessage, ToolCall, ToolMessage
-from langchain_core.runnables import Runnable, RunnableBinding, RunnableConfig
+from langchain_core.runnables import Runnable, RunnableConfig
 from langchain_core.tools import BaseTool, tool
 from pydantic import Field
 
@@ -69,13 +69,6 @@ def _fake_llm() -> BaseChatModel:
     return llm
 
 
-def _summary_llm(summarizer: WorkspaceArchivingSummarizationMiddleware) -> Runnable[Any, Any]:
-    """Return the chat LLM under the summarizer's silent binding."""
-    binding = cast(RunnableBinding[Any, Any], summarizer.model)
-    assert binding.config.get("metadata", {}).get("silent") is True
-    return binding.bound
-
-
 @tool
 def _spawnable_tool(query: str) -> str:
     """Stand in for a real tool handed to spawned subagents."""
@@ -95,7 +88,7 @@ class TestChatLlmWiring:
             mw for mw in stack if isinstance(mw, WorkspaceArchivingSummarizationMiddleware)
         )
         compactor = next(mw for mw in stack if isinstance(mw, WorkspaceCompactionMiddleware))
-        assert _summary_llm(summarizer) is llm
+        assert summarizer.model is llm
         assert compactor.summary_llm is llm
 
     def test_a_worker_stack_folds_at_the_worker_context_budget(self) -> None:
@@ -120,7 +113,7 @@ class TestChatLlmWiring:
         summarizer = next(
             mw for mw in stack if isinstance(mw, WorkspaceArchivingSummarizationMiddleware)
         )
-        assert _summary_llm(summarizer) is llm
+        assert summarizer.model is llm
         assert not any(isinstance(mw, WorkspaceCompactionMiddleware) for mw in stack)
         # Comms has no read tool, so its archive pointer routes recovery through
         # the executor instead of naming a tool it cannot call.
@@ -594,7 +587,7 @@ class TestCommsAndSubagentDelegation:
         )
 
         assert isinstance(summarizer, WorkspaceArchivingSummarizationMiddleware)
-        assert _summary_llm(summarizer) is llm
+        assert summarizer.model is llm
 
     def test_a_subagent_delegates_the_exact_options(self, monkeypatch) -> None:
         """Everything the caller passed reaches the stack verbatim — except enabled, which is forced off below."""

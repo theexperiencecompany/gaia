@@ -8,7 +8,7 @@ Type/lint errors here are expected: adapted from an external library.
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 import dataclasses
 import math
-from typing import Any, TypedDict, cast
+from typing import Any, Literal, TypedDict, cast
 
 from langchain.agents.middleware import AgentMiddleware
 from langchain.agents.middleware.types import ToolCallRequest
@@ -55,7 +55,7 @@ from app.agents.middleware.completion import (
 )
 from app.agents.middleware.executor import MiddlewareExecutor
 from app.agents.middleware.loop_guard import LoopGuardMiddleware
-from app.agents.middleware.runtime_adapter import BigtoolToolRuntime
+from app.agents.middleware.runtime_adapter import BigtoolToolRuntime, ModelAt
 from app.agents.tools.invocation import invoke_tool, invoke_tool_sync
 from app.constants.agents import (
     MAX_PLAYBOOK_DECISION_NUDGES,
@@ -159,10 +159,16 @@ def _configured_model(llm: LanguageModelLike, configurable: dict[str, object]) -
 
 
 def _with_tools(
-    model: BaseChatModel, tools: Sequence[BaseTool | dict[str, Any]], placements: Mapping[str, str]
+    model: BaseChatModel,
+    tools: Sequence[BaseTool | dict[str, Any]],
+    placements: Mapping[str, str],
+    tool_choice: Literal["none"] | None = None,
 ) -> ModelRunnable:
     """Bind tools onto model; with none, the bare model, since providers reject an empty tools array."""
-    return bind_tool_placements(model.bind_tools(tools), placements) if tools else model
+    if not tools:
+        return model
+    choice = {"tool_choice": tool_choice} if tool_choice else {}
+    return bind_tool_placements(model.bind_tools(tools, **choice), placements)
 
 
 def _prepare_fallback(
@@ -332,6 +338,31 @@ def _place_loaded_tools(deps: _AgentDeps, state: State) -> dict[str, str]:
     }
 
 
+def _offered_at(
+    deps: _AgentDeps, state: State, messages: Sequence[AnyMessage]
+) -> tuple[list[BaseTool], dict[str, str]]:
+    """Return the tools the run's request offered when it ended with messages, and where each loaded one sat."""
+    ids = {message.id for message in messages}
+    placed = state.get("tool_placements") or {}
+    placements = {name: place for name, place in placed.items() if place in ids}
+    loaded = [t for t in _registered(deps, state["selected_tool_ids"]) if t.name in placements]
+    return dedupe_tool_bindings([*_fixed_tools(deps), *loaded]), placements
+
+
+def _model_at(
+    deps: _AgentDeps, state: State, model: BaseChatModel, configurable: AgentConfigurable
+) -> ModelAt:
+    """Return how to bind model as the run's request that ended with given messages did, no tool callable."""
+
+    def bind(messages: Sequence[AnyMessage]) -> ModelRunnable:
+        tools, placements = _offered_at(deps, state, messages)
+        return _bind_session_id(
+            _with_tools(model, tools, placements, "none"), configurable, deps.agent_name
+        )
+
+    return bind
+
+
 def _stored_comms_content(content: MessageContent) -> MessageContent:
     """Return comms content as the thread keeps it: canonical breaks, and no text when it is breaks alone."""
     if isinstance(content, str):
@@ -440,8 +471,15 @@ def _model_node(deps: _AgentDeps) -> RunnableCallable:
         tombstones = pop_pruned_tombstones(state)
         injected = pop_injected_messages(state)
 
+        # The raw bag goes back to LangChain untouched (it owns the keys it
+        # merged in); the typed view is what GAIA reads its own keys through.
+        _llm = _configured_model(llm, config.get("configurable", {}))
+        model_configurations = agent_configurable(config)
+
         if middleware_executor:
-            before = await middleware_executor.execute_before_model(state, config, store)
+            before = await middleware_executor.execute_before_model(
+                state, config, store, _model_at(deps, state, _llm, model_configurations)
+            )
             state = before.state
             middleware_writes = before.message_writes
         else:
@@ -452,11 +490,6 @@ def _model_node(deps: _AgentDeps) -> RunnableCallable:
         # wrap-up notice, which no later request carries.
         placements = _place_loaded_tools(deps, state)
         state = _maybe_inject_wrapup(state, config)
-
-        # The raw bag goes back to LangChain untouched (it owns the keys it
-        # merged in); the typed view is what GAIA reads its own keys through.
-        _llm = _configured_model(llm, config.get("configurable", {}))
-        model_configurations = agent_configurable(config)
 
         tools_to_bind: list[BaseTool | dict[str, Any]] = [*_tools_to_bind(deps, state)]
 
