@@ -23,12 +23,6 @@
       "env": {
         "EXPO_PUBLIC_API_URL": "https://api.heygaia.io"
       }
-    },
-    "simulator": {
-      "extends": "preview",
-      "ios": {
-        "simulator": true
-      }
     }
   }
 }

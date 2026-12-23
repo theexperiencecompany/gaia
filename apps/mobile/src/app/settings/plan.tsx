@@ -1,10 +1,10 @@
 import { View } from "react-native";
 import { Text } from "@/components/card-kit/elements";
-import { Spinner } from "@/components/card-kit/loading";
 import { useOpenPlans } from "@/features/billing/useOpenPlans";
 import { usePlan, usePlanActions } from "@/features/billing/usePlan";
 import { useSellsPro } from "@/features/billing/usePlanOptions";
 import { useRestore } from "@/features/billing/useRestore";
+import { ThinkingDots } from "@/features/chat/components/chat/ThinkingRow";
 import { SettingsGroup } from "@/features/settings/components/SettingsGroup";
 import { SettingsRow } from "@/features/settings/components/SettingsRow";
 import { SettingsScreen } from "@/features/settings/components/SettingsScreen";
@@ -30,8 +30,8 @@ export default function PlanRoute() {
     return (
       <>
         <SettingsGroup>
-          <View className="gap-1 px-4 py-3" testID="plan-summary">
-            <Text className="text-xl font-semibold">{plan.title}</Text>
+          <View className="gap-1.5 px-5 py-5" testID="plan-summary">
+            <Text className="text-2xl font-semibold">{plan.title}</Text>
             {plan.problem ? (
               <Text className="text-base text-warning">{plan.problem}</Text>
             ) : null}
@@ -52,7 +52,7 @@ export default function PlanRoute() {
                   label={action.label}
                   isDanger={action.kind === "cancel-web"}
                   isDisabled={isBusy}
-                  trailing={isBusy ? <Spinner size="sm" /> : undefined}
+                  trailing={isBusy ? <ThinkingDots /> : undefined}
                   onPress={() => run(action)}
                 />
               );
@@ -71,7 +71,7 @@ export default function PlanRoute() {
             <SettingsRow
               label="Restore purchases"
               isDisabled={isRestoring}
-              trailing={isRestoring ? <Spinner size="sm" /> : undefined}
+              trailing={isRestoring ? <ThinkingDots /> : undefined}
               onPress={restore}
             />
           </SettingsGroup>

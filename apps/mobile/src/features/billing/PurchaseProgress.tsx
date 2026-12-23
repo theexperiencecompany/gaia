@@ -1,10 +1,18 @@
 import type { PurchasePhase } from "@gaia/shared/billing";
+import { Image } from "expo-image";
 import { useRouter } from "expo-router";
-import { View } from "react-native";
-import { Button } from "@/components/card-kit/button";
-import { Text } from "@/components/card-kit/elements";
-import { Spinner } from "@/components/card-kit/loading";
+import { useEffect } from "react";
+import { AccessibilityInfo, StyleSheet, Text, View } from "react-native";
+import Animated, {
+  FadeInDown,
+  useReducedMotion,
+} from "react-native-reanimated";
+import { RaisedButton } from "@/components/card-kit/raised-button";
 import { confirmSignOut } from "@/features/auth/confirm-sign-out";
+import { ThinkingDots } from "@/features/chat/components/chat/ThinkingRow";
+import { haptics } from "@/ui/haptics";
+import { colors, fonts } from "@/ui/theme";
+import { OfferSheet } from "./OfferSheet";
 import { sayOtherAccount } from "./other-account";
 import { purchaseDesk } from "./purchases";
 
@@ -15,9 +23,12 @@ type ShownPhase = Exclude<
 
 const WORDS: Record<
   Exclude<ShownPhase["name"], "other-account">,
-  { title: string; body?: string }
+  { title: string; body: string }
 > = {
-  confirming: { title: "Confirming with Apple" },
+  confirming: {
+    title: "Confirming with Apple",
+    body: "This takes a few seconds.",
+  },
   unconfirmed: {
     title: "Almost there",
     body: "Apple took your payment, but we can't reach GAIA yet. We'll keep trying. You won't be charged twice.",
@@ -30,7 +41,10 @@ const WORDS: Record<
     title: "You're all set.",
     body: "GAIA Pro is on, here and everywhere else you use GAIA.",
   },
-  "already-pro": { title: "You already have GAIA Pro." },
+  "already-pro": {
+    title: "You already have GAIA Pro",
+    body: "It's on for this account, so there's nothing to buy.",
+  },
 };
 
 interface PurchaseProgressProps {
@@ -41,53 +55,98 @@ interface PurchaseProgressProps {
 /** What happened after the tap on Subscribe, until there is nothing left to say. */
 export function PurchaseProgress({ phase, onDone }: PurchaseProgressProps) {
   const router = useRouter();
+  const isStill = useReducedMotion();
   const { title, body } =
     phase.name === "other-account"
-      ? { title: "Another account", body: sayOtherAccount(phase.account) }
+      ? {
+          title: "Bought on another account",
+          body: sayOtherAccount(phase.account),
+        }
       : WORDS[phase.name];
+  useEffect(() => {
+    if (phase.name === "done") haptics.success();
+    AccessibilityInfo.announceForAccessibility(`${title}. ${body}`);
+  }, [phase.name, title, body]);
 
-  const renderButtons = () => {
-    switch (phase.name) {
-      case "confirming":
-        return <Spinner />;
-      case "unconfirmed":
-        return (
-          <Button
-            fullWidth
-            onPress={() => void purchaseDesk.settleUnfinished()}
-          >
-            <Text>Try again</Text>
-          </Button>
-        );
-      case "other-account":
-        return (
-          <>
-            <Button fullWidth onPress={confirmSignOut}>
-              <Text>Sign out</Text>
-            </Button>
-            <Button
-              variant="ghost"
-              fullWidth
-              onPress={() => router.push("/settings/help")}
-            >
-              <Text>Get help</Text>
-            </Button>
-          </>
-        );
-      default:
-        return (
-          <Button fullWidth onPress={onDone}>
-            <Text>Done</Text>
-          </Button>
-        );
-    }
-  };
+  const button = {
+    confirming: null,
+    unconfirmed: {
+      label: "Try again",
+      onPress: () => void purchaseDesk.settleUnfinished(),
+    },
+    "other-account": { label: "Sign out", onPress: confirmSignOut },
+    waiting: { label: "Done", onPress: onDone },
+    done: { label: "Done", onPress: onDone },
+    "already-pro": { label: "Done", onPress: onDone },
+  }[phase.name];
 
   return (
-    <View className="gap-3 py-6" testID={`purchase-${phase.name}`}>
-      <Text className="text-2xl font-semibold">{title}</Text>
-      {body ? <Text className="text-zinc-400">{body}</Text> : null}
-      <View className="gap-2 pt-3">{renderButtons()}</View>
-    </View>
+    <OfferSheet
+      testID={`purchase-${phase.name}`}
+      isCentered
+      onClose={onDone}
+      footer={
+        button ? (
+          <RaisedButton isWide testID="purchase-action" {...button} />
+        ) : null
+      }
+    >
+      <Animated.View
+        key={phase.name}
+        entering={isStill ? undefined : FadeInDown.duration(260)}
+        style={styles.answer}
+      >
+        <Image
+          source={require("@/assets/icons/gaialogo-mark.png")}
+          style={styles.mark}
+          contentFit="contain"
+          accessible={false}
+        />
+        <Text style={styles.title} accessibilityRole="header">
+          {title}
+        </Text>
+        <Text style={styles.body}>{body}</Text>
+        {phase.name === "confirming" ? (
+          <View style={styles.dots}>
+            <ThinkingDots />
+          </View>
+        ) : null}
+        {phase.name === "other-account" ? (
+          <Text
+            accessibilityRole="link"
+            style={styles.link}
+            onPress={() => router.push("/settings/help")}
+          >
+            Get help
+          </Text>
+        ) : null}
+      </Animated.View>
+    </OfferSheet>
   );
 }
+
+const styles = StyleSheet.create({
+  answer: { alignItems: "center", gap: 12, paddingHorizontal: 12 },
+  mark: { width: 56, height: 56, marginBottom: 12 },
+  title: {
+    color: colors.text,
+    fontFamily: fonts.bold,
+    fontSize: 26,
+    textAlign: "center",
+  },
+  body: {
+    color: colors.textSecondary,
+    fontFamily: fonts.regular,
+    fontSize: 17,
+    lineHeight: 24,
+    textAlign: "center",
+  },
+  dots: { height: 32, justifyContent: "center" },
+  link: {
+    color: colors.accent,
+    fontFamily: fonts.medium,
+    fontSize: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+  },
+});

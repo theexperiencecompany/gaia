@@ -1,6 +1,5 @@
 import { FlashList } from "@shopify/flash-list";
 import { Image } from "expo-image";
-import { LinearGradient } from "expo-linear-gradient";
 import { useState } from "react";
 import {
   ActivityIndicator,
@@ -12,10 +11,12 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { RaisedButton } from "@/components/card-kit/raised-button";
 import { SidebarLeft01Icon } from "@/components/icons";
+import { PlanNotice } from "@/features/billing/PlanNotice";
 import { useConversationListStore } from "@/features/chat/chat-stores";
 import { useConversationListSync } from "@/features/chat/conversation-sync";
 import { useConversationMenu } from "@/features/chat/hooks/useConversationMenu";
 import type { UserProfile } from "@/lib/session";
+import { EdgeFade } from "@/ui/EdgeFade";
 import { GlassIconButton } from "@/ui/GlassIconButton";
 import { colors, fonts } from "@/ui/theme";
 import { ConversationRow } from "./ConversationRow";
@@ -105,6 +106,7 @@ export function ChatSidebar({
           <ListNote
             isLoading={sync.isLoading}
             hasFailed={sync.hasFailed}
+            isRefused={sync.isRefused}
             isSearching={!!query}
             onRetry={sync.refresh}
           />
@@ -122,12 +124,7 @@ export function ChatSidebar({
         pointerEvents="box-none"
         style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, 16) }]}
       >
-        <LinearGradient
-          pointerEvents="none"
-          colors={["rgba(17,17,17,0)", colors.bg]}
-          locations={[0, 0.55]}
-          style={StyleSheet.absoluteFill}
-        />
+        <EdgeFade edge="bottom" />
         <ProfileMenu user={user} />
         <RaisedButton
           testID="sidebar-new-chat"
@@ -143,6 +140,8 @@ export function ChatSidebar({
 interface ListNoteProps {
   isLoading: boolean;
   hasFailed: boolean;
+  /** Their plan does not open the chats: not a failure, and trying again changes nothing. */
+  isRefused: boolean;
   isSearching: boolean;
   onRetry: () => void;
 }
@@ -151,9 +150,16 @@ interface ListNoteProps {
 function ListNote({
   isLoading,
   hasFailed,
+  isRefused,
   isSearching,
   onRetry,
 }: ListNoteProps) {
+  if (isRefused)
+    return (
+      <View style={styles.plan}>
+        <PlanNotice />
+      </View>
+    );
   if (isSearching) return <Text style={styles.note}>No chats found</Text>;
   if (isLoading)
     return <ActivityIndicator style={styles.note} color={colors.textMuted} />;
@@ -185,6 +191,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 15,
   },
+  plan: { paddingHorizontal: 12, paddingTop: 16 },
   bottom: {
     position: "absolute",
     left: 0,

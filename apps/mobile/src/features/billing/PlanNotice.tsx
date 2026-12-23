@@ -26,15 +26,15 @@ export function PlanNotice() {
   return (
     <View
       testID="plan-notice"
-      className="mb-2 flex-row items-center gap-3 rounded-2xl bg-zinc-800/80 px-4 py-2.5"
+      className="mb-2 flex-row flex-wrap items-center justify-end gap-x-3 gap-y-2 rounded-3xl bg-zinc-800 py-3 pr-3 pl-5"
     >
-      <Text className="flex-1 text-sm text-zinc-400">
+      <Text className="min-w-40 flex-1 text-base text-zinc-300">
         {plan.problem ?? "You'll need GAIA Pro to chat."}
       </Text>
       {button ? (
         <Button
           variant="secondary"
-          size="sm"
+          size="md"
           shape="pill"
           onPress={button.press}
         >

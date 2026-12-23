@@ -37,10 +37,13 @@ export const purchaseDesk = createPurchaseDesk({
   },
   alreadyPays: (error) =>
     error instanceof ApiError && error.status === HTTP_CONFLICT,
-  onPro: () =>
+  onPro: () => {
     void queryClient.invalidateQueries({
       queryKey: subscriptionStatusQuery.queryKey,
-    }),
+    });
+    // The chats were refused until now.
+    void queryClient.invalidateQueries({ queryKey: ["chat"] });
+  },
   onError: report,
 });
 
@@ -56,6 +59,7 @@ export function usePurchaseUpdates(isSelling: boolean): void {
     const stopListening = listenToStore(
       (purchase) => void purchaseDesk.purchased(purchase),
       purchaseDesk.refused,
+      (error) => report("could not listen to the store", error),
     );
     settle();
     const resumed = AppState.addEventListener("change", (state) => {

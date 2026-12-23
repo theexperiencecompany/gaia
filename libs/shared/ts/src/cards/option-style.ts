@@ -55,9 +55,7 @@ import {
   WorkflowSquare01Icon,
   YoutubeIcon,
 } from "@icons";
-import type { ComponentType, SVGProps } from "react";
-
-import type { OptionValue } from "./options.types";
+import type { OptionValue } from "../onboarding/options.types";
 
 export interface OptionTint {
   /** Resting look: translucent pastel fill, tinted text and icon. */
@@ -110,7 +108,7 @@ const TINTS = {
 } satisfies Record<string, OptionTint>;
 
 export interface OptionStyle {
-  icon: ComponentType<SVGProps<SVGSVGElement>>;
+  icon: typeof SparklesIcon;
   tint: OptionTint;
 }
 

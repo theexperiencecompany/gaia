@@ -18,6 +18,8 @@ export interface PlanOption {
   price: string;
   /** What a yearly plan comes to a month: "$28.33". */
   monthly: string | null;
+  /** How much less than twelve monthly payments, in whole percent; null when it is none. */
+  saving: number | null;
 }
 
 function monthlyShare({ price, currency }: StoreProduct): string | null {
@@ -27,6 +29,17 @@ function monthlyShare({ price, currency }: StoreProduct): string | null {
     Math.round((price / MONTHS_A_YEAR) * minorUnits),
     currency,
   );
+}
+
+function savingOver(
+  monthly: StoreProduct,
+  yearly: StoreProduct,
+): number | null {
+  if (!monthly.price || yearly.price === null) return null;
+  const percent = Math.round(
+    (1 - yearly.price / (monthly.price * MONTHS_A_YEAR)) * 100,
+  );
+  return percent > 0 ? percent : null;
 }
 
 /** The plans this server sells in the App Store; none on a self-hosted server or on Android. */
@@ -61,16 +74,23 @@ export function usePlanOptions() {
     },
     enabled: ids.length > 0,
   });
+  const productOf = (plan: PlanResponse | undefined) =>
+    products.data?.find(({ id }) => id === plan?.apple_product_id);
+  const byTheMonth = productOf(
+    plans.data?.find(({ duration }) => duration === "monthly"),
+  );
   const options = (plans.data ?? []).flatMap((plan): PlanOption[] => {
-    const product = products.data?.find(
-      ({ id }) => id === plan.apple_product_id,
-    );
+    const product = productOf(plan);
     if (!product) return [];
     return [
       {
         cycle: plan.duration,
         price: product.displayPrice,
         monthly: plan.duration === "yearly" ? monthlyShare(product) : null,
+        saving:
+          plan.duration === "yearly" && byTheMonth
+            ? savingOver(byTheMonth, product)
+            : null,
       },
     ];
   });

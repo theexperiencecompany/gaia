@@ -1,4 +1,4 @@
-import type { OnboardingNeed } from "../constants";
+import type { OnboardingNeed } from "../questions";
 /**
  * Onboarding state shape and the discriminated union of actions the reducer
  * accepts. The reducer is the single mutation point; every effect/component
@@ -52,6 +52,8 @@ export interface OnboardingState {
 export type Action =
   | { type: "draftChoice"; value: string | null }
   | { type: "answer"; field: string; value: string }
+  /** Undo the last answer: the question before, with what was picked still picked. */
+  | { type: "back" }
   | { type: "toggleNeed"; value: OnboardingNeed }
   | { type: "setOtherNeed"; value: string }
   | { type: "toggleOtherNeed" }

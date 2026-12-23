@@ -1,18 +1,5 @@
 import type { StorePurchase, StoreRefusal } from "@gaia/shared/billing";
-import {
-  canMakePaymentsIOS,
-  ErrorCode,
-  fetchProducts,
-  finishTransaction,
-  getAvailablePurchases,
-  getPendingTransactionsIOS,
-  initConnection,
-  type Purchase,
-  purchaseErrorListener,
-  purchaseUpdatedListener,
-  requestPurchase,
-  restorePurchases,
-} from "expo-iap";
+import type { ErrorCode, Purchase } from "expo-iap";
 import { Platform } from "react-native";
 
 /** The App Store is the only store GAIA sells in; Google Play comes later. */
@@ -27,11 +14,20 @@ export interface StoreProduct {
   currency: string;
 }
 
-let connection: Promise<boolean> | null = null;
+/** Loaded on first use: a build without the native store must still open every other screen. */
+const library = () => import("expo-iap");
+
+let connection: ReturnType<typeof library> | null = null;
+
+async function open() {
+  const iap = await library();
+  await iap.initConnection();
+  return iap;
+}
 
 /** Open the store once; a failed try is forgotten, so the next call tries again. */
-function connect(): Promise<boolean> {
-  connection ??= initConnection().catch((error: unknown) => {
+function connect(): ReturnType<typeof library> {
+  connection ??= open().catch((error: unknown) => {
     connection = null;
     throw error;
   });
@@ -50,35 +46,45 @@ function toStorePurchase(purchase: Purchase): StorePurchase {
   };
 }
 
-const REFUSALS: Partial<Record<string, StoreRefusal>> = {
-  [ErrorCode.UserCancelled]: "closed",
-  [ErrorCode.DeferredPayment]: "waiting",
-  [ErrorCode.Pending]: "waiting",
-  [ErrorCode.BillingUnavailable]: "blocked",
-  [ErrorCode.IapNotAvailable]: "blocked",
+const REFUSALS: Partial<Record<`${ErrorCode}`, StoreRefusal>> = {
+  "user-cancelled": "closed",
+  "deferred-payment": "waiting",
+  pending: "waiting",
+  "billing-unavailable": "blocked",
+  "iap-not-available": "blocked",
 };
 
 /** Hear every purchase and refusal, including one approved or renewed while no purchase screen is open. */
 export function listenToStore(
   onPurchase: (purchase: StorePurchase) => void,
   onRefusal: (refusal: StoreRefusal) => void,
+  onError: (error: unknown) => void,
 ): () => void {
-  const bought = purchaseUpdatedListener((purchase) =>
-    onPurchase(toStorePurchase(purchase)),
-  );
-  const refused = purchaseErrorListener(({ code }) => {
-    // The first purchase is still running; this is not its failure.
-    if (code === ErrorCode.PurchaseInProgress) return;
-    onRefusal((code && REFUSALS[code]) || "failed");
-  });
+  let isListening = true;
+  const listeners: { remove: () => void }[] = [];
+  library()
+    .then((iap) => {
+      if (!isListening) return;
+      listeners.push(
+        iap.purchaseUpdatedListener((purchase) =>
+          onPurchase(toStorePurchase(purchase)),
+        ),
+        iap.purchaseErrorListener(({ code }) => {
+          // The first purchase is still running; this is not its failure.
+          if (code === "purchase-in-progress") return;
+          onRefusal((code && REFUSALS[code]) || "failed");
+        }),
+      );
+    })
+    .catch(onError);
   return () => {
-    bought.remove();
-    refused.remove();
+    isListening = false;
+    for (const listener of listeners) listener.remove();
   };
 }
 
 export async function readProducts(ids: string[]): Promise<StoreProduct[]> {
-  await connect();
+  const { fetchProducts } = await connect();
   const products = (await fetchProducts({ skus: ids, type: "subs" })) ?? [];
   return products.map(({ id, displayPrice, price, currency }) => ({
     id,
@@ -90,36 +96,37 @@ export async function readProducts(ids: string[]): Promise<StoreProduct[]> {
 
 /** Whether this phone may buy at all: Screen Time can forbid it. */
 export async function canBuy(): Promise<boolean> {
-  await connect();
+  const { canMakePaymentsIOS } = await connect();
   return canMakePaymentsIOS();
 }
 
 export const store = {
   buy: async (sku: string, appAccountToken: string) => {
-    await connect();
+    const { requestPurchase } = await connect();
     await requestPurchase({
       type: "subs",
       request: { apple: { sku, appAccountToken } },
     });
   },
   unfinished: async () => {
-    await connect();
+    const { getPendingTransactionsIOS } = await connect();
     return (await getPendingTransactionsIOS()).map(toStorePurchase);
   },
   owned: async () => {
-    await connect();
+    const { getAvailablePurchases } = await connect();
     const owned = await getAvailablePurchases({
       onlyIncludeActiveItemsIOS: true,
     });
     return owned.map(toStorePurchase);
   },
   sync: async () => {
-    await connect();
+    const { restorePurchases } = await connect();
     await restorePurchases();
   },
   finish: async ({ id }: StorePurchase) => {
     const purchase = purchases.get(id);
     if (!purchase) throw new Error(`the store never reported purchase ${id}`);
+    const { finishTransaction } = await connect();
     await finishTransaction({ purchase, isConsumable: false });
     purchases.delete(id);
   },

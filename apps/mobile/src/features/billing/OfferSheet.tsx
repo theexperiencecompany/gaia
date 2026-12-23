@@ -1,0 +1,64 @@
+import type { ReactNode } from "react";
+import { ScrollView, StyleSheet, View } from "react-native";
+import { Cancel01Icon } from "@/components/icons";
+import { EdgeFade } from "@/ui/EdgeFade";
+import {
+  FloatingFooter,
+  FooterSpacer,
+  useFooterSpace,
+} from "@/ui/FloatingFooter";
+import { GlassIconButton } from "@/ui/GlassIconButton";
+import { colors } from "@/ui/theme";
+
+/** Room for the close button, which the sheet's own drag handle sits above. */
+const TOP_SPACE = 76;
+const GUTTER = 20;
+
+interface OfferSheetProps {
+  onClose: () => void;
+  /** What floats over the end: the one thing to do here. */
+  footer?: ReactNode;
+  /** A short answer sits in the middle; a long page starts at the top. */
+  isCentered?: boolean;
+  testID: string;
+  children: ReactNode;
+}
+
+/** One scroll that fades out under a close button and whatever floats at its end. */
+export function OfferSheet({
+  onClose,
+  footer,
+  isCentered = false,
+  testID,
+  children,
+}: OfferSheetProps) {
+  const space = useFooterSpace();
+  return (
+    <View style={styles.root} testID={testID}>
+      <ScrollView
+        contentContainerStyle={[styles.content, isCentered && styles.centered]}
+        showsVerticalScrollIndicator={false}
+      >
+        {children}
+        <FooterSpacer {...space} />
+      </ScrollView>
+      <EdgeFade edge="top" height={TOP_SPACE} />
+      <View style={styles.close}>
+        <GlassIconButton
+          icon={Cancel01Icon}
+          accessibilityLabel="Close"
+          onPress={onClose}
+          testID="plans-close"
+        />
+      </View>
+      <FloatingFooter space={space}>{footer}</FloatingFooter>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.bg },
+  content: { flexGrow: 1, paddingTop: TOP_SPACE, paddingHorizontal: GUTTER },
+  centered: { justifyContent: "center" },
+  close: { position: "absolute", top: 16, right: 16 },
+});

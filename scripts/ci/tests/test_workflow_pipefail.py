@@ -17,7 +17,7 @@ from pathlib import Path
 import re
 from typing import Any
 
-from doc_shape import mapping
+from doc_shape import job_steps, mapping
 import pytest
 import yaml
 
@@ -59,13 +59,13 @@ def _steps(path: Path) -> Iterator[tuple[str, str | None, dict[str, Any]]]:
     """Every (job, effective shell, step) in a workflow or composite action."""
     doc = mapping(yaml.safe_load(path.read_text()))
     if "runs" in doc:
-        for step in doc["runs"].get("steps") or []:
+        for step in job_steps(doc["runs"]):
             yield "composite", step.get("shell"), step
         return
     workflow_shell = ((doc.get("defaults") or {}).get("run") or {}).get("shell")
     for job_name, job in (doc.get("jobs") or {}).items():
         job_shell = ((job.get("defaults") or {}).get("run") or {}).get("shell")
-        for step in job.get("steps") or []:
+        for step in job_steps(job):
             yield job_name, step.get("shell") or job_shell or workflow_shell, step
 
 

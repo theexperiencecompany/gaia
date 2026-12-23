@@ -24,7 +24,7 @@ or prints the shortest sequence of steps that breaks it.
 | `verification/python-protocols/<area>/` | One backend protocol: `model.py`, `mutants.py`, `conformance.py`. | `protocol-models` (verify-python) |
 | `verification/python-protocols/awaiting_founder/<area>/` | A model that fails on a known bug, plus `repro.py`. Not run by CI. | none |
 | `verification/python-protocols/harness/` | Scheduler, gated Redis, TLC runner, trace extraction, mutant patching. | — |
-| `verification/python-contracts/<area>/*_props.py` | CrossHair properties of pure functions (money, timezones, ids, limits). | `python-contracts` (verify-python) |
+| `verification/python-contracts/<area>/*_props.py` | CrossHair properties of pure functions (money, timezones, ids, limits). | `python-contracts` (verify-contracts) |
 | `verification/typescript/<area>/*.tla.ts` | TLA-ts models of web, bots and `libs/shared/ts`. | `formal-ts` (ts-build-test) |
 
 Tools: [tla-py](https://github.com/theexperiencecompany/tla-py) (PyPI `tla-python`, pinned in
@@ -98,7 +98,7 @@ whole app. Run them on the M4 or the home server, never on the laptop (see `remo
 **Cost on 4 cores of the home server (2026-12-22, loaded machine):**
 - `protocol-models`: 1 m 30 s to 3 m for every area, 50 s to 1 m 40 s when no model changed.
 - `python-contracts`: 2 m 20 s to 2 m 40 s for every file, 35 s to 1 m 20 s narrowed.
-- `formal-ts`: 52 s in the merge queue (2026-12-19).
+- `formal-ts`: about 2 m 40 s on a 4-core runner beside the TypeScript tests (2026-12-23), one model per core.
 
 Each runs only when nx says its inputs changed, inside a job that already runs, so it adds little wall time. One area takes about 40 s and about 600 MB of Python memory on the M4.
 

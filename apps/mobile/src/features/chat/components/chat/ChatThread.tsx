@@ -4,19 +4,25 @@ import type { RefObject } from "react";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ArrowDown02Icon } from "@/components/icons";
 import { PlanNotice } from "@/features/billing/PlanNotice";
 import { useMessageMenu } from "@/features/chat/hooks/useMessageMenu";
+import {
+  FloatingFooter,
+  FooterSpacer,
+  useFooterSpace,
+} from "@/ui/FloatingFooter";
+import { useHeaderSpace } from "@/ui/FloatingHeader";
 import { GlassIconButton } from "@/ui/GlassIconButton";
 import type { TextInputRef } from "@/ui/SearchField";
-import { colors, fonts, layout } from "@/ui/theme";
+import { colors, fonts } from "@/ui/theme";
 import { AiMessage } from "./AiMessage";
 import { Composer } from "./Composer";
 import type { ChatListRow } from "./chat-rows";
@@ -26,8 +32,6 @@ import { UserBubble } from "./UserBubble";
 
 interface ChatThreadProps {
   rows: readonly ChatListRow[];
-  topInset: number;
-  bottomInset: number;
   emptyMode: "new" | "loading";
   draft: string;
   onChangeDraft: (text: string) => void;
@@ -46,8 +50,6 @@ const AT_BOTTOM_THRESHOLD = 96;
 /** The scrolling thread, new-chat hero, jump-to-bottom pill and glass composer. */
 export function ChatThread({
   rows,
-  topInset,
-  bottomInset,
   emptyMode,
   draft,
   onChangeDraft,
@@ -65,6 +67,9 @@ export function ChatThread({
   const atBottomRef = useRef(true);
   const lastFollowRef = useRef(0);
   const [showJump, setShowJump] = useState(false);
+  const insets = useSafeAreaInsets();
+  const topPadding = useHeaderSpace();
+  const footerSpace = useFooterSpace();
 
   // Follow the stream: tokens grow the last row without changing list length,
   // so watch `rows`; throttled and only while parked at the bottom.
@@ -82,9 +87,9 @@ export function ChatThread({
     return () => clearTimeout(timer);
   }, [rows]);
 
-  // The keyboard, or a growing message, shortens the thread: stay at its end.
-  const followResize = () => {
-    if (atBottomRef.current) listRef.current?.scrollToEnd({ animated: true });
+  // The keyboard, or a growing message, takes room from the thread: stay at its end.
+  const followEnd = () => {
+    if (atBottomRef.current) listRef.current?.scrollToEnd({ animated: false });
   };
 
   const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -112,8 +117,6 @@ export function ChatThread({
       atBottomRef.current = true;
     });
   };
-
-  const topPadding = topInset + layout.headerHeight + 18;
 
   const renderItem = ({ item }: { item: ChatListRow }) => {
     switch (item.type) {
@@ -212,73 +215,65 @@ export function ChatThread({
   const hasRows = rows.length > 0;
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior="padding">
-      <View style={styles.flex}>
-        <View style={styles.flex} onLayout={followResize}>
-          {hasRows ? (
-            <FlashList
-              ref={listRef}
-              data={rows as ChatListRow[]}
-              keyExtractor={keyExtractor}
-              getItemType={getItemType}
-              renderItem={renderItem}
-              onScroll={handleScroll}
-              scrollEventThrottle={16}
-              keyboardDismissMode="interactive"
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={{
-                paddingTop: topPadding,
-                paddingBottom: 14,
-              }}
-              testID="chat-thread-list"
-            />
-          ) : emptyMode === "loading" ? (
-            <View style={[styles.center, { paddingTop: topInset }]}>
+    <View style={styles.flex}>
+      {hasRows ? (
+        <FlashList
+          ref={listRef}
+          data={rows as ChatListRow[]}
+          keyExtractor={keyExtractor}
+          getItemType={getItemType}
+          renderItem={renderItem}
+          onScroll={handleScroll}
+          scrollEventThrottle={16}
+          onContentSizeChange={followEnd}
+          keyboardDismissMode="interactive"
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingTop: topPadding }}
+          ListFooterComponent={<FooterSpacer {...footerSpace} />}
+          testID="chat-thread-list"
+        />
+      ) : (
+        <View style={[styles.flex, { paddingTop: insets.top }]}>
+          {emptyMode === "loading" ? (
+            <View style={styles.center}>
               <ActivityIndicator color={colors.textMuted} />
             </View>
           ) : (
-            <View style={[styles.flex, { paddingTop: topInset }]}>
-              <NewChatHero onSuggestion={handleSuggestion} />
-            </View>
+            <NewChatHero onSuggestion={handleSuggestion} />
           )}
-
-          {showJump && hasRows ? (
-            <View style={styles.jumpWrap} pointerEvents="box-none">
-              <GlassIconButton
-                icon={ArrowDown02Icon}
-                size={38}
-                iconSize={18}
-                onPress={() => {
-                  atBottomRef.current = true;
-                  setShowJump(false);
-                  listRef.current?.scrollToEnd({ animated: true });
-                }}
-                accessibilityLabel="Scroll to latest message"
-                testID="scroll-to-bottom"
-              />
-            </View>
-          ) : null}
+          <FooterSpacer {...footerSpace} />
         </View>
+      )}
 
-        <View
-          style={[
-            styles.composerWrap,
-            { paddingBottom: Math.max(bottomInset, 10) },
-          ]}
-        >
-          <PlanNotice />
-          <Composer
-            value={draft}
-            onChangeText={onChangeDraft}
-            onSend={handleSend}
-            onStop={onStop}
-            busy={busy}
-            inputRef={inputRef}
-          />
-        </View>
-      </View>
-    </KeyboardAvoidingView>
+      <FloatingFooter space={footerSpace}>
+        {showJump && hasRows ? (
+          <View style={styles.jumpWrap} pointerEvents="box-none">
+            <GlassIconButton
+              icon={ArrowDown02Icon}
+              size={38}
+              iconSize={18}
+              onPress={() => {
+                atBottomRef.current = true;
+                setShowJump(false);
+                listRef.current?.scrollToEnd({ animated: true });
+              }}
+              accessibilityLabel="Scroll to latest message"
+              testID="scroll-to-bottom"
+            />
+          </View>
+        ) : null}
+        <PlanNotice />
+        <Composer
+          value={draft}
+          onChangeText={onChangeDraft}
+          onSend={handleSend}
+          onStop={onStop}
+          busy={busy}
+          inputRef={inputRef}
+        />
+      </FloatingFooter>
+    </View>
   );
 }
 
@@ -311,11 +306,8 @@ const styles = StyleSheet.create({
     position: "absolute",
     left: 0,
     right: 0,
-    bottom: 20,
+    bottom: "100%",
+    paddingBottom: 12,
     alignItems: "center",
-  },
-  composerWrap: {
-    paddingHorizontal: 12,
-    paddingTop: 6,
   },
 });

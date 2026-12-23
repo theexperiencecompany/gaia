@@ -6,7 +6,6 @@ import {
 import { getRandomThinkingMessage } from "@gaia/shared/utils";
 import { useEffect, useRef, useState } from "react";
 import { Keyboard, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useConversationListStore } from "@/features/chat/chat-stores";
 import {
   conversationActions,
@@ -38,7 +37,6 @@ function showConversation(id: string | null): void {
 
 /** One thread at a time, with the chats list behind it. */
 export function ChatScreen() {
-  const insets = useSafeAreaInsets();
   const session = useSessionStore((state) => state.session);
   useFollowTimezone(session !== null);
   const activeId = useConversationListStore(
@@ -144,8 +142,6 @@ export function ChatScreen() {
       <View style={styles.root} testID="chat-screen">
         <ChatThread
           rows={rows}
-          topInset={insets.top}
-          bottomInset={insets.bottom}
           emptyMode={loadingConversation ? "loading" : "new"}
           draft={draft}
           onChangeDraft={setDraft}
@@ -159,7 +155,6 @@ export function ChatScreen() {
         />
         <ChatHeader
           title={title}
-          topInset={insets.top}
           onOpenSidebar={() => setDrawerOpen(true)}
           onNewChat={handleNewChat}
         />
