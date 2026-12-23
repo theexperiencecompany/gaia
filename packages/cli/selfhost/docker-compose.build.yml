@@ -7,17 +7,18 @@
 # (one tag per architecture; a build without them, or offline, just runs every step).
 services:
   gaia-backend:
-    build: &api_build
+    build:
       context: ../../..
       dockerfile: apps/api/Dockerfile
       cache_from:
         - type=registry,ref=ghcr.io/theexperiencecompany/gaia:buildcache
         - type=registry,ref=ghcr.io/theexperiencecompany/gaia:buildcache-arm64
 
-  # Same Dockerfile as gaia-backend: each further build is a full cache hit, and
-  # declaring them keeps compose from pulling a registry image beside a local API.
+  # The image gaia-backend builds, never one pulled beside it. Not a second build: two
+  # exports of one tag at once failed with "already exists" on Docker's containerd store.
   migrate:
-    build: *api_build
+    image: ${GAIA_API_IMAGE:-ghcr.io/theexperiencecompany/gaia}:${GAIA_VERSION:-latest}
+    pull_policy: never
 
   gaia-web:
     build:
