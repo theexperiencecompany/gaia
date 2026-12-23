@@ -103,8 +103,8 @@ def _stream_memory_limit_card() -> None:
                 reset_time=None,
                 current_plan=PlanType.FREE.value,
                 message=(
-                    f"Your free plan stores up to {FREE_MEMORY_FACT_LIMIT} "
-                    "memories and they are all used. Everything already "
+                    f"Without Pro, GAIA keeps up to {FREE_MEMORY_FACT_LIMIT} "
+                    "memories, and they are all used. Everything already "
                     "saved keeps working. Upgrade to Pro for unlimited "
                     "memories."
                 ),
@@ -210,7 +210,7 @@ async def add_memory(
         log.set(memory=MemoryContext(operation="create", success=False))
         _stream_memory_limit_card()
         return (
-            f"Memory limit reached: the free plan stores up to {e.limit} memories, "
+            f"Memory limit reached: without Pro, GAIA keeps up to {e.limit} memories, "
             "and this user's memory is full. The new fact was NOT saved. Tell the "
             "user their saved memories are full and that upgrading to Pro unlocks "
             "unlimited memories (existing memories still work)."

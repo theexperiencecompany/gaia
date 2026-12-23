@@ -72,7 +72,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 #     doubled integration's wall. services "true" keeps their regression-proof
 #     in the services tier, whose integration slice installs Chromium.
 #   * bridge is serial (workers 0): the device-bridge e2e TRUNCATEs a shared
-#     Postgres table, which another xdist worker's fixture would wipe mid-test.
+#     Postgres table, which another worker's fixture would wipe mid-test.
 #   * contexts "false" (unit): coverage on sys.monitoring, which keeps no per-test
 #     map, so the queue's unmapped retry never applies: a flaky unit test gets fixed.
 #   * packages: the pnpm filter of the Node packages a slice runs, "" for none: bridge
@@ -155,14 +155,12 @@ cmd_slice() {
     # shellcheck disable=SC2206 # same: SLICE_IGNORE is a flag list, not one argument
     EXTRA=(${SLICE_IGNORE})
   fi
-  # Plugin auto-discovery off, explicit list on. Every xdist worker imports every
-  # installed pytest plugin at startup; measured on the box for tests/unit:
-  # collection 116s with a cold bytecode cache and all 16 auto-loaded plugins,
-  # 52s warm, 24s warm with only the plugins the suite uses. opik alone is ~4s
-  # of import per worker, schemathesis ~2s; neither is used by these lanes.
-  # If a fixture goes missing after a dependency change, the plugin belongs in
-  # this list — that is a visible error, unlike the silent per-worker cost.
+  # Plugin auto-discovery off, explicit list on: opik alone is ~4 s of import and
+  # schemathesis ~2 s, and no slice uses either. A fixture that goes missing after a
+  # dependency change means its plugin belongs in this list.
   export PYTEST_DISABLE_PLUGIN_AUTOLOAD=1
+  # A plugin named by -p loads before pytest puts apps/api on sys.path.
+  export PYTHONPATH="${PYTHONPATH:+$PYTHONPATH:}$PWD"
   EXTRA+=(-p asyncio -p xdist -p timeout -p pytest_mock -p randomly -p pytest_rerunfailures
           -p hypothesis.extra.pytestplugin -p respx.plugin -p time_machine -p anyio.pytest_plugin -p pytest_check)
   # One shuffle, and on master one Hypothesis draw, per commit: unseeded, both
@@ -185,8 +183,6 @@ cmd_slice() {
   # meaningless), and tracing costs ~35 CPU-points per lane — pure waste there.
   if [ -n "${COVERAGE:-}" ]; then
     # The libraries load before the tracer starts, or it slows every one of their imports.
-    # A plugin named here loads before pytest puts apps/api on sys.path.
-    export PYTHONPATH="${PYTHONPATH:+$PYTHONPATH:}$PWD"
     EXTRA+=(-p tests.preload_libraries -p pytest_cov --cov=app --cov-report= --cov-fail-under=0)
     if [ -n "${COV_CONTEXT:-}" ]; then
       EXTRA+=(--cov-context="${COV_CONTEXT}")
@@ -205,7 +201,7 @@ cmd_slice() {
   set +e
   FLAKE_GATE_SELECTION="$([ "$SELECTION" = "FILE" ] && echo 1)" \
     "${measure[@]}" bash "$SCRIPT_DIR/pytest.sh" flake-gate \
-    uv run --frozen pytest -n "$WORKERS" --dist worksteal \
+    uv run --frozen pytest -p tests._harness.forks --forks "$WORKERS" \
     "${TARGETS[@]}" ${EXTRA[@]+"${EXTRA[@]}"} \
     --tb=short -q \
     --junitxml="$JUNIT" --durations=30 2>&1 \
@@ -259,7 +255,7 @@ cmd_slice() {
     --path-prefix apps/api/ --exit-code "$rc" ${RETRIED[@]+"${RETRIED[@]}"}
 
   [ "$rc" -eq 0 ] || exit "$rc"
-  ci_ok "Python tests ($SLICE): OK (xdist=$XDIST_N coverage=${COVERAGE:-off})"
+  ci_ok "Python tests ($SLICE): OK (workers=$XDIST_N coverage=${COVERAGE:-off})"
 }
 
 # ── files ─────────────────────────────────────────────────────────────────

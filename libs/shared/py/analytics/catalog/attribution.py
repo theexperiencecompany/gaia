@@ -28,6 +28,7 @@ class EntrySurface(StrEnum):
 
     WEB = "web"
     DESKTOP = "desktop"
+    MOBILE = "mobile"
     BOT = "bot"
     VOICE = "voice"
     MCP = "mcp"
