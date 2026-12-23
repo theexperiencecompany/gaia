@@ -102,7 +102,7 @@ export default function ChatOptionsDropdown({
 
   return (
     <>
-      <Dropdown className={`group/${chatId} w-fit min-w-fit dark`}>
+      <Dropdown className={`group/${chatId} w-fit min-w-fit`}>
         <GaiaButton
           aria-label={btnChildren ? undefined : "Chat options"}
           className="ml-auto"

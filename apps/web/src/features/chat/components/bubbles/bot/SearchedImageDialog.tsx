@@ -13,7 +13,7 @@ export default function SearchedImageDialog() {
           <Modal.Dialog
             className={modalVariants({
               size: "5xl",
-              className: "h-full max-w-5xl text-foreground dark",
+              className: "h-full max-w-5xl text-foreground",
             })}
           >
             {/* The body overlaps the dialog corner the close button sits in and paints after it. */}

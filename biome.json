@@ -383,6 +383,7 @@
       ],
       "plugins": [
         "./config/biome-rules/no-faded-surface.grit",
+        "./config/biome-rules/no-forced-dark.grit",
         "./config/biome-rules/no-ink-surface.grit"
       ]
     },

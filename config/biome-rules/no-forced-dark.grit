@@ -1,0 +1,15 @@
+engine biome(1.0)
+language js(typescript, jsx)
+
+// The dark class pins one part of the page to dark, so it stays black in light mode.
+or {
+  JsxString() as $value where { $value <: r"[\"'](?:[\s\S]*\s)?dark(?:\s[\s\S]*)?[\"']", $value <: r"[\s\S]*\w-[\s\S]*" },
+  JsStringLiteralExpression() as $value where { $value <: r"[\"'](?:[\s\S]*\s)?dark(?:\s[\s\S]*)?[\"']", $value <: r"[\s\S]*\w-[\s\S]*" },
+  JsTemplateChunkElement() as $value where { $value <: r"(?:[\s\S]*\s)?dark(?:\s[\s\S]*)?", $value <: r"[\s\S]*\w-[\s\S]*" }
+} where {
+  register_diagnostic(
+    span = $value,
+    message = "The dark class keeps this part black in light mode. Drop it; for words over a photo or a coloured fill, use on-media.",
+    severity = "error"
+  )
+}

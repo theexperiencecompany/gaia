@@ -6,15 +6,19 @@ import { useRouter } from "next/navigation";
 import { defaultFont } from "@/app/fonts";
 import { ChevronLeft } from "@/components/shared/icons";
 import { RaisedButton } from "@/components/ui/raised-button";
+import { THEME_BOOT_SCRIPT } from "@/lib/theme/bootScript";
+import { useThemeSync } from "@/lib/theme/theme";
 
 export default function PageNotFound() {
   const router = useRouter();
+  useThemeSync();
 
   return (
     // Renders outside the locale layout, so it carries the theme and font itself.
     <div
-      className={`dark flex h-screen w-screen flex-col items-center justify-center gap-4 bg-linear-to-b from-panel to-black ${defaultFont.className}`}
+      className={`flex h-screen w-screen flex-col items-center justify-center gap-4 bg-linear-to-b from-panel to-sunken ${defaultFont.className}`}
     >
+      <script>{THEME_BOOT_SCRIPT}</script>
       <div className="absolute z-0 mx-auto w-full text-center text-watermark font-bold text-ink-strong/3">
         404
       </div>

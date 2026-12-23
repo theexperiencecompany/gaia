@@ -58,10 +58,7 @@ export default function DemoChatTab({ label, active }: DemoChatTabProps) {
               className={`transition-all ${buttonHovered ? "opacity-100" : "opacity-0"}`}
             />
           </GaiaButton>
-          <Dropdown.Popover
-            placement="right top"
-            className="dark w-fit min-w-fit"
-          >
+          <Dropdown.Popover placement="right top" className="w-fit min-w-fit">
             <Menu aria-label="Chat actions">
               <Menu.Item
                 id="star"

@@ -20,28 +20,29 @@ import type { mapBlockSchema } from "../promptSpecs";
 import { MapAutoFit } from "./MapAutoFit";
 import { MapBlockControls } from "./MapBlockControls";
 
-// Basemap. maplibre's vector-tile Web Worker does not run in this app's runtime
-// (vector basemaps never load — raster does), so use CARTO's RASTER dark
-// basemap, which renders without the worker.
-const CARTO_DARK_RASTER: StyleSpecification = {
-  version: 8,
-  sources: {
-    carto: {
-      type: "raster",
-      tiles: [
-        "https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
-        "https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
-        "https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
-        "https://d.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
-      ],
-      tileSize: 256,
-      attribution: "© OpenStreetMap contributors © CARTO",
+// Raster tiles: vector basemaps need maplibre's Web Worker, which this app's runtime does not run.
+function cartoRaster(tiles: "dark_all" | "light_all"): StyleSpecification {
+  return {
+    version: 8,
+    sources: {
+      carto: {
+        type: "raster",
+        tiles: ["a", "b", "c", "d"].map(
+          (host) =>
+            `https://${host}.basemaps.cartocdn.com/${tiles}/{z}/{x}/{y}@2x.png`,
+        ),
+        tileSize: 256,
+        attribution: "© OpenStreetMap contributors © CARTO",
+      },
     },
-  },
-  layers: [{ id: "carto", type: "raster", source: "carto" }],
-};
+    layers: [{ id: "carto", type: "raster", source: "carto" }],
+  };
+}
 
-const MAP_STYLES = { dark: CARTO_DARK_RASTER, light: CARTO_DARK_RASTER };
+const MAP_STYLES = {
+  dark: cartoRaster("dark_all"),
+  light: cartoRaster("light_all"),
+};
 
 export function MapBlockView(props: z.infer<typeof mapBlockSchema>) {
   const { markers, routes, arcs, blank, geojson } = props;
@@ -97,7 +98,6 @@ export function MapBlockView(props: z.infer<typeof mapBlockSchema>) {
     <ToolCard size="standard" title={title} subtitle={subtitle}>
       <ToolInset flush>
         <MapView
-          theme="dark"
           styles={MAP_STYLES}
           blank={blank}
           viewport={{ center: [lng, lat], zoom }}
