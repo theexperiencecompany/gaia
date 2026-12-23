@@ -96,7 +96,7 @@ export default {
       const props = {
         hostname,
         ...localeProps(request, cacheable.translated),
-        ...deployProps(request, cacheable, env, BUILD_ID),
+        ...deployProps(request, cacheable, BUILD_ID),
       };
       const response = wantsNewest(request)
         ? await renderPage(page, env, ctx, cacheable)

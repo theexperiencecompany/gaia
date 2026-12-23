@@ -255,17 +255,8 @@ describe("what a cached page depends on", () => {
 describe("a deploy", () => {
   const PAGE = { app: false };
   const APP_PAGE = { app: true };
-  const keyOf = (
-    route: { app: boolean },
-    buildId: string,
-    { generation = "1", headers = {} } = {},
-  ) =>
-    deployProps(
-      new Request("https://site.test/", { headers }),
-      route,
-      { PAGE_CACHE_GENERATION: generation },
-      buildId,
-    );
+  const keyOf = (route: { app: boolean }, buildId: string, headers = {}) =>
+    deployProps(new Request("https://site.test/", { headers }), route, buildId);
 
   it("keeps the cached marketing pages", () => {
     expect(keyOf(PAGE, "new")).toEqual(keyOf(PAGE, "old"));
@@ -275,14 +266,8 @@ describe("a deploy", () => {
     ["the app's pages", APP_PAGE, {}],
     ["Next's navigation data", PAGE, { rsc: "1" }],
   ])("starts %s afresh", (_what, route, headers) => {
-    expect(keyOf(route, "new", { headers })).not.toEqual(
-      keyOf(route, "old", { headers }),
-    );
-  });
-
-  it("can drop every marketing page by hand", () => {
-    expect(keyOf(PAGE, "same", { generation: "2" })).not.toEqual(
-      keyOf(PAGE, "same"),
+    expect(keyOf(route, "new", headers)).not.toEqual(
+      keyOf(route, "old", headers),
     );
   });
 });
