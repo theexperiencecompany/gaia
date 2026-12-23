@@ -29,8 +29,11 @@ import pytest
 if TYPE_CHECKING:
     from coverage import Coverage
 
-#: Chunks per worker: few enough that a module's fixtures are reused, enough to end together.
+#: A chunk is this share of a worker's tests: big enough to reuse a module's fixtures.
 CHUNKS_PER_WORKER = 16
+#: Near the end a chunk is this share of what each worker has left, down to one test, so no
+#: worker holds a run of slow ones while the others sit idle.
+CHUNKS_PER_WORKER_LEFT = 4
 #: A chunk as the shared pipe carries it: its first test's index and how many follow.
 CHUNK = struct.Struct("II")
 
@@ -108,7 +111,6 @@ def _run(session: pytest.Session, count: int) -> None:
     # Made before the fork, so every worker's own sits in this run's directory.
     _tmp_factory(session.config).getbasetemp()
     work, fill = os.pipe()
-    size = max(1, len(session.items) // (count * CHUNKS_PER_WORKER))
     sys.stdout.flush()
     sys.stderr.flush()
     # What is loaded stays loaded: no worker's collector walks it, or copies its pages.
@@ -133,9 +135,20 @@ def _run(session: pytest.Session, count: int) -> None:
         workers[receive] = _Worker(name, pid)
     os.close(work)
     with os.fdopen(fill, "wb", buffering=0) as chunks:
-        for first in range(0, len(session.items), size):
-            chunks.write(CHUNK.pack(first, min(size, len(session.items) - first)))
+        for first, length in _chunks(len(session.items), count):
+            chunks.write(CHUNK.pack(first, length))
     _collect_reports(session, workers)
+
+
+def _chunks(tests: int, workers: int) -> Iterator[tuple[int, int]]:
+    """Cut the tests into chunks, in order: equal ones, then ever smaller ones."""
+    most = tests // (workers * CHUNKS_PER_WORKER)
+    first = 0
+    while first < tests:
+        left = (tests - first) // (workers * CHUNKS_PER_WORKER_LEFT)
+        length = max(1, min(most, left))
+        yield first, length
+        first += length
 
 
 def _collect_reports(session: pytest.Session, workers: dict[Connection, _Worker]) -> None:
