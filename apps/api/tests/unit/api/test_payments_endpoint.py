@@ -1280,6 +1280,7 @@ class TestApplePurchases:
         with (
             patch(f"{ENDPOINTS}.prepare_purchase", AsyncMock(return_value=prepared)) as prepare,
             patch("app.services.payments.charges.capture") as mock_capture,
+            patch(f"{ENDPOINTS}.log") as route_log,
         ):
             response = await client.post(
                 f"{BASE_URL}/apple/prepare",
@@ -1288,6 +1289,14 @@ class TestApplePurchases:
 
         assert response.status_code == 200
         assert response.json() == {"product_id": "pro.monthly", "account_token": str(UUID(int=1))}
+        assert route_log.set.call_args.kwargs == {
+            "user": {"id": FAKE_USER.user_id},
+            "payment": {
+                "operation": "prepare_apple_purchase",
+                "billing_cycle": PlanDuration.MONTHLY,
+                "source": "mobile_settings",
+            },
+        }
         _, event = mock_capture.call_args.args
         prepare.assert_awaited_once_with(FAKE_USER.user_id, PlanDuration.MONTHLY)
         assert event == PaymentCheckoutStarted(
@@ -1298,26 +1307,38 @@ class TestApplePurchases:
         )
 
     @pytest.mark.parametrize(
-        ("raised", "status"),
-        [(AppleSignatureError("forged"), 400), (AppleVerificationUnavailable("down"), 503)],
+        ("raised", "status", "message"),
+        [
+            (AppleSignatureError("forged"), 400, "Apple did not sign this purchase"),
+            (AppleVerificationUnavailable("down"), 503, "Apple could not be reached"),
+        ],
     )
     async def test_a_purchase_apple_did_not_sign_or_cannot_be_checked_is_refused(
-        self, client: AsyncClient, raised: Exception, status: int
+        self, client: AsyncClient, raised: Exception, status: int, message: str
     ):
         with patch(f"{ENDPOINTS}.record_purchase", AsyncMock(side_effect=raised)):
             response = await client.post(
                 f"{BASE_URL}/apple/transactions", json={"signed_transaction": "jws"}
             )
         assert response.status_code == status
+        assert response.json()["message"] == message
 
     async def test_a_recorded_purchase_answers_whose_it_is(self, client: AsyncClient):
         recorded = ApplePurchaseResponse(
             outcome=ApplePurchaseOutcome.BELONGS_TO_OTHER_ACCOUNT, other_account="al***@example.com"
         )
-        with patch(f"{ENDPOINTS}.record_purchase", AsyncMock(return_value=recorded)):
+        with (
+            patch(f"{ENDPOINTS}.record_purchase", AsyncMock(return_value=recorded)) as record,
+            patch(f"{ENDPOINTS}.log") as route_log,
+        ):
             response = await client.post(
                 f"{BASE_URL}/apple/transactions", json={"signed_transaction": "jws"}
             )
+        record.assert_awaited_once_with(FAKE_USER.user_id, "jws")
+        assert route_log.set.call_args.kwargs == {
+            "user": {"id": FAKE_USER.user_id},
+            "payment": {"operation": "record_apple_purchase"},
+        }
         assert response.json() == {
             "outcome": "belongs_to_other_account",
             "other_account": "al***@example.com",
@@ -1364,3 +1385,19 @@ class TestApplePurchases:
         process.assert_awaited_once_with("jws")
         counted = _webhook_count(str(counted_as), Seller.APPLE) - before
         assert counted == (0 if counted_as is None else 1)
+
+    @pytest.mark.parametrize(
+        ("raised", "message"),
+        [
+            (AppleSignatureError("forged"), "Invalid webhook signature"),
+            (AppleVerificationUnavailable("down"), "Could not verify the signature"),
+        ],
+    )
+    async def test_a_refused_notification_says_why(
+        self, unauthed_client: AsyncClient, raised: Exception, message: str
+    ):
+        with patch(f"{ENDPOINTS}.process_notification", AsyncMock(side_effect=raised)):
+            response = await unauthed_client.post(
+                f"{BASE_URL}/webhooks/apple", json={"signedPayload": "jws"}
+            )
+        assert response.json()["message"] == message

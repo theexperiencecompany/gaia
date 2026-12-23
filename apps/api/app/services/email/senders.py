@@ -135,7 +135,7 @@ async def send_pro_subscription_email(
 
 
 async def send_apple_ended_email(
-    *, user_name: str | None, user_email: str, user_id: str, price: str, idempotency_key: str
+    *, user_name: str | None, user_email: str, price: str, idempotency_key: str
 ) -> None:
     """Tell someone their Pro through Apple ended, and what it costs on the web."""
     await send_email(
@@ -154,11 +154,10 @@ async def send_apple_ended_email(
             idempotency_key=idempotency_key,
         )
     )
-    log.info(f"{LogTag.MAIL} Apple-ended email sent", user={"id": user_id})
 
 
 async def send_paying_twice_email(
-    *, user_name: str | None, user_email: str, user_id: str, idempotency_key: str
+    *, user_name: str | None, user_email: str, idempotency_key: str
 ) -> None:
     """Tell someone they pay both Apple and the web for Pro, and how to end either."""
     await send_email(
@@ -177,7 +176,6 @@ async def send_paying_twice_email(
             idempotency_key=idempotency_key,
         )
     )
-    log.info(f"{LogTag.MAIL} Paying-twice email sent", user={"id": user_id})
 
 
 async def send_welcome_email(

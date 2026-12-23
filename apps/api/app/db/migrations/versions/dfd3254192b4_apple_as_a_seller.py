@@ -49,8 +49,10 @@ def _describe(new_id: str, old_id: str, new_values: str, old_values: str) -> Non
 
 
 def upgrade() -> None:
-    op.alter_column(
-        "subscriptions", "dodo_subscription_id", existing_type=sa.Text(), nullable=True
+    # The one_seller check below keeps the guarantee: a row Dodo sold always has its id.
+    op.execute(
+        "-- squawk-ignore ban-drop-not-null\n"
+        "ALTER TABLE subscriptions ALTER COLUMN dodo_subscription_id DROP NOT NULL"
     )
     op.add_column(
         "subscriptions",
@@ -83,11 +85,21 @@ def upgrade() -> None:
         "subscriptions",
         "num_nonnulls(dodo_subscription_id, apple_original_transaction_id) = 1",
     )
+    op.create_check_constraint(
+        op.f("subscriptions_apple_original_transaction_id_nonblank_check"),
+        "subscriptions",
+        "apple_original_transaction_id <> ''",
+    )
     _describe(_SELLER_ID, _DODO_ID, _SELLER_VALUES, _DODO_VALUES)
 
 
 def downgrade() -> None:
     _describe(_DODO_ID, _SELLER_ID, _DODO_VALUES, _SELLER_VALUES)
+    op.drop_constraint(
+        op.f("subscriptions_apple_original_transaction_id_nonblank_check"),
+        "subscriptions",
+        type_="check",
+    )
     op.drop_constraint(op.f("subscriptions_one_seller_check"), "subscriptions", type_="check")
     op.drop_constraint(
         op.f("subscriptions_apple_original_transaction_id_key"), "subscriptions", type_="unique"

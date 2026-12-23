@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser, await_lock_wait
 from tests.contracts.postgres.test_payment_webhook_claim import _delivery
 
+from app.constants.db import OUTBOX_ORDERING_LOCK_CLASS
 from app.constants.outbox import (
     OUTBOX_BATCH_SIZE,
     OUTBOX_MAX_ATTEMPTS,
@@ -342,6 +343,7 @@ async def test_a_billing_change_that_loses_a_deadlock_is_re_run_whole_and_owes_e
     )
     assert owed == [
         ("inbox_desk_provision", None),
+        ("seller_overlap", None),
         ("subscription_welcome_email", None),
         ("subscription_workflow_sync", SubscriptionWorkflowSync.RESUME.value),
         ("subscription_workflow_sync", SubscriptionWorkflowSync.RESUME_PAUSED.value),
@@ -410,6 +412,10 @@ async def test_a_later_row_of_one_ordering_key_cannot_commit_before_the_earlier_
         outbox_repository.add(_move(user_id, SubscriptionWorkflowSync.PAUSE), user_id=user_id)
     )
     await await_lock_wait(pg_engine)
+    waited_on = (
+        "SELECT DISTINCT classid::int FROM pg_locks WHERE locktype = 'advisory' AND NOT granted"
+    )
+    assert await _rows(pg_engine, waited_on) == [(OUTBOX_ORDERING_LOCK_CLASS,)]
     await outbox_repository.add(_move(bystander, SubscriptionWorkflowSync.PAUSE), user_id=bystander)
     assert await _rows(pg_engine, "SELECT user_id FROM outbox") == [(bystander,)]
 

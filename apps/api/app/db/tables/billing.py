@@ -135,6 +135,8 @@ class SubscriptionRow(Base):
             "num_nonnulls(dodo_subscription_id, apple_original_transaction_id) = 1",
             name="one_seller",
         ),
+        not_blank("dodo_subscription_id"),
+        not_blank("apple_original_transaction_id"),
         Index("ix_subscriptions_user_id_status", "user_id", "status"),
         Index("ix_subscriptions_user_id_created_at", "user_id", "created_at"),
         Index("ix_subscriptions_status", "status"),

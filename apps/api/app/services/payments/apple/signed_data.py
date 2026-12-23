@@ -5,6 +5,8 @@ so a payload that verifies is Apple's word whoever delivered it. One Apple made 
 app, or for an environment this deployment does not accept, is refused like a forged one.
 """
 
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import cache
 from pathlib import Path
@@ -15,14 +17,13 @@ from appstoreserverlibrary.models.Environment import Environment
 from appstoreserverlibrary.models.InAppOwnershipType import InAppOwnershipType
 from appstoreserverlibrary.models.JWSRenewalInfoDecodedPayload import JWSRenewalInfoDecodedPayload
 from appstoreserverlibrary.models.JWSTransactionDecodedPayload import JWSTransactionDecodedPayload
+from appstoreserverlibrary.models.ResponseBodyV2DecodedPayload import ResponseBodyV2DecodedPayload
 from appstoreserverlibrary.models.Status import Status
 from appstoreserverlibrary.signed_data_verifier import (
     SignedDataVerifier,
     VerificationException,
     VerificationStatus,
 )
-import jwt
-from pydantic import BaseModel, ValidationError
 
 from app.config.settings import settings
 from app.constants.apple_purchases import APPLE_BUNDLE_ID, APPLE_DEV_BUNDLE_ID
@@ -38,6 +39,11 @@ from app.utils.money import milliunits_to_minor
 _ROOT_CERTIFICATE: Final = Path(__file__).with_name("AppleRootCA-G3.cer")
 
 _T = TypeVar("_T")
+
+#: Apple signed it, but not for the app or environment the verifier was made for.
+_MEANT_FOR_ANOTHER: Final = frozenset(
+    {VerificationStatus.INVALID_ENVIRONMENT, VerificationStatus.INVALID_APP_IDENTIFIER}
+)
 
 #: Apple's own reading of a subscription, in GAIA's statuses. A grace period keeps Pro.
 _STATUS: Final[dict[Status, SubscriptionStatus]] = {
@@ -57,16 +63,17 @@ class AppleVerificationUnavailable(RuntimeError):
     """Apple's certificate status could not be checked now; the same payload may verify later."""
 
 
+@dataclass(frozen=True)
+class _SignedNotice:
+    """A notification and the two payloads signed inside it, all verified."""
+
+    notice: ResponseBodyV2DecodedPayload
+    transaction: JWSTransactionDecodedPayload | None
+    renewal: JWSRenewalInfoDecodedPayload | None
+
+
 def _root_certificates() -> list[bytes]:
     return [_ROOT_CERTIFICATE.read_bytes()]
-
-
-class _Claims(BaseModel):
-    """The two claims that choose a verifier; a notification carries them one level down."""
-
-    environment: str | None = None
-    bundleId: str | None = None
-    data: "_Claims | None" = None
 
 
 @cache
@@ -81,35 +88,34 @@ def _verifier(environment: Environment, bundle_id: str) -> SignedDataVerifier:
     )
 
 
-def _claims(signed: str) -> _Claims:
-    """Read a payload before it is trusted, only to choose the verifier that then checks it."""
-    try:
-        claims = _Claims.model_validate(jwt.decode(signed, options={"verify_signature": False}))
-    except (jwt.InvalidTokenError, ValidationError) as error:
-        raise AppleSignatureError("not a signed payload") from error
-    return claims.data or claims
-
-
-def _verifier_for(signed: str) -> SignedDataVerifier:
-    """Choose the verifier for the environment and app a payload names, if this deployment accepts them."""
-    claims = _claims(signed)
+def _accepted_verifiers() -> list[SignedDataVerifier]:
+    """Return a verifier for each environment and app this deployment takes Apple's word about."""
     if settings.APPLE_APP_ID is None:
         raise AppleSignatureError("Apple purchases are not set up on this deployment")
-    accepted = {Environment.PRODUCTION.value, Environment.SANDBOX.value}
-    bundles = {APPLE_BUNDLE_ID}
+    environments = [Environment.PRODUCTION, Environment.SANDBOX]
+    bundles = [APPLE_BUNDLE_ID]
     if settings.deployment.dev_tools:
-        # The library does not check an Xcode payload's signature: anyone can write one.
-        accepted.add(Environment.XCODE.value)
-        bundles.add(APPLE_DEV_BUNDLE_ID)
-    if claims.environment not in accepted or claims.bundleId not in bundles:
-        raise AppleSignatureError("signed for an app or environment this deployment refuses")
-    return _verifier(Environment(claims.environment), claims.bundleId)
+        # The library does not check an Xcode payload's signature: anyone can write one. It goes
+        # first because every other verifier takes the missing signature for a forged one.
+        environments.insert(0, Environment.XCODE)
+        bundles.append(APPLE_DEV_BUNDLE_ID)
+    return [_verifier(environment, bundle) for environment in environments for bundle in bundles]
 
 
-def _refusal(error: VerificationException) -> Exception:
-    if error.status is VerificationStatus.RETRYABLE_VERIFICATION_FAILURE:
-        return AppleVerificationUnavailable("Apple's certificate check did not answer")
-    return AppleSignatureError(f"verification failed: {error.status.name}")
+def _verified(read: Callable[[SignedDataVerifier], _T]) -> _T:
+    """Return what read makes of a payload with the one verifier it is meant for."""
+    for verifier in _accepted_verifiers():
+        try:
+            return read(verifier)
+        except VerificationException as error:
+            if error.status in _MEANT_FOR_ANOTHER:
+                continue
+            if error.status is VerificationStatus.RETRYABLE_VERIFICATION_FAILURE:
+                raise AppleVerificationUnavailable(
+                    "Apple's certificate check did not answer"
+                ) from error
+            raise AppleSignatureError(f"verification failed: {error.status.name}") from error
+    raise AppleSignatureError("signed for an app or environment this deployment refuses")
 
 
 def _present(value: _T | None, name: str) -> _T:
@@ -172,12 +178,25 @@ def read_purchase(signed_transaction: str, now: datetime) -> ApplePurchase:
     Raises AppleSignatureError when it is not Apple's, AppleVerificationUnavailable when that
     cannot be told yet, and ValueError when Apple signed it without a field GAIA needs.
     """
-    verifier = _verifier_for(signed_transaction)
-    try:
-        transaction = verifier.verify_and_decode_transaction(signed_transaction)
-    except VerificationException as error:
-        raise _refusal(error) from error
+    transaction = _verified(
+        lambda verifier: verifier.verify_and_decode_transaction(signed_transaction)
+    )
     return _purchase(transaction, _status_by_clock(transaction, now))
+
+
+def _decoded_notice(verifier: SignedDataVerifier, signed_payload: str) -> _SignedNotice:
+    """Verify a notification and, with the same verifier, what is signed inside it."""
+    notice = verifier.verify_and_decode_notification(signed_payload)
+    data = notice.data
+    return _SignedNotice(
+        notice=notice,
+        transaction=verifier.verify_and_decode_transaction(data.signedTransactionInfo)
+        if data and data.signedTransactionInfo
+        else None,
+        renewal=verifier.verify_and_decode_renewal_info(data.signedRenewalInfo)
+        if data and data.signedRenewalInfo
+        else None,
+    )
 
 
 def read_notification(signed_payload: str) -> AppleNotification:
@@ -185,25 +204,11 @@ def read_notification(signed_payload: str) -> AppleNotification:
 
     Raises as read_purchase does. The status is Apple's own, not the notification's name.
     """
-    verifier = _verifier_for(signed_payload)
-    try:
-        notice = verifier.verify_and_decode_notification(signed_payload)
-        data = notice.data
-        transaction = (
-            verifier.verify_and_decode_transaction(data.signedTransactionInfo)
-            if data and data.signedTransactionInfo
-            else None
-        )
-        renewal = (
-            verifier.verify_and_decode_renewal_info(data.signedRenewalInfo)
-            if data and data.signedRenewalInfo
-            else None
-        )
-    except VerificationException as error:
-        raise _refusal(error) from error
+    signed = _verified(lambda verifier: _decoded_notice(verifier, signed_payload))
+    notice, transaction, renewal = signed.notice, signed.transaction, signed.renewal
 
     name = _present(notice.rawNotificationType, "notificationType")
-    status = data.status if data else None
+    status = notice.data.status if notice.data else None
     return AppleNotification(
         notification_id=_present(notice.notificationUUID, "notificationUUID"),
         event_type=f"{name}.{notice.rawSubtype}" if notice.rawSubtype else name,

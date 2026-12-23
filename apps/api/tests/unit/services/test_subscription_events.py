@@ -10,7 +10,7 @@ must never downgrade early.
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 from dodopayments.types import Subscription
 import pytest
@@ -151,8 +151,31 @@ class TestIdempotency:
         assert _written_fields(mock_webhook_subscription_repository) == {
             "last_event_at": replayed_at
         }
+        assert update.args[:2] == (Seller.DODO, SUBSCRIPTION_DATA_PAYLOAD["subscription_id"])
         assert update.kwargs == {"if_not_newer_than": replayed_at}
         mock_webhook_subscription_repository.create_if_absent.assert_not_awaited()
+        mock_track_subscription.assert_not_called()
+
+    async def test_an_activation_another_report_just_wrote_is_read_again_and_accepted(
+        self, webhook_service, mock_webhook_subscription_repository, mock_track_subscription
+    ) -> None:
+        """The webhook and the buyer's own confirmation arrive together: the one that loses the insert reads the winner's row."""
+        mock_webhook_subscription_repository.get_by_seller_id = AsyncMock(
+            side_effect=[None, _row()]
+        )
+        mock_webhook_subscription_repository.create_if_absent = AsyncMock(return_value=None)
+
+        result = await webhook_service.process_webhook(
+            _event("subscription.active", "2025-03-02T00:00:00Z"), "wh_active_second"
+        )
+
+        assert (result.status, result.message) == (
+            "processed",
+            "Subscription already in this state",
+        )
+        reads = mock_webhook_subscription_repository.get_by_seller_id.await_args_list
+        subscription_id = SUBSCRIPTION_DATA_PAYLOAD["subscription_id"]
+        assert reads == [call(Seller.DODO, subscription_id, lock=True)] * 2
         mock_track_subscription.assert_not_called()
 
     async def test_a_scheduled_cancel_already_recorded_is_not_captured_twice(

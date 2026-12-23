@@ -83,13 +83,34 @@ class TestSubscriptions:
         await subscriptions.create(_sub(user, "gone", status="cancelled"))
         await subscriptions.create(_sub(other, "theirs", status="expired"))
 
-        latest = await subscriptions.get_latest_active_for_user(user)
         active = await subscriptions.get_active_for_user(user)
 
-        assert latest is not None and latest.dodo_subscription_id == "new"
-        assert active is not None and active.dodo_subscription_id in {"old", "new"}
+        assert active is not None and active.dodo_subscription_id == "new"
         assert await subscriptions.get_active_for_user(other) is None
         assert await subscriptions.active_user_ids() == [user]
+
+    async def test_the_active_finder_can_look_at_one_seller(self, make_user: MakeUser) -> None:
+        user = await make_user(new_object_id())
+        apple = {"dodo_subscription_id": None, "apple_original_transaction_id": "2001"}
+        await subscriptions.create(_sub(user, "web", created_at=datetime(2026, 1, 1, tzinfo=UTC)))
+        await subscriptions.create(
+            _sub(user, "", created_at=datetime(2026, 2, 1, tzinfo=UTC), **apple)
+        )
+
+        for seller, sold in ((Seller.DODO, "web"), (Seller.APPLE, "2001")):
+            active = await subscriptions.get_active_for_user(user, seller=seller)
+            assert active is not None and active.seller_id == sold
+        newest = await subscriptions.get_active_for_user(user)
+        assert newest is not None and newest.seller is Seller.APPLE
+
+    @pytest.mark.parametrize("ids", [{}, {"dodo": "sub_1", "apple": "2001"}, {"dodo": ""}])
+    def test_a_subscription_is_sold_by_exactly_one_seller(self, ids: dict[str, str]) -> None:
+        with pytest.raises(ValidationError):
+            SubscriptionDocument(
+                user_id="u",
+                dodo_subscription_id=ids.get("dodo"),
+                apple_original_transaction_id=ids.get("apple"),
+            )
 
     async def test_latest_and_history_never_include_another_users_subscriptions(
         self, make_user: MakeUser
@@ -100,7 +121,7 @@ class TestSubscriptions:
             _sub(other, "theirs", created_at=datetime(2026, 2, 1, tzinfo=UTC))
         )
 
-        latest = await subscriptions.get_latest_active_for_user(user)
+        latest = await subscriptions.get_active_for_user(user)
 
         assert latest is not None and latest.dodo_subscription_id == "mine"
         assert [s.dodo_subscription_id for s in await subscriptions.list_for_user(user)] == ["mine"]
