@@ -190,7 +190,7 @@ estimated: each shard uploads `mutation-durations-N` (`shard.durations.json`,
 the seconds every started module took), `detect` runs `mutation.py history` to
 download those from the five newest completed runs on `gitea-mq/` batch branches, and `plan` costs a
 measured module at its newest measurement, falling back to the estimate. A
-module an earlier batch already proved clean is not mutated again (a batch the queue rebuilds after an ejection, or a PR re-shipped after a fix, skips what an earlier batch proved): the same artifact
+module an earlier run already proved clean is not mutated again (on a manual run its own branch's earlier manual runs count too; a batch the queue rebuilds after an ejection, or a PR re-shipped after a fix, skips what an earlier batch proved): the same artifact
 carries `shard.proofs.json`, each clean module's `ModuleWork.proof_key()` (a
 hash of the module, its changed lines, its mapped tests and the conftests above
 them, the shared test catalog, `uv.lock` and the mutation engine), and `plan`

@@ -45,6 +45,7 @@ vi.mock("next/image", () => ({
 
 vi.mock("@/i18n/navigation", () => ({
   usePathname: () => "/c",
+  useRouter: () => ({ push: vi.fn() }),
 }));
 
 vi.mock("@/features/notification/hooks/useNotifications", () => ({
