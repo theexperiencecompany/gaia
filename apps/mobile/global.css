@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "uniwind";
-@import "../../libs/shared/ts/src/styles/colors.css";
+/* The shared colours (libs/shared/ts/src/styles/colors.css), split by theme; metro.config.js writes it. */
+@import "./generated/theme.css";
 
 @source "../../libs/shared/ts/src/cards";
 

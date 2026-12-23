@@ -287,7 +287,7 @@ Use on layout surfaces and standard components. Switch automatically between lig
 
 ### Colour roles
 
-A component names the job a colour does, never a shade. The values are written once, in `libs/shared/ts/src/styles/colors.css`, and web and mobile both read them. The linters reject everything else, wherever it is written: a class, a constant, a prop, a style, an animation, a canvas or a stylesheet. That covers shades (`zinc-800`, `white`, `black/40`), values (`#fff`, `rgb()`), faded ink and faded surfaces, `dark:` or `light:` on a colour, a class name glued together from a variable, and a `z-index` above 40 without a name. `src/__tests__/design-lint.test.ts` plants one of each and fails if a linter lets it through; a new loophole is added there first.
+A component names the job a colour does, never a shade. The values are written once, in `libs/shared/ts/src/styles/colors.css`, and web and mobile both read them (the phone through `native-theme.cjs`, which splits each light and dark pair at build time, since its styling library reads `light-dark()` as black). The linters reject everything else, wherever it is written: a class, a constant, a prop, a style, an animation, a canvas or a stylesheet. That covers shades (`zinc-800`, `white`, `black/40`), values (`#fff`, `rgb()`), faded ink and faded surfaces, `dark:` or `light:` on a colour, a class name glued together from a variable, and a `z-index` above 40 without a name. `src/__tests__/design-lint.test.ts` plants one of each and fails if a linter lets it through; a new loophole is added there first.
 
 | Class | Use it for |
 |---|---|
