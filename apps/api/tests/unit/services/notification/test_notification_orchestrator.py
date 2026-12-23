@@ -777,7 +777,7 @@ class TestRouting:
             )._route(request)
 
         assert (channels, routed) == (expected, target)
-        resolve.assert_awaited_once_with("user-1")
+        resolve.assert_awaited_once_with("user-1", skip_phone=False)
 
     async def test_named_channels_are_sent_as_named_and_nothing_is_resolved(self) -> None:
         request = _make_request(channels=[ChannelConfig(channel_type=NotificationChannel.INAPP)])
@@ -796,6 +796,25 @@ class TestRouting:
         orchestrator = NotificationOrchestrator(email_renderers={}, storage=MagicMock())
         with patch(f"{ORCHESTRATOR}.resolve_proactive_target", AsyncMock(return_value=Phone())):
             assert await orchestrator._route(routed) == (["inapp", "mobile"], Phone())
+
+    @pytest.mark.parametrize("next_place", [TELEGRAM, InApp()], ids=["chat-app", "app-only"])
+    async def test_news_the_phone_cannot_take_goes_to_the_next_place(
+        self, next_place: ProactiveTarget
+    ) -> None:
+        """A sender that names no kind of news has nothing a phone could show, and must not go quiet for it."""
+
+        async def resolve(user_id: str, *, skip_phone: bool = False) -> ProactiveTarget:
+            assert user_id == "user-1"
+            return next_place if skip_phone else Phone()
+
+        orchestrator = NotificationOrchestrator(email_renderers={}, storage=MagicMock())
+        with patch(f"{ORCHESTRATOR}.resolve_proactive_target", resolve):
+            channels, routed = await orchestrator._route(
+                _make_request().model_copy(update={"channels": [], "details": None})
+            )
+
+        assert channels == list(dict.fromkeys(["inapp", next_place.channel]))
+        assert routed == next_place
 
     async def test_an_approval_named_for_the_phone_reaches_no_chat_app(self) -> None:
         named = _make_request(channels=[ChannelConfig(channel_type="mobile")]).model_copy(
@@ -843,13 +862,29 @@ class TestNotifyNextPlace:
             await orchestrator.notify_next_place("n1", "u1")
 
         storage.get_notification.assert_awaited_once_with("n1", "u1")
-        resolve.assert_awaited_once_with("u1")
+        resolve.assert_awaited_once_with("u1", skip_phone=False)
         channels = [
             [channel.channel_type for channel in call.args[0].channels]
             for call in notify.await_args_list
         ]
         assert channels == ([] if sent_on is None else [sent_on])
         assert all(call.args[0].id == request.id for call in notify.await_args_list)
+
+    async def test_news_no_phone_could_be_sent_passes_over_one_still_in_reach(self) -> None:
+        request = _make_request(channels=[ChannelConfig(channel_type="mobile")])
+        storage = MagicMock(
+            get_notification=AsyncMock(return_value=MagicMock(original_request=request))
+        )
+        orchestrator = NotificationOrchestrator(email_renderers={}, storage=storage)
+        with (
+            patch(
+                f"{ORCHESTRATOR}.resolve_proactive_target", AsyncMock(return_value=TELEGRAM)
+            ) as resolve,
+            patch.object(orchestrator, "notify", AsyncMock()),
+        ):
+            await orchestrator.notify_next_place("n1", "u1", skip_phone=True)
+
+        resolve.assert_awaited_once_with("u1", skip_phone=True)
 
     async def test_a_notification_the_user_deleted_goes_nowhere(self) -> None:
         storage = MagicMock(get_notification=AsyncMock(return_value=None))

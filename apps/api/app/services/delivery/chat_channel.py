@@ -187,8 +187,8 @@ async def is_phone_reachable(user_id: str) -> bool:
     )
 
 
-async def resolve_proactive_target(user_id: str) -> ProactiveTarget:
-    """Return the one place a proactive message for user_id goes."""
+async def resolve_proactive_target(user_id: str, *, skip_phone: bool = False) -> ProactiveTarget:
+    """Return the one place a proactive message for user_id goes; skip_phone passes over a phone that cannot take it."""
     user = await user_repository.get(user_id)
     if user is None:
         return InApp()
@@ -197,7 +197,7 @@ async def resolve_proactive_target(user_id: str) -> ProactiveTarget:
             resolve_channel_priority(user.chat_channel_priority),
             linked_platforms_of(user),
             normalize_channel_preferences(user.notification_channel_prefs),
-            phone_reachable=await is_phone_reachable(user_id),
+            phone_reachable=not skip_phone and await is_phone_reachable(user_id),
         )
         or InApp()
     )
