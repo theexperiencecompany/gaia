@@ -9,7 +9,7 @@
       "workers": "5",
       "serial": "false",
       "after": [],
-      "timeout_minutes": "45",
+      "timeout_minutes": "20",
       "engines": "false",
       "chromium": "false"
     },
@@ -22,7 +22,7 @@
       "workers": "7",
       "serial": "false",
       "after": ["shared-suite"],
-      "timeout_minutes": "45",
+      "timeout_minutes": "20",
       "engines": "false",
       "chromium": "false"
     },
@@ -35,7 +35,7 @@
       "workers": "5",
       "serial": "false",
       "after": [],
-      "timeout_minutes": "45",
+      "timeout_minutes": "20",
       "engines": "false",
       "chromium": "false"
     },
@@ -48,7 +48,7 @@
       "workers": "5",
       "serial": "false",
       "after": [],
-      "timeout_minutes": "45",
+      "timeout_minutes": "20",
       "engines": "false",
       "chromium": "false"
     },
@@ -61,7 +61,7 @@
       "workers": "4",
       "serial": "false",
       "after": [],
-      "timeout_minutes": "45",
+      "timeout_minutes": "20",
       "engines": "false",
       "chromium": "true"
     },
@@ -74,7 +74,7 @@
       "workers": "4",
       "serial": "false",
       "after": [],
-      "timeout_minutes": "45",
+      "timeout_minutes": "20",
       "engines": "false",
       "chromium": "false"
     },
@@ -87,7 +87,7 @@
       "workers": "4",
       "serial": "false",
       "after": [],
-      "timeout_minutes": "45",
+      "timeout_minutes": "20",
       "engines": "false",
       "chromium": "false"
     },
@@ -100,7 +100,7 @@
       "workers": "4",
       "serial": "false",
       "after": [],
-      "timeout_minutes": "45",
+      "timeout_minutes": "20",
       "engines": "false",
       "chromium": "true"
     },
@@ -113,7 +113,7 @@
       "workers": "4",
       "serial": "false",
       "after": [],
-      "timeout_minutes": "45",
+      "timeout_minutes": "20",
       "engines": "false",
       "chromium": "false"
     },
@@ -126,7 +126,7 @@
       "workers": "4",
       "serial": "false",
       "after": [],
-      "timeout_minutes": "45",
+      "timeout_minutes": "20",
       "engines": "false",
       "chromium": "true"
     },
@@ -139,7 +139,7 @@
       "workers": "4",
       "serial": "false",
       "after": [],
-      "timeout_minutes": "45",
+      "timeout_minutes": "20",
       "engines": "false",
       "chromium": "true"
     },
@@ -152,7 +152,7 @@
       "workers": "4",
       "serial": "false",
       "after": [],
-      "timeout_minutes": "45",
+      "timeout_minutes": "20",
       "engines": "false",
       "chromium": "true"
     },
@@ -165,7 +165,7 @@
       "workers": "0",
       "serial": "true",
       "after": [],
-      "timeout_minutes": "45",
+      "timeout_minutes": "20",
       "engines": "false",
       "chromium": "false"
     },
