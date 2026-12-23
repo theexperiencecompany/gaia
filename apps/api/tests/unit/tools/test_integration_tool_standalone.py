@@ -169,9 +169,8 @@ class TestConnectIntegration:
     async def test_mcp_reconnect_on_a_chat_app_returns_the_login_free_connect_link(
         self, mock_check: AsyncMock, mock_gsw: MagicMock
     ) -> None:
-        """A chat-app user gets the one-hour connect link to relay, never the 10-minute provider URL."""
+        """A chat-app user gets the one-hour connect link to relay, never the provider URL."""
         mock_gsw.return_value = _writer()
-        auth_url = "https://mcp.example.com/authorize?state=xyz"
         connect_url = "https://heygaia.io/connect/abc123"
 
         with (
@@ -184,14 +183,6 @@ class TestConnectIntegration:
                 return_value=_writer(),
             ),
             patch(
-                "app.services.integrations.integration_checker.get_mcp_client",
-                new=AsyncMock(return_value=MagicMock()),
-            ),
-            patch(
-                "app.services.integrations.integration_checker.build_oauth_auth_url",
-                new=AsyncMock(return_value=auth_url),
-            ),
-            patch(
                 "app.services.integrations.integration_checker.build_connect_link_url",
                 new=AsyncMock(return_value=connect_url),
             ),
@@ -201,7 +192,7 @@ class TestConnectIntegration:
             )
 
         assert connect_url in result
-        assert auth_url not in result
+        assert "authorize" not in result
 
     @patch(f"{MODULE}.current_stream_writer")
     @patch(

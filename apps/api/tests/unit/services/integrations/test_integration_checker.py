@@ -11,7 +11,6 @@ from tests.integration_account_factories import make_integration_account, make_i
 from app.constants.integrations import ACCOUNT_NEEDS_RECONNECT_HINT, ConnectMode, IntegrationStatus
 from app.constants.waits import WaitCondition
 from app.db.repositories.user_integrations import user_integration_repository
-from app.helpers.mcp_helpers import get_mcp_oauth_redirect_uri
 from app.models.mcp_config import MCPConfig
 from app.services.integrations.integration_checker import (
     _standalone_mcp_auth,
@@ -25,39 +24,11 @@ from app.services.integrations.integration_resolver import ResolvedIntegration
 
 _FAKE_FRONTEND = "https://app.example.com"
 _MAGIC_LINK = "https://app.example.com/connect/abc123"
-_MCP_AUTH_URL = (
-    "https://mcp.example.com/authorize?client_id=gaia&state=xyz"
-    "&redirect_uri=https%3A%2F%2Fapi.example.com%2Fapi%2Fv1%2Fmcp%2Foauth%2Fcallback"
-)
 
 
 # The identity the status lookup is expected to be asked about.
 _USER = "user1"
 _INTEGRATION_ID = "gmail"
-
-
-@contextmanager
-def _mcp_oauth(build_url: AsyncMock) -> Generator[MagicMock]:
-    """Patch in a stand-in MCP client and the OAuth URL builder the checker calls with its token store."""
-    client = MagicMock()
-    with (
-        patch(
-            "app.services.integrations.integration_checker.get_mcp_client",
-            AsyncMock(return_value=client),
-        ),
-        patch("app.services.integrations.integration_checker.build_oauth_auth_url", build_url),
-    ):
-        yield client
-
-
-def _known_auth_url() -> AsyncMock:
-    """Return an OAuth URL builder whose provider authorization URL is known to the test."""
-    return AsyncMock(return_value=_MCP_AUTH_URL)
-
-
-def _unavailable_auth_url() -> AsyncMock:
-    """Return an OAuth URL builder whose discovery fails."""
-    return AsyncMock(side_effect=RuntimeError("discovery failed"))
 
 
 def _resolved_mcp(auth_type: str | None, integration_id: str = "posthog") -> ResolvedIntegration:
@@ -127,7 +98,6 @@ def _graph_run(
             "app.services.integrations.integration_checker.build_connect_link_url",
             AsyncMock(return_value=connect_url),
         ),
-        _mcp_oauth(_known_auth_url()),
         patch("app.services.integrations.integration_checker.settings") as mock_settings,
         patch.object(user_integration_repository, "is_expired", AsyncMock(side_effect=_is_expired)),
         patch.object(user_integration_repository, "get_for_user", AsyncMock(return_value=None)),
@@ -304,7 +274,7 @@ class TestExpiredConnectionPrompt:
             )
 
         assert "reconnect button" in ui_message
-        assert _MCP_AUTH_URL in ui_message
+        assert "do NOT include any URL" in ui_message
         card = self._card(writer)
         assert card["expired"] is True
 
@@ -314,7 +284,6 @@ class TestExpiredConnectionPrompt:
             )
 
         assert _MAGIC_LINK in bot_message
-        assert _MCP_AUTH_URL not in bot_message
         assert "reconnect" in bot_message.lower()
 
     @pytest.mark.regression
@@ -328,7 +297,6 @@ class TestExpiredConnectionPrompt:
             "The user's PostHog connection needs fresh authorization; "
             "they need to reconnect to refresh access. A reconnect button has been shown"
         ) in ui_message
-        assert _MCP_AUTH_URL in ui_message
 
         with _graph_run("bg", execution_mode="background"):
             bg_message = await request_integration_connection(
@@ -340,36 +308,22 @@ class TestExpiredConnectionPrompt:
 class TestStandaloneMcpAuthorization:
     """OAuth MCP servers give bots the connect link; token-only servers say there is no URL."""
 
-    async def test_oauth_mcp_url_is_relayed_on_ui_and_bots_get_the_connect_link(self) -> None:
-        build_url = _known_auth_url()
-        with _graph_run("ui"), _mcp_oauth(build_url) as client:
-            with patch(
-                "app.services.integrations.integration_checker.get_mcp_client",
-                AsyncMock(return_value=client),
-            ) as get_client:
-                ui_message = await request_integration_connection(
-                    "posthog", "PostHog", "user1", mode=ConnectMode.RECONNECT
-                )
-
-        # the OAuth state is minted in the requesting user's own token store
-        get_client.assert_awaited_once_with(user_id="user1")
-        build_url.assert_awaited_once_with(
-            client.token_store,
-            integration_id="posthog",
-            redirect_uri=get_mcp_oauth_redirect_uri(),
-            redirect_path="/integrations",
-        )
-        assert _MCP_AUTH_URL in ui_message
-        assert "clickable link" in ui_message
+    @pytest.mark.regression
+    async def test_the_provider_authorization_url_never_reaches_the_model(self) -> None:
+        """Regression: the model retyped Firecrawl's state-bearing URL and broke the OAuth callback."""
+        with _graph_run("ui"):
+            ui_message = await request_integration_connection(
+                "posthog", "PostHog", "user1", mode=ConnectMode.RECONNECT
+            )
+        assert "do NOT include any URL" in ui_message
+        assert "authorize" not in ui_message
 
         with _graph_run("bot"):
             bot_message = await request_integration_connection(
                 "posthog", "PostHog", "user1", mode=ConnectMode.RECONNECT
             )
-
         assert _MAGIC_LINK in bot_message
-        assert "valid for 1 hour" in bot_message
-        assert _MCP_AUTH_URL not in bot_message
+        assert "authorize" not in bot_message
 
     async def test_token_only_mcp_says_so_and_never_mints_a_connect_link(self) -> None:
         with (
@@ -404,17 +358,6 @@ class TestStandaloneMcpAuthorization:
         assert card["expired"] is True
         assert "API key" in message
         assert "no standalone authorization URL exists" in message
-
-    async def test_a_chat_app_never_mints_a_provider_url_it_will_not_send(self) -> None:
-        """The connect link starts its own OAuth flow, so building one here only parks a dead state."""
-        build_url = _unavailable_auth_url()
-        with _graph_run("bot"), _mcp_oauth(build_url):
-            message = await request_integration_connection(
-                "posthog", "PostHog", "user1", mode=ConnectMode.RECONNECT
-            )
-
-        build_url.assert_not_awaited()
-        assert _MAGIC_LINK in message
 
 
 class TestExactCopyPerBranch:
@@ -472,10 +415,8 @@ class TestExactCopyPerBranch:
             )
         assert msg == (
             "The user's PostHog connection needs fresh authorization; they need to reconnect "
-            "to refresh access. A reconnect button has been shown to the user, and a "
-            f"standalone authorization URL is available: {_MCP_AUTH_URL}. Relay that URL "
-            "verbatim as a clickable link so the user can reconnect even if the card is not "
-            "visible. "
+            "to refresh access. A reconnect button has been shown to the user, so do NOT "
+            "include any URL in your reply, the UI card handles it. Ask the user to click it. "
             "Nothing more can be done with PostHog until they do, so do not call any PostHog tool again "
             "this run; finish the rest of the task and say what is waiting on them."
         )
@@ -503,7 +444,10 @@ class TestExactCopyPerBranch:
     async def test_ui_unavailable(self) -> None:
         with (
             _graph_run("ui"),
-            _mcp_oauth(_unavailable_auth_url()),
+            patch(
+                "app.services.integrations.integration_checker.IntegrationResolver.resolve",
+                AsyncMock(side_effect=RuntimeError("resolver down")),
+            ),
         ):
             msg = await request_integration_connection(
                 "posthog", "PostHog", "user1", mode=ConnectMode.RECONNECT
@@ -548,7 +492,7 @@ class TestExactCopyPerBranch:
         )
 
     async def test_bot_gets_the_connect_link_for_an_oauth_integration(self) -> None:
-        with _graph_run("bot"), _mcp_oauth(AsyncMock(return_value=None)):
+        with _graph_run("bot"):
             msg = await request_integration_connection(
                 "posthog", "PostHog", "user1", mode=ConnectMode.RECONNECT
             )
@@ -557,19 +501,6 @@ class TestExactCopyPerBranch:
             "to refresh access. The user is on a text-only platform (no UI). Include this URL "
             "verbatim in your result so the comms agent can relay it to the user, and tell "
             f"them it is valid for 1 hour: {_MAGIC_LINK}"
-        )
-
-    async def test_ui_treats_a_missing_oauth_url_as_no_url(self) -> None:
-        with _graph_run("ui"), _mcp_oauth(AsyncMock(return_value=None)):
-            msg = await request_integration_connection(
-                "posthog", "PostHog", "user1", mode=ConnectMode.RECONNECT
-            )
-        assert msg == (
-            "The user's PostHog connection needs fresh authorization; they need to reconnect "
-            "to refresh access. A reconnect button has been shown to the user, so do NOT "
-            "include any URL in your reply, the UI card handles it. Ask the user to click it. "
-            "Nothing more can be done with PostHog until they do, so do not call any PostHog tool again "
-            "this run; finish the rest of the task and say what is waiting on them."
         )
 
 
@@ -583,16 +514,15 @@ class TestStandaloneMcpAuthClassification:
             "app.services.integrations.integration_checker.IntegrationResolver.resolve",
             AsyncMock(return_value=resolved),
         ):
-            auth = await _standalone_mcp_auth("user1", "posthog", build_url=True)
+            auth = await _standalone_mcp_auth("posthog")
         assert auth.kind == "not_mcp"
-        assert auth.url is None
 
     async def test_unknown_integration_is_not_mcp(self) -> None:
         with patch(
             "app.services.integrations.integration_checker.IntegrationResolver.resolve",
             AsyncMock(return_value=None),
         ):
-            auth = await _standalone_mcp_auth("user1", "posthog", build_url=True)
+            auth = await _standalone_mcp_auth("posthog")
         assert auth.kind == "not_mcp"
 
     async def test_mcp_without_a_config_is_not_mcp(self) -> None:
@@ -602,7 +532,7 @@ class TestStandaloneMcpAuthClassification:
             "app.services.integrations.integration_checker.IntegrationResolver.resolve",
             AsyncMock(return_value=resolved),
         ):
-            auth = await _standalone_mcp_auth("user1", "posthog", build_url=True)
+            auth = await _standalone_mcp_auth("posthog")
         assert auth.kind == "not_mcp"
 
     async def test_mcp_that_needs_no_auth_is_not_mcp(self) -> None:
@@ -612,33 +542,24 @@ class TestStandaloneMcpAuthClassification:
             "app.services.integrations.integration_checker.IntegrationResolver.resolve",
             AsyncMock(return_value=resolved),
         ):
-            auth = await _standalone_mcp_auth("user1", "posthog", build_url=True)
+            auth = await _standalone_mcp_auth("posthog")
         assert auth.kind == "not_mcp"
 
     async def test_bearer_server_is_token_only(self) -> None:
-        with (
-            patch(
-                "app.services.integrations.integration_checker.IntegrationResolver.resolve",
-                AsyncMock(return_value=_resolved_mcp("bearer")),
-            ),
-            patch("app.services.integrations.integration_checker.get_mcp_client") as get_client,
+        with patch(
+            "app.services.integrations.integration_checker.IntegrationResolver.resolve",
+            AsyncMock(return_value=_resolved_mcp("bearer")),
         ):
-            auth = await _standalone_mcp_auth("user1", "posthog", build_url=True)
+            auth = await _standalone_mcp_auth("posthog")
         assert auth.kind == "token_only"
-        get_client.assert_not_awaited()
 
-    async def test_oauth_without_building_the_url_stays_oauth(self) -> None:
-        with (
-            patch(
-                "app.services.integrations.integration_checker.IntegrationResolver.resolve",
-                AsyncMock(return_value=_resolved_mcp("oauth")),
-            ),
-            patch("app.services.integrations.integration_checker.get_mcp_client") as get_client,
+    async def test_oauth_server_is_oauth(self) -> None:
+        with patch(
+            "app.services.integrations.integration_checker.IntegrationResolver.resolve",
+            AsyncMock(return_value=_resolved_mcp("oauth")),
         ):
-            auth = await _standalone_mcp_auth("user1", "posthog", build_url=False)
+            auth = await _standalone_mcp_auth("posthog")
         assert auth.kind == "oauth"
-        assert auth.url is None
-        get_client.assert_not_awaited()
 
     async def test_discovery_failure_is_unavailable_and_logged(self) -> None:
         with (
@@ -648,10 +569,10 @@ class TestStandaloneMcpAuthClassification:
             ),
             patch("app.services.integrations.integration_checker.log.warning") as warning,
         ):
-            auth = await _standalone_mcp_auth("user1", "posthog", build_url=True)
+            auth = await _standalone_mcp_auth("posthog")
         assert auth.kind == "unavailable"
         warning.assert_called_once_with(
-            "MCP standalone authorization URL unavailable",
+            "MCP integration sign-in unavailable",
             integration_id="posthog",
             error_type="RuntimeError",
             error="boom",
