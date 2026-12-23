@@ -265,6 +265,10 @@ class TestSplitForCaption:
         assert all(len(p) <= 100 for p in parts)
         assert " ".join(parts).split() == text.split()
 
+    @pytest.mark.regression
+    def test_a_word_longer_than_the_limit_is_cut_to_fit(self) -> None:
+        assert split_for_caption("a bbbbbbbbb c", limit=4) == ["a", "bbbb", "bbbb", "b c"]
+
     def test_words_are_packed_greedily_into_each_follow_up(self) -> None:
         assert split_for_caption("aa bb cc dd ee", limit=8) == ["aa bb cc", "dd ee"]
 
