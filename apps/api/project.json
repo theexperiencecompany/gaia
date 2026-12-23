@@ -258,13 +258,12 @@
     "db-lint": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "bash scripts/ci/test-services.sh exec -- bash scripts/dev/db-gates.sh lint",
+        "command": "bash scripts/dev/db-gates.sh lint",
         "env": {
           "LOG_LEVEL": "ERROR"
         }
       },
       "cache": false,
-      "parallelism": false,
       "inputs": [
         "dbSchema",
         {
@@ -275,7 +274,6 @@
         "ci": {
           "job": "lint-python",
           "check": "db-lint",
-          "shares": "test-services",
           "area": "contracts"
         }
       }

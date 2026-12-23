@@ -1,10 +1,7 @@
 name: Restore Next.js build cache
 description: >
   Persist apps/web/.next/cache across runs so `next build` compiles warm.
-  Single source of truth for the cache key — used by ci.yml (ts-build-test),
-  deploy-web.yml (build) and desktop-pr-build.yml (prepare). The runner is
-  thrown away after the job, so the cache travels through actions/cache
-  (measured 3m45s restore).
+  Used by web-build.yml, the one job that builds the website.
 
 runs:
   using: composite

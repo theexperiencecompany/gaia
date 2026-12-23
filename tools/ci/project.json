@@ -984,7 +984,7 @@
       ],
       "metadata": {
         "ci": {
-          "job": "lint-mixed",
+          "job": "test-harness",
           "check": "harness-tests",
           "area": "tests"
         }
@@ -1211,8 +1211,7 @@
       "metadata": {
         "ci": {
           "events": ["merge_group", "push", "workflow_dispatch"],
-          "job": "web-build",
-          "local": "pnpm --filter ./apps/web cf:build, then bash scripts/ci/smoke-worker.sh (boots the worker in workerd)"
+          "job": "web-build"
         }
       }
     },

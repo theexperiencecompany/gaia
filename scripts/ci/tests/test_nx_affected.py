@@ -154,7 +154,7 @@ def test_a_task_that_rewrites_tracked_files_runs_before_the_rest() -> None:
 def test_checks_sharing_the_services_take_turns_beside_the_rest(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    gates = ["api:db-check", "api:db-lint"]
+    gates = ["api:db-check", "api:db-splinter"]
     beside = threading.Barrier(2, timeout=10)
     running: list[str] = []
     overlapped: list[str] = []
@@ -191,7 +191,7 @@ def test_every_check_that_takes_the_test_services_shares_them() -> None:
     checks = {task: check for task, check in nx_affected.checks().items() if task in takes}
 
     assert {task for task, check in checks.items() if check.shares != "test-services"} == set()
-    assert len(checks) >= 6
+    assert len(checks) >= 5
 
 
 def test_a_one_command_check_starts_in_its_directory_without_nx() -> None:
