@@ -12,7 +12,7 @@ list that opens the request (docs/llm-cache-measurements.md).
 
 from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
 import re
-from typing import Literal, cast, override
+from typing import Literal, NotRequired, TypedDict, cast, override
 from urllib.parse import urlparse
 
 from langchain_core.callbacks import AsyncCallbackManagerForLLMRun, CallbackManagerForLLMRun
@@ -32,11 +32,6 @@ _Phase = Literal["commentary", "final_answer"]
 
 #: The major and minor version a GPT model id opens with ("gpt-6-luna", "gpt-5.6-luna").
 _GPT_VERSION = re.compile(r"gpt-(\d+)(?:\.(\d+))?")
-#: Marks the end of the prefix every user shares. Kept 12 hours: it changes only on a deploy, so
-#: one write at 2.5x input replaces one at 1.25x after every half hour without a call.
-_CACHE_BREAKPOINT: JsonValue = {"mode": "explicit", "ttl": "12h"}
-#: Key of the block that holds a message's place in the input until its loaded tools go there.
-_TOOLS_LOADED_HERE = "tools_loaded_here"
 
 
 def is_openai_host(base_url: str | None) -> bool:
@@ -48,8 +43,53 @@ def _takes_breakpoints(model: str) -> bool:
     version = _GPT_VERSION.match(model)
     return (
         version is not None
-        and (int(version[1]), int(version[2] or 0)) >= OPENAI_BREAKPOINT_MIN_VERSION
+        # Equivalent under mutation: no major version's first release is the oldest that takes one.
+        and (int(version[1]), int(version[2] or 0))  # pragma: no mutate
+        >= OPENAI_BREAKPOINT_MIN_VERSION
     )
+
+
+class _CacheBreakpoint(TypedDict):
+    """Where a request may be read back from the prompt cache, and for how long."""
+
+    mode: Literal["explicit"]
+    ttl: Literal["12h"]
+
+
+class _OfferedTool(TypedDict, total=False):
+    """A tool as a request declares it; only its name is read here."""
+
+    name: str
+
+
+class _InputBlock(TypedDict, total=False):
+    """One content block of an input item; tools_loaded_here marks a stand-in and never leaves this module."""
+
+    type: str
+    text: str
+    prompt_cache_breakpoint: _CacheBreakpoint
+    tools_loaded_here: list[str]
+
+
+class _InputItem(TypedDict, total=False):
+    """One entry of a request's input: a message, or tools offered from that point on."""
+
+    type: str
+    role: str
+    content: str | list[_InputBlock]
+    tools: list[_OfferedTool]
+
+
+class _Opening(TypedDict):
+    """The parts of a request the prompt cache matches first, and this module shapes."""
+
+    input: list[_InputItem]
+    tools: NotRequired[list[_OfferedTool]]
+
+
+#: Marks the end of the prefix every user shares. Kept 12 hours: it changes only on a deploy, so
+#: one write at 2.5x input replaces one at 1.25x after every half hour without a call.
+_CACHE_BREAKPOINT: _CacheBreakpoint = {"mode": "explicit", "ttl": "12h"}
 
 
 def _with_tool_places(
@@ -65,35 +105,27 @@ def _with_tool_places(
         placed.append(message)
         names = [name for name, message_id in placements.items() if message_id == message.id]
         if names:
-            block: dict[str, object] = {"type": "input_text", _TOOLS_LOADED_HERE: names}
-            placed.append(SystemMessage(content=[block]))
+            block: _InputBlock = {"type": "input_text", "tools_loaded_here": names}
+            placed.append(SystemMessage(content=[{**block}]))
     return placed
 
 
-def _items(value: JsonValue) -> list[JsonValue]:
-    return value if isinstance(value, list) else []
-
-
-def _loaded_here(item: JsonValue) -> list[str] | None:
+def _loaded_here(item: _InputItem) -> list[str] | None:
     """Return the tool names a stand-in holds, or None for any other input item."""
-    blocks = _items(item.get("content")) if isinstance(item, dict) else []
-    if not blocks or not isinstance(blocks[0], dict) or _TOOLS_LOADED_HERE not in blocks[0]:
+    content = item.get("content")
+    if not content or isinstance(content, str):
         return None
-    return [name for name in _items(blocks[0][_TOOLS_LOADED_HERE]) if isinstance(name, str)]
+    opening: _InputBlock = content[0]
+    return opening.get("tools_loaded_here")
 
 
-def _tool_name(tool: JsonValue) -> str | None:
-    name = tool.get("name") if isinstance(tool, dict) else None
-    return name if isinstance(name, str) else None
-
-
-def _place_loaded_tools(payload: dict[str, JsonValue]) -> None:
+def _place_loaded_tools(request: _Opening) -> None:
     """Move each tool a stand-in names out of the tools list, to that stand-in's place in the input."""
-    offered = _items(payload.get("tools"))
-    by_name = {_tool_name(tool): tool for tool in offered}
+    offered: list[_OfferedTool] = request.get("tools", [])
+    by_name = {tool.get("name"): tool for tool in offered}
     moved: set[str | None] = set()
-    shaped: list[JsonValue] = []
-    for item in _items(payload["input"]):
+    shaped: list[_InputItem] = []
+    for item in request["input"]:
         names = _loaded_here(item)
         if names is None:
             shaped.append(item)
@@ -103,29 +135,22 @@ def _place_loaded_tools(payload: dict[str, JsonValue]) -> None:
             tools = [by_name[name] for name in loaded]
             shaped.append({"type": "additional_tools", "role": "developer", "tools": tools})
             moved.update(loaded)
-    payload["input"] = shaped
+    request["input"] = shaped
     if moved:
-        payload["tools"] = [tool for tool in offered if _tool_name(tool) not in moved]
+        request["tools"] = [tool for tool in offered if tool.get("name") not in moved]
 
 
-def _end_shared_prefix(payload: dict[str, JsonValue]) -> None:
+def _end_shared_prefix(request: _Opening) -> None:
     """Mark the end of the leading system message, the last thing every user's request shares."""
-    items = _items(payload["input"])
-    first = items[0] if items else None
-    if not isinstance(first, dict) or first.get("role") != "system":
+    items = request["input"]
+    if not items:
         return
-    content = first.get("content")
-    if isinstance(content, str) and content:
-        items[0] = {
-            **first,
-            "content": [
-                {
-                    "type": "input_text",
-                    "text": content,
-                    "prompt_cache_breakpoint": _CACHE_BREAKPOINT,
-                }
-            ],
-        }
+    first: _InputItem = items[0]
+    prompt = first.get("content")
+    if first.get("role") == "system" and isinstance(prompt, str) and prompt:
+        first["content"] = [
+            {"type": "input_text", "text": prompt, "prompt_cache_breakpoint": _CACHE_BREAKPOINT}
+        ]
 
 
 class _TextBlock(BaseModel):
@@ -263,10 +288,12 @@ class ChatOpenAIDirect(ChatOpenAI):
         payload = cast(
             "dict[str, JsonValue]", super()._get_request_payload(messages, stop=stop, **kwargs)
         )
+        # cast: the same body, by the parts of its declared shape the cache matches on.
+        opening = cast("_Opening", payload)
         if tool_placements:
-            _place_loaded_tools(payload)
+            _place_loaded_tools(opening)
         if self.marks_shared_prefix:
-            _end_shared_prefix(payload)
+            _end_shared_prefix(opening)
         if self.reasoning is not None:
             # The lane's reasoning replaces comms' effort; a thinking model rejects temperature,
             # and its reasoning tokens count against the cap.

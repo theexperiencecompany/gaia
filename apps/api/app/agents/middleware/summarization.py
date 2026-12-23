@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from datetime import UTC, datetime
 import json
-from typing import Any, Literal, TypedDict, cast, override
+from typing import Literal, TypedDict, cast, override
 from uuid import uuid4
 
 from langchain.agents.middleware import SummarizationMiddleware
@@ -31,6 +31,7 @@ from langchain_core.messages import (
     ToolCall,
     ToolMessage,
 )
+from langchain_core.messages.ai import OutputTokenDetails, UsageMetadata
 from langchain_core.messages.utils import count_tokens_approximately
 from langchain_core.runnables import RunnableConfig, ensure_config
 from langchain_core.runnables.config import merge_configs
@@ -136,23 +137,22 @@ class ArchivedMessage(TypedDict, total=False):
 _SUMMARY_METADATA: RunnableConfig = {"metadata": {"lc_source": SUMMARY_SOURCE}}
 
 
-def _is_encrypted_reasoning(block: object) -> bool:
-    return (
-        isinstance(block, dict)
-        and block.get("type") == "reasoning"
-        and "encrypted_content" in block
-    )
-
-
-def _without_encrypted_reasoning(message: MessageLikeRepresentation) -> tuple[Any, int]:
+def _without_encrypted_reasoning(
+    message: MessageLikeRepresentation,
+) -> tuple[MessageLikeRepresentation, int]:
     """Return message less its encrypted reasoning, and the tokens that reasoning is billed as.
 
     The whole message and zero when it carries none, or its provider reported no count.
     """
     if not isinstance(message, AIMessage) or not isinstance(message.content, list):
         return message, 0
-    shown = [block for block in message.content if not _is_encrypted_reasoning(block)]
-    details = (message.usage_metadata or {}).get("output_token_details") or {}
+    shown = [
+        block
+        for block in message.content
+        if not (isinstance(block, dict) and "encrypted_content" in block)
+    ]
+    usage: UsageMetadata | None = message.usage_metadata
+    details: OutputTokenDetails = usage.get("output_token_details", {}) if usage else {}
     billed = details.get("reasoning")
     if billed is None or len(shown) == len(message.content):
         return message, 0
@@ -167,9 +167,8 @@ def _count_history_tokens(messages: Iterable[MessageLikeRepresentation]) -> int:
     scaled by the reported usage, which covers the whole request, tools included.
     """
     counted = [_without_encrypted_reasoning(message) for message in messages]
-    return count_tokens_approximately(
-        [message for message, _ in counted], use_usage_metadata_scaling=False
-    ) + sum(billed for _, billed in counted)
+    shown = count_tokens_approximately([message for message, _ in counted])
+    return shown + sum(billed for _, billed in counted)
 
 
 class WorkspaceArchivingSummarizationMiddleware(SummarizationMiddleware):
@@ -242,7 +241,7 @@ class WorkspaceArchivingSummarizationMiddleware(SummarizationMiddleware):
         thread = [*leading, *past]
         # Steps toward the request the whole thread is on, which may sit past the fold.
         request = _running_request(conversation)
-        has_progress = bool(request) and request.start <= last
+        has_progress = bool(request) and request.start < len(past)
         ask = _summary_request(past, folded, has_progress=has_progress)
         summary_text = await self._asummarize(
             [*thread, HumanMessage(content=ask)],
@@ -292,7 +291,9 @@ class WorkspaceArchivingSummarizationMiddleware(SummarizationMiddleware):
             return cut
         budget = int(limit * SUMMARY_INPUT_BUDGET_FRACTION)
         used = self.token_counter([*leading, HumanMessage(content=CONVERSATION_SUMMARY_PROMPT)])
-        fitting = 0
+        # Equivalent under mutation: a conversation never opens on a tool result, so its first
+        # message sets this before it is read.
+        fitting = 0  # pragma: no mutate
         for index, message in enumerate(conversation[:cut]):
             if not isinstance(message, ToolMessage):
                 fitting = index

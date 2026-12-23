@@ -17,7 +17,7 @@ import re
 import time
 from types import SimpleNamespace
 from typing import Any, cast
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from langchain.agents import create_agent
 from langchain.agents.middleware.types import AgentState
@@ -866,6 +866,19 @@ async def test_the_summary_request_is_the_thread_itself_then_one_ask() -> None:
     assert model.call_metadata[0]["lc_source"] == SUMMARY_SOURCE
 
 
+async def test_the_summary_call_runs_under_the_runs_config_booked_as_a_fold() -> None:
+    mw = _middleware(trigger=("messages", 4), keep=("messages", 1), archive=None)
+    answer = AsyncMock(return_value=AIMessage("the record"))
+
+    with patch.object(summarization_module, "ainvoke_llm", answer):
+        await mw.afold({"messages": _humans(6)}, _config(user_id="u1"))
+
+    assert answer.await_args is not None
+    called = answer.await_args.kwargs
+    assert called["config"]["configurable"] == {"user_id": "u1"}
+    assert called["label"] == "history_fold"
+
+
 async def test_the_summary_is_a_record_of_the_past_not_a_plan() -> None:
     # Regression: LangChain's default prompt asks for SESSION INTENT and NEXT STEPS,
     # framing summarized history as the goal; the running work is in the kept tail.
@@ -881,6 +894,31 @@ async def test_the_summary_is_a_record_of_the_past_not_a_plan() -> None:
     for task_framing in ("SESSION INTENT", "NEXT STEPS", "What should you do next"):
         assert task_framing not in ask
     assert "\u2014" not in ask and "\u2013" not in ask
+
+
+async def test_a_fold_that_keeps_nothing_beside_it_asks_with_the_prompt_alone() -> None:
+    model = _recording_model()
+    mw = _middleware(model=model, trigger=("messages", 4), keep=("messages", 1), archive=None)
+
+    await mw.afold({"messages": _replies(6)}, _config())
+
+    assert model.prompts == [CONVERSATION_SUMMARY_PROMPT.format(kept="", progress="")]
+
+
+async def test_the_messages_that_stay_are_named_one_a_line() -> None:
+    model = _recording_model()
+    mw = _middleware(model=model, trigger=("messages", 4), keep=("messages", 1), archive=None)
+    verbatim = ["h0", "a0"]
+    history: list[AnyMessage] = [
+        HumanMessage("first words", id="h0"),
+        AIMessage("their answer", id="a0"),
+        *_replies(6),
+    ]
+
+    state = cast("AgentState[object]", {"messages": history, "verbatim_message_ids": verbatim})
+    await mw.afold(state, _config())
+
+    assert '\n- "first words"\n- "their answer"' in _kept_openings(model.prompts[0])
 
 
 async def test_a_run_folds_on_the_model_its_own_request_was_bound_to() -> None:
@@ -1463,6 +1501,15 @@ async def test_a_fold_that_would_free_less_than_it_keeps_waits_for_more() -> Non
     assert len(model.threads) == 1
 
 
+@pytest.mark.parametrize(("old_steps", "folds"), [(2, True), (1, False)])
+async def test_a_fold_goes_ahead_once_it_frees_what_it_keeps(old_steps: int, folds: bool) -> None:
+    mw = _middleware(trigger=("tokens", 1), keep=("tokens", 2), archive=None)
+
+    result = await mw.afold({"messages": _replies(old_steps + 2)}, _config())
+
+    assert (result is not None) is folds
+
+
 def _thought(reasoning_tokens: int | None, blob_chars: int = 40_000) -> AIMessage:
     """Build a reply that thought, as OpenAI's Responses API returns it with storage off."""
     details = {} if reasoning_tokens is None else {"reasoning": reasoning_tokens}
@@ -1495,12 +1542,23 @@ def test_a_thought_counts_as_the_tokens_it_was_billed_not_as_its_encrypted_text(
     assert mw.should_fold({"messages": [_thought(5_000)]}) is True
 
 
-def test_a_thought_with_no_reported_count_is_estimated_from_its_text() -> None:
+@pytest.mark.parametrize(
+    "message",
+    [
+        pytest.param(_thought(None), id="a thought with no reported count"),
+        pytest.param(AIMessage([{"type": "text", "text": "plain words"}]), id="blocks, no thought"),
+        pytest.param(HumanMessage([{"type": "text", "text": "a question"}]), id="a user's blocks"),
+        pytest.param(AIMessage("plain words"), id="plain text"),
+    ],
+)
+def test_a_message_without_a_billed_thought_counts_as_langchain_counts_it(
+    message: AnyMessage,
+) -> None:
     mw = WorkspaceArchivingSummarizationMiddleware(
         model=_model(), trigger=("tokens", 5_000), keep=("tokens", 1_000)
     )
 
-    assert mw.token_counter([_thought(None)]) > 10_000
+    assert mw.token_counter([message]) == count_tokens_approximately([message])
 
 
 async def test_a_folded_turn_s_recall_and_clock_fold_with_it() -> None:

@@ -168,6 +168,7 @@ class RecordedResponsesApi:
             stream_usage=True,
             max_retries=0,
             api_key=SecretStr("sk-test"),
+            http_client=httpx.Client(transport=httpx.MockTransport(self._reply)),
             http_async_client=httpx.AsyncClient(transport=httpx.MockTransport(self._reply)),
         )
         llm.profile = {"max_input_tokens": DEFAULT_MAX_TOKENS}

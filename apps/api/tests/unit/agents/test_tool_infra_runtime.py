@@ -542,7 +542,7 @@ async def test_a_tool_registered_after_the_spawn_graph_was_built_can_still_be_ca
     assert set(tools) == {"vfs_read", "normal_tool", FINISH_TASK_NAME}
     assert len(tools) == 3
     assert "spawn_subagent" not in tools
-    with pytest.raises(KeyError):
+    with pytest.raises(KeyError, match="spawn_subagent"):
         tools["spawn_subagent"]
 
 

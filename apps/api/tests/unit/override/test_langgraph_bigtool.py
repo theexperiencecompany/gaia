@@ -11,12 +11,14 @@ from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
 
 import fakeredis
 import httpx
+from langchain.agents.middleware.types import AgentMiddleware
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import (
     AIMessage,
     AnyMessage,
     BaseMessage,
     HumanMessage,
+    SystemMessage,
     ToolCall,
     ToolMessage,
 )
@@ -29,6 +31,7 @@ from langgraph._internal._config import DEFAULT_RECURSION_LIMIT
 from langgraph._internal._runnable import RunnableCallable
 from langgraph.graph import END, StateGraph
 from langgraph.store.base import BaseStore
+from langgraph.store.memory import InMemoryStore
 from langgraph.types import Send
 from openai import RateLimitError
 from pydantic import SecretStr, ValidationError
@@ -52,6 +55,7 @@ from app.constants.llm import (
     LANE_FIELD_ID,
     LLM_LABEL_METADATA_KEY,
     LLM_RETRY_MAX_ATTEMPTS,
+    OPENAI_AGENT_MODEL_NAME,
     OPENAI_PROMPT_CACHE_KEY_MAX_CHARS,
     RECURSION_WRAPUP_MIN_STEPS,
     RECURSION_WRAPUP_REMAINING_FRACTION,
@@ -60,6 +64,7 @@ from app.constants.llm import (
 )
 from app.models.agent_models import AgentConfigurable
 from app.models.workflow_execution_models import RecordedCall
+from app.override.langgraph_bigtool import create_agent as create_agent_module
 from app.override.langgraph_bigtool.agent_config import (
     AgentConfig,
     HookConfig,
@@ -98,6 +103,7 @@ from app.override.langgraph_bigtool.create_agent import (
 )
 from app.override.langgraph_bigtool.utils import RetrieveToolsResult, State
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
+from tests._harness.openai_responses import RecordedResponsesApi
 from tests.helpers import last_await, present
 
 # ---------------------------------------------------------------------------
@@ -2023,6 +2029,7 @@ class TestLoadedToolPlacement:
 
     THREAD: ClassVar[list[AnyMessage]] = [
         HumanMessage(content="go", id="ask"),
+        AIMessage(content="on it", id="reply"),
         ToolMessage(content="loaded", tool_call_id="c1", id="result"),
     ]
 
@@ -2066,6 +2073,152 @@ class TestLoadedToolPlacement:
         state = _make_state(messages=self.THREAD, selected_tool_ids=["late_tool"])
 
         assert _place_loaded_tools(self._deps(), state) == {"late_tool": "result"}
+
+
+def _loading_step() -> list[AnyMessage]:
+    """Return a thread whose second step loaded late_tool, as the checkpoint holds it."""
+    call = AIMessage(
+        content="",
+        id="call",
+        tool_calls=[{"name": "retrieve_tools", "args": {}, "id": "c1"}],
+    )
+    return [
+        SystemMessage(content="static rules", id="static"),
+        HumanMessage(content="go", id="ask"),
+        call,
+        ToolMessage(content="Bound late_tool", tool_call_id="c1", id="result"),
+    ]
+
+
+def _offered(body: Mapping[str, Any]) -> tuple[list[str], list[tuple[int, list[str]]]]:
+    """Return the tools a request opens with, and those it offers mid-thread with their place in the input."""
+    placed = [
+        (place, [tool["name"] for tool in item["tools"]])
+        for place, item in enumerate(body["input"])
+        if item.get("type") == "additional_tools"
+    ]
+    return [tool["name"] for tool in body["tools"]], placed
+
+
+class _KeepsModelAt(AgentMiddleware[Any, Any]):
+    """Keeps the run's own model as bound to its request ending two messages before this one."""
+
+    def __init__(self, ends_at: int) -> None:
+        super().__init__()
+        self._ends_at = ends_at
+        self.model: Any = None
+
+    async def abefore_model(self, state: Any, runtime: Any) -> None:
+        self.model = runtime.model_at(state["messages"][: self._ends_at])
+
+
+class TestALoadedToolIsSentWhereItWasLoaded:
+    """The request the model node really sends, through the direct OpenAI client."""
+
+    REGISTRY: ClassVar[dict[str, BaseTool]] = _make_tool_registry(
+        dummy_tool_a, late_tool, later_tool
+    )
+
+    def _node(
+        self, api: RecordedResponsesApi, *middleware: AgentMiddleware[Any, Any]
+    ) -> _ModelNode:
+        return _agent_runnable(
+            create_agent(
+                api.model(),
+                self.REGISTRY,
+                tools_config=_BINDS_TOOL_A,
+                agent_config=AgentConfig(middleware=list(middleware) or None),
+            )
+        )
+
+    @pytest.mark.parametrize("entry", ["sync", "async"])
+    async def test_the_opening_tools_never_change_and_the_place_is_checkpointed(
+        self, entry: str
+    ) -> None:
+        api = RecordedResponsesApi(["Done."])
+        state = _make_state(messages=_loading_step(), selected_tool_ids=["late_tool"])
+        node, config, store = self._node(api), _make_config(), InMemoryStore()
+
+        update = (
+            node.func(state, config, store=store)
+            if entry == "sync"
+            else await node.afunc(state, config, store=store)
+        )
+
+        assert _offered(api.bodies[0]) == (["dummy_tool_a"], [(4, ["late_tool"])])
+        assert update["tool_placements"] == {"late_tool": "result"}
+
+    @pytest.mark.parametrize("entry", ["sync", "async"])
+    async def test_a_fallback_onto_openai_is_told_the_same_places(self, entry: str) -> None:
+        """The primary cannot take a placed tool; the lane it falls back to can."""
+        api = RecordedResponsesApi(["Done."])
+        state = _make_state(messages=_loading_step(), selected_tool_ids=["late_tool"])
+        node, store = self._node(api), InMemoryStore()
+        config = _make_config(**{LANE_FIELD_ID: _openrouter_lane().to_configurable()})
+        reply = AIMessage(content="ok")
+        with (
+            patch.object(
+                lane_module,
+                "chat_route",
+                lambda _current: (LLMProviderName.OPENAI, OPENAI_AGENT_MODEL_NAME),
+            ),
+            patch.object(create_agent_module, "invoke_llm", return_value=reply) as called,
+            patch.object(
+                create_agent_module, "ainvoke_llm", AsyncMock(return_value=reply)
+            ) as acalled,
+        ):
+            if entry == "sync":
+                node.func(state, config, store=store)
+            else:
+                await node.afunc(state, config, store=store)
+
+        call = called.call_args if entry == "sync" else acalled.await_args
+        assert call is not None
+        await call.kwargs["fallback"]().ainvoke(state["messages"])
+        assert _offered(api.bodies[0]) == (["dummy_tool_a"], [(4, ["late_tool"])])
+
+    async def test_middleware_gets_the_run_s_model_as_an_earlier_request_was_bound(self) -> None:
+        """A fold sends the summary ask on it: the same tools and places, and none callable."""
+        api = RecordedResponsesApi(["Done."])
+        keeps = _KeepsModelAt(ends_at=4)
+        thread = [*_loading_step(), AIMessage(content="more", id="more")]
+        state = {
+            **_make_state(messages=thread, selected_tool_ids=["late_tool", "later_tool"]),
+            "tool_placements": {"late_tool": "result", "later_tool": "more"},
+        }
+
+        await self._node(api, keeps).afunc(
+            cast("State", state), _make_config(), store=InMemoryStore()
+        )
+        await keeps.model.ainvoke(thread[:4])
+
+        request, fold = api.bodies
+        assert _offered(request)[1] == [(4, ["late_tool"]), (6, ["later_tool"])]
+        assert _offered(fold) == (["dummy_tool_a"], [(4, ["late_tool"])])
+        assert fold["tool_choice"] == "none"
+        assert "tool_choice" not in request
+
+    async def test_that_model_carries_the_agents_own_session_key(self) -> None:
+        """On OpenRouter the key is what finds the run's cache, so a fold must send it too."""
+        llm = _make_openrouter_wire_llm()
+        keeps = _KeepsModelAt(ends_at=1)
+        builder = create_agent(
+            llm,
+            self.REGISTRY,
+            agent_config=AgentConfig(agent_name="executor_agent", middleware=[keeps]),
+            tools_config=_BINDS_TOOL_A,
+        )
+        config = _make_config(session_id="conv-1")
+
+        await _agent_runnable(builder).afunc(
+            _make_state(messages=[HumanMessage(content="go", id="ask")]),
+            config,
+            store=InMemoryStore(),
+        )
+
+        bound = llm.with_config.return_value.bind_tools.return_value
+        keys = [call.kwargs for call in bound.bind.call_args_list]
+        assert keys == [{"session_id": "conv-1-executor_agent"}] * 2
 
 
 class TestLogMessagePreviewDirect:
