@@ -490,7 +490,7 @@
     "types": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "uv run --project apps/api --frozen --group backend --group dev ty check --output-format concise --extra-search-path scripts/ci --extra-search-path scripts/test scripts/ci scripts/test tools --exclude tools/db-migration --exclude tools/llm-stub && uv run --project apps/api --frozen --group backend --group dev ty check --output-format concise --extra-search-path tools/llm-stub tools/llm-stub"
+        "command": "uv run --project apps/api --frozen --group backend --group dev ty check --output-format concise --extra-search-path scripts/ci --extra-search-path scripts/test scripts/ci scripts/test tools --exclude tools/llm-stub && uv run --project apps/api --frozen --group backend --group dev ty check --output-format concise --extra-search-path tools/llm-stub tools/llm-stub"
       },
       "cache": false,
       "inputs": [

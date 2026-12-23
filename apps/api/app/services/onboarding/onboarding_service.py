@@ -4,7 +4,6 @@ from fastapi import HTTPException
 
 from app.constants.log_tags import LogTag
 from app.db.repositories.conversations import conversation_repository
-from app.db.repositories.todos import todo_repository
 from app.db.repositories.user_integrations import user_integration_repository
 from app.db.repositories.users import user_repository
 from app.db.unit_of_work import unit_of_work
@@ -36,9 +35,8 @@ from app.services.onboarding.first_question import (
 )
 from app.services.onboarding.intelligence_job import abort_active_intelligence_job
 from app.services.platform_link_service import linked_platforms_of
-from app.services.system_workflows.provisioner import provision_briefing_workflows
+from app.services.system_workflows.provisioner import provision_briefing_tasks
 from app.services.user_timezone import set_user_timezone
-from app.services.workflow.service import WorkflowService
 from app.utils.auth_utils import with_local_onboarding_completed
 from app.utils.background_tasks import spawn_background_task
 from shared.py.analytics import Dedupe, UserId
@@ -68,6 +66,25 @@ def _onboarding_user(user: UserDocument) -> OnboardingUser:
     return OnboardingUser(user_id=user.id, onboarding=_onboarding_status(user))
 
 
+@unit_of_work
+async def _store_answers(
+    user_id: str, preferences: OnboardingPreferences, timezone: str | None
+) -> UserDocument | None:
+    """Complete the user's onboarding on their clock; None when a request before this one did.
+
+    The gate is the repository's: only the request that creates the onboarding row wins.
+    """
+    completed = await user_repository.complete_onboarding(
+        user_id,
+        phase=OnboardingPhase.COMPLETED,
+        bio_status=BioStatus.PENDING,
+        preferences=preferences,
+    )
+    if completed is not None and timezone:
+        await set_user_timezone(user_id, timezone)
+    return completed
+
+
 async def complete_onboarding(
     user_id: str,
     onboarding_data: OnboardingRequest,
@@ -89,14 +106,7 @@ async def complete_onboarding(
             response_style="casual",  # Default response style
         )
 
-        # Atomic gate inside the repository: only the request that creates the
-        # `onboarding` subdoc wins; concurrent POSTs and replays get None.
-        updated_user = await user_repository.complete_onboarding(
-            user_id,
-            phase=OnboardingPhase.COMPLETED,
-            bio_status=BioStatus.PENDING,
-            preferences=preferences,
-        )
+        updated_user = await _store_answers(user_id, preferences, onboarding_data.timezone)
 
         if updated_user is None:
             existing = await user_repository.get(user_id)
@@ -108,11 +118,8 @@ async def complete_onboarding(
                 phase=existing.onboarding.phase if existing.onboarding else None,
             )
             # A first submit that died after its completion write left no briefs; this is idempotent.
-            await provision_briefing_workflows(user_id)
+            await provision_briefing_tasks(user_id)
             return _onboarding_user(existing)
-
-        if onboarding_data.timezone:
-            await set_user_timezone(user_id, onboarding_data.timezone)
 
         # The wizard submits only once the chosen platform's link has landed
         # (or the user went on without one), so the link is on this document.
@@ -136,7 +143,7 @@ async def complete_onboarding(
         )
         # Every new user gets the daily brief and the weekly digest, on the
         # timezone and quiet hours the completion write just stored.
-        await provision_briefing_workflows(user_id)
+        await provision_briefing_tasks(user_id)
 
         stored = updated_user.onboarding.preferences if updated_user.onboarding else None
         seeded_user = await _seed_first_conversation(
@@ -367,10 +374,7 @@ async def reset_onboarding(
         )
 
     onboarding = user.onboarding or OnboardingSubdocument()
-    # Legacy state: users who ran the pre-relocation onboarding still carry the
-    # workflows it generated and the conversation it seeded. Nothing writes
-    # either any more, but a reset must still clear them.
-    workflow_ids: list[str] = onboarding.suggested_workflows
+    # Users who ran the first onboarding still carry the conversation it seeded.
     seeded_conversation_ids: list[str] = [
         cid
         for cid in (
@@ -381,31 +385,13 @@ async def reset_onboarding(
         if cid
     ]
 
-    workflows_deleted = 0
-    for wf_id in workflow_ids:
-        try:
-            # Use the service (not a direct delete) so scheduled executions
-            # and Composio triggers are cleaned up too.
-            deleted = await WorkflowService.delete_workflow(str(wf_id), user_id)
-            if deleted:
-                workflows_deleted += 1
-        except Exception as e:
-            log.warning(
-                f"{LogTag.ONBOARDING} reset_onboarding failed to delete workflow",
-                wf_id=wf_id,
-                error=str(e),
-                error_type=type(e).__name__,
-                user_id=user_id,
-            )
-
     integrations_disconnected = (
         0 if keep_connections else await _disconnect_user_integrations(user_id)
     )
     memories_cleared = 0 if keep_connections else await _clear_user_memories(user_id)
 
     @unit_of_work
-    async def delete_seeded() -> tuple[int, int, int]:
-        todos = await todo_repository.delete_onboarding_todos(user_id)
+    async def delete_seeded() -> tuple[int, int]:
         conversations = 0
         for conversation_id in seeded_conversation_ids:
             conversations += int(
@@ -413,12 +399,10 @@ async def reset_onboarding(
             )
         demos = await conversation_repository.delete_onboarding_demos(user_id)
         await user_repository.reset_onboarding(user_id)
-        return todos, conversations, demos
+        return conversations, demos
 
-    todos_deleted, conversation_deleted, demo_conversations_deleted = await delete_seeded()
+    conversation_deleted, demo_conversations_deleted = await delete_seeded()
     counts = OnboardingResetCounts(
-        workflows_deleted=workflows_deleted,
-        todos_deleted=todos_deleted,
         conversation_deleted=conversation_deleted,
         demo_conversations_deleted=demo_conversations_deleted,
         integrations_disconnected=integrations_disconnected,

@@ -13,7 +13,6 @@ import {
   serverDataOrNull,
   sharedAcrossBuild,
 } from "@/lib/api/server";
-import type { CommunityWorkflow } from "@/types/features/workflowTypes";
 
 /** The community endpoint caps `limit` at 100. */
 const COMMUNITY_PAGE_SIZE = 100;
@@ -100,24 +99,6 @@ export const getAllCommunityIntegrations = sharedAcrossBuild(
       if (items.length < COMMUNITY_PAGE_SIZE || all.length >= page.total)
         return all;
     }
-  },
-);
-
-/** Community workflows that use an integration. */
-export const getIntegrationWorkflows = sharedAcrossBuild(
-  async (
-    integrationId: string,
-    limit: number,
-  ): Promise<CommunityWorkflow[]> => {
-    const client = serverApi();
-    if (!client) return [];
-    const result = await client.GET(
-      "/api/v1/integrations/public/{identifier}/workflows",
-      {
-        params: { path: { identifier: integrationId }, query: { limit } },
-      },
-    );
-    return (serverDataOrNull(result)?.workflows ?? []).slice(0, limit);
   },
 );
 

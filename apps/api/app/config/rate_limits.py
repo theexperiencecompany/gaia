@@ -175,41 +175,21 @@ FEATURE_LIMITS: dict[str, TieredRateLimits] = {
         ),
     ),
     # AUTOMATION (High Value)
-    "workflow_operations": TieredRateLimits(
-        free=RateLimitConfig(day=5, month=20),  # Keep restrictive
-        pro=RateLimitConfig(day=45, month=1350),  # +50% (30→45, 900→1350)
-        info=FeatureInfo(
-            title="Workflow Operations",
-            description="Create, execute, and manage AI workflows",
-        ),
-    ),
-    "trigger_workflow_executions": TieredRateLimits(
+    "event_task_runs": TieredRateLimits(
         free=RateLimitConfig(day=5, month=20),  # Keep restrictive (trial)
-        # Account-level triggers (e.g. Gmail) fire one execution per event, so Pro
+        # Account-level triggers (e.g. Gmail) start a run per burst of events, so Pro
         # needs real headroom; the cap stays as a cost guard, not a daily blocker.
         pro=RateLimitConfig(day=1500, month=45000),
         info=FeatureInfo(
-            title="Trigger Workflow Executions",
-            description="Automated workflow executions triggered by integrations",
+            title="Tasks Started by Events",
+            description="Runs of your tasks started by something happening in a connected app",
         ),
-    ),
-    "trigger_todo_executions": TieredRateLimits(
-        free=RateLimitConfig(day=5, month=20),  # Mirrors the workflow trial cap
-        pro=RateLimitConfig(day=1500, month=45000),
-        info=FeatureInfo(
-            title="Trigger Todo Executions",
-            description="Tracked todos executed by an integration event they subscribed to",
-        ),
-        # Separate from trigger_workflow_executions so a chatty subscription cannot
-        # exhaust the budget a user's workflows depend on, and vice versa.
     ),
     # PRODUCTIVITY TOOLS (Generous - Core Value)
-    "todo_operations": TieredRateLimits(
+    "task_operations": TieredRateLimits(
         free=RateLimitConfig(day=50, month=1000),  # Good trial experience
         pro=RateLimitConfig(day=1500, month=45000),  # month = day x30
-        info=FeatureInfo(
-            title="Todo Operations", description="Create, update, and manage todo items"
-        ),
+        info=FeatureInfo(title="Task Operations", description="Create, update, and manage tasks"),
     ),
     "calendar_management": TieredRateLimits(
         free=RateLimitConfig(day=5, month=50),  # Keep restrictive for trial
@@ -218,11 +198,6 @@ FEATURE_LIMITS: dict[str, TieredRateLimits] = {
             title="Calendar Management",
             description="Create, update, and manage calendar events",
         ),
-    ),
-    "reminder_operations": TieredRateLimits(
-        free=RateLimitConfig(day=3, month=10),  # Keep restrictive
-        pro=RateLimitConfig(day=150, month=4500),  # +50% (100→150, 3000→4500)
-        info=FeatureInfo(title="Reminder Operations", description="Create and manage reminders"),
     ),
     # COMMUNICATION
     "mail_actions": TieredRateLimits(

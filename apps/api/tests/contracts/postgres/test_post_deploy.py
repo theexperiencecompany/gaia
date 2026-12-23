@@ -8,7 +8,6 @@ from urllib.parse import urlencode, urlsplit, urlunsplit
 
 import psycopg
 import pytest
-from redis.asyncio import Redis
 from scripts.schema_db import role_timeout_violations
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -16,21 +15,15 @@ from tests.contracts.postgres.conftest import SetDatabaseSetting
 from tests.factories import make_user_id
 from tests.helpers import (
     ensure_postgres_conversation,
-    ensure_postgres_user,
     worker_database_url,
-    worker_redis_url,
 )
 
 from app.config.settings import settings
 from app.constants.db import RELEASE_STEPS_LOCK_ID
-from app.constants.workflows import EXECUTE_WORKFLOW_TASK, WorkflowDelivery
 from app.db.deploy_steps import release_lock
 import app.db.postgresql as postgresql_module
-from app.db.repositories.workflows import workflow_repository
 from app.db.role_timeouts import APP_ROLE_TIMEOUTS, MIGRATOR_ROLE_TIMEOUTS
 from app.db.tables.release import DeployStepRow
-from app.models.workflow_models import TriggerConfig, TriggerType, WorkflowDocument
-from app.services.workflow.scheduler import workflow_scheduler
 from scripts import post_deploy
 
 
@@ -194,44 +187,6 @@ async def _take_lock(waits: list[datetime], waiting: asyncio.Event | None = None
 
     async with release_lock(on_wait=on_wait):
         pass
-
-
-@pytest.mark.regression
-async def test_a_workflow_a_release_step_arms_is_queued_in_arq_at_once(
-    steps: dict[str, AsyncMock],
-    redis: Redis,
-    redis_url: str,
-    monkeypatch: pytest.MonkeyPatch,
-    pg_engine: AsyncEngine,
-) -> None:
-    """Regression: the release job had no ARQ pool, so every workflow it activated went unqueued."""
-    monkeypatch.setattr(settings, "REDIS_URL", worker_redis_url(redis_url))
-    owner = make_user_id()
-    await ensure_postgres_user(pg_engine, owner)
-    workflow = await workflow_repository.create(
-        WorkflowDocument(
-            user_id=owner,
-            title="Digest",
-            prompt="p",
-            steps=[],
-            trigger_config=TriggerConfig(type=TriggerType.MANUAL),
-            delivery=WorkflowDelivery.NOW,
-        )
-    )
-    workflow_id = workflow.id
-    armed: list[bool] = []
-
-    async def first(apply: bool) -> None:
-        at = datetime.now(UTC) + timedelta(hours=1)
-        armed.append(await workflow_scheduler.schedule_workflow_execution(workflow_id, at))
-
-    steps["first"].side_effect = first
-
-    assert await post_deploy.release(apply=True) == ["first", "second"]
-
-    assert armed == [True]
-    assert await redis.keys(f"arq:job:{EXECUTE_WORKFLOW_TASK}:{workflow_id}:*") != []
-    assert workflow_scheduler.arq_pool is None
 
 
 async def test_a_fresh_install_releases_without_the_chunk_migration(pg_engine: AsyncEngine) -> None:

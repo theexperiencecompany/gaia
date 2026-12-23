@@ -41,7 +41,7 @@ from app.models.agent_models import InboxEntry
 from app.models.conversation_log_models import ConversationState, Reply, UserMessage
 from app.models.user_models import AuthenticatedUser
 from shared.py.wide_events import log
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 from tests.unit.services.conversation.log_helpers import settled
 from tests.unit.services.conversation.runtime_doubles import Runtime
 
@@ -107,7 +107,7 @@ class TestMidFinalizeWorkGetsARun:
                 CONVERSATION, AuthenticatedUser(user_id="u1"), TASK, continues="work-1"
             )
 
-        assert append_mock.await_args.kwargs == {"continues": "work-1"}
+        assert last_await(append_mock).kwargs == {"continues": "work-1"}
 
     async def test_an_idle_conversation_starts_a_run_for_the_task_itself(self) -> None:
         start, append = _seams(started=[True])
@@ -117,8 +117,8 @@ class TestMidFinalizeWorkGetsARun:
             )
 
         start_mock.assert_awaited_once()
-        assert start_mock.await_args.args[2] == TASK
-        assert start_mock.await_args.kwargs["continues"] == "work-1"
+        assert last_await(start_mock).args[2] == TASK
+        assert last_await(start_mock).kwargs["continues"] == "work-1"
         append_mock.assert_not_awaited()
 
 
@@ -133,9 +133,9 @@ class TestTaggedWorkTravelsThroughTheInbox:
             )
 
         append_mock.assert_awaited_once()
-        assert append_mock.await_args.args[1:] == (TASK, AgentTag.SUBAGENT_RESULT)
+        assert last_await(append_mock).args[1:] == (TASK, AgentTag.SUBAGENT_RESULT)
         start_mock.assert_awaited_once()
-        assert start_mock.await_args.args[2] == EXECUTOR_CARRY_TASK
+        assert last_await(start_mock).args[2] == EXECUTOR_CARRY_TASK
 
 
 class TestTheRealLockAndInbox:
@@ -182,13 +182,13 @@ class TestTheRealLockAndInbox:
             patch.object(ExecutorInbox, "append", finalize_the_old_run_then_append),
         ):
             await er.deliver_to_executor(
-                CONVERSATION, AuthenticatedUser(user_id="u1"), TASK, workflow_execution_id="exec-1"
+                CONVERSATION, AuthenticatedUser(user_id="u1"), TASK, task_run_id="exec-1"
             )
             pending = await ExecutorInbox(CONVERSATION).read()
 
         h.spawn.assert_called_once()
         assert h.spawn.call_args.args[0].task == EXECUTOR_CARRY_TASK
-        assert h.spawn.call_args.args[0].run.workflow_execution_id == "exec-1"
+        assert h.spawn.call_args.args[0].run.task_run_id == "exec-1"
         # Left in the inbox on purpose: the new run's drain hook injects it and
         # retires it only once the thread holds it.
         assert [entry.text for entry in pending] == [TASK]
@@ -226,13 +226,13 @@ class TestTheRunAnIdleConversationGets:
 
     async def test_it_carries_the_task_and_nothing_is_left_in_the_inbox(self, fake_redis) -> None:
         with _real_lifecycle() as h:
-            await er.deliver_to_executor(CONVERSATION, USER, TASK, workflow_execution_id="exec-1")
+            await er.deliver_to_executor(CONVERSATION, USER, TASK, task_run_id="exec-1")
 
         (prepared, conversation_id), _ = h.spawn.call_args
         assert (prepared.task, conversation_id) == (TASK, CONVERSATION)
         assert await ExecutorInbox(CONVERSATION).read() == []
         run = prepared.run
-        assert (run.conversation_id, run.workflow_execution_id) == (CONVERSATION, "exec-1")
+        assert (run.conversation_id, run.task_run_id) == (CONVERSATION, "exec-1")
         assert UUID(run.task_id)
         assert await get_lock_holder(CONVERSATION) == build_lock_value(run.stream_id, run.task_id)
 
@@ -365,19 +365,19 @@ class TestTheUsersWordsACarryRunJudgesBy:
         configurable = h.spawn.call_args.args[0].configurable
         assert configurable["user_messages"] == ["draft a reply to Bob"]
 
-    async def test_a_run_woken_inside_a_workflow_never_borrows_the_chats_words(
+    async def test_a_run_woken_inside_a_tasks_run_never_borrows_the_chats_words(
         self, fake_redis, conversation_runtime: Runtime
     ) -> None:
-        """A wake from inside a workflow carries no id; the run is still the workflow's."""
+        """A wake from inside a task's run carries no id; the work is still the task's."""
         await self._say(conversation_runtime, user=["send it"], shown="Drafted.")
         log.reset()
-        log.set(workflow={"execution_id": "exec-ambient"})
+        log.set(task_run={"id": "run-ambient"})
 
         with _real_lifecycle() as h:
             await er.deliver_to_executor(CONVERSATION, USER, TASK)
 
         prepared = h.spawn.call_args.args[0]
-        assert prepared.run.workflow_execution_id == "exec-ambient"
+        assert prepared.run.task_run_id == "run-ambient"
         assert prepared.configurable.get("user_messages") is None
         assert prepared.configurable.get("recent_conversation") is None
 
@@ -388,7 +388,7 @@ class TestTheUsersWordsACarryRunJudgesBy:
         await self._say(conversation_runtime, user=["send it"], shown="Drafted.")
 
         with _real_lifecycle() as h:
-            await er.deliver_to_executor(CONVERSATION, USER, TASK, workflow_execution_id="exec-1")
+            await er.deliver_to_executor(CONVERSATION, USER, TASK, task_run_id="exec-1")
 
         configurable = h.spawn.call_args.args[0].configurable
         assert configurable.get("user_messages") is None
@@ -412,7 +412,7 @@ class TestTheSurfaceADetachedRunMetersOn:
 
     async def test_a_workflows_run_keeps_no_chat_surface(self, fake_redis) -> None:
         with _real_lifecycle() as h:
-            await er.deliver_to_executor(CONVERSATION, USER, TASK, workflow_execution_id="exec-1")
+            await er.deliver_to_executor(CONVERSATION, USER, TASK, task_run_id="exec-1")
 
         assert h.spawn.call_args.args[0].configurable.get("conversation_source") is None
 
@@ -449,14 +449,12 @@ class TestCarryingPendingWork:
         await ExecutorInbox(CONVERSATION).append("e1", "book the flight")
 
         with _real_lifecycle() as h:
-            await er._carry_pending_into_new_run(
-                _finished_run(workflow_execution_id="exec-7"), None
-            )
+            await er._carry_pending_into_new_run(_finished_run(task_run_id="exec-7"), None)
 
         prepared = h.spawn.call_args.args[0]
         assert prepared.task == EXECUTOR_CARRY_TASK
         assert prepared.run.conversation_id == CONVERSATION
-        assert prepared.run.workflow_execution_id == "exec-7"
+        assert prepared.run.task_run_id == "exec-7"
         assert prepared.configurable["user_id"] == "u1"
 
     async def test_a_carry_never_takes_a_lock_another_run_holds(self, fake_redis) -> None:

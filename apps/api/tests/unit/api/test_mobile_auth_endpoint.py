@@ -129,6 +129,16 @@ class TestQrSignIn:
         account = {"id": FAKE_USER.user_id}
         assert (mint_event["operation"], mint_event["user"]) == ("mobile_qr_create", account)
         assert (claim_event["operation"], claim_event["user"]) == ("mobile_qr_claim", account)
+        assert mint_event["audit"] == [
+            {"msg": "mobile sign-in code issued", "actor": FAKE_USER.user_id}
+        ]
+        assert claim_event["audit"] == [
+            {
+                "msg": "mobile device linked",
+                "actor": FAKE_USER.user_id,
+                "resource": _PHONE["device_id"],
+            }
+        ]
 
     async def test_a_claim_returns_the_token_whose_hash_was_linked(
         self, client: AsyncClient, fake_redis: FakeRedis

@@ -28,11 +28,11 @@ from app.agents.core.messages import (
 )
 from app.constants.chat import ConversationSource
 from app.models.calendar_models import GoogleCalendarEventDateTime
-from app.models.message_models import FileData, SelectedCalendarEventData, SelectedWorkflowData
+from app.models.message_models import FileData, SelectedCalendarEventData
 from app.models.user_models import AuthenticatedUser, OnboardingSubdocument
-from app.models.workflow_models import WorkflowStep
 from shared.py.conversation_wire import ReplyToMessageData
 from tests._harness.context_chain import comms_turn_messages
+from tests.helpers import last_await
 
 SYSTEM_MSG = SystemMessage(content="System prompt here")
 DYNAMIC_MSG = SystemMessage(
@@ -47,7 +47,6 @@ class _Returns(NamedTuple):
     system_msg: SystemMessage = SYSTEM_MSG
     dynamic_msg: SystemMessage = DYNAMIC_MSG
     memory_recall_msg: SystemMessage | None = None
-    workflow_msg: str = "Workflow exec"
     calendar_msg: str = "Calendar context"
     tool_msg: str = "Tool selection"
     reply_msg: str = "Reply context\n\noriginal"
@@ -68,11 +67,6 @@ def _patches(returns: _Returns = _Returns()) -> dict[str, Any]:
             return_value=AssembledContext(
                 stable=returns.dynamic_msg, volatile=returns.memory_recall_msg
             ),
-        ),
-        "format_workflow": patch(
-            "app.agents.core.messages.format_workflow_execution_message",
-            new_callable=AsyncMock,
-            return_value=returns.workflow_msg,
         ),
         "format_calendar": patch(
             "app.agents.core.messages.format_calendar_event_context",
@@ -202,7 +196,7 @@ class TestConstructLangchainMessages:
                     user_id="uid-1",
                     user_name="Alice",
                     user_dict=user_dict,
-                    active_todo_id="todo-7",
+                    active_task_id="todo-7",
                     execution_mode="background",
                     source=ConversationSource.SLACK,
                 ),
@@ -210,7 +204,7 @@ class TestConstructLangchainMessages:
 
         ctx = mock_dyn.call_args.args[0]
         assert ctx.writing_style == {"case": "lower"}
-        assert ctx.active_todo_id == "todo-7"
+        assert ctx.active_task_id == "todo-7"
         assert ctx.execution_mode == "background"
         assert ctx.source == "slack"
 
@@ -255,37 +249,10 @@ class TestConstructLangchainMessages:
 
 
 class TestContentPriority:
-    """Workflow > calendar > tool selection > raw user message."""
+    """Calendar > tool selection > raw user message."""
 
     @pytest.mark.asyncio
-    async def test_workflow_takes_priority(self) -> None:
-        workflow = SelectedWorkflowData(
-            id="wf-1",
-            title="Test WF",
-            description="desc",
-            steps=[WorkflowStep(title="s1", category="c1", description="d1")],
-        )
-        p = _patches(_Returns(workflow_msg="WORKFLOW OUTPUT"))
-        with (
-            p["create_system"],
-            p["build_dynamic"],
-            p["format_workflow"] as mock_wf,
-            p["format_calendar"],
-            p["format_tool"],
-            p["format_files"],
-        ):
-            result = await comms_turn_messages(
-                query="run it",
-                scope=MessageScope(user_id="uid"),
-                attachments=MessageAttachments(selected_workflow=workflow),
-            )
-
-        mock_wf.assert_awaited_once_with(workflow, "uid", None, "run it")
-        # result[-1] is the current-time message; the task is second-to-last.
-        assert result[-2].content == "WORKFLOW OUTPUT"
-
-    @pytest.mark.asyncio
-    async def test_calendar_when_no_workflow(self) -> None:
+    async def test_calendar_takes_priority(self) -> None:
         cal_event = SelectedCalendarEventData(
             id="e-1",
             summary="Meeting",
@@ -310,7 +277,7 @@ class TestContentPriority:
         assert result[-2].content == "CALENDAR OUTPUT"
 
     @pytest.mark.asyncio
-    async def test_tool_selection_when_no_workflow_or_calendar(self) -> None:
+    async def test_tool_selection_when_no_calendar(self) -> None:
         p = _patches(_Returns(tool_msg="TOOL OUTPUT"))
         with (
             p["create_system"],
@@ -556,33 +523,6 @@ class TestFileContext:
         mock_files.assert_not_called()
 
 
-class TestTriggerContext:
-    @pytest.mark.asyncio
-    async def test_trigger_context_passed_to_workflow(self) -> None:
-        workflow = SelectedWorkflowData(
-            id="wf-1",
-            title="Email WF",
-            description="desc",
-            steps=[WorkflowStep(title="s1", category="c1", description="d1")],
-        )
-        trigger = {"type": "gmail", "email_data": {"sender": "a@b.com"}}
-        p = _patches()
-        with (
-            p["create_system"],
-            p["build_dynamic"],
-            p["format_workflow"] as mock_wf,
-            p["format_files"],
-        ):
-            await comms_turn_messages(
-                query="run",
-                scope=MessageScope(user_id="uid"),
-                attachments=MessageAttachments(selected_workflow=workflow, trigger_context=trigger),
-            )
-
-        call_args = mock_wf.call_args
-        assert call_args[0][2] == trigger
-
-
 class TestTheCommsContextKnowsWhereTheTurnIs:
     """The new-user guidance reads the seeded thread and the mail facts off these two fields."""
 
@@ -600,7 +540,7 @@ class TestTheCommsContextKnowsWhereTheTurnIs:
                 ),
             )
 
-        ctx = assemble.await_args.args[0]
+        ctx = last_await(assemble).args[0]
         assert (ctx.conversation_id, ctx.onboarding) == ("conv-1", onboarding)
 
     @pytest.mark.asyncio

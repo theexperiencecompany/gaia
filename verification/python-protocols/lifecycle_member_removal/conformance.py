@@ -1,11 +1,10 @@
 """Replay the member-removal model on the real stop_acting_for_removed_member.
 
 Real: stop_acting_for_removed_member, its step list, its per-item failure handling and the 503.
-Stubbed at seams: the link and connected-app revocations, the repositories that say what still runs (they follow the replay's world) and
-the two stop calls, which park at "stop_w" / "stop_r" and then work or raise as the model says.
+Stubbed at seams: the link and connected-app revocations, the repository that says what still runs (it follows the replay's world) and
+pause_for, which parks at "stop_w" / "stop_r" by task and then works or raises as the model says.
 """
 
-from collections.abc import Awaitable, Callable
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -23,21 +22,15 @@ async def replay(behaviour: Behaviour) -> None:
     scheduler = Scheduler()
     world = {"w": "running", "r": "running", "works": True, "runs": 0}
 
-    async def activated(*_: object, **__: object) -> list[object]:
-        return [SimpleNamespace(id="wf")] if world["w"] != "stopped" else []
+    async def acting(*_: object) -> list[object]:
+        return [SimpleNamespace(id=item) for item in ("w", "r") if world[item] != "stopped"]
 
-    async def scheduled(*_: object) -> list[object]:
-        return [SimpleNamespace(id="rm")] if world["r"] != "stopped" else []
-
-    def stopper(item: str, gate: str) -> Callable[..., Awaitable[None]]:
-        async def stop(*_: object, **__: object) -> None:
-            await scheduler.gate(gate)
-            if not world["works"]:
-                world[item] = "failed"
-                raise RuntimeError(f"could not stop {item}")
-            world[item] = "stopped"
-
-        return stop
+    async def stop(task: SimpleNamespace, *_: object) -> None:
+        await scheduler.gate(f"stop_{task.id}")
+        if not world["works"]:
+            world[task.id] = "failed"
+            raise RuntimeError(f"could not stop {task.id}")
+        world[task.id] = "stopped"
 
     async def take(step: Step) -> None:
         if step.action == "begin":
@@ -79,19 +72,8 @@ async def replay(behaviour: Behaviour) -> None:
     with (
         patch.object(member_offboarding, "revoke_all_links_for_user", AsyncMock()),
         patch.object(member_offboarding, "revoke_all_for_removed_member", AsyncMock()),
-        patch.object(member_offboarding.workflow_repository, "find_activated_for_user", activated),
-        patch.object(
-            member_offboarding.WorkflowService, "deactivate_workflow", stopper("w", "stop_w")
-        ),
-        patch.object(member_offboarding.reminder_repository, "find_scheduled_for_user", scheduled),
-        patch.object(
-            member_offboarding.reminder_scheduler, "pause_for_reason", stopper("r", "stop_r")
-        ),
-        patch.object(
-            member_offboarding.todo_repository,
-            "find_running_tracked_for_user",
-            AsyncMock(return_value=[]),
-        ),
+        patch.object(member_offboarding.task_repository, "acting_for", acting),
+        patch.object(member_offboarding, "pause_for", stop),
         patch.object(
             member_offboarding.PlatformLinkService,
             "get_linked_platforms",

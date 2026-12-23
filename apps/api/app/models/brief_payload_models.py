@@ -46,7 +46,7 @@ class BriefingStat(BaseModel):
 
 
 class BriefingItem(BaseModel):
-    """A single line inside a section, optionally bound to a todo.
+    """A single line inside a section, optionally bound to a task.
 
     It either asks something of the reader (action) or reports where a thing got to
     (outcome), never both, under a short title and at most one detail line.
@@ -65,7 +65,7 @@ class BriefingItem(BaseModel):
     # chat message links to this instead of dumping the content; the dashboard
     # card renders it as a tappable item.
     link: str | None = None
-    # How many tracked todos this one item stands for: todos sharing a parent or a
+    # How many tasks this one item stands for: tasks sharing a parent or a
     # title are one thing to the user (todo_id is the first of them).
     count: int = Field(default=1, ge=1)
     #: The app the item came from ("GitHub", "Gmail", "GAIA"); None on legacy rows.
@@ -167,7 +167,7 @@ class UnreadSource(BaseModel):
 
 
 class BriefingTallies(BaseModel):
-    """Completed-todo counts behind the brief, computed from the todos store —
+    """Completed-todo counts behind the brief, computed from the tasks store —
     never parsed back out of stat labels, so every renderer agrees with them."""
 
     done_by_you: int = Field(ge=0)
@@ -175,7 +175,7 @@ class BriefingTallies(BaseModel):
 
 
 class BriefingWeekDay(BaseModel):
-    """Todos completed on one day of the week, by owner."""
+    """Tasks completed on one day of the week, by owner."""
 
     you: int = Field(ge=0)
     gaia: int = Field(ge=0)

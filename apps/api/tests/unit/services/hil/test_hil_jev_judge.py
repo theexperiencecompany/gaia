@@ -331,7 +331,7 @@ class TestWire:
                     prior_calls=[],
                     auto=AutoContext(user_id="u"),
                 )
-        posted = client.post.await_args.kwargs["json"]
+        posted = last_await(client.post).kwargs["json"]
         assert set(posted["state"]) == {
             "conversation",
             "pending_action",
@@ -358,7 +358,7 @@ class TestWire:
                     prior_calls=[PriorCall(name="FIND", args={})],
                     auto=AutoContext(user_id="u"),
                 )
-        posted = client.post.await_args.kwargs["json"]
+        posted = last_await(client.post).kwargs["json"]
         assert set(posted["state"]["pending_action"]) == {
             "tool",
             "description",
@@ -382,7 +382,7 @@ class TestWire:
                     auto=AutoContext(user_id="u"),
                     assistant=intent.AssistantTurns(shown=("your draft is ready",)),
                 )
-        posted = client.post.await_args.kwargs["json"]
+        posted = last_await(client.post).kwargs["json"]
         assert posted["state"]["pending_action"]["tool_schema"] == {
             "properties": {"draft_id": {"type": "string"}}
         }
@@ -574,7 +574,7 @@ class TestOneRequestCarriesEveryQuestion:
                 prior_calls=[],
                 assistant=intent.AssistantTurns(shown=shown),
             )
-        return client.post.await_args.kwargs["json"], client
+        return last_await(client.post).kwargs["json"], client
 
     @pytest.mark.regression
     async def test_a_call_with_nothing_shown_asks_the_decision_contained_and_objection_questions(
@@ -632,7 +632,7 @@ class TestOneRequestCarriesEveryQuestion:
                 ),
             )
 
-        state = client.post.await_args.kwargs["json"]["state"]
+        state = last_await(client.post).kwargs["json"]["state"]
         # No recorded chat: the user's earlier turns, then what they were shown, then the
         # latest turn that answers it.
         assert state["conversation"] == [
@@ -1434,7 +1434,7 @@ class TestAStandingPermissionRidesInTheOneRequest:
                 prior_calls=[],
             )
         assert client.post.await_count == 1
-        posted: dict[str, Any] = client.post.await_args.kwargs["json"]
+        posted: dict[str, Any] = last_await(client.post).kwargs["json"]
         return posted
 
     async def test_a_permission_that_reaches_the_call_is_asked_about_with_its_scope(self) -> None:
@@ -1716,7 +1716,7 @@ class TestTheJudgeReadsTheChatInOrder:
                 ),
             )
 
-        state = client.post.await_args.kwargs["json"]["state"]
+        state = last_await(client.post).kwargs["json"]["state"]
         assert state["conversation"] == [dict(line) for line in chat]
         assert "user_messages" not in state and "assistant_turns" not in state
 
@@ -1735,7 +1735,7 @@ class TestTheJudgeReadsTheChatInOrder:
                 assistant=intent.AssistantTurns(shown=("Drafted the mail.",), conversation=chat),
             )
 
-        state = client.post.await_args.kwargs["json"]["state"]
+        state = last_await(client.post).kwargs["json"]["state"]
         assert state["conversation"] == [
             {"speaker": "user", "text": "don't send anything yet"},
             *[dict(line) for line in chat],

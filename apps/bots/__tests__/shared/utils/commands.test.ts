@@ -36,7 +36,7 @@ import {
   withWideEvent,
 } from "@gaia/shared/bots";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { serverTodo, serverWorkflow } from "../helpers/api-fixtures";
+import { serverTask, serverWorkflow } from "../helpers/api-fixtures";
 import { captureBotEvents } from "../helpers/capture-bot-event";
 
 // ---------------------------------------------------------------------------
@@ -52,15 +52,12 @@ const ctx: CommandContext = {
 
 function makeGaia() {
   return {
-    listWorkflows: vi.fn(),
-    executeWorkflow: vi.fn(),
-    getWorkflow: vi.fn(),
-    createWorkflow: vi.fn(),
-    deleteWorkflow: vi.fn(),
-    listTodos: vi.fn(),
-    createTodo: vi.fn(),
-    completeTodo: vi.fn(),
-    deleteTodo: vi.fn(),
+    listTasks: vi.fn(),
+    createTask: vi.fn(),
+    getTask: vi.fn(),
+    updateTask: vi.fn(),
+    runTask: vi.fn(),
+    deleteTask: vi.fn(),
     listConversations: vi.fn(),
     resetSession: vi.fn(),
     stopConversation: vi.fn(),
@@ -75,22 +72,20 @@ function makeGaia() {
 describe("handleWorkflowList", () => {
   it("returns formatted workflow list on success", async () => {
     const gaia = makeGaia();
-    vi.mocked(gaia.listWorkflows).mockResolvedValue({
-      workflows: [serverWorkflow({ id: "wf-1", title: "Daily Standup" })],
-    });
+    vi.mocked(gaia.listTasks).mockResolvedValue([
+      serverWorkflow({ id: "wf-1", title: "Daily Standup" }),
+    ]);
 
     const result = await handleWorkflowList(gaia, ctx);
 
-    expect(gaia.listWorkflows).toHaveBeenCalledWith(ctx);
+    expect(gaia.listTasks).toHaveBeenCalledWith(ctx);
     expect(result).toContain("Daily Standup");
     expect(result).toContain("wf-1");
   });
 
   it("returns empty list message when no workflows", async () => {
     const gaia = makeGaia();
-    vi.mocked(gaia.listWorkflows).mockResolvedValue({
-      workflows: [],
-    } as never);
+    vi.mocked(gaia.listTasks).mockResolvedValue([]);
 
     const result = await handleWorkflowList(gaia, ctx);
 
@@ -99,7 +94,7 @@ describe("handleWorkflowList", () => {
 
   it("returns error message on API failure", async () => {
     const gaia = makeGaia();
-    vi.mocked(gaia.listWorkflows).mockRejectedValue(new Error("Network error"));
+    vi.mocked(gaia.listTasks).mockRejectedValue(new Error("Network error"));
 
     const result = await handleWorkflowList(gaia, ctx);
 
@@ -112,22 +107,19 @@ describe("handleWorkflowList", () => {
 describe("handleWorkflowExecute", () => {
   it("returns execution started message with the execution ID", async () => {
     const gaia = makeGaia();
-    vi.mocked(gaia.executeWorkflow).mockResolvedValue({
-      execution_id: "exec-123",
-      message: "Workflow execution started",
-    });
+    vi.mocked(gaia.runTask).mockResolvedValue(
+      serverWorkflow({ title: "Daily Standup" }),
+    );
 
     const result = await handleWorkflowExecute(gaia, "wf-1", ctx);
 
-    expect(gaia.executeWorkflow).toHaveBeenCalledWith("wf-1", ctx);
-    expect(result).toBe(
-      "✅ Workflow execution started!\nExecution ID: exec-123",
-    );
+    expect(gaia.runTask).toHaveBeenCalledWith("wf-1", ctx);
+    expect(result).toBe("✅ Started: Daily Standup");
   });
 
   it("returns error on failure", async () => {
     const gaia = makeGaia();
-    vi.mocked(gaia.executeWorkflow).mockRejectedValue({
+    vi.mocked(gaia.runTask).mockRejectedValue({
       response: { status: 404 },
     });
 
@@ -142,19 +134,19 @@ describe("handleWorkflowExecute", () => {
 describe("handleWorkflowGet", () => {
   it("returns formatted workflow on success", async () => {
     const gaia = makeGaia();
-    vi.mocked(gaia.getWorkflow).mockResolvedValue(
+    vi.mocked(gaia.getTask).mockResolvedValue(
       serverWorkflow({ id: "wf-1", title: "My Workflow" }),
     );
 
     const result = await handleWorkflowGet(gaia, "wf-1", ctx);
 
-    expect(gaia.getWorkflow).toHaveBeenCalledWith("wf-1", ctx);
+    expect(gaia.getTask).toHaveBeenCalledWith("wf-1", ctx);
     expect(result).toContain("My Workflow");
   });
 
   it("returns not found on 404", async () => {
     const gaia = makeGaia();
-    vi.mocked(gaia.getWorkflow).mockRejectedValue({
+    vi.mocked(gaia.getTask).mockRejectedValue({
       response: { status: 404 },
     });
 
@@ -167,21 +159,16 @@ describe("handleWorkflowGet", () => {
 });
 
 describe("handleWorkflowCreate", () => {
-  it("creates a manual workflow whose prompt is the instructions, delivered to the chat", async () => {
+  it("creates one of GAIA's tasks whose body is the instructions", async () => {
     const gaia = makeGaia();
-    vi.mocked(gaia.createWorkflow).mockResolvedValue(
+    vi.mocked(gaia.createTask).mockResolvedValue(
       serverWorkflow({ id: "new-wf", title: "New Flow" }),
     );
 
     const result = await handleWorkflowCreate(gaia, "New Flow", "Desc", ctx);
 
-    expect(gaia.createWorkflow).toHaveBeenCalledWith(
-      {
-        title: "New Flow",
-        prompt: "Desc",
-        trigger_config: { type: "manual", enabled: true },
-        delivery: "now",
-      },
+    expect(gaia.createTask).toHaveBeenCalledWith(
+      { title: "New Flow", body: "Desc", assignee: "gaia" },
       ctx,
     );
     expect(result).toContain("✅ Workflow created!");
@@ -193,11 +180,11 @@ describe("handleWorkflowCreate", () => {
 describe("handleWorkflowDelete", () => {
   it("returns success message on delete", async () => {
     const gaia = makeGaia();
-    vi.mocked(gaia.deleteWorkflow).mockResolvedValue(undefined as never);
+    vi.mocked(gaia.deleteTask).mockResolvedValue(undefined as never);
 
     const result = await handleWorkflowDelete(gaia, "wf-1", ctx);
 
-    expect(gaia.deleteWorkflow).toHaveBeenCalledWith("wf-1", ctx);
+    expect(gaia.deleteTask).toHaveBeenCalledWith("wf-1", ctx);
     expect(result).toContain("✅");
     expect(result).toContain("deleted");
   });
@@ -210,32 +197,34 @@ describe("handleWorkflowDelete", () => {
 describe("handleTodoList", () => {
   it("returns formatted todo list on success", async () => {
     const gaia = makeGaia();
-    vi.mocked(gaia.listTodos).mockResolvedValue({
-      data: [
-        serverTodo({ id: "t-1", title: "Buy milk" }),
-        serverTodo({ id: "t-2", title: "Read book", completed: true }),
-      ],
-    } as never);
+    vi.mocked(gaia.listTasks).mockResolvedValue([
+      serverTask({ id: "t-1", title: "Buy milk" }),
+      serverTask({ id: "t-2", title: "Read book", state: "done" }),
+    ]);
 
     const result = await handleTodoList(gaia, ctx);
 
-    expect(gaia.listTodos).toHaveBeenCalledWith(ctx, { completed: undefined });
+    expect(gaia.listTasks).toHaveBeenCalledWith(ctx, {
+      includeDone: undefined,
+    });
     expect(result).toContain("Buy milk");
     expect(result).toContain("Read book");
   });
 
   it("passes completed filter when provided", async () => {
     const gaia = makeGaia();
-    vi.mocked(gaia.listTodos).mockResolvedValue({ data: [] } as never);
+    vi.mocked(gaia.listTasks).mockResolvedValue([]);
 
     await handleTodoList(gaia, ctx, true);
 
-    expect(gaia.listTodos).toHaveBeenCalledWith(ctx, { completed: true });
+    expect(gaia.listTasks).toHaveBeenCalledWith(ctx, {
+      includeDone: true,
+    });
   });
 
   it("returns error on API failure", async () => {
     const gaia = makeGaia();
-    vi.mocked(gaia.listTodos).mockRejectedValue(new Error("timeout"));
+    vi.mocked(gaia.listTasks).mockRejectedValue(new Error("timeout"));
 
     const result = await handleTodoList(gaia, ctx);
 
@@ -248,14 +237,14 @@ describe("handleTodoList", () => {
 describe("handleTodoCreate", () => {
   it("returns created todo with check emoji", async () => {
     const gaia = makeGaia();
-    vi.mocked(gaia.createTodo).mockResolvedValue(
-      serverTodo({ id: "t-new", title: "Finish tests" }),
+    vi.mocked(gaia.createTask).mockResolvedValue(
+      serverTask({ id: "t-new", title: "Finish tests" }),
     );
 
     const result = await handleTodoCreate(gaia, "Finish tests", ctx);
 
-    expect(gaia.createTodo).toHaveBeenCalledWith(
-      { title: "Finish tests", priority: undefined, description: undefined },
+    expect(gaia.createTask).toHaveBeenCalledWith(
+      { title: "Finish tests", priority: undefined, body: undefined },
       ctx,
     );
     expect(result).toContain("✅");
@@ -264,8 +253,8 @@ describe("handleTodoCreate", () => {
 
   it("passes priority and description when provided", async () => {
     const gaia = makeGaia();
-    vi.mocked(gaia.createTodo).mockResolvedValue(
-      serverTodo({ id: "t-x", title: "Urgent task", priority: "high" }),
+    vi.mocked(gaia.createTask).mockResolvedValue(
+      serverTask({ id: "t-x", title: "Urgent task", priority: "high" }),
     );
 
     await handleTodoCreate(gaia, "Urgent task", ctx, {
@@ -273,15 +262,15 @@ describe("handleTodoCreate", () => {
       description: "Very important",
     });
 
-    expect(gaia.createTodo).toHaveBeenCalledWith(
-      { title: "Urgent task", priority: "high", description: "Very important" },
+    expect(gaia.createTask).toHaveBeenCalledWith(
+      { title: "Urgent task", priority: "high", body: "Very important" },
       ctx,
     );
   });
 
   it("answers a 401 with the one fixed line", async () => {
     const gaia = makeGaia();
-    vi.mocked(gaia.createTodo).mockRejectedValue({ response: { status: 401 } });
+    vi.mocked(gaia.createTask).mockRejectedValue({ response: { status: 401 } });
 
     const result = await handleTodoCreate(gaia, "Task", ctx);
 
@@ -294,15 +283,13 @@ describe("handleTodoCreate", () => {
 describe("handleTodoComplete", () => {
   it("returns completion message with todo title", async () => {
     const gaia = makeGaia();
-    vi.mocked(gaia.completeTodo).mockResolvedValue({
-      id: "t-1",
-      title: "Buy groceries",
-      completed: true,
-    } as never);
+    vi.mocked(gaia.updateTask).mockResolvedValue(
+      serverTask({ title: "Buy groceries", state: "done" }),
+    );
 
     const result = await handleTodoComplete(gaia, "t-1", ctx);
 
-    expect(gaia.completeTodo).toHaveBeenCalledWith("t-1", ctx);
+    expect(gaia.updateTask).toHaveBeenCalledWith("t-1", { is_done: true }, ctx);
     expect(result).toContain("✅");
     expect(result).toContain("Buy groceries");
   });
@@ -311,11 +298,11 @@ describe("handleTodoComplete", () => {
 describe("handleTodoDelete", () => {
   it("returns success message on delete", async () => {
     const gaia = makeGaia();
-    vi.mocked(gaia.deleteTodo).mockResolvedValue(undefined as never);
+    vi.mocked(gaia.deleteTask).mockResolvedValue(undefined as never);
 
     const result = await handleTodoDelete(gaia, "t-1", ctx);
 
-    expect(gaia.deleteTodo).toHaveBeenCalledWith("t-1", ctx);
+    expect(gaia.deleteTask).toHaveBeenCalledWith("t-1", ctx);
     expect(result).toContain("✅");
     expect(result).toContain("deleted");
   });
@@ -453,26 +440,24 @@ describe("dispatchTodoSubcommand", () => {
 
   beforeEach(() => {
     gaia = makeGaia();
-    vi.mocked(gaia.listTodos).mockResolvedValue({ data: [] } as never);
-    vi.mocked(gaia.createTodo).mockResolvedValue(
-      serverTodo({ id: "t-new", title: "New task" }),
+    vi.mocked(gaia.listTasks).mockResolvedValue([]);
+    vi.mocked(gaia.createTask).mockResolvedValue(
+      serverTask({ id: "t-new", title: "New task" }),
     );
-    vi.mocked(gaia.completeTodo).mockResolvedValue({
-      id: "t-1",
-      title: "Done task",
-      completed: true,
-    } as never);
-    vi.mocked(gaia.deleteTodo).mockResolvedValue(undefined as never);
+    vi.mocked(gaia.updateTask).mockResolvedValue(
+      serverTask({ title: "Buy groceries", state: "done" }),
+    );
+    vi.mocked(gaia.deleteTask).mockResolvedValue(undefined as never);
   });
 
   it("routes 'list' to handleTodoList", async () => {
     await dispatchTodoSubcommand(gaia, ctx, "list", []);
-    expect(gaia.listTodos).toHaveBeenCalled();
+    expect(gaia.listTasks).toHaveBeenCalled();
   });
 
   it("routes 'add' with title to handleTodoCreate", async () => {
     await dispatchTodoSubcommand(gaia, ctx, "add", ["Buy", "milk"]);
-    expect(gaia.createTodo).toHaveBeenCalledWith(
+    expect(gaia.createTask).toHaveBeenCalledWith(
       expect.objectContaining({ title: "Buy milk" }),
       ctx,
     );
@@ -482,29 +467,29 @@ describe("dispatchTodoSubcommand", () => {
     const result = await dispatchTodoSubcommand(gaia, ctx, "add", []);
     expect(result).toContain("Usage");
     expect(result).toContain("add");
-    expect(gaia.createTodo).not.toHaveBeenCalled();
+    expect(gaia.createTask).not.toHaveBeenCalled();
   });
 
   it("routes 'complete' with ID to handleTodoComplete", async () => {
     await dispatchTodoSubcommand(gaia, ctx, "complete", ["t-1"]);
-    expect(gaia.completeTodo).toHaveBeenCalledWith("t-1", ctx);
+    expect(gaia.updateTask).toHaveBeenCalledWith("t-1", { is_done: true }, ctx);
   });
 
   it("returns usage hint when 'complete' has no ID", async () => {
     const result = await dispatchTodoSubcommand(gaia, ctx, "complete", []);
     expect(result).toContain("Usage");
-    expect(gaia.completeTodo).not.toHaveBeenCalled();
+    expect(gaia.updateTask).not.toHaveBeenCalled();
   });
 
   it("routes 'delete' with ID to handleTodoDelete", async () => {
     await dispatchTodoSubcommand(gaia, ctx, "delete", ["t-2"]);
-    expect(gaia.deleteTodo).toHaveBeenCalledWith("t-2", ctx);
+    expect(gaia.deleteTask).toHaveBeenCalledWith("t-2", ctx);
   });
 
   it("returns usage hint when 'delete' has no ID", async () => {
     const result = await dispatchTodoSubcommand(gaia, ctx, "delete", []);
     expect(result).toContain("Usage");
-    expect(gaia.deleteTodo).not.toHaveBeenCalled();
+    expect(gaia.deleteTask).not.toHaveBeenCalled();
   });
 
   it("returns full help for unknown subcommand", async () => {
@@ -522,53 +507,52 @@ describe("dispatchWorkflowSubcommand", () => {
 
   beforeEach(() => {
     gaia = makeGaia();
-    vi.mocked(gaia.listWorkflows).mockResolvedValue({ workflows: [] } as never);
-    vi.mocked(gaia.getWorkflow).mockResolvedValue(
+    vi.mocked(gaia.listTasks).mockResolvedValue({ workflows: [] } as never);
+    vi.mocked(gaia.getTask).mockResolvedValue(
       serverWorkflow({ id: "wf-1", title: "Flow" }),
     );
-    vi.mocked(gaia.executeWorkflow).mockResolvedValue({
-      execution_id: "exec-1",
-      message: "Workflow execution started",
-    });
-    vi.mocked(gaia.deleteWorkflow).mockResolvedValue(undefined as never);
+    vi.mocked(gaia.runTask).mockResolvedValue(
+      serverWorkflow({ title: "Daily Standup" }),
+    );
+    vi.mocked(gaia.deleteTask).mockResolvedValue(undefined as never);
   });
 
   it("routes 'list' to handleWorkflowList", async () => {
     await dispatchWorkflowSubcommand(gaia, ctx, "list", []);
-    expect(gaia.listWorkflows).toHaveBeenCalled();
+    expect(gaia.listTasks).toHaveBeenCalled();
   });
 
   it("routes 'get' with ID to handleWorkflowGet", async () => {
     await dispatchWorkflowSubcommand(gaia, ctx, "get", ["wf-1"]);
-    expect(gaia.getWorkflow).toHaveBeenCalledWith("wf-1", ctx);
+    expect(gaia.getTask).toHaveBeenCalledWith("wf-1", ctx);
   });
 
   it("returns usage hint when 'get' has no ID", async () => {
     const result = await dispatchWorkflowSubcommand(gaia, ctx, "get", []);
     expect(result).toContain("Usage");
-    expect(gaia.getWorkflow).not.toHaveBeenCalled();
+    expect(gaia.getTask).not.toHaveBeenCalled();
   });
 
   it("routes 'execute' with ID to handleWorkflowExecute", async () => {
     await dispatchWorkflowSubcommand(gaia, ctx, "execute", ["wf-1"]);
-    expect(gaia.executeWorkflow).toHaveBeenCalledWith("wf-1", ctx);
+    expect(gaia.runTask).toHaveBeenCalledWith("wf-1", ctx);
   });
 
   it("returns usage hint when 'execute' has no ID", async () => {
     const result = await dispatchWorkflowSubcommand(gaia, ctx, "execute", []);
     expect(result).toContain("Usage");
-    expect(gaia.executeWorkflow).not.toHaveBeenCalled();
+    expect(gaia.runTask).not.toHaveBeenCalled();
   });
 
   it("routes 'delete' with ID to handleWorkflowDelete", async () => {
     await dispatchWorkflowSubcommand(gaia, ctx, "delete", ["wf-2"]);
-    expect(gaia.deleteWorkflow).toHaveBeenCalledWith("wf-2", ctx);
+    expect(gaia.deleteTask).toHaveBeenCalledWith("wf-2", ctx);
   });
 
   it("returns usage hint when 'delete' has no ID", async () => {
     const result = await dispatchWorkflowSubcommand(gaia, ctx, "delete", []);
     expect(result).toContain("Usage");
-    expect(gaia.deleteWorkflow).not.toHaveBeenCalled();
+    expect(gaia.deleteTask).not.toHaveBeenCalled();
   });
 
   it("returns full workflow help for unknown subcommand", async () => {

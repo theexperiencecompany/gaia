@@ -123,7 +123,7 @@ async def test_read_special_system_file_is_served_from_memory_with_exact_args() 
     mock_log.set.assert_called_once_with(read_via="memory")
 
 
-async def test_read_special_todo_forwards_exact_args_and_emits() -> None:
+async def test_read_special_task_forwards_exact_args_and_emits() -> None:
     rel = "gaia-tasks/fix-1234/canvas.md"
     target = _target(rel)
     task_ref = object()
@@ -142,7 +142,7 @@ async def test_read_special_todo_forwards_exact_args_and_emits() -> None:
     mock_resolve.assert_awaited_once_with(rel, "user-1")
     mock_read.assert_awaited_once_with(task_ref, "user-1")
     mock_fmt.assert_called_once_with(f"/workspace/{rel}", "BODY", 0, 10, "conv-1")
-    mock_log.set.assert_called_once_with(read_via="todo_document")
+    mock_log.set.assert_called_once_with(read_via="task_notes")
 
 
 async def test_read_special_logs_unexpected_failure_exactly() -> None:
@@ -157,7 +157,7 @@ async def test_read_special_logs_unexpected_failure_exactly() -> None:
     ):
         out = await _read_special(target, _page(), None)
 
-    assert out == "Error reading todo notes: database down"
+    assert out == "Error reading task notes: database down"
     mock_log.error.assert_called_once_with(
         "read task file failed", error_type="RuntimeError", exc_info=True
     )

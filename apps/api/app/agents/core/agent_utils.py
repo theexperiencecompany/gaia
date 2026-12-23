@@ -272,11 +272,11 @@ _SPECIAL_TOOLS: dict[str, tuple[str, str, bool]] = {
     "cancel_executor": ("cancel_executor", "Stopping that", False),
     "spawn_subagent": ("spawn_subagent", "Working on part of it", False),
     ACTIVATE_INTEGRATION_TOOL_NAME: ("integrations", "Connecting to your app", False),
-    "plan_tasks": ("plan_tasks", "Planning", False),
-    # Synthetic card a replayed workflow run leads with — never a callable
+    "plan_steps": ("plan_tasks", "Planning", False),
+    # Synthetic card a replayed task run leads with — never a callable
     # tool. The playbooks category carries the icon the authoring tools use.
     "run_playbook": ("playbooks", "Following your usual steps", True),
-    "update_tasks": ("plan_tasks", "Updating the plan", False),
+    "update_steps": ("plan_tasks", "Updating the plan", False),
     "finish_task": ("finish_task", "Wrapping up", False),
     TICKET_APPROVE_NAME: ("approvals", "Going ahead with what you approved", False),
     TICKET_REVOKE_NAME: ("approvals", "Withdrawing an approval", False),

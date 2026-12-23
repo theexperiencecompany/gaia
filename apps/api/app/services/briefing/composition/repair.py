@@ -83,7 +83,7 @@ def repaired(composition: BriefComposition, pool: FactPool) -> BriefComposition:
     Every item is the composer's to place: a must-show item it leaves out is sent back, never placed by code.
     """
     seen: set[int] = set()
-    # Two items the composer titles alike are one subject to the reader, even from two todos.
+    # Two items the composer titles alike are one subject to the reader, even from two tasks.
     titles: set[str] = set()
     charts = 0
     blocks: list[ComposedBlock] = []

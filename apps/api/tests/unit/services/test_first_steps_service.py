@@ -4,10 +4,10 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from app.constants.tasks import TaskAssignee
 from app.models.first_steps_models import FirstStepKey, FirstStepsResponse, FirstStepsState
 from app.models.user_models import UserDocument
 from app.services.first_steps_service import get_first_steps, set_first_steps_collapsed
-from app.services.system_workflows.registry import UNLISTED_KEYS
 from app.utils.errors import AppError
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.onboarding import FirstStepsCollapsed
@@ -27,19 +27,19 @@ def repos():
         patch(f"{MODULE}.user_repository") as users,
         patch(f"{MODULE}.conversation_repository") as conversations,
         patch(f"{MODULE}.get_all_integrations_status", new_callable=AsyncMock) as integrations,
-        patch(f"{MODULE}.workflow_repository") as workflows,
+        patch(f"{MODULE}.task_repository") as tasks,
         patch(f"{MODULE}.capture") as capture,
     ):
         users.get = AsyncMock(return_value=_user())
         users.set_first_steps_collapsed = AsyncMock(return_value=True)
         conversations.has_sent_message = AsyncMock(return_value=False)
         integrations.return_value = {"gmail": False, "notion": False}
-        workflows.count_for_user = AsyncMock(return_value=0)
+        tasks.count_made = AsyncMock(return_value=0)
         yield {
             "users": users,
             "conversations": conversations,
             "integrations": integrations,
-            "workflows": workflows,
+            "tasks": tasks,
             "capture": capture,
         }
 
@@ -63,7 +63,7 @@ class TestFirstStepKey:
             "say_hi",
             "connect_integration",
             "link_platform",
-            "create_workflow",
+            "hand_over_task",
         ]
 
 
@@ -109,23 +109,12 @@ class TestGetFirstSteps:
 
         assert _done(await get_first_steps(USER_ID))[FirstStepKey.LINK_PLATFORM] is False
 
-    async def test_create_workflow_is_done_at_the_very_first_workflow(self, repos) -> None:
-        repos["workflows"].count_for_user.return_value = 1
+    async def test_handing_gaia_one_task_is_enough(self, repos) -> None:
+        repos["tasks"].count_made.return_value = 1
 
-        assert _done(await get_first_steps(USER_ID))[FirstStepKey.CREATE_WORKFLOW] is True
-
-    async def test_create_workflow_excludes_todo_and_system_workflows(self, repos) -> None:
-        repos["workflows"].count_for_user.return_value = 2
-
-        result = await get_first_steps(USER_ID)
-
-        assert _done(result)[FirstStepKey.CREATE_WORKFLOW] is True
-        repos["workflows"].count_for_user.assert_awaited_once_with(
-            USER_ID,
-            unlisted_keys=UNLISTED_KEYS,
-            exclude_todo_workflows=True,
-            exclude_system_workflows=True,
-        )
+        assert _done(await get_first_steps(USER_ID))[FirstStepKey.HAND_OVER_TASK] is True
+        # What GAIA set up by itself is left out by count_made: that is not the user handing it work.
+        repos["tasks"].count_made.assert_awaited_once_with(USER_ID, TaskAssignee.GAIA)
 
     async def test_collapsed_is_read_from_the_user_document(self, repos) -> None:
         repos["users"].get.return_value = _user(first_steps=FirstStepsState(collapsed=True))

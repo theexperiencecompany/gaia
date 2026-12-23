@@ -1,6 +1,6 @@
 """Factory functions for the standard agent middleware stack (executor, comms, subagents).
 
-Centralized here so build_graph.py and base_subagent.py share one
+Centralized here so build_graph.py and spawn_agent.py share one
 configuration. Summarization and compaction receive the graph's own
 chat_llm and invoke it inside the graph, where the ambient request config
 routes them to the same model the conversation is using.

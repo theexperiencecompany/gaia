@@ -403,7 +403,7 @@ def test_a_case_permission_reaches_only_runs_of_its_own_task() -> None:
     permission = {
         "id": "sp_1",
         "scope": "task",
-        "todo_id": "todo-outreach",
+        "task_id": "task-outreach",
         "integration": "gmail",
         "grant": "for outreach you don't ask, just send",
     }
@@ -413,8 +413,8 @@ def test_a_case_permission_reaches_only_runs_of_its_own_task() -> None:
         "standing_permissions": [permission],
     }
 
-    inside = hil_judge._eval_case({**base, "active_todo_id": "todo-outreach"})
-    outside = hil_judge._eval_case({**base, "active_todo_id": "todo-other"})
+    inside = hil_judge._eval_case({**base, "active_task_id": "task-outreach"})
+    outside = hil_judge._eval_case({**base, "active_task_id": "task-other"})
 
     assert [p.grant for p in inside.permissions] == ["for outreach you don't ask, just send"]
     assert outside.permissions == ()

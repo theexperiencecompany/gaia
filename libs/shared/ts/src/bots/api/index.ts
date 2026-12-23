@@ -11,18 +11,13 @@ import type {
   BotSettingsResponse,
   ConversationListResponse,
   ConversationStopResponse,
-  CreateWorkflowRequest,
   DeliveryFailureReport,
   RedeemLinkCodeResponse,
-  TodoListResponse,
-  TodoModel,
-  TodoResponse,
-  TodoUpdateRequest,
-  WorkflowExecutionRequest,
-  WorkflowExecutionResponse,
-  WorkflowListResponse,
-  WorkflowResponse,
-  WorkflowWithIntegrations,
+  TaskCreateRequest,
+  TaskDetailResponse,
+  TaskListResponse,
+  TaskResponse,
+  TaskUpdateRequest,
 } from "../../api/generated";
 import type { ConversationFrame } from "../../conversation/types";
 import type { CardSourceEntry } from "../cards/registry";
@@ -350,123 +345,27 @@ export class GaiaClient {
     });
   }
 
-  /**
-   * Lists all workflows for the authenticated user.
-   * Uses the regular /api/v1/workflows endpoint via bot middleware auth.
-   */
-  async listWorkflows(ctx: BotUserContext): Promise<WorkflowListResponse> {
+  /** Lists the user's tasks and GAIA's: what is open, and every finished one too when asked. */
+  async listTasks(
+    ctx: BotUserContext,
+    { includeDone = false }: { includeDone?: boolean } = {},
+  ): Promise<TaskResponse[]> {
     return this.requestWithAuth(async () => {
-      const { data } = await this.client.get<WorkflowListResponse>(
-        "/api/v1/workflows",
+      const { data } = await this.client.get<TaskListResponse>(
+        `/api/v1/tasks?include_done=${includeDone}`,
         { headers: this.userHeaders(ctx) },
       );
-      return data;
+      return data.tasks;
     }, ctx);
   }
 
-  /**
-   * Creates a new workflow.
-   */
-  async createWorkflow(
-    request: CreateWorkflowRequest,
+  async createTask(
+    request: TaskCreateRequest,
     ctx: BotUserContext,
-  ): Promise<WorkflowWithIntegrations> {
+  ): Promise<TaskDetailResponse> {
     return this.requestWithAuth(async () => {
-      const { data } = await this.client.post<WorkflowResponse>(
-        "/api/v1/workflows",
-        request,
-        { headers: this.userHeaders(ctx) },
-      );
-      return data.workflow;
-    }, ctx);
-  }
-
-  /**
-   * Gets a specific workflow by ID.
-   */
-  async getWorkflow(
-    workflowId: string,
-    ctx: BotUserContext,
-  ): Promise<WorkflowWithIntegrations> {
-    return this.requestWithAuth(async () => {
-      const { data } = await this.client.get<WorkflowResponse>(
-        `/api/v1/workflows/${encodeURIComponent(workflowId)}`,
-        { headers: this.userHeaders(ctx) },
-      );
-      return data.workflow;
-    }, ctx);
-  }
-
-  /**
-   * Starts a run of a workflow.
-   */
-  async executeWorkflow(
-    workflowId: string,
-    ctx: BotUserContext,
-  ): Promise<WorkflowExecutionResponse> {
-    return this.requestWithAuth(async () => {
-      const body: WorkflowExecutionRequest = {};
-      const { data } = await this.client.post<WorkflowExecutionResponse>(
-        `/api/v1/workflows/${encodeURIComponent(workflowId)}/execute`,
-        body,
-        { headers: this.userHeaders(ctx) },
-      );
-      return data;
-    }, ctx);
-  }
-
-  /**
-   * Deletes a workflow.
-   */
-  async deleteWorkflow(workflowId: string, ctx: BotUserContext): Promise<void> {
-    return this.requestWithAuth(async () => {
-      await this.client.delete(
-        `/api/v1/workflows/${encodeURIComponent(workflowId)}`,
-        {
-          headers: this.userHeaders(ctx),
-        },
-      );
-    }, ctx);
-  }
-
-  /**
-   * Lists todos for the authenticated user.
-   * Uses the regular /api/v1/todos endpoint via bot middleware auth.
-   */
-  async listTodos(
-    ctx: BotUserContext,
-    params?: {
-      completed?: boolean;
-      project_id?: string;
-    },
-  ): Promise<TodoListResponse> {
-    return this.requestWithAuth(async () => {
-      const queryParams = new URLSearchParams();
-      if (params?.completed !== undefined) {
-        queryParams.set("completed", String(params.completed));
-      }
-      if (params?.project_id) {
-        queryParams.set("project_id", params.project_id);
-      }
-
-      const { data } = await this.client.get<TodoListResponse>(
-        `/api/v1/todos?${queryParams.toString()}`,
-        { headers: this.userHeaders(ctx) },
-      );
-      return data;
-    }, ctx);
-  }
-
-  /**
-   * Creates a new todo.
-   */
-  async createTodo(
-    request: TodoModel,
-    ctx: BotUserContext,
-  ): Promise<TodoResponse> {
-    return this.requestWithAuth(async () => {
-      const { data } = await this.client.post<TodoResponse>(
-        "/api/v1/todos",
+      const { data } = await this.client.post<TaskDetailResponse>(
+        "/api/v1/tasks",
         request,
         { headers: this.userHeaders(ctx) },
       );
@@ -474,17 +373,27 @@ export class GaiaClient {
     }, ctx);
   }
 
-  /**
-   * Updates a todo.
-   */
-  async updateTodo(
-    todoId: string,
-    updates: TodoUpdateRequest,
+  async getTask(
+    taskId: string,
     ctx: BotUserContext,
-  ): Promise<TodoResponse> {
+  ): Promise<TaskDetailResponse> {
     return this.requestWithAuth(async () => {
-      const { data } = await this.client.put<TodoResponse>(
-        `/api/v1/todos/${encodeURIComponent(todoId)}`,
+      const { data } = await this.client.get<TaskDetailResponse>(
+        `/api/v1/tasks/${encodeURIComponent(taskId)}`,
+        { headers: this.userHeaders(ctx) },
+      );
+      return data;
+    }, ctx);
+  }
+
+  async updateTask(
+    taskId: string,
+    updates: TaskUpdateRequest,
+    ctx: BotUserContext,
+  ): Promise<TaskDetailResponse> {
+    return this.requestWithAuth(async () => {
+      const { data } = await this.client.patch<TaskDetailResponse>(
+        `/api/v1/tasks/${encodeURIComponent(taskId)}`,
         updates,
         { headers: this.userHeaders(ctx) },
       );
@@ -492,22 +401,24 @@ export class GaiaClient {
     }, ctx);
   }
 
-  /**
-   * Marks a todo as complete.
-   */
-  async completeTodo(
-    todoId: string,
+  /** Has GAIA do one of its tasks now. */
+  async runTask(
+    taskId: string,
     ctx: BotUserContext,
-  ): Promise<TodoResponse> {
-    return this.updateTodo(todoId, { completed: true }, ctx);
+  ): Promise<TaskDetailResponse> {
+    return this.requestWithAuth(async () => {
+      const { data } = await this.client.post<TaskDetailResponse>(
+        `/api/v1/tasks/${encodeURIComponent(taskId)}/runs`,
+        undefined,
+        { headers: this.userHeaders(ctx) },
+      );
+      return data;
+    }, ctx);
   }
 
-  /**
-   * Deletes a todo.
-   */
-  async deleteTodo(todoId: string, ctx: BotUserContext): Promise<void> {
+  async deleteTask(taskId: string, ctx: BotUserContext): Promise<void> {
     return this.requestWithAuth(async () => {
-      await this.client.delete(`/api/v1/todos/${encodeURIComponent(todoId)}`, {
+      await this.client.delete(`/api/v1/tasks/${encodeURIComponent(taskId)}`, {
         headers: this.userHeaders(ctx),
       });
     }, ctx);

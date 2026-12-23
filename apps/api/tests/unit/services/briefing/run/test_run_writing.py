@@ -200,11 +200,11 @@ class TestTheVoice:
             counts[CountName.OPEN_TRACKED],
         ) == (5, 1, 2)
         assert (
-            "The user's own open todos are counted in [COUNTS]; never voice that list as clear or"
+            "The user's own open tasks are counted in [COUNTS]; never voice that list as clear or"
             " empty. [[count:overdue_gaia_todos]] of them are past due: say that count in one"
-            " plain line that names them as the user's GAIA todos (\"[[count:overdue_gaia_todos]]"
-            " of your GAIA todos is overdue\"), never beside another app's items, and never"
-            " list them. GAIA's tracked work holds [[count:open_tracked]] open beside them."
+            " plain line that names them as the user's GAIA tasks (\"[[count:overdue_gaia_todos]]"
+            " of your GAIA tasks is overdue\"), never beside another app's items, and never"
+            " list them. GAIA's own tasks hold [[count:open_tracked]] open beside them."
         ) in world.writing.grounds.splitlines()
 
     async def test_the_voice_is_shown_what_recent_briefs_printed_of_every_kind(

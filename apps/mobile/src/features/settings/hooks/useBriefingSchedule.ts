@@ -43,7 +43,7 @@ export function useBriefingSchedule() {
       const next = withScheduleChange(schedule, change);
       if (isScheduleChanged(next, schedule)) mutate({ next });
     },
-    /** What stopped briefs turning off: the workflows whose results they carry. */
+    /** What stopped briefs turning off: the tasks whose results they carry. */
     block,
     keepBriefs: () => setBlock(null),
     turnOff: (deliveries: Record<string, BriefFreeDelivery>) => {

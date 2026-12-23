@@ -21,10 +21,10 @@ CANNOT_REMOVE_ADMIN = "cannot_remove_admin"
 # 503 — a removed member's automation could not all be stopped; removing again retries.
 MEMBER_OFFBOARDING_INCOMPLETE = "member_offboarding_incomplete"
 
-# 409 — briefs cannot be turned off while workflows deliver to the brief; body names them.
-BRIEF_DELIVERY_WORKFLOWS_EXIST = "brief_delivery_workflows_exist"
+# 409 — briefs cannot be turned off while tasks deliver to the brief; body names them.
+BRIEF_DELIVERY_TASKS_EXIST = "brief_delivery_tasks_exist"
 
-# 409 — a workflow cannot send its results to the brief while the user has briefs off.
+# 409 — a task cannot send its results to the brief while the user has briefs off.
 BRIEFS_OFF = "briefs_off"
 
 # 409 — a standing-instructions save raced another write; body carries current_revision.
@@ -68,3 +68,9 @@ ACCESS_NOT_OFFERED = "access_not_offered"
 
 # 404 — the grant is not one of the user's live connected apps.
 CONNECTED_APP_NOT_FOUND = "connected_app_not_found"
+
+# 404 — the task is not one of the user's.
+TASK_NOT_FOUND = "task_not_found"
+
+# 422 — the edit asks for something a task cannot be: a subtask of a subtask, a reminder with no date.
+TASK_RULE_BROKEN = "task_rule_broken"

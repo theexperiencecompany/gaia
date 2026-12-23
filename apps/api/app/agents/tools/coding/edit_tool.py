@@ -58,7 +58,7 @@ class EditTarget:
     role: MountRole
     role_conv: str | None
     session_id: str | None
-    #: Who writes a tracked todo's notes, when the path names one.
+    #: Who writes a task's notes, when the path names one.
     writer: gaia_task_files.NoteWriter
 
 
@@ -118,7 +118,7 @@ async def edit(
         session_id=session_id,
         writer=note_writer(config, user_id),
     )
-    # Tracked-todo files are edited on the todo document, not in the sandbox.
+    # Task files are edited on the task's notes, not in the sandbox.
     if (handled := await _maybe_edit_task_file(rel, target, patch)) is not None:
         return handled
 
@@ -187,7 +187,7 @@ def _emit_edit(abs_path: str, size_bytes: int, replaced: int, session_id: str | 
 
 
 async def _maybe_edit_task_file(rel: str, target: EditTarget, patch: EditPatch) -> str | None:
-    """Edit the todo document when ``rel`` names a tracked-todo file.
+    """Edit the task's notes when ``rel`` names a task file.
 
     Returns the tool result when handled (including the resolve error), else
     None so the caller falls through to the sandbox path. A patch is
@@ -206,13 +206,13 @@ async def _maybe_edit_task_file(rel: str, target: EditTarget, patch: EditPatch) 
             except gaia_task_files.NoteConflictError:
                 task_ref = await gaia_task_files.resolve(rel, target.user_id)
                 if task_ref is None:
-                    return "Error: tracked todo no longer exists."
+                    return "Error: task no longer exists."
         return "Error: notes changed concurrently; read the file again and retry the edit."
     except gaia_task_files.GaiaTaskPathError as e:
         return f"Error: {e}"
     except Exception as e:
         log.error("edit task file failed", error_type=type(e).__name__, exc_info=True)
-        return f"Error editing todo notes: {e}"
+        return f"Error editing task notes: {e}"
 
 
 async def _edit_task_file(
@@ -231,7 +231,7 @@ async def _edit_task_file(
     refusal = await gaia_task_files.write_file(task_ref, target.writer, new_content)
     if refusal is not None:
         return refusal
-    log.set(write_via="todo_document")
+    log.set(write_via="task_notes")
     return _emit_edit(
         target.abs_path, len(new_content.encode("utf-8")), replaced, target.session_id
     )

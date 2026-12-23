@@ -92,7 +92,7 @@ class RunContext:
     """Everything a placeholder may be resolved against."""
 
     user: PlaybookUser
-    #: Timezone-aware, in the workflow's own zone — ``$now``/``$today`` are the
+    #: Timezone-aware, in the task's own zone — ``$now``/``$today`` are the
     #: user's clock, not the worker's.
     now: datetime
     trigger: Mapping[str, object]

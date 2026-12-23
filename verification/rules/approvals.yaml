@@ -58,15 +58,6 @@
   harm: 'high - the model swapping the recipient after the user approved'
   status: 'unchecked'
 
-- id: 'approvals.edit_only_while_pending'
-  rule: 'The user''s edit to an approval''s arguments applies only while it is pending; a decided row keeps its arguments.'
-  source: 'apps/api/tests/contracts/postgres/test_approval_ledger_repository.py:338'
-  code: 'apps/api/app/services/hil/editable_args.py'
-  kind: sequence/concurrency
-  tool: tla-py real-code
-  harm: 'high - an edit landing after approval and changing what runs'
-  status: 'covered-by:apps/api/tests/contracts/postgres/test_approval_ledger_repository.py'
-
 - id: 'approvals.duplicate_call_one_live_row'
   rule: 'The same call (exact canonical fingerprint) asked twice in one conversation while the first is live converges on one live approval; in another conversation it is its own row.'
   source: 'apps/api/app/services/hil/fingerprint.py:1'
@@ -130,33 +121,6 @@
   harm: 'high - a "yes for this task" authorising deletes everywhere'
   status: 'covered-by:apps/api/tests/unit/services/hil/test_standing_permissions.py'
 
-- id: 'approvals.chat_yes_only_fresh_plain'
-  rule: 'A chat reply confirms an irreversible action only as a plain, fresh answer to that question; a message the classifier does not read as an answer leaves the question open and runs as a new request.'
-  source: 'apps/api/app/services/hil/question_reply.py:3'
-  code: 'apps/api/app/services/hil/question_reply.py'
-  kind: permission
-  tool: tla-py real-code
-  harm: 'high - "yes" to an older question approving a delete'
-  status: 'covered-by:apps/api/tests/unit/services/hil/test_question_reply.py'
-
-- id: 'approvals.read_only_run_writes_nothing'
-  rule: 'A read-only run (a brief scout) can call only tools whose metadata or classifier verdict says they only read; a write-intent name is a hard no.'
-  source: 'apps/api/app/services/hil/read_only.py:1'
-  code: 'apps/api/app/services/hil/read_only.py'
-  kind: permission
-  tool: crosshair
-  harm: 'high - a background brief that sends or deletes'
-  status: 'covered-by:apps/api/tests/unit/services/hil/test_read_only.py'
-
-- id: 'approvals.read_only_verdict_reexamined'
-  rule: 'A cached read-only verdict is judged again when the tool''s name, description, schema or the classifier changes, and every verdict expires.'
-  source: 'apps/api/app/services/hil/read_only.py:5'
-  code: 'apps/api/app/services/hil/read_only.py'
-  kind: boundary
-  tool: crosshair
-  harm: 'medium - a tool that became a writer still trusted as read-only'
-  status: 'unchecked'
-
 - id: 'approvals.background_resume_once'
   rule: 'An approval for a parked background run (tracked todo, workflow) re-enqueues its owning work exactly once with the ticket; a denial is recorded where its next run reads it.'
   source: 'apps/api/app/services/hil/resume.py:3'
@@ -174,15 +138,6 @@
   tool: tla-py real-code
   harm: 'high - approving "send draft 123" whose content changed after the card'
   status: 'unchecked'
-
-- id: 'approvals.amended_change_redone'
-  rule: 'An approval granted with a change makes the work redo the call with the change, naming the approval it amends, and the original arguments never run.'
-  source: 'apps/api/app/services/hil/ticket.py:1'
-  code: 'apps/api/app/services/hil/ticket.py'
-  kind: sequence/concurrency
-  tool: tla-py real-code
-  harm: 'medium - the unamended action running'
-  status: 'covered-by:apps/api/tests/e2e/test_approval_amend_e2e.py'
 
 - id: 'approvals.reject_memory_per_conversation'
   rule: 'A denial in one conversation is not used as reject memory in another.'

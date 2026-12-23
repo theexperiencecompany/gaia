@@ -29,7 +29,6 @@ from app.services.integrations.integration_account_lifecycle import (
     remove_account,
     update_account,
 )
-from app.services.triggers.subscription_service import AccountScope
 from app.utils.errors import AppError
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import (
@@ -40,7 +39,6 @@ from shared.py.analytics.catalog.integrations import (
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 LIFECYCLE = "app.services.integrations.integration_account_lifecycle"
-GMAIL_WORKFLOW_TRIGGERS = ["gmail_new_message", "gmail_email_sent", "gmail_poll_inbox"]
 
 
 _record = partial(make_integration_record, user_id=USER_ID, integration_id="gmail")
@@ -66,8 +64,7 @@ class Seams:
     save: AsyncMock
     name: AsyncMock
     capture: MagicMock
-    workflow_triggers: AsyncMock
-    subscriptions: AsyncMock
+    listeners_moved: AsyncMock
     composio: MagicMock
     disconnect: AsyncMock
     end_watches: AsyncMock
@@ -82,35 +79,24 @@ def seams() -> Iterator[Seams]:
         patch(f"{LIFECYCLE}.save_accounts", AsyncMock(side_effect=_persist)) as save,
         patch(f"{LIFECYCLE}.set_account_nickname", AsyncMock()) as name,
         patch(f"{LIFECYCLE}.capture") as capture,
-        patch(f"{LIFECYCLE}.TriggerService") as trigger_service,
-        patch(f"{LIFECYCLE}.resync_subscriptions_for_trigger_names", AsyncMock()) as subscriptions,
+        patch(f"{LIFECYCLE}.primary_changed", AsyncMock()) as moved,
         patch(f"{LIFECYCLE}.get_composio_service", return_value=composio),
         patch(f"{LIFECYCLE}.disconnect_integration", AsyncMock()) as disconnect,
-        patch(f"{LIFECYCLE}.end_watches_for_removed_account", AsyncMock()) as end_watches,
+        patch(f"{LIFECYCLE}.account_removed", AsyncMock()) as end_watches,
     ):
         name.side_effect = lambda _u, _i, account_id, nickname: with_nickname(
             get_record.return_value, account_id, nickname
         )
-        trigger_service.resync_user_workflow_triggers = AsyncMock()
         yield Seams(
             get_record=get_record,
             save=save,
             name=name,
             capture=capture,
-            workflow_triggers=trigger_service.resync_user_workflow_triggers,
-            subscriptions=subscriptions,
+            listeners_moved=moved,
             composio=composio,
             disconnect=disconnect,
             end_watches=end_watches,
         )
-
-
-def _assert_triggers_resynced(seams: Seams) -> None:
-    seams.workflow_triggers.assert_awaited_once_with(USER_ID, GMAIL_WORKFLOW_TRIGGERS)
-    # A primary change resumes only watches on every account; another account's stay as they are.
-    seams.subscriptions.assert_awaited_once_with(
-        USER_ID, set(GMAIL_WORKFLOW_TRIGGERS), AccountScope(account_id=None, every_account=True)
-    )
 
 
 class TestComposioIntegration:
@@ -190,7 +176,7 @@ class TestUpdateAccount:
             meta={"integration_id": "gmail"},
         )
         seams.save.assert_not_awaited()
-        seams.workflow_triggers.assert_not_awaited()
+        seams.listeners_moved.assert_not_awaited()
 
     async def test_promoting_an_account_saves_it_primary_and_moves_the_triggers(
         self, seams: Seams
@@ -205,7 +191,7 @@ class TestUpdateAccount:
         assert result.primary_account_id == "ca_2"
         assert seams.get_record.await_args_list == [call(USER_ID, "gmail")] * 2
         seams.save.assert_awaited_once_with(USER_ID, "gmail", record.accounts, "ca_2")
-        _assert_triggers_resynced(seams)
+        seams.listeners_moved.assert_awaited_once_with(USER_ID, "gmail")
         seams.capture.assert_called_once_with(
             UserId(USER_ID), IntegrationPrimaryChanged(integration_id="gmail", account_count=2)
         )
@@ -226,7 +212,7 @@ class TestUpdateAccount:
         ]
         assert result.primary_account_id == "ca_2"
         assert seams.get_record.await_args_list == [call(USER_ID, "gmail")] * 2
-        seams.workflow_triggers.assert_not_awaited()
+        seams.listeners_moved.assert_not_awaited()
         seams.capture.assert_called_once_with(
             UserId(USER_ID), IntegrationAccountRenamed(integration_id="gmail", cleared=False)
         )
@@ -284,8 +270,7 @@ class TestRemoveAccount:
         seams.composio.delete_connected_account.assert_awaited_once_with(
             provider_account_id("ca_1")
         )
-        seams.workflow_triggers.assert_not_awaited()
-        seams.subscriptions.assert_not_awaited()
+        seams.listeners_moved.assert_not_awaited()
         seams.capture.assert_called_once_with(
             UserId(USER_ID), IntegrationAccountRemoved(integration_id="gmail", account_count=2)
         )
@@ -340,7 +325,7 @@ class TestRemoveAccount:
 
         assert result is not None
         assert result.primary_account_id == "ca_2"
-        _assert_triggers_resynced(seams)
+        seams.listeners_moved.assert_awaited_once_with(USER_ID, "gmail")
 
     async def test_removing_the_last_account_disconnects_the_integration(
         self, seams: Seams

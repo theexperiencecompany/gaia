@@ -1,4 +1,4 @@
-"""Gaia-tasks VFS projection: staleness, naming, hash gating, legacy cleanup.
+"""Gaia-tasks VFS projection: staleness, naming, hash gating.
 
 The database is the truth; /workspace/gaia-tasks/ is a derived copy the agent
 reads as if it were the truth. Two failure classes matter and neither shows up
@@ -16,23 +16,19 @@ from __future__ import annotations
 from datetime import UTC, datetime
 import os
 from pathlib import Path
-from typing import Literal, Unpack
 
 import pytest
-from tests.factories import TodoProjectionFields, make_user_todo_projection, todo_projection_meta
 
 from app.services.storage import gaia_tasks_vfs as gtv
 from app.services.storage._vfs_common import remove_tree, write_readonly_body
 from app.services.storage.gaia_tasks_vfs import (
     GaiaTaskProjection,
-    cleanup_legacy_todos_dir,
     gaia_tasks_marker_path,
     materialize_gaia_tasks,
     per_doc_signature,
     read_gaia_tasks_marker,
     write_gaia_tasks_marker,
 )
-from app.services.storage.user_todos_vfs import materialize_user_todos
 
 GUIDE = "# How to use gaia-tasks\n"
 
@@ -43,6 +39,7 @@ ID_A = "6a70ad010000000000000001"
 ID_B = "6a70ad020000000000000002"
 SAME_SECOND_A = "6a70ad554e0de79bddbe0001"
 SAME_SECOND_B = "6a70ad554e0de79bddbe0002"
+MADE = datetime(2026, 1, 1, tzinfo=UTC)
 LATER = datetime(2026, 2, 1, tzinfo=UTC)
 
 
@@ -50,26 +47,38 @@ def task(
     doc_id: str,
     title: str = "Ship the release",
     *,
-    canvas: str = "# canvas\n",
-    activity: str = "- 2026-01-01T00:00:00+00:00 started\n",
-    observations: str = "## Senders\n",
-    log: str = "- did a thing\n",
-    **fields: Unpack[TodoProjectionFields],
+    state: str = "open",
+    updated_at: datetime = MADE,
+    **files: str,
 ) -> GaiaTaskProjection:
     return {
         "id": doc_id,
-        "bodies": {
-            "canvas": canvas,
-            "activity": activity,
-            "observations": observations,
-            "log": log,
+        "files": {
+            "canvas.md": "# canvas\n",
+            "activity.md": "- 2026-01-01T00:00:00+00:00 started\n",
+            "observations.md": "## Senders\n",
+            "log.md": "- did a thing\n",
+            **{f"{name}.md": body for name, body in files.items()},
         },
         "meta": {
-            **todo_projection_meta(title, **fields),
-            "references": [],
-            "scheduled_at": None,
-            "recurrence": None,
-            "expires_at": None,
+            "title": title,
+            "body": None,
+            "assignee": "gaia",
+            "state": state,
+            "needs": None,
+            "priority": "none",
+            "is_reminder": False,
+            "parent_id": None,
+            "due_on": None,
+            "due_time": None,
+            "triggers": [],
+            "waiting_for": None,
+            "flags": [],
+            "delivery": "now",
+            "checklist": [],
+            "created_at": MADE.isoformat(),
+            "updated_at": updated_at.isoformat(),
+            "completed_at": None,
         },
     }
 
@@ -89,68 +98,24 @@ def index_items(root: Path) -> list[str]:
     return [line for line in text.splitlines() if line.startswith("- [")]
 
 
-# ── cleanup_legacy_todos_dir ─────────────────────────────────────────
+# ── the retired todos tree ────────────────────────────────────────────
 
 
-def seed_legacy_projection(root: Path) -> None:
-    (root / gtv.LEGACY_TODOS_DIRNAME / "old-task-abc12345").mkdir(parents=True)
-    (root / gtv.LEGACY_TODOS_DIRNAME / "index.md").write_text("stale\n")
-    (root / gtv.LEGACY_TODOS_PER_DOC_MARKER_DIR).mkdir(parents=True)
-    (root / gtv.LEGACY_TODOS_PER_DOC_MARKER_DIR / f"{ID_A}.v").write_text("sig\n")
-    (root / gtv.LEGACY_TODOS_MARKER).parent.mkdir(parents=True, exist_ok=True)
-    (root / gtv.LEGACY_TODOS_MARKER).write_text("catalog-sig\n")
-
-
-def test_the_previous_releases_todos_projection_is_removed_when_its_marker_is_present(
-    tmp_path: Path,
+@pytest.mark.parametrize("retired", ["user-todos", "todos"])
+def test_the_old_todos_tree_is_taken_away_so_nobody_reads_a_list_nothing_updates(
+    tmp_path: Path, retired: str
 ) -> None:
-    # Left behind, the old tree keeps serving the agent a todo list that the database
-    # stopped updating the moment this release shipped.
-    seed_legacy_projection(tmp_path)
-
-    assert cleanup_legacy_todos_dir(tmp_path) is True
-    assert not (tmp_path / gtv.LEGACY_TODOS_DIRNAME).exists()
-    assert not (tmp_path / gtv.LEGACY_TODOS_PER_DOC_MARKER_DIR).exists()
-    assert not (tmp_path / gtv.LEGACY_TODOS_MARKER).exists()
-
-
-def test_a_todos_dir_without_the_legacy_marker_is_left_untouched(tmp_path: Path) -> None:
-    # In this release `/todos/` belongs to the user-todos materializer. Deleting
-    # it on marker-less detection would erase the user's live todo list.
-    (tmp_path / gtv.LEGACY_TODOS_DIRNAME).mkdir(parents=True)
-    (tmp_path / gtv.LEGACY_TODOS_DIRNAME / "index.md").write_text("current\n")
-
-    assert cleanup_legacy_todos_dir(tmp_path) is False
-    assert (tmp_path / gtv.LEGACY_TODOS_DIRNAME / "index.md").read_text() == "current\n"
-
-
-def test_running_the_legacy_cleanup_twice_reports_nothing_left_to_do(tmp_path: Path) -> None:
-    # It runs on every single sync; a second pass must be a cheap no-op rather
-    # than re-reporting a migration that already happened.
-    seed_legacy_projection(tmp_path)
-    cleanup_legacy_todos_dir(tmp_path)
-
-    assert cleanup_legacy_todos_dir(tmp_path) is False
-
-
-def test_the_legacy_cleanup_reports_nothing_on_a_brand_new_workspace(tmp_path: Path) -> None:
-    assert cleanup_legacy_todos_dir(tmp_path) is False
-
-
-def test_syncing_gaia_tasks_does_not_delete_the_users_live_todos_projection(
-    tmp_path: Path,
-) -> None:
-    # Legacy cleanup keys off the marker alone: on a migrating user, `/todos/`
-    # already holds the new projection (synced independently, no fixed order),
-    # so cleanup takes that live tree too.
-    (tmp_path / gtv.LEGACY_TODOS_MARKER).parent.mkdir(parents=True, exist_ok=True)
-    (tmp_path / gtv.LEGACY_TODOS_MARKER).write_text("prior-release-sig\n")
-    materialize_user_todos(tmp_path, [make_user_todo_projection(ID_B, "Buy milk")], "todo guide")
-    assert (tmp_path / "todos" / "buy-milk-00000002" / "meta.json").exists()
+    old = tmp_path / "todos" / "buy-milk-00000002"
+    old.mkdir(parents=True)
+    write_readonly_body(old / "meta.json", "{}")
+    (tmp_path / ".gaia" / retired).mkdir(parents=True)
+    (tmp_path / f".gaia/{retired}.v").write_text("sig\n")
 
     materialize_gaia_tasks(tmp_path, [task(ID_A)], GUIDE)
+    materialize_gaia_tasks(tmp_path, [task(ID_A)], GUIDE)
 
-    assert (tmp_path / "todos" / "buy-milk-00000002" / "meta.json").exists()
+    assert not (tmp_path / "todos").exists()
+    assert sorted(each.name for each in (tmp_path / ".gaia").iterdir()) == ["gaia-tasks"]
 
 
 # ── materialize: layout and content ──────────────────────────────────
@@ -371,14 +336,14 @@ def test_re_running_a_sync_with_unchanged_tasks_rewrites_nothing(tmp_path: Path)
     ],
 )
 def test_editing_only_one_body_still_rewrites_the_folder(
-    tmp_path: Path, field: Literal["canvas", "activity", "observations", "log"], value: str
+    tmp_path: Path, field: str, value: str
 ) -> None:
     # The folder name is unchanged by a body edit, so updated_at is the only thing
-    # that can notice; Postgres moves it on every write to the todo.
+    # that can notice; Postgres moves it on every write to the task.
     materialize_gaia_tasks(tmp_path, [task(ID_A, "Alpha")], GUIDE)
     edited = task(ID_A, "Alpha", updated_at=LATER)
-    assert edited["bodies"] is not None
-    edited["bodies"][field] = value
+    assert edited["files"] is not None
+    edited["files"][f"{field}.md"] = value
 
     written = materialize_gaia_tasks(tmp_path, [edited], GUIDE)
 
@@ -391,20 +356,19 @@ def test_editing_only_one_body_still_rewrites_the_folder(
 def test_completing_a_task_rewrites_its_meta_even_though_nothing_else_changed(
     tmp_path: Path,
 ) -> None:
-    materialize_gaia_tasks(tmp_path, [task(ID_A, "Alpha", completed=False)], GUIDE)
+    materialize_gaia_tasks(tmp_path, [task(ID_A, "Alpha", state="open")], GUIDE)
 
-    written = materialize_gaia_tasks(tmp_path, [task(ID_A, "Alpha", completed=True)], GUIDE)
+    written = materialize_gaia_tasks(tmp_path, [task(ID_A, "Alpha", state="done")], GUIDE)
 
     assert written == 1
     meta = (tmp_path / gtv.GAIA_TASKS_DIRNAME / "alpha-00000001" / "meta.json").read_text()
-    assert '"completed": true' in meta
+    assert '"state": "done"' in meta
 
 
 def test_a_folder_deleted_off_disk_is_rebuilt_even_though_its_marker_still_matches(
     tmp_path: Path,
 ) -> None:
-    # Anything can eat the folder — a failed sync, a JuiceFS hiccup, the legacy
-    # cleanup. The marker alone must not be trusted as proof the body is there.
+    # Anything can eat the folder — a failed sync, a JuiceFS hiccup. The marker alone must not be trusted as proof the body is there.
     materialize_gaia_tasks(tmp_path, [task(ID_A, "Alpha")], GUIDE)
     remove_tree(tmp_path / gtv.GAIA_TASKS_DIRNAME / "alpha-00000001")
 
@@ -443,15 +407,15 @@ def test_the_signature_follows_the_meta_never_the_bodies(
     base = task(ID_A, "Alpha", canvas="C", log="L")
 
     assert per_doc_signature(base) != per_doc_signature(task(ID_A, "Alpha", updated_at=LATER))
-    assert per_doc_signature(base) != per_doc_signature(task(ID_A, "Alpha", completed=True))
+    assert per_doc_signature(base) != per_doc_signature(task(ID_A, "Alpha", state="done"))
     assert per_doc_signature(base) == per_doc_signature(task(ID_A, "Alpha", canvas="C2", log="L2"))
 
 
 def test_a_stale_folder_without_its_bodies_fails_loudly(tmp_path: Path) -> None:
     unloaded = task(ID_A, "Alpha")
-    unloaded["bodies"] = None
+    unloaded["files"] = None
 
-    with pytest.raises(ValueError, match="bodies were not loaded"):
+    with pytest.raises(ValueError, match="files were not loaded"):
         materialize_gaia_tasks(tmp_path, [unloaded], GUIDE)
 
 
@@ -513,16 +477,6 @@ def test_an_absurdly_long_title_is_truncated_to_a_bounded_folder_name(tmp_path: 
     assert name.endswith("-00000001")
 
 
-def test_an_empty_title_is_projected_rather_than_skipped(
-    tmp_path: Path,
-) -> None:
-    written = materialize_gaia_tasks(tmp_path, [task(ID_A, "")], GUIDE)
-
-    assert written == 1
-    assert folders(tmp_path) == {"untitled-00000001"}
-    assert "(untitled)" in index_items(tmp_path)[0]
-
-
 # ── index.md ─────────────────────────────────────────────────────────
 
 
@@ -530,8 +484,8 @@ def test_the_index_lists_the_most_recently_updated_task_first(tmp_path: Path) ->
     # This is the agent's entry point into the tree; wrong order buries the task
     # the user just touched under months of finished ones.
     docs = [
-        task(ID_A, "Older", updated_at=datetime(2026, 1, 1)),
-        task(ID_B, "Newer", updated_at=datetime(2026, 6, 1)),
+        task(ID_A, "Older", updated_at=datetime(2026, 1, 1, tzinfo=UTC)),
+        task(ID_B, "Newer", updated_at=datetime(2026, 6, 1, tzinfo=UTC)),
     ]
 
     materialize_gaia_tasks(tmp_path, docs, GUIDE)
@@ -541,36 +495,12 @@ def test_the_index_lists_the_most_recently_updated_task_first(tmp_path: Path) ->
     assert "Older" in items[1]
 
 
-def test_a_task_with_no_updated_at_is_ordered_by_when_it_was_created(tmp_path: Path) -> None:
-    docs = [
-        task(ID_A, "Created early", created_at=datetime(2026, 1, 1)),
-        task(ID_B, "Created late", created_at=datetime(2026, 6, 1)),
+def test_the_index_says_where_each_task_stands_and_whose_it_is(tmp_path: Path) -> None:
+    materialize_gaia_tasks(tmp_path, [task(ID_A, "Alpha", state="waiting")], GUIDE)
+
+    assert index_items(tmp_path) == [
+        "- [waiting] `alpha-00000001`  Alpha  _(gaia's, updated 2026-01-01T00:00:00+00:00)_"
     ]
-
-    materialize_gaia_tasks(tmp_path, docs, GUIDE)
-
-    assert "Created late" in index_items(tmp_path)[0]
-
-
-def test_a_task_with_no_timestamps_at_all_is_still_listed(tmp_path: Path) -> None:
-    materialize_gaia_tasks(tmp_path, [task(ID_A, "Timeless")], GUIDE)
-
-    assert len(index_items(tmp_path)) == 1
-    assert "Timeless" in index_items(tmp_path)[0]
-
-
-def test_a_completed_task_is_marked_done_and_an_open_one_is_not(tmp_path: Path) -> None:
-    docs = [task(ID_A, "Done one", completed=True), task(ID_B, "Open one", completed=False)]
-
-    materialize_gaia_tasks(tmp_path, docs, GUIDE)
-
-    by_title = {"Done one": "", "Open one": ""}
-    for item in index_items(tmp_path):
-        for title in by_title:
-            if item.endswith(f"{title}  _(updated —)_"):
-                by_title[title] = item
-    assert by_title["Done one"].startswith("- [DONE]")
-    assert by_title["Open one"].startswith("- [OPEN]")
 
 
 def test_a_multi_line_title_cannot_break_the_index_into_extra_rows(tmp_path: Path) -> None:

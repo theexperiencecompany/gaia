@@ -37,7 +37,7 @@ ENT = "app.decorators.entitlements"
 SHELL_STARTUP_PATHS = (
     "/api/v1/conversations",
     "/api/v1/notifications",
-    "/api/v1/todos",
+    "/api/v1/tasks",
 )
 
 

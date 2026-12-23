@@ -126,7 +126,7 @@ class TestInstallFromGithubSuccess:
         assert contents_route.calls.last.request.url.params["ref"] == "main"
         assert result is not None
         install_mock.assert_awaited_once()
-        request = install_mock.await_args.args[0]
+        request = last_await(install_mock).args[0]
         assert request.name == "my-skill"
         assert request.integration_id is None
         # Body-only (frontmatter stripped) must reach VFS, not the raw SKILL.md.
@@ -173,7 +173,7 @@ class TestInstallFromGithubSuccess:
 
         assert result is not None
         install_mock.assert_awaited_once()
-        request = install_mock.await_args.args[0]
+        request = last_await(install_mock).args[0]
         files = request.files
         assert files == ["SKILL.md", "resources/reference.md"]
         written_paths = [c.args[2] for c in write_mock.await_args_list]
@@ -260,7 +260,7 @@ class TestInstallFromGithubValidation:
                 author=SkillAuthor.USER,
             )
 
-        assert install_mock.await_args.args[0].integration_id == "gmail"
+        assert last_await(install_mock).args[0].integration_id == "gmail"
 
     async def test_no_skill_path_raises_value_error(self, storage_seams):
         with pytest.raises(ValueError, match="Provide a path"):
@@ -292,7 +292,7 @@ class TestInstallFromGithubValidation:
                 user_id=_UID, repo_url="org/repo/skills/x", author=SkillAuthor.USER
             )
 
-        assert storage_seams[1].await_args.args[0].name == "my-skill"
+        assert last_await(storage_seams[1]).args[0].name == "my-skill"
 
     async def test_dot_segment_path_is_rejected_before_any_request(self, storage_seams):
         """Httpx collapses dot segments: unchecked, this path sent the server's GitHub token to /user/keys."""
@@ -340,7 +340,7 @@ class TestInstallFromGithubRequestShape:
                 user_id=_UID, repo_url="org/repo/skills/my-skill", author=SkillAuthor.USER
             )
 
-        request = install_mock.await_args.args[0]
+        request = last_await(install_mock).args[0]
         assert request.user_id == _UID
         assert request.name == "my-skill"
         assert request.description == "A rich skill from GitHub"
@@ -372,7 +372,7 @@ class TestInstallFromInline:
         )
 
         assert result is not None
-        request = install_mock.await_args.args[0]
+        request = last_await(install_mock).args[0]
         assert request.user_id == _UID
         assert request.name == "my-skill"
         assert request.description == "An inline skill"
@@ -399,7 +399,7 @@ class TestInstallFromInline:
             ),
             author=SkillAuthor.USER,
         )
-        assert install_mock.await_args.args[0].integration_id is None
+        assert last_await(install_mock).args[0].integration_id is None
 
     async def test_invalid_name_raises_value_error(self, storage_seams):
         with pytest.raises(ValueError):
@@ -441,7 +441,7 @@ class TestInstallFromInline:
             author=SkillAuthor.USER,
         )
 
-        request = install_mock.await_args.args[0]
+        request = last_await(install_mock).args[0]
         assert request.license_name == "MIT"
         assert request.compatibility == "Python >=3.10"
         assert request.allowed_tools == ["web_search"]
@@ -569,7 +569,7 @@ class TestSkillEventsAndContext:
             UserId(_UID),
             SkillInstalled(skill_id="sk-1", target="executor", source="inline", author="user"),
         )
-        assert install_mock.await_args.args[0].metadata == {}
+        assert last_await(install_mock).args[0].metadata == {}
         assert event["skill"] == {"operation": "install", "skill_name": "my-skill"}
 
     async def test_an_update_writes_the_revised_description_target_and_body(self, storage_seams):

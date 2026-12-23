@@ -22,7 +22,7 @@ _BY_URGENCY: tuple[MustShowReason, ...] = (
 def must_show_reason(candidate: BriefCandidate, clock: UserClock) -> MustShowReason | None:
     """Return why the brief must show it, or None.
 
-    A failure, and a todo waiting on the reader that falls due today, show however often they
+    A failure, and a task waiting on the reader that falls due today, show however often they
     were shown. A reply owed on a mail thread, an important scout row and an approval show while they are news.
     """
     if candidate.state is ItemState.FAILED:

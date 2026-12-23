@@ -251,7 +251,7 @@ class TestFileServiceUpload:
         mock_mirror.assert_awaited_once()
         mock_file_repo.create.assert_awaited_once_with(result)
         _, replace = mock_vector_index
-        indexed_user, indexed_file, chunks, _ = replace.await_args.args
+        indexed_user, indexed_file, chunks, _ = last_await(replace).args
         assert (indexed_user, indexed_file) == (USER_ID, result.file_id)
         assert [chunk.text for chunk in chunks] == ["This is a summary"]
 
@@ -480,7 +480,7 @@ class TestFileServiceUpload:
         ):
             await FileService.upload(file=_upload_file_mock(), user_id=USER_ID)
 
-        public_id = store.put.await_args.args[1]
+        public_id = last_await(store.put).args[1]
         store.delete.assert_awaited_once_with(USER_ID, public_id)
 
     @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
@@ -684,7 +684,7 @@ class TestIndexFile:
 
         await index_file("f-1", USER_ID, sample_document_summary_list)
 
-        user_id, file_id, chunks, embeddings = replace.await_args.args
+        user_id, file_id, chunks, embeddings = last_await(replace).args
         assert (user_id, file_id) == (USER_ID, "f-1")
         assert [(c.id, c.file_id, c.page_number, c.text) for c in chunks] == [
             ("f-1:1", "f-1", 1, "Summary of page 1. "),
@@ -697,7 +697,7 @@ class TestIndexFile:
 
         await index_file("f-1", USER_ID, "A plain text description")
 
-        [chunk] = replace.await_args.args[2]
+        [chunk] = last_await(replace).args[2]
         assert (chunk.id, chunk.file_id, chunk.page_number, chunk.text) == (
             "f-1",
             "f-1",
@@ -715,7 +715,7 @@ class TestIndexFile:
 
         await index_file("f-1", USER_ID, sample_document_summary_model)
 
-        [chunk] = replace.await_args.args[2]
+        [chunk] = last_await(replace).args[2]
         assert chunk.text == "Summary of page 1"
 
     async def test_reindexing_replaces_instead_of_adding(self, mock_vector_index):
@@ -1333,7 +1333,7 @@ class TestFileServiceOnSelfHost:
 
         await FileService.attach_uploads(["f-1"], USER_ID, "conv-1")
 
-        assert mock_mirror.await_args.kwargs["upload"].content == b"stored bytes"
+        assert last_await(mock_mirror).kwargs["upload"].content == b"stored bytes"
 
 
 # FileService.attach_uploads
@@ -1482,7 +1482,7 @@ class TestFileServiceAttachUploads:
             "user_id": USER_ID,
             "conversation_id": "conv-1",
         }
-        update = mock_file_repo.apply_metadata_update.await_args.kwargs["update"]
+        update = last_await(mock_file_repo.apply_metadata_update).kwargs["update"]
         assert update.conversation_id == "conv-1"
         # A stale path left over from an earlier mirror must not be advertised.
         assert update.sandbox_path is None
@@ -1502,7 +1502,7 @@ class TestFileServiceAttachUploads:
         mirror.assert_not_awaited()
         assert mock_log.error.call_args.args[0] == "[files] attach: download failed"
         assert mock_log.error.call_args.kwargs["error"] == "file f-1 has no stored blob"
-        update = mock_file_repo.apply_metadata_update.await_args.kwargs["update"]
+        update = last_await(mock_file_repo.apply_metadata_update).kwargs["update"]
         assert update.conversation_id == "conv-1"
 
     async def test_ignores_a_file_the_user_does_not_own(self, mock_file_repo):

@@ -1,7 +1,7 @@
 """The one way GAIA tells a user something on its own: code hands over facts, and the message is worded from them.
 
 tell_queue.tell_user queues the message; this job words it and sends it through the one
-notify pipeline. A fixed event (overdue todo, paused workflow, lost sign-in, a limit) gets
+notify pipeline. A fixed event (overdue task, paused task, lost sign-in, a limit) gets
 its one fixed text from app.constants.fixed_messages; anything whose content varies is
 written by the comms voice from the facts and the conversation they come from. Each link
 rides on the notification as a button. A write that fails is retried with backoff for a

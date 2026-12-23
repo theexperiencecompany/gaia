@@ -1,48 +1,35 @@
 ---
-title: "Managing Tasks & Todos"
-description: "Create, organize, and complete tasks in chat, with priorities, due dates, and suggested workflows"
+title: "Tasks"
+description: "One page for what you have to do and what GAIA does for you"
 icon: "list-check"
 ---
 
 import { Chat } from "/snippets/chat-bubbles.jsx";
 
-Tell GAIA what you need to do and it becomes a task on your **Todos** page.
+The **Tasks** page has two lists: **On your plate**, your own to-dos and reminders, and **On GAIA's plate**, the work GAIA does for you.
 
-<Frame>
-  <img className="rounded-lg" src="/images/guides/todos/todos-page.png" alt="Todos page showing tasks with priorities and due dates" />
-</Frame>
-
-## Add and finish tasks
+## Your to-dos
 
 <Chat
   messages={[
     { from: "user", text: "add a task to review the Q3 report by Friday, high priority" },
     { from: "gaia", text: "Added, due Friday, high priority." },
     { from: "user", text: "mark the Q3 report task as done" },
-    { from: "gaia", text: "Done, it's marked complete." },
+    { from: "gaia", text: "Done, it's ticked off." },
   ]}
 />
 
-You can also ask about, move, or complete tasks in bulk:
+On the page, click **New task**, type what needs doing, and set a due date, a time, or a priority. Click a task to open it on the right, where you can add notes, subtasks, and the apps it is about.
 
-- "How many tasks do I have left in the Product Launch project?"
-- "Move my marketing tasks to the Q2 Campaign project"
-- "Complete all tasks labeled 'done-review'"
+When GAIA sees something it could do for a to-do, it offers at the bottom of the task. Click **Let GAIA do it** and it becomes a task of GAIA's. Dismiss it and it won't ask about that to-do again.
 
-## How tasks are organized
+To be nudged at a time, make it a [reminder](/guides/reminders).
 
-| Concept      | What it does                                                      |
-| ------------ | ----------------------------------------------------------------- |
-| **Priority** | High, Medium, Low, or unset. Controls sort order.                 |
-| **Project**  | Groups related tasks. Tasks with no project go to your **Inbox**. |
-| **Label**    | A tag that cuts across projects, like "bug" or "follow-up".       |
-| **Subtask**  | A step inside a task. The list shows progress, like "2/5".        |
+## GAIA's tasks
 
-To create a project, click **+** in the project sidebar or ask: "create a project called Product Launch".
+Set **Who** to **GAIA** and say what you want. Choose **When** it starts, or leave it out and it starts right away. See [Tasks GAIA does for you](/guides/building-workflows).
 
-## Long-running delegated work
-
-For jobs that run for hours (coding agents, monitors, migrations), GAIA hands the work to a tracked task and reports back instead of making you wait:
+For work that runs for hours, GAIA keeps the task going in the background:
 
 <Chat
   messages={[
@@ -51,38 +38,15 @@ For jobs that run for hours (coding agents, monitors, migrations), GAIA hands th
   ]}
 />
 
-Ask about progress from anywhere, even a different chat or device. GAIA reads the task's log and answers in plain words. Questions, completion, and failures arrive as messages on your preferred chat app. Everything is recorded on the task, so nothing is ever lost even if you close the app.
+Ask how it is going from any chat or device. Open the task to see its latest runs, what it is waiting for, and its chat.
 
-## Suggested workflows
+## When GAIA needs you
 
-GAIA can turn a task into a step-by-step plan it can run for you. Open a task and look for the **Workflow** section.
-
-Click **Run Workflow** and GAIA carries out the steps in chat, using your connected apps.
-
-## Find tasks
-
-Filter the Todos page by status, priority, project, label, or date. Search matches keywords and meaning.
-
-Select several tasks to complete, move, or delete them together.
+A task that needs a yes or an answer moves to the top. Answer it on the task or in your chat app. The task carries on from there.
 
 <Warning>
-  Deleted tasks cannot be recovered. Complete a task instead if you want a record.
+  Deleted tasks cannot be recovered. Tick a task off instead if you want a record.
 </Warning>
-
-## Add a task by hand
-
-<Steps>
-  <Step title="Click Add Task">
-    On the Todos page.
-  </Step>
-  <Step title="Fill in the details">
-    Add a title, priority, due date, project, labels, and subtasks.
-  </Step>
-</Steps>
-
-<Frame>
-  <img className="rounded-lg" src="/images/guides/todos/add-task-modal.png" alt="Add task dialog with project, priority, due date, labels, and subtasks" />
-</Frame>
 
 ## Related resources
 

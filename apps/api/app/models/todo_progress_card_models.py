@@ -1,4 +1,4 @@
-"""The todo_progress card's payload: the plan an agent keeps with plan_tasks and update_tasks, per source agent."""
+"""The todo_progress card's payload: the plan an agent keeps with plan_steps and update_steps, per source agent."""
 
 from typing import Literal
 

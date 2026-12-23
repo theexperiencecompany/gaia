@@ -79,14 +79,14 @@ class NoticeItem(ScreenItemBase):
 
 
 class WorkflowFiredItem(ScreenItemBase):
-    """The workflow card that started a run; the run's reply is its own item."""
+    """The task card that started a run; the run's reply is its own item."""
 
     kind: Literal[ScreenItemKind.WORKFLOW_FIRED] = ScreenItemKind.WORKFLOW_FIRED
     workflow: SelectedWorkflowData
 
 
 class TodoWokeItem(ScreenItemBase):
-    """What woke a tracked todo's run; its write-up is its own item."""
+    """What woke a task's run; its write-up is its own item."""
 
     kind: Literal[ScreenItemKind.TODO_WOKE] = ScreenItemKind.TODO_WOKE
     wake: TodoRunWake

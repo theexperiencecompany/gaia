@@ -12,10 +12,10 @@ from tests.helpers import last_await
 from app.constants.integrations import INTEGRATION_STATUS_UPDATE_EVENT, IntegrationStatus
 from app.constants.log_tags import LogTag
 from app.constants.scouts import LEARN_SCOUT_TASK
-from app.constants.todos import PROVISION_APP_LEARNER_TASK
-from app.constants.triggers import DISPATCH_TODO_SUBSCRIPTIONS_TASK, INTEGRATION_CONNECTED_TRIGGER
+from app.constants.task_work import PROVISION_APP_LEARNER_TASK
+from app.constants.tasks import HEAR_APP_EVENT, RESUME_PAUSED_WORK_TASK
+from app.constants.triggers import INTEGRATION_CONNECTED_TRIGGER
 from app.constants.waits import WaitCondition
-from app.constants.workflows import RESUME_PAUSED_WORK_TASK
 from app.db.repositories.errors import RepositoryError
 from app.db.repositories.user_integrations import ConnectTransition
 from app.models.integration_models import IntegrationAccount
@@ -31,7 +31,7 @@ from app.utils.redis_utils import RedisPoolManager
 MODULE = "app.services.integrations.user_integration_status"
 LIFECYCLE = "app.services.briefing.scouts.lifecycle"
 HOOKS = "app.services.integrations.hook_registry"
-LEARNER_HOOKS = "app.services.todos.app_learner_hooks"
+LEARNER_HOOKS = "app.services.tasks.app_learner_hooks"
 EVENTS = "app.services.integrations.integration_events"
 PAUSED_WORK = "app.services.workflow.paused_work_hooks"
 
@@ -147,10 +147,10 @@ class TestPublishConnected:
             "reconnected": False,
         }
         enqueue.assert_any_await(sentinel.pool, PROVISION_APP_LEARNER_TASK, "user-1", connected)
-        (fired,) = [
-            q for q in enqueue.await_args_list if q.args[1] == DISPATCH_TODO_SUBSCRIPTIONS_TASK
-        ]
-        assert fired.args[2:] == ([INTEGRATION_CONNECTED_TRIGGER], None, "user-1", connected)
+        (fired,) = [q for q in enqueue.await_args_list if q.args[1] == HEAR_APP_EVENT]
+        event = fired.args[2]
+        assert (event.trigger_name, event.user_id) == (INTEGRATION_CONNECTED_TRIGGER, "user-1")
+        assert event.payload == connected
 
     async def test_a_reauth_of_a_live_connection_queues_only_the_scout_and_the_resume(
         self,
@@ -167,7 +167,7 @@ class TestPublishConnected:
             await publish_connected(_connection("gmail"))
 
         assert PROVISION_APP_LEARNER_TASK in _queued_tasks(enqueue)
-        assert DISPATCH_TODO_SUBSCRIPTIONS_TASK in _queued_tasks(enqueue)
+        assert HEAR_APP_EVENT in _queued_tasks(enqueue)
 
     async def test_a_connect_meets_everything_waiting_on_that_integration(self) -> None:
         report = AsyncMock()

@@ -5,11 +5,11 @@ from typing import ClassVar, Literal
 from shared.py.analytics.catalog.base import ServerEvent
 from shared.py.analytics.catalog.properties import Identifier
 
-__all__ = ["TriggerGateDecided", "TriggerGateEdited"]
+__all__ = ["TriggerGateDecided"]
 
 
 class TriggerGateDecided(ServerEvent):
-    """A trigger gate decided what a fired event does to its workflow or tracked todo.
+    """A trigger gate decided what a fired event does to its task.
 
     outcome is what the run did and reason is why, so a shadow gate (enforced
     false) reports reason jev_skip with outcome run. Inside the user's quiet hours
@@ -21,7 +21,6 @@ class TriggerGateDecided(ServerEvent):
     # One per gated event: a busy inbox fires a Gmail gate a few hundred times a day.
     budget_per_user_day: ClassVar[int] = 500
 
-    owner_type: Literal["workflow", "todo"]
     trigger_name: Identifier
     gate_kind: Literal["authored", "system"]
     author: Literal["gaia", "user"] | None = None
@@ -40,14 +39,3 @@ class TriggerGateDecided(ServerEvent):
     urgent_choice: Literal["incident", "service_down", "meeting", "can_wait"] | None = None
     enforced: bool
     latency_ms: int | None = None
-
-
-class TriggerGateEdited(ServerEvent):
-    """A user added, rewrote, turned on or off, or removed the gate on a workflow or tracked todo."""
-
-    event: ClassVar[str] = "trigger:gate_edited"
-    budget_per_user_day: ClassVar[int] = 20
-
-    owner_type: Literal["workflow", "todo"]
-    action: Literal["added", "edited", "disabled", "enabled", "removed"]
-    gate_kind: Literal["authored", "system"]

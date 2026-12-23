@@ -235,13 +235,13 @@ def _pending(
     call_args: Mapping[str, object] | None,
     via: ViaExecute | None,
 ) -> tuple[str, RecordedCall] | None:
-    """Return (stream id, the call before its result) for a call that belongs to a workflow run, else None."""
+    """Return (record id, the call before its result) for a call that belongs to a run, else None."""
     if tool.name == EXECUTE_TOOL_NAME or config is None:
         return None
     configurable: AgentConfigurable = agent_configurable(config)
-    stream_id = configurable.get("stream_id")
-    # Only a workflow run reads its record back; a chat's calls are never kept.
-    if not stream_id or not configurable.get("workflow_id"):
+    # Only a task's run reads its record back; a chat's calls are never kept.
+    record_id = configurable.get("task_run_id")
+    if not record_id:
         return None
     call = RecordedCall(
         tool_name=tool.name,
@@ -250,7 +250,7 @@ def _pending(
         proxied=via is not None,
         account=via.account if via is not None else None,
     )
-    return stream_id, call
+    return record_id, call
 
 
 def _finished(call: RecordedCall, output: object, *, failed: bool) -> RecordedCall:

@@ -80,13 +80,13 @@ ASK_TURN_GRAPH_PLUMBING: Final[frozenset[str]] = frozenset(
         "cancel_subagent",
         "list_running_subagents",
         "message_subagent",
-        "plan_tasks",
+        "plan_steps",
         REACT_TOOL_NAME,
         "retrieve_tools",
-        "search_public_workflows",
+        "search_task_templates",
         "spawn_subagent",
         STAY_SILENT_TOOL_NAME,
-        "update_tasks",
+        "update_steps",
     }
 )
 

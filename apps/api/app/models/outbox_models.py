@@ -6,12 +6,13 @@ written with and a row can never carry one effect's arguments under another's na
 
 from typing import ClassVar, override
 
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import AwareDatetime, BaseModel, ConfigDict, JsonValue
 
 from app.constants.outbox import OutboxEffect, OutboxStatus
-from app.constants.payments import SubscriptionWorkflowSync
+from app.constants.payments import SubscriptionTaskSync
 from app.models.document_models import StoredDocument
 from app.models.field_types import Int32, NonBlankStr
+from app.models.tell_models import Tell
 
 
 class OutboxDocument(StoredDocument):
@@ -68,7 +69,7 @@ class SubscriptionAutomationSync(OutboxPayload):
     effect: ClassVar[OutboxEffect] = OutboxEffect.SUBSCRIPTION_WORKFLOW_SYNC
 
     user_id: str
-    sync: SubscriptionWorkflowSync
+    sync: SubscriptionTaskSync
 
     @override
     def ordering_key(self) -> str | None:
@@ -109,3 +110,74 @@ class ProviderAccountRevoke(OutboxPayload):
     effect: ClassVar[OutboxEffect] = OutboxEffect.PROVIDER_ACCOUNT_REVOKE
 
     connected_account_id: str
+
+
+class TaskRunStart(OutboxPayload):
+    """Hand a run that was just started to a worker."""
+
+    effect: ClassVar[OutboxEffect] = OutboxEffect.TASK_RUN
+
+    run_id: str
+    #: The worker queue its task runs on; None is the shared one.
+    queue: str | None = None
+
+
+class TaskReminder(OutboxPayload):
+    """Ring a reminder that came due, or follow up on one that was ignored."""
+
+    effect: ClassVar[OutboxEffect] = OutboxEffect.TASK_REMINDER
+
+    user_id: str
+    task_id: str
+    #: When it rang; a reminder rung again since makes this one out of date.
+    rang_at: AwareDatetime
+    is_follow_up: bool = False
+
+
+class TellOwed(OutboxPayload):
+    """Hand a message for the user to the writer; the tell's own id keeps it to once."""
+
+    effect: ClassVar[OutboxEffect] = OutboxEffect.TELL
+
+    tell: Tell
+
+
+class TaskAsksWithdrawal(OutboxPayload):
+    """Take back the approvals a finished task was waiting for."""
+
+    effect: ClassVar[OutboxEffect] = OutboxEffect.TASK_ASKS
+
+    user_id: str
+    task_id: str
+
+
+class TaskOffer(OutboxPayload):
+    """Work out what GAIA could take off a to-do the user just wrote."""
+
+    effect: ClassVar[OutboxEffect] = OutboxEffect.TASK_OFFER
+
+    user_id: str
+    task_id: str
+
+
+class TaskHeldResults(OutboxPayload):
+    """Tell the user what a task held for the brief, since its results now come at once."""
+
+    effect: ClassVar[OutboxEffect] = OutboxEffect.TASK_HELD_RESULTS
+
+    user_id: str
+    task_id: str
+
+
+class TaskListenerSync(OutboxPayload):
+    """Bring what an app is asked to send in line with a trigger: let go of ids, or ask again."""
+
+    effect: ClassVar[OutboxEffect] = OutboxEffect.TASK_LISTENER
+
+    user_id: str
+    trigger_id: str
+    trigger_name: str
+    #: The provider's instances the trigger no longer needs.
+    released: list[str] = []
+    #: The task is open again, so the app must be asked to send its events once more.
+    is_wanted: bool = False

@@ -1,6 +1,6 @@
 """Repository for the pending_brief_items table.
 
-One row per finished brief-delivery workflow run or tracked todo run, waiting for the user's
+One row per finished brief-delivery task run or task run, waiting for the user's
 next brief. Written once; the brief reads the items oldest first and clears the ones it
 carried once it has gone out. Rows older than 30 days are purged (app/db/retention.py).
 """

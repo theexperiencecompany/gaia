@@ -36,7 +36,6 @@ export { shapeVariants } from "./shape";
 export { FormSheet, Sheet } from "./sheet";
 export { ShimmerText } from "./shimmer-text";
 export { TabPanels } from "./tab-panels";
-export { TodoCheckbox } from "./todo-checkbox";
 export { TruncatedText } from "./truncated-text";
 
 /** An integration's mark, or null for one without a mark. */

@@ -1,6 +1,6 @@
 """Shared VFS helpers: naming, hash gates, markers, and the write/skip decision.
 
-Every materializer under /workspace/ (gaia-tasks, user-todos, memory,
+Every materializer under /workspace/ (gaia-tasks, memory,
 skills) is built on this module, so a bug here is systemic and invisible: the
 hash gates decide whether a user's edit ever reaches disk, and matches_text
 decides whether a file is rewritten. Get either wrong and you either serve a
@@ -26,11 +26,9 @@ from app.services.storage._vfs_common import (
     RW_MODE,
     SHORTID_LEN,
     SLUG_MAX_LEN,
-    TodoProjectionMeta,
     catalog_signature,
     folder_name,
-    hash_body_with_meta,
-    hash_meta_only,
+    hash_meta,
     matches_text,
     meta_body,
     per_doc_marker_path,
@@ -39,13 +37,11 @@ from app.services.storage._vfs_common import (
     remove_tree,
     short_id,
     slugify,
-    updated_at_key,
     write_marker,
     write_readonly_body,
     write_rw_body,
     write_rw_if_changed,
 )
-from app.services.storage.user_todos_vfs import UserTodoMeta
 
 DOC_ID = "6512ab34cd56ef7890123456"
 
@@ -53,7 +49,7 @@ not_root = pytest.mark.skipif(
     os.geteuid() == 0, reason="root bypasses permission bits, so the unreadable cases cannot occur"
 )
 
-META: TodoProjectionMeta = {
+META: dict[str, object] = {
     "title": "t",
     "completed": False,
     "completed_at": None,
@@ -144,13 +140,13 @@ def test_two_tasks_sharing_a_title_get_distinct_folders() -> None:
     assert a != b
 
 
-# ── hash_meta_only ───────────────────────────────────────────────────
+# ── hash_meta ───────────────────────────────────────────────────
 
 
 def test_a_meta_hash_is_a_sha256_hex_digest() -> None:
     # Catches a helper that returns the payload itself; the digest is written
     # into a marker file and compared as a whole string.
-    digest = hash_meta_only({**META, "title": "x"})
+    digest = hash_meta({**META, "title": "x"})
     assert len(digest) == 64
     assert int(digest, 16) >= 0
 
@@ -158,7 +154,7 @@ def test_a_meta_hash_is_a_sha256_hex_digest() -> None:
 def test_the_same_meta_in_a_different_key_order_hashes_the_same() -> None:
     # The database does not promise field order. Without canonical ordering every doc
     # looks changed on every sync and the whole tree is rewritten each turn.
-    reordered: TodoProjectionMeta = {
+    reordered: dict[str, object] = {
         "updated_at": None,
         "created_at": None,
         "project_id": None,
@@ -170,71 +166,32 @@ def test_the_same_meta_in_a_different_key_order_hashes_the_same() -> None:
         "completed": False,
         "title": "t",
     }
-    assert hash_meta_only(META) == hash_meta_only(reordered)
+    assert hash_meta(META) == hash_meta(reordered)
 
 
 def test_a_nested_dict_in_a_different_key_order_hashes_the_same() -> None:
     # Subtasks are nested dicts; canonicalization has to reach them too.
-    base: UserTodoMeta = {**META, "description": None, "workflow_id": None, "subtasks": []}
-    first: UserTodoMeta = {**base, "subtasks": [{"id": "1", "title": "t", "completed": False}]}
-    second: UserTodoMeta = {**base, "subtasks": [{"completed": False, "title": "t", "id": "1"}]}
-    assert hash_meta_only(first) == hash_meta_only(second)
+    base: dict[str, object] = {**META, "description": None, "workflow_id": None, "subtasks": []}
+    first: dict[str, object] = {**base, "subtasks": [{"id": "1", "title": "t", "completed": False}]}
+    second: dict[str, object] = {
+        **base,
+        "subtasks": [{"completed": False, "title": "t", "id": "1"}],
+    }
+    assert hash_meta(first) == hash_meta(second)
 
 
 def test_a_changed_meta_value_changes_the_hash() -> None:
     # The marker gate is this hash. If it does not move, a completed task keeps
     # showing as open on disk forever.
-    assert hash_meta_only({**META, "completed": False}) != hash_meta_only(
-        {**META, "completed": True}
-    )
+    assert hash_meta({**META, "completed": False}) != hash_meta({**META, "completed": True})
 
 
 def test_a_datetime_in_meta_is_hashed_by_value_rather_than_raising() -> None:
     # meta carries created_at/updated_at/due_date straight from the database. A plain
     # json.dumps raises TypeError on these and kills every sync.
-    early = hash_meta_only({**META, "updated_at": datetime(2026, 8, 3, 10, 0, tzinfo=UTC)})
-    later = hash_meta_only({**META, "updated_at": datetime(2026, 8, 3, 11, 0, tzinfo=UTC)})
+    early = hash_meta({**META, "updated_at": datetime(2026, 8, 3, 10, 0, tzinfo=UTC)})
+    later = hash_meta({**META, "updated_at": datetime(2026, 8, 3, 11, 0, tzinfo=UTC)})
     assert early != later
-
-
-# ── hash_body_with_meta ──────────────────────────────────────────────
-
-
-def test_moving_text_from_the_canvas_into_the_log_changes_the_body_hash() -> None:
-    # Concatenation without a separator makes ("ab", "") and ("a", "b")
-    # identical: the agent moves a line from canvas.md to log.md, the hash does
-    # not move, and neither file is ever rewritten.
-    meta = META
-    assert hash_body_with_meta("ab", "", meta=meta) != hash_body_with_meta("a", "b", meta=meta)
-
-
-def test_the_same_body_and_meta_hash_identically() -> None:
-    meta = META
-    first = hash_body_with_meta("c", "l", meta=meta)
-    second = hash_body_with_meta("c", "l", meta=meta)
-    assert first == second
-
-
-def test_the_digest_is_pinned_to_the_nul_separated_scheme() -> None:
-    """The separator is a NUL byte; changing it would re-materialize every folder once."""
-    assert (
-        hash_body_with_meta("c", "l", meta={**META, "title": "t"})
-        == "8271ec569d01f774bfb02dba602c2c9021bf8b13eec52b660460be91a0abcf00"
-    )
-
-
-def test_a_metadata_only_edit_still_changes_the_body_hash() -> None:
-    # Renaming a task touches neither canvas nor log; if meta is left out of the
-    # digest the folder keeps the old title in meta.json indefinitely.
-    assert hash_body_with_meta("c", "l", meta={**META, "title": "old"}) != hash_body_with_meta(
-        "c", "l", meta={**META, "title": "new"}
-    )
-
-
-def test_the_body_hash_of_an_empty_task_is_still_stable() -> None:
-    first = hash_body_with_meta("", "", meta={**META})
-    second = hash_body_with_meta("", "", meta={**META})
-    assert first == second
 
 
 # ── catalog_signature ────────────────────────────────────────────────
@@ -276,7 +233,7 @@ def test_an_empty_catalog_has_a_stable_signature() -> None:
 def test_a_written_marker_reads_back_as_the_same_value(tmp_path: Path) -> None:
     # The round trip is the gate: writer and reader disagreeing by one
     # character means every sync believes the tree is stale.
-    sig = hash_meta_only({**META, "title": "t"})
+    sig = hash_meta({**META, "title": "t"})
     marker = tmp_path / ".gaia" / "gaia-tasks.v"
     write_marker(marker, sig)
     assert read_marker(marker) == sig
@@ -722,7 +679,7 @@ def test_the_index_is_left_author_writable(tmp_path: Path) -> None:
 
 
 def test_meta_is_serialized_as_json_that_round_trips(tmp_path: Path) -> None:
-    meta: TodoProjectionMeta = {**META, "title": "Ship it", "labels": ["a", "b"]}
+    meta: dict[str, object] = {**META, "title": "Ship it", "labels": ["a", "b"]}
     assert json.loads(meta_body(meta)) == meta
 
 
@@ -750,36 +707,6 @@ def test_a_datetime_in_meta_is_serialized_rather_than_raising() -> None:
     # json.dumps raises TypeError and the whole materialization dies.
     body = meta_body({**META, "due_date": datetime(2026, 8, 3, 10, 0, tzinfo=UTC)})
     assert "2026-08-03" in json.loads(body)["due_date"]
-
-
-# ── updated_at_key ───────────────────────────────────────────────────
-
-
-def test_a_datetime_sorts_by_its_isoformat() -> None:
-    assert (
-        updated_at_key({**META, "updated_at": datetime(2026, 8, 3, 10, 30)})
-        == "2026-08-03T10:30:00"
-    )
-
-
-def test_a_null_updated_at_falls_back_to_the_creation_time() -> None:
-    # A task never edited since creation has a null updated_at.
-    meta: TodoProjectionMeta = {**META, "created_at": datetime(2026, 8, 3, 9, 0)}
-    assert updated_at_key(meta) == "2026-08-03T09:00:00"
-
-
-def test_a_doc_with_no_timestamps_at_all_sorts_without_raising() -> None:
-    # One malformed doc must not take down the whole index render.
-    assert updated_at_key({**META}) == ""
-
-
-def test_updated_at_wins_over_created_at() -> None:
-    meta: TodoProjectionMeta = {
-        **META,
-        "updated_at": datetime(2026, 8, 3, 12, 0),
-        "created_at": datetime(2026, 1, 1, 0, 0),
-    }
-    assert updated_at_key(meta) == "2026-08-03T12:00:00"
 
 
 def test_remove_tree_retries_a_file_whose_first_unlink_is_refused(

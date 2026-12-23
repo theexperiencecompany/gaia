@@ -45,7 +45,7 @@ LEAD_GAIA_CANNOT_ACT = (
     "something GAIA can act on, or with nothing"
 )
 LEAD_IS_BACKLOG = (
-    "{where}: item {id} is an undated todo on their list, background that never leads; "
+    "{where}: item {id} is an undated task on their list, background that never leads; "
     "lead with something that needs them today, or with nothing"
 )
 

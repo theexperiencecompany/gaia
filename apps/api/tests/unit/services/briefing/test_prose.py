@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 from pydantic import ValidationError
 import pytest
 from tests.briefing_factories import make_briefing_payload
-from tests.factories import make_user_id
+from tests.factories import make_brief_task, make_user_id
 from tests.helpers import captured_wide_event
 
 from app.agents.llm.exceptions import MalformedStructuredOutputError
@@ -23,7 +23,7 @@ from app.constants.briefing import (
     BriefOutcome,
 )
 from app.constants.integrations import ReadReason
-from app.constants.todos import GAIA_TRACKED_LABEL, WaitingOn
+from app.constants.task_work import WaitingOn
 from app.models.brief_candidate_models import BriefCandidate, CandidateOrigin
 from app.models.brief_document_models import BriefingModel
 from app.models.brief_item_models import ItemState
@@ -34,7 +34,6 @@ from app.models.brief_payload_models import (
     UnreadSource,
 )
 from app.models.short_link_models import RecordTarget, ShortLink, ShortLinkTargetType
-from app.models.todo_models import TodoDocument
 from app.models.user_models import OnboardingSubdocument, UserDocument
 from app.services.briefing import checked_call, formats, prose
 from app.services.briefing.artifacts import gather_artifacts
@@ -447,11 +446,10 @@ def test_a_messages_first_point_is_its_first_bullet_past_the_greeting(
 
 def _pitch_research_facts() -> Facts:
     """Return the facts of one placed item of GAIA's, set to look at the work again Tue Nov 17."""
-    doc = TodoDocument(
+    doc = make_brief_task(
+        "Pitch prep research",
+        "gaia-tracked",
         id="628b49d96dcde97a430dd4f5",
-        user_id=_USER_ID,
-        title="Pitch prep research",
-        labels=[GAIA_TRACKED_LABEL],
         waiting_on=WaitingOn.TIME,
         scheduled_at=datetime(2026, 11, 17, 9, 0, tzinfo=UTC),
     )

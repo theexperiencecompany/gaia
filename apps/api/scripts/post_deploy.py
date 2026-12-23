@@ -33,10 +33,8 @@ from app.db.schema_release import migrate_schema
 from app.db.tables.memory import MemoryRecord
 from app.db.vector.memory_fill import fill_memory_vectors
 from app.memory.pg_store._session import memory_session
-from app.services.workflow.scheduler import workflow_scheduler
 from scripts._cli import apply_requested
 from scripts.backfill_last_active_at import backfill as backfill_last_active_at
-from scripts.clear_default_reminder_cutoffs import clear_default_reminder_cutoffs
 from scripts.clear_email_derived_names import clear_email_derived_names
 from scripts.drain_browser_jobs import migrate as drain_browser_jobs
 from scripts.provision_daily_briefings import rollout as provision_daily_briefings
@@ -127,7 +125,6 @@ POST_DEPLOY_STEPS: tuple[tuple[str, Callable[..., Awaitable[object]]], ...] = (
     ("fill_postgres_memory_vectors", fill_memory_vectors),
     ("fill_user_vectors", fill_user_vectors),
     ("drain_browser_jobs", drain_browser_jobs),
-    ("clear_default_reminder_cutoffs", clear_default_reminder_cutoffs),
 )
 
 
@@ -158,17 +155,13 @@ async def run_post_deploy(apply: bool) -> list[str]:
 
 
 async def release(apply: bool) -> list[str]:
-    """Migrate the schema, then run the steps with the workflow scheduler's ARQ pool open, so a workflow a step arms is queued now."""
+    """Migrate the schema, then run the steps."""
     if apply:
         await migrate_schema()
         await set_role_timeouts()
     # The steps read Postgres and the embedders through the lazy providers, which only a boot registers.
     boot_process()
-    await workflow_scheduler.initialize()
-    try:
-        return await run_post_deploy(apply)
-    finally:
-        await workflow_scheduler.close()
+    return await run_post_deploy(apply)
 
 
 if __name__ == "__main__":

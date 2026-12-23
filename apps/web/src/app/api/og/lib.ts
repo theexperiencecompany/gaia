@@ -88,12 +88,6 @@ export function truncateText(text: string, maxLength: number): string {
   return text.length > maxLength ? `${text.slice(0, maxLength)}...` : text;
 }
 
-export function formatCount(count: number): string {
-  if (count >= 1000000) return `${(count / 1000000).toFixed(1)}M`;
-  if (count >= 1000) return `${(count / 1000).toFixed(1)}K`;
-  return count.toString();
-}
-
 export function createFallbackResponse(title: string): ImageResponse {
   // Built with createElement (not JSX) so this response factory can live in a
   // plain .ts module alongside the other OG helpers instead of a component file.
@@ -233,13 +227,6 @@ export async function fetchImageAsBase64(url: string): Promise<string | null> {
     console.error(`[OG Image] Error fetching image as base64:`, error);
     return null;
   }
-}
-
-/**
- * Check if the creator is the GAIA team (system user)
- */
-export function isGaiaTeam(creatorId: string | null | undefined): boolean {
-  return !creatorId || creatorId === "system";
 }
 
 /**

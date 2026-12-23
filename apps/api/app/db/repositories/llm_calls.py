@@ -33,8 +33,8 @@ from app.constants.general import EXECUTOR_THREAD_PREFIX, SPAWN_THREAD_PREFIX
 from app.constants.llm import UNATTENDED_CHANNELS
 from app.db.live_parents import live_parents
 from app.db.repositories.postgres_base import PostgresRepository
-from app.db.tables.automation import WorkflowExecutionRow, WorkflowRow
 from app.db.tables.conversations import ConversationRow
+from app.db.tables.tasks import TaskRow, TaskRunRow
 from app.db.tables.usage import LLMCallRow
 from app.db.typed_sql import typed_sql
 from app.db.unit_of_work import unit_of_work
@@ -57,8 +57,8 @@ _Owner = InstrumentedAttribute[str] | InstrumentedAttribute[str | None]
 #: Each run id a call can name, with the key and owner of the row it names.
 _RUN_PARENTS: tuple[tuple[str, InstrumentedAttribute[str], _Owner], ...] = (
     ("conversation_id", ConversationRow.conversation_id, ConversationRow.user_id),
-    ("workflow_id", WorkflowRow.id, WorkflowRow.user_id),
-    ("workflow_execution_id", WorkflowExecutionRow.execution_id, WorkflowExecutionRow.user_id),
+    ("task_id", TaskRow.id, TaskRow.user_id),
+    ("task_run_id", TaskRunRow.id, TaskRunRow.user_id),
 )
 
 
@@ -177,15 +177,6 @@ class LLMCallsRepository(PostgresRepository[LLMCallDocument, LLMCallUpdate]):
                     cleared[index][field] = None
         return [doc.model_copy(update=cleared[index]) for index, doc in enumerate(docs)]
 
-    async def cost_since(self, user_id: str, since: datetime) -> float:
-        """Return what one user's calls since since cost, charged and background alike."""
-        [total] = await self._scalars(
-            select(func.coalesce(func.sum(LLMCallRow.cost_usd), 0.0)).where(
-                LLMCallRow.user_id == user_id, LLMCallRow.created_at >= since
-            )
-        )
-        return float(str(total))
-
     async def daily_usage_since(
         self, user_id: str, since_day: calendar_date, zone: Timezone
     ) -> list[DailyUsage]:
@@ -193,7 +184,7 @@ class LLMCallsRepository(PostgresRepository[LLMCallDocument, LLMCallUpdate]):
 
         A day's count is its distinct user requests (root_request_id, else the call itself), not
         its model calls, since one agent turn makes many calls, and only those a person started:
-        workflow, todo and system runs are charged but never make the user active. Tokens count
+        task, task and system runs are charged but never make the user active. Tokens count
         every charged call. Background work, not charged to the allowance, is left out.
         """
         daily = self._charged_daily(since_day, zone).where(LLMCallRow.user_id == user_id).subquery()

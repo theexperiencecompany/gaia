@@ -1,6 +1,6 @@
 """The one integration search every agent tier runs.
 
-The comms discovery tool and the workflow assistant's tools ask the same two
+The comms discovery tool and the task assistant's tools ask the same two
 questions ("which of the user's integrations match X?" and "what could they add
 from the marketplace?"); answering them here keeps the matching, the
 connected-first ordering and the owned-integration exclusion from drifting

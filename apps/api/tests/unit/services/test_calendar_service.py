@@ -274,7 +274,7 @@ class TestCalendarSelectionResolution:
                 USER_ID, ["primary", "deleted-cal", TEAM_CALENDAR_ID]
             )
 
-        assert mock_proxy.await_args.args[0].user_id == USER_ID
+        assert last_await(mock_proxy).args[0].user_id == USER_ID
         mock_calendar_repo.set_selected_calendars.assert_awaited_once_with(
             USER_ID, [TEAM_CALENDAR_ID, TEAMMATE_PRIMARY_ID]
         )
@@ -1162,7 +1162,7 @@ class TestDeleteCalendarEventPins:
         result = await delete_calendar_event(request, USER_ID)
         assert result.success is True
         assert result.message == "Event deleted successfully"
-        request = mock_proxy.await_args.args[0]
+        request = last_await(mock_proxy).args[0]
         assert request.endpoint.endswith("/calendars/primary/events/evt1")
         assert request.method == "DELETE"
 
@@ -1170,4 +1170,4 @@ class TestDeleteCalendarEventPins:
         mock_proxy.return_value = {}
         request = EventDeleteRequest(event_id="evt1", calendar_id="cal-9")
         await delete_calendar_event(request, USER_ID)
-        assert mock_proxy.await_args.args[0].endpoint.endswith("/calendars/cal-9/events/evt1")
+        assert last_await(mock_proxy).args[0].endpoint.endswith("/calendars/cal-9/events/evt1")

@@ -10,7 +10,7 @@ class FirstStepKey(StrEnum):
     SAY_HI = "say_hi"
     CONNECT_INTEGRATION = "connect_integration"
     LINK_PLATFORM = "link_platform"
-    CREATE_WORKFLOW = "create_workflow"
+    HAND_OVER_TASK = "hand_over_task"
 
 
 class FirstStep(BaseModel):

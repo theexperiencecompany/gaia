@@ -115,7 +115,7 @@ async def _own_accounts(user_id: str) -> dict[str, dict[str, str]]:
 
 
 def _is_external(integration_id: str) -> bool:
-    """GAIA's own features (todos, memory) are not apps to scout; a custom MCP always is."""
+    """GAIA's own features (tasks, memory) are not apps to scout; a custom MCP always is."""
     subagent = get_subagent_by_id(integration_id)
     return subagent is None or subagent.managed_by != "internal"
 

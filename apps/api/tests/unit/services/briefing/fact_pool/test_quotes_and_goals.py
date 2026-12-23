@@ -2,11 +2,11 @@
 
 from datetime import UTC, date, datetime, timedelta
 
-from tests.factories import make_todo
+from tests.factories import make_brief_task
 from tests.helpers import present
 
 from app.constants.briefing import GOAL_WORK_STALLED_AFTER, QUOTE_MAX_CHARS, QUOTE_MIN_CHARS
-from app.constants.todos import GAIA_TRACKED_LABEL, TodoCompleter
+from app.constants.task_work import TaskCompleter
 from app.models.brief_candidate_models import BriefCandidate, CandidateOrigin
 from app.models.brief_item_models import ItemState
 from app.models.brief_pool_models import GoalState, QuoteSpan
@@ -168,18 +168,20 @@ class TestGoalStates:
             StatedGoal("Raise a seed round", ("Accel", "Sequoia")),
         ]
         todos = [
-            make_todo(
+            make_brief_task(
                 "GAIA App Store screenshots",
-                GAIA_TRACKED_LABEL,
+                "gaia-tracked",
                 completed=True,
-                completed_by=TodoCompleter.GAIA,
+                completed_by=TaskCompleter.GAIA,
             ),
-            make_todo("TestFlight build for gaia", completed=True, completed_by=TodoCompleter.USER),
-            make_todo("GAIA privacy labels"),
-            make_todo("Send the deck to Accel"),
+            make_brief_task(
+                "TestFlight build for gaia", completed=True, completed_by=TaskCompleter.USER
+            ),
+            make_brief_task("GAIA privacy labels"),
+            make_brief_task("Send the deck to Accel"),
             # "Sequoia" inside another word is not the name.
-            make_todo("Sequoiadendron seeds for the garden"),
-            make_todo("Book the dentist"),
+            make_brief_task("Sequoiadendron seeds for the garden"),
+            make_brief_task("Book the dentist"),
         ]
 
         mobile, seed = goal_states(goals, todos, _NOW, _SINCE)
@@ -208,12 +210,14 @@ class TestGoalStates:
     def test_open_work_untouched_a_week_or_more_is_stuck_and_the_rest_is_not(self) -> None:
         goal = StatedGoal("Launch Atlas", terms=("Atlas",))
         todos = [
-            make_todo("Atlas pricing", activity_at=_NOW - GOAL_WORK_STALLED_AFTER),
-            make_todo(
+            make_brief_task("Atlas pricing", activity_at=_NOW - GOAL_WORK_STALLED_AFTER),
+            make_brief_task(
                 "Atlas press list", activity_at=_NOW - GOAL_WORK_STALLED_AFTER + timedelta(hours=1)
             ),
-            make_todo("Atlas launch post"),
-            make_todo("Atlas landing page", completed=True, activity_at=_NOW - timedelta(days=30)),
+            make_brief_task("Atlas launch post"),
+            make_brief_task(
+                "Atlas landing page", completed=True, activity_at=_NOW - timedelta(days=30)
+            ),
         ]
 
         [state] = goal_states([goal], todos, _NOW, _SINCE)
@@ -223,7 +227,7 @@ class TestGoalStates:
     def test_a_goal_that_names_nothing_has_no_linked_work(self) -> None:
         [goal] = goal_states(
             [StatedGoal("Close 10 customers")],
-            [make_todo("2c329d592aeaa4d266a3629a")],
+            [make_brief_task("2c329d592aeaa4d266a3629a")],
             _NOW,
             _SINCE,
         )

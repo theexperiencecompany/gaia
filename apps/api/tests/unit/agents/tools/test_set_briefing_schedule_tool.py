@@ -7,13 +7,13 @@ import pytest
 
 from app.agents.tools import account_tools
 from app.constants.briefing import BriefChannel, DailyBriefDays
-from app.constants.workflows import WorkflowDelivery
+from app.constants.tasks import TaskDelivery
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.models.brief_settings_models import (
     BriefingSchedule,
 )
 from app.models.user_models import UserDocument
-from app.services.briefing.schedule import BriefDeliveryWorkflowsError
+from app.services.briefing.schedule import BriefDeliveryTasksError
 from app.workers.brief_slots import slot_minute
 from tests.brief_schedule_helpers import NO_BRIEFS, WEEKLY_ONLY, daily_brief, weekly_brief
 from tests.briefing_helpers import briefs_on
@@ -64,7 +64,7 @@ class TestSetBriefingSchedule:
                     {"daily_days": "weekdays", "hour": 9}, config=CONFIG
                 )
 
-        setter.assert_awaited_once_with(USER_ID, schedule, "agent", brief_workflows_to=None)
+        setter.assert_awaited_once_with(USER_ID, schedule, "agent", brief_tasks_to=None)
         user.assert_awaited_once_with(USER_ID)
         assert result == (
             f"Briefing schedule updated: a daily brief Monday to Friday at 9:{MINUTE} AM, "
@@ -142,15 +142,15 @@ class TestSetBriefingSchedule:
         setter = _setter(NO_BRIEFS)
         with patch(f"{MODULE}.briefing_schedule.set_briefing_schedule", new=setter):
             await account_tools.set_briefing_schedule.ainvoke(
-                {"daily_enabled": False, "weekly_enabled": False, "brief_workflows_to": "now"},
+                {"daily_enabled": False, "weekly_enabled": False, "brief_tasks_to": "now"},
                 config=CONFIG,
             )
 
         assert last_await(setter).args[1] == NO_BRIEFS
-        assert last_await(setter).kwargs["brief_workflows_to"] is WorkflowDelivery.NOW
+        assert last_await(setter).kwargs["brief_tasks_to"] is TaskDelivery.NOW
 
     async def test_off_without_a_place_for_them_comes_back_as_what_to_ask(self) -> None:
-        refused = BriefDeliveryWorkflowsError([MagicMock(id="wf-1", title="Digest")])
+        refused = BriefDeliveryTasksError([MagicMock(id="task-1", title="Digest")])
         with patch(
             f"{MODULE}.briefing_schedule.set_briefing_schedule",
             new=AsyncMock(side_effect=refused),

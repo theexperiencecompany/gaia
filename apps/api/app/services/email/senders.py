@@ -278,7 +278,7 @@ async def _limit_email_recipient(user_id: str) -> UserDocument | None:
     """Return the user a limit email may go to, or None (missing/no email/weekly dedupe).
 
     Both limit emails — the interactive upsell and the background
-    workflows-paused note — share this one weekly window via
+    tasks-paused note — share this one weekly window via
     last_limit_email_sent, so a user never gets more than one limit email
     of any kind in a 7-day span.
     """
@@ -345,10 +345,10 @@ async def send_limit_reached_email(
     return True
 
 
-async def send_workflows_paused_email(user_id: str) -> bool:
-    """Tell a FREE user their background workflows are taking a break today.
+async def send_tasks_paused_email(user_id: str) -> bool:
+    """Tell a FREE user their tasks are taking a break today.
 
-    Sent when a workflow run, not a user action, hits the daily usage wall, so the
+    Sent when a task's run, not a user action, hits the daily usage wall, so the
     copy explains what happened to their background work rather than claiming they
     personally hit a limit. Shares the weekly dedupe window with the upsell email.
     """
@@ -357,9 +357,9 @@ async def send_workflows_paused_email(user_id: str) -> bool:
         return False
 
     html_content = render_email_template(
-        "workflows_paused.html",
+        "tasks_paused.html",
         user_name=user.name,
-        workflows_url=f"{settings.FRONTEND_URL}/workflows",
+        tasks_url=f"{settings.FRONTEND_URL}/tasks",
         pricing_url=f"{settings.FRONTEND_URL}/pricing",
         contact_email=CONTACT_EMAIL,
     )
@@ -379,5 +379,5 @@ async def send_workflows_paused_email(user_id: str) -> bool:
         # send does not silence this user for the rest of the week.
         await user_repository.release_limit_email_slot(user_id, user.last_limit_email_sent)
         raise
-    log.info(f"{LogTag.MAIL} Workflows-paused email sent", user={"id": user_id})
+    log.info(f"{LogTag.MAIL} Tasks-paused email sent", user={"id": user_id})
     return True

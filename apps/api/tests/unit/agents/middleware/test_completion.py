@@ -27,7 +27,7 @@ from app.agents.middleware.completion import (
     playbook_decision_pending,
     playbook_nudges_spent,
 )
-from app.agents.tools.todo_tools import Todo
+from app.agents.tools.step_tools import Step
 from app.constants.agents import (
     PLAYBOOK_CHECK_TAG,
     PLAYBOOK_DECISION_NUDGE_MESSAGE,
@@ -65,9 +65,9 @@ def _nudge() -> HumanMessage:
     )
 
 
-def _partial_todos(*items: dict[str, str]) -> list[Todo]:
+def _partial_todos(*items: dict[str, str]) -> list[Step]:
     """Return work-list items carrying only the keys the gate reads."""
-    return cast("list[Todo]", list(items))
+    return cast("list[Step]", list(items))
 
 
 def _tool_result(text: str = "result", call_id: str = "call_1") -> ToolMessage:

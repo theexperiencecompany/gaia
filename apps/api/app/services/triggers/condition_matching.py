@@ -7,7 +7,7 @@ nothing and behave the same way every time.
 
 A condition whose field is missing from the payload does NOT match. External
 webhooks omit fields routinely, and treating "absent" as "matches" would fire a
-todo on an event that never carried the thing it was watching for.
+task on an event that never carried the thing it was watching for.
 """
 
 from collections.abc import Mapping

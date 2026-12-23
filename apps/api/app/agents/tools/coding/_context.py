@@ -42,7 +42,7 @@ _SESSION_EVENT_KEYS = ("bash_data", "file_data", "artifact_data")
 
 
 def note_writer(config: RunnableConfig, user_id: str) -> gaia_task_files.NoteWriter:
-    """Name who writes a tracked todo's notes: the user, present unless this is a background run."""
+    """Name who writes a task's notes: the user, present unless this is a background run."""
     background = read_agent_configurable(config).execution_mode == "background"
     return gaia_task_files.NoteWriter(user_id=user_id, background=background)
 

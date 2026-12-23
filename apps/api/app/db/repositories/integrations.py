@@ -357,6 +357,20 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
             IntegrationRow.integration_id.in_(list(integration_ids)), _is_custom()
         )
 
+    async def usable_ids(self, user_id: str, integration_ids: Collection[str]) -> set[str]:
+        """Return which ids a user's task may name: GAIA's apps, public ones, and the user's own private ones."""
+        found = await self._scalars(
+            select(IntegrationRow.integration_id).where(
+                IntegrationRow.integration_id.in_(sorted(integration_ids)),
+                or_(
+                    IntegrationRow.source == _PLATFORM,
+                    IntegrationRow.is_public,
+                    IntegrationRow.created_by == user_id,
+                ),
+            )
+        )
+        return {str(integration_id) for integration_id in found}
+
     async def get_public(self, integration_id: str) -> Integration | None:
         """Return a published integration by id (the public add-to-workspace read)."""
         return await self._find_one(

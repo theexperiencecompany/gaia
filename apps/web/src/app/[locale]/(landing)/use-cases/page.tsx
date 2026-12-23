@@ -2,13 +2,13 @@ import "../../../styles/marketing.css";
 import type { Metadata } from "next";
 import UseCasesPageClient from "@/app/[locale]/(landing)/use-cases/client";
 import JsonLd from "@/components/seo/JsonLd";
-import { WorkflowIconElementsProvider } from "@/features/workflows/components/shared/WorkflowIconElements";
+import { templateIconElements } from "@/features/use-cases/icons/renderTemplateIcons";
+import { TemplateIconElementsProvider } from "@/features/use-cases/icons/TemplateIconElements";
 import {
-  getAllCommunityWorkflowsServer,
-  getExploreWorkflowsServer,
-} from "@/features/workflows/lib/serverWorkflowsApi";
-import { withoutTemplateCopies } from "@/features/workflows/lib/templateCopies";
-import { workflowIconElements } from "@/features/workflows/lib/workflowIconElements";
+  getCommunityTemplatesServer,
+  getFeaturedTemplatesServer,
+} from "@/features/use-cases/lib/serverTemplatesApi";
+import { withoutTemplateCopies } from "@/features/use-cases/lib/templateCopies";
 import {
   generateBreadcrumbSchema,
   generateItemListSchema,
@@ -36,17 +36,15 @@ export const metadata: Metadata = generatePageMetadata({
 });
 
 const COMMUNITY_LISTING_SIZE = 8;
-// Every official template, as the sitemap reads them, so no copy slips through.
-const EXPLORE_TEMPLATE_LIMIT = 1000;
 
 export default async function UseCasesPage() {
-  const [community, templates] = await Promise.all([
-    getAllCommunityWorkflowsServer(),
-    getExploreWorkflowsServer(EXPLORE_TEMPLATE_LIMIT),
+  const [published, templates] = await Promise.all([
+    getCommunityTemplatesServer(),
+    getFeaturedTemplatesServer(),
   ]);
   // The official templates are listed above; a community copy of one would be the same card twice.
   // Filter the whole list before taking the newest few, so copies never crowd out originals.
-  const communityWorkflows = withoutTemplateCopies(community, templates).slice(
+  const community = withoutTemplateCopies(published, templates).slice(
     0,
     COMMUNITY_LISTING_SIZE,
   );
@@ -64,15 +62,12 @@ export default async function UseCasesPage() {
     { name: "Home", url: siteConfig.url },
     { name: "Use Cases", url: `${siteConfig.url}/use-cases` },
   ]);
-  const itemListInput: Array<{ name: string; url: string }> = [];
-  for (const workflow of communityWorkflows) {
-    if (!workflow.slug) continue;
-    itemListInput.push({
-      name: workflow.title,
-      url: `${siteConfig.url}/use-cases/${workflow.slug}`,
-    });
-  }
-  const itemListSchema = generateItemListSchema(itemListInput);
+  const itemListSchema = generateItemListSchema(
+    community.map((template) => ({
+      name: template.title,
+      url: `${siteConfig.url}/use-cases/${template.slug}`,
+    })),
+  );
 
   return (
     <div className="relative h-fit min-h-screen pt-16 sm:pt-24">
@@ -80,11 +75,11 @@ export default async function UseCasesPage() {
           and FAQ rich results require the questions to be on the page. */}
       <JsonLd data={[webPageSchema, breadcrumbSchema, itemListSchema]} />
 
-      <WorkflowIconElementsProvider
-        icons={workflowIconElements([...templates, ...communityWorkflows])}
+      <TemplateIconElementsProvider
+        icons={templateIconElements([...templates, ...community])}
       >
-        <UseCasesPageClient communityWorkflows={communityWorkflows} />
-      </WorkflowIconElementsProvider>
+        <UseCasesPageClient community={community} />
+      </TemplateIconElementsProvider>
     </div>
   );
 }

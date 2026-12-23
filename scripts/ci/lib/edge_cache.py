@@ -28,7 +28,7 @@ NO_STATUS = "no cf-cache-status"
 SERVED_FROM_EDGE = frozenset({"HIT", "STALE", "UPDATING", "REVALIDATED"})
 
 # One page per way a page is built: landing, marketing data, blog, translated, and the app's own shell.
-CACHED_PAGES = ("/", "/pricing", "/compare", "/blog", "/fr/compare", "/c", "/todos")
+CACHED_PAGES = ("/", "/pricing", "/compare", "/blog", "/fr/compare", "/c", "/tasks")
 # Its answer depends on who asks, so a shared copy would be somebody else's.
 NEVER_CACHED_PAGES = ("/login",)
 

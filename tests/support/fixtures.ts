@@ -73,8 +73,8 @@ export async function removeAccount(
   expect(removed.status).toBe(200);
 }
 
-/** A todo the test acts on, and a newer neighbor it must leave alone. */
-export type FixtureTodo = {
+/** A to-do the test acts on, and a newer neighbor it must leave alone. */
+export type FixtureTask = {
   id: string;
   title: string;
   /** The newest-first list shows the neighbor above `title`. */
@@ -82,24 +82,24 @@ export type FixtureTodo = {
   neighborTitle: string;
 };
 
-async function createTodo(
+async function createTask(
   request: APIRequest,
   account: Account,
   title: string,
 ): Promise<string> {
-  const response = await request.post(apiUrl("/api/v1/todos"), {
+  const response = await request.post(apiUrl("/api/v1/tasks"), {
     json: { title },
     headers: account.headers,
   });
   expect(response.status).toBe(201);
   const body = await response.json<{ id?: unknown }>();
   if (typeof body.id !== "string") {
-    throw new Error(`POST /todos returned no id: ${JSON.stringify(body)}`);
+    throw new Error(`POST /tasks returned no id: ${JSON.stringify(body)}`);
   }
   return body.id;
 }
 
-export const test = base.extend<{ account: Account; todo: FixtureTodo }>({
+export const test = base.extend<{ account: Account; task: FixtureTask }>({
   account: [
     async ({ app, browser, request }, use) => {
       const account = await signInFreshAccount(
@@ -114,13 +114,13 @@ export const test = base.extend<{ account: Account; todo: FixtureTodo }>({
     },
     { auto: true },
   ],
-  todo: async ({ account, request }, use) => {
+  task: async ({ account, request }, use) => {
     const title = "Renew the passport";
     const neighborTitle = "Book the dentist";
-    const id = await createTodo(request, account, title);
+    const id = await createTask(request, account, title);
     // Created second, so it is the first row in this newest-first list: a
     // delete that always removes row one cannot pass the test that uses it.
-    const neighborId = await createTodo(request, account, neighborTitle);
+    const neighborId = await createTask(request, account, neighborTitle);
     await use({ id, title, neighborId, neighborTitle });
   },
 });

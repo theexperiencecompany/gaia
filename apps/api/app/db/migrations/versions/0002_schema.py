@@ -19,7 +19,6 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 from app.db.tables import metadata
-from app.db.tables.automation import TRACED_RUN
 from app.db.tables.rollback_log import (
     CREATE_FUNCTIONS,
     DROP_FUNCTIONS,
@@ -1602,7 +1601,7 @@ def upgrade() -> None:
     op.create_index('ix_workflow_executions_conversation_id', 'workflow_executions', ['conversation_id'], unique=False, postgresql_where=sa.text('conversation_id IS NOT NULL'))
     op.create_index('ix_workflow_executions_user_id_started_at', 'workflow_executions', ['user_id', sa.literal_column('started_at DESC')], unique=False)
     op.create_index('ix_workflow_executions_workflow_id_status', 'workflow_executions', ['workflow_id', 'status'], unique=False)
-    op.create_index('ix_workflow_executions_with_trace', 'workflow_executions', ['workflow_id', 'user_id', sa.literal_column('started_at DESC')], unique=False, postgresql_where=sa.text(TRACED_RUN))
+    op.create_index('ix_workflow_executions_with_trace', 'workflow_executions', ['workflow_id', 'user_id', sa.literal_column('started_at DESC')], unique=False, postgresql_where=sa.text('jsonb_array_length(trace) > 0'))
     op.create_index('ix_workflow_executions_workflow_id_user_id_started_at', 'workflow_executions', ['workflow_id', 'user_id', sa.literal_column('started_at DESC')], unique=False)
     op.create_table('llm_calls',
     sa.Column('id', sa.Text(), nullable=False),
@@ -2164,7 +2163,7 @@ def downgrade() -> None:
     op.drop_index('ix_llm_calls_backfill_key', table_name='llm_calls', postgresql_where=sa.text('backfill_key IS NOT NULL'))
     op.drop_table('llm_calls')
     op.drop_index('ix_workflow_executions_workflow_id_user_id_started_at', table_name='workflow_executions')
-    op.drop_index('ix_workflow_executions_with_trace', table_name='workflow_executions', postgresql_where=sa.text(TRACED_RUN))
+    op.drop_index('ix_workflow_executions_with_trace', table_name='workflow_executions', postgresql_where=sa.text('jsonb_array_length(trace) > 0'))
     op.drop_index('ix_workflow_executions_workflow_id_status', table_name='workflow_executions')
     op.drop_index('ix_workflow_executions_user_id_started_at', table_name='workflow_executions')
     op.drop_index('ix_workflow_executions_conversation_id', table_name='workflow_executions', postgresql_where=sa.text('conversation_id IS NOT NULL'))

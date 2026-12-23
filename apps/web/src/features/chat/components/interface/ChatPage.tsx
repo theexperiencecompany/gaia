@@ -19,7 +19,6 @@ import { FounderLetter } from "@/features/chat/components/interface/founder-lett
 import { useActiveConversation } from "@/features/chat/components/interface/hooks/useActiveConversation";
 import { useChatLayout } from "@/features/chat/components/interface/hooks/useChatLayout";
 import { useVoiceModeControls } from "@/features/chat/components/interface/hooks/useVoiceModeControls";
-import { useWorkflowAutoSend } from "@/features/chat/components/interface/hooks/useWorkflowAutoSend";
 import { NewChatLayout } from "@/features/chat/components/interface/layouts/NewChatLayout";
 import { VoiceControlBarPending } from "@/features/chat/components/voice-agent/VoiceControlBarPending";
 import { VoiceModeBackground } from "@/features/chat/components/voice-agent/VoiceModeBackground";
@@ -48,7 +47,6 @@ const MainChat = React.memo(function MainChat() {
   // Mounting useIntegrations refreshes the personalized catalog (staleTime: 0)
   // so the composer's tool lock state is current when a chat opens.
   useIntegrations();
-  useWorkflowAutoSend();
   useEffect(() => {
     void loadTranscript();
   }, []);

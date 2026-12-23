@@ -43,10 +43,10 @@ class TestReadManual:
         assert manual_index_text() in result
 
     async def test_topic_lookup_is_case_insensitive(self) -> None:
-        doc = get_manual("workflows")
+        doc = get_manual("tasks")
         assert doc is not None
 
-        result = await _read("Workflows")
+        result = await _read("Tasks")
 
         assert result == doc.body
 

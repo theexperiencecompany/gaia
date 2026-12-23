@@ -27,7 +27,7 @@ from app.services.runtime.config_updates import PROVIDER_SCOPE_PREFIX, publish_c
 from app.services.runtime.secrets_store import (
     existing_instance_secret,
     fernet_key_from,
-    get_instance_secret,
+    seal,
 )
 from app.utils.narrowing import is_json_object
 from shared.py.wide_events import log
@@ -180,7 +180,7 @@ def _credential_of(config: ProviderConfig) -> tuple[str | None, ...]:
 @unit_of_work
 async def _store(provider: CredentialProviderName, config: ProviderConfig) -> None:
     """Encrypt config under the instance secret and store it, as one transaction."""
-    data_encrypted = await _encrypt(json.dumps(config.model_dump()))
+    data_encrypted = await seal(json.dumps(config.model_dump()))
     await provider_credentials_repository.upsert_encrypted(provider, data_encrypted)
 
 
@@ -279,11 +279,6 @@ def env_config(provider: CredentialProviderName) -> ProviderConfig | None:
     if not all(values.get(field) for field in spec.requires):
         return None
     return ProviderConfig.model_validate(values)
-
-
-async def _encrypt(payload_json: str) -> str:
-    secret = await get_instance_secret()
-    return Fernet(fernet_key_from(secret)).encrypt(payload_json.encode()).decode()
 
 
 async def _decrypt_config(data_encrypted: str) -> ProviderConfig | None:

@@ -3,7 +3,7 @@
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 from pydantic import ValidationError
 import pytest
@@ -13,19 +13,17 @@ from tests.helpers import last_await, value_error_match
 import time_machine
 
 from app.constants.briefing import (
-    DAILY_BRIEFING_WORKFLOW_KEY,
+    DAILY_BRIEFING_TASK_KEY,
     WINBACK_THRESHOLD,
     BriefingRunOutcome,
     BriefItemSource,
 )
 from app.constants.notifications import LinkPurpose
-from app.constants.waits import WaiterKind
-from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.briefings import briefing_repository
 from app.db.repositories.pending_brief_items import pending_brief_items_repository
+from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.repositories.users import user_repository
-from app.db.repositories.workflows import workflow_repository
 from app.models.brief_document_models import BriefingModel
 from app.models.brief_models import PendingBriefItemDocument
 from app.models.brief_payload_models import BriefingMood
@@ -47,7 +45,7 @@ _NOW = datetime(2026, 10, 14, 8, tzinfo=UTC)
 class _Seams:
     user: UserDocument
     state: BriefingStateDocument
-    workflow: MagicMock
+    next_at: datetime | None
     last_active_at: datetime | None
     briefs: list[BriefingModel]
     notify: AsyncMock
@@ -62,16 +60,16 @@ def seams(monkeypatch: pytest.MonkeyPatch) -> Iterator[_Seams]:
             email="user@example.com", id=user_id, created_at=_NOW - timedelta(days=60)
         ),
         state=BriefingStateDocument(user_id=user_id),
-        workflow=MagicMock(id="wf_daily", activated=True),
+        next_at=_NOW + timedelta(hours=12),
         last_active_at=_NOW - timedelta(hours=1),
         briefs=[],
         notify=AsyncMock(),
         consume=AsyncMock(return_value=1),
     )
 
-    async def find_system_workflow(uid: str, key: str) -> MagicMock | None:
-        assert (uid, key) == (s.user.id, DAILY_BRIEFING_WORKFLOW_KEY)
-        return s.workflow
+    async def due(uid: str, key: str) -> datetime | None:
+        assert (uid, key) == (s.user.id, DAILY_BRIEFING_TASK_KEY)
+        return s.next_at
 
     async def activity(_uid: str) -> UserActivityDates:
         return UserActivityDates(last_active_at=s.last_active_at)
@@ -79,7 +77,7 @@ def seams(monkeypatch: pytest.MonkeyPatch) -> Iterator[_Seams]:
     async def recent(_uid: str, **_kw: object) -> list[BriefingModel]:
         return s.briefs
 
-    monkeypatch.setattr(workflow_repository, "find_system_workflow", find_system_workflow)
+    monkeypatch.setattr(task_trigger_repository, "system_task_due", due)
     monkeypatch.setattr(
         user_repository,
         "get",
@@ -100,8 +98,8 @@ def seams(monkeypatch: pytest.MonkeyPatch) -> Iterator[_Seams]:
                 PendingBriefItemDocument(
                     id="33112ee14ee469c3eb52fe90",
                     user_id=uid,
-                    source=BriefItemSource.WORKFLOW,
-                    workflow_id="wf_digest",
+                    source=BriefItemSource.TASK,
+                    task_id="wf_digest",
                     source_title="Digest",
                     conversation_id="c1",
                     text="Three new leads\nThe longest is from Acme.",
@@ -132,7 +130,7 @@ class TestBriefWillCarry:
         assert await held.brief_will_carry(seams.user.id)
 
     async def test_a_switched_off_daily_brief_does_not(self, seams: _Seams) -> None:
-        seams.workflow.activated = False
+        seams.next_at = None
 
         assert not await held.brief_will_carry(seams.user.id)
 
@@ -167,40 +165,33 @@ class TestBriefWillCarry:
         monkeypatch.setattr(user_repository, "get", AsyncMock(return_value=None))
 
         with pytest.raises(
-            LookupError, match=f"^Daily brief workflow wf_daily belongs to no user {seams.user.id}$"
+            LookupError, match=f"^The daily brief belongs to no user {seams.user.id}$"
         ):
             await held.brief_will_carry(seams.user.id)
 
 
 class TestBriefCarriesToday:
     async def test_a_brief_still_to_run_today_carries(self, seams: _Seams) -> None:
-        seams.workflow.trigger_config.next_run = _NOW + timedelta(hours=3)
+        seams.next_at = _NOW + timedelta(hours=3)
 
         assert await held.brief_carries_today(seams.user.id)
 
     async def test_once_todays_brief_went_the_next_one_does_not(self, seams: _Seams) -> None:
-        seams.workflow.trigger_config.next_run = _NOW + timedelta(hours=23)
+        seams.next_at = _NOW + timedelta(hours=23)
 
         assert not await held.brief_carries_today(seams.user.id)
 
     async def test_today_is_the_users_own_day(self, seams: _Seams) -> None:
         seams.user.timezone = "Asia/Kolkata"
         # 08:00 UTC is 13:30 in Kolkata, so 20:00 UTC lands after the user's midnight.
-        seams.workflow.trigger_config.next_run = _NOW + timedelta(hours=12)
+        seams.next_at = _NOW + timedelta(hours=12)
 
         assert not await held.brief_carries_today(seams.user.id)
 
     async def test_a_brief_that_will_not_run_does_not(self, seams: _Seams) -> None:
-        seams.workflow.activated = False
-        seams.workflow.trigger_config.next_run = _NOW + timedelta(hours=3)
+        seams.next_at = None
 
         assert not await held.brief_carries_today(seams.user.id)
-
-    async def test_a_live_brief_with_no_next_run_fails_loud(self, seams: _Seams) -> None:
-        seams.workflow.trigger_config.next_run = None
-
-        with pytest.raises(LookupError, match="^Daily brief workflow wf_daily has no next run$"):
-            await held.brief_carries_today(seams.user.id)
 
 
 class TestReleaseAfterDailyRun:
@@ -237,14 +228,14 @@ class TestReleaseAfterDailyRun:
         seams.consume.assert_not_awaited()
 
 
-class TestReleaseOnTellMeNow:
-    async def test_moving_a_held_workflow_to_now_releases_what_it_held(self, seams: _Seams) -> None:
-        await held.release_on_tell_me_now(seams.user.id, ["wf_digest"], WorkflowDelivery.NOW)
+class TestReleaseForOneTask:
+    async def test_only_what_that_task_held_goes_out(self, seams: _Seams) -> None:
+        await held.release_held_items(seams.user.id, task_ids=["wf_digest"])
 
         seams.consume.assert_awaited_once_with(seams.user.id, ["33112ee14ee469c3eb52fe90"])
 
-    async def test_moving_another_workflow_to_now_leaves_this_one_held(self, seams: _Seams) -> None:
-        await held.release_on_tell_me_now(seams.user.id, ["wf_other"], WorkflowDelivery.NOW)
+    async def test_another_tasks_release_leaves_this_one_held(self, seams: _Seams) -> None:
+        await held.release_held_items(seams.user.id, task_ids=["wf_other"])
 
         seams.notify.assert_not_awaited()
         seams.consume.assert_not_awaited()
@@ -258,8 +249,8 @@ class TestReleaseHeldItems:
             return PendingBriefItemDocument(
                 id=held_id,
                 user_id=seams.user.id,
-                source=BriefItemSource.WORKFLOW,
-                workflow_id=f"wf-{held_id}",
+                source=BriefItemSource.TASK,
+                task_id=f"wf-{held_id}",
                 source_title=title,
                 conversation_id=f"c-{held_id}",
                 text=text,
@@ -295,7 +286,7 @@ class TestReleaseHeldItems:
             id="f998fe06afa0cfbe73e0449d",
             user_id=seams.user.id,
             source=BriefItemSource.ASK,
-            todo_id="todo-1",
+            task_id="todo-1",
             source_title="Passport",
             conversation_id="todo-chat",
             ask_wait_id="wait-1",
@@ -322,31 +313,10 @@ class TestReleaseHeldItems:
 
 
 @pytest.mark.unit
-class TestPendingBriefItemNamesOnlyItsOwnSource:
-    @pytest.mark.parametrize(
-        ("source", "workflow_id", "todo_id", "message"),
-        [
-            (BriefItemSource.TODO, "x1", None, "workflow_id belongs to a workflow's item"),
-            (BriefItemSource.WORKFLOW, None, "x1", "todo_id belongs to a todo's item"),
-        ],
-    )
-    def test_an_item_naming_the_other_sources_id_is_refused(
-        self, source: BriefItemSource, workflow_id: str | None, todo_id: str | None, message: str
-    ) -> None:
-        with pytest.raises(ValidationError, match=value_error_match(message)):
-            PendingBriefItemDocument(
-                user_id=make_user_id(),
-                source=source,
-                source_title="Digest",
-                conversation_id="c1",
-                text="Three new leads",
-                workflow_id=workflow_id,
-                todo_id=todo_id,
-            )
-
+class TestAHeldAsk:
     @pytest.mark.parametrize(
         ("source", "ask_wait_id"),
-        [(BriefItemSource.ASK, None), (BriefItemSource.TODO, "a-wait")],
+        [(BriefItemSource.ASK, None), (BriefItemSource.TASK, "a-wait")],
     )
     def test_only_an_ask_names_the_question_it_stands_for_and_an_ask_always_does(
         self, source: BriefItemSource, ask_wait_id: str | None
@@ -363,41 +333,17 @@ class TestPendingBriefItemNamesOnlyItsOwnSource:
             )
 
 
-@pytest.mark.parametrize(
-    ("asked_by", "workflow_id", "todo_id"),
-    [(WaiterKind.WORKFLOW, "owner-1", None), (WaiterKind.TODO, None, "owner-1")],
-)
-async def test_a_held_ask_names_the_todo_or_workflow_that_asked_so_tell_me_now_releases_it(
-    asked_by: WaiterKind, workflow_id: str | None, todo_id: str | None
+@pytest.mark.parametrize("source", [BriefItemSource.ASK, BriefItemSource.TASK])
+async def test_what_is_held_names_its_task_so_tell_me_now_releases_it(
+    source: BriefItemSource,
 ) -> None:
     create = AsyncMock()
+    wait_id = stable_object_id("wait") if source is BriefItemSource.ASK else None
     with patch.object(pending_brief_items_repository, "create", create):
         await held.hold_for_brief(
             make_user_id(),
-            held.HeldSource(
-                BriefItemSource.ASK,
-                "owner-1",
-                "Venue",
-                "c1",
-                ask_wait_id=stable_object_id("wait"),
-                asked_by=asked_by,
-            ),
+            held.HeldSource(source, "task-9", "Venue", "c1", ask_wait_id=wait_id),
             ["Which city?"],
         )
 
-    item = last_await(create).args[0]
-    assert (item.workflow_id, item.todo_id) == (workflow_id, todo_id)
-    assert item.source_id == "owner-1"
-
-
-async def test_a_held_todo_result_names_the_todo_and_no_workflow() -> None:
-    create = AsyncMock()
-    with patch.object(pending_brief_items_repository, "create", create):
-        await held.hold_for_brief(
-            make_user_id(),
-            held.HeldSource(BriefItemSource.TODO, "todo-9", "Venue", "c1"),
-            ["Booked"],
-        )
-
-    item = last_await(create).args[0]
-    assert (item.workflow_id, item.todo_id) == (None, "todo-9")
+    assert last_await(create).args[0].task_id == "task-9"

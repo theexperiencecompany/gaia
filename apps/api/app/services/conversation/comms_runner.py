@@ -29,7 +29,6 @@ from app.constants.conversation import (
     DECIDED_NOTE_SUFFIX,
     STILL_OPEN_NOTE_SUFFIX,
     TURN_CONTEXT_ID_SUFFIX,
-    WORKFLOW_RUN_REQUEST,
 )
 from app.constants.graphs import GraphName
 from app.helpers.agent_helpers import recent_user_messages
@@ -41,7 +40,6 @@ from app.models.conversation_log_models import (
     StepClaim,
     UserMessage,
     WaitMet,
-    WorkflowFired,
 )
 from app.services.analytics_service import agent_run_lifecycle
 from app.services.conversation.comms_events import CommsEventMapper, GraphEvent
@@ -335,53 +333,35 @@ def _join_user_messages(configurable: AgentConfigurable, joined: Sequence[Logged
 
 
 def _asks(entries: Sequence[LoggedEntry]) -> bool:
-    return any(
-        isinstance(logged.entry, UserMessage | WorkflowFired | WaitMet) for logged in entries
-    )
+    return any(isinstance(logged.entry, UserMessage | WaitMet) for logged in entries)
 
 
 def _answered(entries: Sequence[LoggedEntry]) -> list[str]:
-    return [
-        logged.entry.id
-        for logged in entries
-        if isinstance(logged.entry, UserMessage | WorkflowFired)
-    ]
+    return [logged.entry.id for logged in entries if isinstance(logged.entry, UserMessage)]
 
 
 async def reframed_messages(claim: StepClaim, entries: Sequence[LoggedEntry]) -> dict[str, str]:
     """Return, per user message that carries more than text, what the model reads, built as a chat turn builds it.
 
-    Its files are listed, and a pinned tool, a workflow, a calendar event or a replied-to message reframe its text;
-    a workflow fire reads as its workflow's run request with its steps and trigger.
+    Its files are listed, and a pinned tool, a calendar event or a replied-to message reframe its text.
     """
     reframed = [
         logged.entry
         for logged in entries
-        if isinstance(logged.entry, WorkflowFired)
-        or (isinstance(logged.entry, UserMessage) and _reframes(logged.entry))
+        if isinstance(logged.entry, UserMessage) and _reframes(logged.entry)
     ]
     scope = MessageScope(user_id=claim.user_id, conversation_id=claim.conversation_id)
-    contents = await asyncio.gather(*(human_content(scope, *_framing(entry)) for entry in reframed))
+    contents = await asyncio.gather(
+        *(human_content(scope, _attachments(entry), entry.text) for entry in reframed)
+    )
     pairs = zip(reframed, contents, strict=True)  # pragma: no mutate — one result per input
     return {entry.id: content for entry, content in pairs}
-
-
-def _framing(entry: UserMessage | WorkflowFired) -> tuple[MessageAttachments, str]:
-    """Return what reframes an input and the words it reframes; a workflow fire asks to run its workflow."""
-    if isinstance(entry, UserMessage):
-        return _attachments(entry), entry.text
-    run = entry.run
-    attachments = MessageAttachments(
-        selected_workflow=run.workflow, trigger_context=run.trigger.model_dump()
-    )
-    return attachments, WORKFLOW_RUN_REQUEST.format(title=run.workflow.title)
 
 
 def _reframes(message: UserMessage) -> bool:
     return bool(
         message.file_ids
         or message.selected_tool
-        or message.selected_workflow
         or message.selected_calendar_event
         or message.reply_to_message
     )
@@ -391,7 +371,6 @@ def _attachments(message: UserMessage) -> MessageAttachments:
     return MessageAttachments(
         selected_tool=message.selected_tool,
         tool_category=message.tool_category,
-        selected_workflow=message.selected_workflow,
         selected_calendar_event=message.selected_calendar_event,
         reply_to_message=message.reply_to_message,
         currently_uploaded_file_ids=list(message.file_ids),

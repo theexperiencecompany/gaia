@@ -26,6 +26,7 @@ from app.models.payment_models import (
     SubscriptionStatus,
 )
 from app.services.payments.payment_service import DodoPaymentService
+from tests.helpers import last_await
 
 SERVICE = "app.services.payments.payment_service"
 TOOL = "app.agents.tools.subscription_tool"
@@ -327,7 +328,7 @@ class TestAgentBillingAnswers:
             result = await create_upgrade_link.ainvoke({"billing_cycle": cycle}, config=_cfg())
 
         assert minted.await_args is not None
-        assert minted.await_args.args[1] == f"pdt_{cycle.value}"
+        assert last_await(minted).args[1] == f"pdt_{cycle.value}"
         assert result == (
             f"{price_line}\n"
             "Includes: " + "; ".join(PRO_FEATURES) + "\n"

@@ -217,7 +217,7 @@ class TestRunScript:
     ) -> None:
         result, _, acquire = await _run_script(AsyncMock(side_effect=error))
         assert result == ScriptTimedOut(timeout_seconds=BASH_DEFAULT_TIMEOUT_SECONDS)
-        assert acquire.return_value.__aexit__.await_args.args[0] is not None
+        assert last_await(acquire.return_value.__aexit__).args[0] is not None
 
     async def test_a_timed_out_scripts_sandbox_is_still_removed(self) -> None:
         sbx = fake_sandbox(AsyncMock(side_effect=TimeoutException("deadline")))

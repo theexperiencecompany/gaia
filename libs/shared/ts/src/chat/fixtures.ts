@@ -2,7 +2,7 @@
 // Each entry in `TOOL_FIXTURES` is the exact shape the production chat
 // CARD_RENDERERS receive. Changing a fixture here changes both gallery sides.
 
-import type { TodoResponse } from "../api/generated";
+import type { TaskCardData, TaskResponse } from "../api/generated";
 import type { ToolPayloadMap } from "../tool-utils/tool-data-map.types";
 import type {
   CalendarDeleteOptions,
@@ -22,13 +22,10 @@ import type {
   RateLimitData,
   RedditData,
   TodoProgressData,
-  TodoToolData,
   ToolCallEntry,
   TwitterSearchData,
   TwitterUserData,
   WeatherData,
-  WorkflowCreatedData,
-  WorkflowDraftData,
 } from "./types";
 
 /** A small histogram, so the code card has a real picture to show. */
@@ -453,147 +450,61 @@ const calendarListFixture: CalendarListFetchData[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// Todos
+// Tasks
 // ---------------------------------------------------------------------------
 
-const FIXTURE_USER_ID = "user-fixture";
-const FIXTURE_CREATED_AT = "2026-04-15T09:00:00Z";
-
-/** A stored todo as the API returns it; each fixture overrides only what it shows. */
-function fixtureTodo(
-  todo: Pick<TodoResponse, "id" | "title" | "completed" | "priority"> &
-    Partial<TodoResponse>,
-): TodoResponse {
+function fakeTask(
+  task: Pick<TaskResponse, "id" | "title" | "assignee"> & Partial<TaskResponse>,
+): TaskResponse {
   return {
+    apps: [],
     completed_at: null,
-    created_at: FIXTURE_CREATED_AT,
+    created_at: "2026-12-20T09:00:00Z",
     delivery: "now",
-    description: null,
-    due_date: null,
-    due_date_timezone: null,
-    expires_at: null,
-    gaia_retry_count: 0,
-    labels: [],
-    parent_todo_id: null,
-    pending_approval: null,
-    project_id: null,
-    reads_only_from_apps: false,
-    recurrence: null,
-    references: [],
-    scheduled_at: null,
-    sub_todo_count: 0,
-    subtasks: [],
-    trigger_subscriptions: [],
-    updated_at: FIXTURE_CREATED_AT,
-    user_id: FIXTURE_USER_ID,
-    vfs_path: null,
-    workflow_categories: [],
-    workflow_id: null,
-    ...todo,
+    delivery_channel: null,
+    due_at: null,
+    due_on: null,
+    due_time: null,
+    flags: [],
+    icon: null,
+    icon_color: null,
+    is_reminder: false,
+    is_repeating: false,
+    latest_run: null,
+    needs: null,
+    parent_id: null,
+    parent_title: null,
+    pause_reason: null,
+    priority: "none",
+    progress: { done: 0, total: 0 },
+    run_count: 0,
+    state: "open",
+    triggers: [],
+    waiting_for: null,
+    ...task,
   };
 }
 
-const todoFixture: TodoToolData = {
-  action: "list",
-  message: "Here are your active todos",
-  stats: {
-    total: 18,
-    completed: 7,
-    pending: 11,
-    overdue: 2,
-  },
-  counts: {
-    inbox: 3,
-    today: 4,
-    upcoming: 5,
-    overdue: 2,
-    completed: 7,
-  },
-  summary: null,
-  project_completion: { "proj-1": 40, "proj-2": 25 },
-  projects: [
-    {
-      id: "proj-1",
-      user_id: FIXTURE_USER_ID,
-      name: "Mobile parity",
-      color: "#00bbff",
-      todo_count: 8,
-      created_at: FIXTURE_CREATED_AT,
-      updated_at: FIXTURE_CREATED_AT,
-    },
-    {
-      id: "proj-2",
-      user_id: FIXTURE_USER_ID,
-      name: "Personal",
-      color: "#f59e0b",
-      todo_count: 4,
-      created_at: FIXTURE_CREATED_AT,
-      updated_at: FIXTURE_CREATED_AT,
-    },
-  ],
-  todos: [
-    fixtureTodo({
-      id: "todo-1",
-      title: "Ship mobile tool gallery",
-      description:
-        "Gallery page at /dev/tool-gallery rendering every tool card with shared fixtures.",
-      completed: false,
+const taskFixture: TaskCardData = {
+  action: "listed",
+  tasks: [
+    fakeTask({
+      id: "task-1",
+      title: "Call the dentist",
+      assignee: "user",
       priority: "high",
-      labels: ["mobile", "chat"],
-      due_date: "2026-04-17",
-      project_id: "proj-1",
-      subtasks: [
-        {
-          id: "s1",
-          title: "Fixtures in @gaia/shared",
-          completed: true,
-          created_at: FIXTURE_CREATED_AT,
-        },
-        {
-          id: "s2",
-          title: "Web gallery page",
-          completed: true,
-          created_at: FIXTURE_CREATED_AT,
-        },
-        {
-          id: "s3",
-          title: "Mobile gallery page",
-          completed: false,
-          created_at: FIXTURE_CREATED_AT,
-        },
-        {
-          id: "s4",
-          title: "Screenshot diff pass",
-          completed: false,
-          created_at: FIXTURE_CREATED_AT,
-        },
-      ],
+      is_reminder: true,
+      due_at: "2027-01-05T09:30:00Z",
+      due_on: "2027-01-05",
+      due_time: "15:00:00",
     }),
-    fixtureTodo({
-      id: "todo-2",
-      title: "Migrate mobile chat storage to SQLite",
-      description:
-        "Replace AsyncStorage with op-sqlite + Drizzle. Mirror web's Dexie schema.",
-      completed: false,
-      priority: "medium",
-      labels: ["mobile", "infra"],
-      due_date: "2026-04-22",
-      project_id: "proj-1",
-    }),
-    fixtureTodo({
-      id: "todo-3",
-      title: "Book flights for team offsite",
-      completed: false,
-      priority: "low",
-      labels: ["travel"],
-      project_id: "proj-2",
-    }),
-    fixtureTodo({
-      id: "todo-4",
-      title: "Refill espresso beans",
-      completed: true,
-      priority: "none",
-      project_id: "proj-2",
+    fakeTask({ id: "task-2", title: "Buy oat milk", assignee: "user" }),
+    fakeTask({
+      id: "task-3",
+      title: "Send the weekly numbers to the team",
+      assignee: "gaia",
+      state: "waiting",
+      waiting_for: "Priya's reply",
     }),
   ],
 };
@@ -829,39 +740,6 @@ const integrationListFixture: ToolPayloadMap["integration_list_data"] = {
       relevanceScore: 0.9,
     },
   ],
-};
-
-// ---------------------------------------------------------------------------
-// Workflows
-// ---------------------------------------------------------------------------
-
-const workflowDraftFixture: WorkflowDraftData = {
-  suggested_title: "Weekday morning brief",
-  suggested_description:
-    "Every weekday at 8am, summarize today's calendar, top emails, and overdue todos.",
-  prompt:
-    "Give me a morning brief: today's calendar, the 3 most important unread emails, and any overdue tasks.",
-  trigger_type: "schedule",
-  trigger_slug: null,
-  cron_expression: "0 8 * * 1-5",
-  integration_ids: [],
-  delivery: "brief",
-  runs_only_when: null,
-  direct_create: false,
-};
-
-const workflowCreatedFixture: WorkflowCreatedData = {
-  id: "wf-001",
-  title: "Weekday morning brief",
-  description: "Every weekday at 8am, summarize today's calendar and tasks.",
-  trigger_config: {
-    type: "schedule",
-    cron_expression: "0 8 * * 1-5",
-    timezone: null,
-    trigger_name: null,
-  },
-  integration_ids: [],
-  activated: true,
 };
 
 // ---------------------------------------------------------------------------
@@ -1297,10 +1175,10 @@ export const TOOL_FIXTURES: readonly ToolFixture[] = [
     data: calendarListFixture,
   },
   {
-    toolName: "todo_data",
-    label: "Todos",
-    description: "Todo list with priorities, projects, stats, and subtasks.",
-    data: todoFixture,
+    toolName: "task_data",
+    label: "Tasks",
+    description: "Tasks GAIA made, changed or found, each opening on its page.",
+    data: taskFixture,
   },
   {
     toolName: "todo_progress",
@@ -1355,18 +1233,6 @@ export const TOOL_FIXTURES: readonly ToolFixture[] = [
     label: "Integration suggestions",
     description: "Suggested integrations based on usage.",
     data: integrationListFixture,
-  },
-  {
-    toolName: "workflow_draft",
-    label: "Workflow draft",
-    description: "Proposed workflow awaiting user confirmation.",
-    data: workflowDraftFixture,
-  },
-  {
-    toolName: "workflow_created",
-    label: "Workflow created",
-    description: "Confirmation that a workflow was saved.",
-    data: workflowCreatedFixture,
   },
   {
     toolName: "support_ticket_data",

@@ -23,7 +23,6 @@ from app.services.integrations.integration_account_lifecycle import (
     AccountConnected,
     AccountLimitReached,
     record_connected_account,
-    resync_primary_bound_triggers,
 )
 
 # Re-exported on purpose: the reader lives below this module now, and its
@@ -33,8 +32,9 @@ from app.services.integrations.integration_status import (
 )
 from app.services.integrations.user_integration_status import publish_connected
 from app.services.onboarding.intelligence_job import enqueue_gmail_personalization
-from app.services.system_workflows.provisioner import provision_system_workflows
-from app.services.todos.inbox_desk import queue_inbox_desk_provision
+from app.services.system_workflows.provisioner import provision_built_in_tasks
+from app.services.tasks.desk import queue_inbox_desk_provision
+from app.services.tasks.engine.circumstances import primary_changed
 from app.services.workspace_sync import schedule_user_provision
 from app.utils.redis_utils import RedisPoolManager
 from app.workers.queue import enqueue_worker_job
@@ -230,7 +230,7 @@ def _setup_account_triggers(
     connected: AccountConnected,
     background_tasks: BackgroundTasks,
 ) -> None:
-    """Subscribe the new account to account-level events; move workflow triggers if the primary moved."""
+    """Subscribe the new account to account-level events; move task triggers if the primary moved."""
     log.info(
         f"{LogTag.OAUTH} Setting up triggers for connected account",
         associated_triggers_count=len(integration_config.associated_triggers),
@@ -243,10 +243,10 @@ def _setup_account_triggers(
         connected_account_id=connected.account.connected_account_id,
         triggers=integration_config.associated_triggers,
     )
-    # Workflow and todo triggers live on the primary account only, so they are
+    # Task and task triggers live on the primary account only, so they are
     # re-registered when a connect replaced, restored or made a first one.
     if connected.primary_changed or connected.primary_restored:
-        background_tasks.add_task(resync_primary_bound_triggers, user_id, integration_config)
+        background_tasks.add_task(primary_changed, user_id, integration_config.id)
 
 
 async def _refresh_bio_status_for_reconnect(user_id: str, user_doc: UserDocument) -> None:
@@ -342,7 +342,7 @@ async def handle_oauth_connection(
             account=connected.account,
             newly_connected=connected.outcome is not AccountConnectOutcome.ALREADY_CONNECTED,
             reconnected=connected.outcome is AccountConnectOutcome.RECONNECTED,
-            # Workflows bind to the primary, so only its return can unblock them.
+            # Tasks bind to the primary, so only its return can unblock them.
             primary_live=connected.primary_changed or connected.primary_restored,
         )
     )
@@ -360,13 +360,13 @@ async def handle_oauth_connection(
             log.info(f"{LogTag.OAUTH} Queued Inbox desk provisioning", user_id=user_id)
         if integration_config.id == GOOGLE_CALENDAR_INTEGRATION_ID:
             background_tasks.add_task(
-                provision_system_workflows,
+                provision_built_in_tasks,
                 user_id=user_id,
                 integration_id=integration_config.id,
                 integration_display_name=integration_config.name,
             )
             log.info(
-                f"{LogTag.OAUTH} Queued system workflow provisioning",
+                f"{LogTag.OAUTH} Queued built-in task provisioning",
                 user_id=user_id,
                 id=integration_config.id,
             )

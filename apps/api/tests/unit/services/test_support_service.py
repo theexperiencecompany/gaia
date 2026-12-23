@@ -606,14 +606,14 @@ class TestGetUserSupportRequests:
 
         # Both the page and count queries receive the status filter.
         assert (
-            mock_support_repo.page_for_user.await_args.kwargs["status"]
+            last_await(mock_support_repo.page_for_user).kwargs["status"]
             is SupportRequestStatus.RESOLVED
         )
         assert (
-            mock_support_repo.count_for_user_status.await_args.kwargs["status"]
+            last_await(mock_support_repo.count_for_user_status).kwargs["status"]
             is SupportRequestStatus.RESOLVED
         )
-        assert mock_support_repo.page_for_user.await_args.args[0] == USER_ID
+        assert last_await(mock_support_repo.page_for_user).args[0] == USER_ID
         assert result.requests == []
 
     async def test_empty_results(self, mock_support_repo):

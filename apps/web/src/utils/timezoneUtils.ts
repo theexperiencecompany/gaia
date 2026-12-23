@@ -101,7 +101,7 @@ export const normalizeTimezone = (timezone: string): string => {
  * Builds a TimezoneInfo object for the given IANA timezone identifier using
  * only the native Intl API.
  */
-const getTimezoneInfo = (timezone: string): TimezoneInfo => {
+export const getTimezoneInfo = (timezone: string): TimezoneInfo => {
   try {
     const offset = getOffsetString(timezone);
     const abbreviation = getAbbreviation(timezone);

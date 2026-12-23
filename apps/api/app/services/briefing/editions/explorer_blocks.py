@@ -341,7 +341,7 @@ def read_sources(sources_read: list[str]) -> list[ExplorerSource]:
 
 
 def awaiting(blocks: list[BriefBlock], sections: list[BriefingSection]) -> int | None:
-    """Count the todos the drawn items wait on the reader for (a grouped ask counts each); None for none."""
+    """Count the tasks the drawn items wait on the reader for (a grouped ask counts each); None for none."""
     waiting = sum(
         item.count
         for b in blocks

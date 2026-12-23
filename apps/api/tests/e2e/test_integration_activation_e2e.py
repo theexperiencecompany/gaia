@@ -30,7 +30,7 @@ from app.agents.core.graph_builder.build_graph import (
 from app.agents.core.subagents.integration_activation import ActivatedTools
 from app.agents.core.subagents.integration_target import CustomMcpSubagent
 from app.agents.tools.execute.execute_tool import execute
-from app.agents.tools.todo_tools import TODO_TOOL_NAMES
+from app.agents.tools.step_tools import STEP_TOOL_NAMES
 from app.models.hil_models import HILPreferences
 from shared.py.ids import new_object_id
 from tests.helpers import BindableToolsFakeModel
@@ -67,7 +67,7 @@ def _stub_registry(extra_tools: tuple[str, ...] = ()) -> MagicMock:
     The graph injects activate_integration / todo tools itself, so those are
     left out and overwritten with the real ones.
     """
-    injected_by_graph = {"activate_integration"} | TODO_TOOL_NAMES
+    injected_by_graph = {"activate_integration"} | STEP_TOOL_NAMES
     names = [n for n in EXECUTOR_INITIAL_TOOL_IDS if n not in injected_by_graph]
     tool_dict = {n: _stub_tool(n) for n in [*names, *extra_tools]}
     registry = MagicMock()

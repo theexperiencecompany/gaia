@@ -49,7 +49,7 @@ from app.agents.llm.client import SILENT_LLM_CONFIG, with_llm_retry
 from app.agents.llm.lane import run_input_window
 from app.agents.llm.multimodal import extract_text_content
 from app.agents.middleware.runtime_adapter import GaiaAgentState
-from app.agents.tools.todo_tools import format_work_list
+from app.agents.tools.step_tools import format_work_list
 from app.constants.log_tags import LogTag
 from app.constants.summarization import SUMMARY_INPUT_BUDGET_FRACTION
 from app.models.agent_models import AgentConfigurable, agent_configurable

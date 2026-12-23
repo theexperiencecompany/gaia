@@ -35,12 +35,10 @@ from app.constants.trigger_gates import (
     TRIGGER_GATE_UNTITLED_EVENT,
     TRIGGER_GATE_URGENT_QUESTION_KEY,
     GateOutcome,
-    GateOwner,
     GateQuestion,
     GateReason,
 )
-from app.db.repositories.todos import todo_repository
-from app.db.repositories.workflows import workflow_repository
+from app.db.repositories.task_triggers import task_trigger_repository
 from app.models.jev_models import JevChoiceAnswer, JevDecisionsResponse
 from app.models.trigger_gate_models import (
     AuthoredGate,
@@ -122,9 +120,8 @@ _OUTCOMES: Final[Mapping[type[GateVerdict], GateOutcome]] = {
 
 @dataclass(frozen=True, slots=True)
 class GatedJob:
-    """The job a gate stands in front of: a workflow or one todo subscription, and what it does."""
+    """The job a gate stands in front of: one trigger of a task, and what the task does."""
 
-    owner: GateOwner
     id: str
     user_id: str
     automation: str
@@ -296,7 +293,6 @@ async def _in_conversation(job: GatedJob, thread_id: str, payload: Mapping[str, 
     except Exception as e:
         log.warning(
             "trigger_gate.thread_unreadable",
-            owner=job.owner.value,
             job_id=job.id,
             error=str(e)[:300],
             error_type=type(e).__name__,
@@ -424,14 +420,11 @@ def _record(
     enforced: bool,
 ) -> None:
     """Count the decision, write it to the wide event under the job's id, and send it to PostHog."""
-    observe_trigger_gate_decision(
-        owner=job.owner.value, outcome=outcome.value, reason=decision.reason.value
-    )
+    observe_trigger_gate_decision(outcome=outcome.value, reason=decision.reason.value)
     urgent = decision.urgency
     log.set(
         trigger_gate={
             job.id: {
-                "owner": job.owner.value,
                 "kind": gate.kind.value,
                 "outcome": outcome.value,
                 "reason": decision.reason.value,
@@ -448,7 +441,6 @@ def _record(
     capture(
         UserId(job.user_id),
         TriggerGateDecided(
-            owner_type=job.owner.value,
             trigger_name=trigger_name,
             gate_kind=gate.kind.value,
             author=gate.author.value if isinstance(gate, AuthoredGate) else None,
@@ -469,20 +461,6 @@ async def _hold_on_users_clock(user_id: str) -> GateHold | None:
     return GateHold(end) if end is not None else None
 
 
-async def quiet_hours_hold(gate: TriggerGate | None, user_id: str) -> GateHold | None:
-    """Return the hold a run of the job behind gate waits on if it would start now, or None.
-
-    An enforced gate starts no run inside the user's quiet hours; an urgent run is
-    decided per event, so the caller says when one is carried.
-    """
-    if gate is None or not gate.enabled or not gate.enforced:
-        return None
-    if (hold := await _hold_on_users_clock(user_id)) is None:
-        return None
-    with analytics_context(worker_context(Trigger.INTEGRATION_TRIGGER)):
-        return hold if await is_trigger_gates_enforced(user_id) else None
-
-
 async def decide_gate(
     gate: TriggerGate | None, job: GatedJob, *, trigger_name: str, payload: Mapping[str, object]
 ) -> GateVerdict:
@@ -497,7 +475,7 @@ async def decide_gate(
         return await _decide(gate, job, trigger_name, payload)
     except Exception:
         # A gate that cannot decide runs its job, and never costs a fan-out its other jobs.
-        log.error("trigger_gate.failed", owner=job.owner.value, job_id=job.id, exc_info=True)
+        log.error("trigger_gate.failed", job_id=job.id, exc_info=True)
         return GateRun()
 
 
@@ -532,17 +510,11 @@ async def _remember_skip(job: GatedJob, skip: GateSkip) -> None:
     """Keep the skip on the job's gate for its panel; a failed write costs the entry, not the skip."""
     record = GateSkipRecord(event=skip.event, at=datetime.now(UTC), certainty=skip.certainty)
     try:
-        if job.owner is GateOwner.WORKFLOW:
-            await workflow_repository.remember_gate_skip(job.id, job.user_id, record)
-        else:
-            await todo_repository.remember_subscription_gate_skip(
-                user_id=job.user_id, subscription_id=job.id, skip=record
-            )
+        await task_trigger_repository.remember_skip(job.id, job.user_id, record)
     except Exception as e:
         # Re-raising would reach decide_gate's crash path and run the job the gate just skipped.
         log.error(
             "trigger_gate.skip_unrecorded",
-            owner=job.owner.value,
             job_id=job.id,
             user_id=job.user_id,
             error_type=type(e).__name__,

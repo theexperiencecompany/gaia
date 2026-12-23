@@ -63,7 +63,7 @@ def harness(monkeypatch: pytest.MonkeyPatch) -> Harness:
     def fake_capture(user_id: UserId, event: Any) -> None:
         h.captured.append((user_id, event))
 
-    monkeypatch.setattr(rollout, "provision_briefing_workflows", fake_provision)
+    monkeypatch.setattr(rollout, "provision_briefing_tasks", fake_provision)
     monkeypatch.setattr(rollout, "capture", fake_capture)
     monkeypatch.setattr(rollout, "user_repository", h.users)
     monkeypatch.setattr(rollout, "briefing_repository", h.briefings)

@@ -1,6 +1,6 @@
-"""What a workflow run did, recorded once and replayed into the next run.
+"""What a task run did, recorded once and replayed into the next run.
 
-A workflow reuses one conversation forever, so its LangGraph checkpoints used to
+A task reuses one conversation forever, so its LangGraph checkpoints used to
 be what carried "what happened last time" — at the cost of re-sending every
 previous run as a full transcript. The threads are reset before each run
 (:mod:app.services.workflow.thread_reset); the run record
@@ -11,11 +11,13 @@ Pure by design: no I/O, so the rendering stays unit-testable. The reads live in
 execution_service.
 """
 
+from datetime import datetime
 import json
 import re
+from typing import Protocol
 
 from app.constants.agents import PLAYBOOK_TOOL_NAMES, AgentTag, wrap_agent_payload
-from app.models.workflow_execution_models import WorkflowExecutionDocument
+from app.models.workflow_execution_models import RecordedCall
 
 #: Bounds on the rendered block. The trace itself is stored whole — this caps only
 #: what a single run pays to read the previous one, so a 300-call run can't
@@ -43,12 +45,27 @@ LAST_RUN_DATA_BOUNDARY = (
 _LAST_RUN_TAG_OPEN = re.compile(rf"<(?=/?\s*{AgentTag.LAST_RUN}\b)", re.IGNORECASE)
 
 
-def render_last_run(execution: WorkflowExecutionDocument) -> str:
+class PastRun(Protocol):
+    """What a finished run left behind, whichever kind of run it was."""
+
+    @property
+    def started_at(self) -> datetime: ...
+    @property
+    def completed_at(self) -> datetime | None: ...
+    @property
+    def status(self) -> str: ...
+    @property
+    def summary(self) -> str | None: ...
+    @property
+    def trace(self) -> list[RecordedCall]: ...
+
+
+def render_last_run(execution: PastRun) -> str:
     """Return the previous run as the <last_run> block folded into the next run's brief."""
     when = (execution.completed_at or execution.started_at).isoformat()
     lines = [f"at: {when}", f"status: {execution.status}"]
     # The playbook decision is bookkeeping about the run, not the run: shown as
-    # a step, the next run copies it (a workflow declined a fourth time after
+    # a step, the next run copies it (a task declined a fourth time after
     # the check had gone silent, because the record said the last run declined).
     work = [call for call in execution.trace if call.tool_name not in PLAYBOOK_TOOL_NAMES]
     for call in work[:LAST_RUN_MAX_CALLS]:

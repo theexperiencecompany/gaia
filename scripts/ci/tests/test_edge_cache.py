@@ -10,7 +10,7 @@ from http_stub import Response, Routes, serve
 import pytest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "smoke-web.sh"
-CACHED = ("/", "/pricing", "/compare", "/blog", "/fr/compare", "/c", "/todos")
+CACHED = ("/", "/pricing", "/compare", "/blog", "/fr/compare", "/c", "/tasks")
 
 
 def _page(cache: str | None, status: int = 200) -> Response:

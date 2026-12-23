@@ -50,7 +50,7 @@ What is noise:
   "still open". Leave it out; never write one to fill a group or a note. An item that arrived
   since the last brief ("first seen today", "new") is news even without a date: say that it is new.
 
-A todo of the user's own with no due date (state "on their list, undated") is only still open,
+A task of the user's own with no due date (state "on their list, undated") is only still open,
 never urgent and never the lead: place one only when there is a reason for it today, never as
 decisions or anything waiting, and never just to say it is still undated.
 An item marked "already shown, still open" is no news: an earlier brief showed it as it stands.
@@ -65,7 +65,7 @@ open; never lead with it when anything new needs the user.
   theme is what the items are about, never an app's name and never a fixed list. The edition
   prints every item on its own short line under its app's mark, so an item worth saying is
   placed, never folded into a note's sentence ("Manufact: deployment 6 stopped. Todoist: ...").
-- GAIA's own results: one line per workflow, with the counts its facts give ("Investor sourcing:
+- GAIA's own results: one line per task, with the counts its facts give ("Investor sourcing:
   six new prospects, no duplicates"), never one slot per run.
 - Money owed or lost (a failed or declined payment, an overdue invoice, a charge they did not
   expect) and a security problem are each said on their own.
@@ -142,7 +142,7 @@ open; never lead with it when anything new needs the user.
 
 ## What code holds you to (a composition that breaks a rule is sent back once)
 - Every id is one listed below, and each id is placed at most once. A calendar event can only be
-  the lead: the edition draws the day's calendar itself. An undated todo on their list never leads.
+  the lead: the edition draws the day's calendar itself. An undated task on their list never leads.
 - line and spark draw a time series of at least {min_trend} days (line may draw several sharing
   their days, spark one); bar draws one series of at most {max_bars} points; stacked_bar stacks
   two or more series of one unit that share their days or categories.
@@ -209,7 +209,7 @@ render. Groups: id | app | its items | how many are news, and of those how many 
 since the last brief: say what changed since the last brief and how fresh it is, never only that
 something exists. Those counts are for your judgement: never recite them ("four new messages and
 one moved item") in place of saying what the items are. Quotes: id | author, app, the item they
-belong to: the words. Goals: id | the goal | the todos linked to it.
+belong to: the words. Goals: id | the goal | the tasks linked to it.
 
 {fence}
 {pool}
@@ -246,7 +246,7 @@ slot. The weekly sync is routine, and two invoices read fine without a chart.
 
 2. A quiet day for a writer with a goal. Pool, in part: 3. [GAIA] done: Agent query letter
 feedback | outcome finished · 4. [Google Calendar] calendar event: Call with Ines | at 2:00 PM ·
-g1 | "Finish the novel's first draft by spring" | linked todos: 4 finished in the
+g1 | "Finish the novel's first draft by spring" | linked tasks: 4 finished in the
 window, 1 open: Chapter 7; Chapter 8; Chapter 9 outline; Research trip notes; Chapter 9 draft
 {"blocks": [
   {"kind": "progress", "goal_id": "g1"},

@@ -1,0 +1,148 @@
+# GAIA correctness rules: tasks, theirs and GAIA's, with everything that starts, holds or ends one.
+#
+# One entry per rule the backend must always keep. Fields:
+#   id      <area>.<short_name>, unique across verification/rules/
+#   rule    one plain sentence about behaviour a user or operator would notice if it broke
+#   source  where the rule is promised: file:line or doc path (a docstring, doc, test, ledger entry)
+#   code    the file that must keep it
+#   kind    sequence/concurrency | failure-path | boundary | data-lifecycle | permission
+#   tool    how to check it next: tla-py model (abstract state machine), tla-py real-code
+#           (drive the real functions under interleavings), crosshair (pure-function property)
+#   harm    high|medium|low: one-line reason
+#   status  covered-by:<test path> (only for that test's examples) | unchecked | known-broken:<ledger #>
+# Paths are relative to the repo root.
+
+- id: 'tasks.one_run_per_due_time'
+  rule: 'A task that comes due starts exactly one run, however many schedulers look at once.'
+  source: 'apps/api/tests/contracts/postgres/test_tasks_engine.py'
+  code: 'apps/api/app/services/tasks/engine/starting.py'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - a double run sends the same email twice'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_tasks_engine.py'
+
+- id: 'tasks.one_worker_per_run'
+  rule: 'Only one worker carries out a run, even when its job is delivered twice.'
+  source: 'apps/api/tests/contracts/postgres/test_tasks_engine.py'
+  code: 'apps/api/app/services/tasks/engine/running.py'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - the same work is done and billed twice'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_tasks_engine.py'
+
+- id: 'tasks.a_run_closes_once'
+  rule: 'A run is closed once, by whoever gets there first; a worker back from the dead cannot change it.'
+  source: 'apps/api/tests/contracts/postgres/test_tasks_simulation.py'
+  code: 'apps/api/app/services/tasks/engine/finishing.py'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - a finished result is overwritten'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_tasks_simulation.py'
+
+- id: 'tasks.unsafe_work_is_not_repeated'
+  rule: 'A run that broke off after it may have acted is never tried again by itself.'
+  source: 'apps/api/tests/contracts/postgres/test_tasks_engine.py'
+  code: 'apps/api/app/services/tasks/engine/finishing.py'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'high - a payment or email goes out twice'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_tasks_engine.py'
+
+- id: 'tasks.retimed_never_at_the_old_time'
+  rule: 'After a task is moved to another time, nothing starts at the old one.'
+  source: 'apps/api/tests/contracts/postgres/test_tasks_simulation.py'
+  code: 'apps/api/app/services/tasks/writing.py'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - "move my 9am to 6pm" still runs at 9am'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_tasks_simulation.py'
+
+- id: 'tasks.wall_clock_across_dst'
+  rule: 'A repeat keeps its time on the clock across a daylight saving change, once a day.'
+  source: 'apps/api/tests/contracts/postgres/test_tasks_simulation.py'
+  code: 'apps/api/app/services/tasks/clocks.py'
+  kind: boundary
+  tool: tla-py real-code
+  harm: 'high - a morning task runs an hour off or twice'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_tasks_simulation.py'
+
+- id: 'tasks.downtime_gives_one_run'
+  rule: 'Several times missed while the app was down give one run, not one each.'
+  source: 'apps/api/tests/contracts/postgres/test_tasks_simulation.py'
+  code: 'apps/api/app/services/tasks/engine/starting.py'
+  kind: failure-path
+  tool: tla-py real-code
+  harm: 'medium - a pile of runs after every outage'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_tasks_simulation.py'
+
+- id: 'tasks.every_event_read_once'
+  rule: 'Every email or event a task hears is read by exactly one successful run.'
+  source: 'apps/api/tests/contracts/postgres/test_tasks_simulation.py'
+  code: 'apps/api/app/services/tasks/engine/arriving.py'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - mail is missed or answered twice'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_tasks_simulation.py'
+
+- id: 'tasks.switched_off_starts_nothing'
+  rule: 'A task the user switched off starts nothing and is never switched back on for them.'
+  source: 'apps/api/tests/contracts/postgres/test_tasks_engine.py'
+  code: 'apps/api/app/services/tasks/engine/pausing.py'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - GAIA acts after being told to stop'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_tasks_engine.py'
+
+- id: 'tasks.an_answer_goes_on_once'
+  rule: 'Answering a question or approval on two devices goes on with the task once.'
+  source: 'apps/api/tests/contracts/postgres/test_tasks_engine.py'
+  code: 'apps/api/app/services/tasks/engine/asking.py'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - an approved action is taken twice'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_tasks_engine.py'
+
+- id: 'tasks.finished_takes_back_its_asks'
+  rule: 'Finishing a task takes back the approvals and questions it was waiting on.'
+  source: 'apps/api/tests/contracts/postgres/test_tasks_approvals.py'
+  code: 'apps/api/app/services/tasks/engine/closing.py'
+  kind: data-lifecycle
+  tool: tla-py real-code
+  harm: 'medium - a card for finished work still acts'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_tasks_approvals.py'
+
+- id: 'tasks.a_reminder_rings_once_then_follows_up_once'
+  rule: 'A reminder rings once at its time, and an ignored one is asked about once more.'
+  source: 'apps/api/tests/contracts/postgres/test_tasks_reminders.py'
+  code: 'apps/api/app/services/tasks/engine/reminding.py'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'high - a double ring is the most visible bug'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_tasks_reminders.py'
+
+- id: 'tasks.followers_start_once'
+  rule: 'A task that starts after another starts once for each time the other finishes.'
+  source: 'apps/api/tests/contracts/postgres/test_tasks_simulation.py'
+  code: 'apps/api/app/services/tasks/engine/arriving.py'
+  kind: sequence/concurrency
+  tool: tla-py real-code
+  harm: 'medium - a chain runs twice or stops'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_tasks_simulation.py'
+
+- id: 'tasks.never_forgotten'
+  rule: 'A task GAIA has open always has something that will look at it again.'
+  source: 'apps/api/tests/contracts/postgres/test_tasks_chaos.py'
+  code: 'apps/api/app/services/tasks/engine/next_look.py'
+  kind: data-lifecycle
+  tool: tla-py real-code
+  harm: 'high - work is dropped without a word'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_tasks_chaos.py'
+
+- id: 'tasks.no_strangers'
+  rule: 'A task never names a row of another user: parent, chat, run, account or follower.'
+  source: 'apps/api/tests/contracts/postgres/test_tasks_robustness.py'
+  code: 'apps/api/app/db/tables/tasks.py'
+  kind: permission
+  tool: tla-py real-code
+  harm: 'high - one user sees or starts another''s work'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_tasks_robustness.py'

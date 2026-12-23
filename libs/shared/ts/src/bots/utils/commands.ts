@@ -15,7 +15,7 @@
  * 3. Add a handler here following the same pattern
  * 4. Import and call it from each bot's command adapter
  */
-import type { CreateWorkflowRequest, Priority } from "../../api/generated";
+import type { Priority, TaskResponse } from "../../api/generated";
 import type { GaiaClient } from "../api";
 import type { CommandContext } from "../types";
 import { recordBotFailure } from "./failure-reasons";
@@ -29,12 +29,12 @@ import {
   formatWorkflowList,
 } from "./formatters";
 
-/**
- * A workflow created from a chat command delivers its runs to the chat it was
- * asked for in: the user is on that platform, and the command has no option to
- * choose otherwise. They can change it from the workflow afterwards.
- */
-const BOT_WORKFLOW_DELIVERY = "now" satisfies CreateWorkflowRequest["delivery"];
+/** What /todo works with: the user's own tasks. */
+const isTodo = (task: TaskResponse) => task.assignee === "user";
+
+/** What /workflow works with: the tasks GAIA does again and again, or when the user asks. */
+const isWorkflow = (task: TaskResponse) =>
+  task.assignee === "gaia" && (task.is_repeating || task.state === "on_demand");
 
 /**
  * Records a command's caught API failure on its wide event (reason, HTTP status,
@@ -54,8 +54,8 @@ export async function handleWorkflowList(
   ctx: CommandContext,
 ): Promise<string> {
   try {
-    const response = await gaia.listWorkflows(ctx);
-    return formatWorkflowList(response.workflows);
+    const tasks = await gaia.listTasks(ctx);
+    return formatWorkflowList(tasks.filter(isWorkflow));
   } catch (error: unknown) {
     return reportCommandFailure("list_workflows", error, ctx);
   }
@@ -67,8 +67,8 @@ export async function handleWorkflowExecute(
   ctx: CommandContext,
 ): Promise<string> {
   try {
-    const response = await gaia.executeWorkflow(workflowId, ctx);
-    return `✅ Workflow execution started!\nExecution ID: ${response.execution_id}`;
+    const task = await gaia.runTask(workflowId, ctx);
+    return `✅ Started: ${task.title}`;
   } catch (error: unknown) {
     return reportCommandFailure("execute_workflow", error, ctx);
   }
@@ -80,8 +80,11 @@ export async function handleTodoList(
   completed?: boolean,
 ): Promise<string> {
   try {
-    const response = await gaia.listTodos(ctx, { completed });
-    return formatTodoList(response.data);
+    const tasks = await gaia.listTasks(ctx, { includeDone: completed });
+    const isAsked = (task: TaskResponse) =>
+      isTodo(task) &&
+      (completed === undefined || completed === (task.state === "done"));
+    return formatTodoList(tasks.filter(isAsked));
   } catch (error: unknown) {
     return reportCommandFailure("list_todos", error, ctx);
   }
@@ -94,12 +97,8 @@ export async function handleTodoCreate(
   options?: { priority?: Priority; description?: string },
 ): Promise<string> {
   try {
-    const todo = await gaia.createTodo(
-      {
-        title,
-        priority: options?.priority,
-        description: options?.description,
-      },
+    const todo = await gaia.createTask(
+      { title, priority: options?.priority, body: options?.description },
       ctx,
     );
     return `✅ Todo created!\n\n${formatTodo(todo)}`;
@@ -114,7 +113,7 @@ export async function handleTodoComplete(
   ctx: CommandContext,
 ): Promise<string> {
   try {
-    const todo = await gaia.completeTodo(todoId, ctx);
+    const todo = await gaia.updateTask(todoId, { is_done: true }, ctx);
     return `✅ Todo marked as complete: ${todo.title}`;
   } catch (error: unknown) {
     return reportCommandFailure("complete_todo", error, ctx);
@@ -140,14 +139,14 @@ export async function handleWorkflowGet(
   ctx: CommandContext,
 ): Promise<string> {
   try {
-    const response = await gaia.getWorkflow(workflowId, ctx);
-    return formatWorkflow(response);
+    const task = await gaia.getTask(workflowId, ctx);
+    return `${formatWorkflow(task)}\n${task.body || "No description"}`;
   } catch (error: unknown) {
     return reportCommandFailure("get_workflow", error, ctx);
   }
 }
 
-/** Creates a workflow the user runs on demand; the instructions become its prompt. */
+/** Creates a workflow the user runs on demand; the instructions are what GAIA does. */
 export async function handleWorkflowCreate(
   gaia: GaiaClient,
   title: string,
@@ -155,13 +154,8 @@ export async function handleWorkflowCreate(
   ctx: CommandContext,
 ): Promise<string> {
   try {
-    const workflow = await gaia.createWorkflow(
-      {
-        title,
-        prompt: instructions,
-        trigger_config: { type: "manual", enabled: true },
-        delivery: BOT_WORKFLOW_DELIVERY,
-      },
+    const workflow = await gaia.createTask(
+      { title, body: instructions, assignee: "gaia" },
       ctx,
     );
     return `✅ Workflow created!\n\n${formatWorkflow(workflow)}`;
@@ -176,7 +170,7 @@ export async function handleTodoDelete(
   ctx: CommandContext,
 ): Promise<string> {
   try {
-    await gaia.deleteTodo(todoId, ctx);
+    await gaia.deleteTask(todoId, ctx);
     return "✅ Todo deleted successfully";
   } catch (error: unknown) {
     return reportCommandFailure("delete_todo", error, ctx);
@@ -216,7 +210,7 @@ export async function handleWorkflowDelete(
   ctx: CommandContext,
 ): Promise<string> {
   try {
-    await gaia.deleteWorkflow(workflowId, ctx);
+    await gaia.deleteTask(workflowId, ctx);
     return "✅ Workflow deleted successfully";
   } catch (error: unknown) {
     return reportCommandFailure("delete_workflow", error, ctx);

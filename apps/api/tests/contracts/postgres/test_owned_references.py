@@ -11,8 +11,9 @@ from app.db.repositories.users import UserRepository
 from app.models.user_models import UserDocument
 from shared.py.ids import new_object_id
 
-#: References whose child row's user is not its parent's: a shared recipe has no owner.
-NOT_OWNED = {("scouts", "recipe_id")}
+#: References whose child row's user is not its parent's: a shared recipe has no owner, and
+#: a task may be a copy of anyone's published template.
+NOT_OWNED = {("scouts", "recipe_id"), ("tasks", "template_id")}
 
 _UNOWNED_REFERENCES = text(
     "SELECT c.conrelid::regclass::text, a.attname FROM pg_constraint c "

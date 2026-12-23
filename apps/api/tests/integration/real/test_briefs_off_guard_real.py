@@ -1,4 +1,4 @@
-"""Turning briefs off while workflows still deliver to the brief, against REAL Postgres.
+"""Turning briefs off while tasks still deliver to the brief, against REAL Postgres.
 
 The real router, schedule service and repositories run; only the analytics
 capture is replaced, and every assertion reads the stored rows and documents back.
@@ -12,15 +12,16 @@ from unittest.mock import MagicMock, patch
 from httpx import AsyncClient
 import pytest
 
-from app.constants.error_codes import BRIEF_DELIVERY_WORKFLOWS_EXIST
-from app.constants.workflows import WorkflowDelivery
+from app.constants.error_codes import BRIEF_DELIVERY_TASKS_EXIST
+from app.constants.tasks import TaskAssignee, TaskDelivery
 from app.db.repositories.briefing_state import briefing_state_repository
+from app.db.repositories.tasks import task_repository
 from app.db.repositories.users import user_repository
-from app.db.repositories.workflows import workflow_repository
 from app.models.brief_settings_models import BriefingSchedule
 from app.models.briefing_state_models import BriefingStateUpdate
 from app.models.user_models import UserDocument
-from app.models.workflow_models import TriggerConfig, TriggerType, WorkflowDocument
+from app.schemas.tasks import ScheduleTriggerInput, TaskCreateRequest
+from app.services.tasks.making import make_task
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.settings import (
     SettingsBriefsOffBlocked,
@@ -50,7 +51,7 @@ WEEKLY_ONLY = _schedule(daily=False)
 
 @pytest.fixture(autouse=True)
 async def _user() -> AsyncIterator[None]:
-    """Create both users; deleting them takes their workflows with them."""
+    """Create both users; deleting them takes their tasks with them."""
     for user_id in (FAKE_USER.user_id, OTHER_USER_ID):
         await user_repository.delete(user_id)
     await user_repository.create(
@@ -78,16 +79,19 @@ def captured() -> Iterator[MagicMock]:
         yield capture
 
 
-async def _seed(title: str, delivery: WorkflowDelivery, user_id: str = FAKE_USER.user_id) -> str:
-    workflow = WorkflowDocument(
-        user_id=user_id,
-        title=title,
-        prompt="Summarise the day",
-        steps=[],
-        delivery=delivery,
-        trigger_config=TriggerConfig(type=TriggerType.MANUAL),
+async def _seed(title: str, delivery: TaskDelivery, user_id: str = FAKE_USER.user_id) -> str:
+    """Make a task of GAIA's that repeats, so it needs a brief to report to."""
+    task = await make_task(
+        user_id,
+        TaskCreateRequest(
+            title=title,
+            assignee=TaskAssignee.GAIA,
+            delivery=delivery,
+            triggers=[ScheduleTriggerInput(cron="0 9 * * *")],
+        ),
+        "UTC",
     )
-    return (await workflow_repository.create(workflow)).id
+    return task.id
 
 
 async def _stored_schedule() -> dict[str, object]:
@@ -95,27 +99,27 @@ async def _stored_schedule() -> dict[str, object]:
     return state.schedule.model_dump(mode="json")
 
 
-async def _delivery(workflow_id: str, user_id: str = FAKE_USER.user_id) -> str:
-    workflow = await workflow_repository.get_for_user(workflow_id, user_id)
-    assert workflow is not None
-    return workflow.delivery
+async def _delivery(task_id: str, user_id: str = FAKE_USER.user_id) -> str:
+    task = await task_repository.get(task_id, user_id=user_id)
+    assert task is not None
+    return task.delivery
 
 
 class TestBriefsOffGuard:
-    async def test_off_is_a_409_naming_every_workflow_still_on_the_brief(
+    async def test_off_is_a_409_naming_every_task_still_on_the_brief(
         self, client: AsyncClient, captured: MagicMock
     ) -> None:
-        news = await _seed("Morning news", WorkflowDelivery.BRIEF)
-        prs = await _seed("Open PRs", WorkflowDelivery.BRIEF)
-        await _seed("Pinged now", WorkflowDelivery.NOW)
+        news = await _seed("Morning news", TaskDelivery.BRIEF)
+        prs = await _seed("Open PRs", TaskDelivery.BRIEF)
+        await _seed("Pinged now", TaskDelivery.NOW)
 
         response = await client.put(SCHEDULE_URL, json=OFF)
 
         assert response.status_code == 409
         body = response.json()
-        assert body["code"] == BRIEF_DELIVERY_WORKFLOWS_EXIST
-        assert body["message"] == "2 workflows send their results to your brief"
-        assert sorted(body["workflows"], key=lambda w: w["title"]) == [
+        assert body["code"] == BRIEF_DELIVERY_TASKS_EXIST
+        assert body["message"] == "2 tasks send their results to your brief"
+        assert sorted(body["tasks"], key=lambda w: w["title"]) == [
             {"id": news, "title": "Morning news"},
             {"id": prs, "title": "Open PRs"},
         ]
@@ -124,27 +128,27 @@ class TestBriefsOffGuard:
             UserId(FAKE_USER.user_id), SettingsBriefsOffBlocked(workflow_count=2, via="settings")
         )
 
-    async def test_off_is_refused_while_one_brief_workflow_has_no_new_delivery(
+    async def test_off_is_refused_while_one_brief_task_has_no_new_delivery(
         self, client: AsyncClient, captured: MagicMock
     ) -> None:
-        chosen = await _seed("Morning news", WorkflowDelivery.BRIEF)
-        left = await _seed("Open PRs", WorkflowDelivery.BRIEF)
+        chosen = await _seed("Morning news", TaskDelivery.BRIEF)
+        left = await _seed("Open PRs", TaskDelivery.BRIEF)
 
         response = await client.put(
             SCHEDULE_URL,
-            json={**OFF, "workflow_deliveries": {chosen: "now"}},
+            json={**OFF, "task_deliveries": {chosen: "now"}},
         )
 
         assert response.status_code == 409
-        assert response.json()["workflows"] == [{"id": left, "title": "Open PRs"}]
+        assert response.json()["tasks"] == [{"id": left, "title": "Open PRs"}]
         assert await _delivery(chosen) == "brief"
         assert await _stored_schedule() == DAILY
 
-    async def test_off_is_stored_when_no_workflow_delivers_to_the_brief(
+    async def test_off_is_stored_when_no_task_delivers_to_the_brief(
         self, client: AsyncClient, captured: MagicMock
     ) -> None:
-        await _seed("Pinged now", WorkflowDelivery.NOW)
-        await _seed("Someone else's", WorkflowDelivery.BRIEF, user_id=OTHER_USER_ID)
+        await _seed("Pinged now", TaskDelivery.NOW)
+        await _seed("Someone else's", TaskDelivery.BRIEF, user_id=OTHER_USER_ID)
 
         response = await client.put(SCHEDULE_URL, json=OFF)
 
@@ -162,16 +166,16 @@ class TestBriefsOffGuard:
             for call in captured.call_args_list
         )
 
-    async def test_off_moves_each_brief_workflow_to_its_chosen_delivery(
+    async def test_off_moves_each_brief_task_to_its_chosen_delivery(
         self, client: AsyncClient, captured: MagicMock
     ) -> None:
-        news = await _seed("Morning news", WorkflowDelivery.BRIEF)
-        prs = await _seed("Open PRs", WorkflowDelivery.BRIEF)
-        digest = await _seed("Digest", WorkflowDelivery.BRIEF)
+        news = await _seed("Morning news", TaskDelivery.BRIEF)
+        prs = await _seed("Open PRs", TaskDelivery.BRIEF)
+        digest = await _seed("Digest", TaskDelivery.BRIEF)
 
         response = await client.put(
             SCHEDULE_URL,
-            json={**OFF, "workflow_deliveries": {news: "now", prs: "now", digest: "silent"}},
+            json={**OFF, "task_deliveries": {news: "now", prs: "now", digest: "silent"}},
         )
 
         assert response.status_code == 200
@@ -186,13 +190,13 @@ class TestBriefsOffGuard:
             SettingsBriefsOffResolved(moved_to_now=2, moved_to_silent=1, via="settings"),
         )
 
-    async def test_daily_off_with_weekly_on_moves_brief_workflows_to_tell_me_now(
+    async def test_daily_off_with_weekly_on_moves_brief_tasks_to_tell_me_now(
         self, client: AsyncClient, captured: MagicMock
     ) -> None:
         """With no daily brief to hold them, their results go out at once, so the setting says so."""
-        news = await _seed("Morning news", WorkflowDelivery.BRIEF)
-        quiet = await _seed("Quiet log", WorkflowDelivery.SILENT)
-        theirs = await _seed("Someone else's", WorkflowDelivery.BRIEF, OTHER_USER_ID)
+        news = await _seed("Morning news", TaskDelivery.BRIEF)
+        quiet = await _seed("Quiet log", TaskDelivery.SILENT)
+        theirs = await _seed("Someone else's", TaskDelivery.BRIEF, OTHER_USER_ID)
 
         response = await client.put(SCHEDULE_URL, json=WEEKLY_ONLY)
 
@@ -212,12 +216,12 @@ class TestBriefsOffGuard:
     async def test_new_deliveries_only_come_with_turning_briefs_off(
         self, client: AsyncClient, captured: MagicMock, delivery: str
     ) -> None:
-        news = await _seed("Morning news", WorkflowDelivery.BRIEF)
+        news = await _seed("Morning news", TaskDelivery.BRIEF)
         schedule = OFF if delivery == "brief" else DAILY
 
         response = await client.put(
             SCHEDULE_URL,
-            json={**schedule, "workflow_deliveries": {news: delivery}},
+            json={**schedule, "task_deliveries": {news: delivery}},
         )
 
         assert response.status_code == 422

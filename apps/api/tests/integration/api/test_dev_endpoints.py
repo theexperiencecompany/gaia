@@ -18,13 +18,14 @@ from app.api.v1.endpoints.dev import run_briefing_now, seed_dev_user_data
 from app.constants.auth import DEV_USER_MISSING_HINT
 from app.constants.briefing import BriefingKind, BriefingRunOutcome
 from app.constants.payments import DEV_PRO_PRODUCT_ID, DEV_PRO_TERM_DAYS
+from app.constants.tasks import TaskAssignee
 from app.db.repositories.conversations import conversation_repository
-from app.db.repositories.projects import project_repository
 from app.db.repositories.subscriptions import subscription_repository
-from app.db.repositories.todos import todo_repository
+from app.db.repositories.tasks import task_repository
 from app.db.repositories.users import user_repository
 from app.models.files_models import FileDocument
 from app.models.payment_models import SubscriptionStatus
+from app.models.task_models import TaskDocument
 from app.models.user_models import AuthenticatedUser, UserDocument
 from app.schemas.dev_schemas import (
     DeleteDevUserResponse,
@@ -289,7 +290,7 @@ class TestDevRouterMounting:
             return_value=SeedDevDataResponse(
                 email=DEV_EMAIL,
                 user_id="u1",
-                todos_created=3,
+                tasks_created=3,
                 conversations_created=2,
                 postmarks_created=12,
                 editions_created=5,
@@ -305,7 +306,7 @@ class TestDevRouterMounting:
                     "/api/v1/dev/seed",
                     json={
                         "email": DEV_EMAIL,
-                        "todos": 3,
+                        "tasks": 3,
                         "conversations": 2,
                         "platform_links": ["telegram"],
                         "postmarks": 12,
@@ -316,7 +317,7 @@ class TestDevRouterMounting:
 
         assert response.status_code == 200
         body = response.json()
-        assert body["todos_created"] == 3
+        assert body["tasks_created"] == 3
         assert body["conversations_created"] == 2
         assert body["postmarks_created"] == 12
         assert body["editions_created"] == 5
@@ -324,7 +325,7 @@ class TestDevRouterMounting:
         mock_seed.assert_awaited_once_with(
             SeedDevDataRequest(
                 email=DEV_EMAIL,
-                todos=3,
+                tasks=3,
                 conversations=2,
                 platform_links=["telegram"],
                 postmarks=12,
@@ -337,7 +338,7 @@ class TestDevRouterMounting:
         seeded = SeedDevDataResponse(
             email=DEV_EMAIL,
             user_id="u1",
-            todos_created=3,
+            tasks_created=3,
             conversations_created=2,
             postmarks_created=12,
             editions_created=0,
@@ -354,14 +355,14 @@ class TestDevRouterMounting:
             async with captured_wide_event() as event:
                 await seed_dev_user_data(
                     SeedDevDataRequest(
-                        email=DEV_EMAIL, todos=3, conversations=2, postmarks=12, editions=4
+                        email=DEV_EMAIL, tasks=3, conversations=2, postmarks=12, editions=4
                     )
                 )
 
         assert event["dev"] == {
             "operation": "seed",
             "email": DEV_EMAIL,
-            "todos": 3,
+            "tasks": 3,
             "conversations": 2,
             "postmarks": 12,
             "editions": 4,
@@ -471,9 +472,7 @@ class TestDevServiceLogic:
                 return_value=user,
             ) as mock_get_by_email,
             patch.object(user_repository, "complete_onboarding", mock_complete),
-            patch.object(
-                dev_service.TodoService, "create_todo", new_callable=AsyncMock
-            ) as mock_todo,
+            patch.object(dev_service, "create_task", new_callable=AsyncMock) as mock_task,
             patch.object(
                 dev_service, "create_conversation_service", new_callable=AsyncMock
             ) as mock_convo,
@@ -485,7 +484,7 @@ class TestDevServiceLogic:
             result = await dev_service.seed_dev_data(
                 SeedDevDataRequest(
                     email=DEV_EMAIL,
-                    todos=3,
+                    tasks=3,
                     conversations=2,
                     platform_links=["telegram", "slack"],
                     postmarks=4,
@@ -494,16 +493,16 @@ class TestDevServiceLogic:
             )
 
         mock_get_by_email.assert_awaited_once_with(DEV_EMAIL)
-        assert mock_todo.await_count == 3
-        assert [c.args[0].title for c in mock_todo.await_args_list] == [
-            "Sample todo 1",
-            "Sample todo 2",
-            "Sample todo 3",
+        assert mock_task.await_count == 3
+        assert [c.args[1].title for c in mock_task.await_args_list] == [
+            "Sample task 1",
+            "Sample task 2",
+            "Sample task 3",
         ]
-        assert {c.args[1] for c in mock_todo.await_args_list} == {result.user_id}
+        assert {c.args[0] for c in mock_task.await_args_list} == {result.user_id}
         assert mock_convo.await_count == 2
         assert mock_link.await_count == 2
-        assert result.todos_created == 3
+        assert result.tasks_created == 3
         assert result.conversations_created == 2
         assert result.platforms_linked == ["telegram", "slack"]
         assert result.user_id == str(oid)
@@ -538,7 +537,7 @@ class TestDevServiceLogic:
         ):
             await dev_service.seed_dev_data(
                 SeedDevDataRequest(
-                    email=DEV_EMAIL, todos=0, conversations=0, notifications=["First", "Second"]
+                    email=DEV_EMAIL, tasks=0, conversations=0, notifications=["First", "Second"]
                 )
             )
 
@@ -574,7 +573,7 @@ class TestDevServiceLogic:
         ):
             result = await dev_service.seed_dev_data(
                 SeedDevDataRequest(
-                    email=DEV_EMAIL, todos=0, conversations=0, platform_links=[], pro=True
+                    email=DEV_EMAIL, tasks=0, conversations=0, platform_links=[], pro=True
                 )
             )
 
@@ -635,7 +634,7 @@ class TestDevServiceLogic:
         ):
             return await dev_service.seed_dev_data(
                 SeedDevDataRequest(
-                    email=DEV_EMAIL, todos=0, conversations=0, platform_links=["telegram"]
+                    email=DEV_EMAIL, tasks=0, conversations=0, platform_links=["telegram"]
                 )
             )
 
@@ -692,19 +691,17 @@ class TestDevServiceLogic:
                 new_callable=AsyncMock,
                 return_value=user,
             ),
-            patch.object(
-                dev_service.TodoService, "create_todo", new_callable=AsyncMock
-            ) as mock_todo,
+            patch.object(dev_service, "create_task", new_callable=AsyncMock) as mock_task,
         ):
             with pytest.raises(AppError) as exc:
                 await dev_service.seed_dev_data(
                     SeedDevDataRequest(
-                        email=DEV_EMAIL, todos=1, conversations=0, platform_links=["myspace"]
+                        email=DEV_EMAIL, tasks=1, conversations=0, platform_links=["myspace"]
                     )
                 )
 
         assert exc.value.status_code == 400
-        mock_todo.assert_not_awaited()
+        mock_task.assert_not_awaited()
 
     async def test_seed_link_conflict_is_a_409_and_writes_nothing_else(self):
         """A platform account another user holds got an unhandled 500 and half-seeded data."""
@@ -722,9 +719,7 @@ class TestDevServiceLogic:
                 return_value=user,
             ),
             patch.object(user_repository, "complete_onboarding", AsyncMock()),
-            patch.object(
-                dev_service.TodoService, "create_todo", new_callable=AsyncMock
-            ) as mock_todo,
+            patch.object(dev_service, "create_task", new_callable=AsyncMock) as mock_task,
             patch.object(
                 dev_service, "create_conversation_service", new_callable=AsyncMock
             ) as mock_convo,
@@ -737,13 +732,13 @@ class TestDevServiceLogic:
             with pytest.raises(AppError) as exc:
                 await dev_service.seed_dev_data(
                     SeedDevDataRequest(
-                        email=DEV_EMAIL, todos=2, conversations=1, platform_links=["telegram"]
+                        email=DEV_EMAIL, tasks=2, conversations=1, platform_links=["telegram"]
                     )
                 )
 
         assert exc.value.status_code == 409
         assert exc.value.code == LINK_CONFLICT_PLATFORM_TAKEN
-        mock_todo.assert_not_awaited()
+        mock_task.assert_not_awaited()
         mock_convo.assert_not_awaited()
 
     async def test_seed_writes_no_link_when_any_platform_conflicts(self):
@@ -778,7 +773,7 @@ class TestDevServiceLogic:
                 await dev_service.seed_dev_data(
                     SeedDevDataRequest(
                         email=DEV_EMAIL,
-                        todos=0,
+                        tasks=0,
                         conversations=0,
                         platform_links=["telegram", "slack"],
                     )
@@ -796,7 +791,7 @@ class TestDevServiceLogic:
         ):
             with pytest.raises(AppError) as exc:
                 await dev_service.seed_dev_data(
-                    SeedDevDataRequest(email=DEV_EMAIL, todos=1, conversations=0, platform_links=[])
+                    SeedDevDataRequest(email=DEV_EMAIL, tasks=1, conversations=0, platform_links=[])
                 )
 
         assert exc.value.status_code == 404
@@ -805,14 +800,19 @@ class TestDevServiceLogic:
     async def test_deleting_a_dev_user_removes_its_brief_state_and_reports_the_counts(self):
         user_id = new_object_id()
         user = UserDocument.model_validate({"id": user_id, "email": DEV_EMAIL})
+        parent, other = (
+            TaskDocument(id=new_object_id(), user_id=user_id, title="t", assignee=TaskAssignee.USER)
+            for _ in range(2)
+        )
+        child = parent.model_copy(update={"id": new_object_id(), "parent_id": parent.id})
         with (
             patch.object(
                 user_repository, "get_by_email", new_callable=AsyncMock, return_value=user
             ),
-            patch.object(todo_repository, "list_for_user", new_callable=AsyncMock, return_value=[]),
             patch.object(
-                todo_repository, "delete_all_for_user", new_callable=AsyncMock, return_value=3
-            ) as todos_delete,
+                task_repository, "page_after", AsyncMock(return_value=[parent, child, other])
+            ),
+            patch.object(dev_service, "delete_task", new_callable=AsyncMock) as tasks_delete,
             patch.object(
                 conversation_repository,
                 "delete_all_for_user",
@@ -820,22 +820,22 @@ class TestDevServiceLogic:
                 return_value=["c1", "c2"],
             ) as conversations_delete,
             patch.object(
-                project_repository, "delete_all_for_user", new_callable=AsyncMock, return_value=1
-            ) as projects_delete,
-            patch.object(
                 user_repository, "delete", new_callable=AsyncMock, return_value=True
             ) as user_delete,
         ):
             result = await dev_service.delete_dev_user(DEV_EMAIL)
 
-        todos_delete.assert_awaited_once_with(user_id)
+        # A subtask goes with its parent, so it is not deleted twice.
+        assert [c.args for c in tasks_delete.await_args_list] == [
+            (user_id, parent.id),
+            (user_id, other.id),
+        ]
         conversations_delete.assert_awaited_once_with(user_id)
-        projects_delete.assert_awaited_once_with(user_id)
         user_delete.assert_awaited_once_with(user_id)
         assert result == DeleteDevUserResponse(
             email=DEV_EMAIL,
             user_id=user_id,
-            deleted=DevDeletedCounts(todos=3, conversations=2, projects=1, user=1),
+            deleted=DevDeletedCounts(tasks=3, conversations=2, user=1),
         )
 
 

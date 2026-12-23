@@ -1,11 +1,11 @@
-"""Count every scheduled task by how it ended, and how late it started: the scheduler alerts' signal.
+"""Count reminders and task runs by how they ended, and how late they started: the scheduler alerts' signal.
 
-failed is a fire that raised or reported failure; reaped is a task found wedged in EXECUTING and
-reset. Lateness is the time between a task's scheduled time and the moment a worker claimed it.
+failed is a ring or a run that raised or reported failure; reaped is a run whose worker went quiet.
+Lateness is the time between when it was due and when it was taken.
 Every series is created at zero when the API and the worker start serving metrics.
 """
 
-from datetime import UTC, datetime
+from datetime import datetime
 from enum import StrEnum
 from typing import Final
 
@@ -15,28 +15,28 @@ from app.utils.prometheus_registry import register_once
 
 
 class ScheduledTaskKind(StrEnum):
-    """The domain whose scheduler ran the task."""
+    """What came due."""
 
     REMINDER = "reminder"
-    WORKFLOW = "workflow"
+    TASK = "task"
 
 
 class ScheduledTaskOutcome(StrEnum):
-    """How one fire of a scheduled task ended."""
+    """How it ended."""
 
     OK = "ok"
     FAILED = "failed"
     REAPED = "reaped"
 
 
-#: Edges at the 1 and 5 minute lateness a reminder is felt at; the top is the stale-EXECUTING threshold.
+#: Edges at the 1 and 5 minute lateness a reminder is felt at.
 _LATENESS_BUCKETS: Final[tuple[float, ...]] = (1, 5, 15, 30, 60, 120, 300, 600, 1800, 3600)
 
 SCHEDULED_TASK_TOTAL = register_once(
     "gaia_scheduled_task_total",
     lambda: Counter(
         name="gaia_scheduled_task_total",
-        documentation="Scheduled task fires by kind and outcome; reaped is a task found stuck in EXECUTING",
+        documentation="Reminders and task runs by outcome; reaped is a run whose worker went quiet",
         labelnames=("kind", "outcome"),
     ),
 )
@@ -45,25 +45,21 @@ SCHEDULED_TASK_LATENESS_SECONDS = register_once(
     "gaia_scheduled_task_lateness_seconds",
     lambda: Histogram(
         name="gaia_scheduled_task_lateness_seconds",
-        documentation="Scheduled time to the moment a worker claimed the task, in seconds",
+        documentation="When it was due to when it was taken, in seconds",
         labelnames=("kind",),
         buckets=_LATENESS_BUCKETS,
     ),
 )
 
 
-def observe_scheduled_fire(kind: ScheduledTaskKind, outcome: ScheduledTaskOutcome) -> None:
-    """Count one fire of a scheduled task by how it ended."""
+def observe_outcome(kind: ScheduledTaskKind, outcome: ScheduledTaskOutcome) -> None:
+    """Count one reminder or run by how it ended."""
     SCHEDULED_TASK_TOTAL.labels(kind.value, outcome.value).inc()
 
 
-def observe_claim_lateness(kind: ScheduledTaskKind, scheduled_at: datetime | None) -> None:
-    """Record how long past its scheduled time a task was when a worker claimed it."""
-    if scheduled_at is None:
-        return
-    if scheduled_at.tzinfo is None:
-        scheduled_at = scheduled_at.replace(tzinfo=UTC)
-    late = (datetime.now(UTC) - scheduled_at).total_seconds()
+def observe_lateness(kind: ScheduledTaskKind, due_at: datetime, now: datetime) -> None:
+    """Record how long past its time it was taken."""
+    late = (now - due_at).total_seconds()
     SCHEDULED_TASK_LATENESS_SECONDS.labels(kind.value).observe(max(0.0, late))
 
 

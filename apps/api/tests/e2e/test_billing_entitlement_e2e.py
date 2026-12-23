@@ -160,14 +160,14 @@ class TestLapsedUserSeesThePaywallContract:
             ),
             patch(f"{ANALYTICS}._get_posthog_client", return_value=MagicMock()) as posthog,
         ):
-            response = await gated_client.get("/api/v1/todos/someone@example.com")
+            response = await gated_client.get("/api/v1/tasks/someone@example.com")
             await drain_at_most_once_sends()
 
         assert response.status_code == 402
         sent = posthog.return_value.capture.call_args.kwargs
         assert (sent["event"], sent["properties"]["feature"]) == (
             PaywallBlocked.event,
-            "/api/v1/todos/{todo_id}",
+            "/api/v1/tasks/{task_id}",
         )
 
     async def test_free_paths_stay_open(self, gated_client: AsyncClient) -> None:

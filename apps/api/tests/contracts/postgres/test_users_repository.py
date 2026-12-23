@@ -17,6 +17,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
+from tests.helpers import ensure_postgres_task
 
 from app.config.feature_flags import FeatureFlag
 from app.constants.email import SignupDelivery
@@ -44,7 +45,6 @@ from app.models.user_models import (
     PersonalizationBundle,
     StartingJobs,
     UserDocument,
-    UserHours,
     UserUpdate,
 )
 from shared.py.ids import new_object_id, object_id_floor
@@ -504,15 +504,6 @@ class TestUserCounts:
         a = await repo.create(new_user(email="a1@b.com"))
         b = await repo.create(new_user(email="a2@b.com"))
         assert set(await repo.list_all_ids()) == {a.id, b.id}
-
-    async def test_get_hours_reads_the_timezone_and_quiet_hours_alone(self, repo, new_user):
-        hours = QuietHours(enabled=True, start_hour=23, end_hour=6)
-        created = await repo.create(new_user(timezone="Asia/Kolkata", quiet_hours=hours))
-
-        assert await repo.get_hours(created.id) == UserHours(
-            timezone="Asia/Kolkata", quiet_hours=hours
-        )
-        assert await repo.get_hours("0" * 24) is None
 
     async def test_count_created_before(self, repo, new_user):
         cutoff = datetime(2025, 6, 1, tzinfo=UTC)
@@ -1405,18 +1396,12 @@ class TestStandingPermissions:
 
     async def test_a_task_grant_and_a_tool_grant_keep_their_reach(self, repo, new_user, pg_engine):
         user = await repo.create(new_user())
-        todo = new_object_id()
-        await _sql(
-            pg_engine,
-            "INSERT INTO todos (id, user_id, title) VALUES (:id, :user, 't')",
-            id=todo,
-            user=user.id,
-        )
+        task = await ensure_postgres_task(pg_engine, user.id)
         at = datetime(2026, 1, 1, tzinfo=UTC)
         task_grant = StandingPermission(
             id="t",
             scope=PermissionScope.TASK,
-            todo_id=todo,
+            task_id=task,
             integration="gmail",
             grant="mail ok",
             granted_at=at,

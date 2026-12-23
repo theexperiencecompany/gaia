@@ -13,6 +13,7 @@ import pytest
 from app.constants.notifications import USER_CONFIGURABLE_CHANNELS
 from app.services import account_settings, user_timezone
 from app.utils.errors import AppError
+from tests.helpers import last_await
 
 MODULE = "app.services.account_settings"
 USER_ID = "user-1"
@@ -29,9 +30,14 @@ def repo():
         ) as update_prefs,
         patch.object(account_settings.user_repository, "update", new=AsyncMock()) as update,
         patch.object(user_timezone, "resync_briefing_schedules", new=AsyncMock()) as resync,
+        patch.object(user_timezone, "follow_the_user", new=AsyncMock()) as follow,
     ):
         yield SimpleNamespace(
-            set_channels=set_channels, update_prefs=update_prefs, update=update, resync=resync
+            set_channels=set_channels,
+            update_prefs=update_prefs,
+            update=update,
+            resync=resync,
+            follow=follow,
         )
 
 
@@ -57,8 +63,8 @@ async def test_response_style_patches_only_that_field(repo) -> None:
     result = await account_settings.set_preferences(USER_ID, response_style=" brief ")
 
     assert result == "Preferences updated: response style set to 'brief'."
-    assert repo.update_prefs.await_args.args[0] == USER_ID
-    preferences = repo.update_prefs.await_args.args[1]
+    assert last_await(repo.update_prefs).args[0] == USER_ID
+    preferences = last_await(repo.update_prefs).args[1]
     # PATCH semantics: only response_style is in fields_set, so profession is never clobbered.
     assert preferences.model_fields_set == {"response_style"}
     assert preferences.response_style == "brief"
@@ -91,7 +97,8 @@ async def test_timezone_writes_the_root_level_field(repo) -> None:
     assert update.args[0] == USER_ID
     assert update.args[1].timezone == "Asia/Kolkata"
     # The briefs move onto the new clock with it.
-    repo.resync.assert_awaited_once_with(repo.update.return_value)
+    repo.resync.assert_awaited_once_with(repo.update.return_value, has_moved=True)
+    assert last_await(repo.follow).args[:2] == (USER_ID, "Asia/Kolkata")
 
 
 async def test_voice_resolves_by_name_case_insensitively(repo) -> None:
@@ -195,7 +202,7 @@ class TestSetPreferencesEdges:
         self, repo, tz
     ):
         await account_settings.set_preferences(USER_ID, timezone=tz)
-        assert repo.update.await_args.args[1].timezone == tz
+        assert last_await(repo.update).args[1].timezone == tz
 
     async def test_style_and_timezone_together_write_both_seams(self, repo) -> None:
         result = await account_settings.set_preferences(
@@ -222,7 +229,7 @@ class TestChannelFlagSemantics:
         # email=False must be written; telegram=None must NOT be — the whole
         # PATCH contract is "unspecified means untouched".
         await account_settings.set_notification_channels(USER_ID, email=False)
-        written = repo.set_channels.await_args.args[1]
+        written = last_await(repo.set_channels).args[1]
         assert written == {"email": False}
         assert set(written) != {channel.value for channel in USER_CONFIGURABLE_CHANNELS}
 

@@ -19,7 +19,7 @@ function resetPhrase(win: Period, resetIso: string): string {
 /**
  * Copy for the usage hero, by window and how full it is.
  *
- * Both windows bind the same way: at 100% chat, workflows and tracked todos
+ * Both windows bind the same way: at 100% chat and GAIA's tasks
  * pause until the window resets, so the copy names that moment up front.
  */
 export function heroStatus(
@@ -36,13 +36,13 @@ export function heroStatus(
     if (percent >= 100) {
       return {
         headline: `Paused until ${when}`,
-        detail: `You've used this month's allowance. Chat, workflows and tracked todos resume ${when}, when it resets.`,
+        detail: `You've used this month's allowance. Chat and GAIA's tasks resume ${when}, when it resets.`,
       };
     }
     if (percent >= USAGE_WARN_THRESHOLD) {
       return {
         headline: `of your ${allowance} used`,
-        detail: `At 100%, chat, workflows and tracked todos pause until ${when}.`,
+        detail: `At 100%, chat and GAIA's tasks pause until ${when}.`,
       };
     }
     return { headline: `of your ${allowance} used`, detail: `Resets ${when}` };
@@ -50,13 +50,13 @@ export function heroStatus(
   if (percent >= 100) {
     return {
       headline: "Today's limit reached",
-      detail: `Chat and workflow runs pause until ${when}. Your conversations, workflows and settings are untouched.`,
+      detail: `Chat and GAIA's tasks pause until ${when}. Your conversations, tasks and settings are untouched.`,
     };
   }
   if (percent >= USAGE_WARN_THRESHOLD) {
     return {
       headline: `of your ${allowance} used`,
-      detail: `At 100%, chat and workflow runs pause until ${when}.`,
+      detail: `At 100%, chat and GAIA's tasks pause until ${when}.`,
     };
   }
   return { headline: `of your ${allowance} used`, detail: `Resets ${when}` };

@@ -25,13 +25,13 @@ HIL_DEFAULT_MODE: HILMode = "auto"
 class StandingPermission(BaseModel):
     """A permission the user granted, on a card or by a plain yes as their next message, to run calls without asking.
 
-    TASK reaches only runs of todo_id; APP reaches every run. It names one tool or one
+    TASK reaches only runs of task_id; APP reaches every run. It names one tool or one
     integration. grant is the user's words, the only text the judge reads to match a call.
     """
 
     id: str
     scope: PermissionScope
-    todo_id: str | None = None
+    task_id: str | None = None
     integration: str | None = None
     tool: str | None = None
     grant: str = Field(min_length=1, max_length=STANDING_PERMISSION_MAX_CHARS)
@@ -39,8 +39,8 @@ class StandingPermission(BaseModel):
 
     @model_validator(mode="after")
     def _reaches_one_place(self) -> "StandingPermission":
-        if (self.scope is PermissionScope.TASK) != bool(self.todo_id):
-            raise ValueError("a task permission names its todo, and only a task permission does")
+        if (self.scope is PermissionScope.TASK) != bool(self.task_id):
+            raise ValueError("a task permission names its task, and only a task permission does")
         if (self.integration is None) == (self.tool is None):
             raise ValueError("a permission names exactly one of integration or tool")
         return self
@@ -49,7 +49,7 @@ class StandingPermission(BaseModel):
         """Return where this permission reaches, as stored: one reach is one permission, in the newest words."""
         return {
             "scope": self.scope.value,
-            "todo_id": self.todo_id,
+            "task_id": self.task_id,
             "integration": self.integration,
             "tool": self.tool,
         }
@@ -162,7 +162,7 @@ class ApprovalProposal(BaseModel):
     about: str | None = None
     owner_agent: str = ""
     # Background owner parked on this approval, for the resume driver: who to wake
-    # when it decides ("workflow"|"todo" plus the id). Empty on live runs, which
+    # when it decides ("task"|"task" plus the id). Empty on live runs, which
     # resume through the executor inbox; set once at registration.
     owner_run_type: LedgerOwner | None = None
     owner_id: str | None = None

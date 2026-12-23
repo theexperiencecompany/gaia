@@ -524,7 +524,7 @@ class TestEachBlockHasItsShape:
         backlog = _placed(17, action="attend", title="Growth experiments")
 
         assert _problems({"kind": "lead", "item": backlog, "offer": "Plan it"}) == [
-            "block 1 (lead): item 17 is an undated todo on their list, background that never "
+            "block 1 (lead): item 17 is an undated task on their list, background that never "
             "leads; lead with something that needs them today, or with nothing"
         ]
         assert (

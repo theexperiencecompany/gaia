@@ -1,0 +1,72 @@
+"""The task tools as the model meets them: what it asks for is stored, and what it reads back is plain JSON."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from datetime import UTC, datetime
+import json
+from unittest.mock import patch
+
+from langchain_core.messages import ToolMessage
+from langchain_core.runnables import RunnableConfig
+from langchain_core.tools import BaseTool
+import pytest
+from sqlalchemy.ext.asyncio import AsyncEngine
+from tests.contracts.postgres.conftest import MakeUser
+from tests.contracts.postgres.task_world import ME, World
+from tests.helpers import at
+
+from app.agents.tools import task_tools
+from app.agents.tools.task_tools import create_task, get_task, list_tasks, start_task_when
+
+AS_ME = RunnableConfig(configurable={"user_id": ME})
+
+
+@pytest.fixture(autouse=True)
+def cards() -> Iterator[list[object]]:
+    """Catch the cards the tools show in the chat."""
+    shown: list[object] = []
+    with patch.object(task_tools, "current_stream_writer", lambda: shown.append):
+        yield shown
+
+
+@pytest.fixture
+async def world(pg_engine: AsyncEngine, make_user: MakeUser) -> World:
+    await make_user(ME)
+    here = World(pg_engine, datetime(2027, 1, 4, 0, 30, tzinfo=UTC))
+    await here.move_to(here.zone)
+    return here
+
+
+async def _says(tool: BaseTool, **asked: object) -> dict[str, object]:
+    """Call a tool the way the graph does and read the text the model gets."""
+    call = {"type": "tool_call", "id": "c1", "name": tool.name, "args": asked}
+    message = await tool.ainvoke(call, AS_ME)
+    assert isinstance(message, ToolMessage)
+    said = json.loads(str(message.content))
+    assert isinstance(said, dict)
+    return said
+
+
+@pytest.mark.usefixtures("world")
+async def test_a_list_with_dates_in_it_reads_as_json() -> None:
+    await _says(create_task, who="user", title="Renew the passport", due="2027-02-10T09:30")
+    listed = await _says(list_tasks)
+    [row] = at(listed, "tasks")
+    assert (row["title"], row["due_on"], row["due_time"]) == (
+        "Renew the passport",
+        "2027-02-10",
+        "09:30:00",
+    )
+
+
+async def test_a_start_added_to_a_task_is_read_back_with_it(world: World) -> None:
+    task = await world.make(title="Water the plants")
+    await _says(
+        start_task_when,
+        task_id=task,
+        start={"kind": "schedule", "cron": "0 17 * * L5"},
+        asked_by_user=True,
+    )
+    read = await _says(get_task, task_id=task)
+    assert "0 17 * * L5" in json.dumps(read)

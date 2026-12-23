@@ -86,7 +86,7 @@ class TestCommsToolSurface:
             # user's data, so they widen the surface without making comms a
             # worker tier.
             "find_integrations",
-            "search_public_workflows",
+            "search_task_templates",
         ],
     )
     async def test_the_comms_tools_are_bound_from_the_start(self, tool: str):
@@ -140,7 +140,7 @@ class TestCommsToolSurface:
         ), "the model never saw the correction"
         assert "task_id" in str(results["c2"].content), results["c2"].content
 
-    @pytest.mark.parametrize("tool", ["plan_tasks", "handoff", "read", "bash", "deep_research"])
+    @pytest.mark.parametrize("tool", ["plan_steps", "handoff", "read", "bash", "deep_research"])
     async def test_an_executor_tool_is_not_reachable_from_comms(self, tool: str):
         async with comms_graph([call(tool, {}, call_id="c1"), "ok"]) as graph:
             run = await run_graph(graph, "do the thing")
@@ -155,7 +155,7 @@ class TestCommsToolSurface:
             [
                 call(
                     "retrieve_tools",
-                    {"query": "todo", "exact_tool_names": ["plan_tasks"]},
+                    {"query": "todo", "exact_tool_names": ["plan_steps"]},
                     call_id="r1",
                 ),
                 "ok",
@@ -171,7 +171,7 @@ class TestCommsToolSurface:
         # Reply avoids AI-isms like "Let me ...": the style guard would send it
         # back for a rewrite and desync the scripted model's reply cycle.
         async with comms_graph(
-            [call("plan_tasks", {}, call_id="c1"), "delegating that now."]
+            [call("plan_steps", {}, call_id="c1"), "delegating that now."]
         ) as graph:
             run = await run_graph(graph, "do the thing")
 

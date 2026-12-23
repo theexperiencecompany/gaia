@@ -13,7 +13,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 import importlib
 from operator import getitem
 import pkgutil
@@ -55,6 +55,8 @@ from tests.helpers import (
 
 from app.agents.skills.models import Skill
 from app.config.oauth_config import OAUTH_INTEGRATIONS
+from app.constants.tasks import TaskAssignee, TaskDelivery, TriggerKind, TriggerStatus
+from app.constants.triggers import GMAIL_NEW_MESSAGE_TRIGGER_NAME
 import app.db.postgresql as postgresql_module
 from app.db.postgresql import NUL_STAND_IN, Base
 from app.db.redis import redis_cache
@@ -66,7 +68,7 @@ from app.db.repositories.postgres_base import (
     _PostgresBase,
 )
 from app.models.field_types import EMAIL_SHAPE, is_iso_day
-from app.models.workflow_models import WorkflowOrigin
+from app.models.workflow_execution_models import RunEndReason
 from app.utils.timezone import Timezone, ValidTimezone
 from shared.py.ids import new_object_id
 
@@ -79,7 +81,7 @@ _TEXT_CANDIDATES = ("", " ", "\x00", "no such member", " ")
 _NUMBER_CANDIDATES = (-1, 0, 2**31, 2**63 - 1, float("nan"), float("inf"), -1.5)
 _CHECK_VIOLATION = "violates check constraint"
 #: Entries a generated list, set or mapping holds at most: nested collections multiply, and a
-#: todo once drew a few hundred subscription conditions an example.
+#: task once drew a few hundred subscription conditions an example.
 _MAX_ITEMS = 3
 _SETTINGS = settings(
     max_examples=20,
@@ -374,24 +376,114 @@ def _as_one_request(values: dict[str, Any]) -> dict[str, Any]:
     return {**values, "user_id": OWNER, "original_request": request}
 
 
-def _with_no_next_step_once_done(values: dict[str, Any]) -> dict[str, Any]:
-    """Return a todo that waits on nothing and is never scheduled once it is completed."""
-    if values["completed"]:
-        return {**values, "scheduled_at": None, "waiting_on": None}
-    return values
-
-
-def _without_a_todo_origin(values: dict[str, Any]) -> dict[str, Any]:
-    """Return a workflow no todo asked for: one that did needs its todo's row, which the test does not seed."""
-    origin = values["created_via"]
-    if origin is WorkflowOrigin.TODO_REQUESTED:
-        origin = WorkflowOrigin.USER_CREATED
+def _as_a_whole_task(values: dict[str, Any]) -> dict[str, Any]:
+    """Drop what contradicts the rest of a drawn task: draws that agree by chance are too rare."""
+    is_gaias = values["assignee"] is TaskAssignee.GAIA
+    is_done, is_dated = values["completed_at"] is not None, values["due_on"] is not None
+    waits = is_gaias and not is_done
+    ticked = None if is_gaias else values["last_done_at"]
+    has_ref = values["external_ref_source"] is not None
     return {
         **values,
-        "created_via": origin,
-        "total_executions": 0,
-        "successful_executions": 0,
-        "last_executed_at": None,
+        "due_at": None,
+        # A day whose instant stays on datetime's calendar in every zone.
+        "due_on": date(2026, 1, 1) + timedelta(days=values["due_on"].toordinal() % 365)
+        if is_dated
+        else None,
+        "due_timezone": (values["due_timezone"] or "UTC") if is_dated else None,
+        "due_time": values["due_time"] if is_dated else None,
+        "completed_by": values["completed_by"] if is_done else None,
+        "pause_reason": values["pause_reason"] if values["paused_at"] else None,
+        "waiting_on": values["waiting_on"] if waits else None,
+        "waiting_for": values["waiting_for"] if waits and values["waiting_on"] else None,
+        "delivery_channel": values["delivery_channel"]
+        if values["delivery"] is TaskDelivery.NOW
+        else None,
+        **(
+            {"is_reminder": False, "suggestion": None}
+            if is_gaias
+            else {"reads_only_from_apps": False, "icon": None, "system_key": None}
+        ),
+        "last_done_at": ticked,
+        "done_until": ticked and ticked + timedelta(days=1),
+        "external_ref_id": (values["external_ref_id"] or "thread") if has_ref else None,
+        "external_ref_account": values["external_ref_account"] if has_ref else None,
+    }
+
+
+def _as_a_trigger_of_its_kind(values: dict[str, Any]) -> dict[str, Any]:
+    kind = values["kind"]
+    own: dict[str, Any] = {
+        TriggerKind.AT: {"run_at": values["run_at"] or datetime(2026, 1, 1, tzinfo=UTC)},
+        TriggerKind.SCHEDULE: {
+            "cron": values["cron"] or "0 9 * * *",
+            "timezone": values["timezone"],
+        },
+        TriggerKind.EVENT: {
+            "trigger_name": values["trigger_name"] or GMAIL_NEW_MESSAGE_TRIGGER_NAME,
+            "integration_id": values["integration_id"],
+            "account_id": values["account_id"] if values["integration_id"] else None,
+            "config": values["config"],
+            "provider_trigger_ids": values["provider_trigger_ids"],
+            "resolution": values["resolution"],
+        },
+        TriggerKind.TASK: {"after_task_id": values["after_task_id"]},
+    }.get(kind, {})
+    hears = kind in (TriggerKind.EVENT, TriggerKind.WEBHOOK)
+    # How many events it turned away is counted by the gate's own writes.
+    gate = values["gate"] and values["gate"].model_copy(
+        update={"skipped_count": 0, "recent_skips": []}
+    )
+    others = dict.fromkeys(
+        (
+            "run_at",
+            "cron",
+            "timezone",
+            "trigger_name",
+            "integration_id",
+            "account_id",
+            "config",
+            "resolution",
+            "after_task_id",
+        )
+    )
+    return {
+        **values,
+        **others,
+        "provider_trigger_ids": [],
+        **({"gate": gate} if hears else {"gate": None, "conditions": [], "repeat_cooldown": None}),
+        "next_fire_at": values["next_fire_at"]
+        if values["status"] is TriggerStatus.ACTIVE
+        else None,
+        # Its own methods write what it watches and its link.
+        "watch": None,
+        "webhook": None,
+        **own,
+    }
+
+
+def _as_a_run_of_its_status(values: dict[str, Any]) -> dict[str, Any]:
+    status = values["status"]
+    is_running = status == "running"
+    ends = {"failed": RunEndReason.AGENT_ERROR, "skipped": RunEndReason.OVERLAPPED}
+    failed_harmlessly = status == "failed" and not values["changed_something"]
+    return {
+        **values,
+        "completed_at": None if is_running else values["started_at"] + timedelta(minutes=1),
+        "duration_seconds": None,
+        "lease_expires_at": values["started_at"] if is_running else None,
+        "end_reason": ends.get(status),
+        "attempt": 2 if values["retry_of_id"] else values["attempt"],
+        "retry_at": values["retry_at"] if failed_harmlessly else None,
+    }
+
+
+def _as_an_event_still_waiting_or_done(values: dict[str, Any]) -> dict[str, Any]:
+    is_handled = values["handled_at"] is not None
+    return {
+        **values,
+        "payload": None if is_handled else values["payload"] or {},
+        "ready_at": values["ready_at"] or datetime(2026, 1, 1, tzinfo=UTC),
     }
 
 
@@ -400,11 +492,14 @@ def _without_a_todo_origin(values: dict[str, Any]) -> dict[str, Any]:
 _PREPARE: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "bot_sessions": _pinned(delivery=None),
     "briefing_state": _pinned(wind_down=None, shuffle_bags={}),
-    "llm_calls": _pinned(conversation_id=None, workflow_id=None, workflow_execution_id=None),
+    "llm_calls": _pinned(conversation_id=None, task_id=None, task_run_id=None),
     "notifications": _as_one_request,
-    "todos": _with_no_next_step_once_done,
+    "task_events": _as_an_event_still_waiting_or_done,
+    "task_runs": _as_a_run_of_its_status,
+    "task_templates": lambda values: {**values, "is_featured": False},
+    "task_triggers": _as_a_trigger_of_its_kind,
+    "tasks": _as_a_whole_task,
     "users": _as_a_new_user,
-    "workflows": _without_a_todo_origin,
 }
 
 

@@ -109,7 +109,7 @@ def repeat_note(item: BriefCandidate, clock: UserClock) -> str | None:
 
 
 def count_part(count: int, slot: FactSlot | None = None) -> str | None:
-    """Say how many tracked todos one item stands for, by the slot that writes it when there is one."""
+    """Say how many tasks one item stands for, by the slot that writes it when there is one."""
     if count <= 1:
         return None
     return f"{count if slot is None else f'{slot} ({count})'} {ON_ONE_SUBJECT}"

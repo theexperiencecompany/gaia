@@ -767,7 +767,7 @@ class TestUpsellOnExceed:
             ),
             patch("app.services.limit_upsell.capture") as capture,
             patch("app.services.limit_upsell.send_limit_reached_email") as upsell_email,
-            patch("app.services.limit_upsell.send_workflows_paused_email") as paused_email,
+            patch("app.services.limit_upsell.send_tasks_paused_email") as paused_email,
         ):
             with pytest.raises(RateLimitExceededException):
                 await self.limiter.check_and_increment(

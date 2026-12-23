@@ -22,7 +22,6 @@ from app.agents.core.background.session import (
     signal_executor_done,
     teardown_session,
 )
-from app.constants.workflows import WorkflowDelivery
 from app.models.user_models import AuthenticatedUser
 from tests.helpers import unchecked
 
@@ -105,15 +104,13 @@ class TestExecutorRun:
         )
         assert run.is_queued is False
 
-    def test_from_configurable_extracts_user_and_workflow_context(self) -> None:
+    def test_from_configurable_extracts_the_user_and_the_task(self) -> None:
         run = ExecutorRun.from_configurable(
             {
                 "user_id": "u1",
                 "email": "u1@x.com",
                 "user_name": "Uno",
-                "workflow_id": "wf-9",
-                "workflow_title": "Daily digest",
-                "workflow_delivery": WorkflowDelivery.SILENT,
+                "active_task_id": "task-9",
             },
             identity=RunIdentity(
                 stream_id="s1",
@@ -124,9 +121,7 @@ class TestExecutorRun:
             ),
         )
         assert run.user == AuthenticatedUser(user_id="u1", email="u1@x.com", name="Uno")
-        assert run.workflow_id == "wf-9"
-        assert run.workflow_title == "Daily digest"
-        assert run.workflow_delivery is WorkflowDelivery.SILENT
+        assert run.active_task_id == "task-9"
 
     def test_from_configurable_defaults(self) -> None:
         run = ExecutorRun.from_configurable(
@@ -139,8 +134,8 @@ class TestExecutorRun:
                 user_message_id=None,
             ),
         )
-        assert run.workflow_id is None
-        assert run.workflow_delivery is WorkflowDelivery.NOW
+        assert run.task_run_id is None
+        assert run.active_task_id is None
 
 
 class TestToolOutputOwnership:
@@ -187,17 +182,16 @@ class TestToolOutputOwnership:
         assert claim_tool_output("missing", "tc_fetch", None) is True
 
 
-@pytest.mark.regression
-class TestExecutorRunCarriesWorkflowExecution:
-    """The execution id lives only on the workflow task's wide event, never in configurable; the run built inside that boundary has to pick it up or every executor call it makes is unattributable to the run in the ledger."""
+class TestExecutorRunCarriesTheTasksRun:
+    """The task's run id lives on the wide event of the job that runs it; the executor run built inside that boundary has to pick it up or every executor call it makes is unattributable to the run in the ledger."""
 
-    async def test_from_configurable_reads_the_execution_id_off_the_boundary(self) -> None:
-        from shared.py.wide_events import WorkflowContext, log, wide_task
+    async def test_from_configurable_reads_the_run_id_off_the_boundary(self) -> None:
+        from shared.py.wide_events import TaskRunContext, log, wide_task
 
-        async with wide_task("workflow_execution"):
-            log.set(workflow=WorkflowContext(id="wf-9", execution_id="exec-42"))
+        async with wide_task("execute_task_run"):
+            log.set(task_run=TaskRunContext(id="run-42", task_id="task-9"))
             run = ExecutorRun.from_configurable(
-                {"workflow_id": "wf-9"},
+                {},
                 identity=RunIdentity(
                     stream_id="s1",
                     conversation_id="conv-1",
@@ -207,9 +201,9 @@ class TestExecutorRunCarriesWorkflowExecution:
                 ),
             )
 
-        assert run.workflow_execution_id == "exec-42"
+        assert run.task_run_id == "run-42"
 
-    def test_no_boundary_means_no_execution_id(self) -> None:
+    def test_no_boundary_means_no_run_id(self) -> None:
         run = ExecutorRun.from_configurable(
             {},
             identity=RunIdentity(
@@ -221,7 +215,7 @@ class TestExecutorRunCarriesWorkflowExecution:
             ),
         )
 
-        assert run.workflow_execution_id is None
+        assert run.task_run_id is None
 
 
 class TestRunUserFromConfigurable:

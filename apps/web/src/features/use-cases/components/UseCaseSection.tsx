@@ -1,16 +1,13 @@
 import { Chip } from "@heroui/react";
-import { StarAward01Icon, WorkflowCircle03Icon } from "@icons";
+import { StarAward01Icon } from "@icons";
+import type { TaskTemplateResponse } from "@shared/api/generated";
 import { toneVariants } from "@shared/cards/tone";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
-import Link from "next/link";
 import { useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ChevronUp } from "@/components/shared/icons";
-import type { Workflow } from "@/features/workflows/api/workflowApi";
-import UnifiedWorkflowCard from "@/features/workflows/components/shared/UnifiedWorkflowCard";
-import { useWorkflows } from "@/features/workflows/hooks/useWorkflows";
-import type { UseCase } from "@/types/features/workflowTypes";
+import TemplateCard from "@/features/use-cases/components/TemplateCard";
 import { useScrollContainer } from "../hooks/useScrollContainer";
 import { useUseCaseCategories } from "../hooks/useUseCaseCategories";
 
@@ -27,12 +24,11 @@ function scrollToTop(
 }
 
 // Scroll just enough to bring `section` fully into view within its scroll
-// region. No-op for the workflows tab or when the section is already visible.
+// region. No-op when the section is already visible.
 function scrollSectionIntoView(
   section: HTMLElement,
   scrollContainer: HTMLElement | null,
   useWindowScroll: boolean,
-  category: string,
 ): void {
   const sectionRect = section.getBoundingClientRect();
   const containerRect = useWindowScroll
@@ -50,10 +46,6 @@ function scrollSectionIntoView(
     sectionRect.top >= containerRect.top &&
     sectionRect.bottom <= containerRect.bottom;
 
-  // For workflows category, don't scroll at all to prevent the scroll-up issue
-  if (category === "workflows") return;
-
-  // For other categories, only scroll if section is not fully visible
   if (isSectionFullyVisible) return;
 
   const top = Math.max(
@@ -68,24 +60,15 @@ function scrollSectionIntoView(
   }
 }
 
-// Filter the explore workflows down to the selected category (null = featured
-// fallback, "all" = everything).
-function filterUseCases(
-  exploreWorkflows: UseCase[],
+// Filter the templates down to the selected category (null = featured fallback,
+// "all" = everything).
+function filterTemplates(
+  templates: TaskTemplateResponse[],
   selectedCategory: string | null,
-): UseCase[] {
-  if (selectedCategory === null) {
-    // Show featured when null (fallback)
-    return exploreWorkflows.filter((useCase) =>
-      useCase.categories?.includes("featured"),
-    );
-  }
-  if (selectedCategory === "all") {
-    return exploreWorkflows;
-  }
-  return exploreWorkflows.filter((useCase) =>
-    useCase.categories?.includes(selectedCategory),
-  );
+): TaskTemplateResponse[] {
+  if (selectedCategory === "all") return templates;
+  const category = selectedCategory ?? "featured";
+  return templates.filter((template) => template.categories.includes(category));
 }
 
 // Static class strings per column count — Tailwind only emits classes it can
@@ -96,15 +79,15 @@ const COLUMN_CLASSES: Record<number, string> = {
   4: "lg:grid-cols-4 xl:grid-cols-4",
 };
 
-// Cap the rendered use cases by an explicit slice count or a rows x columns grid.
-function sliceUseCases(
-  useCases: UseCase[],
+// Cap the rendered templates by an explicit slice count or a rows x columns grid.
+function sliceTemplates(
+  templates: TaskTemplateResponse[],
   slicePerTab: number | undefined,
   rows: number | undefined,
   columns: number,
-): UseCase[] {
-  if (!slicePerTab && !rows) return useCases;
-  return useCases.slice(0, slicePerTab || (rows ? rows * columns : undefined));
+): TaskTemplateResponse[] {
+  if (!slicePerTab && !rows) return templates;
+  return templates.slice(0, slicePerTab || (rows ? rows * columns : undefined));
 }
 
 // A single animated, selectable category filter chip.
@@ -139,17 +122,13 @@ function CategoryChip({
       >
         {category === "featured" ? (
           <StarAward01Icon width={18} height={18} />
-        ) : category === "workflows" ? (
-          <WorkflowCircle03Icon width={18} height={18} />
         ) : undefined}
         <Chip.Label>
           {category === "all"
             ? "All"
             : category === "featured"
               ? "Featured"
-              : category === "workflows"
-                ? "Your Workflows"
-                : category}
+              : category}
         </Chip.Label>
       </Chip>
     </m.div>
@@ -157,8 +136,6 @@ function CategoryChip({
 }
 
 interface UseCaseSectionOptions {
-  /** Hide the "Your Workflows" category and skip fetching the user's workflows. */
-  hideUserWorkflows?: boolean;
   /** Center the category chip row horizontally. */
   centered?: boolean;
   /** Render card descriptions as tooltips instead of inline text. */
@@ -177,7 +154,6 @@ interface UseCaseSectionOptions {
 
 export default function UseCaseSection({
   dummySectionRef,
-  exploreWorkflows: propExploreWorkflows,
   setShowUseCases,
   slicePerTab,
   rows,
@@ -186,7 +162,6 @@ export default function UseCaseSection({
   options = {},
 }: {
   dummySectionRef: React.RefObject<HTMLDivElement | null>;
-  exploreWorkflows?: UseCase[];
   setShowUseCases?: React.Dispatch<React.SetStateAction<boolean>>;
   slicePerTab?: number;
   rows?: number;
@@ -197,7 +172,6 @@ export default function UseCaseSection({
   options?: UseCaseSectionOptions;
 }) {
   const {
-    hideUserWorkflows = false,
     centered = true,
     showDescriptionAsTooltip,
     useBlurEffect,
@@ -210,20 +184,13 @@ export default function UseCaseSection({
     "featured",
   );
 
-  // Fetch user workflows if needed
-  const { workflows, isLoading: isLoadingWorkflows } = useWorkflows(
-    !hideUserWorkflows,
-  );
-
-  const { exploreWorkflows, allCategories } = useUseCaseCategories({
-    exploreWorkflows: propExploreWorkflows,
+  const { templates, categories: allCategories } = useUseCaseCategories({
     hideAllCategory,
-    hideUserWorkflows,
   });
 
   const getScrollContainer = useScrollContainer(dummySectionRef, scroller);
 
-  const filteredUseCases = filterUseCases(exploreWorkflows, selectedCategory);
+  const shown = filterTemplates(templates, selectedCategory);
 
   const handleCategoryClick = (category: string) => {
     const scrollContainer = getScrollContainer();
@@ -238,7 +205,6 @@ export default function UseCaseSection({
           dummySectionRef.current,
           scrollContainer,
           useWindowScroll,
-          category,
         );
       }, 50);
       return;
@@ -261,11 +227,11 @@ export default function UseCaseSection({
       >
         {allCategories.map((category, index) => (
           <CategoryChip
-            key={category as string}
-            category={category as string}
+            key={category}
+            category={category}
             index={index}
             isSelected={selectedCategory === category}
-            onClick={() => handleCategoryClick(category as string)}
+            onClick={() => handleCategoryClick(category)}
           />
         ))}
 
@@ -296,47 +262,27 @@ export default function UseCaseSection({
       </div>
 
       <AnimatePresence mode="wait">
-        {/* Render Use Cases */}
-        {filteredUseCases.length > 0 &&
-          selectedCategory !== null &&
-          selectedCategory !== "workflows" && (
-            <UseCasesGrid
-              key={selectedCategory}
-              useCases={filteredUseCases}
-              slicePerTab={slicePerTab}
-              rows={rows}
-              columns={columns}
-              disableCentering={disableCentering}
-              noMaxWidth={noMaxWidth}
-              setShowUseCases={setShowUseCases}
-              showDescriptionAsTooltip={showDescriptionAsTooltip}
-              useBlurEffect={useBlurEffect}
-              opensInView={opensInView}
-            />
-          )}
-
-        {/* Render User Workflows */}
-        {selectedCategory === "workflows" &&
-          !isLoadingWorkflows &&
-          workflows.length > 0 && (
-            <UserWorkflowsGrid
-              workflows={workflows}
-              columns={columns}
-              disableCentering={disableCentering}
-              noMaxWidth={noMaxWidth}
-              setShowUseCases={setShowUseCases}
-              showDescriptionAsTooltip={showDescriptionAsTooltip}
-              useBlurEffect={useBlurEffect}
-            />
-          )}
+        {shown.length > 0 && selectedCategory !== null && (
+          <UseCasesGrid
+            key={selectedCategory}
+            templates={shown}
+            slicePerTab={slicePerTab}
+            rows={rows}
+            columns={columns}
+            disableCentering={disableCentering}
+            noMaxWidth={noMaxWidth}
+            setShowUseCases={setShowUseCases}
+            showDescriptionAsTooltip={showDescriptionAsTooltip}
+            useBlurEffect={useBlurEffect}
+            opensInView={opensInView}
+          />
+        )}
       </AnimatePresence>
 
-      <UseCaseEmptyStates
-        filteredUseCasesLength={filteredUseCases.length}
-        selectedCategory={selectedCategory}
-        isLoadingWorkflows={isLoadingWorkflows}
-        workflowsLength={workflows.length}
-      />
+      {/* Holds the grid's place until the templates arrive. */}
+      {shown.length === 0 && selectedCategory !== null && (
+        <div className="h-48" />
+      )}
     </div>
   );
 }
@@ -350,7 +296,7 @@ function gridClassName(opts: {
 }
 
 interface UseCasesGridProps {
-  useCases: UseCase[];
+  templates: TaskTemplateResponse[];
   slicePerTab?: number;
   rows?: number;
   columns: number;
@@ -363,7 +309,7 @@ interface UseCasesGridProps {
 }
 
 function UseCasesGrid({
-  useCases,
+  templates,
   slicePerTab,
   rows,
   columns,
@@ -374,7 +320,7 @@ function UseCasesGrid({
   useBlurEffect,
   opensInView,
 }: UseCasesGridProps) {
-  const sliced = sliceUseCases(useCases, slicePerTab, rows, columns);
+  const sliced = sliceTemplates(templates, slicePerTab, rows, columns);
   return (
     <m.div
       className={`${gridClassName({ disableCentering, noMaxWidth, setShowUseCases })} ${COLUMN_CLASSES[columns] ?? COLUMN_CLASSES[4]}`}
@@ -383,9 +329,9 @@ function UseCasesGrid({
       exit={{ opacity: 0, y: -20 }}
       transition={{ duration: 0.3, ease: "easeOut" }}
     >
-      {sliced.map((useCase: UseCase, index: number) => (
+      {sliced.map((template, index) => (
         <m.div
-          key={useCase.published_id}
+          key={template.id}
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{
@@ -394,118 +340,14 @@ function UseCasesGrid({
             ease: "easeOut",
           }}
         >
-          <UnifiedWorkflowCard
-            showDescriptionAsTooltip={showDescriptionAsTooltip}
-            useCase={useCase}
-            href={useCase.slug ? `/use-cases/${useCase.slug}` : undefined}
-            showExecutions={true}
-            useBlurEffect={useBlurEffect}
+          <TemplateCard
+            template={template}
+            isSummaryHidden={showDescriptionAsTooltip}
+            isBlurred={useBlurEffect}
             imageLoading={opensInView && index < columns ? "eager" : "lazy"}
-            variant="explore"
-            primaryAction={
-              useCase.action_type === "prompt" ? "insert-prompt" : "create"
-            }
           />
         </m.div>
       ))}
     </m.div>
-  );
-}
-
-interface UserWorkflowsGridProps {
-  workflows: Workflow[];
-  columns: number;
-  disableCentering?: boolean;
-  noMaxWidth?: boolean;
-  setShowUseCases?: React.Dispatch<React.SetStateAction<boolean>>;
-  showDescriptionAsTooltip?: boolean;
-  useBlurEffect?: boolean;
-}
-
-function UserWorkflowsGrid({
-  workflows,
-  columns,
-  disableCentering = false,
-  noMaxWidth = false,
-  setShowUseCases,
-  showDescriptionAsTooltip,
-  useBlurEffect,
-}: UserWorkflowsGridProps) {
-  return (
-    <m.div
-      className={`${gridClassName({ disableCentering, noMaxWidth, setShowUseCases })} ${COLUMN_CLASSES[columns] ?? COLUMN_CLASSES[4]}`}
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -20 }}
-      transition={{ duration: 0.3, ease: "easeOut" }}
-    >
-      {workflows.map((workflow: Workflow, index: number) => (
-        <m.div
-          key={workflow.id}
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{
-            duration: 0.3,
-            delay: index * 0.05,
-            ease: "easeOut",
-          }}
-        >
-          <UnifiedWorkflowCard
-            workflow={workflow}
-            showDescriptionAsTooltip={showDescriptionAsTooltip}
-            variant="user"
-            primaryAction="run"
-            useBlurEffect={useBlurEffect}
-          />
-        </m.div>
-      ))}
-    </m.div>
-  );
-}
-
-function UseCaseEmptyStates({
-  filteredUseCasesLength,
-  selectedCategory,
-  isLoadingWorkflows,
-  workflowsLength,
-}: {
-  filteredUseCasesLength: number;
-  selectedCategory: string | null;
-  isLoadingWorkflows: boolean;
-  workflowsLength: number;
-}) {
-  return (
-    <>
-      {/* Empty states */}
-      {filteredUseCasesLength === 0 &&
-        selectedCategory !== null &&
-        selectedCategory !== "workflows" && (
-          <div className="flex h-48 items-center justify-center"></div>
-        )}
-
-      {selectedCategory === "workflows" &&
-        !isLoadingWorkflows &&
-        workflowsLength === 0 && (
-          <div className="flex h-48 items-center justify-center">
-            <div className="text-center space-y-1">
-              <p className="text-lg text-zinc-300">No workflows found</p>
-              <p className="text-sm text-zinc-500 mb-5">
-                Create your first workflow to get started
-              </p>
-              <Link href={"/workflows"}>
-                <GaiaButton variant="primary">Create</GaiaButton>
-              </Link>
-            </div>
-          </div>
-        )}
-
-      {selectedCategory === "workflows" && isLoadingWorkflows && (
-        <div className="flex h-48 items-center justify-center">
-          <div className="text-center">
-            <p className="text-lg text-zinc-400">Loading workflows...</p>
-          </div>
-        </div>
-      )}
-    </>
   );
 }

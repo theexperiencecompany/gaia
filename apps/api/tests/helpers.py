@@ -388,10 +388,7 @@ def trigger_gate_seams(tz: Timezone, *, now: datetime | None = None) -> Generato
         # The owner quiet hours read once: their clock and hours (the default until set on owner).
         patch("app.services.quiet_hours.user_repository") as users,
         patch(f"{gate}.user_wrote_in_thread", AsyncMock(return_value=True)) as wrote,
-        patch(f"{gate}.workflow_repository.remember_gate_skip", AsyncMock()) as workflow_skips,
-        patch(
-            f"{gate}.todo_repository.remember_subscription_gate_skip", AsyncMock()
-        ) as watch_skips,
+        patch(f"{gate}.task_trigger_repository.remember_skip", AsyncMock()) as skips,
         # What memory knows about the user, which the email verdict reads; none unless set.
         patch(
             "app.services.mail.email_verdict.memory_engine.get_core_context",
@@ -414,8 +411,7 @@ def trigger_gate_seams(tz: Timezone, *, now: datetime | None = None) -> Generato
             owner=owner,
             owner_read=users.get,
             wrote=wrote,
-            workflow_skips=workflow_skips,
-            watch_skips=watch_skips,
+            skips=skips,
             core=core,
             verdicts=verdicts,
         )
@@ -1359,6 +1355,37 @@ async def ensure_postgres_conversation(
                 "source": ConversationSource.WEB.value,
             },
         )
+
+
+async def ensure_postgres_task(
+    engine: AsyncEngine, user_id: str, task_id: str | None = None, *, title: str = "t"
+) -> str:
+    """Insert the bare tasks row a task-owned row's foreign key needs; return its id."""
+    task_id = task_id or new_object_id()
+    async with engine.begin() as connection:
+        await connection.execute(
+            text(
+                "INSERT INTO tasks (id, user_id, title, assignee)"
+                " VALUES (:id, :user_id, :title, 'gaia') ON CONFLICT DO NOTHING"
+            ),
+            {"id": task_id, "user_id": user_id, "title": title},
+        )
+    return task_id
+
+
+async def ensure_postgres_task_run(
+    engine: AsyncEngine, user_id: str, task_id: str, run_id: str
+) -> str:
+    """Insert a finished run of a task that is already there; return its id."""
+    async with engine.begin() as connection:
+        await connection.execute(
+            text(
+                "INSERT INTO task_runs (id, task_id, user_id, cause, status, started_at, completed_at)"
+                " VALUES (:id, :task_id, :user_id, 'manual', 'success', now(), now())"
+            ),
+            {"id": run_id, "task_id": task_id, "user_id": user_id},
+        )
+    return run_id
 
 
 async def drop_postgres_user(engine: AsyncEngine, user_id: str) -> None:

@@ -15,10 +15,8 @@ class AgentTier(StrEnum):
     COMMS = "comms"
     #: Worker tier with the full registry, driven by ``call_executor``.
     EXECUTOR = "executor"
-    #: One-shot scratch worker from ``spawn_subagent``. Owns no todo list.
+    #: One-shot scratch worker from ``spawn_subagent``. Owns no task list.
     SPAWN = "spawn"
-    #: Authoring-only workflow drafter. Emits a draft; never executes one.
-    WORKFLOW_AUTHORING = "workflow_authoring"
 
 
 #: Every tier that runs work tools. They share the workspace-session banner and
@@ -27,7 +25,6 @@ WORKER_TIERS = frozenset(
     {
         AgentTier.EXECUTOR,
         AgentTier.SPAWN,
-        AgentTier.WORKFLOW_AUTHORING,
     }
 )
 

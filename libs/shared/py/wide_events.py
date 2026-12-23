@@ -62,7 +62,7 @@ import contextvars
 from enum import StrEnum
 import sys
 import time
-from typing import Any, Literal, NotRequired, TypedDict
+from typing import Any, Literal, NotRequired, TypedDict, cast
 import uuid
 
 from loguru import logger as _loguru
@@ -253,24 +253,6 @@ class ConversationContext(TypedDict, total=False):
     frames: int
 
 
-class TodoContext(TypedDict, total=False):
-    """Todo and project operation context (CRUD, bulk ops, search, subtasks)."""
-
-    id: str
-    operation: str  # "create"|"list"|"get"|"update"|"delete"|"bulk_update"|"bulk_delete"|"bulk_move"|"bulk_complete"|"counts"|"create_project"|"list_projects"|"update_project"|"delete_project"|"subtask_op"
-    priority: str
-    has_due_date: bool
-    project_id: str
-    search_mode: str  # "text"|"semantic"|"hybrid"
-    query: TextShape
-    result_count: int
-    page: int
-    per_page: int
-    filters_applied: list[str]
-    bulk_count: int
-    completion_toggled: bool
-
-
 class MemoryContext(TypedDict, total=False):
     """Long-term memory operation context.
 
@@ -348,27 +330,36 @@ class GoalContext(TypedDict, total=False):
     result_count: int
 
 
-class ReminderContext(TypedDict, total=False):
-    """Reminder operation context (including recurrence and next run time)."""
+class TaskTemplateContext(TypedDict, total=False):
+    """What a request reads or copies of the task templates Explore shows."""
+
+    operation: str  # "list"|"get"|"copy"
+    reference: str
+    integration_id: str | None
+
+
+class UserTaskContext(TypedDict, total=False):
+    """What a request does to a task on the user's Tasks page; plain task is the background job's name."""
 
     id: str
-    operation: str  # "create"|"list"|"get"|"update"|"delete"
-    recurrence: str  # "once"|"daily"|"weekly"|"custom"
-    next_run_time: str
+    operation: str  # "list"|"create"|"get"|"update"|"delete"|"run"|"answer"|"publish"|"webhook"|...
+    assignee: str  # "user"|"gaia"
+    trigger_kinds: list[str]
+    kind: str
+    fields: list[str]
+    is_search: bool
+    has_url: bool
+    is_new: bool
+    body_bytes: int
     result_count: int
 
 
-class WorkflowContext(TypedDict, total=False):
-    """Workflow definition and execution context."""
+class TaskRunContext(TypedDict, total=False):
+    """The task's run the code in flight belongs to."""
 
     id: str
-    title: str
-    trigger_type: str | None
-    steps_count: int | None
-    operation: str  # "create"|"list"|"get"|"update"|"delete"|"execute"|"status"|"list_executions"|"publish"|"generate_prompt"|"regenerate_steps"
-    execution_id: str | None
-    is_integration_trigger: bool
-    result_count: int
+    task_id: str
+    cause: str
 
 
 class SearchContext(TypedDict, total=False):
@@ -680,12 +671,11 @@ class WideEventFields(TypedDict, total=False):
     chat: ChatContext
     model: ModelContext
     conversation: ConversationContext
-    todo: TodoContext
+    user_task: UserTaskContext
+    task_template: TaskTemplateContext
     memory: MemoryContext
     calendar: CalendarContext
     goal: GoalContext
-    reminder: ReminderContext
-    workflow: WorkflowContext
     search: SearchContext
     payment: PaymentContext
     onboarding: OnboardingContext
@@ -1032,19 +1022,19 @@ async def _wide_event_boundary(
         _trace_id.set(outer_trace_id)
 
 
-def current_workflow_execution_id() -> str | None:
-    """Return the workflow execution the code in flight belongs to, if any.
+def current_task_run() -> TaskRunContext:
+    """Return the task's run the code in flight belongs to; empty outside one.
 
-    The workflow task stamps workflow.execution_id on its boundary and
-    nothing else carries it — it is not in config.configurable. Anything
-    that needs to attribute work to a run (the ledger, a run spawned from
-    inside the workflow) reads it from here, so the two can never disagree.
+    Its boundary stamps task_run, so the ledger and a run spawned from inside
+    it read the same one and can never disagree.
     """
-    workflow = log.get().get("workflow")
-    if not isinstance(workflow, dict):
-        return None
-    execution_id = workflow.get("execution_id")
-    return str(execution_id) if execution_id else None
+    run = log.get().get("task_run")
+    return cast(TaskRunContext, run) if isinstance(run, dict) else TaskRunContext()
+
+
+def current_task_run_id() -> str | None:
+    """Return the id of the task's run the code in flight belongs to, if any."""
+    return current_task_run().get("id") or None
 
 
 def wide_task(
@@ -1184,12 +1174,10 @@ __all__ = [
     "ModelContext",
     "ConversationContext",
     "ConversationOperation",
-    "TodoContext",
+    "UserTaskContext",
     "MemoryContext",
     "CalendarContext",
     "GoalContext",
-    "ReminderContext",
-    "WorkflowContext",
     "SearchContext",
     "PaymentContext",
     "OnboardingContext",

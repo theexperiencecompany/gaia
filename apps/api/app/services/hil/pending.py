@@ -2,10 +2,8 @@
 
 import asyncio
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
-from app.constants.conversation import APPROVAL_EXPIRY_GRACE
-from app.constants.hil import HIL_APPROVAL_TIMEOUT_SECONDS, BackgroundOwner
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.models.conversation_log_models import ApprovalRequested
@@ -59,25 +57,3 @@ async def pending_approvals(conversation_id: str, user_id: str) -> list[PendingA
         PendingApproval(number=requests[row.approval_id].number or place, row=row)
         for place, row in enumerate(found, start=1)
     ]
-
-
-async def pending_approvals_by_owner(
-    owner_run_type: BackgroundOwner, owner_ids: list[str]
-) -> dict[str, ApprovalLedgerDocument]:
-    """Return each background owner's oldest approval its conversation's log still has pending."""
-    asked_since = datetime.now(UTC) - (
-        timedelta(seconds=HIL_APPROVAL_TIMEOUT_SECONDS) + APPROVAL_EXPIRY_GRACE
-    )
-    rows = await approval_ledger_repository.list_by_owners(
-        owner_run_type, owner_ids, created_since=asked_since
-    )
-    conversations = list({(row.conversation_id, row.user_id) for row in rows})
-    logged = await asyncio.gather(*(runtime_ports().log.state(*key) for key in conversations))
-    states = dict(zip(conversations, logged, strict=True))  # pragma: no mutate — one per key
-    oldest: dict[str, ApprovalLedgerDocument] = {}
-    for row in rows:
-        state = states[(row.conversation_id, row.user_id)]
-        waiting = any(row.approval_id in work.pending_approvals for work in state.work)
-        if waiting and row.owner_id is not None and row.owner_id not in oldest:
-            oldest[row.owner_id] = row
-    return oldest

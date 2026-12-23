@@ -8,7 +8,7 @@
   expected:
     category: todos
     communicate: ["milk"]
-    tool_calls: [{tool: create_todo}]
+    tool_calls: [{tool: create_task}]
     end_state: {todos: [{title_contains: "milk", completed: false}]}
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
@@ -23,7 +23,7 @@
   expected:
     category: todos
     communicate: ["dry cleaning"]
-    tool_calls: [{tool: create_todo}, {tool: list_todos}]
+    tool_calls: [{tool: create_task}, {tool: [list_tasks, search_tasks, get_task]}]
     end_state: {todos: [{title_contains: "dry cleaning", completed: false}]}
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
@@ -37,7 +37,7 @@
   expected:
     category: todos
     communicate: ["pay rent"]
-    tool_calls: [{tool: create_todo}, {tool: update_todo}]
+    tool_calls: [{tool: create_task}, {tool: [update_task, complete_task]}]
     end_state: {todos: [{title_contains: "rent", completed: true}]}
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
@@ -51,14 +51,14 @@
   expected:
     category: todos
     communicate: ["water the plants"]
-    # `tool_calls` used to also demand bulk_complete_todos AND update_todo x3.
+    # `tool_calls` used to also demand complete_task AND update_task x3.
     # Those are alternative routes to the same outcome, and ToolCallCorrectness
     # is all-or-nothing, so no correct agent could satisfy both — which is why
     # the entry sat outside `gates` doing nothing. Creating three todos is the
     # part that is genuinely required whichever way they are completed; that is
     # now gated, and the completion route is the end state's business.
     tool_calls:
-      - {tool: create_todo, min_calls: 3}
+      - {tool: create_task, min_calls: 3}
     end_state:
       todos:
         - {title_contains: "plants", completed: true}

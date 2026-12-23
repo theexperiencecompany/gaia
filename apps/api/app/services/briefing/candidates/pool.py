@@ -13,8 +13,8 @@ from app.models.brief_candidate_models import (
 )
 from app.models.brief_models import PendingBriefItemDocument
 from app.models.brief_payload_models import BriefingEvent, UnreadSource
+from app.models.brief_task_models import BriefTask
 from app.models.scout_models import SignalImportance
-from app.models.todo_models import TodoDocument
 from app.services.briefing.candidates.app_signals import app_signal_candidates
 from app.services.briefing.candidates.approvals import approval_candidates
 from app.services.briefing.candidates.calendar import calendar_candidates
@@ -60,7 +60,7 @@ class GatheredCandidates:
 class CandidateSources:
     """What the run already read, which the producers turn into candidates.
 
-    due_before is when the brief's span ends: a reminder or a dated todo of their own due
+    due_before is when the brief's span ends: a reminder or a dated task of their own due
     before it is the brief's. user_done is what the user finished themselves, which only
     the weekly recaps.
     """
@@ -69,11 +69,13 @@ class CandidateSources:
     scouts: ScoutSignals
     calendar: list[BriefingEvent]
     due_before: datetime
-    #: Every open todo of the user's own, from the run's one read of the todos store.
-    open_own: list[TodoDocument]
+    #: Every open task of the user's own, from the run's one read of their tasks.
+    open_own: list[BriefTask]
     #: The results held for the daily brief; the weekly carries none.
     held: list[PendingBriefItemDocument] = field(default_factory=list)
-    user_done: list[TodoDocument] = field(default_factory=list)
+    user_done: list[BriefTask] = field(default_factory=list)
+    #: The user's reminders still to ring.
+    reminders: list[BriefTask] = field(default_factory=list)
     #: The names the user's stated goals are about: an app row naming one ranks up.
     goal_terms: tuple[str, ...] = ()
 
@@ -171,9 +173,11 @@ async def gather_candidates(
     candidates = [
         *waiting_candidates(work),
         *await approval_candidates(user_id, open_todo_ids),
-        *await reminder_candidates(user_id, day_start, day_end),
+        *reminder_candidates(sources.reminders, day_start, day_end),
         *own_todo_candidates(sources.open_own, day_end, work),
-        *await failed_run_candidates(user_id, since),
+        *await failed_run_candidates(
+            user_id, since, {doc.id for doc in [*work.completed, *work.blocked, *work.failed]}
+        ),
         *app_signal_candidates(sources.scouts.remembered, clock, sources.goal_terms),
         *await gone_candidates(
             user_id, since, {r.integration_id: r.app for r in sources.scouts.results}

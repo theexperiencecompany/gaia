@@ -21,6 +21,7 @@ from app.services.integrations.integration_inference_service import (
     infer_integration_category,
     infer_integration_content,
 )
+from tests.helpers import last_await
 
 _MOD = "app.services.integrations.integration_inference_service"
 
@@ -152,13 +153,13 @@ class TestInferIntegrationCategory:
 
         assert category == "productivity"
         assert mock_llm.llm.call_count == 1
-        prompt = mock_llm.invoke.await_args.args[1][0].content
+        prompt = last_await(mock_llm.invoke).args[1][0].content
         assert "My Tool" in prompt
         assert "x.example" in prompt  # domain extracted from server_url
         # The label becomes ``agent_name`` on the llm_call wide event, which is
         # how this lane's auxiliary COGS is split from the other one-shots.
-        assert mock_llm.invoke.await_args.kwargs["label"] == "integration_category"
-        assert mock_llm.invoke.await_args.kwargs["config"]["configurable"]["user_id"] == "u1"
+        assert last_await(mock_llm.invoke).kwargs["label"] == "integration_category"
+        assert last_await(mock_llm.invoke).kwargs["config"]["configurable"]["user_id"] == "u1"
 
     async def test_unrecognized_category_falls_back_to_other(self, mock_llm):
         mock_llm.invoke.return_value = SimpleNamespace(text="flying-spaghetti")

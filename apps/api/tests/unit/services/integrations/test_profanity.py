@@ -48,7 +48,7 @@ class TestTheModelsVerdictDecides:
             await contains_profanity(name="My Tool", description="Does things", blank="  ")
 
         invoke.assert_awaited_once()
-        prompt = invoke.await_args.args[1][0].content
+        prompt = last_await(invoke).args[1][0].content
         assert json.dumps({"name": "My Tool", "description": "Does things"}) in prompt
 
     async def test_the_structured_model_is_asked_once_with_no_retry_under_the_moderation_deadline(

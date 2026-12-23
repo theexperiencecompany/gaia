@@ -10,60 +10,45 @@
  * GAIA cannot answer right now.
  */
 import { slackifyMarkdown } from "slackify-markdown";
-import type {
-  ConversationSummary,
-  TodoResponse,
-  WorkflowWithIntegrations,
-} from "../../api/generated";
+import type { ConversationSummary, TaskResponse } from "../../api/generated";
 import type { PlatformName } from "../types";
 import { BOT_FAILURE_REASON, classifyBotFailure } from "./failure-reasons";
 import { getApiErrorCode, getErrorReason } from "./logger";
 import { isTableRow, isTableSeparator, PLATFORM_DISPLAY_NAMES } from "./text";
 
-/**
- * Formats a workflow for display in a bot message.
- */
-export function formatWorkflow(workflow: WorkflowWithIntegrations): string {
-  const status = workflow.activated ? "✅" : "⏸️";
-  return `${status} **${workflow.title}**\nID: \`${workflow.id}\`\n${workflow.description || "No description"}`;
+/** One of GAIA's tasks in a bot message: whether it is on, its name and its id. */
+export function formatWorkflow(task: TaskResponse): string {
+  const status = task.state === "paused" ? "⏸️" : "✅";
+  return `${status} **${task.title}**\nID: \`${task.id}\``;
 }
 
-/**
- * Formats a list of workflows for display.
- */
-export function formatWorkflowList(
-  workflows: WorkflowWithIntegrations[],
-): string {
-  if (workflows.length === 0) {
+export function formatWorkflowList(tasks: TaskResponse[]): string {
+  if (tasks.length === 0) {
     return "No workflows found. Create one with `/workflow create`";
   }
 
-  return workflows.map(formatWorkflow).join("\n\n");
+  return tasks.map(formatWorkflow).join("\n\n");
 }
 
-/**
- * Formats a todo for display in a bot message.
- */
-export function formatTodo(todo: TodoResponse): string {
-  const checkbox = todo.completed ? "☑️" : "⬜";
+/** One of the user's own tasks in a bot message. */
+export function formatTodo(task: TaskResponse): string {
+  const checkbox = task.state === "done" ? "☑️" : "⬜";
   const priority =
-    todo.priority === "none" ? "" : ` [${todo.priority.toUpperCase()}]`;
-  const dueDate = todo.due_date
-    ? ` | Due: ${new Date(todo.due_date).toLocaleDateString()}`
+    task.priority === "none" ? "" : ` [${task.priority.toUpperCase()}]`;
+  // A day, not a moment: read as UTC so no zone moves it to the day before.
+  const dueDate = task.due_on
+    ? ` | Due: ${new Date(task.due_on).toLocaleDateString(undefined, { timeZone: "UTC" })}`
     : "";
 
-  return `${checkbox} **${todo.title}**${priority}\nID: \`${todo.id}\`${dueDate}`;
+  return `${checkbox} **${task.title}**${priority}\nID: \`${task.id}\`${dueDate}`;
 }
 
-/**
- * Formats a list of todos for display.
- */
-export function formatTodoList(todos: TodoResponse[]): string {
-  if (todos.length === 0) {
+export function formatTodoList(tasks: TaskResponse[]): string {
+  if (tasks.length === 0) {
     return "No todos found. Create one with `/todo add`";
   }
 
-  return todos.map(formatTodo).join("\n\n");
+  return tasks.map(formatTodo).join("\n\n");
 }
 
 /**

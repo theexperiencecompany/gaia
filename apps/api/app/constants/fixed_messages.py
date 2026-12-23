@@ -7,18 +7,9 @@ which is the only title any of them has. No model writes these, since they never
 
 from typing import Final
 
-# A tracked todo that needs a look.
-TODO_OVERDUE: Final = "Your “{todo}” todo is {days} overdue and has nothing scheduled."
-TODO_EXPIRED: Final = "Your “{todo}” todo has passed its end date and has nothing left scheduled."
-TODO_DORMANT: Final = "Your “{todo}” todo hasn't moved in {days}. Still want it?"
-TODOS_DORMANT_INTRO: Final = "A few of your todos haven't moved in a while:"
-TODOS_DORMANT_ITEM: Final = "- “{todo}”, untouched for {days}"
-TODOS_DORMANT_OUTRO: Final = "Still want them?"
-TODO_HEADER: Final = "A todo needs a look"
-
-# An event a tracked todo watches happened, and its run had nothing to add.
-WATCH_FIRED: Final = "Something your “{todo}” todo is watching for just happened."
-WATCH_FIRED_HEADER: Final = "Update on a todo"
+# Something a task watches for happened, and the task only tells of it.
+WATCH_FIRED: Final = "Something “{task}” is watching for just happened."
+WATCH_FIRED_HEADER: Final = "{task}"
 
 # GAIA saved memories about the user.
 MEMORIES_ADDED: Final = "I picked up a few new things about you from {source}."
@@ -29,21 +20,9 @@ MEMORIES_HEADER: Final = "New memories"
 MEMORIES_FROM_INBOX: Final = "your inbox"
 MEMORIES_FROM_PAST_CHATS: Final = "our past chats"
 
-# GAIA set up workflows after the user connected an app.
-WORKFLOWS_SET_UP_ONE: Final = (
-    "After you connected {integration}, I set up the “{workflow}” workflow for you."
-)
-WORKFLOWS_SET_UP_MANY: Final = (
-    "After you connected {integration}, I set up these workflows for you: {workflows}."
-)
-WORKFLOWS_SET_UP_HEADER: Final = "New workflows"
-
-# A workflow paused because an app it needs isn't connected.
-WORKFLOW_PAUSED_FOR_APPS: Final = (
-    "Your “{workflow}” workflow is paused because {apps} {is_are} not connected. "
-    "Reconnect and it picks up again on its own."
-)
-WORKFLOW_PAUSED_HEADER: Final = "A workflow is paused"
+# GAIA set up tasks after the user connected an app.
+TASKS_SET_UP: Final = "After you connected {integration}, I set up {tasks} for you."
+TASKS_SET_UP_HEADER: Final = "New tasks"
 
 # A connected account GAIA lost.
 ACCOUNT_EXPIRED: Final = (
@@ -53,34 +32,27 @@ ACCOUNT_REVOKED: Final = (
     "Access to your {integration} account was removed, so I can't use it until you reconnect."
 )
 ACCOUNT_LOST: Final = "I've lost access to your {integration} account until you reconnect."
-ACCOUNT_PAUSED_WORKFLOWS: Final = " {workflows} {is_are} paused until then."
+ACCOUNT_PAUSED_TASKS: Final = " {tasks} {is_are} paused until then."
 ACCOUNT_HEADER: Final = "Reconnect {integration}"
 
 # The month's allowance.
 ALLOWANCE_NEARLY_USED: Final = (
-    "You've used most of this month's allowance. If it runs out, chat, workflows and "
-    "tracked todos pause until {resets}."
+    "You've used most of this month's allowance. If it runs out, chat and tasks "
+    "pause until {resets}."
 )
-TODOS_PAUSED: Final = "Your tracked todos are paused until {resets}, when your allowance resets."
+TASKS_PAUSED: Final = "Your tasks are paused until {resets}, when your allowance resets."
 ALLOWANCE_HEADER: Final = "Your allowance"
 
 # A brief that failed every try.
 BRIEF_FAILED: Final = "Something went wrong with today's brief."
 BRIEF_FAILED_HEADER: Final = "Your brief"
 
-# A run that did not happen.
-RUN_FAILED: Final = "{subject} didn't go through after {attempts} tries."
-RUN_FAILED_ONCE: Final = "{subject} didn't go through."
-RUN_OUT_OF_DAILY_USAGE: Final = "{subject} couldn't run because you've used today's allowance."
-RUN_OUT_OF_MONTHLY_ALLOWANCE: Final = (
-    "{subject} couldn't run because you've used this month's allowance."
-)
-RUN_OUT_OF_RUNS_TODAY: Final = "{subject} couldn't run because you've used today's workflow runs."
-RUN_NOT_ON_PLAN: Final = "{subject} couldn't run because automated runs aren't on your plan."
+# A task that could not be done.
+RUN_FAILED: Final = "“{title}” didn't go through after {attempts} tries."
+RUN_FAILED_ONCE: Final = "“{title}” didn't go through."
 RUN_NEXT_OCCURRENCE: Final = " I'll try again at its next scheduled time."
-RUN_AFTER_RESET: Final = " It runs again after the reset{on}."
 RUN_STOPPED: Final = " It's stopped until you take a look."
-RUN_HEADER: Final = "{title} didn't run"
+RUN_HEADER: Final = "{title} didn't go through"
 
 # A usage limit, wherever it binds: a refused message, or a reply stopped partway.
 PRO_LIFTS_IT: Final = " Pro gives you a lot more room."

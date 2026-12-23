@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID
@@ -18,7 +19,6 @@ from app.agents.context.slots import PRESENCE_NOTE_MARKER, has_marker
 from app.agents.core.messages import TurnContext, build_turn_context
 from app.agents.llm.lane import AgentRole
 from app.agents.middleware.executor import MiddlewareExecutor
-from app.agents.prompts.comms_prompts import PLATFORM_DELIVERY_NOTE
 from app.agents.prompts.openui_prompts import OPENUI_INSTRUCTIONS
 from app.agents.tools.core.registry import ToolRegistry
 from app.constants.chat import ConversationSource
@@ -28,8 +28,7 @@ from app.constants.conversation import (
     WORK_CARDS_NOTE,
     WORK_FILES_NOTE,
 )
-from app.constants.notifications import ProactiveMessageClass
-from app.constants.workflows import WorkflowDelivery
+from app.constants.tasks import TaskAssignee, TaskOrigin
 from app.models.conversation_log_models import (
     Batch,
     Entry,
@@ -40,7 +39,7 @@ from app.models.conversation_log_models import (
 )
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.presence_models import PresenceSnapshot
-from app.models.trigger_gate_models import QuietHoursBypass
+from app.models.task_models import TaskDocument
 from app.models.user_models import AuthenticatedUser, OnboardingSubdocument
 from app.override.langgraph_bigtool.dynamic_tool_node import DynamicToolNode
 from app.services.conversation.comms_turn import build_comms_turn
@@ -59,7 +58,6 @@ from tests.helpers import last_await
 from tests.unit.services.conversation.log_helpers import (
     at,
     finished,
-    fired,
     fold,
     logged,
     settled,
@@ -72,6 +70,14 @@ PRESENCE_NOTE = "app.agents.context.presence_note"
 
 PRESENCE: PresenceSnapshot = {"captured_at": 100, "last_seen": {"web": 90}}
 
+TASK = TaskDocument(
+    id="task-1",
+    user_id=USER,
+    title="Morning brief",
+    assignee=TaskAssignee.GAIA,
+    origin=TaskOrigin.CHAT,
+    created_at=datetime(2026, 12, 1, tzinfo=UTC),
+)
 CLAIM = StepClaim(conversation_id=CONVERSATION, user_id=USER, epoch=4)
 
 
@@ -128,6 +134,7 @@ def seams() -> Iterator[Seams]:
         patch(f"{MODULE}.build_turn_context", AsyncMock(return_value=context)) as turn_context,
         patch(f"{MODULE}.build_agent_config", AsyncMock()) as agent_config,
         patch(f"{MODULE}.todo_runs_reported", AsyncMock(return_value=[])) as reported,
+        patch(f"{MODULE}.task_repository", MagicMock(get=AsyncMock(return_value=TASK))),
         patch(f"{MODULE}.write_up_note", AsyncMock(return_value="write it up")) as write_up,
         patch(f"{MODULE}.runtime_ports", return_value=SimpleNamespace(log=log)),
         patch(
@@ -135,9 +142,8 @@ def seams() -> Iterator[Seams]:
             AsyncMock(return_value=InApp()),
         ) as target,
     ):
-        conversations.get_todo_id = AsyncMock(return_value=None)
+        conversations.get_task_id = AsyncMock(return_value=None)
         conversations.connected_app_grant_id = AsyncMock(return_value=None)
-        conversations.is_workflow_execution = AsyncMock(return_value=False)
         conversations.get_source = AsyncMock(return_value=ConversationSource.BACKGROUND)
         agent_config.side_effect = lambda **_: {"configurable": {}}
         yield Seams(
@@ -182,26 +188,10 @@ async def test_the_judge_reads_the_batch_in_the_turns_and_replies_before_it(
     ]
 
 
-async def test_a_workflow_fire_never_borrows_the_chats_words_or_replies(seams: Seams) -> None:
-    """A workflow authorizes only what it says; chat turns logged before it never reach its judge."""
-    seams.log.read_after.return_value = [
-        logged(1, _said("u0", ConversationSource.WEB)),
-        logged(2, Reply(id="r1", reply_id="r1", attempt_id="a1", text="Drafted it.")),
-        logged(3, settled("s1", ["u0"], 1)),
-    ]
-
-    await build_comms_turn(CLAIM, _batch(4, [fired("f1")]))
-
-    agent_turn = last_await(seams.agent_config).kwargs["turn"]
-    assert "text u0" not in agent_turn.user_messages
-    assert agent_turn.recent_conversation == []
-    seams.log.read_after.assert_not_awaited()
-
-
 async def test_a_users_messages_are_answered_on_the_surface_they_last_spoke_from(
     seams: Seams,
 ) -> None:
-    seams.conversations.get_todo_id.return_value = "todo_9"
+    seams.conversations.get_task_id.return_value = "task_9"
     first = _said("u1", ConversationSource.WEB, selected_tool="gmail_send", tool_category="mail")
     last = _said("u2", ConversationSource.TELEGRAM)
     batch = _batch(1, [first, last])
@@ -211,14 +201,14 @@ async def test_a_users_messages_are_answered_on_the_surface_they_last_spoke_from
     query = "text u1\n\ntext u2"
     seams.presence.assert_awaited_once_with(USER, last)
     seams.touch.assert_called_once_with(USER, CONVERSATION)
-    seams.conversations.get_todo_id.assert_awaited_once_with(CONVERSATION, user_id=USER)
+    seams.conversations.get_task_id.assert_awaited_once_with(CONVERSATION, user_id=USER)
     turn_query, scope = last_await(seams.turn_context).args
     assert turn_query == query
     assert (scope.user_id, scope.user_name, scope.user_dict) == (USER, "Priya", seams.user)
-    assert (scope.conversation_id, scope.source, scope.active_todo_id) == (
+    assert (scope.conversation_id, scope.source, scope.active_task_id) == (
         CONVERSATION,
         "telegram",
-        "todo_9",
+        "task_9",
     )
     seams.owner.assert_awaited_once_with(USER)
     assert (scope.execution_mode, scope.presence, scope.opens_thread) == (
@@ -234,14 +224,13 @@ async def test_a_users_messages_are_answered_on_the_surface_they_last_spoke_from
     assert kwargs["lane"].role is AgentRole.COMMS
     agent_turn = kwargs["turn"]
     assert (agent_turn.selected_tool, agent_turn.tool_category) == ("gmail_send", "mail")
-    assert (agent_turn.active_todo_id, agent_turn.execution_mode, agent_turn.source) == (
-        "todo_9",
+    assert (agent_turn.active_task_id, agent_turn.execution_mode, agent_turn.source) == (
+        "task_9",
         "interactive",
         "telegram",
     )
     assert agent_turn.user_messages == ["text u1", "text u2"]
     assert agent_turn.user_request == query
-    assert agent_turn.workflow_id is None
     assert agent_turn.presence == PRESENCE
     assert agent_turn.user_preferences == {"response_style": "brief"}
     assert agent_turn.writing_style == {"tone": "warm"}
@@ -269,7 +258,7 @@ async def test_a_users_messages_are_answered_on_the_surface_they_last_spoke_from
         "memory_user_id": USER,
         "conversation_id": CONVERSATION,
         "integration_usernames": {},
-        "active_todo_id": "todo_9",
+        "active_task_id": "task_9",
     }
     seams.reported.assert_not_awaited()
 
@@ -288,70 +277,20 @@ async def test_each_attempt_gets_its_own_stream_and_a_later_batch_does_not_open_
     assert last_await(seams.turn_context).args[1].opens_thread is False
     assert one.opening == seams.context.chain
     assert last_await(seams.agent_config).kwargs["turn"].selected_tool is None
-    assert "active_todo_id" not in one.state
-
-
-async def test_a_workflow_fire_runs_in_the_background_on_its_own_record(seams: Seams) -> None:
-    entry = fired("f1", execution_id="ex_7")
-    run = entry.run.model_copy(
-        update={
-            "trigger": entry.run.trigger.model_copy(
-                update={
-                    "type": "schedule",
-                    "workflow_delivery": WorkflowDelivery.SILENT,
-                    "quiet_hours": QuietHoursBypass(reason="the service is down"),
-                    "playbook_fallback": "the agent",
-                    "approval_ticket": "APPROVAL_READY ap_1: the user approved it.",
-                }
-            )
-        }
-    )
-    batch = _batch(3, [entry.model_copy(update={"run": run})])
-    seams.conversations.get_source.return_value = ConversationSource.WORKFLOW_SYSTEM
-
-    turn = await build_comms_turn(CLAIM, batch)
-
-    seams.presence.assert_awaited_once_with(USER, None)
-    seams.touch.assert_not_called()
-    query, scope = last_await(seams.turn_context).args
-    assert query == "Execute workflow: Morning brief"
-    assert (scope.execution_mode, scope.source) == ("background", ConversationSource.WEB)
-    assert scope.user_dict.timezone == "Asia/Kolkata"
-    agent_turn = last_await(seams.agent_config).kwargs["turn"]
-    assert agent_turn.workflow_id == "wf_1"
-    assert agent_turn.user_request == query
-    assert any("Morning brief" in line for line in agent_turn.user_messages)
-    assert any("Brief me" in line for line in agent_turn.user_messages)
-    configurable = turn.config["configurable"]
-    assert configurable["stream_id"] == "ex_7"
-    assert configurable["workflow_id"] == "wf_1"
-    assert configurable["workflow_title"] == "Morning brief"
-    assert configurable["workflow_delivery"] is WorkflowDelivery.SILENT
-    # Let through quiet hours, so its result is urgent: delivery does not hold it.
-    assert configurable["workflow_message_class"] is ProactiveMessageClass.URGENT
-    assert configurable["playbook_fallback"] == "the agent"
-    assert configurable["approval_ticket"] == "APPROVAL_READY ap_1: the user approved it."
-    assert turn.analytics == AnalyticsContext(attribution=run.attribution)
-    assert turn.run_started.trigger_type == "schedule"
-    assert turn.run_started.mode == "background"
+    assert "active_task_id" not in one.state
 
 
 TELEGRAM_TARGET = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg_1")
 
 
-@pytest.mark.parametrize("kind", ["todo", "workflow"])
 async def test_a_background_result_for_a_telegram_user_is_written_with_the_telegram_prompt(
-    seams: Seams, kind: str
+    seams: Seams,
 ) -> None:
     seams.target.return_value = TELEGRAM_TARGET
     work = finished("w6", "t1")
-    if kind == "todo":
-        seams.reported.return_value = [(work, todo_run())]
-        batch = _batch(6, [work])
-    else:
-        batch = _batch(3, [fired("f1")])
+    seams.reported.return_value = [(work, todo_run())]
 
-    await build_comms_turn(CLAIM, batch)
+    await build_comms_turn(CLAIM, _batch(6, [work]))
 
     seams.target.assert_awaited_once_with(USER)
     scope = last_await(seams.turn_context).args[1]
@@ -377,7 +316,6 @@ async def test_finished_work_with_no_one_asking_is_unprompted_and_quiet_by_defau
     )
     assert last_await(seams.turn_context).args[1].source is ConversationSource.WEB
     seams.reported.assert_awaited_once_with(seams.log, CONVERSATION, USER, batch)
-    seams.conversations.is_workflow_execution.assert_awaited_once_with(CONVERSATION)
     assert turn.closing == [seams.context.clock]
 
 
@@ -469,25 +407,14 @@ async def test_finished_works_files_are_named_on_every_surface_so_the_reply_can_
     )
 
 
-async def test_a_workflows_finished_work_is_written_for_a_plain_text_platform(
-    seams: Seams,
-) -> None:
-    seams.conversations.is_workflow_execution.return_value = True
-
-    turn = await build_comms_turn(CLAIM, _batch(6, [finished("w6", "t1")]))
-
-    assert turn.closing == [HumanMessage(content=PLATFORM_DELIVERY_NOTE), seams.context.clock]
-
-
-async def test_a_todos_finished_run_is_written_up_by_its_note(seams: Seams) -> None:
+async def test_a_tasks_finished_run_is_written_up_by_its_note(seams: Seams) -> None:
     work = finished("w6", "t1")
     run = todo_run()
     seams.reported.return_value = [(work, run)]
 
     turn = await build_comms_turn(CLAIM, _batch(6, [work]))
 
-    seams.write_up.assert_awaited_once_with(run)
-    seams.conversations.is_workflow_execution.assert_not_awaited()
+    seams.write_up.assert_awaited_once_with(run, TASK)
     assert turn.closing == [HumanMessage(content="write it up"), seams.context.clock]
 
 

@@ -96,7 +96,7 @@ class RateLimitExceededException(HTTPException):
         if reset_time:
             detail["reset_time"] = reset_time.isoformat()
         # The user's actual plan travels with the 429 so every surface (chat
-        # toast, workflow-pause notification, bot notice) can suppress the
+        # toast, task-pause notification, bot notice) can suppress the
         # upgrade pitch for a user who is already on the top tier.
         if current_plan:
             detail["current_plan"] = current_plan
@@ -117,7 +117,7 @@ class CostBudgetExceededException(RateLimitExceededException):
     """429 raised when a rolling USD cost budget (not a count limit) binds.
 
     Same wire shape as the count-limit 429, plus the period that bound, so callers (the
-    workflow worker, the clients) can branch on the cause. Its message is the fixed line for
+    task worker, the clients) can branch on the cause. Its message is the fixed line for
     that limit (app.constants.fixed_messages).
     """
 
@@ -172,7 +172,7 @@ class TieredRateLimiter:
         Raises RateLimitExceededException when exhausted or the plan lacks
         access. Every exceed for a FREE user also fires upsell side effects
         (analytics + weekly-deduped email); origin picks interactive upsell
-        vs background workflows-paused note.
+        vs background tasks-paused note.
         """
         origin = origin or current_limit_origin()
         # Checked here rather than inside `_check_and_increment` so the bypass

@@ -47,13 +47,12 @@ def _next_entry(data: st.DataObject, state: ConversationState, seq: int) -> Entr
         st.just(barge(entry_id, "r1")),
         st.just(todo_woke(entry_id)),
         st.just(notice(entry_id)),
+        st.just(fired(entry_id)),
         st.sampled_from([*pending, "ap_gone"]).map(lambda approval: decided(entry_id, approval)),
         st.tuples(
             st.sampled_from([*live, "t_gone"]), st.sampled_from(list(WorkOutcome)), st.booleans()
         ).map(lambda drawn: finished(entry_id, drawn[0], drawn[1], continued_by_decision=drawn[2])),
     ]
-    if not state.unsettled_fires and not state.work:
-        options.append(st.just(fired(entry_id)))
     if state.stopped_through + 1 <= seq - 1:
         causes = st.integers(state.stopped_through + 1, seq - 1)
         options.append(causes.map(lambda cause: started(entry_id, f"t{seq}", cause)))
@@ -79,7 +78,6 @@ def _assert_invariants(state: ConversationState) -> None:
     waking = state.unsettled_waking
     assert all(a < b for a, b in pairwise(waking))
     assert all(seq > max(state.settled_through, state.stopped_through) for seq in waking)
-    assert set(state.unsettled_fires) <= set(waking)
     assert state.comms is not CommsPhase.THINKING
     assert (state.comms is CommsPhase.ANSWERING) == (state.open_reply is not None)
 

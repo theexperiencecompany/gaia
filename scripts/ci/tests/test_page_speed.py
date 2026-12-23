@@ -117,7 +117,7 @@ def test_no_load_times_at_all_fails(
 def test_app_pages_are_the_apps_own_route_folders(monkeypatch: pytest.MonkeyPatch) -> None:
     _, _, app_paths = _run(monkeypatch, [])
     assert all(
-        re.match(app_paths, path) for path in ("/c", "/c/123", "/todos", "/settings/account")
+        re.match(app_paths, path) for path in ("/c", "/c/123", "/tasks", "/settings/account")
     )
     assert not any(
         re.match(app_paths, path) for path in ("/", "/compare", "/pricing", "/fr/pricing")

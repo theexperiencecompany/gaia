@@ -65,9 +65,7 @@ def find() -> Iterator[AsyncMock]:
 def create() -> Iterator[AsyncMock]:
     """Open a new conversation in the runtime's log alone: its head lives in Postgres."""
 
-    async def _open(
-        ports: RuntimePorts, document: ConversationDocument, entry: Entry, workflow_id: None
-    ) -> Appended:
+    async def _open(ports: RuntimePorts, document: ConversationDocument, entry: Entry) -> Appended:
         return await ports.log.append(document.conversation_id, document.user_id, entry)
 
     with patch.object(

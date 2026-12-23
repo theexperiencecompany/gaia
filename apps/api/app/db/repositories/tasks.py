@@ -1,0 +1,668 @@
+"""Repository for the tasks table and the rows only a task has: checklist, links, apps and notes."""
+
+from collections.abc import Collection, Sequence
+from datetime import datetime
+
+from sqlalchemy import (
+    ColumnElement,
+    SQLColumnExpression,
+    and_,
+    case,
+    delete,
+    exists,
+    func,
+    inspect,
+    literal,
+    or_,
+    select,
+    union_all,
+    update,
+)
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+from app.constants.briefing import BRIEFING_RHYTHM_TASK_KEYS
+from app.constants.integrations import IntegrationStatus
+from app.constants.tasks import (
+    TaskAssignee,
+    TaskDelivery,
+    TaskDocumentKind,
+    TaskFlag,
+    TaskOrigin,
+    TriggerStatus,
+)
+from app.db.day_buckets import day_of, in_window, per_day
+from app.db.repositories.postgres_base import ASCENDING, DESCENDING, UserScopedPostgresRepository
+from app.db.tables.integrations import IntegrationRow, UserIntegrationRow
+from app.db.tables.tasks import (
+    TaskAppRow,
+    TaskAskedOnceRow,
+    TaskChecklistItemRow,
+    TaskDocumentRow,
+    TaskLinkRow,
+    TaskMailCursorRow,
+    TaskRow,
+    TaskRunRow,
+    TaskTriggerRow,
+)
+from app.db.tables.vectors import TaskEmbedding
+from app.db.unit_of_work import unit_of_work
+from app.models.brief_pool_models import ThreadActivity
+from app.models.external_ref_models import ExternalRef, ExternalRefSource
+from app.models.scheduler_models import DeactivationReason
+from app.models.task_models import (
+    ChecklistItem,
+    DeskProgress,
+    TaskApp,
+    TaskDocument,
+    TaskLink,
+    TaskNote,
+    TaskProgress,
+    TaskUpdate,
+)
+from shared.py.ids import new_object_id
+
+_NEWEST_FIRST = [("created_at", DESCENDING), ("id", DESCENDING)]
+#: What the user is shown as a task. The briefs are not, nor one GAIA set up and had to switch off
+#: before it ever ran.
+IS_SHOWN = and_(
+    or_(TaskRow.system_key.is_(None), TaskRow.system_key.not_in(BRIEFING_RHYTHM_TASK_KEYS)),
+    or_(
+        TaskRow.system_key.is_(None),
+        TaskRow.pause_reason.is_(None),
+        exists().where(TaskRunRow.task_id == TaskRow.id, TaskRunRow.user_id == TaskRow.user_id),
+    ),
+)
+_DONE_LAST_FIRST = [("completed_at", DESCENDING), ("id", DESCENDING)]
+
+#: The columns rows are read by.
+_TASK = inspect(TaskRow).columns
+_LINE = inspect(TaskChecklistItemRow).columns
+#: Where an app a task only listens to comes, after those it says it uses.
+_AFTER_ITS_OWN = 1000
+_NOTE = inspect(TaskDocumentRow).columns
+_CURSOR = inspect(TaskMailCursorRow).columns
+_ASKED = inspect(TaskAskedOnceRow).columns
+
+
+class TaskRepository(UserScopedPostgresRepository[TaskDocument, TaskUpdate]):
+    table = TaskRow
+    document_model = TaskDocument
+    update_model = TaskUpdate
+    uses_object_id = False
+
+    async def lock(self, task_id: str, *, user_id: str) -> TaskDocument | None:
+        """Read a task and hold it until the unit ends, so edits of one task take turns."""
+        return await self._one(
+            self._document_select()
+            .where(TaskRow.id == task_id, TaskRow.user_id == user_id)
+            .with_for_update(key_share=True)
+        )
+
+    async def list_open(self, user_id: str, *, limit: int) -> list[TaskDocument]:
+        """Return the open tasks and subtasks the user is shown, newest first."""
+        return await self._find(
+            TaskRow.user_id == user_id,
+            TaskRow.completed_at.is_(None),
+            IS_SHOWN,
+            sort=_NEWEST_FIRST,
+            limit=limit,
+        )
+
+    async def list_done(
+        self,
+        user_id: str,
+        *,
+        limit: int,
+        since: datetime | None = None,
+        before: datetime | None = None,
+    ) -> list[TaskDocument]:
+        """Return the finished tasks the user is shown, last finished first."""
+        window: list[ColumnElement[bool]] = [TaskRow.completed_at.is_not(None)]
+        if since is not None:
+            window.append(TaskRow.completed_at >= since)
+        if before is not None:
+            window.append(TaskRow.completed_at < before)
+        return await self._find(
+            TaskRow.user_id == user_id, IS_SHOWN, *window, sort=_DONE_LAST_FIRST, limit=limit
+        )
+
+    async def due_to_ring(self, now: datetime, *, limit: int) -> list[TaskDocument]:
+        """Return every user's own open tasks whose time has come and that have not rung for it."""
+        return await self._find(
+            TaskRow.due_at <= now,
+            TaskRow.completed_at.is_(None),
+            TaskRow.reminded_at.is_(None),
+            TaskRow.due_time.is_not(None),
+            TaskRow.delivery == TaskDelivery.NOW.value,
+            TaskRow.assignee == TaskAssignee.USER.value,
+            TaskRow.is_live.is_(True),
+            sort=[("due_at", ASCENDING), ("id", ASCENDING)],
+            limit=limit,
+        )
+
+    async def past_last_day(self, now: datetime, *, limit: int) -> list[TaskDocument]:
+        """Return every user's open tasks whose last day has passed, with no reply still owed or awaited."""
+        return await self._find(
+            TaskRow.expires_at <= now,
+            TaskRow.completed_at.is_(None),
+            ~TaskRow.flags.overlap([TaskFlag.NEEDS_REPLY.value, TaskFlag.WAITING_FOR_REPLY.value]),
+            TaskRow.is_live.is_(True),
+            sort=[("expires_at", ASCENDING), ("id", ASCENDING)],
+            limit=limit,
+        )
+
+    async def ignored_since(self, rang_before: datetime, *, limit: int) -> list[TaskDocument]:
+        """Return every user's reminders that rang before then, once, and are still open."""
+        return await self._find(
+            TaskRow.reminded_at <= rang_before,
+            TaskRow.is_reminder.is_(True),
+            TaskRow.reminder_count == 1,
+            TaskRow.completed_at.is_(None),
+            TaskRow.is_live.is_(True),
+            sort=[("reminded_at", ASCENDING), ("id", ASCENDING)],
+            limit=limit,
+        )
+
+    async def system_tasks(self, user_id: str) -> list[TaskDocument]:
+        """Return the tasks GAIA set up for the user, finished ones too."""
+        return await self._find(TaskRow.user_id == user_id, TaskRow.system_key.is_not(None))
+
+    async def told_in_brief(self, user_id: str) -> list[TaskDocument]:
+        """Return the user's open tasks whose results wait for their brief, newest first."""
+        return await self._find(
+            TaskRow.user_id == user_id,
+            TaskRow.completed_at.is_(None),
+            TaskRow.assignee == TaskAssignee.GAIA.value,
+            TaskRow.delivery == TaskDelivery.BRIEF.value,
+            TaskRow.system_key.is_(None),
+            TaskRow.external_ref_source.is_(None),
+            sort=_NEWEST_FIRST,
+        )
+
+    async def live_of_gaia(self, user_id: str) -> list[TaskDocument]:
+        """Return every task GAIA does for the user that is on."""
+        return await self._find(
+            TaskRow.user_id == user_id,
+            TaskRow.completed_at.is_(None),
+            TaskRow.is_live.is_(True),
+            TaskRow.assignee == TaskAssignee.GAIA.value,
+        )
+
+    async def open_of_gaia(self, user_id: str) -> list[TaskDocument]:
+        """Return the tasks GAIA does that are not finished, the lately touched first."""
+        return await self._find(
+            TaskRow.user_id == user_id,
+            TaskRow.completed_at.is_(None),
+            TaskRow.assignee == TaskAssignee.GAIA.value,
+            sort=[("activity_at", DESCENDING), ("id", DESCENDING)],
+        )
+
+    async def acting_for(self, user_id: str) -> list[TaskDocument]:
+        """Return the live tasks that do anything on their own: GAIA's, and the user's reminders."""
+        return await self._find(
+            TaskRow.user_id == user_id,
+            TaskRow.completed_at.is_(None),
+            TaskRow.paused_at.is_(None),
+            or_(TaskRow.assignee == TaskAssignee.GAIA.value, TaskRow.is_reminder),
+        )
+
+    async def count_made(self, user_id: str, assignee: TaskAssignee) -> int:
+        """Return how many tasks for assignee the user has, without the ones GAIA set up by itself."""
+        [made] = await self._scalars(
+            select(func.count()).where(
+                TaskRow.user_id == user_id,
+                TaskRow.assignee == assignee.value,
+                TaskRow.system_key.is_(None),
+                TaskRow.origin.is_distinct_from(TaskOrigin.SYSTEM.value),
+            )
+        )
+        return int(str(made))
+
+    async def using_app(self, user_id: str, integration_id: str) -> list[TaskDocument]:
+        """Return the user's open tasks that use an app."""
+        return await self._find(
+            TaskRow.user_id == user_id,
+            TaskRow.completed_at.is_(None),
+            exists().where(
+                TaskAppRow.task_id == TaskRow.id, TaskAppRow.integration_id == integration_id
+            ),
+        )
+
+    async def paused_for(self, user_id: str, reason: DeactivationReason) -> list[TaskDocument]:
+        """Return the open tasks GAIA switched off for reason."""
+        return await self._find(
+            TaskRow.user_id == user_id,
+            TaskRow.completed_at.is_(None),
+            TaskRow.pause_reason == reason.value,
+            sort=[("id", ASCENDING)],
+        )
+
+    async def list_children(self, user_id: str, parent_id: str) -> list[TaskDocument]:
+        """Return a task's subtasks in the order they were made."""
+        return await self._find(
+            TaskRow.user_id == user_id, TaskRow.parent_id == parent_id, sort=[("created_at", 1)]
+        )
+
+    async def titles(self, user_id: str, task_ids: Collection[str]) -> dict[str, str]:
+        """Return the titles of those of task_ids the user owns."""
+        rows = await self._rows(
+            select(TaskRow.id, TaskRow.title).where(
+                TaskRow.id.in_(sorted(task_ids)), TaskRow.user_id == user_id
+            )
+        )
+        return {str(row[_TASK.id]): str(row[_TASK.title]) for row in rows}
+
+    # ---- checklist ----
+
+    async def checklist(self, task_id: str) -> list[ChecklistItem]:
+        """Return one task's checklist, in order."""
+        return (await self.checklists([task_id])).get(task_id, [])
+
+    async def checklists(self, task_ids: Collection[str]) -> dict[str, list[ChecklistItem]]:
+        """Return the checklist of each task that has one, in order."""
+        rows = await self._rows(
+            select(
+                TaskChecklistItemRow.task_id,
+                TaskChecklistItemRow.id,
+                TaskChecklistItemRow.title,
+                TaskChecklistItemRow.completed,
+            )
+            .where(TaskChecklistItemRow.task_id.in_(sorted(task_ids)))
+            .order_by(TaskChecklistItemRow.task_id, TaskChecklistItemRow.position)
+        )
+        lists: dict[str, list[ChecklistItem]] = {}
+        for row in rows:
+            item = ChecklistItem(
+                id=row[_LINE.id],
+                title=row[_LINE.title],
+                completed=row[_LINE.completed],
+            )
+            lists.setdefault(str(row[_LINE.task_id]), []).append(item)
+        return lists
+
+    async def add_checklist_items(self, task_id: str, items: Sequence[ChecklistItem]) -> None:
+        """Put items at the end. The caller holds the task's lock, so two adds can't take one place."""
+        if not items:
+            return
+        after = (
+            select(func.coalesce(func.max(TaskChecklistItemRow.position), -1))
+            .where(TaskChecklistItemRow.task_id == task_id)
+            .scalar_subquery()
+        )
+        await self._execute(
+            pg_insert(TaskChecklistItemRow).values(
+                [
+                    {"task_id": task_id, "position": after + place, **item.model_dump()}
+                    for place, item in enumerate(items, start=1)
+                ]
+            )
+        )
+
+    @unit_of_work
+    async def edit_checklist_item(
+        self,
+        task_id: str,
+        item_id: str,
+        *,
+        title: str | None = None,
+        completed: bool | None = None,
+        position: int | None = None,
+    ) -> bool:
+        """Change one line and leave the others as they are; False when it is not there."""
+        order = [item.id for item in await self.checklist(task_id)]
+        if item_id not in order:
+            return False
+        changes = {"title": title, "completed": completed}
+        values = {name: value for name, value in changes.items() if value is not None}
+        if values:
+            await self._execute(
+                update(TaskChecklistItemRow)
+                .where(TaskChecklistItemRow.task_id == task_id, TaskChecklistItemRow.id == item_id)
+                .values(values)
+            )
+        if position is not None:
+            order.remove(item_id)
+            order.insert(position, item_id)
+            places = {each: place for place, each in enumerate(order)}
+            await self._execute(
+                update(TaskChecklistItemRow)
+                .where(TaskChecklistItemRow.task_id == task_id)
+                .values(position=case(places, value=TaskChecklistItemRow.id))
+            )
+        return True
+
+    async def remove_checklist_item(self, task_id: str, item_id: str) -> bool:
+        """Take one line off; False when it is not there."""
+        removed = await self._rowcount(
+            delete(TaskChecklistItemRow).where(
+                TaskChecklistItemRow.task_id == task_id, TaskChecklistItemRow.id == item_id
+            )
+        )
+        return removed > 0
+
+    async def progress(self, task_ids: Collection[str]) -> dict[str, TaskProgress]:
+        """Count each task's checklist items and subtasks together, done and in all."""
+        ids = sorted(task_ids)
+        parts = union_all(
+            select(
+                TaskChecklistItemRow.task_id.label("task_id"),
+                TaskChecklistItemRow.completed.label("done"),
+            ).where(TaskChecklistItemRow.task_id.in_(ids)),
+            select(
+                TaskRow.parent_id.label("task_id"),
+                TaskRow.completed_at.is_not(None).label("done"),
+            ).where(TaskRow.parent_id.in_(ids)),
+        ).subquery()
+        total, done = func.count().label("total"), func.count(case((parts.c.done, 1))).label("done")
+        rows = await self._rows(select(parts.c.task_id, total, done).group_by(parts.c.task_id))
+        return {
+            str(row[parts.c.task_id]): TaskProgress(done=row[done], total=row[total])
+            for row in rows
+        }
+
+    # ---- apps ----
+
+    async def apps(
+        self, user_id: str, task_ids: Collection[str], *, with_heard: bool = False
+    ) -> dict[str, list[TaskApp]]:
+        """Return the apps each task uses, with whether the user has each connected.
+
+        with_heard adds those it only listens to: a run can do without them.
+        """
+        ids = sorted(task_ids)
+        listened = select(
+            TaskTriggerRow.task_id,
+            TaskTriggerRow.integration_id,
+            literal(_AFTER_ITS_OWN).label("position"),
+        ).where(
+            TaskTriggerRow.task_id.in_(ids),
+            TaskTriggerRow.integration_id.is_not(None),
+            TaskTriggerRow.status != TriggerStatus.ENDED.value,
+            literal(with_heard),
+        )
+        own = select(TaskAppRow.task_id, TaskAppRow.integration_id, TaskAppRow.position).where(
+            TaskAppRow.task_id.in_(ids)
+        )
+        both = own.union_all(listened).subquery()
+        used = (
+            select(both.c.task_id, both.c.integration_id, func.min(both.c.position).label("place"))
+            .group_by(both.c.task_id, both.c.integration_id)
+            .subquery()
+        )
+        rows = await self._rows(
+            select(
+                used.c.task_id,
+                used.c.integration_id,
+                IntegrationRow.name,
+                func.coalesce(
+                    UserIntegrationRow.status == IntegrationStatus.CONNECTED.value, False
+                ).label("is_connected"),
+                func.coalesce(
+                    UserIntegrationRow.status == IntegrationStatus.EXPIRED.value, False
+                ).label("is_expired"),
+            )
+            .join(IntegrationRow, IntegrationRow.integration_id == used.c.integration_id)
+            .outerjoin(
+                UserIntegrationRow,
+                and_(
+                    UserIntegrationRow.integration_id == used.c.integration_id,
+                    UserIntegrationRow.user_id == user_id,
+                ),
+            )
+            .order_by(used.c.task_id, used.c.place, used.c.integration_id)
+        )
+        apps: dict[str, list[TaskApp]] = {}
+        for row in rows:
+            apps.setdefault(str(row[used.c.task_id]), []).append(TaskApp.model_validate(dict(row)))
+        return apps
+
+    @unit_of_work
+    async def replace_apps(self, task_id: str, integration_ids: Sequence[str]) -> None:
+        """Make integration_ids the apps the task uses, in this order; an unknown id fails its key."""
+        await self._execute(delete(TaskAppRow).where(TaskAppRow.task_id == task_id))
+        if integration_ids:
+            await self._execute(
+                pg_insert(TaskAppRow).values(
+                    [
+                        {"task_id": task_id, "integration_id": app, "position": position}
+                        for position, app in enumerate(dict.fromkeys(integration_ids))
+                    ]
+                )
+            )
+
+    # ---- links and notes ----
+
+    async def related(self, user_id: str, task_id: str) -> list[TaskLink]:
+        """Return the tasks this one builds on, in order."""
+        rows = await self._rows(
+            select(TaskRow.id, TaskRow.title)
+            .join(TaskLinkRow, TaskLinkRow.related_task_id == TaskRow.id)
+            .where(TaskLinkRow.task_id == task_id, TaskLinkRow.user_id == user_id)
+            .order_by(TaskLinkRow.position)
+        )
+        return [TaskLink.model_validate(dict(row)) for row in rows]
+
+    async def add_links(self, user_id: str, task_id: str, related_ids: Sequence[str]) -> None:
+        """Link a task to the ones it builds on, after those it already has."""
+        if not related_ids:
+            return
+        [free] = await self._scalars(
+            select(func.coalesce(func.max(TaskLinkRow.position) + 1, 0)).where(
+                TaskLinkRow.task_id == task_id
+            )
+        )
+        await self._execute(
+            pg_insert(TaskLinkRow)
+            .values(
+                [
+                    {
+                        "task_id": task_id,
+                        "related_task_id": related,
+                        "user_id": user_id,
+                        "position": position,
+                    }
+                    for position, related in enumerate(
+                        dict.fromkeys(related_ids), start=int(str(free))
+                    )
+                ]
+            )
+            .on_conflict_do_nothing()
+        )
+
+    async def notes(self, task_id: str) -> list[TaskNote]:
+        """Return the files GAIA keeps about a task."""
+        rows = await self._rows(
+            select(TaskDocumentRow.kind, TaskDocumentRow.body, TaskDocumentRow.updated_at)
+            .where(TaskDocumentRow.task_id == task_id)
+            .order_by(TaskDocumentRow.kind)
+        )
+        return [TaskNote.model_validate(dict(row)) for row in rows]
+
+    async def notes_of(self, task_ids: Collection[str], kind: TaskDocumentKind) -> dict[str, str]:
+        """Return one kind of file for each task that has it."""
+        rows = await self._rows(
+            select(TaskDocumentRow.task_id, TaskDocumentRow.body).where(
+                TaskDocumentRow.task_id.in_(sorted(task_ids)), TaskDocumentRow.kind == kind.value
+            )
+        )
+        return {str(row[_NOTE.task_id]): str(row[_NOTE.body]) for row in rows}
+
+    async def by_short_id(self, user_id: str, short_id: str) -> list[TaskDocument]:
+        """Return the user's tasks whose id ends in short_id, as a notes folder is named."""
+        return await self._find(
+            TaskRow.user_id == user_id, TaskRow.id.endswith(short_id, autoescape=True)
+        )
+
+    async def replace_note(
+        self, task_id: str, note: TaskNote | None, kind: TaskDocumentKind, body: str
+    ) -> bool:
+        """Replace a file read earlier as note; False when it was written again since."""
+        if note is None:
+            made = await self._rows(
+                pg_insert(TaskDocumentRow)
+                .values(task_id=task_id, kind=kind.value, body=body)
+                .on_conflict_do_nothing()
+                .returning(TaskDocumentRow.task_id)
+            )
+            return bool(made)
+        same = (
+            TaskDocumentRow.task_id == task_id,
+            TaskDocumentRow.kind == kind.value,
+            TaskDocumentRow.updated_at == note.updated_at,
+        )
+        change = (
+            update(TaskDocumentRow).where(*same).values(body=body)
+            if body.strip()
+            else delete(TaskDocumentRow).where(*same)
+        )
+        return bool(await self._rows(change.returning(TaskDocumentRow.task_id)))
+
+    async def page_lacking_vectors(
+        self, after_id: str | None, *, limit: int, user_id: str | None, model: str
+    ) -> list[TaskDocument]:
+        """Return one id-ordered page of the tasks search cannot find under model yet."""
+        return await self._find(
+            ~exists().where(TaskEmbedding.task_id == TaskRow.id, TaskEmbedding.model == model),
+            *(() if user_id is None else (TaskRow.user_id == user_id,)),
+            *(() if after_id is None else (TaskRow.id > after_id,)),
+            sort=[("id", ASCENDING)],
+            limit=limit,
+        )
+
+    async def notes_changed_at(self, task_ids: Collection[str]) -> dict[str, datetime]:
+        """Return when GAIA last wrote any file about each task that has one."""
+        newest = func.max(TaskDocumentRow.updated_at).label("newest")
+        rows = await self._rows(
+            select(TaskDocumentRow.task_id, newest)
+            .where(TaskDocumentRow.task_id.in_(sorted(task_ids)))
+            .group_by(TaskDocumentRow.task_id)
+        )
+        return {str(row[_NOTE.task_id]): row[newest] for row in rows}
+
+    async def threads_by_day(self, user_id: str, day_starts: Sequence[datetime]) -> ThreadActivity:
+        """Return how many mail threads GAIA took on and closed on each day."""
+
+        async def per_day_of(moment: SQLColumnExpression[datetime | None]) -> list[int]:
+            day, count = day_of(moment, day_starts).label("day"), func.count().label("count")
+            rows = await self._rows(
+                select(day, count)
+                .where(
+                    TaskRow.user_id == user_id,
+                    TaskRow.external_ref_source == ExternalRefSource.GMAIL_THREAD.value,
+                    in_window(moment, day_starts),
+                )
+                .group_by(day)
+            )
+            return per_day([(row[day], row[count]) for row in rows], day_starts)
+
+        return ThreadActivity(
+            taken=await per_day_of(TaskRow.created_at),
+            closed=await per_day_of(TaskRow.completed_at),
+        )
+
+    async def write_note(self, task_id: str, kind: TaskDocumentKind, body: str) -> None:
+        """Make body the whole of one of a task's files; blank takes the file away."""
+        if not body.strip():
+            await self._execute(
+                delete(TaskDocumentRow).where(
+                    TaskDocumentRow.task_id == task_id, TaskDocumentRow.kind == kind.value
+                )
+            )
+            return
+        note = pg_insert(TaskDocumentRow).values(task_id=task_id, kind=kind.value, body=body)
+        await self._execute(
+            note.on_conflict_do_update(
+                index_elements=[TaskDocumentRow.task_id, TaskDocumentRow.kind],
+                set_={"body": note.excluded.body},
+            )
+        )
+
+    # ---- the outside object a task is about ----
+
+    async def latest_about(self, user_id: str, ref: ExternalRef) -> TaskDocument | None:
+        """Return the newest task about an outside object, an open one first."""
+        found = await self._find(
+            TaskRow.user_id == user_id,
+            TaskRow.external_ref_source == ref.source.value,
+            TaskRow.external_ref_id == ref.id,
+            sort=_NEWEST_FIRST,
+        )
+        return next((task for task in found if task.completed_at is None), next(iter(found), None))
+
+    async def about_thread(self, user_id: str, thread_id: str) -> list[TaskDocument]:
+        """Return the tasks about one mail thread, whichever account it is in."""
+        return await self._find(
+            TaskRow.user_id == user_id,
+            TaskRow.external_ref_source == ExternalRefSource.GMAIL_THREAD.value,
+            TaskRow.external_ref_id == thread_id,
+            sort=_NEWEST_FIRST,
+        )
+
+    async def desk_progress(self, task_id: str) -> DeskProgress:
+        """Return how far the Inbox desk has read each account, and what it asked once."""
+        cursors = await self._rows(
+            select(TaskMailCursorRow.account, TaskMailCursorRow.processed_at).where(
+                TaskMailCursorRow.task_id == task_id
+            )
+        )
+        asked = await self._rows(
+            select(TaskAskedOnceRow.question, TaskAskedOnceRow.asked_on).where(
+                TaskAskedOnceRow.task_id == task_id
+            )
+        )
+        return DeskProgress(
+            processed_at={row[_CURSOR.account]: row[_CURSOR.processed_at] for row in cursors},
+            asked={row[_ASKED.question]: row[_ASKED.asked_on] for row in asked},
+        )
+
+    @unit_of_work
+    async def note_desk_progress(self, task_id: str, made: DeskProgress) -> None:
+        """Move the desk's cursors forward, never back, and keep the first day it asked each question."""
+        if made.processed_at:
+            cursors = pg_insert(TaskMailCursorRow).values(
+                [
+                    {"task_id": task_id, "account": account, "processed_at": at}
+                    for account, at in sorted(made.processed_at.items())
+                ]
+            )
+            await self._execute(
+                cursors.on_conflict_do_update(
+                    index_elements=[TaskMailCursorRow.task_id, TaskMailCursorRow.account],
+                    set_={
+                        "processed_at": func.greatest(
+                            TaskMailCursorRow.processed_at, cursors.excluded.processed_at
+                        )
+                    },
+                )
+            )
+        if made.asked:
+            await self._execute(
+                pg_insert(TaskAskedOnceRow)
+                .values(
+                    [
+                        {"task_id": task_id, "question": question.value, "asked_on": day}
+                        for question, day in made.asked.items()
+                    ]
+                )
+                .on_conflict_do_nothing()
+            )
+
+    async def whose_checklist_says(self, task_ids: Collection[str], words: str) -> set[str]:
+        """Return which of task_ids have words somewhere in their checklist, whatever the case."""
+        found = await self._scalars(
+            select(TaskChecklistItemRow.task_id)
+            .where(
+                TaskChecklistItemRow.task_id.in_(sorted(task_ids)),
+                func.strpos(func.lower(TaskChecklistItemRow.title), words.lower()) > 0,
+            )
+            .distinct()
+        )
+        return {str(task_id) for task_id in found}
+
+
+def new_task_id() -> str:
+    """Mint a task's id."""
+    return new_object_id()
+
+
+task_repository = TaskRepository()

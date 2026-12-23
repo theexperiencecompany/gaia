@@ -80,8 +80,9 @@ class ConversationRow(Base):
         Boolean, nullable=False, server_default="false"
     )
     starred: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
-    todo_id: Mapped[str | None] = mapped_column(Text)
-    workflow_id: Mapped[str | None] = mapped_column(Text)
+    task_id: Mapped[str | None] = mapped_column(
+        Text, comment="The task whose runs happen here; a task has one such chat"
+    )
     connected_app_grant_id: Mapped[str | None] = mapped_column(
         Text, comment="The connected app's grant whose ask opened the conversation; set once"
     )
@@ -133,8 +134,7 @@ class ConversationRow(Base):
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
-        owned_reference("workflow_id", "workflows", OnDelete.SET_NULL, use_alter=True),
-        owned_reference("todo_id", "todos", OnDelete.CASCADE, use_alter=True),
+        owned_reference("task_id", "tasks", OnDelete.SET_NULL, use_alter=True),
         owned_reference(
             "connected_app_grant_id", "connected_app_grants", OnDelete.CASCADE, use_alter=True
         ),
@@ -151,13 +151,12 @@ class ConversationRow(Base):
             sql_text("created_at DESC"),
         ),
         Index(
-            "ix_conversations_user_id_todo_id",
+            "uq_conversations_task_id",
+            "task_id",
             "user_id",
-            "todo_id",
             unique=True,
-            postgresql_where=sql_text("todo_id IS NOT NULL"),
+            postgresql_where=sql_text("task_id IS NOT NULL"),
         ),
-        Index("ix_conversations_todo_id", "todo_id"),
         Index(
             "ix_conversations_connected_app_grant_id_user_id", "connected_app_grant_id", "user_id"
         ),

@@ -1,14 +1,14 @@
-"""What woke a tracked todo's run, light enough for the pure conversation core to import."""
+"""What woke a task's run, light enough for the pure conversation core to import."""
 
 from pydantic import BaseModel
 
-from app.constants.todos import TodoWakeKind
+from app.constants.task_work import TaskWakeKind
 
 
 class TodoRunWake(BaseModel):
-    """What woke one run of a tracked todo, shown on the user's side of its chat."""
+    """What woke one run of a task, shown on the user's side of its chat."""
 
-    kind: TodoWakeKind
+    kind: TaskWakeKind
     #: Sorted, deduplicated: the events that woke a TRIGGER run, or the watches that ended unmet
     #: for a WATCH_EXPIRED one; empty otherwise.
     trigger_names: list[str]

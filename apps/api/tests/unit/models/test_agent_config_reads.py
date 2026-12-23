@@ -98,7 +98,7 @@ def test_outside_any_runnable_context_the_write_is_dropped() -> None:
 @pytest.mark.unit
 async def test_a_dispatch_inside_a_run_keeps_that_runs_configurable_and_names_its_stream() -> None:
     config = await dispatch_config_for(
-        "u1", {"configurable": {"thread_id": "t1"}}, stream_id="s1", workflow_id="wf1"
+        "u1", {"configurable": {"thread_id": "t1"}}, stream_id="s1", task_run_id="run1"
     )
 
     assert config.get("configurable") == {
@@ -106,7 +106,7 @@ async def test_a_dispatch_inside_a_run_keeps_that_runs_configurable_and_names_it
         "user_id": "u1",
         "user_timezone": "Asia/Kolkata",
         "stream_id": "s1",
-        "workflow_id": "wf1",
+        "task_run_id": "run1",
     }
 
 

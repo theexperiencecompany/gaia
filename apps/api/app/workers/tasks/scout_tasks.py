@@ -1,7 +1,7 @@
 """Scout work ahead of a brief: learn a newly connected integration, refresh a brief's scouts before its slot."""
 
+from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.repositories.users import user_repository
-from app.db.repositories.workflows import workflow_repository
 from app.services.briefing.scouts.lifecycle import forget_integration
 from app.services.briefing.scouts.service import learn_connected_integration, refresh_scouts
 from app.utils.occurrence import occurrence_stamp
@@ -29,25 +29,25 @@ async def forget_scout_task(_ctx: ArqJobContext, user_id: str, integration_id: s
     return f"forget_scout {integration_id}: {'forgot' if forgot else 'reconnected'}"
 
 
-async def refresh_scouts_task(_ctx: ArqJobContext, workflow_id: str, scheduled_for: int) -> str:
-    """Refresh the scouts of the brief armed for scheduled_for, unless that fire no longer stands.
+async def refresh_scouts_task(
+    _ctx: ArqJobContext, user_id: str, trigger_id: str, scheduled_for: int
+) -> str:
+    """Refresh the scouts of the brief due at scheduled_for, unless that time no longer stands.
 
     ARQ cannot cancel a deferred job, so a brief moved or switched off still sends this one;
-    it runs only while the workflow is live and still armed for the same fire.
+    it runs only while the brief is still to come at the same time.
     """
-    log.set(workflow_id=workflow_id)
-    workflow = await workflow_repository.get(workflow_id)
-    next_run = workflow.trigger_config.next_run if workflow is not None else None
-    if workflow is None or not workflow.activated or next_run is None:
+    log.set(user_id=user_id, trigger_id=trigger_id)
+    trigger = await task_trigger_repository.get(trigger_id, user_id=user_id)
+    if trigger is None or trigger.next_fire_at is None:
         log.set_ns("scouts", refresh="stale")
-        return f"refresh_scouts {workflow_id}: no live brief"
-    if occurrence_stamp(next_run) != scheduled_for:
+        return f"refresh_scouts {trigger_id}: no live brief"
+    if occurrence_stamp(trigger.next_fire_at) != scheduled_for:
         log.set_ns("scouts", refresh="stale")
-        return f"refresh_scouts {workflow_id}: brief moved"
-    user = await user_repository.get(workflow.owner_id)
+        return f"refresh_scouts {trigger_id}: brief moved"
+    user = await user_repository.get(user_id)
     if user is None:
-        raise LookupError(f"no user {workflow.user_id} to refresh scouts for")
-    log.set(user_id=user.id)
+        raise LookupError(f"no user {user_id} to refresh scouts for")
     await refresh_scouts(user)
     log.set_ns("scouts", refresh="kept")
-    return f"refresh_scouts {workflow_id}: kept"
+    return f"refresh_scouts {trigger_id}: kept"

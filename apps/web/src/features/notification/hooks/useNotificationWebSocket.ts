@@ -7,7 +7,6 @@ import { notificationKeys } from "@/features/notification/api/queryKeys";
 import { toast } from "@/lib/toast";
 import { isSafeInternalPath } from "@/lib/url-safety";
 import { wsManager } from "@/lib/websocket/WebSocketManager";
-import { syncPushedConversations } from "@/services/syncService";
 import type {
   NotificationAction,
   NotificationView,
@@ -99,21 +98,6 @@ function handleDeliveredNotification(
 ) {
   if (!isOnboarding) {
     showDeliveredToast(notification, router);
-  }
-
-  // Sync the chat a workflow completion notification names, unless it was since deleted
-  if (
-    notification.details?.kind === "workflow_completed" &&
-    notification.details.conversation_id
-  ) {
-    const conversationId = notification.details.conversation_id;
-    console.debug(
-      "[NotificationWS] Notification has conversation_id, triggering sync",
-      conversationId,
-    );
-    syncPushedConversations([conversationId], {
-      background: true,
-    }).catch(console.error);
   }
 }
 

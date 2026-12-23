@@ -297,10 +297,6 @@ class ToolCategory:
         """Get the actual tool objects for binding."""
         return [tool.tool for tool in self.tools]
 
-    def get_core_tools(self) -> list[Tool]:
-        """Get only core tools from this category."""
-        return [tool for tool in self.tools if tool.is_core]
-
 
 class ToolInfo:
     """Metadata for a tool."""
@@ -396,7 +392,7 @@ class ToolRegistry:
         """Initialize core tool categories. Provider tools are loaded lazily.
 
         The destructive built-ins are code-reviewed: ``send_notification`` (external
-        delivery) and ``execute_workflow`` (autonomous run-now). Everything else is
+        delivery) and ``run_task`` (autonomous run-now). Everything else is
         reversible / user-owned / read-only / sandbox-local and therefore safe.
         """
 
@@ -421,16 +417,13 @@ class ToolRegistry:
             memory_tools,
             notification_tool,
             playbook_tools,
-            reminder_tool,
             research_tool,
             skill_tools,
             subscription_tool,
             support_tool,
-            todo_tool,
-            tracked_todo_tools,
+            task_tools,
             weather_tool,
             webpage_tool,
-            workflow_tool,
         )
 
         self._add_category(
@@ -498,58 +491,20 @@ class ToolRegistry:
             ),
             risk=CategoryRisk(read_tools=frozenset(), destructive_tools=set()),
         )  # pragma: no mutate -- closing paren is whitespace-only (AST-equivalent)
-        tracked_todo_reads = frozenset(
-            {"list_tracked_todos", "list_trigger_fields", "search_todo_context"}
+        task_reads = frozenset(
+            {"event_fields", "find_events", "get_task", "list_tasks", "search_tasks"}
         )
         self._add_category(
-            "tracked_todos",
-            tools=[*tracked_todo_tools.tools, *inbox_desk_tools.tools],
-            # Reads only: a tracked todo's executor runs outlive a revoke and skip the ask turn.
+            "tasks",
+            tools=[*task_tools.tools, *inbox_desk_tools.tools],
+            # What starts a task is GAIA's own: work it starts outlives a revoke and skips the ask turn.
             options=CategoryOptions(
-                space="tasks", external_tools=tracked_todo_reads, consent_label="Your tracked tasks"
-            ),
-            risk=CategoryRisk(read_tools=tracked_todo_reads, destructive_tools=set()),
-        )
-        self._add_category(
-            "todos",
-            tools=[*todo_tool.tools],
-            options=CategoryOptions(
-                is_delegated=True,
-                integration_name="todos",
-                space="todos",
-                external_tools=WholeCategory(),
-                consent_label="Your todos",
+                external_tools=task_reads
+                | {"complete_task", "create_task", "delete_tasks", "run_task", "update_task"},
+                consent_label="Your tasks",
             ),
             risk=CategoryRisk(
-                read_tools=frozenset(
-                    {
-                        "get_all_labels",
-                        "get_today_todos",
-                        "get_todo_statistics",
-                        "get_todos_by_label",
-                        "get_todos_summary",
-                        "get_upcoming_todos",
-                        "list_projects",
-                        "list_todos",
-                        "search_todos",
-                        "semantic_search_todos",
-                    }
-                ),
-                destructive_tools={"delete_todo", "bulk_delete_todos", "delete_project"},
-            ),
-        )
-        # Reminder tools are executor-direct (no reminders subagent): a non-delegated
-        # category in the general space, so the executor discovers them through
-        # retrieve_tools like any other general tool (not statically bound).
-        self._add_category(
-            "reminders",
-            tools=[*reminder_tool.tools],
-            options=CategoryOptions(external_tools=WholeCategory(), consent_label="Your reminders"),
-            risk=CategoryRisk(
-                read_tools=frozenset(
-                    {"get_reminder_tool", "list_user_reminders_tool", "search_reminders_tool"}
-                ),
-                destructive_tools=set(),
+                read_tools=task_reads, destructive_tools={"delete_tasks", "run_task"}
             ),
         )
         self._add_category(
@@ -569,29 +524,6 @@ class ToolRegistry:
         )
 
         # General tools - directly accessible by executor
-        self._add_category(
-            "workflows",
-            tools=workflow_tool.tools,
-            # create_workflow can end in a draft card the user confirms in the chat.
-            options=CategoryOptions(
-                external_tools=frozenset(
-                    {
-                        "edit_workflow",
-                        "execute_workflow",
-                        "get_workflow",
-                        "list_workflows",
-                        "pause_workflow",
-                        "resume_workflow",
-                        "search_triggers",
-                    }
-                ),
-                consent_label="Your workflows",
-            ),
-            risk=CategoryRisk(
-                read_tools=frozenset({"get_workflow", "list_workflows", "search_triggers"}),
-                destructive_tools={"execute_workflow"},
-            ),
-        )
         self._add_category(
             "playbooks",
             tools=playbook_tools.tools,
@@ -1053,18 +985,6 @@ class ToolRegistry:
                 continue
             tools.extend(category.tools)
         return tools
-
-    def get_core_tools(self) -> list[Tool]:
-        """
-        Get all core tools across all categories.
-
-        Returns:
-            List of core Tool objects.
-        """
-        core_tools = []
-        for category in self._categories.values():
-            core_tools.extend(category.get_core_tools())
-        return core_tools
 
     def get_core_categories(self) -> list[ToolCategory]:
         """

@@ -19,7 +19,7 @@ tests:
               service: api
             exp_annotations:
               description: >-
-                Users' connected apps are being disconnected in number, so their workflows, triggers and briefs lose that app until they reconnect. The API's composio_connection wide events carry the toolkit and status_reason: one toolkit dominating is that provider revoking our OAuth app or a changed scope; every toolkit is Composio.
+                Users' connected apps are being disconnected in number, so their tasks and briefs lose that app until they reconnect. The API's composio_connection wide events carry the toolkit and status_reason: one toolkit dominating is that provider revoking our OAuth app or a changed scope; every toolkit is Composio.
               runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-integration-token-refresh-failing
 
   - name: gaia-integration-token-refresh-failing stays quiet when three accounts go dead in the hour

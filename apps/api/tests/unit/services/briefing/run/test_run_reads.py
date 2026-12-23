@@ -37,7 +37,6 @@ from app.models.notification.notification_models import (
     ChannelDeliveryStatus,
     NotificationStatus,
 )
-from app.models.todo_models import ExternalRefSource
 from app.services.briefing.pipeline import run_brief
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.briefings import BriefingSent
@@ -56,9 +55,9 @@ class TestTheDailyRunReads:
         await run_brief(USER, BriefingKind.DAILY)
 
         assert world.approvals.calls_to("list_pending_for_user") == [call(USER)]
-        executions = world.executions.calls_to("list_since")
+        executions = world.runs.calls_to("of_user_since")
         assert executions and {c.args for c in executions} == {(USER, DAY_START)}
-        assert {c.args[0] for c in world.todos.calls_to("find_latest_by_external_ref")} == {USER}
+        assert {c.args[0] for c in world.todos.calls_to("latest_about")} == {USER}
 
     @pytest.mark.parametrize(
         ("sent_days_ago", "since"),
@@ -103,8 +102,8 @@ class TestTheDailyRunReads:
             "list_recent"
         )
         # One read of what got done, from the series window's first day (before the look-back).
-        assert world.todos.calls_to("list_completed_since") == [
-            call(USER, since=datetime(2026, 10, 7, 18, 30, tzinfo=UTC))
+        assert world.todos.calls_to("read_work") == [
+            call(USER, datetime(2026, 10, 7, 18, 30, tzinfo=UTC))
         ]
         assert world.pending.calls_to("list_for_user") == [call(USER, sort=[("created_at", 1)])]
         [replies] = world.conversations.calls_to("list_bot_replies_since")
@@ -130,14 +129,10 @@ class TestTheDailyRunReads:
         world.fetch_calendar.assert_awaited_once_with(
             USER, week_start, datetime(2026, 10, 14, 18, 30, tzinfo=UTC)
         )
-        assert world.todos.calls_to("list_completed_since") == [call(USER, since=week_start)]
+        assert world.todos.calls_to("read_work") == [call(USER, week_start)]
         day_starts = [week_start + timedelta(days=n) for n in range(8)]
-        assert world.todos.calls_to("count_external_ref_activity_by_day") == [
-            call(USER, ExternalRefSource.GMAIL_THREAD, day_starts=day_starts)
-        ]
-        assert world.executions.calls_to("count_runs_by_day") == [
-            call(USER, day_starts, exclude_workflow_ids=[])
-        ]
+        assert world.todos.calls_to("threads_by_day") == [call(USER, day_starts)]
+        assert world.runs.calls_to("count_by_day") == [call(USER, day_starts)]
         assert world.verdicts.calls_to("count_by_bucket_since") == [
             call(USER, since=NOW - timedelta(days=1))
         ]

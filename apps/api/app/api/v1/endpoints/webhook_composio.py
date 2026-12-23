@@ -5,11 +5,11 @@ Handles incoming webhooks from Composio and routes them to the appropriate handl
 Uses the trigger registry for extensible event handling.
 
 Each trigger handler implements its own `process_event()` method which handles:
-- Finding matching workflows
-- Queuing workflow execution via WorkflowQueueService
+- Finding matching tasks
+- Queuing task run via WorkflowQueueService
 
 Connection-lifecycle events take a separate path: they carry none of the trigger
-identifiers, and their only effect is pausing the workflows that needed the dead
+identifiers, and their only effect is pausing the tasks that needed the dead
 integration and running the shared integration expiry transition.
 """
 
@@ -27,6 +27,7 @@ from app.constants.integrations import (
 )
 from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
+from app.db.unit_of_work import unit_of_work
 from app.models.webhook_models import (
     ComposioConnectionEvent,
     ComposioWebhookAckResponse,
@@ -39,13 +40,14 @@ from app.services.composio.webhook_metrics import (
     WebhookOutcome,
 )
 from app.services.integrations.integration_accounts import event_account
-from app.services.integrations.integration_expiry import announce_account_expiry, expire_account
+from app.services.integrations.integration_expiry import (
+    AccountExpired,
+    announce_account_expiry,
+    expire_account,
+)
+from app.services.tasks.engine.circumstances import app_lost
 from app.services.triggers import get_handler_by_event
 from app.services.triggers.base import TriggerHandler
-from app.services.workflow.integration_pause import (
-    pause_watches_for_expired_account,
-    pause_workflows_for_expired_integration,
-)
 from app.utils.webhook_utils import verify_composio_webhook_signature
 from shared.py.wide_events import log, spawn_logged_task
 
@@ -53,7 +55,7 @@ router = APIRouter()
 
 
 async def _process_webhook_event(handler: TriggerHandler, event_data: ComposioWebhookEvent) -> None:
-    """Background task: find matching workflows and queue them."""
+    """Background task: find matching tasks and queue them."""
     try:
         account = await event_account(
             event_data.user_id, event_data.type, event_data.connection_nano_id
@@ -93,35 +95,41 @@ async def _process_webhook_event(handler: TriggerHandler, event_data: ComposioWe
         )
 
 
+@unit_of_work
+async def _expire_and_pause(
+    user_id: str, integration_id: str, connected_account_id: str, reason: str | None
+) -> tuple[AccountExpired | None, list[str]]:
+    """Expire an account together with what its death halts; return it and the tasks it paused."""
+    expired = await expire_account(
+        user_id, integration_id, connected_account_id, trigger="webhook", reason=reason
+    )
+    if expired is None:
+        return None, []
+    return expired, await app_lost(
+        user_id,
+        integration_id,
+        expired.account.id,
+        is_primary=expired.stops_tasks,
+        is_last=expired.integration_expired,
+    )
+
+
 async def _expire_connection(
     user_id: str, integration_id: str, reason: str | None, connected_account_id: str
 ) -> None:
     """Background task: expire the account, pause what its death halts, then tell the user.
 
     Pausing is the caller's job because ``integration_expiry`` cannot import the
-    workflow layer without closing an import cycle (see its module docstring).
+    task layer without closing an import cycle (see its module docstring).
     All steps share one timeout budget.
     """
     try:
         async with asyncio.timeout(WEBHOOK_TASK_TIMEOUT):
-            expired = await expire_account(
-                user_id, integration_id, connected_account_id, trigger="webhook", reason=reason
+            expired, paused = await _expire_and_pause(
+                user_id, integration_id, connected_account_id, reason
             )
             if expired is None:
                 return
-            # Workflows run as the primary, so they stop with it; a todo watch stops
-            # with the account it watches.
-            paused = (
-                await pause_workflows_for_expired_integration(user_id, integration_id)
-                if expired.stops_workflows
-                else []
-            )
-            await pause_watches_for_expired_account(
-                user_id,
-                integration_id,
-                expired.account.id,
-                integration_expired=expired.integration_expired,
-            )
             await announce_account_expiry(user_id, integration_id, expired, paused, reason)
     except TimeoutError:
         log.error(
@@ -218,7 +226,7 @@ async def webhook_composio(request: Request) -> ComposioWebhookAckResponse:
     """Handle incoming Composio webhooks — trigger messages and connection lifecycle.
 
     Routes events to the appropriate handler based on event type.
-    Returns 200 immediately; workflow matching and queueing, and the connection
+    Returns 200 immediately; task matching and queueing, and the connection
     expiry transition, happen in a fire-and-forget background task.
     """
     await verify_composio_webhook_signature(request)

@@ -221,7 +221,7 @@ def _eval_permissions(setup: Mapping[str, Any]) -> tuple[GrantedPermission, ...]
         [StandingPermission.model_validate(p) for p in setup.get("standing_permissions") or []],
         tool_name=tool_name,
         integration=integration.id if integration else None,
-        active_todo_id=setup.get("active_todo_id"),
+        active_task_id=setup.get("active_task_id"),
     )
 
 

@@ -1,6 +1,6 @@
 """Standing permissions: the user's own grant to run calls without asking.
 
-A TASK permission reaches only the runs of the todo it was granted in; an APP permission
+A TASK permission reaches only the runs of the task it was granted in; an APP permission
 reaches every run. Each names one tool or one integration, is granted on an approval card or
 by the user's own plain yes in chat (hil.open_items), and never reaches a tool that
 always asks.
@@ -30,9 +30,9 @@ async def grant_standing_permission(
     grant: str,
     integration: str | None = None,
     tool: str | None = None,
-    active_todo_id: str | None,
+    active_task_id: str | None,
 ) -> StandingPermission:
-    """Store a permission the user approved; a TASK one takes its todo from the run.
+    """Store a permission the user approved; a TASK one takes its task from the run.
 
     Raises AppError for a TASK grant outside a task, a tool that always asks, or an
     unknown tool or integration.
@@ -55,7 +55,7 @@ async def grant_standing_permission(
             why="it changes the user's account or rules, so it always needs their yes",
             status_code=400,
         )
-    if scope is PermissionScope.TASK and not active_todo_id:
+    if scope is PermissionScope.TASK and not active_task_id:
         raise AppError(
             message="A task permission can only be granted inside a task",
             fix="Grant it from the task's own run, or ask whether they mean everywhere",
@@ -67,7 +67,7 @@ async def grant_standing_permission(
     permission = StandingPermission(
         id=f"sp_{uuid4().hex[:12]}",
         scope=scope,
-        todo_id=active_todo_id if scope is PermissionScope.TASK else None,
+        task_id=active_task_id if scope is PermissionScope.TASK else None,
         integration=integration,
         tool=tool,
         grant=grant.strip(),
@@ -79,7 +79,7 @@ async def grant_standing_permission(
         actor=user_id,
         permission_id=permission.id,
         scope=permission.scope.value,
-        todo_id=permission.todo_id,
+        task_id=permission.task_id,
         target=permission.tool or permission.integration,
     )
     return permission
@@ -103,7 +103,7 @@ def applicable_permissions(
     *,
     tool_name: str,
     integration: str | None,
-    active_todo_id: str | None,
+    active_task_id: str | None,
 ) -> list[StandingPermission]:
     """Return the permissions that reach this call in this run, matched in code, never by the judge."""
     if tool_name in ALWAYS_ASK_TOOLS:
@@ -111,7 +111,7 @@ def applicable_permissions(
     return [
         p
         for p in permissions
-        if (p.scope is PermissionScope.APP or p.todo_id == active_todo_id)
+        if (p.scope is PermissionScope.APP or p.task_id == active_task_id)
         and (p.tool == tool_name if p.tool else p.integration == integration)
     ]
 
@@ -121,13 +121,13 @@ def permissions_reaching(
     *,
     tool_name: str,
     integration: str | None,
-    active_todo_id: str | None,
+    active_task_id: str | None,
 ) -> tuple[GrantedPermission, ...]:
     """Return the permissions that reach this call in this run, as the judge reads them."""
     return tuple(
         GrantedPermission(scope=p.scope, grant=p.grant)
         for p in applicable_permissions(
-            permissions, tool_name=tool_name, integration=integration, active_todo_id=active_todo_id
+            permissions, tool_name=tool_name, integration=integration, active_task_id=active_task_id
         )
     )
 

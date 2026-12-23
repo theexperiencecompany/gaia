@@ -123,7 +123,7 @@ class LogAppends(LogStoreBase):
     async def _marks_unread(self, conversation_id: str, user_id: str, entry: Entry) -> bool:
         """Return whether entry is news the user did not ask for here: a Notice, or a reply answering no message of theirs.
 
-        A todo's write-up never is: its chat is reached from the todo, so it carries no unread dot.
+        A task's write-up never is: its chat is reached from the task, so it carries no unread dot.
         """
         match entry:
             case Notice():

@@ -1,4 +1,4 @@
-"""The gate a workflow or a todo subscription carries: GAIA's or the user's condition, or a code preset.
+"""The gate a task subscription carries: GAIA's or the user's condition, or a code preset.
 
 None on the owner means it never had a gate; enabled=False means the user turned it
 off and its text is kept, so turning it back on restores it.
@@ -140,19 +140,6 @@ class SystemGateView(SystemGate, ResponseModel):
 TriggerGateView = Annotated[AuthoredGateView | SystemGateView, Field(discriminator="kind")]
 
 
-class GateEdit(BaseModel):
-    """A gate as a client edits it: a new condition, or the current gate turned on or off.
-
-    The server decides who wrote a condition. No condition keeps the current one,
-    a system preset included, so turning a gate off never loses its text.
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    condition: GateCondition | None = None
-    enabled: bool = True
-
-
 class QuietHoursBypass(BaseModel):
     """A run let through the user's quiet hours, with the reason it says it interrupts them."""
 
@@ -176,7 +163,3 @@ class QuietHoursHold(BaseModel):
     @property
     def summary(self) -> str:
         return QUIET_HOURS_HELD_SUMMARY
-
-
-# What a workflow run's context says quiet hours did to it.
-QuietHoursStamp = Annotated[QuietHoursBypass | QuietHoursHold, Field(discriminator="kind")]

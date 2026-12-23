@@ -600,7 +600,7 @@ class TestAConnectedAppsAsk:
         live_grant.return_value = grant
         ran: list[str] = []
 
-        message = await self._run_as(_APP_ASK, "create_todo", ran)
+        message = await self._run_as(_APP_ASK, "create_task", ran)
 
         assert message.status == "error"
         assert "no longer connected" in message.content
@@ -649,7 +649,7 @@ class TestAConnectedAppsAsk:
         assert ran == []
 
     @pytest.mark.parametrize(
-        ("approved", "runs"), [("set_approval_rule", False), ("create_todo", True)]
+        ("approved", "runs"), [("set_approval_rule", False), ("create_task", True)]
     )
     async def test_an_approve_ticket_is_held_to_the_tool_it_approves(
         self, approved: str, runs: bool
@@ -699,23 +699,23 @@ class TestAConnectedAppsAsk:
     async def test_an_execute_call_of_an_exposed_tool_runs(self) -> None:
         ran: list[str] = []
         node = _real_node(self._recording_execute(ran))
-        call = {"task_description": "t", "tool_name": "create_todo", "data": {"title": "x"}}
+        call = {"task_description": "t", "tool_name": "create_task", "data": {"title": "x"}}
 
         result = await node._afunc(
             _one_call("execute", call), _APP_ASK, Runtime(store=InMemoryStore())
         )
 
         (message,) = result["messages"]
-        assert message.content == "ran create_todo"
-        assert ran == ["create_todo"]
+        assert message.content == "ran create_task"
+        assert ran == ["create_task"]
 
     async def test_an_exposed_tool_runs(self) -> None:
         ran: list[str] = []
 
-        message = await self._run_as(_APP_ASK, "create_todo", ran)
+        message = await self._run_as(_APP_ASK, "create_task", ran)
 
-        assert message.content == "create_todo ran"
-        assert ran == ["create_todo"]
+        assert message.content == "create_task ran"
+        assert ran == ["create_task"]
 
     @pytest.mark.parametrize(
         "source", [ConversationSource.WEB, ConversationSource.TELEGRAM, ConversationSource.VOICE]
@@ -751,7 +751,7 @@ class TestAConnectedAppsAsk:
             )
 
     @pytest.mark.parametrize(
-        "name", ["plan_tasks", "update_tasks", "finish_task", "get_tool_schema", "retrieve_tools"]
+        "name", ["plan_steps", "update_steps", "finish_task", "get_tool_schema", "retrieve_tools"]
     )
     async def test_a_subagent_spawned_in_an_ask_runs_its_own_machinery(self, name: str) -> None:
         ran: list[str] = []
@@ -825,7 +825,7 @@ class TestAConnectedAppsAsk:
 
     async def test_an_unknown_tool_still_runs_nowhere_in_an_ask(self) -> None:
         ran: list[str] = []
-        node = _real_node(self._recording("create_todo", ran))
+        node = _real_node(self._recording("create_task", ran))
 
         result = await node._afunc(
             _one_call("a_tool_nobody_registered", {"query": "q"}),

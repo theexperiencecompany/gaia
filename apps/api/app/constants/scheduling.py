@@ -1,13 +1,10 @@
-"""Recurring-schedule constants shared by reminders, workflows and tracked todos."""
+"""Recurring-schedule constants of every task that repeats."""
 
 from enum import StrEnum
 from typing import Final
 
 # minute hour day-of-month month day-of-week; croniter reads a 6th field as seconds.
 CRON_FIELD_COUNT: Final[int] = 5
-
-# Offered to the user whenever a schedule is rejected for firing too often.
-HOURLY_CRON: Final[str] = "0 * * * *"
 
 
 class ScheduleRejection(StrEnum):
@@ -27,9 +24,3 @@ SCHEDULE_REJECTION_MESSAGES: Final[dict[ScheduleRejection, str]] = {
     ScheduleRejection.TOO_FREQUENT: "Schedules can repeat at most once an hour.",
     ScheduleRejection.NEVER_FIRES: "That schedule never fires.",
 }
-
-# Told to the agent with every rejection so it can offer the user something that works.
-SCHEDULE_REJECTION_SUGGESTION: Final[str] = (
-    f"Tell the user in plain words, then offer an hourly schedule ('{HOURLY_CRON}') "
-    "or a one-off reminder instead."
-)

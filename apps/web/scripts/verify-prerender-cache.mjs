@@ -40,9 +40,8 @@ const SPOT_CHECKS = [
 const PRERENDERED_APP_PAGES = [
   "/en/c",
   "/en/dashboard",
-  "/en/todos",
+  "/en/tasks",
   "/en/integrations",
-  "/en/workflows",
   "/en/briefings",
   "/en/settings/account",
 ];

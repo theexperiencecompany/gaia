@@ -35,17 +35,17 @@ from app.agents.tools.core.retrieval import get_retrieve_tools_function
 from app.agents.tools.core.tool_runtime_config import (
     build_executor_child_tool_runtime_config,
 )
-from app.agents.tools.discovery_tools import search_public_workflows
 from app.agents.tools.executor_tool import call_executor, cancel_executor
 from app.agents.tools.finish_task_tool import finish_task
 from app.agents.tools.integration_tool import find_integrations
 from app.agents.tools.open_items_tool import answer_open_item
+from app.agents.tools.step_tools import create_step_tools
 from app.agents.tools.subagent_control_tool import (
     cancel_subagent,
     list_running_subagents,
     message_subagent,
 )
-from app.agents.tools.todo_tools import create_todo_tools
+from app.agents.tools.template_tools import search_task_templates
 from app.agents.tools.weather_tool import get_weather
 from app.agents.tools.webpage_tool import fetch_webpages, web_search_tool
 from app.constants.agents import EXECUTOR_SPAWN_EXCLUDED_TOOLS
@@ -70,8 +70,8 @@ from shared.py.wide_events import log
 EXECUTOR_INITIAL_TOOL_IDS = [
     "execute",
     "get_tool_schema",
-    "plan_tasks",
-    "update_tasks",
+    "plan_steps",
+    "update_steps",
     "read",
     "write",
     "edit",
@@ -88,14 +88,18 @@ EXECUTOR_INITIAL_TOOL_IDS = [
     "find_integrations",
     "connect_integration",
     "disconnect_integration",
-    "create_tracked_todo",
-    "update_tracked_todo",
-    "complete_tracked_todo",
-    "search_todo_context",
-    "list_tracked_todos",
-    "list_trigger_fields",
-    "subscribe_todo_to_trigger",
-    "unsubscribe_todo_from_trigger",
+    "create_task",
+    "update_task",
+    "start_task_when",
+    "stop_starting_task",
+    "complete_task",
+    "delete_tasks",
+    "run_task",
+    "list_tasks",
+    "get_task",
+    "search_tasks",
+    "find_events",
+    "event_fields",
     "save_learned_skill",
     "update_skill",
     "get_user_instructions",
@@ -138,9 +142,9 @@ EXECUTOR_BOUND_TOOL_IDS = [
 
 
 def executor_tool_dict(tool_registry: ToolRegistry) -> DynamicToolDict:
-    """Return the executor's tools: the shared registry plus its own todo, finishing and steering tools."""
+    """Return the executor's tools: the shared registry plus its own task, finishing and steering tools."""
     tool_dict = tool_registry.get_tool_dict()
-    tool_dict.update({t.name: t for t in create_todo_tools(source="executor")})
+    tool_dict.update({t.name: t for t in create_step_tools(source="executor")})
     tool_dict.update({ACTIVATE_INTEGRATION_TOOL_NAME: activate_integration})
     # The executor ends through finish_task too: its outcome is what the run's
     # review checks against the tool calls that actually ran. Or it waits on the user.
@@ -322,7 +326,7 @@ async def build_comms_graph(
 def comms_tools() -> dict[str, BaseTool]:
     """Return the comms agent's whole tool set, by name; all bound from the start.
 
-    The discovery pair (find_integrations, search_public_workflows) are read-only catalogue lookups, so they do not breach
+    The discovery pair (find_integrations, search_task_templates) are read-only catalogue lookups, so they do not breach
     "delegate every real ask". Connecting an integration is a real ask and
     goes to the executor. answer_open_item records the user's own answer to what waits on them.
     """
@@ -331,7 +335,7 @@ def comms_tools() -> dict[str, BaseTool]:
         "cancel_executor": cancel_executor,
         answer_open_item.name: answer_open_item,
         "find_integrations": find_integrations,
-        "search_public_workflows": search_public_workflows,
+        "search_task_templates": search_task_templates,
         **{lookup.name: lookup for lookup in COMMS_LOOKUPS},
         answered.name: answered,
         react.name: react,

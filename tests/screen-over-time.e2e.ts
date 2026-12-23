@@ -195,13 +195,13 @@ test.describe("screen over time — chat", {
     await openNewChat(view);
     await sendAndOpen(
       view,
-      `two todos ${todo("rt-1")} ${todo("rt-2")} [[say:Both added.]]`,
+      `two to-dos ${todo("rt-1")} ${todo("rt-2")} [[say:Both added.]]`,
     );
     const live = await finish(view, "Both added.");
     expect(toolSections(live), "one tool section for one piece of work").toBe(
       1,
     );
-    // A todo card renders the todo the call returned: it opens that todo.
+    // A task card renders the task the call returned: it opens that task.
     for (const title of ["rt-1", "rt-2"]) {
       expect(botLinesReading(live, title)).toBe(1);
       await expect(
@@ -210,13 +210,9 @@ test.describe("screen over time — chat", {
     }
     await screen.getByRole("button", { name: "rt-2", exact: false }).click();
     await expect(
-      screen.getByRole("heading", {
-        level: 1,
-        name: "rt-2",
-        exact: false,
-      }),
-      "the card carries the created todo",
-    ).toBeVisible();
+      screen.getByRole("textbox", "Title"),
+      "the card opens the created to-do",
+    ).toHaveValue("rt-2");
   });
 
   // Bugs 26 and 27: a reply naming a file showed its sandbox path, linked the wrong
@@ -562,7 +558,7 @@ test.describe("screen over time — approvals", {
     : "Requires the sim stack (`mise dev --sim`, E2E_SIM=1).",
   timeout: 5 * TURN_MS,
 }, () => {
-  test.beforeEach(async ({ account }) => askBefore(account, ["create_todo"]));
+  test.beforeEach(async ({ account }) => askBefore(account, ["create_task"]));
 
   /** Ask to approve a todo; `before` scripts what the work does after the ask and before `reply`. */
   async function askForApproval(

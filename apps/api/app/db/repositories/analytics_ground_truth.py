@@ -170,7 +170,7 @@ class AnalyticsGroundTruth:
     ) -> dict[str, int]:
         """Count user-typed messages per conversation source, by each message's own time.
 
-        A first-contact message was written at account linking, and a todo-run wake by its
+        A first-contact message was written at account linking, and a task-run wake by its
         schedule or trigger: neither has a chat turn the user sent behind it. A system-generated
         conversation is the agent's own.
         """

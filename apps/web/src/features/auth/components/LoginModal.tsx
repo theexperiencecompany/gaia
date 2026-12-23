@@ -19,8 +19,7 @@ import { isSelfhostWeb } from "@/lib/selfhost";
 const NON_DISMISSABLE_ROUTE_PREFIXES = [
   "/c",
   "/integrations",
-  "/workflows",
-  "/todos",
+  "/tasks",
   "/onboarding",
   "/settings",
   "/pins",

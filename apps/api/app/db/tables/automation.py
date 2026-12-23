@@ -1,19 +1,14 @@
-"""Workflows with their steps, runs and playbooks, waits, skills, and the per-tool classifier caches."""
+"""Tasks with their steps, runs and playbooks, waits, skills, and the per-tool classifier caches."""
 
 from datetime import datetime
 
 from sqlalchemy import (
-    BigInteger,
     Boolean,
     CheckConstraint,
-    Computed,
-    Float,
     ForeignKey,
     ForeignKeyConstraint,
-    Identity,
     Index,
     Integer,
-    Numeric,
     PrimaryKeyConstraint,
     Text,
     UniqueConstraint,
@@ -23,27 +18,21 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped
 
 from app.agents.skills.models import SkillSource
-from app.constants.notifications import NotificationChannel
 from app.constants.waits import AskAnnouncement, WaitCondition, WaiterKind
-from app.constants.workflows import WorkflowDelivery
 from app.db.postgresql import Base
 from app.db.tables.column_kinds import (
     Author,
     Process,
-    Reader,
     free_label,
     process_id,
-    recorded_fact,
 )
 from app.db.tables.columns import (
     INTEGRATIONS_ID,
-    USERS_ID,
     AwareDateTime,
     OnDelete,
     array_of,
     created_at_column,
     jsonb,
-    literal_members,
     mapped_column,
     members,
     object_id,
@@ -56,319 +45,21 @@ from app.db.tables.columns import (
 )
 from app.models.field_types import CLASSIFIER_FINGERPRINT_SHAPE
 from app.models.playbook_models import PlaybookRunStatus
-from app.models.scheduler_models import DeactivationReason, ScheduledTaskStatus
-from app.models.trigger_configs import TRIGGER_CONFIG_CLASSES
 from app.models.workflow_execution_models import (
     SKIP_END_REASONS,
-    RunEndReason,
-    RunMode,
-    RunPathReason,
-    WorkflowExecution,
 )
-from app.models.workflow_models import TriggerType, WorkflowOrigin
 
-#: The workflows table's key, which steps, runs, playbooks and linked todos reference.
-_WORKFLOWS_ID = "workflows.id"
-#: The predicate of ix_workflow_executions_with_trace; a query reads it verbatim to use the index.
-TRACED_RUN = "jsonb_array_length(trace) > 0"
 #: The end reasons of a fire refused before it ran, as the skipped-run CHECK lists them.
 _SKIP_END_REASONS = ", ".join(f"'{reason.value}'" for reason in sorted(SKIP_END_REASONS))
-#: A run's duration, derived so it can never disagree with its two timestamps.
-RUN_DURATION_SECONDS = "extract(epoch FROM completed_at - started_at)"
-
-
-class WorkflowRow(Base):
-    """A workflow: what to run, what starts it, and how its results reach the user."""
-
-    __tablename__ = "workflows"
-
-    id: Mapped[str] = mapped_column(Text, primary_key=True)
-    user_id: Mapped[str | None] = system_owned_user_id_column()
-    title: Mapped[str] = mapped_column(Text, nullable=False)
-    description: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
-    prompt: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
-    icon: Mapped[str | None] = mapped_column(Text)
-    icon_color: Mapped[str | None] = mapped_column(Text)
-    status: Mapped[str] = mapped_column(Text, nullable=False, server_default="scheduled")
-    occurrence_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    max_occurrences: Mapped[int | None] = mapped_column(Integer)
-    stop_after: Mapped[datetime | None] = mapped_column(AwareDateTime())
-    trigger_type: Mapped[str] = mapped_column(Text, nullable=False)
-    trigger_name: Mapped[str | None] = mapped_column(Text)
-    trigger_data: Mapped[dict[str, object] | None] = mapped_column(
-        jsonb(),
-        comment="The integration trigger's provider config, a union keyed by trigger_name, read whole",
-    )
-    trigger_composio_trigger_ids: Mapped[list[str] | None] = mapped_column(array_of(Text))
-    trigger_cron_expression: Mapped[str | None] = mapped_column(Text)
-    trigger_timezone: Mapped[str | None] = mapped_column(Text)
-    trigger_next_run: Mapped[datetime | None] = mapped_column(AwareDateTime())
-    trigger_last_event_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
-    gate: Mapped[dict[str, object] | None] = mapped_column(
-        jsonb(),
-        comment="The authored or system gate (a kind-discriminated union with a condition tree), "
-        "written whole; its skip count and recent skips are gate_skipped_count and workflow_gate_skips",
-    )
-    gate_skipped_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    activated: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
-    deactivated_reason: Mapped[str | None] = mapped_column(Text)
-    deactivated_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
-    delivery: Mapped[str] = mapped_column(Text, nullable=False)
-    delivery_channel: Mapped[str | None] = mapped_column(Text)
-    is_public: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
-    is_explore: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
-    slug: Mapped[str | None] = mapped_column(Text)
-    created_by: Mapped[str | None] = mapped_column(Text, ForeignKey(USERS_ID, ondelete="SET NULL"))
-    error_message: Mapped[str | None] = mapped_column(Text)
-    is_todo_workflow: Mapped[bool] = mapped_column(
-        Boolean, Computed("source_todo_id IS NOT NULL", persisted=True), nullable=False
-    )
-    source_todo_id: Mapped[str | None] = mapped_column(Text)
-    created_via: Mapped[str | None] = mapped_column(Text, **recorded_fact(Reader.OPERATOR_QUERIES))
-    source_conversation_id: Mapped[str | None] = mapped_column(Text)
-    source_integration: Mapped[str | None] = mapped_column(Text)
-    system_workflow_key: Mapped[str | None] = mapped_column(Text)
-    integration_ids: Mapped[list[str]] = mapped_column(
-        array_of(Text), nullable=False, server_default="{}"
-    )
-    blocked_on_integrations: Mapped[list[str]] = mapped_column(
-        array_of(Text), nullable=False, server_default="{}"
-    )
-    last_playbook_discard: Mapped[dict[str, object] | None] = mapped_column(
-        jsonb(),
-        comment="The last playbook the worker dropped and why, set and cleared whole",
-    )
-    use_case_categories: Mapped[list[str] | None] = mapped_column(array_of(Text))
-    created_at: Mapped[datetime] = created_at_column()
-    updated_at: Mapped[datetime] = updated_at_column()
-
-    __table_args__ = (
-        owner_key(),
-        owned_reference("source_todo_id", "todos", OnDelete.CASCADE, use_alter=True),
-        owned_reference(
-            "source_conversation_id",
-            "conversations",
-            OnDelete.SET_NULL,
-            parent_key="conversation_id",
-        ),
-        one_of("status", members(ScheduledTaskStatus)),
-        one_of("trigger_type", members(TriggerType)),
-        one_of("trigger_name", TRIGGER_CONFIG_CLASSES),
-        one_of("deactivated_reason", members(DeactivationReason)),
-        one_of("delivery", members(WorkflowDelivery)),
-        one_of("delivery_channel", members(NotificationChannel)),
-        CheckConstraint(
-            "delivery_channel IS NULL OR delivery = 'now'", name="delivery_channel_only_now"
-        ),
-        one_of("created_via", members(WorkflowOrigin)),
-        CheckConstraint("NOT (is_explore AND activated)", name="explore_never_activated"),
-        CheckConstraint(
-            "NOT activated OR deactivated_at IS NULL", name="deactivated_at_only_while_off"
-        ),
-        CheckConstraint("user_id IS NOT NULL OR is_explore", name="owner_unless_explore"),
-        CheckConstraint(
-            "created_via IS DISTINCT FROM 'todo_requested' OR source_todo_id IS NOT NULL",
-            name="todo_workflow_has_its_todo",
-        ),
-        CheckConstraint("gate_skipped_count >= 0", name="gate_skipped_count_not_negative"),
-        Index("ix_workflows_user_id_created_at", "user_id", text("created_at DESC")),
-        Index("ix_workflows_user_id_updated_at", "user_id", text("updated_at DESC")),
-        Index(
-            "ix_workflows_user_id_activated_created_at",
-            "user_id",
-            "activated",
-            text("created_at DESC"),
-        ),
-        Index(
-            "ix_workflows_user_id_activated_trigger_type",
-            "user_id",
-            "activated",
-            "trigger_type",
-        ),
-        Index(
-            "ix_workflows_activated_trigger_type_trigger_next_run",
-            "activated",
-            "trigger_type",
-            "trigger_next_run",
-        ),
-        Index("ix_workflows_is_public_created_at", "is_public", text("created_at DESC")),
-        Index("ix_workflows_status_updated_at", "status", "updated_at"),
-        Index(
-            "ix_workflows_trigger_composio_trigger_ids",
-            "trigger_composio_trigger_ids",
-            postgresql_using="gin",
-        ),
-        Index(
-            "ix_workflows_created_by",
-            "created_by",
-            postgresql_where=text("created_by IS NOT NULL"),
-        ),
-        Index(
-            "ix_workflows_source_todo_id",
-            "source_todo_id",
-            "user_id",
-            postgresql_where=text("source_todo_id IS NOT NULL"),
-        ),
-        Index(
-            "ix_workflows_user_id_system_workflow_key",
-            "user_id",
-            "system_workflow_key",
-            unique=True,
-            postgresql_nulls_not_distinct=True,
-            postgresql_where=text("system_workflow_key IS NOT NULL"),
-        ),
-        Index(
-            "ix_workflows_slug",
-            "slug",
-            unique=True,
-            postgresql_where=text("is_public AND slug IS NOT NULL"),
-        ),
-        Index("ix_workflows_explore", "id", postgresql_where=text("is_explore IS TRUE")),
-    )
-
-
-class WorkflowStepRow(Base):
-    """One step of a workflow, in the order the workflow runs them."""
-
-    __tablename__ = "workflow_steps"
-
-    workflow_id: Mapped[str] = mapped_column(
-        Text, ForeignKey(_WORKFLOWS_ID, ondelete="CASCADE"), nullable=False
-    )
-    position: Mapped[int] = mapped_column(Integer, nullable=False)
-    id: Mapped[str] = mapped_column(Text, nullable=False)
-    title: Mapped[str] = mapped_column(Text, nullable=False)
-    category: Mapped[str] = mapped_column(
-        Text, nullable=False, server_default="general", **free_label(Author.MODEL)
-    )
-    description: Mapped[str] = mapped_column(Text, nullable=False)
-    updated_at: Mapped[datetime] = updated_at_column()
-
-    __table_args__ = (
-        PrimaryKeyConstraint("workflow_id", "position"),
-        UniqueConstraint("workflow_id", "id"),
-        CheckConstraint("id <> ''", name="id_not_empty"),
-    )
-
-
-class WorkflowGateSkipRow(Base):
-    """One event a workflow's gate kept from running it; only the newest few are kept."""
-
-    __tablename__ = "workflow_gate_skips"
-
-    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
-    workflow_id: Mapped[str] = mapped_column(
-        Text, ForeignKey(_WORKFLOWS_ID, ondelete="CASCADE"), nullable=False
-    )
-    event: Mapped[str] = mapped_column(Text, nullable=False)
-    at: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
-    certainty: Mapped[float | None] = mapped_column(Float())
-
-    __table_args__ = (
-        CheckConstraint("certainty BETWEEN 0 AND 1", name="certainty_is_a_probability"),
-        Index("ix_workflow_gate_skips_workflow_id_id", "workflow_id", "id"),
-    )
-
-
-class WorkflowExecutionRow(Base):
-    """One run of a workflow, with the tool calls it made."""
-
-    __tablename__ = "workflow_executions"
-
-    execution_id: Mapped[str] = mapped_column(Text, nullable=False)
-    workflow_id: Mapped[str] = mapped_column(Text, nullable=False)
-    user_id: Mapped[str] = user_id_column()
-    status: Mapped[str] = mapped_column(Text, nullable=False, server_default="running")
-    started_at: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
-    completed_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
-    duration_seconds: Mapped[float | None] = mapped_column(
-        Numeric(asdecimal=False), Computed(RUN_DURATION_SECONDS, persisted=True)
-    )
-    conversation_id: Mapped[str | None] = mapped_column(Text)
-    summary: Mapped[str | None] = mapped_column(Text)
-    error_message: Mapped[str | None] = mapped_column(Text)
-    trigger_type: Mapped[str] = mapped_column(Text, nullable=False, server_default="manual")
-    end_reason: Mapped[str | None] = mapped_column(Text)
-    run_mode: Mapped[str] = mapped_column(
-        Text, nullable=False, server_default="agent", **recorded_fact(Reader.OPERATOR_QUERIES)
-    )
-    playbook_id: Mapped[str | None] = mapped_column(Text)
-    playbook_reason: Mapped[str | None] = mapped_column(
-        Text, **recorded_fact(Reader.OPERATOR_QUERIES)
-    )
-    scheduled_for: Mapped[datetime | None] = mapped_column(AwareDateTime())
-    delivery: Mapped[str | None] = mapped_column(Text)
-    notification_id: Mapped[str | None] = mapped_column(Text)
-    trace: Mapped[list[dict[str, object]]] = mapped_column(
-        jsonb(),
-        nullable=False,
-        server_default="[]",
-        comment="The run's tool calls in order, written once at completion and read whole",
-    )
-    updated_at: Mapped[datetime] = updated_at_column()
-
-    __table_args__ = (
-        owned_reference(
-            "conversation_id", "conversations", OnDelete.SET_NULL, parent_key="conversation_id"
-        ),
-        owned_reference("workflow_id", "workflows", OnDelete.CASCADE),
-        owned_reference("playbook_id", "playbooks", OnDelete.SET_NULL, parent_key="playbook_id"),
-        owned_reference(
-            "notification_id", "notifications", OnDelete.SET_NULL, parent_key="notification_id"
-        ),
-        one_of("status", literal_members(WorkflowExecution, "status")),
-        one_of("trigger_type", members(TriggerType)),
-        one_of("end_reason", members(RunEndReason)),
-        one_of("run_mode", members(RunMode)),
-        one_of("playbook_reason", members(RunPathReason)),
-        one_of("delivery", members(WorkflowDelivery)),
-        CheckConstraint(
-            "(status = 'running') = (completed_at IS NULL)", name="running_until_completed"
-        ),
-        CheckConstraint(
-            "(status IN ('running', 'success')) = (end_reason IS NULL)",
-            name="end_reason_unless_running_or_success",
-        ),
-        CheckConstraint(
-            f"(status = 'skipped') = (end_reason IN ({_SKIP_END_REASONS}))",
-            name="skip_reason_only_when_skipped",
-        ),
-        CheckConstraint(
-            "status <> 'skipped' OR completed_at = started_at", name="skipped_never_ran"
-        ),
-        PrimaryKeyConstraint("execution_id"),
-        owner_key("execution_id"),
-        Index(
-            "ix_workflow_executions_workflow_id_user_id_started_at",
-            "workflow_id",
-            "user_id",
-            text("started_at DESC"),
-        ),
-        Index("ix_workflow_executions_workflow_id_status", "workflow_id", "status"),
-        Index("ix_workflow_executions_user_id_started_at", "user_id", text("started_at DESC")),
-        # A workflow's runs with a trace: most of a busy workflow's runs have none to skip.
-        Index(
-            "ix_workflow_executions_with_trace",
-            "workflow_id",
-            "user_id",
-            text("started_at DESC"),
-            postgresql_where=text(TRACED_RUN),
-        ),
-        Index(
-            "ix_workflow_executions_conversation_id",
-            "conversation_id",
-            postgresql_where=text("conversation_id IS NOT NULL"),
-        ),
-    )
 
 
 class PlaybookRow(Base):
-    """The frozen tool-call sequence a workflow replays instead of running the agent."""
+    """The frozen tool-call sequence a task replays instead of running the agent."""
 
     __tablename__ = "playbooks"
 
     playbook_id: Mapped[str] = mapped_column(Text, nullable=False)
-    workflow_id: Mapped[str] = mapped_column(Text, nullable=False)
+    task_id: Mapped[str] = mapped_column(Text, nullable=False)
     user_id: Mapped[str] = user_id_column()
     description: Mapped[str] = mapped_column(Text, nullable=False)
     steps: Mapped[list[dict[str, object]]] = mapped_column(
@@ -376,7 +67,7 @@ class PlaybookRow(Base):
         nullable=False,
         comment="The authored steps (tool and for_each union, nested), replaced whole per revision",
     )
-    workflow_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    task_hash: Mapped[str] = mapped_column(Text, nullable=False)
     #: The run that wrote it, so its own later decline is not a second decision; NULL for a recipe.
     authored_run_id: Mapped[str | None] = mapped_column(Text, **process_id(Process.AGENT_RUN))
     last_run_status: Mapped[str] = mapped_column(Text, nullable=False, server_default="not_run")
@@ -388,11 +79,11 @@ class PlaybookRow(Base):
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
-        owned_reference("workflow_id", "workflows", OnDelete.CASCADE),
+        owned_reference("task_id", "tasks", OnDelete.CASCADE),
         one_of("last_run_status", members(PlaybookRunStatus)),
         PrimaryKeyConstraint("playbook_id"),
         owner_key("playbook_id"),
-        UniqueConstraint("workflow_id", "user_id"),
+        UniqueConstraint("task_id", "user_id"),
         Index("ix_playbooks_user_id", "user_id"),
     )
 
@@ -400,14 +91,12 @@ class PlaybookRow(Base):
 #: The column each condition's subject is stored in: a key to its kind's table.
 WAIT_SUBJECT_COLUMNS: dict[WaitCondition, str] = {
     WaitCondition.INTEGRATION_CONNECTED: "subject_integration_id",
-    WaitCondition.WORKFLOW_TRIGGER_CONFIGURED: "subject_workflow_id",
     WaitCondition.QUESTION_ANSWERED: "subject_conversation_id",
 }
 #: The column each kind of waiter is stored in: a key to its kind's table.
 WAITER_COLUMNS: dict[WaiterKind, str] = {
     WaiterKind.CHAT: "waiter_conversation_id",
-    WaiterKind.TODO: "waiter_todo_id",
-    WaiterKind.WORKFLOW: "waiter_workflow_id",
+    WaiterKind.TASK: "waiter_task_id",
 }
 _SUBJECT_KEYS = tuple(WAIT_SUBJECT_COLUMNS.values())
 
@@ -421,13 +110,11 @@ class WaitRow(Base):
     user_id: Mapped[str] = user_id_column()
     condition: Mapped[str] = mapped_column(Text, nullable=False)
     subject_integration_id: Mapped[str | None] = mapped_column(Text)
-    subject_workflow_id: Mapped[str | None] = mapped_column(Text)
     subject_conversation_id: Mapped[str | None] = mapped_column(Text)
     subject_name: Mapped[str] = mapped_column(Text, nullable=False)
     waiter: Mapped[str] = mapped_column(Text, nullable=False)
     waiter_conversation_id: Mapped[str | None] = mapped_column(Text)
-    waiter_todo_id: Mapped[str | None] = mapped_column(Text)
-    waiter_workflow_id: Mapped[str | None] = mapped_column(Text)
+    waiter_task_id: Mapped[str | None] = mapped_column(Text)
     stream_id: Mapped[str | None] = mapped_column(Text, **process_id(Process.AGENT_RUN))
     #: The bot chat a question was sent to, where a reply answers it.
     reply_to: Mapped[str | None] = mapped_column(Text)
@@ -461,7 +148,6 @@ class WaitRow(Base):
         ForeignKeyConstraint(
             ["subject_integration_id"], [INTEGRATIONS_ID], ondelete=OnDelete.CASCADE.value
         ),
-        owned_reference("subject_workflow_id", "workflows", OnDelete.CASCADE),
         owned_reference(
             "subject_conversation_id",
             "conversations",
@@ -474,8 +160,7 @@ class WaitRow(Base):
             OnDelete.CASCADE,
             parent_key="conversation_id",
         ),
-        owned_reference("waiter_todo_id", "todos", OnDelete.CASCADE),
-        owned_reference("waiter_workflow_id", "workflows", OnDelete.CASCADE),
+        owned_reference("waiter_task_id", "tasks", OnDelete.CASCADE),
         CheckConstraint(
             f"num_nonnulls({', '.join(_SUBJECT_KEYS)}) = 1 AND "
             + " AND ".join(

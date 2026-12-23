@@ -4,7 +4,7 @@
   "actions": [
     {
       "name": "Active user (human)",
-      "description": "SINGLE SOURCE for 'active user' across all dashboards — reference this action, never re-list events. A person is active on a day they used GAIA: sent a chat message (web, desktop, mobile, voice, a linked bot or an outside app over MCP) or ran a workflow themselves. Signup, onboarding, page loads, paywall hits and settings changes are not use. The steps are the facts in shared.py.analytics.activity.ACTIVE_USE_EVENTS, which user:active is emitted from (a test keeps the two equal), so the series means the same before and after user:active was narrowed to them on 2026-11-03; renamed events carry the same bounds as their continuity actions.",
+      "description": "SINGLE SOURCE for 'active user' across all dashboards — reference this action, never re-list events. A person is active on a day they used GAIA: sent a chat message (web, desktop, mobile, voice, a linked bot or an outside app over MCP) or ran a task (a workflow, before tasks took over) themselves. Signup, onboarding, page loads, paywall hits and settings changes are not use. The steps are the facts in shared.py.analytics.activity.ACTIVE_USE_EVENTS, which user:active is emitted from (a test keeps the two equal), so the series means the same before and after user:active was narrowed to them on 2026-11-03; renamed events carry the same bounds as their continuity actions.",
       "tags": ["canonical"],
       "steps": [
         {
@@ -36,6 +36,15 @@
               "type": "hogql"
             }
           ]
+        },
+        {
+          "event": "task:ran",
+          "properties": [
+            {
+              "key": "properties.actor = 'user'",
+              "type": "hogql"
+            }
+          ]
         }
       ]
     },
@@ -59,10 +68,16 @@
       ]
     },
     {
-      "name": "Workflow created (continuous)",
-      "description": "Workflows a user asked for. workflows:created (web client) before 2026-08-18 19:16:12.478 UTC, the first server-side workflow:* event, then workflow:created except, on events from before origin existed, is_todo_workflow true: the workflows generated unasked with every new todo (they also held the few a user requested from a todo, which cannot be told apart). Todos no longer generate workflows unasked. The web emitter stopped on 2026-08-16, so the bound only guards the cutover.",
+      "name": "Task created (continuous)",
+      "description": "Everything a user or GAIA put on the Tasks page, and the todos, workflows and reminders before it. The names before task:* stop at the release that merged todos, workflows and reminders into tasks, so the union never double counts.",
       "tags": ["canonical"],
       "steps": [
+        {
+          "event": "todos:created"
+        },
+        {
+          "event": "reminder:created"
+        },
         {
           "event": "workflows:created",
           "properties": [
@@ -80,12 +95,15 @@
               "type": "hogql"
             }
           ]
+        },
+        {
+          "event": "task:created"
         }
       ]
     },
     {
-      "name": "Workflow executed (continuous)",
-      "description": "workflows:executed (web client) before 2026-08-18 19:16:12.478 UTC, the first server-side workflow:* event, then workflow:executed. The web emitter stopped on 2026-08-16, so the bound only guards the cutover.",
+      "name": "Task ran (continuous)",
+      "description": "Runs of GAIA's tasks that were started, and the workflow runs before them. The names before task:* stop at the release that merged todos, workflows and reminders into tasks, so the union never double counts.",
       "tags": ["canonical"],
       "steps": [
         {
@@ -99,12 +117,81 @@
         },
         {
           "event": "workflow:executed"
+        },
+        {
+          "event": "task:ran"
         }
       ]
     },
     {
-      "name": "Workflow published (continuous)",
-      "description": "workflows:published (web client) before 2026-08-18 19:16:12.478 UTC, the first server-side workflow:* event, then workflow:published. The web emitter stopped on 2026-08-16, so the bound only guards the cutover.",
+      "name": "Task updated (continuous)",
+      "description": "Edits of a task, a todo, a workflow or a reminder. The names before task:* stop at the release that merged todos, workflows and reminders into tasks, so the union never double counts.",
+      "tags": ["canonical"],
+      "steps": [
+        {
+          "event": "todos:updated"
+        },
+        {
+          "event": "workflow:updated"
+        },
+        {
+          "event": "reminder:updated"
+        },
+        {
+          "event": "task:updated"
+        }
+      ]
+    },
+    {
+      "name": "Task finished (continuous)",
+      "description": "A task done, or a repeating one ticked; todos:toggled before it. The names before task:* stop at the release that merged todos, workflows and reminders into tasks, so the union never double counts.",
+      "tags": ["canonical"],
+      "steps": [
+        {
+          "event": "todos:toggled",
+          "properties": [
+            {
+              "key": "properties.completed = true",
+              "type": "hogql"
+            }
+          ]
+        },
+        {
+          "event": "task:finished"
+        }
+      ]
+    },
+    {
+      "name": "Task deleted (continuous)",
+      "description": "A task, todo, workflow or reminder deleted. The names before task:* stop at the release that merged todos, workflows and reminders into tasks, so the union never double counts.",
+      "tags": ["canonical"],
+      "steps": [
+        {
+          "event": "todos:deleted"
+        },
+        {
+          "event": "reminder:deleted"
+        },
+        {
+          "event": "workflows:deleted",
+          "properties": [
+            {
+              "key": "timestamp < toDateTime('2026-08-18 19:16:12.478', 'UTC')",
+              "type": "hogql"
+            }
+          ]
+        },
+        {
+          "event": "workflow:deleted"
+        },
+        {
+          "event": "task:deleted"
+        }
+      ]
+    },
+    {
+      "name": "Task published (continuous)",
+      "description": "A task's copy put on Explore, and the workflows before it. The names before task:* stop at the release that merged todos, workflows and reminders into tasks, so the union never double counts.",
       "tags": ["canonical"],
       "steps": [
         {
@@ -118,12 +205,15 @@
         },
         {
           "event": "workflow:published"
+        },
+        {
+          "event": "task:published"
         }
       ]
     },
     {
-      "name": "Workflow unpublished (continuous)",
-      "description": "workflows:unpublished (web client) before 2026-08-18 19:16:12.478 UTC, the first server-side workflow:* event, then workflow:unpublished. The web emitter stopped on 2026-08-16, so the bound only guards the cutover.",
+      "name": "Task unpublished (continuous)",
+      "description": "A task's copy taken off Explore, and the workflows before it. The names before task:* stop at the release that merged todos, workflows and reminders into tasks, so the union never double counts.",
       "tags": ["canonical"],
       "steps": [
         {
@@ -137,44 +227,77 @@
         },
         {
           "event": "workflow:unpublished"
+        },
+        {
+          "event": "task:unpublished"
         }
       ]
     },
     {
-      "name": "Workflow deleted (continuous)",
-      "description": "workflows:deleted (web client) before 2026-08-18 19:16:12.478 UTC, the first server-side workflow:* event, then workflow:deleted. The web emitter stopped on 2026-08-16, so the bound only guards the cutover.",
+      "name": "Task trigger fired (continuous)",
+      "description": "An app's event that started or woke a task, and the todo watches before it. The names before task:* stop at the release that merged todos, workflows and reminders into tasks, so the union never double counts.",
       "tags": ["canonical"],
       "steps": [
         {
-          "event": "workflows:deleted",
-          "properties": [
-            {
-              "key": "timestamp < toDateTime('2026-08-18 19:16:12.478', 'UTC')",
-              "type": "hogql"
-            }
-          ]
+          "event": "todos:trigger_fired"
         },
         {
-          "event": "workflow:deleted"
+          "event": "task:trigger_fired"
         }
       ]
     },
     {
-      "name": "Workflow steps regenerated (continuous)",
-      "description": "workflows:steps_regenerated (web client) before 2026-08-18 19:16:12.478 UTC, the first server-side workflow:* event, then workflow:steps_regenerated. The web emitter stopped on 2026-08-16, so the bound only guards the cutover.",
+      "name": "Task result delivered (continuous)",
+      "description": "A run's result that reached the user, or failed to. The names before task:* stop at the release that merged todos, workflows and reminders into tasks, so the union never double counts.",
       "tags": ["canonical"],
       "steps": [
         {
-          "event": "workflows:steps_regenerated",
-          "properties": [
-            {
-              "key": "timestamp < toDateTime('2026-08-18 19:16:12.478', 'UTC')",
-              "type": "hogql"
-            }
-          ]
+          "event": "todos:run_result_delivered"
         },
         {
-          "event": "workflow:steps_regenerated"
+          "event": "workflow:result_delivered"
+        },
+        {
+          "event": "task:result_delivered"
+        }
+      ]
+    },
+    {
+      "name": "Task reminder rang (continuous)",
+      "description": "A reminder that reached the user. The names before task:* stop at the release that merged todos, workflows and reminders into tasks, so the union never double counts.",
+      "tags": ["canonical"],
+      "steps": [
+        {
+          "event": "reminder:completed"
+        },
+        {
+          "event": "task:reminder_rang"
+        }
+      ]
+    },
+    {
+      "name": "Inbox desk provisioned (continuous)",
+      "description": "The user's Inbox desk was set up. The names before task:* stop at the release that merged todos, workflows and reminders into tasks, so the union never double counts.",
+      "tags": ["canonical"],
+      "steps": [
+        {
+          "event": "todos:inbox_desk_provisioned"
+        },
+        {
+          "event": "task:inbox_desk_provisioned"
+        }
+      ]
+    },
+    {
+      "name": "App learner provisioned (continuous)",
+      "description": "The user's app learner was set up. The names before task:* stop at the release that merged todos, workflows and reminders into tasks, so the union never double counts.",
+      "tags": ["canonical"],
+      "steps": [
+        {
+          "event": "todos:app_learner_provisioned"
+        },
+        {
+          "event": "task:app_learner_provisioned"
         }
       ]
     },

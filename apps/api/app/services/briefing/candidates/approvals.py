@@ -1,6 +1,6 @@
 """Approvals waiting on the user as candidates, read from the approval ledger.
 
-An approval a tracked todo parked on is that todo's, already a candidate. Several waiting on
+An approval a task parked on is that task's, already a candidate. Several waiting on
 the same action in one conversation are one candidate that says how many, never one item per copy.
 """
 
@@ -76,7 +76,7 @@ def _grouped(source: str, app: str, rows: list[ApprovalLedgerDocument]) -> Brief
 async def approval_candidates(
     user_id: str, covered_todo_ids: Collection[str]
 ) -> list[BriefCandidate]:
-    """Return the approvals still waiting on the user that no tracked todo already stands for."""
+    """Return the approvals still waiting on the user that no task already stands for."""
     by_action: dict[tuple[str, str, str, str], list[ApprovalLedgerDocument]] = {}
     for row in await approval_ledger_repository.list_pending_for_user(user_id):
         if row.owner_id and row.owner_id in covered_todo_ids:

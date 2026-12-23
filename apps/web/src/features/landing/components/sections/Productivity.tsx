@@ -20,7 +20,6 @@ export default function UseCasesSectionLanding() {
           <UseCaseSection
             dummySectionRef={contentRef}
             options={{
-              hideUserWorkflows: true,
               useBlurEffect: true,
               hideAllCategory: true,
             }}

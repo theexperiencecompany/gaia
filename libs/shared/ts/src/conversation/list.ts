@@ -123,7 +123,7 @@ const summaryRecord = (summary: SummaryFields): ConversationRecord => {
   };
 };
 
-/** A list row as the device holds it, keeping what only a sync carries (its files, its todo). */
+/** A list row as the device holds it, keeping what only a sync carries (its files, its task). */
 export const listedRecord = (
   summary: ConversationSummary,
   known: ConversationRecord | undefined,
@@ -139,7 +139,7 @@ export const syncedRecord = (
   artifacts: SessionFile[],
 ): ConversationRecord => ({
   ...summaryRecord(row),
-  todoId: row.todo_id ?? null,
+  taskId: row.task_id ?? null,
   listed: row.listed,
   artifacts,
 });

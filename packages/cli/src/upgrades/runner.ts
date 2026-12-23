@@ -1,7 +1,7 @@
 /**
  * Run an install's pending data upgrade steps before its app services start:
- * writers stopped, schema migrated, a backup taken, then each step run,
- * verified and only then recorded. The one place steps run.
+ * writers stopped, the steps an older schema needs, schema migrated, a backup
+ * taken, then the rest; each step is run, verified and only then recorded. The one place steps run.
  * @module upgrades/runner
  */
 
@@ -30,8 +30,8 @@ export const WRITER_SERVICES = ["gaia-backend"];
 const SCHEMA_SERVICE = "migrate";
 const SCHEMA_COMMAND = ["python", "-m", "scripts.migrate_schema"];
 
-const PREPARE_PARTS = [
-  { id: "stop", label: "Stopping GAIA's server" },
+const STOP_PART = { id: "stop", label: "Stopping GAIA's server" };
+const READY_PARTS = [
   { id: "schema", label: "Updating the database's tables" },
   { id: "backup", label: "Backing up your data first" },
 ] as const;
@@ -94,14 +94,12 @@ export function stopWriters(install: UpgradeInstall): Promise<void> {
   return compose(install, ["stop", ...WRITER_SERVICES]);
 }
 
-/** Stop the writers, bring the schema to head and back up; returns the backup's folder. */
-async function prepare(
+/** Bring the schema to head and back up; returns the backup's folder. */
+async function readyData(
   install: UpgradeInstall,
   report: UpgradeReporter,
 ): Promise<string> {
   try {
-    report.onPart("stop");
-    await stopWriters(install);
     report.onPart("schema");
     await compose(install, [
       "run",
@@ -114,9 +112,34 @@ async function prepare(
     const backup = await runBackup();
     return path.dirname(backup.postgresFile);
   } catch (e) {
-    throw new Error(
-      `Your data wasn't upgraded: ${(e as Error).message}\n${stoppedNote(undefined)}`,
-    );
+    throw notUpgraded(e);
+  }
+}
+
+function notUpgraded(cause: unknown): Error {
+  return new Error(
+    `Your data wasn't upgraded: ${(cause as Error).message}\n${stoppedNote(undefined)}`,
+  );
+}
+
+/** Run, verify and record each step, in order; the first that fails throws and leaves the rest. */
+async function applySteps(
+  install: UpgradeInstall,
+  report: UpgradeReporter,
+  steps: readonly UpgradeStep[],
+  backupDir?: string,
+): Promise<void> {
+  for (const step of steps) {
+    report.onPart(step.id);
+    try {
+      await step.run(install);
+      await step.verify(install);
+    } catch (e) {
+      throw new Error(
+        `${step.label} didn't finish: ${(e as Error).message}\n${stoppedNote(backupDir)}`,
+      );
+    }
+    await recordAppliedUpgrade(install, step.id);
   }
 }
 
@@ -130,25 +153,30 @@ export async function runUpgradeSteps(
   steps: readonly UpgradeStep[] = UPGRADE_STEPS,
 ): Promise<UpgradeOutcome> {
   const pending = await pendingUpgrades(install, steps);
+  const onOldSchema = pending.filter((step) => step.runsBeforeSchema);
+  const onNewSchema = pending.filter((step) => !step.runsBeforeSchema);
+  const lines = (steps: readonly UpgradeStep[]) =>
+    steps.map(({ id, label }) => ({ id, label }));
   report.onPlan(
     pending.length === 0
       ? []
-      : [...PREPARE_PARTS, ...pending.map(({ id, label }) => ({ id, label }))],
+      : [
+          STOP_PART,
+          ...lines(onOldSchema),
+          ...READY_PARTS,
+          ...lines(onNewSchema),
+        ],
   );
   if (pending.length === 0) return { applied: [] };
 
-  const backupDir = await prepare(install, report);
-  for (const step of pending) {
-    report.onPart(step.id);
-    try {
-      await step.run(install);
-      await step.verify(install);
-    } catch (e) {
-      throw new Error(
-        `${step.label} didn't finish: ${(e as Error).message}\n${stoppedNote(backupDir)}`,
-      );
-    }
-    await recordAppliedUpgrade(install, step.id);
+  report.onPart(STOP_PART.id);
+  try {
+    await stopWriters(install);
+  } catch (e) {
+    throw notUpgraded(e);
   }
-  return { applied: pending.map((step) => step.id) };
+  await applySteps(install, report, onOldSchema);
+  const backupDir = await readyData(install, report);
+  await applySteps(install, report, onNewSchema, backupDir);
+  return { applied: [...onOldSchema, ...onNewSchema].map((step) => step.id) };
 }

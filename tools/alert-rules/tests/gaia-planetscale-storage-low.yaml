@@ -19,7 +19,7 @@ tests:
               service: postgres
             exp_annotations:
               description: >-
-                When the Postgres volume fills, every write fails: chats, todos, workflow runs and sign-ups. PlanetScale grows storage on its own only up to the plan's limit. Check the largest tables first (pscale metrics tables gaia main), usually llm_calls, the checkpoint tables and conversation_entries, then raise the storage size in the PlanetScale dashboard.
+                When the Postgres volume fills, every write fails: chats, tasks, task runs and sign-ups. PlanetScale grows storage on its own only up to the plan's limit. Check the largest tables first (pscale metrics tables gaia main), usually llm_calls, the checkpoint tables and conversation_entries, then raise the storage size in the PlanetScale dashboard.
               runbook_url: 'https://internal.lab.heygaia.io/production/runbooks/gaia-planetscale-storage-low'
 
   - name: gaia-planetscale-storage-low stays quiet at normal load

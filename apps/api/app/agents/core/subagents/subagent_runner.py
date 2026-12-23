@@ -48,10 +48,7 @@ from app.agents.llm.lane import AgentRole, dev_option
 from app.agents.llm.multimodal import extract_text_content
 from app.agents.llm.reasoning import extract_reasoning_delta
 from app.agents.prompts.delegation_prompts import SUBAGENT_NARRATION_ONLY_RESULT
-from app.agents.prompts.workflow_prompts import (
-    WORKFLOW_DELIVERY_SECTIONS,
-)
-from app.agents.tools.todo_tools import open_todos
+from app.agents.tools.step_tools import open_steps
 from app.config.langfuse import emit_finish_observation
 from app.constants.agents import (
     DONE_EVIDENCE_RULE,
@@ -149,7 +146,7 @@ class SubagentOutcome:
 
     run_messages are THIS run's tool-bearing messages captured off the
     stream — the agent node's AIMessages (complete tool_calls) and the
-    ToolMessages answering them. Workflow handoffs render them into the call
+    ToolMessages answering them. Task handoffs render them into the call
     record the executor transcribes playbook steps from (see call_record).
     """
 
@@ -718,7 +715,7 @@ async def _log_stall(run: _StreamRun, segments: int) -> None:
             "signal": (run.signal or _segment_cycle(run) or StallSignal.NO_NEW_STATE).value,
             "segments": segments,
             "input_tokens": run.input_tokens,
-            "open_items": len(open_todos(state.get("todos") or [])),
+            "open_items": len(open_steps(state.get("todos") or [])),
         }
     )
     log.warning(f"{LogTag.AGENT} Run stalled", subagent_name=run.ctx.agent_name)
@@ -1039,24 +1036,14 @@ def compose_executor_brief(
     acceptance_criteria: list[str],
     *,
     verbatim_request: str | None = None,
-    last_run: str | None = None,
-    playbook_check: str | None = None,
     intent: ExecutorIntent | None = None,
 ) -> str:
-    """Fold the intent, definition-of-done (and verbatim request, previous run) into the brief.
-
-    last_run is a workflow's rendered previous run — its memory now that
-    checkpoint threads drop before each fire. playbook_check rides in the brief
-    (not the result's narration, since comms can't reach write_playbook) and goes
-    last so it reads as the closing instruction.
-    """
+    """Fold the intent, definition-of-done and the verbatim request into the brief."""
     criteria = [c.strip() for c in acceptance_criteria if c and c.strip()]
     parts: list[str] = []
     if verbatim_request:
         parts.append(f"Original request (verbatim):\n{verbatim_request.strip()}")
     parts.append(task)
-    if last_run:
-        parts.append(last_run.strip())
     if intent is not None:
         parts.append(_render_intent(intent))
     if criteria:
@@ -1065,8 +1052,6 @@ def compose_executor_brief(
             "Definition of done (every item must be true before you finish):\n"
             f"{lines}\n{DONE_EVIDENCE_RULE}"
         )
-    if playbook_check:
-        parts.append(playbook_check.strip())
     return "\n\n".join(parts)
 
 
@@ -1164,15 +1149,6 @@ async def prepare_executor_execution(
                 "selected_tool": selected_tool,
             }
         )
-
-    # The executor owns send_notification but only sees the task text comms
-    # writes, so inject the notification mode here (keyed off this run's own
-    # configurable) rather than depend on comms forwarding the rule. Skip if already present.
-    if configurable.get("workflow_id") and "NOTIFICATIONS:" not in enhanced_task:
-        notification_section = WORKFLOW_DELIVERY_SECTIONS[
-            AgentConfigurableView.model_validate(configurable).workflow_delivery
-        ]
-        enhanced_task = f"{enhanced_task}\n{notification_section}"
 
     # Surface uploaded files so the executor (which holds the file tools) can act
     # on them directly, rather than depending on comms to hand-copy paths —

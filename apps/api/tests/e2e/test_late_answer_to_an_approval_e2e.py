@@ -1,12 +1,12 @@
 """E2E: two approvals wait in a Telegram chat, other talk passes, then a yes and a no name one each.
 
 Real: the chat's send step, the comms and executor graphs on the Postgres checkpointer, the
-HIL gate and ledger, create_todo, answer_open_item and its reason check against the real
+HIL gate and ledger, create_task, answer_open_item and its reason check against the real
 conversation log. Substituted: both graphs' model (scripted), the tool store, the memory
 engine and the WebSocket fan-out (the e2e step stack).
 
 Not exercised: a real LLM (so not whether the chat agent picks anchor "named"), the Telegram
-transport, and the background workflow run that sends its approval to the chat.
+transport, and the task run that sends its approval to the chat.
 """
 
 from __future__ import annotations
@@ -26,8 +26,8 @@ from app.services.bot_service import BotService
 from app.services.conversation.send import submit_message
 from tests.e2e._harness.background import drain_background_runs
 from tests.e2e._harness.graph_run import call
+from tests.e2e._harness.scripts import ask_before, prompt_reading, redeem
 from tests.e2e._harness.step_stack import OpenStack, Stack, entries_of, replayed
-from tests.e2e.test_tracked_todo_chat_e2e import ask_before, prompt_reading, redeem
 
 pytestmark = pytest.mark.e2e
 
@@ -82,7 +82,7 @@ class TestALateAnswerToOneOfTwoOpenApprovals:
         owner: AuthenticatedUser,
     ) -> None:
         """Regression: a late yes naming a todo's title was refused, since only an app name counted."""
-        await ask_before(owner.user_id, "create_todo")
+        await ask_before(owner.user_id, "create_task")
         conversation_id = await BotService.get_or_create_session(
             platform=ConversationSource.TELEGRAM.value,
             platform_user_id="tg-late-approval-1",
@@ -92,9 +92,9 @@ class TestALateAnswerToOneOfTwoOpenApprovals:
         )
         executor = prompt_reading(
             [
-                call("retrieve_tools", {"exact_tool_names": ["create_todo"]}, call_id="tc_find"),
-                call("create_todo", {"title": RUN}, call_id="tc_run"),
-                call("create_todo", {"title": ERRANDS}, call_id="tc_errands"),
+                call("retrieve_tools", {"exact_tool_names": ["create_task"]}, call_id="tc_find"),
+                call("create_task", {"title": RUN, "who": "user"}, call_id="tc_run"),
+                call("create_task", {"title": ERRANDS, "who": "user"}, call_id="tc_errands"),
                 WAITING,
                 redeem(),
                 ADDED,

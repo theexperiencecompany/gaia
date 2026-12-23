@@ -75,7 +75,7 @@ SANDBOX_LAB_EVENTS_BUDGET_WINDOW_SECONDS = SANDBOX_LAB_EVENTS_TOKEN_TTL_SECONDS 
 # each): a 12h run ending a turn every 30s stays under it; a hook in a loop does not.
 SANDBOX_LAB_EVENTS_MAX_PER_RUN = 2000
 SANDBOX_LAB_EVENTS_MAX_PER_MINUTE = 60
-# Each event body rides into the woken todo run's prompt verbatim; bigger ones
+# Each event body rides into the woken task run's prompt verbatim; bigger ones
 # are cut to this size with a marker rather than lost.
 LAB_EVENT_MAX_RAW_BYTES = 64 * 1024
 # Budget counters must outlive any legal token; bash caps command timeouts well
@@ -122,7 +122,7 @@ EFFECT_RESULT_MAX_CHARS = 200_000
 # how long each listed description may run before it is cut.
 EXPOSED_TOOL_SEARCH_LIMIT = 15
 EXPOSED_TOOL_DESCRIPTION_MAX_CHARS = 200
-# Logical document creates (effect_claims.py): keyed per (user, workflow,
+# Logical document creates (effect_claims.py): keyed per (user, task,
 # tool, title, content digest); re-fires answer with the existing document.
 # A week covers the daily re-pick window for the same email.
 DOC_CREATE_CLAIM_KEY_PREFIX = "execute:doc-create:"

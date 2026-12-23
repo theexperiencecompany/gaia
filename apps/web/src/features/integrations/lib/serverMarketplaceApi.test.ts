@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { locales } from "@/i18n/config";
 import {
   getAllCommunityIntegrations,
-  getIntegrationWorkflows,
   getMarketplacePath,
   getNativeIntegrations,
   getPublicIntegration,
@@ -40,8 +39,6 @@ function stubBackend(failing: Set<string> = new Set()) {
     if (pathname.endsWith("/integrations/community")) {
       return Response.json({ integrations: [], total: 0, has_more: false });
     }
-    const workflows = pathname.match(/\/public\/([^/]+)\/workflows$/);
-    if (workflows) return Response.json({ workflows: [] });
     const slug = pathname.split("/").at(-1) ?? "";
     if (failing.delete(slug)) return new Response("boom", { status: 500 });
     return Response.json(publicIntegration(slug));
@@ -59,7 +56,6 @@ async function prerenderDetailPage(slug: string): Promise<void> {
   await Promise.all([getNativeIntegrations(), getAllCommunityIntegrations()]);
   await getPublicIntegration(slug);
   await getMarketplacePath(slug);
-  await getIntegrationWorkflows(slug, 4);
 }
 
 beforeEach(() => {
@@ -91,11 +87,8 @@ describe("marketplace reads during the build", () => {
       expect(
         paths.filter((path) => path.endsWith(`/public/${slug}`)),
       ).toHaveLength(1);
-      expect(
-        paths.filter((path) => path.endsWith(`/public/${slug}/workflows`)),
-      ).toHaveLength(1);
     }
-    expect(paths).toHaveLength(2 + SLUGS.length * 2);
+    expect(paths).toHaveLength(2 + SLUGS.length);
   });
 
   it("fails the page on a failed read, then reads again for the next page instead of reusing the failure", async () => {

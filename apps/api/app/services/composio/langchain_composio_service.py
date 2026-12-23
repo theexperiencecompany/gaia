@@ -325,8 +325,8 @@ class LangchainProvider(
             # webhook path covers this case with no dependency on chat context.
             return {"successful": False, "error": reason, "data": None}
 
-        # This does not pause the workflows depending on the integration: that needs
-        # the workflow layer, which cannot be imported from inside this wrapper. The
+        # This does not pause the tasks depending on the integration: that needs
+        # the task layer, which cannot be imported from inside this wrapper. The
         # connection webhook is what pauses them, off the same dead account.
         selection = run_metadata.composio_account
         message = self._run_on_loop(

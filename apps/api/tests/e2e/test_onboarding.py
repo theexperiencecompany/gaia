@@ -263,11 +263,10 @@ class _Externals:
     tells: list[Tell] = field(default_factory=list)
     conversations_deleted: list[str] = field(default_factory=list)
     demo_conversations: int = 0
-    todos_purged: int = 0
     memories_cleared: int = 0
     integrations_connected: list[str] = field(default_factory=list)
     disconnected: list[str] = field(default_factory=list)
-    #: users whose daily brief and weekly digest workflows were provisioned
+    #: users whose daily brief and weekly digest were provisioned
     briefings_provisioned: list[str] = field(default_factory=list)
 
 
@@ -382,10 +381,6 @@ def _enter_persistence_patches(stack: ExitStack, users: _UserStore, externals: _
         externals.briefings_provisioned.append(user_id)
         return []
 
-    todo_repo = AsyncMock()
-    todo_repo.delete_onboarding_todos.side_effect = lambda _uid: externals.todos_purged
-    todo_repo.list_onboarding_todos.return_value = []
-
     conversation_repo = AsyncMock()
 
     async def _delete_conversation(conversation_id: str, *, user_id: str) -> bool:
@@ -411,9 +406,6 @@ def _enter_persistence_patches(stack: ExitStack, users: _UserStore, externals: _
         patch("app.api.v1.endpoints.onboarding.user_repository", users),
         patch("app.services.oauth.oauth_service.user_repository", users),
         patch("app.services.onboarding.profile_card.user_repository", users),
-        patch(f"{SVC}.onboarding_service.todo_repository", todo_repo),
-        patch("app.api.v1.endpoints.onboarding.todo_repository", todo_repo),
-        patch("app.api.v1.endpoints.onboarding.workflow_repository", AsyncMock()),
         patch(f"{SVC}.onboarding_service.conversation_repository", conversation_repo),
         patch("app.services.conversation.seeding_utils.accept", side_effect=_log_notice),
         patch("app.services.conversation.seeding_utils.runtime_ports"),
@@ -424,10 +416,11 @@ def _enter_persistence_patches(stack: ExitStack, users: _UserStore, externals: _
         patch(f"{SVC}.onboarding_service.user_integration_repository", integrations_repo),
         patch(f"{SVC}.onboarding_service.memory_engine", memory),
         patch(f"{SVC}.onboarding_service.disconnect_integration", _disconnect),
-        patch(f"{SVC}.onboarding_service.provision_briefing_workflows", _provision_briefings),
+        patch(f"{SVC}.onboarding_service.provision_briefing_tasks", _provision_briefings),
         patch("app.services.user_timezone.user_repository", users),
-        # No briefing workflows exist before provisioning, so a timezone moves nothing.
+        # No briefs exist before provisioning, so a timezone moves nothing.
         patch("app.services.user_timezone.resync_briefing_schedules", AsyncMock()),
+        patch("app.services.user_timezone.follow_the_user", AsyncMock()),
     ):
         stack.enter_context(patcher)
 
@@ -870,7 +863,6 @@ class TestThePipelineDegrades:
 async def personalized(client: AsyncClient, arq_queue: ArqRedis, externals: _Externals) -> None:
     externals.integrations_connected = ["slack", "notion"]
     externals.memories_cleared = 7
-    externals.todos_purged = 3
     externals.demo_conversations = 2
     externals.inbox = [_gmail_message(i) for i in range(4)]
     externals.sent_emails = [_sent_email(i) for i in range(8)]
@@ -921,7 +913,6 @@ class TestResettingOnboarding:
         """The counts are what the reset screen shows back to the user."""
         body = (await client.post(RESET)).json()
 
-        assert body["todos_deleted"] == 3
         assert body["demo_conversations_deleted"] == 2
         assert body["integrations_disconnected"] == 2
         assert body["memories_cleared"] == 7

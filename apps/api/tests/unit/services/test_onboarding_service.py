@@ -164,7 +164,7 @@ def store_timezone() -> Iterator[AsyncMock]:
 @pytest.fixture(autouse=True)
 def provision() -> Iterator[AsyncMock]:
     """Stub briefing provisioning; the tests that care assert on it."""
-    with patch(f"{SERVICE}.provision_briefing_workflows", AsyncMock(return_value=[])) as mock:
+    with patch(f"{SERVICE}.provision_briefing_tasks", AsyncMock(return_value=[])) as mock:
         yield mock
 
 
@@ -237,7 +237,7 @@ class TestCompleteOnboarding:
 
         assert result.user_id == sample_user_id
 
-    async def test_a_new_user_gets_the_briefing_workflows(
+    async def test_a_new_user_gets_the_briefs(
         self,
         mock_repo: MagicMock,
         provision: AsyncMock,
@@ -261,7 +261,7 @@ class TestCompleteOnboarding:
         result = await complete_onboarding(sample_user_id, sample_onboarding_request)
 
         assert (
-            persisting_repo.complete_onboarding.await_args.kwargs["phase"]
+            last_await(persisting_repo.complete_onboarding).kwargs["phase"]
             == OnboardingPhase.COMPLETED
         )
         assert result.onboarding.phase == OnboardingPhase.COMPLETED.value
@@ -274,7 +274,7 @@ class TestCompleteOnboarding:
         sample_onboarding_request: OnboardingRequest,
         sample_user: UserDocument,
     ) -> None:
-        """The pipeline and starter todo are now earned only by connecting Gmail."""
+        """The pipeline is now earned only by connecting Gmail."""
         mock_repo.complete_onboarding.return_value = sample_user
 
         await complete_onboarding(sample_user_id, sample_onboarding_request)
@@ -376,7 +376,7 @@ class TestCompleteOnboarding:
         with patch(f"{SERVICE}.seed_first_conversation", AsyncMock(return_value="conv-1")) as seed:
             await complete_onboarding(sample_user_id, sample_onboarding_request)
 
-        assert no_llm_question.await_args.args[2] == "telegram"
+        assert last_await(no_llm_question).args[2] == "telegram"
         assert "I'm on your Telegram too." in last_await(seed).args[1].lines[1]
 
     async def test_a_failed_seed_still_completes_onboarding(
@@ -550,7 +550,7 @@ class TestCompleteOnboarding:
     ) -> None:
         mock_repo.complete_onboarding.return_value = None
         mock_repo.get.return_value = sample_user
-        provision.side_effect = RuntimeError("workflow store down")
+        provision.side_effect = RuntimeError("database down")
 
         with pytest.raises(HTTPException) as exc_info:
             await complete_onboarding(sample_user_id, sample_onboarding_request)
@@ -692,14 +692,8 @@ class TestResetOnboarding:
         async def _delete_demos(user_id: str) -> int:
             return 3 if user_id == sample_user_id else 0
 
-        async def _delete_todos(user_id: str) -> int:
-            return 2 if user_id == sample_user_id else 0
-
         conversations.delete.side_effect = _delete
         conversations.delete_onboarding_demos.side_effect = _delete_demos
-
-        todos = AsyncMock()
-        todos.delete_onboarding_todos.side_effect = _delete_todos
 
         integrations = AsyncMock()
         integrations.list_for_user.return_value = []
@@ -709,7 +703,6 @@ class TestResetOnboarding:
 
         with (
             patch(f"{SERVICE}.conversation_repository", conversations),
-            patch(f"{SERVICE}.todo_repository", todos),
             patch(f"{SERVICE}.user_integration_repository", integrations),
             patch(f"{SERVICE}.memory_engine", memory),
             patch(f"{SERVICE}.abort_active_intelligence_job", new_callable=AsyncMock),
@@ -732,7 +725,6 @@ class TestResetOnboarding:
 
         assert deleted_conversations == ["conv-legacy", "conv-holo"]
         assert counts.conversation_deleted == 2
-        assert counts.todos_deleted == 2
         assert counts.demo_conversations_deleted == 3
         mock_repo.reset_onboarding.assert_awaited_once_with(sample_user_id)
 
@@ -749,7 +741,6 @@ class TestResetOnboarding:
         memory.delete_all.return_value = 3
         with (
             patch(f"{SERVICE}.conversation_repository", AsyncMock()),
-            patch(f"{SERVICE}.todo_repository", AsyncMock()),
             patch(f"{SERVICE}.user_integration_repository", integrations),
             patch(f"{SERVICE}.memory_engine", memory),
             patch(f"{SERVICE}.abort_active_intelligence_job", new_callable=AsyncMock),
@@ -770,7 +761,6 @@ class TestResetOnboarding:
         memory = AsyncMock()
         with (
             patch(f"{SERVICE}.conversation_repository", AsyncMock()),
-            patch(f"{SERVICE}.todo_repository", AsyncMock()),
             patch(f"{SERVICE}.user_integration_repository", integrations),
             patch(f"{SERVICE}.memory_engine", memory),
             patch(f"{SERVICE}.abort_active_intelligence_job", new_callable=AsyncMock),
@@ -836,53 +826,6 @@ class TestResetOnboarding:
         assert deleted_conversations == ["conv-holo"]
         assert counts.conversation_deleted == 1
 
-    async def test_the_legacy_suggested_workflows_are_deleted_through_the_service(
-        self,
-        mock_repo: MagicMock,
-        deleted_conversations: list[str],
-        sample_user_id: str,
-    ) -> None:
-        """Pre-relocation workflows carry scheduled executions and Composio triggers that only the service teardown unwinds."""
-        mock_repo.get.return_value = _completed_user(
-            sample_user_id, suggested_workflows=["wf-1", "wf-2"]
-        )
-
-        with patch(f"{SERVICE}.WorkflowService.delete_workflow", AsyncMock(return_value=True)) as d:
-            counts = await reset_onboarding(sample_user_id)
-
-        assert [c.args for c in d.await_args_list] == [
-            ("wf-1", sample_user_id),
-            ("wf-2", sample_user_id),
-        ]
-        assert counts.workflows_deleted == 2
-
-    async def test_a_failed_workflow_delete_is_reported_with_its_cause(
-        self,
-        mock_repo: MagicMock,
-        deleted_conversations: list[str],
-        sample_user_id: str,
-    ) -> None:
-        """The reset still reports success, so this warning is the only sign the workflow is still live."""
-        mock_repo.get.return_value = _completed_user(sample_user_id, suggested_workflows=["wf-1"])
-
-        with (
-            patch(
-                f"{SERVICE}.WorkflowService.delete_workflow",
-                AsyncMock(side_effect=RuntimeError("composio down")),
-            ),
-            patch(f"{SERVICE}.log") as log,
-        ):
-            counts = await reset_onboarding(sample_user_id)
-
-        assert counts.workflows_deleted == 0
-        log.warning.assert_called_once_with(
-            f"{LogTag.ONBOARDING} reset_onboarding failed to delete workflow",
-            wf_id="wf-1",
-            error="composio down",
-            error_type="RuntimeError",
-            user_id=sample_user_id,
-        )
-
     async def test_a_missing_user_is_a_404_that_says_so(
         self, mock_repo: MagicMock, sample_user_id: str
     ) -> None:
@@ -893,22 +836,6 @@ class TestResetOnboarding:
 
         assert exc_info.value.status_code == 404
         assert exc_info.value.detail == "User not found"
-
-    async def test_a_failed_todo_delete_fails_the_reset_and_leaves_onboarding_done(
-        self,
-        mock_repo: MagicMock,
-        deleted_conversations: list[str],
-        sample_user_id: str,
-    ) -> None:
-        """A failed delete once counted as zero and reported success, so the seeded todos outlived the reset."""
-        mock_repo.get.return_value = _completed_user(sample_user_id)
-
-        with patch(f"{SERVICE}.todo_repository") as todos:
-            todos.delete_onboarding_todos = AsyncMock(side_effect=RuntimeError("db down"))
-            with pytest.raises(RuntimeError, match="db down"):
-                await reset_onboarding(sample_user_id)
-
-        mock_repo.reset_onboarding.assert_not_awaited()
 
     async def test_a_failed_abort_is_reported_with_its_cause(
         self,
@@ -1337,7 +1264,7 @@ class TestSaveOnboardingAnswers:
         ):
             await save_onboarding_answers(sample_user_id, answers)
 
-        step = mock_repo.record_onboarding_step.await_args.args[1]
+        step = last_await(mock_repo.record_onboarding_step).args[1]
         assert step is OnboardingStep.QUESTIONS_ANSWERED
         assert capture.call_args.args[1] == OnboardingPhaseCompleted(
             phase=OnboardingStep.QUESTIONS_ANSWERED,
@@ -1362,7 +1289,7 @@ class TestSaveOnboardingAnswers:
         ):
             await save_onboarding_answers(sample_user_id, answers)
 
-        stored = mock_repo.update_onboarding_preferences.await_args.args[1]
+        stored = last_await(mock_repo.update_onboarding_preferences).args[1]
         assert stored.heard_from is HeardFrom.REDDIT
         assert capture.call_args.args[1].heard_from is HeardFrom.REDDIT
         identify.assert_called_once_with(UserId(sample_user_id), {"heard_from": "reddit"})
@@ -1379,7 +1306,7 @@ class TestSaveOnboardingAnswers:
         with patch(f"{SERVICE}.spawn_background_task"), patch(f"{SERVICE}.capture"):
             await save_onboarding_answers(sample_user_id, answers)
 
-        stored = mock_repo.update_onboarding_preferences.await_args.args[1]
+        stored = last_await(mock_repo.update_onboarding_preferences).args[1]
         assert "heard_from" not in stored.model_dump(exclude_unset=True)
 
     @pytest.mark.regression
@@ -1394,7 +1321,7 @@ class TestSaveOnboardingAnswers:
         with patch(f"{SERVICE}.spawn_background_task"), patch(f"{SERVICE}.capture"):
             await save_onboarding_answers(sample_user_id, answers)
 
-        stored = mock_repo.update_onboarding_preferences.await_args.args[1]
+        stored = last_await(mock_repo.update_onboarding_preferences).args[1]
         assert stored.model_dump(exclude_unset=True) == {
             "profession": "founder",
             "needs": [OnboardingNeed.INBOX],
@@ -1437,7 +1364,7 @@ class TestSaveOnboardingAnswers:
         ):
             await save_onboarding_answers(sample_user_id, answers)
 
-        written_for, written = mock_repo.update_onboarding_preferences.await_args.args
+        written_for, written = last_await(mock_repo.update_onboarding_preferences).args
         assert written_for == sample_user_id
         assert (written.profession, written.needs, written.other_need, written.language) == (
             "founder",
@@ -1445,7 +1372,7 @@ class TestSaveOnboardingAnswers:
             "chasing invoices",
             "de",
         )
-        assert mock_repo.record_onboarding_step.await_args.args[0] == sample_user_id
+        assert last_await(mock_repo.record_onboarding_step).args[0] == sample_user_id
 
     async def test_a_missing_user_is_a_404_and_stamps_nothing(
         self, mock_repo: MagicMock, sample_user_id: str
@@ -1470,7 +1397,7 @@ class TestRecordOnboardingStep:
         with patch(f"{SERVICE}.capture") as capture:
             assert await record_onboarding_step(sample_user_id, OnboardingStep.PAYWALL_REACHED)
 
-        _, _, reached_at = mock_repo.record_onboarding_step.await_args.args
+        _, _, reached_at = last_await(mock_repo.record_onboarding_step).args
         capture.assert_called_once_with(
             UserId(sample_user_id),
             OnboardingPhaseCompleted(phase=OnboardingStep.PAYWALL_REACHED),
@@ -1699,7 +1626,7 @@ class TestCompleteOnboardingExactKwargs:
         )
         await complete_onboarding(sample_user_id, request)
 
-        kwargs = mock_repo.complete_onboarding.await_args.kwargs
+        kwargs = last_await(mock_repo.complete_onboarding).kwargs
         assert kwargs["preferences"] == OnboardingPreferences(
             profession="Engineer",
             needs=[OnboardingNeed.MORNINGS],

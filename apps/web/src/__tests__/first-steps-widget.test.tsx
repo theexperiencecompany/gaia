@@ -6,7 +6,13 @@
  */
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const fetchFirstSteps = vi.fn();
@@ -43,6 +49,7 @@ vi.mock("@/lib/toast", () => ({
 }));
 
 import { FirstStepsWidget } from "@/features/first-steps/components/FirstStepsWidget";
+import { useLayoutStore } from "@/stores/layoutStore";
 import type { FirstStepsResponse } from "@/types/features/firstStepsTypes";
 
 const TWO_DONE: FirstStepsResponse = {
@@ -51,7 +58,7 @@ const TWO_DONE: FirstStepsResponse = {
     { key: "say_hi", done: true },
     { key: "connect_integration", done: true },
     { key: "link_platform", done: false },
-    { key: "create_workflow", done: false },
+    { key: "hand_over_task", done: false },
   ],
 };
 
@@ -83,7 +90,7 @@ describe("FirstStepsWidget", () => {
   // rather than unmounting — inert removes them from the accessibility tree,
   // so role queries (not DOM presence) are the honest "hidden" check.
   const reachableSteps = () =>
-    screen.queryAllByRole("button", { name: /^(Say hi|Connect|Link|Create)/ });
+    screen.queryAllByRole("button", { name: /^(Say hi|Connect|Link|Hand)/ });
 
   it("shows no progress bar while expanded — the rows are the progress", async () => {
     renderWidget();
@@ -165,5 +172,17 @@ describe("FirstStepsWidget", () => {
       ).toEqual(["success"]),
     );
     expect(screen.queryByText("First steps")).toBeNull();
+  });
+
+  it("gives way to an open panel, whose actions sit under it, and comes back", async () => {
+    pathname = "/tasks";
+    renderWidget();
+    await screen.findByText("First steps");
+
+    act(() => useLayoutStore.getState().openRightSidebar("sidebar"));
+    expect(screen.queryByText("First steps")).toBeNull();
+
+    act(() => useLayoutStore.getState().closeRightSidebar());
+    expect(screen.getByText("First steps")).toBeTruthy();
   });
 });

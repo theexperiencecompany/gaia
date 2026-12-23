@@ -23,7 +23,7 @@ def _overdue_repeat(state: ItemState) -> BriefCandidate:
         memory=SignalMemoryDocument(
             user_id="u",
             integration_id="gaia",
-            external_id="todo:1",
+            external_id="task:1",
             times_shown=2,
             last_shown=datetime(2026, 11, 10, 9, tzinfo=UTC),
         ),

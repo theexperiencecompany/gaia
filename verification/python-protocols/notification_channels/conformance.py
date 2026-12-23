@@ -16,7 +16,7 @@ from harness.interleave import ConformanceError, Scheduler, current_actor, follo
 from harness.traces import Behaviour, Step
 
 from app.constants.notifications import NotificationChannel, NotificationKind
-from app.models.notification.details_models import TodoNotification
+from app.models.notification.details_models import TaskNotification
 from app.models.notification.notification_models import (
     ChannelConfig,
     ChannelDeliveryStatus,
@@ -50,7 +50,7 @@ def _request() -> NotificationRequest:
             ChannelConfig(channel_type=CHAT, enabled=True, priority=2),
         ],
         content=NotificationContent(title="Reminder", body="Stand up"),
-        details=TodoNotification(kind=NotificationKind.TODO, todo_id="todo-1"),
+        details=TaskNotification(kind=NotificationKind.TASK, task_id="task-1"),
     )
 
 

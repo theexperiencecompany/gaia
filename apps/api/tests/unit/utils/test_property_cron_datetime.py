@@ -19,12 +19,7 @@ from datetime import UTC, datetime
 from hypothesis import example, given, settings, strategies as st
 import pytest
 
-from app.utils.cron_utils import (
-    COMMON_CRON_EXPRESSIONS,
-    CronError,
-    calculate_next_occurrences,
-    get_next_run_time,
-)
+from app.utils.cron_utils import CronError, get_next_run_time
 from app.utils.schedule import schedule_rejection
 from app.utils.timezone import Timezone
 
@@ -134,28 +129,3 @@ class TestScheduleRejection:
             raise AssertionError(f"schedule_rejection raised on {s!r}: {e!r}") from e
         if rejection is None:
             assert get_next_run_time(s, datetime(2026, 1, 1, tzinfo=UTC)).tzinfo is UTC
-
-
-class TestCalculateNextOccurrences:
-    @settings(deadline=None)
-    @given(
-        cron_expr=st.sampled_from(list(COMMON_CRON_EXPRESSIONS.values())),
-        count=st.integers(1, 12),
-        base_time=AWARE_UTC_DATETIMES,
-    )
-    def test_occurrences_are_counted_ordered_and_aware_utc(
-        self, cron_expr: str, count: int, base_time: datetime
-    ) -> None:
-        occurrences = calculate_next_occurrences(cron_expr, count, base_time)
-        assert len(occurrences) == count
-        for i, occurrence in enumerate(occurrences):
-            assert occurrence.tzinfo is UTC
-            assert occurrence > base_time
-            if i > 0:
-                assert occurrences[i - 1] < occurrence
-
-    @settings(deadline=None)
-    @given(cron_expr=st.sampled_from(list(COMMON_CRON_EXPRESSIONS.values())))
-    def test_non_positive_count_returns_empty(self, cron_expr: str) -> None:
-        assert calculate_next_occurrences(cron_expr, 0, datetime(2026, 1, 1, tzinfo=UTC)) == []
-        assert calculate_next_occurrences(cron_expr, -3, datetime(2026, 1, 1, tzinfo=UTC)) == []

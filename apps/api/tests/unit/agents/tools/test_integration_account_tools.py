@@ -46,7 +46,7 @@ class Seams:
     save: AsyncMock
     name: AsyncMock
     capture: MagicMock
-    workflow_triggers: AsyncMock
+    listeners_moved: AsyncMock
     revoke: AsyncMock
     disconnect_all: AsyncMock
     disconnect_one_connection: AsyncMock
@@ -72,28 +72,26 @@ def seams() -> Iterator[Seams]:
         patch(f"{LIFECYCLE}.save_accounts", AsyncMock(side_effect=_persist)) as save,
         patch(f"{LIFECYCLE}.set_account_nickname", AsyncMock()) as name,
         patch(f"{LIFECYCLE}.capture") as capture,
-        patch(f"{LIFECYCLE}.TriggerService") as trigger_service,
-        patch(f"{LIFECYCLE}.resync_subscriptions_for_trigger_names", AsyncMock()),
+        patch(f"{LIFECYCLE}.primary_changed", AsyncMock()) as moved,
         patch(f"{LIFECYCLE}.get_composio_service") as composio,
         patch(f"{LIFECYCLE}.disconnect_integration", AsyncMock()) as disconnect_all,
         patch(
             f"{TOOLS}.integration_connection_service.disconnect_integration", AsyncMock()
         ) as disconnect_one_connection,
         patch(f"{TOOLS}.capture") as tool_capture,
-        patch(f"{LIFECYCLE}.end_watches_for_removed_account", AsyncMock()) as end_watches,
+        patch(f"{LIFECYCLE}.account_removed", AsyncMock()) as end_watches,
         patch("app.agents.tools.core.mutations.log"),
     ):
         name.side_effect = lambda _u, _i, account_id, nickname: with_nickname(
             get_record.return_value, account_id, nickname
         )
-        trigger_service.resync_user_workflow_triggers = AsyncMock()
         composio.return_value.delete_connected_account = AsyncMock()
         yield Seams(
             get_record=get_record,
             save=save,
             name=name,
             capture=capture,
-            workflow_triggers=trigger_service.resync_user_workflow_triggers,
+            listeners_moved=moved,
             revoke=composio.return_value.delete_connected_account,
             disconnect_all=disconnect_all,
             disconnect_one_connection=disconnect_one_connection,
@@ -227,7 +225,7 @@ class TestSetPrimaryIntegrationAccount:
         seams.save.assert_awaited_once_with(
             USER_ID, "googlecalendar", seams.get_record.return_value.accounts, "ca_2"
         )
-        seams.workflow_triggers.assert_awaited_once()
+        seams.listeners_moved.assert_awaited_once()
         seams.name.assert_not_awaited()
 
     async def test_an_expired_account_cannot_become_primary(self, seams: Seams) -> None:

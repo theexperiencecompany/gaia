@@ -14,7 +14,7 @@ class TriggerRegistry:
     """Registry for trigger handlers.
 
     Handlers are registered by trigger names and event types,
-    allowing efficient lookup for both workflow creation and webhook processing.
+    allowing efficient lookup for both task creation and webhook processing.
     """
 
     def __init__(self) -> None:

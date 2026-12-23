@@ -58,7 +58,6 @@ export const NewChatLayout: React.FC<NewChatLayoutProps> = ({
             setShowUseCases={setShowUseCases}
             options={{
               showDescriptionAsTooltip: true,
-              hideUserWorkflows: false,
             }}
             columns={3}
           />

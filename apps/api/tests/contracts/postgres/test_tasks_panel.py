@@ -1,0 +1,135 @@
+"""What the task panel sends and shows, against real Postgres: answers, the chat, and an event's own settings."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from unittest.mock import AsyncMock, patch
+
+import pytest
+from sqlalchemy.ext.asyncio import AsyncEngine
+from tests.contracts.postgres.conftest import MakeUser
+
+from app.constants.tasks import TASKS_CHANGED_EVENT, TaskNeed, TaskState
+from app.models.agent_config import AgentConfigurableView
+from app.models.task_models import RunResult
+from app.schemas.tasks import TaskCreateRequest, TaskDetailResponse
+from app.services.question_service import ask_question
+from app.services.tasks import reading, talking, templates, writing
+from app.services.tasks.engine.finishing import finish
+from app.services.tasks.engine.starting import run_now, start_due
+from app.utils.errors import AppError
+
+ME = "6812f0b3c9a14e2b7d5a9b01"
+OTHER = "6812f0b3c9a14e2b7d5a9b02"
+KOLKATA = "Asia/Kolkata"
+
+
+@pytest.fixture
+async def db(pg_engine: AsyncEngine, make_user: MakeUser) -> AsyncEngine:
+    for user in (ME, OTHER):
+        await make_user(user)
+    return pg_engine
+
+
+@pytest.fixture(autouse=True)
+def announced() -> Iterator[AsyncMock]:
+    with patch(
+        "app.services.tasks.keeping_up.websocket_manager.announce", new_callable=AsyncMock
+    ) as announce:
+        yield announce
+
+
+async def _make(**fields: object) -> TaskDetailResponse:
+    request = TaskCreateRequest.model_validate(
+        {"title": "Book the flights", "assignee": "gaia", "body": "Find cheap ones", **fields}
+    )
+    task = await writing.create_task(ME, request, KOLKATA)
+    return await reading.get_task(ME, task.id)
+
+
+async def _ask(task_id: str) -> None:
+    asked = await ask_question(
+        AgentConfigurableView(
+            execution_mode="background",
+            task_run_id="run",
+            active_task_id=task_id,
+            conversation_id=await talking.open_chat(ME, task_id),
+            user_id=ME,
+        ),
+        ME,
+        "Window or aisle?",
+        about="the seat",
+        choices=("Window", "Aisle"),
+    )
+    assert asked is not None
+
+
+async def test_an_answer_from_the_panel_closes_the_question_and_starts_the_next_run(
+    db: AsyncEngine,
+) -> None:
+    task = await _make()
+    await _ask(task.id)
+    waiting = await reading.get_task(ME, task.id)
+    assert waiting.needs is TaskNeed.QUESTION
+    assert waiting.ask is not None
+    assert (waiting.ask.prompt, waiting.ask.choices) == ("Window or aisle?", ["Window", "Aisle"])
+
+    await talking.answer(ME, task.id, "Aisle")
+
+    assert (await reading.get_task(ME, task.id)).ask is None
+    assert await start_due(datetime.now(UTC)) == 1
+    assert (await reading.get_task(ME, task.id)).state is TaskState.RUNNING
+
+
+async def test_a_second_answer_is_refused_and_starts_nothing(db: AsyncEngine) -> None:
+    task = await _make()
+    await _ask(task.id)
+    await talking.answer(ME, task.id, "Aisle")
+
+    with pytest.raises(AppError, match="isn't waiting for an answer") as refused:
+        await talking.answer(ME, task.id, "Window")
+
+    assert refused.value.status_code == 409
+    assert await start_due(datetime.now(UTC)) == 1
+    assert await start_due(datetime.now(UTC)) == 0
+
+
+async def test_nobody_answers_or_opens_someone_elses_task(db: AsyncEngine) -> None:
+    task = await _make()
+    await _ask(task.id)
+    for attempt in (talking.answer(OTHER, task.id, "Aisle"), talking.open_chat(OTHER, task.id)):
+        with pytest.raises(AppError, match="doesn't exist"):
+            await attempt
+    assert (await reading.get_task(ME, task.id)).needs is TaskNeed.QUESTION
+
+
+async def test_a_task_has_one_chat_however_often_it_is_opened(db: AsyncEngine) -> None:
+    task = await _make()
+    assert task.conversation_id is None
+    first = await talking.open_chat(ME, task.id)
+    assert await talking.open_chat(ME, task.id) == first
+    assert (await reading.get_task(ME, task.id)).conversation_id == first
+
+
+async def test_the_panel_knows_whether_a_copy_is_on_explore(db: AsyncEngine) -> None:
+    task = await _make()
+    assert not task.is_published
+    await templates.publish(ME, task.id)
+    assert (await reading.get_task(ME, task.id)).is_published
+    await templates.unpublish(ME, task.id)
+    assert not (await reading.get_task(ME, task.id)).is_published
+
+
+async def test_open_pages_hear_when_a_run_starts_and_when_it_ends(
+    db: AsyncEngine, announced: AsyncMock
+) -> None:
+    task = await _make()
+    announced.reset_mock()
+
+    run = await run_now(ME, task.id, datetime.now(UTC))
+    announced.assert_awaited_once_with(ME, {"type": TASKS_CHANGED_EVENT})
+
+    announced.reset_mock()
+    await finish(run, RunResult(status="success", summary="Done"), datetime.now(UTC))
+    announced.assert_awaited_with(ME, {"type": TASKS_CHANGED_EVENT})

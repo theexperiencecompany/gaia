@@ -109,7 +109,7 @@ def attempt_messages(
 ) -> list[AnyMessage]:
     """Render context and batch in seq order; a Stop the thread already records is not said twice.
 
-    said maps a user message's or a workflow fire's id to what the model reads for it.
+    said maps a user message's or a task run's id to what the model reads for it.
     """
     ordered = sorted([*context, *batch.waking], key=lambda logged: logged.seq)
     return [

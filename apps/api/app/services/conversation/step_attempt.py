@@ -24,7 +24,6 @@ from app.models.conversation_log_models import (
     Batch,
     CommitReason,
     LoggedEntry,
-    MergeGroup,
     Notice,
     Reply,
     ReplySettled,
@@ -34,7 +33,6 @@ from app.models.conversation_log_models import (
     UserMessage,
     VisibleEntry,
     WaitMet,
-    WakingEntry,
     WorkFinished,
     WorkflowFired,
     WorkStarted,
@@ -49,7 +47,7 @@ from app.services.conversation.screen import handoff_call_id
 from app.services.conversation.step_view import StepView
 from app.services.conversation.tool_cards import fold_cards
 from app.services.conversation.tool_timeline import tool_timeline
-from app.services.conversation.verdict import merge_group, quote_target
+from app.services.conversation.verdict import quote_target
 from app.utils.file_links import FileLinks
 from shared.py.conversation_wire import (
     CardsDelta,
@@ -153,11 +151,6 @@ class Attempt:
         return self.progress.reason if self.progress is not None else None
 
     @property
-    def group(self) -> MergeGroup:
-        """Return the merge group of the attempt's inputs."""
-        return merge_group(waking_entry(self.batch.waking[0]))
-
-    @property
     def through(self) -> int:
         """Return the newest seq below which every handed input is answered once covers settle."""
         return watermark(
@@ -170,13 +163,6 @@ class Attempt:
     def unanswered(self) -> tuple[LoggedEntry, ...]:
         """Return the handed inputs no settled segment answered yet."""
         return tuple(logged for logged in self.handed if logged.seq not in self.answered_seqs)
-
-
-def waking_entry(logged: LoggedEntry) -> WakingEntry:
-    entry = logged.entry
-    if isinstance(entry, UserMessage | WorkflowFired | WorkFinished | WaitMet):
-        return entry
-    raise TypeError(f"seq {logged.seq} is a {entry.kind}, not a waking entry")
 
 
 def reply_deltas(

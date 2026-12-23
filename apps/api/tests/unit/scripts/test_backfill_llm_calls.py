@@ -199,7 +199,7 @@ class TestDocument:
 
         assert doc.duration_ms is None
         assert doc.job_id is None
-        assert doc.workflow_execution_id is None
+        assert doc.task_run_id is None
 
 
 class TestWindow:

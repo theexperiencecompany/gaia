@@ -11,7 +11,6 @@ import type {
   ReplyToMessageData,
   SelectedCalendarEventData,
 } from "@/stores/composerStore.types";
-import type { WorkflowData } from "@/types/features/workflowTypes";
 import type { FileData } from "@/types/shared/fileTypes";
 
 // Optimistic message for new conversations (before conversation ID is assigned)
@@ -26,8 +25,6 @@ export interface OptimisticMessage {
   fileData?: FileData[];
   toolName?: string | null;
   toolCategory?: string | null;
-  workflowId?: string | null;
-  selectedWorkflow?: WorkflowData | null;
   selectedCalendarEvent?: SelectedCalendarEventData | null;
   replyToMessage?: ReplyToMessageData | null;
   metadata?: Record<string, unknown>;

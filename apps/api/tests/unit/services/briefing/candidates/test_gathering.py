@@ -8,18 +8,17 @@ from unittest.mock import AsyncMock
 from zoneinfo import ZoneInfo
 
 import pytest
-from tests.factories import make_user_id, stable_object_id
+from tests.factories import make_brief_task, make_user_id, stable_object_id
 from tests.helpers import captured_wide_event, last_await
 
 from app.constants.briefing import BriefAction, BriefItemSource
 from app.constants.integrations import ReadReason
-from app.constants.todos import GAIA_TRACKED_LABEL, NEEDS_REPLY_LABEL, WaitingOn
+from app.constants.task_work import WaitingOn
+from app.constants.tasks import TaskFlag
 from app.db.repositories.approval_ledger import approval_ledger_repository
-from app.db.repositories.reminders import reminder_repository
 from app.db.repositories.signal_memory import signal_memory_repository
-from app.db.repositories.todos import todo_repository
-from app.db.repositories.workflow_executions import workflow_executions_repository
-from app.db.repositories.workflows import workflow_repository
+from app.db.repositories.task_runs import task_run_repository
+from app.db.repositories.tasks import task_repository
 from app.models import scout_models
 from app.models.brief_candidate_models import (
     BriefCandidate,
@@ -32,6 +31,8 @@ from app.models.brief_candidate_models import (
 from app.models.brief_item_models import ItemState
 from app.models.brief_models import PendingBriefItemDocument
 from app.models.brief_payload_models import BriefingEvent, UnreadSource
+from app.models.brief_task_models import BriefTask
+from app.models.external_ref_models import ExternalRef, ExternalRefSource
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.scout_models import (
     RememberedSignal,
@@ -43,7 +44,6 @@ from app.models.scout_models import (
     SignalImportance,
     SignalMemoryDocument,
 )
-from app.models.todo_models import ExternalRef, ExternalRefSource, TodoDocument
 from app.services.briefing.candidates import pool as candidates_pool
 from app.services.briefing.candidates.memory import sighting
 from app.services.briefing.candidates.pool import (
@@ -56,7 +56,7 @@ from app.services.briefing.clock import UserClock
 from app.services.briefing.fact_pool.render import stands_part
 from app.services.briefing.scouts.service import ScoutSignals
 from app.services.briefing.work import TrackedWork
-from app.services.todos.inbox_desk import INBOX_DESK_REF
+from app.services.tasks.desk import INBOX_DESK_REF
 
 USER_ID = make_user_id()
 NOW = datetime(2026, 11, 11, 2, 30, tzinfo=UTC)
@@ -85,26 +85,21 @@ def memory(monkeypatch: pytest.MonkeyPatch) -> dict[str, AsyncMock]:
 def quiet_stores(monkeypatch: pytest.MonkeyPatch) -> None:
     for owner, name in (
         (approval_ledger_repository, "list_pending_for_user"),
-        (reminder_repository, "find_scheduled_between"),
-        (workflow_executions_repository, "list_since"),
-        (workflow_repository, "find_system_workflows"),
+        (task_run_repository, "of_user_since"),
     ):
         monkeypatch.setattr(owner, name, AsyncMock(return_value=[]))
-    monkeypatch.setattr(
-        todo_repository, "find_latest_by_external_ref", AsyncMock(return_value=None)
-    )
+    monkeypatch.setattr(task_repository, "latest_about", AsyncMock(return_value=None))
     monkeypatch.setattr(
         candidates_pool, "get_connected_integration_ids", AsyncMock(return_value=[])
     )
 
 
-def _thread_todo(thread_id: str, title: str) -> TodoDocument:
-    return TodoDocument(
+def _thread_todo(thread_id: str, title: str) -> BriefTask:
+    return make_brief_task(
+        title,
+        "gaia-tracked",
+        TaskFlag.NEEDS_REPLY,
         id=stable_object_id(f"todo-{thread_id}"),
-        user_id=USER_ID,
-        title=title,
-        description="Maya asked for sign-off on the revised preference",
-        labels=[GAIA_TRACKED_LABEL, NEEDS_REPLY_LABEL],
         external_ref=ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id=thread_id),
     )
 
@@ -133,7 +128,7 @@ def _scouts(*remembered: RememberedSignal) -> ScoutSignals:
 
 
 async def _gathered(
-    work: TrackedWork, scouts: ScoutSignals, open_own: list[TodoDocument] | None = None
+    work: TrackedWork, scouts: ScoutSignals, open_own: list[BriefTask] | None = None
 ) -> GatheredCandidates:
     sources = CandidateSources(work, scouts, [], CLOCK.day_start(days_ago=-1), open_own or [])
     return await gather_candidates(USER_ID, CLOCK, NOW, NOW, sources)
@@ -244,15 +239,12 @@ class TestOwnTodosJoinThePool:
         self,
     ) -> None:
         midnight = datetime(2026, 11, 11, 18, 30, tzinfo=UTC)
-        own = TodoDocument(
+        own = make_brief_task(
+            "File the VAT return",
             id="05aad0d1fb78e0efe93f95d9",
-            user_id=USER_ID,
-            title="File the VAT return",
             due_date=NOW,
         )
-        tomorrow = TodoDocument(
-            id="759803c1e72c65671c43c898", user_id=USER_ID, title="Pay rent", due_date=midnight
-        )
+        tomorrow = make_brief_task("Pay rent", id="759803c1e72c65671c43c898", due_date=midnight)
 
         gathered = await _gathered(TrackedWork(), _scouts(), [own, tomorrow])
 
@@ -265,9 +257,7 @@ class TestOwnTodosJoinThePool:
         )
 
     async def test_an_undated_own_todo_is_offered_with_no_due_date(self) -> None:
-        undated = TodoDocument(
-            id="54e23c8fdaca700d2064d50c", user_id=USER_ID, title="Sort the garage"
-        )
+        undated = make_brief_task("Sort the garage", id="54e23c8fdaca700d2064d50c")
 
         gathered = await _gathered(TrackedWork(), _scouts(), [undated])
 
@@ -280,13 +270,8 @@ class TestOwnTodosJoinThePool:
         )
 
 
-def _tracked(todo_id: str, title: str, label: str) -> TodoDocument:
-    return TodoDocument(
-        id=stable_object_id(todo_id),
-        user_id=USER_ID,
-        title=title,
-        labels=[GAIA_TRACKED_LABEL, label],
-    )
+def _tracked(todo_id: str, title: str, label: str) -> BriefTask:
+    return make_brief_task(title, "gaia-tracked", label, id=stable_object_id(todo_id))
 
 
 def _shown(
@@ -349,8 +334,8 @@ class TestWhatEarlierBriefsShowedIsNotNews:
     async def test_a_thing_shown_before_as_it_stands_is_a_repeat_and_no_news(
         self, memory: dict[str, AsyncMock]
     ) -> None:
-        approve = _tracked("628b49d96dcde97a430dd4f5", "Approve the MSA", NEEDS_REPLY_LABEL)
-        memory["find_for"].return_value = [_shown("todo:628b49d96dcde97a430dd4f5", "you", times=2)]
+        approve = _tracked("628b49d96dcde97a430dd4f5", "Approve the MSA", TaskFlag.NEEDS_REPLY)
+        memory["find_for"].return_value = [_shown("task:628b49d96dcde97a430dd4f5", "you", times=2)]
 
         gathered = await _gathered(TrackedWork(blocked=[approve]), _scouts())
 
@@ -358,20 +343,20 @@ class TestWhatEarlierBriefsShowedIsNotNews:
         assert candidate.is_repeat
         assert not gathered.has_news
         memory["find_for"].assert_awaited_once_with(
-            USER_ID, [Sighting(None, "todo:628b49d96dcde97a430dd4f5", "you")]
+            USER_ID, [Sighting(None, "task:628b49d96dcde97a430dd4f5", "you")]
         )
         memory["record_seen"].assert_awaited_once_with(
-            USER_ID, [Sighting(None, "todo:628b49d96dcde97a430dd4f5", "you")], NOW
+            USER_ID, [Sighting(None, "task:628b49d96dcde97a430dd4f5", "you")], NOW
         )
 
     async def test_a_thing_that_moved_since_is_news_again(
         self, memory: dict[str, AsyncMock]
     ) -> None:
-        memory["find_for"].return_value = [_shown("todo:628b49d96dcde97a430dd4f5", "gaia", times=3)]
+        memory["find_for"].return_value = [_shown("task:628b49d96dcde97a430dd4f5", "gaia", times=3)]
 
         gathered = await _gathered(
             TrackedWork(
-                blocked=[_tracked("628b49d96dcde97a430dd4f5", "Approve", NEEDS_REPLY_LABEL)]
+                blocked=[_tracked("628b49d96dcde97a430dd4f5", "Approve", TaskFlag.NEEDS_REPLY)]
             ),
             _scouts(),
         )
@@ -408,7 +393,7 @@ class TestWhatEarlierBriefsShowedIsNotNews:
         ]
 
     async def test_an_undated_own_todo_alone_is_no_news(self) -> None:
-        undated = TodoDocument(id="bb82030dbc2bcaba32a90bf2", user_id=USER_ID, title="Plan Q1")
+        undated = make_brief_task("Plan Q1", id="bb82030dbc2bcaba32a90bf2")
 
         gathered = await _gathered(TrackedWork(), _scouts(), [undated])
 
@@ -444,7 +429,7 @@ class TestWhereGaiaCanAct:
         work = TrackedWork(
             blocked=[
                 _thread_todo("t-maya", "Reply to Maya on the term sheet"),
-                _tracked("628b49d96dcde97a430dd4f5", "Approve the MSA", NEEDS_REPLY_LABEL),
+                _tracked("628b49d96dcde97a430dd4f5", "Approve the MSA", TaskFlag.NEEDS_REPLY),
             ]
         )
         events = [BriefingEvent(date="2026-11-11", start="15:00", title="Board call")]
@@ -469,11 +454,10 @@ class TestWhereGaiaCanAct:
 
 class TestGaiasOpenWorkJoinsThePool:
     async def test_when_gaia_looks_again_is_said_on_the_users_own_day(self) -> None:
-        later = TodoDocument(
+        later = make_brief_task(
+            "Chase the venue",
             id="82f3e9c695dc6b8d1b11818d",
-            user_id=USER_ID,
-            title="Chase the venue",
-            labels=[GAIA_TRACKED_LABEL],
+            labels=["gaia-tracked"],
             waiting_on=WaitingOn.TIME,
             scheduled_at=datetime(2026, 11, 11, 20, 0, tzinfo=UTC),
         )
@@ -582,9 +566,9 @@ class TestNothingIsDroppedByCount:
         assert "pool_capped" not in event.get("briefing", {})
 
     async def test_everything_gaia_finished_stays_beside_what_waits_on_the_user(self) -> None:
-        done = [_tracked(f"d{n}", f"Done {n}", NEEDS_REPLY_LABEL) for n in range(45)]
+        done = [_tracked(f"d{n}", f"Done {n}", TaskFlag.NEEDS_REPLY) for n in range(45)]
         work = TrackedWork(
-            blocked=[_tracked("w1", "Approve the MSA", NEEDS_REPLY_LABEL)], completed=done
+            blocked=[_tracked("w1", "Approve the MSA", TaskFlag.NEEDS_REPLY)], completed=done
         )
 
         gathered = await _gathered(work, _scouts())
@@ -668,8 +652,8 @@ class TestAHeldResultSayingWhatAnotherSaysIsFolded:
         return PendingBriefItemDocument(
             id=stable_object_id(held_id),
             user_id=USER_ID,
-            source=BriefItemSource.WORKFLOW,
-            workflow_id=f"wf-{held_id}",
+            source=BriefItemSource.TASK,
+            task_id=f"wf-{held_id}",
             source_title=title,
             conversation_id=f"conv-{held_id}",
             text=text,
@@ -679,7 +663,7 @@ class TestAHeldResultSayingWhatAnotherSaysIsFolded:
         self,
     ) -> None:
         approve = _tracked(
-            "628b49d96dcde97a430dd4f5", "Approve  the MSA: signed", NEEDS_REPLY_LABEL
+            "628b49d96dcde97a430dd4f5", "Approve  the MSA: signed", TaskFlag.NEEDS_REPLY
         )
         held = [
             self._held("8700b022eb25fef942c7391a", "approve the msa", "Signed"),
@@ -711,22 +695,18 @@ class TestAHeldResultSayingWhatAnotherSaysIsFolded:
         ]
 
 
-async def test_reminders_are_read_from_the_users_day_start_to_the_spans_end(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    find = AsyncMock(return_value=[])
-    monkeypatch.setattr(reminder_repository, "find_scheduled_between", find)
-    due_before = CLOCK.day_start(days_ago=-1)
+async def test_a_reminder_joins_only_from_the_users_day_start_to_the_spans_end() -> None:
+    start, end = CLOCK.day_start(), CLOCK.day_start(days_ago=-1)
+    reminders = [
+        make_brief_task("Last night", due_at=start - timedelta(minutes=1)),
+        make_brief_task("At midnight", due_at=start),
+        make_brief_task("Tomorrow", due_at=end),
+    ]
+    sources = CandidateSources(TrackedWork(), _scouts(), [], end, [], reminders=reminders)
 
-    await gather_candidates(
-        USER_ID,
-        CLOCK,
-        NOW,
-        NOW,
-        CandidateSources(TrackedWork(), _scouts(), [], due_before, []),
-    )
+    gathered = await gather_candidates(USER_ID, CLOCK, NOW, NOW, sources)
 
-    find.assert_awaited_once_with(USER_ID, CLOCK.day_start(), due_before)
+    assert [c.title for c in gathered.pool.values()] == ["At midnight"]
 
 
 async def test_approvals_are_read_for_the_user_and_one_a_tracked_todo_parked_on_is_left_to_it(
@@ -748,7 +728,7 @@ async def test_approvals_are_read_for_the_user_and_one_a_tracked_todo_parked_on_
         return_value=[ledger("ap_own", "628b49d96dcde97a430dd4f5"), ledger("ap_free", "t9")]
     )
     monkeypatch.setattr(approval_ledger_repository, "list_pending_for_user", pending)
-    approve = _tracked("628b49d96dcde97a430dd4f5", "Approve the MSA", NEEDS_REPLY_LABEL)
+    approve = _tracked("628b49d96dcde97a430dd4f5", "Approve the MSA", TaskFlag.NEEDS_REPLY)
 
     gathered = await _gathered(TrackedWork(blocked=[approve]), _scouts())
 
@@ -760,15 +740,12 @@ async def test_failed_runs_are_read_for_the_user_since_the_last_brief(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     since = datetime(2026, 11, 10, 2, 30, tzinfo=UTC)
-    system = AsyncMock(return_value=[])
     runs = AsyncMock(return_value=[])
-    monkeypatch.setattr(workflow_repository, "find_system_workflows", system)
-    monkeypatch.setattr(workflow_executions_repository, "list_since", runs)
+    monkeypatch.setattr(task_run_repository, "of_user_since", runs)
     sources = CandidateSources(TrackedWork(), _scouts(), [], CLOCK.day_start(days_ago=-1), [])
 
     await gather_candidates(USER_ID, CLOCK, since, NOW, sources)
 
-    assert last_await(system).args[0] == USER_ID
     assert last_await(runs).args == (USER_ID, since)
 
 
@@ -776,12 +753,12 @@ async def test_held_results_look_up_the_users_own_inbox_desk(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     desk = AsyncMock(return_value=None)
-    monkeypatch.setattr(todo_repository, "find_latest_by_external_ref", desk)
+    monkeypatch.setattr(task_repository, "latest_about", desk)
     held = PendingBriefItemDocument(
         id="54f50aff0c05f509a804604b",
         user_id=USER_ID,
-        source=BriefItemSource.WORKFLOW,
-        workflow_id="wf-1",
+        source=BriefItemSource.TASK,
+        task_id="wf-1",
         source_title="Digest",
         conversation_id="conv-h",
         text="Revenue up 4%",

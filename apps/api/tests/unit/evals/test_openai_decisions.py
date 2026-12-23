@@ -16,6 +16,7 @@ from scripts.evals.core.openai_decisions import (
 
 from app.constants.providers import CredentialProviderName
 from app.services.providers.provider_credentials_service import ProviderConfig
+from tests.helpers import last_await
 
 MODULE = "scripts.evals.core.openai_decisions"
 
@@ -56,7 +57,7 @@ async def test_a_noul_is_asked_as_a_predicate_stating_both_sides() -> None:
     with _serving(body) as client:
         await post_openai_decisions({"a": 1}, {"contained": NOUL_QUESTION})
 
-    [question] = client.post.await_args.kwargs["json"]["questions"]
+    [question] = last_await(client.post).kwargs["json"]["questions"]
     assert question == {
         "name": "contained",
         "type": "predicate",
@@ -71,7 +72,7 @@ async def test_the_state_is_sent_as_the_users_json_input_to_the_named_model() ->
     with _serving(body) as client:
         await post_openai_decisions({"a": 1}, {"contained": NOUL_QUESTION})
 
-    posted = client.post.await_args.kwargs["json"]
+    posted = last_await(client.post).kwargs["json"]
     assert posted["model"] == OPENAI_DECISIONS_MODEL_NAME
     assert posted["input"] == [
         {"role": "user", "content": [{"type": "input_json", "data": {"a": 1}}]}
@@ -83,7 +84,7 @@ async def test_a_choice_keeps_each_option_and_its_criterion() -> None:
     with _serving(body) as client:
         await post_openai_decisions({"a": 1}, {"decision": CHOICE_QUESTION})
 
-    [question] = client.post.await_args.kwargs["json"]["questions"]
+    [question] = last_await(client.post).kwargs["json"]["questions"]
     assert question["choices"] == [
         {"value": "authorized", "description": "asked for"},
         {"value": "unclear", "description": "anything else"},

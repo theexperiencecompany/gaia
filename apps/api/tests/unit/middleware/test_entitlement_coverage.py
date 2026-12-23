@@ -48,7 +48,7 @@ PRO_SAMPLE: tuple[tuple[str, str], ...] = (
     ("POST", "/api/v1/conversations/c1/messages"),
     ("POST", "/api/v1/image/generate"),
     ("POST", "/api/v1/mcp/proxy/tool-call"),
-    ("POST", "/api/v1/reminders"),
+    ("POST", "/api/v1/tasks"),
     ("POST", "/api/v1/skills/install/github"),
 )
 
@@ -238,6 +238,7 @@ def test_allowlist_snapshot(gated_app: FastAPI) -> None:
         "/api/v1/support/requests/my",
         "/api/v1/support/requests/public",
         "/api/v1/support/requests/with-attachments",
+        "/api/v1/task-templates",
         "/api/v1/user/first-steps",
         "/api/v1/user/first-steps/collapse",
         "/api/v1/user/holo-card/card_id",
@@ -247,7 +248,7 @@ def test_allowlist_snapshot(gated_app: FastAPI) -> None:
         "/api/v1/user/name",
         "/api/v1/user/timezone",
         "/api/v1/webhook/composio",
-        "/api/v1/workflows/explore",
+        "/api/v1/webhook/task/path_token",
         "/health",
         "/health/ready",
     ]

@@ -16,6 +16,7 @@ reads the whole app tree from disk, so a run over a few staged files still sees 
 from __future__ import annotations
 
 import ast
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 import re
@@ -455,17 +456,40 @@ def _catches_repository_error(caught: ast.expr | None, module: Module) -> bool:
     return False
 
 
+def _type_alias(index: CallIndex, target: str) -> Iterator[tuple[Module, ast.expr]]:
+    """Yield what a type alias of the app stands for, with the module that spells it."""
+    if (found := index.split(target)) is None:
+        return
+    module, name = found
+    for node in module.tree.body:
+        if (
+            isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and node.target.id == name
+            and node.value is not None
+            and ast.unparse(node.annotation) == "TypeAlias"
+        ):
+            yield module, node.value
+
+
 def _slow_handles(index: CallIndex, module: Module, function: Function) -> set[str]:
-    """Names bound to a client of a slow package: calls on them leave the process."""
+    """Names bound to a client of a slow package, a parameter typed as one included: calls on them leave the process."""
 
-    def slow(expr: ast.AST) -> bool:
-        for node in ast.walk(expr):
-            if isinstance(node, ast.Name) and (target := index.name_in(module, node.id)):
-                if _is_slow_package(target):
-                    return True
-        return False
+    def slow(expr: ast.AST, home: Module = module) -> bool:
+        names = (node.id for node in ast.walk(expr) if isinstance(node, ast.Name))
+        targets = [index.name_in(home, name) or f"{home.name}.{name}" for name in names]
+        return any(
+            _is_slow_package(target)
+            or any(slow(alias, at) for at, alias in _type_alias(index, target))
+            for target in targets
+        )
 
-    handles: set[str] = set()
+    arguments = function.node.args
+    handles = {
+        arg.arg
+        for arg in [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs]
+        if arg.annotation is not None and slow(arg.annotation)
+    }
     for node in ast.walk(function.node):
         if isinstance(node, ast.Assign) and slow(node.value):
             handles |= {t.id for t in node.targets if isinstance(t, ast.Name)}

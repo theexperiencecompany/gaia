@@ -1,18 +1,11 @@
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
-from datetime import datetime
 from enum import StrEnum
 import json
-from typing import Any, Literal, TypedDict
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.constants.agents import TOOL_RESULT_FETCHED_AT_KEY, TOOL_RESULT_NOTE_SEPARATOR
-from app.constants.workflows import WorkflowDelivery
-from app.models.document_models import Document
-from app.models.field_types import NonBlankStr
-from app.models.workflow_models import TriggerType
-from app.schemas.common import ResponseModel
 from app.utils.narrowing import is_json_array, is_json_object
 
 #: How much of a tool's result is kept on the record. Enough to tell the next run
@@ -230,7 +223,7 @@ def carries_no_data(value: object) -> bool:
 
     ``largest_list_len`` answers a different question: it finds the largest list
     ANYWHERE in the result, so an empty attribute of a record the call did
-    return reads as "no items". ``create_todo`` answers with the todo it just
+    return reads as "no items". ``create_todo`` answers with the task it just
     made, whose ``labels`` is ``[]`` when the caller passed none, and four of
     the eight suspect playbooks in production were exactly that.
 
@@ -288,7 +281,7 @@ def largest_list_len(value: object) -> int | None:
 
 # Run-states an execution record may hold (Type Safety items 3, 5): created as
 # running, then exactly one terminal write. skipped means another run of the
-# same workflow was already in flight and delivered the result — not a failure.
+# same task was already in flight and delivered the result — not a failure.
 WorkflowExecutionStatus = Literal["running", "success", "failed", "skipped"]
 
 
@@ -306,6 +299,8 @@ class RunEndReason(StrEnum):
     TIMED_OUT = "timed_out"
     INTERRUPTED = "interrupted"
     AGENT_ERROR = "agent_error"
+    #: The user stopped it from its chat.
+    STOPPED = "stopped"
     PLAYBOOK_FALLBACK_FAILED = "playbook_fallback_failed"
 
 
@@ -347,6 +342,8 @@ class RunPathReason(StrEnum):
     WORKFLOW_HASH_MATCH = "workflow_hash_match"
     REPLAY_STOPPED = "replay_stopped"
     REPLAY_SUSPECT = "replay_suspect"
+    #: More than one event came at once, which a frozen sequence about one cannot read.
+    SEVERAL_EVENTS = "several_events"
 
 
 class RecordedCall(BaseModel):
@@ -376,121 +373,3 @@ class RecordedCall(BaseModel):
     proxied: bool = False
     #: The connected account a proxied call named; None is the primary.
     account: str | None = None
-
-
-class WorkflowExecution(ResponseModel):
-    """A single workflow execution record."""
-
-    execution_id: NonBlankStr = Field(description="Unique execution identifier")
-    workflow_id: str = Field(description="ID of the workflow that was executed")
-    user_id: str = Field(description="ID of the user who owns the workflow")
-    status: WorkflowExecutionStatus = Field(
-        default="running", description="Current status of the execution"
-    )
-    started_at: datetime = Field(description="When the execution started")
-    completed_at: datetime | None = Field(default=None, description="When the execution completed")
-    duration_seconds: float | None = Field(
-        default=None, description="Execution duration in seconds"
-    )
-    conversation_id: str | None = Field(
-        default=None, description="Conversation containing the full execution"
-    )
-    summary: str | None = Field(
-        default=None, description="Brief summary of what the execution accomplished"
-    )
-    error_message: str | None = Field(default=None, description="Error message if execution failed")
-    trigger_type: TriggerType = Field(
-        default=TriggerType.MANUAL,
-        description="What triggered the execution: manual, schedule, integration, or a tracked todo",
-    )
-    end_reason: RunEndReason | None = Field(
-        default=None,
-        description="Why the run failed or was skipped; None while it runs or succeeded",
-    )
-    run_mode: RunMode = Field(
-        default=RunMode.AGENT, description="Which path carried the run; agent until one is chosen"
-    )
-    playbook_id: str | None = Field(
-        default=None, description="The playbook the run replayed or healed"
-    )
-    playbook_reason: RunPathReason | None = Field(
-        default=None, description="Why the run took its path, as the playbook check decided"
-    )
-    scheduled_for: datetime | None = Field(
-        default=None, description="The schedule occurrence the run fired for"
-    )
-    delivery: WorkflowDelivery | None = Field(
-        default=None, description="How the result reached the user; None when nothing was delivered"
-    )
-    notification_id: str | None = Field(
-        default=None, description="The notification that carried the result"
-    )
-
-
-class WorkflowExecutionsResponse(ResponseModel):
-    """Response for workflow executions list endpoint."""
-
-    executions: list[WorkflowExecution] = Field(
-        default_factory=list, description="List of workflow executions"
-    )
-    total: int = Field(default=0, description="Total number of executions")
-    has_more: bool = Field(default=False, description="Whether there are more executions to load")
-
-
-class WorkflowExecutionDocument(WorkflowExecution, Document):
-    """A workflow execution as stored.
-
-    Identity is the business key ``execution_id``; the inherited ``id`` is unused. Being a subclass of
-    ``WorkflowExecution`` it doubles as the API/read model directly.
-    """
-
-    #: What this run did, in order. Replaces the LangGraph checkpoint as how a
-    #: workflow remembers itself: the previous run's trace is injected into the
-    #: next run's opening message, instead of re-sending history as a full transcript.
-    trace: list[RecordedCall] = Field(default_factory=list)
-
-    @model_validator(mode="after")
-    def _status_agrees_with_its_time_and_reason(self) -> "WorkflowExecutionDocument":
-        if (self.status == "running") != (self.completed_at is None):
-            raise ValueError("a run has no completed_at exactly while it is running")
-        if (self.status in ("running", "success")) != (self.end_reason is None):
-            raise ValueError("a run has an end_reason exactly when it neither runs nor succeeded")
-        if self.end_reason is not None and (self.status == "skipped") != (
-            self.end_reason in SKIP_END_REASONS
-        ):
-            raise ValueError("a skip reason belongs to a skipped run, and only to one")
-        if self.status == "skipped" and self.completed_at != self.started_at:
-            raise ValueError("a skipped run never ran, so it ends when it started")
-        return self
-
-
-@dataclass(frozen=True)
-class FireAttempt:
-    """The one try of a fire a skipped run is recorded under: its workflow, execution id and occurrence."""
-
-    workflow_id: str
-    execution_id: str | None
-    scheduled_for: datetime | None
-
-
-class RunCompletion(TypedDict, total=False):
-    """What a finished run adds to its record; an empty value leaves the stored one as it is."""
-
-    end_reason: RunEndReason | None
-    summary: str | None
-    error_message: str | None
-    conversation_id: str | None
-    trace: list[RecordedCall] | None
-
-
-class WorkflowExecutionUpdate(BaseModel):
-    """Partial update for an execution — the completion fields."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    status: WorkflowExecutionStatus | None = None
-    completed_at: datetime | None = None
-    summary: str | None = None
-    error_message: str | None = None
-    conversation_id: str | None = None
-    trace: list[RecordedCall] | None = None

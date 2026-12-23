@@ -98,6 +98,8 @@ async def create_qr_login(
         picture=user.picture,
     )
     await redis_cache.client.setex(_qr_key(code), QR_TTL_SECONDS, qr_user.model_dump_json())
+    # The code signs a phone in: the record names whose it is, never the code.
+    log.audit("mobile sign-in code issued", actor=user.user_id)
     return QrCreateResponse(code=code, expires_in=QR_TTL_SECONDS)
 
 
@@ -128,6 +130,7 @@ async def claim_qr_login(payload: QrClaimRequest) -> QrClaimResponse:
             token_hash=hash_mobile_device_token(token),
         )
     )
+    log.audit("mobile device linked", actor=user.user_id, resource=payload.device_id)
     return QrClaimResponse(token=token, user=user)
 
 
@@ -174,4 +177,5 @@ async def unlink_mobile_device(
                 "message": "That device is not linked to this account.",
             },
         )
+    log.audit("mobile device unlinked", actor=user.user_id, resource=device_id)
     return QrUnlinkResponse(ok=True)

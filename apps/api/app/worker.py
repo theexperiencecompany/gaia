@@ -26,39 +26,34 @@ from app.constants.notifications import (
 from app.constants.onboarding import INTELLIGENCE_TASK
 from app.constants.platform_links import DAY_ZERO_HELLO_TASK
 from app.constants.scouts import FORGET_SCOUT_TASK, LEARN_SCOUT_TASK
-from app.constants.todos import (
-    EXECUTE_TRACKED_TODO_TASK,
-    EXPIRE_TRIGGER_SUBSCRIPTION_TASK,
+from app.constants.task_work import (
     PROVISION_APP_LEARNER_TASK,
     PROVISION_INBOX_DESK_TASK,
-    TODO_RUN_FINISH_MAX_TRIES,
-    TODO_RUN_FINISH_TASK,
+)
+from app.constants.tasks import (
+    CONTINUE_TASK_RUN,
+    EXECUTE_TASK_RUN,
+    HEAR_APP_EVENT,
+    RESUME_PAUSED_WORK_TASK,
 )
 from app.constants.user_activity import REACTIVATE_USER_MAX_TRIES, REACTIVATE_USER_TASK
 from app.constants.waits import RESUME_WAITER_MAX_TRIES, RESUME_WAITER_TASK
-from app.constants.workflows import RESUME_PAUSED_WORK_TASK
 from app.workers.config.worker_settings import WorkerFunction, WorkerSettings
 from app.workers.task_envelope import arq_task
 from app.workers.tasks import (
     backfill_active_users,
     backfill_user_memories,
     check_inactive_users,
-    cleanup_expired_reminders,
     cleanup_stuck_personalization,
     deliver_signup_emails,
-    execute_workflow_by_id,
     fill_missing_vectors,
-    generate_workflow_steps,
     process_gmail_emails_to_memory,
     process_onboarding_intelligence_task,
-    process_reminder,
-    process_workflow_generation_task,
     promote_usage_badges,
     prune_checkpoint_versions,
     prune_inactive_sessions,
     reconcile_integrations,
     refresh_lab_sandboxes,
-    regenerate_workflow_steps,
     run_nurture_sequence_task,
     sweep_abandoned_imessage_registrations,
     sweep_expired_memories,
@@ -83,7 +78,6 @@ from app.workers.tasks.executor_tasks import continue_executor_run
 from app.workers.tasks.inbox_desk_tasks import (
     provision_inbox_desk_task,
 )
-from app.workers.tasks.maintenance_sweep_tasks import maintenance_sweep_tracked_todos
 from app.workers.tasks.mcp_grant_tasks import renew_mcp_grant, renew_mcp_grants
 from app.workers.tasks.outbox_tasks import outbox_drain_cron
 from app.workers.tasks.paused_work_tasks import resume_paused_work_task
@@ -91,43 +85,23 @@ from app.workers.tasks.proactive_delivery_tasks import (
     deliver_deferred_chat_message,
 )
 from app.workers.tasks.purge_tasks import purge_expired_rows
-from app.workers.tasks.scheduler_recovery_tasks import rescan_pending_scheduled_tasks
 from app.workers.tasks.scout_tasks import forget_scout_task, learn_scout_task
 from app.workers.tasks.support_email_tasks import send_support_team_email, send_support_user_email
+from app.workers.tasks.task_clock_tasks import task_clock_crons
+from app.workers.tasks.task_run_tasks import continue_task_run, execute_task_run, hear_app_event
 from app.workers.tasks.tell_tasks import tell_user_job
-from app.workers.tasks.tracked_todo_tasks import (
-    continue_tracked_todo,
-    execute_tracked_todo,
-    finish_tracked_todo_run,
-    resume_tracked_todo,
-    safety_net_check_orphaned_todos,
-)
-from app.workers.tasks.trigger_dispatch_tasks import dispatch_todo_subscriptions
-from app.workers.tasks.trigger_expiry_tasks import (
-    expire_trigger_subscription,
-    safety_net_expire_trigger_subscriptions,
-)
 from app.workers.tasks.user_tasks import reactivate_user_task
 from app.workers.tasks.wait_tasks import resume_waiter
-from app.workers.tasks.workflow_tasks import continue_workflow_fire
 
 # Wraps every task in the standard envelope (wide event + Prometheus histogram)
 # so arq-worker.json shows real p50/p95/p99 latency and each run emits one
 # correlated worker_task event; cron jobs reuse these same wrapped functions.
-_process_reminder = arq_task(process_reminder)
-_cleanup_expired_reminders = arq_task(cleanup_expired_reminders)
 _sweep_step_conversations = arq_task(sweep_step_conversations)
 _check_inactive_users = arq_task(check_inactive_users)
 # Named from the constant mark_user_seen enqueues by, so the two cannot drift.
 _reactivate_user = func(
     arq_task(reactivate_user_task), name=REACTIVATE_USER_TASK, max_tries=REACTIVATE_USER_MAX_TRIES
 )
-_process_workflow_generation_task = arq_task(process_workflow_generation_task)
-# max_tries=2: one crash redelivery (admission + batch drain dedupe it);
-# in-body failures never raise, so attempt 2 only follows process loss.
-_execute_workflow_by_id = func(arq_task(execute_workflow_by_id), max_tries=2)
-_regenerate_workflow_steps = arq_task(regenerate_workflow_steps)
-_generate_workflow_steps = arq_task(generate_workflow_steps)
 _process_gmail_emails_to_memory = arq_task(process_gmail_emails_to_memory)
 # The job id is per user and doubles as the "one run at a time" claim
 # (`intelligence_job.personalization_job_id`); a kept result would make ARQ
@@ -155,7 +129,9 @@ _renew_mcp_grant = func(
 )
 _prune_checkpoint_versions = arq_task(prune_checkpoint_versions)
 # Named from the constant its per-occurrence job ids are built from.
-_execute_tracked_todo = func(arq_task(execute_tracked_todo), name=EXECUTE_TRACKED_TODO_TASK)
+_execute_task_run = func(arq_task(execute_task_run), name=EXECUTE_TASK_RUN)
+_hear_app_event = func(arq_task(hear_app_event), name=HEAR_APP_EVENT)
+_continue_task_run = func(arq_task(continue_task_run), name=CONTINUE_TASK_RUN)
 _provision_inbox_desk = func(arq_task(provision_inbox_desk_task), name=PROVISION_INBOX_DESK_TASK)
 _provision_app_learner = func(arq_task(provision_app_learner_task), name=PROVISION_APP_LEARNER_TASK)
 # Named from the constant the connect path enqueues by.
@@ -169,19 +145,7 @@ _resume_waiter = func(
 _deliver_ask_batch = func(
     arq_task(deliver_ask_batch), name=ASK_BATCH_TASK, max_tries=ASK_BATCH_MAX_TRIES
 )
-_resume_tracked_todo = arq_task(resume_tracked_todo)
 _continue_executor_run = arq_task(continue_executor_run)
-_continue_tracked_todo = arq_task(continue_tracked_todo)
-_continue_workflow_fire = arq_task(continue_workflow_fire)
-_dispatch_todo_subscriptions = arq_task(dispatch_todo_subscriptions)
-# keep_result=0: the per-subscription job id means a kept result blocks the safety net's re-arm.
-_expire_trigger_subscription = func(
-    arq_task(expire_trigger_subscription), name=EXPIRE_TRIGGER_SUBSCRIPTION_TASK, keep_result=0
-)
-_safety_net_expire_trigger_subscriptions = arq_task(safety_net_expire_trigger_subscriptions)
-_safety_net_check_orphaned_todos = arq_task(safety_net_check_orphaned_todos)
-_maintenance_sweep_tracked_todos = arq_task(maintenance_sweep_tracked_todos)
-_rescan_pending_scheduled_tasks = arq_task(rescan_pending_scheduled_tasks)
 _run_nurture_sequence_task = arq_task(run_nurture_sequence_task)
 _promote_usage_badges = arq_task(promote_usage_badges)
 _sweep_abandoned_imessage_registrations = arq_task(sweep_abandoned_imessage_registrations)
@@ -213,12 +177,6 @@ _send_support_user_email = func(
     max_tries=SUPPORT_EMAIL_MAX_TRIES,
 )
 _warm_device_servers = arq_task(warm_device_servers)
-# Named from the constant delivery enqueues by; finish_tracked_todo_run bounds its own tries.
-_finish_tracked_todo_run = func(
-    arq_task(finish_tracked_todo_run),
-    name=TODO_RUN_FINISH_TASK,
-    max_tries=TODO_RUN_FINISH_MAX_TRIES,
-)
 # tell_user_job bounds its own write tries; the worker allows the one extra pickup a cancelled last write takes.
 _tell_user = func(arq_task(tell_user_job), name=TELL_TASK, max_tries=TELL_WORKER_MAX_TRIES)
 # Named from the constant post_to_platform_chat schedules quiet-hours deliveries by.
@@ -239,15 +197,9 @@ __all__ = ["TASK_FUNCTIONS", "build_main_worker"]
 # own queue workers (app.workers.queue_workers), started beside this one by the API lifespan.
 TASK_FUNCTIONS: list[WorkerFunction] = [
     _sweep_step_conversations,
-    _process_reminder,
-    _cleanup_expired_reminders,
     _check_inactive_users,
     _reactivate_user,
     _run_nurture_sequence_task,
-    _process_workflow_generation_task,
-    _execute_workflow_by_id,
-    _regenerate_workflow_steps,
-    _generate_workflow_steps,
     _process_gmail_emails_to_memory,
     _process_onboarding_intelligence_task,
     _cleanup_stuck_personalization,
@@ -258,16 +210,12 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _renew_mcp_grants,
     _renew_mcp_grant,
     _prune_checkpoint_versions,
-    _execute_tracked_todo,
-    _resume_tracked_todo,
+    _execute_task_run,
+    _continue_task_run,
+    _hear_app_event,
     _continue_executor_run,
-    _continue_tracked_todo,
-    _continue_workflow_fire,
-    _finish_tracked_todo_run,
     _tell_user,
     _deliver_deferred_chat_message,
-    _dispatch_todo_subscriptions,
-    _expire_trigger_subscription,
     _backfill_active_users,
     _backfill_user_memories,
     _send_day_zero_hello,
@@ -301,12 +249,7 @@ WorkerSettings.cron_jobs = [
     conversation_sweep_cron(),
     # Every 10s: what a committed change owes (billing follow-ups, emails) runs within seconds.
     outbox_drain_cron(),
-    cron(
-        _cleanup_expired_reminders,
-        hour=0,  # At midnight
-        minute=0,
-        second=0,
-    ),
+    *task_clock_crons(),
     cron(
         _check_inactive_users,
         hour=9,  # At 9 AM
@@ -370,22 +313,6 @@ WorkerSettings.cron_jobs = [
         minute=30,
         second=0,
     ),
-    cron(_safety_net_check_orphaned_todos, minute={0, 30}, second=0),
-    # Recovery safety net: end subscriptions whose expiry job was lost or failed.
-    cron(
-        _safety_net_expire_trigger_subscriptions,
-        minute={10, 40},
-        second=0,
-    ),
-    cron(
-        _maintenance_sweep_tracked_todos,
-        hour={0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22},
-        minute=15,
-        second=0,
-    ),
-    # Recovery safety net: re-enqueue due scheduled tasks whose ARQ job was lost
-    # (Redis eviction/flush). Idempotent via the deterministic _job_id.
-    cron(_rescan_pending_scheduled_tasks, minute={0, 30}, second=0),
     # Seed long-term memory for active pre-launch users (capped per run; the
     # marker makes it resume and pick up returning users).
     cron(

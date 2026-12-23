@@ -304,7 +304,7 @@ class ScoutResult(BaseModel):
 class SignalMemoryDocument(UserScopedDocument):
     """What the brief remembers about one signal, keyed by (user_id, integration_id, external_id)."""
 
-    #: None for GAIA's own items (todos, workflow runs), which no integration owns.
+    #: None for GAIA's own items (tasks, task runs), which no integration owns.
     integration_id: str | None
     external_id: NonBlankStr
     first_seen: datetime = Field(default_factory=lambda: datetime.now(UTC))

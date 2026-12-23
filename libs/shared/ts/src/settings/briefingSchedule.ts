@@ -77,7 +77,7 @@ interface SchedulePorts {
   api: Pick<BriefingScheduleApi, "updateSchedule">;
   cache: SettingsCache;
   onError: (message: string) => void;
-  /** Turning the last brief off is refused while workflows deliver to it; null once a save goes through. */
+  /** Turning the last brief off is refused while tasks deliver to it; null once a save goes through. */
   onBlock: (block: BriefsOffBlock | null) => void;
 }
 
@@ -94,7 +94,7 @@ export function briefingScheduleMutation({
       api.updateSchedule({
         daily: next.daily,
         weekly: next.weekly,
-        workflow_deliveries: deliveries,
+        task_deliveries: deliveries,
       }),
     onMutate: async ({ next }: ScheduleSave) => {
       await cache.cancelQueries({ queryKey });

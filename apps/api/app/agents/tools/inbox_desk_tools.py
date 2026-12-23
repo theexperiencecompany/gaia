@@ -7,18 +7,20 @@ from typing import Annotated
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 
-from app.constants.todos import RECORD_INBOX_DESK_PROGRESS_TOOL, InboxDeskAsk
-from app.db.repositories.todos import todo_repository
+from app.constants.task_work import RECORD_INBOX_DESK_PROGRESS_TOOL, InboxDeskAsk
+from app.db.repositories.tasks import task_repository
 from app.models.agent_models import get_user_id
+from app.models.external_ref_models import ExternalRefSource
+from app.models.task_models import DeskProgress
 
-# A Gmail account id is used as a key in stored JSON, so it may hold no "." or "$".
+# what a Gmail account id looks like: a mail address or a name is not one
 _ACCOUNT_ID = re.compile(r"^[A-Za-z0-9_-]+$")
 
 
 @tool(RECORD_INBOX_DESK_PROGRESS_TOOL)
 async def record_inbox_desk_progress(
     config: RunnableConfig,
-    todo_id: Annotated[str, "The Inbox desk's todo id"],
+    task_id: Annotated[str, "The Inbox desk's task id"],
     processed_at: Annotated[
         dict[str, int] | None,
         "Each Gmail account id this run processed, to the fetched_at its mail subagent "
@@ -44,16 +46,14 @@ async def record_inbox_desk_progress(
         if not 0 <= seconds <= now.timestamp()
     ]:
         return f"Not recorded: {', '.join(bad_times)} is not a past time in Unix seconds."
-    today = now.date().isoformat()
-    recorded = await todo_repository.record_inbox_desk_progress(
-        todo_id,
-        user_id=get_user_id(config),
-        processed_at=accounts,
-        asked={asked: today} if asked is not None else {},
+    desk = await task_repository.get(task_id, user_id=get_user_id(config))
+    if desk is None or desk.external_ref_source is not ExternalRefSource.INBOX_DESK:
+        return f"Not recorded: {task_id} is not your Inbox desk."
+    await task_repository.note_desk_progress(
+        desk.id,
+        DeskProgress(processed_at=accounts, asked={asked: now.date()} if asked is not None else {}),
     )
-    if recorded is None:
-        return f"Not recorded: {todo_id} is not your Inbox desk."
-    return f"Recorded the Inbox desk's progress on {todo_id}."
+    return f"Recorded the Inbox desk's progress on {task_id}."
 
 
 tools = [record_inbox_desk_progress]

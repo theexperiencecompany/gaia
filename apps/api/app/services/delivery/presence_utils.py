@@ -29,7 +29,7 @@ def destination_phrase(target: ProactiveTarget) -> str:
 
 
 #: The messages GAIA sends with nobody asking, as one subject.
-_OWN_MESSAGES = "Messages you send on your own (reminders, tracked todo updates, workflow results)"
+_OWN_MESSAGES = "Messages you send on your own (reminders, task results)"
 
 
 def own_messages_phrase(target: ProactiveTarget) -> str:

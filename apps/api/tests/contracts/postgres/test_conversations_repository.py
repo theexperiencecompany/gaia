@@ -13,7 +13,7 @@ from sqlalchemy import event, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
-from tests.helpers import local_timezone, shown_items
+from tests.helpers import ensure_postgres_task, local_timezone, shown_items
 
 from app.constants.conversation import CONVERSATION_LIST_CHANGED_EVENT
 from app.core.websocket_manager import websocket_manager
@@ -68,6 +68,11 @@ def _doc(user_id: str, **overrides: object) -> ConversationDocument:
     }
     data.update(overrides)
     return ConversationDocument.model_validate(data)
+
+
+def _task_doc(user_id: str, **fields: object) -> ConversationDocument:
+    """Return the chat GAIA opened to run a task in."""
+    return _doc(user_id, source=ConversationSource.BACKGROUND, **fields)
 
 
 def _log(clock: datetime | None = None) -> ConversationLogStore:
@@ -142,18 +147,6 @@ async def _entry_count(
     )
 
 
-async def _todo(engine: AsyncEngine, user_id: str) -> str:
-    """Insert the todos row a tracked todo's chat names."""
-    todo_id = new_object_id()
-    await _execute(
-        engine,
-        "INSERT INTO todos (id, user_id, title) VALUES (:id, :u, 't')",
-        id=todo_id,
-        u=user_id,
-    )
-    return todo_id
-
-
 async def _grant(user_id: str) -> str:
     """Insert the grant of the connected app whose ask opens a chat."""
     grant = await ConnectedAppGrantsRepository().create(
@@ -165,19 +158,6 @@ async def _grant(user_id: str) -> str:
         )
     )
     return grant.id
-
-
-async def _workflow(engine: AsyncEngine, user_id: str) -> str:
-    """Insert the workflows row a workflow binding names."""
-    workflow_id = new_object_id()
-    await _execute(
-        engine,
-        "INSERT INTO workflows (id, user_id, title, trigger_type, delivery, created_at)"
-        " VALUES (:id, :u, 'wf', 'manual', 'now', now())",
-        id=workflow_id,
-        u=user_id,
-    )
-    return workflow_id
 
 
 def _seqs(page: LogPage) -> list[int]:
@@ -577,7 +557,7 @@ async def test_deleting_conversations_deletes_their_entries(
     repo: ConversationRepository, make_user: MakeUser, pg_engine: AsyncEngine
 ) -> None:
     first, second, third = [await make_user(new_object_id()) for _ in range(3)]
-    todo_id = await _todo(pg_engine, third)
+    task_id = await ensure_postgres_task(pg_engine, third)
 
     async def seeded(user_id: str, **fields: object) -> str:
         doc = _doc(user_id, **fields)
@@ -589,7 +569,7 @@ async def test_deleting_conversations_deletes_their_entries(
     await seeded(first, is_onboarding_demo=True)
     await seeded(second)
     await seeded(third)
-    await seeded(third, todo_id=todo_id)
+    await seeded(third, task_id=task_id, source=ConversationSource.BACKGROUND)
     assert await _entry_count(pg_engine) == 5
 
     assert await repo.delete(one, user_id=first)
@@ -599,7 +579,7 @@ async def test_deleting_conversations_deletes_their_entries(
     assert await _entry_count(pg_engine, user_id=second) == 0
     await repo.delete_all_chats_for_user(third)
     assert await _entry_count(pg_engine, user_id=third) == 1
-    await repo.delete_for_todos(third, [todo_id])
+    await repo.delete_for_tasks(third, [task_id])
     assert await _entry_count(pg_engine) == 0
 
 
@@ -1003,21 +983,21 @@ async def test_a_page_never_splits_a_reply_from_the_settle_that_completes_it(
     assert (_seqs(rest), rest.has_older) == ([1], False)
 
 
-# ---- tracked todo chats ----
+# ---- task chats ----
 
 
-async def test_a_todos_chat_is_never_listed_starred_counted_or_searched(
+async def test_a_tasks_chat_is_never_listed_starred_counted_or_searched(
     repo: ConversationRepository, owner: str, pg_engine: AsyncEngine
 ) -> None:
-    todos = [await _todo(pg_engine, owner) for _ in range(3)]
+    tasks = [await ensure_postgres_task(pg_engine, owner) for _ in range(3)]
     chat = _doc(owner, source=ConversationSource.WEB, description="normal")
-    todo_chat = _doc(owner, todo_id=todos[0], description="Watch the deploy")
+    task_chat = _task_doc(owner, task_id=tasks[0], description="Watch the deploy")
     # Starring or an approval card must not pull it into the sidebar either.
-    starred_todo_chat = _doc(owner, todo_id=todos[1], starred=True)
-    approval_todo_chat = _doc(owner, todo_id=todos[2], source=ConversationSource.BACKGROUND)
-    for doc in (chat, todo_chat, starred_todo_chat, approval_todo_chat):
+    starred_task_chat = _task_doc(owner, task_id=tasks[1], starred=True)
+    approval_task_chat = _task_doc(owner, task_id=tasks[2])
+    for doc in (chat, task_chat, starred_task_chat, approval_task_chat):
         await repo.create(doc)
-    await _say(todo_chat, _asked("go"), _replied("the deploy is green"))
+    await _say(task_chat, _asked("go"), _replied("the deploy is green"))
 
     active = await repo.list_active_summaries(owner, skip=0, limit=10)
 
@@ -1027,14 +1007,16 @@ async def test_a_todos_chat_is_never_listed_starred_counted_or_searched(
     assert await repo.search(owner, pattern="deploy") == ConversationSearchResults()
 
 
-async def test_search_skips_a_todos_chat_but_finds_a_described_one(
+async def test_search_skips_a_tasks_chat_but_finds_a_described_one(
     repo: ConversationRepository, owner: str, pg_engine: AsyncEngine
 ) -> None:
-    todo_chat = _doc(owner, todo_id=await _todo(pg_engine, owner), description="needle todo")
+    task_chat = _task_doc(
+        owner, task_id=await ensure_postgres_task(pg_engine, owner), description="needle task"
+    )
     described = _doc(owner, description="needle notes")
-    for doc in (todo_chat, described):
+    for doc in (task_chat, described):
         await repo.create(doc)
-    await _say(todo_chat, _asked("needle", "t1"))
+    await _say(task_chat, _asked("needle", "t1"))
 
     found = await repo.search(owner, pattern="needle")
     assert found.messages == []
@@ -1051,68 +1033,76 @@ async def test_search_skips_a_todos_chat_but_finds_a_described_one(
     ]
 
 
-async def test_the_chat_is_found_by_its_todo_and_the_todo_by_its_chat(
+async def test_the_chat_is_found_by_its_task_and_the_task_by_its_chat(
     repo: ConversationRepository, owner: str, other: str, pg_engine: AsyncEngine
 ) -> None:
-    todo_id, unbound = await _todo(pg_engine, owner), await _todo(pg_engine, owner)
-    todo_chat, chat = _doc(owner, todo_id=todo_id), _doc(owner)
-    for doc in (todo_chat, chat):
+    task_id, unbound = (
+        await ensure_postgres_task(pg_engine, owner),
+        await ensure_postgres_task(pg_engine, owner),
+    )
+    task_chat, chat = _task_doc(owner, task_id=task_id), _doc(owner)
+    for doc in (task_chat, chat):
         await repo.create(doc)
 
-    assert await repo.find_todo_conversation_id(owner, todo_id) == todo_chat.conversation_id
-    assert await repo.find_todo_conversation_id(owner, unbound) is None
-    assert await repo.find_todo_conversation_id(other, todo_id) is None
-    assert await repo.get_todo_id(todo_chat.conversation_id, user_id=owner) == todo_id
-    assert await repo.get_todo_id(chat.conversation_id, user_id=owner) is None
-    assert await repo.get_todo_id(todo_chat.conversation_id, user_id=other) is None
+    assert await repo.find_task_conversation_id(owner, task_id) == task_chat.conversation_id
+    assert await repo.find_task_conversation_id(owner, unbound) is None
+    assert await repo.find_task_conversation_id(other, task_id) is None
+    assert await repo.get_task_id(task_chat.conversation_id, user_id=owner) == task_id
+    assert await repo.get_task_id(chat.conversation_id, user_id=owner) is None
+    assert await repo.get_task_id(task_chat.conversation_id, user_id=other) is None
 
 
-async def test_a_second_chat_for_the_same_todo_loses_the_create(
+async def test_a_second_chat_for_the_same_task_loses_the_create(
     repo: ConversationRepository, owner: str, other: str, pg_engine: AsyncEngine
 ) -> None:
-    todo_id = await _todo(pg_engine, owner)
+    task_id = await ensure_postgres_task(pg_engine, owner)
 
-    assert await repo.try_create(_doc(owner, todo_id=todo_id)) is True
-    assert await repo.try_create(_doc(owner, todo_id=todo_id)) is False
+    assert await repo.try_create(_task_doc(owner, task_id=task_id)) is True
+    assert await repo.try_create(_task_doc(owner, task_id=task_id)) is False
     # Unbound chats never collide.
     assert await repo.try_create(_doc(owner)) is True
     assert await repo.try_create(_doc(owner)) is True
 
 
-async def test_deleting_todos_deletes_only_their_chats(
+async def test_deleting_tasks_deletes_only_their_chats(
     repo: ConversationRepository, owner: str, other: str, pg_engine: AsyncEngine
 ) -> None:
-    one, two, three = [await _todo(pg_engine, owner) for _ in range(3)]
-    first, second = _doc(owner, todo_id=one), _doc(owner, todo_id=two)
-    kept, chat = _doc(owner, todo_id=three), _doc(owner)
-    foreign = _doc(other, todo_id=await _todo(pg_engine, other))
+    one, two, three = [await ensure_postgres_task(pg_engine, owner) for _ in range(3)]
+    first, second = _task_doc(owner, task_id=one), _task_doc(owner, task_id=two)
+    kept, chat = _task_doc(owner, task_id=three), _doc(owner)
+    foreign = _task_doc(other, task_id=await ensure_postgres_task(pg_engine, other))
     for doc in (first, second, kept, chat, foreign):
         await repo.create(doc)
 
-    deleted = await repo.delete_for_todos(owner, [one, two])
+    deleted = await repo.delete_for_tasks(owner, [one, two])
 
     assert sorted(deleted) == sorted([first.conversation_id, second.conversation_id])
     assert await repo.exists(kept.conversation_id, user_id=owner)
     assert await repo.exists(chat.conversation_id, user_id=owner)
     assert await repo.exists(foreign.conversation_id, user_id=other)
-    assert await repo.delete_for_todos(owner, [new_object_id()]) == []
+    assert await repo.delete_for_tasks(owner, [new_object_id()]) == []
 
 
-async def test_retitling_todos_retitles_only_their_chats_and_marks_them_for_sync(
+async def test_retitling_a_task_retitles_only_its_chat_and_marks_it_for_sync(
     repo: ConversationRepository, owner: str, other: str, pg_engine: AsyncEngine
 ) -> None:
-    one, two = await _todo(pg_engine, owner), await _todo(pg_engine, owner)
+    one, two = (
+        await ensure_postgres_task(pg_engine, owner),
+        await ensure_postgres_task(pg_engine, owner),
+    )
     stale = datetime(2020, 1, 1, tzinfo=UTC)
-    bound = _doc(owner, todo_id=one, description="Watch staging", updatedAt=stale)
+    bound = _task_doc(owner, task_id=one, description="Watch staging", updatedAt=stale)
     untouched = [
-        _doc(owner, todo_id=two, description="Watch canary"),
+        _task_doc(owner, task_id=two, description="Watch canary"),
         _doc(owner, description="Watch staging"),
     ]
-    foreign = _doc(other, todo_id=await _todo(pg_engine, other), description="Watch staging")
+    foreign = _task_doc(
+        other, task_id=await ensure_postgres_task(pg_engine, other), description="Watch staging"
+    )
     for doc in (bound, *untouched, foreign):
         await repo.create(doc)
 
-    await repo.retitle_todo_chats(owner, [one], "Watch production")
+    await repo.retitle_task_chat(owner, one, "Watch production")
 
     retitled = await repo.get(bound.conversation_id, user_id=owner)
     assert retitled is not None and retitled.description == "Watch production"
@@ -1125,55 +1115,40 @@ async def test_retitling_todos_retitles_only_their_chats_and_marks_them_for_sync
     assert kept_foreign is not None and kept_foreign.description == "Watch staging"
 
 
-async def test_retitling_todos_never_touches_a_todo_the_user_does_not_own(
+async def test_retitling_never_touches_a_task_the_user_does_not_own(
     repo: ConversationRepository, owner: str, other: str, pg_engine: AsyncEngine
 ) -> None:
-    theirs = _doc(other, todo_id=await _todo(pg_engine, other), description="Their chat")
+    theirs = _task_doc(
+        other, task_id=await ensure_postgres_task(pg_engine, other), description="Their chat"
+    )
     await repo.create(theirs)
 
-    await repo.retitle_todo_chats(owner, [theirs.todo_id or ""], "Mine now")
+    await repo.retitle_task_chat(owner, theirs.task_id or "", "Mine now")
 
     kept = await repo.get(theirs.conversation_id, user_id=other)
     assert kept is not None and kept.description == "Their chat"
 
 
-async def test_retitling_a_todo_chat_pushes_its_new_title_to_the_owner(
+async def test_retitling_a_task_chat_pushes_its_new_title_to_the_owner(
     repo: ConversationRepository,
     owner: str,
     pg_engine: AsyncEngine,
     list_pushes: ListPushes,
 ) -> None:
-    bound = _doc(owner, todo_id=await _todo(pg_engine, owner), description="Old title")
+    bound = _task_doc(
+        owner, task_id=await ensure_postgres_task(pg_engine, owner), description="Old title"
+    )
     await repo.create(bound)
     await list_pushes.settle()
     list_pushes.announced.clear()
 
-    await repo.retitle_todo_chats(owner, [bound.todo_id or ""], "New title")
+    await repo.retitle_task_chat(owner, bound.task_id or "", "New title")
     await list_pushes.settle()
 
     assert list_pushes.announced == [_list_changed(owner, bound.conversation_id)]
 
 
 # ---- system conversations ----
-
-
-async def test_a_conversation_bound_to_a_workflow_is_found_by_it(
-    repo: ConversationRepository, owner: str, pg_engine: AsyncEngine
-) -> None:
-    workflow_id = await _workflow(pg_engine, owner)
-    doc = _doc(owner, system_purpose=SystemPurpose.WORKFLOW_EXECUTION)
-    await repo.create(doc)
-
-    assert await repo.set_workflow_binding(
-        doc.conversation_id, user_id=owner, workflow_id=workflow_id
-    )
-
-    assert await repo.find_workflow_conversation_id(owner, workflow_id) == doc.conversation_id
-    assert (
-        await repo.get_source(doc.conversation_id, user_id=owner)
-        is ConversationSource.WORKFLOW_SYSTEM
-    )
-    assert await repo.find_workflow_conversation_id(owner, new_object_id()) is None
 
 
 async def test_a_users_system_conversation_is_found_by_its_purpose(
@@ -1207,22 +1182,6 @@ async def test_whether_gaia_made_a_conversation_is_read_off_its_purpose(
     assert await repo.is_system_generated(holo.conversation_id) is True
     assert await repo.is_system_generated(chat.conversation_id) is False
     assert listed == {holo.conversation_id: True, chat.conversation_id: False}
-
-
-async def test_is_workflow_execution_only_for_a_workflows_own_conversation(
-    repo: ConversationRepository, owner: str
-) -> None:
-    # The workflow thread reset keys on this: an email run is system-generated too.
-    workflow = _doc(owner, system_purpose=SystemPurpose.WORKFLOW_EXECUTION)
-    email = _doc(owner, system_purpose=SystemPurpose.EMAIL_PROCESSING)
-    chat = _doc(owner)
-    for doc in (workflow, email, chat):
-        await repo.create(doc)
-
-    assert await repo.is_workflow_execution(workflow.conversation_id) is True
-    assert await repo.is_workflow_execution(email.conversation_id) is False
-    assert await repo.is_workflow_execution(chat.conversation_id) is False
-    assert await repo.is_workflow_execution(_cid()) is False
 
 
 async def test_get_source_of_an_existing_and_a_missing_conversation(
@@ -1331,17 +1290,6 @@ async def test_the_starred_list_is_the_owners_alone(
     assert [s.conversation_id for s in starred] == [mine.conversation_id]
 
 
-async def test_a_conversation_bound_to_a_workflow_without_its_purpose_is_not_the_runs_chat(
-    repo: ConversationRepository, owner: str, pg_engine: AsyncEngine
-) -> None:
-    workflow_id = await _workflow(pg_engine, owner)
-    plain = _doc(owner)
-    await repo.create(plain)
-    await repo.set_workflow_binding(plain.conversation_id, user_id=owner, workflow_id=workflow_id)
-
-    assert await repo.find_workflow_conversation_id(owner, workflow_id) is None
-
-
 @unit_of_work
 async def _recent_by_a_scan_in_heap_order(
     repo: ConversationRepository, user_id: str, limit: int
@@ -1395,16 +1343,16 @@ async def test_a_conversation_deleted_as_it_was_created_says_so(
     )
 
 
-async def test_a_second_chat_for_a_todo_says_which_todo_holds_one(
+async def test_a_second_chat_for_a_task_says_which_task_holds_one(
     repo: ConversationRepository, owner: str, pg_engine: AsyncEngine
 ) -> None:
-    todo_id = await _todo(pg_engine, owner)
-    await repo.create(_doc(owner, todo_id=todo_id))
+    task_id = await ensure_postgres_task(pg_engine, owner)
+    await repo.create(_task_doc(owner, task_id=task_id))
 
     with pytest.raises(AlreadyExistsError) as raised:
-        await repo.create(_doc(owner, todo_id=todo_id))
+        await repo.create(_task_doc(owner, task_id=task_id))
 
-    assert str(raised.value) == f"todo {todo_id} already has a conversation"
+    assert str(raised.value) == f"task {task_id} already has a conversation"
 
 
 async def test_search_ignores_case_in_messages_and_descriptions(

@@ -14,6 +14,7 @@ export const SHAPE_CLASSES = {
   md: "gaia-radius-md",
   lg: "gaia-radius-lg",
   xl: "gaia-radius-xl",
+  card: "gaia-radius-card",
   pill: "gaia-pill",
 } as const;
 

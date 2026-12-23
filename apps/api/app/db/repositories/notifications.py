@@ -69,9 +69,7 @@ _REQUEST_COLUMNS = {
 #: The details fields that name another row, each held in the column whose key clears it when
 #: that row is deleted. The details JSON keeps the key, nulled, so a read knows the kind has it.
 _DETAIL_REFERENCE_COLUMNS = {
-    "todo_id": "request_todo_id",
-    "workflow_id": "request_workflow_id",
-    "reminder_id": "request_reminder_id",
+    "task_id": "request_task_id",
     "approval_id": "request_approval_id",
     "conversation_id": "request_details_conversation_id",
 }

@@ -1,15 +1,13 @@
 """The production turn of a comms attempt: its run config and the system prompt, context and clock around its inputs."""
 
-from typing import Literal, cast
+from typing import cast
 from uuid import uuid4
 
 from langchain_core.messages import AnyMessage, HumanMessage
 from langgraph.constants import CONF
 
-from app.agents.core.background.todo_run_delivery import write_up_note
 from app.agents.core.messages import MessageScope, build_turn_context
 from app.agents.llm.lane import AgentRole
-from app.agents.prompts.comms_prompts import PLATFORM_DELIVERY_NOTE
 from app.constants.chat import (
     BOT_CONVERSATION_SOURCES,
     UNRENDERED_SOURCES,
@@ -19,15 +17,14 @@ from app.constants.chat import (
 from app.constants.conversation import (
     DECIDED_APPROVAL_LINE,
     DECIDED_APPROVALS_NOTE,
-    WORKFLOW_RUN_REQUEST,
 )
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.conversations import conversation_repository
+from app.db.repositories.tasks import task_repository
 from app.helpers.agent_helpers import (
     AgentIdentity,
     AgentLane,
     AgentTurn,
-    background_authorization,
     build_agent_config,
     recent_conversation,
     recent_user_messages,
@@ -37,12 +34,10 @@ from app.models.agent_models import agent_user_context
 from app.models.conversation_log_models import (
     Batch,
     StepClaim,
+    TodoRun,
     UserMessage,
     WorkFinished,
-    WorkflowFired,
-    WorkflowRun,
 )
-from app.models.trigger_gate_models import QuietHoursBypass
 from app.services.conversation.comms_input import work_cards_note, work_files_note
 from app.services.conversation.comms_runner import CommsTurn, step_turn_ref
 from app.services.conversation.log_store_base import not_found
@@ -53,7 +48,7 @@ from app.services.conversation.turns_before import turns_before
 from app.services.conversation.workspace import schedule_last_active_touch
 from app.services.delivery.chat_channel import proactive_surface, resolve_proactive_target
 from app.services.delivery.presence import presence_before
-from app.services.quiet_hours import message_class
+from app.services.tasks.engine.delivering import write_up_note
 from app.utils.auth_utils import require_owner
 from app.utils.user_preferences_utils import onboarding_preferences
 from shared.py.analytics.catalog.agents import AgentRunStarted
@@ -66,28 +61,18 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
     """Build the config and turn context of an attempt on batch, the way a live chat turn builds them."""
     user = await require_owner(claim.user_id)
     said = [logged.entry for logged in batch.waking if isinstance(logged.entry, UserMessage)]
-    fired = _workflow_run(batch)
-    analytics = _analytics(said, fired)
+    analytics = _analytics(said)
     # Bound here, not by the caller: the sweep that resumes an unanswered turn runs as the worker.
     with analytics_context(analytics):
         texts = [message.text for message in said]
-        query = (
-            WORKFLOW_RUN_REQUEST.format(title=fired.workflow.title) if fired else "\n\n".join(texts)
-        )
-        mode: Literal["interactive", "background"] = "interactive"
-        if fired is not None:
-            user, mode = user.with_timezone(fired.timezone), "background"
+        query = "\n\n".join(texts)
         source = await _reply_surface(claim, said)
         pinned = next((message for message in reversed(said) if message.selected_tool), None)
         # Work that finished with no one asking switched no surface, so it gets no presence note.
-        presence = (
-            await presence_before(claim.user_id, said[-1] if said else None)
-            if said or fired
-            else None
-        )
+        presence = await presence_before(claim.user_id, said[-1]) if said else None
         if said:
             schedule_last_active_touch(claim.user_id, claim.conversation_id)
-        todo_id = await conversation_repository.get_todo_id(
+        todo_id = await conversation_repository.get_task_id(
             claim.conversation_id, user_id=claim.user_id
         )
         context = await build_turn_context(
@@ -98,22 +83,17 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
                 user_dict=user,
                 conversation_id=claim.conversation_id,
                 source=source,
-                active_todo_id=todo_id,
-                execution_mode=mode,
+                active_task_id=todo_id,
+                execution_mode="interactive",
                 presence=presence,
                 opens_thread=batch.start == 1,
             ),
         )
         user_preferences, writing_style = onboarding_preferences(user.onboarding)
         # What the HIL judge reads the batch in: the user's earlier turns ("draft it" before
-        # "send it") and the replies they were shown. A workflow fire is authorized by its
-        # own title and description instead.
-        before = (
-            []
-            if fired
-            else await turns_before(
-                runtime_ports().log, claim.conversation_id, claim.user_id, batch.start
-            )
+        # "send it") and the replies they were shown.
+        before = await turns_before(
+            runtime_ports().log, claim.conversation_id, claim.user_id, batch.start
         )
         config = await build_agent_config(
             identity=AgentIdentity(
@@ -125,18 +105,14 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
             turn=AgentTurn(
                 selected_tool=pinned.selected_tool if pinned else None,
                 tool_category=pinned.tool_category if pinned else None,
-                active_todo_id=todo_id,
-                execution_mode=mode,
+                active_task_id=todo_id,
+                execution_mode="interactive",
                 source=source.value,
-                user_messages=(
-                    _workflow_authorization(fired) if fired else recent_user_messages(before, texts)
-                ),
-                # A workflow fire is authorized by its own words alone, never the chat's.
-                recent_conversation=[] if fired else recent_conversation(before, texts),
+                user_messages=recent_user_messages(before, texts),
+                recent_conversation=recent_conversation(before, texts),
                 user_request=query,
                 user_preferences=user_preferences,
                 writing_style=writing_style,
-                workflow_id=fired.workflow.id if fired else None,
                 presence=presence,
             ),
         )
@@ -147,12 +123,9 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
             claim.conversation_id, user_id=claim.user_id
         ):
             configurable["connected_app_grant_id"] = grant_id
-        if fired is not None:
-            _stamp_workflow_run(configurable, fired)
-        else:
-            # The attempt's run identity: the HIL gate files approvals under it, and the work
-            # it dispatches collects its cards and takes its Stop under it.
-            configurable["stream_id"] = str(uuid4())
+        # The attempt's run identity: the HIL gate files approvals under it, and the work
+        # it dispatches collects its cards and takes its Stop under it.
+        configurable["stream_id"] = str(uuid4())
         return CommsTurn(
             config=config,
             opening=[*context.chain, *(m for m in (context.presence,) if m is not None)],
@@ -164,9 +137,8 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
             analytics=analytics,
             run_started=AgentRunStarted(
                 agent="comms",
-                mode=mode,
+                mode="interactive",
                 conversation_id=claim.conversation_id,
-                trigger_type=fired.trigger.type if fired else None,
                 source=source.value,
             ),
             state={
@@ -175,7 +147,7 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
                 "memory_user_id": claim.user_id,
                 "conversation_id": claim.conversation_id,
                 "integration_usernames": {},
-                **({"active_todo_id": todo_id} if todo_id else {}),
+                **({"active_task_id": todo_id} if todo_id else {}),
             },
         )
 
@@ -208,8 +180,8 @@ async def _delivery_note(
 ) -> list[AnyMessage]:
     """Tell a reply that reports finished work how to deliver it.
 
-    A todo's run is written up by its note, a workflow's result is told it is all the user gets, and work
-    read in the app is told which of its cards are already on the screen.
+    A task's run is written up by its note, and work read in the app is told which of its cards
+    are already on the screen.
     """
     finished = [logged.entry for logged in batch.waking if isinstance(logged.entry, WorkFinished)]
     if not finished:
@@ -218,9 +190,10 @@ async def _delivery_note(
         runtime_ports().log, claim.conversation_id, claim.user_id, batch
     )
     if reported:
-        return [HumanMessage(content=await write_up_note(run)) for _work, run in reported]
-    if await conversation_repository.is_workflow_execution(claim.conversation_id):
-        return [HumanMessage(content=PLATFORM_DELIVERY_NOTE)]
+        return [
+            HumanMessage(content=await _write_up_note(claim.user_id, run))
+            for _work, run in reported
+        ]
     files: list[AnyMessage] = [
         HumanMessage(content=note) for work in finished if (note := work_files_note(work))
     ]
@@ -232,51 +205,25 @@ async def _delivery_note(
     return files + cards
 
 
-def _workflow_run(batch: Batch) -> WorkflowRun | None:
-    """Return the workflow run a batch answers; a fire is always batched alone."""
-    first = batch.waking[0].entry
-    return first.run if isinstance(first, WorkflowFired) else None
+async def _write_up_note(user_id: str, run: TodoRun) -> str:
+    """Return how the report of a task's run is written."""
+    task = await task_repository.get(run.todo_id, user_id=user_id)
+    if task is None:
+        raise LookupError(f"task {run.todo_id} was deleted while its run was being reported")
+    return await write_up_note(run, task)
 
 
-def _workflow_authorization(run: WorkflowRun) -> list[str]:
-    """Return what authorizes the run's gated calls: its workflow's own title and description."""
-    return background_authorization(
-        [],
-        execution_mode="background",
-        workflow_title=run.workflow.title,
-        workflow_description=run.workflow.description,
-    )
-
-
-def _stamp_workflow_run(configurable: AgentConfigurable, run: WorkflowRun) -> None:
-    """Carry the fire onto the run: its record, and how its result is delivered.
-
-    The executor inherits all of it; its tool calls land in the run record keyed by the execution id.
-    """
-    configurable["stream_id"] = run.execution_id
-    configurable["workflow_id"] = run.workflow.id
-    configurable["workflow_title"] = run.workflow.title
-    configurable["workflow_delivery"] = run.trigger.workflow_delivery
-    configurable["workflow_message_class"] = message_class(
-        isinstance(run.trigger.quiet_hours, QuietHoursBypass)
-    )
-    configurable["playbook_fallback"] = run.trigger.playbook_fallback
-    configurable["approval_ticket"] = run.trigger.approval_ticket
-
-
-def _analytics(said: list[UserMessage], fired: WorkflowRun | None) -> AnalyticsContext:
-    """Return who caused the attempt: the user who spoke last, the workflow's fire, else the work itself."""
+def _analytics(said: list[UserMessage]) -> AnalyticsContext:
+    """Return who caused the attempt: the user who spoke last, else the work itself."""
     if said:
         return spoken_context(said[-1])
-    if fired is not None:
-        return AnalyticsContext(attribution=fired.attribution)
     return UNPROMPTED
 
 
 async def _reply_surface(claim: StepClaim, said: list[UserMessage]) -> ConversationSource:
     """Return the surface the reply is read on, which picks its prompt.
 
-    The newest message's, else the conversation's own. A background or workflow conversation has no
+    The newest message's, else the conversation's own. A task's conversation has no
     surface of its own: its reply is sent on to wherever the user is reached, the same target delivery uses.
     """
     if said:

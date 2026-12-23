@@ -12,14 +12,11 @@ The one ``app.models`` import, ``presence_models``, is itself an import-free lea
 from collections.abc import Mapping
 from typing import Any, Literal, cast
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict
 from typing_extensions import TypedDict
 
 from app.constants.llm import LaneConfig, OpenRouterModelKwargs, OpenRouterReasoning
 from app.constants.log_tags import LogTag
-from app.constants.notifications import ProactiveMessageClass
-from app.constants.workflows import WorkflowDelivery
-from app.models.legacy_delivery import LEGACY_RUN_NOTIFY_KEY, delivery_from_legacy_flag
 from app.models.presence_models import PresenceSnapshot
 from app.utils.timezone import Timezone, TimezoneSource, ValidTimezone
 from shared.py.analytics.catalog.attribution import Actor
@@ -180,7 +177,7 @@ class AgentConfigurable(TypedDict, total=False):
     stream_id: str | None
     #: The execute call a proxied tool runs under: a tool that takes its own call id runs as it.
     execute_call_id: str | None
-    active_todo_id: str | None
+    active_task_id: str | None
     execution_mode: ExecutionMode
     #: Set by the subagent runner on a run it drives in segments: the step limit
     #: ends a segment, not the run, so the model is never told it is out of steps.
@@ -200,19 +197,9 @@ class AgentConfigurable(TypedDict, total=False):
     #: derives the tier from the cached plan itself when absent.
     plan_type: str
 
-    # --- workflow context (must survive queueing) ---------------------------
-    workflow_id: str
-    workflow_title: str
-    workflow_delivery: WorkflowDelivery
-    #: URGENT when the trigger gate let this workflow run through the user's quiet hours.
-    workflow_message_class: ProactiveMessageClass
-    #: A playbook replay stopped partway and the agent is finishing it: the
-    #: replay's own record of what already ran, carried verbatim to the
-    #: executor since comms can't be trusted to transcribe it into its task.
-    playbook_fallback: str | None
-    #: The run resumes after the user approved its step: the ticket that redeems it,
-    #: carried verbatim to the executor for the same reason.
-    approval_ticket: str | None
+    # --- task run (must survive queueing) -----------------------------------
+    #: The run of a task this is part of; its tool calls are recorded under it.
+    task_run_id: str
 
     # --- tracing ------------------------------------------------------------
     #: Stashed here so child agents spawned via ``asyncio.create_task`` re-emit
@@ -251,9 +238,7 @@ class AgentConfigurableView(BaseModel):
 
     :class:`AgentConfigurable` describes the live bag LangGraph owns; this is
     how a consumer READS it, instead of guessing at string keys. Every field is
-    optional because the bag may be partial (see ``AgentConfigurable``); the two
-    workflow defaults match what ``build_agent_config`` writes for a workflow
-    run. ``model_fields_set`` still tells an absent key from one carried as
+    optional because the bag may be partial (see ``AgentConfigurable``). ``model_fields_set`` still tells an absent key from one carried as
     ``None`` where that matters (``session_id`` inheritance).
     """
 
@@ -283,27 +268,21 @@ class AgentConfigurableView(BaseModel):
     vfs_session_id: str | None = None
     stream_id: str | None = None
     execute_call_id: str | None = None
-    active_todo_id: str | None = None
+    active_task_id: str | None = None
     execution_mode: ExecutionMode | None = None
     conversation_source: str | None = None
     source_category: str | None = None
     connected_app_grant_id: str | None = None
     plan_type: str | None = None
-    workflow_id: str | None = None
+    task_run_id: str | None = None
     apps_read_only: bool = False
-    workflow_title: str = ""
-    workflow_delivery: WorkflowDelivery = WorkflowDelivery.NOW
-    workflow_message_class: ProactiveMessageClass = ProactiveMessageClass.ROUTINE
     langfuse_trace_id: str | None = None
     langfuse_tags: list[str] | None = None
 
-    @model_validator(mode="before")
-    @classmethod
-    def _legacy_notify_flag_is_a_delivery(cls, data: object) -> object:
-        """Map the old notify flag a bag checkpointed or queued before delivery modes carries."""
-        return delivery_from_legacy_flag(
-            data, flag_key=LEGACY_RUN_NOTIFY_KEY, delivery_key="workflow_delivery"
-        )
+    @property
+    def automation_id(self) -> str | None:
+        """Return the task this run does on its own; None in a chat, a task's own included."""
+        return self.active_task_id if self.task_run_id is not None else None
 
 
 def read_agent_configurable(config: AgentRunConfig | None) -> AgentConfigurableView:
@@ -392,10 +371,9 @@ class ExecutorRunItem(TypedDict, total=False):
     user_message_id: str | None
     # Original live turn's bot message id. Read back into ExecutorRun.
     bot_message_id: str | None
-    # Workflow execution the run belongs to. It lives only on the workflow task's
-    # wide event, and a queue pop rebuilds the run elsewhere, so the
-    # item is the only carrier across; read into ExecutorRun for attribution.
-    workflow_execution_id: str | None
+    # The task's run this one is part of; a queue pop rebuilds it outside that run's
+    # wide event, so the item carries it for attribution.
+    task_run_id: str | None
     # ISO dispatch time (RunIdentity.dispatched_at), so a rebuilt run keeps it.
     dispatched_at: str
     # True for a continuation: the run resumes its checkpoint instead of starting from task.

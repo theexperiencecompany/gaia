@@ -4,20 +4,21 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from app.constants.briefing import LOOKBACK_MAX_DAYS, WINBACK_THRESHOLD, BriefingKind
-from app.constants.todos import TodoCompleter
+from app.constants.task_work import TaskCompleter
 from app.db.repositories.briefings import briefing_repository
-from app.db.repositories.workflow_executions import workflow_executions_repository
+from app.db.repositories.task_runs import task_run_repository
+from app.db.repositories.tasks import task_repository
 from app.models.brief_document_models import BriefingModel
 from app.models.brief_payload_models import BriefingMood
-from app.models.todo_models import TodoDocument
+from app.models.brief_task_models import BriefTask
 from app.models.user_models import UserDocument
 from app.services.briefing import wind_down
 from app.services.briefing.clock import UserClock, when_sent
 from app.services.briefing.work import BriefReads, finished_by
 from app.utils.timezone import as_utc
 
-# Background workflow runs the look-back lists, newest first.
-_LOOKBACK_EXECUTIONS_LIMIT = 20
+# Runs the look-back lists, newest first.
+_LOOKBACK_RUNS_LIMIT = 20
 #: The daily briefs winback counts back over.
 _WINBACK_RECENT = 10
 
@@ -41,12 +42,12 @@ def _created(brief: BriefingModel) -> datetime:
     return as_utc(brief.created_at)
 
 
-def _title(doc: TodoDocument) -> str:
+def _title(doc: BriefTask) -> str:
     return doc.title or "untitled"
 
 
-def _closed_how(doc: TodoDocument) -> str:
-    if finished_by(doc) is TodoCompleter.TRIGGER:
+def _closed_how(doc: BriefTask) -> str:
+    if finished_by(doc) is TaskCompleter.TRIGGER:
         return "Closed when an event it watched fired"
     return "Closed (who closed it is not recorded)"
 
@@ -68,12 +69,14 @@ async def format_lookback_block(
     """
     last, since = lookback.last, lookback.since
     completed = reads.completed.since(since)
-    executions = await workflow_executions_repository.list_since(
-        user_id,
-        since,
-        exclude_workflow_ids=reads.rhythm_workflow_ids,
-        limit=_LOOKBACK_EXECUTIONS_LIMIT,
-    )
+    runs = [
+        run
+        for run in await task_run_repository.of_user_since(
+            user_id, since, limit=_LOOKBACK_RUNS_LIMIT
+        )
+        if run.task_id not in {doc.id for doc in completed.docs}
+    ]
+    titles = await task_repository.titles(user_id, {run.task_id for run in runs})
 
     parts: list[str] = []
     if last is None:
@@ -104,13 +107,12 @@ async def format_lookback_block(
     else:
         parts.append("Nothing was completed since the last briefing.")
 
-    if executions:
-        # workflow_executions carries no workflow_title field; "Workflow" is the
-        # generic label every run has used for as long as the field's been gone.
-        ex_lines = [
-            f"- Workflow [{d.status}]" + (f": {d.summary}" if d.summary else "") for d in executions
+    if runs:
+        lines = [
+            f"- {titles[run.task_id]} [{run.status}]" + (f": {run.summary}" if run.summary else "")
+            for run in runs
         ]
-        parts.append("Background workflow runs since then:\n" + "\n".join(ex_lines))
+        parts.append("Runs of the tasks GAIA does since then:\n" + "\n".join(lines))
 
     return "\n\n".join(parts)
 
@@ -135,7 +137,7 @@ async def compute_winback_state(user: UserDocument) -> WinbackState:
     """Count consecutive most-recent daily briefings the user never acknowledged.
 
     Acknowledged means the user acted on any surface since it went out; opening the
-    brief is such an act. A todo completing is NOT an ack: GAIA completes its own todos,
+    brief is such an act. A task completing is NOT an ack: GAIA completes its own tasks,
     so winback would never fire. The user's last activity is read once.
     """
     briefings = await briefing_repository.list_recent(

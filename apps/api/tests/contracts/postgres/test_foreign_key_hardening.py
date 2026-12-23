@@ -9,6 +9,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeIntegration, MakeUser
+from tests.helpers import ensure_postgres_task, ensure_postgres_task_run
 
 from shared.py.ids import new_object_id
 
@@ -111,7 +112,7 @@ class TestSignalMemoryOfGaiasOwnItems:
     async def test_gaias_own_item_is_remembered_under_no_integration(
         self, pg_engine: AsyncEngine
     ) -> None:
-        await _remembered(pg_engine, None, "todo:t1")
+        await _remembered(pg_engine, None, "task:t1")
 
         assert await _scalar(pg_engine, "SELECT count(*) FROM signal_memory") == 1
 
@@ -119,12 +120,12 @@ class TestSignalMemoryOfGaiasOwnItems:
         self, pg_engine: AsyncEngine
     ) -> None:
         """NULL integration ids must still collide, or each brief would add a second memory."""
-        await _remembered(pg_engine, None, "todo:t1")
+        await _remembered(pg_engine, None, "task:t1")
 
         with pytest.raises(
             IntegrityError, match="signal_memory_user_id_integration_id_external_id_key"
         ):
-            await _remembered(pg_engine, None, "todo:t1")
+            await _remembered(pg_engine, None, "task:t1")
 
 
 class TestMemoryLineage:
@@ -154,67 +155,31 @@ class TestMemoryLineage:
         )
 
 
-class TestTodoDeletion:
-    async def test_deleting_a_todo_deletes_its_conversation_and_its_workflow(
+class TestTaskDeletion:
+    async def test_deleting_a_task_deletes_its_runs_and_frees_its_conversation(
         self, pg_engine: AsyncEngine
     ) -> None:
-        """Regression: the old SET NULL left both behind, still pointing at nothing."""
-        todo = new_object_id()
+        """A chat may be the user's own; the service deletes the ones only the task reached."""
+        task = await ensure_postgres_task(pg_engine, USER)
+        await ensure_postgres_task_run(pg_engine, USER, task, "run-1")
         await _execute(
             pg_engine,
-            "INSERT INTO todos (id, user_id, title, created_at) VALUES (:id, :user, 't', now())",
-            id=todo,
+            "INSERT INTO conversations (user_id, conversation_id, source, task_id, created_at)"
+            " VALUES (:user, 'conv-1', 'web', :task, now())",
             user=USER,
-        )
-        await _execute(
-            pg_engine,
-            "INSERT INTO conversations (user_id, conversation_id, source, todo_id, created_at)"
-            " VALUES (:user, 'conv-1', 'web', :todo, now())",
-            user=USER,
-            todo=todo,
-        )
-        await _execute(
-            pg_engine,
-            "INSERT INTO workflows (id, user_id, title, trigger_type, delivery, source_todo_id, created_at)"
-            " VALUES (:id, :user, 'wf', 'manual', 'now', :todo, now())",
-            id=new_object_id(),
-            user=USER,
-            todo=todo,
+            task=task,
         )
 
-        await _execute(pg_engine, "DELETE FROM todos WHERE id = :id", id=todo)
+        await _execute(pg_engine, "DELETE FROM tasks WHERE id = :id", id=task)
 
-        assert await _scalar(pg_engine, "SELECT count(*) FROM conversations") == 0
-        assert await _scalar(pg_engine, "SELECT count(*) FROM workflows") == 0
+        assert (
+            await _scalar(pg_engine, "SELECT count(*) FROM conversations WHERE task_id IS NULL")
+            == 1
+        )
+        assert await _scalar(pg_engine, "SELECT count(*) FROM task_runs") == 0
 
 
 class TestGeneratedFlags:
-    async def test_a_workflow_is_a_todo_workflow_exactly_when_it_has_a_source_todo(
-        self, pg_engine: AsyncEngine
-    ) -> None:
-        todo, with_todo, without = new_object_id(), new_object_id(), new_object_id()
-        await _execute(
-            pg_engine,
-            "INSERT INTO todos (id, user_id, title, created_at) VALUES (:id, :user, 't', now())",
-            id=todo,
-            user=USER,
-        )
-        insert = (
-            "INSERT INTO workflows (id, user_id, title, trigger_type, delivery, source_todo_id, created_at)"
-            " VALUES (:id, :user, 'wf', 'manual', 'now', :todo, now())"
-        )
-        await _execute(pg_engine, insert, id=with_todo, user=USER, todo=todo)
-        await _execute(pg_engine, insert, id=without, user=USER, todo=None)
-
-        flags = {
-            workflow_id: await _scalar(
-                pg_engine, "SELECT is_todo_workflow FROM workflows WHERE id = :id", id=workflow_id
-            )
-            for workflow_id in (with_todo, without)
-        }
-
-        assert flags == {with_todo: True, without: False}
-
     async def test_a_short_link_is_revoked_exactly_when_it_has_a_reason(
         self, pg_engine: AsyncEngine
     ) -> None:

@@ -739,7 +739,7 @@ async def afinish_task_node(  # NOSONAR python:S7503
 
 
 def _owes_playbook_decision(state: State) -> bool:
-    # A briefed workflow run that stops without deciding about its playbook.
+    # A briefed task run that stops without deciding about its playbook.
     # Checked before the finish gate: it is the more specific ask.
     return playbook_nudges_spent(
         state
@@ -799,7 +799,7 @@ def _get_bound_tool_names(deps: _AgentDeps, state: State) -> set[str]:
     for tool_id in deps.initial_tool_ids or []:
         if tool_id in deps.tool_registry:
             bound.add(deps.tool_registry[tool_id].name)
-    # Middleware tools (e.g. spawn_subagent, plan_tasks)
+    # Middleware tools (e.g. spawn_subagent, plan_steps)
     bound.update(tool.name for tool in deps.middleware_tools)
     return bound
 

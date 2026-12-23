@@ -16,7 +16,7 @@ from app.constants.briefing import (
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.briefings import briefing_repository
 from app.models.brief_settings_models import (
-    BriefDeliveryWorkflowsConflict,
+    BriefDeliveryTasksConflict,
     BriefingEditions,
     BriefingEditionsUpdate,
     BriefingScheduleState,
@@ -91,7 +91,7 @@ async def read_briefing_schedule(
     "/schedule",
     responses={
         409: {
-            "model": BriefDeliveryWorkflowsConflict,
+            "model": BriefDeliveryTasksConflict,
             "description": "Briefs cannot turn off while workflows deliver to the brief",
         }
     },
@@ -106,7 +106,7 @@ async def update_briefing_schedule(
         user.user_id,
         body.schedule,
         "settings",
-        workflow_deliveries=body.workflow_deliveries,
+        task_deliveries=body.task_deliveries,
     )
     return await briefing_schedule_state(user.user_id)
 

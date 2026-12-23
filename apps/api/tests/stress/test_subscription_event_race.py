@@ -22,7 +22,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.constants.payments import SubscriptionWorkflowSync
+from app.constants.payments import SubscriptionTaskSync
 from app.models.outbox_models import SubscriptionAutomationSync
 from app.models.payment_models import SubscriptionDocument, SubscriptionStatus, SubscriptionUpdate
 from app.models.webhook_models import DodoSubscriptionData
@@ -178,7 +178,7 @@ class TestConcurrentSubscriptionEvents:
         assert repo.row.last_event_at == EXPIRED_AT
         assert expired.outcome is SubscriptionEventOutcome.APPLIED
         assert activated.outcome is SubscriptionEventOutcome.STALE
-        assert _owed_automation(outbox) == [(USER_ID, SubscriptionWorkflowSync.PAUSE)]
+        assert _owed_automation(outbox) == [(USER_ID, SubscriptionTaskSync.PAUSE)]
 
     async def test_the_newer_event_still_applies_when_it_writes_last(
         self, outbox: AsyncMock
@@ -211,13 +211,13 @@ class TestConcurrentSubscriptionEvents:
             SubscriptionEventOutcome.APPLIED,
         )
         assert sorted(_owed_automation(outbox)) == [
-            (USER_ID, SubscriptionWorkflowSync.PAUSE),
-            (USER_ID, SubscriptionWorkflowSync.RESUME),
-            (USER_ID, SubscriptionWorkflowSync.RESUME_PAUSED),
+            (USER_ID, SubscriptionTaskSync.PAUSE),
+            (USER_ID, SubscriptionTaskSync.RESUME),
+            (USER_ID, SubscriptionTaskSync.RESUME_PAUSED),
         ]
 
 
-def _owed_automation(outbox: AsyncMock) -> list[tuple[str, SubscriptionWorkflowSync]]:
+def _owed_automation(outbox: AsyncMock) -> list[tuple[str, SubscriptionTaskSync]]:
     """Return each workflow sync the reducers owed the outbox, in the order they owed it."""
     return [
         (item.payload.user_id, item.payload.sync)

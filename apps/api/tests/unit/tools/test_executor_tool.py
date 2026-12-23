@@ -54,7 +54,6 @@ from app.constants.log_tags import LogTag
 from app.constants.waits import WaitCondition, WaiterKind
 from app.core.websocket_manager import websocket_manager
 from app.db.redis import AsyncRedisCommands, redis_cache
-from app.db.repositories.playbooks import playbook_repository
 from app.models.agent_config import RunUserMissingError, StepTurnRef
 from app.models.agent_models import InboxEntry, RunningSubagent
 from app.models.conversation_log_models import (
@@ -65,7 +64,6 @@ from app.models.conversation_log_models import (
     WorkStarted,
 )
 from app.models.ownership_models import ExecutorIntent
-from app.models.playbook_models import PlaybookDocument, PlaybookRunStatus, ToolStep
 from app.models.wait_models import WaitDocument
 from app.models.work_cancel_models import WorkCancelled
 from app.services.browser.store import save_record
@@ -78,7 +76,7 @@ from app.services.conversation.work_log import (
     record_work_started,
 )
 from app.utils import background_tasks
-from tests.helpers import disconnect_pool
+from tests.helpers import disconnect_pool, last_await
 from tests.unit.services.browser.conftest import record as browser_record
 from tests.unit.services.conversation.log_helpers import SEND_EMAIL, user
 from tests.unit.services.conversation.runtime_doubles import RecordingEffects, Runtime
@@ -721,11 +719,11 @@ class TestCallExecutorDispatch:
         self, fake_redis: AsyncRedisCommands, spawned_runs: list[dict[str, Any]]
     ) -> None:
         config = await turn_config()
-        await call_executor_with(config=config, task="continue todo", active_todo_id="todo-9")
+        await call_executor_with(config=config, task="continue todo", active_task_id="todo-9")
         await drain_background_tasks()
 
-        assert spawned_runs[0]["configurable"]["active_todo_id"] == "todo-9"
-        assert "active_todo_id" not in config["configurable"]
+        assert spawned_runs[0]["configurable"]["active_task_id"] == "todo-9"
+        assert "active_task_id" not in config["configurable"]
 
     async def test_without_active_todo_no_binding_is_injected(
         self, fake_redis: AsyncRedisCommands, spawned_runs: list[dict[str, Any]]
@@ -733,7 +731,7 @@ class TestCallExecutorDispatch:
         await call_executor_with(config=await turn_config(), task="generic")
         await drain_background_tasks()
 
-        assert "active_todo_id" not in spawned_runs[0]["configurable"]
+        assert "active_task_id" not in spawned_runs[0]["configurable"]
 
     async def test_missing_thread_id_refuses_instead_of_running_unanchored(
         self, fake_redis: AsyncRedisCommands, spawned_runs: list[dict[str, Any]]
@@ -794,7 +792,7 @@ class TestCallExecutorLockContention:
             config=await turn_config("stream-2"),
             task="second",
             acceptance_criteria=["the draft is saved"],
-            active_todo_id="todo-3",
+            active_task_id="todo-3",
         )
         await drain_background_tasks()
 
@@ -885,7 +883,7 @@ class TestCallExecutorLockContention:
 
         assert redirect_budget == []
         assert record.await_args is not None
-        assert record.await_args.kwargs["joins"] == ""
+        assert last_await(record).kwargs["joins"] == ""
         assert spawned_runs == []
         assert await inbox().read() == []
 
@@ -1683,103 +1681,6 @@ class TestDispatchThreadsTheTurnsIdentity:
         brief = spawned_runs[0]["task"]
         assert pasted in brief
         assert "sub_0NfdUP7ekmLIw59KBtWwa" in brief
-
-
-FALLBACK_NOTE = (
-    "<playbook_fallback>\n"
-    "The playbook for this workflow was replayed first and it stopped partway.\n\n"
-    "These steps ALREADY RAN in this same execution, and their effects are real:\n"
-    "- events (list_events) -> 12 events\n\n"
-    "Do not repeat them. Pick up from where the replay stopped and finish the workflow.\n"
-    "</playbook_fallback>"
-)
-
-
-def _failed_playbook() -> PlaybookDocument:
-    now = datetime.now(UTC)
-    return PlaybookDocument(
-        playbook_id="pb-1",
-        workflow_id="wf-1",
-        user_id="user-1",
-        workflow_hash="h",
-        description="d",
-        steps=[ToolStep(id="events", tool="list_events", args={})],
-        last_run_status=PlaybookRunStatus.FAILED,
-        last_run_reason="stopped at step 2 (send_email)",
-        created_at=now,
-        updated_at=now,
-    )
-
-
-@pytest.mark.unit
-class TestStoppedReplayRecordReachesTheExecutor:
-    """A workflow fire whose replay stopped partway is finished by the executor.
-
-    The replay's record used to reach only comms, as part of the trigger
-    message, while the executor got the heal brief alone: "do the work properly
-    yourself" with no word that half of it had already happened. The record now
-    rides the configurable, like the verbatim request, and lands in the brief
-    exactly as the worker wrote it.
-    """
-
-    async def test_the_fallback_note_reaches_the_brief_verbatim(
-        self,
-        fake_redis: AsyncRedisCommands,
-        spawned_runs: list[dict[str, Any]],
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        monkeypatch.setattr(executor_tool, "get_last_run_brief", AsyncMock(return_value=""))
-        monkeypatch.setattr(
-            playbook_repository, "get_for_workflow", AsyncMock(return_value=_failed_playbook())
-        )
-
-        await call_executor_with(
-            config=await turn_config(workflow_id="wf-1", playbook_fallback=FALLBACK_NOTE),
-            task="finish the agenda run",
-        )
-        await drain_background_tasks()
-
-        brief = spawned_runs[0]["task"]
-        assert FALLBACK_NOTE in brief
-        assert "stopped at step 2 (send_email)" in brief, "still the heal brief"
-        assert brief.index("finish the agenda run") < brief.index(FALLBACK_NOTE)
-
-    async def test_a_resumed_fire_hands_the_executor_its_approved_step(
-        self,
-        fake_redis: AsyncRedisCommands,
-        spawned_runs: list[dict[str, Any]],
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        """Regression: a workflow resumed after an approval never told its run the step was approved."""
-        monkeypatch.setattr(executor_tool, "get_last_run_brief", AsyncMock(return_value=""))
-        monkeypatch.setattr(playbook_repository, "get_for_workflow", AsyncMock(return_value=None))
-        ticket = "APPROVAL_READY ap_1: the user approved Add the todo."
-
-        await call_executor_with(
-            config=await turn_config(workflow_id="wf-1", approval_ticket=ticket),
-            task="run the workflow",
-        )
-        await drain_background_tasks()
-
-        assert ticket in spawned_runs[0]["task"]
-
-    async def test_a_fire_without_a_stopped_replay_carries_no_record(
-        self,
-        fake_redis: AsyncRedisCommands,
-        spawned_runs: list[dict[str, Any]],
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        monkeypatch.setattr(executor_tool, "get_last_run_brief", AsyncMock(return_value=""))
-        monkeypatch.setattr(
-            playbook_repository, "get_for_workflow", AsyncMock(return_value=_failed_playbook())
-        )
-
-        await call_executor_with(
-            config=await turn_config(workflow_id="wf-1"), task="run the agenda"
-        )
-        await drain_background_tasks()
-
-        assert "playbook_fallback" not in spawned_runs[0]["task"]
 
 
 @pytest.mark.unit

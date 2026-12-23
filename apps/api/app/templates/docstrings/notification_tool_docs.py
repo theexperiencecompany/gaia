@@ -81,13 +81,13 @@ Use this tool to proactively alert the user about something important that happe
 completed, especially when they are away from the app or the event is time-sensitive.
 
 ## WHEN TO USE (use sparingly)
-- A long-running task or workflow just finished and the user asked to be notified
+- A long-running task just finished and the user asked to be notified
 - A critical event occurred that the user explicitly asked to be alerted about
 - The user is expecting a result and would miss it without an explicit ping
 
 ## WHEN NOT TO USE (do not overnotify)
 - Routine task completions the user can see in the chat
-- Every step of a multi-step workflow: only notify at the end
+- Every step of multi-step work: only notify at the end
 - Informational updates the user did not ask to be pinged about
 - More than 1-2 times per session unless the user explicitly requests it
 
@@ -97,14 +97,13 @@ completed, especially when they are away from the app or the event is time-sensi
 - Use get_notification_preferences first if you need to know what channels are available
 - When the user is chatting with you on a messaging platform, your result is already delivered into that chat: do not notify that same channel for "keep me posted" or "let me know when done", and never add "inapp" as a filler channel.
 
-## WORKFLOW AND TRACKED-TODO RUNS
-- When you are executing a saved workflow or a tracked todo, the run instructions state whether GAIA
+## TASK RUNS
+- When you are running one of the user's tasks, the run instructions state whether GAIA
   already delivers the run's result to the user. If it does, do NOT call this tool to announce
   the result: that double-notifies the user. Without `channels`, such a call sends nothing and
   tells you to put the update in your result. Only name a channel when the run's own
   instructions explicitly ask for an alert there (e.g. "ping me on WhatsApp if an email is urgent").
-- When the run's result is not delivered (a silent todo, a workflow with no completion
-  notification), an unnamed call reaches the user as usual.
+- When the run's result is not delivered (a silent task), an unnamed call reaches the user as usual.
 
 ## NOTIFICATION TYPE
 - "info" (default): general update

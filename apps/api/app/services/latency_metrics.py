@@ -290,7 +290,7 @@ _TRIGGER_GATE_DECISION_TOTAL = register_once(
             "Lifetime trigger gate decisions; jev_error, jev_timeout and jev_malformed over "
             "every reason that asked JEV is the gate's JEV error rate"
         ),
-        labelnames=("owner", "outcome", "reason"),
+        labelnames=("outcome", "reason"),
     ),
 )
 
@@ -470,9 +470,9 @@ def observe_subagent_run(seconds: float, *, subagent_id: str, status: str) -> No
     _observe(_SUBAGENT_RUN_SECONDS, seconds, subagent_id=subagent_id, status=status)
 
 
-def observe_trigger_gate_decision(*, owner: str, outcome: str, reason: str) -> None:
+def observe_trigger_gate_decision(*, outcome: str, reason: str) -> None:
     """Count one trigger gate decision."""
-    _inc(_TRIGGER_GATE_DECISION_TOTAL, owner=owner, outcome=outcome, reason=reason)
+    _inc(_TRIGGER_GATE_DECISION_TOTAL, outcome=outcome, reason=reason)
 
 
 def observe_reaction_ack_decision(*, outcome: str, reason: str) -> None:

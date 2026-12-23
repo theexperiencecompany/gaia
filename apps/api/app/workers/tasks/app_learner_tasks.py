@@ -1,7 +1,7 @@
 """App learner provisioning, queued by a learnable app connect."""
 
 from app.models.integration_event_models import IntegrationConnectedPayload
-from app.services.todos.app_learner import provision_app_learner
+from app.services.tasks.learner import provision_app_learner
 from app.workers.task_envelope import ArqJobContext
 from shared.py.wide_events import log
 

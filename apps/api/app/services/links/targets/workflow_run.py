@@ -1,7 +1,7 @@
-"""One workflow execution's outcome."""
+"""How one run of a task went."""
 
-from app.db.repositories.workflow_executions import workflow_executions_repository
-from app.db.repositories.workflows import workflow_repository
+from app.db.repositories.task_runs import task_run_repository
+from app.db.repositories.tasks import task_repository
 from app.models.short_link_models import (
     LinkSnapshot,
     LinkViewerKind,
@@ -14,19 +14,19 @@ from app.services.links.spec import LinkTargetSpec, PreviewFacts
 
 
 async def _run(owner_id: str, target: RecordTarget) -> PublicWorkflowRun | None:
-    execution = await workflow_executions_repository.get_for_user(target.id, owner_id)
-    if execution is None:
+    run = await task_run_repository.get(target.id, user_id=owner_id)
+    if run is None:
         return None
-    workflow = await workflow_repository.get_for_user(execution.workflow_id, owner_id)
-    if workflow is None:
+    task = await task_repository.get(run.task_id, user_id=owner_id)
+    if task is None:
         return None
     return PublicWorkflowRun(
         target_type=ShortLinkTargetType.WORKFLOW_RUN,
-        workflow_title=workflow.title,
-        status=execution.status,
-        started_at=execution.started_at,
-        completed_at=execution.completed_at,
-        summary=execution.summary or "",
+        workflow_title=task.title,
+        status=run.status,
+        started_at=run.started_at,
+        completed_at=run.completed_at,
+        summary=run.summary or "",
     )
 
 
@@ -46,7 +46,7 @@ async def _preview(
 SPEC = LinkTargetSpec(
     type=ShortLinkTargetType.WORKFLOW_RUN,
     target=RecordTarget,
-    kind_line="What a GAIA workflow did, shared with you.",
+    kind_line="What GAIA did, shared with you.",
     project=_project,
     preview=_preview,
 )

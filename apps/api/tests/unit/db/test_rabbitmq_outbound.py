@@ -61,21 +61,22 @@ class TestPublishWithRetry:
         pub, channel = connected_publisher
         await pub.publish_outbound("outbound.whatsapp", b"{}")
         assert (
-            channel.default_exchange.publish.await_args.kwargs["routing_key"] == "outbound.whatsapp"
+            last_await(channel.default_exchange.publish).kwargs["routing_key"]
+            == "outbound.whatsapp"
         )
 
     async def test_publish_outbound_stamps_the_broker_ttl(self, connected_publisher) -> None:
         """The TTL rides on the AMQP message so the broker expires it with no consumer."""
         pub, channel = connected_publisher
         await pub.publish_outbound("outbound.whatsapp", b"{}", expiration=3600)
-        message = channel.default_exchange.publish.await_args.args[0]
+        message = last_await(channel.default_exchange.publish).args[0]
         assert message.expiration == 3600
 
     async def test_every_published_message_is_persistent(self, connected_publisher) -> None:
         """A durable queue only keeps persistent messages; published transient, a reply is lost on restart while the queue survives."""
         pub, channel = connected_publisher
         await pub.publish_outbound("outbound.whatsapp", b"{}")
-        message = channel.default_exchange.publish.await_args.args[0]
+        message = last_await(channel.default_exchange.publish).args[0]
         assert message.delivery_mode == aio_pika.DeliveryMode.PERSISTENT
 
     async def test_publish_outbound_retries_once_then_succeeds(self, connected_publisher) -> None:

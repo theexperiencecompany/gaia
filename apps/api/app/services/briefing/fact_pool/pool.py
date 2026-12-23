@@ -9,14 +9,14 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from app.db.repositories.email_verdicts import email_verdict_repository
-from app.db.repositories.todos import todo_repository
-from app.db.repositories.workflow_executions import workflow_executions_repository
+from app.db.repositories.task_runs import task_run_repository
+from app.db.repositories.tasks import task_repository
 from app.models.brief_candidate_models import BriefCandidate
 from app.models.brief_payload_models import UnreadSource
 from app.models.brief_pool_models import DataSeries, GoalState, QuoteSpan
+from app.models.brief_task_models import BriefTask
 from app.models.calendar_models import GoogleCalendarEventResource
 from app.models.scout_models import Signal
-from app.models.todo_models import ExternalRefSource, TodoDocument
 from app.services.briefing.calendar_read import CalendarGap
 from app.services.briefing.clock import DayWindow, UserClock
 from app.services.briefing.fact_pool.calendar_series import calendar_series
@@ -99,7 +99,7 @@ class PoolReads:
     work: BriefReads
 
 
-def _distinct(todos: Sequence[TodoDocument]) -> list[TodoDocument]:
+def _distinct(todos: Sequence[BriefTask]) -> list[BriefTask]:
     return list({t.id: t for t in todos}.values())
 
 
@@ -107,15 +107,11 @@ async def _series(
     user_id: str, window: DayWindow, reads: PoolReads, now: datetime
 ) -> list[DataSeries]:
     """Run every series producer over the window."""
-    threads = await todo_repository.count_external_ref_activity_by_day(
-        user_id, ExternalRefSource.GMAIL_THREAD, day_starts=window.day_starts
-    )
+    threads = await task_repository.threads_by_day(user_id, window.day_starts)
     sorted_mail = await email_verdict_repository.count_by_bucket_since(
         user_id, since=now - SORT_SPAN
     )
-    runs = await workflow_executions_repository.count_runs_by_day(
-        user_id, window.day_starts, exclude_workflow_ids=reads.work.rhythm_workflow_ids
-    )
+    runs = await task_run_repository.count_by_day(user_id, window.day_starts)
     return [
         *work_series(reads.work.completed.since(window.start), window),
         *calendar_series(reads.calendar, window),
@@ -131,7 +127,7 @@ async def build_fact_pool(
 ) -> FactPool:
     """Build the brief's fact pool: the numbered items, then every series, quote and goal."""
     completed = reads.work.completed.since(window.start).docs
-    # Every open todo, so a goal's open count is whole: the user's own and GAIA's tracked ones.
+    # Every open task, so a goal's open count is whole: the user's own and GAIA's tracked ones.
     open_todos = [*reads.work.open_own, *reads.work.open_tracked]
     return FactPool(
         items=marked_must_show(reads.items, context.clock),

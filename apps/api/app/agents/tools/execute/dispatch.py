@@ -104,14 +104,14 @@ async def dispatch_config_for(
     run_config: RunnableConfig | None = None,
     *,
     stream_id: str | None = None,
-    workflow_id: str | None = None,
+    task_run_id: str | None = None,
     subagent_id: str | None = None,
     idempotency_key: str | None = None,
 ) -> RunnableConfig:
     """Return a run config carrying the caller's identity in configurable and metadata.
 
     Layered onto run_config inside a graph run, so the tool keeps that run's stream writer and surface.
-    stream_id and workflow_id name the run an off-graph call belongs to; idempotency_key is an outside
+    stream_id and task_run_id name the run an off-graph call belongs to; idempotency_key is an outside
     app's name for the call, claimed like an in-graph call id so a repeat answers from the first run.
     With no zone on the run, the home timezone comes from the profile, left out when it does not parse.
     """
@@ -120,7 +120,7 @@ async def dispatch_config_for(
         key: value
         for key, value in (
             ("stream_id", stream_id),
-            ("workflow_id", workflow_id),
+            ("task_run_id", task_run_id),
             ("subagent_id", subagent_id),
             ("execute_call_id", idempotency_key),
         )
@@ -292,16 +292,16 @@ async def _doc_create_guard(
     config: RunnableConfig,
     account_id: str = "",
 ) -> tuple[str | None, ToolExecutionResult | None]:
-    """Return (create key, earlier result): a re-fired workflow reuses its document.
+    """Return (create key, earlier result): a task run again reuses its document.
 
     The earlier result is an ok result, so the call's own claim keeps it like a run.
     """
     if resolved_name not in DOC_CREATE_TOOLS or not user_id:
         return None, None
-    workflow_id = read_agent_configurable(config).workflow_id
-    if not workflow_id:
+    automation_id = read_agent_configurable(config).automation_id
+    if not automation_id:
         return None, None
-    doc_key = doc_create_key(user_id, workflow_id, resolved_name, validated, account_id)
+    doc_key = doc_create_key(user_id, automation_id, resolved_name, validated, account_id)
     prior = await claimed_doc_create(doc_key)
     if prior is None:
         return doc_key, None
@@ -388,7 +388,7 @@ async def _run(call: _Call) -> ToolExecutionResult:
     if call.space.app is not None and (answered := await _app_approval(call)):
         return answered
 
-    # Logical create-once: a re-fired workflow re-asks for the same document
+    # Logical create-once: a re-fired task re-asks for the same document
     # under a fresh call id, which the per-call claim cannot see.
     doc_key, prior_result = await _doc_create_guard(
         user_id, resolved_name, call.data, call.config, _doc_account_segment(choice)

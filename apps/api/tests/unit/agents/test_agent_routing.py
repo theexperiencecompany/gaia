@@ -15,11 +15,11 @@ from langgraph.errors import GraphRecursionError
 from pydantic import ValidationError
 import pytest
 
-from app.agents.prompts.todo_prompts import TODO_REARM_BRIEF
+from app.agents.prompts.task_run_prompts import TASK_REARM_BRIEF
 from app.constants.agents import (
     PLAYBOOK_CHECK_TAG,
     PLAYBOOK_DECISION_NUDGE_MESSAGE,
-    TODO_WAKES_AGAIN_TAG,
+    TASK_WAKES_AGAIN_TAG,
     AgentTag,
     leading_agent_tag,
 )
@@ -336,8 +336,8 @@ class TestShouldContinueBehavior:
         )
 
 
-#: A run for a todo that wakes GAIA again on its own: it may finish on schedule with no work.
-_WAKES_AGAIN_TASK = f"triage my inbox\n\n{TODO_WAKES_AGAIN_TAG}"
+#: A run for a task that wakes GAIA again on its own: it may finish on schedule with no work.
+_WAKES_AGAIN_TASK = f"triage my inbox\n\n{TASK_WAKES_AGAIN_TAG}"
 
 
 class TestFinishGateWiring:
@@ -466,7 +466,7 @@ class TestFinishGateWiring:
         graph = self._compile_executor(
             BindableToolsFakeModel(responses=[self._finish(), self._finish()])
         )
-        brief = f"run the workflow\n\n{TODO_WAKES_AGAIN_TAG}\n\n{PLAYBOOK_CHECK_TAG}\n..."
+        brief = f"run the task\n\n{TASK_WAKES_AGAIN_TAG}\n\n{PLAYBOOK_CHECK_TAG}\n..."
 
         result = await graph.ainvoke(
             {"messages": [HumanMessage(content=brief)]},
@@ -531,10 +531,10 @@ class TestFinishGateWiring:
         assert result["messages"][-1].content == "Finished."
 
     @pytest.mark.asyncio
-    async def test_a_plain_text_stop_that_strands_a_tracked_todo_is_sent_back(self):
-        """A scheduled run spends the check that woke it; stopping without closing or re-checking is the forever-open todo."""
+    async def test_a_plain_text_stop_that_strands_a_task_is_sent_back(self):
+        """A scheduled run spends the check that woke it; stopping without closing or re-checking is the forever-open task."""
         thread = [
-            HumanMessage(content=f"Execute the scheduled task: ship it\n\n{TODO_REARM_BRIEF}"),
+            HumanMessage(content=f"Execute the scheduled task: ship it\n\n{TASK_REARM_BRIEF}"),
             AIMessage(content="", tool_calls=[{"name": "read", "args": {}, "id": "c1"}]),
             ToolMessage(content="canvas", tool_call_id="c1", name="read"),
         ]
@@ -552,18 +552,18 @@ class TestFinishGateWiring:
     @pytest.mark.asyncio
     async def test_a_scheduled_run_that_sets_its_next_check_is_not_sent_back(self):
         thread = [
-            HumanMessage(content=f"Execute the scheduled task: ship it\n\n{TODO_REARM_BRIEF}"),
+            HumanMessage(content=f"Execute the scheduled task: ship it\n\n{TASK_REARM_BRIEF}"),
             AIMessage(
                 content="",
                 tool_calls=[
                     {
-                        "name": "update_tracked_todo",
-                        "args": {"todo_id": "t", "waiting_on": "time", "scheduled_at": "3d"},
+                        "name": "update_task",
+                        "args": {"task_id": "t", "waits_on": "time", "check_again": "3d"},
                         "id": "c1",
                     }
                 ],
             ),
-            ToolMessage(content="Updated", tool_call_id="c1", name="update_tracked_todo"),
+            ToolMessage(content="Updated", tool_call_id="c1", name="update_task"),
         ]
         graph = self._compile_executor(
             BindableToolsFakeModel(responses=[AIMessage(content="Checked again in 3 days.")])

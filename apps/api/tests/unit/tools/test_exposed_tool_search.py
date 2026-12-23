@@ -21,22 +21,23 @@ from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
 from tests.helpers import search_store, searched_namespaces
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
-TODOS_QUERY = "list my todos"
+TASKS_QUERY = "list my tasks"
 NOTES_QUERY = "find my notes"
 WEB_QUERY = "search the web"
 NOTES_SPACE = "notes_example_com"
 
 #: What the catalog ranks per query and namespace, plumbing included.
 HITS: dict[str, dict[str, list[tuple[str, float]]]] = {
-    TODOS_QUERY: {
+    TASKS_QUERY: {
         "general": [
             ("finish_task", 0.95),
             ("bash", 0.9),
             ("set_approval_rule", 0.85),
+            ("list_tasks", 0.8),
+            ("record_inbox_desk_progress", 0.75),
+            ("create_task", 0.7),
             ("web_search_tool", 0.4),
         ],
-        "todos": [("list_todos", 0.92), ("create_todo", 0.7)],
-        "tasks": [("list_tracked_todos", 0.8), ("record_inbox_desk_progress", 0.75)],
     },
     NOTES_QUERY: {
         NOTES_SPACE: [("notes_search", 0.9)],
@@ -71,9 +72,7 @@ def _answer(op: SearchOp) -> list[SearchItem]:
 def _namespaces(user_id: str) -> UserToolNamespaces:
     if user_id != USER_ID:
         return UserToolNamespaces(namespaces={"general"})
-    return UserToolNamespaces(
-        namespaces={"general", SUBAGENTS_NAMESPACE, "todos", "gmail", NOTES_SPACE}
-    )
+    return UserToolNamespaces(namespaces={"general", SUBAGENTS_NAMESPACE, "gmail", NOTES_SPACE})
 
 
 NOTES_TOOL = StructuredTool(
@@ -140,40 +139,39 @@ def store(registry: ToolRegistry) -> Iterator[MagicMock]:
     resolver._materialized_composio_tools.clear()
 
 
-async def test_list_my_todos_finds_the_todo_tools_and_no_plumbing(store: MagicMock) -> None:
-    found = await retrieval.search_exposed_tools(USER_ID, TODOS_QUERY)
+async def test_list_my_tasks_finds_the_task_tools_and_no_plumbing(store: MagicMock) -> None:
+    found = await retrieval.search_exposed_tools(USER_ID, TASKS_QUERY)
 
     assert [tool.name for tool in found] == [
-        "list_todos",
-        "list_tracked_todos",
-        "create_todo",
+        "list_tasks",
+        "create_task",
         "web_search_tool",
     ]
 
 
 async def test_each_hit_carries_its_effect_and_a_one_line_description(store: MagicMock) -> None:
-    found = await retrieval.search_exposed_tools(USER_ID, TODOS_QUERY)
+    found = await retrieval.search_exposed_tools(USER_ID, TASKS_QUERY)
 
     first = found[0]
     assert first == ExposedTool(
-        name="list_todos", description=first.description, effect=ToolEffect.READ
+        name="list_tasks", description=first.description, effect=ToolEffect.READ
     )
     assert first.description and "\n" not in first.description
-    assert {tool.name: tool.effect for tool in found}["create_todo"] is ToolEffect.WRITE
+    assert {tool.name: tool.effect for tool in found}["create_task"] is ToolEffect.WRITE
 
 
 async def test_delegated_spaces_are_searched_without_a_conversation(store: MagicMock) -> None:
-    await retrieval.search_exposed_tools(USER_ID, TODOS_QUERY)
+    await retrieval.search_exposed_tools(USER_ID, TASKS_QUERY)
 
     searched = {namespace[0] for namespace in searched_namespaces(store)}
-    assert {"general", "todos", "tasks"} <= searched
+    assert {"general", NOTES_SPACE} <= searched
     assert SUBAGENTS_NAMESPACE not in searched
 
 
 async def test_the_limit_counts_only_tools_the_app_may_call(store: MagicMock) -> None:
-    found = await retrieval.search_exposed_tools(USER_ID, TODOS_QUERY, limit=2)
+    found = await retrieval.search_exposed_tools(USER_ID, TASKS_QUERY, limit=2)
 
-    assert [tool.name for tool in found] == ["list_todos", "list_tracked_todos"]
+    assert [tool.name for tool in found] == ["list_tasks", "create_task"]
 
 
 async def test_plumbing_ranked_above_an_exposed_tool_does_not_crowd_it_out(
@@ -217,7 +215,7 @@ async def test_a_resolver_outage_fails_the_search_instead_of_answering_empty(
 async def test_each_space_is_asked_for_the_limit_past_exactly_the_tools_it_withholds(
     store: MagicMock, registry: ToolRegistry
 ) -> None:
-    await retrieval.search_exposed_tools(USER_ID, TODOS_QUERY, limit=2)
+    await retrieval.search_exposed_tools(USER_ID, TASKS_QUERY, limit=2)
 
     categories = registry.get_all_category_objects().values()
     refused = Counter(

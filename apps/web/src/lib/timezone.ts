@@ -31,9 +31,7 @@ export type Timezone = string & { readonly [timezoneBrand]: true };
 const OFFSET_TZ_PATTERN = /^[+-](?:0\d|1[0-4]):[0-5]\d$/;
 
 /** Whether `raw` is an IANA zone the runtime accepts (narrows to `Timezone`). */
-export const isValidTimezone = (
-  raw: string | null | undefined,
-): raw is Timezone => {
+const isValidTimezone = (raw: string | null | undefined): raw is Timezone => {
   if (!raw) return false;
   if (OFFSET_TZ_PATTERN.test(raw)) return true;
   try {

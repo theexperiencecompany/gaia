@@ -36,23 +36,6 @@ class SystemGatePreset(StrEnum):
     INBOX_DESK = "inbox_desk"
 
 
-class GateOwner(StrEnum):
-    """What a gate stands in front of."""
-
-    WORKFLOW = "workflow"
-    TODO = "todo"
-
-
-class GateEditAction(StrEnum):
-    """What one edit did to a job's gate, as trigger:gate_edited reports it."""
-
-    ADDED = "added"
-    EDITED = "edited"
-    DISABLED = "disabled"
-    ENABLED = "enabled"
-    REMOVED = "removed"
-
-
 class GateOutcome(StrEnum):
     """What happened to the run: a shadow gate's verdict still runs."""
 
@@ -116,7 +99,7 @@ TRIGGER_GATE_CONDITION_MAX_CHARS: Final = 300
 GATE_RECENT_SKIPS_KEPT: Final = 5
 # Each event field, the snippet included, is clipped to this before JEV reads it.
 TRIGGER_GATE_FIELD_MAX_CHARS: Final = 300
-# An owner's title and description as JEV reads them; a long todo note costs tokens on every event.
+# An owner's title and description as JEV reads them; a long task note costs tokens on every event.
 TRIGGER_GATE_AUTOMATION_MAX_CHARS: Final = 600
 TRIGGER_GATE_QUESTION_KEY: Final = "gate"
 # How a skip names its event, clipped so one line stays one line.
@@ -167,8 +150,6 @@ QUIET_HOURS_BYPASS_REASONS: Final[Mapping[UrgentChoice, str]] = MappingProxyType
 )
 QUIET_HOURS_BYPASS_SUMMARY: Final = "Ran during quiet hours: {reason}"
 QUIET_HOURS_HELD_SUMMARY: Final = "Held until your quiet hours ended"
-# Where a workflow run's context carries that it was held or let through quiet hours.
-QUIET_HOURS_CONTEXT_KEY: Final = "quiet_hours"
 
 # Gate kinds whose skip may stop a run; any other kind is decided and recorded, then runs.
 # Authored is enforced by founder decision although its template loses needs_you mail the desk runs.

@@ -19,6 +19,7 @@ from app.services.integrations.publish_service import (
     publish_custom_integration,
     unpublish_custom_integration,
 )
+from tests.helpers import last_await
 
 _MOD = "app.services.integrations.publish_service"
 USER_ID = "507f1f77bcf86cd799439011"
@@ -115,15 +116,15 @@ class TestPublishCustomIntegration:
         result = await publish_custom_integration(INTEGRATION_ID, USER_ID)
 
         assert result == "/marketplace/my-integration"
-        assert mock_deps.repo.publish.await_args.kwargs["created_by"] == USER_ID
-        assert mock_deps.repo.publish.await_args.kwargs["name"] == "My Integration"
-        assert mock_deps.repo.publish.await_args.kwargs["category"] == "productivity"
+        assert last_await(mock_deps.repo.publish).kwargs["created_by"] == USER_ID
+        assert last_await(mock_deps.repo.publish).kwargs["name"] == "My Integration"
+        assert last_await(mock_deps.repo.publish).kwargs["category"] == "productivity"
         # The validator takes the dumped tools and the vector index the stored
         # models: a None here publishes an integration whose tools are
         # unsearchable and unvalidated, with nothing else going wrong.
         dumped = [{"name": "lookup", "description": "Look things up"}]
-        assert mock_deps.validate.await_args.kwargs["tools"] == dumped
-        indexed = mock_deps.index.await_args.kwargs["tools"]
+        assert last_await(mock_deps.validate).kwargs["tools"] == dumped
+        indexed = last_await(mock_deps.index).kwargs["tools"]
         assert [tool.model_dump() for tool in indexed] == dumped
         mock_deps.invalidate.assert_awaited_once_with(USER_ID)
 
@@ -209,7 +210,7 @@ class TestPublishCustomIntegration:
         result = await publish_custom_integration(INTEGRATION_ID, USER_ID)
 
         assert result == "/marketplace/my-integration"
-        content = mock_deps.repo.publish.await_args.kwargs["content"]
+        content = last_await(mock_deps.repo.publish).kwargs["content"]
         assert content is not None
         assert len(content.use_cases) == 5
         assert len(content.how_it_works) == 3
@@ -234,7 +235,7 @@ class TestPublishCustomIntegration:
 
         await publish_custom_integration(INTEGRATION_ID, USER_ID)
 
-        content = mock_deps.repo.publish.await_args.kwargs["content"]
+        content = last_await(mock_deps.repo.publish).kwargs["content"]
         assert "OAuth consent" in content.how_it_works[0].body
         assert "OAuth consent" in content.faqs[0].answer
 
@@ -247,7 +248,7 @@ class TestPublishCustomIntegration:
 
         await publish_custom_integration(INTEGRATION_ID, USER_ID)
 
-        content = mock_deps.repo.publish.await_args.kwargs["content"]
+        content = last_await(mock_deps.repo.publish).kwargs["content"]
         assert "API token" in content.how_it_works[0].body
 
 

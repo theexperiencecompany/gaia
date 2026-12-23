@@ -197,7 +197,6 @@ class SubAgentConfig(BaseModel):
     capabilities: str
     use_cases: str
     system_prompt: str
-    use_direct_tools: bool = False
     disable_retrieve_tools: bool = False
     specific_tools: list[str] | None = None
     # Toolkit tools to drop from this provider's space: neither bound nor
@@ -213,10 +212,6 @@ class SubAgentConfig(BaseModel):
     # subagent) — unlike auto_bind_tools, which is provider tools, parent-only.
     extra_initial_tools: list[str] | None = None
     memory_prompt: str | None = None
-    # When False, finish_task is omitted and the subagent must terminate
-    # naturally with an AIMessage, which complete_message captures directly.
-    # Use False for read-only/answer-only subagents (e.g. doc fetchers).
-    include_finish_task: bool = True
 
 
 class VariableExtraction(BaseModel):

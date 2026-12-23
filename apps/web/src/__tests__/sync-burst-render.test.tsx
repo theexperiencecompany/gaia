@@ -108,7 +108,7 @@ const listed = (id: string): Conversation => ({
 const synced = (id: string, updatedAt = AT): SyncedConversation => ({
   ...row(id),
   updatedAt,
-  todo_id: null,
+  task_id: null,
   listed: true,
   artifacts: [],
   items: [userItem(`${id}-u`, 1), replyItem(`${id}-r`, 2, "hello")],

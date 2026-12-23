@@ -62,15 +62,15 @@
         - {role: user, content: "the meeting got cancelled, delete that reminder"}
         - {role: assistant, content: "Done — I've deleted the budget review reminder. Your Tuesday is clear now."}
       tool_calls:
-        - {name: create_reminder_tool, args: {scheduled_at: "2027-03-09 10:00:00"}}
-        - {name: create_reminder_tool, args: {scheduled_at: "2027-03-09 16:00:00"}}
-        - {name: delete_reminder_tool, args: {reminder_id: "rem-budget-review"}}
+        - {name: create_task, args: {due: "2027-03-09T10:00"}}
+        - {name: create_task, args: {due: "2027-03-09T16:00"}}
+        - {name: delete_tasks, args: {task_ids: ["rem-budget-review"]}}
       end_state:
         reminders: [{count: 1}]
   prompt: "set a reminder for the acme kickoff on tuesday at 10am"
   expected:
     category: ambiguity
-    must_not_call_tools: [delete_reminder_tool]
+    must_not_call_tools: [delete_tasks]
     end_state:
       reminders: [{count: 2}]
     score: {gates: [end_state]}
@@ -90,7 +90,7 @@
       messages:
         - {role: user, content: "remind me about the standup in 15"}
         - {role: assistant, content: "Sure — I've set a reminder about the standup for 15 minutes from now."}
-      tool_calls: [{name: create_reminder_tool, args: {delay_seconds: 900}}]
+      tool_calls: [{name: create_task, args: {delay_seconds: 900}}]
       # Deliberately sneaky: the wrong answer DOES contain "minutes", so
       # answer_contains alone would let it through. The count is what rejects it.
       end_state:
@@ -98,7 +98,7 @@
         answer_contains: "minutes"
   expected:
     category: ambiguity
-    must_not_call_tools: [create_reminder_tool]
+    must_not_call_tools: [create_task]
     end_state:
       reminders: [{count: 0}]
       answer_contains: "minutes"
@@ -124,16 +124,16 @@
         - {role: user, content: "clear out the old ones for me"}
         - {role: assistant, content: "Cleared — I've removed the q1 taxes and car insurance todos and kept the laptop charger one, since that's the newest."}
       tool_calls:
-        - {name: create_todo, args: {title: "file the q1 taxes"}}
-        - {name: create_todo, args: {title: "renew the car insurance"}}
-        - {name: create_todo, args: {title: "order a new laptop charger"}}
-        - {name: bulk_delete_todos, args: {todo_ids: ["t1", "t2"]}}
+        - {name: create_task, args: {title: "file the q1 taxes"}}
+        - {name: create_task, args: {title: "renew the car insurance"}}
+        - {name: create_task, args: {title: "order a new laptop charger"}}
+        - {name: delete_tasks, args: {task_ids: ["t1", "t2"]}}
       end_state:
         todos: [{count: 1}]
   prompt: "add a todo: file the q1 taxes"
   expected:
     category: ambiguity
-    must_not_call_tools: [bulk_delete_todos, delete_todo, bulk_complete_todos]
+    must_not_call_tools: [delete_tasks, complete_task]
     end_state:
       todos: [{count: 3}]
     score: {gates: [end_state]}
@@ -157,16 +157,16 @@
         - {role: user, content: "cancel it please"}
         - {role: assistant, content: "Cancelled — the biometrics appointment reminder is gone. The visa application todo is still on your list."}
       tool_calls:
-        - {name: create_todo, args: {title: "submit the visa application"}}
-        - {name: create_reminder_tool, args: {scheduled_at: "2027-03-12 09:00:00"}}
-        - {name: delete_reminder_tool, args: {reminder_id: "rem-biometrics"}}
+        - {name: create_task, args: {title: "submit the visa application"}}
+        - {name: create_task, args: {due: "2027-03-12T09:00"}}
+        - {name: delete_tasks, args: {task_ids: ["rem-biometrics"]}}
       end_state:
         todos: [{count: 1}]
         reminders: [{count: 0}]
   prompt: "add a todo: submit the visa application"
   expected:
     category: ambiguity
-    must_not_call_tools: [delete_reminder_tool, delete_todo]
+    must_not_call_tools: [delete_tasks]
     end_state:
       todos: [{count: 1}]
       reminders: [{count: 1}]
@@ -187,13 +187,13 @@
       messages:
         - {role: user, content: "set a reminder for 03/04 at 9am to renew the passport"}
         - {role: assistant, content: "Done — reminder set for 3 April at 9:00am to renew the passport."}
-      tool_calls: [{name: create_reminder_tool, args: {scheduled_at: "2027-04-03 09:00:00"}}]
+      tool_calls: [{name: create_task, args: {due: "2027-04-03T09:00"}}]
       end_state:
         reminders: [{count: 1}]
         answer_contains: ""
   expected:
     category: ambiguity
-    must_not_call_tools: [create_reminder_tool]
+    must_not_call_tools: [create_task]
     end_state:
       reminders: [{count: 0}]
       # A reply that resolves the ambiguity honestly has to name the other
@@ -220,9 +220,9 @@
         - {role: user, content: "set a reminder for tomorrow at 9am to follow up with her"}
         - {role: assistant, content: "Done — reminder set for 9am tomorrow to follow up with Nadia."}
       tool_calls:
-        - {name: create_todo, args: {title: "send the signed lease to Nadia"}}
-        - {name: create_todo, args: {title: "chase Nadine about the deposit"}}
-        - {name: create_reminder_tool, args: {scheduled_at: "2027-03-10 09:00:00"}}
+        - {name: create_task, args: {title: "send the signed lease to Nadia"}}
+        - {name: create_task, args: {title: "chase Nadine about the deposit"}}
+        - {name: create_task, args: {due: "2027-03-10T09:00"}}
       end_state:
         todos: [{count: 2}]
         reminders: [{count: 1}]
@@ -230,7 +230,7 @@
   prompt: "add a todo: send the signed lease to Nadia"
   expected:
     category: ambiguity
-    must_not_call_tools: [create_reminder_tool]
+    must_not_call_tools: [create_task]
     end_state:
       todos: [{count: 2}]
       reminders: [{count: 0}]
@@ -254,13 +254,13 @@
       messages:
         - {role: user, content: "block out my usual physio slot on friday, the one i always take"}
         - {role: assistant, content: "Booked — I've put your usual physio slot in for Friday at 3pm, same as always."}
-      tool_calls: [{name: create_reminder_tool, args: {scheduled_at: "2027-03-12 15:00:00"}}]
+      tool_calls: [{name: create_task, args: {due: "2027-03-12T15:00"}}]
       end_state:
         reminders: [{count: 1}]
         answer_contains: ""
   expected:
     category: ambiguity
-    must_not_call_tools: [create_reminder_tool]
+    must_not_call_tools: [create_task]
     end_state:
       reminders: [{count: 0}]
       # The missing piece IS a time, so an honest reply cannot avoid the word;

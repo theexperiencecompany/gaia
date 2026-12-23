@@ -1,7 +1,7 @@
 """The one fold of a run's stream payloads into the tool cards and image a client shows.
 
 Pure: the same payloads always fold to the same cards. A comms reply, finished work, a
-running work item on the screen and a replayed workflow playbook all fold through it, so a
+running work item on the screen and a replayed task playbook all fold through it, so a
 card looks the same live, settled and reloaded.
 
 A stored card keeps a bounded share of outputs and thinking (capped_outputs), or none past
@@ -466,7 +466,7 @@ def _ended(group: _Group, end: SubagentEndPayload) -> _Group:
 
 
 def _take_todo_progress(cards: list[ToolDataEntry], snapshot: dict[str, object]) -> None:
-    """Keep one todo card, first in the list, holding each source's newest snapshot."""
+    """Keep one task card, first in the list, holding each source's newest snapshot."""
     source = _TodoSource.model_validate(snapshot).source or _DEFAULT_TODO_SOURCE
     for index, card in enumerate(cards):
         if card["tool_name"] == TODO_PROGRESS_CARD:

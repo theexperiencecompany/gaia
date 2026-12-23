@@ -21,16 +21,16 @@ def _shape(action: NotificationAction) -> dict[str, object]:
 
 
 def test_an_app_link_is_a_primary_in_app_redirect_that_closes_the_notification() -> None:
-    button = link_button(TellLink(purpose=LinkPurpose.OPEN_TODO, url="/todos?todoId=t1"))
+    button = link_button(TellLink(purpose=LinkPurpose.OPEN_TASK, url="/tasks/t1"))
 
     assert _shape(button) == _shape(
         NotificationAction(
             type=ActionType.REDIRECT,
-            label="View todo",
+            label="View task",
             style=ActionStyle.PRIMARY,
             config=ActionConfig(
                 redirect=RedirectConfig(
-                    url="/todos?todoId=t1", open_in_new_tab=False, close_notification=True
+                    url="/tasks/t1", open_in_new_tab=False, close_notification=True
                 )
             ),
         )

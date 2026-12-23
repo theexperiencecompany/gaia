@@ -1,0 +1,68 @@
+import type {
+  Assignee,
+  Task,
+  TaskAppRef,
+} from "@/features/tasks/model/taskModel.types";
+
+export type SortKey = "due" | "priority" | "newest" | "name";
+
+/** How the Tasks page is ordered and what it leaves out. */
+export interface TaskView {
+  /** Words in a task's name or checklist. Finished and disabled tasks are searched too. */
+  query: string;
+  sort: SortKey;
+  owner: Assignee | "all";
+  /** An app's id, or every app. */
+  app: string;
+  showDone: boolean;
+  showOff: boolean;
+}
+
+export const DEFAULT_VIEW: TaskView = {
+  query: "",
+  sort: "due",
+  owner: "all",
+  app: "all",
+  showDone: false,
+  showOff: true,
+};
+
+const PRIORITY_RANK = { high: 0, medium: 1, low: 2, none: 3 } as const;
+
+/** Soonest first: overdue, today, upcoming, then tasks with no date. */
+const byDate = (a: Task, b: Task) =>
+  (a.when.order ?? Number.POSITIVE_INFINITY) -
+    (b.when.order ?? Number.POSITIVE_INFINITY) || 0;
+
+/** Tasks in the chosen order; "newest" is the order they already come in. */
+export function sorted(tasks: Task[], sort: SortKey): Task[] {
+  if (sort === "newest") return tasks;
+  return [...tasks].sort((a, b) => {
+    if (sort === "name") return a.title.localeCompare(b.title);
+    if (sort === "priority")
+      return (
+        PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || byDate(a, b)
+      );
+    return byDate(a, b);
+  });
+}
+
+/** The search is the server's, which reads the checklist too; the rest narrows what it sent. */
+export const matchesView = (task: Task, view: TaskView) =>
+  (view.owner === "all" || task.assignee === view.owner) &&
+  (view.app === "all" ||
+    task.apps.some((app) => app.id === view.app) ||
+    task.when.app === view.app);
+
+/** The apps the tasks use, by name. */
+export const appsIn = (tasks: Task[]): TaskAppRef[] =>
+  [
+    ...new Map(
+      tasks.flatMap((task) => task.apps.map((app) => [app.id, app] as const)),
+    ).values(),
+  ].sort((a, b) => a.name.localeCompare(b.name));
+
+export const isDefaultView = (view: TaskView) =>
+  (Object.keys(DEFAULT_VIEW) as (keyof TaskView)[]).every(
+    (key) => view[key] === DEFAULT_VIEW[key],
+  );

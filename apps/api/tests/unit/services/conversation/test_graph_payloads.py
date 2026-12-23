@@ -359,8 +359,8 @@ async def test_a_node_update_with_no_model_tool_calls_yields_no_card() -> None:
 @pytest.mark.parametrize(
     ("name", "kwargs", "streamed"),
     [
-        ("plan_tasks", {}, False),
-        ("update_tasks", {}, False),
+        ("plan_steps", {}, False),
+        ("update_steps", {}, False),
         ("search", {"todo_tool": True}, False),
         ("search", {}, True),
     ],

@@ -50,48 +50,28 @@ class CatalogEmbedding(Base):
     __table_args__ = (Index("ix_catalog_embeddings_model_namespace", "model", "namespace"),)
 
 
-class TodoEmbedding(Base):
-    """A todo's search vector under one model; the filter columns are what search narrows on."""
+class TaskEmbedding(Base):
+    """A task's search vector under one model, over its words and GAIA's notes about it.
 
-    __tablename__ = "todo_embeddings"
-
-    todo_id: Mapped[str] = mapped_column(Text, primary_key=True)
-    model: Mapped[str] = mapped_column(Text, primary_key=True)
-    user_id: Mapped[str] = mapped_column(
-        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
-    )
-    embedding: Mapped[list[float]] = mapped_column(vector(), nullable=False)
-    updated_at: Mapped[datetime] = updated_at_column()
-
-    __table_args__ = (
-        owned_reference("todo_id", "todos", OnDelete.CASCADE),
-        Index("ix_todo_embeddings_user_model", "user_id", "model"),
-    )
-
-
-class CanvasEmbedding(Base):
-    """A tracked todo's canvas and activity text under one model.
-
-    revision is the todo's updated_at when the row was written; an upsert with an
-    older revision is dropped, so a slow earlier write never replaces a newer one.
-    snippet is the part of the text a search shows.
+    revision is when what it was read from last changed: an older one never replaces a newer.
     """
 
-    __tablename__ = "canvas_embeddings"
+    __tablename__ = "task_embeddings"
 
-    todo_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    task_id: Mapped[str] = mapped_column(Text, primary_key=True)
     model: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = mapped_column(
         Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
     )
-    revision: Mapped[datetime | None] = mapped_column(AwareDateTime(), nullable=True)
+    revision: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
+    #: The part of the text a search shows.
     snippet: Mapped[str] = mapped_column(Text, nullable=False)
     embedding: Mapped[list[float]] = mapped_column(vector(), nullable=False)
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
-        owned_reference("todo_id", "todos", OnDelete.CASCADE),
-        Index("ix_canvas_embeddings_user_model", "user_id", "model"),
+        owned_reference("task_id", "tasks", OnDelete.CASCADE),
+        Index("ix_task_embeddings_user_model", "user_id", "model"),
     )
 
 

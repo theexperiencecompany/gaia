@@ -6,7 +6,7 @@ import type {
   FileData,
   InviteCreatedResponse,
   ReadinessResponse,
-  TodoListResponse,
+  TaskListResponse,
 } from "@gaia/shared/api/generated";
 import type { Screen } from "e2e";
 import { expect } from "e2e";
@@ -167,29 +167,29 @@ test.describe("self-host journey", { serial: true, session: "admin" }, () => {
     ).toBeVisible();
   });
 
-  test("a scripted tool call creates a todo", async ({
+  test("a scripted tool call creates a to-do", async ({
     app,
     browser,
     request,
     screen,
   }) => {
-    const title = "selfhost-e2e todo";
+    const title = "selfhost-e2e to-do";
     await sendChat(
       app,
       browser,
       screen,
-      `[[tool:create_todo {"title":"${title}"}]] [[say:Todo added.]]`,
+      `[[tool:create_task {"title":"${title}","who":"user"}]] [[say:To-do added.]]`,
     );
     await expect(
-      screen.getByText("Todo added.", { exact: true, visible: true }).first(),
+      screen.getByText("To-do added.", { exact: true, visible: true }).first(),
     ).toBeVisible();
 
-    const todos = await request.get("/api/v1/todos", {
+    const listed = await request.get("/api/v1/tasks", {
       headers: await cookieHeader(browser, app),
     });
-    expect(todos.status).toBe(200);
-    const body = (await todos.json()) as TodoListResponse;
-    expect(body.data.map((todo) => todo.title)).toContain(title);
+    expect(listed.status).toBe(200);
+    const body = (await listed.json()) as TaskListResponse;
+    expect(body.tasks.map((task) => task.title)).toContain(title);
   });
 
   test("an uploaded image is served from /api/v1/blobs", async ({

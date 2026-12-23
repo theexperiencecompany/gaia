@@ -7,15 +7,15 @@ collapse is persisted, on the user document.
 
 import asyncio
 
+from app.constants.tasks import TaskAssignee
 from app.db.repositories.conversations import conversation_repository
+from app.db.repositories.tasks import task_repository
 from app.db.repositories.users import user_repository
-from app.db.repositories.workflows import workflow_repository
 from app.models.first_steps_models import FirstStep, FirstStepKey, FirstStepsResponse
 from app.models.user_models import UserDocument
 from app.services.analytics_service import capture
 from app.services.integrations.integration_status import get_all_integrations_status
 from app.services.platform_link_service import linked_platforms_of
-from app.services.system_workflows.registry import UNLISTED_KEYS
 from app.utils.errors import AppError
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.onboarding import FirstStepsCollapsed
@@ -51,21 +51,15 @@ async def _build_checklist(user: UserDocument) -> FirstStepsResponse:
         # The canonical connected-set reader: it covers Composio accounts that
         # predate a ``user_integrations`` row, which a raw table count would miss.
         get_all_integrations_status(user.id),
-        # Auto-provisioned system workflows and todo-backed ones are not the
-        # user authoring a workflow.
-        workflow_repository.count_for_user(
-            user.id,
-            unlisted_keys=UNLISTED_KEYS,
-            exclude_todo_workflows=True,
-            exclude_system_workflows=True,
-        ),
+        # What GAIA set up by itself is not the user handing it work.
+        task_repository.count_made(user.id, TaskAssignee.GAIA),
     )
     return FirstStepsResponse(
         steps=[
             FirstStep(key=FirstStepKey.SAY_HI, done=sent_message),
             FirstStep(key=FirstStepKey.CONNECT_INTEGRATION, done=any(integration_status.values())),
             FirstStep(key=FirstStepKey.LINK_PLATFORM, done=bool(linked_platforms_of(user))),
-            FirstStep(key=FirstStepKey.CREATE_WORKFLOW, done=created > 0),
+            FirstStep(key=FirstStepKey.HAND_OVER_TASK, done=created > 0),
         ],
         collapsed=user.first_steps is not None and user.first_steps.collapsed,
     )

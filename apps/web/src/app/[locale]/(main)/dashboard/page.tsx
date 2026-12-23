@@ -50,7 +50,7 @@ interface DashboardSection {
 interface DashboardCounts {
   todaysMeetings: number;
   tasksDue: number;
-  overdueTodosCount: number;
+  overdueTasks: number;
   unreadEmailsCount: number;
   activeWorkflows: number;
 }
@@ -58,7 +58,7 @@ interface DashboardCounts {
 function buildDashboardSections({
   todaysMeetings,
   tasksDue,
-  overdueTodosCount,
+  overdueTasks,
   unreadEmailsCount,
   activeWorkflows,
 }: DashboardCounts): DashboardSection[] {
@@ -77,11 +77,11 @@ function buildDashboardSections({
       label: tasksDue === 1 ? "task due" : "tasks due",
     });
   }
-  if (overdueTodosCount > 0) {
+  if (overdueTasks > 0) {
     sections.push({
       icon: <Alert01Icon className="w-7 h-7 text-red-500" />,
-      count: overdueTodosCount,
-      label: overdueTodosCount === 1 ? "overdue task" : "overdue tasks",
+      count: overdueTasks,
+      label: overdueTasks === 1 ? "overdue task" : "overdue tasks",
     });
   }
   if (unreadEmailsCount > 0) {
@@ -95,7 +95,7 @@ function buildDashboardSections({
     sections.push({
       icon: <ZapIcon className="w-7 h-7 text-amber-500" />,
       count: activeWorkflows,
-      label: activeWorkflows === 1 ? "workflow" : "workflows",
+      label: activeWorkflows === 1 ? "task for GAIA" : "tasks for GAIA",
     });
   }
   return sections;
@@ -173,7 +173,6 @@ export default function HomePage() {
     events,
     calendars,
     unreadEmails,
-    workflows,
     isCalendarConnected,
     isGmailConnected,
     calendarConnectLabel,
@@ -231,7 +230,6 @@ export default function HomePage() {
         events={events}
         calendars={calendars}
         unreadEmails={unreadEmails}
-        workflows={workflows}
         isCalendarConnected={isCalendarConnected}
         isGmailConnected={isGmailConnected}
         calendarConnectLabel={calendarConnectLabel}

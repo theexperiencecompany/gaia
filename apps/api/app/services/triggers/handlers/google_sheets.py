@@ -7,12 +7,9 @@ from typing import Any, ClassVar, override
 from composio.types import ToolExecutionResponse
 
 from app.constants.log_tags import LogTag
-from app.db.repositories.workflows import workflow_repository
 from app.models.composio_schemas import (
     GoogleSheetsGetSheetNamesData,
     GoogleSheetsGetSheetNamesInput,
-    GoogleSheetsNewRowPayload,
-    GoogleSheetsNewSheetAddedPayload,
     GoogleSheetsSearchSpreadsheetsData,
     GoogleSheetsSearchSpreadsheetsInput,
 )
@@ -21,7 +18,7 @@ from app.models.trigger_configs import (
     GoogleSheetsNewRowConfig,
     GoogleSheetsNewSheetConfig,
 )
-from app.models.workflow_models import TriggerConfig, Workflow
+from app.models.workflow_models import TriggerConfig
 from app.services.composio.composio_service import get_composio_service
 from app.services.triggers.base import TriggerHandler
 from app.utils.exceptions import TriggerRegistrationError
@@ -281,40 +278,6 @@ class GoogleSheetsTriggerHandler(TriggerHandler):
             configs=configs,
             composio_slug=composio_slug,
         )
-
-    @override
-    async def find_workflows(
-        self, event_type: str, trigger_id: str, data: dict[str, object]
-    ) -> list[Workflow]:
-        """Find workflows matching a Google Sheets trigger event."""
-        log.set_ns("trigger", integration_id="google_sheets", trigger_type=event_type)
-        try:
-            # optional: validate payload if it's a new row event
-            # Validate payload
-            try:
-                if "new_row" in event_type.lower():
-                    GoogleSheetsNewRowPayload.model_validate(data)
-                elif "new_sheet" in event_type.lower():
-                    GoogleSheetsNewSheetAddedPayload.model_validate(data)
-            except Exception as e:
-                log.debug(
-                    f"{LogTag.TRIGGER} Google Sheets payload validation failed",
-                    error=str(e),
-                    error_type=type(e).__name__,
-                )
-
-            workflows: list[Workflow] = []
-            workflows.extend(await workflow_repository.find_active_by_composio_trigger(trigger_id))
-            return workflows
-
-        except Exception as e:
-            log.error(
-                f"{LogTag.TRIGGER} Error finding workflows for trigger",
-                trigger_id=trigger_id,
-                error=str(e),
-                error_type=type(e).__name__,
-            )
-            return []
 
 
 google_sheets_trigger_handler = GoogleSheetsTriggerHandler()

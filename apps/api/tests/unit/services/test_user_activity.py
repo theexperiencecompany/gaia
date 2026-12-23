@@ -13,12 +13,12 @@ import time_machine
 from app.constants.cache import LAST_ACTIVE_DEBOUNCE_SECONDS, LAST_ACTIVE_GATE_PREFIX
 from app.constants.user_activity import IDLE_AFTER, REACTIVATE_USER_TASK, ActivityStatus
 from app.db.repositories.errors import RepositoryError
-from app.models.scheduler_models import DeactivationReason
 from app.models.user_activity_models import UserActivityDates
 from app.services.user_activity.reactivation import reactivate_user
 from app.services.user_activity.recording import mark_user_seen
 from app.services.user_activity.status import activity_status_of
 from shared.py.analytics.catalog.attribution import EntrySurface
+from tests.helpers import last_await
 
 RECORDING = "app.services.user_activity.recording"
 REACTIVATION = "app.services.user_activity.reactivation"
@@ -87,8 +87,8 @@ class TestRecordActivity:
         await mark_user_seen("u1", EntrySurface.VOICE)
 
         assert seam.calls == ["enqueue", "write"]
-        assert seam.enqueue.await_args.args == ("pool", REACTIVATE_USER_TASK, "u1")
-        assert seam.enqueue.await_args.kwargs["_job_id"] == f"{REACTIVATE_USER_TASK}:u1"
+        assert last_await(seam.enqueue).args == ("pool", REACTIVATE_USER_TASK, "u1")
+        assert last_await(seam.enqueue).kwargs["_job_id"] == f"{REACTIVATE_USER_TASK}:u1"
 
     async def test_a_failed_reactivation_enqueue_leaves_the_user_dormant(self, seam):
         seam.status.return_value = ActivityStatus.DORMANT
@@ -188,31 +188,11 @@ async def test_concurrent_requests_from_one_user_write_once(fake_redis) -> None:
 
 @pytest.mark.unit
 class TestReactivateUser:
-    async def test_workflows_and_tracked_todos_paused_for_dormancy_resume(self):
-        workflows = AsyncMock(return_value=2)
-        todos = AsyncMock(return_value=3)
-        with (
-            patch(f"{REACTIVATION}.resume_dormancy_paused_workflows", workflows),
-            patch(f"{REACTIVATION}.tracked_todo_service.resume_paused_for", todos),
-            patch(f"{REACTIVATION}.log") as log,
-        ):
-            resumed = await reactivate_user("u1")
-
-        assert resumed == 5
-        log.set_ns.assert_called_once_with("reactivation", workflows_resumed=2, todos_resumed=3)
-        workflows.assert_awaited_once_with("u1")
-        todos.assert_awaited_once_with("u1", DeactivationReason.USER_DORMANT)
-
-    async def test_a_todo_that_fails_to_resume_fails_the_reactivation(self):
-        with (
-            patch(f"{REACTIVATION}.resume_dormancy_paused_workflows", AsyncMock(return_value=1)),
-            patch(
-                f"{REACTIVATION}.tracked_todo_service.resume_paused_for",
-                AsyncMock(side_effect=ExceptionGroup("todos", [RuntimeError("arq")])),
-            ),
-            pytest.raises(ExceptionGroup),
-        ):
-            await reactivate_user("u1")
+    async def test_what_was_switched_off_while_away_comes_back(self):
+        returned = AsyncMock(return_value=5)
+        with patch(f"{REACTIVATION}.user_returned", returned):
+            assert await reactivate_user("u1") == 5
+        returned.assert_awaited_once_with("u1")
 
 
 @pytest.mark.unit

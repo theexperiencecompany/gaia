@@ -21,7 +21,7 @@ from functools import partial
 import inspect
 
 from app.constants.log_tags import LogTag
-from app.constants.payments import SubscriptionWorkflowSync
+from app.constants.payments import SubscriptionTaskSync
 from app.db.repositories.outbox import outbox_repository
 from app.db.repositories.subscriptions import subscription_repository
 from app.db.repositories.users import user_repository
@@ -406,14 +406,14 @@ def _owed_automation(event: SubscriptionEvent, user_id: str, status: str | None)
                     key=f"{key}:{sync.value}",
                 )
                 for sync in (
-                    SubscriptionWorkflowSync.RESUME,
-                    SubscriptionWorkflowSync.RESUME_PAUSED,
+                    SubscriptionTaskSync.RESUME,
+                    SubscriptionTaskSync.RESUME_PAUSED,
                 )
             ),
             Owed(payload=InboxDeskProvision(user_id=user_id), key=key),
         ]
     if status in LAPSED_STATUSES:
-        pause = SubscriptionWorkflowSync.PAUSE
+        pause = SubscriptionTaskSync.PAUSE
         return [
             Owed(
                 payload=SubscriptionAutomationSync(user_id=user_id, sync=pause),

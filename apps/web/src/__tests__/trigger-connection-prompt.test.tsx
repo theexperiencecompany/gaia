@@ -16,7 +16,7 @@ vi.mock("@/features/integrations/hooks/useIntegrations", () => ({
   useIntegrations: () => ({ integrations, isLoading, connectIntegration }),
 }));
 
-import { TriggerConnectionPrompt } from "@/features/workflows/triggers/components/TriggerConnectionPrompt";
+import { TriggerConnectionPrompt } from "@/features/tasks/triggers/components/TriggerConnectionPrompt";
 
 const ASANA: MyIntegrationItem = {
   id: "asana",

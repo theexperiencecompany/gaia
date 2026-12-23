@@ -22,7 +22,7 @@ QUIET_FACT_NO_CALENDAR = "They have no calendar connected."
 QUIET_FACT_CALENDAR_UNREAD = (
     "Their calendar could not be read, so what is on it is unknown: tell them to check it."
 )
-QUIET_FACT_OVERDUE = "{count} of their own todos are past due."
+QUIET_FACT_OVERDUE = "{count} of their own tasks are past due."
 QUIET_FACT_UNREAD = "Not read this time: {app} ({reason}). Nothing is known about what it holds."
 #: Why an app went unread, as the fact line states it.
 QUIET_UNREAD_REASONS: dict[ReadReason, str] = {
@@ -50,7 +50,7 @@ they do not state, and never say an app holds nothing when it was not read.
 - MESSAGE: 2-5 short sentences a person would text. Say nothing new needs them, then how the
   calendar stands. Name every app that was not read, each by its exact name, with why in plain
   words, in one line; for a signed-out app say they can reconnect it in Settings, Integrations.
-  Say how many of their own todos are past due when a fact gives the count. If the quiet goes
+  Say how many of their own tasks are past due when a fact gives the count. If the quiet goes
   on from an earlier brief, say since when, in your own words. Close by saying you will keep
   watching and flag anything new.
 

@@ -7,19 +7,11 @@ from app.constants.conversation import RESTART_WINDOW
 from app.models.conversation_log_models import (
     Batch,
     CommitReason,
-    MergeGroup,
     PreemptHint,
     StepClaim,
     Verdict,
     VisibleEntry,
-    WakingEntry,
-    WorkflowFired,
 )
-
-
-def merge_group(entry: WakingEntry) -> MergeGroup:
-    """Return the group whose inputs may merge into one attempt with entry."""
-    return MergeGroup.BACKGROUND if isinstance(entry, WorkflowFired) else MergeGroup.INTERACTIVE
 
 
 def verdict(
@@ -30,7 +22,7 @@ def verdict(
     claim: StepClaim,
     now: datetime,
 ) -> Verdict:
-    """Decide the attempt's next move; the caller raises hint.head only for inputs of the batch's merge group."""
+    """Decide the attempt's next move; the caller raises hint.head only for inputs that may join the batch."""
     if hint.epoch != claim.epoch:
         return Verdict.LOST
     if hint.stop_through >= batch.start:

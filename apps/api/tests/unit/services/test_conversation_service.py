@@ -45,11 +45,11 @@ from app.services.conversation_service import (
     create_conversation_service,
     delete_all_conversations,
     delete_conversation,
-    delete_todo_conversations,
+    delete_task_conversations,
     get_conversation,
     get_conversations,
     get_entries_before,
-    get_or_create_todo_conversation,
+    get_or_create_task_conversation,
     get_starred_messages,
     mark_conversation_as_read,
     mark_conversation_as_unread,
@@ -72,6 +72,7 @@ from shared.py.analytics.catalog.chat import (
 )
 from shared.py.conversation_wire import ReplyItem
 from tests.factories import make_reply_item
+from tests.helpers import last_await
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 
@@ -321,7 +322,7 @@ class TestAReplysLinkReachesTheClientResolvedForItsUser:
         mock_repo.get.return_value = _document(entries=_linked_reply_entries())
         loaded = await get_conversation("conv_abc", test_user)
         assert _bubbles(loaded.items) == [_LINKED_SHOWN]
-        assert live_link.await_args.args[0] == USER_ID
+        assert last_await(live_link).args[0] == USER_ID
 
     async def test_an_older_page(self, mock_repo, test_user, live_link):
         mock_repo.read_entries_before.return_value = LogPage.model_validate(
@@ -332,14 +333,14 @@ class TestAReplysLinkReachesTheClientResolvedForItsUser:
         )
         page = await get_entries_before("conv_abc", test_user, before_seq=9, limit=20)
         assert _bubbles(page.items) == [_LINKED_SHOWN]
-        assert live_link.await_args.args[0] == USER_ID
+        assert last_await(live_link).args[0] == USER_ID
 
     async def test_a_synced_row(self, mock_repo, test_user, live_link):
         mock_repo.find_updated_since.return_value = [_document(entries=_linked_reply_entries())]
         request = BatchSyncRequest(conversations=[ConversationSyncItem(conversation_id="conv_abc")])
         result = await batch_sync_conversations(request, test_user)
         assert _bubbles(result.conversations[0].items) == [_LINKED_SHOWN]
-        assert live_link.await_args.args[0] == USER_ID
+        assert last_await(live_link).args[0] == USER_ID
 
     async def test_a_pinned_message(self, mock_repo, test_user, live_link):
         mock_repo.list_pinned_messages.return_value = [
@@ -347,7 +348,7 @@ class TestAReplysLinkReachesTheClientResolvedForItsUser:
         ]
         result = await get_starred_messages(test_user)
         assert _bubbles([hit.item for hit in result.results]) == [_LINKED_SHOWN]
-        assert live_link.await_args.args[0] == USER_ID
+        assert last_await(live_link).args[0] == USER_ID
 
 
 class TestStarConversation:
@@ -665,7 +666,7 @@ class TestBatchSyncConversations:
         [
             ({}, True),
             ({"source": "web"}, True),
-            ({"todo_id": "todo-1"}, False),
+            ({"task_id": "task-1", "source": "background"}, False),
             ({"source": "telegram"}, False),
         ],
     )
@@ -697,29 +698,29 @@ class TestBatchSyncConversations:
         mock_repo.owned_ids.assert_awaited_once_with(USER_ID, ["conv_kept", "conv_gone"])
 
 
-class TestTrackedTodoChat:
+class TestTaskChat:
     async def test_an_existing_chat_is_returned_without_creating_one(self, mock_repo):
-        mock_repo.find_todo_conversation_id.return_value = "conv-existing"
+        mock_repo.find_task_conversation_id.return_value = "conv-existing"
 
-        conversation_id = await get_or_create_todo_conversation(USER_ID, "todo-1", "Watch")
+        conversation_id = await get_or_create_task_conversation(USER_ID, "task-1", "Watch")
 
         assert conversation_id == "conv-existing"
-        mock_repo.find_todo_conversation_id.assert_awaited_once_with(USER_ID, "todo-1")
+        mock_repo.find_task_conversation_id.assert_awaited_once_with(USER_ID, "task-1")
         mock_repo.try_create.assert_not_awaited()
 
-    async def test_the_first_use_creates_an_unlisted_chat_bound_to_the_todo(self, mock_repo):
-        mock_repo.find_todo_conversation_id.return_value = None
+    async def test_the_first_use_creates_an_unlisted_chat_bound_to_the_task(self, mock_repo):
+        mock_repo.find_task_conversation_id.return_value = None
         mock_repo.try_create.return_value = True
 
-        conversation_id = await get_or_create_todo_conversation(
-            USER_ID, "todo-1", "Watch the deploy"
+        conversation_id = await get_or_create_task_conversation(
+            USER_ID, "task-1", "Watch the deploy"
         )
 
-        (created,) = mock_repo.try_create.await_args.args
+        (created,) = last_await(mock_repo.try_create).args
         assert conversation_id == created.conversation_id
-        assert (created.user_id, created.todo_id, created.description) == (
+        assert (created.user_id, created.task_id, created.description) == (
             USER_ID,
-            "todo-1",
+            "task-1",
             "Watch the deploy",
         )
         # Never a chat the user has to read: no unread dot, no system section.
@@ -730,35 +731,35 @@ class TestTrackedTodoChat:
         assert created.createdAt.utcoffset() == timedelta(0)
 
     async def test_the_loser_of_a_creation_race_gets_the_winners_chat(self, mock_repo):
-        mock_repo.find_todo_conversation_id.side_effect = [None, "conv-winner"]
+        mock_repo.find_task_conversation_id.side_effect = [None, "conv-winner"]
         mock_repo.try_create.return_value = False
 
-        conversation_id = await get_or_create_todo_conversation(USER_ID, "todo-1", "Watch")
+        conversation_id = await get_or_create_task_conversation(USER_ID, "task-1", "Watch")
 
         assert conversation_id == "conv-winner"
-        assert [c.args for c in mock_repo.find_todo_conversation_id.await_args_list] == [
-            (USER_ID, "todo-1"),
-            (USER_ID, "todo-1"),
+        assert [c.args for c in mock_repo.find_task_conversation_id.await_args_list] == [
+            (USER_ID, "task-1"),
+            (USER_ID, "task-1"),
         ]
 
     async def test_a_race_whose_winner_cannot_be_read_fails_loudly(self, mock_repo):
-        mock_repo.find_todo_conversation_id.return_value = None
+        mock_repo.find_task_conversation_id.return_value = None
         mock_repo.try_create.return_value = False
 
-        with pytest.raises(RuntimeError, match="todo-1"):
-            await get_or_create_todo_conversation(USER_ID, "todo-1", "Watch")
+        with pytest.raises(RuntimeError, match="task-1"):
+            await get_or_create_task_conversation(USER_ID, "task-1", "Watch")
 
-    async def test_deleting_todos_cleans_up_after_each_of_their_chats(self, mock_repo, leftovers):
-        mock_repo.find_todo_conversation_id.side_effect = ["conv-1", "conv-2"]
-        mock_repo.delete_for_todos.return_value = ["conv-1", "conv-2"]
+    async def test_deleting_tasks_cleans_up_after_each_of_their_chats(self, mock_repo, leftovers):
+        mock_repo.find_task_conversation_id.side_effect = ["conv-1", "conv-2"]
+        mock_repo.delete_for_tasks.return_value = ["conv-1", "conv-2"]
         with patch("app.services.conversation_service.capture") as mock_capture:
-            await delete_todo_conversations(USER_ID, ["todo-1", "todo-2"])
+            await delete_task_conversations(USER_ID, ["task-1", "task-2"])
 
-        assert [c.args for c in mock_repo.find_todo_conversation_id.await_args_list] == [
-            (USER_ID, "todo-1"),
-            (USER_ID, "todo-2"),
+        assert [c.args for c in mock_repo.find_task_conversation_id.await_args_list] == [
+            (USER_ID, "task-1"),
+            (USER_ID, "task-2"),
         ]
-        mock_repo.delete_for_todos.assert_awaited_once_with(USER_ID, ["todo-1", "todo-2"])
+        mock_repo.delete_for_tasks.assert_awaited_once_with(USER_ID, ["task-1", "task-2"])
         owned = ((USER_ID, "conv-1"), (USER_ID, "conv-2"))
         unowned = (("conv-1",), ("conv-2",))
         assert leftovers.cleaned() == [owned, owned, unowned]

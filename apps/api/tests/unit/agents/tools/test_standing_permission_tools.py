@@ -22,19 +22,19 @@ def _config(**configurable: object) -> RunnableConfig:
 
 
 def _granted(
-    scope: hil_constants.PermissionScope, todo: str | None
+    scope: hil_constants.PermissionScope, task: str | None
 ) -> hil_models.StandingPermission:
     return hil_models.StandingPermission(
-        id="sp_1", scope=scope, todo_id=todo, integration="gmail", grant="just send outreach"
+        id="sp_1", scope=scope, task_id=task, integration="gmail", grant="just send outreach"
     )
 
 
-async def test_a_task_grant_is_scoped_to_the_runs_own_todo() -> None:
-    grant = AsyncMock(return_value=_granted(hil_constants.PermissionScope.TASK, "todo-outreach"))
+async def test_a_task_grant_is_scoped_to_the_runs_own_task() -> None:
+    grant = AsyncMock(return_value=_granted(hil_constants.PermissionScope.TASK, "task-outreach"))
     with patch(f"{SERVICE}.grant_permission", new=grant):
         reply = await account_tools.grant_standing_permission.ainvoke(
             {"scope": "task", "grant": "just send outreach", "integration": "gmail"},
-            config=_config(active_todo_id="todo-outreach"),
+            config=_config(active_task_id="task-outreach"),
         )
 
     grant.assert_awaited_once_with(
@@ -43,13 +43,13 @@ async def test_a_task_grant_is_scoped_to_the_runs_own_todo() -> None:
         grant="just send outreach",
         integration="gmail",
         tool=None,
-        active_todo_id="todo-outreach",
+        active_task_id="task-outreach",
     )
     assert "sp_1" in reply and "in this task only" in reply
 
 
 async def test_the_model_cannot_name_another_task() -> None:
-    assert "todo_id" not in account_tools.grant_standing_permission.args
+    assert "task_id" not in account_tools.grant_standing_permission.args
 
 
 async def test_an_app_grant_says_it_reaches_everywhere() -> None:

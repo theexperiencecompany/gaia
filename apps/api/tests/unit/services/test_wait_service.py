@@ -41,32 +41,25 @@ class TestWaitForUser:
                 WaiterKind.CHAT,
                 "conv-1",
             ),
-            # The user talking about a todo in chat is still the chat waiting.
+            # The user talking about a task in chat is still the chat waiting.
             (
                 AgentConfigurableView(
-                    conversation_id="conv-1", active_todo_id="todo-1", execution_mode="interactive"
+                    conversation_id="conv-1", active_task_id="task-1", execution_mode="interactive"
                 ),
                 WaiterKind.CHAT,
                 "conv-1",
             ),
             (
                 AgentConfigurableView(
-                    conversation_id="todo-conv",
-                    active_todo_id="todo-1",
+                    conversation_id="task-conv",
+                    active_task_id="task-1",
                     execution_mode="background",
                 ),
-                WaiterKind.TODO,
-                "todo-1",
-            ),
-            (
-                AgentConfigurableView(
-                    conversation_id="wf-conv", workflow_id="wf-1", execution_mode="background"
-                ),
-                WaiterKind.WORKFLOW,
-                "wf-1",
+                WaiterKind.TASK,
+                "task-1",
             ),
         ],
-        ids=["chat", "chat-about-a-todo", "todo-run", "workflow-run"],
+        ids=["chat", "chat-about-a-task", "task-run"],
     )
     async def test_the_run_keeps_the_waiter_it_speaks_for(
         self, run: AgentConfigurableView, waiter: WaiterKind, waiter_id: str
@@ -107,7 +100,7 @@ class TestReportWaitMet:
     async def test_each_waiter_gets_its_own_resume_job_naming_its_wait(self) -> None:
         waits = [
             _wait(WaiterKind.CHAT, "conv-1", "60c5590f72eef292f9545afc"),
-            _wait(WaiterKind.TODO, "todo-1", "06f8faea3b5f697691b6d063"),
+            _wait(WaiterKind.TASK, "task-1", "06f8faea3b5f697691b6d063"),
         ]
         pool = MagicMock()
         with (

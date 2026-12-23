@@ -1,11 +1,12 @@
-"""Series of finished work: what GAIA and the user each completed per day, from the todos store.
+"""Series of finished work: what GAIA and the user each completed per day, from the tasks store.
 
 Mail threads are left out: the mail series count them.
 """
 
 from app.constants.briefing import GAIA_APP_NAME, GAIA_SOURCE
 from app.models.brief_pool_models import DataSeries
-from app.models.todo_models import ExternalRefSource, TodoDocument
+from app.models.brief_task_models import BriefTask
+from app.models.external_ref_models import ExternalRefSource
 from app.services.briefing.clock import DayWindow
 from app.services.briefing.fact_pool.series import SeriesName, day_series, per_day
 from app.services.briefing.work import CompletedWork
@@ -26,8 +27,8 @@ USER_FINISHED = SeriesName(
 )
 
 
-def _mail(doc: TodoDocument) -> bool:
-    return doc.external_ref is not None and doc.external_ref.source in (
+def _mail(doc: BriefTask) -> bool:
+    return doc.ref is not None and doc.ref.source in (
         ExternalRefSource.GMAIL_THREAD,
         ExternalRefSource.INBOX_DESK,
     )

@@ -1,26 +1,21 @@
-"""Postgres → VFS glue for /workspace/gaia-tasks/.
+"""The user's tasks from Postgres to their folders under /workspace/gaia-tasks/.
 
-The Postgres side: todos table, gaia-tracked label, 30-day
-completion window.
-
-The VFS side: :mod:app.services.storage.gaia_tasks_vfs.
-
-The shared orchestration (mount check, hash gate, fire-and-forget
-scheduler, structured logging) lives in
-:mod:app.services._vfs_scheduler.
+The disk side is app.services.storage.gaia_tasks_vfs; the mount check, hash gate
+and fire-and-forget scheduler are app.services._vfs_scheduler.
 """
 
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
 from app.agents.workspace.system_docs import GAIA_TASKS_GUIDE_MD
-from app.db.repositories.todos import todo_repository
-from app.models.todo_models import TodoDocument, TrackedTodoHead
+from app.constants.tasks import TASK_DONE_PAGE_SIZE, TASK_OPEN_MAX, TaskDocumentKind
+from app.db.repositories.tasks import task_repository
+from app.models.task_models import TaskDocument, TaskNote
 from app.services._vfs_scheduler import HashedSyncSpec, make_scheduler, run_hashed_sync
 from app.services.storage.gaia_tasks_vfs import (
-    GaiaTaskBodies,
     GaiaTaskMeta,
     GaiaTaskProjection,
     gaia_tasks_marker_path,
@@ -30,17 +25,19 @@ from app.services.storage.gaia_tasks_vfs import (
 )
 from app.services.storage.juicefs import user_workspace_path
 from app.services.storage.metrics import FsOps
+from app.services.tasks.reading import rows_of
 
-ACTIVE_WINDOW_DAYS = 30
+#: How long a finished task keeps its folder; search finds it after that.
+DONE_FOLDER_KEPT = timedelta(days=30)
+
+
+def file_name(kind: TaskDocumentKind) -> str:
+    """Name one of a task's files as its folder shows it."""
+    return f"{kind.value}.md"
 
 
 async def sync_user_gaia_tasks(user_id: str) -> int:
-    """Materialize the user's active gaia-tasks to JuiceFS.
-
-    Returns the number of task bodies rewritten. 0 means either the
-    mount is missing (native dev) or the on-disk catalog signature
-    already matched Postgres — both are no-ops from the caller's POV.
-    """
+    """Bring the folders up to date; return how many were rewritten, 0 with no mount."""
     return await run_hashed_sync(
         user_id,
         HashedSyncSpec[GaiaTaskProjection](
@@ -51,60 +48,70 @@ async def sync_user_gaia_tasks(user_id: str) -> int:
             guide_md=GAIA_TASKS_GUIDE_MD,
             catalog_marker_path_fn=gaia_tasks_marker_path,
             log_name="gaia_tasks_vfs",
-            complete_fn=load_stale_bodies,
+            complete_fn=_with_files_of_stale,
         ),
     )
 
 
-# Fire-and-forget wrapper for tracked-todo / canvas / log write paths.
-# See the docstring on :func:`make_scheduler` for the contract.
+# Fire-and-forget; see make_scheduler for the contract.
 schedule_gaia_tasks_sync = make_scheduler(sync_user_gaia_tasks, log_name="gaia_tasks_vfs")
 
 
 async def fetch_active_projections(user_id: str) -> list[GaiaTaskProjection]:
-    """Pull the user's active gaia-tasks from Postgres, without their note bodies.
+    """Read the open tasks and the lately finished ones, without GAIA's files about them."""
+    tasks = [
+        *await task_repository.list_open(user_id, limit=TASK_OPEN_MAX),
+        *await task_repository.list_done(
+            user_id, limit=TASK_DONE_PAGE_SIZE, since=datetime.now(UTC) - DONE_FOLDER_KEPT
+        ),
+    ]
+    metas = await task_metas(user_id, tasks)
+    return [{"id": task.id, "meta": metas[task.id], "files": None} for task in tasks]
 
-    Filter: carries the gaia-tracked label AND (open OR completed
-    within the last 30 days).
-    """
-    cutoff = datetime.now(UTC) - timedelta(days=ACTIVE_WINDOW_DAYS)
-    heads = await todo_repository.list_tracked_heads_since(user_id, completed_since=cutoff)
-    return [{"id": head.id, "meta": gaia_task_meta(head), "bodies": None} for head in heads]
+
+async def task_metas(user_id: str, tasks: Sequence[TaskDocument]) -> dict[str, GaiaTaskMeta]:
+    """Return each task's meta.json: the task as the app lists it, its details and its checklist."""
+    ids = [task.id for task in tasks]
+    checklists = await task_repository.checklists(ids)
+    written = await task_repository.notes_changed_at(ids)
+    by_id = {task.id: task for task in tasks}
+    metas: dict[str, GaiaTaskMeta] = {}
+    for row in await rows_of(user_id, tasks):
+        task = by_id[row.id]
+        changed = max(task.updated_at, written.get(task.id, task.updated_at))
+        metas[row.id] = GaiaTaskMeta(
+            title=row.title,
+            body=task.body,
+            assignee=row.assignee.value,
+            state=row.state.value,
+            needs=row.needs.value if row.needs is not None else None,
+            priority=row.priority.value,
+            is_reminder=row.is_reminder,
+            parent_id=row.parent_id,
+            due_on=row.due_on.isoformat() if row.due_on is not None else None,
+            due_time=row.due_time.isoformat("minutes") if row.due_time is not None else None,
+            triggers=[
+                trigger.model_dump(mode="json", exclude_none=True) for trigger in row.triggers
+            ],
+            waiting_for=row.waiting_for,
+            flags=[flag.value for flag in row.flags],
+            delivery=row.delivery.value if row.delivery is not None else None,
+            checklist=[item.model_dump(mode="json") for item in checklists.get(row.id, [])],
+            created_at=row.created_at.isoformat(),
+            updated_at=changed.isoformat(),
+            completed_at=row.completed_at.isoformat() if row.completed_at is not None else None,
+        )
+    return metas
 
 
-async def load_stale_bodies(
+async def _with_files_of_stale(
     user_id: str, docs: list[GaiaTaskProjection]
 ) -> list[GaiaTaskProjection]:
-    """Read the note bodies of the tasks whose folders are stale; the rest stay without."""
+    """Read GAIA's files of the tasks whose folders are stale; the rest stay without."""
     stale = await asyncio.to_thread(stale_task_ids, user_workspace_path(user_id), docs)
-    bodies = {doc.id: task_bodies(doc) for doc in await todo_repository.find_by_ids(user_id, stale)}
-    return [{**doc, "bodies": bodies.get(doc["id"])} for doc in docs]
+    files = {task_id: _files(await task_repository.notes(task_id)) for task_id in stale}
+    return [{**doc, "files": files.get(doc["id"])} for doc in docs]
 
 
-def task_bodies(doc: TodoDocument) -> GaiaTaskBodies:
-    return {
-        "canvas": doc.canvas_content or "",
-        "activity": doc.activity_content or "",
-        "observations": doc.observations_content or "",
-        "log": doc.log_content or "",
-    }
-
-
-def gaia_task_meta(todo: TrackedTodoHead | TodoDocument) -> GaiaTaskMeta:
-    """Build the meta.json fields of a gaia-task: every field the agent uses."""
-    return {
-        "title": todo.title,
-        "completed": todo.completed,
-        "completed_at": todo.completed_at,
-        "priority": todo.priority.value,
-        "due_date": todo.due_date,
-        "due_date_timezone": todo.due_date_timezone,
-        "labels": todo.labels,
-        "references": todo.references,
-        "scheduled_at": todo.scheduled_at,
-        "recurrence": todo.recurrence,
-        "expires_at": todo.expires_at,
-        "project_id": todo.project_id,
-        "created_at": todo.created_at,
-        "updated_at": todo.updated_at,
-    }
+def _files(notes: Sequence[TaskNote]) -> dict[str, str]:
+    return {file_name(note.kind): note.body for note in notes}

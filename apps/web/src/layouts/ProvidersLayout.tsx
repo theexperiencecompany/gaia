@@ -13,7 +13,7 @@ import LazyMotionProvider from "@/features/landing/components/LazyMotionProvider
 import { useNotifications } from "@/features/notification/hooks/useNotifications";
 import { useNotificationWebSocket } from "@/features/notification/hooks/useNotificationWebSocket";
 import { useAppSessionEnabled } from "@/features/pricing/hooks/useEntitlement";
-import { useTodoWorkflowGlobalListener } from "@/features/todo/hooks/useTodoWorkflowGlobalListener";
+import { useTasksWebSocket } from "@/features/tasks/hooks/useTasksWebSocket";
 
 import useAxiosInterceptor from "@/hooks/api/useAxiosInterceptor";
 import GlobalAuth from "@/hooks/providers/GlobalAuth";
@@ -44,8 +44,8 @@ function PaidSessionEffects() {
   // Subscribe to notification events — writes the shared query cache
   useNotificationWebSocket();
 
-  // Subscribe to workflow generation events — updates todo store globally
-  useTodoWorkflowGlobalListener();
+  // A task changed anywhere (GAIA's run, another tab, a chat) re-reads the ones on screen
+  useTasksWebSocket();
 
   // Calendar edits made anywhere (this page, another tab, GAIA's agent) re-read the cached events
   useCalendarChangesWebSocket();

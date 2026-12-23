@@ -36,6 +36,7 @@ from tests.helpers import (
     JOSE_MINTED_DEVICE_TOKEN,
     captured_wide_event,
     hostile_jwts,
+    last_await,
     present,
 )
 
@@ -121,8 +122,8 @@ async def test_warmup_enqueued_only_after_relay_subscribes():
     assert relay_device == "d1"
     assert isinstance(relay_ready, asyncio.Event) and relay_ready.is_set()
     assert seen["enqueue"] == ("d1", (), {})
-    assert receive.await_args.args[:3] == (ws, "d1", "u1")
-    state = receive.await_args.args[3]
+    assert last_await(receive).args[:3] == (ws, "d1", "u1")
+    state = last_await(receive).args[3]
     assert set(state) == {"last_recv"} and isinstance(state["last_recv"], float)
 
 

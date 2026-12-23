@@ -27,7 +27,7 @@ TARGETS = {target.name: target for target in prod_smoke.load_targets(prod_smoke.
 COMMUNITY = TARGETS["integrations-community"].path
 CONFIG = TARGETS["integrations-config"].path
 PLANS = TARGETS["plans"].path
-EXPLORE = TARGETS["workflows-explore"].path
+EXPLORE = TARGETS["task-templates"].path
 BURST_PATHS = tuple(target.path for target in TARGETS.values() if target.burst)
 LIMIT = "120 per 1 minute"
 
@@ -60,7 +60,7 @@ def healthy_api() -> Routes:
         detail("postman_full"): ok_json({"slug": "postman_full", "name": "Postman"}),
         detail("googlecalendar"): ok_json({"slug": "googlecalendar", "name": "Calendar"}),
         PLANS: ok_json([{"id": "pro"}]),
-        EXPLORE: ok_json({"workflows": []}),
+        EXPLORE: ok_json({"templates": []}),
     }
 
 
@@ -174,7 +174,7 @@ def test_a_public_read_that_now_wants_auth_fails(tmp_path: Path) -> None:
     run = smoke(tmp_path, api)
 
     assert run.verdict == "fail"
-    assert "workflows-explore: 401 on 3/3 attempts" in run.proc.stderr
+    assert "task-templates: 401 on 3/3 attempts" in run.proc.stderr
 
 
 def test_a_200_that_is_not_the_real_read_fails_on_content(tmp_path: Path) -> None:

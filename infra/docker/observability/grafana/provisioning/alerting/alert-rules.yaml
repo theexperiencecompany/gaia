@@ -304,7 +304,7 @@ groups:
             almost always means Prometheus is down or unreachable.{{ end }}
           description: >-
             These are the jobs that make GAIA proactive — reminder delivery,
-            workflow generation and execution, tracked-todo runs, Gmail-to-memory
+            task runs and watches, Gmail-to-memory
             ingestion and the housekeeping crons. Failures here are invisible to
             users until something they scheduled never happens. The
             "Task Rate by Name" panel breaks failures down by task_name.
@@ -1028,7 +1028,7 @@ groups:
             Redis is not a cache here — it is the ARQ job queue, the SSE chat
             stream channels, the stream-cancellation flags and the rate limiter.
             While it is unreachable chat responses never reach the browser and
-            nothing scheduled runs: reminders, workflows, tracked todos and
+            nothing scheduled runs: reminders, tasks and
             Gmail-to-memory ingestion all stop. The Redis memory and eviction
             rules go silent during this outage because their metrics disappear
             with it, so this is the only signal. Check the redis container and
@@ -1606,7 +1606,7 @@ groups:
             Prometheus is down or unreachable.{{ end }}
           description: >-
             Data loss is happening now, not merely threatened. Enqueued ARQ jobs
-            can vanish so reminders and workflows silently never run, in-flight
+            can vanish so reminders and tasks run late, in-flight
             SSE buffers can be evicted mid-response so chat replies truncate, and
             rate-limit counters reset. This is the companion to the Redis memory
             warning — that one predicts, this one confirms.
@@ -1766,8 +1766,8 @@ groups:
             Redis defaults to stop-writes-on-bgsave-error, so a failed snapshot
             means it is still answering PING and INFO while refusing every write.
             redis_up stays 1, the container healthcheck passes and no other rule
-            notices. In practice: ARQ cannot enqueue, so reminders, workflows,
-            tracked todos and Gmail ingestion stop; the SSE publisher cannot
+            notices. In practice: ARQ cannot enqueue, so reminders, tasks
+            and Gmail ingestion stop; the SSE publisher cannot
             publish, so chat responses never reach the browser; and the rate
             limiter fails open or closed. The usual cause is a full or read-only
             disk — check the host disk alert first, then the redis container logs.
@@ -1781,7 +1781,7 @@ groups:
       # costs a run it might have skipped, and urgent mail at night waits until 08:00.
       # The denominator is every decision that asked JEV: free runs never call it, and
       # jev_unconfigured (a self-host with no OpenRouter key) is not an outage. Both
-      # the API exports the counter (workflows and tracked todos alike). No
+      # the API exports the counter. No
       # dashboard link: nothing charts trigger gates yet.
       - uid: gaia-trigger-gate-jev-errors
         title: Trigger gates cannot reach JEV
@@ -1821,7 +1821,7 @@ groups:
             not be evaluated, which almost always means Prometheus is down or
             unreachable.{{ end }}
           description: >-
-            Gated workflows and tracked todos still run when JEV fails, or wait
+            Gated tasks still run when JEV fails, or wait
             for 08:00 inside the user's quiet hours, so users lose nothing, but
             every gate that cannot be answered pays for a full agent run it might
             have skipped and an urgent email at night waits for the morning
@@ -1839,10 +1839,10 @@ groups:
       # one refusal is already a regression worth a look: the threshold is the
       # first one. Every write refusal series is created at 0 when the worker
       # imports the counter, so increase() sees the first one after a restart.
-      # noDataState OK: no workflow traffic is not an incident. No dashboard
+      # noDataState OK: no task runs is not an incident. No dashboard
       # link: no panel charts playbook decisions yet.
       - uid: gaia-playbook-write-refused
-        title: A workflow playbook write was refused
+        title: A task playbook write was refused
         condition: C
         data:
           - refId: A
@@ -1874,8 +1874,8 @@ groups:
             could not be evaluated, which almost always means Prometheus is down or
             unreachable.{{ end }}
           description: >-
-            A workflow run asked to freeze its calls as a playbook was told no, so
-            that workflow keeps reasoning every fire from scratch at full model
+            A task run asked to freeze its calls as a playbook was told no, so
+            that task keeps reasoning every fire from scratch at full model
             cost instead of replaying. Users see nothing: the run's own result is
             delivered either way. The reason label says why (not_in_record,
             empty_result, time_layout, malformed, ... or outcome="error" for a
@@ -1887,10 +1887,10 @@ groups:
 
       # 28. A playbook replay stopped partway. The agent finishes that fire, so
       # the user still gets one result, but the frozen sequence no longer holds
-      # for that workflow and its runs cost a full agent run until it heals.
+      # for that task and its runs cost a full agent run until it heals.
       # Same first-event threshold and zero-created series as rule 26.
       - uid: gaia-playbook-replay-failed
-        title: A workflow playbook replay failed
+        title: A task playbook replay failed
         condition: C
         data:
           - refId: A
@@ -1923,8 +1923,8 @@ groups:
           description: >-
             A stored playbook stopped at a step during replay (a tool error, a
             missing $steps field, a disconnected integration). The agent took over
-            and delivered that fire, so the user got a result, but the workflow is
-            now healing and costs a full agent run per fire. Find the workflow in
+            and delivered that fire, so the user got a result, but the task is
+            now healing and costs a full agent run per fire. Find the task in
             the worker's wide events (playbook.reason=replay_stopped) and read the
             failure it logged.
           runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-playbook-replay-failed
@@ -1973,7 +1973,7 @@ groups:
           description: >-
             Users whose brief run failed got no brief this morning. The kind label
             says daily or weekly. Find the failed runs in the worker's wide events
-            (workflow.briefing_outcome is absent, errors[] holds the cause) and fix
+            (briefing.outcome is absent, errors[] holds the cause) and fix
             what they share: a model provider, the edition renderer, Postgres.
           runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-brief-run-failures
         labels:
@@ -2019,8 +2019,8 @@ groups:
             means Prometheus is down or unreachable.{{ end }}
           description: >-
             Nobody has received a brief for six hours. Check that the worker is
-            consuming the briefing queue, that brief workflows are still scheduled
-            (the scheduler re-arms them after each run), and the outcome label of
+            consuming the briefing queue, that the brief tasks still have a next time
+            (next_fire_at in task_triggers), and the outcome label of
             gaia_brief_run_total: runs that end skipped rather than failed point at
             the dormancy or quiet-note rules.
           runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-brief-none-sent
@@ -2298,7 +2298,7 @@ groups:
 
       # 3. A model call failed on its own model and again on the default model.
       # gaia_llm_fallback_total{outcome=exhausted} is a call nothing answered: a
-      # chat turn, a workflow or a brief ends in an error. No dashboard link:
+      # chat turn, a task or a brief ends in an error. No dashboard link:
       # nothing charts it.
       - uid: gaia-llm-fallback-exhausted
         title: Model calls are failing even after the fallback
@@ -2335,7 +2335,7 @@ groups:
             Prometheus is down or unreachable.{{ end }}
           description: >-
             Model calls are failing with nothing left to fall back to, so chat
-            turns, workflows and briefs are ending in an error. Either the
+            turns, tasks and briefs are ending in an error. Either the
             default model's provider is down, or two providers are at once.
             Check gaia_llm_call_total by provider for which, then that
             provider's status page and the credits and limits on its key.
@@ -2350,7 +2350,7 @@ groups:
       # increase(), which extrapolates two counters apart. One instance per kind.
       # No dashboard link: nothing charts it.
       - uid: gaia-scheduled-tasks-late
-        title: Reminders and scheduled workflows are running late
+        title: Reminders and scheduled tasks are running late
         condition: C
         data:
           - refId: A
@@ -2380,15 +2380,15 @@ groups:
         for: 2m
         annotations:
           headline: >-
-            {{ if $values.B }}Scheduled {{ $labels.kind }}s are running late{{ else }}Reminders and scheduled workflows are running late{{ end }}
+            {{ if $values.B }}{{ $labels.kind }}s are running late{{ else }}Reminders and scheduled tasks are running late{{ end }}
           summary: >-
             {{ if $values.B }}{{ printf "%.0f" $values.B.Value }} {{
-            $labels.kind }} tasks started more than 5 minutes late in the last
+            $labels.kind }}s started more than 5 minutes late in the last
             30 minutes (threshold: more than 2){{ else }}Unable to read the
             scheduled task lateness — this rule could not be evaluated, which
             almost always means Prometheus is down or unreachable.{{ end }}
           description: >-
-            Reminders are arriving late and scheduled workflows are starting
+            Reminders are arriving late and scheduled tasks are starting
             late. The queues are behind: the API was down and is catching up, its
             queue is backed up behind long jobs, or the due-task scan is slow.
             Check the ARQ dashboard for queue depth and task duration, and
@@ -2399,11 +2399,11 @@ groups:
           service: api
 
       # 5. Scheduled tasks are failing or being reaped.
-      # gaia_scheduled_task_total{kind,outcome}: failed is a fire that raised or
-      # reported failure, reaped is a task found wedged in EXECUTING and reset.
+      # gaia_scheduled_task_total{kind,outcome}: failed is a ring or run that raised
+      # or reported failure, reaped is a run whose worker went quiet.
       # One instance per kind. No dashboard link: nothing charts this counter.
       - uid: gaia-scheduled-tasks-failing
-        title: Reminders or scheduled workflows are failing
+        title: Reminders or tasks are failing
         condition: C
         data:
           - refId: A
@@ -2434,19 +2434,19 @@ groups:
         for: 0m
         annotations:
           headline: >-
-            {{ if $values.B }}Scheduled {{ $labels.kind }}s are failing{{ else }}Reminders or scheduled workflows are failing{{ end }}
+            {{ if $values.B }}{{ $labels.kind }}s are failing{{ else }}Reminders or tasks are failing{{ end }}
           summary: >-
             {{ if $values.B }}{{ $values.B.Value | humanizePercentage }} of {{
-            $labels.kind }} tasks failed or were found stuck in the last hour
+            $labels.kind }}s failed or were found stuck in the last hour
             (threshold 20%, at least 3 failures){{ else }}Unable to read the
             scheduled task counts — this rule could not be evaluated, which
             almost always means Prometheus is down or unreachable.{{ end }}
           description: >-
-            Reminders did not fire or scheduled workflows did not run, and the
-            user is told nothing. Split the outcome label: failed is the task
-            raising, so read the worker's 'Failed to execute task' errors for
-            what they share; reaped is a task that was still EXECUTING after the
-            stale threshold, which means the worker died or hung mid-task.
+            Reminders could not be sent or tasks did not get done. Split the
+            outcome label: failed is a run that broke or a message that could not
+            be sent, so read the error_message of the latest failed task_runs for
+            what they share; reaped is a run whose worker went quiet, which means
+            the worker died or hung mid-run.
           runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-scheduled-tasks-failing
         labels:
           severity: warning
@@ -2704,7 +2704,7 @@ groups:
             down or unreachable.{{ end }}
           description: >-
             Users' connected apps are being disconnected in number, so their
-            workflows, triggers and briefs lose that app until they reconnect.
+            tasks and briefs lose that app until they reconnect.
             The API's composio_connection wide events carry the toolkit and
             status_reason: one toolkit dominating is that provider revoking our
             OAuth app or a changed scope; every toolkit is Composio.
@@ -2715,7 +2715,7 @@ groups:
 
       # 11. Inbound Composio trigger events are failing in background processing.
       # gaia_trigger_webhook_total{outcome}: failed is an event (new email,
-      # calendar change) whose matching workflows were never queued, by an error
+      # calendar change) that never reached the tasks listening for it, by an error
       # or the timeout. No dashboard link: nothing charts this counter.
       - uid: gaia-trigger-webhooks-failing
         title: Integration triggers are failing to process
@@ -2755,8 +2755,8 @@ groups:
             trigger webhook counts — this rule could not be evaluated, which
             almost always means Prometheus is down or unreachable.{{ end }}
           description: >-
-            Events from connected apps arrived and the workflows and tracked
-            todos that react to them did not start, so a user's 'when I get an
+            Events from connected apps arrived and the tasks
+            that react to them did not start, so a user's 'when I get an
             email from X' automation silently did nothing. The API logs 'Webhook
             background processing failed' or 'timed out' with the event type.
             Check Postgres and Redis health, then the last deploy.
@@ -2921,7 +2921,7 @@ groups:
             down or unreachable.{{ end }}
           description: >-
             The work users hand to GAIA (send this, look that up, run this
-            workflow or tracked todo) is ending in an error instead of a result.
+            task) is ending in an error instead of a result.
             Read the worker's and the API's executor errors for what the failed
             runs share: a model provider, the sandbox, a tool, or the Postgres
             checkpointer.
@@ -3291,7 +3291,7 @@ groups:
             means Prometheus is down or unreachable.{{ end }}
           description: >-
             A committed change owed an effect that never ran: a welcome email, a
-            workflow pause or resume, an inbox desk, the paid state in PostHog or
+            task's run or reminder, an inbox desk, the paid state in PostHog or
             a support email. The row stays in the outbox table with status failed
             and its last_error; the "Outbox effect failed for good" log line names
             the row id, effect and error. Fix the cause, then set the row back to
@@ -3611,7 +3611,7 @@ groups:
           summary: >-
             {{ if $values.B }}{{ $values.B.Value | humanizePercentage }} of the PlanetScale disk is free (threshold 20%){{ else }}Unable to read the PlanetScale disk usage — this rule could not be evaluated, which almost always means Prometheus is down or the planetscale scrape is failing.{{ end }}
           description: >-
-            When the Postgres volume fills, every write fails: chats, todos, workflow runs and
+            When the Postgres volume fills, every write fails: chats, tasks, task runs and
             sign-ups. PlanetScale grows storage on its own only up to the plan's limit. Check
             the largest tables first (pscale metrics tables gaia main), usually llm_calls, the
             checkpoint tables and conversation_entries, then raise the storage size in the

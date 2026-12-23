@@ -32,15 +32,6 @@
   harm: 'low - a retry storm'
   status: 'covered-by:apps/api/tests/unit/services/test_payment_webhook_service.py'
 
-- id: 'external.composio_event_for_gone_workflow'
-  rule: 'A Composio trigger event for a workflow or todo that was deleted or paused runs nothing.'
-  source: 'apps/api/app/services/workflow/service.py:639'
-  code: 'apps/api/app/services/triggers/base.py:422'
-  kind: sequence/concurrency
-  tool: tla-py model
-  harm: 'high - a deleted automation acting after Composio lagged its unregister'
-  status: 'unchecked'
-
 - id: 'external.composio_redelivery_after_200'
   rule: 'A Composio event redelivered with the same webhook-id within an hour after a 200 runs nothing the second time.'
   source: 'apps/api/tests/unit/api/test_webhook_composio_endpoint.py:533'
@@ -59,15 +50,6 @@
   harm: 'high - duplicate sends on every worker crash'
   status: 'unchecked'
 
-- id: 'external.arq_deferred_not_cancellable'
-  rule: 'Because ARQ cannot cancel a deferred job, every scheduled job re-checks at claim time that its occurrence is still the armed one and its owner is still live.'
-  source: 'apps/api/app/workers/tasks/workflow_tasks.py:1358'
-  code: 'apps/api/app/db/repositories/reminders.py:150'
-  kind: sequence/concurrency
-  tool: tla-py model
-  harm: 'high - edited or cancelled items firing at their old time'
-  status: 'covered-by:apps/api/tests/contracts/postgres/test_reminders_repository.py'
-
 - id: 'external.arq_job_id_freed_after_run'
   rule: 'A job id is free again the moment its run ends (keep_result is 0), so a legitimate re-enqueue with the same id after a run is never refused.'
   source: 'apps/api/app/workers/config/worker_settings.py:45'
@@ -75,15 +57,6 @@
   kind: sequence/concurrency
   tool: crosshair
   harm: 'high - a resumed reminder or a re-armed brief silently refused for an hour'
-  status: 'unchecked'
-
-- id: 'external.arq_timeout_recorded'
-  rule: 'A job cancelled at the worker''s job timeout records its run as timed out and frees every claim it took.'
-  source: 'apps/api/app/workers/config/worker_settings.py:44'
-  code: 'apps/api/app/workers/tasks/workflow_tasks.py:2152'
-  kind: failure-path
-  tool: tla-py real-code
-  harm: 'medium - stuck claims after every timeout'
   status: 'unchecked'
 
 - id: 'external.redis_down_limits_explicit'
@@ -94,15 +67,6 @@
   tool: tla-py real-code
   harm: 'medium - the two halves of enforcement disagree in an outage; a raw Exception becomes a 500 on every message'
   status: 'unchecked'
-
-- id: 'external.redis_down_dedupe_degrades_to_fire'
-  rule: 'Every Redis-backed dedupe or batch on the trigger path degrades to firing the event when Redis is down, never to dropping it.'
-  source: 'apps/api/app/services/triggers/base.py:138'
-  code: 'apps/api/app/services/triggers/subscription_dispatch.py:418'
-  kind: failure-path
-  tool: tla-py real-code
-  harm: 'high - an outage silently losing triggers'
-  status: 'covered-by:apps/api/tests/unit/services/triggers/test_subscription_dispatch.py'
 
 - id: 'external.postgres_deadlock_rerun_whole'
   rule: 'A billing change that loses a Postgres deadlock is re-run whole and owes each of its effects once.'

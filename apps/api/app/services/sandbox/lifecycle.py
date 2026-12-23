@@ -333,7 +333,7 @@ async def _set_up_agents_home(user_id: str, sbx: CodingSandbox, *, replaced: boo
 
     Runs once the sandbox is recorded, so a failure never orphans it: the
     error is logged, the next run seed retries the idempotent setup, and a
-    replacement still tells the todos watching its runs what came back.
+    replacement still tells the tasks watching its runs what came back.
     """
     try:
         result = await sbx.commands.run(

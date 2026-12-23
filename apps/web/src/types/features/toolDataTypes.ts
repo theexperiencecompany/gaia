@@ -1,4 +1,1 @@
-export type {
-  ImageData,
-  WorkflowDraftData,
-} from "@shared/api/generated";
+export type { ImageData } from "@shared/api/generated";

@@ -39,7 +39,7 @@ from app.services.conversation.ack import (
 )
 from app.services.hil.jev_client import JevUnconfiguredError, decisions_url
 from app.services.providers.provider_credentials_service import ProviderConfig
-from tests.helpers import captured_wide_event, reaction_answers
+from tests.helpers import captured_wide_event, last_await, reaction_answers
 
 _POST = "app.services.conversation.ack.post_decisions"
 SEARCH = "🔎"
@@ -88,7 +88,7 @@ class TestPlatformPalette:
             )
 
         assert post.await_args is not None
-        _, questions = post.await_args.args
+        _, questions = last_await(post).args
         offered = questions[REACTION_EMOJI_QUESTION_KEY]["criteria"]
         assert isinstance(offered, dict)
         assert set(offered) == TELEGRAM_BOT_REACTION_EMOJI - OFFENSIVE_REACTION_EMOJI
@@ -109,7 +109,7 @@ class TestPlatformPalette:
             await decide_reaction("find my flight email", "", ConversationSource.WEB)
 
         assert post.await_args is not None
-        assert post.await_args.args == reaction_request("find my flight email", "")
+        assert last_await(post).args == reaction_request("find my flight email", "")
 
 
 class TestReactionRequest:
@@ -278,7 +278,7 @@ class TestDecideReaction:
 
         assert decision.emoji == SEARCH
         assert post.await_args is not None
-        assert post.await_args.args == reaction_request("find my flight email", "")
+        assert last_await(post).args == reaction_request("find my flight email", "")
         assert event["reaction_ack"] == {
             "outcome": "reacted",
             "reason": "reacted",

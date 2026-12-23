@@ -211,6 +211,22 @@ def test_wide_events_import_is_clean(tmp_path: Path) -> None:
     assert wide_events_logging.check([path]) == []
 
 
+@pytest.mark.parametrize(
+    "call", ['log.set(task={"id": task_id})', 'log.set_ns("task", id=task_id)', "log.bind(task=1)"]
+)
+def test_a_setter_that_replaces_the_jobs_own_name_is_flagged(tmp_path: Path, call: str) -> None:
+    src = f"from shared.py.wide_events import log\n{call}\n"
+    path = _write(tmp_path, "app/api/v1/endpoints/tasks.py", src)
+    [violation] = wide_events_logging.check([path])
+    assert "task" in violation.detail
+
+
+def test_a_line_that_says_which_job_it_is_about_is_clean(tmp_path: Path) -> None:
+    src = 'from shared.py.wide_events import log\nlog.error("queue.stopped", task=name)\n'
+    path = _write(tmp_path, "app/workers/queue_workers.py", src)
+    assert wide_events_logging.check([path]) == []
+
+
 def test_allowlisted_sentry_path_is_clean(tmp_path: Path) -> None:
     path = _write(tmp_path, "app/config/sentry.py", "from loguru import logger as _loguru\n")
     assert wide_events_logging.check([path]) == []

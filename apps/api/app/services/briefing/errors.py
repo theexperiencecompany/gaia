@@ -1,7 +1,7 @@
 """The errors a briefing run fails with, and the guard on sending results to a brief the user lacks."""
 
 from app.constants.error_codes import BRIEFS_OFF
-from app.constants.workflows import WorkflowDelivery
+from app.constants.tasks import TaskDelivery
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.utils.errors import AppError
 
@@ -11,7 +11,7 @@ class BriefingGenerationError(Exception):
 
 
 class BriefsOffError(AppError):
-    """A workflow or todo cannot send its results to the brief while the user gets no daily brief."""
+    """A task cannot send its results to the brief while the user gets no daily brief."""
 
     def __init__(self) -> None:
         super().__init__(
@@ -23,9 +23,9 @@ class BriefsOffError(AppError):
         )
 
 
-async def refuse_a_missing_brief(user_id: str, delivery: WorkflowDelivery | None) -> None:
+async def refuse_a_missing_brief(user_id: str, delivery: TaskDelivery | None) -> None:
     """Raise BriefsOffError when delivery is the brief and the user gets no daily brief to carry it."""
-    if delivery is not WorkflowDelivery.BRIEF:
+    if delivery is not TaskDelivery.BRIEF:
         return
     schedule = (await briefing_state_repository.state_for(user_id)).schedule
     if not schedule.daily.enabled:

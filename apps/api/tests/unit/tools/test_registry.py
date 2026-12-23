@@ -114,18 +114,6 @@ class TestToolCategory:
         result = category.get_tool_objects()
         assert result == tools
 
-    def test_get_core_tools_filters_correctly(self):
-        category = ToolCategory(name="test_cat")
-        core = _make_mock_tool("core_tool")
-        non_core = _make_mock_tool("non_core_tool")
-        category.add_tool(core, is_core=True)
-        category.add_tool(non_core, is_core=False)
-
-        core_tools = category.get_core_tools()
-        assert len(core_tools) == 1
-        assert core_tools[0].name == "core_tool"
-        assert core_tools[0].is_core is True
-
     def test_category_metadata(self):
         category = ToolCategory(
             name="gmail",
@@ -142,10 +130,9 @@ class TestToolCategory:
         assert category.integration_name == "gmail"
         assert category.is_delegated is True
 
-    def test_empty_category_returns_empty_lists(self):
+    def test_empty_category_has_no_tool_objects(self):
         category = ToolCategory(name="empty")
         assert category.get_tool_objects() == []
-        assert category.get_core_tools() == []
 
 
 class TestDynamicToolDict:
@@ -260,9 +247,7 @@ class TestToolRegistry:
 
         cat = present(registry.get_category("mixed"))
         assert len(cat.tools) == 2
-        core_tools = cat.get_core_tools()
-        assert len(core_tools) == 1
-        assert core_tools[0].name == "core_1"
+        assert {tool.name: tool.is_core for tool in cat.tools} == {"core_1": True, "reg_1": False}
 
     def test_core_tools_receive_the_hil_stamps_too(self):
         """_add_category calls add_tools twice (core_tools and tools); without stamping both, a destructive core tool would silently lose its stamp and stop asking for approval."""
@@ -463,11 +448,8 @@ _EXPECTED_CATEGORY_METADATA: dict[str, tuple[str, bool, str | None, bool, bool]]
     "documents": ("general", False, None, False, False),
     "notifications": ("general", False, None, False, False),
     "account": ("general", False, None, False, False),
-    "tracked_todos": ("tasks", False, None, False, False),
-    "todos": ("todos", False, "todos", True, False),
-    "reminders": ("general", False, None, False, False),
+    "tasks": ("general", False, None, False, False),
     "skills": ("skills", False, "skills", True, False),
-    "workflows": ("general", False, None, False, False),
     "playbooks": ("general", False, None, False, False),
     "control": ("general", False, None, False, True),
     "support": ("general", False, None, False, False),
@@ -489,11 +471,9 @@ _EXPECTED_CATEGORY_METADATA: dict[str, tuple[str, bool, str | None, bool, bool]]
 # per the docstring on _initialize_categories.
 _EXPECTED_DESTRUCTIVE_TOOL_NAMES = {
     "send_notification",
-    "execute_workflow",
+    "run_task",
     "browser_submit",
-    "delete_todo",
-    "bulk_delete_todos",
-    "delete_project",
+    "delete_tasks",
 }
 
 
@@ -514,8 +494,6 @@ _EXPECTED_ALWAYS_GATE_TOOL_NAMES = {
     "revoke_standing_permission",
     "publish_integration",
     "unpublish_integration",
-    # Every drafted workflow is created by approving its draft.
-    "create_drafted_workflow",
 }
 
 
@@ -530,26 +508,12 @@ _EXPECTED_READ_TOOL_NAMES = {
     "get_notification_count",
     "get_notification_preferences",
     "search_notifications",
-    "list_tracked_todos",
-    "list_trigger_fields",
-    "search_todo_context",
-    "get_all_labels",
-    "get_today_todos",
-    "get_todo_statistics",
-    "get_todos_by_label",
-    "get_todos_summary",
-    "get_upcoming_todos",
-    "list_projects",
-    "list_todos",
-    "search_todos",
-    "semantic_search_todos",
-    "get_reminder_tool",
-    "list_user_reminders_tool",
-    "search_reminders_tool",
+    "event_fields",
+    "find_events",
+    "get_task",
+    "list_tasks",
+    "search_tasks",
     "list_installed_skills",
-    "get_workflow",
-    "list_workflows",
-    "search_triggers",
     "read_playbook",
     "read_run_record",
     "get_subscription_details",
@@ -606,16 +570,13 @@ def expected_category_tool_names() -> dict[str, set[str]]:
         memory_tools,
         notification_tool,
         playbook_tools,
-        reminder_tool,
         research_tool,
         skill_tools,
         subscription_tool,
         support_tool,
-        todo_tool,
-        tracked_todo_tools,
+        task_tools,
         weather_tool,
         webpage_tool,
-        workflow_tool,
     )
     from app.agents.tools.execute import execute_tool, schema_tool
 
@@ -629,11 +590,8 @@ def expected_category_tool_names() -> dict[str, set[str]]:
         "documents": {file_tools.search_uploaded_files.name},
         "notifications": {t.name for t in notification_tool.tools},
         "account": {t.name for t in account_tools.tools},
-        "tracked_todos": {t.name for t in [*tracked_todo_tools.tools, *inbox_desk_tools.tools]},
-        "todos": {t.name for t in todo_tool.tools},
-        "reminders": {t.name for t in reminder_tool.tools},
+        "tasks": {t.name for t in [*task_tools.tools, *inbox_desk_tools.tools]},
         "skills": {t.name for t in skill_tools.tools},
-        "workflows": {t.name for t in workflow_tool.tools},
         "playbooks": {t.name for t in playbook_tools.tools},
         "control": {finish_task_tool.finish_task.name},
         "support": {support_tool.create_support_ticket.name},
@@ -757,10 +715,8 @@ _CORE_CATEGORY_NAMES = [
     "search",
     "documents",
     "notifications",
-    "todos",
-    "reminders",
+    "tasks",
     "skills",
-    "workflows",
     "support",
     "memory",
     "filesystem",
@@ -1094,7 +1050,7 @@ class TestInitializeCategories:
         "read_playbook": "playbooks",
         "decline_playbook": "playbooks",
         "disable_playbook": "playbooks",
-        "create_tracked_todo": "tracked_todos",
+        "create_task": "tasks",
         "finish_task": "control",
     }
 
@@ -1142,11 +1098,8 @@ class TestInitializedCategoryContract:
         "documents": {},
         "notifications": {},
         "account": {},
-        "tracked_todos": {"space": "tasks"},
-        "todos": {"space": "todos", "integration_name": "todos", "is_delegated": True},
-        "reminders": {},
+        "tasks": {},
         "skills": {"space": "skills", "integration_name": "skills", "is_delegated": True},
-        "workflows": {},
         "playbooks": {},
         "control": {"internal": True},
         "support": {},
@@ -1214,26 +1167,17 @@ class TestInitializedCategoryContract:
         }
 
     def test_the_destructive_built_ins_are_stamped_alone(self, registry: ToolRegistry) -> None:
-        """execute_workflow is the only irreversible built-in here; a mangled curated-set member would downgrade a tool that must stop at HIL to safe."""
-        workflows = {
-            tool.name: tool.destructive for tool in registry._categories["workflows"].tools
-        }
+        """Deleting tasks and running one now cannot be undone; a mangled curated-set member would let either past HIL."""
+        tasks = {tool.name: tool.destructive for tool in registry._categories["tasks"].tools}
         integrations = {
             tool.name: tool.destructive for tool in registry._categories["integrations"].tools
         }
 
-        assert workflows == {
-            "search_triggers": False,
-            "create_workflow": False,
-            # Always asks: the approval is the user confirming the draft.
-            "create_drafted_workflow": False,
-            "list_workflows": False,
-            "get_workflow": False,
-            "execute_workflow": True,
-            "pause_workflow": False,
-            "resume_workflow": False,
-            "edit_workflow": False,
+        assert {name for name, is_destructive in tasks.items() if is_destructive} == {
+            "delete_tasks",
+            "run_task",
         }
+        assert all(is_destructive is not None for is_destructive in tasks.values())
         assert integrations == {
             "find_integrations": False,
             # The user's own sign-in is the consent; a custom server_url still asks (policy.py).

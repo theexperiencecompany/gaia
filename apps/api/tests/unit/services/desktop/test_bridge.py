@@ -67,10 +67,10 @@ class TestRequestDesktopAction:
             outcome = await request_desktop_action(user_id="u1", tool="read_clipboard")
 
         assert outcome == DesktopToolOutcome(ok=True, data={"text": "hi"}, error=None)
-        request_key, pending = cache.set.await_args.args
+        request_key, pending = last_await(cache.set).args
         request_id = request_key.removeprefix(DESKTOP_REQUEST_PREFIX)
         assert pending == {"user_id": "u1", "tool": "read_clipboard"}
-        assert cache.set.await_args.kwargs == {
+        assert last_await(cache.set).kwargs == {
             "ttl": int(bridge.DESKTOP_TOOL_TIMEOUT_SECONDS) + DESKTOP_REQUEST_TTL_GRACE_SECONDS
         }
         pubsub.subscribe.assert_awaited_once_with(f"{DESKTOP_RESULT_CHANNEL_PREFIX}{request_id}")
@@ -135,7 +135,7 @@ class TestRelayDesktopResult:
 
         cache.get.assert_awaited_once_with(f"{DESKTOP_REQUEST_PREFIX}req-1")
         cache.delete.assert_awaited_once_with(f"{DESKTOP_REQUEST_PREFIX}req-1")
-        channel, payload = cache.redis.publish.await_args.args
+        channel, payload = last_await(cache.redis.publish).args
         assert channel == f"{DESKTOP_RESULT_CHANNEL_PREFIX}req-1"
         assert json.loads(payload) == {"ok": True, "data": {"text": "hi"}, "error": None}
 

@@ -317,7 +317,7 @@ class TestOneEnvelope:
     def test_every_route_documents_the_envelope(self, app: FastAPI) -> None:
         """The schema names ErrorEnvelope for 4xx/5xx, so the generated client types carry it."""
         schema = app.openapi()
-        responses = schema["paths"]["/api/v1/todos"]["get"]["responses"]
+        responses = schema["paths"]["/api/v1/tasks"]["get"]["responses"]
         assert "4XX" in responses and "5XX" in responses
         for status in ("4XX", "5XX", "422"):
             ref = responses[status]["content"]["application/json"]["schema"]["$ref"]

@@ -25,7 +25,7 @@ import {
 
 /**
  * Every surface that shows a conversation item outside the chat (pins, search,
- * the conversation list, notifications, a todo's workflow) shows the same
+ * the conversation list, notifications, a task's run) shows the same
  * thing the chat does, and updates live from the server's push, not a poll.
  */
 
@@ -306,57 +306,30 @@ test.describe("screen surfaces", {
       .toBe(0);
   });
 
-  test("a todo created in chat shows its workflow generation outcome live", async ({
+  test("a task handed to GAIA in chat shows its run's outcome live", async ({
     account,
     app,
     screen,
     browser,
   }) => {
     const view = { account, app, screen, browser };
-    const title = marker("wf");
+    const title = marker("run");
+    const result = marker("result");
     await chatTurn(
       view,
-      `[[tool:create_todo {"title":"${title}"}]] [[say:Todo made.]]`,
-      "Todo made.",
+      `[[tool:create_task {"title":"${title}","who":"gaia","details":"[[tool:list_tasks {}]] [[say:${result}]]","starts":[{"kind":"schedule","cron":"0 8 1 1 *"}]}]] [[say:On it.]]`,
+      "On it.",
     );
-    await app.open("/todos");
-    await screen
-      .getByRole("button", { name: `Open todo ${title}`, exact: false })
-      .click();
+    await app.open("/tasks");
+    await screen.getByRole("button", `Open ${title}`).click();
+    await screen.getByRole("button", "Run now").tap();
+    // The page stays open: the run's outcome reaches it live.
+    const runs = screen.getByRole("button", { name: /^Runs/ });
+    await runs.waitFor({ timeout: 2 * TURN_MS });
+    await runs.click();
     await expect(
-      screen.getByRole("heading", {
-        level: 1,
-        name: title,
-        exact: false,
-      }),
-    ).toBeVisible({
-      timeout: TURN_MS,
-    });
-    await expect(
-      screen.getByText("Suggested Workflow", { exact: false }),
-    ).toBeVisible({
-      timeout: TURN_MS,
-    });
-    await screen
-      .getByRole("button", { name: "Generate Workflow", exact: false })
-      .click();
-    await expect(
-      screen.getByText("Generating...", { exact: false }),
-    ).toBeVisible({
-      timeout: TURN_MS,
-    });
-    // The scripted model cannot write a GeneratedWorkflow, so generation ends failed
-    // under sim; what this pins is that the worker's outcome reaches the open page live.
-    await expect(
-      screen
-        .getByRole("button", { name: "Regenerate", exact: true })
-        .or(
-          screen.getByText("Generation failed. Try again?", { exact: false }),
-        ),
-      "the generation outcome is pushed to the open todo",
+      screen.getByRole("button", { name: result, exact: false }),
+      "the run's result is pushed to the open task",
     ).toBeVisible({ timeout: TURN_MS });
-    await expect(
-      screen.getByText("Generating...", { exact: false }),
-    ).toHaveCount(0);
   });
 });

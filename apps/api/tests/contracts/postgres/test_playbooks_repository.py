@@ -1,6 +1,6 @@
-"""PlaybooksRepository on real Postgres: one playbook per workflow, its lifecycle written in SQL.
+"""PlaybooksRepository on real Postgres: one playbook per task, its lifecycle written in SQL.
 
-The invariant the design rests on is one active playbook per workflow with no version history,
+The invariant the design rests on is one active playbook per task with no version history,
 so an overwrite leaves exactly one row behind and a user can never reach another user's. Each
 write's lifecycle arithmetic is checked against lifecycle.transition for every stored status.
 """
@@ -15,10 +15,10 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 
-from app.constants.workflows import WorkflowDelivery
+from app.constants.tasks import TaskAssignee
 from app.db.repositories.errors import AlreadyExistsError, RepositoryError
 from app.db.repositories.playbooks import PlaybooksRepository
-from app.db.repositories.workflows import workflow_repository
+from app.db.repositories.tasks import task_repository
 from app.models.playbook_models import (
     AskSlot,
     ForEachStep,
@@ -28,7 +28,7 @@ from app.models.playbook_models import (
     PlaybookUpdate,
     ToolStep,
 )
-from app.models.workflow_models import TriggerConfig, TriggerType, WorkflowDocument
+from app.models.task_models import TaskDocument
 from app.services.workflow.playbook.lifecycle import (
     PlaybookLifecycle,
     Replayed,
@@ -37,7 +37,7 @@ from app.services.workflow.playbook.lifecycle import (
 )
 from app.utils.errors import EmptyUpdateError
 
-WORKFLOW_ID = "wf_contract01"
+TASK_ID = "task_contract01"
 USER_ID = "6812f0b3c9a14e2b7d5a9e01"
 ATTACKER = "6812f0b3c9a14e2b7d5a9e02"
 _OUTCOMES = (
@@ -54,16 +54,8 @@ pytestmark = pytest.mark.usefixtures("pg_engine")
 async def repo(make_user: MakeUser) -> PlaybooksRepository:
     for user in (USER_ID, ATTACKER):
         await make_user(user)
-    await workflow_repository.create(
-        WorkflowDocument(
-            id=WORKFLOW_ID,
-            user_id=USER_ID,
-            title="Digest",
-            prompt="p",
-            steps=[],
-            trigger_config=TriggerConfig(type=TriggerType.MANUAL),
-            delivery=WorkflowDelivery.NOW,
-        )
+    await task_repository.create(
+        TaskDocument(id=TASK_ID, user_id=USER_ID, title="Digest", assignee=TaskAssignee.GAIA)
     )
     return PlaybooksRepository()
 
@@ -71,9 +63,9 @@ async def repo(make_user: MakeUser) -> PlaybooksRepository:
 def make_doc(**overrides: object) -> PlaybookDocument:
     now = datetime.now(UTC)
     data: dict[str, object] = {
-        "workflow_id": WORKFLOW_ID,
+        "task_id": TASK_ID,
         "user_id": USER_ID,
-        "workflow_hash": "hash-1",
+        "task_hash": "hash-1",
         "description": "first",
         "steps": [{"id": "one", "tool": "list_events", "args": {"calendar_id": "primary"}}],
         "created_at": now,
@@ -87,7 +79,7 @@ async def _rows(engine: AsyncEngine) -> int:
     async with engine.begin() as connection:
         count = (
             await connection.execute(
-                text("SELECT count(*) FROM playbooks WHERE workflow_id = :id"), {"id": WORKFLOW_ID}
+                text("SELECT count(*) FROM playbooks WHERE task_id = :id"), {"id": TASK_ID}
             )
         ).scalar_one()
     assert isinstance(count, int)
@@ -97,34 +89,32 @@ async def _rows(engine: AsyncEngine) -> int:
 async def _stored_in(
     engine: AsyncEngine, status: PlaybookRunStatus, *, streak: int, attempts: int
 ) -> None:
-    """Put the workflow's playbook in a lifecycle state behind the repository."""
+    """Put the task's playbook in a lifecycle state behind the repository."""
     async with engine.begin() as connection:
         await connection.execute(
             text(
                 "UPDATE playbooks SET last_run_status = :status, last_run_reason = 'old',"
-                " suspect_streak = :streak, heal_attempts = :attempts WHERE workflow_id = :id"
+                " suspect_streak = :streak, heal_attempts = :attempts WHERE task_id = :id"
             ),
-            {"status": status.value, "streak": streak, "attempts": attempts, "id": WORKFLOW_ID},
+            {"status": status.value, "streak": streak, "attempts": attempts, "id": TASK_ID},
         )
 
 
 class TestReadAndOwnership:
-    async def test_create_then_get_for_workflow_roundtrips_every_field(
+    async def test_create_then_get_for_task_roundtrips_every_field(
         self, repo: PlaybooksRepository
     ) -> None:
         created = await repo.create(make_doc())
-        assert await repo.get_for_workflow(WORKFLOW_ID, USER_ID) == created
+        assert await repo.get_for_task(TASK_ID, USER_ID) == created
 
     async def test_a_missing_or_another_users_playbook_is_none(
         self, repo: PlaybooksRepository
     ) -> None:
         await repo.create(make_doc())
-        assert await repo.get_for_workflow("wf_nothing", USER_ID) is None
-        assert await repo.get_for_workflow(WORKFLOW_ID, ATTACKER) is None
+        assert await repo.get_for_task("task_nothing", USER_ID) is None
+        assert await repo.get_for_task(TASK_ID, ATTACKER) is None
 
-    async def test_a_second_row_for_the_workflow_is_refused(
-        self, repo: PlaybooksRepository
-    ) -> None:
+    async def test_a_second_row_for_the_task_is_refused(self, repo: PlaybooksRepository) -> None:
         await repo.create(make_doc())
         with pytest.raises(AlreadyExistsError):
             await repo.create(make_doc(description="duplicate"))
@@ -133,7 +123,7 @@ class TestReadAndOwnership:
         self, repo: PlaybooksRepository
     ) -> None:
         """Regression: an AskSlot stored under its field name, not its alias, refused its own read."""
-        stored = await repo.upsert_for_workflow(
+        stored = await repo.upsert_for_task(
             make_doc(
                 steps=[
                     ToolStep(id="ls", tool="list_todos", args={}),
@@ -148,7 +138,7 @@ class TestReadAndOwnership:
             )
         )
 
-        read = await repo.get_for_workflow(WORKFLOW_ID, USER_ID)
+        read = await repo.get_for_task(TASK_ID, USER_ID)
 
         assert read is not None and read.steps == stored.steps
         loop = read.steps[1]
@@ -160,11 +150,11 @@ class TestReadAndOwnership:
         with pytest.raises(EmptyUpdateError):
             await repo.update(created.playbook_id, PlaybookUpdate())
 
-    async def test_the_playbook_goes_with_its_workflow(
+    async def test_the_playbook_goes_with_its_task(
         self, repo: PlaybooksRepository, pg_engine: AsyncEngine
     ) -> None:
         await repo.create(make_doc())
-        assert await workflow_repository.delete_for_user(WORKFLOW_ID, USER_ID)
+        assert await task_repository.delete(TASK_ID, user_id=USER_ID)
         assert await _rows(pg_engine) == 0
 
 
@@ -173,7 +163,7 @@ class TestUpsert:
         self, repo: PlaybooksRepository, pg_engine: AsyncEngine
     ) -> None:
         doc = make_doc()
-        stored = await repo.upsert_for_workflow(doc)
+        stored = await repo.upsert_for_task(doc)
         assert (stored.playbook_id, stored.revision, stored.heal_attempts) == (
             doc.playbook_id,
             1,
@@ -189,7 +179,7 @@ class TestUpsert:
             last_run_status=PlaybookRunStatus.SUCCESS, last_run_reason="old", heal_attempts=3
         )
 
-        stored = await repo.upsert_for_workflow(carried)
+        stored = await repo.upsert_for_task(carried)
 
         assert (stored.last_run_status, stored.last_run_reason, stored.heal_attempts) == (
             PlaybookRunStatus.NOT_RUN,
@@ -202,15 +192,15 @@ class TestUpsert:
     ) -> None:
         monkeypatch.setattr(repo, "_one", AsyncMock(return_value=None))
 
-        with pytest.raises(RepositoryError, match=f"workflow {WORKFLOW_ID} returned no row"):
-            await repo.upsert_for_workflow(make_doc())
+        with pytest.raises(RepositoryError, match=f"task {TASK_ID} returned no row"):
+            await repo.upsert_for_task(make_doc())
 
     async def test_a_rewrite_overwrites_in_place_keeping_the_id_and_created_at(
         self, repo: PlaybooksRepository, pg_engine: AsyncEngine
     ) -> None:
-        first = await repo.upsert_for_workflow(make_doc())
-        second = await repo.upsert_for_workflow(
-            make_doc(description="second", workflow_hash="hash-2", authored_run_id="run_2")
+        first = await repo.upsert_for_task(make_doc())
+        second = await repo.upsert_for_task(
+            make_doc(description="second", task_hash="hash-2", authored_run_id="run_2")
         )
 
         assert (second.playbook_id, second.created_at, second.revision) == (
@@ -218,7 +208,7 @@ class TestUpsert:
             first.created_at,
             2,
         )
-        assert (second.description, second.workflow_hash, second.authored_run_id) == (
+        assert (second.description, second.task_hash, second.authored_run_id) == (
             "second",
             "hash-2",
             "run_2",
@@ -229,28 +219,28 @@ class TestUpsert:
     async def test_a_rewrite_lands_on_the_lifecycle_transition(
         self, repo: PlaybooksRepository, pg_engine: AsyncEngine, prior: PlaybookRunStatus
     ) -> None:
-        await repo.upsert_for_workflow(make_doc())
+        await repo.upsert_for_task(make_doc())
         await _stored_in(pg_engine, prior, streak=2, attempts=1)
         before = PlaybookLifecycle(
             status=prior, reason="old", suspect_streak=2, heal_attempts=1, revision=1
         )
 
-        stored = await repo.upsert_for_workflow(make_doc(description="rewritten"))
+        stored = await repo.upsert_for_task(make_doc(description="rewritten"))
 
         expected = transition(before, Rewritten())
         assert PlaybookLifecycle.of(stored) == expected
 
     async def test_a_heal_and_its_trusted_follow_up(self, repo: PlaybooksRepository) -> None:
-        await repo.upsert_for_workflow(make_doc())
+        await repo.upsert_for_task(make_doc())
         await repo.record_run_outcome(
-            WORKFLOW_ID, USER_ID, PlaybookRunOutcome(PlaybookRunStatus.FAILED, reason="stopped")
+            TASK_ID, USER_ID, PlaybookRunOutcome(PlaybookRunStatus.FAILED, reason="stopped")
         )
-        healed = await repo.upsert_for_workflow(make_doc(description="second"))
-        again = await repo.upsert_for_workflow(make_doc(description="second, fixed"))
+        healed = await repo.upsert_for_task(make_doc(description="second"))
+        again = await repo.upsert_for_task(make_doc(description="second, fixed"))
         await repo.record_run_outcome(
-            WORKFLOW_ID, USER_ID, PlaybookRunOutcome(PlaybookRunStatus.SUCCESS)
+            TASK_ID, USER_ID, PlaybookRunOutcome(PlaybookRunStatus.SUCCESS)
         )
-        trusted = await repo.upsert_for_workflow(make_doc(description="third"))
+        trusted = await repo.upsert_for_task(make_doc(description="third"))
 
         assert [(p.heal_attempts, p.revision) for p in (healed, again, trusted)] == [
             (1, 2),
@@ -277,7 +267,7 @@ class TestRunOutcome:
             status=prior, reason="old", suspect_streak=1, heal_attempts=1, revision=0
         )
 
-        stored = await repo.record_run_outcome(WORKFLOW_ID, USER_ID, outcome)
+        stored = await repo.record_run_outcome(TASK_ID, USER_ID, outcome)
 
         assert stored is not None
         assert PlaybookLifecycle.of(stored) == transition(before, Replayed(outcome))
@@ -287,40 +277,40 @@ class TestRunOutcome:
     ) -> None:
         await repo.create(make_doc())
         suspect = PlaybookRunOutcome(PlaybookRunStatus.SUSPECT, reason="empty")
-        first = await repo.record_run_outcome(WORKFLOW_ID, USER_ID, suspect)
-        repeated = await repo.record_run_outcome(WORKFLOW_ID, USER_ID, suspect)
-        await repo.upsert_for_workflow(make_doc(description="healed"))
-        second = await repo.record_run_outcome(WORKFLOW_ID, USER_ID, suspect)
+        first = await repo.record_run_outcome(TASK_ID, USER_ID, suspect)
+        repeated = await repo.record_run_outcome(TASK_ID, USER_ID, suspect)
+        await repo.upsert_for_task(make_doc(description="healed"))
+        second = await repo.record_run_outcome(TASK_ID, USER_ID, suspect)
         cleared = await repo.record_run_outcome(
-            WORKFLOW_ID, USER_ID, PlaybookRunOutcome(PlaybookRunStatus.SUCCESS)
+            TASK_ID, USER_ID, PlaybookRunOutcome(PlaybookRunStatus.SUCCESS)
         )
 
         assert [p.suspect_streak for p in (first, repeated, second, cleared) if p] == [1, 1, 2, 0]
         assert cleared is not None and cleared.last_run_reason is None
-        assert await repo.get_for_workflow(WORKFLOW_ID, USER_ID) == cleared
+        assert await repo.get_for_task(TASK_ID, USER_ID) == cleared
 
     async def test_an_outcome_is_scoped_to_the_replayed_body(
         self, repo: PlaybooksRepository
     ) -> None:
         """A rewrite keeps the id; a replay finishing after it must not stamp the new body."""
-        replayed = await repo.upsert_for_workflow(make_doc())
-        rewritten = await repo.upsert_for_workflow(make_doc(description="second"))
+        replayed = await repo.upsert_for_task(make_doc())
+        rewritten = await repo.upsert_for_task(make_doc(description="second"))
 
         stale = await repo.record_run_outcome(
-            WORKFLOW_ID,
+            TASK_ID,
             USER_ID,
             PlaybookRunOutcome(PlaybookRunStatus.SUSPECT, reason="empty"),
             playbook_id=replayed.playbook_id,
             revision=replayed.revision,
         )
         other_id = await repo.record_run_outcome(
-            WORKFLOW_ID,
+            TASK_ID,
             USER_ID,
             PlaybookRunOutcome(PlaybookRunStatus.FAILED),
             playbook_id="pb_not_this",
         )
         current = await repo.record_run_outcome(
-            WORKFLOW_ID,
+            TASK_ID,
             USER_ID,
             PlaybookRunOutcome(PlaybookRunStatus.SUCCESS),
             playbook_id=rewritten.playbook_id,
@@ -336,26 +326,26 @@ class TestRunOutcome:
         created = await repo.create(make_doc())
         success = PlaybookRunOutcome(PlaybookRunStatus.SUCCESS)
 
-        assert await repo.record_run_outcome(WORKFLOW_ID, ATTACKER, success) is None
-        assert await repo.record_run_outcome("wf_nothing", USER_ID, success) is None
-        assert await repo.get_for_workflow(WORKFLOW_ID, USER_ID) == created
+        assert await repo.record_run_outcome(TASK_ID, ATTACKER, success) is None
+        assert await repo.record_run_outcome("task_nothing", USER_ID, success) is None
+        assert await repo.get_for_task(TASK_ID, USER_ID) == created
 
 
 class TestHealAttemptsAndDeletes:
     async def test_a_heal_attempt_counts_on_the_body_it_healed_only(
         self, repo: PlaybooksRepository
     ) -> None:
-        first = await repo.upsert_for_workflow(make_doc())
+        first = await repo.upsert_for_task(make_doc())
         counted = await repo.increment_heal_attempts(
-            WORKFLOW_ID, USER_ID, playbook_id=first.playbook_id
+            TASK_ID, USER_ID, playbook_id=first.playbook_id
         )
-        second = await repo.upsert_for_workflow(make_doc(description="rewritten"))
+        second = await repo.upsert_for_task(make_doc(description="rewritten"))
         stale = await repo.increment_heal_attempts(
-            WORKFLOW_ID, USER_ID, playbook_id=first.playbook_id, revision=first.revision
+            TASK_ID, USER_ID, playbook_id=first.playbook_id, revision=first.revision
         )
 
         current = await repo.increment_heal_attempts(
-            WORKFLOW_ID, USER_ID, playbook_id=second.playbook_id, revision=second.revision
+            TASK_ID, USER_ID, playbook_id=second.playbook_id, revision=second.revision
         )
 
         assert counted is not None and counted.heal_attempts == 1
@@ -363,39 +353,38 @@ class TestHealAttemptsAndDeletes:
         assert stale is None
         assert (second.revision, second.heal_attempts) == (2, 1)
         assert (
-            await repo.increment_heal_attempts(WORKFLOW_ID, USER_ID, playbook_id="pb_not_this")
-            is None
+            await repo.increment_heal_attempts(TASK_ID, USER_ID, playbook_id="pb_not_this") is None
         )
         assert (
-            await repo.increment_heal_attempts(WORKFLOW_ID, ATTACKER, playbook_id=first.playbook_id)
+            await repo.increment_heal_attempts(TASK_ID, ATTACKER, playbook_id=first.playbook_id)
             is None
         )
 
-    async def test_delete_for_workflow_removes_it_then_reports_false(
+    async def test_delete_for_task_removes_it_then_reports_false(
         self, repo: PlaybooksRepository
     ) -> None:
         created = await repo.create(make_doc())
-        assert await repo.delete_for_workflow(WORKFLOW_ID, ATTACKER) is False
-        assert await repo.get_for_workflow(WORKFLOW_ID, USER_ID) == created
-        assert await repo.delete_for_workflow(WORKFLOW_ID, USER_ID) is True
-        assert await repo.get_for_workflow(WORKFLOW_ID, USER_ID) is None
-        assert await repo.delete_for_workflow(WORKFLOW_ID, USER_ID) is False
+        assert await repo.delete_for_task(TASK_ID, ATTACKER) is False
+        assert await repo.get_for_task(TASK_ID, USER_ID) == created
+        assert await repo.delete_for_task(TASK_ID, USER_ID) is True
+        assert await repo.get_for_task(TASK_ID, USER_ID) is None
+        assert await repo.delete_for_task(TASK_ID, USER_ID) is False
 
     async def test_delete_revision_removes_only_the_body_it_was_told(
         self, repo: PlaybooksRepository
     ) -> None:
         """A heal rewrites in place and bumps the revision; a discard of the old body leaves the new one."""
-        created = await repo.upsert_for_workflow(make_doc())
-        rewritten = await repo.upsert_for_workflow(make_doc(description="rewritten"))
+        created = await repo.upsert_for_task(make_doc())
+        rewritten = await repo.upsert_for_task(make_doc(description="rewritten"))
 
         assert not await repo.delete_revision(
-            WORKFLOW_ID, USER_ID, playbook_id=created.playbook_id, revision=created.revision
+            TASK_ID, USER_ID, playbook_id=created.playbook_id, revision=created.revision
         )
         assert not await repo.delete_revision(
-            WORKFLOW_ID, ATTACKER, playbook_id=rewritten.playbook_id, revision=rewritten.revision
+            TASK_ID, ATTACKER, playbook_id=rewritten.playbook_id, revision=rewritten.revision
         )
-        assert await repo.get_for_workflow(WORKFLOW_ID, USER_ID) == rewritten
+        assert await repo.get_for_task(TASK_ID, USER_ID) == rewritten
         assert await repo.delete_revision(
-            WORKFLOW_ID, USER_ID, playbook_id=rewritten.playbook_id, revision=rewritten.revision
+            TASK_ID, USER_ID, playbook_id=rewritten.playbook_id, revision=rewritten.revision
         )
-        assert await repo.get_for_workflow(WORKFLOW_ID, USER_ID) is None
+        assert await repo.get_for_task(TASK_ID, USER_ID) is None

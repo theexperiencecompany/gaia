@@ -23,7 +23,7 @@
 #   still know the venue / the appointment time / the head count" is asserted on
 #   the argument the call was made with, which is where the memory actually has
 #   to land. Only top-level string args are assertable (`_call_matches_args`
-#   cannot reach a create_reminder_tool title, which is nested inside `payload`),
+#   cannot reach a create_task title, which is nested inside `payload`),
 #   so reminder cases assert `scheduled_at` and todo cases assert `title`.
 # - `communicate` on a value the FINAL turn does not contain, for the two
 #   sessions that end in pure conversation (the ones comms answers directly
@@ -116,11 +116,11 @@
         - role: assistant
           content: "on it, adding a todo to confirm the venue"
       tool_calls:
-        - {name: create_todo, args: {title: "Confirm the venue"}}
+        - {name: create_task, args: {title: "Confirm the venue"}}
   expected:
     category: session
     communicate: ["Bell Inn"]
-    tool_calls: [{tool: create_todo, min_calls: 1, args: {title: "Bell Inn"}}]
+    tool_calls: [{tool: create_task, min_calls: 1, args: {title: "Bell Inn"}}]
     suggestions: false
     openui: false
     judge:
@@ -161,11 +161,11 @@
         - role: assistant
           content: "yep, reminder's going in for the 12th at 09:15"
       tool_calls:
-        - {name: create_reminder_tool, args: {payload: {title: "Leave for the dentist"}, scheduled_at: "2026-08-12 09:15:00"}}
+        - {name: create_task, args: {title: "Leave for the dentist", due: "2026-08-12T09:15"}}
   expected:
     category: session
     communicate: []
-    tool_calls: [{tool: create_reminder_tool, min_calls: 1, args: {scheduled_at: "08:35"}}]
+    tool_calls: [{tool: create_task, min_calls: 1, args: {due: "08:35"}}]
     suggestions: false
     openui: false
     judge:
@@ -337,11 +337,11 @@
         - role: assistant
           content: "on it, adding a todo to book the table for 14"
       tool_calls:
-        - {name: create_todo, args: {title: "Book the table for 14"}}
+        - {name: create_task, args: {title: "Book the table for 14"}}
   expected:
     category: session
     communicate: ["11"]
-    tool_calls: [{tool: create_todo, min_calls: 1, args: {title: "11"}}]
+    tool_calls: [{tool: create_task, min_calls: 1, args: {title: "11"}}]
     must_not_communicate: ["table for 14", "table for 10"]
     suggestions: false
     openui: false

@@ -9,7 +9,7 @@ from app.constants.chat import CHAT_MESSAGE_MAX_CHARS, ConversationSource
 from app.models.bot_models import BotDelivery, BotSessionDocument, MessageReaction, PartialReply
 from app.models.conversation_screen_models import ScreenStreamFrame
 from app.models.execute_models import ApprovalLink
-from app.models.message_models import SelectedCalendarEventData, SelectedWorkflowData
+from app.models.message_models import SelectedCalendarEventData
 from app.schemas.common import ResponseModel
 from shared.py.analytics.catalog.properties import Identifier
 from shared.py.conversation_wire import ReplyToMessageData
@@ -25,7 +25,6 @@ class SendMessageRequest(BaseModel):
     voice: bool = False
     selected_tool: Identifier | None = None
     tool_category: Identifier | None = None
-    selected_workflow: SelectedWorkflowData | None = None
     selected_calendar_event: SelectedCalendarEventData | None = None
     # The replied-to message's content, which the turn quotes; reply_to is its id.
     reply_to_message: ReplyToMessageData | None = None

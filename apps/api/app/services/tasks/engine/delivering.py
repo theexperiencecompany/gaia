@@ -1,0 +1,124 @@
+"""Telling the user what a run found: now, in their next brief, or not at all."""
+
+from typing import Final
+
+from app.agents.core.background.todo_run import FinishedTodoRun
+from app.agents.prompts.comms_prompts import task_delivery_note
+from app.constants.briefing import BriefItemSource
+from app.constants.notifications import NotificationKind
+from app.constants.task_work import (
+    CANVAS_KEY_DETAILS_SECTION,
+    CANVAS_STANDING_RULES_SECTION,
+    DELIVERY_KEY_DETAILS_MAX_CHARS,
+    STANDING_RULES_MAX_CHARS,
+)
+from app.constants.tasks import TASK_RUN_HISTORY, TaskDelivery, TaskDocumentKind
+from app.db.repositories.task_runs import task_run_repository
+from app.db.repositories.tasks import task_repository
+from app.models.conversation_log_models import TodoRun
+from app.models.notification.details_models import TaskNotification
+from app.models.notification.notification_models import (
+    NotificationContent,
+    NotificationRequest,
+    NotificationSourceEnum,
+    NotificationStatus,
+    notification_id,
+)
+from app.models.task_models import TaskDocument, TaskRunDocument
+from app.services.analytics_service import capture
+from app.services.briefing.held import HeldSource, brief_carries_today, hold_for_brief
+from app.services.canvas_markdown import section_body
+from app.services.delivery.chat_channel import proactive_destination
+from app.services.links.placeholders import resolve_link_placeholders
+from app.services.notification_service import notification_service
+from app.services.tasks.engine.channels import named_channels
+from app.utils.message_breaks import split_message_bubbles
+from shared.py.analytics import UserId
+from shared.py.analytics.catalog.tasks import TaskResultDelivered
+from shared.py.conversation_wire import ReplyOutcome
+
+#: How a past run's message went, as the next one's write-up reads it.
+_TOLD_BY: Final = {
+    TaskDelivery.NOW: "sent",
+    TaskDelivery.BRIEF: "held for their brief",
+    TaskDelivery.SILENT: "kept in the task, never sent",
+}
+#: Runs with no message to speak of: one still going, and one that never started.
+_NEVER_REPORTED: Final = frozenset({"running", "skipped"})
+
+
+async def deliver(
+    task: TaskDocument, finished: FinishedTodoRun, *, is_repeating: bool
+) -> TaskDelivery | None:
+    """Send what a run found the way the task says; return how it went, None when there was nothing to say.
+
+    The alert's id comes from the run, so delivering it again after a crash sends nothing twice.
+    """
+    if finished.asked or finished.nothing_for_user or finished.reply is not ReplyOutcome.ANSWERED:
+        return None
+    if task.delivery is TaskDelivery.SILENT:
+        return TaskDelivery.SILENT
+    message = await resolve_link_placeholders(task.user_id, finished.write_up)
+    if task.delivery is TaskDelivery.BRIEF and await brief_carries_today(task.user_id):
+        await hold_for_brief(
+            task.user_id,
+            HeldSource(BriefItemSource.TASK, task.id, task.title, finished.conversation_id),
+            message.splitlines(),
+        )
+        return TaskDelivery.BRIEF
+    notified = await notification_service.notify(
+        NotificationRequest(
+            id=notification_id(task.user_id, "task_run", finished.run_id),
+            user_id=task.user_id,
+            source=NotificationSourceEnum.BACKGROUND_JOB,
+            content=NotificationContent(
+                title=task.title, body="\n\n".join(split_message_bubbles(message))
+            ),
+            details=TaskNotification(kind=NotificationKind.TASK, task_id=task.id),
+            message=message,
+            message_class=finished.message_class,
+            channels=named_channels(task.delivery_channel),
+        )
+    )
+    is_delivered = notified.record.status is NotificationStatus.DELIVERED
+    capture(
+        UserId(task.user_id),
+        TaskResultDelivered(
+            delivered=is_delivered,
+            platform=notified.chat_app.value if notified.chat_app else None,
+            trigger_type=finished.trigger_type.value,
+            recurring=is_repeating,
+            **proactive_destination(notified.target),
+        ),
+    )
+    return TaskDelivery.NOW
+
+
+async def write_up_note(run: TodoRun, task: TaskDocument) -> str:
+    """Return how the reply that reports a run is written: when to send it, and by which of the user's rules."""
+    notes = {note.kind: note.body for note in await task_repository.notes(task.id)}
+    canvas = notes.get(TaskDocumentKind.CANVAS)
+    past = await task_run_repository.page(task.user_id, task.id, limit=TASK_RUN_HISTORY + 1)
+    return task_delivery_note(
+        run.title,
+        _section(canvas, CANVAS_STANDING_RULES_SECTION, STANDING_RULES_MAX_CHARS),
+        _section(canvas, CANVAS_KEY_DETAILS_SECTION, DELIVERY_KEY_DETAILS_MAX_CHARS),
+        runs_once=run.runs_once,
+        run_history=[
+            f"- {each.started_at.isoformat()} {_what_was_told(each)}"
+            for each in reversed(past)
+            if each.id != run.run_id and each.status not in _NEVER_REPORTED
+        ],
+    )
+
+
+def _what_was_told(run: TaskRunDocument) -> str:
+    if run.status != "success":
+        return "broke before it had anything to say"
+    how = "kept quiet" if run.delivery is None else _TOLD_BY[run.delivery]
+    return f"{how}: {run.summary or 'nothing written down'}"
+
+
+def _section(canvas: str | None, heading: str, max_chars: int) -> str | None:
+    body = section_body(canvas, heading)
+    return body[:max_chars] if body else None

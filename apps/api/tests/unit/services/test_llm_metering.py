@@ -332,7 +332,7 @@ async def test_the_provider_price_wins_over_the_table(price: MagicMock, usage: A
     assert cost == 0.0037
     price.assert_not_called()
     assert usage.await_args is not None
-    assert usage.await_args.args[1].cost == 0.0037
+    assert last_await(usage).args[1].cost == 0.0037
 
 
 @pytest.mark.parametrize("bad_cost", [float("inf"), float("-inf"), float("nan")])
@@ -357,7 +357,7 @@ async def test_a_non_finite_provider_price_is_repriced_from_the_table(
     assert cost == 0.25
     price.assert_called_once()
     assert usage.await_args is not None
-    assert usage.await_args.args[1].cost == 0.25
+    assert last_await(usage).args[1].cost == 0.25
 
 
 @patch("app.services.llm_metering.record_model_call_usage", new_callable=AsyncMock)
@@ -379,7 +379,7 @@ async def test_a_free_call_is_booked_as_free_not_repriced(
     assert cost == 0.0
     price.assert_not_called()
     assert usage.await_args is not None
-    assert usage.await_args.args[1].cost == 0.0
+    assert last_await(usage).args[1].cost == 0.0
 
 
 @patch("app.services.llm_metering.record_model_call_usage", new_callable=AsyncMock)
@@ -403,7 +403,7 @@ async def test_a_lane_that_reports_no_price_still_uses_the_table(
     assert cost == 0.25
     price.assert_called_once()
     assert usage.await_args is not None
-    assert usage.await_args.args[1].cost == 0.25
+    assert last_await(usage).args[1].cost == 0.25
 
 
 @patch("app.services.llm_metering.record_model_call_usage", new_callable=AsyncMock)
@@ -423,9 +423,9 @@ async def test_the_provider_priced_path_records_against_the_same_call_as_the_tab
 
     price.assert_not_called()
     assert usage.await_args is not None
-    assert usage.await_args.args[0] == "u1"
-    assert usage.await_args.args[2] == "req-42"
-    assert usage.await_args.kwargs["charge_to_budget"] is False
+    assert last_await(usage).args[0] == "u1"
+    assert last_await(usage).args[2] == "req-42"
+    assert last_await(usage).kwargs["charge_to_budget"] is False
 
 
 @patch("app.services.llm_metering.record_model_call_usage", new_callable=AsyncMock)
@@ -442,4 +442,4 @@ async def test_the_provider_priced_path_charges_the_budget_when_the_caller_says_
     )
 
     assert usage.await_args is not None
-    assert usage.await_args.kwargs["charge_to_budget"] is True
+    assert last_await(usage).kwargs["charge_to_budget"] is True

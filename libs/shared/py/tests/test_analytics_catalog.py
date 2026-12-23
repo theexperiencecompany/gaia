@@ -73,7 +73,6 @@ _MULTI_SITE_EVENTS: dict[str, tuple[int, str]] = {
         2,
         "auto mode's verdict has no card; a card's decision has no verdict",
     ),
-    "hil:resumed": (2, "a parked todo run and a parked workflow run"),
     "integration:connect_initiated": (3, "the connect route, a connect link, a platform connect"),
     "integration:connected": (
         7,
@@ -88,15 +87,11 @@ _MULTI_SITE_EVENTS: dict[str, tuple[int, str]] = {
     "profile:updated": (4, "the full profile, name, timezone and card colour routes"),
     "settings:preferences_changed": (5, "one site per setting; setting says which"),
     "skill:installed": (2, "install from GitHub and write inline"),
-    "todos:deleted": (2, "delete one and bulk delete; props say which"),
-    "todos:toggled": (3, "a todo, a bulk selection, a subtask"),
-    "todos:updated": (6, "a todo, a bulk edit, a bulk move, and three subtask routes"),
+    "task:finished": (2, "a task done, and a repeating to-do ticked for the day"),
     "tool:used": (
         3,
         "bound tools, the execute proxy, the MCP app proxy; via and source split them",
     ),
-    "workflow:created": (4, "one per origin: user, chat agent, todo conversion, todo request"),
-    "workflow:executed": (2, "manual runs at the run-now route, every other trigger in the worker"),
 }
 
 

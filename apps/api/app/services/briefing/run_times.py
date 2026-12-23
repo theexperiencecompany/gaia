@@ -13,13 +13,13 @@ from datetime import UTC, datetime, time, timedelta
 
 from app.constants.briefing import (
     DAILY_BRIEF_RUN_DAYS,
-    DAILY_BRIEFING_WORKFLOW_KEY,
+    DAILY_BRIEFING_TASK_KEY,
     EVERY_DAY,
     SUNDAY,
     WEEKLY_DIGEST_HOUR,
-    WEEKLY_DIGEST_WORKFLOW_KEY,
+    WEEKLY_DIGEST_TASK_KEY,
 )
-from app.constants.todos import INBOX_DESK_LEAD_HOURS
+from app.constants.task_work import INBOX_DESK_LEAD_HOURS
 from app.models.brief_settings_models import BriefingSchedule
 from app.models.quiet_hours_models import QuietHours
 from app.models.user_models import UserDocument
@@ -73,24 +73,24 @@ def _past_quiet_hours(hour: int, quiet_hours: QuietHours) -> int:
 def _every_slot(
     schedule: BriefingSchedule, quiet_hours: QuietHours, minute: int
 ) -> dict[str, BriefSlot]:
-    """Return both briefs' slots, by workflow key, whether or not the schedule runs them."""
+    """Return both briefs' slots, by task key, whether or not the schedule runs them."""
     daily_hour = _past_quiet_hours(schedule.daily.hour, quiet_hours)
     weekly_hour = _past_quiet_hours(WEEKLY_DIGEST_HOUR, quiet_hours)
     return {
-        DAILY_BRIEFING_WORKFLOW_KEY: BriefSlot(
+        DAILY_BRIEFING_TASK_KEY: BriefSlot(
             DAILY_BRIEF_RUN_DAYS[schedule.daily.days], time(daily_hour, minute)
         ),
-        WEEKLY_DIGEST_WORKFLOW_KEY: BriefSlot(SUNDAY, time(weekly_hour, minute)),
+        WEEKLY_DIGEST_TASK_KEY: BriefSlot(SUNDAY, time(weekly_hour, minute)),
     }
 
 
 def brief_slots(
     schedule: BriefingSchedule, quiet_hours: QuietHours, minute: int
 ) -> dict[str, BriefSlot]:
-    """Return the briefs the schedule runs, by workflow key, each at minute past its hour past quiet hours."""
+    """Return the briefs the schedule runs, by task key, each at minute past its hour past quiet hours."""
     enabled = {
-        DAILY_BRIEFING_WORKFLOW_KEY: schedule.daily.enabled,
-        WEEKLY_DIGEST_WORKFLOW_KEY: schedule.weekly.enabled,
+        DAILY_BRIEFING_TASK_KEY: schedule.daily.enabled,
+        WEEKLY_DIGEST_TASK_KEY: schedule.weekly.enabled,
     }
     return {
         key: slot
@@ -105,8 +105,8 @@ def user_brief_slots(user: UserDocument, schedule: BriefingSchedule) -> dict[str
 
 
 _BRIEF_NAMES: dict[str, str] = {
-    DAILY_BRIEFING_WORKFLOW_KEY: "a daily brief",
-    WEEKLY_DIGEST_WORKFLOW_KEY: "the weekly digest",
+    DAILY_BRIEFING_TASK_KEY: "a daily brief",
+    WEEKLY_DIGEST_TASK_KEY: "the weekly digest",
 }
 
 
@@ -118,7 +118,7 @@ def describe_briefing_schedule(slots: Mapping[str, BriefSlot]) -> str:
     ]
     if not runs:
         return "no briefs at all"
-    if DAILY_BRIEFING_WORKFLOW_KEY not in slots:
+    if DAILY_BRIEFING_TASK_KEY not in slots:
         [weekly] = runs
         return f"only {weekly}, no daily brief"
     return ", plus ".join(runs)
@@ -159,9 +159,9 @@ def next_brief_at(slots: Mapping[str, BriefSlot], now_local: datetime) -> dateti
 
 
 def briefing_cron(key: str, user: UserDocument, schedule: BriefingSchedule) -> str:
-    """Return the cron the schedule gives the user's briefing workflow under key, at their slot minute.
+    """Return the cron the schedule gives the user's briefing task under key, at their slot minute.
 
-    A workflow the schedule does not run keeps the cron it would run on.
+    A task the schedule does not run keeps the cron it would run on.
     """
     return _every_slot(schedule, user.effective_quiet_hours, slot_minute(user.id))[key].cron
 

@@ -20,7 +20,7 @@ from app.config.oauth_config import (
 )
 from app.models.mcp_config import ComposioConfig
 from app.models.oauth_models import OAuthIntegration
-from tests.helpers import present
+from tests.helpers import last_await, present
 
 NEW_INTEGRATION_IDS = ("calcom", "calendly", "outlook", "jira", "dropbox")
 
@@ -226,5 +226,5 @@ async def test_provider_catalog_narrows_each_toolkit_and_survives_one_that_break
 
     assert total == 1
     assert index.await_args is not None
-    [(meta, space)] = index.await_args.args[0]
+    [(meta, space)] = last_await(index).args[0]
     assert (meta.name, space) == ("LIVE_TOOL", "live_space")

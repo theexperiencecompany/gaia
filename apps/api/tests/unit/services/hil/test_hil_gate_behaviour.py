@@ -104,7 +104,7 @@ class TestLedgerPathResolvesForTheRunsUser:
 
         assert result is not None
         assert str(result.content).startswith(f"PENDING ap_abc1234567: {SUMMARY} queued")
-        proposal: ApprovalProposal = ledger.register.await_args.args[0]
+        proposal: ApprovalProposal = last_await(ledger.register).args[0]
         assert proposal.tool_key == SERVER_KEY
         assert proposal.summary == SUMMARY
         card = last_await(publish).args[0]

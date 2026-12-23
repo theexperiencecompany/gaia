@@ -39,6 +39,7 @@ from app.services.triggers import (
     trigger_registry,
 )
 from app.services.triggers.base import TriggerHandler
+from tests.helpers import last_await
 from tests.integration_account_factories import EXPIRED_AT
 
 pytestmark = pytest.mark.e2e
@@ -120,7 +121,7 @@ class TestProcessWebhookEvent:
         await _process_webhook_event(handler, _event())
 
         handler.process_event.assert_awaited_once()
-        kwargs = handler.process_event.await_args.kwargs
+        kwargs = last_await(handler.process_event).kwargs
         assert kwargs["trigger_id"] == "ti_nano"
         assert kwargs["user_id"] == USER_ID
         assert kwargs["event_type"] == "GMAIL_NEW_GMAIL_MESSAGE"
@@ -130,7 +131,7 @@ class TestProcessWebhookEvent:
         handler = AsyncMock()
         await _process_webhook_event(handler, _event(trigger_nano_id=""))
 
-        assert handler.process_event.await_args.kwargs["trigger_id"] == "uuid-1"
+        assert last_await(handler.process_event).kwargs["trigger_id"] == "uuid-1"
 
     async def test_handler_timeout_is_swallowed_not_raised(self) -> None:
         """The route already acked Composio; a slow handler must not 500 the ack."""
@@ -160,24 +161,21 @@ class TestExpireConnection:
             order.append("expire")
             return expired
 
-        def pause_records(*_: object) -> list[str]:
+        def pause_records(*_: object, **__: object) -> list[str]:
             order.append("pause")
             return ["Standup"]
 
-        expire = AsyncMock(side_effect=expire_records)
         pause = AsyncMock(side_effect=pause_records)
-        pause_watches = AsyncMock(side_effect=lambda *a, **k: order.append("pause_watches"))
         with (
-            patch(f"{MODULE}.expire_account", expire),
-            patch(f"{MODULE}.pause_workflows_for_expired_integration", pause),
-            patch(f"{MODULE}.pause_watches_for_expired_account", pause_watches),
+            patch(f"{MODULE}.expire_account", AsyncMock(side_effect=expire_records)),
+            patch(f"{MODULE}.app_lost", pause),
             patch(f"{MODULE}.announce_account_expiry", AsyncMock()) as announce,
         ):
             await _expire_connection(USER_ID, "googlecalendar", "revoked", "ca-1")
 
-        assert order == ["expire", "pause", "pause_watches"]
-        pause_watches.assert_awaited_once_with(
-            USER_ID, "googlecalendar", "ca-1", integration_expired=True
+        assert order == ["expire", "pause"]
+        pause.assert_awaited_once_with(
+            USER_ID, "googlecalendar", "ca-1", is_primary=True, is_last=True
         )
         announce.assert_awaited_once_with(
             USER_ID, "googlecalendar", expired, ["Standup"], "revoked"

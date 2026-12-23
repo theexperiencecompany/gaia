@@ -46,7 +46,6 @@ def _make_subagent_config(**overrides) -> SubAgentConfig:
         "capabilities": "test capabilities",
         "use_cases": "test use cases",
         "system_prompt": "You are a test agent.",
-        "use_direct_tools": False,
         "disable_retrieve_tools": False,
     }
     defaults.update(overrides)

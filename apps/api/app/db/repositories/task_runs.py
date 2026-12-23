@@ -1,0 +1,180 @@
+"""Repository for task_runs: every run of a GAIA task, newest first."""
+
+from collections.abc import Collection, Sequence
+from datetime import datetime
+
+from sqlalchemy import Text, column, exists, func, inspect, lateral, select, true, update, values
+
+from app.db.day_buckets import day_of, in_window, per_day
+from app.db.repositories.postgres_base import ASCENDING, DESCENDING, UserScopedPostgresRepository
+from app.db.tables.tasks import TaskRow, TaskRunRow
+from app.models.brief_pool_models import RunsPerDay
+from app.models.task_models import LatestRun, TaskRunDocument, TaskRunUpdate
+from app.models.workflow_execution_models import WorkflowExecutionStatus
+
+#: A run of something the user would call their own task: not a brief, the desk, or a mail thread.
+_IS_THE_USERS = exists().where(
+    TaskRow.id == TaskRunRow.task_id,
+    TaskRow.system_key.is_(None),
+    TaskRow.external_ref_source.is_(None),
+)
+
+#: The columns rows are read by.
+_RUN = inspect(TaskRunRow).columns
+
+
+class TaskRunRepository(UserScopedPostgresRepository[TaskRunDocument, TaskRunUpdate]):
+    table = TaskRunRow
+    document_model = TaskRunDocument
+    update_model = TaskRunUpdate
+    uses_object_id = False
+    auto_stamp_timestamps = False
+
+    async def page(
+        self, user_id: str, task_id: str, *, limit: int, before: datetime | None = None
+    ) -> list[TaskRunDocument]:
+        """Return a task's runs, newest first, older than before when given."""
+        older = () if before is None else (TaskRunRow.started_at < before,)
+        return await self._find(
+            TaskRunRow.task_id == task_id,
+            TaskRunRow.user_id == user_id,
+            *older,
+            sort=[("started_at", DESCENDING), ("id", DESCENDING)],
+            limit=limit,
+        )
+
+    async def latest(self, user_id: str, task_ids: Collection[str]) -> dict[str, LatestRun]:
+        """Return each task's newest run and how many it has had, one index lookup a task."""
+        if not task_ids:
+            return {}
+        wanted = values(column("task_id", Text), name="wanted").data(
+            [(task_id,) for task_id in sorted(task_ids)]
+        )
+        mine = (TaskRunRow.task_id == wanted.c.task_id, TaskRunRow.user_id == user_id)
+        newest = lateral(
+            select(
+                TaskRunRow.id,
+                TaskRunRow.status,
+                TaskRunRow.started_at,
+                TaskRunRow.summary,
+                TaskRunRow.error_message,
+            )
+            .where(*mine)
+            .order_by(TaskRunRow.started_at.desc())
+            .limit(1)
+        ).alias("newest")
+        counted = lateral(select(func.count().label("run_count")).where(*mine)).alias("counted")
+        rows = await self._rows(
+            select(wanted.c.task_id, newest, counted.c.run_count).select_from(
+                wanted.join(newest, true()).join(counted, true())
+            )
+        )
+        return {str(row[wanted.c.task_id]): LatestRun.model_validate(dict(row)) for row in rows}
+
+    async def of_user_since(
+        self, user_id: str, since: datetime, *, limit: int
+    ) -> list[TaskRunDocument]:
+        """Return the runs of the user's tasks since a moment, newest first, leaving GAIA's own out."""
+        return await self._find(
+            TaskRunRow.user_id == user_id,
+            TaskRunRow.started_at >= since,
+            _IS_THE_USERS,
+            sort=[("started_at", DESCENDING), ("id", DESCENDING)],
+            limit=limit,
+        )
+
+    async def count_by_day(self, user_id: str, day_starts: Sequence[datetime]) -> RunsPerDay:
+        """Return how many runs of the user's tasks worked and failed on each day."""
+        day = day_of(TaskRunRow.started_at, day_starts).label("day")
+        count = func.count().label("count")
+        rows = await self._rows(
+            select(day, TaskRunRow.status, count)
+            .where(
+                TaskRunRow.user_id == user_id,
+                in_window(TaskRunRow.started_at, day_starts),
+                _IS_THE_USERS,
+            )
+            .group_by(day, TaskRunRow.status)
+        )
+
+        def ended(status: WorkflowExecutionStatus) -> list[int]:
+            return per_day(
+                [(row[day], row[count]) for row in rows if row[_RUN.status] == status],
+                day_starts,
+            )
+
+        return RunsPerDay(succeeded=ended("success"), failed=ended("failed"))
+
+    async def recent_with_trace(
+        self, task_id: str, user_id: str, *, limit: int
+    ) -> list[TaskRunDocument]:
+        """Return a task's newest finished runs that made a call, a failed one too: its calls happened."""
+        return await self._find(
+            TaskRunRow.task_id == task_id,
+            TaskRunRow.user_id == user_id,
+            TaskRunRow.status.in_(("failed", "success")),
+            func.jsonb_array_length(TaskRunRow.trace) > 0,
+            sort=[("started_at", DESCENDING), ("id", DESCENDING)],
+            limit=limit,
+        )
+
+    async def calling_since(self, tool_name: str, since: datetime) -> list[TaskRunDocument]:
+        """Return every user's runs since a moment that called a tool, oldest first."""
+        return await self._find(
+            TaskRunRow.started_at >= since,
+            TaskRunRow.trace.contains([{"tool_name": tool_name}]),
+            sort=[("started_at", ASCENDING)],
+        )
+
+    async def live(self, task_id: str) -> TaskRunDocument | None:
+        """Return the run a task is in the middle of."""
+        return await self._find_one(TaskRunRow.task_id == task_id, TaskRunRow.status == "running")
+
+    async def get_any(self, run_id: str) -> TaskRunDocument | None:
+        """Read a run by its id alone, for the worker that was handed only that."""
+        return await self._find_one(TaskRunRow.id == run_id)
+
+    async def begin(
+        self, run_id: str, *, now: datetime, lease_expires_at: datetime
+    ) -> TaskRunDocument | None:
+        """Take a started run for this worker; None when another took it or it has ended."""
+        return await self._update_one(
+            TaskRunUpdate(begun_at=now, lease_expires_at=lease_expires_at),
+            TaskRunRow.id == run_id,
+            TaskRunRow.status == "running",
+            TaskRunRow.begun_at.is_(None),
+        )
+
+    async def renew(self, run_id: str, lease_expires_at: datetime) -> bool:
+        """Say a run is still alive; False when it has been closed under its worker."""
+        renewed = await self._update_one(
+            TaskRunUpdate(lease_expires_at=lease_expires_at),
+            TaskRunRow.id == run_id,
+            TaskRunRow.status == "running",
+        )
+        return renewed is not None
+
+    async def close(self, run_id: str, end: TaskRunUpdate) -> TaskRunDocument | None:
+        """End a live run; None when something else already ended it."""
+        return await self._update_one(end, TaskRunRow.id == run_id, TaskRunRow.status == "running")
+
+    async def lost(self, now: datetime, *, limit: int) -> list[TaskRunDocument]:
+        """Return the live runs whose worker has gone quiet."""
+        return await self._find(
+            TaskRunRow.lease_expires_at < now, sort=[("lease_expires_at", 1)], limit=limit
+        )
+
+    async def due_retries(self, now: datetime, *, limit: int) -> list[TaskRunDocument]:
+        """Return the failed runs whose next try has come."""
+        return await self._find(TaskRunRow.retry_at <= now, sort=[("retry_at", 1)], limit=limit)
+
+    async def drop_retry(self, task_id: str) -> None:
+        """Forget a task's waiting retry: something newer runs, or nothing should."""
+        await self._rowcount(
+            update(TaskRunRow)
+            .where(TaskRunRow.task_id == task_id, TaskRunRow.retry_at.is_not(None))
+            .values(retry_at=None)
+        )
+
+
+task_run_repository = TaskRunRepository()

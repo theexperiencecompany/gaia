@@ -359,7 +359,7 @@ class TestSubmitPublicSupportRequest:
         sent = parse_qs(siteverify.calls.last.request.content.decode())
         assert sent["response"] == ["tok-from-widget"]
         assert sent["remoteip"] == [VISITOR_IP]
-        stored: SupportRequestDocument = pipeline.repo.create.await_args.args[0]
+        stored: SupportRequestDocument = last_await(pipeline.repo.create).args[0]
         assert stored.user_id is None
         assert stored.user_email == "visitor@example.com"
         assert stored.user_name == "Vis Itor"
@@ -466,7 +466,7 @@ class TestSubmitPublicSupportRequest:
             test_app.dependency_overrides.pop(get_optional_user, None)
 
         assert resp.status_code == 200, resp.text
-        stored: SupportRequestDocument = pipeline.repo.create.await_args.args[0]
+        stored: SupportRequestDocument = last_await(pipeline.repo.create).args[0]
         assert stored.user_id == FAKE_USER.user_id
         assert stored.user_email == "visitor@example.com"
         assert stored.user_name == "Signed In"

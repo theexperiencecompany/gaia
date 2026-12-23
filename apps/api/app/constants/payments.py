@@ -23,15 +23,15 @@ WEBHOOK_ROW_WAIT_MAX = timedelta(hours=1)
 SUBSCRIPTION_UNCHANGED_MESSAGE = "Subscription already in this state"
 
 
-class SubscriptionWorkflowSync(StrEnum):
+class SubscriptionTaskSync(StrEnum):
     """Which way a billing change moves the user's automation.
 
-    RESUME_PAUSED resumes the reminders and tracked todos the paywall paused; the
-    other two move workflows.
+    RESUME_PAUSED resumes the reminders and tasks the paywall paused; the
+    other two move tasks.
 
         Here rather than beside the service functions it selects between: the
         webhook reducer names a direction in the outbox row it writes, and importing it
-        from the workflow stack would recreate the cycle that stack is already
+        from the task stack would recreate the cycle that stack is already
         deferred around.
     """
 

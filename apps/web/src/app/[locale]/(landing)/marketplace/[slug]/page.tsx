@@ -16,14 +16,14 @@ import {
 import { relatedIntegrations } from "@/features/integrations/lib/relatedIntegrations";
 import {
   getAllCommunityIntegrations,
-  getIntegrationWorkflows,
   getNativeIntegrations,
   getPublicIntegration,
   marketplaceApiIdentifier,
 } from "@/features/integrations/lib/serverMarketplaceApi";
 import type { PublicIntegrationResponse } from "@/features/integrations/types";
-import { WorkflowIconElementsProvider } from "@/features/workflows/components/shared/WorkflowIconElements";
-import { workflowIconElements } from "@/features/workflows/lib/workflowIconElements";
+import { templateIconElements } from "@/features/use-cases/icons/renderTemplateIcons";
+import { TemplateIconElementsProvider } from "@/features/use-cases/icons/TemplateIconElements";
+import { getIntegrationTemplates } from "@/features/use-cases/lib/serverTemplatesApi";
 import { isRedirectedPath } from "@/lib/canonicalLinks";
 import {
   getMarketplaceFallbackGuides,
@@ -195,12 +195,12 @@ export default async function IntegrationPage({ params }: Props) {
   // Related integrations and workflows are fetched server-side so crawlers
   // see real links in the SSR HTML. Combos and the alternative guide come from
   // local JSON (no backend).
-  const [native, community, relatedWorkflows, automateCombos, alternative] =
+  const [native, community, templates, automateCombos, alternative] =
     await Promise.all([
       getNativeIntegrations(),
       // Natives come first in the directory, so a native page needs no community data.
       integration.source === "platform" ? [] : getAllCommunityIntegrations(),
-      getIntegrationWorkflows(integration.integrationId, 4),
+      getIntegrationTemplates(integration.integrationId, 4),
       getAutomateCombos(slug),
       getTranslatedAlternative(slug),
     ]);
@@ -223,9 +223,7 @@ export default async function IntegrationPage({ params }: Props) {
       />
       {/* Many integration logos come from this host. */}
       <link rel="preconnect" href="https://cdn.jsdelivr.net" />
-      <WorkflowIconElementsProvider
-        icons={workflowIconElements(relatedWorkflows)}
-      >
+      <TemplateIconElementsProvider icons={templateIconElements(templates)}>
         <IntegrationDetailClient
           integration={integration}
           toolsCard={<IntegrationToolsCard integration={integration} />}
@@ -237,13 +235,13 @@ export default async function IntegrationPage({ params }: Props) {
           }
           relatedIntegrations={related}
           directoryHref={directoryHref}
-          initialRelatedWorkflows={relatedWorkflows}
+          templates={templates}
           automateCombos={automateCombos}
           docsGuides={
             MARKETPLACE_DOCS_LINKS[slug] ?? getMarketplaceFallbackGuides()
           }
         />
-      </WorkflowIconElementsProvider>
+      </TemplateIconElementsProvider>
     </>
   );
 }

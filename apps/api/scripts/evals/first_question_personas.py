@@ -54,7 +54,6 @@ from app.services.onboarding.first_question import (
     FirstQuestion,
     compose_first_question,
 )
-from app.services.onboarding.welcome_copy import DEFAULT_LANGUAGE, WELCOME_COPY
 from scripts.evals.core.dev_users import dev_client, provision
 from scripts.evals.core.judge import criteria_block, judge
 from scripts.evals.core.live_chat import (
@@ -69,6 +68,8 @@ DEFAULT_API_URL = os.environ.get("GAIA_API_URL", "http://localhost:8000")
 #: One minted dev user per persona. Sharing a user leaked context between them
 #: (a "the writing" turn answered with the previous persona's unconnected-Gmail
 #: thread), which made the replies unreadable as a signal about the chip.
+#: What GAIA asked right before the chip was tapped.
+OPENING_QUESTION = "What's first?"
 FOLLOW_USER_TEMPLATE = os.environ.get("GAIA_DEV_USER_TEMPLATE", "delivered+fq-{slug}@resend.dev")
 FOLLOW_PERSONA_COUNT = 5
 REPLY_PREVIEW_WORDS = 40
@@ -370,7 +371,7 @@ async def run_follow(
                             persona=label,
                             chip=chip,
                             turn_number=turn_number,
-                            question=WELCOME_COPY[DEFAULT_LANGUAGE].handover_line,
+                            question=OPENING_QUESTION,
                             turn=turn,
                         )
                     )

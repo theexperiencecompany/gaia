@@ -32,8 +32,8 @@ import {
   generateWebSiteSchema,
   organizationRef,
 } from "@/lib/seo";
-import type { UseCase } from "@/types/features/workflowTypes";
 import { generateUseCaseStructuredData } from "@/utils/seoUtils";
+import { template } from "./fixtures/template";
 
 const ROLE_FAQ_SETS = {
   AGENCY_FAQS,
@@ -193,26 +193,14 @@ function everySchemaNode(): unknown[] {
     ),
     generateContactPageSchema(),
     generateAboutPageSchema(),
-    generateUseCaseStructuredData({
-      title: "Inbox Triage",
-      description: "Daily digest of the inbox.",
-      action_type: "workflow",
-      integrations: [],
-      categories: ["featured"],
-      published_id: "wf_1",
-      slug: "inbox-triage",
-      creator: { id: "system", name: "GAIA Team", avatar: null },
-    } as UseCase),
-    generateUseCaseStructuredData({
-      title: "Job Scraper",
-      description: "Scrape new engineering job postings.",
-      action_type: "workflow",
-      integrations: [],
-      categories: ["community"],
-      published_id: "wf_2",
-      slug: "job-scraper-1b2627",
-      creator: { id: "user_1", name: "Anurag Bansal", avatar: null },
-    } as UseCase),
+    generateUseCaseStructuredData(template()),
+    generateUseCaseStructuredData(
+      template({
+        slug: "job-scraper-1b2627",
+        is_featured: false,
+        author: { name: "Anurag Bansal", picture: null },
+      }),
+    ),
     generateDefinedTermSchema({
       term: "Agent Loop",
       definition: "An agent loop is the iterative execution cycle.",
@@ -255,37 +243,30 @@ describe("schema entity identity", () => {
     expect(declared).toHaveLength(1);
   });
 
-  it("credits GAIA's own workflows to the organization, not a person", () => {
-    const useCase = generateUseCaseStructuredData({
-      title: "Inbox Triage",
-      slug: "inbox-triage",
-      creator: { id: "system", name: "GAIA Team", avatar: null },
-    } as UseCase);
+  it("credits GAIA's own templates to the organization, not a person", () => {
+    const useCase = generateUseCaseStructuredData(template());
     expect(useCase.author).toEqual(organizationRef);
   });
 
-  it("declares no Person for a community creator it can say nothing about but a name", () => {
-    const useCase = generateUseCaseStructuredData({
-      title: "Inbox Triage",
-      slug: "inbox-triage",
-      creator: { id: "6650a1b2c3d4e5f6a7b8c9d0", name: "Joel Strong" },
-    } as UseCase);
+  it("declares no Person for a community author it can say nothing about but a name", () => {
+    const useCase = generateUseCaseStructuredData(
+      template({ author: { name: "Joel Strong", picture: null } }),
+    );
     expect(useCase.author).toBeUndefined();
   });
 
   it("keeps two use cases with one title two HowTo entities", () => {
     const howTo = (slug: string) =>
-      generateUseCaseStructuredData({
-        title: "Auto-Draft Replies",
-        slug,
-      } as UseCase) as unknown as Record<string, unknown>;
-    const template = howTo("auto-draft-replies");
+      generateUseCaseStructuredData(
+        template({ title: "Auto-Draft Replies", slug }),
+      ) as unknown as Record<string, unknown>;
+    const original = howTo("auto-draft-replies");
     const copy = howTo("auto-draft-replies-3c3bbe");
 
-    expect(template["@id"]).toBe(
+    expect(original["@id"]).toBe(
       "https://heygaia.io/use-cases/auto-draft-replies#howto",
     );
-    expect(copy["@id"]).not.toBe(template["@id"]);
+    expect(copy["@id"]).not.toBe(original["@id"]);
   });
 
   it("describes a founder the same way in every node that names them", () => {

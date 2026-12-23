@@ -182,7 +182,7 @@ MEMORY_LIVE_COUNT_CACHE_KEY = "user:{user_id}:memory:live_count"
 MEMORY_LIVE_COUNT_CACHE_TTL = 86_400
 
 # How long a `state` fact stays live before the nightly sweep forgets it. State
-# has no natural expiry the extractor could name ("18 workflows active"), so
+# has no natural expiry the extractor could name ("18 tasks active"), so
 # ingestion stamps a flat window; two months balances re-assertion vs. staleness.
 STATE_FACT_TTL_DAYS = 60
 

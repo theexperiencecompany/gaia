@@ -161,7 +161,7 @@ const config: KnipConfig = {
     "apps/web/src/features/landing/components/sections/BuiltForEveryone.tsx",
 
     // Wake-word ("Hey GAIA"): recently merged, currently wired only into the
-    // dev/wake-word gallery (ignored above). Work-in-progress, not dead.
+    // dev/wake-word gallery. Work-in-progress, not dead.
     "apps/web/src/features/wake-word/**",
 
     // Date helpers consumed only by the parked calendar feature (ignored above).
@@ -306,6 +306,8 @@ const config: KnipConfig = {
       entry: [
         // Next.js App Router conventions
         "src/app/**/page.{ts,tsx}",
+        // Dev-only routes: next.config.mjs adds the dev.tsx page extension in development.
+        "src/app/**/page.dev.{ts,tsx}",
         "src/app/**/layout.{ts,tsx}",
         "src/app/**/loading.{ts,tsx}",
         "src/app/**/error.{ts,tsx}",

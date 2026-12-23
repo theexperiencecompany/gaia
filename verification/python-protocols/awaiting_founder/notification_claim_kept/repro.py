@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "apps" / "api"))
 import tests.offline_env  # noqa: F401 -- hermetic settings before any app import
 
 from app.constants.notifications import NotificationChannel, NotificationKind
-from app.models.notification.details_models import TodoNotification
+from app.models.notification.details_models import TaskNotification
 from app.models.notification.notification_models import (
     ChannelConfig,
     ChannelDeliveryStatus,
@@ -40,7 +40,7 @@ request = NotificationRequest(
     priority=2,
     channels=[ChannelConfig(channel_type=INAPP), ChannelConfig(channel_type=CHAT)],
     content=NotificationContent(title="Reminder", body="Stand up"),
-    details=TodoNotification(kind=NotificationKind.TODO, todo_id="todo-1"),
+    details=TaskNotification(kind=NotificationKind.TASK, task_id="task-1"),
 )
 rows: dict[str, ChannelDeliveryStatus] = {}
 sends: list[str] = []

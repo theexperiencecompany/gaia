@@ -79,7 +79,6 @@ members = [
   "libs",
   "apps/api",
   "apps/voice-agent",
-  "tools/db-migration",
 ]
 
 # vulture — Python dead-code detection (scripts/dead-code-check.sh + CI).
@@ -93,7 +92,7 @@ members = [
 # (matched globally, so keep it tiny). Never suppress a real finding — delete it.
 [tool.vulture]
 min_confidence = 60
-paths = ["apps/api", "apps/voice-agent", "libs/shared/py", "tools/db-migration/src"]
+paths = ["apps/api", "apps/voice-agent", "libs/shared/py"]
 exclude = [
   "*/tests/*",
   "*/test_*.py",
@@ -469,7 +468,6 @@ unfixable = [
 "apps/api/app/services/workflow/service.py" = ["PLR0912", "PLR0915"]  # the flagged function predates this change; the triggers feature only renames the owner-ref parameter here
 "apps/api/tests/e2e/test_todo_trigger_dispatch_e2e.py" = ["PLR0913"]  # _seed_watch is a test helper whose keyword arguments mirror the subscription fields under test
 "apps/api/tests/unit/services/test_todo_service.py" = ["PLR0913"]  # test parameterization, not production complexity
-"apps/api/tests/unit/services/test_trigger_service.py" = ["PLR0913"]  # test parameterization, not production complexity
 "apps/api/tests/integration/real/test_device_bridge_e2e.py" = ["PLR0915"]  # the golden-path e2e test is one linear 8-step journey; splitting its statements into helpers hides the flow it exists to prove
 # A002: FilesFacade mirrors e2b's AsyncFilesystem.read, whose own keyword is
 # `format` (e2b/sandbox_async/filesystem/filesystem.py). The local sandbox is
@@ -645,7 +643,7 @@ docstring-code-format = true
 # ---------------------------------------------------------------------------
 [tool.ty.environment]
 python-version = "3.12"
-root = ["apps/api", "apps/voice-agent", "libs", "scripts/ci", "scripts/ci/tests", "tools/lints", "tools/alert-rules", "tools/evlog_map", "tools/logcheck", "tools/db-migration/src", "verification", "verification/python-protocols", "verification/python-contracts"]
+root = ["apps/api", "apps/voice-agent", "libs", "scripts/ci", "scripts/ci/tests", "tools/lints", "tools/alert-rules", "tools/evlog_map", "tools/logcheck", "verification", "verification/python-protocols", "verification/python-contracts"]
 
 [tool.ty.project-manager]
 project = "uv"

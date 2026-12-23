@@ -52,11 +52,11 @@ def _captured(posthog: Any) -> dict[str, Any]:
 # --- llm_feature -------------------------------------------------------------- #
 
 
-def test_a_workflow_run_is_workflow_spend() -> None:
-    assert llm_feature("executor_agent", "wf-1", background=False) is AIFeature.WORKFLOW
+def test_a_tasks_run_is_task_spend() -> None:
+    assert llm_feature("executor_agent", "wf-1", background=False) is AIFeature.TASK
 
 
-def test_a_graph_tier_without_a_workflow_is_chat() -> None:
+def test_a_graph_tier_outside_a_task_is_chat() -> None:
     assert llm_feature("comms_agent", None, background=False) is AIFeature.CHAT
     assert llm_feature("executor_agent", None, background=False) is AIFeature.CHAT
 
@@ -65,9 +65,9 @@ def test_a_subagent_is_integration_spend() -> None:
     assert llm_feature("gmail_agent", None, background=False) is AIFeature.INTEGRATION
 
 
-def test_a_subagent_inside_a_workflow_is_still_workflow_spend() -> None:
+def test_a_subagent_inside_a_task_is_still_task_spend() -> None:
     """agent_name still records which subagent ran, so nothing is lost."""
-    assert llm_feature("gmail_agent", "wf-9", background=False) is AIFeature.WORKFLOW
+    assert llm_feature("gmail_agent", "wf-9", background=False) is AIFeature.TASK
 
 
 def test_a_browser_run_is_browser_spend_not_an_integration() -> None:
@@ -75,7 +75,7 @@ def test_a_browser_run_is_browser_spend_not_an_integration() -> None:
 
 
 def test_a_background_call_is_attributed_by_its_label() -> None:
-    """A one-shot inside a workflow run is still the memory or follow-up work it did."""
+    """A one-shot inside a task's run is still the memory or follow-up work it did."""
     assert llm_feature("memory:extract", "wf-1", background=True) is AIFeature.MEMORY
 
 
@@ -84,7 +84,7 @@ def test_a_background_call_is_attributed_by_its_label() -> None:
 
 def test_a_mapped_label_resolves_to_its_feature() -> None:
     assert feature_for_label("onboarding_inbox_triage") is AIFeature.ONBOARDING
-    assert feature_for_label("workflow_prompt") is AIFeature.WORKFLOW_GENERATION
+    assert feature_for_label("task_watch_plan") is AIFeature.TASK
 
 
 def test_the_runtime_built_memory_label_resolves_by_prefix() -> None:
@@ -264,19 +264,16 @@ def test_the_rows_upstream_timing_and_context_ids_reach_the_event(posthog: Any) 
             finish_reason="length",
             duration_ms=812,
             conversation_id="conv-9",
-            workflow_id="wf-3",
         )
     )
     props = _captured(posthog)["properties"]
     assert {
-        key: props[key]
-        for key in ("provider", "finish_reason", "duration_ms", "conversation_id", "workflow_id")
+        key: props[key] for key in ("provider", "finish_reason", "duration_ms", "conversation_id")
     } == {
         "provider": "anthropic",
         "finish_reason": "length",
         "duration_ms": 812,
         "conversation_id": "conv-9",
-        "workflow_id": "wf-3",
     }
 
 
@@ -311,10 +308,10 @@ def test_a_graph_row_is_charged_chat_spend(posthog: Any) -> None:
     assert props["charge_to_budget"] is True
 
 
-def test_a_row_inside_a_workflow_is_charged_workflow_spend(posthog: Any) -> None:
-    capture_llm_call(_row(agent_name="comms_agent", background=False, workflow_id="wf-1"))
+def test_a_row_inside_a_tasks_run_is_charged_to_tasks(posthog: Any) -> None:
+    capture_llm_call(_row(agent_name="comms_agent", background=False, task_run_id="run-1"))
 
-    assert _captured(posthog)["properties"]["feature"] == "workflow"
+    assert _captured(posthog)["properties"]["feature"] == "task"
 
 
 def test_an_error_row_says_it_failed_and_why(posthog: Any) -> None:

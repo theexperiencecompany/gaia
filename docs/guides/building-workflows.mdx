@@ -1,81 +1,78 @@
 ---
-title: "Building Your First Workflow"
-description: "Write a prompt once, pick when it runs, and GAIA handles it from there"
+title: "Tasks GAIA Does for You"
+description: "Say what you want once, pick when it starts, and GAIA handles it from there"
 icon: "wand-magic-sparkles"
 ---
 
 import { Chat } from "/snippets/chat-bubbles.jsx";
 
-Describe a task once, pick when it runs, and GAIA repeats it for you.
+Describe the work once, pick when it starts, and GAIA does it each time.
+
+<Note>
+  Workflows are now tasks. Yours are on the **Tasks** page, under **On GAIA's plate**, with the same times and history.
+</Note>
 
 ## Fastest way: ask in chat
 
 <Chat
   messages={[
-    { from: "user", text: "Pull yesterday's key metrics from PostHog, active users, signups, and retention, and send a formatted summary to the #metrics Slack channel." },
-    { from: "gaia", text: "Created. It'll run every morning and post to #metrics." },
+    { from: "user", text: "Every morning, pull yesterday's active users, signups, and retention from PostHog and send a summary to #metrics on Slack." },
+    { from: "gaia", text: "Set. It'll run every morning at 9 and post to #metrics." },
   ]}
 />
 
-Already asked for something you want on repeat? Say "turn this into a workflow". GAIA drafts one. Click the draft card, check it, and create it.
-
-## Build it by hand
+## Set it up by hand
 
 <Steps>
-  <Step title="Open Workflows">
-    Go to **Workflows** in the sidebar and click **Create Workflow**.
-
-    <Frame>
-      <img className="rounded-lg" src="/images/guides/workflows/workflows-page.png" alt="Workflows page showing existing workflows and create button" />
-    </Frame>
+  <Step title="Open Tasks">
+    Click **New task** and set **Who** to **GAIA**.
   </Step>
-  <Step title="Name it and pick a trigger">
-    Use a specific title, like "Daily PostHog Metrics Report". Then choose a tab.
-
-    | Tab          | Runs                                                              |
-    | ------------ | ----------------------------------------------------------------- |
-    | **Schedule** | On a daily, weekly, or monthly schedule. Defaults to 9:00 AM local time. |
-    | **Trigger**  | When something happens in a connected app.                        |
-    | **Manual**   | Only when you click **Run**.                                      |
-
-    <Frame>
-      <img className="rounded-lg" src="/images/guides/workflows/create-workflow-schedule.png" alt="Create workflow modal with Schedule tab selected" />
-    </Frame>
+  <Step title="Say what to do">
+    What to look at, what to do with it, and where the result goes.
   </Step>
-  <Step title="Write the instructions">
-    Say what to look at, what to do, and where the output goes. Then click **Create Workflow**. It is active right away.
+  <Step title="Pick when it starts">
+    Open **When** and choose. A task can have more than one.
+
+    | Starts            | For example                                          |
+    | ----------------- | ---------------------------------------------------- |
+    | At a time         | Once on Friday at 4 PM, or every weekday at 9 AM     |
+    | On an app's event | A new email, a pull request, a meeting about to start |
+    | On a change       | A price drops, a page changes, a site goes down      |
+    | From a link       | Another service, like Stripe or GitHub, calls its link |
+    | After a task      | When another task is done                            |
   </Step>
 </Steps>
 
-Good prompts:
+Good instructions:
 
-- "Check my unread emails, extract any action items, and create a todo for each one."
-- "Summarize merged PRs from the past week into standup notes, grouped by project."
+- "Check my unread emails, pull out anything I have to do, and add a to-do for each."
+- "Turn last week's merged pull requests into standup notes, grouped by project."
 
-<Tip>
-  Start with one trigger and one action. Add steps once it works.
-</Tip>
+## Only the ones that matter
 
-## Pause a workflow
+For an app's event, use **Only if** to say which ones count, in plain words: "only if it's from a customer and sounds urgent". GAIA checks each event and skips the rest.
 
-Use the activation toggle in the workflow's footer. Pausing keeps your setup.
+## How you hear about it
 
-## App triggers
+| Tell me        | What happens                                     |
+| -------------- | ------------------------------------------------ |
+| Right away     | A message as soon as there is something to tell  |
+| In your brief  | It goes in your next daily brief                 |
+| Quietly        | It stays on the task                             |
 
-Triggers are available for Google Calendar, Gmail, Google Docs, Google Sheets, GitHub, Slack, Linear, Notion, Asana, and Todoist. Connect the app first. See [Connecting Integrations](/guides/connecting-integrations).
+GAIA always tells you when a task could not be done.
+
+## Pause it
+
+Open the task's menu and switch it off. It keeps its setup, and starts again when you enable it. GAIA pauses a task by itself when an app it needs is signed out, and resumes it once you reconnect.
+
+## Apps with events
+
+Google Calendar, Gmail, Google Docs, Google Sheets, GitHub, Slack, Linear, Notion, Asana, and Todoist. Connect the app first. See [Connecting Integrations](/guides/connecting-integrations).
 
 ## Start from a template
 
-The Workflows page has **Explore & Discover** (curated templates) and **Community Workflows**. Add one with a click, then adjust it. To share yours, see [Publishing to the Marketplace](/guides/marketplace).
-
-<Accordion title="Example workflows">
-  | Workflow                            | Trigger                   | What it does                                                        |
-  | ----------------------------------- | ------------------------- | ------------------------------------------------------------------- |
-  | Daily PostHog Metrics Report        | Schedule (daily, 9am)     | Posts key product metrics to Slack                                  |
-  | HackerNews Frontpage                | Schedule (daily)          | Emails you the top Hacker News stories                              |
-  | Email to Task Converter             | Trigger (new email)       | Extracts action items from unread emails and creates todos          |
-  | Weekly Standup from GitHub Activity | Schedule (weekly, Monday) | Writes standup notes from the past week's commits and pull requests |
-</Accordion>
+**Explore** has tasks made by GAIA and by other people. Add one, then change what you like. To share yours, see [Publishing to the Marketplace](/guides/marketplace).
 
 ## Related resources
 

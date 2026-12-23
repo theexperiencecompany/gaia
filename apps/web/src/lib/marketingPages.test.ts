@@ -6,9 +6,9 @@ import { getAllGuides } from "@/features/guides/data/guidesData";
 import { MARKETING_PAGES } from "@/lib/marketingPages";
 import { siteConfig } from "@/lib/seo";
 
-vi.mock("@/features/workflows/lib/serverWorkflowsApi", () => ({
-  getExploreWorkflowsServer: async () => [],
-  getAllCommunityWorkflowsServer: async () => [],
+vi.mock("@/features/use-cases/lib/serverTemplatesApi", () => ({
+  getFeaturedTemplatesServer: async () => [],
+  getCommunityTemplatesServer: async () => [],
 }));
 vi.mock("@/features/integrations/lib/serverMarketplaceApi", () => ({
   getAllCommunityIntegrations: async () => [],

@@ -14,12 +14,8 @@ from app.helpers.lifespan_helpers import (
     close_mcp_client_pool,
     close_postgresql_async,
     close_publisher_async,
-    close_reminder_scheduler,
     close_websocket_async,
-    close_workflow_scheduler,
-    init_reminder_service,
     init_websocket_broadcast_listener,
-    init_workflow_service,
 )
 from tests.helpers import captured_wide_event
 
@@ -32,66 +28,6 @@ from tests.helpers import captured_wide_event
 def background_work_on(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "BACKGROUND_WORK", True)
     monkeypatch.setattr(settings, "MAINTENANCE_MODE", False)
-
-
-@pytest.mark.usefixtures("background_work_on")
-class TestInitReminderService:
-    @pytest.mark.asyncio
-    async def test_success(self) -> None:
-        with patch("app.helpers.lifespan_helpers.reminder_scheduler") as mock_sched:
-            mock_sched.initialize = AsyncMock()
-            mock_sched.scan_and_schedule_pending_tasks = AsyncMock()
-            await init_reminder_service()
-            mock_sched.initialize.assert_awaited_once()
-            mock_sched.scan_and_schedule_pending_tasks.assert_awaited_once()
-
-    @pytest.mark.asyncio
-    async def test_error_reraises(self) -> None:
-        with patch("app.helpers.lifespan_helpers.reminder_scheduler") as mock_sched:
-            mock_sched.initialize = AsyncMock(side_effect=RuntimeError("fail"))
-            with pytest.raises(RuntimeError, match="fail"):
-                await init_reminder_service()
-
-
-@pytest.mark.usefixtures("background_work_on")
-class TestInitWorkflowService:
-    @pytest.mark.asyncio
-    async def test_success(self) -> None:
-        with patch("app.helpers.lifespan_helpers.workflow_scheduler") as mock_sched:
-            mock_sched.initialize = AsyncMock()
-            mock_sched.scan_and_schedule_pending_tasks = AsyncMock()
-            await init_workflow_service()
-            mock_sched.initialize.assert_awaited_once()
-            mock_sched.scan_and_schedule_pending_tasks.assert_awaited_once()
-
-    @pytest.mark.asyncio
-    async def test_error_reraises(self) -> None:
-        with patch("app.helpers.lifespan_helpers.workflow_scheduler") as mock_sched:
-            mock_sched.initialize = AsyncMock(side_effect=RuntimeError("workflow fail"))
-            with pytest.raises(RuntimeError):
-                await init_workflow_service()
-
-
-class TestBootScanning:
-    @pytest.mark.asyncio
-    async def test_background_work_off_schedules_nothing_at_boot(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(settings, "BACKGROUND_WORK", False)
-        with (
-            patch("app.helpers.lifespan_helpers.reminder_scheduler") as reminders,
-            patch("app.helpers.lifespan_helpers.workflow_scheduler") as workflows,
-        ):
-            for sched in (reminders, workflows):
-                sched.initialize = AsyncMock()
-                sched.scan_and_schedule_pending_tasks = AsyncMock()
-            await init_reminder_service()
-            await init_workflow_service()
-
-        reminders.initialize.assert_awaited_once()
-        workflows.initialize.assert_awaited_once()
-        reminders.scan_and_schedule_pending_tasks.assert_not_awaited()
-        workflows.scan_and_schedule_pending_tasks.assert_not_awaited()
 
 
 class TestInitWebsocketBroadcastListener:
@@ -140,34 +76,6 @@ class TestClosePostgresqlAsync:
         ):
             # Should not raise
             await close_postgresql_async()
-
-
-class TestCloseReminderScheduler:
-    @pytest.mark.asyncio
-    async def test_success(self) -> None:
-        with patch("app.services.reminder_service.reminder_scheduler") as mock_sched:
-            mock_sched.close = AsyncMock()
-            await close_reminder_scheduler()
-
-    @pytest.mark.asyncio
-    async def test_error_swallowed(self) -> None:
-        with patch("app.services.reminder_service.reminder_scheduler") as mock_sched:
-            mock_sched.close = AsyncMock(side_effect=RuntimeError("fail"))
-            await close_reminder_scheduler()
-
-
-class TestCloseWorkflowScheduler:
-    @pytest.mark.asyncio
-    async def test_success(self) -> None:
-        with patch("app.helpers.lifespan_helpers.workflow_scheduler") as mock_sched:
-            mock_sched.close = AsyncMock()
-            await close_workflow_scheduler()
-
-    @pytest.mark.asyncio
-    async def test_error_swallowed(self) -> None:
-        with patch("app.helpers.lifespan_helpers.workflow_scheduler") as mock_sched:
-            mock_sched.close = AsyncMock(side_effect=RuntimeError("fail"))
-            await close_workflow_scheduler()
 
 
 class TestCloseWebsocketAsync:

@@ -37,6 +37,7 @@ from app.services.connected_apps.access import AccessTokenRecord
 from app.services.connected_apps.grants import HeldCredential
 from app.services.refresh_credential import RetryRecordNotStored
 from tests.connected_app_fakes import client_row, serving_at
+from tests.helpers import last_await
 
 pytestmark = pytest.mark.unit
 
@@ -225,7 +226,7 @@ class TestRegistration:
         assert response.status_code == 201
         assert response.json()["scope"] == "gaia:read gaia:write"
         assert stored.await_args is not None
-        assert stored.await_args.args[0].scope == "gaia:read gaia:write"
+        assert last_await(stored).args[0].scope == "gaia:read gaia:write"
 
     async def test_an_app_that_registers_no_redirect_uri_is_refused_not_a_server_error(
         self, server: AsyncClient

@@ -80,7 +80,17 @@ class AIFeature(StrEnum):
     CHAT = "chat"
     INTEGRATION = "integration"
 
-    WORKFLOW = "workflow", ("playbook_ask_fill", "playbook_narration")
+    TASK = (
+        "task",
+        (
+            "playbook_ask_fill",
+            "playbook_narration",
+            "task_reminder_follow_up",
+            "task_watch_pick",
+            "task_offer",
+            "task_watch_plan",
+        ),
+    )
     MEMORY = "memory", ("profile_extraction",)
     VISION = "vision", ("image_to_text", "tool_media_vision", "vision_fallback")
     HIL = (
@@ -106,11 +116,9 @@ class AIFeature(StrEnum):
             "integration_content",
         ),
     )
-    WORKFLOW_GENERATION = "workflow_generation", ("workflow_generation", "workflow_prompt")
     FILE_EXTRACTION = "file_extraction", ("file_image_summary", "file_text_summary")
     FOLLOW_UPS = "follow_ups", ("follow_up_actions",)
     RESEARCH = "research", ("research_queries",)
-    TODO_MAINTENANCE = "todo_maintenance", ("todo_health_check",)
     BRIEFING = (
         "briefing",
         (

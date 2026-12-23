@@ -1266,7 +1266,6 @@ def _invoke_context(
     configurable: AgentConfigurable = agent_configurable(config)
     conversation_id = configurable.get("conversation_id")
     thread_id = configurable.get("thread_id")
-    workflow_id = configurable.get("workflow_id")
     return LLMCallContext(
         agent_name=label,
         background=background,
@@ -1275,7 +1274,6 @@ def _invoke_context(
         charge_to_budget=False,
         conversation_id=str(conversation_id) if conversation_id else None,
         thread_id=str(thread_id) if thread_id else None,
-        workflow_id=str(workflow_id) if workflow_id else None,
         channel=resolve_channel(configurable, background=background),
         duration_ms=duration_ms,
         cause_seq=resolve_cause_seq(configurable),

@@ -9,9 +9,10 @@ import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { IntegrationRelatedIntegrations } from "@/features/integrations/components/IntegrationRelatedIntegrations";
-import { IntegrationRelatedWorkflows } from "@/features/integrations/components/IntegrationRelatedWorkflows";
+import { IntegrationTemplates } from "@/features/integrations/components/IntegrationTemplates";
 import type { CommunityIntegration } from "@/features/integrations/types";
-import type { CommunityWorkflow } from "@/types/features/workflowTypes";
+
+import { template } from "./fixtures/template";
 
 vi.mock("next/image", () => ({
   default: () => null,
@@ -74,26 +75,6 @@ const RELATED: CommunityIntegration[] = [
   },
 ];
 
-const WORKFLOWS: CommunityWorkflow[] = [
-  {
-    id: "wf-1",
-    slug: "morning-briefing",
-    title: "Morning briefing",
-    description: "Daily digest",
-    prompt: "Brief me",
-    steps: [],
-    created_at: new Date().toISOString(),
-    creator: { id: "u1", name: "GAIA", avatar: null },
-    categories: ["productivity"],
-    total_executions: 3,
-    icon: null,
-    icon_color: null,
-    source_integration: "slack",
-    system_workflow_key: null,
-    trigger_config: null,
-  },
-];
-
 describe("IntegrationRelatedIntegrations SSR", () => {
   it("renders real marketplace anchors from initial data with no fetch", () => {
     render(
@@ -108,14 +89,14 @@ describe("IntegrationRelatedIntegrations SSR", () => {
   });
 });
 
-describe("IntegrationRelatedWorkflows SSR", () => {
+describe("IntegrationTemplates SSR", () => {
   it("renders real use-case anchors from initial data with no fetch", () => {
     render(
       <Providers>
-        <IntegrationRelatedWorkflows
+        <IntegrationTemplates
           integrationId="slack"
           variant="section"
-          initialWorkflows={WORKFLOWS}
+          initialTemplates={[template({ slug: "morning-briefing" })]}
         />
       </Providers>,
     );

@@ -10,8 +10,6 @@ import { stripLocalePrefix } from "@/i18n/config";
 import type {
   ReplyToMessageData,
   SelectedCalendarEventData,
-  SelectedWorkflowData,
-  WorkflowSelectionOptions,
 } from "@/stores/composerStore.types";
 import type { AttachedFileData } from "@/types/shared/fileTypes";
 import type { ComposerMode } from "@/types/shared/searchTypes";
@@ -36,8 +34,6 @@ interface ComposerState {
   uploadedFileData: AttachedFileData[];
 
   // Selections attached to the next message
-  selectedWorkflow: SelectedWorkflowData | null;
-  workflowAutoSend: boolean;
   selectedCalendarEvent: SelectedCalendarEventData | null;
 
   // Reply-to-message selection (never persisted: a reload must not restore a
@@ -76,11 +72,6 @@ interface ComposerActions {
   clearAllFiles: () => void;
 
   // Selection actions
-  selectWorkflow: (
-    workflow: SelectedWorkflowData,
-    options?: WorkflowSelectionOptions,
-  ) => void;
-  clearSelectedWorkflow: () => void;
   selectCalendarEvent: (event: SelectedCalendarEventData) => void;
   clearSelectedCalendarEvent: () => void;
 
@@ -114,8 +105,6 @@ const initialState: ComposerState = {
   uploadedFileData: [],
 
   // Selections attached to the next message
-  selectedWorkflow: null,
-  workflowAutoSend: false,
   selectedCalendarEvent: null,
 
   // Reply-to-message selection
@@ -146,8 +135,8 @@ const forgetLegacySelections = (): void => {
 };
 
 /**
- * Only the draft survives a reload. A workflow or calendar selection that
- * outlives the session can auto-send something the user never meant to.
+ * Only the draft survives a reload. A calendar selection that
+ * outlives the session can send something the user never meant to.
  */
 const partializeComposer = (state: ComposerStore) => ({
   inputText: state.inputText,
@@ -159,12 +148,12 @@ const partializeComposer = (state: ComposerStore) => ({
 
 type PersistedComposerState = ReturnType<typeof partializeComposer>;
 
-/** Version 1 also persisted the selections; they must not be restored. */
+/** Version 1 also persisted the selections, a workflow among them; they must not be restored. */
 type PersistedComposerStateV1 = PersistedComposerState &
-  Pick<
-    ComposerState,
-    "selectedWorkflow" | "workflowAutoSend" | "selectedCalendarEvent"
-  >;
+  Pick<ComposerState, "selectedCalendarEvent"> & {
+    selectedWorkflow?: unknown;
+    workflowAutoSend?: unknown;
+  };
 
 export const migrateComposerState = (
   persisted: unknown,
@@ -314,23 +303,6 @@ export const useComposerStore = create<ComposerStore>()(
           ),
 
         // Selection actions
-        selectWorkflow: (selectedWorkflow, options) =>
-          set(
-            {
-              selectedWorkflow,
-              workflowAutoSend: options?.autoSend ?? false,
-            },
-            false,
-            "selectWorkflow",
-          ),
-
-        clearSelectedWorkflow: () =>
-          set(
-            { selectedWorkflow: null, workflowAutoSend: false },
-            false,
-            "clearSelectedWorkflow",
-          ),
-
         selectCalendarEvent: (selectedCalendarEvent) =>
           set({ selectedCalendarEvent }, false, "selectCalendarEvent"),
 
@@ -450,16 +422,6 @@ export const useReplyToMessage = () =>
       replyToMessage: state.replyToMessage,
       setReplyToMessage: state.setReplyToMessage,
       clearReplyToMessage: state.clearReplyToMessage,
-    })),
-  );
-
-export const useSelectedWorkflow = () =>
-  useComposerStore(
-    useShallow((state) => ({
-      selectedWorkflow: state.selectedWorkflow,
-      workflowAutoSend: state.workflowAutoSend,
-      selectWorkflow: state.selectWorkflow,
-      clearSelectedWorkflow: state.clearSelectedWorkflow,
     })),
   );
 

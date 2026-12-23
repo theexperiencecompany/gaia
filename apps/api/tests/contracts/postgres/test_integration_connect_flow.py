@@ -33,7 +33,7 @@ def queue(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     """Record what reaches the two queues a connect feeds, without an ARQ pool to feed them to."""
     learner = AsyncMock()
     dispatch = AsyncMock()
-    monkeypatch.setattr("app.services.todos.app_learner_hooks.enqueue_worker_job", learner)
+    monkeypatch.setattr("app.services.tasks.app_learner_hooks.enqueue_worker_job", learner)
     monkeypatch.setattr("app.services.integrations.integration_events.enqueue_worker_job", dispatch)
     # The ARQ pool is a process-wide singleton: one an earlier test opened on its own event
     # loop fails here, and the connect hooks swallow that, so neither queue would be reached.

@@ -74,13 +74,15 @@ def _apply(state: ConversationState, seq: int, entry: Entry) -> Transition | Rej
     match entry:
         case (
             TodoWoke()
+            # From before tasks: nothing logs one any more, and none is waiting.
+            | WorkflowFired()
             | Notice()
             | UserMessage(first_contact=True)
             | UserMessage(imported=True)
             | Reply(imported=True)
         ):
             result = Transition(state=state, effects=())
-        case UserMessage() | WorkflowFired() | WaitMet():
+        case UserMessage() | WaitMet():
             result = _wake_input(state, seq, entry)
         case BargeIn(reply_id=reply_id):
             result = Transition(state=state, effects=_barge_effects(state, reply_id))
@@ -108,7 +110,7 @@ def amend_refusal(stored: Reply | UserMessage, revised: Reply | UserMessage) -> 
     return None
 
 
-def _wake_effects(entry: UserMessage | WorkflowFired | WaitMet) -> tuple[Effect, ...]:
+def _wake_effects(entry: UserMessage | WaitMet) -> tuple[Effect, ...]:
     match entry:
         case UserMessage(id=message_id, surface=surface) if surface not in UNRENDERED_SOURCES:
             return (KickStep(), StartAck(message_id=message_id))
@@ -123,22 +125,8 @@ def _barge_effects(state: ConversationState, reply_id: str) -> tuple[Effect, ...
     return (KickStep(),)
 
 
-def _wake_input(
-    state: ConversationState, seq: int, entry: UserMessage | WorkflowFired | WaitMet
-) -> Transition | Rejected:
-    """Wake for an input; a fire is refused while the previous fire is unanswered or work still runs here.
-
-    A replayed fire wakes nothing: the replay's own work answers it.
-    """
-    effects = _wake_effects(entry)
-    if not isinstance(entry, WorkflowFired):
-        return Transition(state=_wake(state, seq), effects=effects)
-    if state.unsettled_fires or state.work:
-        return Rejected(reason=RejectReason.FIRE_OVERLAPS)
-    if entry.replayed:
-        return Transition(state=state, effects=())
-    woken = _wake(state, seq).model_copy(update={"unsettled_fires": (*state.unsettled_fires, seq)})
-    return Transition(state=woken, effects=effects)
+def _wake_input(state: ConversationState, seq: int, entry: UserMessage | WaitMet) -> Transition:
+    return Transition(state=_wake(state, seq), effects=_wake_effects(entry))
 
 
 def _wake(state: ConversationState, seq: int) -> ConversationState:
@@ -207,9 +195,9 @@ def _start_work(state: ConversationState, seq: int, entry: WorkStarted) -> Trans
 
 
 def _overlaps_a_replay(state: ConversationState, entry: WorkStarted) -> bool:
-    """Return whether the work would run beside a replay, or the replay beside other work or an unanswered fire."""
+    """Return whether the work would run beside a replay, or the replay beside other work."""
     if entry.exclusive:
-        return bool(state.work or state.unsettled_fires)
+        return bool(state.work)
     return any(item.exclusive and not item.ended for item in state.work)
 
 
@@ -287,7 +275,7 @@ def _finish_work(state: ConversationState, seq: int, entry: WorkFinished) -> Tra
         parked = _park(state, live)
         if entry.left_to_decision or live.detached:
             return Transition(state=parked, effects=())
-        # A todo or workflow run reports now; the decision resumes its owner, so its approvals still wait.
+        # A task run reports now; the decision resumes its owner, so its approvals still wait.
         return _report_finished(parked, seq, entry, live, ())
     remaining = state.model_copy(
         update={"work": tuple(item for item in state.work if item.task_id != entry.task_id)}
@@ -362,7 +350,6 @@ def _answered(state: ConversationState, entry: ReplySettled) -> ConversationStat
     left = state.model_copy(
         update={
             "unsettled_waking": tuple(w for w in state.unsettled_waking if w not in answered),
-            "unsettled_fires": tuple(f for f in state.unsettled_fires if f not in answered),
             "finished_work": tuple(w for w in state.finished_work if w.seq not in answered),
         }
     )
@@ -389,7 +376,6 @@ def _drop_waking_through(state: ConversationState, seq: int) -> ConversationStat
     return state.model_copy(
         update={
             "unsettled_waking": tuple(waking for waking in state.unsettled_waking if waking > seq),
-            "unsettled_fires": tuple(fire for fire in state.unsettled_fires if fire > seq),
             "finished_work": tuple(item for item in state.finished_work if item.seq > seq),
         }
     )

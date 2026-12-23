@@ -29,9 +29,7 @@ describe("UsageView hero", () => {
     );
 
     expect(screen.getByText(/^Paused until /)).toBeTruthy();
-    expect(
-      screen.getByText(/Chat, workflows and tracked todos resume/),
-    ).toBeTruthy();
+    expect(screen.getByText(/Chat and GAIA's tasks resume/)).toBeTruthy();
     expect(screen.queryByText("of your monthly allowance used")).toBeNull();
   });
 
@@ -41,9 +39,7 @@ describe("UsageView hero", () => {
     );
 
     expect(
-      screen.getByText(
-        /At 100%, chat, workflows and tracked todos pause until/,
-      ),
+      screen.getByText(/At 100%, chat and GAIA's tasks pause until/),
     ).toBeTruthy();
   });
 

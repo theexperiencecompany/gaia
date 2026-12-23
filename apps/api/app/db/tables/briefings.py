@@ -202,9 +202,8 @@ class PendingBriefItemRow(Base):
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
     source: Mapped[str] = mapped_column(Text, nullable=False)
-    #: The workflow or todo whose run held the item; NULL once deleted, its title still shown.
-    workflow_id: Mapped[str | None] = mapped_column(Text)
-    todo_id: Mapped[str | None] = mapped_column(Text)
+    #: The task whose run held the item; NULL once deleted, its title still shown.
+    task_id: Mapped[str | None] = mapped_column(Text)
     #: The question a held ask stands for; the item goes with it once the user answers.
     ask_wait_id: Mapped[str | None] = mapped_column(Text)
     source_title: Mapped[str] = mapped_column(Text, nullable=False)
@@ -217,34 +216,19 @@ class PendingBriefItemRow(Base):
         owned_reference(
             "conversation_id", "conversations", OnDelete.CASCADE, parent_key="conversation_id"
         ),
-        owned_reference("workflow_id", "workflows", OnDelete.SET_NULL),
-        owned_reference("todo_id", "todos", OnDelete.SET_NULL),
+        owned_reference("task_id", "tasks", OnDelete.SET_NULL),
         owned_reference("ask_wait_id", "waits", OnDelete.CASCADE),
         object_id(),
         one_of("source", members(BriefItemSource)),
-        CheckConstraint(
-            f"source IN ('{BriefItemSource.ASK}', '{BriefItemSource.WORKFLOW}') OR workflow_id IS NULL",
-            name="workflow_id_only_from_a_workflow",
-        ),
-        CheckConstraint(
-            f"source IN ('{BriefItemSource.ASK}', '{BriefItemSource.TODO}') OR todo_id IS NULL",
-            name="todo_id_only_from_a_todo",
-        ),
         CheckConstraint(
             f"(source = '{BriefItemSource.ASK}') = (ask_wait_id IS NOT NULL)",
             name="ask_wait_id_only_from_an_ask",
         ),
         Index(
-            "ix_pending_brief_items_workflow_id_user_id",
-            "workflow_id",
+            "ix_pending_brief_items_task_id_user_id",
+            "task_id",
             "user_id",
-            postgresql_where=text("workflow_id IS NOT NULL"),
-        ),
-        Index(
-            "ix_pending_brief_items_todo_id_user_id",
-            "todo_id",
-            "user_id",
-            postgresql_where=text("todo_id IS NOT NULL"),
+            postgresql_where=text("task_id IS NOT NULL"),
         ),
         Index(
             "ix_pending_brief_items_ask_wait_id_user_id",
@@ -342,7 +326,7 @@ class SignalMemoryRow(Base):
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
-    # NULL for GAIA's own items (todos, reminders), which no integration produced.
+    # NULL for GAIA's own items (tasks, reminders), which no integration produced.
     integration_id: Mapped[str | None] = mapped_column(
         Text, ForeignKey(INTEGRATIONS_ID, ondelete="CASCADE")
     )

@@ -30,7 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from app.config.oauth_config import OAUTH_INTEGRATIONS
 from app.db.postgresql import run_with_postgres
-from app.db.repositories.workflow_executions import workflow_executions_repository
+from app.db.repositories.task_runs import task_run_repository
 from app.models.workflow_execution_models import RecordedCall
 from app.utils.json_args import decode_json_container
 
@@ -72,8 +72,16 @@ _EXPORTED_RUNS = TypeAdapter(list[_ExportedRun])
 
 async def export(since: datetime, out: Path) -> int:
     """Read every execution since `since` whose trace holds a write; a read only, never a write."""
-    found = await workflow_executions_repository.find_calling_since(WRITE_TOOL, since)
-    runs = [_ExportedRun.model_validate(execution.model_dump()) for execution in found]
+    found = await task_run_repository.calling_since(WRITE_TOOL, since)
+    runs = [
+        _ExportedRun(
+            execution_id=run.id,
+            started_at=run.started_at,
+            trigger_type=run.cause.value,
+            trace=run.trace,
+        )
+        for run in found
+    ]
     await asyncio.to_thread(out.write_bytes, gzip.compress(_EXPORTED_RUNS.dump_json(runs)))
     return len(runs)
 

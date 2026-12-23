@@ -312,7 +312,7 @@ async def test_fresh_sandbox_is_created_with_the_full_lifetime_and_owner_metadat
     ):
         result = await lifecycle._create_fresh_sandbox("u1", 2, "gaia-coder")
     assert result is sbx
-    kwargs = cls.create.await_args.kwargs
+    kwargs = last_await(cls.create).kwargs
     assert kwargs["template"] == "gaia-coder"
     assert kwargs["timeout"] == SANDBOX_LIFETIME_SECONDS
     assert kwargs["metadata"] == {"user_id": "u1", "shard_id": "2"}
@@ -357,7 +357,7 @@ async def test_mount_script_ships_the_apis_current_copy_byte_for_byte() -> None:
     # or truncated payload would run a broken script as root.
     sbx = _fake_sandbox()
     await lifecycle._run_mount_script(sbx, {"USER_ID": "u1"})
-    cmd = sbx.commands.run.await_args.args[0]
+    cmd = last_await(sbx.commands.run).args[0]
     assert _b64_payload(cmd) == lifecycle.MOUNT_SCRIPT_FILE.read_bytes()
 
 
@@ -383,7 +383,7 @@ async def test_mount_script_falls_back_to_the_template_copy_when_the_api_file_is
     sbx = _fake_sandbox()
     with patch.object(lifecycle, "MOUNT_SCRIPT_FILE", Path("/nonexistent/mount_juicefs.sh")):
         await lifecycle._run_mount_script(sbx, {})
-    assert sbx.commands.run.await_args.args[0] == lifecycle.MOUNT_SCRIPT_PATH
+    assert last_await(sbx.commands.run).args[0] == lifecycle.MOUNT_SCRIPT_PATH
 
 
 async def test_a_crashed_mount_script_raises_with_its_stderr() -> None:
@@ -518,7 +518,7 @@ async def test_first_use_after_acquire_writes_a_canary_and_accepts_the_sandbox()
     sbx = _fake_sandbox()
     entry = PooledSandbox(sandbox=sbx, last_canary_ts=None)
     assert await lifecycle._verify_canary_or_die("u1", entry) is True
-    path, written = sbx.files.write.await_args.args
+    path, written = last_await(sbx.files.write).args
     assert path == lifecycle.CANARY_PATH
     assert entry.last_canary_ts == written, "the cached canary must match what is on disk"
 
@@ -649,7 +649,7 @@ async def test_writing_a_canary_returns_the_exact_value_it_stored() -> None:
     # next verify fail and evicts a perfectly healthy sandbox.
     sbx = _fake_sandbox()
     returned = await lifecycle._write_canary(sbx)
-    assert sbx.files.write.await_args.args == (lifecycle.CANARY_PATH, returned)
+    assert last_await(sbx.files.write).args == (lifecycle.CANARY_PATH, returned)
 
 
 # --------------------------------------------------------------------------
@@ -664,10 +664,10 @@ async def test_connect_refreshes_the_server_side_lifetime_of_a_resumed_sandbox()
     cls = _sandbox_class(sbx)
     with patch.object(lifecycle, "AsyncSandbox", cls):
         assert await lifecycle._connect_sandbox("sbx-old", SANDBOX_LIFETIME_SECONDS) is sbx
-    assert cls.connect.await_args.args == ("sbx-old",)
-    assert cls.connect.await_args.kwargs["timeout"] == SANDBOX_LIFETIME_SECONDS
+    assert last_await(cls.connect).args == ("sbx-old",)
+    assert last_await(cls.connect).kwargs["timeout"] == SANDBOX_LIFETIME_SECONDS
     # The credential rides on the connect call, resolved store-first.
-    assert cls.connect.await_args.kwargs["api_key"] == "test-e2b-key"
+    assert last_await(cls.connect).kwargs["api_key"] == "test-e2b-key"
 
 
 async def test_a_resumed_agent_lab_sandbox_asks_for_the_lab_lifetime() -> None:
@@ -683,7 +683,7 @@ async def test_a_resumed_agent_lab_sandbox_asks_for_the_lab_lifetime() -> None:
         patch.object(lifecycle, "_ensure_mounted", AsyncMock()),
     ):
         await lifecycle._resume_existing_sandbox(_doc("sbx-old", template_id="gaia-coder-8gb"), {})
-    assert cls.connect.await_args.kwargs["timeout"] == LAB_LIFETIME
+    assert last_await(cls.connect).kwargs["timeout"] == LAB_LIFETIME
 
 
 async def test_connect_failure_returns_none_so_acquire_falls_through_to_a_fresh_create() -> None:
@@ -919,7 +919,7 @@ async def test_a_fresh_acquisition_pools_the_entry_and_records_the_canary_it_wro
             entry = await _acquire(uid, sbx, repo)
         assert entry.sandbox is sbx
         assert get_sandbox_pool().get(uid) is entry, "the entry must be pooled for reuse"
-        written = sbx.files.write.await_args.args[1]
+        written = last_await(sbx.files.write).args[1]
         assert entry.last_canary_ts == written
         repo.record_acquisition.assert_awaited_once_with(
             SandboxAcquisition(
@@ -945,7 +945,7 @@ async def test_a_resumed_sandbox_keeps_its_recorded_workspace_version() -> None:
     repo.get_for_user = AsyncMock(return_value=_doc("sbx-old", workspace_version=7))
     try:
         await _acquire(uid, sbx, repo)
-        assert repo.record_acquisition.await_args.args[0].workspace_version == 7
+        assert last_await(repo.record_acquisition).args[0].workspace_version == 7
     finally:
         get_sandbox_pool().evict(uid)
 
@@ -986,7 +986,7 @@ async def test_a_failed_resume_creates_fresh_and_bumps_the_workspace_version() -
     try:
         entry = await lifecycle._acquire_or_create(uid, await lifecycle._template_for(uid))
         assert entry.sandbox is sbx
-        assert repo.record_acquisition.await_args.args[0].workspace_version == 5
+        assert last_await(repo.record_acquisition).args[0].workspace_version == 5
     finally:
         for p in reversed(stack):
             p.stop()
@@ -1076,7 +1076,7 @@ async def test_an_unflagged_user_keeps_the_default_template() -> None:
     try:
         entry = await _acquire(uid, sbx, repo)
         assert entry.template_id == "gaia-coder"
-        assert repo.record_acquisition.await_args.args[0].template_id == "gaia-coder"
+        assert last_await(repo.record_acquisition).args[0].template_id == "gaia-coder"
     finally:
         get_sandbox_pool().evict(uid)
 
@@ -1093,14 +1093,14 @@ async def test_a_flagged_user_gets_a_fresh_sandbox_from_the_agent_lab_template()
         p.start()
     try:
         entry = await lifecycle._acquire_or_create(uid, await lifecycle._template_for(uid))
-        assert cls.create.await_args.kwargs["template"] == "gaia-coder-8gb"
-        assert cls.create.await_args.kwargs["timeout"] == LAB_LIFETIME
-        assert cls.create.await_args.kwargs["metadata"] == {
+        assert last_await(cls.create).kwargs["template"] == "gaia-coder-8gb"
+        assert last_await(cls.create).kwargs["timeout"] == LAB_LIFETIME
+        assert last_await(cls.create).kwargs["metadata"] == {
             "user_id": uid,
             "shard_id": str(shard_for(uid)),
         }
         assert entry.template_id == "gaia-coder-8gb"
-        assert repo.record_acquisition.await_args.args[0].template_id == "gaia-coder-8gb"
+        assert last_await(repo.record_acquisition).args[0].template_id == "gaia-coder-8gb"
     finally:
         for p in reversed(stack):
             p.stop()
@@ -1129,9 +1129,9 @@ async def test_a_flagged_users_recorded_default_sandbox_is_killed_and_replaced()
         assert recorded["resume_status"] == "template_upgrade"
         cls.kill.assert_awaited_once_with("sbx-small", api_key="test-e2b-key")
         cls.connect.assert_not_awaited()
-        assert cls.create.await_args.kwargs["template"] == "gaia-coder-8gb"
+        assert last_await(cls.create).kwargs["template"] == "gaia-coder-8gb"
         assert entry.sandbox is sbx
-        assert repo.record_acquisition.await_args.args[0].workspace_version == 3
+        assert last_await(repo.record_acquisition).args[0].workspace_version == 3
     finally:
         for p in reversed(stack):
             p.stop()
@@ -1344,7 +1344,7 @@ async def test_a_failed_agents_home_setup_still_records_the_sandbox_and_tells_th
         entry = await lifecycle._acquire_or_create(uid, await lifecycle._template_for(uid))
         assert entry.sandbox is sbx
         assert get_sandbox_pool().get(uid) is entry
-        assert repo.record_acquisition.await_args.args[0].sandbox_id == "sbx-new"
+        assert last_await(repo.record_acquisition).args[0].sandbox_id == "sbx-new"
         _user, kind, detail = last_await(report).args
         assert kind == SandboxEventKind.REPLACED
         assert "setup timed out after 300s" in detail
@@ -1711,7 +1711,7 @@ async def test_a_users_recorded_shard_is_honoured_instead_of_being_recomputed() 
     with patch.object(lifecycle, "shard_for", lambda _u: 7):
         try:
             await _acquire(uid, sbx, repo)
-            assert repo.record_acquisition.await_args.args[0].shard_id == 3
+            assert last_await(repo.record_acquisition).args[0].shard_id == 3
         finally:
             get_sandbox_pool().evict(uid)
 

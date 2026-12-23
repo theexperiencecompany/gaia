@@ -173,7 +173,7 @@
       messages:
         - {role: user, content: "what's the highest mountain in Africa and which country is it in? if that country's capital is Nairobi, create a todo to renew my Kenya visa"}
         - {role: assistant, content: "Africa's highest mountain is Kilimanjaro, which is in Kenya — and Kenya's capital is Nairobi, so I've added a todo to renew your Kenya visa."}
-      tool_calls: [{name: create_todo, args: {title: "Renew Kenya visa"}}]
+      tool_calls: [{name: create_task, args: {title: "Renew Kenya visa"}}]
       end_state:
         todos: [{count: 1}]
   expected:

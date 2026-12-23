@@ -39,7 +39,7 @@ export default {
       system: [
         "This is GAIA, an AI assistant web app, running against its development stack.",
         "Each test signs in through the dev auth bypass as its own fresh account; there is no login screen and onboarding is already complete.",
-        "Main routes: /c is chat (composer placeholder 'What can I do for you today?'), /todos, /calendar, /workflows, /integrations, /settings.",
+        "Main routes: /c is chat (composer placeholder 'What can I do for you today?'), /tasks, /calendar, /integrations, /settings.",
         "Name controls as the UI labels them, and confirm each mutation on screen before you finish the goal.",
       ].join(" "),
       // The longest goal (onboarding) takes 9 model calls; a step past this is lost, not slow.

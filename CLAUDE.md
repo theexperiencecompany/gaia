@@ -148,7 +148,7 @@ nx graph
 
 ### Agent System
 
-The full agent architecture — comms → executor → subagents, bots, voice, skills, memory, notifications, workflows, todos, sandbox, MCP — is documented in **[`ARCHITECTURE.md`](./ARCHITECTURE.md)** at the repo root. **Read it before touching any agent code**; it lists every authoritative file path so you don't have to re-derive the system per session.
+The full agent architecture — comms → executor → subagents, bots, voice, skills, memory, notifications, tasks, sandbox, MCP — is documented in **[`ARCHITECTURE.md`](./ARCHITECTURE.md)** at the repo root. **Read it before touching any agent code**; it lists every authoritative file path so you don't have to re-derive the system per session.
 
 Quick map:
 - **Comms agent** (user-facing, no work tools) → `apps/api/app/agents/core/graph_builder/build_graph.py` (`build_comms_*`)
@@ -158,7 +158,7 @@ Quick map:
 - **Voice** → `apps/voice-agent/src/agent.py`
 - **Skills** → `apps/api/app/agents/skills/`
 - **Memory** → `apps/api/app/memory/` + `apps/api/app/agents/memory/`
-- **Workflows / Notifications / Todos / Sandbox** → `apps/api/app/services/{workflow,notification,*,sandbox}/` + `apps/api/app/agents/tools/`
+- **Tasks / Notifications / Sandbox** → `apps/api/app/services/{tasks,notification,sandbox}/` + `apps/api/app/agents/tools/`
 
 ### Frontend (Web/Desktop)
 

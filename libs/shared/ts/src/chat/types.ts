@@ -20,7 +20,6 @@ import type {
   RedditDataCard,
   SearchResultItem,
   SubagentGroupCardData,
-  TodoCardData,
   TodoProgressCard,
   TodoProgressItem,
   TodoProgressSnapshot,
@@ -31,8 +30,6 @@ import type {
   TwitterSearchTweet,
   TwitterUserCard,
   WeatherReport,
-  WorkflowCreatedData,
-  WorkflowDraftData,
 } from "../api/generated";
 import type { ChartData } from "../tool-utils/chart-data";
 
@@ -244,8 +241,6 @@ export type TodoProgressData = TodoProgressCard["data"];
 // Todo tool data (user's personal todos)
 // ---------------------------------------------------------------------------
 
-export type TodoToolData = TodoCardData;
-
 // ---------------------------------------------------------------------------
 // Documents & Code
 // ---------------------------------------------------------------------------
@@ -305,8 +300,6 @@ export interface GoogleDocsData {
 // Workflows
 // ---------------------------------------------------------------------------
 
-export type { WorkflowCreatedData, WorkflowDraftData };
-
 // ---------------------------------------------------------------------------
 // Rate limit
 // ---------------------------------------------------------------------------
@@ -361,7 +354,7 @@ export type ToolName =
   | "send_notification_data"
   | "google_docs_data"
   | "code_data"
-  | "todo_data"
+  | "task_data"
   | "integration_connection_required"
   | "integration_list_data"
   | "connection_status_data"
@@ -369,8 +362,6 @@ export type ToolName =
   | "tool_calls_data"
   | "twitter_search_data"
   | "twitter_user_data"
-  | "workflow_draft"
-  | "workflow_created"
   | "mcp_app"
   | "rate_limit_data"
   | "artifact_data"

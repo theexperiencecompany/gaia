@@ -41,7 +41,7 @@ OTHER = "conv-interaction-other"
 
 
 def plan(*contents: str) -> ToolCall:
-    return call("plan_tasks", {"tasks": [{"content": c} for c in contents]}, "p1")
+    return call("plan_steps", {"steps": [{"content": c} for c in contents]}, "p1")
 
 
 def _config(conversation: str = CONVERSATION) -> dict[str, Any]:

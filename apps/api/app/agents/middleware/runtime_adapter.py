@@ -24,7 +24,7 @@ from langgraph.store.base import BaseStore
 from langgraph.types import StreamWriter
 
 from app.agents.core.outcome_review import WorkRecord
-from app.agents.tools.todo_tools import Todo
+from app.agents.tools.step_tools import Step
 from app.override.langgraph_bigtool.utils import State
 
 
@@ -37,7 +37,7 @@ class GaiaAgentState(AgentState[object], total=False):
     """AgentState plus the graph state keys GAIA's own middleware reads."""
 
     verbatim_message_ids: list[str]
-    todos: list[Todo]
+    todos: list[Step]
     work_log: list[WorkRecord]
 
 

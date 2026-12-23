@@ -475,7 +475,7 @@ class TestGetDaySummary:
             events=[],
             user={"timezone": "Asia/Kolkata"},
         )
-        kwargs = mock_events.await_args.kwargs
+        kwargs = last_await(mock_events).kwargs
         assert kwargs["time_min"] == "2026-03-15T00:00:00+05:30"
         assert kwargs["time_max"] == "2026-03-16T00:00:00+05:30"
         assert kwargs["max_results"] == 100
@@ -517,14 +517,14 @@ class TestGetDaySummary:
             user={"timezone": "+05:30"},
         )
         assert out["timezone"] == "+05:30"
-        assert mock_events.await_args.kwargs["time_min"] == "2026-03-15T00:00:00+05:30"
+        assert last_await(mock_events).kwargs["time_min"] == "2026-03-15T00:00:00+05:30"
 
     def test_missing_user_falls_back_to_utc(self, tools, writer) -> None:
         out, mock_events = self._run(
             tools, GetDaySummaryInput(date="2026-03-15"), events=[], user=None
         )
         assert out["timezone"] == "UTC"
-        assert mock_events.await_args.kwargs["time_min"] == "2026-03-15T00:00:00+00:00"
+        assert last_await(mock_events).kwargs["time_min"] == "2026-03-15T00:00:00+00:00"
 
     def test_user_lookup_failure_falls_back_to_utc(self, tools, writer) -> None:
         with (
@@ -687,7 +687,7 @@ class TestGetDaySummary:
                 tools, GetDaySummaryInput(), events=[], user={"timezone": "Asia/Kolkata"}
             )
         assert out["date"] == "2026-03-15"
-        assert mock_events.await_args.kwargs["time_min"] == "2026-03-15T00:00:00+05:30"
+        assert last_await(mock_events).kwargs["time_min"] == "2026-03-15T00:00:00+05:30"
 
 
 # ---------------------------------------------------------------------------
@@ -715,7 +715,7 @@ class TestFetchEvents:
     def test_time_min_defaults_to_now_in_utc(self, tools, writer) -> None:
         with patch(f"{MODULE}.datetime", _FrozenDatetime):
             _, mock_events = self._run(tools, FetchEventsInput(), events=[])
-        assert mock_events.await_args.kwargs["time_min"] == "2026-03-14T20:30:00+00:00"
+        assert last_await(mock_events).kwargs["time_min"] == "2026-03-14T20:30:00+00:00"
 
     def test_explicit_filters_are_forwarded(self, tools, writer) -> None:
         _, mock_events = self._run(
@@ -728,7 +728,7 @@ class TestFetchEvents:
             ),
             events=[],
         )
-        assert mock_events.await_args.kwargs == {
+        assert last_await(mock_events).kwargs == {
             "user_id": "user-42",
             "selected_calendars": ["a", "b"],
             "time_min": "2026-01-01T00:00:00Z",
@@ -741,8 +741,8 @@ class TestFetchEvents:
         request = FetchEventsInput(time_min="2026-01-15T00:00:00", time_max="2026-01-16T00:00:00")
         with patch(f"{MODULE}.get_config", return_value=_IST_CONFIG):
             _, mock_events = self._run(tools, request, events=[])
-        assert mock_events.await_args.kwargs["time_min"] == "2026-01-15T00:00:00+05:30"
-        assert mock_events.await_args.kwargs["time_max"] == "2026-01-16T00:00:00+05:30"
+        assert last_await(mock_events).kwargs["time_min"] == "2026-01-15T00:00:00+05:30"
+        assert last_await(mock_events).kwargs["time_max"] == "2026-01-16T00:00:00+05:30"
 
     @pytest.mark.regression
     @pytest.mark.parametrize("field", ["time_min", "time_max"])
@@ -752,14 +752,14 @@ class TestFetchEvents:
 
     def test_empty_calendar_ids_means_all_selected_calendars(self, tools, writer) -> None:
         _, mock_events = self._run(tools, FetchEventsInput(calendar_ids=[]), events=[])
-        assert mock_events.await_args.kwargs["selected_calendars"] is None
+        assert last_await(mock_events).kwargs["selected_calendars"] is None
 
     def test_none_calendar_ids_means_all_selected_calendars(self, tools, writer) -> None:
         # The tool docstring tells the model to pass calendar_ids=None for "all
         # calendars", but the field was typed list[str] and rejected None with a
         # Pydantic list_type error, breaking every no-ids fetch. It must accept None.
         _, mock_events = self._run(tools, FetchEventsInput(calendar_ids=None), events=[])
-        assert mock_events.await_args.kwargs["selected_calendars"] is None
+        assert last_await(mock_events).kwargs["selected_calendars"] is None
 
     def test_events_are_formatted_and_has_more_is_propagated(self, tools, writer) -> None:
         events = [_timed_event("2026-01-01T09:00:00Z", "2026-01-01T10:00:00Z", "Sync", "cal-1")]
@@ -829,7 +829,7 @@ class TestFindEvent:
             FindEventInput(query="dentist", time_min="2026-01-01T00:00:00Z", time_max=None),
             matching_events=[],
         )
-        assert mock_search.await_args.kwargs == {
+        assert last_await(mock_search).kwargs == {
             "query": "dentist",
             "user_id": "user-42",
             "time_min": "2026-01-01T00:00:00Z",
@@ -843,8 +843,8 @@ class TestFindEvent:
         )
         with patch(f"{MODULE}.get_config", return_value=_IST_CONFIG):
             _, mock_search = self._run(tools, request, matching_events=[])
-        assert mock_search.await_args.kwargs["time_min"] == "2026-01-15T00:00:00+05:30"
-        assert mock_search.await_args.kwargs["time_max"] == "2026-01-16T00:00:00+05:30"
+        assert last_await(mock_search).kwargs["time_min"] == "2026-01-15T00:00:00+05:30"
+        assert last_await(mock_search).kwargs["time_max"] == "2026-01-16T00:00:00+05:30"
 
     @pytest.mark.regression
     @pytest.mark.parametrize("field", ["time_min", "time_max"])

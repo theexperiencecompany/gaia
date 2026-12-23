@@ -1,20 +1,21 @@
 """The link target specs' projections — what a recipient of a heygaia.link can see.
 
 Each test feeds a stored document carrying the private fields a capability URL
-must never serve (canvas Key Details, thread ids, addresses, todo ids, the chat
+must never serve (canvas Key Details, thread ids, addresses, task ids, the chat
 message) and asserts they are absent from the serialized public response.
 Repositories are mocked at the seam; the projection logic is real.
 """
 
 from datetime import UTC, date, datetime
 from typing import Final
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from app.config.settings import settings
 from app.constants.briefing import BriefOutcome, EditionFamily
 from app.constants.short_links import MAX_SNAPSHOT_BYTES, MAX_VIEW_TEXT_BYTES
+from app.constants.tasks import TaskAssignee, TaskOrigin
 from app.db.repositories.short_links import short_link_repository
 from app.models.brief_document_models import BriefingModel, EditionRender
 from app.models.brief_payload_models import (
@@ -42,15 +43,13 @@ from app.models.short_link_models import (
     ShortLinkTargetType,
     WorkspaceFileTarget,
 )
-from app.models.todo_models import TodoDocument
-from app.models.workflow_execution_models import WorkflowExecutionDocument
-from app.services.canvas_markdown import deliverable_markdown
+from app.models.task_models import TaskDocument, TaskRunDocument
+from app.services.canvas_markdown import CANVAS_TEMPLATE, deliverable_markdown
 from app.services.links.registry import REGISTRY
 from app.services.links.spec import PreviewFacts, SnapshotSource
 from app.services.storage import ArtifactInfo, JuiceFSUnavailable
-from app.services.tracked_todo_service import CANVAS_TEMPLATE
 from app.utils.errors import AppError
-from tests.factories import run_outcome
+from tests.factories import make_task_run
 from tests.helpers import captured_wide_event
 
 PRIVATE_EMAIL = "ceo@acme-secret.com"
@@ -95,33 +94,35 @@ CANVAS = (
 )
 
 
-class TestTodoDeliverable:
+TASK = TaskDocument(
+    id="task-1",
+    user_id="owner",
+    title="Reply to Acme",
+    assignee=TaskAssignee.GAIA,
+    origin=TaskOrigin.CHAT,
+    created_at=datetime(2026, 10, 14, tzinfo=UTC),
+)
+_DELIVERABLE = "app.services.links.targets.todo_deliverable.task_repository"
+
+
+def _tasks(task: TaskDocument | None, canvas: str | None = None) -> MagicMock:
+    kept = {} if canvas is None else {TASK.id: canvas}
+    return MagicMock(get=AsyncMock(return_value=task), notes_of=AsyncMock(return_value=kept))
+
+
+class TestTaskDeliverable:
     async def test_serves_the_result_never_the_working_sections(self):
-        todo = TodoDocument(
-            id="628b49d96dcde97a430dd4f5",
-            user_id="owner",
-            title="Reply to Acme",
-            canvas_content=CANVAS,
-        )
-        with patch("app.services.links.targets.todo_deliverable.todo_repository") as repo:
-            repo.get = AsyncMock(return_value=todo)
-            view = await _project(
-                ShortLinkTargetType.TODO_DELIVERABLE, "owner", "628b49d96dcde97a430dd4f5"
-            )
+        repo = _tasks(TASK, CANVAS)
+        with patch(_DELIVERABLE, repo):
+            view = await _project(ShortLinkTargetType.TODO_DELIVERABLE, "owner", TASK.id)
 
         assert isinstance(view, PublicTodoDeliverable)
         body = view.model_dump_json()
         assert "Draft is ready for review." in body
         assert "Tuesday works for us." in body
-        for leaked in (
-            PRIVATE_EMAIL,
-            PRIVATE_THREAD,
-            "Key Details",
-            "<!--",
-            '"628b49d96dcde97a430dd4f5"',
-        ):
+        for leaked in (PRIVATE_EMAIL, PRIVATE_THREAD, "Key Details", "<!--", '"task-1"'):
             assert leaked not in body
-        repo.get.assert_awaited_once_with("628b49d96dcde97a430dd4f5", user_id="owner")
+        repo.get.assert_awaited_once_with(TASK.id, user_id="owner")
         assert view == PublicTodoDeliverable(
             target_type=ShortLinkTargetType.TODO_DELIVERABLE,
             title="Reply to Acme",
@@ -129,47 +130,27 @@ class TestTodoDeliverable:
             content=deliverable_markdown(CANVAS),
         )
 
-    async def test_a_todo_with_no_canvas_serves_an_empty_result(self):
-        todo = TodoDocument(
-            id="628b49d96dcde97a430dd4f5", user_id="owner", title="Call mum", canvas_content=None
-        )
-        with patch("app.services.links.targets.todo_deliverable.todo_repository") as repo:
-            repo.get = AsyncMock(return_value=todo)
-            view = await _project(
-                ShortLinkTargetType.TODO_DELIVERABLE, "owner", "628b49d96dcde97a430dd4f5"
-            )
+    async def test_a_task_with_no_canvas_serves_an_empty_result(self):
+        with patch(_DELIVERABLE, _tasks(TASK)):
+            view = await _project(ShortLinkTargetType.TODO_DELIVERABLE, "owner", TASK.id)
 
         assert isinstance(view, PublicTodoDeliverable)
         assert view.content == ""
 
-    async def test_someone_elses_todo_projects_to_nothing(self):
-        with patch("app.services.links.targets.todo_deliverable.todo_repository") as repo:
-            repo.get = AsyncMock(return_value=None)
-            assert (
-                await _project(
-                    ShortLinkTargetType.TODO_DELIVERABLE, "x", "628b49d96dcde97a430dd4f5"
-                )
-                is None
-            )
+    async def test_someone_elses_task_projects_to_nothing(self):
+        with patch(_DELIVERABLE, _tasks(None)):
+            assert await _project(ShortLinkTargetType.TODO_DELIVERABLE, "x", TASK.id) is None
 
-    async def test_a_todo_previews_by_its_title_with_no_image(self):
-        todo = TodoDocument(
-            id="628b49d96dcde97a430dd4f5",
-            user_id="owner",
-            title="Reply to Acme",
-            canvas_content=CANVAS,
-        )
-        target = RecordTarget(
-            type=ShortLinkTargetType.TODO_DELIVERABLE, id="628b49d96dcde97a430dd4f5"
-        )
-        with patch("app.services.links.targets.todo_deliverable.todo_repository") as repo:
-            repo.get = AsyncMock(return_value=todo)
+    async def test_a_task_previews_by_its_title_with_no_image(self):
+        target = RecordTarget(type=ShortLinkTargetType.TODO_DELIVERABLE, id=TASK.id)
+        repo = _tasks(TASK, CANVAS)
+        with patch(_DELIVERABLE, repo):
             facts = await REGISTRY[ShortLinkTargetType.TODO_DELIVERABLE].preview(
                 "owner", target, None
             )
 
         assert facts == PreviewFacts(title="Reply to Acme", image_url=None)
-        repo.get.assert_awaited_once_with("628b49d96dcde97a430dd4f5", user_id="owner")
+        repo.get.assert_awaited_once_with(TASK.id, user_id="owner")
 
 
 def _brief_with_items(*todo_ids: str) -> BriefingModel:
@@ -297,95 +278,56 @@ class TestBriefing:
             assert await _project(ShortLinkTargetType.BRIEFING, "x", "brief_abc") is None
 
 
-class TestWorkflowRun:
+_RUN = "app.services.links.targets.workflow_run"
+
+
+async def _shared_run(run: TaskRunDocument, task: TaskDocument | None) -> PublicWorkflowRun | None:
+    runs = MagicMock(get=AsyncMock(return_value=run))
+    with (
+        patch(f"{_RUN}.task_run_repository", runs),
+        patch(f"{_RUN}.task_repository", _tasks(task)) as tasks,
+    ):
+        view = await _project(ShortLinkTargetType.WORKFLOW_RUN, "owner", run.id)
+    runs.get.assert_awaited_once_with(run.id, user_id="owner")
+    tasks.get.assert_awaited_once_with(run.task_id, user_id="owner")
+    assert view is None or isinstance(view, PublicWorkflowRun)
+    return view
+
+
+def _run(**how: object) -> TaskRunDocument:
+    return make_task_run(**{"user_id": "owner", "task_id": TASK.id, **how})
+
+
+class TestTaskRun:
     async def test_serves_status_and_summary_scoped_to_the_owner(self):
-        execution = WorkflowExecutionDocument(
-            execution_id="exec-1",
-            workflow_id="wf-1",
-            user_id="owner",
-            status="success",
-            started_at=datetime(2026, 10, 14, 8, tzinfo=UTC),
-            completed_at=datetime(2026, 10, 14, 8, 5, tzinfo=UTC),
-            conversation_id="conv-secret",
+        run = _run(
             summary="Triaged 12 emails",
+            conversation_id="conv-secret",
             error_message="internal stack trace",
         )
-        workflow = AsyncMock()
-        workflow.title = "Inbox triage"
-        with (
-            patch(
-                "app.services.links.targets.workflow_run.workflow_executions_repository"
-            ) as executions,
-            patch("app.services.links.targets.workflow_run.workflow_repository") as workflows,
-        ):
-            executions.get_for_user = AsyncMock(return_value=execution)
-            workflows.get_for_user = AsyncMock(return_value=workflow)
-            view = await _project(ShortLinkTargetType.WORKFLOW_RUN, "owner", "exec-1")
+        view = await _shared_run(run, TASK)
 
         assert isinstance(view, PublicWorkflowRun)
         body = view.model_dump_json()
-        assert "Triaged 12 emails" in body and "Inbox triage" in body
-        for leaked in ("conv-secret", "internal stack trace", "wf-1", "exec-1"):
+        for leaked in ("conv-secret", "internal stack trace", TASK.id, "run-1"):
             assert leaked not in body
-        executions.get_for_user.assert_awaited_once_with("exec-1", "owner")
-        workflows.get_for_user.assert_awaited_once_with("wf-1", "owner")
         assert view == PublicWorkflowRun(
             target_type=ShortLinkTargetType.WORKFLOW_RUN,
-            workflow_title="Inbox triage",
+            workflow_title="Reply to Acme",
             status="success",
-            started_at=datetime(2026, 10, 14, 8, tzinfo=UTC),
-            completed_at=datetime(2026, 10, 14, 8, 5, tzinfo=UTC),
+            started_at=run.started_at,
+            completed_at=run.completed_at,
             summary="Triaged 12 emails",
         )
 
-    async def test_a_run_whose_workflow_is_gone_projects_to_nothing(self):
-        execution = WorkflowExecutionDocument(
-            execution_id="exec-1",
-            workflow_id="wf-1",
-            user_id="owner",
-            status="success",
-            started_at=datetime(2026, 10, 14, 8, tzinfo=UTC),
-            **run_outcome("success", datetime(2026, 10, 14, 8, tzinfo=UTC)),
-        )
-        with (
-            patch(
-                "app.services.links.targets.workflow_run.workflow_executions_repository"
-            ) as executions,
-            patch("app.services.links.targets.workflow_run.workflow_repository") as workflows,
-        ):
-            executions.get_for_user = AsyncMock(return_value=execution)
-            workflows.get_for_user = AsyncMock(return_value=None)
-            view = await _project(ShortLinkTargetType.WORKFLOW_RUN, "owner", "exec-1")
+    async def test_a_run_whose_task_is_gone_projects_to_nothing(self):
+        assert await _shared_run(_run(), None) is None
 
-        assert view is None
+    async def test_a_run_not_yet_over_reads_as_running(self):
+        view = await _shared_run(_run(status="running", completed_at=None), TASK)
 
-
-class TestWorkflowRunStillFinishing:
-    async def test_a_run_not_yet_completed_reads_as_running(self):
-        """A run not yet marked complete reads as running, never as a finished run."""
-        execution = WorkflowExecutionDocument(
-            execution_id="exec-1",
-            workflow_id="wf-1",
-            user_id="owner",
-            status="running",
-            started_at=datetime(2026, 10, 14, 8, tzinfo=UTC),
-        )
-        workflow = AsyncMock()
-        workflow.title = "Inbox triage"
-        with (
-            patch(
-                "app.services.links.targets.workflow_run.workflow_executions_repository"
-            ) as executions,
-            patch("app.services.links.targets.workflow_run.workflow_repository") as workflows,
-        ):
-            executions.get_for_user = AsyncMock(return_value=execution)
-            workflows.get_for_user = AsyncMock(return_value=workflow)
-            view = await _project(ShortLinkTargetType.WORKFLOW_RUN, "owner", "exec-1")
-
-        assert isinstance(view, PublicWorkflowRun)
-        assert view.status == "running"
-        assert view.completed_at is None
-        assert view.summary == ""
+        assert view is not None
+        assert (view.status, view.completed_at, view.summary) == ("running", None, "")
 
 
 def _info(path: str, *, size: int, content_type: str | None) -> ArtifactInfo:

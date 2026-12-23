@@ -23,7 +23,7 @@ tests:
               service: api
             exp_annotations:
               description: >-
-                A stored playbook stopped at a step during replay (a tool error, a missing $steps field, a disconnected integration). The agent took over and delivered that fire, so the user got a result, but the workflow is now healing and costs a full agent run per fire. Find the workflow in the worker's wide events (playbook.reason=replay_stopped) and read the failure it logged.
+                A stored playbook stopped at a step during replay (a tool error, a missing $steps field, a disconnected integration). The agent took over and delivered that fire, so the user got a result, but the task is now healing and costs a full agent run per fire. Find the task in the worker's wide events (playbook.reason=replay_stopped) and read the failure it logged.
               runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-playbook-replay-failed
 
   - name: gaia-playbook-replay-failed stays quiet on successful and suspect replays

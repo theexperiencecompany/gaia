@@ -24,6 +24,7 @@ from app.services.email.support_delivery import enqueue_support_emails
 from app.utils.redis_utils import RedisPoolManager
 from app.worker import TASK_FUNCTIONS
 from app.workers.tasks.support_email_tasks import send_support_team_email, send_support_user_email
+from tests.helpers import last_await
 
 REQUEST_ID = "5c1f9a52-0000-4000-8000-000000000001"
 TICKET_ID = "GAIA-20260320-ABCD1234"
@@ -134,7 +135,7 @@ class TestUserEmailJob:
 
         await send_support_user_email({}, REQUEST_ID)
 
-        assert "Thanks for reaching out, User" in provider.await_args.args[0].html
+        assert "Thanks for reaching out, User" in last_await(provider).args[0].html
 
     async def test_a_missing_request_fails_loud_and_sends_nothing(self, stored_request, provider):
         stored_request.get.return_value = None

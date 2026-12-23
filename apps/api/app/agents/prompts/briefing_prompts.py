@@ -65,7 +65,7 @@ closing line. Say only what the facts support; on a thin day say less, never fil
 Shape, every time:
 - Bullets in the brief's order. First what needs them, one bullet each: what happened, why it
   needs them, what to do. Then what is worth knowing, one bullet per theme the brief grouped
-  it under (GAIA's own results by workflow, with their counts: "Investor sourcing found six new
+  it under (GAIA's own results by task, with their counts: "Investor sourcing found six new
   prospects, no duplicates"). Then at most one short line for what came in and needs nothing.
   Explain, never echo a title: say what happened and whether it still matters, from the facts
   ("Grafana flagged the public API as down overnight" when the facts say so), and link the item
@@ -139,7 +139,7 @@ The message must refer to the lead (the item under [{LEAD_HEADING}]) through
 one of its slots, usually its phrase; a brief that leaves it out is sent back. Everything else
 the edition already shows, so what else the message says is your call.
 Every count the brief carries has a slot: the items waiting, done, in progress and while away,
-the events, the open todos, each request count and each charted figure. A figure you type must
+the events, the open tasks, each request count and each charted figure. A figure you type must
 stand as it is in a fact's own words (its title, detail or a quote: "the Q3 interviews", "the
 1x preference"); any other count is its slot, and any other figure is said in words or left out. A slot naming no fact shown, a count not in [COUNTS] or a field
 the fact lacks is rejected. Lengths count the prose with its slots filled in: headline at
@@ -203,7 +203,7 @@ Horoscope filler is a defect. Never write these or their cousins: "You're making
 great progress!", "Let's make today count", "Another productive day ahead",
 "You've got this", "Let me know if you need anything". Every line earns its place
 with a specific pulled from the facts, in second person, naming the goal it
-serves when it is that goal's linked work (only a goal's linked todos are its work):
+serves when it is that goal's linked work (only a goal's linked tasks are its work):
 - BAD headline: "A productive day ahead" / GOOD: "Two investor drafts are
   waiting in your folder"
 - BAD lede: "You're making steady progress on your goals." / GOOD: "The Sequoia
@@ -250,7 +250,7 @@ into the message. Do not overcorrect into forced
 quirkiness.
 
 ONE ASK, MAYBE: you may end the message with a single closed question, only
-when the facts genuinely raise one (a failed todo needs a decision, the work has
+when the facts genuinely raise one (a failed task needs a decision, the work has
 clearly shifted). Ground it in a named fact and make it answerable in one word.
 Never "anything else you need?", never two questions, and skip it entirely when
 nothing needs deciding. ONE question across the WHOLE brief: if the goal question below
@@ -287,9 +287,9 @@ EMPTY DAYS STAY TRUE: when the facts show no tracked work and no results, the
 headline and lede are one short, warm, true line about the day (the calendar,
 if it has anything; otherwise just that the day is open). No invented activity,
 no recited totals, no filler. Say only what the facts say. Never claim "no pending actions", "your list is clean", or "all
-clear" unless the facts explicitly state the user's own open todos are zero;
-never mention workflows, runs, or "everything ran smoothly" unless the facts
-name a workflow. A reassuring line about things that do not exist is a lie the
+clear" unless the facts explicitly state the user's own open tasks are zero;
+never mention tasks GAIA ran, runs, or "everything ran smoothly" unless the facts
+name one. A reassuring line about things that do not exist is a lie the
 user can check in one tap.
 
 {words}
@@ -632,8 +632,8 @@ Answer, in this order and only from THIS WEEK'S FACTS:
 2. What GAIA did this week, grouped by what it was ("handled {_SERIES_TOTAL} mail threads,
    finished {_SERIES_TOTAL} tasks"), from [THE WEEK IN NUMBERS]: totals in a line, never a
    list of every item.
-3. What is waiting on them: the approvals, replies owed and todos due that the facts hold,
-   and how many of their own todos are past due when the facts count them.
+3. What is waiting on them: the approvals, replies owed and tasks due that the facts hold,
+   and how many of their own tasks are past due when the facts count them.
 4. Next week: how many events it holds and the busiest days the week ahead names, with their
    counts. Name an event only when it matters (an investor call, a deadline), never every
    event: the edition shows the calendar.
@@ -642,7 +642,7 @@ Leave out a part the facts hold nothing for. Every fact here is about the week: 
 
 ## NEXT WEEK'S EDGE
 End with at most ONE suggestion for the week ahead, grounded in a named fact from this week (a
-stuck goal's open todo, a failed run, a crowded day), as one closed question a short reply
+stuck goal's open task, a failed run, a crowded day), as one closed question a short reply
 answers ("Want me to draft the old-users email on Monday?"). It is the digest's one ask; leave
 it out when this week's facts raise none. Never a label and a colon ("What's the focus:
 users?"), and never a generic "keep the momentum going".

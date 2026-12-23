@@ -23,7 +23,6 @@ from app.services.triggers.subscription_validation import (
     _FUZZY_CUTOFF,
     _normalize,
     validate_conditions,
-    validate_repeat_cooldown,
     validate_scope,
 )
 from tests.helpers import present
@@ -395,18 +394,6 @@ class TestValidateScope:
         for scope in scopes:
             (error,) = validate_scope(GITHUB, scope)
             assert "requires a 'repos' scope" in error
-
-    def test_an_unknown_repeat_field_lists_the_fields_it_could_have_used(self) -> None:
-        (error,) = validate_repeat_cooldown(
-            "calendar_event_starting_soon", RepeatCooldown(key_fields=["bogus"], seconds=3600)
-        )
-
-        assert error == (
-            "'bogus' is not a field of 'calendar_event_starting_soon'. Fields: event_id, "
-            "calendar_id, summary, description, location, organizer_email, creator_email, "
-            "start_time, hangout_link, html_link, minutes_until_start, "
-            "countdown_window_minutes."
-        )
 
     def test_a_repeat_hold_past_the_cap_is_not_a_cooldown_at_all(self) -> None:
         # Dispatch subtracts the hold from now; past the cap that subtraction underflows.

@@ -22,7 +22,7 @@ vi.mock("@/lib/analytics", () => ({
 import {
   TRIGGER_OPTIONS_PAGE_SIZE,
   useInfiniteTriggerOptions,
-} from "@/features/workflows/triggers/hooks/useInfiniteTriggerOptions";
+} from "@/features/tasks/triggers/hooks/useInfiniteTriggerOptions";
 import type * as ApiClient from "@/lib/api/client";
 
 const repos = (count: number, page: number) =>

@@ -608,7 +608,7 @@ class TestUnlinkAccount:
 
         assert result.status == "disconnected"
         assert mock_pending_repo.numbers == ["+15551234567"]
-        recorded = mock_pending_repo.record.await_args.kwargs
+        recorded = last_await(mock_pending_repo.record).kwargs
         assert recorded["user_id"] == sample_user_id
         assert recorded["platform"] == "imessage"
         assert recorded["platform_user_id"] == "+15551234567"
@@ -730,7 +730,7 @@ class TestRegisterPendingImessageNumber:
         ) as mock_unregister:
             await register_pending_imessage_number(sample_user_id, "+15551234567")
 
-        recorded = mock_pending_repo.record.await_args.kwargs
+        recorded = last_await(mock_pending_repo.record).kwargs
         assert recorded["user_id"] == sample_user_id
         assert recorded["platform"] == "imessage"
         assert recorded["platform_user_id"] == "+15551234567"
@@ -851,7 +851,7 @@ class TestReapAbandonedImessageRegistrations:
             ]
             * 2
         )
-        assert mock_pending_repo.find_older_than.await_args.args == (
+        assert last_await(mock_pending_repo.find_older_than).args == (
             "imessage",
             NOW - IMESSAGE_PENDING_REGISTRATION_TTL,
         )

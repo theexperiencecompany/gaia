@@ -1,3 +1,4 @@
+import type { TaskTemplateResponse } from "@shared/api/generated";
 import type { MetadataRoute } from "next";
 import { SITE_URL } from "@/config/site";
 import { getAllAlternativeSlugs } from "@/features/alternatives/data/alternativesData";
@@ -29,10 +30,10 @@ import {
 import { FEATURES } from "@/features/landing/data/featuresData";
 import { getAllPersonaSlugs } from "@/features/personas/data/personasData";
 import {
-  getAllCommunityWorkflowsServer,
-  getExploreWorkflowsServer,
-} from "@/features/workflows/lib/serverWorkflowsApi";
-import { withoutTemplateCopies } from "@/features/workflows/lib/templateCopies";
+  getCommunityTemplatesServer,
+  getFeaturedTemplatesServer,
+} from "@/features/use-cases/lib/serverTemplatesApi";
+import { withoutTemplateCopies } from "@/features/use-cases/lib/templateCopies";
 import { defaultLocale, locales } from "@/i18n/config";
 import { getAlternates } from "@/i18n/getAlternates";
 import { blogLastModified, getAllBlogPosts } from "@/lib/blog";
@@ -147,48 +148,36 @@ async function getBlogPages(baseUrl: string): Promise<MetadataRoute.Sitemap> {
   }));
 }
 
-/**
- * Explore workflows (GAIA team curated)
- */
-async function getExploreWorkflowPages(
+/** A template's page. */
+const templatePage = (
+  baseUrl: string,
+  template: TaskTemplateResponse,
+  priority: number,
+): MetadataRoute.Sitemap[number] => ({
+  url: `${baseUrl}/use-cases/${template.slug}`,
+  lastModified: new Date(template.published_at),
+  changeFrequency: "weekly",
+  priority,
+});
+
+/** GAIA's own templates. */
+async function getFeaturedTemplatePages(
   baseUrl: string,
 ): Promise<MetadataRoute.Sitemap> {
-  const workflows = await getExploreWorkflowsServer(1000);
-  return workflows.flatMap((wc) =>
-    wc.slug
-      ? [
-          {
-            url: `${baseUrl}/use-cases/${wc.slug}`,
-            lastModified: new Date(wc.created_at),
-            changeFrequency: "weekly" as const,
-            priority: wc.categories?.includes("featured") ? 0.8 : 0.7,
-          },
-        ]
-      : [],
-  );
+  const templates = await getFeaturedTemplatesServer();
+  return templates.map((template) => templatePage(baseUrl, template, 0.8));
 }
 
-/**
- * Community workflows
- */
-async function getCommunityWorkflowPages(
+/** What people published, without copies of GAIA's own. */
+async function getCommunityTemplatePages(
   baseUrl: string,
 ): Promise<MetadataRoute.Sitemap> {
-  const [workflows, templates] = await Promise.all([
-    getAllCommunityWorkflowsServer(),
-    getExploreWorkflowsServer(1000),
+  const [community, featured] = await Promise.all([
+    getCommunityTemplatesServer(),
+    getFeaturedTemplatesServer(),
   ]);
-  return withoutTemplateCopies(workflows, templates).flatMap((workflow) =>
-    workflow.slug
-      ? [
-          {
-            url: `${baseUrl}/use-cases/${workflow.slug}`,
-            lastModified: new Date(workflow.created_at),
-            changeFrequency: "weekly" as const,
-            priority: 0.6,
-          },
-        ]
-      : [],
+  return withoutTemplateCopies(community, featured).map((template) =>
+    templatePage(baseUrl, template, 0.6),
   );
 }
 
@@ -403,9 +392,9 @@ export async function getSitemapEntries(
     case SITEMAP_IDS.BLOG:
       return getBlogPages(baseUrl);
     case SITEMAP_IDS.EXPLORE:
-      return getExploreWorkflowPages(baseUrl);
+      return getFeaturedTemplatePages(baseUrl);
     case SITEMAP_IDS.COMMUNITY:
-      return getCommunityWorkflowPages(baseUrl);
+      return getCommunityTemplatePages(baseUrl);
     case SITEMAP_IDS.INTEGRATIONS:
       return getIntegrationPages(baseUrl);
     case SITEMAP_IDS.COMPARISONS:

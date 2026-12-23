@@ -11,7 +11,7 @@ from sqlalchemy import column, delete, insert, table, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
-from tests.helpers import ensure_postgres_conversation
+from tests.helpers import ensure_postgres_conversation, ensure_postgres_task
 import time_machine
 
 from app.constants.waits import (
@@ -29,27 +29,24 @@ from shared.py.ids import new_object_id
 
 USER = "6812f0b3c9a14e2b7d5a91cc"
 OTHER = "6812f0b3c9a14e2b7d5a91cd"
-TODO_1 = "6812f0b3c9a14e2b7d5a9201"
-TODO_2 = "6812f0b3c9a14e2b7d5a9202"
-WF_1 = "6812f0b3c9a14e2b7d5a9211"
-OTHERS_TODO = "6812f0b3c9a14e2b7d5a9221"
+TASK_1 = "6812f0b3c9a14e2b7d5a9201"
+TASK_2 = "6812f0b3c9a14e2b7d5a9202"
+OTHERS_TASK = "6812f0b3c9a14e2b7d5a9221"
 OTHERS_CHAT = "conv-other"
 #: The chats USER owns: the ones a wait names as its waiter or as the chat a question was asked in.
 USER_CHATS = (
     *(f"conv-{n}" for n in range(5)),
-    "todo-chat",
+    "task-chat",
     "other-chat",
     "old-chat",
     "new-chat",
-    "wf-chat",
+    "own-chat",
 )
 DEFAULT_WAITER = {
     WaiterKind.CHAT: "conv-1",
-    WaiterKind.TODO: TODO_1,
-    WaiterKind.WORKFLOW: WF_1,
+    WaiterKind.TASK: TASK_1,
 }
 CONNECTED = WaitCondition.INTEGRATION_CONNECTED
-CONFIGURED = WaitCondition.WORKFLOW_TRIGGER_CONFIGURED
 
 pytestmark = pytest.mark.usefixtures("pg_engine")
 
@@ -61,20 +58,8 @@ async def repo(make_user: MakeUser, pg_engine: AsyncEngine) -> WaitsRepository:
     for chat in USER_CHATS:
         await ensure_postgres_conversation(pg_engine, chat, USER)
     await ensure_postgres_conversation(pg_engine, OTHERS_CHAT, OTHER)
-    for todo_id, owner in ((TODO_1, USER), (TODO_2, USER), (OTHERS_TODO, OTHER)):
-        await _sql(
-            pg_engine,
-            "INSERT INTO todos (id, user_id, title) VALUES (:id, :user_id, 't')",
-            id=todo_id,
-            user_id=owner,
-        )
-    await _sql(
-        pg_engine,
-        "INSERT INTO workflows (id, user_id, title, trigger_type, delivery)"
-        " VALUES (:id, :user_id, 'Digest', 'manual', 'now')",
-        id=WF_1,
-        user_id=USER,
-    )
+    for task_id, owner in ((TASK_1, USER), (TASK_2, USER), (OTHERS_TASK, OTHER)):
+        await ensure_postgres_task(pg_engine, owner, task_id)
     return WaitsRepository()
 
 
@@ -115,14 +100,14 @@ async def test_a_wait_made_by_create_is_stored_under_its_subject_and_waiter(
         condition=CONNECTED,
         subject_id="gmail",
         subject_name="Gmail",
-        waiter=WaiterKind.TODO,
-        waiter_id=TODO_1,
+        waiter=WaiterKind.TASK,
+        waiter_id=TASK_1,
         created_at=datetime.now(UTC),
     )
 
     created = await repo.create(made)
 
-    assert (created.subject_id, created.waiter_id) == ("gmail", TODO_1)
+    assert (created.subject_id, created.waiter_id) == ("gmail", TASK_1)
     assert [w.id for w in await repo.find_met(USER, CONNECTED, "gmail")] == [created.id]
 
 
@@ -138,13 +123,13 @@ class TestWaitsRepository:
         self, repo: WaitsRepository
     ) -> None:
         before = datetime.now(UTC)
-        await _keep(repo, _key(waiter=WaiterKind.TODO, waiter_id=TODO_1))
+        await _keep(repo, _key(waiter=WaiterKind.TASK, waiter_id=TASK_1))
 
         [taken] = await _take_all(repo)
 
         assert (taken.waiter, taken.waiter_id, taken.stream_id, taken.subject_name) == (
-            WaiterKind.TODO,
-            TODO_1,
+            WaiterKind.TASK,
+            TASK_1,
             "stream-1",
             "Gmail",
         )
@@ -169,15 +154,15 @@ class TestWaitsRepository:
         self, repo: WaitsRepository
     ) -> None:
         await _keep(repo, _key(waiter=WaiterKind.CHAT, waiter_id="conv-1"))
-        await _keep(repo, _key(waiter=WaiterKind.TODO, waiter_id=TODO_1))
-        await _keep(repo, _key(waiter=WaiterKind.WORKFLOW, waiter_id=WF_1))
+        await _keep(repo, _key(waiter=WaiterKind.TASK, waiter_id=TASK_1))
+        await _keep(repo, _key(waiter=WaiterKind.TASK, waiter_id=TASK_2))
 
         found = await repo.find_met(USER, CONNECTED, "gmail")
         found_again = await repo.find_met(USER, CONNECTED, "gmail")
         first = [await repo.claim(w.id, user_id=USER, job_id="job-a") for w in found]
         second = [await repo.claim(w.id, user_id=USER, job_id="job-b") for w in found]
 
-        assert sorted(w.waiter_id for w in found) == sorted(["conv-1", TODO_1, WF_1])
+        assert sorted(w.waiter_id for w in found) == sorted(["conv-1", TASK_1, TASK_2])
         assert sorted(w.id for w in found_again) == sorted(w.id for w in found)
         assert all(w is not None for w in first)
         assert second == [None, None, None]
@@ -239,7 +224,7 @@ class TestWaitsRepository:
     ) -> None:
         await _keep(repo)
         await _keep(repo, _key(subject_id="slack"))
-        await _keep(repo, _key(condition=CONFIGURED, subject_id=WF_1))
+        await _ask(repo)
         await _keep(repo, _key(user_id=OTHER, waiter_id=OTHERS_CHAT))
 
         found = await repo.find_met(USER, CONNECTED, "gmail")
@@ -352,13 +337,13 @@ QUESTION = WaitCondition.QUESTION_ANSWERED
 
 
 async def _ask(
-    repo: WaitsRepository, waiter_id: str = TODO_1, conversation_id: str = "todo-chat"
+    repo: WaitsRepository, waiter_id: str = TASK_1, conversation_id: str = "task-chat"
 ) -> None:
     await repo.keep(
         _key(
             condition=QUESTION,
             subject_id=conversation_id,
-            waiter=WaiterKind.TODO,
+            waiter=WaiterKind.TASK,
             waiter_id=waiter_id,
         ),
         WaitUpdate(subject_name="Share the Hospitality database?", stream_id="stream-1"),
@@ -388,8 +373,8 @@ class TestAQuestionIsAWaitThatLivesThreeDays:
         await _keep(repo)
         await _sql(pg_engine, "UPDATE waits SET created_at = :at", at=datetime.now(UTC) - age)
 
-        waiting = await repo.find_waiting(USER, QUESTION, WaiterKind.TODO, TODO_1)
-        in_its_chat = await repo.find_met(USER, QUESTION, "todo-chat")
+        waiting = await repo.find_waiting(USER, QUESTION, WaiterKind.TASK, TASK_1)
+        in_its_chat = await repo.find_met(USER, QUESTION, "task-chat")
 
         assert (bool(waiting), bool(in_its_chat)) == (open_, open_)
         [connect] = await repo.find_met(USER, CONNECTED, "gmail")
@@ -397,12 +382,12 @@ class TestAQuestionIsAWaitThatLivesThreeDays:
 
     async def test_a_question_is_taken_once(self, repo: WaitsRepository) -> None:
         await _ask(repo)
-        [asked] = await repo.find_waiting(USER, QUESTION, WaiterKind.TODO, TODO_1)
+        [asked] = await repo.find_waiting(USER, QUESTION, WaiterKind.TASK, TASK_1)
 
         first, second = await asyncio.gather(repo.take(asked), repo.take(asked))
 
         assert [taken is not None for taken in (first, second)].count(True) == 1
-        assert await repo.find_met(USER, QUESTION, "todo-chat") == []
+        assert await repo.find_met(USER, QUESTION, "task-chat") == []
 
     async def test_taking_one_question_leaves_another_asked_at_the_same_instant(
         self, repo: WaitsRepository, pg_engine: AsyncEngine
@@ -422,11 +407,11 @@ class TestAQuestionIsAWaitThatLivesThreeDays:
     ) -> None:
         await _ask(repo)
         await _asked_ago(pg_engine, timedelta(minutes=5))
-        [older] = await repo.find_waiting(USER, QUESTION, WaiterKind.TODO, TODO_1)
+        [older] = await repo.find_waiting(USER, QUESTION, WaiterKind.TASK, TASK_1)
         await _ask(repo)
 
         assert await repo.take(older) is None
-        [newer] = await repo.find_waiting(USER, QUESTION, WaiterKind.TODO, TODO_1)
+        [newer] = await repo.find_waiting(USER, QUESTION, WaiterKind.TASK, TASK_1)
         assert newer.id == older.id and newer.created_at > older.created_at
         assert await repo.take(newer) == newer
 
@@ -434,7 +419,7 @@ class TestAQuestionIsAWaitThatLivesThreeDays:
         self, repo: WaitsRepository, pg_engine: AsyncEngine
     ) -> None:
         await _ask(repo)
-        [asked] = await repo.find_waiting(USER, QUESTION, WaiterKind.TODO, TODO_1)
+        [asked] = await repo.find_waiting(USER, QUESTION, WaiterKind.TASK, TASK_1)
 
         assert await repo.take(asked.model_copy(update={"user_id": OTHER})) is None
         expired_at = datetime.now(UTC) - QUESTION_TTL - timedelta(minutes=1)
@@ -448,25 +433,25 @@ class TestAQuestionIsAWaitThatLivesThreeDays:
         await _asked_ago(pg_engine, timedelta(hours=1))
         await _ask(repo, conversation_id="new-chat")
 
-        waiting = await repo.find_waiting(USER, QUESTION, WaiterKind.TODO, TODO_1)
+        waiting = await repo.find_waiting(USER, QUESTION, WaiterKind.TASK, TASK_1)
 
         assert [wait.subject_id for wait in waiting] == ["new-chat", "old-chat"]
 
     async def test_a_kept_question_comes_back_as_asked(self, repo: WaitsRepository) -> None:
         kept = await repo.keep(
-            _key(condition=QUESTION, subject_id="todo-chat", waiter=WaiterKind.TODO),
+            _key(condition=QUESTION, subject_id="task-chat", waiter=WaiterKind.TASK),
             WaitUpdate(subject_name="Which database?", stream_id=None),
         )
 
         assert kept is not None
         assert (kept.subject_name, kept.reply_to) == ("Which database?", None)
-        assert await repo.find_waiting(USER, QUESTION, WaiterKind.TODO, kept.waiter_id) == [kept]
+        assert await repo.find_waiting(USER, QUESTION, WaiterKind.TASK, kept.waiter_id) == [kept]
 
     async def test_a_question_keeps_the_integration_whose_sign_in_it_rides_with(
         self, repo: WaitsRepository
     ) -> None:
         kept = await repo.keep(
-            _key(condition=QUESTION, subject_id="todo-chat", waiter=WaiterKind.TODO),
+            _key(condition=QUESTION, subject_id="task-chat", waiter=WaiterKind.TASK),
             WaitUpdate(
                 subject_name="Connect Notion?", stream_id=None, connects_integration="notion"
             ),
@@ -474,7 +459,7 @@ class TestAQuestionIsAWaitThatLivesThreeDays:
 
         assert kept is not None and kept.connects_integration == "notion"
         again = await repo.keep(
-            _key(condition=QUESTION, subject_id="todo-chat", waiter=WaiterKind.TODO),
+            _key(condition=QUESTION, subject_id="task-chat", waiter=WaiterKind.TASK),
             WaitUpdate(subject_name="Which city?", stream_id=None),
         )
         assert again is not None and again.connects_integration is None
@@ -486,25 +471,25 @@ class TestOpenQuestionsAreFoundByKindAndByTheChatTheyWereSentTo:
     ) -> None:
         await _ask(repo, conversation_id="old-chat")
         await _asked_ago(pg_engine, timedelta(hours=1))
-        await _ask(repo, waiter_id=TODO_2, conversation_id="new-chat")
+        await _ask(repo, waiter_id=TASK_2, conversation_id="new-chat")
         await repo.keep(
-            _key(condition=QUESTION, subject_id="wf-chat", waiter=WaiterKind.WORKFLOW),
+            _key(condition=QUESTION, subject_id="own-chat", waiter=WaiterKind.CHAT),
             WaitUpdate(subject_name="Which sheet?", stream_id=None),
         )
         await _keep(repo)
 
         everything = await repo.find_open(USER, QUESTION)
-        todos = await repo.find_open(USER, QUESTION, waiter=WaiterKind.TODO)
+        tasks = await repo.find_open(USER, QUESTION, waiter=WaiterKind.TASK)
 
-        assert [w.subject_id for w in everything] == ["old-chat", "new-chat", "wf-chat"]
-        assert [w.subject_id for w in todos] == ["old-chat", "new-chat"]
+        assert [w.subject_id for w in everything] == ["old-chat", "new-chat", "own-chat"]
+        assert [w.subject_id for w in tasks] == ["old-chat", "new-chat"]
         assert await repo.find_open(OTHER, QUESTION) == []
 
     async def test_only_a_question_addressed_to_a_chat_is_found_by_it(
         self, repo: WaitsRepository, pg_engine: AsyncEngine
     ) -> None:
         await _ask(repo)
-        await _ask(repo, waiter_id=TODO_2, conversation_id="other-chat")
+        await _ask(repo, waiter_id=TASK_2, conversation_id="other-chat")
         [sent, _unsent] = await repo.find_open(USER, QUESTION)
 
         await repo.address(sent.id, reply_to="telegram:u1")
@@ -517,28 +502,17 @@ class TestOpenQuestionsAreFoundByKindAndByTheChatTheyWereSentTo:
 
 
 class TestASubjectIsStoredInTheColumnOfItsKind:
-    async def test_a_workflow_subject_is_stored_in_the_workflow_column(
-        self, repo: WaitsRepository, pg_engine: AsyncEngine
-    ) -> None:
-        await _keep(repo, _key(condition=CONFIGURED, subject_id=WF_1))
-
-        assert await _sql(
-            pg_engine, "SELECT subject_workflow_id, subject_integration_id FROM waits"
-        ) == [(WF_1, None)]
-        [on_workflow] = await repo.find_met(USER, CONFIGURED, WF_1)
-        assert on_workflow.subject_id == WF_1
-
     async def test_each_kind_of_subject_and_waiter_comes_back_as_the_id_it_was_kept_under(
         self, repo: WaitsRepository
     ) -> None:
-        await _keep(repo, _key(subject_id="slack", waiter=WaiterKind.WORKFLOW))
-        await _keep(repo, _key(condition=QUESTION, subject_id="todo-chat", waiter=WaiterKind.TODO))
+        await _keep(repo, _key(subject_id="slack"))
+        await _keep(repo, _key(condition=QUESTION, subject_id="task-chat", waiter=WaiterKind.TASK))
 
         [connect] = await repo.find_met(USER, CONNECTED, "slack")
-        [question] = await repo.find_met(USER, QUESTION, "todo-chat")
+        [question] = await repo.find_met(USER, QUESTION, "task-chat")
 
-        assert (connect.subject_id, connect.waiter_id) == ("slack", WF_1)
-        assert (question.subject_id, question.waiter_id) == ("todo-chat", TODO_1)
+        assert (connect.subject_id, connect.waiter_id) == ("slack", "conv-1")
+        assert (question.subject_id, question.waiter_id) == ("task-chat", TASK_1)
 
 
 async def _insert_wait(engine: AsyncEngine, **columns: object) -> None:
@@ -563,54 +537,32 @@ class TestAWaitIsTiedToItsParents:
         [
             ("integrations", "integration_id", "gmail", {"subject_integration_id": "gmail"}),
             (
-                "workflows",
-                "id",
-                WF_1,
-                {
-                    "condition": CONFIGURED.value,
-                    "subject_integration_id": None,
-                    "subject_workflow_id": WF_1,
-                },
-            ),
-            (
                 "conversations",
                 "conversation_id",
-                "todo-chat",
+                "task-chat",
                 {
                     "condition": QUESTION.value,
                     "subject_integration_id": None,
-                    "subject_conversation_id": "todo-chat",
+                    "subject_conversation_id": "task-chat",
                 },
             ),
             ("conversations", "conversation_id", "conv-1", {"waiter_conversation_id": "conv-1"}),
             (
-                "todos",
+                "tasks",
                 "id",
-                TODO_1,
+                TASK_1,
                 {
-                    "waiter": WaiterKind.TODO.value,
+                    "waiter": WaiterKind.TASK.value,
                     "waiter_conversation_id": None,
-                    "waiter_todo_id": TODO_1,
-                },
-            ),
-            (
-                "workflows",
-                "id",
-                WF_1,
-                {
-                    "waiter": WaiterKind.WORKFLOW.value,
-                    "waiter_conversation_id": None,
-                    "waiter_workflow_id": WF_1,
+                    "waiter_task_id": TASK_1,
                 },
             ),
         ],
         ids=[
             "subject-integration",
-            "subject-workflow",
             "subject-conversation",
             "waiter-conversation",
-            "waiter-todo",
-            "waiter-workflow",
+            "waiter-task",
         ],
     )
     async def test_deleting_what_a_wait_names_deletes_the_wait(
@@ -641,14 +593,6 @@ class TestAWaitIsTiedToItsParents:
         [
             (
                 {
-                    "condition": CONFIGURED.value,
-                    "subject_integration_id": None,
-                    "subject_workflow_id": WF_1,
-                },
-                "waits_subject_workflow_id_user_id_fkey",
-            ),
-            (
-                {
                     "condition": QUESTION.value,
                     "subject_integration_id": None,
                     "subject_conversation_id": "conv-2",
@@ -658,27 +602,17 @@ class TestAWaitIsTiedToItsParents:
             ({"waiter_conversation_id": "conv-2"}, "waits_waiter_conversation_id_user_id_fkey"),
             (
                 {
-                    "waiter": WaiterKind.TODO.value,
+                    "waiter": WaiterKind.TASK.value,
                     "waiter_conversation_id": None,
-                    "waiter_todo_id": TODO_1,
+                    "waiter_task_id": TASK_1,
                 },
-                "waits_waiter_todo_id_user_id_fkey",
-            ),
-            (
-                {
-                    "waiter": WaiterKind.WORKFLOW.value,
-                    "waiter_conversation_id": None,
-                    "waiter_workflow_id": WF_1,
-                },
-                "waits_waiter_workflow_id_user_id_fkey",
+                "waits_waiter_task_id_user_id_fkey",
             ),
         ],
         ids=[
-            "subject-workflow",
             "subject-conversation",
             "waiter-conversation",
-            "waiter-todo",
-            "waiter-workflow",
+            "waiter-task",
         ],
     )
     async def test_a_wait_cannot_name_another_users_parent(
@@ -705,13 +639,11 @@ class TestAWaitNamesOneSubjectAndOneWaiterOfTheKindItsRowSays:
             {"subject_conversation_id": "conv-2"},
             {"subject_integration_id": None},
             {"condition": QUESTION.value},
-            {"condition": CONFIGURED.value, "subject_workflow_id": WF_1},
         ],
         ids=[
             "two-subjects",
             "no-subject",
             "subject-of-another-condition",
-            "workflow-with-integration",
         ],
     )
     async def test_a_subject_that_is_not_exactly_one_matching_the_condition_is_refused(
@@ -723,9 +655,9 @@ class TestAWaitNamesOneSubjectAndOneWaiterOfTheKindItsRowSays:
     @pytest.mark.parametrize(
         "columns",
         [
-            {"waiter_todo_id": TODO_1},
+            {"waiter_task_id": TASK_1},
             {"waiter_conversation_id": None},
-            {"waiter": WaiterKind.TODO.value},
+            {"waiter": WaiterKind.TASK.value},
         ],
         ids=["two-waiters", "no-waiter", "waiter-of-another-kind"],
     )
@@ -739,7 +671,7 @@ class TestAWaitNamesOneSubjectAndOneWaiterOfTheKindItsRowSays:
 class TestAQuestionIsToldToTheUserOnce:
     async def _queued(self, repo: WaitsRepository, chats: tuple[str, ...] = ("conv-0",)) -> None:
         for n, chat in enumerate(chats):
-            await _ask(repo, waiter_id=(TODO_1, TODO_2)[n], conversation_id=chat)
+            await _ask(repo, waiter_id=(TASK_1, TASK_2)[n], conversation_id=chat)
         for wait in await repo.find_open(USER, QUESTION):
             await repo.queue_announcement(wait)
 
@@ -760,8 +692,8 @@ class TestAQuestionIsToldToTheUserOnce:
             _key(
                 condition=QUESTION,
                 subject_id="conv-0",
-                waiter=WaiterKind.TODO,
-                waiter_id=TODO_1,
+                waiter=WaiterKind.TASK,
+                waiter_id=TASK_1,
             ),
             WaitUpdate(subject_name="Which database, then?", stream_id="stream-2"),
         )
@@ -789,7 +721,7 @@ class TestAQuestionIsToldToTheUserOnce:
         await self._queued(repo)
         await repo.claim_announcements(USER, "batch-1")
 
-        await _ask(repo, waiter_id=TODO_2, conversation_id="conv-1")
+        await _ask(repo, waiter_id=TASK_2, conversation_id="conv-1")
         [late] = [w for w in await repo.find_open(USER, QUESTION) if w.subject_id == "conv-1"]
         await repo.queue_announcement(late)
 
@@ -828,7 +760,7 @@ class TestAQuestionIsToldToTheUserOnce:
     ) -> None:
         await self._queued(repo)
         [held] = await repo.claim_announcements(USER, "batch-1")
-        await _ask(repo, waiter_id=TODO_2, conversation_id="conv-1")
+        await _ask(repo, waiter_id=TASK_2, conversation_id="conv-1")
         [late] = [w for w in await repo.find_open(USER, QUESTION) if w.subject_id == "conv-1"]
         await repo.queue_announcement(late)
 
@@ -867,8 +799,8 @@ class TestAQuestionIsToldToTheUserOnce:
                 user_id=OTHER,
                 condition=QUESTION,
                 subject_id=OTHERS_CHAT,
-                waiter=WaiterKind.TODO,
-                waiter_id=OTHERS_TODO,
+                waiter=WaiterKind.TASK,
+                waiter_id=OTHERS_TASK,
             ),
             WaitUpdate(subject_name="Which one?", stream_id="stream-1"),
         )
@@ -892,7 +824,7 @@ class TestAQuestionIsToldToTheUserOnce:
         )
         assert await repo.claim_announcements(USER, "batch-2") == []
 
-        await _ask(repo, waiter_id=TODO_2, conversation_id="conv-1")
+        await _ask(repo, waiter_id=TASK_2, conversation_id="conv-1")
         [late] = [w for w in await repo.find_open(USER, QUESTION) if w.subject_id == "conv-1"]
         await repo.queue_announcement(late)
 
@@ -946,7 +878,7 @@ class TestAQuestionIsToldToTheUserOnce:
         self, repo: WaitsRepository
     ) -> None:
         await _ask(repo)
-        await _ask(repo, waiter_id=TODO_2, conversation_id="conv-1")
+        await _ask(repo, waiter_id=TASK_2, conversation_id="conv-1")
         first, second = await repo.find_open(USER, QUESTION)
 
         wrong_user = first.model_copy(update={"user_id": OTHER})
@@ -1034,11 +966,11 @@ class TestAQuestionIsToldToTheUserOnce:
         await _sql(
             pg_engine,
             "INSERT INTO pending_brief_items"
-            " (id, user_id, source, todo_id, ask_wait_id, source_title, conversation_id, text)"
-            " VALUES (:id, :user_id, 'ask', :todo, :wait, 'Venue', 'conv-0', 'Which city?')",
+            " (id, user_id, source, task_id, ask_wait_id, source_title, conversation_id, text)"
+            " VALUES (:id, :user_id, 'ask', :task, :wait, 'Venue', 'conv-0', 'Which city?')",
             id=new_object_id(),
             user_id=USER,
-            todo=TODO_1,
+            task=TASK_1,
             wait=asked.id,
         )
 
@@ -1051,7 +983,7 @@ class TestAQuestionIsToldToTheUserOnce:
     ) -> None:
         await self._queued(repo)
         [asked] = await repo.find_open(USER, QUESTION)
-        for source, wait in (("ask", None), ("todo", asked.id)):
+        for source, wait in (("ask", None), ("task", asked.id)):
             with pytest.raises(IntegrityError, match="ask_wait_id_only_from_an_ask"):
                 await _sql(
                     pg_engine,

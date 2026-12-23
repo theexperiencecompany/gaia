@@ -34,6 +34,7 @@ import {
   SOURCE_CONTAINER,
   SOURCE_IMAGE,
   SOURCE_URI_ENV,
+  TOOL_IMAGE,
   TOOL_SERVICE,
 } from "../../src/upgrades/steps/mongo-to-postgres.js";
 import type { UpgradeInstall } from "../../src/upgrades/upgrades.types.js";
@@ -110,14 +111,16 @@ describe("moving a MongoDB-era install's data into PostgreSQL", () => {
     await mongoToPostgres.run(install);
 
     expect(verbs()).toEqual([
+      `pull ${TOOL_IMAGE}`,
       "rm --force",
       "run --detach",
       "exec gaia-selfhost-mongo-source",
       "exec --env",
+      "compose python",
       "compose db-transfer",
       "rm --force",
     ]);
-    const source = calls[1]?.args ?? [];
+    const source = calls[2]?.args ?? [];
     expect(source).toContain(`${LEGACY_MONGO_VOLUME}:/data/db`);
     expect(source).toContain("gaia-selfhost_gaia_network");
     expect(source.at(-1)).toBe(SOURCE_IMAGE);
@@ -137,6 +140,18 @@ describe("moving a MongoDB-era install's data into PostgreSQL", () => {
     );
     expect(transfer?.args).toContain(`${reports}:/var/lib/gaia/upgrade-report`);
     expect(fs.statSync(reports).isDirectory()).toBe(true);
+  });
+
+  it("runs every command in the last build that knew both databases, before this release changes the tables", async () => {
+    await mongoToPostgres.run(install);
+    await mongoToPostgres.verify(install);
+
+    const tools = calls.filter(({ args }) => args[0] === "compose");
+    expect(tools).toHaveLength(3);
+    for (const { env } of tools) {
+      expect(`${env?.GAIA_API_IMAGE}:${env?.GAIA_VERSION}`).toBe(TOOL_IMAGE);
+    }
+    expect(mongoToPostgres.runsBeforeSchema).toBe(true);
   });
 
   it("stops the old release's own MongoDB first, which still holds the volume's lock after the file swap", async () => {

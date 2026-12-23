@@ -23,6 +23,8 @@ MEDIA_TYPE_SHAPE = "^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*$"
 #: An ISO 4217 currency code as the currency CHECK spells it.
 CURRENCY_SHAPE = "^[A-Z]{3}$"
 
+#: A colour as the app writes one, lowercase.
+HEX_COLOR_SHAPE = "^#[0-9a-f]{6}$"
 #: Text a column keeps only when it is not "": absent is None, never "".
 NonBlankStr = Annotated[str, StringConstraints(min_length=1)]
 #: An id in ObjectId format.
@@ -31,6 +33,7 @@ ObjectIdStr = Annotated[str, StringConstraints(pattern=OBJECT_ID_PATTERN.pattern
 UnassignedObjectIdStr = Annotated[
     str, StringConstraints(pattern=f"^(?:{OBJECT_ID_PATTERN.pattern[1:-1]})?$")
 ]
+HexColor = Annotated[str, StringConstraints(pattern=HEX_COLOR_SHAPE)]
 CurrencyCode = Annotated[str, StringConstraints(pattern=CURRENCY_SHAPE)]
 
 

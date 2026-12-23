@@ -18,7 +18,6 @@ export type SendMessageOverrides = Partial<
     | "reply_to_message"
     | "selected_tool"
     | "tool_category"
-    | "selected_workflow"
     | "selected_calendar_event"
   >
 > & {
@@ -91,10 +90,8 @@ export async function sendMessage(
   const fileData = overrides?.files ?? [];
   const replyToMessage = overrides?.reply_to_message ?? null;
   const selectedTool = overrides?.selected_tool ?? null;
-  const selectedWorkflow = overrides?.selected_workflow ?? null;
   const selectedCalendarEvent = overrides?.selected_calendar_event ?? null;
-  const hasSelection =
-    selectedTool || selectedWorkflow || selectedCalendarEvent;
+  const hasSelection = selectedTool || selectedCalendarEvent;
   if (!text && fileData.length === 0 && !hasSelection) return;
 
   trackFirstMessageMilestone();
@@ -108,7 +105,6 @@ export async function sendMessage(
       file_ids: fileData.map((file) => file.fileId),
       selected_tool: selectedTool,
       tool_category: overrides?.tool_category ?? null,
-      selected_workflow: selectedWorkflow,
       selected_calendar_event: selectedCalendarEvent,
     },
     fileData,

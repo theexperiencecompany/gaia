@@ -50,7 +50,7 @@ class ExecuteGrant(SandboxRunGrant):
     model_config = ConfigDict(extra="forbid")
 
     stream_id: str | None = None
-    workflow_id: str | None = None
+    task_run_id: str | None = None
     # The agent scope the call belongs to; None is the executor.
     subagent_id: str | None = None
     # Which sandbox instance the token was minted for — audit correlation; the

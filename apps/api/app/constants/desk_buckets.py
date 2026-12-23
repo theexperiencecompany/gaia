@@ -2,7 +2,7 @@
 
 JEV answers each judgment as P(true). Code reads it on three bands, yes above 0.7, no
 under 0.3 and unsure between, and the decision table in email_verdict turns the bands
-into a bucket and a gate skip. reply files a sub-todo and a draft, act an action sub-todo
+into a bucket and a gate skip. reply files a subtask and a draft, act an action subtask
 due on the email's deadline, fyi a briefing line, and junk is only counted.
 """
 

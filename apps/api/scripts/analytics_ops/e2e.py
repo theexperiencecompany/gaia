@@ -27,7 +27,6 @@ import redis
 from app.config.settings import settings
 from app.constants.chat import ConversationSource
 from app.db.repositories.analytics_ground_truth import analytics_ground_truth
-from app.models.chat_models import SystemPurpose
 from app.workers.config.worker_settings import WorkerSettings
 from shared.py.analytics import is_user_id
 from shared.py.analytics.catalog import CATALOG
@@ -76,11 +75,7 @@ from shared.py.analytics.catalog.short_links import (
     ShortLinkRevoked,
     ShortLinkRotated,
 )
-from shared.py.analytics.catalog.todos import TodosCreated
-from shared.py.analytics.catalog.workflows import (
-    WorkflowCreated,
-    WorkflowExecuted,
-)
+from shared.py.analytics.catalog.tasks import TaskCreated, TaskRan, TaskUpdated
 from shared.py.analytics.context import POSTHOG_SESSION_PROPERTY
 
 from . import e2e_journeys as journeys
@@ -109,10 +104,9 @@ WORKER_POLL_INTERVAL_S = 1.0
 BROWSER = Attribution(actor=Actor.USER, trigger=Trigger.INTERACTIVE, surface=EntrySurface.WEB)
 WEBHOOK = Attribution(actor=Actor.AGENT, trigger=Trigger.WEBHOOK, surface=EntrySurface.WORKER)
 BOT = Attribution(actor=Actor.USER, trigger=Trigger.INTERACTIVE, surface=EntrySurface.BOT)
-# Which conversation a conversation_created belongs to: a user's turn, onboarding's, or a workflow run's.
+# Which conversation a conversation_created belongs to: a user's turn or onboarding's.
 NOT_SYSTEM = ("is_system_generated", False)
 NO_SYSTEM_PURPOSE = ("system_purpose", None)
-WORKFLOW_EXECUTION_PURPOSE = SystemPurpose.WORKFLOW_EXECUTION.value
 # The agent acting inside the run tree a user's request started.
 BROWSER_AGENT = BROWSER.model_copy(update={"actor": Actor.AGENT})
 
@@ -197,17 +191,10 @@ def _agent_turn(attribution: Attribution, in_session: bool, source: str) -> tupl
     )
 
 
-def _workflow_run() -> tuple[Expect, ...]:
-    """Return what the worker's run of a manual workflow emits: its own conversation and a background run."""
-    surface = (("surface", BROWSER_AGENT.surface.value),)
-    run = (*surface, ("mode", "background"))
+def _background_run() -> tuple[Expect, ...]:
+    """Return what the worker's run of a task the user started emits."""
+    run = (("surface", BROWSER_AGENT.surface.value), ("mode", "background"))
     return (
-        Expect(
-            ChatConversationCreated.event,
-            BROWSER_AGENT,
-            True,
-            (*surface, ("system_purpose", WORKFLOW_EXECUTION_PURPOSE)),
-        ),
         Expect(AgentRunStarted.event, BROWSER_AGENT, True, run),
         Expect(AgentRunCompleted.event, BROWSER_AGENT, True, run),
     )
@@ -273,12 +260,12 @@ def build_journeys(transcript: Path) -> list[Journey]:
             ),
         ),
         Journey(
-            "workflow",
-            journeys.workflow,
+            "task run",
+            journeys.task_run,
             (
-                Expect(WorkflowCreated.event, BROWSER, True),
-                Expect(WorkflowExecuted.event, BROWSER, True),
-                *_workflow_run(),
+                Expect(TaskCreated.event, BROWSER, True, (("assignee", "gaia"),)),
+                Expect(TaskRan.event, BROWSER, True, (("trigger_type", "manual"),)),
+                *_background_run(),
             ),
         ),
         Journey(
@@ -301,7 +288,9 @@ def build_journeys(transcript: Path) -> list[Journey]:
             "briefs off guard",
             journeys.briefs_off_guard,
             (
-                Expect(WorkflowCreated.event, BROWSER, True),
+                Expect(TaskCreated.event, BROWSER, True, (("assignee", "gaia"),)),
+                # Moving it off the brief is an edit of the task.
+                Expect(TaskUpdated.event, BROWSER, True),
                 Expect(
                     SettingsBriefsOffBlocked.event,
                     BROWSER,
@@ -337,8 +326,8 @@ def build_journeys(transcript: Path) -> list[Journey]:
             "link share",
             journeys.link_share,
             (
-                # The todo it shares is created by the journey itself.
-                Expect(TodosCreated.event, BROWSER, True),
+                # The task it shares is created by the journey itself.
+                Expect(TaskCreated.event, BROWSER, True, (("assignee", "user"),)),
                 Expect(
                     ShortLinkCreated.event,
                     None,
@@ -538,7 +527,7 @@ def judge(
     ] + [
         f"unexpected {name} x{count} on another distinct_id {distinct_id!r}"
         for name, distinct_id, count in strays
-        # Another user's own work on a shared stack (a queued reminder, a workflow) is attributed right.
+        # Another user's own work on a shared stack (a reminder, a task) is attributed right.
         if not is_user_id(str(distinct_id))
     ]
     if stray_failures:
@@ -565,7 +554,7 @@ def wait_for_worker(
     timeout_s: float = WORKER_READY_TIMEOUT_S,
     poll_s: float = WORKER_POLL_INTERVAL_S,
 ) -> None:
-    """Wait for this host's ARQ worker health key; exit naming it, since without the API's queue workers the workflow never runs."""
+    """Wait for this host's ARQ worker health key; exit naming it, since without the API's queue workers the task never runs."""
     key = WorkerSettings.health_check_key
     deadline = time.monotonic() + timeout_s
     while not client.exists(key):

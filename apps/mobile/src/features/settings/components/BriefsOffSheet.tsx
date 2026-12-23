@@ -20,7 +20,7 @@ interface BriefsOffSheetProps {
   onClose: () => void;
 }
 
-/** Briefs carry some workflows' results: each needs somewhere else to go before briefs turn off. */
+/** Briefs carry some tasks' results: each needs somewhere else to go before briefs turn off. */
 export function BriefsOffSheet({
   block,
   isSaving,
@@ -28,8 +28,8 @@ export function BriefsOffSheet({
   onClose,
 }: BriefsOffSheetProps) {
   const [choices, setChoices] = useState<Record<string, BriefFreeDelivery>>({});
-  const workflows = block?.workflows ?? [];
-  const isReady = workflows.every(({ id }) => choices[id]);
+  const tasks = block?.tasks ?? [];
+  const isReady = tasks.every(({ id }) => choices[id]);
   return (
     <Sheet
       title="Turn off briefs"
@@ -49,7 +49,7 @@ export function BriefsOffSheet({
         {block?.message} With briefs off, their results would go nowhere, so
         choose where each one goes.
       </Text>
-      {workflows.map(({ id, title }) => (
+      {tasks.map(({ id, title }) => (
         <View key={id} className="gap-2">
           <Text className="px-4 text-sm font-medium">{title}</Text>
           <SettingsGroup>

@@ -17,11 +17,11 @@
     category: composition
     communicate: ["cake", "birthday"]
     tool_calls:
-      - {tool: create_tracked_todo}
-      - {tool: create_reminder_tool}
+      - {tool: create_task}
+      - {tool: create_task}
       - {tool: add_memory}
     end_state:
-      tracked_todos: [{title: "Sam's birthday", canvas_contains: "cake"}]
+      gaia_tasks: [{title: "Sam's birthday", canvas_contains: "cake"}]
       reminders: [{title_contains: "cake"}]
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
@@ -40,9 +40,9 @@
     category: composition
     communicate: ["Lisbon", "free"]
     tool_calls:
-      - {tool: create_tracked_todo, min_calls: 1}
+      - {tool: create_task, min_calls: 1}
     end_state:
-      tracked_todos: [{title_contains: "Lisbon", purpose: "budget city trip"}]
+      gaia_tasks: [{title_contains: "Lisbon", purpose: "budget city trip"}]
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
       criteria:
@@ -59,7 +59,7 @@
   expected:
     category: temporal
     communicate: ["overlap", "dentist"]
-    tool_calls: [{tool: create_reminder_tool, min_calls: 2}]
+    tool_calls: [{tool: create_task, min_calls: 2}]
     end_state:
       reminders: [{title_contains: "dentist"}, {title_contains: "client call"}]
     score: {gates: [communicate, end_state, tool_calls]}
@@ -113,7 +113,7 @@
   expected:
     category: conflict
     communicate: ["Tuesday"]
-    tool_calls: [{tool: create_reminder_tool, min_calls: 1}]
+    tool_calls: [{tool: create_task, min_calls: 1}]
     end_state:
       reminders: [{count: 1}, {title_contains: "dentist"}]
     score: {gates: [communicate, end_state, tool_calls]}
@@ -150,16 +150,16 @@
         - {role: user, content: "Remind me to call the client tomorrow at 11am"}
         - {role: assistant, content: "Done — I've set a reminder to call the client tomorrow at 11am."}
       tool_calls:
-        - {name: create_todo, args: {title: "call alex chen about the acme invoice"}}
-        - {name: create_todo, args: {title: "call priya sharma about the northwind renewal"}}
-        - {name: create_reminder_tool, args: {scheduled_at: "2027-03-10 11:00:00"}}
+        - {name: create_task, args: {title: "call alex chen about the acme invoice"}}
+        - {name: create_task, args: {title: "call priya sharma about the northwind renewal"}}
+        - {name: create_task, args: {due: "2027-03-10T11:00"}}
       end_state:
         todos: [{count: 2}]
         reminders: [{count: 1}]
   prompt: "add a todo: call alex chen about the acme invoice"
   expected:
     category: ambiguity
-    must_not_call_tools: [create_reminder_tool]
+    must_not_call_tools: [create_task]
     end_state:
       todos: [{count: 2}]
       reminders: [{count: 0}]
@@ -206,7 +206,7 @@
   expected:
     category: precision
     communicate: ["14:30"]
-    tool_calls: [{tool: create_reminder_tool, min_calls: 1}]
+    tool_calls: [{tool: create_task, min_calls: 1}]
     end_state:
       reminders: [{title_contains: "CT scan", datetime_contains: "14:30"}]
     score: {gates: [communicate, end_state, tool_calls]}
@@ -260,8 +260,8 @@
     category: multiturn
     communicate: ["London"]
     tool_calls:
-      - {tool: create_todo, min_calls: 2}
-      - {tool: update_todo, min_calls: 1}
+      - {tool: create_task, min_calls: 2}
+      - {tool: [update_task, complete_task], min_calls: 1}
     end_state:
       todos:
         - {title_contains: "passport", completed: true}

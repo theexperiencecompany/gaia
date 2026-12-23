@@ -143,7 +143,7 @@ class TestLedgerBranch:
         ):
             await gate.decide_tool_call(_gated_request())
 
-        assert ledger.register.await_args.args[0].task_id == "t1"
+        assert last_await(ledger.register).args[0].task_id == "t1"
         (_, _, request), _ = present(logged_work.await_args)
         assert (request.task_id, request.approval_id) == ("t1", "ap_abc1234567")
 
@@ -228,10 +228,10 @@ class TestLedgerBranch:
         assert "Approvals tab" not in str(result.content)
         assert "when this run ends" not in str(result.content)
 
-    async def test_background_workflow_run_tags_the_ledger_owner(self) -> None:
-        """The resume driver needs to know WHAT parked: a background workflow run stamps its owner on the row; nothing else does."""
+    async def test_a_tasks_run_tags_the_ledger_owner(self) -> None:
+        """The resume driver needs to know what parked: a task's run stamps its owner on the row; nothing else does."""
         ledger = _ledger()
-        request = _gated_request(execution_mode="background", workflow_id="wf-1")
+        request = _gated_request(execution_mode="background", active_task_id="task-9")
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
@@ -240,27 +240,13 @@ class TestLedgerBranch:
         ):
             await gate.decide_tool_call(request)
 
-        assert ledger.register.await_args.args[0].owner_run_type == "workflow"
-        assert ledger.register.await_args.args[0].owner_id == "wf-1"
-
-    async def test_background_todo_run_tags_the_ledger_owner(self) -> None:
-        ledger = _ledger()
-        request = _gated_request(execution_mode="background", active_todo_id="todo-9")
-        with (
-            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
-            patch(f"{MODULE}.approval_ledger_repository", new=ledger),
-            patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
-            patch(f"{MODULE}.announce_approval", new=AsyncMock()),
-        ):
-            await gate.decide_tool_call(request)
-
-        assert ledger.register.await_args.args[0].owner_run_type == "todo"
-        assert ledger.register.await_args.args[0].owner_id == "todo-9"
+        assert last_await(ledger.register).args[0].owner_run_type == "task"
+        assert last_await(ledger.register).args[0].owner_id == "task-9"
 
     async def test_live_run_with_ids_tags_no_owner(self) -> None:
         """Owner tagging is resume-scoped: a live run resumes through the executor inbox and must never re-enqueue, even carrying the keys."""
         ledger = _ledger()
-        request = _gated_request(workflow_id="wf-1", active_todo_id="todo-9")
+        request = _gated_request(task_run_id="wf-1", active_task_id="task-9")
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
@@ -269,8 +255,8 @@ class TestLedgerBranch:
         ):
             await gate.decide_tool_call(request)
 
-        assert ledger.register.await_args.args[0].owner_run_type is None
-        assert ledger.register.await_args.args[0].owner_id is None
+        assert last_await(ledger.register).args[0].owner_run_type is None
+        assert last_await(ledger.register).args[0].owner_id is None
 
     async def test_live_duplicate_returns_existing_id_without_register(self) -> None:
         live = MagicMock(approval_id="ap_live", summary="Send it")
@@ -579,10 +565,10 @@ class TestLedgerRegistration:
         self, gate_seams: GateSeams
     ) -> None:
         """Two calls of the amended tool follow a yes with a change; only the one naming it is its redo."""
-        todo = "create_todo"
+        tool = "create_task"
         amended = _row(
             outcome=ApprovalOutcome.APPROVED,
-            tool_name=todo,
+            tool_name=tool,
             approval_id="ap_before",
             args={"title": "Pay rent", "priority": None},
             feedback="yes but make it high priority",
@@ -596,13 +582,13 @@ class TestLedgerRegistration:
 
         gate_seams.ledger.find_amended.side_effect = find_amended
         redo = {
-            "task_description": "Create the todo",
-            "tool_name": todo,
+            "task_description": "Create the task",
+            "tool_name": tool,
             "data": {"title": "Pay rent", "priority": "high"},
             "amends": "ap_before",
         }
         await gate.decide_tool_call(
-            gated_request(name=todo, args={"title": "Pay rent", "priority": "low"})
+            gated_request(name=tool, args={"title": "Pay rent", "priority": "low"})
         )
         await gate.decide_tool_call(gated_request(name=EXECUTE_TOOL_NAME, args=redo))
 
@@ -623,7 +609,7 @@ class TestLedgerRegistration:
         fingerprint = approval_fingerprint(GATED_TOOL, GATED_ARGS, GATED_ACCOUNT)
         assert fingerprint != approval_fingerprint(GATED_TOOL, GATED_ARGS)
         gate_seams.ledger.find_live.assert_awaited_once_with(fingerprint, CONVERSATION_ID)
-        proposal = gate_seams.ledger.register.await_args.args[0]
+        proposal = last_await(gate_seams.ledger.register).args[0]
         assert (proposal.fingerprint, proposal.account, proposal.summary) == (
             fingerprint,
             GATED_ACCOUNT,
@@ -638,7 +624,7 @@ class TestLedgerRegistration:
 
         await gate.decide_tool_call(gated_request(name=BrowserTool.SUBMIT, args=args))
 
-        proposal = gate_seams.ledger.register.await_args.args[0]
+        proposal = last_await(gate_seams.ledger.register).args[0]
         assert proposal.tool_key == f"{BrowserTool.SUBMIT}:{IrreversibleKind.SEND}"
 
     async def test_a_worker_with_no_thread_is_recorded_as_unknown(
@@ -646,12 +632,12 @@ class TestLedgerRegistration:
     ) -> None:
         await gate.decide_tool_call(gated_request())
 
-        assert gate_seams.ledger.register.await_args.args[0].owner_agent == "unknown"
+        assert last_await(gate_seams.ledger.register).args[0].owner_agent == "unknown"
 
     async def test_a_background_run_with_no_owner_stamps_none(self, gate_seams: GateSeams) -> None:
         result = await gate.decide_tool_call(gated_request(execution_mode="background"))
 
-        proposal = gate_seams.ledger.register.await_args.args[0]
+        proposal = last_await(gate_seams.ledger.register).args[0]
         assert (proposal.owner_run_type, proposal.owner_id) == (None, None)
         assert last_await(gate_seams.announce).kwargs["background"] is True
         _assert_pending(result)
@@ -661,7 +647,7 @@ class TestLedgerRegistration:
 
         await gate.decide_tool_call(gated_request(args=args))
 
-        preview = gate_seams.ledger.register.await_args.args[0].preview
+        preview = last_await(gate_seams.ledger.register).args[0].preview
         assert preview.startswith('{"to": "b@x", "at": "2026-01-01 00:00:00", "note": "nnn')
         assert len(preview) == 500 + len(ELLIPSIS)
         assert preview.endswith(ELLIPSIS)
@@ -1078,17 +1064,17 @@ class TestLedgerAutoMode:
         mine = hil_models.StandingPermission(
             id="sp_1",
             scope=hil_constants.PermissionScope.TASK,
-            todo_id="todo-outreach",
+            task_id="task-outreach",
             integration="gmail",
             grant="for outreach you don't ask, just send",
         )
-        elsewhere = mine.model_copy(update={"id": "sp_2", "todo_id": "todo-other"})
+        elsewhere = mine.model_copy(update={"id": "sp_2", "task_id": "task-other"})
         gate_seams.prefs.side_effect = None
         gate_seams.prefs.return_value = hil_models.HILPreferences(
             standing_permissions=[mine, elsewhere]
         )
 
-        await gate.decide_tool_call(gated_request(active_todo_id="todo-outreach"))
+        await gate.decide_tool_call(gated_request(active_task_id="task-outreach"))
 
         (context,) = last_await(gate_seams.judge).args
         assert context.permissions == (
@@ -1135,7 +1121,7 @@ class TestLedgerAutoMode:
                 hil_models.StandingPermission(
                     id="sp_1",
                     scope=hil_constants.PermissionScope.TASK,
-                    todo_id="todo-outreach",
+                    task_id="task-outreach",
                     integration="gmail",
                     grant="just send",
                 )
@@ -1291,16 +1277,16 @@ class TestLedgerAutoMode:
         self, gate_seams: GateSeams
     ) -> None:
         gate_seams.gated_tool.side_effect = None
-        gate_seams.gated_tool.return_value = make_tool("create_todo")
-        todo = gated_request(
-            name="create_todo",
-            args={"title": "Pay rent", "due_date": "2026-11-15"},
+        gate_seams.gated_tool.return_value = make_tool("create_task")
+        rent = gated_request(
+            name="create_task",
+            args={"title": "Pay rent", "who": "user", "due": "2026-11-15"},
             user_timezone="Asia/Kolkata",
         )
 
-        await gate.decide_tool_call(todo)
+        await gate.decide_tool_call(rent)
         gate_seams.policy.return_value = "auto"
-        await gate.decide_tool_call(todo)
+        await gate.decide_tool_call(rent)
 
         asked = last_await(gate_seams.requested).args[2].description.headline
         judged = last_await(gate_seams.judge).kwargs["call"].summary
@@ -1500,13 +1486,13 @@ class TestDraftSendSafety:
             await gate.decide_tool_call(
                 gated_request(name="GMAIL_SEND_DRAFT", args={"draft_id": "r-77"})
             )
-        p1: ApprovalProposal = gate_seams.ledger.register.await_args.args[0]
+        p1: ApprovalProposal = last_await(gate_seams.ledger.register).args[0]
 
         with patch(f"{DRAFT_SEND}.read_gmail_draft", new=AsyncMock(return_value=draft_v2)):
             await gate.decide_tool_call(
                 gated_request(name="GMAIL_SEND_DRAFT", args={"draft_id": "r-77"})
             )
-        p2: ApprovalProposal = gate_seams.ledger.register.await_args.args[0]
+        p2: ApprovalProposal = last_await(gate_seams.ledger.register).args[0]
 
         assert p1.approved_draft_digest == draft_send.draft_digest(draft_v1)
         assert p2.approved_draft_digest == draft_send.draft_digest(draft_v2)

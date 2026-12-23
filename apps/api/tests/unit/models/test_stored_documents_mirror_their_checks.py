@@ -12,7 +12,6 @@ from pydantic import ValidationError
 import pytest
 
 from app.agents.skills.models import Skill
-from app.constants.workflows import WorkflowDelivery
 from app.models.integration_models import (
     Integration,
     IntegrationAccount,
@@ -27,42 +26,13 @@ from app.models.notification.notification_models import (
     NotificationSourceEnum,
     NotificationStatus,
 )
-from app.models.reminder_models import ReminderDocument
 from app.models.short_link_models import DeletedTarget, ShortLinkTargetType
-from app.models.todo_models import InboxDeskState, SubTask, TodoDocument
-from app.models.workflow_execution_models import WorkflowExecutionDocument
-from app.models.workflow_models import WorkflowDocument, WorkflowStep
+from app.models.todo_card_models import SubTask
+from app.models.workflow_models import WorkflowStep
 from tests.helpers import value_error_match
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 OWNER = "6b186d3621a7b3e563cbd586"
-
-
-def _workflow(**fields: Any) -> WorkflowDocument:
-    return WorkflowDocument.model_validate(
-        {
-            "user_id": OWNER,
-            "title": "t",
-            "description": "d",
-            "trigger_config": {"type": "manual"},
-            "steps": [],
-            "delivery": WorkflowDelivery.NOW,
-            **fields,
-        }
-    )
-
-
-def _execution(**fields: Any) -> WorkflowExecutionDocument:
-    return WorkflowExecutionDocument.model_validate(
-        {
-            "execution_id": "e",
-            "workflow_id": "w",
-            "user_id": OWNER,
-            "status": "running",
-            "started_at": NOW,
-            **fields,
-        }
-    )
 
 
 def _notification(**fields: Any) -> NotificationRecord:
@@ -88,124 +58,8 @@ def _step(step_id: str) -> WorkflowStep:
     return WorkflowStep(id=step_id, title="t", description="d", category="general")
 
 
-def test_a_todo_is_completed_exactly_when_it_has_a_completion_time() -> None:
-    together = value_error_match("completed and completed_at are set together")
-    with pytest.raises(ValidationError, match=together):
-        TodoDocument(user_id=OWNER, title="t", completed=True)
-    with pytest.raises(ValidationError, match=together):
-        TodoDocument(user_id=OWNER, title="t", completed_at=NOW)
-    assert TodoDocument(user_id=OWNER, title="t", completed=True, completed_at=NOW).completed
-
-
-def test_a_todo_pause_time_needs_a_pause_reason() -> None:
-    with pytest.raises(
-        ValidationError,
-        match=value_error_match("paused_at belongs to a system pause with a pause_reason"),
-    ):
-        TodoDocument(user_id=OWNER, title="t", paused_at=NOW)
-
-
-def test_a_todo_lists_each_subtask_once() -> None:
-    twice = [SubTask(id="a", title="x"), SubTask(id="a", title="y")]
-    with pytest.raises(
-        ValidationError,
-        match=value_error_match("a todo lists each subtask and each watch once, by id"),
-    ):
-        TodoDocument(user_id=OWNER, title="t", subtasks=twice)
-
-
 def test_a_subtask_made_without_an_id_is_given_one() -> None:
     assert SubTask(title="x").id
-
-
-def test_an_inbox_desk_with_no_progress_is_no_desk() -> None:
-    assert TodoDocument(user_id=OWNER, title="t", inbox_desk=InboxDeskState()).inbox_desk is None
-
-
-def test_a_reminder_pause_time_belongs_to_a_paused_reminder() -> None:
-    fields: dict[str, Any] = {
-        "user_id": OWNER,
-        "payload": {"title": "x", "body": "y"},
-        "paused_at": NOW,
-    }
-    with pytest.raises(
-        ValidationError,
-        match=value_error_match("paused_at is set only while the reminder is paused"),
-    ):
-        ReminderDocument.model_validate(fields)
-    assert ReminderDocument.model_validate({**fields, "status": "paused"}).paused_at == NOW
-
-
-def test_a_workflow_that_is_on_has_no_deactivation_time() -> None:
-    with pytest.raises(ValidationError):
-        _workflow(activated=True, deactivated_at=NOW)
-
-
-def test_an_explore_template_is_never_activated() -> None:
-    with pytest.raises(ValidationError):
-        _workflow(is_explore=True, activated=True)
-
-
-def test_only_an_explore_template_has_no_owner() -> None:
-    with pytest.raises(ValidationError):
-        _workflow(user_id=None)
-    assert _workflow(user_id=None, is_explore=True, activated=False).user_id is None
-
-
-def test_a_workflow_lists_each_step_once() -> None:
-    with pytest.raises(ValidationError):
-        _workflow(steps=[_step("s1"), _step("s1")])
-
-
-def test_a_workflow_names_only_a_registered_trigger() -> None:
-    with pytest.raises(ValidationError):
-        _workflow(trigger_config={"type": "integration", "trigger_name": "no_such_trigger"})
-
-
-def test_a_run_has_no_completion_time_exactly_while_it_runs() -> None:
-    with pytest.raises(
-        ValidationError,
-        match=value_error_match("a run has no completed_at exactly while it is running"),
-    ):
-        _execution(status="running", completed_at=NOW)
-    with pytest.raises(
-        ValidationError,
-        match=value_error_match("a run has no completed_at exactly while it is running"),
-    ):
-        _execution(status="success")
-
-
-def test_a_run_has_an_end_reason_exactly_when_it_neither_runs_nor_succeeded() -> None:
-    reason = "a run has an end_reason exactly when it neither runs nor succeeded"
-    with pytest.raises(ValidationError, match=value_error_match(reason)):
-        _execution(status="success", completed_at=NOW, end_reason="agent_error")
-    with pytest.raises(ValidationError, match=value_error_match(reason)):
-        _execution(status="failed", completed_at=NOW)
-
-
-def test_a_skip_reason_belongs_to_a_skipped_run_and_only_to_one() -> None:
-    reason = "a skip reason belongs to a skipped run, and only to one"
-    with pytest.raises(ValidationError, match=value_error_match(reason)):
-        _execution(status="failed", completed_at=NOW, end_reason="overlapped")
-    with pytest.raises(ValidationError, match=value_error_match(reason)):
-        _execution(status="skipped", completed_at=NOW, end_reason="agent_error")
-
-
-def test_a_skipped_run_ends_when_it_started() -> None:
-    with pytest.raises(
-        ValidationError,
-        match=value_error_match("a skipped run never ran, so it ends when it started"),
-    ):
-        _execution(
-            status="skipped",
-            completed_at=datetime(2026, 1, 2, tzinfo=UTC),
-            end_reason="overlapped",
-        )
-
-
-def test_a_run_names_one_of_the_trigger_kinds() -> None:
-    with pytest.raises(ValidationError):
-        _execution(trigger_type="gmail_new_message")
 
 
 def test_a_deleted_target_keeps_a_path_only_for_a_workspace_file() -> None:

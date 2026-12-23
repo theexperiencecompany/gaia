@@ -341,8 +341,8 @@ class Settings(BrowserHostSettings):
     # hardcodes production's server ids too (app/constants/mcp.py).
     COMPOSIO_MCP_SERVER_OVERRIDES: dict[str, str] = Field(default_factory=dict)
 
-    # Deletes a workflow conversation's LangGraph checkpoint threads before every
-    # run, so run N stops replaying runs 1..N-1 (one production workflow held
+    # Deletes a task conversation's LangGraph checkpoint threads before every
+    # run, so run N stops replaying runs 1..N-1 (one production task held
     # 1.39 MB across three threads). Kill switch: set false to disable without a deploy.
     WORKFLOW_THREAD_RESET_ENABLED: bool = True
 
@@ -411,7 +411,7 @@ class Settings(BrowserHostSettings):
     SANDBOX_EXECUTE_CALLBACK_URL: str | None = None
     # Sandbox run events (hooks POSTing to /api/v1/lab/events); must be reachable
     # from the E2B sandbox, so the public API base in prod. Unset = bash
-    # run_todo_id refuses to launch, since the run could never report back.
+    # task_id refuses to launch, since the run could never report back.
     SANDBOX_LAB_EVENTS_CALLBACK_URL: str | None = None
     # The same receiver as a self-host local sandbox container reaches it: the
     # proxy's published port on the host gateway. Set by docker-compose.sandbox.yml.

@@ -86,17 +86,17 @@ class BuiltinOverlap(NamedTuple):
 
 
 #: Built-ins the manifest must spell out when one of these providers is
-#: connected — left implicit, an executor once filed 8 GAIA todos as
+#: connected — left implicit, an executor once filed 8 GAIA tasks as
 #: "8 tasks created (Todoist)".
 BUILTIN_CAPABILITY_OVERLAPS: Final[tuple[BuiltinOverlap, ...]] = (
     BuiltinOverlap(
-        subagent_id="todos",
-        description="Todos: GAIA's own todo list",
+        subagent_id="tasks",
+        description="Tasks: GAIA's own tasks and reminders",
         provider_ids=frozenset({"todoist", "googletasks"}),
     ),
 )
 
-#: Renders to ``- Todos: GAIA's own todo list, not Todoist (todos)``.
+#: Renders to ``- Tasks: GAIA's own tasks and reminders, not Todoist (tasks)``.
 BUILTIN_OVERLAP_LINE: Final[str] = "- {description}, not {providers} ({subagent_id})"
 
 #: The activation variant of the header above. Same guarantee (call the tool even
@@ -110,7 +110,7 @@ EXECUTOR_ACTIVATION_CONNECTED_INTEGRATIONS_HEADER = (
     "call activate_integration on it: that call is what shows the user the connect card. "
     "Telling the user to connect WITHOUT calling it leaves them hunting for a button that was "
     "never rendered. An app you have no id for is added with connect_integration (skill "
-    "gaia-integrations). Built-in integrations (reminders, todos, gaia_knowledge_guide, docgen) "
+    "gaia-integrations). Built-in integrations (tasks, gaia_knowledge_guide, docgen) "
     "are always available and are not listed here:"
 )
 

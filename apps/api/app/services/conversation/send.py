@@ -119,7 +119,6 @@ async def send_message(
         files=tuple(files),
         selected_tool=body.selected_tool,
         tool_category=body.tool_category,
-        selected_workflow=body.selected_workflow,
         selected_calendar_event=body.selected_calendar_event,
         reply_to_message=reply_to_message,
         posthog_session_id=_posthog_session_id(),

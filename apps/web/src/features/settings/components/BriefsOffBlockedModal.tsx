@@ -6,7 +6,7 @@ import type { BriefsOffBlock } from "@shared/settings";
 import { useState } from "react";
 import { modalVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { DeliverySegments } from "@/features/workflows/components/DeliverySegments";
+import { DeliverySegments } from "@/features/settings/components/DeliverySegments";
 
 interface BriefsOffBlockedModalProps {
   block: BriefsOffBlock | null;
@@ -16,7 +16,7 @@ interface BriefsOffBlockedModalProps {
 }
 
 /**
- * Shown when turning briefs off was refused because workflows still deliver
+ * Shown when turning briefs off was refused because tasks still deliver
  * to the brief. Each one gets a new delivery here; briefs turn off only once
  * none is left on the brief, and cancelling changes nothing.
  */
@@ -57,11 +57,11 @@ function BriefsOffChoices({
   onCancel,
 }: BriefsOffBlockedModalProps & { block: BriefsOffBlock }) {
   const [choices, setChoices] = useState<Record<string, BriefFreeDelivery>>({});
-  const unchosen = block.workflows.filter((w) => !choices[w.id]).length;
+  const unchosen = block.tasks.filter((task) => !choices[task.id]).length;
 
   const setAllToNow = () =>
     setChoices(
-      Object.fromEntries(block.workflows.map((w) => [w.id, "now" as const])),
+      Object.fromEntries(block.tasks.map((task) => [task.id, "now" as const])),
     );
 
   return (
@@ -88,22 +88,22 @@ function BriefsOffChoices({
           </GaiaButton>
         </div>
         <ul className="flex flex-col gap-2">
-          {block.workflows.map((workflow) => (
+          {block.tasks.map((task) => (
             <li
-              key={workflow.id}
+              key={task.id}
               className="flex flex-col gap-2 rounded-2xl bg-zinc-800 p-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
             >
               <span className="line-clamp-2 min-w-0 text-sm font-medium text-zinc-100">
-                {workflow.title}
+                {task.title}
               </span>
               <DeliverySegments
-                label={`Delivery for ${workflow.title}`}
+                label={`Delivery for ${task.title}`}
                 deliveries={BRIEF_FREE_DELIVERIES}
-                value={choices[workflow.id] ?? null}
+                value={choices[task.id] ?? null}
                 onChange={(delivery) =>
                   setChoices((current) => ({
                     ...current,
-                    [workflow.id]: delivery,
+                    [task.id]: delivery,
                   }))
                 }
                 isDisabled={() => saving}

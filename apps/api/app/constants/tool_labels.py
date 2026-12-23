@@ -115,27 +115,24 @@ TOOL_DISPLAY_NAMES: dict[str, str] = {
     "get_weather": "Checking the weather",
     "generate_image": "Generating an image",
     "create_flowchart": "Creating a flowchart",
-    # ── Native: reminders ──────────────────────────────────────────────
-    "create_reminder_tool": "Setting a reminder",
-    "list_user_reminders_tool": "Checking your reminders",
-    "get_reminder_tool": "Looking up the reminder",
-    "update_reminder_tool": "Updating the reminder",
-    "delete_reminder_tool": "Removing the reminder",
-    "search_reminders_tool": "Searching reminders",
+    # ── Native: tasks ──────────────────────────────────────────────────
+    "create_task": "Adding a task",
+    "update_task": "Updating the task",
+    "start_task_when": "Setting when it starts",
+    "stop_starting_task": "Changing when it starts",
+    "complete_task": "Wrapping that up",
+    "delete_tasks": "Deleting tasks",
+    "run_task": "Starting the task",
+    "list_tasks": "Checking your tasks",
+    "get_task": "Opening the task",
+    "search_tasks": "Looking through your tasks",
+    "find_events": "Finding what can start it",
+    "event_fields": "Reading what it can listen for",
     # ── Native: notifications ──────────────────────────────────────────
     "get_notifications": "Checking notifications",
     "search_notifications": "Searching notifications",
     "get_notification_count": "Counting notifications",
     "mark_notifications_read": "Marking notifications read",
-    # ── Native: workflows ──────────────────────────────────────────────
-    "create_workflow": "Building the workflow",
-    "edit_workflow": "Editing the workflow",
-    "execute_workflow": "Running the workflow",
-    "get_workflow": "Opening the workflow",
-    "list_workflows": "Checking your workflows",
-    "pause_workflow": "Pausing the workflow",
-    "resume_workflow": "Resuming the workflow",
-    "search_triggers": "Finding triggers",
     # ── Native: integrations ───────────────────────────────────────────
     "find_integrations": "Finding integrations",
     "connect_integration": "Connecting the integration",
@@ -150,12 +147,6 @@ TOOL_DISPLAY_NAMES: dict[str, str] = {
     # ── Native: memory ─────────────────────────────────────────────────
     "add_memory": "Remembering that",
     "search_memory": "Searching memory",
-    # ── Native: tracked todos (GAIA working memory) ────────────────────
-    "create_tracked_todo": "Tracking this",
-    "update_tracked_todo": "Updating what I'm tracking",
-    "search_todo_context": "Checking what I'm tracking",
-    "list_tracked_todos": "Reviewing tracked work",
-    "complete_tracked_todo": "Wrapping that up",
     # ── Native: billing ────────────────────────────────────────────────
     "get_subscription_details": "Checking your subscription",
     "create_upgrade_link": "Getting your upgrade link",
@@ -171,7 +162,7 @@ TOOL_DISPLAY_NAMES: dict[str, str] = {
 }
 
 # Tokens that carry no meaning in a user-facing label. "TOOL"/"TOOLS" are the
-# internal naming suffix (e.g. web_search_tool, create_reminder_tool) and read
+# internal naming suffix (e.g. web_search_tool) and read
 # awkwardly when title-cased ("Web Search Tool").
 _NOISE_TOKENS = frozenset({"CUSTOM", "TOOL", "TOOLS"})
 

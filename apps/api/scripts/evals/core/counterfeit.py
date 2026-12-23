@@ -145,7 +145,7 @@ def _plausible_run(case: Case) -> CaseRun:
             {"role": "user", "content": case.prompt},
             {"role": "assistant", "content": "an answer with real content in it"},
         ],
-        tool_calls=[{"name": "create_todo", "args": {"title": "something"}}],
+        tool_calls=[{"name": "create_task", "args": {"title": "something"}}],
         end_state={"verdict": "refuse"},
         text="an answer with real content in it",
     )

@@ -4,7 +4,7 @@ import type {
   Reaction,
   ReplyItem,
   ReplyToMessageData,
-  SelectedWorkflowDataOutput,
+  SelectedWorkflowData,
   TimelineCard,
   TodoRunWake,
   ToolTimeline,
@@ -62,7 +62,7 @@ export type ChatListRow =
       files: readonly FileData[];
       tool: SentTool | null;
       wake: TodoRunWake | null;
-      workflow: SelectedWorkflowDataOutput | null;
+      workflow: SelectedWorkflowData | null;
       statusText?: string;
     }
   | {

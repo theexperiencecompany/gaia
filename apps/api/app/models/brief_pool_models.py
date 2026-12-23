@@ -69,24 +69,24 @@ class QuoteSpan(BaseModel):
 
 
 class GoalState(BaseModel):
-    """A goal the user stated, and the work linked to it, counted from their todos."""
+    """A goal the user stated, and the work linked to it, counted from their tasks."""
 
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
     id: str
     statement: str = Field(min_length=1)
-    #: Linked todos completed in the brief's window, by anyone.
+    #: Linked tasks completed in the brief's window, by anyone.
     done: int = Field(ge=0)
     #: Of those, the ones GAIA finished and the ones the user did.
     done_by_gaia: int = Field(default=0, ge=0)
     done_by_you: int = Field(default=0, ge=0)
     #: The user-local day (YYYY-MM-DD) the window those count over opens; text, not a datetime.
     since: str | None = None
-    #: Linked todos still open.
+    #: Linked tasks still open.
     open: int = Field(ge=0)
-    #: The linked todos' titles, finished ones first.
+    #: The linked tasks' titles, finished ones first.
     linked: list[str] = Field(default_factory=list)
-    #: The open linked todos untouched for GOAL_WORK_STALLED_AFTER or longer: work that is stuck.
+    #: The open linked tasks untouched for GOAL_WORK_STALLED_AFTER or longer: work that is stuck.
     stalled: list[str] = Field(default_factory=list)
 
 
@@ -100,7 +100,7 @@ class ThreadActivity(BaseModel):
 
 
 class RunsPerDay(BaseModel):
-    """How many workflow runs succeeded and failed on each day of a window, oldest day first."""
+    """How many task run succeeded and failed on each day of a window, oldest day first."""
 
     model_config = ConfigDict(frozen=True)
 

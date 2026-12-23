@@ -1,6 +1,6 @@
 """What became of one waking entry, read off the log: the reply that last answered it and the work it caused.
 
-A producer that must know how its input ended (a workflow fire's job) appends it, then
+A producer that must know how its input ended (a task run's job) appends it, then
 awaits its outcome here instead of waiting on the run that answers it.
 """
 
@@ -38,15 +38,6 @@ class EntryOutcome:
     settled: ReplySettled | None
     reply: Reply | None
     work: tuple[WorkFinished, ...]
-
-    @property
-    def stopped(self) -> bool:
-        """Whether the user's Stop ended it: the entry itself, or the work it handed off."""
-        return (
-            self.settled is None
-            or self.settled.outcome is ReplyOutcome.STOPPED
-            or any(work.outcome is WorkOutcome.CANCELLED for work in self.work)
-        )
 
     @property
     def failure(self) -> str | None:

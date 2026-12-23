@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Idempotent existing-user briefing rollout; a dry run unless --apply.
 
-For every onboarded user: provision the daily-briefing + weekly-digest system workflows
+For every onboarded user: provision the daily and weekly brief tasks
 and fit them to the user's schedule and plan. Every user gets a first briefing next
 morning, goal or not. A user still in the wizard is left to it. Safe to re-run: provisioning is idempotent by
 system_workflow_key and the path taken is printed.
@@ -15,7 +15,6 @@ from collections import Counter
 from app.core.provider_registration import boot_process
 from app.db.repositories.users import user_repository
 from app.services.briefing.rollout import provision_existing_user
-from app.services.workflow.scheduler import workflow_scheduler
 from scripts._cli import apply_requested
 from shared.py.analytics.catalog.attribution import Trigger
 from shared.py.analytics.context import analytics_context, worker_context
@@ -33,17 +32,12 @@ async def rollout(apply: bool) -> Counter[str]:
 
     # No app lifespan here: capture this loop and register the providers capture() and provisioning read.
     boot_process()
-    # Nor a job queue: without one every workflow is stored but its schedule is never armed.
-    await workflow_scheduler.initialize()
-    try:
-        for done, user_id in enumerate(user_ids, start=1):
-            # A script is an entry point: each user's rollout reports through capture().
-            with analytics_context(worker_context(Trigger.SYSTEM)):
-                paths[(await provision_existing_user(user_id)).value] += 1
-            if done % 100 == 0:
-                print(f"  ...{done}/{len(user_ids)}")
-    finally:
-        await workflow_scheduler.close()
+    for done, user_id in enumerate(user_ids, start=1):
+        # A script is an entry point: each user's rollout reports through capture().
+        with analytics_context(worker_context(Trigger.SYSTEM)):
+            paths[(await provision_existing_user(user_id)).value] += 1
+        if done % 100 == 0:
+            print(f"  ...{done}/{len(user_ids)}")
     print(f"[{mode}] done: {sum(paths.values())}/{len(user_ids)}; breakdown={dict(paths)}")
     return paths
 

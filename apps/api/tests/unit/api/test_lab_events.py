@@ -1,13 +1,12 @@
-"""/api/v1/lab/events: token-only identity, the body wakes the todo watching the run."""
+"""/api/v1/lab/events: token-only identity, the body starts the task hearing the run."""
 
-from collections.abc import Generator, Iterator
-from contextlib import ExitStack, contextmanager
+from collections.abc import Iterator
 import json
 import time
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Request
 import pytest
 
 from app.api.v1.endpoints.lab_events import LabEventResponse, report_lab_event
@@ -17,22 +16,11 @@ from app.api.v1.routes import router as v1_router
 from app.config.settings import settings
 from app.constants import execute
 from app.constants.execute import SANDBOX_LAB_EVENTS_TOKEN_TTL_SECONDS
-from app.constants.todos import TodoActivityEvent
 from app.models.execute_models import AllowedEffect
-from app.models.todo_models import TodoDocument
-from app.models.trigger_configs import SANDBOX_RUN_TRIGGER
-from app.models.trigger_subscription_models import (
-    SubscriptionAction,
-    SubscriptionResolution,
-    TriggerOrigin,
-    TriggerSubscription,
-)
-from app.services.agent_lab import lab_events, lab_runs, sandbox_setup
+from app.services.agent_lab import lab_events, sandbox_setup
 from app.services.sandbox.execute_token import ExecuteGrant, mint_execute_token
 from app.services.sandbox.local_sandbox import LocalDockerSandbox
 from app.utils.errors import AppError
-from shared.py.analytics import UserId
-from shared.py.analytics.catalog.todos import TodosTriggerFired
 from tests.helpers import captured_wide_event, last_await, signed_sandbox_token
 
 # A real ObjectId: analytics refuses anything that is not a GAIA user id.
@@ -40,7 +28,6 @@ USER_ID = "507f1f77bcf86cd799439011"
 
 MODULE = "app.api.v1.endpoints.lab_events"
 SVC = "app.services.agent_lab.lab_events"
-DISPATCH = "app.services.triggers.subscription_dispatch"
 BUDGET = "app.services.sandbox.token_budget"
 SECRET = "unit-test-secret-0123456789abcdef0123456789abcdef"
 
@@ -79,8 +66,8 @@ def _raw_request(payload: bytes) -> Request:
     return Request({"type": "http", "method": "POST", "headers": []}, receive)
 
 
-def _receipt(todo_id: str = "628b49d96dcde97a430dd4f5", kind: str = "Stop") -> AsyncMock:
-    return AsyncMock(return_value=lab_events.LabEventReceipt(todo_id=todo_id, kind=kind))
+def _receipt(task_id: str = "628b49d96dcde97a430dd4f5", kind: str = "Stop") -> AsyncMock:
+    return AsyncMock(return_value=lab_events.LabEventReceipt(task_id=task_id, kind=kind))
 
 
 def _redis(*counts: int) -> MagicMock:
@@ -92,25 +79,6 @@ def _redis(*counts: int) -> MagicMock:
     return redis
 
 
-def _run_subscription(run_id: str) -> TriggerSubscription:
-    return TriggerSubscription(
-        trigger_name=SANDBOX_RUN_TRIGGER,
-        action=SubscriptionAction.EXECUTE,
-        cooldown_seconds=0,
-        resolution=SubscriptionResolution.ACCOUNT,
-        trigger_data={lab_runs.RUN_ID_KEY: run_id},
-    )
-
-
-def _todo(todo_id: str = "628b49d96dcde97a430dd4f5", *run_ids: str) -> TodoDocument:
-    return TodoDocument(
-        id=todo_id,
-        user_id=USER_ID,
-        title="Fix flaky test",
-        trigger_subscriptions=[_run_subscription(r) for r in run_ids or ("run-1",)],
-    )
-
-
 class _Seams:
     def __init__(self, *, paid: bool, lab_on: bool) -> None:
         self.repo = MagicMock()
@@ -120,30 +88,6 @@ class _Seams:
         self.enqueue = AsyncMock()
         self.capture = MagicMock()
         self.log = MagicMock()
-
-
-@contextmanager
-def _service_seams(
-    todos: list[TodoDocument], *, paid: bool = True, lab_on: bool = True
-) -> Generator[_Seams]:
-    """Mock the receiver's seams one layer down; fire_subscription itself runs for real."""
-    seams = _Seams(paid=paid, lab_on=lab_on)
-    seams.repo.find_active_by_user_and_trigger = AsyncMock(return_value=todos)
-    with ExitStack() as stack:
-        access_seams = "app.services.agent_lab.lab_runs"
-        stack.enter_context(patch(f"{access_seams}.is_paid", seams.is_paid))
-        stack.enter_context(
-            patch(f"{access_seams}.is_agent_lab_enabled", seams.is_agent_lab_enabled)
-        )
-        stack.enter_context(patch(f"{SVC}.todo_repository", seams.repo))
-        stack.enter_context(patch(f"{SVC}.log", seams.log))
-        stack.enter_context(patch(f"{DISPATCH}.record_todo_activity", seams.activity))
-        stack.enter_context(patch(f"{DISPATCH}.enqueue_worker_job", seams.enqueue))
-        stack.enter_context(patch(f"{DISPATCH}.capture", seams.capture))
-        stack.enter_context(
-            patch(f"{DISPATCH}.RedisPoolManager.get_pool", AsyncMock(return_value=MagicMock()))
-        )
-        yield seams
 
 
 @pytest.mark.unit
@@ -282,7 +226,7 @@ class TestLabEventsBudgetAndAudit:
     ) -> None:
         # the receiver reused /sandbox/execute's 300-call budget, sized
         # for a 1h token, on a 13h run token; a long run with many turns hit 429
-        # and gaia-hook swallowed it, so the todo silently stopped hearing.
+        # and gaia-hook swallowed it, so the task silently stopped hearing.
         await fake_redis.set("lab_events:calls:run-1", 300)
         with patch(f"{MODULE}.record_lab_event", _receipt()) as record:
             await report_lab_event(_request({"kind": "idle"}), authorization=_bearer())
@@ -300,7 +244,7 @@ class TestLabEventsBudgetAndAudit:
 
     async def test_every_accepted_call_is_audited_on_the_wide_event(self) -> None:
         with (
-            patch(f"{MODULE}.record_lab_event", _receipt(todo_id="t9", kind="Stop")),
+            patch(f"{MODULE}.record_lab_event", _receipt(task_id="t9", kind="Stop")),
             patch(f"{BUDGET}.redis_cache", _redis()),
         ):
             async with captured_wide_event() as event:
@@ -313,7 +257,7 @@ class TestLabEventsBudgetAndAudit:
                 "actor": USER_ID,
                 "kind": "Stop",
                 "run_id": "run-1",
-                "todo_id": "t9",
+                "task_id": "t9",
                 "ok": True,
             }
         ]
@@ -321,7 +265,7 @@ class TestLabEventsBudgetAndAudit:
         assert event["lab_event"] == {
             "operation": "report",
             "run_id": "run-1",
-            "todo_id": "t9",
+            "task_id": "t9",
             "kind": "Stop",
         }
 
@@ -346,117 +290,7 @@ class TestLabEventsBudgetAndAudit:
 
 
 @pytest.mark.unit
-class TestRecordLabEventGates:
-    async def test_lapsed_subscription_is_402(self) -> None:
-        with _service_seams([_todo()], paid=False) as seams:
-            with pytest.raises(HTTPException) as err:
-                await lab_events.record_lab_event("run-1", user_id=USER_ID, body={})
-        assert err.value.status_code == 402
-        seams.is_paid.assert_awaited_once_with(USER_ID)
-        seams.enqueue.assert_not_awaited()
-
-    async def test_revoked_flag_is_403(self) -> None:
-        with _service_seams([_todo()], lab_on=False) as seams:
-            with pytest.raises(AppError) as err:
-                await lab_events.record_lab_event("run-1", user_id=USER_ID, body={})
-        assert err.value == AppError(
-            message="agent lab is disabled for this user",
-            why="the AGENT_LAB flag was revoked after the token was minted",
-            fix="re-enable the flag, then start a fresh lab run for a live token",
-            status_code=403,
-            code="agent_lab_disabled",
-        )
-        seams.is_agent_lab_enabled.assert_awaited_once_with(USER_ID)
-        seams.enqueue.assert_not_awaited()
-
-    async def test_run_no_open_todo_watches_is_404(self) -> None:
-        with _service_seams([_todo("628b49d96dcde97a430dd4f5", "run-other")]) as seams:
-            with pytest.raises(AppError) as err:
-                await lab_events.record_lab_event("run-9", user_id=USER_ID, body={})
-        assert err.value == AppError(
-            message="no open tracked todo is watching this sandbox run",
-            why="run run-9 has no active subscription; its todo ended or never subscribed",
-            fix="launch the run with bash run_todo_id so its todo subscribes to it",
-            status_code=404,
-            code="agent_lab_run_unknown",
-        )
-        seams.repo.find_active_by_user_and_trigger.assert_awaited_once_with(
-            USER_ID, SANDBOX_RUN_TRIGGER
-        )
-        seams.enqueue.assert_not_awaited()
-
-
-@pytest.mark.unit
 class TestRecordLabEventWakesTheTodo:
-    async def test_event_queues_the_watching_todo_with_the_raw_body(self) -> None:
-        body: dict[str, object] = {"session_id": "claude-uuid", "hook_event_name": "Stop"}
-        todos = [
-            _todo("628b49d96dcde97a430dd4f5", "run-other"),
-            _todo("c44474038d459e40e4714afe", "run-1"),
-        ]
-        with _service_seams(todos) as seams:
-            receipt = await lab_events.record_lab_event("run-1", user_id=USER_ID, body=body)
-
-        assert receipt == lab_events.LabEventReceipt(
-            todo_id="c44474038d459e40e4714afe", kind="Stop"
-        )
-        _, job, todo_id, origin = last_await(seams.enqueue).args
-        assert (job, todo_id) == ("execute_tracked_todo", "c44474038d459e40e4714afe")
-        assert isinstance(origin, TriggerOrigin)
-        assert origin.trigger_name == SANDBOX_RUN_TRIGGER
-        assert origin.subscription_id == todos[1].trigger_subscriptions[0].id
-        assert origin.payload == {"kind": "Stop", "event": body}
-
-    async def test_event_lands_on_the_todo_timeline(self) -> None:
-        with _service_seams([_todo()]) as seams:
-            await lab_events.record_lab_event("run-1", user_id=USER_ID, body={"kind": "idle"})
-        todo_id, user_id, event, _ = last_await(seams.activity).args
-        assert (todo_id, user_id, event) == (
-            "628b49d96dcde97a430dd4f5",
-            USER_ID,
-            TodoActivityEvent.TRIGGER_FIRED,
-        )
-
-    async def test_fire_is_counted_for_the_owning_user(self) -> None:
-        with _service_seams([_todo()]) as seams:
-            await lab_events.record_lab_event("run-1", user_id=USER_ID, body={"kind": "idle"})
-        distinct_id, event = seams.capture.call_args.args
-        assert distinct_id == UserId(USER_ID)
-        assert isinstance(event, TodosTriggerFired)
-        assert event.trigger_name == SANDBOX_RUN_TRIGGER
-
-    async def test_oversize_body_still_wakes_the_todo_cut_down_with_a_marker(self) -> None:
-        """A long final answer must not cost the completion wake; the cut is explicit."""
-        body: dict[str, object] = {
-            "hook_event_name": "Stop",
-            "last_assistant_message": "é" * (200 * 1024),
-        }
-        encoded = json.dumps(body)
-        with _service_seams([_todo()]) as seams:
-            await lab_events.record_lab_event("run-1", user_id=USER_ID, body=body)
-
-        payload = last_await(seams.enqueue).args[3].payload
-        assert payload == {
-            "kind": "Stop",
-            "event": {
-                "truncated_from_bytes": len(encoded),
-                "head": encoded[: execute.LAB_EVENT_MAX_RAW_BYTES],
-            },
-        }
-        seams.log.warning.assert_called_once_with(
-            "lab_event body truncated", original_bytes=len(encoded)
-        )
-
-    async def test_body_exactly_at_the_cap_rides_along_whole(self) -> None:
-        padding = execute.LAB_EVENT_MAX_RAW_BYTES - len(json.dumps({"k": ""}))
-        body: dict[str, object] = {"k": "x" * padding}
-        with _service_seams([_todo()]) as seams:
-            await lab_events.record_lab_event("run-1", user_id=USER_ID, body=body)
-
-        assert len(json.dumps(body).encode()) == execute.LAB_EVENT_MAX_RAW_BYTES
-        assert last_await(seams.enqueue).args[3].payload == {"kind": "event", "event": body}
-        seams.log.warning.assert_not_called()
-
     def test_kind_falls_back_from_plugin_kind_to_hook_name_to_generic(self) -> None:
         assert lab_events.lab_event_kind({"kind": "idle", "hook_event_name": "Stop"}) == "idle"
         assert lab_events.lab_event_kind({"hook_event_name": "Stop"}) == "Stop"

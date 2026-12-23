@@ -7,19 +7,20 @@ import pytest
 
 from app.agents.tools.core.registry import ToolRegistry
 from app.agents.tools.execute.unwrap import unwrap_execute_call
+from app.constants.tasks import TaskAssignee
 from app.models.calendar_models import GetEventInput
 from app.models.composio_schemas.google_calendar import GoogleCalendarEventStartingSoonPayload
 from app.models.playbook_models import PlaybookBody, PlaybookDocument, ToolStep
-from app.models.workflow_models import WorkflowStep
+from app.models.task_models import TaskDocument
 from app.services.system_workflows.definitions import (
     SYSTEM_RECIPES,
-    SYSTEM_WORKFLOWS_BY_INTEGRATION,
+    SYSTEM_TASKS_BY_INTEGRATION,
 )
 from app.services.system_workflows.definitions.calendar import CALENDAR_SYSTEM_RECIPES
 from app.services.system_workflows.recipes import install_recipe
 from app.services.workflow.playbook.evaluator import PlaybookUser, RunContext, resolve_args
 from app.services.workflow.playbook.parser import dump_playbook, validate_playbook
-from app.services.workflow.playbook.workflow_hash import workflow_hash
+from app.services.workflow.playbook.task_hash import task_hash
 
 PARSER = "app.services.workflow.playbook.parser"
 RECIPES = "app.services.system_workflows.recipes"
@@ -115,7 +116,7 @@ def test_every_call_a_recipe_proxies_takes_the_args_its_tool_accepts(key: str) -
 
 
 def test_every_recipe_belongs_to_a_shipped_system_workflow() -> None:
-    shipped = {key for entries in SYSTEM_WORKFLOWS_BY_INTEGRATION.values() for key, _ in entries}
+    shipped = {made.key for tasks in SYSTEM_TASKS_BY_INTEGRATION.values() for made in tasks}
 
     assert set(SYSTEM_RECIPES) <= shipped
 
@@ -135,24 +136,27 @@ def test_the_reminder_looks_up_the_very_event_the_trigger_is_about() -> None:
     assert resolved["data"] == {"events": [{"event_id": "evt_42", "calendar_id": "dana@acme.com"}]}
 
 
-async def test_installing_a_recipe_stores_it_against_the_workflow_as_provisioned() -> None:
-    steps = [WorkflowStep(id="s1", title="Prepare", category="gaia", description="d")]
-    store = MagicMock()
-    store.upsert_for_workflow = AsyncMock(side_effect=lambda document: document)
+def _task(key: str | None) -> TaskDocument:
+    return TaskDocument(
+        id="task_1",
+        user_id=USER_ID,
+        title="Reminder",
+        body="Send a reminder.",
+        assignee=TaskAssignee.GAIA,
+        system_key=key,
+    )
 
-    with patch(f"{RECIPES}.playbook_repository", store), patch(f"{RECIPES}.log") as log:
-        stored = await install_recipe(
-            "calendar:meeting_reminder", "wf_1", USER_ID, "Send a reminder.", steps
-        )
+
+async def test_installing_a_recipe_stores_it_against_the_task_as_made() -> None:
+    store = MagicMock()
+    store.upsert_for_task = AsyncMock(side_effect=lambda document: document)
+
+    with patch(f"{RECIPES}.playbook_repository", store):
+        stored = await install_recipe(_task("calendar:meeting_reminder"))
 
     assert isinstance(stored, PlaybookDocument)
     assert stored.created_at.tzinfo is UTC
-    log.set_ns.assert_called_once_with(
-        "system_workflow",
-        recipe_installed="calendar:meeting_reminder",
-        playbook_id=stored.playbook_id,
-    )
-    assert stored.workflow_hash == workflow_hash("Send a reminder.", steps)
+    assert stored.task_hash == task_hash("Reminder", "Send a reminder.")
     assert stored.authored_run_id is None
     expected = SYSTEM_RECIPES["calendar:meeting_reminder"]()
     assert (
@@ -161,15 +165,14 @@ async def test_installing_a_recipe_stores_it_against_the_workflow_as_provisioned
     )
 
 
-async def test_a_key_that_ships_no_recipe_stores_nothing() -> None:
+@pytest.mark.parametrize("key", ["daily_briefing", None])
+async def test_a_task_that_ships_no_recipe_stores_nothing(key: str | None) -> None:
     store = MagicMock()
-    store.upsert_for_workflow = AsyncMock()
+    store.upsert_for_task = AsyncMock()
 
     with patch(f"{RECIPES}.playbook_repository", store):
-        stored = await install_recipe("gmail:email_intelligence", "wf_1", USER_ID, "p", [])
-
-    assert stored is None
-    store.upsert_for_workflow.assert_not_awaited()
+        assert await install_recipe(_task(key)) is None
+    store.upsert_for_task.assert_not_awaited()
 
 
 @pytest.mark.parametrize("key", sorted(CALENDAR_SYSTEM_RECIPES))

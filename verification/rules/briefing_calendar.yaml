@@ -22,15 +22,6 @@
   harm: 'high - the morning brief arriving at night or not at all'
   status: 'covered-by:apps/api/tests/unit/services/briefing/test_run_times.py'
 
-- id: 'briefing.schedule_change_moves_workflows'
-  rule: 'A change to the brief schedule, quiet hours or timezone moves the brief workflows onto the new times, and a schedule without a daily brief moves every brief-delivery workflow off it.'
-  source: 'apps/api/app/services/briefing/schedule.py:1'
-  code: 'apps/api/app/services/briefing/schedule.py'
-  kind: sequence/concurrency
-  tool: tla-py real-code
-  harm: 'high - a changed brief time still landing at the old hour (the ledger 7 class for briefs)'
-  status: 'covered-by:apps/api/tests/unit/services/briefing/test_schedule.py'
-
 - id: 'briefing.once_per_day'
   rule: 'A brief of a kind is delivered at most once per user day, however many runs reach it.'
   source: 'apps/api/app/services/briefing/lifecycle.py:1'
@@ -92,24 +83,6 @@
   kind: boundary
   tool: crosshair
   harm: 'high - a brief telling the user something was done that was not'
-  status: 'unchecked'
-
-- id: 'briefing.read_only_scouts'
-  rule: 'Brief scouts run read-only and cannot call any tool that writes.'
-  source: 'apps/api/app/services/hil/read_only.py:1'
-  code: 'apps/api/app/services/hil/read_only.py'
-  kind: permission
-  tool: crosshair
-  harm: 'high - a brief that sends or deletes on its own'
-  status: 'covered-by:apps/api/tests/unit/services/hil/test_read_only.py'
-
-- id: 'briefing.missing_brief_refused'
-  rule: 'A workflow or todo cannot be set to deliver into the brief when the user has no brief that will carry it.'
-  source: 'apps/api/app/services/workflow/service.py:197'
-  code: 'apps/api/app/services/todos/todo_service.py:634'
-  kind: boundary
-  tool: tla-py real-code
-  harm: 'medium - results routed into a brief that never comes'
   status: 'unchecked'
 
 - id: 'calendar.all_day_edit_keeps_date'

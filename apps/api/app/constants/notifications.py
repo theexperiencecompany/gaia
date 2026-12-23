@@ -86,7 +86,7 @@ PRESENCE_RETENTION_SECONDS = 30 * 24 * 60 * 60
 class ProactiveMessageClass(StrEnum):
     """What a message GAIA sends on its own initiative is, which decides if quiet hours hold it."""
 
-    #: GAIA's own news (a workflow result, a todo run's report, a nudge, a
+    #: GAIA's own news (a task result, a task run's report, a nudge, a
     #: notification): held until the user's quiet hours end.
     ROUTINE = "routine"
     #: A reminder the user set for this time: it arrives when they asked, quiet hours or not.
@@ -127,16 +127,13 @@ class LinkPurpose(StrEnum):
     OPEN_CHAT = "open_chat"
     #: The live browser the user takes a step in.
     LIVE_BROWSER = "live_browser"
-    #: One todo's page, or the todo list.
-    OPEN_TODO = "open_todo"
-    OPEN_TODOS = "open_todos"
+    #: One task's page, or all of them.
+    OPEN_TASK = "open_task"
+    OPEN_TASKS = "open_tasks"
     #: The memories GAIA keeps.
     OPEN_MEMORIES = "open_memories"
     #: The user's public holo card.
     OPEN_HOLO_CARD = "open_holo_card"
-    #: The user's workflows, or one workflow run.
-    OPEN_WORKFLOWS = "open_workflows"
-    OPEN_RUN = "open_run"
     #: Sign back in to, or connect, one integration; its label names the integration.
     RECONNECT = "reconnect"
     #: The plans page, to move to Pro.
@@ -147,12 +144,10 @@ class LinkPurpose(StrEnum):
 LINK_BUTTON_LABELS: Final[dict[LinkPurpose, str]] = {
     LinkPurpose.OPEN_CHAT: "Open in GAIA",
     LinkPurpose.LIVE_BROWSER: "Open the browser",
-    LinkPurpose.OPEN_TODO: "View todo",
-    LinkPurpose.OPEN_TODOS: "Review todos",
+    LinkPurpose.OPEN_TASK: "View task",
+    LinkPurpose.OPEN_TASKS: "View tasks",
     LinkPurpose.OPEN_MEMORIES: "View memories",
     LinkPurpose.OPEN_HOLO_CARD: "See your holo card",
-    LinkPurpose.OPEN_WORKFLOWS: "View workflows",
-    LinkPurpose.OPEN_RUN: "Open this run",
     LinkPurpose.RECONNECT: "Reconnect {name}",
     LinkPurpose.UPGRADE: "Upgrade to Pro",
 }
@@ -178,10 +173,7 @@ TELL_RETRY_DELAY = timedelta(seconds=15)
 # In-app route a notification action redirects to. Shared so the memory-backfill
 # and Gmail-personalization notifications can't drift onto different pages.
 MEMORY_SETTINGS_URL = "/settings/memory"
-#: The user's workflows page.
-WORKFLOWS_PATH = "/workflows"
-#: The subscription section of settings, where a free user upgrades.
-SUBSCRIPTION_SETTINGS_PATH = "/settings?section=subscription"
+TASKS_PATH: Final = "/tasks"
 
 # A photo caption's limit on Telegram and WhatsApp; post_to_platform_chat carries
 # the rest of a longer caption as follow-up text.
@@ -197,25 +189,11 @@ class NotificationKind(StrEnum):
     BRIEFING_WEEKLY = "briefing_weekly"
     #: A quiet day's note: no edition, so every channel renders it as a plain notification.
     BRIEFING_NOTE = "briefing_note"
-    #: One todo: its run's result, or what its health check found.
-    TODO = "todo"
-    #: A scheduled todo that used up its attempts.
-    TODO_FAILED = "todo_failed"
-    #: An event a todo watches fired.
-    TODO_TRIGGER_FIRED = "todo_trigger_fired"
-    #: The digest of todos left idle.
-    DORMANT_TODOS = "dormant_todos"
-    #: A reminder came due.
-    REMINDER = "reminder"
-    #: A workflow run finished; its result is in the conversation.
-    WORKFLOW_COMPLETED = "workflow_completed"
-    #: A workflow run errored or was stopped by a limit.
-    WORKFLOW_FAILED = "workflow_failed"
-    #: A workflow paused until the integrations it needs are connected.
-    WORKFLOW_PAUSED = "workflow_paused"
-    #: An integration's connection expired and paused the workflows using it.
+    #: One task: its run's result, or what it needs from the user.
+    TASK = "task"
+    #: An integration's connection expired and paused the tasks using it.
     INTEGRATION_EXPIRED = "integration_expired"
-    #: Connecting an integration set up its system workflows.
+    #: Connecting an integration set up its built-in tasks.
     SYSTEM_WORKFLOWS_PROVISIONED = "system_workflows_provisioned"
     #: The user's memory was seeded from past conversations.
     MEMORY_READY = "memory_ready"

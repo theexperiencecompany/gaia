@@ -40,7 +40,7 @@ INTERJECTION = "also check the spam folder"
 
 
 def plan(*contents: str) -> ToolCall:
-    return call("plan_tasks", {"tasks": [{"content": c} for c in contents]}, "p1")
+    return call("plan_steps", {"steps": [{"content": c} for c in contents]}, "p1")
 
 
 def _executor_config() -> dict[str, Any]:

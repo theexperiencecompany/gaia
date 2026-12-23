@@ -35,36 +35,26 @@ class IndexedTriggerValue(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
-    slug: str
+    event: str
     name: str
     description: str | None
     integration_id: str
     integration_name: str
 
 
-class TriggerSearchConfigField(BaseModel):
-    """One config field of a searched trigger, as the agent reads it."""
-
-    type: Literal["string", "integer", "boolean", "number"]
-    description: str | None
-    default: bool | int | float | str
-    required: bool
-
-
 class TriggerSearchResult(BaseModel):
-    """A trigger matched by semantic search, with the user's connection status and its config fields."""
+    """A trigger matched by semantic search, with the user's connection status."""
 
-    trigger_slug: str
-    trigger_name: str
+    event: str
+    name: str
     description: str | None
     integration_id: str
     integration_name: str
     is_connected: bool
-    config_fields: dict[str, TriggerSearchConfigField]
 
 
-class WorkflowTriggerSchema(BaseModel):
-    """Schema for workflow trigger definitions."""
+class TriggerSchema(BaseModel):
+    """Schema for task trigger definitions."""
 
     slug: str
     composio_slug: str
@@ -73,8 +63,8 @@ class WorkflowTriggerSchema(BaseModel):
     config_schema: dict[str, TriggerConfigFieldSchema] = {}
 
 
-class WorkflowTriggerResponse(WorkflowTriggerSchema):
-    """A ``WorkflowTriggerSchema`` plus the identifiers of the integration that owns it.
+class WorkflowTriggerResponse(TriggerSchema):
+    """A ``TriggerSchema`` plus the identifiers of the integration that owns it.
 
     The `/triggers/schema` wire contract consumed by web and mobile.
     """
@@ -154,4 +144,4 @@ class TriggerConfig(BaseModel):
     config: dict[str, Any] | None = None
     config_fields: list[TriggerFieldConfig] | None = None
     auto_activate: bool = True
-    workflow_trigger_schema: WorkflowTriggerSchema | None = None
+    trigger_schema: TriggerSchema | None = None

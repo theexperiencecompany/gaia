@@ -480,11 +480,11 @@ def _fetch_and_shape(
 def _bucketed_for_todo(
     user_id: str, request: FetchMessagesInput, views: list[GmailMessageView]
 ) -> list[GmailMessageView]:
-    """Return the views a tracked todo run fetched, bucketed where its todo buckets mail; as-is otherwise.
+    """Return the views a task run fetched, bucketed where its task buckets mail; as-is otherwise.
 
     body_processing "none" is the desk's count sweep, so only mail it triages is bucketed.
     """
-    todo_id = read_agent_configurable(current_run_config()).active_todo_id
+    todo_id = read_agent_configurable(current_run_config()).active_task_id
     if not todo_id or not views or request.body_processing == "none":
         return views
     bucketer = installed_fetched_mail_bucketer()

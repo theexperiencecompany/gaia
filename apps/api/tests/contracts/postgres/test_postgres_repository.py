@@ -29,7 +29,7 @@ from app.db.repositories.notifications import notification_repository
 from app.db.repositories.plans import PlansRepository
 from app.db.repositories.postgres_base import PostgresRepository
 from app.db.repositories.processed_webhooks import ProcessedWebhooksRepository
-from app.db.repositories.reminders import RemindersRepository
+from app.db.repositories.task_runs import TaskRunRepository
 from app.db.tables.billing import ProcessedWebhookRow, SubscriptionPlanRow
 from app.models.document_models import StoredDocument
 from app.models.payment_models import (
@@ -535,13 +535,13 @@ class TestMisconfiguration:
 
     def test_generated_columns_are_exactly_the_computed_ones(self) -> None:
         # Defined here, not at import, so the class setup runs inside the test.
-        class _Reminders(RemindersRepository):
+        class _Runs(TaskRunRepository):
             pass
 
         class _Plans(PlansRepository):
             pass
 
-        assert _Reminders._generated_columns == frozenset(("title", "body"))
+        assert _Runs._generated_columns == frozenset(("duration_seconds",))
         assert _Plans._generated_columns == frozenset()
 
     def test_extra_fields_error_names_the_model_and_the_table_and_how_to_fix(self) -> None:

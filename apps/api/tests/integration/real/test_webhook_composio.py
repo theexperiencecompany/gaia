@@ -350,25 +350,11 @@ class TestComposioConnectionEvents:
 
     @pytest.fixture(autouse=True)
     def pause(self):
-        """Mock the workflow layer at its own seam: left real it would query Postgres from the background task and abort the expiry these tests assert on."""
+        """Mock the task layer at its own seam: left real it would query Postgres from the background task and abort the expiry these tests assert on."""
         with patch.object(
-            _endpoint(),
-            "pause_workflows_for_expired_integration",
-            new_callable=AsyncMock,
-            return_value=[],
+            _endpoint(), "app_lost", new_callable=AsyncMock, return_value=[]
         ) as pause:
             yield pause
-
-    @pytest.fixture(autouse=True)
-    def pause_watches(self):
-        """Mock the todo-watch pause at the same seam, for the same reason."""
-        with patch.object(
-            _endpoint(),
-            "pause_watches_for_expired_account",
-            new_callable=AsyncMock,
-            return_value=0,
-        ) as pause_watches:
-            yield pause_watches
 
     async def _post(self, real_redis, payload: dict, *, webhook_id: str):
         body = json.dumps(payload).encode()
@@ -424,12 +410,12 @@ class TestComposioConnectionEvents:
             reason="refresh_token_revoked",
         )
 
-    async def test_it_pauses_the_dependent_workflows_and_hands_the_titles_to_the_announcement(
-        self, real_redis, pause, pause_watches
+    async def test_it_pauses_the_dependent_tasks_and_hands_the_titles_to_the_announcement(
+        self, real_redis, pause
     ):
         # The endpoint owns the pause because `integration_expiry` cannot import
-        # the workflow layer, and the titles are what turn the reconnect
-        # notification into "2 workflows are paused" instead of bare "reconnect".
+        # the task layer, and the titles are what turn the reconnect
+        # notification into "2 tasks are paused" instead of bare "reconnect".
         integration = MagicMock()
         integration.id = "notion"
         pause.return_value = ["Morning digest", "Invoice filing"]
@@ -462,9 +448,12 @@ class TestComposioConnectionEvents:
                     break
                 await asyncio.sleep(0)
 
-        pause.assert_awaited_once_with("507f1f77bcf86cd799439011", "notion")
-        pause_watches.assert_awaited_once_with(
-            "507f1f77bcf86cd799439011", "notion", "ca_xxxxxxxxxxxx", integration_expired=True
+        pause.assert_awaited_once_with(
+            "507f1f77bcf86cd799439011",
+            "notion",
+            "ca_xxxxxxxxxxxx",
+            is_primary=True,
+            is_last=True,
         )
         assert last_await(announce).args[3] == ["Morning digest", "Invoice filing"]
 

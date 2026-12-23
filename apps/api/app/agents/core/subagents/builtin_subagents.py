@@ -2,7 +2,7 @@
 
 Intentionally NOT in OAUTH_INTEGRATIONS so they don't leak into the
 marketplace, public integrations API, vector indexing, Composio toolkit
-map, OAuth status checks, trigger search, or workflow generation. Lookups
+map, OAuth status checks, trigger search, or task generation. Lookups
 go through agents/core/subagents/registry.py, which combines these with
 OAuth-derived subagents into one canonical view. The provider field assumes
 no future OAuth integration claims the same string — pick a unique value.
@@ -43,9 +43,7 @@ BUILTIN_SUBAGENTS: Final[tuple[Subagent, ...]] = (
                 "(Google Docs/Sheets); those belong to their integration subagents."
             ),
             system_prompt=DOCGEN_AGENT_SYSTEM_PROMPT,
-            use_direct_tools=True,
             disable_retrieve_tools=True,
-            include_finish_task=True,
         ),
     ),
     Subagent(
@@ -76,10 +74,8 @@ BUILTIN_SUBAGENTS: Final[tuple[Subagent, ...]] = (
                 "answer that."
             ),
             system_prompt=GAIA_AGENT_SYSTEM_PROMPT,
-            use_direct_tools=True,
             disable_retrieve_tools=True,
             auto_bind_tools=["fetch_webpages"],
-            include_finish_task=False,
         ),
     ),
 )

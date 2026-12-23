@@ -5,7 +5,6 @@ import { GaiaButton } from "@/components/shared/GaiaButton";
 import SendStopButton from "@/features/chat/components/composer/SendStopButton";
 import { useCalendarEventSelection } from "@/features/chat/hooks/useCalendarEventSelection";
 import { useComposerSendMode } from "@/features/chat/hooks/useComposerSendMode";
-import { useWorkflowSelection } from "@/features/chat/hooks/useWorkflowSelection";
 import { useFeatureAvailable } from "@/features/settings/hooks/useSetupStatus";
 import {
   useComposerFiles,
@@ -32,11 +31,9 @@ function formatToolName(tool: string): string {
 interface SendWithHintParams {
   hasText: boolean;
   hasSelectedTool: boolean;
-  hasSelectedWorkflow: boolean;
   hasSelectedCalendarEvent: boolean;
   hasFiles: boolean;
   selectedTool?: string | null;
-  selectedWorkflow: ReturnType<typeof useWorkflowSelection>["selectedWorkflow"];
   selectedCalendarEvent: ReturnType<
     typeof useCalendarEventSelection
   >["selectedCalendarEvent"];
@@ -44,15 +41,13 @@ interface SendWithHintParams {
 }
 
 // The "Send with <X>" hint shown when the composer holds a single non-text
-// attachment (calendar event, workflow, tool, or files) and nothing else.
+// attachment (calendar event, tool, or files) and nothing else.
 function resolveSendWithHint({
   hasText,
   hasSelectedTool,
-  hasSelectedWorkflow,
   hasSelectedCalendarEvent,
   hasFiles,
   selectedTool,
-  selectedWorkflow,
   selectedCalendarEvent,
   uploadedFilesCount,
 }: SendWithHintParams): string | null {
@@ -60,21 +55,11 @@ function resolveSendWithHint({
     return `Send with calendar event: ${selectedCalendarEvent?.summary}`;
   }
 
-  if (hasSelectedWorkflow && !hasText && !hasSelectedTool && !hasFiles) {
-    return `Send with ${selectedWorkflow?.title}`;
-  }
-
   if (hasSelectedTool && !hasText && !hasFiles) {
     return `Send with ${selectedTool ? formatToolName(selectedTool) : undefined}`;
   }
 
-  if (
-    hasFiles &&
-    !hasText &&
-    !hasSelectedTool &&
-    !hasSelectedWorkflow &&
-    !hasSelectedCalendarEvent
-  ) {
+  if (hasFiles && !hasText && !hasSelectedTool && !hasSelectedCalendarEvent) {
     return `Send with ${uploadedFilesCount} file${uploadedFilesCount > 1 ? "s" : ""}`;
   }
 
@@ -88,22 +73,16 @@ export default function RightSide({
   setvoiceModeActive,
   onVoiceModeHover,
 }: RightSideProps) {
-  const { selectedWorkflow } = useWorkflowSelection();
   const { selectedCalendarEvent } = useCalendarEventSelection();
   const { uploadedFiles } = useComposerFiles();
   const isUploading = useComposerIsUploading();
   const isVoiceAvailable = useFeatureAvailable("voice");
   const hasText = (searchbarText || "").trim().length > 0;
   const hasSelectedTool = selectedTool != null;
-  const hasSelectedWorkflow = selectedWorkflow != null;
   const hasSelectedCalendarEvent = selectedCalendarEvent != null;
   const hasFiles = uploadedFiles.length > 0;
   const hasContent =
-    hasText ||
-    hasSelectedTool ||
-    hasSelectedWorkflow ||
-    hasSelectedCalendarEvent ||
-    hasFiles;
+    hasText || hasSelectedTool || hasSelectedCalendarEvent || hasFiles;
 
   // Mirror the send button's state so the tooltip matches what the button shows.
   const { showStop } = useComposerSendMode(hasContent);
@@ -118,11 +97,9 @@ export default function RightSide({
     const sendWithHint = resolveSendWithHint({
       hasText,
       hasSelectedTool,
-      hasSelectedWorkflow,
       hasSelectedCalendarEvent,
       hasFiles,
       selectedTool,
-      selectedWorkflow,
       selectedCalendarEvent,
       uploadedFilesCount: uploadedFiles.length,
     });

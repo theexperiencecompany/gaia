@@ -2,18 +2,14 @@
 
 from typing import Any, ClassVar, override
 
-from app.constants.log_tags import LogTag
-from app.db.repositories.workflows import workflow_repository
-from app.models.composio_schemas import GoogleDocsPageAddedPayload
 from app.models.trigger_configs import (
     GoogleDocsDocumentDeletedConfig,
     GoogleDocsDocumentUpdatedConfig,
     GoogleDocsNewDocumentConfig,
 )
-from app.models.workflow_models import TriggerConfig, Workflow
+from app.models.workflow_models import TriggerConfig
 from app.services.triggers.base import TriggerHandler
 from app.utils.exceptions import TriggerRegistrationError
-from shared.py.wide_events import log
 
 
 class GoogleDocsTriggerHandler(TriggerHandler):
@@ -75,7 +71,7 @@ class GoogleDocsTriggerHandler(TriggerHandler):
             GoogleDocsDocumentDeletedConfig,
             GoogleDocsDocumentUpdatedConfig,
         )
-        if trigger_data is not None and not isinstance(trigger_data, valid_types):
+        if not isinstance(trigger_data, valid_types):
             raise TypeError(
                 f"Expected one of {[t.__name__ for t in valid_types]} for trigger '{trigger_name}', "
                 f"but got {type(trigger_data).__name__}"
@@ -90,36 +86,6 @@ class GoogleDocsTriggerHandler(TriggerHandler):
             configs=[composio_trigger_config],
             composio_slug=composio_slug,
         )
-
-    @override
-    async def find_workflows(
-        self, event_type: str, trigger_id: str, data: dict[str, object]
-    ) -> list[Workflow]:
-        """Find workflows matching a Google Docs trigger event."""
-        log.set_ns("trigger", integration_id="google_docs", trigger_type=event_type)
-        try:
-            # Optional: validate payload
-            try:
-                GoogleDocsPageAddedPayload.model_validate(data)
-            except Exception as e:
-                log.debug(
-                    f"{LogTag.TRIGGER} Google Docs payload validation failed",
-                    error=str(e),
-                    error_type=type(e).__name__,
-                )
-
-            workflows: list[Workflow] = []
-            workflows.extend(await workflow_repository.find_active_by_composio_trigger(trigger_id))
-            return workflows
-
-        except Exception as e:
-            log.error(
-                f"{LogTag.TRIGGER} Error finding workflows for trigger",
-                trigger_id=trigger_id,
-                error=str(e),
-                error_type=type(e).__name__,
-            )
-            return []
 
 
 google_docs_trigger_handler = GoogleDocsTriggerHandler()

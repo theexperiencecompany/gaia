@@ -12,7 +12,6 @@ from datetime import UTC, datetime
 from app.agents.core.background.work_cancel import cancel_named_work, stop_idle_browser
 from app.agents.llm.client import init_llm
 from app.agents.middleware.factory import create_comms_history_fold
-from app.config.settings import settings
 from app.constants.conversation import STEP_DRAIN_GRACE_SECONDS, STEP_TICK_SECONDS
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.models.chat_models import ReactionBy
@@ -38,7 +37,6 @@ from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.step import advance, fold_history
 from app.services.hil.ledger_decide import cancel_ledger_approvals
 from app.services.hil.open_items import answer_plain_reply
-from app.services.workflow.thread_reset import reset_workflow_threads
 from app.utils.artifact_utils import FILE_LINKS
 from app.utils.background_tasks import spawn_background_task
 from shared.py.analytics import Dedupe, UserId
@@ -134,11 +132,6 @@ class RuntimeEffects:
             self._react(conversation_id, user_id, message_id),
             conversation_id=conversation_id,
         )
-
-    async def reset_workflow_threads(self, conversation_id: str) -> None:
-        """Clear the fire's threads when resets are on; the previous run reaches it as its recorded trace."""
-        if settings.WORKFLOW_THREAD_RESET_ENABLED:
-            await reset_workflow_threads(conversation_id)
 
     async def fold_history(self, conversation_id: str, user_id: str) -> None:
         """Fold the settled thread beside the step; asked while one folds, it folds once more after."""

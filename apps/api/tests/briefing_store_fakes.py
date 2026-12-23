@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from bisect import bisect_right
 from collections import Counter
-from collections.abc import Awaitable, Callable, Iterable, Sequence
+from collections.abc import Awaitable, Callable, Collection, Iterable, Sequence
 import datetime as dt
 from datetime import UTC, date, datetime
 import inspect
@@ -25,12 +25,12 @@ from app.constants.briefing import BriefForm, BriefingBag, BriefingKind
 from app.constants.desk_buckets import DeskBucket
 from app.constants.integrations import IntegrationStatus, ReadIssue
 from app.constants.notifications import DeliveryChannelType
-from app.constants.todos import GAIA_TRACKED_LABEL
 from app.db.repositories.errors import AlreadyExistsError
 from app.models import scout_models
 from app.models.brief_document_models import BriefCardRecord, BriefingModel, DeliveryStep
 from app.models.brief_models import PendingBriefItemDocument
 from app.models.brief_pool_models import RunsPerDay, ThreadActivity
+from app.models.brief_task_models import BriefTask
 from app.models.briefing_state_models import (
     BriefingStateDocument,
     BriefingWindDown,
@@ -38,15 +38,14 @@ from app.models.briefing_state_models import (
 )
 from app.models.conversation_models import BotReplyRow
 from app.models.email_verdict_models import EmailVerdictDocument
+from app.models.external_ref_models import ExternalRef, ExternalRefSource
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.integration_models import UserIntegrationDocument
-from app.models.reminder_models import ReminderDocument
 from app.models.scout_models import Sighted, Signal, SignalMemoryDocument
-from app.models.todo_models import ExternalRef, ExternalRefSource, TodoDocument
+from app.models.task_models import TaskRunDocument
 from app.models.user_activity_models import UserActivityDates
 from app.models.user_models import UserDocument
-from app.models.workflow_execution_models import WorkflowExecutionDocument
-from app.models.workflow_models import WorkflowDocument
+from app.services.briefing.work import BriefReads, CompletedWork
 from app.utils.timezone import as_utc
 from tests.helpers import present
 
@@ -392,81 +391,61 @@ class InMemorySignalMemory(Store):
             row.last_shown = at
 
 
-def _own(doc: TodoDocument) -> bool:
-    return GAIA_TRACKED_LABEL not in doc.labels
+class InMemoryTasks(Store):
+    """The one user's tasks, as a brief reads them."""
 
-
-def _about(doc: TodoDocument, ref: ExternalRef) -> bool:
-    held = doc.external_ref
-    return held is not None and (held.source, held.id) == (ref.source, ref.id)
-
-
-class InMemoryTodos(Store):
     def __init__(self) -> None:
         super().__init__()
-        self.rows: dict[str, TodoDocument] = {}
+        self.rows: dict[str, BriefTask] = {}
+        self.reminders: list[BriefTask] = []
+        #: Tasks known only by the runs they had.
+        self.names: dict[str, str] = {}
 
-    def add(self, *docs: TodoDocument) -> None:
-        for doc in docs:
-            self.rows[doc.id or f"todo-{len(self.rows)}"] = doc
+    def add(self, *tasks: BriefTask) -> None:
+        for task in tasks:
+            self.rows[task.id] = task
 
-    def _of(self, user_id: str) -> list[TodoDocument]:
-        return [d for d in self.rows.values() if d.user_id == user_id]
+    def _open(self, *, is_gaia: bool) -> list[BriefTask]:
+        found = [t for t in self.rows.values() if t.is_gaia is is_gaia and t.completed_at is None]
+        return _newest_first(found, lambda t: t.activity_at)
 
-    async def list_active_tracked(self, user_id: str, *, limit: int) -> list[TodoDocument]:
-        open_tracked = [d for d in self._of(user_id) if not _own(d) and not d.completed]
-        return _limited(_newest_first(open_tracked, lambda d: d.updated_at), limit)
+    def _done(self, since: datetime) -> list[BriefTask]:
+        found = [t for t in self.rows.values() if _at_or_after(t.completed_at, since)]
+        return _newest_first(found, lambda t: t.completed_at)
 
-    async def list_completed_since(self, user_id: str, *, since: datetime) -> list[TodoDocument]:
-        done = [d for d in self._of(user_id) if d.completed and _at_or_after(d.completed_at, since)]
-        return _newest_first(done, lambda d: d.completed_at)
+    async def read_work(self, user_id: str, since: datetime) -> BriefReads:
+        """Stand in for the brief's one read, which tests/contracts proves on real rows."""
+        self.calls.append(("read_work", call(user_id, since)))
+        return BriefReads(
+            completed=CompletedWork.of(self._done(since)),
+            open_tracked=[
+                t for t in self._open(is_gaia=True) if t.ref is None or not t.ref.source.stands_open
+            ],
+            open_own=self._open(is_gaia=False),
+            reminders=self.reminders,
+        )
 
-    async def count_external_ref_activity_by_day(
-        self, user_id: str, source: ExternalRefSource, *, day_starts: Sequence[datetime]
-    ) -> ThreadActivity:
+    async def latest_about(self, user_id: str, ref: ExternalRef) -> BriefTask | None:
+        del user_id
+        about = [t for t in self.rows.values() if t.ref == ref]
+        return next(iter(_newest_first(about, lambda t: t.created_at)), None)
+
+    async def titles(self, user_id: str, task_ids: Collection[str]) -> dict[str, str]:
+        del user_id
+        known = self.names | {t.id: t.title for t in self.rows.values()}
+        return {task_id: known[task_id] for task_id in task_ids if task_id in known}
+
+    async def threads_by_day(self, user_id: str, day_starts: Sequence[datetime]) -> ThreadActivity:
+        del user_id
         threads = [
-            d
-            for d in self._of(user_id)
-            if d.external_ref is not None and d.external_ref.source is source
+            t
+            for t in self.rows.values()
+            if t.ref is not None and t.ref.source is ExternalRefSource.GMAIL_THREAD
         ]
         return ThreadActivity(
-            taken=_per_day([d.created_at for d in threads], day_starts),
-            closed=_per_day([d.completed_at for d in threads if d.completed_at], day_starts),
+            taken=_per_day([t.created_at for t in threads], day_starts),
+            closed=_per_day([t.completed_at for t in threads if t.completed_at], day_starts),
         )
-
-    async def list_open_user_todos(self, user_id: str, *, limit: int) -> list[TodoDocument]:
-        own_open = [d for d in self._of(user_id) if _own(d) and not d.completed]
-        return _limited(_newest_first(own_open, lambda d: d.updated_at), limit)
-
-    async def find_latest_by_external_ref(
-        self, user_id: str, ref: ExternalRef
-    ) -> TodoDocument | None:
-        about = _newest_first(
-            [d for d in self._of(user_id) if _about(d, ref)], lambda d: d.created_at
-        )
-        return about[0] if about else None
-
-
-class InMemoryWorkflows(Store):
-    def __init__(self) -> None:
-        super().__init__()
-        self.rows: list[WorkflowDocument] = []
-
-    async def find_by_ids_for_user(
-        self, workflow_ids: list[str], user_id: str
-    ) -> list[WorkflowDocument]:
-        return [w for w in self.rows if w.id in workflow_ids and w.user_id == user_id]
-
-    async def find_system_workflows(
-        self, user_id: str, system_workflow_keys: Sequence[str]
-    ) -> list[WorkflowDocument]:
-        return [
-            w
-            for w in self.rows
-            if w.user_id == user_id
-            and w.is_system_workflow
-            and w.system_workflow_key in system_workflow_keys
-        ]
 
 
 def _per_day(moments: Iterable[datetime], day_starts: Sequence[datetime]) -> list[int]:
@@ -478,47 +457,22 @@ def _per_day(moments: Iterable[datetime], day_starts: Sequence[datetime]) -> lis
     return counts
 
 
-class InMemoryWorkflowExecutions(Store):
+class InMemoryTaskRuns(Store):
     def __init__(self) -> None:
         super().__init__()
-        self.rows: list[WorkflowExecutionDocument] = []
+        self.rows: list[TaskRunDocument] = []
 
-    def _since(
-        self, user_id: str, since: datetime, exclude_workflow_ids: Sequence[str]
-    ) -> list[WorkflowExecutionDocument]:
-        return [
-            e
-            for e in self.rows
-            if e.user_id == user_id
-            and _at_or_after(e.started_at, since)
-            and e.workflow_id not in exclude_workflow_ids
-        ]
+    async def of_user_since(
+        self, user_id: str, since: datetime, *, limit: int
+    ) -> list[TaskRunDocument]:
+        found = [r for r in self.rows if r.user_id == user_id and _at_or_after(r.started_at, since)]
+        return _limited(_newest_first(found, lambda r: r.started_at), limit)
 
-    async def list_since(
-        self,
-        user_id: str,
-        since: datetime,
-        *,
-        exclude_workflow_ids: Sequence[str],
-        limit: int,
-        status: str | None = None,
-    ) -> list[WorkflowExecutionDocument]:
-        found = [
-            e
-            for e in self._since(user_id, since, exclude_workflow_ids)
-            if status is None or e.status == status
-        ]
-        return _limited(_newest_first(found, lambda e: e.started_at), limit)
-
-    async def count_runs_by_day(
-        self, user_id: str, day_starts: Sequence[datetime], *, exclude_workflow_ids: Sequence[str]
-    ) -> RunsPerDay:
-        finished = self._since(user_id, day_starts[0], exclude_workflow_ids)
+    async def count_by_day(self, user_id: str, day_starts: Sequence[datetime]) -> RunsPerDay:
+        runs = [r for r in self.rows if r.user_id == user_id]
         return RunsPerDay(
-            succeeded=_per_day(
-                [e.started_at for e in finished if e.status == "success"], day_starts
-            ),
-            failed=_per_day([e.started_at for e in finished if e.status == "failed"], day_starts),
+            succeeded=_per_day([r.started_at for r in runs if r.status == "success"], day_starts),
+            failed=_per_day([r.started_at for r in runs if r.status == "failed"], day_starts),
         )
 
 
@@ -548,24 +502,6 @@ class InMemoryApprovalLedger(Store):
         return sorted(
             pending, key=lambda r: as_utc(r.created_at) or datetime.min.replace(tzinfo=UTC)
         )
-
-
-class InMemoryReminders(Store):
-    def __init__(self) -> None:
-        super().__init__()
-        self.rows: list[ReminderDocument] = []
-
-    async def find_scheduled_between(
-        self, user_id: str, start: datetime, end: datetime
-    ) -> list[ReminderDocument]:
-        due = [
-            r
-            for r in self.rows
-            if r.user_id == user_id
-            and (at := as_utc(r.scheduled_at)) is not None
-            and start <= at < end
-        ]
-        return sorted(due, key=lambda r: as_utc(r.scheduled_at) or start)
 
 
 class InMemoryConversations(Store):

@@ -22,14 +22,14 @@ from langgraph.graph.message import (
 from langgraph.managed import RemainingSteps
 from langgraph_bigtool.graph import _add_new
 
-from app.agents.tools.todo_tools import Todo
+from app.agents.tools.step_tools import Step
 from app.constants.llm import MESSAGES_SNAPSHOT_FREQUENCY
 
 _ItemT = TypeVar("_ItemT")
 
 
 def _replace_todos(_left: list[_ItemT], right: list[_ItemT]) -> list[_ItemT]:
-    """Last-write-wins reducer for the todos and work_log channels."""
+    """Last-write-wins reducer for the tasks and work_log channels."""
     return right
 
 
@@ -102,7 +102,7 @@ class State(_StateMessages, total=False):
     """The agent graph's channels; one no node has written yet is absent."""
 
     selected_tool_ids: Annotated[list[str], _add_new]
-    todos: Annotated[list[Todo], _replace_todos]
+    todos: Annotated[list[Step], _replace_todos]
     # The running request's successful work calls a fold took out of messages
     # (WorkRecord), so the outcome review still counts them.
     work_log: Annotated[list[WorkRecord], _replace_todos]

@@ -26,7 +26,7 @@ One structured line summarizes each request/task. Build it up with `log.set(...)
   - ARQ worker tasks → `wide_task()` context manager emits `worker_task` (`logger_name="WORKER"`).
   - Background asyncio work → `log_context()` emits `background_task` (`logger_name="BG"`).
 - **Format:** controlled by `LOG_FORMAT` (`libs/shared/py/logging.py`). `console` (default, local) = colorized human text; `json` (Docker) = newline-delimited flat JSON. Bind fields are flattened to top level so Loki `| json` filters work.
-- **Namespaces:** the `WideEventFields` schema (`wide_events.py`, ~line 431) maps namespace keys to TypedDicts — `user`, `chat`, `model`, `conversation`, `todo`, `memory`, `sandbox`, `mcp`, `integration`, `oauth`, `bot`, `workflow`, `voice`, etc. Read that schema to learn what a field means; don't invent keys.
+- **Namespaces:** the `WideEventFields` schema (`wide_events.py`, ~line 431) maps namespace keys to TypedDicts — `user`, `chat`, `model`, `conversation`, `user_task`, `task_run`, `memory`, `sandbox`, `mcp`, `integration`, `oauth`, `bot`, `voice`, etc. Read that schema to learn what a field means; don't invent keys.
 
 ### Correlate a request's lines: `trace_id`
 - `trace_id` = `uuid4().hex[:16]`, set per request in `log.reset()`. It's a **top-level** field on the emitted JSON.
@@ -141,7 +141,7 @@ psql "$POSTGRES_URL" -c \
    ORDER BY checkpoint_id DESC LIMIT 5;"
 ```
 
-- **Streaming/debug:** the graph runs via `graph.astream(..., stream_mode=["messages","custom","updates"])` (`agent_helpers.py`, `subagent_runner.py`, `workflow_subagent.py`). `"updates"` carries node-level state deltas — the place to observe per-node progress. Note: `stream_mode="debug"` and `astream_events` are **not** wired up, so there's no lower-level event firehose to tap.
+- **Streaming/debug:** the graph runs via `graph.astream(..., stream_mode=["messages","custom","updates"])` (`agent_helpers.py`, `subagent_runner.py`). `"updates"` carries node-level state deltas — the place to observe per-node progress. Note: `stream_mode="debug"` and `astream_events` are **not** wired up, so there's no lower-level event firehose to tap.
 
 ---
 

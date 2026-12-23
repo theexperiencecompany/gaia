@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Dry-run the recipes GAIA ships against one user's real data, acting for nobody.
 
-For each of the user's system workflows that ships a recipe, the recipe is
+For each of the user's built-in tasks that ships a recipe, the recipe is
 replayed in dry-run mode: the allowlisted reads (DRY_RUN_READ_TOOLS) run for
 real, every other step prints the call it would have made, and the narration
 is printed instead of delivered. Nothing is stored: no playbook, execution,
@@ -26,7 +26,7 @@ from datetime import UTC, datetime
 import json
 
 from app.core.provider_registration import boot_process
-from app.db.repositories.workflows import workflow_repository
+from app.db.repositories.tasks import task_repository
 from app.models.playbook_models import PlaybookDocument
 from app.services.calendar_service import get_calendar_events
 from app.services.system_workflows.definitions import SYSTEM_RECIPES
@@ -34,7 +34,7 @@ from app.services.user_service import get_user_by_id
 from app.services.workflow.playbook.dry_run import DryRun
 from app.services.workflow.playbook.evaluator import PlaybookUser
 from app.services.workflow.playbook.runner import ReplayFire, run_playbook
-from app.services.workflow.playbook.workflow_hash import workflow_hash
+from app.services.workflow.playbook.task_hash import task_hash
 from app.utils.timezone import Timezone
 from shared.py.analytics.catalog.attribution import Trigger
 from shared.py.analytics.context import analytics_context, worker_context
@@ -53,7 +53,6 @@ async def _next_event_trigger(user_id: str) -> dict[str, object]:
     if event is None:
         raise SystemExit("the user has no upcoming calendar event to dry-run a calendar recipe on")
     return {
-        "trigger_type": "integration",
         "trigger_data": {
             "event_id": event.id,
             "calendar_id": event.calendarId or "primary",
@@ -75,31 +74,32 @@ async def _run(args: argparse.Namespace) -> int:
         timezone=user.timezone or Timezone.utc().value,
     )
     keys = [args.key] if args.key else sorted(SYSTEM_RECIPES)
+    mine = {task.system_key: task for task in await task_repository.system_tasks(args.user_id)}
     failed = 0
     for key in keys:
-        workflow = await workflow_repository.find_system_workflow(args.user_id, key)
-        if workflow is None:
-            print(f"== {key}: the user has no such workflow; skipped")
+        task = mine.get(key)
+        if task is None:
+            print(f"== {key}: the user has no such task; skipped")
             continue
         body = SYSTEM_RECIPES[key]()
         now = datetime.now(UTC)
         playbook = PlaybookDocument(
-            workflow_id=workflow.id,
+            task_id=task.id,
             user_id=args.user_id,
-            workflow_hash=workflow_hash(workflow.prompt, workflow.steps),
+            task_hash=task_hash(task.title, task.body),
             created_at=now,
             updated_at=now,
             description=body.description,
             steps=body.steps,
         )
         trigger = await _next_event_trigger(args.user_id) if key in _CALENDAR_KEYS else {}
-        print(f"== {key} ({workflow.id})\ntrigger: {json.dumps(trigger)}")
+        print(f"== {key} ({task.id})\ntrigger: {json.dumps(trigger)}")
         result = await run_playbook(
             playbook,
             user=playbook_user,
-            conversation_id=f"dry_run_{workflow.id}",
-            stream_id=f"dry_run_{workflow.id}",
-            fire=ReplayFire(trigger=trigger, instructions=workflow.prompt),
+            conversation_id=f"dry_run_{task.id}",
+            stream_id=f"dry_run_{task.id}",
+            fire=ReplayFire(trigger=trigger, instructions=task.body or task.title),
             dry_run=DryRun(),
         )
         for line in result.completed:

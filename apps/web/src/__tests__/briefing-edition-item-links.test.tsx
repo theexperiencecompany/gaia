@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Brief items: the owner's copy opens the in-app todo even when the brief also
+ * Brief items: the owner's copy opens the in-app task even when the brief also
  * shared a public link; the public copy (no todo_id) opens the shared link.
  * The written message links an item on its phrase, never as a pasted URL.
  * What the API says the edition left out is listed after it, so the page loses
@@ -76,7 +76,7 @@ describe("brief item links", () => {
     vi.unstubAllGlobals();
   });
 
-  it("sends the owner to the in-app todo, not the public page", () => {
+  it("sends the owner to the in-app task, not the public page", () => {
     render(
       <BriefingEdition
         payload={payload({
@@ -90,7 +90,7 @@ describe("brief item links", () => {
 
     expect(
       screen.getByRole("link", { name: "Deck" }).getAttribute("href"),
-    ).toBe("/todos?todoId=t1");
+    ).toBe("/tasks/t1");
   });
 
   it("sends a public reader to the link the brief shared", () => {
@@ -183,7 +183,7 @@ describe("brief item links", () => {
       screen
         .getByRole("link", { name: "Digest: three papers" })
         .getAttribute("href"),
-    ).toBe("/todos?todoId=t9");
+    ).toBe("/tasks/t9");
   });
 
   it("shows no radar aside when the composition placed everything", () => {

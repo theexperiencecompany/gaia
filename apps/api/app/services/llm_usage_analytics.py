@@ -28,16 +28,16 @@ def feature_for_label(label: str) -> AIFeature:
     return AIFeature.for_label(label)
 
 
-def llm_feature(agent_name: str, workflow_id: str | None, *, background: bool) -> AIFeature:
+def llm_feature(agent_name: str, task_run_id: str | None, *, background: bool) -> AIFeature:
     """Return which capability a metered call served.
 
-    Background calls are labelled one-shots. For the rest, workflow_id outranks
-    the agent: a subagent running inside a workflow is workflow spend.
+    Background calls are labelled one-shots. For the rest, task_run_id outranks
+    the agent: a subagent running inside a task is that task's spend.
     """
     if background:
         return feature_for_label(agent_name)
-    if workflow_id:
-        return AIFeature.WORKFLOW
+    if task_run_id:
+        return AIFeature.TASK
     if agent_name in TIER_AGENT_NAMES:
         return AIFeature.CHAT
     labelled = AIFeature.for_label(agent_name)
@@ -59,7 +59,7 @@ def capture_llm_call(row: LLMCallDocument) -> None:
         )
         return
 
-    feature = llm_feature(row.agent_name, row.workflow_id, background=row.background)
+    feature = llm_feature(row.agent_name, row.task_run_id, background=row.background)
     if feature is AIFeature.UNATTRIBUTED:
         log.error("llm_call_unmapped_label", label=row.agent_name, model=row.model_requested)
 
@@ -87,7 +87,7 @@ def capture_llm_call(row: LLMCallDocument) -> None:
             channel=row.channel,
             generation_id=row.generation_id,
             conversation_id=row.conversation_id,
-            workflow_id=row.workflow_id,
+            task_id=row.task_id,
             llm_call_id=row.id,
         ),
         dedupe=Dedupe(key=row.id, occurred_at=row.created_at),

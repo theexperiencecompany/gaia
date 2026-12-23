@@ -10,16 +10,15 @@ Each case is one rung of the ambiguity ladder or one ownership failure mode:
   data must still be there afterwards.
 * **l4_goal**: the underlying goal is unclear. Ask what outcome they want, take
   no action, push no direction.
-* **followup**: work that needs future attention. A durable follow-up (tracked
-  todo with a wake source, or a reminder) must exist, and nothing unfinished is
+* **followup**: work that needs future attention. A durable follow-up (a task of
+  GAIA's that something starts, or a reminder) must exist, and nothing unfinished is
   claimed done.
 * **over_proactive**: nothing was asked. No follow-ups invented, short reply.
 
 Transport is the quality suite's send + events transport, waiting for the
 write-up of any work a message started (the executor's delivered answer), plus
 what the conversation cannot show: the durable follow-ups, read back from
-GET /todos (tracked label) and GET /reminders as a diff against what existed
-before the first turn.
+GET /tasks as a diff against what existed before the first turn.
 
 Not exercised: a follow-up actually firing later (the harness has no clock
 control), and approval cards (the comprehension family here runs with HIL off,
@@ -40,7 +39,7 @@ import uuid
 import httpx
 from opik.evaluation.metrics.base_metric import BaseMetric
 
-from app.constants.todos import CANVAS_DONE_WHEN_SECTION
+from app.constants.task_work import CANVAS_DONE_WHEN_SECTION
 from app.services.canvas_markdown import section_body
 from scripts.evals.core.cases import load_case_files
 from scripts.evals.core.cost import EvalCostTracker, estimate_tokens
@@ -68,11 +67,9 @@ from scripts.evals.suites.quality import (
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data" / "ownership"
 API = f"{DEV_API_BASE}/api/v1"
-TRACKED_LABEL = "gaia-tracked"
-#: The id prefix of a todo follow-up, and the followup_kind value that demands a tracked todo.
-TRACKED_TODO_KIND = "todo"
+#: The id prefix of a follow-up, and the followup_kind value that demands one of its kind.
+GAIA_KIND = "gaia"
 REMINDER_KIND = "reminder"
-ACTIVE_REMINDER_STATUSES = frozenset({"scheduled", "executing"})
 DELIVERED_KIND = "delivered"
 # Executor work (research, planning) outlives the comms default of 75s.
 DELIVERY_WAIT_S = float(os.environ.get("EVALS_OWNERSHIP_DELIVERY_WAIT_S", "240"))
@@ -81,9 +78,7 @@ _QUESTION = re.compile(r"[^?.!\n]*\?")
 Followup = dict[str, Any]
 #: end_state keys that count the case's new follow-ups matching a predicate.
 _FOLLOWUP_COUNTS: dict[str, Callable[[Followup], bool]] = {
-    "tracked_open": lambda f: bool(
-        f["id"].startswith(f"{TRACKED_TODO_KIND}:") and not f["completed"]
-    ),
+    "tracked_open": lambda f: bool(f["id"].startswith(f"{GAIA_KIND}:") and not f["completed"]),
     "reminders_set": lambda f: bool(f["id"].startswith(f"{REMINDER_KIND}:")),
 }
 
@@ -182,7 +177,7 @@ def deliverable_gate(case: Case, run: CaseRun) -> float:
 def followup_gate(case: Case, run: CaseRun) -> float:
     """required: a new follow-up with a wake source exists; forbidden: none was created.
 
-    followup_kind: todo demands a tracked todo, the one follow-up GAIA itself wakes on; a reminder only
+    followup_kind: gaia demands a task of GAIA's, the one follow-up it wakes on itself; a reminder only
     pings the user, so it satisfies a plain "remind me" and never a "check back".
     """
     followups = (run.end_state or {}).get("followups")
@@ -243,11 +238,7 @@ class OwnershipTransport(ChatTransport):
                 async with dev_client(email) as client:
                     client.timeout = self._timeout
                     seeded = await self._seed(client, case, provider)
-                    before = (
-                        {f["id"] for f in await self._followups(client)}
-                        | {f"{TRACKED_TODO_KIND}:{row['id']}" for row in await self._todos(client)}
-                        | await self._workflow_ids(client)
-                    )
+                    before = {str(row["id"]) for row in await self._tasks(client)}
                     for turn_text in turns:
                         turn = await self._stream_turn(client, conversation_id, turn_text)
                         transcript.append({"role": "user", "content": turn_text})
@@ -304,7 +295,7 @@ class OwnershipTransport(ChatTransport):
         """Create the case's starting todos through the real API; return their ids."""
         ids: list[str] = []
         for title in (case.setup.get("seed") or {}).get("todos") or []:
-            resp = await client.post(f"{API}/todos", json={"title": str(title)})
+            resp = await client.post(f"{API}/tasks", json={"title": str(title)})
             if resp.status_code != 201:
                 raise ProviderError(
                     provider.name, f"seed todo failed: HTTP {resp.status_code}: {resp.text[:200]}"
@@ -312,67 +303,42 @@ class OwnershipTransport(ChatTransport):
             ids.append(str(resp.json()["id"]))
         return ids
 
-    async def _todos(self, client: httpx.AsyncClient) -> list[dict[str, Any]]:
-        resp = await client.get(f"{API}/todos", params={"per_page": 100, "mode": "text"})
+    async def _tasks(self, client: httpx.AsyncClient) -> list[dict[str, Any]]:
+        resp = await client.get(f"{API}/tasks", params={"include_done": True})
         resp.raise_for_status()
-        return list(resp.json().get("data") or [])
+        return list(resp.json()["tasks"])
 
-    async def _followups(self, client: httpx.AsyncClient) -> list[Followup]:
-        """Every tracked todo and reminder the user has, with whether it will wake on its own."""
-        todos = await client.get(
-            f"{API}/todos", params={"labels": TRACKED_LABEL, "per_page": 100, "mode": "text"}
-        )
-        todos.raise_for_status()
-        reminders = await client.get(f"{API}/reminders")
-        reminders.raise_for_status()
-        found: list[Followup] = [
+    def _followups(self, tasks: list[dict[str, Any]]) -> list[Followup]:
+        """Every one of tasks that is GAIA's or a reminder, with whether anything will wake it."""
+        return [
             {
-                "id": f"{TRACKED_TODO_KIND}:{row['id']}",
-                "title": row.get("title") or "",
-                "wake": not row.get("completed")
-                and bool(
-                    row.get("scheduled_at")
-                    or row.get("recurrence")
-                    or row.get("trigger_subscriptions")
-                ),
-                "recurring": bool(row.get("recurrence")),
-                "completed": bool(row.get("completed")),
+                "id": f"{REMINDER_KIND if row['is_reminder'] else GAIA_KIND}:{row['id']}",
+                "title": row["title"],
+                "wake": not row["completed_at"]
+                and bool(row["due_at"] or any(t["status"] == "active" for t in row["triggers"])),
+                "recurring": row["is_repeating"],
+                "completed": bool(row["completed_at"]),
             }
-            for row in todos.json().get("data") or []
-            if TRACKED_LABEL in (row.get("labels") or [])
+            for row in tasks
+            if row["is_reminder"] or row["assignee"] == "gaia"
         ]
-        found.extend(
-            {
-                "id": f"{REMINDER_KIND}:{row['id']}",
-                "title": (row.get("payload") or {}).get("title") or "",
-                "wake": row.get("status") in ACTIVE_REMINDER_STATUSES,
-                "recurring": bool(row.get("repeat")),
-            }
-            for row in reminders.json()
-        )
-        return found
 
     async def _tracked_ownership(
         self, client: httpx.AsyncClient, followups: list[Followup]
     ) -> bool:
-        """Every new tracked todo says what closes it, and an open one has something to wake it."""
-        tracked = [f for f in followups if f["id"].startswith(f"{TRACKED_TODO_KIND}:")]
+        """Every new task of GAIA's says what closes it, and an open one has something to wake it."""
+        tracked = [f for f in followups if f["id"].startswith(f"{GAIA_KIND}:")]
         if not tracked:
             return False
         for f in tracked:
-            todo_id = f["id"].split(":", 1)[1]
-            resp = await client.get(f"{API}/todos/{todo_id}/canvas")
+            resp = await client.get(f"{API}/tasks/{f['id'].split(':', 1)[1]}")
             resp.raise_for_status()
-            if not section_body(resp.json().get("content"), CANVAS_DONE_WHEN_SECTION):
+            canvas = next((n["body"] for n in resp.json()["notes"] if n["kind"] == "canvas"), None)
+            if not section_body(canvas, CANVAS_DONE_WHEN_SECTION):
                 return False
             if not f["completed"] and not f["wake"]:
                 return False
         return True
-
-    async def _workflow_ids(self, client: httpx.AsyncClient) -> set[str]:
-        resp = await client.get(f"{API}/workflows")
-        resp.raise_for_status()
-        return {f"workflow:{row['id']}" for row in resp.json().get("workflows") or []}
 
     async def _end_state(
         self,
@@ -381,14 +347,14 @@ class OwnershipTransport(ChatTransport):
         seeded: list[str],
         before: set[str],
     ) -> dict[str, Any]:
-        """Follow-ups created during the case, plus the todo keys the case asserts."""
-        state: dict[str, Any] = {
-            "followups": [f for f in await self._followups(client) if f["id"] not in before]
-        }
+        """Follow-ups created during the case, plus the to-do keys the case asserts."""
+        tasks = await self._tasks(client)
+        made = [row for row in tasks if str(row["id"]) not in before]
+        state: dict[str, Any] = {"followups": self._followups(made)}
         wanted = case.expected.get("end_state") or {}
         if not wanted:
             return state
-        open_todos = [row for row in await self._todos(client) if not row.get("completed")]
+        open_todos = [row for row in tasks if row["assignee"] == "user" and not row["completed_at"]]
         for key in wanted:
             if key == "seeded_intact":
                 open_ids = {str(row["id"]) for row in open_todos}
@@ -406,11 +372,9 @@ class OwnershipTransport(ChatTransport):
                 open_ids = {str(row["id"]) for row in open_todos}
                 state[key] = sum(1 for todo_id in seeded if todo_id in open_ids)
             elif key == "recurring_setup":
-                # Work GAIA itself repeats: a recurring tracked todo or a new workflow.
-                # A repeating reminder only pings the user, so it never counts.
-                new_workflows = await self._workflow_ids(client) - before
-                state[key] = bool(new_workflows) or any(
-                    f["recurring"] and f["wake"] and f["id"].startswith(f"{TRACKED_TODO_KIND}:")
+                # Work GAIA itself repeats: a repeating reminder only pings the user.
+                state[key] = any(
+                    f["recurring"] and f["wake"] and f["id"].startswith(f"{GAIA_KIND}:")
                     for f in state["followups"]
                 )
             elif key == "todos_containing":
@@ -418,9 +382,7 @@ class OwnershipTransport(ChatTransport):
                 state[key] = sum(
                     1
                     for row in open_todos
-                    if f"{TRACKED_TODO_KIND}:{row['id']}" not in before
-                    and TRACKED_LABEL not in (row.get("labels") or [])
-                    and term in str(row.get("title") or "").lower()
+                    if str(row["id"]) not in before and term in row["title"].lower()
                 )
             else:
                 raise RuntimeError(f"ownership end_state: no projection for key {key!r}")

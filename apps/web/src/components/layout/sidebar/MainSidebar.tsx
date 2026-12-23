@@ -7,8 +7,6 @@ import ChatsList from "@/components/layout/sidebar/ChatsList";
 
 import IntegrationsSidebar from "@/components/layout/sidebar/variants/IntegrationsSidebar";
 import SettingsSidebar from "@/components/layout/sidebar/variants/SettingsSidebar";
-import TodoSidebar from "@/components/layout/sidebar/variants/TodoSidebar";
-import WorkflowsSidebar from "@/components/layout/sidebar/variants/WorkflowsSidebar";
 import { LinkButton } from "@/components/shared/LinkButton";
 import SuspenseLoader from "@/components/shared/SuspenseLoader";
 import { prepareNewChat } from "@/features/chat/utils/newChatNavigation";
@@ -18,8 +16,6 @@ export default function Sidebar() {
   const pathname = usePathname();
 
   // Determine which sidebar to show based on the current route
-  if (pathname.startsWith("/todos")) return <TodoSidebar />;
-  if (pathname.startsWith("/workflows")) return <WorkflowsSidebar />;
   if (pathname.startsWith("/settings"))
     return (
       <Suspense fallback={<SuspenseLoader />}>
@@ -27,8 +23,8 @@ export default function Sidebar() {
       </Suspense>
     );
 
-  // Dashboard - empty sidebar (no chats list)
-  if (pathname.startsWith("/dashboard")) {
+  // Dashboard and Tasks - empty sidebar (no chats list)
+  if (pathname.startsWith("/dashboard") || pathname.startsWith("/tasks")) {
     return null;
   }
 

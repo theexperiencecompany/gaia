@@ -19,7 +19,6 @@ from app.services.integrations.hooks import IntegrationConnection
 from app.services.integrations.integration_account_lifecycle import (
     AccountConnected,
     AccountLimitReached,
-    resync_primary_bound_triggers,
 )
 from app.services.oauth.oauth_service import (
     check_integration_status,
@@ -27,6 +26,7 @@ from app.services.oauth.oauth_service import (
     handle_oauth_connection,
     store_user_info,
 )
+from app.services.tasks.engine.circumstances import primary_changed
 from shared.py.analytics import UserId
 from shared.py.ids import new_object_id
 
@@ -70,9 +70,9 @@ def mock_track_login():
 
 
 @pytest.fixture
-def mock_provision_system_workflows():
+def mock_provision_built_in_tasks():
     with patch(
-        "app.services.oauth.oauth_service.provision_system_workflows",
+        "app.services.oauth.oauth_service.provision_built_in_tasks",
         new_callable=AsyncMock,
     ) as mock_fn:
         yield mock_fn
@@ -386,11 +386,11 @@ class TestStoreUserInfo:
         # The queued delivery reads the name back off the row, so it greets without one.
         # Not assert_awaited_once_with: enqueue_worker_job also attaches the caller's trace id,
         # which is not this test's subject.
-        assert mock_redis_pool_manager.enqueue_job.await_args.args == (
+        assert last_await(mock_redis_pool_manager.enqueue_job).args == (
             "deliver_signup_emails",
             uid,
         )
-        assert mock_redis_pool_manager.enqueue_job.await_args.kwargs[
+        assert last_await(mock_redis_pool_manager.enqueue_job).kwargs[
             "_job_id"
         ] == signup_email_job_id(uid)
 
@@ -451,11 +451,11 @@ class TestStoreUserInfo:
         assert created.marketing_contact_added_at is None
         # Not assert_awaited_once_with: enqueue_worker_job also attaches the
         # caller's trace id, which is not this test's subject.
-        assert mock_redis_pool_manager.enqueue_job.await_args.args == (
+        assert last_await(mock_redis_pool_manager.enqueue_job).args == (
             "deliver_signup_emails",
             uid,
         )
-        assert mock_redis_pool_manager.enqueue_job.await_args.kwargs[
+        assert last_await(mock_redis_pool_manager.enqueue_job).kwargs[
             "_job_id"
         ] == signup_email_job_id(uid)
 
@@ -920,7 +920,7 @@ class TestHandleOAuthConnection:
         self,
         mock_user_repo,
         mock_record_account,
-        mock_provision_system_workflows,
+        mock_provision_built_in_tasks,
         mock_queue_inbox_desk,
         mock_redis_pool_manager,
         mock_enqueue_personalization,
@@ -940,12 +940,12 @@ class TestHandleOAuthConnection:
 
         background_tasks.add_task.assert_any_call(mock_queue_inbox_desk, "user123")
         queued = [call.args[0] for call in background_tasks.add_task.call_args_list]
-        assert mock_provision_system_workflows not in queued
+        assert mock_provision_built_in_tasks not in queued
 
     async def test_googlecalendar_provisions_system_workflows(
         self,
         mock_record_account,
-        mock_provision_system_workflows,
+        mock_provision_built_in_tasks,
     ):
         """Google Calendar connection should provision system workflows."""
         config = make_integration_config(
@@ -962,7 +962,7 @@ class TestHandleOAuthConnection:
         )
 
         background_tasks.add_task.assert_any_call(
-            mock_provision_system_workflows,
+            mock_provision_built_in_tasks,
             user_id="user123",
             integration_id="googlecalendar",
             integration_display_name="Google Calendar",
@@ -979,7 +979,7 @@ class TestHandleOAuthConnection:
         )
         background_tasks = MagicMock()
 
-        with patch("app.services.oauth.oauth_service.provision_system_workflows") as mock_psw:
+        with patch("app.services.oauth.oauth_service.provision_built_in_tasks") as mock_psw:
             await handle_oauth_connection(
                 user_id="user123",
                 integration_config=config,
@@ -987,7 +987,7 @@ class TestHandleOAuthConnection:
                 connected_account_id="ca_new",
             )
 
-            # provision_system_workflows should NOT appear in any background task
+            # provision_built_in_tasks should NOT appear in any background task
             for call in background_tasks.add_task.call_args_list:
                 assert call[0][0] is not mock_psw
 
@@ -1019,10 +1019,10 @@ class TestHandleOAuthConnection:
         (connection,) = last_await(publish).args
         assert connection.primary_live is primary_live
 
-    async def test_a_new_primary_moves_the_workflow_triggers_onto_it(self, mock_record_account):
-        """Workflow and todo triggers live on the primary; a connect that moved it must re-register them."""
+    async def test_a_new_primary_moves_what_tasks_listen_to_onto_it(self, mock_record_account):
+        """Task triggers live on the primary; a connect that moved it must re-register them."""
         trigger = MagicMock()
-        trigger.workflow_trigger_schema.slug = "notion_page_added"
+        trigger.trigger_schema.slug = "notion_page_added"
         config = make_integration_config(integration_id="notion", associated_triggers=[trigger])
         background_tasks = MagicMock()
 
@@ -1034,10 +1034,10 @@ class TestHandleOAuthConnection:
                 connected_account_id="ca_new",
             )
 
-        background_tasks.add_task.assert_any_call(resync_primary_bound_triggers, "user123", config)
+        background_tasks.add_task.assert_any_call(primary_changed, "user123", "notion")
 
     async def test_a_further_account_leaves_primary_bound_work_alone(self, mock_record_account):
-        """Adding a second mailbox must not move workflows, resume them, or re-run personalization."""
+        """Adding a second mailbox must not move tasks, resume them, or re-run personalization."""
         mock_record_account.return_value = AccountConnected(
             account=IntegrationAccount(
                 id="ca_new", connected_account_id="ca_new", label="me@gmail.com"
@@ -1046,7 +1046,7 @@ class TestHandleOAuthConnection:
             outcome=AccountConnectOutcome.ADDED,
         )
         trigger = MagicMock()
-        trigger.workflow_trigger_schema.slug = "gmail_new_message"
+        trigger.trigger_schema.slug = "gmail_new_message"
         config = make_integration_config(integration_id="gmail", associated_triggers=[trigger])
         background_tasks = MagicMock()
 
@@ -1062,7 +1062,7 @@ class TestHandleOAuthConnection:
             )
 
         scheduled = {call.args[0] for call in background_tasks.add_task.call_args_list}
-        assert resync_primary_bound_triggers not in scheduled
+        assert primary_changed not in scheduled
         gmail.assert_not_called()
 
 

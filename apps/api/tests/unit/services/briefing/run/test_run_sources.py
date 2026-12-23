@@ -44,7 +44,7 @@ from app.models.scout_models import (
 )
 from app.services.briefing.pipeline import run_brief
 from app.services.briefing.work import TrackedWork
-from app.services.todos.inbox_desk import INBOX_DESK_REF
+from app.services.tasks.desk import INBOX_DESK_REF
 
 pytestmark = pytest.mark.usefixtures("fake_redis")
 
@@ -155,9 +155,9 @@ class TestSourcesReachTheBrief:
                 "33112ee14ee469c3eb52fe90", "Inbox desk", "Stripe payout of 2,400 dollars landed"
             ).model_copy(
                 update={
-                    "source": BriefItemSource.TODO,
+                    "source": BriefItemSource.TASK,
                     "workflow_id": None,
-                    "todo_id": stable_object_id("desk-1"),
+                    "task_id": stable_object_id("desk-1"),
                 }
             )
         ]
@@ -213,7 +213,7 @@ class TestSourcesReachTheBrief:
                 USER,
                 [
                     Sighting(None, "approval:ap_1", "you"),
-                    Sighting(None, "workflow:wf-sync", "failed"),
+                    Sighting(None, "task:wf-sync", "failed"),
                     Sighting("linear", LOGIN.external_id, LOGIN.state),
                 ],
                 NOW,
@@ -327,7 +327,7 @@ class TestAnOverdueItemRests:
             SignalMemoryDocument(
                 user_id=USER,
                 integration_id=None,
-                external_id=f"todo:{stable_object_id('grant')}",
+                external_id=f"task:{stable_object_id('grant')}",
                 first_seen=NOW - timedelta(days=5),
                 times_shown=0 if last_shown is None else 1,
                 last_shown=last_shown,

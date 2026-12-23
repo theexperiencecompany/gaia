@@ -1,5 +1,5 @@
 import { Box } from "@card-kit";
-import { BriefMessage, McpApp } from "@card-kit/app";
+import { BriefMessage, McpApp, TasksCard } from "@card-kit/app";
 import { Fragment, type ReactNode } from "react";
 import type {
   DeviceApprovalCard as DeviceApproval,
@@ -54,14 +54,10 @@ import { ScreenshotCard } from "./ScreenshotCard";
 import { SearchResultsCard } from "./SearchResultsCard";
 import { SentNotificationCard } from "./SentNotificationCard";
 import { SupportTicketCard } from "./SupportTicketCard";
-import { TodoCard } from "./TodoCard";
 import { TodoProgressCard } from "./TodoProgressCard";
 import { TwitterSearchCard } from "./TwitterSearchCard";
 import { TwitterUserCard } from "./TwitterUserCard";
 import { WeatherCard } from "./WeatherCard";
-import { WorkflowCreatedCard } from "./WorkflowCreatedCard";
-import { WorkflowDraftCard } from "./WorkflowDraftCard";
-import { draftFromLegacyCard } from "./workflow-draft";
 
 /** What a renderer may know of its card beyond the data it draws. */
 export interface ToolCardMeta {
@@ -183,7 +179,7 @@ export const CARD_RENDERERS = {
       ))}
     </Fragment>
   ),
-  todo_data: (data) => <TodoCard card={data} />,
+  task_data: (data) => <TasksCard card={data} />,
   notification_data: ({ notifications }) => (
     <NotificationListCard
       notifications={notifications}
@@ -204,10 +200,6 @@ export const CARD_RENDERERS = {
   mcp_app: (data) => <McpApp data={data} />,
 
   approval_request: (data) => <ApprovalGroupCard items={data} />,
-  workflow_draft: (data) => (
-    <WorkflowDraftCard draft={draftFromLegacyCard(data)} />
-  ),
-  workflow_created: (data) => <WorkflowCreatedCard workflow={data} />,
 
   integration_connection_required: (data) => (
     <Fragment>

@@ -4,7 +4,7 @@ from app.constants.log_tags import LogTag
 from app.services.briefing.scouts.lifecycle import SCOUT_INTEGRATION_HOOKS
 from app.services.integrations.hooks import IntegrationConnection, IntegrationHooks
 from app.services.integrations.integration_events import INTEGRATION_EVENT_HOOKS
-from app.services.todos.app_learner_hooks import APP_LEARNER_HOOKS
+from app.services.tasks.app_learner_hooks import APP_LEARNER_HOOKS
 from app.services.workflow.paused_work_hooks import PAUSED_WORK_HOOKS
 from shared.py.wide_events import log
 

@@ -5,7 +5,7 @@ closes only when a tool names it: answered, react, stay_silent or call_executor;
 the only one open, when the run ends on words. Each records its closure here; the step drains
 closures and settles replies from them.
 A run without that key (every run the runner did not start) has no ledger and closes nothing; nor
-does a run given no message (a workflow fire's turn), whose work answers what woke it.
+does a run given no message (a task run's turn), whose work answers what woke it.
 """
 
 from collections.abc import Mapping, Sequence

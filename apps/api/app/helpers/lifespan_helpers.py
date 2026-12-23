@@ -15,37 +15,7 @@ from app.core.websocket_broadcast_listener import (
 from app.db.postgresql import close_postgresql_db
 from app.db.rabbitmq import get_rabbitmq_publisher
 from app.services.mcp.mcp_client_pool import MCPClientPool
-from app.services.reminder_service import reminder_scheduler
-from app.services.workflow.scheduler import workflow_scheduler
 from shared.py.wide_events import log
-
-
-async def init_reminder_service() -> None:
-    """Initialize reminder scheduler and scan for pending reminders."""
-    try:
-        await reminder_scheduler.initialize()
-        if settings.background_work_enabled:
-            await reminder_scheduler.scan_and_schedule_pending_tasks()
-        log.info("Reminder scheduler initialized")
-    except Exception as e:
-        log.error(
-            "Failed to initialize reminder scheduler", error=str(e), error_type=type(e).__name__
-        )
-        raise
-
-
-async def init_workflow_service() -> None:
-    """Initialize workflow service."""
-    try:
-        await workflow_scheduler.initialize()
-        if settings.background_work_enabled:
-            await workflow_scheduler.scan_and_schedule_pending_tasks()
-        log.info("Workflow service initialized")
-    except Exception as e:
-        log.error(
-            "Failed to initialize workflow service", error=str(e), error_type=type(e).__name__
-        )
-        raise
 
 
 async def init_websocket_broadcast_listener() -> None:
@@ -69,24 +39,6 @@ async def close_postgresql_async() -> None:
         log.info("PostgreSQL database closed")
     except Exception as e:
         log.error("Error closing PostgreSQL database", error=str(e), error_type=type(e).__name__)
-
-
-async def close_reminder_scheduler() -> None:
-    try:
-        from app.services.reminder_service import reminder_scheduler  # noqa: PLC0415 -- function
-
-        await reminder_scheduler.close()
-        log.info("Reminder scheduler closed")
-    except Exception as e:
-        log.error("Error closing reminder scheduler", error=str(e), error_type=type(e).__name__)
-
-
-async def close_workflow_scheduler() -> None:
-    try:
-        await workflow_scheduler.close()
-        log.info("Workflow scheduler closed")
-    except Exception as e:
-        log.error("Error closing workflow scheduler", error=str(e), error_type=type(e).__name__)
 
 
 async def close_websocket_async() -> None:
@@ -162,7 +114,7 @@ async def close_langfuse() -> None:
 class StartupService(NamedTuple):
     """A startup coroutine plus whether its failure is fatal.
 
-    required=True  → failure aborts startup (Postgres, Redis, schedulers, outbound
+    required=True  → failure aborts startup (Postgres, Redis, outbound
     topology): the process is useless without it, so crashing is the honest signal.
     required=False → best-effort: optional infrastructure / optimizations the app
     degrades gracefully without (the JuiceFS mount, the shared system subtree, cache

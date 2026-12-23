@@ -1,6 +1,6 @@
 # Web App (GAIA Frontend)
 
-Next.js 16 frontend for GAIA — the proactive personal AI assistant. Handles the marketing site, authenticated app (chat, todos, calendar, workflows, integrations, etc.), and is what the Electron desktop app loads from heygaia.io.
+Next.js 16 frontend for GAIA — the proactive personal AI assistant. Handles the marketing site, authenticated app (chat, tasks, calendar, integrations, etc.), and is what the Electron desktop app loads from heygaia.io.
 
 ## Key Commands
 
@@ -36,13 +36,13 @@ All routes live under `src/app/[locale]/` — the locale segment is the top-leve
 Inside `[locale]/` there are two route groups:
 
 - `(landing)` — public/marketing pages (homepage, pricing, blog, docs, download, login, signup, etc.)
-- `(main)` — authenticated app (chat, dashboard, todos, calendar, goals, workflows, integrations, settings, etc.)
+- `(main)` — authenticated app (chat, dashboard, tasks, calendar, integrations, settings, etc.)
 
 Each group has its own `layout.tsx`. The `[locale]/layout.tsx` is the root layout.
 
 ### Feature Modules
 
-`src/features/` contains one folder per product feature (chat, todo, calendar, workflows, settings, integrations, etc.). Each feature typically contains:
+`src/features/` contains one folder per product feature (chat, tasks, calendar, settings, integrations, etc.). Each feature typically contains:
 
 ```
 src/features/<feature>/
@@ -96,12 +96,12 @@ const todos = await apiService.get<Todo[]>("/api/todos");
 Every request/response shape the backend owns comes from `@gaia/shared/api/generated` (`@shared/api/generated` under the web path alias):
 
 ```ts
-import type { TodoListResponse, TodoResponse } from "@shared/api/generated";
+import type { TaskListResponse, TaskResponse } from "@shared/api/generated";
 
-const todos: TodoListResponse = await api.get("/api/v1/todos");
+const tasks: TaskListResponse = await api.get("/api/v1/tasks");
 ```
 
-- Every Pydantic model is exported under its own name (`TodoResponse` is the class `TodoResponse`; a model used both as a request and a response comes as `WorkflowStepInput` / `WorkflowStepOutput`); `paths`/`operations` carry the per-route request and response types; `ErrorEnvelope` is the one error envelope (`{ message, code?, ... }` — narrow it with `getErrorMessage` / `getErrorCode` from `@/lib/api/errors`).
+- Every Pydantic model is exported under its own name (`TaskResponse` is the class `TaskResponse`; a model used both as a request and a response comes as `WorkflowStepInput` / `WorkflowStepOutput`); `paths`/`operations` carry the per-route request and response types; `ErrorEnvelope` is the one error envelope (`{ message, code?, ... }` — narrow it with `getErrorMessage` / `getErrorCode` from `@/lib/api/errors`).
 - Never declare an `interface`/`type` that mirrors a Pydantic model. `checks.mjs api-schema-types` (the CI `api-schema` lane) fails the file and names the generated type to import instead. A feature's type hub may re-export a generated type (`export type { TodoResponse } from "@shared/api/generated"`) or name it for its consumers (`export type Workflow = WorkflowWithIntegrations`); a client-side view model that genuinely differs gets a name that is not a schema name (`TriggerConfigDraft`, `AttachedFileData`).
 - Changed a route or model? Run `mise api:types` (pre-push and CI fail on drift if you forget) and commit `apps/api/openapi.json` + `libs/shared/ts/src/api/generated/schema.d.ts`. CI regenerates and fails on drift.
 - Generator traps: `dict[str, Any]` → `Record<string, unknown>` and `Any` → `unknown`; `datetime` → `string`; `X | None` → `X | null` on a required key, not an optional key; a `StrEnum` → a string-literal union (keep a `const` map when you need runtime values). A Pydantic field with a default becomes an optional key (`memories?:`) unless the model extends `ResponseModel` (`apps/api/app/schemas/common.py`) — fix that on the API side rather than guarding `undefined` in every consumer.
@@ -145,7 +145,7 @@ Some stores (e.g. `chatStore`) hydrate from IndexedDB (Dexie) at module load tim
 Types are split into three directories:
 
 - `src/types/api/` — shapes returned directly from the backend API
-- `src/types/features/` — domain/UI types (messages, todos, calendar, workflows, etc.)
+- `src/types/features/` — domain/UI types (messages, calendar, etc.)
 - `src/types/shared/` — cross-cutting types used in multiple features (files, modals, content, search)
 
 **Before creating a new type, search `src/types/` first.** Many common types already exist. Do not duplicate types.
@@ -217,7 +217,7 @@ Two lint checks hold this, and each names the fix when it fails:
 **When to use `@/i18n/navigation` vs `next/navigation`:**
 
 - **`@/i18n/navigation`** — only for SEO/landing/marketing pages under `(landing)/` that are crawled in multiple locales. These wrappers auto-prepend the locale prefix for non-default locales (e.g. `/fr/pricing`).
-- **`next/navigation`** — for the authenticated app under `(main)/` (chat, onboarding, settings, todos, etc.). These routes are not indexed and always run in the default locale. Use `next/navigation` directly here — it's simpler and consistent with the rest of the app.
+- **`next/navigation`** — for the authenticated app under `(main)/` (chat, onboarding, settings, tasks, etc.). These routes are not indexed and always run in the default locale. Use `next/navigation` directly here — it's simpler and consistent with the rest of the app.
 
 Use `loadFeatureTranslations` to lazy-load per-feature message files rather than bundling all translations upfront.
 

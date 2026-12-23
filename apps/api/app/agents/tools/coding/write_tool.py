@@ -57,7 +57,7 @@ async def _write_task_file(
     refusal = await gaia_task_files.write_file(task_ref, writer, content)
     if refusal is not None:
         return refusal
-    log.set(write_via="todo_document")
+    log.set(write_via="task_notes")
     safe_emit(
         {"file_data": {"operation": "write", "path": abs_path, "size_bytes": size}},
         session_id=session_id,
@@ -86,7 +86,7 @@ async def _maybe_write_task_file(
         return "Error: notes changed concurrently; read the file again and retry the write."
     except Exception as e:
         log.error("write task file failed", error_type=type(e).__name__, exc_info=True)
-        return f"Error writing todo notes: {e}"
+        return f"Error writing task notes: {e}"
 
 
 @tool
@@ -116,7 +116,7 @@ async def write(
     if len(encoded) > MAX_CONTENT_BYTES:
         return f"Error: content exceeds {MAX_CONTENT_BYTES} bytes"
 
-    # Tracked-todo notes files (canvas.md, activity.md, ...) are stored on the todo
+    # Task notes files (canvas.md, activity.md, ...) are stored on the task
     # document; the on-disk copy is a read-only projection repainted by the
     # sync, so the write goes to the database and never touches the sandbox.
     if (

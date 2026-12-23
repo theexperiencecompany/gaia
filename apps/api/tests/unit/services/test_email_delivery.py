@@ -208,7 +208,7 @@ class TestServiceDelegation:
         with patch(f"{SERVICE_MOD}.get_email_provider", return_value=provider):
             await send_email(EmailMessage(sender="s", to=["a@example.com"], subject="t", html="h"))
 
-        message = provider.send.await_args.args[0]
+        message = last_await(provider.send).args[0]
         assert message.to == ["a@example.com"]
         assert message.subject == "t"
 

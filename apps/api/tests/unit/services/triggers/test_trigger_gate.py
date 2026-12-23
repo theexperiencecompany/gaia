@@ -28,12 +28,10 @@ from app.constants.trigger_gates import (
     GateAuthor,
     GateKind,
     GateOutcome,
-    GateOwner,
     GateReason,
     SystemGatePreset,
     UrgentChoice,
 )
-from app.models.quiet_hours_models import DEFAULT_QUIET_HOURS, QuietHours
 from app.models.trigger_gate_models import AuthoredGate, GateSkipRecord, SystemGate, TriggerGate
 from app.services.mail.email_verdict import EmailVerdict
 from app.services.triggers.trigger_gate import (
@@ -47,23 +45,11 @@ from app.services.triggers.trigger_gate import (
     _GateEvent,
     _settle_verdict,
     decide_gate,
-    quiet_hours_hold,
 )
 from app.utils.general_utils import ELLIPSIS
 from app.utils.timezone import Timezone
-from shared.py.analytics.catalog.attribution import Trigger
 from shared.py.analytics.catalog.triggers import TriggerGateDecided
-from shared.py.analytics.context import (
-    AnalyticsContext,
-    current_analytics_context,
-    worker_context,
-)
-from tests.helpers import (
-    at,
-    captured_wide_event,
-    email_verdict_answers,
-    trigger_gate_seams,
-)
+from tests.helpers import at, captured_wide_event, email_verdict_answers, trigger_gate_seams
 
 pytestmark = pytest.mark.unit
 
@@ -162,7 +148,6 @@ async def _skip(
     gate: TriggerGate | None = AUTHORED,
     *,
     trigger_name: str = GMAIL,
-    owner: GateOwner = GateOwner.WORKFLOW,
     payload: Mapping[str, object] | None = None,
     tracked_threads: frozenset[str] = frozenset(),
 ) -> GateVerdict:
@@ -170,7 +155,6 @@ async def _skip(
     return await decide_gate(
         gate,
         GatedJob(
-            owner=owner,
             id=OWNER_ID,
             user_id=USER_ID,
             automation="Billing replies: Draft a reply to every billing email from a customer",
@@ -238,39 +222,24 @@ class TestTheSkipLine:
 
         assert skip == GateSkip(event="Acme Billing · Invoice 4021 is past due", certainty=0.95)
 
-    async def test_a_skip_is_kept_on_the_workflows_gate(self, seams: SimpleNamespace) -> None:
+    async def test_a_skip_is_kept_on_the_trigger(self, seams: SimpleNamespace) -> None:
         seams.jev.mock(return_value=httpx.Response(200, json=_answer(0.95)))
 
         await _skip()
 
-        seams.workflow_skips.assert_awaited_once_with(
+        seams.skips.assert_awaited_once_with(
             OWNER_ID,
             USER_ID,
             GateSkipRecord(
                 event="Acme Billing · Invoice 4021 is past due", at=AFTERNOON, certainty=0.95
             ),
         )
-        seams.watch_skips.assert_not_awaited()
-
-    async def test_a_skip_is_kept_on_the_todo_watchs_gate(self, seams: SimpleNamespace) -> None:
-        seams.jev.mock(return_value=httpx.Response(200, json=_answer(0.95)))
-
-        await _skip(owner=GateOwner.TODO)
-
-        seams.watch_skips.assert_awaited_once_with(
-            user_id=USER_ID,
-            subscription_id=OWNER_ID,
-            skip=GateSkipRecord(
-                event="Acme Billing · Invoice 4021 is past due", at=AFTERNOON, certainty=0.95
-            ),
-        )
-        seams.workflow_skips.assert_not_awaited()
 
     async def test_a_skip_that_cannot_be_kept_still_skips_and_reports_the_error(
         self, seams: SimpleNamespace
     ) -> None:
         seams.jev.mock(return_value=httpx.Response(200, json=_answer(0.95)))
-        seams.workflow_skips.side_effect = RuntimeError("db down")
+        seams.skips.side_effect = RuntimeError("db down")
 
         async with captured_wide_event() as event:
             assert isinstance(await _skip(), GateSkip)
@@ -280,7 +249,6 @@ class TestTheSkipLine:
         assert [e for e in errors if e["msg"] == "trigger_gate.skip_unrecorded"] == [
             {
                 "msg": "trigger_gate.skip_unrecorded",
-                "owner": "workflow",
                 "job_id": OWNER_ID,
                 "user_id": USER_ID,
                 "error_type": "RuntimeError",
@@ -500,7 +468,6 @@ class TestEveryFailureRuns:
             }
         ]
         assert event["trigger_gate"][OWNER_ID] == {
-            "owner": "workflow",
             "kind": "authored",
             "outcome": "run",
             "reason": "jev_malformed",
@@ -549,7 +516,6 @@ class TestEveryFailureRuns:
         assert event["errors"] == [
             {
                 "msg": "trigger_gate.failed",
-                "owner": "workflow",
                 "job_id": OWNER_ID,
                 "error_type": "RuntimeError",
                 "error": "flag store down",
@@ -592,7 +558,7 @@ class TestRunsWithoutAskingJev:
         warnings = event.get("warnings", [])
         assert isinstance(warnings, list)
         (warning,) = [w for w in warnings if w["msg"] == "trigger_gate.thread_unreadable"]
-        assert (warning["owner"], warning["job_id"]) == ("workflow", OWNER_ID)
+        assert warning["job_id"] == OWNER_ID
         assert (warning["error"], warning["error_type"]) == ("x" * 300, "RuntimeError")
 
 
@@ -667,7 +633,7 @@ class TestShadow:
 
         decided = _decided(seams)
         assert (decided.outcome, decided.reason, decided.enforced) == ("run", "jev_skip", False)
-        seams.workflow_skips.assert_not_awaited()
+        seams.skips.assert_not_awaited()
 
     async def test_the_kill_switch_is_read_for_the_jobs_user(self, seams: SimpleNamespace) -> None:
         seams.jev.mock(return_value=httpx.Response(200, json=_answer(0.99)))
@@ -779,14 +745,12 @@ class TestTheRequestJevReads:
 
 
 class TestRecording:
-    async def test_a_skip_is_counted_with_its_owner_and_reason(
-        self, seams: SimpleNamespace
-    ) -> None:
+    async def test_a_skip_is_counted_with_its_reason(self, seams: SimpleNamespace) -> None:
         seams.jev.mock(return_value=httpx.Response(200, json=_answer(0.99)))
-        labels = {"owner": "todo", "outcome": "skip", "reason": "jev_skip"}
+        labels = {"outcome": "skip", "reason": "jev_skip"}
         before = REGISTRY.get_sample_value("trigger_gate_decision_total", labels) or 0.0
 
-        await _skip(owner=GateOwner.TODO)
+        await _skip()
 
         assert REGISTRY.get_sample_value("trigger_gate_decision_total", labels) == before + 1
 
@@ -794,10 +758,9 @@ class TestRecording:
     async def test_the_analytics_event_describes_the_decision(self, seams: SimpleNamespace) -> None:
         seams.jev.mock(return_value=httpx.Response(200, json=_answer(0.99)))
 
-        await _skip(owner=GateOwner.TODO)
+        await _skip()
 
         assert _decided(seams).model_dump() == {
-            "owner_type": "todo",
             "trigger_name": GMAIL,
             "gate_kind": "authored",
             "author": "gaia",
@@ -816,7 +779,7 @@ class TestRecording:
         seams.jev.mock(return_value=httpx.Response(200, json=body))
 
         async with captured_wide_event() as event:
-            await _skip(owner=GateOwner.TODO)
+            await _skip()
 
         decided = event["trigger_gate"][OWNER_ID]
         assert (decided["choice"], decided["confidence"]) == ("needed", 0.7)
@@ -830,11 +793,10 @@ class TestRecording:
         seams.jev.mock(return_value=httpx.Response(200, json=body))
 
         async with captured_wide_event() as event:
-            await _skip(owner=GateOwner.TODO)
+            await _skip()
 
         assert event["trigger_gate"] == {
             OWNER_ID: {
-                "owner": "todo",
                 "kind": "authored",
                 "outcome": "skip",
                 "reason": "jev_skip",
@@ -852,7 +814,6 @@ class TestRecording:
         fields = TriggerGateDecided.model_fields
         assert set(get_args(fields["reason"].annotation)) == {r.value for r in GateReason}
         assert set(get_args(fields["outcome"].annotation)) == {o.value for o in GateOutcome}
-        assert set(get_args(fields["owner_type"].annotation)) == {o.value for o in GateOwner}
         assert set(get_args(fields["gate_kind"].annotation)) == {k.value for k in GateKind}
 
 
@@ -1086,7 +1047,7 @@ class TestQuietHoursRecording:
         self, night: SimpleNamespace
     ) -> None:
         night.jev.mock(return_value=httpx.Response(200, json=_night_answer(can_wait=0.0)))
-        labels = {"owner": "workflow", "outcome": "bypass", "reason": "jev_urgent"}
+        labels = {"outcome": "bypass", "reason": "jev_urgent"}
         before = REGISTRY.get_sample_value("trigger_gate_decision_total", labels) or 0.0
 
         await _skip()
@@ -1130,7 +1091,6 @@ class TestTheNightRecord:
             assert await _skip() == GateHold(until=MORNING)
 
         assert _recorded(event) == {
-            "owner": "workflow",
             "kind": "authored",
             "outcome": "hold",
             "reason": "jev_can_wait",
@@ -1249,73 +1209,6 @@ class TestTheUrgentAnswer:
         assert failure["error"] == "JEV urgent answer missing for question 'urgent'"
 
 
-class TestQuietHoursHold:
-    """The hold a drain of a gated job's batch waits on: only an enforced gate, at night, holds."""
-
-    async def test_an_enforced_gate_at_night_holds_until_the_morning(
-        self, night: SimpleNamespace
-    ) -> None:
-        seen: list[AnalyticsContext] = []
-
-        def enforced(_: str) -> bool:
-            seen.append(current_analytics_context())
-            return True
-
-        night.enforced.side_effect = enforced
-
-        assert await quiet_hours_hold(DESK, USER_ID) == GateHold(until=MORNING)
-
-        night.owner_read.assert_awaited_once_with(USER_ID)
-        night.enforced.assert_awaited_once_with(USER_ID)
-        assert seen == [worker_context(Trigger.INTEGRATION_TRIGGER)]
-
-    async def test_by_day_nothing_holds(self, seams: SimpleNamespace) -> None:
-        assert await quiet_hours_hold(DESK, USER_ID) is None
-
-    async def test_the_hours_the_user_set_decide_when_the_hold_ends(
-        self, night: SimpleNamespace
-    ) -> None:
-        night.owner.quiet_hours = QuietHours(enabled=True, start_hour=1, end_hour=6)
-
-        assert await quiet_hours_hold(DESK, USER_ID) == GateHold(until=MORNING.replace(hour=6))
-        night.owner_read.assert_awaited_once_with(USER_ID)
-
-    async def test_quiet_hours_the_user_set_by_day_hold_by_day(
-        self, seams: SimpleNamespace
-    ) -> None:
-        seams.owner.quiet_hours = QuietHours(enabled=True, start_hour=13, end_hour=15)
-
-        assert await quiet_hours_hold(DESK, USER_ID) == GateHold(
-            until=datetime(2026, 10, 2, 15, 0, tzinfo=KOLKATA.tzinfo)
-        )
-
-    async def test_quiet_hours_the_user_turned_off_never_hold(self, night: SimpleNamespace) -> None:
-        night.owner.quiet_hours = DEFAULT_QUIET_HOURS.model_copy(update={"enabled": False})
-
-        assert await quiet_hours_hold(DESK, USER_ID) is None
-
-    async def test_with_the_kill_switch_off_nothing_holds(self, night: SimpleNamespace) -> None:
-        night.enforced.return_value = False
-
-        assert await quiet_hours_hold(DESK, USER_ID) is None
-
-    @pytest.mark.parametrize(
-        "gate",
-        [None, DESK.model_copy(update={"enabled": False})],
-        ids=["no-gate", "turned-off"],
-    )
-    async def test_a_gate_that_is_not_on_never_holds(
-        self, night: SimpleNamespace, gate: TriggerGate | None
-    ) -> None:
-        assert await quiet_hours_hold(gate, USER_ID) is None
-
-    async def test_a_kind_outside_the_enforced_set_never_holds(
-        self, night: SimpleNamespace
-    ) -> None:
-        with patch(f"{_GATES}.ENFORCED_GATE_KINDS", frozenset({GateKind.SYSTEM})):
-            assert await quiet_hours_hold(AUTHORED, USER_ID) is None
-
-
 def _verdict(bucket: str, *, can_wait: float = 1.0, **overrides: float) -> httpx.Response:
     return httpx.Response(200, json=email_verdict_answers(bucket, overrides, can_wait=can_wait))
 
@@ -1333,20 +1226,15 @@ class TestTheDeskGateReadsTheEmailVerdict:
         assert _decided(seams).reason == GateReason.JEV_RUN
 
     @pytest.mark.parametrize(("bucket", "reason"), [("fyi", "FYI"), ("junk", "Junk")])
-    async def test_fyi_and_junk_are_skipped_and_kept_with_their_bucket_as_the_reason(
+    async def test_fyi_and_junk_are_skipped_with_their_bucket_as_the_reason(
         self, seams: SimpleNamespace, bucket: str, reason: str
     ) -> None:
         seams.jev.mock(return_value=_verdict(bucket, asks_user=0.25))
 
-        skip = await _skip(DESK, owner=GateOwner.TODO)
+        skip = await _skip(DESK)
 
         line = f"{reason} · Acme Billing · Invoice 4021 is past due"
         assert skip == GateSkip(event=line, certainty=0.75)
-        seams.watch_skips.assert_awaited_once_with(
-            user_id=USER_ID,
-            subscription_id=OWNER_ID,
-            skip=GateSkipRecord(event=line, at=AFTERNOON, certainty=0.75),
-        )
 
     @pytest.mark.parametrize("judgment", ["is_person", "asks_user", "reports_issue"])
     async def test_one_ask_at_the_no_line_wakes_the_desk(

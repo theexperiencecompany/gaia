@@ -22,7 +22,6 @@ __all__ = [
     "RedditPostViewed",
     "ThanksPageViewed",
     "UseCasesClicked",
-    "UseCasesPromptInserted",
     "WhatsNewCardClicked",
     "WhatsNewCardDismissed",
     "WhatsNewCardShown",
@@ -38,8 +37,8 @@ class NavigationSidebarClicked(WebEvent):
     event: ClassVar[str] = "navigation:sidebar_clicked"
     budget_per_user_day: ClassVar[int] = 200
 
-    destination: Literal["/dashboard", "/todos", "/integrations", "/workflows", "/briefings", "/c"]
-    label: Literal["Home", "Tasks", "Integrations", "Workflows", "Briefings", "Chats"]
+    destination: Literal["/dashboard", "/tasks", "/integrations", "/briefings", "/c"]
+    label: Literal["Home", "Tasks", "Integrations", "Briefings", "Chats"]
 
 
 class NavigationNavbarLinkClicked(WebEvent):
@@ -243,13 +242,6 @@ class WhatsNewDocsClicked(WebEvent):
     budget_per_user_day: ClassVar[int] = 50
 
     releaseId: Identifier
-
-
-class UseCasesPromptInserted(WebEvent):
-    """The user inserted a use-case prompt into the composer; the title is user text, not sent."""
-
-    event: ClassVar[str] = "use_cases:prompt_inserted"
-    budget_per_user_day: ClassVar[int] = 50
 
 
 class UseCasesClicked(WebEvent):

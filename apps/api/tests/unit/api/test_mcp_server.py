@@ -46,6 +46,7 @@ from app.services.sandbox.execute_token import AppRun, SandboxExecuteClaims, ver
 from app.services.sandbox.lifecycle import SANDBOX_CREATION_FEATURE_KEY
 from app.utils.output_limiter import DEFAULT_HEAD_BYTES, DEFAULT_TAIL_BYTES
 from tests.connected_app_mcp import MCP_TEST_ORIGIN, mcp_client_session, mcp_test_app
+from tests.helpers import last_await
 
 pytestmark = pytest.mark.unit
 
@@ -216,7 +217,7 @@ async def test_execute_dispatches_in_the_apps_external_space_with_its_grants_eff
         )
 
     seams["config"].assert_awaited_once_with(USER_ID, idempotency_key="call-7")
-    call = seams["dispatch"].await_args.kwargs
+    call = last_await(seams["dispatch"]).kwargs
     assert call["user_id"] == USER_ID
     assert call["tool_name"] == "list_todos"
     assert call["data"] == {"limit": 3}

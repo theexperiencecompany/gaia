@@ -232,7 +232,7 @@ _READ_BACK_FIELDS = {
     "composio",
     "user",
     "outcome",
-    "workflow",
+    "task_run",
 }
 
 

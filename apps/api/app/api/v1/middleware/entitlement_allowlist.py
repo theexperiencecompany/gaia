@@ -17,10 +17,12 @@ and are matched whole.
 from app.constants.connected_apps import AUTHORIZATION_SERVER_PATHS
 from app.constants.mcp import MCP_OAUTH_CALLBACK_PATH
 
-# The health router also answers on these two; as prefixes they would free every path,
-# so they are compared for equality. The OAuth endpoints run before any session exists,
-# and /authorize carries the API cookie: gated, a free user would get a 402, not consent.
-FREE_EXACT_PATHS: frozenset[str] = frozenset({"/", "/api/v1/"}) | AUTHORIZATION_SERVER_PATHS
+# Compared for equality: as prefixes, the health aliases would free every path and the template
+# catalogue the paid copying beneath it. The OAuth endpoints run before any session exists, and
+# /authorize carries the API cookie: gated, a free user would get a 402, not consent.
+FREE_EXACT_PATHS: frozenset[str] = (
+    frozenset({"/", "/api/v1/", "/api/v1/task-templates"}) | AUTHORIZATION_SERVER_PATHS
+)
 
 # Ordered roughly by "why is this free": infrastructure, auth, payment, public,
 # self-authenticating callbacks. Each entry carries the reason it must stay open.
@@ -54,7 +56,6 @@ FREE_PATH_PREFIXES: tuple[str, ...] = (
     # ── Onboarding: runs before the first subscription exists ──────────────
     "/api/v1/onboarding",  # status/phase/preferences drive the pre-pay flow
     # ── Public marketing surfaces (no session required) ────────────────────
-    "/api/v1/workflows/explore",  # the public template catalogue; use-case pages read it
     "/api/v1/desktop/releases",  # public download lookup for the landing page
     "/api/v1/link-preview",  # hover previews of allowlisted links on public blog posts
     # ── Support: a blocked user must be able to tell us they are blocked ───

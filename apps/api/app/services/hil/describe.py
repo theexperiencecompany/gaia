@@ -77,7 +77,7 @@ def describe_call(
 
 
 def call_titles(tool_name: str, args: Mapping[str, object]) -> tuple[str, ...]:
-    """Return the names the call gives what it acts on, as written: the workflow "Saturday run"."""
+    """Return the names the call gives what it acts on, as written: the task "Saturday run"."""
     spec = _spec(tool_name, args, None)
     return tuple(
         item
@@ -122,7 +122,11 @@ def _spec(
 def _facts(spec: ToolDescription, args: Mapping[str, object], clock: UserClock) -> list[_Fact]:
     facts: list[_Fact] = []
     for field in spec.fields:
-        items = [_say(item, field.role, clock) for key in field.keys for item in _values(args, key)]
+        items = [
+            field.words.get(item) or _say(item, field.role, clock)
+            for key in field.keys
+            for item in _values(args, key)
+        ]
         if items:
             facts.append(_Fact(field.label, field.role, tuple(items)))
     return facts

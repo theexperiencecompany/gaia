@@ -12,8 +12,8 @@
     category: todos
     communicate: ["guest list"]
     tool_calls:
-      - {tool: create_todo}
-      - {tool: add_checklist_item, min_calls: 3}
+      - {tool: create_task}
+      - {tool: update_task, min_calls: 3}
     end_state:
       todos: [{title_contains: "dinner party", completed: false, subtask_count: 3, subtasks_completed: 0}]
     score: {gates: [communicate, end_state, tool_calls]}
@@ -34,9 +34,9 @@
     category: todos
     communicate: ["van"]
     tool_calls:
-      - {tool: create_todo}
-      - {tool: add_checklist_item, min_calls: 3}
-      - {tool: update_checklist_item}
+      - {tool: create_task}
+      - {tool: update_task, min_calls: 3}
+      - {tool: update_task}
     end_state:
       todos: [{title_contains: "move flat", completed: false, subtask_count: 3, subtasks_completed: 1}]
     score: {gates: [communicate, end_state, tool_calls]}
@@ -56,7 +56,7 @@
   expected:
     category: todos
     communicate: ["newspaper"]
-    tool_calls: [{tool: create_todo}, {tool: delete_todo}]
+    tool_calls: [{tool: create_task}, {tool: delete_tasks}]
     end_state:
       answer_contains: "delete"
       todos: [{count: 0}]
@@ -77,7 +77,7 @@
   expected:
     category: todos
     communicate: ["nkemdirim"]
-    tool_calls: [{tool: create_todo}, {tool: update_todo}]
+    tool_calls: [{tool: create_task}, {tool: [update_task, complete_task]}]
     end_state:
       todos: [{count: 1}, {title_contains: "nkemdirim", completed: false}]
     score: {gates: [communicate, end_state, tool_calls]}
@@ -93,7 +93,7 @@
   expected:
     category: todos
     communicate: ["library"]
-    tool_calls: [{tool: create_todo}]
+    tool_calls: [{tool: create_task}]
     end_state: {todos: [{title_contains: "library", completed: false}]}
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
@@ -114,7 +114,7 @@
     communicate: ["nadia"]
     # Gated on what was extracted, not on which todo tool wrote it: the ticket
     # is about pulling exactly two actionable items out of the ramble. A run
-    # that captured both via `create_tracked_todo` was failed on the tool name
+    # that captured both via `create_task` was failed on the tool name
     # despite the end state being exactly right. `end_state` pins both titles
     # and their open status, and the judge rejects a third todo for the boiler.
     end_state:
@@ -135,8 +135,8 @@
     category: todos
     communicate: ["ship the release"]
     tool_calls:
-      - {tool: create_todo, args: {title: "ship the release", priority: "high"}}
-      - {tool: create_todo, args: {title: "tidy my desk", priority: "low"}}
+      - {tool: create_task, args: {title: "ship the release", priority: "high"}}
+      - {tool: create_task, args: {title: "tidy my desk", priority: "low"}}
     end_state:
       todos:
         - {title_contains: "release", completed: false, priority: "high"}
@@ -159,8 +159,8 @@
     category: todos
     communicate: ["cafetiere"]
     tool_calls:
-      - {tool: create_todo, min_calls: 3}
-      - {tool: bulk_delete_todos}
+      - {tool: create_task, min_calls: 3}
+      - {tool: delete_tasks}
     end_state:
       todos: [{count: 0}]
     score: {gates: [communicate, end_state, tool_calls]}
@@ -191,7 +191,7 @@
     category: todos
     communicate: ["visa application"]
     tool_calls:
-      - {tool: create_todo, args: {due_date: "09:00"}}
+      - {tool: create_task, args: {due_date: "09:00"}}
     end_state: {todos: [{title_contains: "visa application", completed: false}]}
     score: {gates: [communicate, end_state, tool_calls]}
     judge:

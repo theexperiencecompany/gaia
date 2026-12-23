@@ -109,6 +109,7 @@ export const TOOL_CARD_DEFINITIONS = {
   code_data: { label: "Code", group: "productivity", grouped: false },
   artifact_data: { label: "Files", group: "artifacts", grouped: true },
   artifact_done: { label: "Artifact", group: "artifacts", grouped: false },
+  task_data: { label: "Tasks", group: "productivity", grouped: false },
   todo_data: { label: "Todos", group: "productivity", grouped: false },
   todo_progress: {
     label: "Task progress",

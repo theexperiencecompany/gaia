@@ -22,8 +22,9 @@ from app.constants.cache import RUN_RECORD_PREFIX, RUN_RECORD_TTL
 from app.models.workflow_execution_models import RecordedCall
 
 STREAM_ID = "stream-invocation"
+RUN_ID = "run-invocation"
 CONFIG: RunnableConfig = {
-    "configurable": {"stream_id": STREAM_ID, "subagent_id": "todos_agent", "workflow_id": "wf_1"}
+    "configurable": {"stream_id": STREAM_ID, "subagent_id": "todos_agent", "task_run_id": RUN_ID}
 }
 
 
@@ -75,7 +76,7 @@ async def execute_proxy(query: str) -> str:
 async def test_a_finished_call_is_recorded_with_its_args_and_result(fake_redis: Any) -> None:
     await invoke_tool(answers, {"query": "q"}, CONFIG)
 
-    (call,) = await read_run_record(STREAM_ID)
+    (call,) = await read_run_record(RUN_ID)
     assert (call.tool_name, call.args, call.subagent_id, call.failed) == (
         "answers",
         {"query": "q"},
@@ -83,14 +84,14 @@ async def test_a_finished_call_is_recorded_with_its_args_and_result(fake_redis: 
         False,
     )
     assert json.loads(call.result_digest) == {"items": ["q"]}
-    assert await fake_redis.ttl(f"{RUN_RECORD_PREFIX}{STREAM_ID}") == RUN_RECORD_TTL
+    assert await fake_redis.ttl(f"{RUN_RECORD_PREFIX}{RUN_ID}") == RUN_RECORD_TTL
 
 
 async def test_a_failed_call_is_recorded_as_failed_and_still_raises(fake_redis: Any) -> None:
     with pytest.raises(RuntimeError, match="no q"):
         await invoke_tool(raises, {"query": "q"}, CONFIG)
 
-    (call,) = await read_run_record(STREAM_ID)
+    (call,) = await read_run_record(RUN_ID)
     assert (call.tool_name, call.failed, call.result_digest) == (
         "raises",
         True,
@@ -102,13 +103,13 @@ async def test_a_call_paused_for_approval_is_not_recorded_yet(fake_redis: Any) -
     with pytest.raises(GraphInterrupt):
         await invoke_tool(pauses, {"query": "q"}, CONFIG)
 
-    assert await read_run_record(STREAM_ID) == []
+    assert await read_run_record(RUN_ID) == []
 
 
 async def test_the_execute_proxy_itself_is_not_recorded(fake_redis: Any) -> None:
     await invoke_tool(execute_proxy, {"query": "q"}, CONFIG)
 
-    assert await read_run_record(STREAM_ID) == []
+    assert await read_run_record(RUN_ID) == []
 
 
 async def test_a_call_outside_any_run_records_nothing(fake_redis: Any) -> None:
@@ -130,7 +131,7 @@ async def test_injected_values_are_not_recorded_when_the_model_args_are_given(
 ) -> None:
     await invoke_tool(answers, {"query": "q"}, CONFIG, call_args={"query": "model asked"})
 
-    (call,) = await read_run_record(STREAM_ID)
+    (call,) = await read_run_record(RUN_ID)
     assert call.args == {"query": "model asked"}
 
 
@@ -143,7 +144,7 @@ async def test_the_tool_runs_with_the_callers_config(fake_redis: Any) -> None:
 async def test_a_structured_result_is_recorded_as_readable_json(fake_redis: Any) -> None:
     await invoke_tool(structured, {"query": "q"}, CONFIG)
 
-    (call,) = await read_run_record(STREAM_ID)
+    (call,) = await read_run_record(RUN_ID)
     assert '"Zoë"' in call.result_digest
     assert json.loads(call.result_digest) == {
         "name": "Zoë",
@@ -174,7 +175,7 @@ async def test_a_state_update_is_recorded_as_the_answer_it_carries(
 ) -> None:
     await invoke_tool(_command_tool(update), {"query": "q"}, CONFIG)
 
-    (call,) = await read_run_record(STREAM_ID)
+    (call,) = await read_run_record(RUN_ID)
     assert call.result_digest == digest
 
 
@@ -182,7 +183,7 @@ async def test_every_call_of_a_run_reads_back_in_order(fake_redis: Any) -> None:
     for query in ("one", "two", "three"):
         await invoke_tool(answers, {"query": query}, CONFIG)
 
-    assert [call.args for call in await read_run_record(STREAM_ID)] == [
+    assert [call.args for call in await read_run_record(RUN_ID)] == [
         {"query": "one"},
         {"query": "two"},
         {"query": "three"},
@@ -195,7 +196,7 @@ async def test_a_call_the_execute_proxy_made_is_recorded_as_proxied_with_its_acc
     await invoke_tool(answers, {"query": "q"}, CONFIG, via=ViaExecute("work@acme.com"))
     await invoke_tool(answers, {"query": "direct"}, CONFIG)
 
-    proxied, direct = await read_run_record(STREAM_ID)
+    proxied, direct = await read_run_record(RUN_ID)
     assert (proxied.proxied, proxied.account) == (True, "work@acme.com")
     assert (direct.proxied, direct.account) == (False, None)
 
@@ -210,7 +211,7 @@ async def test_a_tool_that_reports_its_own_failure_is_recorded_as_failed(fake_re
     await invoke_tool(reports_failure, {"query": "q"}, CONFIG)
     await invoke_tool(answers, {"query": "q"}, CONFIG)
 
-    failed, answered = await read_run_record(STREAM_ID)
+    failed, answered = await read_run_record(RUN_ID)
     assert (failed.failed, answered.failed) == (True, False)
 
 
@@ -227,7 +228,7 @@ async def test_a_tool_that_answers_with_an_error_message_is_recorded_as_failed(
     await invoke_tool(reports_error_message, {"query": "q"}, CONFIG)
     await invoke_tool(answers, {"query": "q"}, CONFIG)
 
-    failed, answered = await read_run_record(STREAM_ID)
+    failed, answered = await read_run_record(RUN_ID)
     assert (failed.failed, answered.failed) == (True, False)
 
 
@@ -270,7 +271,7 @@ async def test_a_result_the_record_cannot_encode_still_returns(fake_redis: Any) 
     with patch("app.agents.tools.invocation.log") as log:
         assert await invoke_tool(answers_unencodable, {"query": "q"}, CONFIG) == {(1, 2): "q"}
 
-    assert await read_run_record(STREAM_ID) == []
+    assert await read_run_record(RUN_ID) == []
     assert log.error.call_args.kwargs == {
         "tool_name": "answers_unencodable",
         "error_type": "TypeError",
@@ -326,7 +327,7 @@ def sync_redis(monkeypatch: pytest.MonkeyPatch) -> fakeredis.FakeRedis:
 
 
 def _sync_record(client: fakeredis.FakeRedis) -> list[RecordedCall]:
-    recorded = client.lrange(f"{RUN_RECORD_PREFIX}{STREAM_ID}", 0, -1)
+    recorded = client.lrange(f"{RUN_RECORD_PREFIX}{RUN_ID}", 0, -1)
     assert isinstance(recorded, list)
     return [RecordedCall.model_validate_json(cast(str, raw)) for raw in recorded]
 
@@ -346,7 +347,7 @@ def test_a_sync_call_is_recorded_with_the_models_args_and_kept_for_the_ttl(
         False,
     )
     assert call.result_digest == f"q in {STREAM_ID}"
-    assert sync_redis.ttl(f"{RUN_RECORD_PREFIX}{STREAM_ID}") == RUN_RECORD_TTL
+    assert sync_redis.ttl(f"{RUN_RECORD_PREFIX}{RUN_ID}") == RUN_RECORD_TTL
 
 
 def test_a_sync_call_that_raises_is_recorded_as_failed_and_still_raises(

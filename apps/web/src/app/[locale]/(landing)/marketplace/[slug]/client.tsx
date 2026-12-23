@@ -1,17 +1,17 @@
 "use client";
 
+import type { TaskTemplateResponse } from "@shared/api/generated";
 import type { ReactNode } from "react";
 import DocsGuidesSection from "@/components/seo/DocsGuidesSection";
 import { PageBreadcrumbs } from "@/components/seo/PageBreadcrumbs";
 import { BearerTokenModal } from "@/features/integrations/components/BearerTokenModal";
 import { IntegrationRelatedIntegrations } from "@/features/integrations/components/IntegrationRelatedIntegrations";
-import { IntegrationRelatedWorkflows } from "@/features/integrations/components/IntegrationRelatedWorkflows";
+import { IntegrationTemplates } from "@/features/integrations/components/IntegrationTemplates";
 import type {
   CommunityIntegration,
   PublicIntegrationResponse,
 } from "@/features/integrations/types";
 import type { DocsGuideLink } from "@/lib/docs-links";
-import type { CommunityWorkflow } from "@/types/features/workflowTypes";
 import {
   type AutomateCombo,
   IntegrationAutomateGuides,
@@ -29,7 +29,7 @@ interface IntegrationDetailClientProps {
   /** Server-picked so related links render in SSR HTML for crawlers. */
   relatedIntegrations: CommunityIntegration[];
   /** Server-fetched so related links render in SSR HTML for crawlers. */
-  initialRelatedWorkflows?: CommunityWorkflow[];
+  templates?: TaskTemplateResponse[];
   /** Matching automate combos from local JSON (no backend needed). */
   automateCombos?: AutomateCombo[];
   /** Curated docs guides for this slug (server-resolved, fallback included). */
@@ -45,7 +45,7 @@ export function IntegrationDetailClient({
   comparisonSlug,
   alternativeSlug,
   relatedIntegrations,
-  initialRelatedWorkflows,
+  templates,
   automateCombos,
   docsGuides,
   directoryHref,
@@ -88,10 +88,10 @@ export function IntegrationDetailClient({
 
           {toolsCard}
 
-          <IntegrationRelatedWorkflows
+          <IntegrationTemplates
             integrationId={integration.integrationId}
             variant="section"
-            initialWorkflows={initialRelatedWorkflows}
+            initialTemplates={templates}
           />
 
           <IntegrationRichContent

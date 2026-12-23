@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.constants.todos import TodoCompleter
+from app.constants.task_work import TaskCompleter
 from app.models.brief_item_models import ItemState
 from app.services.briefing.claims import claim_problems
 from app.services.briefing.slots import BriefFact, SlotValues
@@ -160,17 +160,17 @@ class TestCreditForFinishedWork:
             1: BriefFact(
                 title="Voice release changelog",
                 kind=ItemState.LOOKBACK,
-                done_by=TodoCompleter.USER,
+                done_by=TaskCompleter.USER,
             ),
             2: BriefFact(
                 title="Kavya's offer letter review",
                 kind=ItemState.LOOKBACK,
-                done_by=TodoCompleter.USER,
+                done_by=TaskCompleter.USER,
             ),
             3: BriefFact(
                 title="Competitor pricing research",
                 kind=ItemState.LOOKBACK,
-                done_by=TodoCompleter.GAIA,
+                done_by=TaskCompleter.GAIA,
             ),
         },
         counts={},

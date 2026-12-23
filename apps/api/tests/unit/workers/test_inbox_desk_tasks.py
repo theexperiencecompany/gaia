@@ -7,7 +7,7 @@ from arq import Retry
 import pytest
 
 from app.constants.log_tags import LogTag
-from app.constants.todos import INBOX_DESK_PROVISION_RETRY_DELAY
+from app.constants.task_work import INBOX_DESK_PROVISION_RETRY_DELAY
 from app.workers.tasks.inbox_desk_tasks import provision_inbox_desk_task
 from tests.helpers import captured_wide_event
 

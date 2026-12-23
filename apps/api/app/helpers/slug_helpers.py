@@ -1,4 +1,4 @@
-"""Shared slug generation utilities for workflows and integrations."""
+"""Shared slug generation utilities for tasks and integrations."""
 
 import re
 

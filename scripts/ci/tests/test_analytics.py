@@ -621,6 +621,25 @@ def test_sync_apply_leaves_an_action_equal_to_the_file_alone(
     assert capsys.readouterr().out.splitlines() == ["0 change(s) applied"]
 
 
+def test_sync_retires_an_action_whose_events_are_all_gone_and_leaves_a_hand_made_one(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    replaced = _live_action("Gone (continuous)", [{"event": "gone:made"}, {"event": "gone:done"}])
+    replaced |= {"id": 7, "tags": ["canonical", "mine"]}
+    by_hand = {**_live_action("Someone's action", [{"event": "user:signed_up"}]), "id": 8}
+    project = _ActionsProject([replaced, by_hand])
+    code, _ = _sync(monkeypatch, tmp_path, project, [], ["--apply"])
+    assert code == 0
+    ((kind, action_id, written),) = project.writes
+    assert (kind, action_id, written["tags"]) == ("update", 7, ["mine"])
+    assert written["steps"] == replaced["steps"]
+    assert capsys.readouterr().out.splitlines() == [
+        "retire  Gone (continuous) (action 7): canonical tag removed",
+        "left    Someone's action (action 8): tagged canonical but not in the file",
+        "1 change(s) applied",
+    ]
+
+
 def test_a_failed_write_stops_the_sync(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     project = _ActionsProject(_stale_live(), fail_updates=True)
     with pytest.raises(analytics.PostHogError, match="PATCH actions/42/: HTTP 500"):

@@ -100,7 +100,7 @@ class TestVerifyComposio:
             expected_last_verified_at=None,
         )
         mock_repo.invalidate_caches.assert_awaited_once_with(USER_ID)
-        published = mock_repo.publish_connected.await_args.args[0]
+        published = last_await(mock_repo.publish_connected).args[0]
         assert (published.user_id, published.integration_id) == (USER_ID, "gmail")
         assert published.newly_connected is True
         assert published.reconnected is False

@@ -10,7 +10,7 @@ from _schema_index import Column, SchemaIndex, string_constants
 
 _TABLES_DIR = "db/tables/"
 #: Code outside app/ that reads and writes the same tables: operational scripts and the migration tooling.
-_OUTSIDE_APP_SOURCES = ("scripts", "../../tools/db-migration/src")
+_OUTSIDE_APP_SOURCES = ("scripts",)
 _PREFIX = re.compile(r"[a-z]+(?:_[a-z]+)*_")
 _INSERT_COLUMNS = re.compile(r"INSERT\s+INTO\s+(?:\w+\.)?\w+\s*\(([^)]*)\)", re.IGNORECASE)
 

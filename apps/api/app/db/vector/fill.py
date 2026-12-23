@@ -1,4 +1,4 @@
-"""Fill the Postgres vectors of todos, canvases, uploaded files and published integrations under the active model.
+"""Fill the Postgres vectors of tasks, uploaded files and published integrations under the active model.
 
 The source tables are the truth and nothing is copied: a source row with no vector under the
 model is embedded with the text the write path embeds. Idempotent and resumable; a model
@@ -18,30 +18,26 @@ from app.constants.log_tags import LogTag
 from app.db.postgresql import Base, get_db_session
 from app.db.repositories.files import file_repository
 from app.db.repositories.integrations import integration_repository
-from app.db.repositories.todos import todo_repository
+from app.db.repositories.tasks import task_repository
 from app.db.tables.vectors import (
-    CanvasEmbedding,
     DocumentEmbedding,
     PublicIntegrationEmbedding,
-    TodoEmbedding,
+    TaskEmbedding,
 )
-from app.db.vector.canvas_vectors import CanvasRow, upsert_canvas_embeddings
 from app.db.vector.document_vectors import replace_file_vectors
 from app.db.vector.public_integration_store import (
     public_integration_text,
     upsert_public_integrations,
 )
-from app.db.vector.todo_vectors import create_todo_content_for_embedding, upsert_todo_embeddings
+from app.db.vector.task_vectors import search_text, upsert_task_embeddings
 from app.embeddings.engine import active_model, embed_batch
 from app.embeddings.fill import PAGE, Tally
 from app.models.files_models import FileDocument
-from app.models.todo_models import TodoDocument
+from app.models.task_models import TaskDocument
 from app.services.files.store import build_chunks, stored_summary
-from app.services.todo_canvas_storage import canvas_row
 from shared.py.wide_events import log
 
-TODOS: Final = "todos"
-CANVASES: Final = "canvases"
+TASKS: Final = "tasks"
 DOCUMENTS: Final = "documents"
 PUBLIC_INTEGRATIONS: Final = "public_integrations"
 # Rows deleted per statement when pruning.
@@ -58,11 +54,8 @@ class VectorTable:
     user: SQLColumnExpression[str] | None = None
 
 
-TODO_TABLE: Final = VectorTable(
-    TodoEmbedding, TodoEmbedding.todo_id, TodoEmbedding.model, TodoEmbedding.user_id
-)
-CANVAS_TABLE: Final = VectorTable(
-    CanvasEmbedding, CanvasEmbedding.todo_id, CanvasEmbedding.model, CanvasEmbedding.user_id
+TASK_TABLE: Final = VectorTable(
+    TaskEmbedding, TaskEmbedding.task_id, TaskEmbedding.model, TaskEmbedding.user_id
 )
 DOCUMENT_TABLE: Final = VectorTable(
     DocumentEmbedding, DocumentEmbedding.id, DocumentEmbedding.model, DocumentEmbedding.user_id
@@ -72,7 +65,7 @@ INTEGRATION_TABLE: Final = VectorTable(
     PublicIntegrationEmbedding.integration_id,
     PublicIntegrationEmbedding.model,
 )
-ALL_TABLES: Final = (TODO_TABLE, CANVAS_TABLE, DOCUMENT_TABLE, INTEGRATION_TABLE)
+ALL_TABLES: Final = (TASK_TABLE, DOCUMENT_TABLE, INTEGRATION_TABLE)
 
 
 @dataclass
@@ -110,14 +103,14 @@ async def _prune(table: VectorTable, keep: set[str], *, user_id: str | None, dry
     return len(orphans)
 
 
-async def _todo_page(
+async def _task_page(
     after: str | None, user_id: str | None, *, only_missing: bool
-) -> list[TodoDocument]:
+) -> list[TaskDocument]:
     if only_missing:
-        return await todo_repository.page_lacking_vectors(
+        return await task_repository.page_lacking_vectors(
             after, limit=PAGE, user_id=user_id, model=active_model().name
         )
-    return await todo_repository.page_after(after, limit=PAGE, user_id=user_id)
+    return await task_repository.page_after(after, limit=PAGE, user_id=user_id)
 
 
 async def _file_page(
@@ -130,45 +123,28 @@ async def _file_page(
     return await file_repository.page_after(after, limit=PAGE, user_id=user_id)
 
 
-async def _fill_todos_and_canvases(
+async def _fill_tasks(
     user_id: str | None, *, dry_run: bool, only_missing: bool
-) -> tuple[Tally, Tally, set[str], set[str]]:
-    """Walk the todos once: fill the todo vectors and the canvases of tracked todos."""
-    todos, canvases = Tally(), Tally()
-    todo_ids: set[str] = set()
-    canvas_ids: set[str] = set()
+) -> tuple[Tally, set[str]]:
+    """Fill the vector of every task."""
+    tally = Tally()
+    task_ids: set[str] = set()
     after: str | None = None
-    while page := await _todo_page(after, user_id, only_missing=only_missing):
+    while page := await _task_page(after, user_id, only_missing=only_missing):
         after = page[-1].id
-        todo_ids.update(todo.id for todo in page)
-        todos.seen += len(page)
-        present = await _present(TODO_TABLE, [t.id for t in page])
-        missing = [todo for todo in page if todo.id not in present]
-        todos.present += len(page) - len(missing)
-        texts = [create_todo_content_for_embedding(todo) for todo in missing]
-        todos.embed += len(missing)
-        todos.embed_chars += sum(map(len, texts))
-        if missing and not dry_run:
-            await upsert_todo_embeddings(missing, await embed_batch(texts))
-            todos.written += len(missing)
-
-        rows = [row for todo in page if todo.vfs_path and (row := canvas_row(todo)) is not None]
-        canvas_ids.update(row.todo_id for row in rows)
-        canvases.seen += len(rows)
-        present = await _present(CANVAS_TABLE, [row.todo_id for row in rows])
-        absent: list[CanvasRow] = [row for row in rows if row.todo_id not in present]
-        canvases.present += len(rows) - len(absent)
-        canvases.embed += len(absent)
-        canvases.embed_chars += sum(len(row.text) for row in absent)
-        if absent and not dry_run:
-            await upsert_canvas_embeddings(absent, await embed_batch([row.text for row in absent]))
-            canvases.written += len(absent)
-        log.info(
-            f"{LogTag.VECTOR} fill progress",
-            todos_written=todos.written,
-            canvases_written=canvases.written,
-        )
-    return todos, canvases, todo_ids, canvas_ids
+        task_ids.update(task.id for task in page)
+        tally.seen += len(page)
+        present = await _present(TASK_TABLE, [task.id for task in page])
+        missing = [task for task in page if task.id not in present]
+        tally.present += len(page) - len(missing)
+        texts = [search_text(task, await task_repository.notes(task.id)) for task in missing]
+        tally.embed += len(texts)
+        tally.embed_chars += sum(len(text.text) for text in texts)
+        if texts and not dry_run:
+            await upsert_task_embeddings(texts, await embed_batch([text.text for text in texts]))
+            tally.written += len(texts)
+        log.info(f"{LogTag.VECTOR} fill progress", tasks_written=tally.written)
+    return tally, task_ids
 
 
 async def _fill_documents(
@@ -239,9 +215,7 @@ async def fill_user_vectors(
     if prune_orphans and only_missing:
         raise ValueError("a prune needs every source row; it cannot walk only the missing ones")
     dry_run = not apply
-    todos, canvases, todo_ids, canvas_ids = await _fill_todos_and_canvases(
-        user_id, dry_run=dry_run, only_missing=only_missing
-    )
+    tasks, task_ids = await _fill_tasks(user_id, dry_run=dry_run, only_missing=only_missing)
     documents, chunk_ids = await _fill_documents(
         user_id, dry_run=dry_run, only_missing=only_missing
     )
@@ -250,16 +224,14 @@ async def fill_user_vectors(
     )
     result = UserVectorFill(
         {
-            TODOS: todos,
-            CANVASES: canvases,
+            TASKS: tasks,
             DOCUMENTS: documents,
             PUBLIC_INTEGRATIONS: integrations,
         }
     )
     if prune_orphans:
         result.orphans = {
-            TODOS: await _prune(TODO_TABLE, todo_ids, user_id=user_id, dry_run=dry_run),
-            CANVASES: await _prune(CANVAS_TABLE, canvas_ids, user_id=user_id, dry_run=dry_run),
+            TASKS: await _prune(TASK_TABLE, task_ids, user_id=user_id, dry_run=dry_run),
             DOCUMENTS: await _prune(DOCUMENT_TABLE, chunk_ids, user_id=user_id, dry_run=dry_run),
         }
         if user_id is None:

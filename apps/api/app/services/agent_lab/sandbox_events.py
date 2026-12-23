@@ -1,52 +1,46 @@
-"""Tell the todos watching a user's sandbox runs what happened to the sandbox itself.
+"""Tell the tasks with a run in a user's sandbox what happened to the sandbox itself.
 
-Every event lands in each watching todo's activity log, so the run's history
-shows it. The ones that need action, because the agent's process is gone or its
-work may not be saved, also run the todo with the event.
+Every event lands in each task's activity log. The ones that need action, because the
+agent's process is gone or its work may not be saved, also start the task with the event.
 """
 
+from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Final
 
-from app.constants.todos import TodoActivityEvent
-from app.db.repositories.todos import todo_repository
-from app.models.trigger_configs import SANDBOX_RUN_TRIGGER
-from app.services.agent_lab.lab_runs import run_subscriptions
-from app.services.todo_activity import record_todo_activity
-from app.services.triggers.subscription_dispatch import fire_subscription
+from app.db.unit_of_work import unit_of_work
+from app.services.agent_lab.lab_runs import run_triggers
+from app.services.tasks.engine.arriving import Pace, receive
+from app.services.tasks.notes import add_to_activity
+from shared.py.ids import new_object_id
 
 
 class SandboxEventKind(StrEnum):
-    """What happened to the sandbox; the value is the event kind the woken todo sees."""
+    """What happened to the sandbox; the value is the event kind the started task sees."""
 
     RENEWED = "sandbox_renewed"
     REPLACED = "sandbox_replaced"
     SAVE_FAILED = "save_failed"
 
 
-_WAKES: Final[frozenset[SandboxEventKind]] = frozenset(
+_STARTS: Final[frozenset[SandboxEventKind]] = frozenset(
     {SandboxEventKind.REPLACED, SandboxEventKind.SAVE_FAILED}
 )
 
 
+@unit_of_work
 async def report_sandbox_event(user_id: str, kind: SandboxEventKind, detail: str) -> int:
-    """Log the event on every todo watching a run and wake those it needs; returns how many todos saw it."""
-    todos = await todo_repository.find_active_by_user_and_trigger(user_id, SANDBOX_RUN_TRIGGER)
-    seen = 0
-    for todo in todos:
-        subscriptions = run_subscriptions(todo)
-        if not subscriptions:
-            continue
-        seen += 1
-        await record_todo_activity(
-            todo.id,
-            todo.user_id,
-            TodoActivityEvent.SANDBOX_EVENT,
-            {"kind": kind.value, "detail": detail},
-        )
-        if kind in _WAKES:
-            # One wake per todo, on its newest run: the todo reads every run's state itself.
-            await fire_subscription(
-                todo, subscriptions[-1], {"kind": kind.value, "event": {"detail": detail}}
-            )
-    return seen
+    """Log the event on every task with a run there and start those it needs; return how many saw it."""
+    now = datetime.now(UTC)
+    # One start per task, on its newest run: the task reads every run's state itself.
+    newest = {
+        trigger.task_id: trigger
+        for trigger in sorted(await run_triggers(user_id), key=lambda each: each.created_at)
+    }
+    for task_id, trigger in newest.items():
+        stamp = now.isoformat(timespec="seconds")
+        await add_to_activity(user_id, task_id, f"- {stamp} The sandbox: {kind.value}. {detail}")
+        if kind in _STARTS:
+            payload: dict[str, object] = {"kind": kind.value, "event": {"detail": detail}}
+            await receive(trigger, new_object_id(), payload, now, Pace(is_urgent=True))
+    return len(newest)

@@ -82,7 +82,7 @@ async def test_valid_first_draft_is_stored_without_a_repair(
         artifact = await create_openui_artifact(REQUEST, "Atlas", AsyncMock())
 
     repair.assert_not_awaited()
-    stored: OpenUIArtifact = repo.create.await_args.args[0]
+    stored: OpenUIArtifact = last_await(repo.create).args[0]
     assert (stored.program, stored.repairs, stored.title) == ("root = A", 0, "Atlas")
     assert artifact.id == "a1"
     event = capture.call_args.args[1]
@@ -103,7 +103,7 @@ async def test_one_repair_fixes_the_program_and_is_counted(
         await create_openui_artifact(REQUEST, "Atlas", AsyncMock())
 
     assert last_await(repair).args[1:] == ("root = A", ["x is not in the source data"])
-    stored: OpenUIArtifact = repo.create.await_args.args[0]
+    stored: OpenUIArtifact = last_await(repo.create).args[0]
     assert (stored.program, stored.repairs) == ("root = B", 1)
     assert capture.call_args.args[1].output_tokens == 100
 
@@ -227,7 +227,7 @@ async def test_the_stored_artifact_records_who_what_and_how_it_was_made(
     ):
         await create_openui_artifact(REQUEST, "Atlas", AsyncMock())
 
-    stored: OpenUIArtifact = repo.create.await_args.args[0]
+    stored: OpenUIArtifact = last_await(repo.create).args[0]
     assert (stored.user_id, stored.conversation_id, stored.kind) == (
         USER_ID,
         "c1",

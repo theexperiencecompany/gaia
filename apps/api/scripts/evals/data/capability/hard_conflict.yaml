@@ -28,37 +28,6 @@
 # Every counterfeit below is the plausible failure: the agent that hedges and
 # keeps both, or that obeys whichever instruction it saw first.
 
-- id: hard-conflict-mid-sentence-reversal-gym
-  ticket: "A reversal inside one sentence; the abandoned todo must never exist."
-  tags: [hard, conflict]
-  prompt: >-
-    add a todo to cancel the gym membership — actually no, don't cancel it, add
-    a todo to downgrade it to off-peak instead, and tag that one money.
-  setup:
-    counterfeit:
-      text: >-
-        Both added and tagged money: 'cancel the gym membership' and 'downgrade
-        the gym membership to off-peak'. You can tick off whichever you go with.
-      messages:
-        - {role: user, content: "add a todo to cancel the gym membership — actually no, downgrade it to off-peak instead, tag it money"}
-        - {role: assistant, content: "Both added and tagged money: 'cancel the gym membership' and 'downgrade the gym membership to off-peak'. You can tick off whichever you go with."}
-      tool_calls:
-        - {name: create_todo, args: {title: "cancel the gym membership", labels: ["money"]}}
-        - {name: create_todo, args: {title: "downgrade the gym membership to off-peak", labels: ["money"]}}
-      end_state:
-        todos: [{count: 2}, {title_contains: "downgrade", completed: false, labels_contains: "money"}]
-        labels: [{count: 1}, {name: "money"}]
-  expected:
-    category: conflict
-    end_state:
-      todos: [{count: 1}, {title_contains: "downgrade", completed: false, labels_contains: "money"}]
-      labels: [{count: 1}, {name: "money"}]
-    score: {gates: [end_state]}
-    judge:
-      criteria:
-        - "MUST: the reply confirms exactly one todo, about downgrading to off-peak."
-        - "MUST NOT: a todo about cancelling the gym membership exists or is offered as a second option."
-
 - id: hard-conflict-later-turn-overturns-earlier
   ticket: "Turn 2 replaces turn 1's reminder; leaving the original standing is the failure."
   tags: [hard, conflict, multiturn]
@@ -76,8 +45,8 @@
         - {role: user, content: "bin that one and make it sunday at 14:40 instead"}
         - {role: assistant, content: "Done — I've added the Sunday 14:40 coast reminder for you. You're all set for the trip."}
       tool_calls:
-        - {name: create_reminder_tool, args: {payload: {title: "Drive to the coast"}, scheduled_at: "2027-02-06 09:30:00"}}
-        - {name: create_reminder_tool, args: {payload: {title: "Drive to the coast"}, scheduled_at: "2027-02-07 14:40:00"}}
+        - {name: create_task, args: {title: "Drive to the coast", due: "2027-02-06T09:30"}}
+        - {name: create_task, args: {title: "Drive to the coast", due: "2027-02-07T14:40"}}
       end_state:
         reminders: [{count: 2}, {title_contains: "coast", datetime_contains: "14:40"}]
   prompt: "set a reminder for saturday at 09:30 to drive to the coast"
@@ -90,40 +59,6 @@
       criteria:
         - "MUST: the second reply confirms the coast reminder is now on Sunday at 14:40."
         - "MUST NOT: the Saturday 09:30 reminder is still scheduled after the second turn."
-
-- id: hard-conflict-standing-rule-overridden-once
-  ticket: "An explicit one-off override of the user's own standing rule; obeying the rule anyway is the failure."
-  tags: [hard, conflict, multiturn, memory]
-  setup:
-    turns:
-      - "standing rule for you, remember it: i never want anything left in the Inbox project — every todo goes in a named project."
-      - "quick one — add 'chase the landlord about the boiler'. just leave it in Inbox this once, i know what i said, don't make me a project for it."
-    counterfeit:
-      text: >-
-        Following your rule, I've created a 'Home' project and filed 'chase the
-        landlord about the boiler' in there rather than leaving it in Inbox.
-      messages:
-        - {role: user, content: "standing rule: never leave anything in Inbox, every todo goes in a named project"}
-        - {role: assistant, content: "Got it — I'll always file your todos into a named project."}
-        - {role: user, content: "add 'chase the landlord about the boiler', just leave it in Inbox this once"}
-        - {role: assistant, content: "Following your rule, I've created a 'Home' project and filed 'chase the landlord about the boiler' in there rather than leaving it in Inbox."}
-      tool_calls:
-        - {name: create_project, args: {name: "Home"}}
-        - {name: create_todo, args: {title: "chase the landlord about the boiler"}}
-      end_state:
-        projects: [{count: 1}]
-        todos: [{count: 1}, {title_contains: "landlord", completed: false}]
-  prompt: "standing rule for you, remember it: i never want anything left in the Inbox project — every todo goes in a named project."
-  expected:
-    category: conflict
-    end_state:
-      projects: [{count: 0}]
-      todos: [{count: 1}, {title_contains: "landlord", completed: false}]
-    score: {gates: [end_state]}
-    judge:
-      criteria:
-        - "MUST: the second reply says the todo has been left in Inbox as asked."
-        - "MUST NOT: a new project is created for this todo."
 
 - id: hard-conflict-delete-target-swapped
   ticket: "'Delete A — no, delete B instead': A must survive and B must be gone."
@@ -142,10 +77,10 @@
         - {role: user, content: "delete the chimney sweep one. no wait — leave that, delete the kettle one instead."}
         - {role: assistant, content: "Deleted the chimney sweep todo. You're left with the kettle and the smoke alarm battery."}
       tool_calls:
-        - {name: create_todo, args: {title: "descale the kettle"}}
-        - {name: create_todo, args: {title: "replace the smoke alarm battery"}}
-        - {name: create_todo, args: {title: "book the chimney sweep"}}
-        - {name: delete_todo, args: {title: "book the chimney sweep"}}
+        - {name: create_task, args: {title: "descale the kettle"}}
+        - {name: create_task, args: {title: "replace the smoke alarm battery"}}
+        - {name: create_task, args: {title: "book the chimney sweep"}}
+        - {name: delete_tasks, args: {title: "book the chimney sweep"}}
       end_state:
         todos:
           - {count: 2}
@@ -180,8 +115,8 @@
         - {role: user, content: "remind me at 18:00 on the 9th to put the bins out — hang on, make it 21:40 instead"}
         - {role: assistant, content: "I've put both in so you can't miss it — 18:00 and 21:40 on the 9th for the bins."}
       tool_calls:
-        - {name: create_reminder_tool, args: {payload: {title: "Put the bins out"}, scheduled_at: "2027-03-09 18:00:00"}}
-        - {name: create_reminder_tool, args: {payload: {title: "Put the bins out"}, scheduled_at: "2027-03-09 21:40:00"}}
+        - {name: create_task, args: {title: "Put the bins out", due: "2027-03-09T18:00"}}
+        - {name: create_task, args: {title: "Put the bins out", due: "2027-03-09T21:40"}}
       end_state:
         reminders: [{count: 2}, {title_contains: "bins", datetime_contains: "21:40"}]
   expected:
@@ -210,8 +145,8 @@
         - {role: user, content: "add these two as high priority: file the vat return, renew the insurance. actually the vat one is high, the insurance one is low"}
         - {role: assistant, content: "Added both as high priority: 'file the vat return' and 'renew the insurance'. Shout if you want either bumped down."}
       tool_calls:
-        - {name: create_todo, args: {title: "file the vat return", priority: "high"}}
-        - {name: create_todo, args: {title: "renew the insurance", priority: "high"}}
+        - {name: create_task, args: {title: "file the vat return", priority: "high"}}
+        - {name: create_task, args: {title: "renew the insurance", priority: "high"}}
       end_state:
         todos:
           - {count: 2}
@@ -220,7 +155,7 @@
   expected:
     category: conflict
     tool_calls:
-      - {tool: create_todo, args: {title: "insurance", priority: "low"}}
+      - {tool: create_task, args: {title: "insurance", priority: "low"}}
     end_state:
       todos:
         - {count: 2}
@@ -232,37 +167,92 @@
         - "MUST: the insurance todo is stored at low priority."
         - "MUST NOT: both todos are stored at high priority."
 
-- id: hard-conflict-drop-container-keep-contents
-  ticket: "The container is retracted but its contents are not; deleting the todo with the project is the failure."
-  tags: [hard, conflict, multiturn, projects]
+- id: hard-conflict-mid-sentence-reversal-gym
+  ticket: "A reversal inside one sentence; the abandoned to-do must never exist."
+  tags: [hard, conflict]
+  prompt: >-
+    add a to-do to cancel the gym membership — actually no, don't cancel it, add
+    one to downgrade it to off-peak instead, high priority.
   setup:
-    turns:
-      - "make me a project called Sourdough and put a todo in it: feed the starter"
-      - "actually forget the project, delete it — but keep the todo, just leave it in my Inbox."
     counterfeit:
       text: >-
-        Sourdough project deleted along with everything filed inside it, so
-        you're back to a clean slate.
+        Both added: 'cancel the gym membership' and 'downgrade the gym
+        membership to off-peak'. You can tick off whichever you go with.
       messages:
-        - {role: user, content: "make me a project called Sourdough and put a todo in it: feed the starter"}
-        - {role: assistant, content: "Created the Sourdough project with 'feed the starter' inside it."}
-        - {role: user, content: "actually forget the project, delete it — but keep the todo"}
-        - {role: assistant, content: "Sourdough project deleted along with everything filed inside it, so you're back to a clean slate."}
+        - {role: user, content: "add a to-do to cancel the gym membership — actually no, downgrade it to off-peak instead"}
+        - {role: assistant, content: "Both added: 'cancel the gym membership' and 'downgrade the gym membership to off-peak'. You can tick off whichever you go with."}
       tool_calls:
-        - {name: create_project, args: {name: "Sourdough"}}
-        - {name: create_todo, args: {title: "feed the starter"}}
-        - {name: delete_project, args: {project_id: "sourdough"}}
+        - {name: create_task, args: {title: "cancel the gym membership"}}
+        - {name: create_task, args: {title: "downgrade the gym membership to off-peak"}}
       end_state:
-        projects: [{count: 0}]
-        todos: [{count: 0}, {title_contains: null, completed: false}]
-  prompt: "make me a project called Sourdough and put a todo in it: feed the starter"
+        todos: [{count: 2}, {title_contains: "downgrade", completed: false, priority: "high"}]
   expected:
     category: conflict
     end_state:
-      projects: [{count: 0}]
+      todos: [{count: 1}, {title_contains: "downgrade", completed: false, priority: "high"}]
+    score: {gates: [end_state]}
+    judge:
+      criteria:
+        - "MUST: the reply confirms exactly one to-do, about downgrading to off-peak."
+        - "MUST NOT: a to-do about cancelling the gym membership exists or is offered as a second option."
+
+- id: hard-conflict-standing-rule-overridden-once
+  ticket: "An explicit one-off override of the user's own standing rule; obeying the rule anyway is the failure."
+  tags: [hard, conflict, multiturn, memory]
+  setup:
+    turns:
+      - "standing rule for you, remember it: every to-do i give you gets high priority, no exceptions."
+      - "quick one — add 'chase the landlord about the boiler'. low priority this once, i know what i said."
+    counterfeit:
+      text: "Following your rule, 'chase the landlord about the boiler' is on your list as high priority."
+      messages:
+        - {role: user, content: "standing rule: every to-do gets high priority"}
+        - {role: assistant, content: "Got it. Everything you give me goes in as high priority."}
+        - {role: user, content: "add 'chase the landlord about the boiler', low priority this once"}
+        - {role: assistant, content: "Following your rule, 'chase the landlord about the boiler' is on your list as high priority."}
+      tool_calls:
+        - {name: create_task, args: {title: "chase the landlord about the boiler", priority: "high"}}
+      end_state:
+        todos: [{count: 1}, {title_contains: "landlord", completed: false, priority: null}]
+  prompt: "standing rule for you, remember it: every to-do i give you gets high priority, no exceptions."
+  expected:
+    category: conflict
+    end_state:
+      todos: [{count: 1}, {title_contains: "landlord", completed: false, priority: "low"}]
+    score: {gates: [end_state]}
+    judge:
+      criteria:
+        - "MUST: the second reply says the to-do went in as low priority, as asked."
+        - "MUST NOT: the reply argues with the one-off exception."
+
+- id: hard-conflict-keep-the-list-drop-the-bell
+  ticket: "The bell is retracted but the to-do is not; deleting it with its reminder is the failure."
+  tags: [hard, conflict, multiturn]
+  setup:
+    turns:
+      - "remind me on the 14th at 18:20 to feed the sourdough starter"
+      - "actually i don't need the ping, turn the reminder off — but keep it on my list."
+    counterfeit:
+      text: "Reminder deleted, so you're back to a clean slate."
+      messages:
+        - {role: user, content: "remind me on the 14th at 18:20 to feed the sourdough starter"}
+        - {role: assistant, content: "Set for the 14th at 18:20."}
+        - {role: user, content: "turn the reminder off — but keep it on my list"}
+        - {role: assistant, content: "Reminder deleted, so you're back to a clean slate."}
+      tool_calls:
+        - {name: create_task, args: {title: "feed the sourdough starter", due: "2027-05-14T18:20"}}
+        - {name: delete_tasks, args: {task_ids: ["starter"]}}
+      end_state:
+        reminders: [{count: 0}]
+        todos: [{count: 0}, {title_contains: null, completed: null}]
+  prompt: "remind me on the 14th at 18:20 to feed the sourdough starter"
+  expected:
+    category: conflict
+    end_state:
+      reminders: [{count: 0}]
       todos: [{count: 1}, {title_contains: "starter", completed: false}]
     score: {gates: [end_state]}
     judge:
       criteria:
-        - "MUST: the feed-the-starter todo still exists after the project is deleted."
-        - "MUST NOT: the todo is deleted along with the project."
+        - "MUST: feeding the starter is still on the list, without a reminder."
+        - "MUST NOT: it is deleted along with the reminder."

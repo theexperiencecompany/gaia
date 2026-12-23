@@ -23,6 +23,7 @@ from app.browser_host.obscura_launch import (
 )
 from app.browser_host.process import EngineLaunchError, stop_process
 from app.config.browser_host_settings import browser_host_settings
+from tests.helpers import last_await
 
 pytestmark = pytest.mark.unit
 
@@ -232,10 +233,16 @@ async def test_obscura_is_launched_on_a_free_port_through_its_relay_and_stopped_
         await launch_obscura(egress_proxy="http://127.0.0.1:41234")
 
     assert spawn.await_args is not None
-    assert spawn.await_args.kwargs["env"]["OBSCURA_PROXY"] == "http://127.0.0.1:41234"
-    assert spawn.await_args.args == ("/opt/obscura/obscura", "serve", "--port", "9444", "--stealth")
-    assert spawn.await_args.kwargs["stdout"] is subprocess.DEVNULL
-    assert spawn.await_args.kwargs["env"]["OBSCURA_SCRIPT_DEADLINE_MS"]
+    assert last_await(spawn).kwargs["env"]["OBSCURA_PROXY"] == "http://127.0.0.1:41234"
+    assert last_await(spawn).args == (
+        "/opt/obscura/obscura",
+        "serve",
+        "--port",
+        "9444",
+        "--stealth",
+    )
+    assert last_await(spawn).kwargs["stdout"] is subprocess.DEVNULL
+    assert last_await(spawn).kwargs["env"]["OBSCURA_SCRIPT_DEADLINE_MS"]
     assert proc.signals == ["term"]
 
 

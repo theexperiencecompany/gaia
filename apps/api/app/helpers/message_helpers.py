@@ -1,29 +1,16 @@
-from collections.abc import Mapping
 from datetime import UTC, datetime
-from typing import Literal, TypedDict, cast
+from typing import Literal
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from app.agents.context.slots import TIME_CONTEXT_MARKER
-from app.agents.prompts.quiet_hours_prompts import QUIET_HOURS_BYPASS_NOTE
-from app.agents.prompts.workflow_prompts import (
-    EMAIL_TRIGGERED_WORKFLOW_PROMPT,
-    SIGNAL_MATCHING_INSTRUCTIONS,
-    TRIGGERED_ACCOUNT_SECTION,
-    WORKFLOW_DELIVERY_SECTIONS,
-    WORKFLOW_EXECUTION_PROMPT,
-)
 from app.agents.templates.agent_template import (
     EXECUTOR_PROMPT_TEMPLATE,
     get_comms_static_prompt,
 )
 from app.agents.workspace.paths import safe_upload_filename
 from app.constants.chat import UPLOADED_FILE_INLINE_SUMMARY_MAX_CHARS, ConversationSource
-from app.models.message_models import FileData, SelectedCalendarEventData, SelectedWorkflowData
-from app.models.trigger_gate_models import QuietHoursBypass
-from app.models.webhook_models import TriggerEventAccount
-from app.models.workflow_trigger_models import WorkflowTriggerContext
-from app.services.workflow.service import WorkflowService
+from app.models.message_models import FileData, SelectedCalendarEventData
 from app.utils.timezone import Timezone
 from shared.py.conversation_wire import ReplyToMessageData
 from shared.py.wide_events import log
@@ -105,134 +92,6 @@ Use call_executor to delegate this task. The executor should:
 2. Run it via `execute(task_description="...", tool_name="{selected_tool}", data={{...}})` built from its schema
 
 Execute immediately without asking for clarification."""
-
-
-class _BatchedTriggerPayload(TypedDict, total=False):
-    """A batched run's payload: its events, unchecked, as providers send anything."""
-
-    events: object
-
-
-def _event_accounts(payload: Mapping[str, object]) -> list[str]:
-    """Name the accounts a trigger payload (or each event of a batched one) arrived on.
-
-    Provider payloads have no fixed shape, so this reads the one key GAIA adds and
-    ignores anything else rather than validating the payload.
-    """
-    batch: _BatchedTriggerPayload = cast(_BatchedTriggerPayload, payload)
-    events = batch.get("events")
-    sources = [payload, *(events if isinstance(events, list) else [])]
-    names: set[object] = set()
-    for source in sources:
-        if isinstance(source, Mapping):
-            tagged: TriggerEventAccount = cast(TriggerEventAccount, source)
-            names.add(tagged.get("gaia_account"))
-    return sorted(name for name in names if isinstance(name, str) and name)
-
-
-async def format_workflow_execution_message(
-    selected_workflow: SelectedWorkflowData,
-    user_id: str | None = None,
-    # Open by construction: schedulers spread arbitrary provider trigger data
-    # through this alongside the agent's own keys, so there is no fixed shape;
-    # WorkflowTriggerContext names the keys this prompt reads.
-    trigger_context: Mapping[str, object] | None = None,
-    existing_content: str = "",
-) -> str:
-    """Format workflow execution message, handling both manual and automated triggers."""
-    trigger = WorkflowTriggerContext.model_validate(trigger_context or {})
-    # Fetch the latest workflow data from database
-    workflow = None
-    if user_id:
-        try:
-            workflow = await WorkflowService.get_workflow(selected_workflow.id, user_id)
-        except Exception as e:
-            log.error(
-                "Failed to fetch workflow",
-                id=selected_workflow.id,
-                error=str(e),
-                error_type=type(e).__name__,
-                user_id=user_id,
-            )
-
-    # Use fresh database data if available, otherwise use passed data
-    if workflow and workflow.steps:
-        steps_text = "\n".join(
-            f"{i}. **{step.title}** (Category: {step.category})\n   Description: {step.description}"
-            for i, step in enumerate(workflow.steps, 1)
-        )
-        workflow_title = workflow.title
-        workflow_description = workflow.prompt
-    else:
-        # Fallback to passed data
-        steps_text = "\n".join(
-            f"{i}. **{step.title}** (Category: {step.category})\n   Description: {step.description}"
-            for i, step in enumerate(selected_workflow.steps, 1)
-        )
-        workflow_title = selected_workflow.title
-        workflow_description = selected_workflow.prompt or selected_workflow.description
-
-    # Build signal matching section from tracked todos
-    tracked_todos_ctx = trigger.tracked_todos_context
-
-    signal_matching_section = ""
-    if tracked_todos_ctx:
-        signal_matching_section = "\n" + SIGNAL_MATCHING_INSTRUCTIONS.format(
-            tracked_todos_context=tracked_todos_ctx
-        )
-
-    # Tell a background workflow run how its result reaches the user so it
-    # neither double-notifies nor stays silent. Interactive runs get no section.
-    notification_section = ""
-    if trigger.workflow_id:
-        delivery = workflow.delivery if workflow else trigger.workflow_delivery
-        notification_section = WORKFLOW_DELIVERY_SECTIONS[delivery]
-
-    common_args = {
-        "workflow_title": workflow_title,
-        "workflow_description": workflow_description,
-        "workflow_steps": steps_text,
-        "signal_matching_section": signal_matching_section,
-        "notification_section": notification_section,
-    }
-
-    # This run already replayed the playbook and stopped partway; appended
-    # rather than folded into the templates since it's per-run evidence.
-    fallback_section = trigger.playbook_fallback or ""
-    accounts = _event_accounts(trigger.trigger_data)
-    if accounts:
-        fallback_section += TRIGGERED_ACCOUNT_SECTION.format(accounts=", ".join(accounts))
-    if trigger.wait_met:
-        fallback_section += f"\n\n{trigger.wait_met}"
-    if isinstance(trigger.quiet_hours, QuietHoursBypass):
-        fallback_section += "\n\n" + QUIET_HOURS_BYPASS_NOTE.format(
-            reason=trigger.quiet_hours.reason
-        )
-
-    # Email-triggered workflows get enhanced context
-    if trigger.type == "gmail":
-        email_data = trigger.email_data
-        msg_text = email_data.message_text
-
-        return (
-            EMAIL_TRIGGERED_WORKFLOW_PROMPT.format(
-                email_sender=email_data.sender,
-                email_subject=email_data.subject,
-                email_content_preview=msg_text[:200] + ("..." if len(msg_text) > 200 else ""),
-                trigger_timestamp=trigger.triggered_at,
-                **common_args,
-            )
-            + fallback_section
-        )
-
-    # Manual workflow execution
-    return (
-        WORKFLOW_EXECUTION_PROMPT.format(
-            user_message=existing_content or f"Execute workflow: {workflow_title}",
-            **common_args,
-        )
-        + fallback_section
-    )
 
 
 def format_calendar_event_context(

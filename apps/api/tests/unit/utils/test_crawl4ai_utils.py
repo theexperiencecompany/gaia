@@ -1066,7 +1066,7 @@ class TestManagedCrawlerSSRFHook:
         await hook(page)
 
         page.route.assert_awaited_once()
-        pattern, handler = page.route.await_args.args
+        pattern, handler = last_await(page.route).args
         assert pattern == "**/*"
         blocked = MagicMock()
         blocked.request.url = "http://127.0.0.1/private"

@@ -43,6 +43,7 @@ from app.constants.llm import (
     RECURSION_HWM_FRACTION,
     STOP_ANSWER_METADATA_KEY,
     UNKNOWN_MODEL_NAME,
+    BackgroundCostChannel,
     LLMProviderName,
 )
 from app.constants.log_tags import LogTag
@@ -195,7 +196,8 @@ _LEDGER_CONFIG: dict[str, Any] = {
         # which is the whole reason both are carried.
         "thread_id": "executor_conv-1",
         "conversation_id": "conv-1",
-        "workflow_id": "wf-1",
+        "active_task_id": "task-1",
+        "task_run_id": "run-1",
         "root_request_id": "req-1",
         "lane": _LANE,
         "user_id": USER_ID,
@@ -244,14 +246,10 @@ async def test_a_run_with_no_conversation_id_states_its_absence() -> None:
     assert context.thread_id == "conv-1"
 
 
-async def test_the_metered_call_names_the_workflow_that_triggered_it() -> None:
-    context = await _ledger_context(_ai())
-    assert context.workflow_id == "wf-1"
-    # No interactive source on this bag, so the workflow IS the channel.
-    assert context.channel == "workflow"
-
-    outside_a_workflow = await _ledger_context(_ai(), CONFIG)
-    assert outside_a_workflow.workflow_id is None
+async def test_a_task_runs_call_is_booked_to_the_task_channel() -> None:
+    """No interactive source on this bag, so the task IS the channel."""
+    assert (await _ledger_context(_ai())).channel is BackgroundCostChannel.TODO
+    assert (await _ledger_context(_ai(), CONFIG)).channel is None
 
 
 async def test_the_surface_the_turn_came_from_reaches_the_ledger() -> None:

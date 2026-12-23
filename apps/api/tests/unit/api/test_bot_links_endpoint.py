@@ -206,7 +206,7 @@ class TestCreateLinkToken:
         )
         response, _ = await _create_link_token(body, redis_client)
 
-        assert redis_client.hset.await_args.kwargs["mapping"] == {
+        assert last_await(redis_client.hset).kwargs["mapping"] == {
             "platform": "discord",
             "platform_user_id": "user123",
             "username": "alice",

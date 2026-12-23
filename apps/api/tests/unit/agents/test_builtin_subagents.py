@@ -87,9 +87,6 @@ class TestGaiaBuiltin:
     def test_gaia_config_tool_space(self, gaia: Subagent) -> None:
         assert gaia.config.tool_space == "gaia_knowledge_guide"
 
-    def test_gaia_uses_direct_tools(self, gaia: Subagent) -> None:
-        assert gaia.config.use_direct_tools is True
-
     def test_gaia_disables_retrieve_tools(self, gaia: Subagent) -> None:
         assert gaia.config.disable_retrieve_tools is True
 

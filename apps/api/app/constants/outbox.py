@@ -13,6 +13,13 @@ class OutboxEffect(StrEnum):
     PAID_PERSON_SYNC = "paid_person_sync"
     SUPPORT_EMAILS = "support_emails"
     PROVIDER_ACCOUNT_REVOKE = "provider_account_revoke"
+    TASK_RUN = "task_run"
+    TASK_REMINDER = "task_reminder"
+    TELL = "tell"
+    TASK_LISTENER = "task_listener"
+    TASK_OFFER = "task_offer"
+    TASK_ASKS = "task_asks"
+    TASK_HELD_RESULTS = "task_held_results"
 
 
 class OutboxStatus(StrEnum):

@@ -1,13 +1,14 @@
-import type { CommunityWorkflow } from "@/features/workflows/api/workflowApi";
-import UnifiedWorkflowCard from "@/features/workflows/components/shared/UnifiedWorkflowCard";
+import type { TaskTemplateResponse } from "@shared/api/generated";
+
+import TemplateCard from "@/features/use-cases/components/TemplateCard";
 
 interface YouMightAlsoLikeProps {
   /** Server-picked by relatedUseCases, so the links are in the SSR HTML. */
-  readonly workflows: readonly CommunityWorkflow[];
+  readonly templates: readonly TaskTemplateResponse[];
 }
 
-export function YouMightAlsoLike({ workflows }: YouMightAlsoLikeProps) {
-  if (workflows.length === 0) return null;
+export function YouMightAlsoLike({ templates }: YouMightAlsoLikeProps) {
+  if (templates.length === 0) return null;
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -17,14 +18,8 @@ export function YouMightAlsoLike({ workflows }: YouMightAlsoLikeProps) {
           You might also like
         </h2>
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {workflows.map((workflow) => (
-            <UnifiedWorkflowCard
-              key={workflow.id}
-              communityWorkflow={workflow}
-              variant="community"
-              showCreator={true}
-              href={workflow.slug ? `/use-cases/${workflow.slug}` : undefined}
-            />
+          {templates.map((template) => (
+            <TemplateCard key={template.id} template={template} />
           ))}
         </div>
       </div>

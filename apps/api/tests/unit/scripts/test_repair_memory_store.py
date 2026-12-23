@@ -41,6 +41,7 @@ from shared.py.analytics.context import (
     current_analytics_context,
     worker_context,
 )
+from tests.helpers import last_await
 
 NOW = datetime(2026, 8, 24, tzinfo=UTC)
 
@@ -327,7 +328,7 @@ class TestRepairUserPlan:
 
         await _repair_user("u7", make_args(state_age_days=10))
 
-        assert store.get_all_live_memories.await_args.args == ("u7",)
+        assert last_await(store.get_all_live_memories).args == ("u7",)
         assert "\nStale state snapshots older than 10d: 1\n" in capsys.readouterr().out
 
     async def test_ids_named_by_hand_are_listed_separately(
@@ -399,8 +400,8 @@ class TestRepairUserApply:
         await _repair_user("u1", make_args(apply=True))
 
         assert order == ["forget", "agenda", "consolidate"]
-        assert store.render_agenda_document.await_args.args == ("u1",)
-        assert store.consolidate.await_args.args == ("u1",)
+        assert last_await(store.render_agenda_document).args == ("u1",)
+        assert last_await(store.consolidate).args == ("u1",)
 
     async def test_the_rebuilt_documents_are_named_in_the_closing_line(
         self, store: SimpleNamespace, capsys: pytest.CaptureFixture[str]

@@ -11,6 +11,7 @@ from typing import TypeVar
 
 from app.constants.email import PRO_SUBSCRIPTION_EMAIL_IDEMPOTENCY_KEY_TEMPLATE
 from app.constants.outbox import OutboxEffect
+from app.constants.payments import SubscriptionTaskSync
 from app.db.repositories.users import user_repository
 from app.models.outbox_models import (
     InboxDeskProvision,
@@ -20,13 +21,27 @@ from app.models.outbox_models import (
     SubscriptionAutomationSync,
     SubscriptionWelcomeEmail,
     SupportEmails,
+    TaskAsksWithdrawal,
+    TaskHeldResults,
+    TaskListenerSync,
+    TaskOffer,
+    TaskReminder,
+    TaskRunStart,
+    TellOwed,
 )
+from app.services.briefing.held import release_held_items
 from app.services.composio.composio_service import get_composio_service
+from app.services.conversation.tell_queue import tell_user
 from app.services.email import send_pro_subscription_email
 from app.services.email.support_delivery import enqueue_support_emails
+from app.services.hil.ledger_decide import withdraw_asks_of_finished_task
 from app.services.payments.subscription_events import sync_paid_person_properties
-from app.services.todos.inbox_desk import queue_inbox_desk_provision
-from app.services.workflow.subscription_pause import SYNC_ACTIONS
+from app.services.tasks.desk import queue_inbox_desk_provision
+from app.services.tasks.engine.circumstances import plan_lapsed, plan_restored
+from app.services.tasks.engine.jobs import enqueue_run
+from app.services.tasks.engine.telling import remind
+from app.services.tasks.listeners import sync_listener
+from app.services.tasks.offering import offer_help
 from app.utils.user_display import display_first_name
 
 _P = TypeVar("_P", bound=OutboxPayload)
@@ -52,7 +67,10 @@ async def _send_welcome_email(payload: SubscriptionWelcomeEmail) -> None:
 
 async def _sync_workflows(payload: SubscriptionAutomationSync) -> None:
     """Move the user's automation the way the billing change said; each direction re-reads what is left."""
-    await SYNC_ACTIONS[payload.sync](payload.user_id)
+    if payload.sync is SubscriptionTaskSync.PAUSE:
+        await plan_lapsed(payload.user_id)
+    else:
+        await plan_restored(payload.user_id)
 
 
 async def _queue_inbox_desk(payload: InboxDeskProvision) -> None:
@@ -61,6 +79,18 @@ async def _queue_inbox_desk(payload: InboxDeskProvision) -> None:
 
 async def _revoke_provider_account(payload: ProviderAccountRevoke) -> None:
     await get_composio_service().delete_connected_account(payload.connected_account_id)
+
+
+async def _tell(payload: TellOwed) -> None:
+    await tell_user(payload.tell)
+
+
+async def _tell_what_was_held(payload: TaskHeldResults) -> None:
+    await release_held_items(payload.user_id, task_ids=[payload.task_id])
+
+
+async def _hand_over_run(payload: TaskRunStart) -> None:
+    await enqueue_run(payload.run_id, payload.queue)
 
 
 def _effect(
@@ -82,6 +112,13 @@ EFFECTS: dict[OutboxEffect, RunEffect] = dict(
         _effect(PaidPersonSync, sync_paid_person_properties),
         _effect(SupportEmails, enqueue_support_emails),
         _effect(ProviderAccountRevoke, _revoke_provider_account),
+        _effect(TaskRunStart, _hand_over_run),
+        _effect(TaskReminder, remind),
+        _effect(TellOwed, _tell),
+        _effect(TaskListenerSync, sync_listener),
+        _effect(TaskOffer, offer_help),
+        _effect(TaskHeldResults, _tell_what_was_held),
+        _effect(TaskAsksWithdrawal, withdraw_asks_of_finished_task),
     )
 )
 _UNHANDLED = set(OutboxEffect) - EFFECTS.keys()

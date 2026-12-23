@@ -48,6 +48,7 @@ from app.models.stream_events import (
     ToolCallsCardData,
 )
 from app.models.support_models import SupportTicketDraft
+from app.models.task_card_models import TaskCardData
 from app.models.todo_card_models import TodoCardData
 from app.models.todo_progress_card_models import TodoProgressCardData
 from app.models.twitter_card_models import TwitterSearchCard, TwitterUserCard
@@ -74,6 +75,7 @@ TOOL_CARDS: Final[Mapping[str, object]] = {
     "calendar_fetch_data": list[CalendarEventDisplay],
     "calendar_list_fetch_data": list[CalendarListCard],
     "people_search_data": list[ContactCard],
+    "task_data": TaskCardData,
     "todo_data": TodoCardData,
     "search_results": SearchResultsData,
     "weather_data": WeatherReport,

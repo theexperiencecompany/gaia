@@ -8,21 +8,13 @@ from app.constants.conversation import RESTART_WINDOW_SECONDS
 from app.models.conversation_log_models import (
     Batch,
     CommitReason,
-    MergeGroup,
     PreemptHint,
     StepClaim,
     Verdict,
     VisibleEntry,
-    WakingEntry,
 )
-from app.services.conversation.verdict import merge_group, quote_target, verdict
-from tests.unit.services.conversation.log_helpers import (
-    T0,
-    finished,
-    fired,
-    logged,
-    user,
-)
+from app.services.conversation.verdict import quote_target, verdict
+from tests.unit.services.conversation.log_helpers import T0, logged, user
 
 EPOCH = 3
 BATCH = Batch(start=5, end=6, waking=(logged(5, user("u5")), logged(6, user("u6"))), first_at=T0)
@@ -94,18 +86,6 @@ def test_restart_needs_an_input_after_the_batch(head: int, expected: Verdict) ->
 )
 def test_restart_window_is_exclusive_at_its_end(now_offset: float, expected: Verdict) -> None:
     assert _verdict(_hint(head=7), now_offset=now_offset) is expected
-
-
-@pytest.mark.parametrize(
-    ("entry", "group"),
-    [
-        (user("u"), MergeGroup.INTERACTIVE),
-        (finished("f", "t1"), MergeGroup.INTERACTIVE),
-        (fired("w"), MergeGroup.BACKGROUND),
-    ],
-)
-def test_only_a_workflow_fire_is_background(entry: WakingEntry, group: MergeGroup) -> None:
-    assert merge_group(entry) is group
 
 
 def _msg(seq: int, entry_id: str) -> VisibleEntry:

@@ -1,6 +1,6 @@
 ---
 title: "Commands"
-description: "Full reference for GAIA bot commands on Discord, Slack, Telegram, and WhatsApp, including chat, auth, and workflow triggers."
+description: "Full reference for GAIA bot commands on Discord, Slack, Telegram, and WhatsApp, including chat, auth, your to-dos, and GAIA's tasks."
 icon: "terminal"
 ---
 
@@ -25,27 +25,27 @@ Every command GAIA understands on Discord, Slack, Telegram, WhatsApp, and iMessa
 | `/stop` | Stop the current response and any work running in the background, keeping the conversation |
 | `/conversations [page]` | List recent conversations with web app links |
 
-## Todos
+## Your to-dos
 
 | Command | What it does |
 | ------- | ------------ |
-| `/todo list` | Show active todos |
-| `/todo add <title> [priority] [description]` | Create a todo. Priority is `low`, `medium`, or `high` |
-| `/todo complete <id>` | Mark a todo done |
-| `/todo delete <id>` | Delete a todo |
+| `/todo list` | Show what is open |
+| `/todo add <title> [priority] [description]` | Add a to-do. Priority is `low`, `medium`, or `high` |
+| `/todo complete <id>` | Tick one off |
+| `/todo delete <id>` | Delete one |
 
 ```
 /todo add "Fix bug in login" high
 ```
 
-## Workflows
+## GAIA's tasks
 
 | Command | What it does |
 | ------- | ------------ |
-| `/workflow list` | List your workflows and their status |
-| `/workflow get <id>` | Show one workflow |
-| `/workflow execute <id>` | Run a workflow now |
-| `/workflow create <title> <instructions>` | Create a workflow you run on demand. In text commands the first word is the title |
+| `/workflow list` | List what GAIA does for you, and where each stands |
+| `/workflow get <id>` | Show one of them |
+| `/workflow execute <id>` | Run one now |
+| `/workflow create <title> <instructions>` | Give GAIA a task you run on demand. In text commands the first word is the title |
 
 ## Platform differences
 

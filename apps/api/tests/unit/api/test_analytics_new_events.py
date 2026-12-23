@@ -16,7 +16,6 @@ from starlette.requests import Request
 
 from app.agents.skills.models import Skill, SkillAuthor, SkillSource
 from app.constants.memory import MemoryDocType
-from app.constants.workflows import WorkflowDelivery
 from app.models.conversation_log_models import ApprovalDecided as LoggedDecision
 from app.models.files_models import FileDocument
 from app.models.hil_models import ApprovalLedgerDocument
@@ -24,14 +23,12 @@ from app.models.integration_models import Integration
 from app.models.memory_models import MemoryDocument
 from app.models.notification.notification_models import NotificationRecord
 from app.models.payment_models import PlanType
-from app.models.todo_models import TodoDocument
 from app.models.user_instructions_models import (
     GLOBAL_INSTRUCTIONS_SCOPE,
     InstructionsEditor,
     UserInstructionsDocument,
 )
 from app.models.user_models import AuthenticatedUser
-from app.models.workflow_models import Workflow
 from app.services.conversation.work_log import DecisionTaken
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.calendars import CalendarPreferencesUpdated
@@ -67,197 +64,12 @@ from shared.py.analytics.catalog.onboarding import (
     OnboardingWritingStyleSaved,
 )
 from shared.py.analytics.catalog.settings import InstructionsUpdated
-from shared.py.analytics.catalog.todos import (
-    ProjectsCreated,
-    ProjectsDeleted,
-    ProjectsUpdated,
-    TodosUpdated,
-)
-from shared.py.analytics.catalog.workflows import (
-    WorkflowCreated,
-    WorkflowDeactivated,
-    WorkflowDeleted,
-    WorkflowStepsRegenerated,
-    WorkflowUnpublished,
-    WorkflowUpdated,
-)
 from shared.py.approvals import ApprovalOutcome, ApprovalStatus
 from tests.helpers import last_await
 
 pytestmark = pytest.mark.unit
 
 UID = "507f1f77bcf86cd799439011"
-
-
-# ---------------------------------------------------------------------------
-# Workflows
-# ---------------------------------------------------------------------------
-
-WF = "/api/v1/workflows"
-_WF_SERVICE = "app.api.v1.endpoints.workflows.WorkflowService"
-_WF_REPO = "app.api.v1.endpoints.workflows.workflow_repository"
-_WF_CAPTURE = "app.api.v1.endpoints.workflows.capture"
-
-
-def _make_workflow(**overrides: object) -> Workflow:
-    base: dict = {
-        "id": "wf_abc123",
-        "user_id": UID,
-        "title": "My Workflow",
-        "description": "A test workflow",
-        "prompt": "Do the thing",
-        "steps": [{"id": "step_1", "title": "Step 1", "category": "general", "description": "x"}],
-        "trigger_config": {"type": "manual", "enabled": True},
-        "delivery": WorkflowDelivery.NOW,
-        "activated": True,
-        "is_public": False,
-        "slug": None,
-        "total_executions": 0,
-        "successful_executions": 0,
-        "last_executed_at": None,
-        "created_at": datetime(2025, 1, 1, tzinfo=UTC),
-        "updated_at": datetime(2025, 1, 1, tzinfo=UTC),
-    }
-    base.update(overrides)
-    return Workflow(**base)
-
-
-class TestWorkflowNewEvents:
-    async def test_deactivate_captures(self, client: AsyncClient) -> None:
-        with (
-            patch(f"{_WF_SERVICE}.deactivate_workflow", new_callable=AsyncMock) as mock_svc,
-            patch(_WF_CAPTURE) as mock_capture,
-        ):
-            mock_svc.return_value = _make_workflow()
-            resp = await client.post(f"{WF}/wf_abc123/deactivate")
-        assert resp.status_code == 200
-        mock_capture.assert_called_once_with(UserId(UID), WorkflowDeactivated())
-
-    @pytest.mark.regression
-    async def test_update_captures(self, client: AsyncClient) -> None:
-        with (
-            patch(f"{_WF_SERVICE}.update_workflow", new_callable=AsyncMock) as mock_svc,
-            patch(
-                f"{_WF_SERVICE}.get_workflow",
-                new_callable=AsyncMock,
-                return_value=_make_workflow(),
-            ),
-            patch(_WF_CAPTURE) as mock_capture,
-        ):
-            mock_svc.return_value = _make_workflow(title="Updated")
-            resp = await client.put(f"{WF}/wf_abc123", json={"title": "Updated"})
-        assert resp.status_code == 200
-        mock_capture.assert_called_once_with(UserId(UID), WorkflowUpdated())
-
-    async def test_an_update_that_changes_delivery_captures_the_new_mode(
-        self, client: AsyncClient
-    ) -> None:
-        with (
-            patch(f"{_WF_SERVICE}.update_workflow", new_callable=AsyncMock) as mock_svc,
-            patch(
-                f"{_WF_SERVICE}.get_workflow",
-                new_callable=AsyncMock,
-                return_value=_make_workflow(delivery=WorkflowDelivery.NOW),
-            ),
-            patch(_WF_CAPTURE) as mock_capture,
-        ):
-            mock_svc.return_value = _make_workflow(delivery=WorkflowDelivery.BRIEF)
-            resp = await client.put(f"{WF}/wf_abc123", json={"delivery": "brief"})
-        assert resp.status_code == 200
-        mock_capture.assert_called_once_with(UserId(UID), WorkflowUpdated(delivery="brief"))
-
-    async def test_an_update_resending_the_same_delivery_reports_no_change(
-        self, client: AsyncClient
-    ) -> None:
-        with (
-            patch(f"{_WF_SERVICE}.update_workflow", new_callable=AsyncMock) as mock_svc,
-            patch(
-                f"{_WF_SERVICE}.get_workflow",
-                new_callable=AsyncMock,
-                return_value=_make_workflow(delivery=WorkflowDelivery.BRIEF),
-            ),
-            patch(_WF_CAPTURE) as mock_capture,
-        ):
-            mock_svc.return_value = _make_workflow(title="Renamed", delivery=WorkflowDelivery.BRIEF)
-            resp = await client.put(
-                f"{WF}/wf_abc123", json={"title": "Renamed", "delivery": "brief"}
-            )
-        assert resp.status_code == 200
-        mock_capture.assert_called_once_with(UserId(UID), WorkflowUpdated())
-
-    @pytest.mark.regression
-    async def test_delete_captures(self, client: AsyncClient) -> None:
-        with (
-            patch(f"{_WF_SERVICE}.delete_workflow", new_callable=AsyncMock) as mock_svc,
-            patch(_WF_CAPTURE) as mock_capture,
-        ):
-            mock_svc.return_value = True
-            resp = await client.delete(f"{WF}/wf_abc123")
-        assert resp.status_code == 200
-        mock_capture.assert_called_once_with(UserId(UID), WorkflowDeleted())
-
-    @pytest.mark.regression
-    async def test_unpublish_captures(self, client: AsyncClient) -> None:
-        from app.models.workflow_models import WorkflowDocument
-
-        doc = WorkflowDocument(**_make_workflow(is_public=True).model_dump())
-        with (
-            patch(f"{_WF_REPO}.get_for_user", new_callable=AsyncMock, return_value=doc),
-            patch(f"{_WF_REPO}.unpublish", new_callable=AsyncMock, return_value=doc),
-            patch(_WF_CAPTURE) as mock_capture,
-        ):
-            resp = await client.post(f"{WF}/wf_abc123/unpublish")
-        assert resp.status_code == 200
-        mock_capture.assert_called_once_with(UserId(UID), WorkflowUnpublished())
-
-    async def test_regenerate_captures(self, client: AsyncClient) -> None:
-        with (
-            patch(
-                f"{_WF_SERVICE}.regenerate_workflow_steps",
-                new_callable=AsyncMock,
-                return_value=_make_workflow(),
-            ),
-            patch(_WF_CAPTURE) as mock_capture,
-        ):
-            resp = await client.post(
-                f"{WF}/wf_abc123/regenerate-steps", json={"instruction": "Better"}
-            )
-        assert resp.status_code == 200
-        mock_capture.assert_called_once_with(
-            UserId(UID), WorkflowStepsRegenerated(force_different_tools=False, steps_count=1)
-        )
-
-    async def test_regenerate_without_steps_captures_zero(self, client: AsyncClient) -> None:
-        with (
-            patch(
-                f"{_WF_SERVICE}.regenerate_workflow_steps",
-                new_callable=AsyncMock,
-                return_value=_make_workflow(steps=[]),
-            ),
-            patch(_WF_CAPTURE) as mock_capture,
-        ):
-            resp = await client.post(
-                f"{WF}/wf_abc123/regenerate-steps", json={"instruction": "Better"}
-            )
-        assert resp.status_code == 200
-        mock_capture.assert_called_once_with(
-            UserId(UID), WorkflowStepsRegenerated(force_different_tools=False, steps_count=0)
-        )
-
-    async def test_from_todo_captures_created(self, client: AsyncClient) -> None:
-        with (
-            patch(f"{_WF_SERVICE}.create_workflow", new_callable=AsyncMock) as mock_svc,
-            patch(_WF_CAPTURE) as mock_capture,
-        ):
-            mock_svc.return_value = _make_workflow(title="Todo: Buy groceries")
-            resp = await client.post(
-                f"{WF}/from-todo",
-                json={"todo_id": "todo_123", "todo_title": "Buy groceries"},
-            )
-        assert resp.status_code == 200
-        mock_capture.assert_called_once_with(
-            UserId(UID), WorkflowCreated(origin="todo_converted", delivery="now")
-        )
 
 
 # ---------------------------------------------------------------------------
@@ -699,7 +511,7 @@ class TestLedgerApprovalEvents:
                 ),
             ),
             patch(f"{ledger}._deliver_verdict", new=AsyncMock()),
-            patch(f"{ledger}.record_owner_deny", new=AsyncMock()),
+            patch(f"{ledger}.tell_task_no", new=AsyncMock()),
             patch(f"{ledger}.reconcile_conversation_ledger", new=AsyncMock()),
             patch(f"{ledger}.capture") as capture,
         ):
@@ -874,160 +686,6 @@ class TestMcpConnectionTested:
 # ---------------------------------------------------------------------------
 # Todos: bulk-move, projects, subtasks
 # ---------------------------------------------------------------------------
-
-TODOS = "app.api.v1.endpoints.todos"
-_TODOS_CAPTURE = f"{TODOS}.capture"
-
-
-class TestTodoNewEvents:
-    async def test_bulk_move_captures_moved_not_requested(self, client: AsyncClient) -> None:
-        from app.models.todo_models import BulkMoveRequest, BulkOperationResponse
-
-        with (
-            patch(f"{TODOS}.TodoService.bulk_move_todos", new_callable=AsyncMock) as m,
-            patch(_TODOS_CAPTURE) as mock_capture,
-        ):
-            m.return_value = BulkOperationResponse(success=["t1"], total=1, message="ok")
-            resp = await client.post(
-                "/api/v1/todos/bulk/move", json={"todo_ids": ["t1", "t2"], "project_id": "p1"}
-            )
-        assert resp.status_code == 200
-        m.assert_awaited_once_with(BulkMoveRequest(todo_ids=["t1", "t2"], project_id="p1"), UID)
-        mock_capture.assert_called_once_with(UserId(UID), TodosUpdated(bulk_count=1))
-
-    async def test_bulk_move_value_error_maps_to_400(self, client: AsyncClient) -> None:
-        with (
-            patch(
-                f"{TODOS}.TodoService.bulk_move_todos",
-                new_callable=AsyncMock,
-                side_effect=ValueError("no such project"),
-            ),
-            patch(_TODOS_CAPTURE) as mock_capture,
-        ):
-            resp = await client.post(
-                "/api/v1/todos/bulk/move", json={"todo_ids": ["t1"], "project_id": "p1"}
-            )
-        assert resp.status_code == 400
-        assert resp.json()["message"] == "no such project"
-        mock_capture.assert_not_called()
-
-    async def test_project_create_captures(self, client: AsyncClient) -> None:
-        from app.models.todo_models import ProjectCreate, ProjectResponse
-
-        with (
-            patch(f"{TODOS}.ProjectService.create_project", new_callable=AsyncMock) as m,
-            patch(_TODOS_CAPTURE) as mock_capture,
-        ):
-            m.return_value = ProjectResponse(
-                id="p1",
-                user_id=UID,
-                name="Work",
-                created_at=datetime(2025, 1, 1, tzinfo=UTC),
-                updated_at=datetime(2025, 1, 1, tzinfo=UTC),
-            )
-            resp = await client.post("/api/v1/projects", json={"name": "Work"})
-        assert resp.status_code == 201
-        assert resp.json()["id"] == "p1"
-        m.assert_awaited_once_with(ProjectCreate(name="Work"), UID)
-        mock_capture.assert_called_once_with(UserId(UID), ProjectsCreated())
-
-    async def test_project_update_captures(self, client: AsyncClient) -> None:
-        from app.models.todo_models import ProjectResponse, UpdateProjectRequest
-
-        with (
-            patch(f"{TODOS}.ProjectService.update_project", new_callable=AsyncMock) as m,
-            patch(_TODOS_CAPTURE) as mock_capture,
-        ):
-            m.return_value = ProjectResponse(
-                id="p1",
-                user_id=UID,
-                name="Renamed",
-                created_at=datetime(2025, 1, 1, tzinfo=UTC),
-                updated_at=datetime(2025, 1, 1, tzinfo=UTC),
-            )
-            resp = await client.put("/api/v1/projects/p1", json={"name": "Renamed"})
-        assert resp.status_code == 200
-        m.assert_awaited_once_with("p1", UpdateProjectRequest(name="Renamed"), UID)
-        mock_capture.assert_called_once_with(UserId(UID), ProjectsUpdated())
-
-    async def test_project_update_validation_error_maps_status(self, client: AsyncClient) -> None:
-        with (
-            patch(
-                f"{TODOS}.ProjectService.update_project",
-                new_callable=AsyncMock,
-                side_effect=ValueError("Cannot update the default Inbox project"),
-            ),
-            patch(_TODOS_CAPTURE) as mock_capture,
-        ):
-            resp = await client.put("/api/v1/projects/p1", json={"name": "x"})
-        assert resp.status_code == 400
-        assert resp.json()["message"] == "Cannot update the default Inbox project"
-        mock_capture.assert_not_called()
-
-    async def test_project_update_missing_maps_to_404(self, client: AsyncClient) -> None:
-        with (
-            patch(
-                f"{TODOS}.ProjectService.update_project",
-                new_callable=AsyncMock,
-                side_effect=ValueError("Project not found"),
-            ),
-            patch(_TODOS_CAPTURE) as mock_capture,
-        ):
-            resp = await client.put("/api/v1/projects/p1", json={"name": "x"})
-        assert resp.status_code == 404
-        assert resp.json()["message"] == "Project not found"
-        mock_capture.assert_not_called()
-
-    async def test_project_delete_captures(self, client: AsyncClient) -> None:
-        with (
-            patch(f"{TODOS}.ProjectService.delete_project", new_callable=AsyncMock) as m,
-            patch(_TODOS_CAPTURE) as mock_capture,
-        ):
-            resp = await client.delete("/api/v1/projects/p1")
-        assert resp.status_code == 204
-        m.assert_awaited_once_with("p1", UID)
-        mock_capture.assert_called_once_with(UserId(UID), ProjectsDeleted())
-
-    async def test_project_delete_missing_maps_to_404(self, client: AsyncClient) -> None:
-        with (
-            patch(
-                f"{TODOS}.ProjectService.delete_project",
-                new_callable=AsyncMock,
-                side_effect=ValueError("Project not found"),
-            ),
-            patch(_TODOS_CAPTURE) as mock_capture,
-        ):
-            resp = await client.delete("/api/v1/projects/p1")
-        assert resp.status_code == 404
-        assert resp.json()["message"] == "Project not found"
-        mock_capture.assert_not_called()
-
-    def _doc(self, **overrides: object) -> TodoDocument:
-        from app.models.todo_models import SubTask, TodoDocument
-
-        base: dict = {
-            "id": "d7071d09ca908f903e13d1b4",
-            "user_id": UID,
-            "title": "Test",
-            "created_at": datetime(2025, 1, 1, tzinfo=UTC),
-            "updated_at": datetime(2025, 1, 1, tzinfo=UTC),
-            "subtasks": [SubTask(id="sub-1", title="Milk", completed=False)],
-        }
-        base.update(overrides)
-        return TodoDocument(**base)
-
-    @pytest.mark.usefixtures("todo_response_reads")
-    async def test_subtask_add_captures(self, client: AsyncClient) -> None:
-        with (
-            patch(f"{TODOS}.todo_repository.add_subtask", new_callable=AsyncMock) as m,
-            patch(_TODOS_CAPTURE) as mock_capture,
-        ):
-            m.return_value = self._doc()
-            resp = await client.post(
-                "/api/v1/todos/d7071d09ca908f903e13d1b4/subtasks", json={"title": "Milk"}
-            )
-        assert resp.status_code == 201
-        mock_capture.assert_called_once_with(UserId(UID), TodosUpdated(is_subtask=True))
 
 
 # ---------------------------------------------------------------------------

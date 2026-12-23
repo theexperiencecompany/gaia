@@ -89,7 +89,14 @@ class TestUpdateTimezone:
         with patch("app.services.user_timezone.resync_briefing_schedules", AsyncMock()) as mock:
             yield mock
 
-    async def test_valid_timezone(self, client: AsyncClient, resync: AsyncMock):
+    @pytest.fixture(autouse=True)
+    def follow(self) -> Iterator[AsyncMock]:
+        with patch("app.services.user_timezone.follow_the_user", AsyncMock()) as mock:
+            yield mock
+
+    async def test_valid_timezone(
+        self, client: AsyncClient, resync: AsyncMock, follow: AsyncMock
+    ) -> None:
         updated = UserDocument.model_validate(
             {
                 "id": FAKE_USER.user_id,
@@ -114,7 +121,8 @@ class TestUpdateTimezone:
         assert user_id == FAKE_USER.user_id
         assert update.timezone == "America/New_York"
         # The briefs move onto the new clock with it.
-        resync.assert_awaited_once_with(updated)
+        resync.assert_awaited_once_with(updated, has_moved=True)
+        assert last_await(follow).args[:2] == (FAKE_USER.user_id, "America/New_York")
 
     async def test_unknown_user_returns_404(self, client: AsyncClient, resync: AsyncMock):
         with patch("app.services.user_timezone.user_repository") as mock_repo:

@@ -127,8 +127,8 @@ class TestRunInboxScanning:
         with patch(f"{MODULE}.fetch_emails_for_onboarding", AsyncMock(side_effect=fetch)):
             await _run_inbox_scanning(USER, InboxScanContext())
 
-        assert scan_cache.put.await_args.args[:2] == (USER, "metadata")
-        assert scan_cache.put.await_args.args[2] == [{"id": "1"}]
+        assert last_await(scan_cache.put).args[:2] == (USER, "metadata")
+        assert last_await(scan_cache.put).args[2] == [{"id": "1"}]
 
     async def test_fetch_is_scoped_to_the_onboarding_window(self, scan_cache: Any) -> None:
         fetch = AsyncMock()
@@ -429,7 +429,7 @@ class TestRunSocialProfiles:
         ):
             await _run_social_profiles(USER, "Ann", "a@x.com")
 
-        assert scan_cache.put.await_args.args[:2] == (USER, "full")
+        assert last_await(scan_cache.put).args[:2] == (USER, "full")
 
     async def test_no_emails_means_no_extraction(self, scan_cache: Any) -> None:
         extract = AsyncMock()
@@ -551,7 +551,7 @@ class TestRunHoloCard:
         user = UserDocument(email="user@example.com", id=USER)
         assert await _run_holo_card(_ctx(), user, []) is True
 
-        args = save.await_args.args
+        args = last_await(save).args
         assert args[0] == USER
         assert args[1].house == "mistgrove"
         assert args[1].personality_phrase == "a phrase"
@@ -597,7 +597,7 @@ class TestRunHoloCard:
             [SocialProfile(platform="x", url="u1")],
         )
 
-        summary = content.await_args.args[1]
+        summary = last_await(content).args[1]
         assert "Busy inbox" in summary
         # Exact separators, from multi-element lists: with one element a wrong
         # join string never appears in the output at all.
@@ -619,7 +619,7 @@ class TestRunHoloCard:
             [],
         )
 
-        summary = content.await_args.args[1]
+        summary = last_await(content).args[1]
         assert "Key contacts: s0@x.com, s1@x.com, s2@x.com, s3@x.com, s4@x.com" in summary
         assert "s5@x.com" not in summary
 
@@ -631,7 +631,7 @@ class TestRunHoloCard:
             [],
         )
 
-        assert "Goal" not in content.await_args.args[1]
+        assert "Goal" not in last_await(content).args[1]
 
     async def test_a_clarify_answer_without_a_kind_defaults_to_context(
         self, holo_stack: Any
@@ -643,13 +643,13 @@ class TestRunHoloCard:
             [],
         )
 
-        assert "Context: some note" in content.await_args.args[1]
+        assert "Context: some note" in last_await(content).args[1]
 
     async def test_absent_signals_produce_an_empty_summary(self, holo_stack: Any) -> None:
         content, _ = holo_stack
         await _run_holo_card(_ctx(), UserDocument(email="user@example.com", id=USER), [])
 
-        assert content.await_args.args[1] == ""
+        assert last_await(content).args[1] == ""
 
     async def test_a_failed_card_reports_itself_as_not_viewable(self, holo_stack: Any) -> None:
         # The caller links the public card page off this; a card that never got

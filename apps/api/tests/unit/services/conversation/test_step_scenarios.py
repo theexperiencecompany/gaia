@@ -38,7 +38,6 @@ from app.services.conversation.log import accept
 from app.services.conversation.ports import (
     Answered,
     CancelReason,
-    EntryRejected,
     Finished,
     ModelOutput,
     Reacted,
@@ -66,7 +65,6 @@ from tests.unit.services.conversation.log_helpers import (
     asked,
     barge,
     finished,
-    fired,
     opened,
     stop,
     user,
@@ -772,24 +770,6 @@ class StepScenarios:
             (ReplyOutcome.ANSWERED, ("u2",)),
         ]
 
-    async def test_a_workflow_during_an_interactive_run_never_restarts_or_merges(
-        self, rt: Runtime
-    ) -> None:
-        rt.runner.script(
-            [Do(arrive(rt, fired("wf"))), ModelOutput(True), text("one"), Finished(Replied("one"))],
-            [Finished(Replied("workflow done"))],
-        )
-        await send(rt, user("u1"))
-        await run(rt)
-        assert rt.runner.calls == [
-            Started(batch=(1,), context=()),
-            Started(batch=(2,), context=(3, 4)),
-        ]
-        assert await answered(rt) == [
-            (ReplyOutcome.ANSWERED, ("u1",)),
-            (ReplyOutcome.ANSWERED, ("wf",)),
-        ]
-
     async def test_a_side_question_during_work_is_answered_while_the_work_continues(
         self, rt: Runtime
     ) -> None:
@@ -1313,18 +1293,6 @@ class StepScenarios:
         await run(rt)
         assert [s.failure for s in await settles(rt)] == [FailureReason.STEP_LIMIT]
 
-    async def test_a_second_fire_while_the_first_is_unanswered_is_refused(
-        self, rt: Runtime
-    ) -> None:
-        rt.runner.script([Finished(Replied("first run"))])
-        await send(rt, fired("wf1"))
-        with pytest.raises(EntryRejected):
-            await send(rt, fired("wf2", "ex_2"))
-        await run(rt)
-        assert await answered(rt) == [(ReplyOutcome.ANSWERED, ("wf1",))]
-        await send(rt, fired("wf3", "ex_3"))
-        assert (await rt.log.state(CONVERSATION, USER)).unsettled_waking == (4,)
-
     async def test_a_message_the_model_chose_silence_for_settles_silently(
         self, rt: Runtime
     ) -> None:
@@ -1333,13 +1301,6 @@ class StepScenarios:
         await run(rt)
         assert (await replies(rt))[0].text == ""
         assert await answered(rt) == [(ReplyOutcome.SILENT, ("u1",))]
-
-    async def test_a_silent_run_for_a_workflow_settles_silently(self, rt: Runtime) -> None:
-        rt.runner.script([Finished(Silent())])
-        await send(rt, fired("wf"))
-        await run(rt)
-        assert await answered(rt) == [(ReplyOutcome.SILENT, ("wf",))]
-        assert (await replies(rt))[0].text == ""
 
     async def test_a_first_tool_call_with_no_text_appends_no_reply_until_something_shows(
         self, rt: Runtime
@@ -1578,18 +1539,13 @@ class StepScenarios:
         [end] = turn_ends(posthog_turns)
         assert end[3:6] == ("u0", CONVERSATION, True) and end[6] is True
 
-    async def test_a_reply_to_no_user_message_and_a_failed_reply_count_nothing(
+    async def test_a_failed_reply_counts_nothing(
         self, rt: Runtime, posthog_turns: list[dict[str, object]]
     ) -> None:
-        rt.runner.script([Finished(Replied("the workflow ran"))], [Fail(RuntimeError("down"))])
-        await send(rt, fired("wf"))
-        await run(rt)
+        rt.runner.script([Fail(RuntimeError("down"))])
         await send(rt, user("u1"))
         await run(rt)
-        assert await answered(rt) == [
-            (ReplyOutcome.ANSWERED, ("wf",)),
-            (ReplyOutcome.FAILED, ("u1",)),
-        ]
+        assert await answered(rt) == [(ReplyOutcome.FAILED, ("u1",))]
         assert turn_ends(posthog_turns) == []
 
     async def test_a_reply_that_resolves_to_a_reaction_counts_it_once_on_the_user(

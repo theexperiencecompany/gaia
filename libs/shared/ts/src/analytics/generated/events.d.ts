@@ -110,16 +110,7 @@ export type ServerEventName =
   | "payment:succeeded"
   | "paywall:blocked"
   | "profile:updated"
-  | "projects:created"
-  | "projects:deleted"
-  | "projects:updated"
   | "rate_limit:hit"
-  | "reminder:completed"
-  | "reminder:created"
-  | "reminder:deleted"
-  | "reminder:paused"
-  | "reminder:resumed"
-  | "reminder:updated"
   | "search:performed"
   | "session:artifact_pinned"
   | "settings:briefing_editions_updated"
@@ -153,39 +144,27 @@ export type ServerEventName =
   | "subscription:lapsed"
   | "subscription:renewed"
   | "support:form_submitted"
-  | "todos:app_learner_provisioned"
-  | "todos:chat_opened"
-  | "todos:created"
-  | "todos:deleted"
-  | "todos:inbox_desk_provisioned"
-  | "todos:open_state_repaired"
-  | "todos:ref_reopened"
-  | "todos:run_result_delivered"
-  | "todos:subscription_failed"
-  | "todos:subscription_registered"
-  | "todos:toggled"
-  | "todos:trigger_expired"
-  | "todos:trigger_fired"
-  | "todos:updated"
+  | "task:app_learner_provisioned"
+  | "task:created"
+  | "task:deleted"
+  | "task:finished"
+  | "task:inbox_desk_provisioned"
+  | "task:published"
+  | "task:ran"
+  | "task:reminder_rang"
+  | "task:result_delivered"
+  | "task:template_copied"
+  | "task:trigger_fired"
+  | "task:unpublished"
+  | "task:updated"
   | "tool:execute_failed"
   | "tool:used"
   | "trigger:gate_decided"
-  | "trigger:gate_edited"
   | "usage:queried"
   | "user:active"
   | "user:logged_in"
   | "user:logged_out"
-  | "user:signed_up"
-  | "workflow:activated"
-  | "workflow:created"
-  | "workflow:deactivated"
-  | "workflow:deleted"
-  | "workflow:executed"
-  | "workflow:published"
-  | "workflow:result_delivered"
-  | "workflow:steps_regenerated"
-  | "workflow:unpublished"
-  | "workflow:updated";
+  | "user:signed_up";
 
 export type WebEventName =
   | "api:chunk_recovered"
@@ -235,11 +214,9 @@ export type WebEventName =
   | "subscription:page_viewed"
   | "subscription:plan_viewed"
   | "thanks:page_viewed"
-  | "todos:view_changed"
   | "ui:sidebar_collapsed"
   | "ui:sidebar_expanded"
   | "use_cases:clicked"
-  | "use_cases:prompt_inserted"
   | "user:session_resumed"
   | "voice:mode_started"
   | "voice:mode_stopped"
@@ -250,8 +227,7 @@ export type WebEventName =
   | "whats_new:card_shown"
   | "whats_new:docs_clicked"
   | "whats_new:modal_opened"
-  | "whats_new:slide_viewed"
-  | "workflow_card:navigate";
+  | "whats_new:slide_viewed";
 
 export type BotEventName =
   | "bot:auth_initiated"
@@ -279,7 +255,7 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
-    "via": "reply" | "event" | "new_run";
+    "via": "reply" | "event" | "new_run" | "task_over";
     "waiter": string;
     "waited_minutes": number;
   };
@@ -374,7 +350,7 @@ export interface EventProperties {
     "channel"?: string;
     "generation_id"?: string;
     "conversation_id"?: string;
-    "workflow_id"?: string;
+    "task_id"?: string;
     "llm_call_id": string;
   };
   "api:chunk_recovered": {
@@ -701,8 +677,6 @@ export interface EventProperties {
     "has_selected_tool"?: boolean;
     "tool_name"?: string;
     "tool_category"?: string;
-    "has_selected_workflow"?: boolean;
-    "workflow_id"?: string;
     "has_selected_calendar_event"?: boolean;
     "is_reply"?: boolean;
   };
@@ -903,7 +877,7 @@ export interface EventProperties {
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
     "approval_id": string;
-    "owner_run_type": "todo" | "workflow";
+    "owner_run_type": "task";
   };
   "hil:revoked": {
     "actor": "user" | "staff" | "agent";
@@ -1117,8 +1091,8 @@ export interface EventProperties {
     "href": "/pricing" | "https://docs.heygaia.io";
   };
   "navigation:sidebar_clicked": {
-    "destination": "/dashboard" | "/todos" | "/integrations" | "/workflows" | "/briefings" | "/c";
-    "label": "Home" | "Tasks" | "Integrations" | "Workflows" | "Briefings" | "Chats";
+    "destination": "/dashboard" | "/tasks" | "/integrations" | "/briefings" | "/c";
+    "label": "Home" | "Tasks" | "Integrations" | "Briefings" | "Chats";
   };
   "notes:created": {
     "actor": "user" | "staff" | "agent";
@@ -1294,21 +1268,6 @@ export interface EventProperties {
     "changed_field_count": number;
     "has_picture_upload"?: boolean;
   };
-  "projects:created": {
-    "actor": "user" | "staff" | "agent";
-    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
-  };
-  "projects:deleted": {
-    "actor": "user" | "staff" | "agent";
-    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
-  };
-  "projects:updated": {
-    "actor": "user" | "staff" | "agent";
-    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
-  };
   "rate_limit:hit": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
@@ -1324,40 +1283,6 @@ export interface EventProperties {
     "num_comments": number;
     "has_selftext": boolean;
     "has_external_link": boolean;
-  };
-  "reminder:completed": {
-    "actor": "user" | "staff" | "agent";
-    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
-    "reminder_id": string;
-    "destination"?: "chat_app" | "in_app";
-    "destination_basis"?: "priority" | "no_chat_app";
-  };
-  "reminder:created": {
-    "actor": "user" | "staff" | "agent";
-    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
-    "is_recurring": boolean;
-  };
-  "reminder:deleted": {
-    "actor": "user" | "staff" | "agent";
-    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
-  };
-  "reminder:paused": {
-    "actor": "user" | "staff" | "agent";
-    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
-  };
-  "reminder:resumed": {
-    "actor": "user" | "staff" | "agent";
-    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
-  };
-  "reminder:updated": {
-    "actor": "user" | "staff" | "agent";
-    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
   };
   "search:global_opened": Record<string, never>;
   "search:performed": {
@@ -1648,61 +1573,63 @@ export interface EventProperties {
     "description_length": number;
     "attachment_count": number;
   };
-  "thanks:page_viewed": Record<string, never>;
-  "todos:app_learner_provisioned": {
+  "task:app_learner_provisioned": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
   };
-  "todos:chat_opened": {
+  "task:created": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
-    "todo_id": string;
-  };
-  "todos:created": {
-    "actor": "user" | "staff" | "agent";
-    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
-    "priority": string;
+    "assignee": "user" | "gaia";
+    "origin": "app" | "chat" | "system" | "template";
+    "is_reminder": boolean;
     "has_due_date": boolean;
-    "has_description": boolean;
-    "labels_count": number;
-    "subtasks_count": number;
-    "has_project": boolean;
-    "is_sub_todo": boolean;
+    "is_subtask": boolean;
+    "trigger_kinds": (string)[];
   };
-  "todos:deleted": {
-    "actor": "user" | "staff" | "agent";
-    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
-    "todo_id"?: string;
-    "count"?: number;
-  };
-  "todos:inbox_desk_provisioned": {
+  "task:deleted": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
   };
-  "todos:open_state_repaired": {
+  "task:finished": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
-    "todo_id": string;
-    "waiting_on"?: string;
+    "assignee": "user" | "gaia";
+    "by": "user" | "gaia" | "trigger" | "system";
   };
-  "todos:ref_reopened": {
+  "task:inbox_desk_provisioned": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
-    "todo_id": string;
-    "ref_source": string;
   };
-  "todos:run_result_delivered": {
+  "task:published": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
-    "outcome": string;
+  };
+  "task:ran": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
+    "trigger_type": string;
+    "is_system": boolean;
+  };
+  "task:reminder_rang": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
+    "task_id": string;
+    "destination"?: "chat_app" | "in_app";
+    "destination_basis"?: "priority" | "no_chat_app";
+  };
+  "task:result_delivered": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
     "delivered": boolean;
     "trigger_type": string;
     "recurring": boolean;
@@ -1710,72 +1637,32 @@ export interface EventProperties {
     "destination"?: "chat_app" | "in_app";
     "destination_basis"?: "priority" | "no_chat_app";
   };
-  "todos:subscription_failed": {
+  "task:template_copied": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
-    "trigger_name": string;
-    "reason": "unknown_trigger" | "todo_not_found" | "invalid_conditions" | "invalid_config" | "invalid_subscription" | "expired_lifetime" | "registration_failed" | "no_trigger_instance";
   };
-  "todos:subscription_registered": {
+  "task:trigger_fired": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
     "trigger_name": string;
     "action": string;
-    "resolution": string;
     "condition_count": number;
-    "repaired": boolean;
-    "cooldown_seconds": number;
-    "max_fires": number;
-    "lifetime_seconds": number;
-  };
-  "todos:toggled": {
-    "actor": "user" | "staff" | "agent";
-    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
-    "todo_id"?: string;
-    "completed"?: boolean;
-    "priority"?: string;
-    "has_due_date"?: boolean;
-    "is_subtask"?: boolean;
-    "bulk_count"?: number;
-  };
-  "todos:trigger_expired": {
-    "actor": "user" | "staff" | "agent";
-    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
-    "fired": boolean;
-    "fire_count": number;
-    "max_fires": number;
-  };
-  "todos:trigger_fired": {
-    "actor": "user" | "staff" | "agent";
-    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
-    "trigger_name": string;
-    "action": string;
-    "resolution": string;
-    "condition_count": number;
-    "coalesced": boolean;
     "final_fire": boolean;
   };
-  "todos:updated": {
+  "task:unpublished": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
-    "todo_id"?: string;
-    "changed_field_count"?: number;
-    "changed_fields"?: (string)[];
-    "priority"?: string;
-    "has_due_date"?: boolean;
-    "has_subtasks"?: boolean;
-    "bulk_count"?: number;
-    "is_subtask"?: boolean;
   };
-  "todos:view_changed": {
-    "view_kind": "inbox" | "today" | "upcoming" | "completed" | "priority_high" | "priority_medium" | "priority_low" | "label" | "project";
+  "task:updated": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
+    "fields": (string)[];
   };
+  "thanks:page_viewed": Record<string, never>;
   "tool:execute_failed": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
@@ -1797,7 +1684,6 @@ export interface EventProperties {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
-    "owner_type": "workflow" | "todo";
     "trigger_name": string;
     "gate_kind": "authored" | "system";
     "author"?: "gaia" | "user";
@@ -1806,14 +1692,6 @@ export interface EventProperties {
     "urgent_choice"?: "incident" | "service_down" | "meeting" | "can_wait";
     "enforced": boolean;
     "latency_ms"?: number;
-  };
-  "trigger:gate_edited": {
-    "actor": "user" | "staff" | "agent";
-    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
-    "owner_type": "workflow" | "todo";
-    "action": "added" | "edited" | "disabled" | "enabled" | "removed";
-    "gate_kind": "authored" | "system";
   };
   "ui:sidebar_collapsed": Record<string, never>;
   "ui:sidebar_expanded": Record<string, never>;
@@ -1826,7 +1704,6 @@ export interface EventProperties {
   "use_cases:clicked": {
     "use_case_id": string;
   };
-  "use_cases:prompt_inserted": Record<string, never>;
   "user:active": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
@@ -1900,76 +1777,5 @@ export interface EventProperties {
   "whats_new:slide_viewed": {
     "releaseId": string;
     "index": number;
-  };
-  "workflow:activated": {
-    "actor": "user" | "staff" | "agent";
-    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
-  };
-  "workflow:created": {
-    "actor": "user" | "staff" | "agent";
-    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
-    "origin": "user_created" | "chat_agent" | "todo_converted" | "todo_requested";
-    "workflow_id"?: string;
-    "trigger_type"?: string;
-    "steps_count"?: number;
-    "generated_immediately"?: boolean;
-    "is_todo_workflow"?: boolean;
-    "delivery": "now" | "brief" | "silent";
-  };
-  "workflow:deactivated": {
-    "actor": "user" | "staff" | "agent";
-    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
-  };
-  "workflow:deleted": {
-    "actor": "user" | "staff" | "agent";
-    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
-  };
-  "workflow:executed": {
-    "actor": "user" | "staff" | "agent";
-    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
-    "workflow_id"?: string;
-    "trigger_type"?: string;
-  };
-  "workflow:published": {
-    "actor": "user" | "staff" | "agent";
-    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
-  };
-  "workflow:result_delivered": {
-    "actor": "user" | "staff" | "agent";
-    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
-    "workflow_id"?: string;
-    "outcome": "delivered" | "undelivered" | "lookup_failed";
-    "destination"?: "chat_app" | "in_app";
-    "destination_basis"?: "priority" | "no_chat_app";
-    "platform"?: string;
-  };
-  "workflow:steps_regenerated": {
-    "actor": "user" | "staff" | "agent";
-    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
-    "force_different_tools": boolean;
-    "steps_count": number;
-  };
-  "workflow:unpublished": {
-    "actor": "user" | "staff" | "agent";
-    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
-  };
-  "workflow:updated": {
-    "actor": "user" | "staff" | "agent";
-    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
-    "surface": "web" | "desktop" | "bot" | "voice" | "mcp" | "worker";
-    "delivery"?: "now" | "brief" | "silent";
-  };
-  "workflow_card:navigate": {
-    "slug": string;
-    "variant": string;
   };
 }

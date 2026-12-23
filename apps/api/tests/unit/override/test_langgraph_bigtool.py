@@ -55,16 +55,11 @@ from app.constants.llm import (
     OPENAI_PROMPT_CACHE_KEY_MAX_CHARS,
     RECURSION_WRAPUP_MIN_STEPS,
     RECURSION_WRAPUP_REMAINING_FRACTION,
-    WORKFLOW_SUBAGENT_RECURSION_LIMIT,
     LLMProviderName,
 )
 from app.models.agent_models import AgentConfigurable
 from app.models.workflow_execution_models import RecordedCall
-from app.override.langgraph_bigtool.agent_config import (
-    AgentConfig,
-    HookConfig,
-    ToolRetrievalConfig,
-)
+from app.override.langgraph_bigtool.agent_config import AgentConfig, HookConfig, ToolRetrievalConfig
 from app.override.langgraph_bigtool.create_agent import (
     REJECT_UNBOUND_TOOLS_NODE,
     FinishTaskInput,
@@ -661,7 +656,7 @@ class TestAcallModel:
         )
 
         bound = llm.with_config.return_value.bind_tools.return_value
-        sent = bound.ainvoke.await_args.kwargs["config"]
+        sent = last_await(bound.ainvoke).kwargs["config"]
         assert sent["configurable"]["thread_id"] == "t-1"
         assert sent["metadata"][LLM_LABEL_METADATA_KEY] == "executor_agent"
 
@@ -1126,11 +1121,13 @@ class TestSelectTools:
             tools_config=ToolRetrievalConfig(retrieve_tools_function=my_func),
         )
         select_node = _sync_tool_calls_node(builder, "select_tools")
-        config = _make_config(user_id="u1", stream_id="stream-select", workflow_id="wf-1")
+        config = _make_config(
+            user_id="u1", stream_id="stream-select", active_task_id="task-1", task_run_id="run-1"
+        )
 
         select_node.func([{"id": "tc1", "args": {"query": "mail"}}], config, store=MagicMock())
 
-        records = client.lrange("run_record:stream-select", 0, -1)
+        records = client.lrange("run_record:run-1", 0, -1)
         assert isinstance(records, list)
         (raw,) = records
         assert isinstance(raw, (str, bytes))
@@ -1151,13 +1148,15 @@ class TestSelectTools:
             tools_config=ToolRetrievalConfig(retrieve_tools_coroutine=my_coro),
         )
         select_node = _async_tool_calls_node(builder, "select_tools")
-        config = _make_config(user_id="u1", stream_id="stream-select", workflow_id="wf-1")
+        config = _make_config(
+            user_id="u1", stream_id="stream-select", active_task_id="task-1", task_run_id="run-1"
+        )
 
         await select_node.afunc(
             [{"id": "tc1", "args": {"query": "mail"}}], config, store=MagicMock()
         )
 
-        assert [call.args for call in await read_run_record("stream-select")] == [{"query": "mail"}]
+        assert [call.args for call in await read_run_record("run-1")] == [{"query": "mail"}]
 
     async def test_aselect_tools(self) -> None:
         llm = _make_llm()
@@ -1949,17 +1948,6 @@ class TestMaybeInjectWrapupDirect:
         config: RunnableConfig = {"configurable": {"segmented": True}, "recursion_limit": 30}
 
         assert _maybe_inject_wrapup(state, config) is state
-
-    def test_a_short_run_keeps_the_floor(self) -> None:
-        """A fraction of a short capped run is one model turn, too few to answer in."""
-        at_floor = _maybe_inject_wrapup(
-            _make_state(remaining_steps=RECURSION_WRAPUP_MIN_STEPS),
-            _limited(WORKFLOW_SUBAGENT_RECURSION_LIMIT),
-        )
-        outside = _make_state(remaining_steps=RECURSION_WRAPUP_MIN_STEPS + 1)
-
-        assert "almost out of steps" in at_floor["messages"][-1].content
-        assert _maybe_inject_wrapup(outside, _limited(WORKFLOW_SUBAGENT_RECURSION_LIMIT)) is outside
 
     def test_the_notice_text_is_pinned_verbatim(self) -> None:
         state = _make_state(remaining_steps=2)

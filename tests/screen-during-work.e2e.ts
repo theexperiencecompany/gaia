@@ -148,7 +148,7 @@ test.describe("screen during work — approvals", {
     : "Requires the sim stack (`mise dev --sim`, E2E_SIM=1).",
   timeout: 5 * TURN_MS,
 }, () => {
-  test.beforeEach(async ({ account }) => askBefore(account, ["create_todo"]));
+  test.beforeEach(async ({ account }) => askBefore(account, ["create_task"]));
 
   // Review #5: a note typed on the card was dropped and Approve ran the call as it stood.
   test("approving with a note asks again with the change, and the unchanged call never runs", async ({
@@ -175,7 +175,7 @@ test.describe("screen during work — approvals", {
     await screen.getByRole("button", { name: APPROVAL_COPY.approve }).click();
 
     await expect(
-      screen.getByText("Add “note-changed” to your todos", { exact: false }),
+      screen.getByText("Add “note-changed” to your tasks", { exact: false }),
       "the work asks again with the change",
     ).toBeVisible({ timeout: TURN_MS });
     await expect(

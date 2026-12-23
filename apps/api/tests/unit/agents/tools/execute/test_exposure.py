@@ -10,7 +10,6 @@ from langchain_core.tools import BaseTool, InjectedToolCallId, StructuredTool, t
 import pytest
 
 from app.agents.core.graph_builder.build_graph import comms_tools, executor_tool_dict
-from app.agents.core.subagents.base_subagent import build_scoped_tool_dict
 from app.agents.middleware.subagent import SubagentMiddleware
 from app.agents.tools.core.registry import (
     CategoryOptions,
@@ -28,7 +27,7 @@ from app.agents.tools.execute.exposure import (
 )
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.agents.tools.execute.tool_info import ToolContract
-from app.agents.tools.todo_tools import create_todo_tools
+from app.agents.tools.step_tools import create_step_tools
 from app.config.settings import settings
 from app.constants.connected_apps import ASK_TURN_GRAPH_PLUMBING
 from app.constants.execute import TICKET_APPROVE_NAME, TICKET_REVOKE_NAME
@@ -41,7 +40,6 @@ from app.models.execute_models import (
     DispatchError,
     DispatchErrorKind,
     Exposure,
-    ToolEffect,
 )
 from app.models.hil_models import ApprovalLedgerDocument
 from app.utils.callables import callable_name
@@ -99,14 +97,11 @@ NEVER_EXPOSED = [
     "open_app",
     # their result reaches the user only as a chat card, which an outside app never sees
     "generate_image",
-    "create_workflow",
     "create_support_ticket",
-    # a tracked todo's recurring executor runs outlive a revoke and skip the ask-turn limit
-    "complete_tracked_todo",
-    "create_tracked_todo",
-    "subscribe_todo_to_trigger",
-    "unsubscribe_todo_from_trigger",
-    "update_tracked_todo",
+    # what starts a task of GAIA's outlives a revoke and skips the ask-turn limit
+    "start_task_when",
+    "stop_starting_task",
+    "record_inbox_desk_progress",
 ]
 
 
@@ -169,25 +164,23 @@ EXPOSED_BY_CATEGORY: dict[str, frozenset[str] | WholeCategory] = {
     "manual": WholeCategory(),
     "memory": WholeCategory(),
     "notifications": WholeCategory(),
-    "reminders": WholeCategory(),
     "search": frozenset({"deep_research", "fetch_webpages", "web_search_tool"}),
     "skills": frozenset({"list_installed_skills"}),
-    "todos": WholeCategory(),
-    "tracked_todos": frozenset(
-        {"list_tracked_todos", "list_trigger_fields", "search_todo_context"}
-    ),
-    "weather": WholeCategory(),
-    "workflows": frozenset(
+    "tasks": frozenset(
         {
-            "edit_workflow",
-            "execute_workflow",
-            "get_workflow",
-            "list_workflows",
-            "pause_workflow",
-            "resume_workflow",
-            "search_triggers",
+            "complete_task",
+            "create_task",
+            "delete_tasks",
+            "event_fields",
+            "find_events",
+            "get_task",
+            "list_tasks",
+            "run_task",
+            "search_tasks",
+            "update_task",
         }
     ),
+    "weather": WholeCategory(),
 }
 
 
@@ -251,49 +244,24 @@ async def test_an_outside_app_runs_an_exposed_tool(connected: dict[str, bool]) -
     run = AsyncMock(return_value=[{"title": "Buy milk"}])
 
     with patch("app.agents.tools.execute.dispatch.invoke_tool", run):
-        result = await _dispatch("list_todos", EXTERNAL)
+        result = await _dispatch("list_tasks", EXTERNAL)
 
     assert result.ok is True
     assert result.output == [{"title": "Buy milk"}]
 
 
-def test_every_tracked_todo_write_is_never_exposed(registry: ToolRegistry) -> None:
-    category = registry.get_category("tracked_todos")
-    assert category is not None
-    writes = {t.name for t in category.tools if t.effect is ToolEffect.WRITE}
-
-    assert writes
-    assert writes <= set(NEVER_EXPOSED)
-
-
-@pytest.mark.parametrize(
-    ("name", "args"),
-    [
-        ("list_tracked_todos", {}),
-        ("list_trigger_fields", {"trigger_name": "gmail_new_message"}),
-        ("search_todo_context", {"query": "invoice"}),
-    ],
-)
-@pytest.mark.usefixtures("no_approval_asked")
-async def test_an_outside_app_still_reads_tracked_todos(
-    name: str, args: dict[str, object], connected: dict[str, bool]
-) -> None:
-    run = AsyncMock(return_value="[]")
-
-    with patch("app.agents.tools.execute.dispatch.invoke_tool", run):
-        result = await _dispatch(name, EXTERNAL, args)
-
-    assert result.ok is True
-    run.assert_awaited_once()
-
-
-async def test_gaias_own_agent_still_creates_a_tracked_todo() -> None:
+async def test_gaias_own_agent_still_decides_what_starts_a_task() -> None:
     run = AsyncMock(return_value="created")
+    args: dict[str, object] = {
+        "task_id": "t1",
+        "start": {"kind": "schedule", "cron": "0 9 * * *"},
+        "asked_by_user": True,
+    }
 
     with patch("app.agents.tools.execute.dispatch.invoke_tool", run):
-        result = await _dispatch("create_tracked_todo", INTERNAL, {"title": "Chase the invoice"})
+        result = await _dispatch("start_task_when", INTERNAL, args)
 
-    assert result.ok is True
+    assert result.ok is True, result.error
     run.assert_awaited_once()
 
 
@@ -368,8 +336,8 @@ async def test_an_apps_ask_is_told_to_fix_its_args_with_its_own_tools(
     with patch("app.agents.tools.execute.dispatch.capture"):
         result = await dispatch_tool(
             user_id=USER_ID,
-            tool_name="create_todo",
-            data={"title": 42, "priority": "nope"},
+            tool_name="create_task",
+            data={"title": 42, "who": "nobody"},
             config=in_the_ask,
             space=EXTERNAL,
         )
@@ -464,10 +432,10 @@ class TestSchemaRead:
             "app.agents.tools.execute.tool_info.tool_shapes_repository.get_shape",
             AsyncMock(return_value=None),
         ):
-            contract = await exposed_tool_contract(USER_ID, "list_todos")
+            contract = await exposed_tool_contract(USER_ID, "list_tasks")
 
         assert isinstance(contract, ToolContract)
-        assert contract.tool_name == "list_todos"
+        assert contract.tool_name == "list_tasks"
 
     async def test_refuses_an_unexposed_tool(self, connected: dict[str, bool]) -> None:
         contract = await exposed_tool_contract(USER_ID, "finish_task")
@@ -784,11 +752,8 @@ class TestAccessLevelCategories:
             ConnectedAppAccess.READ: [
                 "Web search",
                 "Your notifications",
-                "Your tracked tasks",
-                "Your todos",
-                "Your reminders",
+                "Your tasks",
                 "Your installed skills",
-                "Your workflows",
                 "Your GAIA plan",
                 "GAIA's help docs",
                 "What GAIA remembers about you",
@@ -800,9 +765,7 @@ class TestAccessLevelCategories:
             ConnectedAppAccess.READ_WRITE: [
                 "Your notifications",
                 "Your GAIA settings",
-                "Your todos",
-                "Your reminders",
-                "Your workflows",
+                "Your tasks",
                 "What GAIA remembers about you",
             ],
         }
@@ -824,14 +787,12 @@ def live_ask_grant() -> Iterator[AsyncMock]:
 
 
 def _graph_bound_tools(registry: ToolRegistry) -> set[str]:
-    """Every tool the comms, executor, spawned and integration-subagent graphs bind."""
-    subagent, _ = build_scoped_tool_dict(registry, "general", include_finish_task=True)
+    """Every tool the comms, executor, and spawned graphs bind."""
     return {
         *comms_tools(),
         *executor_tool_dict(registry),
         *(spawn.name for spawn in SubagentMiddleware().tools),
-        *subagent,
-        *(todo.name for todo in create_todo_tools()),
+        *(tool.name for tool in create_step_tools()),
         callable_name(get_retrieve_tools_function()),
     }
 
@@ -895,7 +856,7 @@ async def test_an_ask_turn_is_refused_every_never_exposed_tool(name: str) -> Non
 async def test_an_ended_grant_refuses_its_asks_every_tool(live_ask_grant: AsyncMock) -> None:
     live_ask_grant.return_value = None
 
-    refusal = await ask_turn_refusal(USER_ID, GRANT, "create_todo", {}, CONVERSATION)
+    refusal = await ask_turn_refusal(USER_ID, GRANT, "create_task", {}, CONVERSATION)
 
     assert refusal is not None
     assert refusal.kind is DispatchErrorKind.APP_DISCONNECTED
@@ -904,8 +865,8 @@ async def test_an_ended_grant_refuses_its_asks_every_tool(live_ask_grant: AsyncM
 
 @pytest.mark.usefixtures("live_ask_grant")
 async def test_an_ask_turn_runs_the_exposed_tools() -> None:
-    assert await ask_turn_refusal(None, GRANT, "create_todo", {}, CONVERSATION) is None
-    assert await ask_turn_refusal(None, GRANT, "create_reminder_tool", {}, CONVERSATION) is None
+    assert await ask_turn_refusal(None, GRANT, "create_task", {}, CONVERSATION) is None
+    assert await ask_turn_refusal(None, GRANT, "list_tasks", {}, CONVERSATION) is None
 
 
 @pytest.mark.usefixtures("live_ask_grant")
@@ -927,7 +888,7 @@ def _approval(tool_name: str, conversation_id: str = CONVERSATION) -> ApprovalLe
 
 @pytest.mark.usefixtures("live_ask_grant")
 @pytest.mark.parametrize(
-    ("approved", "refused"), [("set_approval_rule", True), ("create_todo", False)]
+    ("approved", "refused"), [("set_approval_rule", True), ("create_task", False)]
 )
 async def test_an_approve_ticket_in_an_ask_turn_is_held_to_the_tool_it_approves(
     approved: str, refused: bool

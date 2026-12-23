@@ -4,6 +4,7 @@
  * pages reuse the FAQ/copy data their HTML page renders.
  */
 
+import type { TaskTemplateResponse } from "@shared/api/generated";
 import { CLI_INSTALL_COMMANDS } from "@shared/cli/command-manifest";
 
 import type { BestHubConfig } from "@/components/seo/bestAssistantHubConfig";
@@ -67,10 +68,10 @@ import { getPlansServer } from "@/features/pricing/lib/serverPricingApi";
 import { formatWholeOrCents } from "@/features/pricing/utils/money";
 import { SUPPORT_REQUEST_TYPE_LABELS } from "@/features/support/constants/supportConstants";
 import {
-  getAllCommunityWorkflowsServer,
-  getExploreWorkflowsServer,
-} from "@/features/workflows/lib/serverWorkflowsApi";
-import { withoutTemplateCopies } from "@/features/workflows/lib/templateCopies";
+  getCommunityTemplatesServer,
+  getFeaturedTemplatesServer,
+} from "@/features/use-cases/lib/serverTemplatesApi";
+import { withoutTemplateCopies } from "@/features/use-cases/lib/templateCopies";
 import { getAllBlogPosts } from "@/lib/blog";
 import { getAllFAQs } from "@/lib/faq";
 import { fillCurrentYear } from "@/lib/feature-data";
@@ -122,19 +123,8 @@ async function renderHub(
   ]);
 }
 
-function workflowLine(workflow: {
-  readonly title: string;
-  readonly slug?: string;
-  readonly description?: string;
-}): string {
-  const url = workflow.slug
-    ? `${siteConfig.url}/use-cases/${workflow.slug}`
-    : absoluteUrl("/use-cases");
-  const description = workflow.description
-    ? `: ${oneLine(workflow.description)}`
-    : "";
-  return `${link(workflow.title, url)}${description}`;
-}
+const templateLine = ({ title, slug, summary }: TaskTemplateResponse) =>
+  `${link(title, absoluteUrl(`/use-cases/${slug}`))}: ${oneLine(summary)}`;
 
 async function renderBestHub(config: BestHubConfig): Promise<string> {
   const { ranked, entries } = await loadBestHubData(config);
@@ -296,24 +286,21 @@ const STATIC_PAGES: Readonly<Record<string, () => Promise<string> | string>> = {
   },
   "use-cases": async () => {
     const { title, description } = copyFor("/use-cases");
-    const [community, templates] = await Promise.all([
-      getAllCommunityWorkflowsServer(),
-      getExploreWorkflowsServer(1000),
+    const [published, templates] = await Promise.all([
+      getCommunityTemplatesServer(),
+      getFeaturedTemplatesServer(),
     ]);
-    const communityWorkflows = withoutTemplateCopies(
-      community,
-      templates,
-    ).slice(0, 8);
+    const community = withoutTemplateCopies(published, templates).slice(0, 8);
     return document([
       `# ${title}`,
       description,
       ...(templates.length > 0
-        ? ["## Official workflows", bulletList(templates.map(workflowLine))]
+        ? ["## Official workflows", bulletList(templates.map(templateLine))]
         : []),
-      ...(communityWorkflows.length > 0
+      ...(community.length > 0
         ? [
             "## Published by the community",
-            bulletList(communityWorkflows.map(workflowLine)),
+            bulletList(community.map(templateLine)),
           ]
         : []),
       `Run any workflow in your own account: ${absoluteUrl("/use-cases")}`,

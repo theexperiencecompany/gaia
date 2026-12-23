@@ -157,7 +157,7 @@ async def sandbox_execute(
             config=await dispatch_config_for(
                 claims.user_id,
                 stream_id=claims.stream_id,
-                workflow_id=claims.workflow_id,
+                task_run_id=claims.task_run_id,
                 subagent_id=claims.subagent_id,
                 idempotency_key=payload.idempotency_key,
             ),

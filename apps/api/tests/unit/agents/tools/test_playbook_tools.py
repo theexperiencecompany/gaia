@@ -30,31 +30,25 @@ from app.agents.tools.playbook_tools import (
     write_playbook,
 )
 from app.constants.log_tags import LogTag
-from app.constants.workflows import WorkflowDelivery
+from app.constants.tasks import TaskAssignee
 from app.models.playbook_models import (
     DeclineKind,
     PlaybookDocument,
     PlaybookRunStatus,
     ToolStep,
 )
+from app.models.task_models import TaskDocument
 from app.models.workflow_execution_models import RecordedCall
-from app.models.workflow_models import (
-    PlaybookDiscard,
-    TriggerConfig,
-    TriggerType,
-    WorkflowDocument,
-    WorkflowUpdate,
-)
-from app.services.workflow.integration_pause import PauseOutcome
+from app.services.tasks.engine.missing_apps import MissingApps
 from app.services.workflow.playbook.record import PlaybookPick
-from app.services.workflow.playbook.workflow_hash import workflow_hash
+from app.services.workflow.playbook.task_hash import task_hash
 from tests.helpers import at
 
 TOOLS_MODULE = "app.agents.tools.playbook_tools"
 PARSER_MODULE = "app.services.workflow.playbook.parser"
 
 USER_ID = "507f1f77bcf86cd799439011"
-WORKFLOW_ID = "wf_abc123"
+TASK_ID = "task_abc123"
 
 
 @tool
@@ -74,11 +68,11 @@ class _FakePlaybookStore:
     def __init__(self) -> None:
         self.documents: dict[tuple[str, str], PlaybookDocument] = {}
 
-    async def get_for_workflow(self, workflow_id: str, user_id: str) -> PlaybookDocument | None:
-        return self.documents.get((workflow_id, user_id))
+    async def get_for_task(self, task_id: str, user_id: str) -> PlaybookDocument | None:
+        return self.documents.get((task_id, user_id))
 
-    async def upsert_for_workflow(self, playbook: PlaybookDocument) -> PlaybookDocument:
-        key = (playbook.workflow_id, playbook.user_id)
+    async def upsert_for_task(self, playbook: PlaybookDocument) -> PlaybookDocument:
+        key = (playbook.task_id, playbook.user_id)
         existing = self.documents.get(key)
         stored = (
             playbook
@@ -88,8 +82,8 @@ class _FakePlaybookStore:
         self.documents[key] = stored
         return stored
 
-    async def delete_for_workflow(self, workflow_id: str, user_id: str) -> bool:
-        return self.documents.pop((workflow_id, user_id), None) is not None
+    async def delete_for_task(self, task_id: str, user_id: str) -> bool:
+        return self.documents.pop((task_id, user_id), None) is not None
 
 
 RUN_ID = "stream_run_1"
@@ -97,14 +91,14 @@ RUN_ID = "stream_run_1"
 
 def _config() -> RunnableConfig:
     return {
-        "configurable": {"user_id": USER_ID, "workflow_id": WORKFLOW_ID, "stream_id": RUN_ID},
+        "configurable": {"user_id": USER_ID, "active_task_id": TASK_ID, "task_run_id": RUN_ID},
         "metadata": {"user_id": USER_ID},
     }
 
 
 def _config_for_run(run_id: str) -> RunnableConfig:
     return {
-        "configurable": {"user_id": USER_ID, "workflow_id": WORKFLOW_ID, "stream_id": run_id},
+        "configurable": {"user_id": USER_ID, "active_task_id": TASK_ID, "task_run_id": run_id},
         "metadata": {"user_id": USER_ID},
     }
 
@@ -115,15 +109,13 @@ def _write_playbook_call_schema() -> type[BaseModel]:
     return schema
 
 
-def _workflow() -> WorkflowDocument:
-    return WorkflowDocument(
-        delivery=WorkflowDelivery.NOW,
-        id=WORKFLOW_ID,
+def _task() -> TaskDocument:
+    return TaskDocument(
+        id=TASK_ID,
         user_id=USER_ID,
         title="Daily agenda",
-        prompt="Mail the agenda",
-        steps=[],
-        trigger_config=TriggerConfig(type=TriggerType.SCHEDULE),
+        body="Mail the agenda",
+        assignee=TaskAssignee.GAIA,
     )
 
 
@@ -132,48 +124,38 @@ OTHER_USER = "507f1f77bcf86cd799439012"
 
 def _config_for(user_id: str) -> RunnableConfig:
     return {
-        "configurable": {"user_id": user_id, "workflow_id": WORKFLOW_ID},
+        "configurable": {"user_id": user_id, "active_task_id": TASK_ID, "task_run_id": RUN_ID},
         "metadata": {"user_id": user_id},
     }
 
 
-class _FakeWorkflowStore:
-    """A workflow lookup scoped per user, exactly as the repository is.
+class _FakeTaskStore:
+    """A task lookup scoped per user, exactly as the repository is.
 
     A MagicMock that answers for anybody cannot show a tenant leak; this can.
     """
 
     def __init__(self) -> None:
-        self.workflow = _workflow()
+        self.task = _task()
 
-    async def get_for_user(self, workflow_id: str, user_id: str) -> WorkflowDocument | None:
-        if (workflow_id, user_id) == (WORKFLOW_ID, USER_ID):
-            return self.workflow
-        return None
-
-    async def update_for_user(
-        self, workflow_id: str, user_id: str, update: WorkflowUpdate
-    ) -> WorkflowDocument | None:
-        if (workflow_id, user_id) != (WORKFLOW_ID, USER_ID):
-            return None
-        self.workflow = self.workflow.model_copy(update=update.model_dump(exclude_unset=True))
-        return self.workflow
+    async def get(self, task_id: str, *, user_id: str) -> TaskDocument | None:
+        return self.task if (task_id, user_id) == (TASK_ID, USER_ID) else None
 
 
 def _existing(store: _FakePlaybookStore) -> PlaybookDocument:
     now = datetime.now(UTC)
     document = PlaybookDocument(
         playbook_id="pb_existing",
-        workflow_id=WORKFLOW_ID,
+        task_id=TASK_ID,
         user_id=USER_ID,
-        workflow_hash="stale",
+        task_hash="stale",
         description="Old",
         steps=[ToolStep(id="one", tool="list_events", args={"calendar_id": "primary"})],
         last_run_status=PlaybookRunStatus.SUCCESS,
         created_at=now,
         updated_at=now,
     )
-    store.documents[(WORKFLOW_ID, USER_ID)] = document
+    store.documents[(TASK_ID, USER_ID)] = document
     return document
 
 
@@ -231,17 +213,16 @@ def run_record() -> Iterator[list[RecordedCall]]:
 
 
 @pytest.fixture
-def workflows() -> MagicMock:
+def tasks() -> MagicMock:
     repo = MagicMock()
-    repo.get_for_user = AsyncMock(return_value=_workflow())
-    repo.update_for_user = AsyncMock(return_value=_workflow())
+    repo.get = AsyncMock(return_value=_task())
     return repo
 
 
 @pytest.mark.unit
 class TestWritePlaybook:
     async def test_a_step_carrying_keys_the_schema_never_asked_for_is_still_written(
-        self, store: _FakePlaybookStore, workflows: MagicMock
+        self, store: _FakePlaybookStore, tasks: MagicMock
     ) -> None:
         """A stray goal/task/note beside a correct call is dropped, not refused (17 of 57 production authoring attempts were thrown away for this)."""
         _existing(store)
@@ -256,13 +237,13 @@ class TestWritePlaybook:
         ]
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
             patch(f"{PARSER_MODULE}.get_tool_registry", return_value=_FakeRegistry()),
         ):
             result = await write_playbook.ainvoke(NEW_ARGS | {"steps": annotated}, config=_config())
 
         assert result["success"] is True
-        stored = store.documents[(WORKFLOW_ID, USER_ID)]
+        stored = store.documents[(TASK_ID, USER_ID)]
         assert stored.steps[0].model_dump(exclude_defaults=True) == {
             "id": "agenda",
             "tool": "list_events",
@@ -270,11 +251,11 @@ class TestWritePlaybook:
         }
 
     async def test_playbook_failing_validation_writes_nothing(
-        self, store: _FakePlaybookStore, workflows: MagicMock
+        self, store: _FakePlaybookStore, tasks: MagicMock
     ) -> None:
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
             patch(f"{PARSER_MODULE}.get_tool_registry", return_value=_FakeRegistry()),
         ):
             result = await write_playbook.ainvoke(
@@ -287,30 +268,30 @@ class TestWritePlaybook:
         assert store.documents == {}
 
     async def test_valid_write_overwrites_the_existing_playbook(
-        self, store: _FakePlaybookStore, workflows: MagicMock
+        self, store: _FakePlaybookStore, tasks: MagicMock
     ) -> None:
         _existing(store)
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
             patch(f"{PARSER_MODULE}.get_tool_registry", return_value=_FakeRegistry()),
         ):
             result = await write_playbook.ainvoke(NEW_ARGS, config=_config())
 
         assert result["success"] is True
         assert len(store.documents) == 1
-        stored = store.documents[(WORKFLOW_ID, USER_ID)]
+        stored = store.documents[(TASK_ID, USER_ID)]
         assert stored.description == "Read the day's events"
-        assert stored.workflow_hash != "stale"
+        assert stored.task_hash != "stale"
 
     @pytest.mark.regression
     async def test_steps_sent_as_json_text_are_written_as_the_steps_they_encode(
-        self, store: _FakePlaybookStore, workflows: MagicMock
+        self, store: _FakePlaybookStore, tasks: MagicMock
     ) -> None:
         """Captured from prod (7 refused writes): the model JSON-encoded the steps list."""
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
             patch(f"{PARSER_MODULE}.get_tool_registry", return_value=_FakeRegistry()),
         ):
             result = await write_playbook.ainvoke(
@@ -318,11 +299,11 @@ class TestWritePlaybook:
             )
 
         assert result["success"] is True
-        stored = store.documents[(WORKFLOW_ID, USER_ID)]
+        stored = store.documents[(TASK_ID, USER_ID)]
         assert [step.to_document() for step in stored.steps] == NEW_STORED_STEPS
 
     async def test_the_stored_playbook_is_the_recorded_calls_with_only_the_marked_values_changed(
-        self, store: _FakePlaybookStore, workflows: MagicMock, run_record: list[RecordedCall]
+        self, store: _FakePlaybookStore, tasks: MagicMock, run_record: list[RecordedCall]
     ) -> None:
         """Each pick is one step in run order, an execute call replays through execute as its account, and nothing unmarked moves."""
         run_record[:] = [
@@ -350,13 +331,13 @@ class TestWritePlaybook:
         ]
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
             patch(f"{PARSER_MODULE}.get_tool_registry", return_value=_FakeRegistry()),
         ):
             result = await write_playbook.ainvoke(NEW_ARGS | {"steps": picks}, config=_config())
 
         assert result["success"] is True
-        stored = store.documents[(WORKFLOW_ID, USER_ID)]
+        stored = store.documents[(TASK_ID, USER_ID)]
         assert [step.to_document() for step in stored.steps] == [
             {"id": "agenda", "tool": "list_events", "args": {"calendar_id": "primary"}},
             {"id": "mail", "tool": "list_events", "args": {"calendar_id": "$today"}},
@@ -376,16 +357,16 @@ class TestWritePlaybook:
         ]
 
     async def test_unknown_workflow_is_refused(
-        self, store: _FakePlaybookStore, workflows: MagicMock
+        self, store: _FakePlaybookStore, tasks: MagicMock
     ) -> None:
-        workflows.get_for_user = AsyncMock(return_value=None)
+        tasks.get = AsyncMock(return_value=None)
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
         ):
             result = await write_playbook.ainvoke(NEW_ARGS, config=_config())
 
-        assert result["error"] == "workflow_not_found"
+        assert result["error"] == "task_not_found"
         assert store.documents == {}
 
 
@@ -418,7 +399,7 @@ class TestDeclinePlaybook:
         """A decline must leave the playbook store untouched and carry its reason onto the wide event, the only place a repeated decline can be diagnosed."""
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", _FakeWorkflowStore()),
+            patch(f"{TOOLS_MODULE}.task_repository", _FakeTaskStore()),
             patch(f"{TOOLS_MODULE}.log") as log,
         ):
             result = await decline_playbook.ainvoke(
@@ -438,7 +419,7 @@ class TestDeclinePlaybook:
         }
         assert store.documents == {}, "a decline must never write a playbook"
         log.set.assert_called_once_with(
-            tool={"name": "decline_playbook", "action": "decline"}, workflow_id=WORKFLOW_ID
+            tool={"name": "decline_playbook", "action": "decline"}, task_id=TASK_ID
         )
         log.set_ns.assert_called_once_with(
             "playbook",
@@ -452,7 +433,7 @@ class TestDeclinePlaybook:
         self, store: _FakePlaybookStore
     ) -> None:
         """Regression: the third decline retired a workflow for good, and a later decline was refused as not_asked."""
-        workflows = _FakeWorkflowStore()
+        tasks = _FakeTaskStore()
         decline = {
             "kind": "order_branches",
             "branch_on": "create_todo",
@@ -461,7 +442,7 @@ class TestDeclinePlaybook:
         }
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
         ):
             results = [
                 await decline_playbook.ainvoke(decline, config=_config_for_run(f"fire {n}"))
@@ -476,12 +457,12 @@ class TestDeclinePlaybook:
     ) -> None:
         """A decline during a heal must clear the stored sequence, or every later fire gets briefed to heal it again."""
         existing = _existing(store)
-        store.documents[(WORKFLOW_ID, USER_ID)] = existing.model_copy(
+        store.documents[(TASK_ID, USER_ID)] = existing.model_copy(
             update={"last_run_status": PlaybookRunStatus.SUSPECT}
         )
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", _FakeWorkflowStore()),
+            patch(f"{TOOLS_MODULE}.task_repository", _FakeTaskStore()),
             patch(f"{TOOLS_MODULE}.log") as log,
         ):
             result = await decline_playbook.ainvoke(
@@ -509,7 +490,7 @@ class TestDeclinePlaybook:
         before = _existing(store)
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", _FakeWorkflowStore()),
+            patch(f"{TOOLS_MODULE}.task_repository", _FakeTaskStore()),
         ):
             result = await decline_playbook.ainvoke(
                 {
@@ -526,39 +507,14 @@ class TestDeclinePlaybook:
             "data": {"declined": True},
             "message": "Noted. This run reasons it out; the next run is asked again.",
         }
-        assert store.documents[(WORKFLOW_ID, USER_ID)] == before
-
-    async def test_a_write_clears_the_discard_the_worker_recorded(
-        self, store: _FakePlaybookStore
-    ) -> None:
-        """A stale discard reason must be cleared on a successful write, or it describes a playbook document that no longer exists."""
-        workflows = _FakeWorkflowStore()
-        workflows.workflow = workflows.workflow.model_copy(
-            update={
-                "last_playbook_discard": PlaybookDiscard(
-                    playbook_id="pb_old",
-                    revision=1,
-                    reason="stale_workflow_hash",
-                    at=datetime.now(UTC),
-                )
-            }
-        )
-        with (
-            patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
-            patch(f"{PARSER_MODULE}.get_tool_registry", return_value=_FakeRegistry()),
-        ):
-            result = await write_playbook.ainvoke(NEW_ARGS, config=_config())
-
-        assert result["success"] is True
-        assert workflows.workflow.last_playbook_discard is None
+        assert store.documents[(TASK_ID, USER_ID)] == before
 
     async def test_declining_an_unknown_workflow_is_refused(
         self, store: _FakePlaybookStore
     ) -> None:
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", _FakeWorkflowStore()),
+            patch(f"{TOOLS_MODULE}.task_repository", _FakeTaskStore()),
         ):
             result = await decline_playbook.ainvoke(
                 {
@@ -572,8 +528,8 @@ class TestDeclinePlaybook:
 
         assert result == {
             "success": False,
-            "error": "workflow_not_found",
-            "message": f"No workflow {WORKFLOW_ID} for this user.",
+            "error": "task_not_found",
+            "message": f"No task {TASK_ID} for this user.",
         }
 
 
@@ -590,7 +546,7 @@ class TestDisablePlaybook:
         assert result == {
             "success": True,
             "data": {"disabled": True},
-            "message": "Playbook removed. This workflow reasons out every run again.",
+            "message": "Playbook removed. This task reasons out every run again.",
         }
         assert store.documents == {}
 
@@ -606,7 +562,7 @@ class TestDisablePlaybook:
         assert result == {
             "success": False,
             "error": "nothing_to_disable",
-            "message": f"Workflow {WORKFLOW_ID} has no playbook. Call write_playbook or "
+            "message": "This task has no playbook. Call write_playbook or "
             "decline_playbook instead.",
         }
 
@@ -621,18 +577,18 @@ class TestWorkflowIdFromConfig:
     """
 
     async def test_a_write_lands_on_the_workflow_the_run_is_executing(
-        self, store: _FakePlaybookStore, workflows: MagicMock
+        self, store: _FakePlaybookStore, tasks: MagicMock
     ) -> None:
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
             patch(f"{PARSER_MODULE}.get_tool_registry", return_value=_FakeRegistry()),
         ):
             result = await write_playbook.ainvoke(NEW_ARGS, config=_config())
 
         assert result["success"] is True
-        workflows.get_for_user.assert_awaited_once_with(WORKFLOW_ID, USER_ID)
-        assert set(store.documents) == {(WORKFLOW_ID, USER_ID)}
+        tasks.get.assert_awaited_once_with(TASK_ID, user_id=USER_ID)
+        assert set(store.documents) == {(TASK_ID, USER_ID)}
 
     async def test_a_read_resolves_the_workflow_from_the_configurable(
         self, store: _FakePlaybookStore
@@ -667,8 +623,8 @@ class TestWorkflowIdFromConfig:
             result = await playbook_tool.ainvoke(args, config=no_workflow)
 
         assert result["success"] is False
-        assert result["error"] == "not_in_workflow_run"
-        assert "workflow run" in result["message"]
+        assert result["error"] == "not_in_task_run"
+        assert "task's run" in result["message"]
         assert store.documents == {}
 
 
@@ -685,49 +641,49 @@ class TestPlaybookToolContract:
     async def test_writing_against_an_unknown_workflow_names_the_reason(
         self, store: _FakePlaybookStore
     ) -> None:
-        workflows = MagicMock()
-        workflows.get_for_user = AsyncMock(return_value=None)
+        tasks = MagicMock()
+        tasks.get = AsyncMock(return_value=None)
 
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
         ):
             result = await write_playbook.ainvoke(NEW_ARGS, config=_config())
 
         assert result["success"] is False
-        assert result["error"] == "workflow_not_found"
-        assert WORKFLOW_ID in result["message"]
+        assert result["error"] == "task_not_found"
+        assert TASK_ID in result["message"]
         assert store.documents == {}, "a refused write must leave nothing behind"
 
     async def test_a_successful_write_reports_what_was_stored(
-        self, store: _FakePlaybookStore, workflows: MagicMock
+        self, store: _FakePlaybookStore, tasks: MagicMock
     ) -> None:
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
             patch(f"{PARSER_MODULE}.get_tool_registry", return_value=_FakeRegistry()),
         ):
             result = await write_playbook.ainvoke(NEW_ARGS, config=_config())
 
-        stored = store.documents[(WORKFLOW_ID, USER_ID)]
+        stored = store.documents[(TASK_ID, USER_ID)]
         assert result == {
             "success": True,
             "data": {"playbook_id": stored.playbook_id, "steps": len(stored.steps)},
-            "message": "Playbook written. Later runs of this workflow replay it.",
+            "message": "Playbook written. Later runs of this task replay it.",
         }
 
     async def test_an_unexpected_write_failure_is_reported_not_swallowed(
-        self, store: _FakePlaybookStore, workflows: MagicMock
+        self, store: _FakePlaybookStore, tasks: MagicMock
     ) -> None:
         """The agent must learn the write did not happen, or it moves on believing it did."""
         with (
             patch.object(
                 store,
-                "upsert_for_workflow",
+                "upsert_for_task",
                 new=AsyncMock(side_effect=RuntimeError("database down")),
             ),
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
             patch(f"{PARSER_MODULE}.get_tool_registry", return_value=_FakeRegistry()),
             patch(f"{TOOLS_MODULE}.log") as log,
         ):
@@ -747,13 +703,13 @@ class TestPlaybookToolContract:
         assert result == {
             "success": True,
             "data": {"exists": False},
-            "message": f"Workflow {WORKFLOW_ID} has no playbook yet.",
+            "message": "This task has no playbook yet.",
         }
 
     async def test_a_read_failure_is_reported_as_a_failure(self, store: _FakePlaybookStore) -> None:
         with (
             patch.object(
-                store, "get_for_workflow", new=AsyncMock(side_effect=RuntimeError("database down"))
+                store, "get_for_task", new=AsyncMock(side_effect=RuntimeError("database down"))
             ),
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
             patch(f"{TOOLS_MODULE}.log") as log,
@@ -769,12 +725,12 @@ class TestPlaybookToolContract:
         self, store: _FakePlaybookStore
     ) -> None:
         """A decline that fails to persist must not report success, or the agent thinks an unanswered question is answered."""
-        workflows = MagicMock()
-        workflows.get_for_user = AsyncMock(side_effect=RuntimeError("database down"))
+        tasks = MagicMock()
+        tasks.get = AsyncMock(side_effect=RuntimeError("database down"))
 
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
             patch(f"{TOOLS_MODULE}.log") as log,
         ):
             result = await decline_playbook.ainvoke(
@@ -798,7 +754,7 @@ class TestPlaybookToolContract:
         with (
             patch.object(
                 store,
-                "delete_for_workflow",
+                "delete_for_task",
                 new=AsyncMock(side_effect=RuntimeError("database down")),
             ),
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
@@ -817,44 +773,44 @@ class TestPlaybookStorageDetails:
     """What actually lands in the document, beyond "a write happened"."""
 
     async def test_the_stored_hash_fingerprints_the_workflow_it_was_written_for(
-        self, store: _FakePlaybookStore, workflows: MagicMock
+        self, store: _FakePlaybookStore, tasks: MagicMock
     ) -> None:
         """A wrong hash either falls back to the agent every run or keeps replaying a sequence that no longer answers the edited workflow."""
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
             patch(f"{PARSER_MODULE}.get_tool_registry", return_value=_FakeRegistry()),
         ):
             await write_playbook.ainvoke(NEW_ARGS, config=_config())
 
-        workflow = _workflow()
-        stored = store.documents[(WORKFLOW_ID, USER_ID)]
-        assert stored.workflow_hash == workflow_hash(workflow.prompt, workflow.steps)
+        task = _task()
+        stored = store.documents[(TASK_ID, USER_ID)]
+        assert stored.task_hash == task_hash(task.title, task.body)
 
     async def test_a_write_stamps_one_moment_on_both_timestamps(
-        self, store: _FakePlaybookStore, workflows: MagicMock
+        self, store: _FakePlaybookStore, tasks: MagicMock
     ) -> None:
         """A fresh, never-revised playbook has "written" and "updated" as the same instant."""
         before = datetime.now(UTC)
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
             patch(f"{PARSER_MODULE}.get_tool_registry", return_value=_FakeRegistry()),
         ):
             await write_playbook.ainvoke(NEW_ARGS, config=_config())
 
-        stored = store.documents[(WORKFLOW_ID, USER_ID)]
+        stored = store.documents[(TASK_ID, USER_ID)]
         assert stored.created_at == stored.updated_at
         assert before <= stored.updated_at <= datetime.now(UTC)
 
     async def test_a_rejected_write_reports_every_problem_with_where_it_is(
-        self, store: _FakePlaybookStore, workflows: MagicMock
+        self, store: _FakePlaybookStore, tasks: MagicMock
     ) -> None:
         """Reporting a single problem, or one without its node path, costs a round trip per issue and the agent often gives up first."""
         steps = [{"call": 4}, {"call": "list_events#1", "vary": {"calendar_id": "primary"}}]
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
             patch(f"{PARSER_MODULE}.get_tool_registry", return_value=_FakeRegistry()),
         ):
             result = await write_playbook.ainvoke(NEW_ARGS | {"steps": steps}, config=_config())
@@ -872,12 +828,12 @@ class TestPlaybookStorageDetails:
         assert store.documents == {}
 
     async def test_a_rejected_write_logs_the_first_five_problems_and_the_whole_count(
-        self, store: _FakePlaybookStore, workflows: MagicMock
+        self, store: _FakePlaybookStore, tasks: MagicMock
     ) -> None:
         """The log line truncates to protect the run's event, but the count beside it must report every problem, not just the five shown."""
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
             patch(f"{PARSER_MODULE}.get_tool_registry", return_value=_FakeRegistry()),
             patch(f"{TOOLS_MODULE}.log") as log,
         ):
@@ -889,7 +845,7 @@ class TestPlaybookStorageDetails:
             f"{LogTag.TOOL} write_playbook: rejected — " + "; ".join(SIX_ISSUES[:5]),
             issues=6,
             refusal="not_in_record",
-            workflow_id=WORKFLOW_ID,
+            task_id=TASK_ID,
         )
         assert result["message"] == (
             "The playbook was not written. Fix these and call write_playbook again: "
@@ -904,7 +860,7 @@ class TestReadPlaybookDetails:
     ) -> None:
         """Distinguishes "written and working" from "written and never exercised"; a never-run playbook must not report as used."""
         document = _existing(store)
-        store.documents[(WORKFLOW_ID, USER_ID)] = document.model_copy(
+        store.documents[(TASK_ID, USER_ID)] = document.model_copy(
             update={"last_run_status": PlaybookRunStatus.NOT_RUN}
         )
         with patch(f"{TOOLS_MODULE}.playbook_repository", store):
@@ -920,9 +876,7 @@ class TestReadPlaybookDetails:
         """Staleness is judged from this timestamp, so it must be the last write, not the first."""
         document = _existing(store)
         revised = document.updated_at.replace(microsecond=0)
-        store.documents[(WORKFLOW_ID, USER_ID)] = document.model_copy(
-            update={"updated_at": revised}
-        )
+        store.documents[(TASK_ID, USER_ID)] = document.model_copy(update={"updated_at": revised})
         with patch(f"{TOOLS_MODULE}.playbook_repository", store):
             result = await read_playbook.ainvoke({}, config=_config())
 
@@ -943,12 +897,12 @@ class TestPlaybookTenantIsolation:
     ) -> None:
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", _FakeWorkflowStore()),
+            patch(f"{TOOLS_MODULE}.task_repository", _FakeTaskStore()),
             patch(f"{PARSER_MODULE}.get_tool_registry", return_value=_FakeRegistry()),
         ):
             result = await write_playbook.ainvoke(NEW_ARGS, config=_config_for(OTHER_USER))
 
-        assert result["error"] == "workflow_not_found"
+        assert result["error"] == "task_not_found"
         assert store.documents == {}
 
     async def test_a_read_cannot_reach_another_users_playbook(
@@ -971,7 +925,7 @@ class TestPlaybookTenantIsolation:
             )
 
         assert result["success"] is False
-        assert (WORKFLOW_ID, USER_ID) in store.documents
+        assert (TASK_ID, USER_ID) in store.documents
 
 
 @pytest.mark.unit
@@ -985,20 +939,20 @@ class TestPlaybookWideEvents:
     """
 
     async def test_a_write_records_the_tool_the_workflow_and_what_was_stored(
-        self, store: _FakePlaybookStore, workflows: MagicMock
+        self, store: _FakePlaybookStore, tasks: MagicMock
     ) -> None:
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
             patch(f"{PARSER_MODULE}.get_tool_registry", return_value=_FakeRegistry()),
             patch(f"{TOOLS_MODULE}.log") as log,
         ):
             await write_playbook.ainvoke(NEW_ARGS, config=_config())
 
         log.set.assert_called_once_with(
-            tool={"name": "write_playbook", "action": "write"}, workflow_id=WORKFLOW_ID
+            tool={"name": "write_playbook", "action": "write"}, task_id=TASK_ID
         )
-        stored = store.documents[(WORKFLOW_ID, USER_ID)]
+        stored = store.documents[(TASK_ID, USER_ID)]
         # How much of the run there was to pick from, and how much was picked.
         assert log.set_ns.call_args_list == [
             call("playbook", record_calls=1, picks=1),
@@ -1006,11 +960,11 @@ class TestPlaybookWideEvents:
         ]
 
     async def test_a_rejected_write_is_recorded_with_how_many_problems(
-        self, store: _FakePlaybookStore, workflows: MagicMock
+        self, store: _FakePlaybookStore, tasks: MagicMock
     ) -> None:
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
             patch(f"{PARSER_MODULE}.get_tool_registry", return_value=_FakeRegistry()),
             patch(f"{TOOLS_MODULE}.log") as log,
         ):
@@ -1034,7 +988,7 @@ class TestPlaybookWideEvents:
             await read_playbook.ainvoke({}, config=_config())
 
         log.set.assert_called_once_with(
-            tool={"name": "read_playbook", "action": "read"}, workflow_id=WORKFLOW_ID
+            tool={"name": "read_playbook", "action": "read"}, task_id=TASK_ID
         )
 
     async def test_a_disable_records_the_reason_it_was_given(
@@ -1051,7 +1005,7 @@ class TestPlaybookWideEvents:
             )
 
         log.set.assert_called_once_with(
-            tool={"name": "disable_playbook", "action": "disable"}, workflow_id=WORKFLOW_ID
+            tool={"name": "disable_playbook", "action": "disable"}, task_id=TASK_ID
         )
         log.set_ns.assert_called_once_with(
             "playbook", disabled=True, reason="the order now depends on the inbox"
@@ -1116,14 +1070,14 @@ class TestWritePlaybookBoundary:
     async def test_arguments_that_miss_the_schema_come_back_as_a_readable_refusal(
         self,
         store: _FakePlaybookStore,
-        workflows: MagicMock,
+        tasks: MagicMock,
         arguments: dict[str, Any],
         expected_problems: str,
     ) -> None:
         """Langchain raises before the coroutine runs; without the tool's handle_validation_error hook the model sees a framework traceback instead of a recoverable envelope."""
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
             patch(f"{PARSER_MODULE}.get_tool_registry", return_value=_FakeRegistry()),
         ):
             result = await write_playbook.ainvoke(arguments, config=_config())
@@ -1156,11 +1110,11 @@ class TestReadPlaybookYaml:
     ) -> None:
         """The stored YAML must match write_playbook's own shape, or the agent learns to write back a section (like a stray top-level ask:) the tool no longer has."""
         now = datetime.now(UTC)
-        store.documents[(WORKFLOW_ID, USER_ID)] = PlaybookDocument(
+        store.documents[(TASK_ID, USER_ID)] = PlaybookDocument(
             playbook_id="pb_slots",
-            workflow_id=WORKFLOW_ID,
+            task_id=TASK_ID,
             user_id=USER_ID,
-            workflow_hash="h",
+            task_hash="h",
             description="Read the day's events",
             steps=[
                 ToolStep(
@@ -1233,7 +1187,7 @@ class TestWritePlaybookAgainstTheAuthoringRun:
     """
 
     async def test_a_reference_to_a_field_the_call_never_returned_is_refused_with_the_keys(
-        self, store: _FakePlaybookStore, workflows: MagicMock, run_record: list[RecordedCall]
+        self, store: _FakePlaybookStore, tasks: MagicMock, run_record: list[RecordedCall]
     ) -> None:
         """The exact production failure: the refusal must list what the result DOES carry, not just what's missing."""
         run_record[:] = [_fetch({"messages": [{"id": "m1"}]}), _reply({"sent": [{"id": "1"}]})]
@@ -1243,7 +1197,7 @@ class TestWritePlaybookAgainstTheAuthoringRun:
         ]
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
             patch(f"{PARSER_MODULE}.get_tool_registry", return_value=_GmailRegistry()),
         ):
             result = await write_playbook.ainvoke(NEW_ARGS | {"steps": steps}, config=_config())
@@ -1257,13 +1211,13 @@ class TestWritePlaybookAgainstTheAuthoringRun:
         assert store.documents == {}
 
     async def test_a_pick_of_a_call_that_returned_nothing_is_refused(
-        self, store: _FakePlaybookStore, workflows: MagicMock, run_record: list[RecordedCall]
+        self, store: _FakePlaybookStore, tasks: MagicMock, run_record: list[RecordedCall]
     ) -> None:
         """A frozen call that found no items still replays, delivering nothing and getting marked SUSPECT one fire later."""
         run_record[:] = [_fetch({"messages": []})]
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
             patch(f"{PARSER_MODULE}.get_tool_registry", return_value=_GmailRegistry()),
         ):
             result = await write_playbook.ainvoke(
@@ -1275,7 +1229,7 @@ class TestWritePlaybookAgainstTheAuthoringRun:
         assert store.documents == {}
 
     async def test_a_playbook_reading_what_the_run_returned_is_written(
-        self, store: _FakePlaybookStore, workflows: MagicMock, run_record: list[RecordedCall]
+        self, store: _FakePlaybookStore, tasks: MagicMock, run_record: list[RecordedCall]
     ) -> None:
         """The checks must accept the shape a run actually produces, or every playbook gets refused, which is worse than the bug."""
         run_record[:] = [
@@ -1288,13 +1242,13 @@ class TestWritePlaybookAgainstTheAuthoringRun:
         ]
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
             patch(f"{PARSER_MODULE}.get_tool_registry", return_value=_GmailRegistry()),
         ):
             result = await write_playbook.ainvoke(NEW_ARGS | {"steps": steps}, config=_config())
 
         assert result["success"] is True
-        stored = store.documents[(WORKFLOW_ID, USER_ID)]
+        stored = store.documents[(TASK_ID, USER_ID)]
         assert stored.steps[1].to_document() == {
             "id": "GMAIL_REPLY_1",
             "tool": "GMAIL_REPLY",
@@ -1306,9 +1260,9 @@ class TestWritePlaybookAgainstTheAuthoringRun:
         now = datetime.now(UTC)
         stored = PlaybookDocument(
             playbook_id="pb_healed",
-            workflow_id=WORKFLOW_ID,
+            task_id=TASK_ID,
             user_id=USER_ID,
-            workflow_hash=recipe_hash,
+            task_hash=recipe_hash,
             description="Reply to unread mail",
             steps=[
                 ToolStep(id="fetch", tool="GMAIL_FETCH_MESSAGES", args={"query": "is:unread"}),
@@ -1318,16 +1272,16 @@ class TestWritePlaybookAgainstTheAuthoringRun:
             created_at=now,
             updated_at=now,
         )
-        store.documents[(WORKFLOW_ID, USER_ID)] = stored
+        store.documents[(TASK_ID, USER_ID)] = stored
         return stored
 
     async def _write_fetch_only(
-        self, store: _FakePlaybookStore, workflows: MagicMock, run_record: list[RecordedCall]
+        self, store: _FakePlaybookStore, tasks: MagicMock, run_record: list[RecordedCall]
     ) -> dict[str, Any]:
         run_record[:] = [_fetch({"messages": [{"id": "m1"}]}), _reply({"sent": [{"id": "1"}]})]
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
             patch(f"{PARSER_MODULE}.get_tool_registry", return_value=_GmailRegistry()),
         ):
             return await write_playbook.ainvoke(
@@ -1335,35 +1289,35 @@ class TestWritePlaybookAgainstTheAuthoringRun:
             )
 
     async def test_a_heal_rewrite_that_drops_the_reply_is_refused_and_the_playbook_kept(
-        self, store: _FakePlaybookStore, workflows: MagicMock, run_record: list[RecordedCall]
+        self, store: _FakePlaybookStore, tasks: MagicMock, run_record: list[RecordedCall]
     ) -> None:
         """Regression for pb_724d9611fc77: the heal rewrite lost send_notification and the next fire told the user nothing."""
-        current = workflow_hash(_workflow().prompt, _workflow().steps)
+        current = task_hash(_task().title, _task().body)
         healed = self._stored_reply_playbook(store, current)
 
-        result = await self._write_fetch_only(store, workflows, run_record)
+        result = await self._write_fetch_only(store, tasks, run_record)
 
         assert result["success"] is False
         assert (
             "the playbook this replaces calls GMAIL_REPLY (step answer), which acts for the user"
             in result["message"]
         )
-        assert store.documents[(WORKFLOW_ID, USER_ID)] is healed
+        assert store.documents[(TASK_ID, USER_ID)] is healed
 
     async def test_a_playbook_left_stale_by_an_edit_does_not_bind_the_rewrite(
-        self, store: _FakePlaybookStore, workflows: MagicMock, run_record: list[RecordedCall]
+        self, store: _FakePlaybookStore, tasks: MagicMock, run_record: list[RecordedCall]
     ) -> None:
         """An edit to the workflow may have removed the action on purpose."""
         self._stored_reply_playbook(store, "before-the-edit")
 
-        result = await self._write_fetch_only(store, workflows, run_record)
+        result = await self._write_fetch_only(store, tasks, run_record)
 
         assert result["success"] is True
-        stored = store.documents[(WORKFLOW_ID, USER_ID)]
+        stored = store.documents[(TASK_ID, USER_ID)]
         assert [step.tool for step in stored.steps] == ["GMAIL_FETCH_MESSAGES"]
 
     async def test_a_stopped_replays_calls_on_the_record_can_be_picked(
-        self, store: _FakePlaybookStore, workflows: MagicMock, run_record: list[RecordedCall]
+        self, store: _FakePlaybookStore, tasks: MagicMock, run_record: list[RecordedCall]
     ) -> None:
         """A heal run is told not to repeat the replay's calls, so a rewrite that keeps one picks it from the record the worker seeded."""
         replayed = RecordedCall(
@@ -1383,13 +1337,13 @@ class TestWritePlaybookAgainstTheAuthoringRun:
         ]
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
             patch(f"{PARSER_MODULE}.get_tool_registry", return_value=_GmailRegistry()),
         ):
             result = await write_playbook.ainvoke(NEW_ARGS | {"steps": steps}, config=_config())
 
         assert result["success"] is True
-        first = store.documents[(WORKFLOW_ID, USER_ID)].steps[0].to_document()
+        first = store.documents[(TASK_ID, USER_ID)].steps[0].to_document()
         assert first["tool"] == "execute"
         args = first["args"]
         assert isinstance(args, dict)
@@ -1449,9 +1403,8 @@ class TestReadRunRecord:
 
         assert result == {
             "success": False,
-            "error": "not_in_workflow_run",
-            "message": "No workflow in this run's config: this tool only works inside a workflow "
-            "run.",
+            "error": "not_in_task_run",
+            "message": "This tool only works inside a task's run.",
         }
 
     async def test_a_run_with_nothing_to_replay_says_so(self) -> None:
@@ -1471,12 +1424,12 @@ class TestReadRunRecord:
             await read_run_record.ainvoke({}, config=_config())
 
         log.set.assert_called_once_with(
-            tool={"name": "read_run_record", "action": "read"}, workflow_id=WORKFLOW_ID
+            tool={"name": "read_run_record", "action": "read"}, task_id=TASK_ID
         )
         assert log.set_ns.call_args_list == [call("playbook", record_calls=1)]
 
     async def test_a_write_refused_by_the_validator_logs_its_workflow(
-        self, store: _FakePlaybookStore, workflows: MagicMock, run_record: list[RecordedCall]
+        self, store: _FakePlaybookStore, tasks: MagicMock, run_record: list[RecordedCall]
     ) -> None:
         run_record[:] = [_fetch({"messages": [{"id": "m1"}]}), _reply({"sent": [{"id": "1"}]})]
         steps = [
@@ -1485,7 +1438,7 @@ class TestReadRunRecord:
         ]
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
             patch(f"{PARSER_MODULE}.get_tool_registry", return_value=_GmailRegistry()),
             patch(f"{TOOLS_MODULE}.log") as log,
         ):
@@ -1494,11 +1447,11 @@ class TestReadRunRecord:
         assert log.warning.call_args.kwargs == {
             "issues": 1,
             "refusal": "step_reference",
-            "workflow_id": WORKFLOW_ID,
+            "task_id": TASK_ID,
         }
 
 
-PAUSE_TARGET = "app.services.workflow.integration_pause.pause_workflow_for_missing_integrations"
+PAUSE_TARGET = f"{TOOLS_MODULE}.pause_for_missing_apps"
 
 
 @pytest.mark.unit
@@ -1514,12 +1467,12 @@ class TestBlockedDeclines:
     async def test_a_blocked_run_pauses_the_workflow_and_costs_no_strike(
         self, store: _FakePlaybookStore
     ) -> None:
-        workflows = _FakeWorkflowStore()
+        tasks = _FakeTaskStore()
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
             patch(
-                PAUSE_TARGET, AsyncMock(return_value=PauseOutcome(paused=["github"], unrelated=[]))
+                PAUSE_TARGET, AsyncMock(return_value=MissingApps(missing=["github"], unrelated=[]))
             ) as pause,
         ):
             result = await decline_playbook.ainvoke(
@@ -1532,7 +1485,7 @@ class TestBlockedDeclines:
                 config=_config(),
             )
 
-        pause.assert_awaited_once_with(WORKFLOW_ID, USER_ID, ["github"], used_by_run=[])
+        pause.assert_awaited_once_with(TASK_ID, USER_ID, ["github"], used_by_run=[])
         assert result == {
             "success": True,
             "data": {
@@ -1541,7 +1494,7 @@ class TestBlockedDeclines:
                 "paused": True,
                 "integrations": ["github"],
             },
-            "message": "Noted. This workflow is paused until github is connected, and resumes "
+            "message": "Noted. This task is paused until github is connected, and resumes "
             "by itself then.",
         }
 
@@ -1550,10 +1503,10 @@ class TestBlockedDeclines:
     ) -> None:
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", _FakeWorkflowStore()),
+            patch(f"{TOOLS_MODULE}.task_repository", _FakeTaskStore()),
             patch(
                 PAUSE_TARGET,
-                AsyncMock(return_value=PauseOutcome(paused=["github", "gmail"], unrelated=[])),
+                AsyncMock(return_value=MissingApps(missing=["github", "gmail"], unrelated=[])),
             ),
         ):
             result = await decline_playbook.ainvoke(
@@ -1566,7 +1519,7 @@ class TestBlockedDeclines:
                 config=_config(),
             )
         assert result["message"] == (
-            "Noted. This workflow is paused until github, gmail are connected, and resumes "
+            "Noted. This task is paused until github, gmail are connected, and resumes "
             "by itself then."
         )
 
@@ -1574,7 +1527,7 @@ class TestBlockedDeclines:
         self, store: _FakePlaybookStore
     ) -> None:
         """The run's own activations are the evidence; a claim they don't support is refused so the model names what it actually needed."""
-        workflows = _FakeWorkflowStore()
+        tasks = _FakeTaskStore()
         # Two activations of gmail and one answer in between: the answered message
         # carries no tool calls, and the target is listed once.
         activated = AIMessage(
@@ -1597,10 +1550,10 @@ class TestBlockedDeclines:
         answered = ToolMessage(content="12 threads", tool_call_id="h1")
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
             patch(
                 PAUSE_TARGET,
-                AsyncMock(return_value=PauseOutcome(paused=[], unrelated=["slack", "notion"])),
+                AsyncMock(return_value=MissingApps(missing=[], unrelated=["slack", "notion"])),
             ) as pause,
         ):
             result = await decline_playbook.ainvoke(
@@ -1612,26 +1565,24 @@ class TestBlockedDeclines:
                 },
                 config=_config(),
             )
-        pause.assert_awaited_once_with(
-            WORKFLOW_ID, USER_ID, ["slack", "notion"], used_by_run=["gmail"]
-        )
+        pause.assert_awaited_once_with(TASK_ID, USER_ID, ["slack", "notion"], used_by_run=["gmail"])
         assert result == {
             "success": False,
             "error": "integration_not_in_run",
-            "message": "slack, notion are not part of this workflow's steps and this run never "
+            "message": "slack, notion are not an app of this task and this run never "
             "activated it. Name the integration the run actually needed, or decline with "
             "the kind that says why the sequence cannot hold.",
         }
-        assert workflows.workflow.activated is True
+        assert tasks.task.is_live
 
     async def test_one_unrelated_integration_is_named_in_the_singular(
         self, store: _FakePlaybookStore
     ) -> None:
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", _FakeWorkflowStore()),
+            patch(f"{TOOLS_MODULE}.task_repository", _FakeTaskStore()),
             patch(
-                PAUSE_TARGET, AsyncMock(return_value=PauseOutcome(paused=[], unrelated=["slack"]))
+                PAUSE_TARGET, AsyncMock(return_value=MissingApps(missing=[], unrelated=["slack"]))
             ),
         ):
             result = await decline_playbook.ainvoke(
@@ -1643,17 +1594,17 @@ class TestBlockedDeclines:
                 },
                 config=_config(),
             )
-        assert result["message"].startswith("slack is not part of this workflow's steps")
+        assert result["message"].startswith("slack is not an app of this task")
 
     async def test_a_claim_that_does_not_check_out_pauses_nothing(
         self, store: _FakePlaybookStore
     ) -> None:
         """A model-named integration may be connected and have failed for an unrelated reason; pausing a working workflow costs more than it saves."""
-        workflows = _FakeWorkflowStore()
+        tasks = _FakeTaskStore()
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
-            patch(PAUSE_TARGET, AsyncMock(return_value=PauseOutcome(paused=[], unrelated=[]))),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
+            patch(PAUSE_TARGET, AsyncMock(return_value=MissingApps(missing=[], unrelated=[]))),
         ):
             result = await decline_playbook.ainvoke(
                 {
@@ -1669,7 +1620,7 @@ class TestBlockedDeclines:
             "success": True,
             "data": {"declined": True, "blocked": True, "paused": False},
             "message": "Noted, but those integrations look connected from here, so the "
-            "workflow is still active.",
+            "task is still active.",
         }
 
     async def test_a_blocked_run_mid_heal_keeps_the_stored_playbook(
@@ -1680,9 +1631,9 @@ class TestBlockedDeclines:
         existing.last_run_status = PlaybookRunStatus.SUSPECT
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", _FakeWorkflowStore()),
+            patch(f"{TOOLS_MODULE}.task_repository", _FakeTaskStore()),
             patch(
-                PAUSE_TARGET, AsyncMock(return_value=PauseOutcome(paused=["gmail"], unrelated=[]))
+                PAUSE_TARGET, AsyncMock(return_value=MissingApps(missing=["gmail"], unrelated=[]))
             ),
         ):
             await decline_playbook.ainvoke(
@@ -1698,10 +1649,10 @@ class TestBlockedDeclines:
         assert store.documents, "a blocked run must not delete the workflow's playbook"
 
     async def test_no_budget_pauses_nothing(self, store: _FakePlaybookStore) -> None:
-        workflows = _FakeWorkflowStore()
+        tasks = _FakeTaskStore()
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
             patch(PAUSE_TARGET, AsyncMock()) as pause,
             patch(f"{TOOLS_MODULE}.log") as log,
         ):
@@ -1733,7 +1684,7 @@ class TestDeclineKindArguments:
     ) -> None:
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", _FakeWorkflowStore()),
+            patch(f"{TOOLS_MODULE}.task_repository", _FakeTaskStore()),
         ):
             result = await decline_playbook.ainvoke(
                 {
@@ -1755,10 +1706,10 @@ class TestDeclineKindArguments:
         self, store: _FakePlaybookStore
     ) -> None:
         """Closes a real false decline citing "a run-dependent event and its attendees" — those are arguments, already carried by placeholders, so there's no call to name."""
-        workflows = _FakeWorkflowStore()
+        tasks = _FakeTaskStore()
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
         ):
             result = await decline_playbook.ainvoke(
                 {
@@ -1790,13 +1741,13 @@ class TestOneDecisionPerRun:
     """A run is one decision: a write and a decline in the same run are the write."""
 
     async def test_a_decline_after_a_write_in_the_same_run_is_not_a_second_decision(
-        self, store: _FakePlaybookStore, workflows: MagicMock
+        self, store: _FakePlaybookStore, tasks: MagicMock
     ) -> None:
         """Seen live: a write followed by a decline in the same turn — the write is the decision, and the decline must not undo it."""
-        tally = _FakeWorkflowStore()
+        tally = _FakeTaskStore()
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", tally),
+            patch(f"{TOOLS_MODULE}.task_repository", tally),
             patch(f"{PARSER_MODULE}.get_tool_registry", return_value=_FakeRegistry()),
         ):
             written = await write_playbook.ainvoke(NEW_ARGS, config=_config())
@@ -1817,13 +1768,13 @@ class TestOneDecisionPerRun:
             "message": "This run already wrote a playbook, and that is its decision; nothing "
             "to record.",
         }
-        assert store.documents[(WORKFLOW_ID, USER_ID)].authored_run_id == RUN_ID
+        assert store.documents[(TASK_ID, USER_ID)].authored_run_id == RUN_ID
 
     async def test_a_quiet_day_claim_is_refused_when_the_run_did_the_work(
         self, store: _FakePlaybookStore
     ) -> None:
         """A doing-call (create, send, update) counts as work regardless of what the model claims."""
-        workflows = _FakeWorkflowStore()
+        tasks = _FakeTaskStore()
         did_work = AIMessage(
             content="",
             tool_calls=[
@@ -1837,7 +1788,7 @@ class TestOneDecisionPerRun:
         ]
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
         ):
             result = await decline_playbook.ainvoke(
                 {
@@ -1861,7 +1812,7 @@ class TestOneDecisionPerRun:
         self, store: _FakePlaybookStore
     ) -> None:
         """A create and a decline can arrive in the same parallel batch; the still-in-flight create still counts as work."""
-        workflows = _FakeWorkflowStore()
+        tasks = _FakeTaskStore()
         in_flight = AIMessage(
             content="",
             tool_calls=[
@@ -1871,7 +1822,7 @@ class TestOneDecisionPerRun:
         )
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
         ):
             result = await decline_playbook.ainvoke(
                 {
@@ -1889,13 +1840,13 @@ class TestOneDecisionPerRun:
     async def test_the_runs_own_bookkeeping_is_not_the_work(
         self, store: _FakePlaybookStore
     ) -> None:
-        """Regression from prod (95 refused quiet-day declines): update_tasks and a refused write_playbook were counted as doing-calls."""
-        workflows = _FakeWorkflowStore()
+        """Regression from prod (95 refused quiet-day declines): update_steps and a refused write_playbook were counted as doing-calls."""
+        tasks = _FakeTaskStore()
         bookkeeping = AIMessage(
             content="",
             tool_calls=[
-                {"id": "c1", "name": "plan_tasks", "args": {"tasks": []}, "type": "tool_call"},
-                {"id": "c2", "name": "update_tasks", "args": {"updates": []}, "type": "tool_call"},
+                {"id": "c1", "name": "plan_steps", "args": {"tasks": []}, "type": "tool_call"},
+                {"id": "c2", "name": "update_steps", "args": {"updates": []}, "type": "tool_call"},
                 {"id": "c3", "name": "write_playbook", "args": {}, "type": "tool_call"},
                 {
                     "id": "c4",
@@ -1911,7 +1862,7 @@ class TestOneDecisionPerRun:
         )
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
         ):
             result = await decline_playbook.ainvoke(
                 {
@@ -1929,7 +1880,7 @@ class TestOneDecisionPerRun:
     async def test_a_doing_call_run_through_execute_is_work(
         self, store: _FakePlaybookStore
     ) -> None:
-        workflows = _FakeWorkflowStore()
+        tasks = _FakeTaskStore()
         drafted = AIMessage(
             content="",
             tool_calls=[
@@ -1947,7 +1898,7 @@ class TestOneDecisionPerRun:
         )
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
         ):
             result = await decline_playbook.ainvoke(
                 {
@@ -1965,10 +1916,10 @@ class TestOneDecisionPerRun:
 
     async def test_a_quiet_day_is_not_a_verdict(self, store: _FakePlaybookStore) -> None:
         """No calls at all means nothing to act on; counting that would spend a seasonal workflow's limited decline chances on empty days."""
-        workflows = _FakeWorkflowStore()
+        tasks = _FakeTaskStore()
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
             patch(f"{TOOLS_MODULE}.log") as log,
         ):
             result = await decline_playbook.ainvoke(
@@ -1983,7 +1934,7 @@ class TestOneDecisionPerRun:
             "is asked again.",
         }
         assert call("playbook", quiet_day=True) in log.set_ns.call_args_list
-        assert workflows.workflow.activated is True
+        assert tasks.task.is_live
 
 
 def _decisions(tool_label: str, outcome: str, reason: str) -> float:
@@ -1998,12 +1949,12 @@ class TestDecisionCounter:
     """Each decision is counted once, a refusal by its kind: the series the refusal alert reads."""
 
     async def test_a_written_playbook_is_counted_as_accepted(
-        self, store: _FakePlaybookStore, workflows: MagicMock
+        self, store: _FakePlaybookStore, tasks: MagicMock
     ) -> None:
         before = _decisions("write", "accepted", "none")
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
             patch(f"{PARSER_MODULE}.get_tool_registry", return_value=_FakeRegistry()),
         ):
             await write_playbook.ainvoke(NEW_ARGS, config=_config())
@@ -2011,12 +1962,12 @@ class TestDecisionCounter:
         assert _decisions("write", "accepted", "none") - before == 1
 
     async def test_a_refused_write_is_counted_by_its_first_problems_kind(
-        self, store: _FakePlaybookStore, workflows: MagicMock
+        self, store: _FakePlaybookStore, tasks: MagicMock
     ) -> None:
         before = _decisions("write", "refused", "not_in_record")
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", workflows),
+            patch(f"{TOOLS_MODULE}.task_repository", tasks),
         ):
             await write_playbook.ainvoke(NEW_ARGS | {"steps": SIX_INVALID_STEPS}, config=_config())
 
@@ -2048,7 +1999,7 @@ class TestDecisionCounter:
         before = _decisions("decline", "refused", "no_work_today")
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", _FakeWorkflowStore()),
+            patch(f"{TOOLS_MODULE}.task_repository", _FakeTaskStore()),
         ):
             await decline_playbook.ainvoke(
                 {"kind": "no_work_today", "reason": "r", "messages": [did_work]},
@@ -2063,7 +2014,7 @@ class TestDecisionCounter:
         before = _decisions("decline", "accepted", "no_work_today")
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", _FakeWorkflowStore()),
+            patch(f"{TOOLS_MODULE}.task_repository", _FakeTaskStore()),
         ):
             await decline_playbook.ainvoke(
                 {"kind": "no_work_today", "reason": "r", "messages": []}, config=_config()
@@ -2077,10 +2028,10 @@ class TestDecisionCounter:
         before = _decisions("decline", "refused", "blocked_missing_integration")
         with (
             patch(f"{TOOLS_MODULE}.playbook_repository", store),
-            patch(f"{TOOLS_MODULE}.workflow_repository", _FakeWorkflowStore()),
+            patch(f"{TOOLS_MODULE}.task_repository", _FakeTaskStore()),
             patch(
                 PAUSE_TARGET,
-                AsyncMock(return_value=PauseOutcome(paused=[], unrelated=["slack"])),
+                AsyncMock(return_value=MissingApps(missing=[], unrelated=["slack"])),
             ),
         ):
             await decline_playbook.ainvoke(

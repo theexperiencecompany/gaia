@@ -1,4 +1,3 @@
-import { Priority } from "../types/todo";
 import type {
   QuickAddOptions,
   QuickAddProject,
@@ -64,12 +63,7 @@ function applyPriority(cleaned: string, result: QuickAddResult): string {
   const priorityNumMatch = cleaned.match(/\bp([123])\b/i);
   if (priorityNumMatch) {
     const num = priorityNumMatch[1];
-    result.priority =
-      num === "1"
-        ? Priority.HIGH
-        : num === "2"
-          ? Priority.MEDIUM
-          : Priority.LOW;
+    result.priority = num === "1" ? "high" : num === "2" ? "medium" : "low";
     return cleaned.replace(priorityNumMatch[0], " ");
   }
 
@@ -80,10 +74,10 @@ function applyPriority(cleaned: string, result: QuickAddResult): string {
     const word = priorityWordMatch[1].toLowerCase();
     result.priority =
       word === "high" || word === "urgent" || word === "important"
-        ? Priority.HIGH
+        ? "high"
         : word === "medium" || word === "normal"
-          ? Priority.MEDIUM
-          : Priority.LOW;
+          ? "medium"
+          : "low";
     return cleaned.replace(priorityWordMatch[0], " ");
   }
 

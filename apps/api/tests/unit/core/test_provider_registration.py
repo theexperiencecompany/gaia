@@ -31,7 +31,7 @@ from app.core.lazy_loader import providers
 from app.core.provider_registration import unified_shutdown, unified_startup
 from app.db.redis import redis_cache
 from app.helpers.lifespan_helpers import StartupService
-from app.services.todos.desk_mail_buckets import desk_bucketed_views
+from app.services.tasks.desk_mail_buckets import desk_bucketed_views
 from app.utils.concurrency import reset_captured_loop
 from shared.py.wide_events import spawn_logged_task
 from tests.helpers import captured_wide_event, last_await
@@ -42,8 +42,6 @@ _MOD = "app.core.provider_registration"
 # succeed so the only variable under test is the auto-initializer itself.
 _EAGER_ENTRYPOINTS = (
     "register_lazy_providers",
-    "init_reminder_service",
-    "init_workflow_service",
     "init_system_subtree",
     "load_integration_catalogue",
     "declare_outbound_topology_on_startup",
@@ -77,7 +75,7 @@ def auto_init_spy() -> Iterator[AsyncMock]:
         yield spy
 
 
-async def test_startup_installs_the_desk_bucketer_for_a_todo_runs_own_fetch(
+async def test_startup_installs_the_desk_bucketer_for_a_task_runs_own_fetch(
     auto_init_spy: AsyncMock,
 ) -> None:
     with patch(f"{_MOD}.install_fetched_mail_bucketer") as install:
@@ -198,8 +196,6 @@ class TestStartupRegistersTheBroadcastListener:
 
 _CLOSERS = (
     "close_postgresql_async",
-    "close_reminder_scheduler",
-    "close_workflow_scheduler",
     "close_checkpointer_manager",
     "close_mcp_client_pool",
     "close_langfuse",
@@ -210,8 +206,6 @@ _CLOSERS = (
 
 _CLOSER_SERVICE_NAMES = {
     "close_postgresql_async": "postgresql",
-    "close_reminder_scheduler": "reminder_scheduler",
-    "close_workflow_scheduler": "workflow_scheduler",
     "close_checkpointer_manager": "checkpointer_manager",
     "close_mcp_client_pool": "mcp_client_pool",
     "close_langfuse": "langfuse",
@@ -296,19 +290,19 @@ class TestServicesReady:
     ) -> None:
         monkeypatch.setattr(settings, "ENABLE_LAZY_LOADING", False)
         monkeypatch.setattr(provider_registration, "_background_tasks", [])
-        reminders_up = asyncio.Event()
+        subtree_up = asyncio.Event()
 
-        async def _slow_reminders() -> None:
-            await reminders_up.wait()
+        async def _slow_subtree() -> None:
+            await subtree_up.wait()
 
-        monkeypatch.setattr(provider_registration, "init_reminder_service", _slow_reminders)
+        monkeypatch.setattr(provider_registration, "init_system_subtree", _slow_subtree)
         monkeypatch.setattr(providers, "warmup_all", AsyncMock())
 
         services_ready = await unified_startup()
         await asyncio.sleep(0)
         assert not services_ready.is_set()
 
-        reminders_up.set()
+        subtree_up.set()
         await asyncio.wait_for(services_ready.wait(), timeout=1)
 
     async def test_a_blocking_boot_does_not_wait_for_the_app_tools_to_be_indexed(
@@ -359,7 +353,7 @@ class TestServicesReady:
         monkeypatch.setattr(provider_registration, "_background_tasks", [])
         monkeypatch.setattr(
             provider_registration,
-            "init_reminder_service",
+            "load_integration_catalogue",
             AsyncMock(side_effect=RuntimeError("down")),
         )
         warmup = AsyncMock()

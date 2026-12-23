@@ -12,9 +12,7 @@ import type {
   SupportRequestCreate,
   SupportRequestSubmissionResponse,
 } from "@gaia/shared/api/generated";
-import { getUserTimezone } from "@gaia/shared/api/timezone";
 import { normalizeCategoryName } from "@gaia/shared/icons";
-import type { TodoUpdate } from "@gaia/shared/types";
 import { useRouter } from "expo-router";
 import { Linking } from "react-native";
 import { toast } from "sonner-native";
@@ -33,10 +31,9 @@ export {
   useAddCommunityIntegration,
   useIntegrationPages,
 } from "./integrations";
-export { LinkPreview } from "./link-preview";
 export { McpApp } from "./mcp-app";
 export { notificationsApi, openUrl, useConfirm } from "./notifications";
-export { DraftEditor, useWorkflowEditor } from "./workflows";
+export { TasksCard } from "./tasks";
 export { toast, useIntegrations };
 
 export const calendarApi = {
@@ -96,12 +93,6 @@ export function useIntegrationLookup() {
     getIntegrationIconUrl: (id: string) => find(id)?.iconUrl,
   };
 }
-
-export async function updateTodo(id: string, updates: TodoUpdate) {
-  await api.put(`/todos/${encodeURIComponent(id)}`, updates);
-}
-
-export const useUserTimezone = () => getUserTimezone();
 
 /** A phone has no arrow keys to step with. */
 export function useArrowKeys(

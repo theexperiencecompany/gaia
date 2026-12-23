@@ -74,7 +74,7 @@ async def test_the_program_and_brief_go_to_the_bundle_on_stdin_and_its_verdict_c
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
-    sent = json.loads(process.communicate.await_args.args[0])
+    sent = json.loads(last_await(process.communicate).args[0])
     assert sent == {"program": "reply text", "brief": "the brief", "interactive": True}
 
 

@@ -11,7 +11,6 @@ MAX_SUGGESTED_FOR_LLM = 10
 # Caps for the integration discovery tools (find_integrations /
 # search_integration_tools) so a single call stays compact.
 MAX_INTEGRATION_SEARCH_RESULTS = 25
-MAX_INTEGRATION_TOOLS_FOR_LLM = 40
 
 # Sized well above the built-in catalog so only an unusual number of custom
 # integrations can truncate find_integrations at all.
@@ -56,6 +55,8 @@ MAX_USER_ADDED_TOOLKITS: Final = 20
 INTEGRATION_ACCOUNT_ID_PREFIX: Final = "acct_"
 # The trigger payload key GAIA stamps with the account an event arrived on (TriggerEventAccount).
 EVENT_ACCOUNT_ID_KEY: Final = "gaia_account_id"
+# The one it names the account with, when the user has several of the app.
+EVENT_ACCOUNT_KEY: Final = "gaia_account"
 # One page of a user's Composio accounts; covers every provider's accounts at the cap.
 COMPOSIO_ACCOUNT_LIST_LIMIT: Final = 100
 # Composio's maximum page size for listing a project's auth configs.
@@ -143,9 +144,6 @@ class AccountConnectOutcome(StrEnum):
 # Integration managed_by provider identifiers
 MANAGED_BY_MCP = "mcp"
 MANAGED_BY_COMPOSIO = "composio"
-# Internal integrations (todos, reminders, skills) are always available and
-# never require the user to connect anything.
-MANAGED_BY_INTERNAL = "internal"
 
 # Known integration IDs
 GMAIL_INTEGRATION_ID = "gmail"

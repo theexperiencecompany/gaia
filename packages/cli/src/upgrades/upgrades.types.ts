@@ -17,6 +17,11 @@ export interface UpgradeStep {
   id: string;
   /** What it does, as its progress line. */
   label: string;
+  /**
+   * It readies the database's tables itself, as an older release had them, so it
+   * runs before this release changes them.
+   */
+  runsBeforeSchema?: true;
   /** A cheap probe: whether this install's data still needs the step; never asked once applied. */
   needed: (install: UpgradeInstall) => Promise<boolean>;
   /** Do the work; a rerun after a partial run must be safe. */

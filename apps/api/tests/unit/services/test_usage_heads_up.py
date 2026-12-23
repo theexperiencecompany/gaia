@@ -17,9 +17,9 @@ from app.constants.llm import MONTHLY_BUDGET_TTL_SECONDS
 from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
 from app.models.notification.notification_models import NotificationSourceEnum
-from app.models.tell_models import AllowanceNotice, AllowanceState, Tell
+from app.models.tell_models import AllowanceNotice, AllowanceState
 from app.services import usage_heads_up
-from app.services.usage_heads_up import notify_monthly_heads_up_once, notify_tracked_todos_paused
+from app.services.usage_heads_up import notify_monthly_heads_up_once, tasks_paused_notice
 from app.utils.timezone import Timezone
 from tests.helpers import disconnect_pool, last_await
 
@@ -111,41 +111,30 @@ class TestMonthlyHeadsUp:
 
 
 @pytest.mark.unit
-class TestTrackedTodosPaused:
+class TestTasksPaused:
     """The notice a capped user gets when a scheduled run waits for the reset."""
 
     MELBOURNE = Timezone.parse("Australia/Melbourne")
     # Midnight on December 3 in Melbourne, still December 2 in UTC.
     RESET = datetime(2099, 12, 2, 13, 0, tzinfo=UTC)
 
-    async def _sent(self, user_id: str, reset_at: datetime) -> Tell:
-        notify = AsyncMock()
-        with patch.object(usage_heads_up, "tell_user", notify):
-            await notify_tracked_todos_paused(user_id, reset_at, self.MELBOURNE)
-        return last_await(notify).args[0]
+    def test_it_names_the_reset_day_in_the_users_zone(self) -> None:
+        notice = tasks_paused_notice(USER, self.RESET, self.MELBOURNE)
 
-    async def test_names_the_reset_day_in_the_users_zone(self) -> None:
-        request = await self._sent(USER, self.RESET)
-
-        assert request.user_id == USER
-        assert request.source == NotificationSourceEnum.USAGE_LIMIT
-        assert request.facts == (
+        assert (notice.user_id, notice.source) == (USER, NotificationSourceEnum.USAGE_LIMIT)
+        assert notice.facts == (
             AllowanceNotice(
-                state=AllowanceState.TODOS_PAUSED,
-                resets_on="December 3",
-                pauses=("tracked todos",),
+                state=AllowanceState.TASKS_PAUSED, resets_on="December 3", pauses=("tasks",)
             ),
         )
 
-    async def test_one_id_per_user_and_reset_so_a_repeat_sends_nothing(self) -> None:
-        same = await self._sent(USER, self.RESET)
-        again = await self._sent(USER, self.RESET.astimezone(self.MELBOURNE.tzinfo))
-        other_user = await self._sent("u2", self.RESET)
-        next_window = await self._sent(USER, self.RESET + timedelta(days=31))
-
-        # Its own kind, so it never collides with another notice keyed on the same reset.
-        assert same.id == str(
-            uuid5(NAMESPACE_URL, f"gaia-notification:{USER}:todos_paused:4099899600:")
+    def test_one_id_per_user_and_reset_so_a_repeat_sends_nothing(self) -> None:
+        same = tasks_paused_notice(USER, self.RESET, self.MELBOURNE)
+        again = tasks_paused_notice(
+            USER, self.RESET.astimezone(self.MELBOURNE.tzinfo), self.MELBOURNE
         )
+        other_user = tasks_paused_notice("u2", self.RESET, self.MELBOURNE)
+        next_window = tasks_paused_notice(USER, self.RESET + timedelta(days=31), self.MELBOURNE)
+
         assert same.id == again.id
         assert len({same.id, other_user.id, next_window.id}) == 3

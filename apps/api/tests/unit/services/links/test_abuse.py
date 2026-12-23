@@ -182,7 +182,7 @@ class TestReport:
     ) -> None:
         await _report(_link(), reporter_id=None)
 
-        (stored,) = seams.reports.add.await_args.args
+        (stored,) = last_await(seams.reports.add).args
         assert (
             stored.slug,
             stored.reason,
@@ -222,7 +222,7 @@ class TestReport:
         await _report(_link())
 
         seams.users.get.assert_awaited_once_with("reporter-1")
-        assert seams.reports.add.await_args.args[0].trusted is trusted
+        assert last_await(seams.reports.add).args[0].trusted is trusted
 
     async def test_a_repeat_report_from_the_same_reporter_changes_nothing(
         self, seams: Seams
@@ -394,7 +394,7 @@ class TestReportCounts:
         )
         with time_machine.travel(now, tick=False):
             await _report(_link())
-        assert seams.reports.add.await_args.args[0].trusted is True
+        assert last_await(seams.reports.add).args[0].trusted is True
 
     async def test_each_count_is_read_for_the_reported_link(self, seams: Seams) -> None:
         seams.users.get.return_value = FRESH

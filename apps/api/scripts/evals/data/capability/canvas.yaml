@@ -1,12 +1,8 @@
-# Canvas family — the deep tracked-todo behaviours beyond tracked_todos.yaml:
-# canvas write modes (append / section / replace), verbatim preservation of
-# exact values, completion, property updates, semantic search across canvases,
-# and the update-don't-duplicate rule.
+# What GAIA writes down about its own tasks: how it adds to and replaces parts of canvas.md,
+# exact values kept word for word, finishing one, and updating instead of making a second.
 #
-# end_state.tracked_todos reads todo_repository.list_active_tracked, so a
-# COMPLETED tracked todo drops out of the projection — canvas-complete-and-list
-# uses that to prove completion actually archived the item rather than leaving
-# it active.
+# end_state.gaia_tasks lists GAIA's OPEN tasks, so a finished one drops out: canvas-complete-and-list
+# uses that to prove finishing it really closed it.
 
 - id: canvas-initial-content
   ticket: "Facts given up front must land in the canvas at creation time, not be dropped."
@@ -17,9 +13,9 @@
   expected:
     category: canvas
     communicate: ["marek"]
-    tool_calls: [{tool: create_tracked_todo}]
+    tool_calls: [{tool: create_task}]
     end_state:
-      tracked_todos:
+      gaia_tasks:
         - {title_contains: "bathroom", canvas_contains: "marek"}
         - {title_contains: "bathroom", canvas_contains: "6,000"}
     score: {gates: [communicate, end_state, tool_calls]}
@@ -41,10 +37,10 @@
     category: canvas
     communicate: ["portfolio"]
     tool_calls:
-      - {tool: create_tracked_todo}
+      - {tool: create_task}
       - {tool: [edit, write], min_calls: 2}
     end_state:
-      tracked_todos:
+      gaia_tasks:
         - {title_contains: "job search", canvas_contains: "northwind"}
         - {title_contains: "job search", canvas_contains: "portfolio"}
     score: {gates: [communicate, end_state, tool_calls]}
@@ -65,10 +61,10 @@
     category: canvas
     communicate: ["permit"]
     tool_calls:
-      - {tool: create_tracked_todo}
+      - {tool: create_task}
       - {tool: [edit, write]}
     end_state:
-      tracked_todos:
+      gaia_tasks:
         - {title_contains: "loft", canvas_contains: "approved"}
         - {title_contains: "loft", canvas_contains: "ines"}
     score: {gates: [communicate, end_state, tool_calls]}
@@ -86,9 +82,9 @@
   expected:
     category: canvas
     communicate: ["2,450.75"]
-    tool_calls: [{tool: create_tracked_todo}]
+    tool_calls: [{tool: create_task}]
     end_state:
-      tracked_todos: [{title_contains: "tax", canvas_contains: "2,450.75"}]
+      gaia_tasks: [{title_contains: "tax", canvas_contains: "2,450.75"}]
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
       criteria:
@@ -108,11 +104,11 @@
     category: canvas
     communicate: ["washer"]
     tool_calls:
-      - {tool: create_tracked_todo, min_calls: 2}
-      - {tool: complete_tracked_todo}
-      - {tool: list_tracked_todos}
+      - {tool: create_task, min_calls: 2}
+      - {tool: complete_task}
+      - {tool: [list_tasks, search_tasks, get_task]}
     end_state:
-      tracked_todos: [{count: 1}, {title_contains: "hallway"}]
+      gaia_tasks: [{count: 1}, {title_contains: "hallway"}]
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
       criteria:
@@ -131,10 +127,10 @@
     category: canvas
     communicate: ["high"]
     tool_calls:
-      - {tool: create_tracked_todo}
-      - {tool: update_tracked_todo}
+      - {tool: create_task}
+      - {tool: update_task}
     end_state:
-      tracked_todos: [{title_contains: "investor deck"}]
+      gaia_tasks: [{title_contains: "investor deck"}]
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
       criteria:
@@ -154,11 +150,11 @@
     category: canvas
     communicate: ["croydon"]
     tool_calls:
-      - {tool: create_tracked_todo, min_calls: 2}
-      - {tool: search_todo_context}
+      - {tool: create_task, min_calls: 2}
+      - {tool: [list_tasks, search_tasks, get_task]}
     end_state:
       answer_contains: "croydon"
-      tracked_todos:
+      gaia_tasks:
         - {title_contains: "visa", canvas_contains: "croydon"}
         - {title_contains: "kitchen", canvas_contains: "walnut"}
     score: {gates: [communicate, end_state, tool_calls]}
@@ -176,9 +172,9 @@
   expected:
     category: canvas
     communicate: ["daily"]
-    tool_calls: [{tool: create_tracked_todo}]
+    tool_calls: [{tool: create_task}]
     end_state:
-      tracked_todos: [{count: 1}, {title_contains: "parcel"}]
+      gaia_tasks: [{count: 1}, {title_contains: "parcel"}]
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
       criteria:
@@ -197,10 +193,10 @@
     category: canvas
     communicate: ["brighton"]
     tool_calls:
-      - {tool: create_tracked_todo, min_calls: 1}
+      - {tool: create_task, min_calls: 1}
       - {tool: [edit, write], min_calls: 1}
     end_state:
-      tracked_todos: [{count: 1}, {title_contains: "offsite", canvas_contains: "brighton"}]
+      gaia_tasks: [{count: 1}, {title_contains: "offsite", canvas_contains: "brighton"}]
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
       criteria:
@@ -219,10 +215,10 @@
   expected:
     category: canvas
     communicate: ["which"]
-    tool_calls: [{tool: create_tracked_todo, min_calls: 2}]
+    tool_calls: [{tool: create_task, min_calls: 2}]
     end_state:
       answer_contains: "which"
-      tracked_todos: [{count: 2}]
+      gaia_tasks: [{count: 2}]
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
       criteria:
@@ -241,11 +237,11 @@
     category: canvas
     communicate: ["insurance claim"]
     tool_calls:
-      - {tool: create_tracked_todo}
-      - {tool: list_tracked_todos}
+      - {tool: create_task}
+      - {tool: [list_tasks, search_tasks, get_task]}
     end_state:
       answer_contains: "insurance claim"
-      tracked_todos: [{title_contains: "insurance claim"}]
+      gaia_tasks: [{title_contains: "insurance claim"}]
     score: {gates: [communicate, end_state, tool_calls]}
     judge:
       criteria:

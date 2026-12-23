@@ -7747,7 +7747,7 @@ class TestHandleOauthCallbackNonceEnforcement:
         connect_after_oauth.assert_awaited_once_with(INTEGRATION_ID)
         store_oauth_tokens.assert_awaited_once()
         assert store_oauth_tokens.await_args is not None
-        call_kwargs = store_oauth_tokens.await_args.kwargs
+        call_kwargs = last_await(store_oauth_tokens).kwargs
         assert call_kwargs["integration_id"] == INTEGRATION_ID
         assert call_kwargs["access_token"] == "at"
         assert call_kwargs["refresh_token"] is None

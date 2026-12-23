@@ -102,7 +102,7 @@ def desk_bucket(answers: Mapping[Judgment, float], *, conversation: bool) -> Des
 def _act_or_fyi(bands: Mapping[Judgment, Band]) -> DeskBucket | None:
     """Return act for an issue a person reports; for an automated one, only when it asks by a deadline or for a person.
 
-    A security alert, a billing or system notice that names neither is a briefing line, never a todo.
+    A security alert, a billing or system notice that names neither is a briefing line, never a task.
     """
     deadline = bands.get(Judgment.NAMES_DEADLINE_OR_PERSON)
     # Answers JEV gave before it was asked about a deadline (a kept or recorded verdict) stay act.

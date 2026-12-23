@@ -10,19 +10,12 @@ from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.user_integrations import user_integration_repository
-from app.db.repositories.workflows import workflow_repository
 from app.db.vector.public_integration_store import search_public_integrations
 from app.helpers.integration_helpers import (
     format_public_integration_response,
     parse_integration_slug,
 )
 from app.helpers.slug_helpers import generate_integration_slug
-from app.models.workflow_models import (
-    PublicWorkflowCard,
-    PublicWorkflowsResponse,
-    public_workflow_steps,
-)
-from app.schemas.errors import error_responses
 from app.schemas.integrations.requests import ConnectIntegrationRequest
 from app.schemas.integrations.responses import (
     AddIntegrationResponse,
@@ -37,8 +30,6 @@ from app.services.integrations.integration_connection_service import (
 )
 from app.services.integrations.user_integrations import add_user_integration
 from app.services.mcp.mcp_tools_service import get_integration_tools
-from app.services.workflow.service import ensure_public_workflow_slug
-from app.utils.creator import format_creator
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.integrations import IntegrationConnected
 from shared.py.wide_events import log
@@ -278,63 +269,3 @@ async def search_integrations(q: str) -> SearchIntegrationsResponse:
             error=str(e),
         )
         raise HTTPException(status_code=500, detail="Failed to search integrations") from e
-
-
-@router.get(
-    "/public/{identifier}/workflows",
-    responses=error_responses(
-        {
-            500: "Failed to fetch related workflows",
-        }
-    ),
-)
-async def get_related_workflows(
-    identifier: str,
-    limit: int = 10,
-    offset: int = 0,
-) -> PublicWorkflowsResponse:
-    """Get public community workflows related to an integration by identifier (slug or native ID)."""
-    try:
-        log.set(operation="get_related_workflows", integration_id=identifier)
-
-        # Normalize limit/offset
-        limit = max(1, min(limit, 50))
-        offset = max(0, offset)
-
-        # Mix featured (is_explore) and community (is_public) workflows that use
-        # this integration, most-run first. The repository regex-escapes the
-        # identifier so it matches literally (ReDoS / injection guard).
-        rows = await workflow_repository.find_public_by_step_category(
-            identifier, limit=limit, offset=offset
-        )
-        total = await workflow_repository.count_public_by_step_category(identifier)
-
-        for row in rows:
-            await ensure_public_workflow_slug(row)
-        formatted_workflows = [
-            PublicWorkflowCard(
-                id=row.id,
-                title=row.title,
-                description=row.description,
-                slug=row.public_slug,
-                prompt=row.prompt,
-                steps=public_workflow_steps(row),
-                total_executions=row.total_executions,
-                created_at=row.created_at,
-                creator=format_creator(row),
-            )
-            for row in rows
-        ]
-
-        log.set(result_count=len(formatted_workflows))
-        log.set(outcome="success")
-        return PublicWorkflowsResponse(workflows=formatted_workflows, total=total)
-
-    except Exception as e:
-        log.error(
-            f"{LogTag.INTEGRATION} Error fetching related workflows",
-            identifier=identifier,
-            error_type=type(e).__name__,
-            error=str(e),
-        )
-        raise HTTPException(status_code=500, detail="Failed to fetch related workflows") from e

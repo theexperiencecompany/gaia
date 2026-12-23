@@ -166,7 +166,7 @@ class TestSubagentMiddlewareInit:
                 config=_make_spawn_config(),
             )
 
-        assert mw._spawn_graph_provider.await_args.kwargs["registry"] == {}
+        assert last_await(mw._spawn_graph_provider).kwargs["registry"] == {}
 
     def test_excluded_tools_include_spawn_subagent(self):
         mw = _make_middleware(excluded_tool_names={"some_tool"})
@@ -315,7 +315,7 @@ class TestSpawnSubagentTool:
                 config=_make_spawn_config(conversation_id="conv-9"),
             )
 
-        ctx = h.execute.await_args.kwargs["ctx"]
+        ctx = last_await(h.execute).kwargs["ctx"]
         assert ctx.config["configurable"]["thread_id"] == "spawn_conv-9_call_abc"
         assert ctx.initial_state["selected_tool_ids"] == []
 
@@ -336,7 +336,7 @@ class TestSpawnToolInheritance:
 
         # Orchestration tools drop; the integration tools carry over.
         assert ctx.initial_state["selected_tool_ids"] == ["gmail_send", "read"]
-        runtime = mw._spawn_graph_provider.await_args.kwargs["runtime"]
+        runtime = last_await(mw._spawn_graph_provider).kwargs["runtime"]
         assert "gmail_send" in runtime.initial_tool_names
         assert "handoff" not in runtime.initial_tool_names
 
@@ -352,7 +352,7 @@ class TestSpawnToolInheritance:
             )
 
         assert ctx.initial_state["selected_tool_ids"] == []
-        runtime = mw._spawn_graph_provider.await_args.kwargs["runtime"]
+        runtime = last_await(mw._spawn_graph_provider).kwargs["runtime"]
         assert "gmail_send" not in runtime.initial_tool_names
 
 
@@ -693,7 +693,7 @@ class TestSpawnRunsInTheBackgroundByDefault:
         start.assert_called_once()
         # Nothing ran inside the executor's tool call: the run belongs to the task.
         h.execute.assert_not_awaited()
-        assert h.registry.claim.await_args.args[0].subagent_thread_id == "spawn_conv-1_call_bg"
+        assert last_await(h.registry.claim).args[0].subagent_thread_id == "spawn_conv-1_call_bg"
 
     async def test_background_false_waits_and_returns_the_result(self):
         mw = _ready_middleware()

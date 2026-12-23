@@ -28,7 +28,7 @@ from shared.py.analytics.catalog.integrations import (
     IntegrationToolkitEnabled,
 )
 from tests.conftest import FAKE_USER
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 from tests.integration.endpoints.conftest import API, FAKE_USER_ID
 
 TOOLKITS = f"{API}/composio/toolkits"
@@ -125,7 +125,7 @@ async def test_enabling_a_catalog_toolkit_makes_it_an_integration_users_can_conn
     assert (entry["status"], entry["set_up"]) == ("enabled", True)
     item = next(i for i in build_integrations_config().integrations if i.id == "attio")
     assert (item.managed_by, item.origin) == ("composio", "instance")
-    [[registered]] = composio.register_platform.await_args.args
+    [[registered]] = last_await(composio.register_platform).args
     assert registered.id == "attio"
     assert captured == [
         IntegrationToolkitEnabled(toolkit="attio", origin="instance", composio_managed=True)

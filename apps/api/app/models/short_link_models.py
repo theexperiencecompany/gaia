@@ -60,7 +60,7 @@ WorkspaceFileTargetType = Literal[ShortLinkTargetType.WORKSPACE_FILE]
 
 
 class RecordTarget(BaseModel):
-    """A target that is one of the owner's stored records (a todo, brief, workflow run or artifact), by id."""
+    """A target that is one of the owner's stored records (a task, brief, task run or artifact), by id."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -304,7 +304,7 @@ class _PublicView(BaseModel):
 
 
 class PublicTodoDeliverable(_PublicView):
-    """A tracked todo's result: its title and the deliverable facet of its
+    """A task's result: its title and the deliverable facet of its
     canvas (``canvas_markdown.deliverable_markdown``), never the working sections."""
 
     target_type: Literal[ShortLinkTargetType.TODO_DELIVERABLE]
@@ -345,7 +345,7 @@ class PublicWorkspaceFile(_PublicView):
 
 
 class PublicWorkflowRun(_PublicView):
-    """One workflow execution's outcome."""
+    """One task run's outcome."""
 
     target_type: Literal[ShortLinkTargetType.WORKFLOW_RUN]
     workflow_title: str

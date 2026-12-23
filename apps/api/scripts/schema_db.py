@@ -37,50 +37,10 @@ from app.db.role_timeouts import LOGIN_ROLE, RoleSettings, role_timeout_statemen
 from app.db.schema_migrations import validate_constraints
 from app.db.tables.connected_apps import (
     ConnectedAppClientRow,
-    ConnectedAppCredentialRow,
-    ConnectedAppGrantRow,
 )
-from app.db.tables.outbox import OutboxRow
 from app.db.tables.release import UpgradeStepRow
 
 LOCAL_SERVER = "postgresql://postgres:postgres@localhost:5432/gaia"  # pragma: allowlist secret
-#: Tables Alembic owns that never lived in Mongo, so they carry no rollback change log.
-NATIVE_TABLES = frozenset(
-    {
-        "alembic_version",
-        "row_changes",
-        "deploy_steps",
-        UpgradeStepRow.__tablename__,
-        # Pending effects are sends, not user data; a rollback drops what has not run.
-        OutboxRow.__tablename__,
-        ConnectedAppGrantRow.__tablename__,
-        ConnectedAppCredentialRow.__tablename__,
-        ConnectedAppClientRow.__tablename__,
-        "mcp_credentials",
-        "bridge_devices",
-        "bridge_device_mcp_servers",
-        "memories",
-        "memory_entities",
-        "memory_entity_links",
-        "memory_graph_edges",
-        "memory_episodes",
-        "memory_documents",
-        # Embeddings: rebuilt from their source rows by the vector catch-up, never exported back.
-        "memory_embeddings",
-        "memory_episode_embeddings",
-        "memory_episode_entries",
-        # Chat-set brief rules, added after the move to Postgres.
-        "brief_app_preferences",
-        "mobile_devices",
-        "memory_conversation_chunks",
-        "todo_embeddings",
-        "canvas_embeddings",
-        "document_embeddings",
-        "catalog_embeddings",
-        "public_integration_embeddings",
-    }
-)
-ROLLBACK_TRIGGER = "rollback_log_change"
 TOUCH_TRIGGER = "touch_updated_at"
 
 #: Tables no user owns, so they are not reached from users by a cascading key.
@@ -114,6 +74,7 @@ FLOAT_COLUMNS = frozenset(
     {
         "memories.importance",
         # a classifier's probability, compared against a threshold and never summed
+        "task_trigger_skips.certainty",
         "todo_watch_gate_skips.certainty",
         "workflow_gate_skips.certainty",
     }
@@ -123,6 +84,9 @@ PG_INDEX_HEALTH = Path(__file__).resolve().parent / "pg_index_health"
 #: pg-index-health findings that are deliberate, each as it prints up to its volatile part (an
 #: index size), with the reason.
 PG_INDEX_HEALTH_EXEMPT: dict[str, str] = {
+    "columns_with_nullable_boolean: task_triggers | False | boolean | needs_live": (
+        "Derived: true while a time is scheduled, else NULL, which is how the key to a live task is skipped"
+    ),
     "columns_with_nullable_boolean: briefings | False | boolean | delivery_push": (
         "NULL is a brief with no delivery plan; the delivery_whole CHECK ties it to the plan's other members"
     ),
@@ -167,11 +131,20 @@ PG_INDEX_HEALTH_EXEMPT: dict[str, str] = {
     "unique_indexes_with_nullable_columns: short_links | ix_short_links_user_id_target_briefing_id": (
         "The partial index's rows set target_briefing_id: one live link per briefing"
     ),
-    "unique_indexes_with_nullable_columns: short_links | ix_short_links_user_id_target_execution_id": (
-        "The partial index's rows set target_execution_id: one live link per execution"
+    "unique_indexes_with_nullable_columns: short_links | ix_short_links_user_id_target_task_run_id": (
+        "The partial index's rows set target_task_run_id: one live link per run"
     ),
-    "unique_indexes_with_nullable_columns: short_links | ix_short_links_user_id_target_todo_id": (
-        "The partial index's rows set target_todo_id: one live link per todo"
+    "unique_indexes_with_nullable_columns: short_links | ix_short_links_user_id_target_task_id": (
+        "The partial index's rows set target_task_id: one live link per task"
+    ),
+    "unique_indexes_with_nullable_columns: task_events | task_events_trigger_id_event_key_key": (
+        "NULL is the user's answer, which no trigger brought; uq_task_events_answer keys those by task"
+    ),
+    "unique_indexes_with_nullable_columns: task_templates | task_templates_slug_key": (
+        "Only a published template has a slug; GAIA's own have none, and two of them must not collide"
+    ),
+    "unique_indexes_with_nullable_columns: tasks | uq_tasks_open_external_ref": (
+        "The partial index's rows have an external_ref_id, and the external_ref_whole CHECK sets the source too"
     ),
     "unique_indexes_with_nullable_columns: todos | ix_todos_user_id_external_ref_open": (
         "The partial index's rows have an external_ref_id, and the external_ref_whole CHECK sets the source too"
@@ -445,16 +418,10 @@ def violations(conn: psycopg.Connection[TupleRow]) -> list[str]:
     ]
     problems += pg_index_health(conn)
     tables = conn.execute(TRIGGERS_BY_TABLE).fetchall()
-    problems += [
-        f"{table}: exempt as native but no such table"
-        for table in sorted(NATIVE_TABLES - {table for table, _, _ in tables})
-    ]
     for table, triggers, has_updated_at in tables:
         present = set(triggers or ())
         if has_updated_at and TOUCH_TRIGGER not in present:
             problems.append(f"{table}: updated_at without the {TOUCH_TRIGGER} trigger")
-        if table not in NATIVE_TABLES and ROLLBACK_TRIGGER not in present:
-            problems.append(f"{table}: missing the {ROLLBACK_TRIGGER} trigger")
     return problems
 
 

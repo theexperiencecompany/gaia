@@ -124,7 +124,7 @@ class TestWhatTheQuietNoteIsTold:
     def test_overdue_todos_are_counted(self, clock: UserClock) -> None:
         lines = quiet_fact_lines(_DAILY, QuietFacts(calendar=None, overdue=70), clock)
 
-        assert lines[-1] == "70 of their own todos are past due."
+        assert lines[-1] == "70 of their own tasks are past due."
 
     @pytest.mark.parametrize(
         ("edition_day", "line"),

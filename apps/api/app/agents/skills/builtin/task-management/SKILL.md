@@ -1,6 +1,6 @@
 ---
 name: task-management
-description: Manage and create tasks across various integrations (Gaia Todos, Todoist, Google Tasks, Asana, ClickUp, Linear, Trello, etc.)
+description: Manage and create tasks across various integrations (GAIA's Tasks page, Todoist, Google Tasks, Asana, ClickUp, Linear, Trello, etc.)
 target: executor
 ---
 
@@ -18,7 +18,7 @@ target: executor
    - If there are multiple task integrations connected and it is still ambiguous, **ask the user for clarification** on which task app to use, and ask if they want to save it as their default in memory.
 2. **Supported Integrations:**
    Look for operations related to the following connected tool spaces (refer to oauth_config integrations):
-   - `todos` (Gaia Todos built-in)
+   - GAIA's own Tasks page (`create_task`, `list_tasks`: built in, nothing to connect; the default when no other app is connected or named)
    - `todoist`
    - `googletasks`
    - `asana`

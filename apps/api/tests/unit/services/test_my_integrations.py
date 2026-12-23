@@ -34,6 +34,7 @@ from app.services.integrations import my_integrations
 from app.services.integrations.my_integrations import get_integration_tools, get_my_integrations
 from app.utils.errors import AppError
 from tests.factories import make_oauth_integration
+from tests.helpers import last_await
 
 _MOD = "app.services.integrations.my_integrations"
 USER_ID = "507f1f77bcf86cd799439011"
@@ -657,7 +658,7 @@ class TestGetIntegrationTools:
 
         await get_integration_tools("custom-tool", USER_ID)
 
-        assert mock_deps.tools.await_args.args[0] == "custom-tool"
+        assert last_await(mock_deps.tools).args[0] == "custom-tool"
         mock_deps.has.assert_awaited_once_with(resolved, USER_ID)
 
     async def test_own_custom_integration_readable(self, mock_deps: SimpleNamespace) -> None:

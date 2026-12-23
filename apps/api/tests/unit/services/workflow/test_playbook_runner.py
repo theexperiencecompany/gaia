@@ -35,7 +35,7 @@ from app.agents.middleware.factory import (
     ContextOptions,
     create_middleware_stack as real_create_middleware_stack,
 )
-from app.agents.prompts.playbook_prompts import PLAYBOOK_ASK_ELEMENT, WORKFLOW_RESULT_LAYOUT
+from app.agents.prompts.playbook_prompts import PLAYBOOK_ASK_ELEMENT, TASK_RESULT_LAYOUT
 from app.agents.tools.core.registry import ToolRegistry
 from app.agents.tools.execute.effect_claims import StoredEffect, doc_create_key
 from app.agents.tools.execute.resolver import ResolvedTool
@@ -192,9 +192,9 @@ def _playbook(steps: Sequence[ToolStep | ForEachStep]) -> PlaybookDocument:
     return PlaybookDocument(
         description="Mail the day's agenda",
         steps=list(steps),
-        workflow_id="wf_1",
+        task_id="wf_1",
         user_id=USER_ID,
-        workflow_hash="hash_1",
+        task_hash="hash_1",
         created_at=datetime.now(UTC),
         updated_at=datetime.now(UTC),
     )
@@ -288,7 +288,7 @@ async def _run(
     with (
         patch(f"{MODULE}.get_tool_registry", AsyncMock(return_value=registry)),
         patch(
-            f"{MODULE}.workflow_executions_repository.find_recent_with_trace",
+            f"{MODULE}.task_run_repository.recent_with_trace",
             find_previous or AsyncMock(return_value=[]),
         ),
         # The test cares how many model calls happen and what they return, not
@@ -631,7 +631,7 @@ async def test_a_step_that_raises_is_logged_with_its_error_type() -> None:
     )
     assert log.exception.call_args.kwargs == {
         "playbook_id": playbook.playbook_id,
-        "workflow_id": "wf_1",
+        "task_id": "wf_1",
         "tool_name": "list_events",
         "error_type": "RuntimeError",
     }
@@ -670,7 +670,7 @@ async def test_a_narration_that_raises_after_every_step_is_still_a_completed_run
     assert log.exception.call_args.args == (f"{LogTag.WORKFLOW} Playbook model call raised",)
     assert log.exception.call_args.kwargs == {
         "playbook_id": playbook.playbook_id,
-        "workflow_id": "wf_1",
+        "task_id": "wf_1",
         "call": "narration",
         "error_type": "TimeoutError",
     }
@@ -883,7 +883,7 @@ class TestNarrationCall:
 
         assert result.ok is True, result.failure
         prompt = _result_prompt(llm)
-        assert _prompt_block(prompt, "layout") == WORKFLOW_RESULT_LAYOUT
+        assert _prompt_block(prompt, "layout") == TASK_RESULT_LAYOUT
         assert "no headings" not in prompt
 
     async def test_instructions_about_layout_reach_the_writer_ahead_of_the_default_guide(
@@ -977,7 +977,7 @@ class TestNarrationCall:
         assert "wrote nothing for some slots" in log.warning.call_args.args[0]
         assert log.warning.call_args.kwargs["missing_asks"] == ["mail.body"]
         assert log.warning.call_args.kwargs["playbook_id"] == playbook.playbook_id
-        assert log.warning.call_args.kwargs["workflow_id"] == "wf_1"
+        assert log.warning.call_args.kwargs["task_id"] == "wf_1"
 
 
 # --- what the run is given to resolve against ------------------------------
@@ -998,8 +998,8 @@ class TestRunContext:
         previous = MagicMock()
         previous.trace = [RecordedCall(tool_name="list_events", result_digest='{"count": 7}')]
 
-        async def find_recent(workflow_id: str, user_id: str, *, limit: int) -> list[MagicMock]:
-            return [previous] if (workflow_id, user_id) == ("wf_1", USER_ID) else []
+        async def find_recent(task_id: str, user_id: str, *, limit: int) -> list[MagicMock]:
+            return [previous] if (task_id, user_id) == ("wf_1", USER_ID) else []
 
         playbook = _playbook(
             [
@@ -1516,7 +1516,7 @@ class TestTrace:
         )
         assert log.exception.call_args.kwargs == {
             "playbook_id": playbook.playbook_id,
-            "workflow_id": "wf_1",
+            "task_id": "wf_1",
             "tool_name": "send_email",
             "error_type": "ValidationError",
         }
@@ -3627,7 +3627,7 @@ class TestCallStepDocGuard:
         account.id = "ca_1"
         account.connected_account_id = "conn_1"
         record.accounts = [account]
-        run = _guard_run({"stream_id": "s1", "user_id": USER_ID, "workflow_id": "wf_1"})
+        run = _guard_run({"stream_id": "s1", "user_id": USER_ID, "active_task_id": "wf_1"})
 
         with (
             patch(f"{MODULE}.user_integration_repository") as repo,
@@ -3652,7 +3652,7 @@ class TestCallStepDocGuard:
         prior = StoredEffect.model_construct(
             resolved_name=_DOC_TOOL_NAME, output={"ref": _Ref()}, account="Personal"
         )
-        run = _guard_run({"stream_id": "s1", "user_id": USER_ID, "workflow_id": "wf_1"})
+        run = _guard_run({"stream_id": "s1", "user_id": USER_ID, "active_task_id": "wf_1"})
 
         with (
             patch(
@@ -3673,7 +3673,7 @@ class TestCallStepDocGuard:
         replay.assert_not_awaited()
 
     async def test_a_successful_create_is_kept_with_its_parsed_output(self) -> None:
-        run = _guard_run({"stream_id": "s1", "user_id": USER_ID, "workflow_id": "wf_1"})
+        run = _guard_run({"stream_id": "s1", "user_id": USER_ID, "active_task_id": "wf_1"})
         message = ToolMessage(
             content='{"document_id": "doc_9"}', tool_call_id="t1", status="success"
         )
@@ -3694,7 +3694,7 @@ class TestCallStepDocGuard:
         assert effect.resolved_name == _DOC_TOOL_NAME
 
     async def test_an_errored_create_is_not_kept(self) -> None:
-        run = _guard_run({"stream_id": "s1", "user_id": USER_ID, "workflow_id": "wf_1"})
+        run = _guard_run({"stream_id": "s1", "user_id": USER_ID, "active_task_id": "wf_1"})
         message = ToolMessage(content="boom", tool_call_id="t1", status="error")
 
         with (
@@ -3707,7 +3707,7 @@ class TestCallStepDocGuard:
         keep.assert_not_awaited()
 
     async def test_a_failure_envelope_is_not_kept_as_a_create(self) -> None:
-        run = _guard_run({"stream_id": "s1", "user_id": USER_ID, "workflow_id": "wf_1"})
+        run = _guard_run({"stream_id": "s1", "user_id": USER_ID, "active_task_id": "wf_1"})
         message = ToolMessage(
             content='{"successful": false, "error": null, "data": null}',
             tool_call_id="t1",
@@ -3727,7 +3727,7 @@ class TestCallStepDocGuard:
         keep.assert_not_awaited()
 
     async def test_a_keep_failure_is_a_reported_step_not_a_lost_trace(self) -> None:
-        run = _guard_run({"stream_id": "s1", "user_id": USER_ID, "workflow_id": "wf_1"})
+        run = _guard_run({"stream_id": "s1", "user_id": USER_ID, "active_task_id": "wf_1"})
         message = ToolMessage(
             content='{"document_id": "doc_9"}', tool_call_id="t1", status="success"
         )
@@ -3751,7 +3751,7 @@ class TestCallStepDocGuard:
         assert "could not be kept" in answered.reason
 
     async def test_a_lookup_failure_is_a_reported_step_not_a_raise(self) -> None:
-        run = _guard_run({"stream_id": "s1", "user_id": USER_ID, "workflow_id": "wf_1"})
+        run = _guard_run({"stream_id": "s1", "user_id": USER_ID, "active_task_id": "wf_1"})
 
         with (
             patch(
@@ -3772,7 +3772,7 @@ class TestCallStepDocGuard:
         replay.assert_not_awaited()
 
     async def test_a_non_doc_tool_never_looks_up_or_keeps(self) -> None:
-        run = _guard_run({"stream_id": "s1", "user_id": USER_ID, "workflow_id": "wf_1"})
+        run = _guard_run({"stream_id": "s1", "user_id": USER_ID, "active_task_id": "wf_1"})
         message = ToolMessage(content="sent", tool_call_id="t1", status="success")
         step = ToolStep(id="mail", tool="send_email", args={"to": "a@x.com"})
         call = _StepCall(step=step, position=1, tool_name="send_email", args={"to": "a@x.com"})
@@ -3802,7 +3802,7 @@ class TestCallStepDocGuard:
         keep.assert_not_awaited()
 
     async def test_no_user_means_no_lookup(self) -> None:
-        run = _guard_run({"stream_id": "s1", "workflow_id": "wf_1"})
+        run = _guard_run({"stream_id": "s1", "active_task_id": "wf_1"})
         message = ToolMessage(content='{"document_id": "d"}', tool_call_id="t1", status="success")
 
         with (
@@ -3843,7 +3843,7 @@ class TestForEachItemIdentity:
 
 class TestNewRunWorkflowStamp:
     async def test_a_subject_without_a_workflow_stamps_empty(self) -> None:
-        # A subject with no workflow_id is exactly the case under test.
+        # A subject with no task_id is exactly the case under test.
         subject = cast(ReplaySubject, SimpleNamespace(user_id=USER_ID))
 
         with patch(f"{MODULE}.get_tool_registry", new_callable=AsyncMock) as registry:
@@ -3856,11 +3856,11 @@ class TestNewRunWorkflowStamp:
                 recent_traces=[],
             )
 
-        assert run.configurable["workflow_id"] == ""
+        assert run.configurable["active_task_id"] == ""
         registry.assert_awaited_once()
 
     async def test_a_subject_workflow_is_stamped(self) -> None:
-        subject = cast(ReplaySubject, SimpleNamespace(user_id=USER_ID, workflow_id="wf_9"))
+        subject = cast(ReplaySubject, SimpleNamespace(user_id=USER_ID, task_id="wf_9"))
 
         with patch(f"{MODULE}.get_tool_registry", new_callable=AsyncMock):
             run = await _new_run(
@@ -3872,4 +3872,4 @@ class TestNewRunWorkflowStamp:
                 recent_traces=[],
             )
 
-        assert run.configurable["workflow_id"] == "wf_9"
+        assert run.configurable["active_task_id"] == "wf_9"

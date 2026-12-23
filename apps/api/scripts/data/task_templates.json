@@ -1,0 +1,450 @@
+[
+  {
+    "title": "Assignment Tracker",
+    "summary": "Never be surprised by a due date again.",
+    "body": "Every Sunday at 6pm, review my calendar and todos, find assignments due in the next two weeks, and create a todo for each one with its due date.",
+    "icon": "Task01Icon",
+    "icon_color": "#ad8dfe",
+    "trigger": {
+      "kind": "schedule",
+      "cron": "0 18 * * 0"
+    },
+    "categories": [
+      "Study"
+    ],
+    "app_ids": [
+      "googlecalendar"
+    ]
+  },
+  {
+    "title": "Study Plan Today",
+    "summary": "Every morning, a plan for what to study today.",
+    "body": "Every weekday at 7am, look at my class schedule and upcoming exams, then give me a short study plan for today: what to review, for how long, and in what order.",
+    "icon": "StudyLampIcon",
+    "icon_color": "#e175d9",
+    "trigger": {
+      "kind": "schedule",
+      "cron": "0 7 * * 1-5"
+    },
+    "categories": [
+      "Study"
+    ],
+    "app_ids": [
+      "googlecalendar"
+    ]
+  },
+  {
+    "title": "Lecture Notes Summarizer",
+    "summary": "Share your notes, get a clean summary you can actually revise from.",
+    "body": "Whenever I share lecture notes, summarize them into clear, structured notes: key concepts, definitions, and anything likely to be on an exam.",
+    "icon": "Book01Icon",
+    "icon_color": "#ad8dfe",
+    "trigger": null,
+    "categories": [
+      "Study"
+    ],
+    "app_ids": []
+  },
+  {
+    "title": "Exam Revision Pack",
+    "summary": "A few weeks before each exam, get a condensed revision guide built from your study material.",
+    "body": "Every Sunday at 10am, check for exams in the next three weeks. For each one, gather what I have on the subject and build a revision pack: condensed summaries, key formulas or dates, and practice questions.",
+    "icon": "GraduationScrollIcon",
+    "icon_color": "#e175d9",
+    "trigger": {
+      "kind": "schedule",
+      "cron": "0 10 * * 0"
+    },
+    "categories": [
+      "Study"
+    ],
+    "app_ids": [
+      "notion"
+    ]
+  },
+  {
+    "title": "Follow-up Reminders",
+    "summary": "Never let an important email go unanswered.",
+    "body": "Every weekday at 4pm, check my sent mail for messages that haven't been replied to in three or more days. For each one, show me a short list with a draft follow-up I can send with one tap.",
+    "icon": "MailSend01Icon",
+    "icon_color": "#ff726b",
+    "trigger": {
+      "kind": "schedule",
+      "cron": "0 16 * * 1-5"
+    },
+    "categories": [
+      "Email"
+    ],
+    "app_ids": [
+      "gmail"
+    ]
+  },
+  {
+    "title": "Monthly Subscription Audit",
+    "summary": "See every subscription in one report, so nothing bills you silently.",
+    "body": "On the 1st of every month, scan my inbox for subscription and recurring-charge emails, then give me a report: service, amount, renewal date, and flag anything I haven't used in a while.",
+    "icon": "ReceiptDollarIcon",
+    "icon_color": "#5fbf49",
+    "trigger": {
+      "kind": "schedule",
+      "cron": "0 9 1 * *"
+    },
+    "categories": [
+      "Email"
+    ],
+    "app_ids": [
+      "gmail"
+    ]
+  },
+  {
+    "title": "Email to Task",
+    "summary": "Flag an email and it becomes a to-do.",
+    "body": "Whenever I ask, turn the emails I point to into todos: a clear title, what needs doing, and the deadline if one is mentioned. Add them to my task list.",
+    "icon": "Mail01Icon",
+    "icon_color": "#f68001",
+    "trigger": null,
+    "categories": [
+      "Email"
+    ],
+    "app_ids": [
+      "gmail"
+    ]
+  },
+  {
+    "title": "Add Deadlines to Calendar",
+    "summary": "Deadline emails become calendar events, so nothing slips.",
+    "body": "Whenever a new email mentions a deadline, such as a bill due date, an assignment, or a sign-up cutoff, create a calendar event for it the day before so I get a heads-up in time.",
+    "icon": "CalendarAdd01Icon",
+    "icon_color": "#f68001",
+    "trigger": {
+      "kind": "event",
+      "trigger_name": "gmail_new_message",
+      "config": {
+        "trigger_name": "gmail_new_message"
+      }
+    },
+    "categories": [
+      "Email"
+    ],
+    "app_ids": [
+      "gmail",
+      "googlecalendar"
+    ]
+  },
+  {
+    "title": "Meeting Prep",
+    "summary": "Before every meeting, a one-page briefing on who you're meeting and what's on the agenda.",
+    "body": "When a meeting is about to start, gather the calendar invite and any notes I've saved, then summarize: who I'm meeting, what they care about, and three things to cover.",
+    "icon": "Calendar01Icon",
+    "icon_color": "#09b7dc",
+    "trigger": {
+      "kind": "event",
+      "trigger_name": "calendar_event_starting_soon",
+      "config": {
+        "trigger_name": "calendar_event_starting_soon",
+        "calendar_ids": [
+          "primary"
+        ],
+        "minutes_before_start": 10
+      }
+    },
+    "categories": [
+      "Meetings"
+    ],
+    "app_ids": [
+      "googlecalendar"
+    ]
+  },
+  {
+    "title": "Meeting Notes Summary",
+    "summary": "Share your meeting notes, get a clean summary with decisions and action items.",
+    "body": "Whenever I share meeting notes, summarize them into key decisions, open questions, and action items, each with an owner if mentioned. Add the action items to my todos.",
+    "icon": "Note01Icon",
+    "icon_color": "#72a3fe",
+    "trigger": null,
+    "categories": [
+      "Meetings"
+    ],
+    "app_ids": []
+  },
+  {
+    "title": "Post-meeting Follow-ups",
+    "summary": "After every meeting, follow-ups drafted, so nothing falls through.",
+    "body": "Every weekday at 5pm, check my calendar for meetings that ended today, review any notes I saved, and draft a follow-up email for each one: the decisions made and each person's action items, ready for me to send.",
+    "icon": "MailSend01Icon",
+    "icon_color": "#09b7dc",
+    "trigger": {
+      "kind": "schedule",
+      "cron": "0 17 * * 1-5"
+    },
+    "categories": [
+      "Meetings"
+    ],
+    "app_ids": [
+      "googlecalendar",
+      "gmail"
+    ]
+  },
+  {
+    "title": "Morning Briefing",
+    "summary": "Wake up to your day and your priorities, all in one message.",
+    "body": "Every morning at 7:30am, gather today's calendar events and anything important from memory, then send me a short briefing: what's today, what needs attention, and what I should know.",
+    "icon": "Sun01Icon",
+    "icon_color": "#f68001",
+    "trigger": {
+      "kind": "schedule",
+      "cron": "30 7 * * *"
+    },
+    "categories": [
+      "Home admin"
+    ],
+    "app_ids": [
+      "googlecalendar"
+    ]
+  },
+  {
+    "title": "Rent Reminder",
+    "summary": "A heads-up three days before month-end, so rent is never late.",
+    "body": "On the 25th of every month, remind me that rent is due at month-end. Keep it short and friendly.",
+    "icon": "Money01Icon",
+    "icon_color": "#5fbf49",
+    "trigger": {
+      "kind": "schedule",
+      "cron": "0 9 25 * *"
+    },
+    "categories": [
+      "Home admin"
+    ],
+    "app_ids": []
+  },
+  {
+    "title": "Weekly Meal Plan",
+    "summary": "Every Sunday, plan your week's dinners and get a matching grocery list.",
+    "body": "Every Sunday at 10am, plan dinners for the week: quick, varied, and mindful of what I already have. Then give me a grocery list grouped by aisle.",
+    "icon": "Restaurant01Icon",
+    "icon_color": "#eebe0c",
+    "trigger": {
+      "kind": "schedule",
+      "cron": "0 10 * * 0"
+    },
+    "categories": [
+      "Home admin"
+    ],
+    "app_ids": []
+  },
+  {
+    "title": "Birthday Gift Ideas",
+    "summary": "Never miss a birthday, and always have a gift idea ready.",
+    "body": "Every Sunday at 11am, scan my calendar and contacts for birthdays in the next two weeks, and for each one suggest a gift idea based on what I know about the person.",
+    "icon": "GiftIcon",
+    "icon_color": "#fb6ca0",
+    "trigger": {
+      "kind": "schedule",
+      "cron": "0 11 * * 0"
+    },
+    "categories": [
+      "Home admin"
+    ],
+    "app_ids": [
+      "googlecalendar"
+    ]
+  },
+  {
+    "title": "Weekly Content Ideas",
+    "summary": "Every Monday, fresh content topics for your niche.",
+    "body": "Every Monday at 9am, look at trending topics in my niche and my past content, then give me five fresh content ideas with a one-line angle for each.",
+    "icon": "Idea01Icon",
+    "icon_color": "#ad8dfe",
+    "trigger": {
+      "kind": "schedule",
+      "cron": "0 9 * * 1"
+    },
+    "categories": [
+      "Content"
+    ],
+    "app_ids": []
+  },
+  {
+    "title": "Social Post Drafts",
+    "summary": "Turn your ideas into posts you can publish as-is.",
+    "body": "Whenever I ask, turn my content ideas into ready-to-post drafts: a hook, the body, and a call to action, sized for the platform I name.",
+    "icon": "Megaphone01Icon",
+    "icon_color": "#e175d9",
+    "trigger": null,
+    "categories": [
+      "Content"
+    ],
+    "app_ids": []
+  },
+  {
+    "title": "Research to Outline",
+    "summary": "Give GAIA a topic, get a structured outline ready for writing.",
+    "body": "Whenever I give you a topic or links, research it and produce a clean, structured outline with the key points and sources, ready for me to write from.",
+    "icon": "ClipboardIcon",
+    "icon_color": "#72a3fe",
+    "trigger": null,
+    "categories": [
+      "Content"
+    ],
+    "app_ids": []
+  },
+  {
+    "title": "Competitor Watch",
+    "summary": "A monthly rundown of what your competitors shipped and said, so you're never blindsided.",
+    "body": "On the 1st of every month, research my competitors' recent launches, pricing changes, and posts, then give me a short rundown of what changed and what it means for me.",
+    "icon": "Telescope01Icon",
+    "icon_color": "#09b7dc",
+    "trigger": {
+      "kind": "schedule",
+      "cron": "0 9 1 * *"
+    },
+    "categories": [
+      "Content"
+    ],
+    "app_ids": []
+  },
+  {
+    "title": "Morning Priority Map",
+    "summary": "Every morning, your top three tasks for today, in the order to do them.",
+    "body": "Every morning at 8:30am, review my open tasks and deadlines, pick the three that matter most today, and tell me what to do first.",
+    "icon": "Target01Icon",
+    "icon_color": "#f68001",
+    "trigger": {
+      "kind": "schedule",
+      "cron": "30 8 * * *"
+    },
+    "categories": [
+      "Focus & planning"
+    ],
+    "app_ids": []
+  },
+  {
+    "title": "Focus Time",
+    "summary": "Every morning, block out uninterrupted time for your most important work.",
+    "body": "Every weekday at 9am, look at my calendar and open tasks, then block 90 minutes of focus time today for the most important thing I need to do.",
+    "icon": "Timer01Icon",
+    "icon_color": "#72a3fe",
+    "trigger": {
+      "kind": "schedule",
+      "cron": "0 9 * * 1-5"
+    },
+    "categories": [
+      "Focus & planning"
+    ],
+    "app_ids": [
+      "googlecalendar"
+    ]
+  },
+  {
+    "title": "Nightly Review",
+    "summary": "Every evening, review what got done and set up tomorrow's list.",
+    "body": "Every evening at 9pm, review what I completed today, note anything left undone, and prepare tomorrow's task list.",
+    "icon": "Moon01Icon",
+    "icon_color": "#ad8dfe",
+    "trigger": {
+      "kind": "schedule",
+      "cron": "0 21 * * *"
+    },
+    "categories": [
+      "Focus & planning"
+    ],
+    "app_ids": []
+  },
+  {
+    "title": "Weekly Work Summary",
+    "summary": "Every Friday, a summary of what you shipped this week, ready to paste into your team chat.",
+    "body": "Every Friday at 4pm, review my commits, merged pull requests, and completed tasks this week, and write a short summary I can paste into my team chat.",
+    "icon": "GitCommitIcon",
+    "icon_color": "#72a3fe",
+    "trigger": {
+      "kind": "schedule",
+      "cron": "0 16 * * 5"
+    },
+    "categories": [
+      "Dev"
+    ],
+    "app_ids": [
+      "github"
+    ]
+  },
+  {
+    "title": "Code Review Reminders",
+    "summary": "When a teammate asks you to review code, GAIA keeps reminding you until it's done.",
+    "body": "Whenever I'm assigned a pull request, add it to my reminders and keep surfacing it until I've reviewed it.",
+    "icon": "GitBranchIcon",
+    "icon_color": "#ad8dfe",
+    "trigger": {
+      "kind": "event",
+      "trigger_name": "github_pr_event",
+      "config": {
+        "trigger_name": "github_pr_event",
+        "repos": []
+      }
+    },
+    "categories": [
+      "Dev"
+    ],
+    "app_ids": [
+      "github"
+    ]
+  },
+  {
+    "title": "Save the Bug",
+    "summary": "Describe a bug once; GAIA files it as a tracked issue, so nothing gets lost.",
+    "body": "Whenever I describe a bug, file it as a GitHub issue with a clear title, repro steps, and any error text I gave you.",
+    "icon": "Bug01Icon",
+    "icon_color": "#ff726b",
+    "trigger": null,
+    "categories": [
+      "Dev"
+    ],
+    "app_ids": [
+      "github"
+    ]
+  },
+  {
+    "title": "Drink Water Reminder",
+    "summary": "Gentle hydration nudges all day, no apps needed.",
+    "body": "Every two hours between 8am and 10pm, send me a friendly reminder to drink water. Keep it short and vary the wording so it doesn't get annoying.",
+    "icon": "RainIcon",
+    "icon_color": "#09b7dc",
+    "trigger": {
+      "kind": "schedule",
+      "cron": "0 8-22/2 * * *"
+    },
+    "categories": [
+      "Health & habits"
+    ],
+    "app_ids": []
+  },
+  {
+    "title": "Weekly Productivity Check-in",
+    "summary": "Review your wins every Friday, so the week doesn't blur past.",
+    "body": "Every Friday at 5pm, review what I completed this week, celebrate the wins, and ask me one question: what's the one thing I want to carry into next week?",
+    "icon": "ChampionIcon",
+    "icon_color": "#eebe0c",
+    "trigger": {
+      "kind": "schedule",
+      "cron": "0 17 * * 5"
+    },
+    "categories": [
+      "Health & habits"
+    ],
+    "app_ids": []
+  },
+  {
+    "title": "Nightly Gratitude",
+    "summary": "A 9pm moment to note what went well today.",
+    "body": "Every evening at 9:30pm, ask me what went well today and save it to memory, so I can look back on the good days.",
+    "icon": "SmileIcon",
+    "icon_color": "#fb6ca0",
+    "trigger": {
+      "kind": "schedule",
+      "cron": "30 21 * * *"
+    },
+    "categories": [
+      "Health & habits"
+    ],
+    "app_ids": []
+  }
+]

@@ -10,11 +10,11 @@ from app.agents.prompts.brief_fact_prompts import (
     COUNTS_HEADER,
     GOALS_THIS_WEEK_HEADER,
     NO_CALENDAR_CONNECTED,
-    ONLY_TRACKED_TODOS,
-    OWN_TODOS_COUNTED,
-    OWN_TODOS_EMPTY,
-    OWN_TODOS_OVERDUE,
-    PLACED_GOAL_TODOS,
+    ONLY_GAIA_TASKS,
+    OWN_TASKS_COUNTED,
+    OWN_TASKS_EMPTY,
+    OWN_TASKS_OVERDUE,
+    PLACED_GOAL_TASKS,
     SHOWN_NOT_TOTAL,
     SIGNALS_HEADER,
     TODAY_EMPTY,
@@ -68,7 +68,7 @@ from app.services.briefing.work import TrackedWork
 class Facts:
     """The brief's sections and stats, the facts block the model voices, and what its slots render.
 
-    deliverables maps a fact id to the todo whose deliverable it links (minted only when the
+    deliverables maps a fact id to the task whose deliverable it links (minted only when the
     message links it); addresses maps a fact id to the app link it carries; lead is the fact
     the composition leads with, which the message refers to, or None.
     """
@@ -137,10 +137,10 @@ class WeekRecap:
 class FactSources:
     """What the facts block is built from besides the chosen sections.
 
-    todos_note says what the user's own todo list holds; None when the brief did not read it.
+    todos_note says what the user's own task list holds; None when the brief did not read it.
     """
 
-    #: GAIA's tracked work by todo id; the user's own todos have no deliverable here.
+    #: GAIA's tracked work by task id; the user's own tasks have no deliverable here.
     artifacts: dict[str, ArtifactFact]
     open_todos: int
     #: The calendar's read: the span's events, or why it went unread (never an empty day).
@@ -151,7 +151,7 @@ class FactSources:
     todos_note: str | None
     #: The composition's blocks, whose charts, quotes, progress and notes the voice is told of.
     blocks: list[BriefBlock] = field(default_factory=list)
-    #: The user's own open todos past their due date, however many: counted, never listed.
+    #: The user's own open tasks past their due date, however many: counted, never listed.
     overdue_todos: int = 0
     #: GAIA's open tracked work, each subject once.
     open_tracked: int = 0
@@ -192,7 +192,7 @@ def build_facts(
     """Assemble the facts block the model voices, and what each of its slots renders.
 
     pooled is what the pool's slots render (the composition's values); the voice's are its placed
-    facts, worded as the brief words them. A todo fact says its summary, whether it is big or waits
+    facts, worded as the brief words them. A task fact says its summary, whether it is big or waits
     on the user, and whether it opens a deliverable; app signals are voiced from their own block.
     """
     facts: dict[int, BriefFact] = {}
@@ -271,7 +271,7 @@ def _closing_lines(
     figures: Mapping[str, Mapping[SeriesField, str]],
     events: list[tuple[BriefingEvent, str]],
 ) -> list[str]:
-    """Return what follows the items: an empty day, what went unread, the blocks, the recap, todos, the calendar."""
+    """Return what follows the items: an empty day, what went unread, the blocks, the recap, tasks, the calendar."""
     lines = [sources.span.no_items] if not chosen.sections else []
     if (unread := unread_note(sources.unread)) is not None:
         lines.append(unread)
@@ -381,13 +381,13 @@ def _recap_lines(
 
 
 def _goal_week_line(goal: GoalState, placed: Mapping[str, int]) -> str:
-    """Say what moved and what stuck on a goal; a todo the brief places is pointed to as its item."""
+    """Say what moved and what stuck on a goal; a task the brief places is pointed to as its item."""
 
     def named(titles: list[str]) -> str:
         said = [title for title in titles if title not in placed]
         items = [f"item {placed[title]}" for title in titles if title in placed]
         if items:
-            said.append(PLACED_GOAL_TODOS.format(items=", ".join(items)))
+            said.append(PLACED_GOAL_TASKS.format(items=", ".join(items)))
         return "; ".join(said)
 
     done = goal.linked[: goal.done]
@@ -403,8 +403,8 @@ def _goal_week_line(goal: GoalState, placed: Mapping[str, int]) -> str:
 
 
 def user_todos_note(open_count: int, overdue: int = 0, tracked_open: int = 0) -> str:
-    """Say what the user's todo list holds: their own todos, and beside them GAIA's open tracked ones."""
+    """Say what the user's task list holds: their own tasks, and beside them GAIA's open tracked ones."""
     if not open_count:
-        return ONLY_TRACKED_TODOS if tracked_open else OWN_TODOS_EMPTY
-    overdue_note = OWN_TODOS_OVERDUE.format(verb="is" if overdue == 1 else "are") if overdue else ""
-    return OWN_TODOS_COUNTED + overdue_note + (TRACKED_BESIDE_OWN if tracked_open else "")
+        return ONLY_GAIA_TASKS if tracked_open else OWN_TASKS_EMPTY
+    overdue_note = OWN_TASKS_OVERDUE.format(verb="is" if overdue == 1 else "are") if overdue else ""
+    return OWN_TASKS_COUNTED + overdue_note + (TRACKED_BESIDE_OWN if tracked_open else "")

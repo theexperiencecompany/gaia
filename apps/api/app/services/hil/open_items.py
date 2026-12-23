@@ -2,7 +2,7 @@
 
 Approvals are the ones the conversation's log has waiting (pending.py), and the ones GAIA's
 background work sent to this bot chat (notify.py addresses them), which carry no number: a
-reply decides them as "yes" or by what the AI reads. A drafted workflow is an approval of the
+reply decides them as "yes" or by what the AI reads. A drafted task is an approval of the
 create_drafted_workflow call. Questions are the ones asked in this conversation (ask_user) and
 the ones GAIA's background work sent to this bot chat likewise. Every answer goes through the
 resolver its kind already has: decide_ledger for approvals, resume_with_answer for questions;
@@ -24,7 +24,6 @@ from app.constants.hil import (
     ApprovalDecision,
 )
 from app.constants.waits import QUESTION_TTL, WaiterKind
-from app.constants.workflows import CREATE_DRAFTED_WORKFLOW_TOOL
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.conversations import conversation_repository
 from app.models.hil_models import ApprovalLedgerDocument
@@ -53,7 +52,6 @@ class OpenItemKind(StrEnum):
     """What an open item asks of the user."""
 
     APPROVAL = "approval"
-    WORKFLOW_DRAFT = "workflow_draft"
     QUESTION = "question"
 
 
@@ -291,11 +289,7 @@ def _fresh(item: OpenItem, now: datetime) -> bool:
 def _approval_item(row: ApprovalLedgerDocument, number: int | None) -> OpenItem:
     return OpenItem(
         id=row.approval_id,
-        kind=(
-            OpenItemKind.WORKFLOW_DRAFT
-            if row.tool_name == CREATE_DRAFTED_WORKFLOW_TOOL
-            else OpenItemKind.APPROVAL
-        ),
+        kind=OpenItemKind.APPROVAL,
         owner=f"{row.owner_run_type}:{row.owner_id}" if row.owner_run_type else "this chat",
         summary=row.summary,
         created_at=row.created_at,

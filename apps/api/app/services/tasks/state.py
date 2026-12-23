@@ -1,0 +1,121 @@
+"""Where a task stands, worked out from what is stored; no column ever repeats it."""
+
+from collections.abc import Collection, Sequence
+from datetime import datetime
+
+from app.constants.tasks import (
+    EVENT_KINDS,
+    WATCH_BLIND_GRACE,
+    TaskAssignee,
+    TaskDelivery,
+    TaskNeed,
+    TaskState,
+    TriggerKind,
+    TriggerSetter,
+    TriggerStatus,
+)
+from app.models.scheduler_models import DeactivationReason
+from app.models.task_models import LatestRun, TaskApp, TaskAsk, TaskDocument, TaskTriggerDocument
+
+#: Kinds that start a task again and again, so it never finishes by itself.
+_STANDING = frozenset({TriggerKind.SCHEDULE, TriggerKind.EVENT, TriggerKind.WEBHOOK})
+RUNNING = "running"
+
+
+def is_repeating(triggers: Sequence[TaskTriggerDocument]) -> bool:
+    """Whether the user asked for it again and again, on a clock or whenever something happens."""
+    return any(t.set_by is TriggerSetter.USER and t.kind in _STANDING for t in triggers)
+
+
+def starts_again(triggers: Collection[TaskTriggerDocument]) -> bool:
+    """Whether something is sure to start the task again: a repeat, a watch, or a listener with no end."""
+    return any(
+        trigger.status is TriggerStatus.ACTIVE
+        and (
+            trigger.kind in (TriggerKind.SCHEDULE, TriggerKind.WATCH)
+            or (
+                trigger.kind in EVENT_KINDS
+                and trigger.max_fires is None
+                and (trigger.expires_at is None or trigger.set_by is TriggerSetter.USER)
+            )
+        )
+        for trigger in triggers
+    )
+
+
+def has_nothing_left(triggers: Collection[TaskTriggerDocument]) -> bool:
+    """Whether everything that could start the task is used up; one only the user starts never had any."""
+    return bool(triggers) and all(trigger.status is TriggerStatus.ENDED for trigger in triggers)
+
+
+def state_of(
+    task: TaskDocument,
+    triggers: Sequence[TaskTriggerDocument],
+    run: LatestRun | None,
+    ask: TaskAsk | None,
+    now: datetime,
+) -> TaskState:
+    """Say where a task stands; the first line that fits wins."""
+    if task.completed_at is not None or (task.done_until is not None and task.done_until > now):
+        return TaskState.DONE
+    if task.paused_at is not None:
+        return TaskState.PAUSED
+    if task.assignee is TaskAssignee.USER:
+        return TaskState.OPEN
+    if run is not None and run.status == RUNNING:
+        return TaskState.RUNNING
+    if ask is not None or task.waiting_on is not None:
+        return TaskState.WAITING
+    if is_repeating(triggers):
+        return TaskState.STANDING
+    live = {t.kind for t in triggers if t.status is not TriggerStatus.ENDED}
+    if live & {TriggerKind.WATCH, TriggerKind.TASK, TriggerKind.EVENT}:
+        return TaskState.WAITING
+    return TaskState.SCHEDULED if TriggerKind.AT in live else TaskState.ON_DEMAND
+
+
+def need_of(
+    task: TaskDocument,
+    triggers: Sequence[TaskTriggerDocument],
+    apps: Sequence[TaskApp],
+    ask: TaskAsk | None,
+    now: datetime,
+) -> TaskNeed | None:
+    """Say what a task needs from the user, if anything. One they switched off or finished asks for nothing."""
+    if task.completed_at is not None:
+        return None
+    if task.paused_at is not None and task.pause_reason is None:
+        return None
+    if ask is not None:
+        return ask.kind
+    blind = (t.watch.blind_since for t in triggers if t.watch is not None)
+    if any(since is not None and now - since >= WATCH_BLIND_GRACE for since in blind):
+        return TaskNeed.BLIND
+    if any(t.kind is TriggerKind.TASK and t.after_task_id is None for t in triggers):
+        return TaskNeed.BROKEN_LINK
+    missing = [app for app in apps if not app.is_connected]
+    is_deaf = any(
+        t.kind is TriggerKind.EVENT and t.status is TriggerStatus.PAUSED for t in triggers
+    )
+    if (
+        is_deaf
+        or task.pause_reason is DeactivationReason.INTEGRATION_EXPIRED
+        or any(app.is_expired for app in missing)
+    ):
+        return TaskNeed.RECONNECT
+    if missing or task.pause_reason is DeactivationReason.INTEGRATION_NEVER_CONNECTED:
+        return TaskNeed.CONNECT
+    return None
+
+
+def delivery_of(task: TaskDocument, triggers: Sequence[TaskTriggerDocument]) -> TaskDelivery | None:
+    """How the user hears about it: None for a to-do with no date, the brief for a date with no time."""
+    if task.assignee is TaskAssignee.GAIA:
+        return task.delivery
+    if is_repeating(triggers):
+        return task.delivery
+    if task.due_on is None:
+        return None
+    if task.delivery is TaskDelivery.NOW and task.due_time is None:
+        return TaskDelivery.BRIEF
+    return task.delivery

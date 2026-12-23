@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 
@@ -17,9 +17,8 @@ from app.helpers.message_helpers import (
     format_files_list,
     format_reply_context,
     format_tool_selection_message,
-    format_workflow_execution_message,
 )
-from app.models.message_models import SelectedCalendarEventData, SelectedWorkflowData
+from app.models.message_models import SelectedCalendarEventData
 from app.models.presence_models import PresenceSnapshot
 from app.models.user_models import AuthenticatedUser
 from app.services.files import FileService
@@ -40,7 +39,7 @@ class MessageScope:
     #: The surface the reply is read on; a comms turn cannot be built without one.
     source: ConversationSource | None = None
     agent_type: Literal["comms", "executor"] = "comms"
-    active_todo_id: str | None = None
+    active_task_id: str | None = None
     execution_mode: Literal["interactive", "background"] = "interactive"
     presence: PresenceSnapshot | None = None
     #: The turn starts a conversation, so its thread has never been told where the user is.
@@ -55,13 +54,9 @@ class MessageAttachments:
 
     selected_tool: str | None = None
     tool_category: str | None = None
-    selected_workflow: SelectedWorkflowData | None = None
     selected_calendar_event: SelectedCalendarEventData | None = None
     reply_to_message: ReplyToMessageData | None = None
     currently_uploaded_file_ids: list[str] | None = None
-    # Open by construction: schedulers spread arbitrary provider trigger data
-    # through this alongside the agent's own keys, so there is no fixed shape.
-    trigger_context: Mapping[str, object] | None = None
 
 
 @dataclass(frozen=True)
@@ -111,7 +106,7 @@ async def build_turn_context(query: str, scope: MessageScope) -> TurnContext:
                 writing_style=writing_style,
                 onboarding=user_dict.onboarding if user_dict else None,
                 query=query,
-                active_todo_id=scope.active_todo_id,
+                active_task_id=scope.active_task_id,
                 execution_mode=scope.execution_mode,
                 source=source,
             )
@@ -143,16 +138,11 @@ async def human_content(
     scope: MessageScope, attachments: MessageAttachments, user_content: str
 ) -> str:
     """Return the user's turn as the model reads it, reframed by what the turn carries."""
-    user_id = scope.user_id
     selected_tool, tool_category = attachments.selected_tool, attachments.tool_category
 
-    # Priority: workflow > calendar event > tool selection > user message
+    # Priority: calendar event > tool selection > user message
     content = (
-        await format_workflow_execution_message(
-            attachments.selected_workflow, user_id, attachments.trigger_context, user_content
-        )
-        if attachments.selected_workflow
-        else format_calendar_event_context(attachments.selected_calendar_event, user_content)
+        format_calendar_event_context(attachments.selected_calendar_event, user_content)
         if attachments.selected_calendar_event
         else format_tool_selection_message(selected_tool, user_content, tool_category)
         if selected_tool

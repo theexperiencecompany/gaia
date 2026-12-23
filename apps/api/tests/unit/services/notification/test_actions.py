@@ -8,7 +8,7 @@ import pytest
 import respx
 
 from app.constants.notifications import NotificationKind
-from app.models.notification.details_models import NotificationDetails, TodoNotification
+from app.models.notification.details_models import NotificationDetails, TaskNotification
 from app.models.notification.notification_models import (
     ActionConfig,
     ActionStyle,
@@ -68,7 +68,7 @@ async def _sent_request(details: NotificationDetails | None) -> httpx.Request:
 
 @pytest.mark.unit
 async def test_the_request_carries_the_notification_and_what_it_is_about() -> None:
-    request = await _sent_request(TodoNotification(kind=NotificationKind.TODO, todo_id="todo-1"))
+    request = await _sent_request(TaskNotification(kind=NotificationKind.TASK, task_id="task-1"))
 
     assert request.headers["X-User-ID"] == USER_ID
     assert request.headers["X-Notification-ID"] == "notif-1"
@@ -77,7 +77,7 @@ async def test_the_request_carries_the_notification_and_what_it_is_about() -> No
         "user_id": USER_ID,
         "notification_id": "notif-1",
         "action_id": "action-1",
-        "details": {"kind": "todo", "todo_id": "todo-1"},
+        "details": {"kind": "task", "task_id": "task-1"},
     }
 
 

@@ -32,7 +32,6 @@ export { ShimmerText } from "@/features/chat/components/bubbles/bot/ShimmerText"
 export { FileCard } from "@/features/chat/components/files/FileCard";
 export { default as Markdown } from "@/features/chat/components/interface/MarkdownRenderer";
 export { IntegrationIcon } from "@/features/integrations/components/IntegrationIcon";
-export { TodoCheckbox } from "@/features/todo/components/shared/TodoCheckbox";
 export { ActionMenu } from "./ActionMenu";
 export { Devicon } from "./Devicon";
 export { EmailBody } from "./EmailBody";

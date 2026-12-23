@@ -1,6 +1,6 @@
 """The one place a proactive message goes: the user's first usable chat app, else the GAIA app.
 
-A message GAIA sends on its own initiative (a workflow result, a fired
+A message GAIA sends on its own initiative (a task result, a fired
 reminder, a notification that names no channel) belongs in one place, not on
 every platform the user ever linked: fanning it out is the triple-delivery
 bug, and the user reads it once anyway. This module owns that single choice:

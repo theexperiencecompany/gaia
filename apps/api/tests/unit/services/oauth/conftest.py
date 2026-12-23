@@ -97,9 +97,9 @@ def mock_schedule_user_provision():
 
 
 @pytest.fixture
-def mock_provision_system_workflows():
+def mock_provision_built_in_tasks():
     with patch(
-        "app.services.oauth.oauth_service.provision_system_workflows",
+        "app.services.oauth.oauth_service.provision_built_in_tasks",
         new_callable=AsyncMock,
     ) as mock_fn:
         yield mock_fn

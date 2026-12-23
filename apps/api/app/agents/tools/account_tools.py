@@ -3,7 +3,7 @@
 The ``account/`` workspace files are read-only projections; these tools are the
 write path. Each settings tool is in ``ALWAYS_ASK_TOOLS`` (app.constants.hil) so it asks the
 user for confirmation regardless of their approval mode or per-tool overrides —
-these are settings on the user's own account, not workflow steps.
+these are settings on the user's own account, not a task's work.
 """
 
 from typing import Literal
@@ -158,11 +158,11 @@ class SetBriefingScheduleArgs(BaseModel):
         default=None,
         description="Where the weekly digest goes beyond in-app: email, chat. Omit to keep them",
     )
-    brief_workflows_to: BriefFreeDelivery | None = Field(
+    brief_tasks_to: BriefFreeDelivery | None = Field(
         default=None,
-        description="Turning every brief off only: where the workflows that send their results "
+        description="Turning every brief off only: where the tasks that send their results "
         "to the brief go instead, now (Tell me now) or silent (Don't notify me). Ask the user; "
-        "without it, turning both off is refused while any such workflow exists",
+        "without it, turning both off is refused while any such task exists",
     )
 
     def applied_to(self, schedule: BriefingSchedule) -> BriefingSchedule:
@@ -253,7 +253,7 @@ async def _set_briefing_schedule(user_id: str, **args: object) -> str:
         user_id,
         request.applied_to(stored),
         "agent",
-        brief_workflows_to=request.brief_workflows_to,
+        brief_tasks_to=request.brief_tasks_to,
     )
     user = await require_user(user_id)
     slots = user_brief_slots(user, schedule)
@@ -351,7 +351,7 @@ async def grant_standing_permission(
     if not user_id:
         return "Error: user authentication required."
     # Only the run says which task it is: the model never names one.
-    active_todo_id = read_agent_configurable(config).active_todo_id
+    active_task_id = read_agent_configurable(config).active_task_id
     try:
         permission = await grant_permission(
             user_id,
@@ -359,7 +359,7 @@ async def grant_standing_permission(
             grant=grant,
             integration=integration,
             tool=tool,
-            active_todo_id=active_todo_id,
+            active_task_id=active_task_id,
         )
     except AppError as e:
         return mutation_failure_text(e)

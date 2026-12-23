@@ -2332,26 +2332,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/integrations/public/{identifier}/workflows": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Related Workflows
-         * @description Get public community workflows related to an integration by identifier (slug or native ID).
-         */
-        get: operations["integrations_get_related_workflows"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/integrations/public/{integration_id}/add": {
         parameters: {
             query?: never;
@@ -2881,7 +2861,7 @@ export interface paths {
         post?: never;
         /**
          * Delete Member
-         * @description Remove a member: their login stops, and their workflows, reminders and bot links stop too.
+         * @description Remove a member: their login stops, and their tasks, reminders and bot links stop too.
          */
         delete: operations["members_delete_member"];
         options?: never;
@@ -3847,7 +3827,7 @@ export interface paths {
         };
         /**
          * Get Onboarding Personalization
-         * @description Get personalization data (house, phrase, bio, workflows) for current authenticated user.
+         * @description Get personalization data (house, phrase, bio) for current authenticated user.
          *     Used as fallback if WebSocket fails or to refetch data.
          *     Returns default values if personalization hasn't completed yet.
          */
@@ -4372,227 +4352,6 @@ export interface paths {
          *     to type /auth.
          */
         post: operations["platform_links_mint_link_code"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/projects": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Projects
-         * @description List all projects with todo counts.
-         */
-        get: operations["todos_list_projects"];
-        put?: never;
-        /**
-         * Create Project
-         * @description Create a new project.
-         */
-        post: operations["todos_create_project"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/projects/{project_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Update Project
-         * @description Update a project. Cannot update the default Inbox project.
-         */
-        put: operations["todos_update_project"];
-        post?: never;
-        /**
-         * Delete Project
-         * @description Delete a project. All todos will be moved to Inbox. Cannot delete Inbox.
-         */
-        delete: operations["todos_delete_project"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/reminders": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Reminders Endpoint
-         * @description List reminders for a user.
-         *
-         *     Args:
-         *         status: Optional status filter
-         *         reminder_type: Optional type filter
-         *         limit: Maximum number of results
-         *         skip: Number of results to skip
-         *
-         *     Returns:
-         *         List of reminders
-         */
-        get: operations["reminders_list_reminders_endpoint"];
-        put?: never;
-        /**
-         * Create Reminder Endpoint
-         * @description Create a new reminder.
-         *
-         *     Args:
-         *         request: Reminder creation request
-         *
-         *     Returns:
-         *         Created reminder details
-         *
-         *     Raises:
-         *         HTTPException: If validation fails or creation errors occur
-         */
-        post: operations["reminders_create_reminder_endpoint"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/reminders/{reminder_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Reminder Endpoint
-         * @description Get a reminder by ID.
-         *
-         *     Args:
-         *         reminder_id: Reminder ID
-         *
-         *     Returns:
-         *         Reminder details
-         *
-         *     Raises:
-         *         HTTPException: If reminder not found or access denied
-         */
-        get: operations["reminders_get_reminder_endpoint"];
-        /**
-         * Update Reminder Endpoint
-         * @description Update an existing reminder.
-         *
-         *     Args:
-         *         reminder_id: Reminder ID
-         *         request: Reminder update request
-         *
-         *     Returns:
-         *         Updated reminder details
-         *
-         *     Raises:
-         *         HTTPException: If reminder not found or validation fails
-         */
-        put: operations["reminders_update_reminder_endpoint"];
-        post?: never;
-        /**
-         * Cancel Reminder Endpoint
-         * @description Cancel a reminder.
-         *
-         *     Args:
-         *         reminder_id: Reminder ID
-         *
-         *     Raises:
-         *         HTTPException: If reminder not found or access denied
-         */
-        delete: operations["reminders_cancel_reminder_endpoint"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/reminders/{reminder_id}/pause": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Pause Reminder Endpoint
-         * @description Pause a reminder.
-         *
-         *     Args:
-         *         reminder_id: Reminder ID
-         *
-         *     Returns:
-         *         Updated reminder details
-         *
-         *     Raises:
-         *         HTTPException: If reminder not found or access denied
-         */
-        post: operations["reminders_pause_reminder_endpoint"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/reminders/{reminder_id}/resume": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Resume Reminder Endpoint
-         * @description Resume a paused reminder.
-         *
-         *     Args:
-         *         reminder_id: Reminder ID
-         *
-         *     Returns:
-         *         Updated reminder details
-         *
-         *     Raises:
-         *         HTTPException: If reminder not found or access denied
-         */
-        post: operations["reminders_resume_reminder_endpoint"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/reminders/cron/validate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Validate Cron Endpoint
-         * @description Check a cron expression against the recurring-schedule rule and preview its next runs.
-         */
-        get: operations["reminders_validate_cron_endpoint"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5344,7 +5103,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/todos": {
+    "/api/v1/task-templates": {
         parameters: {
             query?: never;
             header?: never;
@@ -5352,69 +5111,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Todos
-         * @description List todos with comprehensive filtering and search options.
-         *
-         *     This endpoint consolidates all todo retrieval operations:
-         *     - Search (text, semantic, or hybrid)
-         *     - Filtering by various criteria
-         *     - Date-based queries (today, this week, custom range)
-         *     - Pagination with metadata
-         *     - Optional statistics
+         * List Task Templates
+         * @description List what people can copy, GAIA's own first; needs no sign-in.
          */
-        get: operations["todos_list_todos"];
-        put?: never;
-        /**
-         * Create Todo
-         * @description Create a new todo. If no project is specified, it will be added to Inbox.
-         */
-        post: operations["todos_create_todo"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/todos/{todo_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Todo
-         * @description Get a specific todo by ID.
-         */
-        get: operations["todos_get_todo"];
-        /**
-         * Update Todo
-         * @description Update a todo.
-         */
-        put: operations["todos_update_todo"];
-        post?: never;
-        /**
-         * Delete Todo
-         * @description Delete a todo.
-         */
-        delete: operations["todos_delete_todo"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/todos/{todo_id}/canvas": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Todo Canvas
-         * @description Return a tracked todo's notes: canvas.md, and activity.md as its entries.
-         */
-        get: operations["todos_get_todo_canvas"];
+        get: operations["tasks_list_task_templates"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5423,7 +5123,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/todos/{todo_id}/conversation": {
+    "/api/v1/task-templates/{reference}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Task Template
+         * @description Read one template by its slug or id; needs no sign-in.
+         */
+        get: operations["tasks_get_task_template"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/task-templates/{reference}/copy": {
         parameters: {
             query?: never;
             header?: never;
@@ -5433,17 +5153,109 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Open Todo Conversation Endpoint
-         * @description Return a tracked todo's own chat, creating it before its first run; it is never listed.
+         * Copy Task Template
+         * @description Make the user a task of their own from a template.
          */
-        post: operations["todos_open_todo_conversation_endpoint"];
+        post: operations["tasks_copy_task_template"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/todos/{todo_id}/subscriptions/{subscription_id}/gate": {
+    "/api/v1/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Tasks
+         * @description List open tasks and those finished today; done_before pages back through finished ones.
+         */
+        get: operations["tasks_list_tasks"];
+        put?: never;
+        /**
+         * Create Task
+         * @description Make a task: the user's own, or one for GAIA.
+         */
+        post: operations["tasks_create_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Task
+         * @description Open a task.
+         */
+        get: operations["tasks_get_task"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Task
+         * @description Delete a task and its subtasks.
+         */
+        delete: operations["tasks_delete_task"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Task
+         * @description Edit a task, tick it, or switch it off. Fields left out stay; null clears one.
+         */
+        patch: operations["tasks_update_task"];
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer Task
+         * @description Answer the question a task is waiting on.
+         */
+        post: operations["tasks_answer_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/checklist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Task Checklist Item
+         * @description Add a line to a task's checklist.
+         */
+        post: operations["tasks_add_task_checklist_item"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/checklist/{item_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -5453,17 +5265,21 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Remove Task Checklist Item
+         * @description Take a line off a task's checklist.
+         */
+        delete: operations["tasks_remove_task_checklist_item"];
         options?: never;
         head?: never;
         /**
-         * Edit Subscription Gate Endpoint
-         * @description Rewrite, or turn on or off, the gate on one of a tracked todo's run watches.
+         * Edit Task Checklist Item
+         * @description Rename, tick or move one line, leaving the others alone.
          */
-        patch: operations["todos_edit_subscription_gate_endpoint"];
+        patch: operations["tasks_edit_task_checklist_item"];
         trace?: never;
     };
-    "/api/v1/todos/{todo_id}/subtasks": {
+    "/api/v1/tasks/{task_id}/conversation": {
         parameters: {
             query?: never;
             header?: never;
@@ -5473,17 +5289,61 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Create Subtask
-         * @description Add a new subtask to a todo.
+         * Open Task Conversation
+         * @description Open the chat about a task, making it when nothing was said there yet.
          */
-        post: operations["todos_create_subtask"];
+        post: operations["tasks_open_task_conversation"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/todos/{todo_id}/subtasks/{subtask_id}": {
+    "/api/v1/tasks/{task_id}/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset Task
+         * @description Put a task GAIA set up back to how it was made.
+         */
+        post: operations["tasks_reset_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Task Runs
+         * @description List what GAIA did for a task, newest run first.
+         */
+        get: operations["tasks_list_task_runs"];
+        put?: never;
+        /**
+         * Run Task
+         * @description Run a task now.
+         */
+        post: operations["tasks_run_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task_id}/template": {
         parameters: {
             query?: never;
             header?: never;
@@ -5492,22 +5352,22 @@ export interface paths {
         };
         get?: never;
         /**
-         * Update Subtask
-         * @description Update a specific subtask.
+         * Publish Task
+         * @description Put a copy of a task on Explore, or bring its copy there up to date.
          */
-        put: operations["todos_update_subtask"];
+        put: operations["tasks_publish_task"];
         post?: never;
         /**
-         * Delete Subtask
-         * @description Delete a specific subtask.
+         * Unpublish Task
+         * @description Take a task's copy off Explore.
          */
-        delete: operations["todos_delete_subtask"];
+        delete: operations["tasks_unpublish_task"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/todos/{todo_id}/subtasks/{subtask_id}/toggle": {
+    "/api/v1/tasks/{task_id}/triggers": {
         parameters: {
             query?: never;
             header?: never;
@@ -5517,64 +5377,17 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Toggle Subtask Completion
-         * @description Toggle the completion status of a subtask (convenience endpoint).
+         * Add Task Trigger
+         * @description Give a task one more thing that starts it.
          */
-        post: operations["todos_toggle_subtask_completion"];
+        post: operations["tasks_add_task_trigger"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/todos/{todo_id}/workflow": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Generate Workflow
-         * @description Generate a workflow for a todo (background generation + WebSocket notification).
-         *
-         *     This endpoint returns immediately with 'generating' status. The frontend should
-         *     display a skeleton and listen for the 'workflow.generated' WebSocket event.
-         */
-        post: operations["todos_generate_workflow"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/todos/{todo_id}/workflow-status": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Workflow Status
-         * @description Get the standalone workflow for a todo.
-         *     Returns the workflow if it exists, otherwise returns None.
-         *     Detects generating state when:
-         *     - Workflow generation is queued (Redis flag)
-         *     - Workflow exists but has no steps yet
-         */
-        get: operations["todos_get_workflow_status"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/todos/bulk": {
+    "/api/v1/tasks/{task_id}/triggers/{trigger_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -5583,33 +5396,22 @@ export interface paths {
         };
         get?: never;
         /**
-         * Bulk Update Todos
-         * @description Bulk update multiple todos with the same changes.
-         *
-         *     Example:
-         *     ```json
-         *     {
-         *         "todo_ids": ["id1", "id2", "id3"],
-         *         "updates": {
-         *             "completed": true,
-         *             "priority": "high"
-         *         }
-         *     }
-         *     ```
+         * Replace Task Trigger
+         * @description Change when a task starts.
          */
-        put: operations["todos_bulk_update_todos"];
+        put: operations["tasks_replace_task_trigger"];
         post?: never;
         /**
-         * Bulk Delete Todos
-         * @description Delete multiple todos.
+         * Remove Task Trigger
+         * @description Take a trigger off a task.
          */
-        delete: operations["todos_bulk_delete_todos"];
+        delete: operations["tasks_remove_task_trigger"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/todos/bulk/complete": {
+    "/api/v1/tasks/watch": {
         parameters: {
             query?: never;
             header?: never;
@@ -5619,71 +5421,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Bulk Complete Todos
-         * @description Mark multiple todos as completed (convenience endpoint).
+         * Read Watch Sentence
+         * @description Read "tell me when ..." as a watch to confirm, checking GAIA can really see it.
          */
-        post: operations["todos_bulk_complete_todos"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/todos/bulk/move": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Bulk Move Todos
-         * @description Move multiple todos to a different project.
-         */
-        post: operations["todos_bulk_move_todos"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/todos/counts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Todo Counts
-         * @description Get all todo counts for dashboard/sidebar in a single efficient call.
-         *     Returns inbox count, today count, upcoming count, and completed count.
-         */
-        get: operations["todos_get_todo_counts"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/todos/labels": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Todo Labels
-         * @description Get most-used labels for the current user's todos.
-         */
-        get: operations["todos_get_todo_labels"];
-        put?: never;
-        post?: never;
+        post: operations["tasks_read_watch_sentence"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5812,10 +5553,10 @@ export interface paths {
         };
         /**
          * Get Trigger Schemas
-         * @description Get all available workflow trigger schemas.
+         * @description Get all available task trigger schemas.
          *
          *     Returns a list of trigger configurations that can be used when creating
-         *     or editing workflows, including their config schemas for dynamic UI generation.
+         *     or editing tasks, including their config schemas for dynamic UI generation.
          */
         get: operations["triggers_get_trigger_schemas"];
         put?: never;
@@ -5987,7 +5728,7 @@ export interface paths {
          * Get Public Holo Card
          * @description Get public holo card data by card ID (user ID).
          *     This endpoint is public and doesn't require authentication.
-         *     Returns basic profile info without sensitive data like workflows.
+         *     Returns basic profile info without sensitive data like tasks.
          */
         get: operations["user_get_public_holo_card"];
         put?: never;
@@ -6205,7 +5946,7 @@ export interface paths {
          * @description Handle incoming Composio webhooks — trigger messages and connection lifecycle.
          *
          *     Routes events to the appropriate handler based on event type.
-         *     Returns 200 immediately; workflow matching and queueing, and the connection
+         *     Returns 200 immediately; task matching and queueing, and the connection
          *     expiry transition, happen in a fire-and-forget background task.
          */
         post: operations["composio_webhook_webhook_composio"];
@@ -6215,59 +5956,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/workflows": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Workflows
-         * @description List all workflows for the current user.
-         */
-        get: operations["workflows_list_workflows"];
-        put?: never;
-        /**
-         * Create Workflow
-         * @description Create a new workflow with automatic timezone detection.
-         */
-        post: operations["workflows_create_workflow"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/workflows/{workflow_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Workflow
-         * @description Get a specific workflow by ID.
-         */
-        get: operations["workflows_get_workflow"];
-        /**
-         * Update Workflow
-         * @description Update an existing workflow with automatic timezone detection.
-         */
-        put: operations["workflows_update_workflow"];
-        post?: never;
-        /**
-         * Delete Workflow
-         * @description Delete a workflow.
-         */
-        delete: operations["workflows_delete_workflow"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/workflows/{workflow_id}/activate": {
+    "/api/v1/webhook/task/{path_token}": {
         parameters: {
             query?: never;
             header?: never;
@@ -6277,276 +5966,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Activate Workflow
-         * @description Activate a workflow (enable its trigger).
+         * Call Task Link
+         * @description Take a request for a task: answered at once, whatever the task then does about it.
          */
-        post: operations["workflows_activate_workflow"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/workflows/{workflow_id}/deactivate": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Deactivate Workflow
-         * @description Deactivate a workflow (disable its trigger).
-         */
-        post: operations["workflows_deactivate_workflow"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/workflows/{workflow_id}/execute": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Execute Workflow
-         * @description Execute a workflow (run now).
-         */
-        post: operations["workflows_execute_workflow"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/workflows/{workflow_id}/executions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Workflow Executions
-         * @description Get execution history for a workflow.
-         */
-        get: operations["workflows_get_workflow_executions"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/workflows/{workflow_id}/publish": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Publish Workflow
-         * @description Publish a workflow to the community marketplace.
-         */
-        post: operations["workflows_publish_workflow"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/workflows/{workflow_id}/regenerate-steps": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Regenerate Workflow Steps
-         * @description Regenerate steps for an existing workflow with optional parameters.
-         */
-        post: operations["workflows_regenerate_workflow_steps"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/workflows/{workflow_id}/reset-to-default": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Reset Workflow To Default
-         * @description Reset a GAIA system workflow to its original definition.
-         *
-         *     Restores the workflow's title, description, steps, and trigger config to
-         *     the defaults that were set when it was auto-provisioned. Preserves the
-         *     workflow ID, activated state, and execution statistics.
-         *
-         *     Only works on workflows where is_system_workflow=True.
-         */
-        post: operations["workflows_reset_workflow_to_default"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/workflows/{workflow_id}/status": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Workflow Status
-         * @description Get the current status of a workflow (for polling).
-         */
-        get: operations["workflows_get_workflow_status"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/workflows/{workflow_id}/unpublish": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Unpublish Workflow
-         * @description Remove a workflow from the community marketplace.
-         */
-        post: operations["workflows_unpublish_workflow"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/workflows/community": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Public Workflows
-         * @description Get public workflows from the community marketplace.
-         */
-        get: operations["workflows_get_public_workflows"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/workflows/explore": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Explore Workflows
-         * @description Get explore/featured workflows for the discover section.
-         */
-        get: operations["workflows_get_explore_workflows"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/workflows/from-todo": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Create Workflow From Todo
-         * @description Create a workflow from a todo item with automatic timezone detection.
-         */
-        post: operations["workflows_create_workflow_from_todo"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/workflows/generate-prompt": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Generate Workflow Prompt Endpoint
-         * @description Generate or improve workflow instructions using AI.
-         */
-        post: operations["workflows_generate_workflow_prompt_endpoint"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/workflows/public/{workflow_ref}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Public Workflow
-         * @description Get a public workflow by ID (wf_xxx) or slug.
-         */
-        get: operations["workflows_get_public_workflow"];
-        put?: never;
-        post?: never;
+        post: operations["tasks_call_task_link"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6793,7 +6216,6 @@ export interface components {
          * @description Body for a button approval decision (approve/deny, with scope and feedback).
          */
         ApprovalDecisionRequest: {
-            args?: components["schemas"]["DraftedWorkflow"] | null;
             /**
              * Decision
              * @enum {string}
@@ -7246,29 +6668,6 @@ export interface components {
          */
         ArtifactStatus: "streaming" | "ready" | "failed" | "stopped";
         /**
-         * AsanaTaskTriggerConfig
-         * @description Config for asana_task_trigger (Composio ASANA_TASK_CREATED).
-         */
-        AsanaTaskTriggerConfig: {
-            /**
-             * Project Gid
-             * @description Asana GID of the project to monitor
-             * @default
-             */
-            project_gid?: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            trigger_name: "asana_task_trigger";
-            /**
-             * Workspace Id
-             * @description Legacy field; ignored by the current Composio trigger config
-             * @default
-             */
-            workspace_id?: string;
-        };
-        /**
          * AttachmentDisplay
          * @description One attached file as a card shows it; never its storage key.
          */
@@ -7277,6 +6676,26 @@ export interface components {
             mimetype: string;
             /** Name */
             name: string;
+        };
+        /**
+         * AtTriggerInput
+         * @description Start once, at a moment.
+         */
+        AtTriggerInput: {
+            /** Expires At */
+            expires_at?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "at";
+            /** Max Fires */
+            max_fires?: number | null;
+            /**
+             * Run At
+             * Format: date-time
+             */
+            run_at: string;
         };
         /**
          * AuthenticatedUserResponse
@@ -7557,6 +6976,12 @@ export interface components {
             /** Missing */
             missing: string[];
         };
+        /**
+         * BlindReason
+         * @description Why a watch cannot read its source.
+         * @enum {string}
+         */
+        BlindReason: "signed_out" | "blocked" | "page_changed" | "unreachable";
         /**
          * BlobStoreKind
          * @description Where uploaded and generated files live; the value is the BLOB_STORE setting.
@@ -7920,20 +7345,20 @@ export interface components {
          */
         BriefChannel: "email" | "chat";
         /**
-         * BriefDeliveryWorkflow
-         * @description A workflow whose results wait for the brief.
+         * BriefDeliveryTask
+         * @description A task whose results wait for the brief.
          */
-        BriefDeliveryWorkflow: {
+        BriefDeliveryTask: {
             /** Id */
             id: string;
             /** Title */
             title: string;
         };
         /**
-         * BriefDeliveryWorkflowsConflict
-         * @description The 409 body when briefs cannot turn off: the workflows still delivering to the brief.
+         * BriefDeliveryTasksConflict
+         * @description The 409 body when briefs cannot turn off: the tasks still delivering to the brief.
          */
-        BriefDeliveryWorkflowsConflict: {
+        BriefDeliveryTasksConflict: {
             /**
              * Code
              * @description Machine-readable error code.
@@ -7956,6 +7381,8 @@ export interface components {
              * @description Human-readable description of the failure.
              */
             message: string;
+            /** Tasks */
+            tasks: components["schemas"]["BriefDeliveryTask"][];
             /**
              * Toolkit
              * @description Composio toolkit an INTEGRATION_NOT_CONNECTED error is about.
@@ -7963,8 +7390,6 @@ export interface components {
             toolkit?: string | null;
             /** Why */
             why?: string | null;
-            /** Workflows */
-            workflows: components["schemas"]["BriefDeliveryWorkflow"][];
         } & {
             [key: string]: unknown;
         };
@@ -8075,7 +7500,7 @@ export interface components {
         };
         /**
          * BriefingItem
-         * @description A single line inside a section, optionally bound to a todo.
+         * @description A single line inside a section, optionally bound to a task.
          *
          *     It either asks something of the reader (action) or reports where a thing got to
          *     (outcome), never both, under a short title and at most one detail line.
@@ -8253,18 +7678,18 @@ export interface components {
         };
         /**
          * BriefingScheduleUpdate
-         * @description A new briefing schedule, both kinds whole; turning every brief off also says where brief-delivery workflows go.
+         * @description A new briefing schedule, both kinds whole; turning every brief off also says where brief-delivery tasks go.
          */
         BriefingScheduleUpdate: {
             daily: components["schemas"]["DailyBriefSettings"];
-            weekly: components["schemas"]["WeeklyBriefSettings"];
             /**
-             * Workflow Deliveries
-             * @description New delivery per workflow id, for workflows that deliver to the brief
+             * Task Deliveries
+             * @description New delivery per task id, for tasks that deliver to the brief
              */
-            workflow_deliveries?: {
+            task_deliveries?: {
                 [key: string]: "now" | "silent";
             };
+            weekly: components["schemas"]["WeeklyBriefSettings"];
         };
         /**
          * BriefingSection
@@ -8292,7 +7717,7 @@ export interface components {
         };
         /**
          * BriefingTallies
-         * @description Completed-todo counts behind the brief, computed from the todos store —
+         * @description Completed-todo counts behind the brief, computed from the tasks store —
          *     never parsed back out of stat labels, so every renderer agrees with them.
          */
         BriefingTallies: {
@@ -8332,7 +7757,7 @@ export interface components {
         };
         /**
          * BriefingWeekDay
-         * @description Todos completed on one day of the week, by owner.
+         * @description Tasks completed on one day of the week, by owner.
          */
         BriefingWeekDay: {
             /** Gaia */
@@ -8813,49 +8238,6 @@ export interface components {
             /** Total */
             total: number;
         };
-        /** BulkMoveRequest */
-        BulkMoveRequest: {
-            /** Project Id */
-            project_id: string;
-            /** Todo Ids */
-            todo_ids: string[];
-        };
-        /** BulkOperationResponse */
-        BulkOperationResponse: {
-            /** Failed */
-            failed?: string[];
-            /** Message */
-            message: string;
-            /** Success */
-            success?: string[];
-            /** Total */
-            total: number;
-        };
-        /** BulkUpdateRequest */
-        BulkUpdateRequest: {
-            /** Todo Ids */
-            todo_ids: string[];
-            updates: components["schemas"]["TodoUpdateRequest"];
-        };
-        /**
-         * CalendarEventCreatedConfig
-         * @description Config for calendar_event_created trigger.
-         */
-        CalendarEventCreatedConfig: {
-            /**
-             * Calendar Ids
-             * @description Calendar IDs to monitor. Use ['all'] for all calendars.
-             * @default [
-             *       "primary"
-             *     ]
-             */
-            calendar_ids?: string[];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            trigger_name: "calendar_event_created";
-        };
         /**
          * CalendarEventDisplay
          * @description Flattened event shape streamed to the web client as ``calendar_fetch_data``.
@@ -8930,37 +8312,6 @@ export interface components {
             has_more: boolean;
             /** Selectedcalendars */
             selectedCalendars: string[];
-        };
-        /**
-         * CalendarEventStartingSoonConfig
-         * @description Config for calendar_event_starting_soon trigger.
-         */
-        CalendarEventStartingSoonConfig: {
-            /**
-             * Calendar Ids
-             * @description Calendar IDs to monitor. Use ['all'] for all calendars.
-             * @default [
-             *       "primary"
-             *     ]
-             */
-            calendar_ids?: string[];
-            /**
-             * Include All Day
-             * @description Whether to include all-day events
-             * @default false
-             */
-            include_all_day?: boolean;
-            /**
-             * Minutes Before Start
-             * @description Minutes before event start to trigger
-             * @default 10
-             */
-            minutes_before_start?: number;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            trigger_name: "calendar_event_starting_soon";
         };
         /**
          * CalendarFetchDataCard
@@ -9240,6 +8591,41 @@ export interface components {
          * @enum {string}
          */
         ChartKind: "bar" | "line" | "spark" | "stacked_bar";
+        /**
+         * ChecklistItem
+         * @description One line of a task's checklist.
+         */
+        ChecklistItem: {
+            /**
+             * Completed
+             * @default false
+             */
+            completed: boolean;
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+        };
+        /**
+         * ChecklistItemCreateRequest
+         * @description A new line at the end of a task's checklist.
+         */
+        ChecklistItemCreateRequest: {
+            /** Title */
+            title: string;
+        };
+        /**
+         * ChecklistItemUpdateRequest
+         * @description A change to one line: its words, its tick, or where it stands, counted from 0.
+         */
+        ChecklistItemUpdateRequest: {
+            /** Completed */
+            completed?: boolean | null;
+            /** Position */
+            position?: number | null;
+            /** Title */
+            title?: string | null;
+        };
         /**
          * CheckoutSource
          * @description Where in the product a checkout was started.
@@ -9527,7 +8913,7 @@ export interface components {
          *
          *     ``ALL`` is the AND-chain default. ``ANY`` is a flat OR — one true condition
          *     fires it. There is deliberately no nesting: an OR-of-ANDs is expressed as
-         *     several ``ALL`` subscriptions on the same todo, which already covers every
+         *     several ``ALL`` subscriptions on the same task, which already covers every
          *     boolean shape these payloads need without an expression language in the hot
          *     path that evaluates every webhook for every subscriber.
          * @enum {string}
@@ -10046,8 +9432,8 @@ export interface components {
             starred: boolean;
             state: components["schemas"]["StateFrame"];
             system_purpose: components["schemas"]["SystemPurpose"] | null;
-            /** Todo Id */
-            todo_id: string | null;
+            /** Task Id */
+            task_id: string | null;
             /** Updatedat */
             updatedAt: string | null;
         };
@@ -10222,44 +9608,6 @@ export interface components {
             success: boolean;
         };
         /**
-         * CreateReminderRequest
-         * @description Request model for creating a new reminder.
-         */
-        CreateReminderRequest: {
-            /**
-             * Max Occurrences
-             * @description Maximum number of executions (optional)
-             */
-            max_occurrences?: number | null;
-            /** @description The title and body the user reads */
-            payload: components["schemas"]["StaticReminderPayload"];
-            /**
-             * Repeat
-             * @description Cron expression for recurring tasks (optional)
-             */
-            repeat?: string | null;
-            /**
-             * Scheduled At
-             * @description First execution time (optional, defaults to None)
-             */
-            scheduled_at?: string | null;
-            /**
-             * Source Conversation Id
-             * @description The chat that created the reminder; delivery target when it fires.
-             */
-            source_conversation_id?: string | null;
-            /**
-             * Stop After
-             * @description Stop executing after this date (optional); without one it never stops on its own
-             */
-            stop_after?: string | null;
-            /**
-             * Timezone
-             * @description IANA name or ±HH:MM offset the schedule runs in (the recurrence wall-clock zone). None falls back to UTC.
-             */
-            timezone?: string | null;
-        };
-        /**
          * CreateSubscriptionRequest
          * @description Simplified request model for creating a subscription - backend handles security.
          */
@@ -10305,91 +9653,6 @@ export interface components {
             subscription_id: string;
         };
         /**
-         * CreateWorkflowFromTodoRequest
-         * @description Request model for the todo → workflow migration helper.
-         *
-         *     ``todo_id``/``todo_title`` are optional at the schema level on purpose: the
-         *     endpoint rejects a payload missing either with a 400, and declaring them
-         *     required here would turn that into FastAPI's 422 — a change to the contract
-         *     the web client already codes against, not a typing fix.
-         */
-        CreateWorkflowFromTodoRequest: {
-            /** Todo Description */
-            todo_description?: string | null;
-            /** Todo Id */
-            todo_id?: string | null;
-            /** Todo Title */
-            todo_title?: string | null;
-        };
-        /**
-         * CreateWorkflowRequest
-         * @description Request model for creating a new workflow.
-         */
-        CreateWorkflowRequest: {
-            /** @description How a finished run's result reaches the user. Required: every creator (the user, the agent from the user's intent, a system definition) decides it explicitly. */
-            delivery: components["schemas"]["WorkflowDelivery"];
-            /** @description Where a 'now' result is sent when the user named a place for it (WhatsApp, Telegram, ...); None sends it where the user is reached. The one owner of where results go: a workflow's prompt never names a channel. */
-            delivery_channel?: components["schemas"]["NotificationChannel"] | null;
-            /**
-             * Description
-             * @description Short optional display description (1-2 sentences)
-             */
-            description?: string | null;
-            /**
-             * Generate Immediately
-             * @description Generate steps immediately vs background
-             * @default false
-             */
-            generate_immediately?: boolean;
-            /**
-             * Icon
-             * @description User-chosen icon slug (gaia-icons component name)
-             */
-            icon?: string | null;
-            /**
-             * Icon Color
-             * @description Hex color for the user-chosen icon
-             */
-            icon_color?: string | null;
-            /**
-             * Integration Ids
-             * @description Integration ids this workflow uses, picked by the user or identified from intent. Scopes the tool palette when generating steps.
-             */
-            integration_ids?: string[] | null;
-            /**
-             * Prompt
-             * @description Detailed execution instructions for the AI
-             */
-            prompt: string;
-            /**
-             * Runs Only When
-             * @description GAIA's drafted condition for an integration trigger, stored as GAIA's gate
-             */
-            runs_only_when?: string | null;
-            /**
-             * Source Integration
-             * @description Which integration provisioned this workflow.
-             */
-            source_integration?: string | null;
-            /**
-             * Steps
-             * @description Optional pre-existing steps (e.g., from explore/community workflows). If provided, step generation will be skipped.
-             */
-            steps?: components["schemas"]["WorkflowStepInput"][] | null;
-            /**
-             * System Workflow Key
-             * @description Stable key linking to the original definition in code.
-             */
-            system_workflow_key?: string | null;
-            /**
-             * Title
-             * @description Title of the workflow
-             */
-            title: string;
-            /** @description Trigger configuration */
-            trigger_config: components["schemas"]["TriggerConfig"];
-        };
-        /**
          * CredentialProviderName
          * @description A provider the credential store can hold, in display order.
          * @enum {string}
@@ -10401,34 +9664,6 @@ export interface components {
          * @enum {string}
          */
         CredentialSource: "stored" | "env" | "unset";
-        /**
-         * CronValidationResponse
-         * @description Result of validating a cron expression.
-         */
-        CronValidationResponse: {
-            /**
-             * Error
-             * @description Why the expression is not an acceptable schedule
-             */
-            error?: string | null;
-            /**
-             * Expression
-             * @description The cron expression that was checked
-             */
-            expression: string;
-            /**
-             * Next Runs
-             * @description ISO timestamps of the next few runs; empty unless the expression is valid
-             */
-            next_runs?: string[];
-            /** @description Machine-readable reason the expression was refused */
-            reason?: components["schemas"]["ScheduleRejection"] | null;
-            /**
-             * Valid
-             * @description Whether the expression is an acceptable recurring schedule
-             */
-            valid: boolean;
-        };
         /**
          * CustomerPortalLink
          * @description A hosted Dodo portal session: invoices, payment method, cancel, reactivation.
@@ -10531,7 +9766,7 @@ export interface components {
         };
         /**
          * DeactivationReason
-         * @description Why the system paused a reminder or deactivated a workflow.
+         * @description Why GAIA switched a task off.
          *
          *     An automatic resume only touches tasks carrying the reason it owns, so a task
          *     the user switched off themselves (no reason) is never silently re-enabled.
@@ -11161,64 +10396,19 @@ export interface components {
             status?: "success";
         };
         /**
-         * DormantTodosNotification
-         * @description The digest of the user's todos left idle.
+         * DueInput
+         * @description The day a task is due, and the time when it has one. No timezone means the user's own.
          */
-        DormantTodosNotification: {
+        DueInput: {
             /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
+             * On
+             * Format: date
              */
-            kind: "dormant_todos";
-            /** Todo Count */
-            todo_count: number;
-        };
-        /**
-         * DraftedWorkflow
-         * @description A workflow as the user reviews it before it is created: what an approval of a draft may carry.
-         */
-        DraftedWorkflow: {
-            /** @description How a finished run's result reaches the user. Required: every creator (the user, the agent from the user's intent, a system definition) decides it explicitly. */
-            delivery: components["schemas"]["WorkflowDelivery"];
-            /** @description Where a 'now' result is sent when the user named a place for it (WhatsApp, Telegram, ...); None sends it where the user is reached. The one owner of where results go: a workflow's prompt never names a channel. */
-            delivery_channel?: components["schemas"]["NotificationChannel"] | null;
-            /**
-             * Description
-             * @description Short optional display description (1-2 sentences)
-             */
-            description?: string | null;
-            /**
-             * Icon
-             * @description User-chosen icon slug (gaia-icons component name)
-             */
-            icon?: string | null;
-            /**
-             * Icon Color
-             * @description Hex color for the user-chosen icon
-             */
-            icon_color?: string | null;
-            /**
-             * Integration Ids
-             * @description Integration ids this workflow uses, picked by the user or identified from intent. Scopes the tool palette when generating steps.
-             */
-            integration_ids?: string[] | null;
-            /**
-             * Prompt
-             * @description Detailed execution instructions for the AI
-             */
-            prompt: string;
-            /**
-             * Runs Only When
-             * @description GAIA's drafted condition for an integration trigger, stored as GAIA's gate
-             */
-            runs_only_when?: string | null;
-            /**
-             * Title
-             * @description Title of the workflow
-             */
-            title: string;
-            /** @description Trigger configuration */
-            trigger_config: components["schemas"]["TriggerConfig"];
+            on: string;
+            /** Time */
+            time?: string | null;
+            /** Timezone */
+            timezone?: string | null;
         };
         /**
          * EditionChoice
@@ -11710,6 +10900,56 @@ export interface components {
          */
         EventsWire: 1 | 2;
         /**
+         * EventTriggerInput
+         * @description Start when something happens in a connected app.
+         */
+        EventTriggerInput: {
+            /**
+             * Account Id
+             * @description Only this connected account; null for every one of them
+             */
+            account_id?: string | null;
+            /**
+             * @description Run the task, mark it done, or only tell the user
+             * @default execute
+             */
+            action?: components["schemas"]["SubscriptionAction"];
+            /** Conditions */
+            conditions?: components["schemas"]["SubscriptionCondition"][];
+            /**
+             * Config
+             * @description The event's own settings, as its app's trigger lists them
+             */
+            config?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Cooldown Seconds
+             * @default 0
+             */
+            cooldown_seconds?: number;
+            /** Expires At */
+            expires_at?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "event";
+            /** @default all */
+            match?: components["schemas"]["ConditionMatch"];
+            /** Max Fires */
+            max_fires?: number | null;
+            /**
+             * Only If
+             * @description A condition in words; GAIA checks each event against it
+             */
+            only_if?: string | null;
+            /** @description Hold off events about the same thing for a while */
+            repeat_cooldown?: components["schemas"]["RepeatCooldown"] | null;
+            /** Trigger Name */
+            trigger_name: string;
+        };
+        /**
          * EventUpdateRequest
          * @description Request to update one event's fields, identified by id and calendar.
          */
@@ -11928,7 +11168,7 @@ export interface components {
          * @description The activation checklist, in display order. Mirrored by the web.
          * @enum {string}
          */
-        FirstStepKey: "say_hi" | "connect_integration" | "link_platform" | "create_workflow";
+        FirstStepKey: "say_hi" | "connect_integration" | "link_platform" | "hand_over_task";
         /**
          * FirstStepsCollapseRequest
          * @description The chevron's new state. Both directions persist, so a checklist expanded
@@ -11965,6 +11205,23 @@ export interface components {
             collapsed_at?: string | null;
         };
         /**
+         * FollowTriggerInput
+         * @description Start when another of the user's tasks finishes.
+         */
+        FollowTriggerInput: {
+            /** After Task Id */
+            after_task_id: string;
+            /** Expires At */
+            expires_at?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "task";
+            /** Max Fires */
+            max_fires?: number | null;
+        };
+        /**
          * FollowUpsDelta
          * @description The suggestions offered under the reply.
          */
@@ -11984,22 +11241,6 @@ export interface components {
          */
         GateAuthor: "gaia" | "user";
         /**
-         * GateEdit
-         * @description A gate as a client edits it: a new condition, or the current gate turned on or off.
-         *
-         *     The server decides who wrote a condition. No condition keeps the current one,
-         *     a system preset included, so turning a gate off never loses its text.
-         */
-        GateEdit: {
-            /** Condition */
-            condition?: string | null;
-            /**
-             * Enabled
-             * @default true
-             */
-            enabled?: boolean;
-        };
-        /**
          * GateSkipRecord
          * @description One event a gate kept from running its job, as the gate's panel lists it.
          */
@@ -12012,6 +11253,7 @@ export interface components {
             /**
              * Certainty
              * @description How sure GAIA was the event did not match; None on skips kept before it was
+             * @default null
              */
             certainty?: number | null;
             /**
@@ -12019,34 +11261,6 @@ export interface components {
              * @description The skipped event as a person reads it: an email's sender and subject
              */
             event: string;
-        };
-        /**
-         * GenerateWorkflowPromptRequest
-         * @description Request model for AI-generated workflow instructions.
-         */
-        GenerateWorkflowPromptRequest: {
-            /** Description */
-            description?: string | null;
-            /** Existing Prompt */
-            existing_prompt?: string | null;
-            /**
-             * Integration Ids
-             * @description Integration ids the user picked, used to bias the suggestion.
-             */
-            integration_ids?: string[] | null;
-            /** Title */
-            title?: string | null;
-            trigger_config?: components["schemas"]["PromptTriggerHint"] | null;
-        };
-        /**
-         * GenerateWorkflowPromptResponse
-         * @description Response model for AI-generated workflow instructions.
-         */
-        GenerateWorkflowPromptResponse: {
-            delivery_channel?: components["schemas"]["NotificationChannel"] | null;
-            /** Prompt */
-            prompt: string;
-            suggested_trigger?: components["schemas"]["SuggestedTrigger"] | null;
         };
         /**
          * GetPlatformLinksResponse
@@ -12060,81 +11274,6 @@ export interface components {
             platform_links: {
                 [key: string]: components["schemas"]["PlatformLinkEntry"];
             };
-        };
-        /**
-         * GitHubCommitEventConfig
-         * @description Config for github_commit_event trigger.
-         */
-        GitHubCommitEventConfig: {
-            /**
-             * Repos
-             * @description List of repositories in owner/repo format
-             */
-            repos?: string[];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            trigger_name: "github_commit_event";
-        };
-        /**
-         * GitHubIssueAddedConfig
-         * @description Config for github_issue_added trigger.
-         */
-        GitHubIssueAddedConfig: {
-            /**
-             * Repos
-             * @description List of repositories in owner/repo format
-             */
-            repos?: string[];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            trigger_name: "github_issue_added";
-        };
-        /**
-         * GitHubPrEventConfig
-         * @description Config for github_pr_event trigger.
-         */
-        GitHubPrEventConfig: {
-            /**
-             * Repos
-             * @description List of repositories in owner/repo format
-             */
-            repos?: string[];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            trigger_name: "github_pr_event";
-        };
-        /**
-         * GitHubStarAddedConfig
-         * @description Config for github_star_added trigger.
-         */
-        GitHubStarAddedConfig: {
-            /**
-             * Repos
-             * @description List of repositories in owner/repo format
-             */
-            repos?: string[];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            trigger_name: "github_star_added";
-        };
-        /**
-         * GmailEmailSentConfig
-         * @description Config for the gmail sent-mail trigger; account-level, so nothing to scope.
-         */
-        GmailEmailSentConfig: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            trigger_name: "gmail_email_sent";
         };
         /**
          * GmailMessageContent
@@ -12222,17 +11361,6 @@ export interface components {
             [key: string]: unknown;
         };
         /**
-         * GmailNewMessageConfig
-         * @description Config for gmail new message trigger.
-         */
-        GmailNewMessageConfig: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            trigger_name: "gmail_new_message";
-        };
-        /**
          * GmailPersonalizedNotification
          * @description GAIA personalised itself from the user's Gmail.
          */
@@ -12244,29 +11372,8 @@ export interface components {
             kind: "gmail_personalized";
         };
         /**
-         * GmailPollInboxConfig
-         * @description Config for interval-based Gmail polling.
-         *
-         *     Uses GMAIL_NEW_GMAIL_MESSAGE with an interval so Composio polls Gmail
-         *     on a schedule rather than firing on every single incoming email.
-         *     Designed for system workflows that batch-process emails periodically.
-         */
-        GmailPollInboxConfig: {
-            /**
-             * Interval
-             * @description How often Composio polls Gmail, in minutes (up to 30 days).
-             * @default 15
-             */
-            interval?: number;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            trigger_name: "gmail_poll_inbox";
-        };
-        /**
          * GoalState
-         * @description A goal the user stated, and the work linked to it, counted from their todos.
+         * @description A goal the user stated, and the work linked to it, counted from their tasks.
          */
         GoalState: {
             /** Done */
@@ -12394,76 +11501,6 @@ export interface components {
             self?: boolean;
         } & {
             [key: string]: unknown;
-        };
-        /**
-         * GoogleDocsDocumentDeletedConfig
-         * @description Config for google_docs_document_deleted trigger.
-         */
-        GoogleDocsDocumentDeletedConfig: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            trigger_name: "google_docs_document_deleted";
-        };
-        /**
-         * GoogleDocsDocumentUpdatedConfig
-         * @description Config for google_docs_document_updated trigger.
-         */
-        GoogleDocsDocumentUpdatedConfig: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            trigger_name: "google_docs_document_updated";
-        };
-        /**
-         * GoogleDocsNewDocumentConfig
-         * @description Config for google_docs_new_document trigger.
-         */
-        GoogleDocsNewDocumentConfig: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            trigger_name: "google_docs_new_document";
-        };
-        /**
-         * GoogleSheetsNewRowConfig
-         * @description Config for google_sheets_new_row trigger.
-         */
-        GoogleSheetsNewRowConfig: {
-            /**
-             * Sheet Names
-             * @description List of sheet names to monitor (requires spreadsheet_ids)
-             */
-            sheet_names?: string[];
-            /**
-             * Spreadsheet Ids
-             * @description List of spreadsheet IDs to monitor
-             */
-            spreadsheet_ids?: string[];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            trigger_name: "google_sheets_new_row";
-        };
-        /**
-         * GoogleSheetsNewSheetConfig
-         * @description Config for google_sheets_new_sheet trigger.
-         */
-        GoogleSheetsNewSheetConfig: {
-            /**
-             * Spreadsheet Ids
-             * @description List of spreadsheet IDs to monitor
-             */
-            spreadsheet_ids?: string[];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            trigger_name: "google_sheets_new_sheet";
         };
         /**
          * HandoffDecision
@@ -12997,7 +12034,7 @@ export interface components {
         };
         /**
          * IntegrationExpiredNotification
-         * @description An integration whose connection expired, and how many workflows it paused.
+         * @description An integration whose connection expired, and how many tasks it paused.
          */
         IntegrationExpiredNotification: {
             /** Integration Id */
@@ -13109,16 +12146,6 @@ export interface components {
              * @enum {string}
              */
             tool_name: "integration_list_data";
-        };
-        /**
-         * IntegrationRef
-         * @description Lightweight integration reference for workflow responses.
-         */
-        IntegrationRef: {
-            /** Id */
-            id: string;
-            /** Name */
-            name: string;
         };
         /**
          * IntegrationResponse
@@ -13316,57 +12343,6 @@ export interface components {
             ok: boolean;
             /** Run Id */
             run_id: string;
-        };
-        /**
-         * LinearCommentAddedConfig
-         * @description Config for linear_comment_added trigger.
-         */
-        LinearCommentAddedConfig: {
-            /**
-             * Team Id
-             * @description Linear team ID to monitor (optional)
-             * @default
-             */
-            team_id?: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            trigger_name: "linear_comment_added";
-        };
-        /**
-         * LinearIssueCreatedConfig
-         * @description Config for linear_issue_created trigger.
-         */
-        LinearIssueCreatedConfig: {
-            /**
-             * Team Id
-             * @description Linear team ID to monitor (optional)
-             * @default
-             */
-            team_id?: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            trigger_name: "linear_issue_created";
-        };
-        /**
-         * LinearIssueUpdatedConfig
-         * @description Config for linear_issue_updated trigger.
-         */
-        LinearIssueUpdatedConfig: {
-            /**
-             * Team Id
-             * @description Linear team ID to monitor (optional)
-             * @default
-             */
-            team_id?: string;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            trigger_name: "linear_issue_updated";
         };
         /**
          * LinkAccess
@@ -13645,8 +12621,8 @@ export interface components {
             starred: boolean;
             state: components["schemas"]["StateFrame"];
             system_purpose: components["schemas"]["SystemPurpose"] | null;
-            /** Todo Id */
-            todo_id: string | null;
+            /** Task Id */
+            task_id: string | null;
             /** Updatedat */
             updatedAt: string | null;
             /** User Id */
@@ -15225,7 +14201,7 @@ export interface components {
              */
             created_at?: string;
             /** Details */
-            details?: (components["schemas"]["BriefEditionNotification"] | components["schemas"]["BriefNoteNotification"] | components["schemas"]["TodoNotification"] | components["schemas"]["TodoFailedNotification"] | components["schemas"]["TodoTriggerFiredNotification"] | components["schemas"]["DormantTodosNotification"] | components["schemas"]["ReminderNotification"] | components["schemas"]["WorkflowCompletedNotification"] | components["schemas"]["WorkflowFailedNotification"] | components["schemas"]["WorkflowPausedNotification"] | components["schemas"]["IntegrationExpiredNotification"] | components["schemas"]["SystemWorkflowsProvisionedNotification"] | components["schemas"]["MemoryReadyNotification"] | components["schemas"]["GmailPersonalizedNotification"] | components["schemas"]["ApprovalNotification"] | components["schemas"]["QuestionNotification"]) | null;
+            details?: (components["schemas"]["BriefEditionNotification"] | components["schemas"]["BriefNoteNotification"] | components["schemas"]["TaskNotification"] | components["schemas"]["IntegrationExpiredNotification"] | components["schemas"]["SystemWorkflowsProvisionedNotification"] | components["schemas"]["MemoryReadyNotification"] | components["schemas"]["GmailPersonalizedNotification"] | components["schemas"]["ApprovalNotification"] | components["schemas"]["QuestionNotification"]) | null;
             /** Id */
             id: string;
             /** Message */
@@ -15320,7 +14296,7 @@ export interface components {
             /** Delivered At */
             delivered_at?: string | null;
             /** Details */
-            details?: (components["schemas"]["BriefEditionNotification"] | components["schemas"]["BriefNoteNotification"] | components["schemas"]["TodoNotification"] | components["schemas"]["TodoFailedNotification"] | components["schemas"]["TodoTriggerFiredNotification"] | components["schemas"]["DormantTodosNotification"] | components["schemas"]["ReminderNotification"] | components["schemas"]["WorkflowCompletedNotification"] | components["schemas"]["WorkflowFailedNotification"] | components["schemas"]["WorkflowPausedNotification"] | components["schemas"]["IntegrationExpiredNotification"] | components["schemas"]["SystemWorkflowsProvisionedNotification"] | components["schemas"]["MemoryReadyNotification"] | components["schemas"]["GmailPersonalizedNotification"] | components["schemas"]["ApprovalNotification"] | components["schemas"]["QuestionNotification"]) | null;
+            details?: (components["schemas"]["BriefEditionNotification"] | components["schemas"]["BriefNoteNotification"] | components["schemas"]["TaskNotification"] | components["schemas"]["IntegrationExpiredNotification"] | components["schemas"]["SystemWorkflowsProvisionedNotification"] | components["schemas"]["MemoryReadyNotification"] | components["schemas"]["GmailPersonalizedNotification"] | components["schemas"]["ApprovalNotification"] | components["schemas"]["QuestionNotification"]) | null;
             /** Id */
             id: string;
             /** Read At */
@@ -15330,68 +14306,6 @@ export interface components {
             type: components["schemas"]["NotificationType"];
             /** User Id */
             user_id: string;
-        };
-        /**
-         * NotionAllPageEventsConfig
-         * @description Config for the retired notion_all_page_events trigger.
-         *
-         *     Kept only so stored workflow documents still deserialize; Composio
-         *     retired the underlying slug and new registrations are rejected.
-         */
-        NotionAllPageEventsConfig: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            trigger_name: "notion_all_page_events";
-        };
-        /**
-         * NotionNewPageInDbConfig
-         * @description Config for notion_new_page_in_db trigger.
-         */
-        NotionNewPageInDbConfig: {
-            /**
-             * Database Ids
-             * @description List of Notion database IDs to monitor
-             */
-            database_ids?: string[];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            trigger_name: "notion_new_page_in_db";
-        };
-        /**
-         * NotionPageContentUpdatedConfig
-         * @description Config for notion_page_content_updated trigger.
-         */
-        NotionPageContentUpdatedConfig: {
-            /**
-             * Page Ids
-             * @description List of Notion page IDs to monitor
-             */
-            page_ids?: string[];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            trigger_name: "notion_page_content_updated";
-        };
-        /**
-         * NotionPageUpdatedConfig
-         * @description Config for notion_page_updated trigger.
-         */
-        NotionPageUpdatedConfig: {
-            /**
-             * Page Ids
-             * @description List of Notion page IDs to monitor
-             */
-            page_ids?: string[];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            trigger_name: "notion_page_updated";
         };
         /**
          * OAuthClientMetadataResponse
@@ -15564,10 +14478,6 @@ export interface components {
             memories_cleared: number;
             /** Success */
             success: boolean;
-            /** Todos Deleted */
-            todos_deleted: number;
-            /** Workflows Deleted */
-            workflows_deleted: number;
         };
         /** OnboardingResponse */
         OnboardingResponse: {
@@ -15799,39 +14709,6 @@ export interface components {
             /** Total */
             total: number;
         };
-        /** PaginationMeta */
-        PaginationMeta: {
-            /**
-             * Has Next
-             * @description Whether there's a next page
-             */
-            has_next: boolean;
-            /**
-             * Has Prev
-             * @description Whether there's a previous page
-             */
-            has_prev: boolean;
-            /**
-             * Page
-             * @description Current page (1-based)
-             */
-            page: number;
-            /**
-             * Pages
-             * @description Total number of pages
-             */
-            pages: number;
-            /**
-             * Per Page
-             * @description Items per page
-             */
-            per_page: number;
-            /**
-             * Total
-             * @description Total number of items
-             */
-            total: number;
-        };
         /**
          * PartialReply
          * @description A reply a bot follower had put only part of on the platform.
@@ -15990,8 +14867,6 @@ export interface components {
             member_since: string;
             /** Name */
             name: string;
-            /** Onboarding Todos */
-            onboarding_todos: components["schemas"]["PersonalizationTodo"][] | null;
             /** Overlay Color */
             overlay_color: string;
             /** Overlay Opacity */
@@ -16002,38 +14877,10 @@ export interface components {
             phase: string;
             /** Social Profiles */
             social_profiles: components["schemas"]["SocialProfile"][] | null;
-            /** Suggested Workflows */
-            suggested_workflows: components["schemas"]["PersonalizationWorkflow"][];
             triage_summary: components["schemas"]["PersistedTriageSummary"] | null;
             /** User Bio */
             user_bio: string;
             writing_style: components["schemas"]["PersonalizationWritingStyle"] | null;
-        };
-        /**
-         * PersonalizationTodo
-         * @description A suggested todo as rendered by the onboarding cards.
-         */
-        PersonalizationTodo: {
-            /** Description */
-            description: string | null;
-            /** Id */
-            id: string;
-            /** Title */
-            title: string;
-        };
-        /**
-         * PersonalizationWorkflow
-         * @description A suggested workflow as rendered by the onboarding cards.
-         */
-        PersonalizationWorkflow: {
-            /** Description */
-            description: string;
-            /** Id */
-            id: string;
-            /** Steps */
-            steps: components["schemas"]["WorkflowStepOutput"][];
-            /** Title */
-            title: string;
         };
         /**
          * PersonalizationWritingStyle
@@ -16044,6 +14891,12 @@ export interface components {
             /** Style Summary */
             style_summary: string;
         };
+        /**
+         * PickKind
+         * @description How a watched value is picked out of what its source sends.
+         * @enum {string}
+         */
+        PickKind: "json" | "json_ld" | "css";
         /**
          * PinMessageResponse
          * @description Acknowledgement echoing a message's new pinned state.
@@ -16324,6 +15177,7 @@ export interface components {
         };
         /**
          * Priority
+         * @description How much a task matters to the user.
          * @enum {string}
          */
         Priority: "high" | "medium" | "low" | "none";
@@ -16358,27 +15212,6 @@ export interface components {
             total: number;
         };
         /**
-         * ProjectCreate
-         * @description Model for creating projects
-         */
-        ProjectCreate: {
-            /**
-             * Color
-             * @description Color code for the project in hex format
-             */
-            color?: string | null;
-            /**
-             * Description
-             * @description Description of the project
-             */
-            description?: string | null;
-            /**
-             * Name
-             * @description Name of the project
-             */
-            name: string;
-        };
-        /**
          * ProjectResponse
          * @description Complete project response
          */
@@ -16386,6 +15219,7 @@ export interface components {
             /**
              * Color
              * @description Color code for the project in hex format
+             * @default null
              */
             color?: string | null;
             /**
@@ -16397,6 +15231,7 @@ export interface components {
             /**
              * Description
              * @description Description of the project
+             * @default null
              */
             description?: string | null;
             /**
@@ -16432,27 +15267,6 @@ export interface components {
              * @description User ID who owns the project
              */
             user_id: string;
-        };
-        /**
-         * PromptTriggerHint
-         * @description The subset of a trigger config the magic-prompt generator reads.
-         *
-         *     The workflow editor posts whatever it currently holds in the trigger form, so
-         *     every field is optional and unknown keys are ignored — this is a hint for the
-         *     LLM, never a trigger that gets persisted. ``type`` defaults to ``"manual"``
-         *     but is nullable, matching the ``.get("type", "manual")`` this replaced: an
-         *     omitted type means manual, an explicitly null one stays unset.
-         */
-        PromptTriggerHint: {
-            /** Cron Expression */
-            cron_expression?: string | null;
-            /** Trigger Name */
-            trigger_name?: string | null;
-            /**
-             * Type
-             * @default manual
-             */
-            type?: string | null;
         };
         /**
          * ProviderCatalogResponse
@@ -16645,7 +15459,7 @@ export interface components {
          * PublicHoloCardResponse
          * @description Public-facing subset of a user's profile, keyed by user id (``card_id``).
          *
-         *     Deliberately excludes everything else on ``UserDocument`` (email, workflows,
+         *     Deliberately excludes everything else on ``UserDocument`` (email, tasks,
          *     integration state, etc.) — this endpoint is unauthenticated.
          */
         PublicHoloCardResponse: {
@@ -16792,7 +15606,7 @@ export interface components {
         };
         /**
          * PublicTodoDeliverable
-         * @description A tracked todo's result: its title and the deliverable facet of its
+         * @description A task's result: its title and the deliverable facet of its
          *     canvas (``canvas_markdown.deliverable_markdown``), never the working sections.
          */
         PublicTodoDeliverable: {
@@ -16809,49 +15623,8 @@ export interface components {
             title: string;
         };
         /**
-         * PublicWorkflowCard
-         * @description One marketplace card, as the community, explore and related lists emit it.
-         *
-         *     The three lists share this shape; ``categories`` and ``total_executions``
-         *     are set only where the list has them (explore, related) and are null on the
-         *     others, so a consumer never has to guess which list a card came from.
-         */
-        PublicWorkflowCard: {
-            /** Categories */
-            categories: string[] | null;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            creator: components["schemas"]["WorkflowCreator"];
-            /** Description */
-            description: string;
-            /** Icon */
-            icon: string | null;
-            /** Icon Color */
-            icon_color: string | null;
-            /** Id */
-            id: string;
-            /** Prompt */
-            prompt: string;
-            /** Slug */
-            slug: string;
-            /** Source Integration */
-            source_integration: string | null;
-            /** Steps */
-            steps: components["schemas"]["PublicWorkflowStep"][];
-            /** System Workflow Key */
-            system_workflow_key: string | null;
-            /** Title */
-            title: string;
-            /** Total Executions */
-            total_executions: number | null;
-            trigger_config: components["schemas"]["TriggerConfig"] | null;
-        };
-        /**
          * PublicWorkflowRun
-         * @description One workflow execution's outcome.
+         * @description One task run's outcome.
          */
         PublicWorkflowRun: {
             /** Completed At */
@@ -16875,36 +15648,6 @@ export interface components {
             target_type: "workflow_run";
             /** Workflow Title */
             workflow_title: string;
-        };
-        /**
-         * PublicWorkflowsResponse
-         * @description Response model for listing public workflows.
-         */
-        PublicWorkflowsResponse: {
-            /**
-             * Total
-             * @description Total number of public workflows
-             */
-            total: number;
-            /**
-             * Workflows
-             * @description List of public workflows with creator info
-             */
-            workflows: components["schemas"]["PublicWorkflowCard"][];
-        };
-        /**
-         * PublicWorkflowStep
-         * @description The step summary a marketplace card shows: what it does, not how.
-         */
-        PublicWorkflowStep: {
-            /** Category */
-            category: string;
-            /** Description */
-            description: string;
-            /** Id */
-            id: string;
-            /** Title */
-            title: string;
         };
         /**
          * PublicWorkspaceFile
@@ -16947,27 +15690,6 @@ export interface components {
              * @constant
              */
             status?: "success";
-        };
-        /**
-         * PublishWorkflowResponse
-         * @description Response model for publishing a workflow.
-         */
-        PublishWorkflowResponse: {
-            /**
-             * Message
-             * @description Success message
-             */
-            message: string;
-            /**
-             * Slug
-             * @description Public URL slug for the workflow
-             */
-            slug?: string | null;
-            /**
-             * Workflow Id
-             * @description ID of the published workflow
-             */
-            workflow_id: string;
         };
         /**
          * PushTokenRequest
@@ -17269,7 +15991,7 @@ export interface components {
         };
         /**
          * RecordTarget
-         * @description A target that is one of the owner's stored records (a todo, brief, workflow run or artifact), by id.
+         * @description A target that is one of the owner's stored records (a task, brief, task run or artifact), by id.
          */
         RecordTarget: {
             /** Id */
@@ -17614,28 +16336,6 @@ export interface components {
             url: string;
         };
         /**
-         * RegenerateStepsRequest
-         * @description Request model for regenerating workflow steps.
-         */
-        RegenerateStepsRequest: {
-            /**
-             * Force Different Tools
-             * @description Force the use of different tools
-             * @default false
-             */
-            force_different_tools?: boolean;
-            /**
-             * Integration Ids
-             * @description Integration ids to scope regeneration; falls back to the workflow's own.
-             */
-            integration_ids?: string[] | null;
-            /**
-             * Reason
-             * @description Reason for regeneration
-             */
-            reason?: string | null;
-        };
-        /**
          * RegenerateWritingStyleExampleResponse
          * @description Response body for regenerating the writing-style example.
          */
@@ -17691,78 +16391,6 @@ export interface components {
          */
         RegistrationPolicyResponse: {
             policy: components["schemas"]["RegistrationPolicy"];
-        };
-        /**
-         * ReminderNotification
-         * @description A reminder that came due.
-         */
-        ReminderNotification: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "reminder";
-            /** Reminder Id */
-            reminder_id: string | null;
-        };
-        /**
-         * ReminderResponse
-         * @description Response model for reminder operations.
-         *
-         *     ``from_attributes`` so the endpoints can project a ``ReminderModel`` onto
-         *     this without a dict round-trip. Declared here rather than passed at each
-         *     call site: it is a property of this model, not of one conversion.
-         */
-        ReminderResponse: {
-            /**
-             * Created At
-             * @description Creation timestamp
-             */
-            created_at: string | null;
-            /**
-             * Id
-             * @description Reminder ID
-             */
-            id: string;
-            /**
-             * Max Occurrences
-             * @description Maximum number of executions
-             */
-            max_occurrences?: number | null;
-            /**
-             * Occurrence Count
-             * @description Number of times this reminder has been executed
-             */
-            occurrence_count: number;
-            /** @description What the reminder says */
-            payload: components["schemas"]["StaticReminderPayload"];
-            /**
-             * Repeat
-             * @description Cron expression for recurring tasks
-             */
-            repeat?: string | null;
-            /**
-             * Scheduled At
-             * @description Next scheduled execution time
-             */
-            scheduled_at: string | null;
-            /** @description Current status */
-            status: components["schemas"]["ScheduledTaskStatus"];
-            /**
-             * Stop After
-             * @description Stop executing after this date
-             */
-            stop_after?: string | null;
-            /**
-             * Updated At
-             * @description Last update timestamp
-             */
-            updated_at: string | null;
-            /**
-             * User Id
-             * @description User ID who owns this reminder
-             */
-            user_id: string;
         };
         /**
          * RenderMode
@@ -17909,22 +16537,6 @@ export interface components {
             success: boolean;
         };
         /**
-         * ResetWorkflowResponse
-         * @description Response model for resetting a system workflow to its default definition.
-         */
-        ResetWorkflowResponse: {
-            /**
-             * Message
-             * @description Success or status message
-             */
-            message: string;
-            /**
-             * Success
-             * @description Whether the workflow was reset
-             */
-            success: boolean;
-        };
-        /**
          * RetractFrame
          * @description Everything an uncommitted reply attempt streamed is withdrawn; work is never retracted.
          */
@@ -17948,23 +16560,17 @@ export interface components {
             target: string;
         };
         /**
+         * RunCause
+         * @description What started a run.
+         * @enum {string}
+         */
+        RunCause: "manual" | "schedule" | "event" | "webhook" | "watch" | "task" | "resume";
+        /**
          * RunEndReason
          * @description Why a run that did not succeed ended; a successful or running one has none.
          * @enum {string}
          */
-        RunEndReason: "overlapped" | "unpaid" | "owner_dormant" | "onboarding_incomplete" | "awaiting_answer" | "not_connected" | "quota_exhausted" | "cost_budget" | "timed_out" | "interrupted" | "agent_error" | "playbook_fallback_failed";
-        /**
-         * RunMode
-         * @description Which path carried a run: the agent, a playbook replay, or a system pipeline.
-         * @enum {string}
-         */
-        RunMode: "replay" | "agent" | "heal" | "replay_fallback" | "system";
-        /**
-         * RunPathReason
-         * @description Why a run took its path: the playbook check's verdict, stored on the run and on its wide event.
-         * @enum {string}
-         */
-        RunPathReason: "wait_met" | "lookup_failed" | "no_playbook" | "stale_workflow_hash" | "heal_attempts_exhausted" | "heal" | "stopped_by_user" | "workflow_hash_match" | "replay_stopped" | "replay_suspect";
+        RunEndReason: "overlapped" | "unpaid" | "owner_dormant" | "onboarding_incomplete" | "awaiting_answer" | "not_connected" | "quota_exhausted" | "cost_budget" | "timed_out" | "interrupted" | "agent_error" | "stopped" | "playbook_fallback_failed";
         /** SandboxExecuteRequest */
         SandboxExecuteRequest: {
             /** Data */
@@ -18022,17 +16628,24 @@ export interface components {
             success: boolean;
         };
         /**
-         * ScheduledTaskStatus
-         * @description Base status enum for scheduled tasks.
-         * @enum {string}
+         * ScheduleTriggerInput
+         * @description Start on a cron. No timezone follows the user as they travel.
          */
-        ScheduledTaskStatus: "scheduled" | "executing" | "completed" | "failed" | "cancelled" | "paused";
-        /**
-         * ScheduleRejection
-         * @description Why a recurring schedule was refused; the value is the machine-readable reason code.
-         * @enum {string}
-         */
-        ScheduleRejection: "wrong_field_count" | "unparseable" | "too_frequent" | "never_fires";
+        ScheduleTriggerInput: {
+            /** Cron */
+            cron: string;
+            /** Expires At */
+            expires_at?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "schedule";
+            /** Max Fires */
+            max_fires?: number | null;
+            /** Timezone */
+            timezone?: string | null;
+        };
         /**
          * ScreenFrame
          * @description The screen a connection opens on: its newest page, or only what is new or changed since the client's after.
@@ -18188,11 +16801,6 @@ export interface components {
             /** Query */
             query: string;
         };
-        /**
-         * SearchMode
-         * @enum {string}
-         */
-        SearchMode: "text" | "semantic" | "hybrid";
         /**
          * SearchResultCount
          * @description How many results of each kind the search card holds.
@@ -18369,9 +16977,9 @@ export interface components {
         };
         /**
          * SelectedWorkflowData
-         * @description Workflow the user attached to a message for execution.
+         * @description Task the user attached to a message for execution.
          */
-        SelectedWorkflowDataInput: {
+        SelectedWorkflowData: {
             /** Description */
             description: string;
             /** Id */
@@ -18379,23 +16987,7 @@ export interface components {
             /** Prompt */
             prompt?: string | null;
             /** Steps */
-            steps: components["schemas"]["WorkflowStepInput"][];
-            /** Title */
-            title: string;
-        };
-        /**
-         * SelectedWorkflowData
-         * @description Workflow the user attached to a message for execution.
-         */
-        SelectedWorkflowDataOutput: {
-            /** Description */
-            description: string;
-            /** Id */
-            id: string;
-            /** Prompt */
-            prompt?: string | null;
-            /** Steps */
-            steps: components["schemas"]["WorkflowStepOutput"][];
+            steps: components["schemas"]["WorkflowStep"][];
             /** Title */
             title: string;
         };
@@ -18506,7 +17098,6 @@ export interface components {
             selected_calendar_event?: components["schemas"]["SelectedCalendarEventData"] | null;
             /** Selected Tool */
             selected_tool?: string | null;
-            selected_workflow?: components["schemas"]["SelectedWorkflowDataInput"] | null;
             /** Text */
             text: string;
             /** Tool Category */
@@ -18933,63 +17524,6 @@ export interface components {
             target?: string | null;
         };
         /**
-         * SlackChannelCreatedConfig
-         * @description Config for slack_channel_created trigger.
-         */
-        SlackChannelCreatedConfig: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            trigger_name: "slack_channel_created";
-        };
-        /**
-         * SlackNewMessageConfig
-         * @description Config for slack_new_message trigger.
-         */
-        SlackNewMessageConfig: {
-            /**
-             * Channel Ids
-             * @description List of Slack channel IDs to monitor (optional)
-             */
-            channel_ids?: string[];
-            /**
-             * Exclude Bot Messages
-             * @description Exclude bot messages from triggering
-             * @default false
-             */
-            exclude_bot_messages?: boolean;
-            /**
-             * Exclude Direct Messages
-             * @description Exclude direct messages from triggering
-             * @default false
-             */
-            exclude_direct_messages?: boolean;
-            /**
-             * Exclude Group Messages
-             * @description Exclude group messages from triggering
-             * @default false
-             */
-            exclude_group_messages?: boolean;
-            /**
-             * Exclude Mpim Messages
-             * @description Exclude multi-party direct messages from triggering
-             * @default false
-             */
-            exclude_mpim_messages?: boolean;
-            /**
-             * Exclude Thread Replies
-             * @description Exclude thread replies from triggering
-             * @default false
-             */
-            exclude_thread_replies?: boolean;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            trigger_name: "slack_new_message";
-        };
-        /**
          * SocialProfile
          * @description One social account belonging to the user, as stored and sent to the client.
          */
@@ -19008,7 +17542,7 @@ export interface components {
          * StandingPermission
          * @description A permission the user granted, on a card or by a plain yes as their next message, to run calls without asking.
          *
-         *     TASK reaches only runs of todo_id; APP reaches every run. It names one tool or one
+         *     TASK reaches only runs of task_id; APP reaches every run. It names one tool or one
          *     integration. grant is the user's words, the only text the judge reads to match a call.
          */
         StandingPermission: {
@@ -19024,8 +17558,8 @@ export interface components {
             /** Integration */
             integration?: string | null;
             scope: components["schemas"]["PermissionScope"];
-            /** Todo Id */
-            todo_id?: string | null;
+            /** Task Id */
+            task_id?: string | null;
             /** Tool */
             tool?: string | null;
         };
@@ -19112,22 +17646,6 @@ export interface components {
             kind: "state";
             /** Work */
             work: components["schemas"]["LiveTask"][];
-        };
-        /**
-         * StaticReminderPayload
-         * @description What a reminder delivers: the message the user reads.
-         */
-        StaticReminderPayload: {
-            /**
-             * Body
-             * @description Notification body: write it as a natural, friendly message the user reads directly, the way you would text them (e.g. 'time to drink some water, stay hydrated!'). It is delivered as a push / WhatsApp / email notification across platforms, so use second person, no IDs, no internal jargon, no markdown.
-             */
-            body: string;
-            /**
-             * Title
-             * @description Notification title: short and human-readable, like a phone notification header (e.g. 'Drink water'). Shown directly to the user.
-             */
-            title: string;
         };
         /**
          * StopSharingResult
@@ -19218,7 +17736,7 @@ export interface components {
         };
         /**
          * SubscriptionAction
-         * @description What firing a subscription does to its todo.
+         * @description What firing a subscription does to its task.
          * @enum {string}
          */
         SubscriptionAction: "execute" | "notify" | "complete" | "unblock";
@@ -19312,37 +17830,8 @@ export interface components {
          * @enum {string}
          */
         SubscriptionStatus: "pending" | "active" | "on_hold" | "cancelled" | "failed" | "expired";
-        /** SubtaskCreateRequest */
-        SubtaskCreateRequest: {
-            /** Title */
-            title: string;
-        };
         /** SubTask */
-        SubTaskInput: {
-            /**
-             * Completed
-             * @description Whether the subtask is completed
-             * @default false
-             */
-            completed?: boolean;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at?: string;
-            /**
-             * Id
-             * @description Unique identifier for the subtask
-             */
-            id?: string;
-            /**
-             * Title
-             * @description Title of the subtask
-             */
-            title: string;
-        };
-        /** SubTask */
-        SubTaskOutput: {
+        SubTask: {
             /**
              * Completed
              * @description Whether the subtask is completed
@@ -19365,13 +17854,6 @@ export interface components {
              */
             title: string;
         };
-        /** SubtaskUpdateRequest */
-        SubtaskUpdateRequest: {
-            /** Completed */
-            completed?: boolean | null;
-            /** Title */
-            title?: string | null;
-        };
         /**
          * SuggestedIntegrationCard
          * @description A marketplace integration the user can add, in the card's camelCase.
@@ -19393,27 +17875,6 @@ export interface components {
             relevanceScore: number;
             /** Slug */
             slug: string;
-        };
-        /**
-         * SuggestedTrigger
-         * @description AI-suggested trigger configuration returned alongside generated instructions.
-         */
-        SuggestedTrigger: {
-            /**
-             * Cron Expression
-             * @description Cron expression for scheduled triggers
-             */
-            cron_expression?: string | null;
-            /**
-             * Trigger Name
-             * @description Specific integration trigger slug (e.g., gmail_new_message)
-             */
-            trigger_name?: string | null;
-            /**
-             * Type
-             * @description Trigger type: manual, schedule, or integration
-             */
-            type: string;
         };
         /**
          * SummaryStats
@@ -19743,7 +18204,7 @@ export interface components {
         SystemPurpose: "email_processing" | "reminder_processing" | "workflow_execution" | "getting_started" | "briefing" | "connected_apps" | "holo_card" | "other";
         /**
          * SystemWorkflowsProvisionedNotification
-         * @description Connecting an integration set up its system workflows.
+         * @description Connecting an integration set up its built-in tasks.
          */
         SystemWorkflowsProvisionedNotification: {
             /** Integration Display Name */
@@ -19753,6 +18214,703 @@ export interface components {
              * @enum {string}
              */
             kind: "system_workflows_provisioned";
+        };
+        /**
+         * TaskAnswerRequest
+         * @description The user's reply to what GAIA asked about a task.
+         */
+        TaskAnswerRequest: {
+            /** Text */
+            text: string;
+        };
+        /**
+         * TaskApp
+         * @description An app a task uses, and whether the user has it connected right now.
+         */
+        TaskApp: {
+            /** Integration Id */
+            integration_id: string;
+            /** Is Connected */
+            is_connected: boolean;
+            /** Is Expired */
+            is_expired: boolean;
+            /** Name */
+            name: string;
+        };
+        /**
+         * TaskAskResponse
+         * @description What GAIA is asking before it goes on.
+         */
+        TaskAskResponse: {
+            /** Choices */
+            choices: string[];
+            /** Id */
+            id: string;
+            kind: components["schemas"]["TaskNeed"];
+            /** Preview */
+            preview: string | null;
+            /** Prompt */
+            prompt: string;
+        };
+        /**
+         * TaskAssignee
+         * @description Who does the task.
+         * @enum {string}
+         */
+        TaskAssignee: "user" | "gaia";
+        /**
+         * TaskCardAction
+         * @description What was done, which picks the card's heading.
+         * @enum {string}
+         */
+        TaskCardAction: "created" | "updated" | "finished" | "deleted" | "started" | "listed";
+        /**
+         * TaskCardData
+         * @description The card's tasks; a deleted one is left as it was.
+         */
+        TaskCardData: {
+            action: components["schemas"]["TaskCardAction"];
+            /** Tasks */
+            tasks: components["schemas"]["TaskResponse"][];
+        };
+        /**
+         * TaskConversationResponse
+         * @description The chat about a task.
+         */
+        TaskConversationResponse: {
+            /** Conversation Id */
+            conversation_id: string;
+        };
+        /**
+         * TaskCreateRequest
+         * @description A new task, theirs or GAIA's.
+         */
+        TaskCreateRequest: {
+            /** App Ids */
+            app_ids?: string[];
+            /** @default user */
+            assignee?: components["schemas"]["TaskAssignee"];
+            /** Body */
+            body?: string | null;
+            /** Checklist */
+            checklist?: string[];
+            /** @default now */
+            delivery?: components["schemas"]["TaskDelivery"];
+            delivery_channel?: components["schemas"]["NotificationChannel"] | null;
+            due?: components["schemas"]["DueInput"] | null;
+            /** Icon */
+            icon?: string | null;
+            /** Icon Color */
+            icon_color?: string | null;
+            /**
+             * Is Reminder
+             * @default false
+             */
+            is_reminder?: boolean;
+            /** Parent Id */
+            parent_id?: string | null;
+            /** @default none */
+            priority?: components["schemas"]["Priority"];
+            /**
+             * Reads Only From Apps
+             * @default false
+             */
+            reads_only_from_apps?: boolean;
+            /**
+             * Starts Now
+             * @description Run it right away, for one GAIA is handed with nothing to wait for
+             * @default false
+             */
+            starts_now?: boolean;
+            /** Title */
+            title: string;
+            /** Triggers */
+            triggers?: (components["schemas"]["AtTriggerInput"] | components["schemas"]["ScheduleTriggerInput"] | components["schemas"]["FollowTriggerInput"] | components["schemas"]["EventTriggerInput"] | components["schemas"]["WebhookTriggerInput"] | components["schemas"]["WatchTriggerInput"])[];
+        };
+        /**
+         * TaskDataCard
+         * @description One tool card: stored on messages and log entries, and streamed in frames.
+         *
+         *     Every key an emitter stamps is declared, because Pydantic drops undeclared keys on dump.
+         *     data is open on purpose: each tool owns the JSON its card reads.
+         */
+        TaskDataCard: {
+            data: components["schemas"]["TaskCardData"];
+            /** Mcp Server Url */
+            mcp_server_url?: string | null;
+            /** Mcp Ui */
+            mcp_ui?: {
+                [key: string]: unknown;
+            } | null;
+            /** Subagent Id */
+            subagent_id?: string;
+            /** Timestamp */
+            timestamp?: string | null;
+            /** Tool Category */
+            tool_category?: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            tool_name: "task_data";
+        };
+        /**
+         * TaskDelivery
+         * @description How a finished run's result reaches the user; a task that broke is always told.
+         * @enum {string}
+         */
+        TaskDelivery: "now" | "brief" | "silent";
+        /**
+         * TaskDetailResponse
+         * @description A task opened in the panel.
+         */
+        TaskDetailResponse: {
+            /** Apps */
+            apps: components["schemas"]["TaskApp"][];
+            ask: components["schemas"]["TaskAskResponse"] | null;
+            assignee: components["schemas"]["TaskAssignee"];
+            /** Body */
+            body: string | null;
+            /** Checklist */
+            checklist: components["schemas"]["ChecklistItem"][];
+            /** Completed At */
+            completed_at: string | null;
+            /**
+             * Conversation Id
+             * @description The chat its runs happen in; null before the first one
+             */
+            conversation_id: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** @description How the user will hear about it; null when there is no moment to */
+            delivery: components["schemas"]["TaskDelivery"] | null;
+            delivery_channel: components["schemas"]["NotificationChannel"] | null;
+            /** Due At */
+            due_at: string | null;
+            /** Due On */
+            due_on: string | null;
+            /** Due Time */
+            due_time: string | null;
+            /** Flags */
+            flags: components["schemas"]["TaskFlag"][];
+            /** Icon */
+            icon: string | null;
+            /** Icon Color */
+            icon_color: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Is Published
+             * @description Whether a copy of it is on Explore
+             */
+            is_published: boolean;
+            /** Is Reminder */
+            is_reminder: boolean;
+            /** Is Repeating */
+            is_repeating: boolean;
+            latest_run: components["schemas"]["TaskLatestRun"] | null;
+            needs: components["schemas"]["TaskNeed"] | null;
+            /** Notes */
+            notes: components["schemas"]["TaskNote"][];
+            origin: components["schemas"]["TaskOrigin"] | null;
+            /** Parent Id */
+            parent_id: string | null;
+            /** Parent Title */
+            parent_title: string | null;
+            pause_reason: components["schemas"]["DeactivationReason"] | null;
+            priority: components["schemas"]["Priority"];
+            progress: components["schemas"]["TaskProgress"];
+            /** Reads Only From Apps */
+            reads_only_from_apps: boolean;
+            /** Related */
+            related: components["schemas"]["TaskLink"][];
+            /**
+             * Run Count
+             * @default 0
+             */
+            run_count: number;
+            /**
+             * Source Url
+             * @description The email thread it is about
+             */
+            source_url: string | null;
+            state: components["schemas"]["TaskState"];
+            /** Subtasks */
+            subtasks: components["schemas"]["TaskResponse"][];
+            /** Suggestion */
+            suggestion: string | null;
+            /** Title */
+            title: string;
+            /** Triggers */
+            triggers: components["schemas"]["TaskTriggerResponse"][];
+            /** Waiting For */
+            waiting_for: string | null;
+        };
+        /**
+         * TaskDocumentKind
+         * @description GAIA's own files about a task.
+         * @enum {string}
+         */
+        TaskDocumentKind: "canvas" | "activity" | "observations" | "log" | "sources";
+        /**
+         * TaskFlag
+         * @description What GAIA read about a mail thread's task.
+         * @enum {string}
+         */
+        TaskFlag: "action_needed" | "needs_reply" | "waiting_for_reply";
+        /**
+         * TaskLatestRun
+         * @description The task's newest run.
+         */
+        TaskLatestRun: {
+            /** Error Message */
+            error_message: string | null;
+            /** Id */
+            id: string;
+            /** Is Unseen Failure */
+            is_unseen_failure: boolean;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Status */
+            status: string;
+            /** Summary */
+            summary: string | null;
+        };
+        /**
+         * TaskLink
+         * @description Another task, as a link.
+         */
+        TaskLink: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+        };
+        /**
+         * TaskListResponse
+         * @description The page's tasks, open first, and whether any were left out.
+         */
+        TaskListResponse: {
+            /** Has More */
+            has_more: boolean;
+            /** Tasks */
+            tasks: components["schemas"]["TaskResponse"][];
+        };
+        /**
+         * TaskNeed
+         * @description What a task needs from the user before it can go on.
+         * @enum {string}
+         */
+        TaskNeed: "approval" | "question" | "connect" | "reconnect" | "blind" | "broken_link";
+        /**
+         * TaskNote
+         * @description A file GAIA keeps about a task.
+         */
+        TaskNote: {
+            /** Body */
+            body: string;
+            kind: components["schemas"]["TaskDocumentKind"];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * TaskNotification
+         * @description A notification about one task: its run's result, or what it needs.
+         */
+        TaskNotification: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "task";
+            /** Task Id */
+            task_id: string | null;
+        };
+        /**
+         * TaskOrigin
+         * @description What made the task.
+         * @enum {string}
+         */
+        TaskOrigin: "app" | "chat" | "system" | "template";
+        /**
+         * TaskProgress
+         * @description How much of a task's checklist and subtasks is done.
+         */
+        TaskProgress: {
+            /**
+             * Done
+             * @default 0
+             */
+            done: number;
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+        };
+        /**
+         * TaskResponse
+         * @description A task as a row of the page: everything the list shows, already worked out.
+         */
+        TaskResponse: {
+            /** Apps */
+            apps: components["schemas"]["TaskApp"][];
+            assignee: components["schemas"]["TaskAssignee"];
+            /** Completed At */
+            completed_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** @description How the user will hear about it; null when there is no moment to */
+            delivery: components["schemas"]["TaskDelivery"] | null;
+            delivery_channel: components["schemas"]["NotificationChannel"] | null;
+            /** Due At */
+            due_at: string | null;
+            /** Due On */
+            due_on: string | null;
+            /** Due Time */
+            due_time: string | null;
+            /** Flags */
+            flags: components["schemas"]["TaskFlag"][];
+            /** Icon */
+            icon: string | null;
+            /** Icon Color */
+            icon_color: string | null;
+            /** Id */
+            id: string;
+            /** Is Reminder */
+            is_reminder: boolean;
+            /** Is Repeating */
+            is_repeating: boolean;
+            latest_run: components["schemas"]["TaskLatestRun"] | null;
+            needs: components["schemas"]["TaskNeed"] | null;
+            /** Parent Id */
+            parent_id: string | null;
+            /** Parent Title */
+            parent_title: string | null;
+            pause_reason: components["schemas"]["DeactivationReason"] | null;
+            priority: components["schemas"]["Priority"];
+            progress: components["schemas"]["TaskProgress"];
+            /**
+             * Run Count
+             * @default 0
+             */
+            run_count: number;
+            state: components["schemas"]["TaskState"];
+            /** Title */
+            title: string;
+            /** Triggers */
+            triggers: components["schemas"]["TaskTriggerResponse"][];
+            /** Waiting For */
+            waiting_for: string | null;
+        };
+        /**
+         * TaskRunCall
+         * @description One thing a run did.
+         */
+        TaskRunCall: {
+            /** App */
+            app: string | null;
+            /** Failed */
+            failed: boolean;
+            /**
+             * Label
+             * @description What it was, in words: 'Searching the web'
+             */
+            label: string;
+        };
+        /**
+         * TaskRunListResponse
+         * @description A page of runs, newest first; send next_before back for the older ones.
+         */
+        TaskRunListResponse: {
+            /** Next Before */
+            next_before: string | null;
+            /** Runs */
+            runs: components["schemas"]["TaskRunResponse"][];
+        };
+        /**
+         * TaskRunResponse
+         * @description One run of a task.
+         */
+        TaskRunResponse: {
+            /** Calls */
+            calls: components["schemas"]["TaskRunCall"][];
+            cause: components["schemas"]["RunCause"];
+            /** Completed At */
+            completed_at: string | null;
+            /** Conversation Id */
+            conversation_id: string | null;
+            /** Duration Seconds */
+            duration_seconds: number | null;
+            end_reason: components["schemas"]["RunEndReason"] | null;
+            /** Error Message */
+            error_message: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Status */
+            status: string;
+            /** Summary */
+            summary: string | null;
+        };
+        /**
+         * TaskState
+         * @description Where a task stands. Derived from its row, triggers and live run on every read, never stored.
+         * @enum {string}
+         */
+        TaskState: "open" | "running" | "waiting" | "scheduled" | "standing" | "on_demand" | "paused" | "done";
+        /**
+         * TaskTemplateListResponse
+         * @description A page of templates and how many there are in all.
+         */
+        TaskTemplateListResponse: {
+            /** Templates */
+            templates: components["schemas"]["TaskTemplateResponse"][];
+            /** Total */
+            total: number;
+        };
+        /**
+         * TaskTemplateResponse
+         * @description A template: what it does, when it runs, what it needs and who made it.
+         */
+        TaskTemplateResponse: {
+            /** Apps */
+            apps: components["schemas"]["TemplateApp"][];
+            /** @description Null when it is GAIA's own */
+            author: components["schemas"]["TemplateAuthor"] | null;
+            /**
+             * Body
+             * @description What GAIA does each time, which a copy starts with
+             */
+            body: string;
+            /** Categories */
+            categories: string[];
+            delivery: components["schemas"]["TaskDelivery"];
+            /** Icon */
+            icon: string | null;
+            /** Icon Color */
+            icon_color: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Is Featured
+             * @description Made by GAIA
+             */
+            is_featured: boolean;
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            /** Slug */
+            slug: string;
+            /** Summary */
+            summary: string;
+            /** Title */
+            title: string;
+            trigger: components["schemas"]["TemplateTrigger"] | null;
+        };
+        /**
+         * TaskTriggerResponse
+         * @description One thing that starts or wakes the task.
+         */
+        TaskTriggerResponse: {
+            /** Account Id */
+            account_id: string | null;
+            /** @default execute */
+            action: components["schemas"]["SubscriptionAction"];
+            /** After Task Id */
+            after_task_id: string | null;
+            /** Conditions */
+            conditions: components["schemas"]["SubscriptionCondition"][];
+            /** Config */
+            config: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
+            /**
+             * Cooldown Seconds
+             * @default 0
+             */
+            cooldown_seconds: number;
+            /** Cron */
+            cron: string | null;
+            /** Expires At */
+            expires_at: string | null;
+            /**
+             * Fire Count
+             * @default 0
+             */
+            fire_count: number;
+            /** Id */
+            id: string;
+            /**
+             * Integration Id
+             * @description The app its event comes from
+             */
+            integration_id: string | null;
+            kind: components["schemas"]["TriggerKind"];
+            /** @default all */
+            match: components["schemas"]["ConditionMatch"];
+            /** Max Fires */
+            max_fires: number | null;
+            /** Next Fire At */
+            next_fire_at: string | null;
+            /** Only If */
+            only_if: string | null;
+            repeat_cooldown: components["schemas"]["RepeatCooldown"] | null;
+            /** Run At */
+            run_at: string | null;
+            /** @description The user's is the task's When; GAIA's is what it is waiting for */
+            set_by: components["schemas"]["TriggerSetter"];
+            status: components["schemas"]["TriggerStatus"];
+            /** Timezone */
+            timezone: string | null;
+            /** Trigger Name */
+            trigger_name: string | null;
+            watch: components["schemas"]["TaskWatch"] | null;
+            webhook: components["schemas"]["TaskWebhook"] | null;
+            /**
+             * Webhook Url
+             * @description The address another service calls to start the task
+             */
+            webhook_url: string | null;
+        };
+        /**
+         * TaskUpdateRequest
+         * @description An edit: a field left out stays, a field sent as null is cleared.
+         */
+        TaskUpdateRequest: {
+            /** App Ids */
+            app_ids?: string[] | null;
+            assignee?: components["schemas"]["TaskAssignee"] | null;
+            /** Body */
+            body?: string | null;
+            delivery?: components["schemas"]["TaskDelivery"] | null;
+            delivery_channel?: components["schemas"]["NotificationChannel"] | null;
+            /**
+             * Dismisses Suggestion
+             * @description Drop GAIA's suggestion
+             * @default false
+             */
+            dismisses_suggestion?: boolean;
+            due?: components["schemas"]["DueInput"] | null;
+            /** Icon */
+            icon?: string | null;
+            /** Icon Color */
+            icon_color?: string | null;
+            /**
+             * Is Done
+             * @description Tick it, or open it again
+             */
+            is_done?: boolean | null;
+            /**
+             * Is Paused
+             * @description Switch it off, or back on
+             */
+            is_paused?: boolean | null;
+            /** Is Reminder */
+            is_reminder?: boolean | null;
+            priority?: components["schemas"]["Priority"] | null;
+            /** Reads Only From Apps */
+            reads_only_from_apps?: boolean | null;
+            /** Seen Run Id */
+            seen_run_id?: string | null;
+            /** Title */
+            title?: string | null;
+        };
+        /**
+         * TaskWakeKind
+         * @description What woke a task's run: its schedule, a watched event, an approval, or a watch ending unmet.
+         * @enum {string}
+         */
+        TaskWakeKind: "schedule" | "trigger" | "approval" | "watch_expired";
+        /**
+         * TaskWatch
+         * @description What a watch trigger reads and the last thing it saw.
+         */
+        TaskWatch: {
+            blind_reason: components["schemas"]["BlindReason"] | null;
+            /** Blind Since */
+            blind_since: string | null;
+            condition: components["schemas"]["WatchCondition"];
+            /**
+             * Confirm Twice
+             * @default false
+             */
+            confirm_twice: boolean;
+            /** Every Minutes */
+            every_minutes: number;
+            /** Last Checked At */
+            last_checked_at: string | null;
+            /** Last Value */
+            last_value: string | null;
+            /** Sentence */
+            sentence: string;
+            source: components["schemas"]["WatchSource"];
+            template: components["schemas"]["WatchTemplate"];
+            /** Unconfirmed Since */
+            unconfirmed_since: string | null;
+            /** Unconfirmed Value */
+            unconfirmed_value: string | null;
+        };
+        /**
+         * TaskWebhook
+         * @description A webhook trigger's address and signing, never its secret.
+         */
+        TaskWebhook: {
+            /** Last Received At */
+            last_received_at: string | null;
+            /** Path Token */
+            path_token: string;
+            /** @default none */
+            signing: components["schemas"]["WebhookSigning"];
+        };
+        /**
+         * TemplateApp
+         * @description An app a copy will use.
+         */
+        TemplateApp: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * TemplateAuthor
+         * @description Who published a template, as its card names them.
+         */
+        TemplateAuthor: {
+            /** Name */
+            name: string;
+            /** Picture */
+            picture?: string | null;
+        };
+        /**
+         * TemplateTrigger
+         * @description What starts a copy: its kind, with the repeat or the event.
+         */
+        TemplateTrigger: {
+            /** Cron */
+            cron: string | null;
+            kind: components["schemas"]["TriggerKind"];
+            /** Trigger Name */
+            trigger_name: string | null;
         };
         /**
          * TimelineCard
@@ -19797,28 +18955,7 @@ export interface components {
          */
         TimelineStepKind: "tool" | "subagent";
         /** @description A card shown below the thread; a grouped tool's card holds every call's data. */
-        TimelineToolCard: components["schemas"]["ArtifactDataGroupCard"] | components["schemas"]["ArtifactDoneCard"] | components["schemas"]["ScreenshotDataCard"] | components["schemas"]["BrowserTaskDataGroupCard"] | components["schemas"]["McpAppCard"] | components["schemas"]["ToolCallsDataCard"] | components["schemas"]["ApprovalRequestGroupCard"] | components["schemas"]["SubagentGroupCard"] | components["schemas"]["TodoProgressCard"] | components["schemas"]["BriefingDataCard"] | components["schemas"]["EmailComposeDataGroupCard"] | components["schemas"]["EmailFetchDataGroupCard"] | components["schemas"]["EmailThreadDataCard"] | components["schemas"]["EmailSentDataGroupCard"] | components["schemas"]["ContactsDataCard"] | components["schemas"]["CalendarFetchDataCard"] | components["schemas"]["CalendarListFetchDataCard"] | components["schemas"]["PeopleSearchDataCard"] | components["schemas"]["TodoDataCard"] | components["schemas"]["SearchResultsGroupCard"] | components["schemas"]["WeatherDataCard"] | components["schemas"]["SupportTicketDataCard"] | components["schemas"]["NotificationDataCard"] | components["schemas"]["SendNotificationDataCard"] | components["schemas"]["MemoryDataGroupCard"] | components["schemas"]["RateLimitDataGroupCard"] | components["schemas"]["IntegrationConnectionRequiredGroupCard"] | components["schemas"]["IntegrationListDataGroupCard"] | components["schemas"]["ConnectOptionsCard"] | components["schemas"]["DeviceOnboardingRequiredCard"] | components["schemas"]["DeviceApprovalRequiredGroupCard"] | components["schemas"]["RedditDataGroupCard"] | components["schemas"]["TwitterUserDataCard"] | components["schemas"]["TwitterSearchDataCard"] | components["schemas"]["WorkflowDraftCard"] | components["schemas"]["WorkflowCreatedCard"];
-        /**
-         * TodoActivityEntry
-         * @description One line of a tracked todo's activity.md: an event code recorded, or text GAIA wrote.
-         */
-        TodoActivityEntry: {
-            /** At */
-            at?: string | null;
-            event?: components["schemas"]["TodoActivityEvent"] | null;
-            /** Facts */
-            facts?: {
-                [key: string]: string;
-            };
-            /** Text */
-            text?: string | null;
-        };
-        /**
-         * TodoActivityEvent
-         * @description A lifecycle event code records in a tracked todo's activity.md, as "[event] key=value".
-         * @enum {string}
-         */
-        TodoActivityEvent: "created" | "scheduled" | "schedule_cleared" | "recurrence_changed" | "delivery_changed" | "expiry_changed" | "due_date_changed" | "watch_added" | "watch_removed" | "watch_paused" | "watch_resumed" | "trigger_fired" | "trigger_action_failed" | "sub_todo_completed" | "run_started" | "run_finished" | "run_failed" | "run_skipped" | "run_cancelled" | "retry_scheduled" | "marked_failed" | "occurrence_given_up" | "approval_granted" | "approval_denied" | "maintenance" | "waiting_changed" | "open_state_repaired" | "sandbox_event" | "completed" | "reopened";
+        TimelineToolCard: components["schemas"]["ArtifactDataGroupCard"] | components["schemas"]["ArtifactDoneCard"] | components["schemas"]["ScreenshotDataCard"] | components["schemas"]["BrowserTaskDataGroupCard"] | components["schemas"]["McpAppCard"] | components["schemas"]["ToolCallsDataCard"] | components["schemas"]["ApprovalRequestGroupCard"] | components["schemas"]["SubagentGroupCard"] | components["schemas"]["TodoProgressCard"] | components["schemas"]["BriefingDataCard"] | components["schemas"]["EmailComposeDataGroupCard"] | components["schemas"]["EmailFetchDataGroupCard"] | components["schemas"]["EmailThreadDataCard"] | components["schemas"]["EmailSentDataGroupCard"] | components["schemas"]["ContactsDataCard"] | components["schemas"]["CalendarFetchDataCard"] | components["schemas"]["CalendarListFetchDataCard"] | components["schemas"]["PeopleSearchDataCard"] | components["schemas"]["TaskDataCard"] | components["schemas"]["TodoDataCard"] | components["schemas"]["SearchResultsGroupCard"] | components["schemas"]["WeatherDataCard"] | components["schemas"]["SupportTicketDataCard"] | components["schemas"]["NotificationDataCard"] | components["schemas"]["SendNotificationDataCard"] | components["schemas"]["MemoryDataGroupCard"] | components["schemas"]["RateLimitDataGroupCard"] | components["schemas"]["IntegrationConnectionRequiredGroupCard"] | components["schemas"]["IntegrationListDataGroupCard"] | components["schemas"]["ConnectOptionsCard"] | components["schemas"]["DeviceOnboardingRequiredCard"] | components["schemas"]["DeviceApprovalRequiredGroupCard"] | components["schemas"]["RedditDataGroupCard"] | components["schemas"]["TwitterUserDataCard"] | components["schemas"]["TwitterSearchDataCard"] | components["schemas"]["WorkflowDraftCard"] | components["schemas"]["WorkflowCreatedCard"];
         /**
          * TodoBucket
          * @description One bucket of the summary: its count over every todo, and a capped preview.
@@ -19830,16 +18967,6 @@ export interface components {
             has_more: boolean;
             /** Todos */
             todos: components["schemas"]["TodoResponse"][];
-        };
-        /**
-         * TodoCanvasResponse
-         * @description A tracked todo's notes: canvas.md, and activity.md as its entries.
-         */
-        TodoCanvasResponse: {
-            /** Activity */
-            activity: components["schemas"]["TodoActivityEntry"][];
-            /** Content */
-            content: string;
         };
         /**
          * TodoCardAction
@@ -19878,14 +19005,6 @@ export interface components {
              * @default null
              */
             todos: components["schemas"]["TodoResponse"][] | null;
-        };
-        /**
-         * TodoConversationResponse
-         * @description The tracked todo's own chat, where its runs execute; kept out of the chat list.
-         */
-        TodoConversationResponse: {
-            /** Conversation Id */
-            conversation_id: string;
         };
         /**
          * TodoCounts
@@ -19946,32 +19065,6 @@ export interface components {
             tool_name: "todo_data";
         };
         /**
-         * TodoFailedNotification
-         * @description A scheduled todo that stopped after using up its attempts.
-         */
-        TodoFailedNotification: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "todo_failed";
-            /** Retry Count */
-            retry_count: number;
-            /** Todo Id */
-            todo_id: string | null;
-        };
-        /**
-         * TodoistNewTaskCreatedConfig
-         * @description Config for todoist_new_task_created trigger.
-         */
-        TodoistNewTaskCreatedConfig: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            trigger_name: "todoist_new_task_created";
-        };
-        /**
          * TodoLabelCount
          * @description One label with the number of (incomplete) todos carrying it.
          */
@@ -19980,135 +19073,6 @@ export interface components {
             count: number;
             /** Name */
             name: string;
-        };
-        /** TodoListResponse */
-        TodoListResponse: {
-            /** Data */
-            data: components["schemas"]["TodoResponse"][];
-            meta: components["schemas"]["PaginationMeta"];
-            stats: components["schemas"]["TodoStats"] | null;
-        };
-        /**
-         * TodoModel
-         * @description Model for creating todos
-         */
-        TodoModel: {
-            /**
-             * Completed
-             * @description Whether the todo is completed
-             * @default false
-             */
-            completed?: boolean;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at?: string;
-            /**
-             * @description Where a tracked todo's scheduled or triggered run result goes: now to the user's chat platform (comms may hold one that can wait for the brief), into the next brief, or nowhere. Unrelated to the todo being marked completed.
-             * @default now
-             */
-            delivery?: components["schemas"]["WorkflowDelivery"];
-            /**
-             * Description
-             * @description Description of the todo item
-             */
-            description?: string | null;
-            /**
-             * Due Date
-             * @description Due date for the todo item
-             */
-            due_date?: string | null;
-            /**
-             * Due Date Timezone
-             * @description Timezone for the due date (e.g., 'America/New_York')
-             */
-            due_date_timezone?: string | null;
-            /**
-             * Expires At
-             * @description When this todo becomes irrelevant regardless of completion (LLM-set relevance window)
-             */
-            expires_at?: string | null;
-            /**
-             * Gaia Retry Count
-             * @description Number of failed execution attempts (managed by system)
-             * @default 0
-             */
-            gaia_retry_count?: number;
-            /**
-             * Labels
-             * @description Labels for categorization
-             */
-            labels?: string[];
-            /**
-             * @description Priority level
-             * @default none
-             */
-            priority?: components["schemas"]["Priority"];
-            /**
-             * Project Id
-             * @description Project ID the todo belongs to
-             */
-            project_id?: string | null;
-            /**
-             * Reads Only From Apps
-             * @description On a tracked todo, its runs only read from the user's apps: every tool that could write to, send from or change one is refused.
-             * @default false
-             */
-            reads_only_from_apps?: boolean;
-            /**
-             * Recurrence
-             * @description On a tracked todo, its run schedule: 'daily', 'weekly', 'every_4h', 'every_1h', or a 5-field cron that fires at most once an hour, evaluated in the user's current timezone (user.timezone). On a plain todo, display-only recurrence (e.g. an RRULE) that nothing runs.
-             */
-            recurrence?: string | null;
-            /**
-             * References
-             * @description IDs of related past tracked todos (institutional memory references)
-             */
-            references?: string[];
-            /**
-             * Scheduled At
-             * @description When GAIA should execute this tracked todo
-             */
-            scheduled_at?: string | null;
-            /**
-             * Subtasks
-             * @description List of subtasks
-             */
-            subtasks?: components["schemas"]["SubTaskInput"][];
-            /**
-             * Title
-             * @description Title of the todo item
-             */
-            title: string;
-            /**
-             * Updated At
-             * Format: date-time
-             */
-            updated_at?: string;
-            /**
-             * Vfs Path
-             * @description VFS directory for tracked todos (canvas.md, activity.md, log.md)
-             */
-            vfs_path?: string | null;
-            /**
-             * Workflow Id
-             * @description ID of the associated workflow
-             */
-            workflow_id?: string | null;
-        };
-        /**
-         * TodoNotification
-         * @description A notification about one todo: its run's result, or what its health check found.
-         */
-        TodoNotification: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "todo";
-            /** Todo Id */
-            todo_id: string | null;
         };
         /**
          * TodoProgressCard
@@ -20183,6 +19147,7 @@ export interface components {
             /**
              * Completed At
              * @description Timestamp when todo was marked complete
+             * @default null
              */
             completed_at: string | null;
             /**
@@ -20192,28 +19157,32 @@ export interface components {
              */
             created_at: string;
             /**
-             * @description Where a tracked todo's scheduled or triggered run result goes: now to the user's chat platform (comms may hold one that can wait for the brief), into the next brief, or nowhere. Unrelated to the todo being marked completed.
+             * @description Where a task's scheduled or triggered run result goes: now to the user's chat platform (comms may hold one that can wait for the brief), into the next brief, or nowhere. Unrelated to the todo being marked completed.
              * @default now
              */
-            delivery: components["schemas"]["WorkflowDelivery"];
+            delivery: components["schemas"]["TaskDelivery"];
             /**
              * Description
              * @description Description of the todo item
+             * @default null
              */
             description: string | null;
             /**
              * Due Date
              * @description Due date for the todo item
+             * @default null
              */
             due_date: string | null;
             /**
              * Due Date Timezone
              * @description Timezone for the due date (e.g., 'America/New_York')
+             * @default null
              */
             due_date_timezone: string | null;
             /**
              * Expires At
              * @description When this todo becomes irrelevant regardless of completion (LLM-set relevance window)
+             * @default null
              */
             expires_at: string | null;
             /**
@@ -20234,10 +19203,14 @@ export interface components {
             labels: string[];
             /**
              * Parent Todo Id
-             * @description Read-only; the tracked todo this one is a sub-todo of, set by GAIA
+             * @description Read-only; the task this one is a subtask of, set by GAIA
+             * @default null
              */
             parent_todo_id: string | null;
-            /** @description Oldest live approval parked against this todo, if any — the UI's jump link to the card's conversation */
+            /**
+             * @description Oldest live approval parked against this todo, if any — the UI's jump link to the card's conversation
+             * @default null
+             */
             pending_approval: components["schemas"]["PendingApprovalRef"] | null;
             /**
              * @description Priority level
@@ -20247,32 +19220,35 @@ export interface components {
             /**
              * Project Id
              * @description Project ID the todo belongs to
+             * @default null
              */
             project_id: string | null;
             /**
              * Reads Only From Apps
-             * @description On a tracked todo, its runs only read from the user's apps: every tool that could write to, send from or change one is refused.
+             * @description On a task, its runs only read from the user's apps: every tool that could write to, send from or change one is refused.
              * @default false
              */
             reads_only_from_apps: boolean;
             /**
              * Recurrence
-             * @description On a tracked todo, its run schedule: 'daily', 'weekly', 'every_4h', 'every_1h', or a 5-field cron that fires at most once an hour, evaluated in the user's current timezone (user.timezone). On a plain todo, display-only recurrence (e.g. an RRULE) that nothing runs.
+             * @description On a task, its run schedule: 'daily', 'weekly', 'every_4h', 'every_1h', or a 5-field cron that fires at most once an hour, evaluated in the user's current timezone (user.timezone). On a plain todo, display-only recurrence (e.g. an RRULE) that nothing runs.
+             * @default null
              */
             recurrence: string | null;
             /**
              * References
-             * @description IDs of related past tracked todos (institutional memory references)
+             * @description IDs of related past tasks (institutional memory references)
              */
             references: string[];
             /**
              * Scheduled At
-             * @description When GAIA should execute this tracked todo
+             * @description When GAIA should execute this task
+             * @default null
              */
             scheduled_at: string | null;
             /**
              * Sub Todo Count
-             * @description Open sub-todos of this tracked todo
+             * @description Open subtasks of this task
              * @default 0
              */
             sub_todo_count: number;
@@ -20280,7 +19256,7 @@ export interface components {
              * Subtasks
              * @description List of subtasks
              */
-            subtasks: components["schemas"]["SubTaskOutput"][];
+            subtasks: components["schemas"]["SubTask"][];
             /**
              * Title
              * @description Title of the todo item
@@ -20304,7 +19280,8 @@ export interface components {
             user_id: string;
             /**
              * Vfs Path
-             * @description VFS directory for tracked todos (canvas.md, activity.md, log.md)
+             * @description VFS directory for tasks (canvas.md, activity.md, log.md)
+             * @default null
              */
             vfs_path: string | null;
             /**
@@ -20315,17 +19292,18 @@ export interface components {
             /**
              * Workflow Id
              * @description ID of the associated workflow
+             * @default null
              */
             workflow_id: string | null;
         };
         /**
          * TodoRunWake
-         * @description What woke one run of a tracked todo, shown on the user's side of its chat.
+         * @description What woke one run of a task, shown on the user's side of its chat.
          */
         TodoRunWake: {
             /** Approval Summary */
             approval_summary: string | null;
-            kind: components["schemas"]["TodoWakeKind"];
+            kind: components["schemas"]["TaskWakeKind"];
             /** Trigger Names */
             trigger_names: string[];
         };
@@ -20366,7 +19344,10 @@ export interface components {
              * @default 0
              */
             completion_rate?: number;
-            /** Labels */
+            /**
+             * Labels
+             * @default null
+             */
             labels?: components["schemas"]["TodoLabelCount"][] | null;
             /**
              * Overdue
@@ -20389,63 +19370,8 @@ export interface components {
             total?: number;
         };
         /**
-         * TodoTriggerFiredNotification
-         * @description An event a todo's trigger subscription watches fired.
-         */
-        TodoTriggerFiredNotification: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "todo_trigger_fired";
-            /** Subscription Id */
-            subscription_id: string;
-            /** Todo Id */
-            todo_id: string | null;
-        };
-        /**
-         * TodoUpdateRequest
-         * @description Model for updating todos - all fields optional for partial updates
-         */
-        TodoUpdateRequest: {
-            /** Completed */
-            completed?: boolean | null;
-            delivery?: components["schemas"]["WorkflowDelivery"] | null;
-            /** Description */
-            description?: string | null;
-            /** Due Date */
-            due_date?: string | null;
-            /** Due Date Timezone */
-            due_date_timezone?: string | null;
-            /** Expires At */
-            expires_at?: string | null;
-            /** Labels */
-            labels?: string[] | null;
-            priority?: components["schemas"]["Priority"] | null;
-            /** Project Id */
-            project_id?: string | null;
-            /** Recurrence */
-            recurrence?: string | null;
-            /** Scheduled At */
-            scheduled_at?: string | null;
-            /** Subtasks */
-            subtasks?: components["schemas"]["SubTaskInput"][] | null;
-            /** Title */
-            title?: string | null;
-            /** Vfs Path */
-            vfs_path?: string | null;
-            /** Workflow Id */
-            workflow_id?: string | null;
-        };
-        /**
-         * TodoWakeKind
-         * @description What woke a tracked todo's run: its schedule, a watched event, an approval, or a watch ending unmet.
-         * @enum {string}
-         */
-        TodoWakeKind: "schedule" | "trigger" | "approval" | "watch_expired";
-        /**
          * TodoWokeItem
-         * @description What woke a tracked todo's run; its write-up is its own item.
+         * @description What woke a task's run; its write-up is its own item.
          */
         TodoWokeItem: {
             /**
@@ -20463,46 +19389,6 @@ export interface components {
             /** Seq */
             seq: number;
             wake: components["schemas"]["TodoRunWake"];
-        };
-        /**
-         * TodoWorkflowGenerationResponse
-         * @description Result of asking for a todo's workflow to be generated.
-         */
-        TodoWorkflowGenerationResponse: {
-            /** Message */
-            message: string;
-            status: components["schemas"]["TodoWorkflowGenerationStatus"];
-            /**
-             * Todo Id
-             * @description Set when generation was queued
-             */
-            todo_id: string | null;
-            /** @description Set when a generated workflow already existed */
-            workflow: components["schemas"]["WorkflowWithIntegrations"] | null;
-        };
-        /**
-         * TodoWorkflowGenerationStatus
-         * @enum {string}
-         */
-        TodoWorkflowGenerationStatus: "generating" | "exists";
-        /**
-         * TodoWorkflowStatus
-         * @enum {string}
-         */
-        TodoWorkflowStatus: "not_started" | "generating" | "completed" | "failed";
-        /**
-         * TodoWorkflowStatusResponse
-         * @description Generation progress and the linked workflow, if any, for one todo.
-         */
-        TodoWorkflowStatusResponse: {
-            /** Has Workflow */
-            has_workflow: boolean;
-            /** Is Generating */
-            is_generating: boolean;
-            /** Todo Id */
-            todo_id: string;
-            workflow: components["schemas"]["WorkflowWithIntegrations"] | null;
-            workflow_status: components["schemas"]["TodoWorkflowStatus"];
         };
         /**
          * ToolCallReasoningStep
@@ -20677,7 +19563,7 @@ export interface components {
          *     Every key an emitter stamps is declared, because Pydantic drops undeclared keys on dump.
          *     data is open on purpose: each tool owns the JSON its card reads.
          */
-        ToolDataEntry: components["schemas"]["ArtifactDataCard"] | components["schemas"]["ArtifactDoneCard"] | components["schemas"]["ScreenshotDataCard"] | components["schemas"]["BrowserTaskDataCard"] | components["schemas"]["McpAppCard"] | components["schemas"]["ToolCallsDataCard"] | components["schemas"]["ApprovalRequestCard"] | components["schemas"]["SubagentGroupCard"] | components["schemas"]["TodoProgressCard"] | components["schemas"]["BriefingDataCard"] | components["schemas"]["EmailComposeDataCard"] | components["schemas"]["EmailFetchDataCard"] | components["schemas"]["EmailThreadDataCard"] | components["schemas"]["EmailSentDataCard"] | components["schemas"]["ContactsDataCard"] | components["schemas"]["CalendarFetchDataCard"] | components["schemas"]["CalendarListFetchDataCard"] | components["schemas"]["PeopleSearchDataCard"] | components["schemas"]["TodoDataCard"] | components["schemas"]["SearchResultsCard"] | components["schemas"]["WeatherDataCard"] | components["schemas"]["SupportTicketDataCard"] | components["schemas"]["NotificationDataCard"] | components["schemas"]["SendNotificationDataCard"] | components["schemas"]["MemoryDataCard"] | components["schemas"]["RateLimitDataCard"] | components["schemas"]["IntegrationConnectionRequiredCard"] | components["schemas"]["IntegrationListDataCard"] | components["schemas"]["ConnectOptionsCard"] | components["schemas"]["DeviceOnboardingRequiredCard"] | components["schemas"]["DeviceApprovalRequiredCard"] | components["schemas"]["RedditDataCard"] | components["schemas"]["TwitterUserDataCard"] | components["schemas"]["TwitterSearchDataCard"] | components["schemas"]["WorkflowDraftCard"] | components["schemas"]["WorkflowCreatedCard"];
+        ToolDataEntry: components["schemas"]["ArtifactDataCard"] | components["schemas"]["ArtifactDoneCard"] | components["schemas"]["ScreenshotDataCard"] | components["schemas"]["BrowserTaskDataCard"] | components["schemas"]["McpAppCard"] | components["schemas"]["ToolCallsDataCard"] | components["schemas"]["ApprovalRequestCard"] | components["schemas"]["SubagentGroupCard"] | components["schemas"]["TodoProgressCard"] | components["schemas"]["BriefingDataCard"] | components["schemas"]["EmailComposeDataCard"] | components["schemas"]["EmailFetchDataCard"] | components["schemas"]["EmailThreadDataCard"] | components["schemas"]["EmailSentDataCard"] | components["schemas"]["ContactsDataCard"] | components["schemas"]["CalendarFetchDataCard"] | components["schemas"]["CalendarListFetchDataCard"] | components["schemas"]["PeopleSearchDataCard"] | components["schemas"]["TaskDataCard"] | components["schemas"]["TodoDataCard"] | components["schemas"]["SearchResultsCard"] | components["schemas"]["WeatherDataCard"] | components["schemas"]["SupportTicketDataCard"] | components["schemas"]["NotificationDataCard"] | components["schemas"]["SendNotificationDataCard"] | components["schemas"]["MemoryDataCard"] | components["schemas"]["RateLimitDataCard"] | components["schemas"]["IntegrationConnectionRequiredCard"] | components["schemas"]["IntegrationListDataCard"] | components["schemas"]["ConnectOptionsCard"] | components["schemas"]["DeviceOnboardingRequiredCard"] | components["schemas"]["DeviceApprovalRequiredCard"] | components["schemas"]["RedditDataCard"] | components["schemas"]["TwitterUserDataCard"] | components["schemas"]["TwitterSearchDataCard"] | components["schemas"]["WorkflowDraftCard"] | components["schemas"]["WorkflowCreatedCard"];
         /**
          * ToolInfo
          * @description Model for individual tool information.
@@ -20807,49 +19693,6 @@ export interface components {
             why_important?: string;
         };
         /**
-         * TriggerConfig
-         * @description Configuration for workflow triggers.
-         *
-         *     Uses a discriminated union pattern for type-safe provider configs.
-         *     Provider-specific data is stored in `trigger_data` field.
-         */
-        TriggerConfig: {
-            /**
-             * Composio Trigger Ids
-             * @description List of Composio trigger IDs registered for this workflow
-             */
-            composio_trigger_ids?: string[] | null;
-            /**
-             * Cron Expression
-             * @description Cron expression for scheduled workflows
-             */
-            cron_expression?: string | null;
-            /**
-             * Next Run
-             * @description Next scheduled execution time
-             */
-            next_run?: string | null;
-            /**
-             * Timezone
-             * @description Timezone for scheduled execution
-             */
-            timezone?: string | null;
-            /**
-             * Trigger Data
-             * @description Provider-specific trigger configuration
-             */
-            trigger_data?: (components["schemas"]["CalendarEventCreatedConfig"] | components["schemas"]["CalendarEventStartingSoonConfig"] | components["schemas"]["GmailNewMessageConfig"] | components["schemas"]["GmailEmailSentConfig"] | components["schemas"]["GmailPollInboxConfig"] | components["schemas"]["GitHubCommitEventConfig"] | components["schemas"]["GitHubPrEventConfig"] | components["schemas"]["GitHubStarAddedConfig"] | components["schemas"]["GitHubIssueAddedConfig"] | components["schemas"]["GoogleDocsNewDocumentConfig"] | components["schemas"]["GoogleDocsDocumentDeletedConfig"] | components["schemas"]["GoogleDocsDocumentUpdatedConfig"] | components["schemas"]["GoogleSheetsNewRowConfig"] | components["schemas"]["GoogleSheetsNewSheetConfig"] | components["schemas"]["LinearIssueCreatedConfig"] | components["schemas"]["LinearIssueUpdatedConfig"] | components["schemas"]["LinearCommentAddedConfig"] | components["schemas"]["NotionNewPageInDbConfig"] | components["schemas"]["NotionPageUpdatedConfig"] | components["schemas"]["NotionAllPageEventsConfig"] | components["schemas"]["NotionPageContentUpdatedConfig"] | components["schemas"]["SlackNewMessageConfig"] | components["schemas"]["SlackChannelCreatedConfig"] | components["schemas"]["TodoistNewTaskCreatedConfig"] | components["schemas"]["AsanaTaskTriggerConfig"]) | null;
-            /**
-             * Trigger Name
-             * @description Specific trigger slug for identification
-             */
-            trigger_name?: string | null;
-            /** @description Type of trigger */
-            type: components["schemas"]["TriggerType"];
-        } & {
-            [key: string]: unknown;
-        };
-        /**
          * TriggerConfigFieldSchema
          * @description Schema for a single trigger configuration field.
          */
@@ -20870,6 +19713,12 @@ export interface components {
              */
             type: "string" | "integer" | "boolean" | "number";
         };
+        /**
+         * TriggerKind
+         * @description What can start or wake a task; each kind reads its own columns of task_triggers.
+         * @enum {string}
+         */
+        TriggerKind: "at" | "schedule" | "event" | "webhook" | "watch" | "task";
         /**
          * TriggerOption
          * @description A single selectable value for a trigger config field.
@@ -20899,18 +19748,30 @@ export interface components {
             options: (components["schemas"]["TriggerOption"] | components["schemas"]["TriggerOptionGroup"])[];
         };
         /**
+         * TriggerSetter
+         * @description Who set a trigger: the user's is the task's When, GAIA's is what it is waiting for.
+         * @enum {string}
+         */
+        TriggerSetter: "user" | "gaia";
+        /**
+         * TriggerStatus
+         * @enum {string}
+         */
+        TriggerStatus: "active" | "paused" | "ended";
+        /**
          * TriggerSubscriptionStatus
          * @enum {string}
          */
         TriggerSubscriptionStatus: "active" | "paused";
         /**
          * TriggerSubscriptionView
-         * @description A subscription as the API returns it, its gate with what the user reads about it.
+         * @description An event an old to-do was watching for.
          */
         TriggerSubscriptionView: {
             /**
              * Account Id
              * @description GAIA id of the one connected account whose events fire it; None for every account
+             * @default null
              */
             account_id: string | null;
             action: components["schemas"]["SubscriptionAction"];
@@ -20935,6 +19796,7 @@ export interface components {
             /**
              * Expires At
              * @description When the subscription ends, in UTC; None for never
+             * @default null
              */
             expires_at: string | null;
             /**
@@ -20946,6 +19808,7 @@ export interface components {
             /**
              * Gate
              * @description The check a fired event must pass before an EXECUTE subscription runs
+             * @default null
              */
             gate: (components["schemas"]["AuthoredGateView"] | components["schemas"]["SystemGateView"]) | null;
             /** Id */
@@ -20958,9 +19821,13 @@ export interface components {
             /**
              * Max Fires
              * @description The subscription ends after this many fires; None for no limit
+             * @default null
              */
             max_fires: number | null;
-            /** @description Drops an event about a subject that already fired this watch recently */
+            /**
+             * @description Drops an event about a subject that already fired this watch recently
+             * @default null
+             */
             repeat_cooldown: components["schemas"]["RepeatCooldown"] | null;
             resolution: components["schemas"]["SubscriptionResolution"];
             /** @default active */
@@ -20970,23 +19837,14 @@ export interface components {
              * @description Registration-time knobs the payload cannot express (a calendar's minutes_before_start). Persisted so a resync rebuilds the trigger with the user's original config instead of resetting to defaults.
              */
             trigger_data: {
-                [key: string]: components["schemas"]["JsonValue"];
+                [key: string]: unknown;
             };
             /** Trigger Name */
             trigger_name: string;
         };
         /**
          * TriggerType
-         * @description What caused a run.
-         *
-         *     - MANUAL: Triggered by user action
-         *     - SCHEDULE: Triggered by cron schedule
-         *     - INTEGRATION: Triggered by external service (calendar, email, github, etc.)
-         *     - SCHEDULED_TODO: A tracked todo firing on its own schedule
-         *     - TODO_TRIGGER: A tracked todo woken by an integration event it subscribed to
-         *
-         *     The last two were bare strings written at one site and read at another, which
-         *     is exactly the drift an enum exists to stop.
+         * @description What started a run, as the conversation log names it.
          * @enum {string}
          */
         TriggerType: "manual" | "schedule" | "integration" | "scheduled_todo" | "todo_trigger";
@@ -21344,48 +20202,6 @@ export interface components {
              */
             content: string;
         };
-        /**
-         * UpdateProjectRequest
-         * @description Model for updating projects - all fields optional
-         */
-        UpdateProjectRequest: {
-            /** Color */
-            color?: string | null;
-            /** Description */
-            description?: string | null;
-            /** Name */
-            name?: string | null;
-        };
-        /**
-         * UpdateReminderRequest
-         * @description Request model for updating an existing reminder.
-         */
-        UpdateReminderRequest: {
-            /**
-             * Max Occurrences
-             * @description Maximum number of executions
-             */
-            max_occurrences?: number | null;
-            /** @description Task-specific data (optional) */
-            payload?: components["schemas"]["StaticReminderPayload"] | null;
-            /**
-             * Repeat
-             * @description Cron expression for recurring tasks
-             */
-            repeat?: string | null;
-            /**
-             * Scheduled At
-             * @description Next execution time
-             */
-            scheduled_at?: string | null;
-            /** @description Current status */
-            status?: components["schemas"]["ScheduledTaskStatus"] | null;
-            /**
-             * Stop After
-             * @description Stop executing after this date
-             */
-            stop_after?: string | null;
-        };
         /** UpdateTimezoneResponse */
         UpdateTimezoneResponse: {
             /**
@@ -21422,34 +20238,6 @@ export interface components {
              * @description Catalog voice id to use for voice mode
              */
             voice_id: string;
-        };
-        /**
-         * UpdateWorkflowRequest
-         * @description Request model for updating an existing workflow.
-         */
-        UpdateWorkflowRequest: {
-            /** Activated */
-            activated?: boolean | null;
-            delivery?: components["schemas"]["WorkflowDelivery"] | null;
-            /** @description Where a 'now' result is sent; explicit null sends it where the user is reached */
-            delivery_channel?: components["schemas"]["NotificationChannel"] | null;
-            /** Description */
-            description?: string | null;
-            /** @description Absent keeps the gate, null removes it, a value replaces it */
-            gate?: components["schemas"]["GateEdit"] | null;
-            /** Icon */
-            icon?: string | null;
-            /** Icon Color */
-            icon_color?: string | null;
-            /** Integration Ids */
-            integration_ids?: string[] | null;
-            /** Prompt */
-            prompt?: string | null;
-            /** Steps */
-            steps?: components["schemas"]["WorkflowStepInput"][] | null;
-            /** Title */
-            title?: string | null;
-            trigger_config?: components["schemas"]["TriggerConfig"] | null;
         };
         /** URLRequest */
         URLRequest: {
@@ -21655,7 +20443,7 @@ export interface components {
             selected_calendar_event: components["schemas"]["SelectedCalendarEventData"] | null;
             /** Selected Tool */
             selected_tool: string | null;
-            selected_workflow: components["schemas"]["SelectedWorkflowDataOutput"] | null;
+            selected_workflow: components["schemas"]["SelectedWorkflowData"] | null;
             surface: components["schemas"]["ConversationSource"];
             /** Text */
             text: string;
@@ -21892,6 +20680,119 @@ export interface components {
             serverUrl: string | null;
         };
         /**
+         * WatchCondition
+         * @description The change asked for; each template reads its own fields, and code compares them.
+         */
+        WatchCondition: {
+            /** About */
+            about?: string[];
+            /** Direction */
+            direction?: ("below" | "above") | null;
+            /** Final States */
+            final_states?: string[];
+            /** Reply By */
+            reply_by?: string | null;
+            /** Reply From */
+            reply_from?: string | null;
+            /** States */
+            states?: string[];
+            /** Target */
+            target?: string | null;
+            /** Unit */
+            unit?: string | null;
+            /** Value */
+            value?: number | null;
+        };
+        /**
+         * WatchPick
+         * @description How to find a watched value, or a list of items, in what the source sends.
+         */
+        WatchPick: {
+            /** At */
+            at: string;
+            /** Id Key */
+            id_key?: string | null;
+            kind: components["schemas"]["PickKind"];
+            /** Title Key */
+            title_key?: string | null;
+        };
+        /**
+         * WatchReadRequest
+         * @description A sentence to make a watch of, and the page it is about when the user gave one.
+         */
+        WatchReadRequest: {
+            /** Sentence */
+            sentence: string;
+            /** Url */
+            url?: string | null;
+        };
+        /**
+         * WatchReadResponse
+         * @description What GAIA made of the sentence: a watch to confirm, one question, or why it can't.
+         */
+        WatchReadResponse: {
+            /** Question */
+            question: string | null;
+            /**
+             * Reading
+             * @description What it says right now
+             */
+            reading: string | null;
+            /** Trouble */
+            trouble: string | null;
+            watch: components["schemas"]["WatchTriggerInput"] | null;
+        };
+        /**
+         * WatchRung
+         * @description How GAIA reads a watched value, cheapest first.
+         * @enum {string}
+         */
+        WatchRung: "connector" | "api" | "feed" | "page" | "browser" | "agent";
+        /**
+         * WatchSource
+         * @description Where a watched value is read.
+         */
+        WatchSource: {
+            /** Integration Id */
+            integration_id?: string | null;
+            /** Label */
+            label: string;
+            pick?: components["schemas"]["WatchPick"] | null;
+            rung: components["schemas"]["WatchRung"];
+            /** Site */
+            site?: string | null;
+            /** Url */
+            url?: string | null;
+        };
+        /**
+         * WatchTemplate
+         * @description The shape of change a watch looks for.
+         * @enum {string}
+         */
+        WatchTemplate: "threshold" | "state" | "new_items" | "reply_by" | "uptime" | "open";
+        /**
+         * WatchTriggerInput
+         * @description Start when something GAIA keeps an eye on changes the way the user asked.
+         */
+        WatchTriggerInput: {
+            condition: components["schemas"]["WatchCondition"];
+            /** Every Minutes */
+            every_minutes: number;
+            /** Expires At */
+            expires_at?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "watch";
+            /** Max Fires */
+            max_fires?: number | null;
+            /** Sentence */
+            sentence: string;
+            source: components["schemas"]["WatchSource"];
+            template: components["schemas"]["WatchTemplate"];
+        };
+        /**
          * WeatherDataCard
          * @description One tool card: stored on messages and log entries, and streamed in frames.
          *
@@ -21987,6 +20888,45 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * WebhookAckResponse
+         * @description The answer to a call of a task's link.
+         */
+        WebhookAckResponse: {
+            /**
+             * Accepted
+             * @description False when this delivery came before, or the task is off
+             */
+            accepted: boolean;
+        };
+        /**
+         * WebhookSigning
+         * @description How a webhook's requests are checked.
+         * @enum {string}
+         */
+        WebhookSigning: "none" | "secret" | "stripe" | "github";
+        /**
+         * WebhookTriggerInput
+         * @description Start when another service calls the task's own link.
+         */
+        WebhookTriggerInput: {
+            /** Expires At */
+            expires_at?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "webhook";
+            /** Max Fires */
+            max_fires?: number | null;
+            /**
+             * Secret
+             * @description The secret the other service signs with, which GAIA never shows again
+             */
+            secret?: string | null;
+            /** @default none */
+            signing?: components["schemas"]["WebhookSigning"];
+        };
+        /**
          * WebSearchResult
          * @description The wire shape ``perform_search`` returns: results plus the query echoed back.
          */
@@ -22068,21 +21008,6 @@ export interface components {
             subagent_ids: string[];
         };
         /**
-         * WorkflowCompletedNotification
-         * @description A finished workflow run; its result is in the conversation.
-         */
-        WorkflowCompletedNotification: {
-            /** Conversation Id */
-            conversation_id: string | null;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "workflow_completed";
-            /** Workflow Id */
-            workflow_id: string | null;
-        };
-        /**
          * WorkflowCreatedCard
          * @description One tool card: stored on messages and log entries, and streamed in frames.
          *
@@ -22128,7 +21053,7 @@ export interface components {
         };
         /**
          * WorkflowCreatedTriggerConfig
-         * @description The trigger the created workflow runs on.
+         * @description The trigger the created task run on.
          */
         WorkflowCreatedTriggerConfig: {
             /** Cron Expression */
@@ -22139,32 +21064,6 @@ export interface components {
             trigger_name: string | null;
             type: components["schemas"]["TriggerType"];
         };
-        /**
-         * WorkflowCreator
-         * @description The public-facing creator card built by ``format_creator``.
-         *
-         *     A ``TypedDict``, not a model: it rides inside the untyped card dicts of
-         *     ``PublicWorkflowsResponse.workflows`` as well as ``Workflow.creator``, so it
-         *     has to stay a plain dict on the wire for both.
-         */
-        WorkflowCreator: {
-            /** Avatar */
-            avatar: string | null;
-            /** Id */
-            id: string | null;
-            /** Name */
-            name: string;
-        };
-        /**
-         * WorkflowDelivery
-         * @description How a finished workflow run's result reaches the user.
-         *
-         *     Failures always notify, whatever the mode: a broken workflow needs the user
-         *     now. A run whose narration decides there is nothing worth reporting reaches
-         *     nobody in any mode.
-         * @enum {string}
-         */
-        WorkflowDelivery: "now" | "brief" | "silent";
         /**
          * WorkflowDraftCard
          * @description One tool card: stored on messages and log entries, and streamed in frames.
@@ -22199,7 +21098,7 @@ export interface components {
         WorkflowDraftData: {
             /** Cron Expression */
             cron_expression: string | null;
-            delivery: components["schemas"]["WorkflowDelivery"];
+            delivery: components["schemas"]["TaskDelivery"];
             /** Direct Create */
             direct_create: boolean;
             /** Integration Ids */
@@ -22217,165 +21116,8 @@ export interface components {
             trigger_type: components["schemas"]["TriggerType"];
         };
         /**
-         * WorkflowExecution
-         * @description A single workflow execution record.
-         */
-        WorkflowExecution: {
-            /**
-             * Completed At
-             * @description When the execution completed
-             */
-            completed_at: string | null;
-            /**
-             * Conversation Id
-             * @description Conversation containing the full execution
-             */
-            conversation_id: string | null;
-            /** @description How the result reached the user; None when nothing was delivered */
-            delivery: components["schemas"]["WorkflowDelivery"] | null;
-            /**
-             * Duration Seconds
-             * @description Execution duration in seconds
-             */
-            duration_seconds: number | null;
-            /** @description Why the run failed or was skipped; None while it runs or succeeded */
-            end_reason: components["schemas"]["RunEndReason"] | null;
-            /**
-             * Error Message
-             * @description Error message if execution failed
-             */
-            error_message: string | null;
-            /**
-             * Execution Id
-             * @description Unique execution identifier
-             */
-            execution_id: string;
-            /**
-             * Notification Id
-             * @description The notification that carried the result
-             */
-            notification_id: string | null;
-            /**
-             * Playbook Id
-             * @description The playbook the run replayed or healed
-             */
-            playbook_id: string | null;
-            /** @description Why the run took its path, as the playbook check decided */
-            playbook_reason: components["schemas"]["RunPathReason"] | null;
-            /**
-             * @description Which path carried the run; agent until one is chosen
-             * @default agent
-             */
-            run_mode: components["schemas"]["RunMode"];
-            /**
-             * Scheduled For
-             * @description The schedule occurrence the run fired for
-             */
-            scheduled_for: string | null;
-            /**
-             * Started At
-             * Format: date-time
-             * @description When the execution started
-             */
-            started_at: string;
-            /**
-             * Status
-             * @description Current status of the execution
-             * @default running
-             * @enum {string}
-             */
-            status: "running" | "success" | "failed" | "skipped";
-            /**
-             * Summary
-             * @description Brief summary of what the execution accomplished
-             */
-            summary: string | null;
-            /**
-             * @description What triggered the execution: manual, schedule, integration, or a tracked todo
-             * @default manual
-             */
-            trigger_type: components["schemas"]["TriggerType"];
-            /**
-             * User Id
-             * @description ID of the user who owns the workflow
-             */
-            user_id: string;
-            /**
-             * Workflow Id
-             * @description ID of the workflow that was executed
-             */
-            workflow_id: string;
-        };
-        /**
-         * WorkflowExecutionRequest
-         * @description Request model for executing a workflow.
-         */
-        WorkflowExecutionRequest: {
-            /**
-             * Context
-             * @description Additional context for execution
-             */
-            context?: {
-                [key: string]: unknown;
-            } | null;
-        };
-        /**
-         * WorkflowExecutionResponse
-         * @description Response model for workflow execution.
-         */
-        WorkflowExecutionResponse: {
-            /**
-             * Execution Id
-             * @description Unique ID for this execution
-             */
-            execution_id: string;
-            /** Message */
-            message: string;
-        };
-        /**
-         * WorkflowExecutionsResponse
-         * @description Response for workflow executions list endpoint.
-         */
-        WorkflowExecutionsResponse: {
-            /**
-             * Executions
-             * @description List of workflow executions
-             */
-            executions: components["schemas"]["WorkflowExecution"][];
-            /**
-             * Has More
-             * @description Whether there are more executions to load
-             * @default false
-             */
-            has_more: boolean;
-            /**
-             * Total
-             * @description Total number of executions
-             * @default 0
-             */
-            total: number;
-        };
-        /**
-         * WorkflowFailedNotification
-         * @description A workflow run that errored or that a limit stopped.
-         */
-        WorkflowFailedNotification: {
-            /**
-             * Error Type
-             * @description The exception's class name, when the worker saw it.
-             */
-            error_type: string | null;
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "workflow_failed";
-            /** Workflow Id */
-            workflow_id: string | null;
-        };
-        /**
          * WorkflowFiredItem
-         * @description The workflow card that started a run; the run's reply is its own item.
+         * @description The task card that started a run; the run's reply is its own item.
          */
         WorkflowFiredItem: {
             /**
@@ -22392,107 +21134,13 @@ export interface components {
             kind: "workflow_fired";
             /** Seq */
             seq: number;
-            workflow: components["schemas"]["SelectedWorkflowDataOutput"];
-        };
-        /**
-         * WorkflowListResponse
-         * @description Response model for listing workflows.
-         */
-        WorkflowListResponse: {
-            /** Workflows */
-            workflows: components["schemas"]["WorkflowWithIntegrations"][];
-        };
-        /**
-         * WorkflowMessageResponse
-         * @description Acknowledgement for a workflow mutation that returns no entity.
-         */
-        WorkflowMessageResponse: {
-            /**
-             * Message
-             * @description Human-readable outcome
-             */
-            message: string;
-        };
-        /**
-         * WorkflowPausedNotification
-         * @description A workflow paused until the integrations it needs are connected.
-         */
-        WorkflowPausedNotification: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "workflow_paused";
-            /** Missing Integrations */
-            missing_integrations: string[];
-            /** Workflow Id */
-            workflow_id: string | null;
-        };
-        /**
-         * WorkflowResponse
-         * @description Response model for workflow operations.
-         */
-        WorkflowResponse: {
-            /**
-             * Message
-             * @description Success or status message
-             */
-            message: string;
-            workflow: components["schemas"]["WorkflowWithIntegrations"];
-        };
-        /**
-         * WorkflowStatusResponse
-         * @description Response model for workflow status checks.
-         */
-        WorkflowStatusResponse: {
-            /** Activated */
-            activated: boolean;
-            /** Error Message */
-            error_message?: string | null;
-            /**
-             * Last Updated
-             * Format: date-time
-             */
-            last_updated: string;
-            /** Progress Percentage */
-            progress_percentage: number;
-            /** Total Steps */
-            total_steps: number;
-            /** Workflow Id */
-            workflow_id: string;
+            workflow: components["schemas"]["SelectedWorkflowData"];
         };
         /**
          * WorkflowStep
-         * @description A single step in a workflow.
+         * @description One step of a task, as an old message shows it.
          */
-        WorkflowStepInput: {
-            /**
-             * Category
-             * @description Category for routing (e.g., gmail, notion, todos, reminders)
-             * @default general
-             */
-            category?: string;
-            /**
-             * Description
-             * @description Detailed description of what this step accomplishes
-             */
-            description: string;
-            /**
-             * Id
-             * @description Identifies the step within its workflow
-             */
-            id?: string;
-            /**
-             * Title
-             * @description Clear, actionable title for the step
-             */
-            title: string;
-        };
-        /**
-         * WorkflowStep
-         * @description A single step in a workflow.
-         */
-        WorkflowStepOutput: {
+        WorkflowStep: {
             /**
              * Category
              * @description Category for routing (e.g., gmail, notion, todos, reminders)
@@ -22517,7 +21165,7 @@ export interface components {
         };
         /**
          * WorkflowTriggerResponse
-         * @description A ``WorkflowTriggerSchema`` plus the identifiers of the integration that owns it.
+         * @description A ``TriggerSchema`` plus the identifiers of the integration that owns it.
          *
          *     The `/triggers/schema` wire contract consumed by web and mobile.
          */
@@ -22541,190 +21189,6 @@ export interface components {
             provider: string;
             /** Slug */
             slug: string;
-        };
-        /**
-         * WorkflowWithIntegrations
-         * @description Read-time view of a workflow: the persisted `Workflow` plus its computed
-         *     integration requirements. Never persisted — the storage model is `Workflow`;
-         *     these fields are populated by the service on read paths only.
-         */
-        WorkflowWithIntegrations: {
-            /**
-             * Activated
-             * @description Whether the workflow is activated and can be executed
-             * @default true
-             */
-            activated: boolean;
-            /**
-             * Created At
-             * @description Creation timestamp
-             */
-            created_at: string | null;
-            /**
-             * Created By
-             * @description User ID of the original creator (for public workflows)
-             */
-            created_by: string | null;
-            /** @description Creator info hydrated for public workflow lookups. */
-            creator: components["schemas"]["WorkflowCreator"] | null;
-            /** @description Why the workflow is not activated. None means the user turned it off themselves — only system-paused workflows may be resumed automatically. */
-            deactivated_reason: components["schemas"]["DeactivationReason"] | null;
-            /** @description How a finished run's result reaches the user: pushed now, held for the next brief, or kept silent in the workflow's conversation. Failures always notify. */
-            delivery: components["schemas"]["WorkflowDelivery"];
-            /** @description Where a 'now' result is sent when the user named a place for it (WhatsApp, Telegram, ...); None sends it where the user is reached. The one owner of where results go: a workflow's prompt never names a channel. */
-            delivery_channel: components["schemas"]["NotificationChannel"] | null;
-            /**
-             * Description
-             * @description Short display description for cards/UI (1-2 sentences)
-             * @default
-             */
-            description: string;
-            /**
-             * Error Message
-             * @description Error message if workflow failed
-             */
-            error_message: string | null;
-            /**
-             * Gate
-             * @description The check a fired integration event must pass before this workflow runs
-             */
-            gate: (components["schemas"]["AuthoredGateView"] | components["schemas"]["SystemGateView"]) | null;
-            /**
-             * Icon
-             * @description User-chosen icon slug (gaia-icons component name) shown when the workflow has no integration icons.
-             */
-            icon: string | null;
-            /**
-             * Icon Color
-             * @description Hex color for the user-chosen icon.
-             */
-            icon_color: string | null;
-            /**
-             * Id
-             * @description Unique identifier
-             */
-            id: string;
-            /**
-             * Integration Ids
-             * @description Integration ids this workflow uses — picked by the user or identified from intent by the workflow assistant. Scopes the tool palette when generating steps. Connection state is never stored here: required/missing integrations are derived from the steps at read time.
-             */
-            integration_ids: string[];
-            /**
-             * Is Explore
-             * @description Whether this is a curated explore card (seeded, listed ahead of community)
-             * @default false
-             */
-            is_explore: boolean;
-            /**
-             * Is Public
-             * @description Whether this workflow is published to the community marketplace
-             * @default false
-             */
-            is_public: boolean;
-            /**
-             * Is System Workflow
-             * @description Auto-provisioned by GAIA when an integration is connected.
-             */
-            readonly is_system_workflow: boolean;
-            /**
-             * Is Todo Workflow
-             * @description Whether this workflow was auto-generated for a todo item
-             * @default false
-             */
-            is_todo_workflow: boolean;
-            /** Last Executed At */
-            last_executed_at: string | null;
-            /**
-             * Max Occurrences
-             * @description Maximum number of executions (optional)
-             */
-            max_occurrences: number | null;
-            /**
-             * Missing Integrations
-             * @description Required integrations the user has not connected yet.
-             */
-            missing_integrations: components["schemas"]["IntegrationRef"][] | null;
-            /**
-             * Occurrence Count
-             * @description Number of times this task has been executed
-             * @default 0
-             */
-            occurrence_count: number;
-            /**
-             * Prompt
-             * @description Detailed execution instructions for AI. Falls back to description if not set.
-             * @default
-             */
-            prompt: string;
-            /**
-             * Required Integrations
-             * @description Integration IDs required by the workflow's steps.
-             */
-            required_integrations: components["schemas"]["IntegrationRef"][] | null;
-            /**
-             * Slug
-             * @description Human-readable URL slug derived from title. Unique among public workflows.
-             */
-            slug: string | null;
-            /**
-             * Source Integration
-             * @description Which integration provisioned this workflow. e.g. 'gmail', 'googlecalendar'.
-             */
-            source_integration: string | null;
-            /**
-             * Source Todo Id
-             * @description ID of the source todo if is_todo_workflow=True
-             */
-            source_todo_id: string | null;
-            /**
-             * @description Current status
-             * @default scheduled
-             */
-            status: components["schemas"]["ScheduledTaskStatus"];
-            /**
-             * Steps
-             * @description List of workflow steps to execute
-             */
-            steps: components["schemas"]["WorkflowStepOutput"][];
-            /**
-             * Stop After
-             * @description Stop executing after this date (optional)
-             */
-            stop_after: string | null;
-            /**
-             * Successful Executions
-             * @description Number of successful executions
-             * @default 0
-             */
-            successful_executions: number;
-            /**
-             * System Workflow Key
-             * @description Stable identifier linking this document back to its definition in code. Used for reset-to-default and idempotency. e.g. 'gmail:email_intelligence'.
-             */
-            system_workflow_key: string | null;
-            /**
-             * Title
-             * @description Title of the workflow
-             */
-            title: string;
-            /**
-             * Total Executions
-             * @description Total number of executions
-             * @default 0
-             */
-            total_executions: number;
-            /** @description Trigger configuration */
-            trigger_config: components["schemas"]["TriggerConfig"];
-            /**
-             * Updated At
-             * @description Last update timestamp
-             */
-            updated_at: string | null;
-            /**
-             * User Id
-             * @description The user who owns this workflow; None for a GAIA template
-             */
-            user_id: string | null;
         };
         /**
          * WorkItem
@@ -22875,8 +21339,8 @@ export type ArtifactKind = components['schemas']['ArtifactKind'];
 export type ArtifactRegistryEntry = components['schemas']['ArtifactRegistryEntry'];
 export type ArtifactRemoveEvent = components['schemas']['ArtifactRemoveEvent'];
 export type ArtifactStatus = components['schemas']['ArtifactStatus'];
-export type AsanaTaskTriggerConfig = components['schemas']['AsanaTaskTriggerConfig'];
 export type AttachmentDisplay = components['schemas']['AttachmentDisplay'];
+export type AtTriggerInput = components['schemas']['AtTriggerInput'];
 export type AuthenticatedUserResponse = components['schemas']['AuthenticatedUserResponse'];
 export type AuthoredGateView = components['schemas']['AuthoredGateView'];
 export type BargeInAccepted = components['schemas']['BargeInAccepted'];
@@ -22896,6 +21360,7 @@ export type BatchEventUpdateRequest = components['schemas']['BatchEventUpdateReq
 export type BatchEventUpdateResponse = components['schemas']['BatchEventUpdateResponse'];
 export type BatchSyncRequest = components['schemas']['BatchSyncRequest'];
 export type BatchSyncResponse = components['schemas']['BatchSyncResponse'];
+export type BlindReason = components['schemas']['BlindReason'];
 export type BlobStoreKind = components['schemas']['BlobStoreKind'];
 export type Body_bot_transcribe_bot_audio = components['schemas']['Body_bot_transcribe_bot_audio'];
 export type Body_file_upload_file_endpoint = components['schemas']['Body_file_upload_file_endpoint'];
@@ -22923,8 +21388,8 @@ export type BotSettingsResponse = components['schemas']['BotSettingsResponse'];
 export type BriefAction = components['schemas']['BriefAction'];
 export type BriefCard = components['schemas']['BriefCard'];
 export type BriefChannel = components['schemas']['BriefChannel'];
-export type BriefDeliveryWorkflow = components['schemas']['BriefDeliveryWorkflow'];
-export type BriefDeliveryWorkflowsConflict = components['schemas']['BriefDeliveryWorkflowsConflict'];
+export type BriefDeliveryTask = components['schemas']['BriefDeliveryTask'];
+export type BriefDeliveryTasksConflict = components['schemas']['BriefDeliveryTasksConflict'];
 export type BriefEditionNotification = components['schemas']['BriefEditionNotification'];
 export type BriefForm = components['schemas']['BriefForm'];
 export type BriefingDataCard = components['schemas']['BriefingDataCard'];
@@ -22972,15 +21437,10 @@ export type BuiltinSkillsResponse = components['schemas']['BuiltinSkillsResponse
 export type BulkActionRequest = components['schemas']['BulkActionRequest'];
 export type BulkActions = components['schemas']['BulkActions'];
 export type BulkActionSummary = components['schemas']['BulkActionSummary'];
-export type BulkMoveRequest = components['schemas']['BulkMoveRequest'];
-export type BulkOperationResponse = components['schemas']['BulkOperationResponse'];
-export type BulkUpdateRequest = components['schemas']['BulkUpdateRequest'];
-export type CalendarEventCreatedConfig = components['schemas']['CalendarEventCreatedConfig'];
 export type CalendarEventDisplay = components['schemas']['CalendarEventDisplay'];
 export type CalendarEventPageResponse = components['schemas']['CalendarEventPageResponse'];
 export type CalendarEventsQueryRequest = components['schemas']['CalendarEventsQueryRequest'];
 export type CalendarEventsResponse = components['schemas']['CalendarEventsResponse'];
-export type CalendarEventStartingSoonConfig = components['schemas']['CalendarEventStartingSoonConfig'];
 export type CalendarFetchDataCard = components['schemas']['CalendarFetchDataCard'];
 export type CalendarListCard = components['schemas']['CalendarListCard'];
 export type CalendarListFetchDataCard = components['schemas']['CalendarListFetchDataCard'];
@@ -22999,6 +21459,9 @@ export type ChannelPreferencesUpdate = components['schemas']['ChannelPreferences
 export type ChannelPriorityList = components['schemas']['ChannelPriorityList'];
 export type ChartBlock = components['schemas']['ChartBlock'];
 export type ChartKind = components['schemas']['ChartKind'];
+export type ChecklistItem = components['schemas']['ChecklistItem'];
+export type ChecklistItemCreateRequest = components['schemas']['ChecklistItemCreateRequest'];
+export type ChecklistItemUpdateRequest = components['schemas']['ChecklistItemUpdateRequest'];
 export type CheckoutSource = components['schemas']['CheckoutSource'];
 export type CliInstallCommands = components['schemas']['CliInstallCommands'];
 export type CommunityIntegrationCreator = components['schemas']['CommunityIntegrationCreator'];
@@ -23054,14 +21517,10 @@ export type CreateLinkTokenRequest = components['schemas']['CreateLinkTokenReque
 export type CreateLinkTokenResponse = components['schemas']['CreateLinkTokenResponse'];
 export type CreateMemoryRequest = components['schemas']['CreateMemoryRequest'];
 export type CreateMemoryResponse = components['schemas']['CreateMemoryResponse'];
-export type CreateReminderRequest = components['schemas']['CreateReminderRequest'];
 export type CreateSubscriptionRequest = components['schemas']['CreateSubscriptionRequest'];
 export type CreateSubscriptionResponse = components['schemas']['CreateSubscriptionResponse'];
-export type CreateWorkflowFromTodoRequest = components['schemas']['CreateWorkflowFromTodoRequest'];
-export type CreateWorkflowRequest = components['schemas']['CreateWorkflowRequest'];
 export type CredentialProviderName = components['schemas']['CredentialProviderName'];
 export type CredentialSource = components['schemas']['CredentialSource'];
-export type CronValidationResponse = components['schemas']['CronValidationResponse'];
 export type CustomerPortalLink = components['schemas']['CustomerPortalLink'];
 export type CustomIntegrationConnectionResult = components['schemas']['CustomIntegrationConnectionResult'];
 export type DailyBriefDays = components['schemas']['DailyBriefDays'];
@@ -23106,8 +21565,7 @@ export type DispatchError = components['schemas']['DispatchError'];
 export type DispatchErrorKind = components['schemas']['DispatchErrorKind'];
 export type DisplayState = components['schemas']['DisplayState'];
 export type DodoWebhookAckResponse = components['schemas']['DodoWebhookAckResponse'];
-export type DormantTodosNotification = components['schemas']['DormantTodosNotification'];
-export type DraftedWorkflow = components['schemas']['DraftedWorkflow'];
+export type DueInput = components['schemas']['DueInput'];
 export type EditionChoice = components['schemas']['EditionChoice'];
 export type EditionFamily = components['schemas']['EditionFamily'];
 export type EditionImage = components['schemas']['EditionImage'];
@@ -23133,6 +21591,7 @@ export type EventCreateRequest = components['schemas']['EventCreateRequest'];
 export type EventDeleteRequest = components['schemas']['EventDeleteRequest'];
 export type EventDeleteResponse = components['schemas']['EventDeleteResponse'];
 export type EventsWire = components['schemas']['EventsWire'];
+export type EventTriggerInput = components['schemas']['EventTriggerInput'];
 export type EventUpdateRequest = components['schemas']['EventUpdateRequest'];
 export type FailureReason = components['schemas']['FailureReason'];
 export type FeaturePeriodUsage = components['schemas']['FeaturePeriodUsage'];
@@ -23149,34 +21608,20 @@ export type FirstStepKey = components['schemas']['FirstStepKey'];
 export type FirstStepsCollapseRequest = components['schemas']['FirstStepsCollapseRequest'];
 export type FirstStepsResponse = components['schemas']['FirstStepsResponse'];
 export type FirstStepsState = components['schemas']['FirstStepsState'];
+export type FollowTriggerInput = components['schemas']['FollowTriggerInput'];
 export type FollowUpsDelta = components['schemas']['FollowUpsDelta'];
 export type GateAuthor = components['schemas']['GateAuthor'];
-export type GateEdit = components['schemas']['GateEdit'];
 export type GateSkipRecord = components['schemas']['GateSkipRecord'];
-export type GenerateWorkflowPromptRequest = components['schemas']['GenerateWorkflowPromptRequest'];
-export type GenerateWorkflowPromptResponse = components['schemas']['GenerateWorkflowPromptResponse'];
 export type GetPlatformLinksResponse = components['schemas']['GetPlatformLinksResponse'];
-export type GitHubCommitEventConfig = components['schemas']['GitHubCommitEventConfig'];
-export type GitHubIssueAddedConfig = components['schemas']['GitHubIssueAddedConfig'];
-export type GitHubPrEventConfig = components['schemas']['GitHubPrEventConfig'];
-export type GitHubStarAddedConfig = components['schemas']['GitHubStarAddedConfig'];
-export type GmailEmailSentConfig = components['schemas']['GmailEmailSentConfig'];
 export type GmailMessageContent = components['schemas']['GmailMessageContent'];
 export type GmailMessagesResponse = components['schemas']['GmailMessagesResponse'];
 export type GmailMessageSummary = components['schemas']['GmailMessageSummary'];
-export type GmailNewMessageConfig = components['schemas']['GmailNewMessageConfig'];
 export type GmailPersonalizedNotification = components['schemas']['GmailPersonalizedNotification'];
-export type GmailPollInboxConfig = components['schemas']['GmailPollInboxConfig'];
 export type GoalState = components['schemas']['GoalState'];
 export type GoogleCalendarEventDateTime = components['schemas']['GoogleCalendarEventDateTime'];
 export type GoogleCalendarEventResource = components['schemas']['GoogleCalendarEventResource'];
 export type GoogleCalendarListEntry = components['schemas']['GoogleCalendarListEntry'];
 export type GoogleCalendarPerson = components['schemas']['GoogleCalendarPerson'];
-export type GoogleDocsDocumentDeletedConfig = components['schemas']['GoogleDocsDocumentDeletedConfig'];
-export type GoogleDocsDocumentUpdatedConfig = components['schemas']['GoogleDocsDocumentUpdatedConfig'];
-export type GoogleDocsNewDocumentConfig = components['schemas']['GoogleDocsNewDocumentConfig'];
-export type GoogleSheetsNewRowConfig = components['schemas']['GoogleSheetsNewRowConfig'];
-export type GoogleSheetsNewSheetConfig = components['schemas']['GoogleSheetsNewSheetConfig'];
 export type HandoffDecision = components['schemas']['HandoffDecision'];
 export type HandoffDecisionRequest = components['schemas']['HandoffDecisionRequest'];
 export type HandoffDecisionResponse = components['schemas']['HandoffDecisionResponse'];
@@ -23216,7 +21661,6 @@ export type IntegrationInfo = components['schemas']['IntegrationInfo'];
 export type IntegrationListCard = components['schemas']['IntegrationListCard'];
 export type IntegrationListDataCard = components['schemas']['IntegrationListDataCard'];
 export type IntegrationListDataGroupCard = components['schemas']['IntegrationListDataGroupCard'];
-export type IntegrationRef = components['schemas']['IntegrationRef'];
 export type IntegrationResponse = components['schemas']['IntegrationResponse'];
 export type IntegrationsConfigResponse = components['schemas']['IntegrationsConfigResponse'];
 export type IntegrationStatus = components['schemas']['IntegrationStatus'];
@@ -23230,9 +21674,6 @@ export type ItemChange = components['schemas']['ItemChange'];
 export type ItemState = components['schemas']['ItemState'];
 export type JsonValue = components['schemas']['JsonValue'];
 export type LabEventResponse = components['schemas']['LabEventResponse'];
-export type LinearCommentAddedConfig = components['schemas']['LinearCommentAddedConfig'];
-export type LinearIssueCreatedConfig = components['schemas']['LinearIssueCreatedConfig'];
-export type LinearIssueUpdatedConfig = components['schemas']['LinearIssueUpdatedConfig'];
 export type LinkAccess = components['schemas']['LinkAccess'];
 export type LinkContent = components['schemas']['LinkContent'];
 export type LinkDenial = components['schemas']['LinkDenial'];
@@ -23345,10 +21786,6 @@ export type NotificationSourceEnum = components['schemas']['NotificationSourceEn
 export type NotificationStatus = components['schemas']['NotificationStatus'];
 export type NotificationType = components['schemas']['NotificationType'];
 export type NotificationView = components['schemas']['NotificationView'];
-export type NotionAllPageEventsConfig = components['schemas']['NotionAllPageEventsConfig'];
-export type NotionNewPageInDbConfig = components['schemas']['NotionNewPageInDbConfig'];
-export type NotionPageContentUpdatedConfig = components['schemas']['NotionPageContentUpdatedConfig'];
-export type NotionPageUpdatedConfig = components['schemas']['NotionPageUpdatedConfig'];
 export type OAuthClientMetadataResponse = components['schemas']['OAuthClientMetadataResponse'];
 export type OnboardingAnswers = components['schemas']['OnboardingAnswers'];
 export type OnboardingNeed = components['schemas']['OnboardingNeed'];
@@ -23370,7 +21807,6 @@ export type OpenWeatherMain = components['schemas']['OpenWeatherMain'];
 export type OpenWeatherSys = components['schemas']['OpenWeatherSys'];
 export type OpenWeatherWind = components['schemas']['OpenWeatherWind'];
 export type PaginatedNotificationsResponse = components['schemas']['PaginatedNotificationsResponse'];
-export type PaginationMeta = components['schemas']['PaginationMeta'];
 export type PartialReply = components['schemas']['PartialReply'];
 export type PaymentHistoryEntry = components['schemas']['PaymentHistoryEntry'];
 export type PaymentVerificationResponse = components['schemas']['PaymentVerificationResponse'];
@@ -23379,9 +21815,8 @@ export type PeopleSearchDataCard = components['schemas']['PeopleSearchDataCard']
 export type PermissionScope = components['schemas']['PermissionScope'];
 export type PersistedTriageSummary = components['schemas']['PersistedTriageSummary'];
 export type PersonalizationResponse = components['schemas']['PersonalizationResponse'];
-export type PersonalizationTodo = components['schemas']['PersonalizationTodo'];
-export type PersonalizationWorkflow = components['schemas']['PersonalizationWorkflow'];
 export type PersonalizationWritingStyle = components['schemas']['PersonalizationWritingStyle'];
+export type PickKind = components['schemas']['PickKind'];
 export type PinMessageResponse = components['schemas']['PinMessageResponse'];
 export type PinnedMessagesResponse = components['schemas']['PinnedMessagesResponse'];
 export type PinnedUpdate = components['schemas']['PinnedUpdate'];
@@ -23403,9 +21838,7 @@ export type Priority = components['schemas']['Priority'];
 export type ProactiveMessageClass = components['schemas']['ProactiveMessageClass'];
 export type ProgressBlock = components['schemas']['ProgressBlock'];
 export type ProjectCounts = components['schemas']['ProjectCounts'];
-export type ProjectCreate = components['schemas']['ProjectCreate'];
 export type ProjectResponse = components['schemas']['ProjectResponse'];
-export type PromptTriggerHint = components['schemas']['PromptTriggerHint'];
 export type ProviderCatalogResponse = components['schemas']['ProviderCatalogResponse'];
 export type ProviderConfiguredState = components['schemas']['ProviderConfiguredState'];
 export type ProviderCredentialBody = components['schemas']['ProviderCredentialBody'];
@@ -23420,13 +21853,9 @@ export type PublicIntegrationDetailResponse = components['schemas']['PublicInteg
 export type PublicOpenUIArtifact = components['schemas']['PublicOpenUIArtifact'];
 export type PublicSupportRequestCreate = components['schemas']['PublicSupportRequestCreate'];
 export type PublicTodoDeliverable = components['schemas']['PublicTodoDeliverable'];
-export type PublicWorkflowCard = components['schemas']['PublicWorkflowCard'];
 export type PublicWorkflowRun = components['schemas']['PublicWorkflowRun'];
-export type PublicWorkflowsResponse = components['schemas']['PublicWorkflowsResponse'];
-export type PublicWorkflowStep = components['schemas']['PublicWorkflowStep'];
 export type PublicWorkspaceFile = components['schemas']['PublicWorkspaceFile'];
 export type PublishIntegrationResponse = components['schemas']['PublishIntegrationResponse'];
-export type PublishWorkflowResponse = components['schemas']['PublishWorkflowResponse'];
 export type PushTokenRequest = components['schemas']['PushTokenRequest'];
 export type PushTokenResponse = components['schemas']['PushTokenResponse'];
 export type QrClaimRequest = components['schemas']['QrClaimRequest'];
@@ -23468,15 +21897,12 @@ export type RedditSearchCard = components['schemas']['RedditSearchCard'];
 export type RedeemLinkCodeRequest = components['schemas']['RedeemLinkCodeRequest'];
 export type RedeemLinkCodeResponse = components['schemas']['RedeemLinkCodeResponse'];
 export type RedirectConfig = components['schemas']['RedirectConfig'];
-export type RegenerateStepsRequest = components['schemas']['RegenerateStepsRequest'];
 export type RegenerateWritingStyleExampleResponse = components['schemas']['RegenerateWritingStyleExampleResponse'];
 export type RegisterServerRequest = components['schemas']['RegisterServerRequest'];
 export type RegisterServerResponse = components['schemas']['RegisterServerResponse'];
 export type RegistrationPolicy = components['schemas']['RegistrationPolicy'];
 export type RegistrationPolicyRequest = components['schemas']['RegistrationPolicyRequest'];
 export type RegistrationPolicyResponse = components['schemas']['RegistrationPolicyResponse'];
-export type ReminderNotification = components['schemas']['ReminderNotification'];
-export type ReminderResponse = components['schemas']['ReminderResponse'];
 export type RenderMode = components['schemas']['RenderMode'];
 export type RepeatCooldown = components['schemas']['RepeatCooldown'];
 export type ReplyDeltaFrame = components['schemas']['ReplyDeltaFrame'];
@@ -23486,20 +21912,17 @@ export type ReplyOutcome = components['schemas']['ReplyOutcome'];
 export type ReplyToMessageData = components['schemas']['ReplyToMessageData'];
 export type ReportReason = components['schemas']['ReportReason'];
 export type ResetSessionResponse = components['schemas']['ResetSessionResponse'];
-export type ResetWorkflowResponse = components['schemas']['ResetWorkflowResponse'];
 export type RetractFrame = components['schemas']['RetractFrame'];
 export type RetryMessageRequest = components['schemas']['RetryMessageRequest'];
+export type RunCause = components['schemas']['RunCause'];
 export type RunEndReason = components['schemas']['RunEndReason'];
-export type RunMode = components['schemas']['RunMode'];
-export type RunPathReason = components['schemas']['RunPathReason'];
 export type SandboxExecuteRequest = components['schemas']['SandboxExecuteRequest'];
 export type SandboxExecuteResponse = components['schemas']['SandboxExecuteResponse'];
 export type SandboxToolSchemaRequest = components['schemas']['SandboxToolSchemaRequest'];
 export type SaveComposioAuthConfigsRequest = components['schemas']['SaveComposioAuthConfigsRequest'];
 export type SaveSocialProfilesResponse = components['schemas']['SaveSocialProfilesResponse'];
 export type SaveWritingStyleResponse = components['schemas']['SaveWritingStyleResponse'];
-export type ScheduledTaskStatus = components['schemas']['ScheduledTaskStatus'];
-export type ScheduleRejection = components['schemas']['ScheduleRejection'];
+export type ScheduleTriggerInput = components['schemas']['ScheduleTriggerInput'];
 export type ScreenFrame = components['schemas']['ScreenFrame'];
 export type ScreenInsertFrame = components['schemas']['ScreenInsertFrame'];
 export type ScreenPatchFrame = components['schemas']['ScreenPatchFrame'];
@@ -23508,7 +21931,6 @@ export type ScreenshotDataCard = components['schemas']['ScreenshotDataCard'];
 export type ScreenUpdateFrame = components['schemas']['ScreenUpdateFrame'];
 export type SearchIntegrationItem = components['schemas']['SearchIntegrationItem'];
 export type SearchIntegrationsResponse = components['schemas']['SearchIntegrationsResponse'];
-export type SearchMode = components['schemas']['SearchMode'];
 export type SearchResultCount = components['schemas']['SearchResultCount'];
 export type SearchResultItem = components['schemas']['SearchResultItem'];
 export type SearchResultsCard = components['schemas']['SearchResultsCard'];
@@ -23517,8 +21939,7 @@ export type SearchResultsGroupCard = components['schemas']['SearchResultsGroupCa
 export type SearchResultsResponse = components['schemas']['SearchResultsResponse'];
 export type SectionBlock = components['schemas']['SectionBlock'];
 export type SelectedCalendarEventData = components['schemas']['SelectedCalendarEventData'];
-export type SelectedWorkflowDataInput = components['schemas']['SelectedWorkflowDataInput'];
-export type SelectedWorkflowDataOutput = components['schemas']['SelectedWorkflowDataOutput'];
+export type SelectedWorkflowData = components['schemas']['SelectedWorkflowData'];
 export type SelfHostGap = components['schemas']['SelfHostGap'];
 export type SelfPairRequest = components['schemas']['SelfPairRequest'];
 export type SelfPairResponse = components['schemas']['SelfPairResponse'];
@@ -23548,8 +21969,6 @@ export type SkillTarget = components['schemas']['SkillTarget'];
 export type SkillTargetsResponse = components['schemas']['SkillTargetsResponse'];
 export type SkillToggleResponse = components['schemas']['SkillToggleResponse'];
 export type SkillUpdateRequest = components['schemas']['SkillUpdateRequest'];
-export type SlackChannelCreatedConfig = components['schemas']['SlackChannelCreatedConfig'];
-export type SlackNewMessageConfig = components['schemas']['SlackNewMessageConfig'];
 export type SocialProfile = components['schemas']['SocialProfile'];
 export type SocialProfilesConfirmRequest = components['schemas']['SocialProfilesConfirmRequest'];
 export type StandingPermission = components['schemas']['StandingPermission'];
@@ -23560,7 +21979,6 @@ export type StartPairingRequest = components['schemas']['StartPairingRequest'];
 export type StartPairingResponse = components['schemas']['StartPairingResponse'];
 export type StarVoiceRequest = components['schemas']['StarVoiceRequest'];
 export type StateFrame = components['schemas']['StateFrame'];
-export type StaticReminderPayload = components['schemas']['StaticReminderPayload'];
 export type StopSharingResult = components['schemas']['StopSharingResult'];
 export type StoredIntegrationTool = components['schemas']['StoredIntegrationTool'];
 export type SubagentGroupCard = components['schemas']['SubagentGroupCard'];
@@ -23570,12 +21988,8 @@ export type SubscriptionCondition = components['schemas']['SubscriptionCondition
 export type SubscriptionDocument = components['schemas']['SubscriptionDocument'];
 export type SubscriptionResolution = components['schemas']['SubscriptionResolution'];
 export type SubscriptionStatus = components['schemas']['SubscriptionStatus'];
-export type SubtaskCreateRequest = components['schemas']['SubtaskCreateRequest'];
-export type SubTaskInput = components['schemas']['SubTaskInput'];
-export type SubTaskOutput = components['schemas']['SubTaskOutput'];
-export type SubtaskUpdateRequest = components['schemas']['SubtaskUpdateRequest'];
+export type SubTask = components['schemas']['SubTask'];
 export type SuggestedIntegrationCard = components['schemas']['SuggestedIntegrationCard'];
-export type SuggestedTrigger = components['schemas']['SuggestedTrigger'];
 export type SummaryStats = components['schemas']['SummaryStats'];
 export type SupportAttachment = components['schemas']['SupportAttachment'];
 export type SupportRateLimits = components['schemas']['SupportRateLimits'];
@@ -23594,26 +22008,53 @@ export type SystemGatePreset = components['schemas']['SystemGatePreset'];
 export type SystemGateView = components['schemas']['SystemGateView'];
 export type SystemPurpose = components['schemas']['SystemPurpose'];
 export type SystemWorkflowsProvisionedNotification = components['schemas']['SystemWorkflowsProvisionedNotification'];
+export type TaskAnswerRequest = components['schemas']['TaskAnswerRequest'];
+export type TaskApp = components['schemas']['TaskApp'];
+export type TaskAskResponse = components['schemas']['TaskAskResponse'];
+export type TaskAssignee = components['schemas']['TaskAssignee'];
+export type TaskCardAction = components['schemas']['TaskCardAction'];
+export type TaskCardData = components['schemas']['TaskCardData'];
+export type TaskConversationResponse = components['schemas']['TaskConversationResponse'];
+export type TaskCreateRequest = components['schemas']['TaskCreateRequest'];
+export type TaskDataCard = components['schemas']['TaskDataCard'];
+export type TaskDelivery = components['schemas']['TaskDelivery'];
+export type TaskDetailResponse = components['schemas']['TaskDetailResponse'];
+export type TaskDocumentKind = components['schemas']['TaskDocumentKind'];
+export type TaskFlag = components['schemas']['TaskFlag'];
+export type TaskLatestRun = components['schemas']['TaskLatestRun'];
+export type TaskLink = components['schemas']['TaskLink'];
+export type TaskListResponse = components['schemas']['TaskListResponse'];
+export type TaskNeed = components['schemas']['TaskNeed'];
+export type TaskNote = components['schemas']['TaskNote'];
+export type TaskNotification = components['schemas']['TaskNotification'];
+export type TaskOrigin = components['schemas']['TaskOrigin'];
+export type TaskProgress = components['schemas']['TaskProgress'];
+export type TaskResponse = components['schemas']['TaskResponse'];
+export type TaskRunCall = components['schemas']['TaskRunCall'];
+export type TaskRunListResponse = components['schemas']['TaskRunListResponse'];
+export type TaskRunResponse = components['schemas']['TaskRunResponse'];
+export type TaskState = components['schemas']['TaskState'];
+export type TaskTemplateListResponse = components['schemas']['TaskTemplateListResponse'];
+export type TaskTemplateResponse = components['schemas']['TaskTemplateResponse'];
+export type TaskTriggerResponse = components['schemas']['TaskTriggerResponse'];
+export type TaskUpdateRequest = components['schemas']['TaskUpdateRequest'];
+export type TaskWakeKind = components['schemas']['TaskWakeKind'];
+export type TaskWatch = components['schemas']['TaskWatch'];
+export type TaskWebhook = components['schemas']['TaskWebhook'];
+export type TemplateApp = components['schemas']['TemplateApp'];
+export type TemplateAuthor = components['schemas']['TemplateAuthor'];
+export type TemplateTrigger = components['schemas']['TemplateTrigger'];
 export type TimelineCard = components['schemas']['TimelineCard'];
 export type TimelineDelta = components['schemas']['TimelineDelta'];
 export type TimelineStep = components['schemas']['TimelineStep'];
 export type TimelineStepKind = components['schemas']['TimelineStepKind'];
 export type TimelineToolCard = components['schemas']['TimelineToolCard'];
-export type TodoActivityEntry = components['schemas']['TodoActivityEntry'];
-export type TodoActivityEvent = components['schemas']['TodoActivityEvent'];
 export type TodoBucket = components['schemas']['TodoBucket'];
-export type TodoCanvasResponse = components['schemas']['TodoCanvasResponse'];
 export type TodoCardAction = components['schemas']['TodoCardAction'];
 export type TodoCardData = components['schemas']['TodoCardData'];
-export type TodoConversationResponse = components['schemas']['TodoConversationResponse'];
 export type TodoCounts = components['schemas']['TodoCounts'];
 export type TodoDataCard = components['schemas']['TodoDataCard'];
-export type TodoFailedNotification = components['schemas']['TodoFailedNotification'];
-export type TodoistNewTaskCreatedConfig = components['schemas']['TodoistNewTaskCreatedConfig'];
 export type TodoLabelCount = components['schemas']['TodoLabelCount'];
-export type TodoListResponse = components['schemas']['TodoListResponse'];
-export type TodoModel = components['schemas']['TodoModel'];
-export type TodoNotification = components['schemas']['TodoNotification'];
 export type TodoProgressCard = components['schemas']['TodoProgressCard'];
 export type TodoProgressItem = components['schemas']['TodoProgressItem'];
 export type TodoProgressSnapshot = components['schemas']['TodoProgressSnapshot'];
@@ -23621,14 +22062,7 @@ export type TodoResponse = components['schemas']['TodoResponse'];
 export type TodoRunWake = components['schemas']['TodoRunWake'];
 export type TodosSummary = components['schemas']['TodosSummary'];
 export type TodoStats = components['schemas']['TodoStats'];
-export type TodoTriggerFiredNotification = components['schemas']['TodoTriggerFiredNotification'];
-export type TodoUpdateRequest = components['schemas']['TodoUpdateRequest'];
-export type TodoWakeKind = components['schemas']['TodoWakeKind'];
 export type TodoWokeItem = components['schemas']['TodoWokeItem'];
-export type TodoWorkflowGenerationResponse = components['schemas']['TodoWorkflowGenerationResponse'];
-export type TodoWorkflowGenerationStatus = components['schemas']['TodoWorkflowGenerationStatus'];
-export type TodoWorkflowStatus = components['schemas']['TodoWorkflowStatus'];
-export type TodoWorkflowStatusResponse = components['schemas']['TodoWorkflowStatusResponse'];
 export type ToolCallReasoningStep = components['schemas']['ToolCallReasoningStep'];
 export type ToolCallsDataCard = components['schemas']['ToolCallsDataCard'];
 export type ToolCallsDataEntryData = components['schemas']['ToolCallsDataEntryData'];
@@ -23643,11 +22077,13 @@ export type ToolsSetup = components['schemas']['ToolsSetup'];
 export type ToolTimeline = components['schemas']['ToolTimeline'];
 export type TranscribeAudioResponse = components['schemas']['TranscribeAudioResponse'];
 export type TriageEmailSummary = components['schemas']['TriageEmailSummary'];
-export type TriggerConfig = components['schemas']['TriggerConfig'];
 export type TriggerConfigFieldSchema = components['schemas']['TriggerConfigFieldSchema'];
+export type TriggerKind = components['schemas']['TriggerKind'];
 export type TriggerOption = components['schemas']['TriggerOption'];
 export type TriggerOptionGroup = components['schemas']['TriggerOptionGroup'];
 export type TriggerOptionsResponse = components['schemas']['TriggerOptionsResponse'];
+export type TriggerSetter = components['schemas']['TriggerSetter'];
+export type TriggerStatus = components['schemas']['TriggerStatus'];
 export type TriggerSubscriptionStatus = components['schemas']['TriggerSubscriptionStatus'];
 export type TriggerSubscriptionView = components['schemas']['TriggerSubscriptionView'];
 export type TriggerType = components['schemas']['TriggerType'];
@@ -23672,12 +22108,9 @@ export type UpdateHoloCardColorsResponse = components['schemas']['UpdateHoloCard
 export type UpdateInstructionsRequest = components['schemas']['UpdateInstructionsRequest'];
 export type UpdateIntegrationAccountRequest = components['schemas']['UpdateIntegrationAccountRequest'];
 export type UpdateMemoryRequest = components['schemas']['UpdateMemoryRequest'];
-export type UpdateProjectRequest = components['schemas']['UpdateProjectRequest'];
-export type UpdateReminderRequest = components['schemas']['UpdateReminderRequest'];
 export type UpdateTimezoneResponse = components['schemas']['UpdateTimezoneResponse'];
 export type UpdateUserFeatureFlagRequest = components['schemas']['UpdateUserFeatureFlagRequest'];
 export type UpdateVoiceRequest = components['schemas']['UpdateVoiceRequest'];
-export type UpdateWorkflowRequest = components['schemas']['UpdateWorkflowRequest'];
 export type URLRequest = components['schemas']['URLRequest'];
 export type URLResponse = components['schemas']['URLResponse'];
 export type UsageActivityResponse = components['schemas']['UsageActivityResponse'];
@@ -23696,35 +22129,31 @@ export type VoiceListResponse = components['schemas']['VoiceListResponse'];
 export type VoiceOption = components['schemas']['VoiceOption'];
 export type VoiceSelectionResponse = components['schemas']['VoiceSelectionResponse'];
 export type VoiceTokenResponse = components['schemas']['VoiceTokenResponse'];
+export type WatchCondition = components['schemas']['WatchCondition'];
+export type WatchPick = components['schemas']['WatchPick'];
+export type WatchReadRequest = components['schemas']['WatchReadRequest'];
+export type WatchReadResponse = components['schemas']['WatchReadResponse'];
+export type WatchRung = components['schemas']['WatchRung'];
+export type WatchSource = components['schemas']['WatchSource'];
+export type WatchTemplate = components['schemas']['WatchTemplate'];
+export type WatchTriggerInput = components['schemas']['WatchTriggerInput'];
 export type WeatherDataCard = components['schemas']['WeatherDataCard'];
 export type WeatherLocation = components['schemas']['WeatherLocation'];
 export type WeatherReport = components['schemas']['WeatherReport'];
+export type WebhookAckResponse = components['schemas']['WebhookAckResponse'];
+export type WebhookSigning = components['schemas']['WebhookSigning'];
+export type WebhookTriggerInput = components['schemas']['WebhookTriggerInput'];
 export type WebSearchResult = components['schemas']['WebSearchResult'];
 export type WeeklyBriefSettings = components['schemas']['WeeklyBriefSettings'];
 export type WorkCancelled = components['schemas']['WorkCancelled'];
-export type WorkflowCompletedNotification = components['schemas']['WorkflowCompletedNotification'];
 export type WorkflowCreatedCard = components['schemas']['WorkflowCreatedCard'];
 export type WorkflowCreatedData = components['schemas']['WorkflowCreatedData'];
 export type WorkflowCreatedTriggerConfig = components['schemas']['WorkflowCreatedTriggerConfig'];
-export type WorkflowCreator = components['schemas']['WorkflowCreator'];
-export type WorkflowDelivery = components['schemas']['WorkflowDelivery'];
 export type WorkflowDraftCard = components['schemas']['WorkflowDraftCard'];
 export type WorkflowDraftData = components['schemas']['WorkflowDraftData'];
-export type WorkflowExecution = components['schemas']['WorkflowExecution'];
-export type WorkflowExecutionRequest = components['schemas']['WorkflowExecutionRequest'];
-export type WorkflowExecutionResponse = components['schemas']['WorkflowExecutionResponse'];
-export type WorkflowExecutionsResponse = components['schemas']['WorkflowExecutionsResponse'];
-export type WorkflowFailedNotification = components['schemas']['WorkflowFailedNotification'];
 export type WorkflowFiredItem = components['schemas']['WorkflowFiredItem'];
-export type WorkflowListResponse = components['schemas']['WorkflowListResponse'];
-export type WorkflowMessageResponse = components['schemas']['WorkflowMessageResponse'];
-export type WorkflowPausedNotification = components['schemas']['WorkflowPausedNotification'];
-export type WorkflowResponse = components['schemas']['WorkflowResponse'];
-export type WorkflowStatusResponse = components['schemas']['WorkflowStatusResponse'];
-export type WorkflowStepInput = components['schemas']['WorkflowStepInput'];
-export type WorkflowStepOutput = components['schemas']['WorkflowStepOutput'];
+export type WorkflowStep = components['schemas']['WorkflowStep'];
 export type WorkflowTriggerResponse = components['schemas']['WorkflowTriggerResponse'];
-export type WorkflowWithIntegrations = components['schemas']['WorkflowWithIntegrations'];
 export type WorkItem = components['schemas']['WorkItem'];
 export type WorkspaceFileTarget = components['schemas']['WorkspaceFileTarget'];
 export type WorkStatus = components['schemas']['WorkStatus'];
@@ -25661,7 +24090,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BriefDeliveryWorkflowsConflict"];
+                    "application/json": components["schemas"]["BriefDeliveryTasksConflict"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -30190,67 +28619,6 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    integrations_get_related_workflows: {
-        parameters: {
-            query?: {
-                limit?: number;
-                offset?: number;
-            };
-            header?: never;
-            path: {
-                identifier: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PublicWorkflowsResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Failed to fetch related workflows */
-            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -35754,609 +34122,6 @@ export interface operations {
             };
         };
     };
-    todos_list_projects: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProjectResponse"][];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    todos_create_project: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ProjectCreate"];
-            };
-        };
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProjectResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    todos_update_project: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateProjectRequest"];
-            };
-        };
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProjectResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    todos_delete_project: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    reminders_list_reminders_endpoint: {
-        parameters: {
-            query?: {
-                /** @description Maximum number of results */
-                limit?: number;
-                /** @description Number of results to skip */
-                skip?: number;
-                /** @description Filter by status */
-                status?: components["schemas"]["ScheduledTaskStatus"] | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReminderResponse"][];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    reminders_create_reminder_endpoint: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Browser timezone fallback */
-                "x-timezone"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateReminderRequest"];
-            };
-        };
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReminderResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    reminders_get_reminder_endpoint: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                reminder_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReminderResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    reminders_update_reminder_endpoint: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                reminder_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateReminderRequest"];
-            };
-        };
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReminderResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    reminders_cancel_reminder_endpoint: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                reminder_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    reminders_pause_reminder_endpoint: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                reminder_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReminderResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    reminders_resume_reminder_endpoint: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                reminder_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReminderResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    reminders_validate_cron_endpoint: {
-        parameters: {
-            query: {
-                /** @description Cron expression to validate */
-                expression: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CronValidationResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
     sandbox_sandbox_execute: {
         parameters: {
             query?: never;
@@ -38342,37 +36107,19 @@ export interface operations {
             };
         };
     };
-    todos_list_todos: {
+    tasks_list_task_templates: {
         parameters: {
             query?: {
-                completed?: boolean | null;
-                due_after?: string | null;
-                due_before?: string | null;
-                due_this_week?: boolean;
-                due_today?: boolean;
-                has_due_date?: boolean | null;
-                include_stats?: boolean;
-                mode?: components["schemas"]["SearchMode"];
-                overdue?: boolean | null;
-                page?: number;
-                parent_todo_id?: string | null;
-                per_page?: number;
-                priority?: components["schemas"]["Priority"] | null;
-                project_id?: string | null;
-                q?: string | null;
+                integration_id?: string | null;
+                is_featured?: boolean | null;
+                limit?: number;
+                offset?: number;
             };
-            header?: {
-                /** @description Browser timezone fallback */
-                "x-timezone"?: string;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody?: {
-            content: {
-                "application/json": string[] | null;
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Client Error */
             "4XX": {
@@ -38398,7 +36145,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TodoListResponse"];
+                    "application/json": components["schemas"]["TaskTemplateListResponse"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -38412,63 +36159,12 @@ export interface operations {
             };
         };
     };
-    todos_create_todo: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TodoModel"];
-            };
-        };
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TodoResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    todos_get_todo: {
+    tasks_get_task_template: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                todo_id: string;
+                reference: string;
             };
             cookie?: never;
         };
@@ -38498,7 +36194,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TodoResponse"];
+                    "application/json": components["schemas"]["TaskTemplateResponse"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -38512,20 +36208,73 @@ export interface operations {
             };
         };
     };
-    todos_update_todo: {
+    tasks_copy_task_template: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Browser timezone fallback */
+                "x-timezone"?: string;
+            };
             path: {
-                todo_id: string;
+                reference: string;
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TodoUpdateRequest"];
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetailResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
             };
         };
+    };
+    tasks_list_tasks: {
+        parameters: {
+            query?: {
+                done_before?: string | null;
+                include_done?: boolean;
+                search?: string | null;
+            };
+            header?: {
+                /** @description Browser timezone fallback */
+                "x-timezone"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Client Error */
             "4XX": {
@@ -38551,7 +36300,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TodoResponse"];
+                    "application/json": components["schemas"]["TaskListResponse"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -38565,12 +36314,115 @@ export interface operations {
             };
         };
     };
-    todos_delete_todo: {
+    tasks_create_task: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Browser timezone fallback */
+                "x-timezone"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetailResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    tasks_get_task: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                todo_id: string;
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetailResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    tasks_delete_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
             };
             cookie?: never;
         };
@@ -38612,117 +36464,21 @@ export interface operations {
             };
         };
     };
-    todos_get_todo_canvas: {
+    tasks_update_task: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Browser timezone fallback */
+                "x-timezone"?: string;
+            };
             path: {
-                todo_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TodoCanvasResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    todos_open_todo_conversation_endpoint: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                todo_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TodoConversationResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    todos_edit_subscription_gate_endpoint: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                subscription_id: string;
-                todo_id: string;
+                task_id: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["GateEdit"];
+                "application/json": components["schemas"]["TaskUpdateRequest"];
             };
         };
         responses: {
@@ -38750,7 +36506,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TodoResponse"];
+                    "application/json": components["schemas"]["TaskDetailResponse"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -38764,18 +36520,71 @@ export interface operations {
             };
         };
     };
-    todos_create_subtask: {
+    tasks_answer_task: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                todo_id: string;
+                task_id: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SubtaskCreateRequest"];
+                "application/json": components["schemas"]["TaskAnswerRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetailResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    tasks_add_task_checklist_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChecklistItemCreateRequest"];
             };
         };
         responses: {
@@ -38803,7 +36612,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TodoResponse"];
+                    "application/json": components["schemas"]["TaskDetailResponse"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -38817,67 +36626,13 @@ export interface operations {
             };
         };
     };
-    todos_update_subtask: {
+    tasks_remove_task_checklist_item: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                subtask_id: string;
-                todo_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SubtaskUpdateRequest"];
-            };
-        };
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TodoResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    todos_delete_subtask: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                subtask_id: string;
-                todo_id: string;
+                item_id: string;
+                task_id: string;
             };
             cookie?: never;
         };
@@ -38907,7 +36662,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TodoResponse"];
+                    "application/json": components["schemas"]["TaskDetailResponse"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -38921,17 +36676,21 @@ export interface operations {
             };
         };
     };
-    todos_toggle_subtask_completion: {
+    tasks_edit_task_checklist_item: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                subtask_id: string;
-                todo_id: string;
+                item_id: string;
+                task_id: string;
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChecklistItemUpdateRequest"];
+            };
+        };
         responses: {
             /** @description Client Error */
             "4XX": {
@@ -38957,7 +36716,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TodoResponse"];
+                    "application/json": components["schemas"]["TaskDetailResponse"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -38971,64 +36730,12 @@ export interface operations {
             };
         };
     };
-    todos_generate_workflow: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Browser timezone fallback */
-                "x-timezone"?: string;
-            };
-            path: {
-                todo_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TodoWorkflowGenerationResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    todos_get_workflow_status: {
+    tasks_open_task_conversation: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                todo_id: string;
+                task_id: string;
             };
             cookie?: never;
         };
@@ -39058,7 +36765,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TodoWorkflowStatusResponse"];
+                    "application/json": components["schemas"]["TaskConversationResponse"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -39072,218 +36779,13 @@ export interface operations {
             };
         };
     };
-    todos_bulk_update_todos: {
+    tasks_reset_task: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BulkUpdateRequest"];
+            path: {
+                task_id: string;
             };
-        };
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BulkOperationResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    todos_bulk_delete_todos: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": string[];
-            };
-        };
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BulkOperationResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    todos_bulk_complete_todos: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": string[];
-            };
-        };
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BulkOperationResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    todos_bulk_move_todos: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BulkMoveRequest"];
-            };
-        };
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BulkOperationResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    todos_get_todo_counts: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Browser timezone fallback */
-                "x-timezone"?: string;
-            };
-            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -39312,7 +36814,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TodoCounts"];
+                    "application/json": components["schemas"]["TaskDetailResponse"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -39326,13 +36828,15 @@ export interface operations {
             };
         };
     };
-    todos_get_todo_labels: {
+    tasks_list_task_runs: {
         parameters: {
             query?: {
-                limit?: number;
+                before?: string | null;
             };
             header?: never;
-            path?: never;
+            path: {
+                task_id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -39361,7 +36865,369 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TodoLabelCount"][];
+                    "application/json": components["schemas"]["TaskRunListResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    tasks_run_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetailResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    tasks_publish_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskTemplateResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    tasks_unpublish_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    tasks_add_task_trigger: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Browser timezone fallback */
+                "x-timezone"?: string;
+            };
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AtTriggerInput"] | components["schemas"]["ScheduleTriggerInput"] | components["schemas"]["FollowTriggerInput"] | components["schemas"]["EventTriggerInput"] | components["schemas"]["WebhookTriggerInput"] | components["schemas"]["WatchTriggerInput"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetailResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    tasks_replace_task_trigger: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Browser timezone fallback */
+                "x-timezone"?: string;
+            };
+            path: {
+                task_id: string;
+                trigger_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AtTriggerInput"] | components["schemas"]["ScheduleTriggerInput"] | components["schemas"]["FollowTriggerInput"] | components["schemas"]["EventTriggerInput"] | components["schemas"]["WebhookTriggerInput"] | components["schemas"]["WatchTriggerInput"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetailResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    tasks_remove_task_trigger: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+                trigger_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetailResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    tasks_read_watch_sentence: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Browser timezone fallback */
+                "x-timezone"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WatchReadRequest"];
+            };
+        };
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchReadResponse"];
                 };
             };
             /** @description Unprocessable Entity */
@@ -40749,113 +38615,12 @@ export interface operations {
             };
         };
     };
-    workflows_list_workflows: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkflowListResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    workflows_create_workflow: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Browser timezone fallback */
-                "x-timezone"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateWorkflowRequest"];
-            };
-        };
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkflowResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    workflows_get_workflow: {
+    tasks_call_task_link: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                workflow_id: string;
+                path_token: string;
             };
             cookie?: never;
         };
@@ -40880,829 +38645,12 @@ export interface operations {
                 };
             };
             /** @description Successful Response */
-            200: {
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WorkflowResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    workflows_update_workflow: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Browser timezone fallback */
-                "x-timezone"?: string;
-            };
-            path: {
-                workflow_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateWorkflowRequest"];
-            };
-        };
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkflowResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    workflows_delete_workflow: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workflow_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkflowMessageResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    workflows_activate_workflow: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Browser timezone fallback */
-                "x-timezone"?: string;
-            };
-            path: {
-                workflow_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkflowResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    workflows_deactivate_workflow: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Browser timezone fallback */
-                "x-timezone"?: string;
-            };
-            path: {
-                workflow_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkflowResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    workflows_execute_workflow: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workflow_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["WorkflowExecutionRequest"];
-            };
-        };
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkflowExecutionResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    workflows_get_workflow_executions: {
-        parameters: {
-            query?: {
-                limit?: number;
-                offset?: number;
-            };
-            header?: never;
-            path: {
-                workflow_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkflowExecutionsResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    workflows_publish_workflow: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workflow_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PublishWorkflowResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    workflows_regenerate_workflow_steps: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workflow_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RegenerateStepsRequest"];
-            };
-        };
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkflowResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    workflows_reset_workflow_to_default: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workflow_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResetWorkflowResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    workflows_get_workflow_status: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workflow_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkflowStatusResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    workflows_unpublish_workflow: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workflow_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkflowMessageResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    workflows_get_public_workflows: {
-        parameters: {
-            query?: {
-                limit?: number;
-                offset?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PublicWorkflowsResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    workflows_get_explore_workflows: {
-        parameters: {
-            query?: {
-                limit?: number;
-                offset?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PublicWorkflowsResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    workflows_create_workflow_from_todo: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description Browser timezone fallback */
-                "x-timezone"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateWorkflowFromTodoRequest"];
-            };
-        };
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkflowResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    workflows_generate_workflow_prompt_endpoint: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GenerateWorkflowPromptRequest"];
-            };
-        };
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GenerateWorkflowPromptResponse"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    workflows_get_public_workflow: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workflow_ref: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WorkflowResponse"];
+                    "application/json": components["schemas"]["WebhookAckResponse"];
                 };
             };
             /** @description Unprocessable Entity */

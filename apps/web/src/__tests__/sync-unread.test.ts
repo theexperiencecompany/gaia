@@ -38,7 +38,7 @@ const noticedRow = (conversationId: string): ConversationSyncRow => ({
   source: null,
   starred: false,
   system_purpose: null,
-  todo_id: null,
+  task_id: null,
   listed: true,
 });
 

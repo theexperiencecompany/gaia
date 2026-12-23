@@ -48,7 +48,7 @@ export const LINK_VIEWS: {
   },
   workflow_run: {
     component: PublicWorkflowRunView,
-    label: "workflow run",
+    label: "task run",
     width: "reading",
   },
   openui_artifact: {

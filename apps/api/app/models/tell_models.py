@@ -85,36 +85,13 @@ class BrowserAsk(WireModel):
     answered: AskedWhere
 
 
-class TodoState(StrEnum):
-    """Why a tracked todo needs the user's look."""
-
-    EXPIRED = "expired"
-    OVERDUE = "overdue"
-    #: Nothing has happened on it for a long while.
-    DORMANT = "dormant"
-
-
-class TodoAttention(WireModel):
-    """A tracked todo that needs the user's look."""
-
-    model_config = ConfigDict(frozen=True)
-
-    kind: Literal["todo_attention"] = "todo_attention"
-    todo: str
-    state: TodoState
-    #: Days overdue, or idle.
-    days: int | None = None
-    #: What GAIA's check of the todo found, in its own words.
-    finding: str | None = None
-
-
 class WatchFired(WireModel):
-    """An event a tracked todo watches happened, and its run had nothing to say about it."""
+    """Something a task watches for happened, and the task only tells of it."""
 
     model_config = ConfigDict(frozen=True)
 
     kind: Literal["watch_fired"] = "watch_fired"
-    todo: str
+    task: str
 
 
 class MemorySource(StrEnum):
@@ -135,15 +112,15 @@ class MemoriesAdded(WireModel):
     holo_card_ready: bool = False
 
 
-class WorkflowsSetUp(WireModel):
-    """GAIA set up workflows for the user after they connected an integration."""
+class TasksSetUp(WireModel):
+    """GAIA set up tasks for the user after they connected an app."""
 
     model_config = ConfigDict(frozen=True)
 
-    kind: Literal["workflows_set_up"] = "workflows_set_up"
+    kind: Literal["tasks_set_up"] = "tasks_set_up"
     integration: str
-    #: Each workflow's title.
-    workflows: tuple[str, ...] = Field(min_length=1)
+    #: Each task's title.
+    tasks: tuple[str, ...] = Field(min_length=1)
 
 
 class ExpiryCause(StrEnum):
@@ -163,18 +140,8 @@ class AccountSignedOut(WireModel):
     #: The account's name when the user has several of this integration.
     account: str | None = None
     cause: ExpiryCause | None = None
-    #: The workflows paused until they reconnect.
-    paused_workflows: tuple[str, ...] = ()
-
-
-class WorkflowPaused(WireModel):
-    """A workflow paused because apps it needs are not connected; it resumes once they are."""
-
-    model_config = ConfigDict(frozen=True)
-
-    kind: Literal["workflow_paused"] = "workflow_paused"
-    workflow: str
-    missing_apps: tuple[str, ...]
+    #: The tasks paused until they reconnect.
+    paused_tasks: tuple[str, ...] = ()
 
 
 class AllowanceState(StrEnum):
@@ -182,8 +149,8 @@ class AllowanceState(StrEnum):
 
     #: Most of it is used.
     NEARLY_USED = "nearly_used"
-    #: It is used up, so tracked todos wait for the reset.
-    TODOS_PAUSED = "todos_paused"
+    #: It is used up, so tasks wait for the reset.
+    TASKS_PAUSED = "tasks_paused"
 
 
 class AllowanceNotice(WireModel):
@@ -196,11 +163,11 @@ class AllowanceNotice(WireModel):
     #: When it resets, as the user reads a date.
     resets_on: str
     #: What pauses when it runs out.
-    pauses: tuple[str, ...] = ("chat", "workflows", "tracked todos")
+    pauses: tuple[str, ...] = ("chat", "tasks")
 
 
 class HeldResults(WireModel):
-    """Results the user's todos and workflows held for the brief, now sent at once instead."""
+    """Results the user's tasks held for the brief, now sent at once instead."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -217,68 +184,35 @@ class BriefFailed(WireModel):
     kind: Literal["brief_failed"] = "brief_failed"
 
 
-class RunSubject(StrEnum):
-    """What did not run: one of the user's workflows or one of their tracked todos."""
-
-    WORKFLOW = "workflow"
-    TRACKED_TODO = "tracked_todo"
-
-
-class RunBlock(StrEnum):
-    """Why a run did not happen."""
-
-    #: It ran and failed every attempt it had.
-    FAILED = "failed"
-    #: Today's AI usage is used up.
-    OUT_OF_DAILY_USAGE = "out_of_daily_usage"
-    #: This month's AI usage allowance is used up.
-    OUT_OF_MONTHLY_ALLOWANCE = "out_of_monthly_allowance"
-    #: Today's workflow runs are used up.
-    OUT_OF_RUNS_TODAY = "out_of_runs_today"
-    #: The user's plan does not include automated runs.
-    NOT_ON_PLAN = "not_on_plan"
-
-
 class RunAfter(StrEnum):
     """What happens to the run next."""
 
     #: It runs again at its next scheduled time.
     NEXT_OCCURRENCE = "next_occurrence"
-    #: It runs again once the limit resets.
-    AFTER_RESET = "after_reset"
     #: It stays stopped until the user looks at it.
     STOPPED = "stopped"
 
 
 class RunNotDone(WireModel):
-    """A workflow or tracked todo run that did not happen, and what happens next."""
+    """A task's run that failed every try it had, and what happens next."""
 
     model_config = ConfigDict(frozen=True)
 
     kind: Literal["run_not_done"] = "run_not_done"
-    subject: RunSubject
     title: str
-    block: RunBlock
-    #: What happens to it next, when that is worth saying.
-    after: RunAfter | None = None
-    #: How many attempts it had, for a run that failed.
-    attempts: int | None = None
-    #: When the limit resets, as the user reads it.
-    resets: str | None = None
-    #: Whether upgrading to Pro would lift the limit.
-    pro_lifts_it: bool = False
+    after: RunAfter
+    #: How many tries it had.
+    attempts: int
 
 
 TellFact = Annotated[
     ApprovalAsk
     | QuestionAsk
     | BrowserAsk
-    | TodoAttention
     | WatchFired
     | MemoriesAdded
-    | WorkflowsSetUp
+    | TasksSetUp
     | AccountSignedOut
-    | WorkflowPaused
     | AllowanceNotice
     | HeldResults
     | BriefFailed

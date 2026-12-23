@@ -824,8 +824,8 @@ class TestCalendarAnalytics:
                 recurrence_frequency=None,
             ),
         )
-        assert len(mock_svc.create_calendar_event.await_args.args) == 2
-        assert all(arg is not None for arg in mock_svc.create_calendar_event.await_args.args)
+        assert len(last_await(mock_svc.create_calendar_event).args) == 2
+        assert all(arg is not None for arg in last_await(mock_svc.create_calendar_event).args)
         mock_log.set.assert_any_call(
             user={"id": USER_ID},
             calendar={"operation": "create_event", "calendar_id": None},

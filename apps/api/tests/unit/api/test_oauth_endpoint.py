@@ -1267,8 +1267,8 @@ class TestOAuthStateHelpers:
         assert response.status_code == 307
         token.assert_called_once_with(32)
         mock_redis.client.setex.assert_awaited_once()
-        assert mock_redis.client.setex.await_args.args[0] == "oauth_login_state:web:fixedstate"
-        assert mock_redis.client.setex.await_args.args[2] == ""
+        assert last_await(mock_redis.client.setex).args[0] == "oauth_login_state:web:fixedstate"
+        assert last_await(mock_redis.client.setex).args[2] == ""
 
     async def test_web_login_rejects_an_unsafe_return_url(self, client: AsyncClient):
         response = await client.get(
@@ -1294,7 +1294,7 @@ class TestOAuthStateHelpers:
 
         token.assert_called_once_with(32)
         mock_redis.client.setex.assert_awaited_once()
-        assert mock_redis.client.setex.await_args.args == (
+        assert last_await(mock_redis.client.setex).args == (
             "oauth_login_state:desktop:fixedstate",
             LOGIN_STATE_TTL,
             "",

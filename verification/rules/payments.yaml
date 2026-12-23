@@ -239,11 +239,11 @@
 
 - id: 'payments.lapse_spares_other_active'
   rule: 'A lapse of one subscription pauses nothing while another subscription of the same user is active; the last one to lapse pauses.'
-  source: 'apps/api/app/services/workflow/subscription_pause.py:67'
-  code: 'apps/api/app/services/workflow/subscription_pause.py:71'
+  source: 'apps/api/app/services/tasks/engine/circumstances.py:34'
+  code: 'apps/api/app/services/tasks/engine/circumstances.py:37'
   kind: sequence/concurrency
   tool: tla-py real-code
-  harm: 'high - someone still being charged silently loses every workflow'
+  harm: 'high - someone still being charged silently loses every task'
   status: 'covered-by:apps/api/tests/contracts/postgres/test_subscription_two_active_and_uncancel.py'
 
 - id: 'payments.withdrawn_cancel_clears'

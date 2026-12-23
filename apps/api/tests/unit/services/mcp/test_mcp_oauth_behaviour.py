@@ -34,7 +34,7 @@ from app.services.mcp.mcp_oauth import (
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from app.utils.url_safety import CredentialsNeedHttpsError
 from shared.py.wide_events import log
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 AUTH = "https://auth.mcp.example"
 INTEGRATION_ID = "custom_oauth"
@@ -230,8 +230,8 @@ class TestBuildOauthAuthUrlNonce:
             url = await build_oauth_auth_url(store, INTEGRATION_ID, REDIRECT_URI)
 
         assert call(16) in token_urlsafe.call_args_list
-        stored_nonce = store.store_oauth_nonce.await_args.args[1]
-        assert store.store_oauth_nonce.await_args.args[0] == INTEGRATION_ID
+        stored_nonce = last_await(store.store_oauth_nonce).args[1]
+        assert last_await(store.store_oauth_nonce).args[0] == INTEGRATION_ID
         assert len(stored_nonce) == 22
         assert parse_qs(url.split("?", 1)[1])["nonce"] == [stored_nonce]
 
@@ -301,7 +301,7 @@ class TestRegisterClient:
             await _register_client(store, INTEGRATION_ID, _metadata(), REDIRECT_URI)
 
         store.store_dcr_client.assert_awaited_once()
-        integration_id, stored = store.store_dcr_client.await_args.args
+        integration_id, stored = last_await(store.store_dcr_client).args
         assert integration_id == INTEGRATION_ID
         assert stored["client_id"] == "registered"
         assert stored["redirect_uris"] == [REDIRECT_URI]

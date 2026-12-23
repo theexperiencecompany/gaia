@@ -52,8 +52,6 @@ class ChatMessageSubmitted(ServerEvent):
     has_selected_tool: bool | None = None
     tool_name: Identifier | None = None
     tool_category: Identifier | None = None
-    has_selected_workflow: bool | None = None
-    workflow_id: Identifier | None = None
     has_selected_calendar_event: bool | None = None
     is_reply: bool | None = None
 

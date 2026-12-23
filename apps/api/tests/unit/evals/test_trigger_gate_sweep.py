@@ -40,7 +40,7 @@ from scripts.evals.suites.trigger_gate import (
 import time_machine
 
 from app.constants.desk_buckets import DESK_AUTOMATION
-from app.constants.trigger_gates import ENFORCED_GATE_KINDS, GateKind, GateOwner
+from app.constants.trigger_gates import ENFORCED_GATE_KINDS, GateKind
 from app.constants.triggers import GMAIL_NEW_MESSAGE_TRIGGER_NAME
 from app.memory.context import ABOUT_USER_HEADING
 from app.models.jev_models import JevDecisionsResponse
@@ -140,7 +140,7 @@ async def _regrade(cases: Mapping[str, Case]) -> list[_Pass]:
                             seams.wrote.return_value = wrote
                             verdicts[case_id, mode] = await decide_gate(
                                 _GATES[kind],
-                                GatedJob(GateOwner.TODO, case_id, USER_ID, DESK_AUTOMATION),
+                                GatedJob(case_id, USER_ID, DESK_AUTOMATION),
                                 trigger_name=GMAIL_NEW_MESSAGE_TRIGGER_NAME,
                                 payload=cases[case_id].setup["message"],
                             )

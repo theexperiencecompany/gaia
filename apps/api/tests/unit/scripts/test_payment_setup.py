@@ -111,7 +111,7 @@ async def test_reconcile_updates_only_the_field_that_drifted(plans: MagicMock) -
     outcome = await reconcile_plan(plan, dry_run=False)
 
     assert outcome == "updated"
-    assert plans.update.await_args.args == (stored.id, PlanUpdate(amount=plan.amount))
+    assert last_await(plans.update).args == (stored.id, PlanUpdate(amount=plan.amount))
 
 
 async def test_reconcile_creates_a_missing_plan(plans: MagicMock) -> None:
@@ -165,7 +165,7 @@ async def test_deactivate_free_plan_marks_an_existing_active_free_row_inactive(
     changed = await deactivate_free_plan(dry_run=False)
 
     assert changed is True
-    assert plans.update.await_args.args == (
+    assert last_await(plans.update).args == (
         "6a0000000000000000000002",
         PlanUpdate(is_active=False, plan_type=PlanTier.FREE),
     )
@@ -301,7 +301,7 @@ async def test_deactivate_free_plan_tags_an_inactive_mistagged_free_row(plans: M
     plans.list_plans.return_value = [_free_row(is_active=False, plan_type=PlanTier.PRO)]
 
     assert await deactivate_free_plan(dry_run=False) is True
-    assert plans.update.await_args.args[1].plan_type is PlanTier.FREE
+    assert last_await(plans.update).args[1].plan_type is PlanTier.FREE
 
 
 @pytest.mark.parametrize(

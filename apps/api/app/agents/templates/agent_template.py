@@ -17,7 +17,7 @@ from typing import Final
 
 from app.agents.prompts.comms_prompts import COMMS_AGENT_PROMPT, EXECUTOR_AGENT_PROMPT
 from app.agents.prompts.openui_prompts import OPENUI_INSTRUCTIONS
-from app.agents.prompts.todo_prompts import TODO_SYSTEM_PROMPT
+from app.agents.prompts.task_agent_prompts import TASKS_SYSTEM_PROMPT
 from app.agents.prompts.user_instructions_prompts import INSTRUCTION_PRECEDENCE_RULES
 from app.agents.prompts.write_safety_prompts import SEND_AND_CREDENTIAL_RULES
 from app.agents.workspace.operational_docs import GAIA_CORE
@@ -184,7 +184,7 @@ COMMS_PROMPT_BY_SOURCE: Final[dict[ConversationSource, str]] = {
 def get_comms_static_prompt(source: ConversationSource) -> str:
     """Return the static comms prompt of the surface the reply is read on.
 
-    A background or workflow source is not a surface (comms_turn resolves where such a reply is read),
+    A background or task source is not a surface (comms_turn resolves where such a reply is read),
     so it raises KeyError rather than reading as web.
     """
     return COMMS_PROMPT_BY_SOURCE[source]
@@ -195,7 +195,7 @@ def get_executor_prompt() -> str:
     return (
         f"{EXECUTOR_AGENT_PROMPT}\n\n{INSTRUCTION_PRECEDENCE_RULES}\n\n"
         f"SENDS AND CREDENTIALS\n{SEND_AND_CREDENTIAL_RULES}\n\n"
-        f"{GAIA_CORE}\n\n{TODO_SYSTEM_PROMPT}"
+        f"{GAIA_CORE}\n\n{TASKS_SYSTEM_PROMPT}"
     )
 
 

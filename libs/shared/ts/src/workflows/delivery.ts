@@ -1,29 +1,15 @@
-import type { WorkflowDelivery } from "../api/generated";
+import type { TaskDelivery } from "../api/generated";
 
-/** Every delivery mode, in the order the workflow modal offers them. */
-export const WORKFLOW_DELIVERIES = [
-  "now",
-  "brief",
-  "silent",
-] as const satisfies readonly WorkflowDelivery[];
-
-/** The deliveries a workflow can move to when briefs turn off. */
+/** The deliveries a task can move to when briefs turn off. */
 export const BRIEF_FREE_DELIVERIES = [
   "now",
   "silent",
-] as const satisfies readonly WorkflowDelivery[];
+] as const satisfies readonly TaskDelivery[];
 
 export type BriefFreeDelivery = (typeof BRIEF_FREE_DELIVERIES)[number];
 
-/**
- * Delivery for a workflow added in one click from a card (a use case, a
- * suggestion), where there is no form to choose in: the user just asked for it,
- * so they hear about it. They can change it from the workflow afterwards.
- */
-export const ONE_CLICK_WORKFLOW_DELIVERY: WorkflowDelivery = "now";
-
 export const WORKFLOW_DELIVERY_COPY: Record<
-  WorkflowDelivery,
+  TaskDelivery,
   { label: string; description: string }
 > = {
   now: {
@@ -36,9 +22,6 @@ export const WORKFLOW_DELIVERY_COPY: Record<
   },
   silent: {
     label: "Don't notify me",
-    description: "Results stay in the workflow. You only hear about failures.",
+    description: "Results stay in the task. You only hear about failures.",
   },
 };
-
-export const NO_DAILY_BRIEF_DELIVERY_REASON =
-  "You get no daily brief, so there's no brief to add results to.";

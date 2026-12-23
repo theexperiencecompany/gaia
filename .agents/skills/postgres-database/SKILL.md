@@ -67,9 +67,9 @@ below fail when they drift; run them, never hand-check.
 
 ## Foreign keys
 
-- A key to a table the Mongo transfer loads is added `postgresql_not_valid=True` in its
-  migration, so new writes are checked at once and existing rows are checked by
-  `VALIDATE CONSTRAINT` after the load (`tools/db-migration/.../load.py`).
+- A key over rows already there is added `postgresql_not_valid=True` in its migration, so new
+  writes are checked at once and existing rows by the release step's `VALIDATE CONSTRAINT`
+  (`apps/api/scripts/post_deploy.py`).
 - Choose ON DELETE deliberately: CASCADE when the row belongs to the parent, SET NULL when
   it only came from it. Service code never deletes rows a cascade already removes.
 

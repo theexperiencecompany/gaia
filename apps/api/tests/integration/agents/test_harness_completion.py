@@ -14,7 +14,7 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.store.memory import InMemoryStore
 import pytest
 
-from app.agents.prompts.todo_prompts import TODO_WAKES_AGAIN_BRIEF
+from app.agents.prompts.task_run_prompts import TASK_WAKES_AGAIN_BRIEF
 from app.constants.agents import (
     MAX_PLAYBOOK_DECISION_NUDGES,
     PLAYBOOK_CHECK_TAG,
@@ -77,7 +77,7 @@ class TestHarnessCompletion:
         result = await graph.ainvoke(
             {
                 # A todo that wakes GAIA again on its own: its run may end on schedule with no work.
-                "messages": [HumanMessage(content=f"triage my inbox\n\n{TODO_WAKES_AGAIN_BRIEF}")],
+                "messages": [HumanMessage(content=f"triage my inbox\n\n{TASK_WAKES_AGAIN_BRIEF}")],
                 "todos": [
                     {
                         "id": "t1",

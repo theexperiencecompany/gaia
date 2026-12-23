@@ -1,1 +1,1 @@
-"""System workflows package — auto-provisioned workflows for connected integrations."""
+"""System tasks package — auto-provisioned tasks for connected integrations."""

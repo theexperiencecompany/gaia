@@ -6,7 +6,7 @@ parse/try_parse), so .tzinfo always resolves. Bare str survives only at the
 database/HTTP/LangGraph-config boundaries.
 
 Two distinct concepts: home timezone (where the user lives; drives "now",
-notifications, todos, and the default for a new schedule; resolved by
+notifications, tasks, and the default for a new schedule; resolved by
 resolve_home_timezone) and schedule timezone (the zone one specific cron
 fires in; defaults to home at creation, independent thereafter).
 """
@@ -255,17 +255,6 @@ def resolve_home_timezone(stored: str | None, header: str | None) -> ResolvedTim
     return ResolvedTimezone(
         stored_tz or Timezone.utc(), TimezoneSource.FALLBACK_UTC, should_heal=False
     )
-
-
-def format_local_time(
-    instant: datetime, timezone_name: str | None, fmt: str = "%I:%M %p %Z"
-) -> str:
-    """Render instant (tz-aware) as local time in timezone_name.
-
-    Convenience wrapper over Timezone.parse(...).format(...) for the many
-    string-in callers (notifications); offset-aware and never raises.
-    """
-    return Timezone.parse(timezone_name).format(instant, fmt)
 
 
 def is_within_local_daytime(

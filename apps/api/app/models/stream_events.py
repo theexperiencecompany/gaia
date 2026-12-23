@@ -259,6 +259,6 @@ class MainResponseCompleteFrame(BaseModel):
 
 
 class TodoProgressFrame(BaseModel):
-    """Envelope for a todo-progress snapshot."""
+    """Envelope for a task-progress snapshot."""
 
     todo_progress: dict[str, Any]

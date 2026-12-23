@@ -24,8 +24,8 @@ export type ConversationRecord = KeptFields<
   systemPurpose?: ConversationSummary["system_purpose"];
   /** Live work here awaits the user's approval: the row lights the approval dot. */
   awaitingApproval: ConversationSummary["awaiting_approval"];
-  todoId?: string | null;
-  /** False when the server's list never shows it (a todo's chat, a bot DM). */
+  taskId?: string | null;
+  /** False when the server's list never shows it (a task's chat, a bot DM). */
   listed?: boolean;
   /** The files written in it; messages name them by path. */
   artifacts?: SessionFile[];

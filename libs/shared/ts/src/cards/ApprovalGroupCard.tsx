@@ -6,12 +6,6 @@ import type { ApprovalDecision, ApprovalRequestData } from "../chat";
 import { isSettledOutcome } from "../chat/batchOutcome";
 import { ApprovalRequestCard } from "./ApprovalRequestCard";
 import { ApprovalReviewSheet } from "./ApprovalReviewSheet";
-import { DraftedWorkflowCard } from "./DraftedWorkflowCard";
-import { CREATE_DRAFTED_WORKFLOW_TOOL } from "./workflow-draft";
-
-function isDraft(item: ApprovalRequestData): boolean {
-  return item.gated_tool_name === CREATE_DRAFTED_WORKFLOW_TOOL;
-}
 
 interface ApprovalGroupCardProps {
   items: ApprovalRequestData[];
@@ -20,8 +14,7 @@ interface ApprovalGroupCardProps {
 /**
  * Pending approvals render as cards; a decided one is a chip on its tool's row
  * (ApprovalOutcomeChip). Several pending get a review bar for the whole set.
- * A drafted workflow's approval is its draft card in every state, so the modal
- * saving it outlives the decision. A decision writes back to this message's
+ * A decision writes back to this message's
  * tool_data via TextBubble's resolver, so it survives reload.
  */
 export function ApprovalGroupCard({ items }: ApprovalGroupCardProps) {
@@ -29,8 +22,6 @@ export function ApprovalGroupCard({ items }: ApprovalGroupCardProps) {
     useState<ApprovalDecision | null>(null);
 
   const pending = items.filter((item) => item.status === "waiting");
-  const drafts = items.filter(isDraft);
-  const pendingCards = pending.filter((item) => !isDraft(item));
   const [sheetOpen, setSheetOpen] = useState(false);
 
   const decideAll = async (decision: ApprovalDecision) => {
@@ -89,22 +80,13 @@ export function ApprovalGroupCard({ items }: ApprovalGroupCardProps) {
           )}
         </Box>
       )}
-      {drafts.map((item) => (
-        <DraftedWorkflowCard
-          key={item.approval_id}
-          data={item}
-          disabled={batchSubmitting !== null}
-        />
-      ))}
-      {pendingCards.length > 0 && (
+      {pending.length > 0 && (
         <Box
           className={
-            pendingCards.length === 1
-              ? ""
-              : "grid grid-cols-1 gap-3 sm:grid-cols-2"
+            pending.length === 1 ? "" : "grid grid-cols-1 gap-3 sm:grid-cols-2"
           }
         >
-          {pendingCards.map((item) => (
+          {pending.map((item) => (
             <ApprovalRequestCard
               key={item.approval_id}
               data={item}

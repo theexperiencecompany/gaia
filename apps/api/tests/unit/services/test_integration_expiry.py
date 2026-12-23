@@ -26,6 +26,7 @@ from app.services.integrations.integration_expiry import (
     announce_account_expiry,
     expire_account,
 )
+from tests.helpers import last_await
 from tests.integration_account_factories import (
     make_integration_account,
     make_integration_record,
@@ -82,7 +83,7 @@ def log() -> Iterator[MagicMock]:
 
 
 def _saved_accounts(repo: MagicMock) -> dict[str, str]:
-    accounts = repo.save_accounts.await_args.kwargs["accounts"]
+    accounts = last_await(repo.save_accounts).kwargs["accounts"]
     return {a.id: a.status for a in accounts}
 
 
@@ -145,7 +146,7 @@ class TestOneAccountOfSeveral:
 
         assert outcome is not None
         assert _saved_accounts(repo) == {"ca_1": "connected", "ca_2": "expired"}
-        dead = repo.save_accounts.await_args.kwargs["accounts"][1]
+        dead = last_await(repo.save_accounts).kwargs["accounts"][1]
         assert dead.expired_at is not None
         assert dead.expired_at.tzinfo is UTC
         assert dead.expired_reason == "token_expired"
@@ -154,11 +155,11 @@ class TestOneAccountOfSeveral:
         assert log.set_ns.call_args_list[-1] == call(
             "integration_expiry", outcome="expired", was_primary=False, integration_expired=False
         )
-        assert repo.save_accounts.await_args.kwargs["status"] == "connected"
-        assert repo.save_accounts.await_args.kwargs["primary_account_id"] == "ca_1"
+        assert last_await(repo.save_accounts).kwargs["status"] == "connected"
+        assert last_await(repo.save_accounts).kwargs["primary_account_id"] == "ca_1"
         assert outcome.integration_expired is False
         assert outcome.was_primary is False
-        assert outcome.stops_workflows is False
+        assert outcome.stops_tasks is False
 
     async def test_no_account_named_means_the_primary(self, repo: MagicMock) -> None:
         """The tool path runs unpinned calls as the primary, so that is what died."""
@@ -172,7 +173,7 @@ class TestOneAccountOfSeveral:
         assert _saved_accounts(repo) == {"ca_1": "connected", "ca_2": "expired"}
         assert outcome.was_primary is True
 
-    async def test_a_dead_primary_halts_workflows_even_with_another_account_alive(
+    async def test_a_dead_primary_halts_tasks_even_with_another_account_alive(
         self, repo: MagicMock
     ) -> None:
         """Workflow triggers are registered on the primary only."""
@@ -186,7 +187,7 @@ class TestOneAccountOfSeveral:
 
         assert outcome is not None
         assert outcome.integration_expired is False
-        assert outcome.stops_workflows is True
+        assert outcome.stops_tasks is True
 
     async def test_the_last_live_account_takes_the_integration_with_it(
         self, repo: MagicMock, log: MagicMock
@@ -205,8 +206,8 @@ class TestOneAccountOfSeveral:
         )
 
         assert outcome is not None
-        assert repo.save_accounts.await_args.kwargs["status"] == "expired"
-        assert repo.save_accounts.await_args.kwargs["expired_reason"] == "refresh_token_revoked"
+        assert last_await(repo.save_accounts).kwargs["status"] == "expired"
+        assert last_await(repo.save_accounts).kwargs["expired_reason"] == "refresh_token_revoked"
         assert outcome.integration_expired is True
         assert log.set_ns.call_args_list[-1] == call(
             "integration_expiry", outcome="expired", was_primary=True, integration_expired=True
@@ -257,7 +258,7 @@ class TestTheAnnouncement:
     ) -> None:
         await announce_account_expiry(USER_ID, INTEGRATION_ID, _expired(), [], None)
 
-        tell = announce_seams["tell"].await_args.args[0]
+        tell = last_await(announce_seams["tell"]).args[0]
         assert tell.facts == (AccountSignedOut(integration="Notion"),)
 
     async def test_each_lost_account_is_its_own_notification(
@@ -265,7 +266,7 @@ class TestTheAnnouncement:
     ) -> None:
         await announce_account_expiry(USER_ID, INTEGRATION_ID, _expired(), [], None)
 
-        tell = announce_seams["tell"].await_args.args[0]
+        tell = last_await(announce_seams["tell"]).args[0]
         expected = f"gaia-notification:{USER_ID}:integration_expired:notion:ca_1"
         assert tell.id == str(uuid5(NAMESPACE_URL, expected))
 
@@ -276,7 +277,7 @@ class TestTheAnnouncement:
             USER_ID, INTEGRATION_ID, _expired(count=2, integration_expired=False), [], None
         )
 
-        tell = announce_seams["tell"].await_args.args[0]
+        tell = last_await(announce_seams["tell"]).args[0]
         assert tell.facts == (AccountSignedOut(integration="Notion", account="ca_1@acme.com"),)
 
     async def test_it_reaches_the_users_chat_as_a_warning_whose_button_signs_that_account_back_in(
@@ -284,7 +285,7 @@ class TestTheAnnouncement:
     ) -> None:
         await announce_account_expiry(USER_ID, INTEGRATION_ID, _expired(), ["Digest"], None)
 
-        tell = announce_seams["tell"].await_args.args[0]
+        tell = last_await(announce_seams["tell"]).args[0]
         assert tell.user_id == USER_ID
         assert tell.type == NotificationType.WARNING
         # Founder: a lost sign-in reached only the in-app inbox; no channel pin lets it reach the chat app.
@@ -301,7 +302,7 @@ class TestTheAnnouncement:
             integration_id=INTEGRATION_ID,
             paused_workflows=1,
         )
-        assert tell.facts == (AccountSignedOut(integration="Notion", paused_workflows=("Digest",)),)
+        assert tell.facts == (AccountSignedOut(integration="Notion", paused_tasks=("Digest",)),)
 
 
 class TestTheCauseIsReadFromAMachineTokenOnly:
@@ -329,6 +330,6 @@ class TestTheCauseIsReadFromAMachineTokenOnly:
     ) -> None:
         await announce_account_expiry(USER_ID, INTEGRATION_ID, _expired(), [], reason)
 
-        (fact,) = announce_seams["tell"].await_args.args[0].facts
+        (fact,) = last_await(announce_seams["tell"]).args[0].facts
         assert isinstance(fact, AccountSignedOut)
         assert fact.cause is cause

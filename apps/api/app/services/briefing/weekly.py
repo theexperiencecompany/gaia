@@ -106,7 +106,7 @@ class WeeklyStanding(Standing):
 def _week_is_empty(pool: FactPool) -> bool:
     """Say whether the week holds nothing to recap: nothing done, due, waiting, found or ahead.
 
-    Undated todos of their own are backlog, never a week's news; a goal whose work moved or
+    Undated tasks of their own are backlog, never a week's news; a goal whose work moved or
     sat stuck all week is the recap's first answer.
     """
     return all(c.backlog for c in pool.items.values()) and not any(

@@ -30,8 +30,8 @@ export const HOLD_MS = 15_000;
 
 export const roles = (items: RenderedItem[]) => items.map((i) => i.role);
 export const todo = (title: string) =>
-  `[[tool:create_todo {"title":"${title}"}]]`;
-/** Work that holds the executor between its two todos: the window a mid-work action lands in. */
+  `[[tool:create_task {"title":"${title}","who":"user"}]]`;
+/** Work that holds the executor between its two to-dos: the window a mid-work action lands in. */
 export const heldWork = (prefix: string, reply: string) =>
   `work ${todo(`${prefix}-1`)} [[wait:${HOLD_MS}]] ${todo(`${prefix}-2`)} [[say:${reply}]]`;
 
@@ -96,13 +96,13 @@ export function expectUserOrder(items: RenderedItem[], sent: string[]): void {
   expect(users).toEqual(sent.map((text) => expect.stringContaining(text)));
 }
 
-/** Open the todo list, where the user sees which calls ran, and assert each title is listed or not. */
+/** Open the Tasks page, where the user sees which calls ran, and assert each title is listed or not. */
 export async function expectTodos(
   view: View,
   listed: string[],
   absent: string[] = [],
 ): Promise<void> {
-  await view.app.open("/todos");
+  await view.app.open("/tasks");
   for (const title of listed) {
     const todo = view.screen.getByText(title);
     await expect(todo, `"${title}" was created`).toHaveCount(1);

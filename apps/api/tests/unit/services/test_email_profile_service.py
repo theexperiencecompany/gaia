@@ -40,7 +40,7 @@ from app.services.email_profile_service import (
     fetch_email_profile,
     fetch_email_profiles,
 )
-from tests.helpers import present
+from tests.helpers import last_await, present
 
 _MOD = "app.services.email_profile_service"
 USER_ID = "507f1f77bcf86cd799439011"
@@ -129,7 +129,7 @@ class TestFetchEmailProfile:
         assert response.favicon == "https://photos.example/real.jpg"
         assert response.website_name == GOOGLE_CONTACTS_SOURCE_NAME
         mock_http.set.assert_awaited_once()
-        key, value, ttl = mock_http.set.await_args.args
+        key, value, ttl = last_await(mock_http.set).args
         assert key == EMAIL_PROFILE_CACHE_KEY_TEMPLATE.format(user_id=USER_ID, email=EMAIL)
         assert "url" not in value
         assert value["title"] == "Alice Example"

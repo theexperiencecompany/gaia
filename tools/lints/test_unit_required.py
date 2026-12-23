@@ -43,6 +43,7 @@ _HELPERS = """
 import asyncio
 from abc import ABC, abstractmethod
 
+from e2b import AsyncSandbox
 import httpx
 
 from app.db.repositories.errors import RepositoryError
@@ -69,6 +70,9 @@ async def fetch_then_save(note_id):
     await note_repository.create(note_id)
 
 
+Box: TypeAlias = AsyncSandbox | NoteStore
+
+
 class Store(ABC):
     @abstractmethod
     async def keep(self, note_id): ...
@@ -92,7 +96,11 @@ def _tree(tmp_path: Path, service: str) -> list[Path]:
 
 
 def _flagged(tmp_path: Path, body: str) -> list[str]:
-    source = _HELPERS + "async def operation(note_id, user_id, flag, pool, store: Store):\n" + body
+    source = (
+        _HELPERS
+        + "async def operation(note_id, user_id, flag, pool, store: Store, box: Box):\n"
+        + body
+    )
     return [v.detail for v in unit_required.check(_tree(tmp_path, source))]
 
 
@@ -178,6 +186,11 @@ def test_writes_with_nothing_slow_between_them_outside_a_unit_are_flagged(
             "    await note_repository.create(note_id)\n    await fetch(note_id)\n"
             "    await note_repository.archive(note_id)\n",
             id="slow-call-between",
+        ),
+        pytest.param(
+            "    await note_repository.create(note_id)\n    await box.commands.run('ls')\n"
+            "    await note_repository.archive(note_id)\n",
+            id="a-call-on-a-parameter-typed-as-a-slow-client-between",
         ),
         pytest.param(
             "    await note_repository.create(note_id)\n    await fetch_then_save(note_id)\n",

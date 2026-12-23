@@ -7,8 +7,8 @@ import pytest
 from tests.brief_schedule_helpers import NO_BRIEFS, WEEKDAYS, WEEKLY_ONLY, make_schedule
 
 from app.constants.briefing import (
-    DAILY_BRIEFING_WORKFLOW_KEY,
-    WEEKLY_DIGEST_WORKFLOW_KEY,
+    DAILY_BRIEFING_TASK_KEY,
+    WEEKLY_DIGEST_TASK_KEY,
     DailyBriefDays,
 )
 from app.models.brief_settings_models import BriefingSchedule
@@ -57,7 +57,7 @@ class TestTheDailyBriefsCron:
         user = UserDocument(email="user@example.com", quiet_hours=quiet_hours)
 
         assert (
-            run_times.briefing_cron(DAILY_BRIEFING_WORKFLOW_KEY, user, BriefingSchedule())
+            run_times.briefing_cron(DAILY_BRIEFING_TASK_KEY, user, BriefingSchedule())
             == f"{slot_minute(user.id)} {cron}"
         )
 
@@ -89,7 +89,7 @@ class TestTheDailyBriefsCron:
         schedule = _at(briefs, hour)
 
         assert (
-            run_times.briefing_cron(DAILY_BRIEFING_WORKFLOW_KEY, user, schedule)
+            run_times.briefing_cron(DAILY_BRIEFING_TASK_KEY, user, schedule)
             == f"{slot_minute(user.id)} {cron}"
         )
 
@@ -101,7 +101,7 @@ class TestTheWeeklyDigestsCron:
         )
 
         assert (
-            run_times.briefing_cron(WEEKLY_DIGEST_WORKFLOW_KEY, user, BriefingSchedule())
+            run_times.briefing_cron(WEEKLY_DIGEST_TASK_KEY, user, BriefingSchedule())
             == f"{slot_minute(user.id)} 17 * * 0"
         )
 
@@ -112,7 +112,7 @@ class TestTheWeeklyDigestsCron:
         )
 
         assert (
-            run_times.briefing_cron(WEEKLY_DIGEST_WORKFLOW_KEY, user, BriefingSchedule())
+            run_times.briefing_cron(WEEKLY_DIGEST_TASK_KEY, user, BriefingSchedule())
             == f"{slot_minute(user.id)} 19 * * 0"
         )
 
@@ -121,9 +121,9 @@ class TestBriefSlots:
     @pytest.mark.parametrize(
         ("briefs", "keys"),
         [
-            (make_schedule(), [DAILY_BRIEFING_WORKFLOW_KEY, WEEKLY_DIGEST_WORKFLOW_KEY]),
-            (WEEKDAYS, [DAILY_BRIEFING_WORKFLOW_KEY, WEEKLY_DIGEST_WORKFLOW_KEY]),
-            (WEEKLY_ONLY, [WEEKLY_DIGEST_WORKFLOW_KEY]),
+            (make_schedule(), [DAILY_BRIEFING_TASK_KEY, WEEKLY_DIGEST_TASK_KEY]),
+            (WEEKDAYS, [DAILY_BRIEFING_TASK_KEY, WEEKLY_DIGEST_TASK_KEY]),
+            (WEEKLY_ONLY, [WEEKLY_DIGEST_TASK_KEY]),
             (NO_BRIEFS, []),
         ],
     )

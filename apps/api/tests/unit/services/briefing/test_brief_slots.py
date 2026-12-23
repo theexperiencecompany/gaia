@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime
 import pytest
 from tests.briefing_helpers import user_clock
 
-from app.constants.todos import TodoCompleter
+from app.constants.task_work import TaskCompleter
 from app.models.brief_candidate_models import BriefCandidate, CandidateOrigin
 from app.models.brief_item_models import ItemState
 from app.models.brief_pool_models import DataSeries, SeriesPoint, SeriesShape
@@ -311,7 +311,7 @@ _MAIL = DataSeries(
 
 class TestACountOfOneIsSaidInTheSingular:
     def test_a_plural_verb_after_a_count_that_renders_one_is_named(self) -> None:
-        """Sim 11-25: "1 of your GAIA todos are overdue" went out."""
+        """Sim 11-25: "1 of your GAIA tasks are overdue" went out."""
         written = "[[count:events]] of your meetings are moved."
 
         assert slot_problems("message", written, _VALUES) == [
@@ -595,9 +595,9 @@ class TestAPoolItemsFact:
         )
 
     def test_it_carries_who_finished_a_done_item(self) -> None:
-        candidate = _candidate(state="lookback", finished_by=TodoCompleter.USER)
+        candidate = _candidate(state="lookback", finished_by=TaskCompleter.USER)
 
-        assert candidate_fact(candidate, _CLOCK).done_by is TodoCompleter.USER
+        assert candidate_fact(candidate, _CLOCK).done_by is TaskCompleter.USER
 
     def test_a_time_of_its_own_beats_its_due_day(self) -> None:
         candidate = _candidate(time="4:00 PM", due_at=datetime(2026, 11, 11, tzinfo=UTC))

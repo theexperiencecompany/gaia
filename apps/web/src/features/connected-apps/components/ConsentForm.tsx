@@ -26,7 +26,7 @@ export function ConsentForm() {
       <ConsentNotice
         icon={<AlertCircleIcon className="size-8 text-zinc-400" />}
         title="This request has expired"
-        body="Go back to the app and connect to GAIA again."
+        line="Go back to the app and connect to GAIA again."
       />
     );
   }
@@ -61,7 +61,7 @@ export function ConsentForm() {
       <ConsentNotice
         icon={<AlertCircleIcon className="size-8 text-warning" />}
         title={`GAIA didn't send you back to ${appName}`}
-        body="This app's return address isn't safe to open. Don't connect it."
+        line="This app's return address isn't safe to open. Don't connect it."
       />
     );
   }
@@ -75,7 +75,7 @@ export function ConsentForm() {
             ? `${appName} is connected`
             : `You declined ${appName}`
         }
-        body={`You can go back to ${appName} now.`}
+        line={`You can go back to ${appName} now.`}
       />
     );
   }

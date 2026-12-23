@@ -2226,7 +2226,9 @@ class TestDeleteCustomIntegration:
         assert result is True
         mock_session.execute.assert_awaited_once()
         rendered = str(
-            mock_session.execute.await_args.args[0].compile(compile_kwargs={"literal_binds": True}),
+            last_await(mock_session.execute)
+            .args[0]
+            .compile(compile_kwargs={"literal_binds": True}),
         )
         assert CUSTOM_INTEGRATION_ID in rendered
         assert USER_ID in rendered
@@ -3646,7 +3648,7 @@ class TestConnectProbeDetection:
             redirect_path="/integrations",
         )
 
-        assert mock_handle.await_args.kwargs["detected_auth_type"] is None
+        assert last_await(mock_handle).kwargs["detected_auth_type"] is None
 
     @patch(
         "app.services.integrations.integration_connection_service.update_user_integration_status",

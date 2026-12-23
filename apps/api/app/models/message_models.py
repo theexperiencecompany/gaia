@@ -49,9 +49,9 @@ class FileData(BaseModel):
 
 
 class SelectedWorkflowData(BaseModel):
-    """Workflow the user attached to a message for execution."""
+    """Task the user attached to a message for execution."""
 
-    # Workflow ids are generated slugs (wf_<hex>); chat:message_submitted carries this one.
+    # Task ids are generated slugs (wf_<hex>); chat:message_submitted carries this one.
     id: Identifier
     title: str
     description: str

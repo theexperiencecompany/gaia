@@ -1,6 +1,6 @@
 """Billing changes on real Postgres, from the signed-off Dodo delivery to what the user is left with.
 
-Regressions: a lapse paused every workflow of someone still paying through another subscription,
+Regressions: a lapse paused every task of someone still paying through another subscription,
 and a cancellation taken back in Dodo's portal showed as "Cancelling" for good.
 """
 
@@ -16,14 +16,14 @@ from tests.contracts.postgres.conftest import MakeUser
 from tests.contracts.postgres.test_payment_webhook_claim import _rows, _subscription
 
 from app.constants.outbox import OutboxEffect
-from app.constants.workflows import WorkflowDelivery
-from app.db.repositories.workflows import workflow_repository
+from app.db.repositories.tasks import task_repository
 from app.models.webhook_models import WebhookProcessingStatus
-from app.models.workflow_models import TriggerConfig, TriggerType, WorkflowDocument, WorkflowStep
+from app.schemas.tasks import TaskCreateRequest
 from app.services.outbox import effects
 from app.services.outbox.drain import drain_outbox
 from app.services.payments import subscription_events
 from app.services.payments.payment_webhook_service import payment_webhook_service
+from app.services.tasks import making
 from shared.py.ids import new_object_id
 
 FIRST = "sub_first"
@@ -33,7 +33,7 @@ CANCELLED_AT = "2026-12-10T00:00:00Z"
 
 @pytest.fixture(autouse=True)
 def _only_the_automation_effect_runs() -> Iterator[None]:
-    """Keep the workflow pause and resume real; stub what mails, queues or captures."""
+    """Keep the task pause and resume real; stub what mails, queues or captures."""
     stubbed = {
         effect: AsyncMock()
         for effect in (
@@ -74,25 +74,21 @@ async def _deliver(
     return result.status
 
 
-async def _workflow(user_id: str) -> str:
-    step = WorkflowStep(id="s1", title="step", category="general", description="d")
-    created = await workflow_repository.create(
-        WorkflowDocument(
-            user_id=user_id,
-            title="Morning triage",
-            prompt="do the thing",
-            steps=[step],
-            trigger_config=TriggerConfig(type=TriggerType.MANUAL),
-            delivery=WorkflowDelivery.NOW,
-        )
+async def _task(user_id: str) -> str:
+    request = TaskCreateRequest.model_validate(
+        {
+            "title": "Morning triage",
+            "assignee": "gaia",
+            "triggers": [{"kind": "schedule", "cron": "0 9 * * *"}],
+        }
     )
-    return created.id
+    return (await making.make_task(user_id, request, "UTC")).id
 
 
-async def _is_on(workflow_id: str) -> bool:
-    stored = await workflow_repository.get(workflow_id)
+async def _is_on(user_id: str, task_id: str) -> bool:
+    stored = await task_repository.get(task_id, user_id=user_id)
     assert stored is not None
-    return stored.activated
+    return stored.is_live
 
 
 @pytest.mark.regression
@@ -100,7 +96,7 @@ async def test_a_lapse_leaves_the_automation_of_someone_still_paying_alone(
     pg_engine: AsyncEngine, make_user: MakeUser
 ) -> None:
     user_id = await make_user(new_object_id())
-    workflow_id = await _workflow(user_id)
+    task_id = await _task(user_id)
     await _deliver(user_id, "subscription.active", 5)
     await _deliver(user_id, "subscription.active", 6, SECOND)
 
@@ -109,21 +105,21 @@ async def test_a_lapse_leaves_the_automation_of_someone_still_paying_alone(
     assert await _rows(
         pg_engine, "SELECT dodo_subscription_id, status FROM subscriptions ORDER BY 1"
     ) == [(FIRST, "expired"), (SECOND, "active")]
-    assert await _is_on(workflow_id)
+    assert await _is_on(user_id, task_id)
 
 
 async def test_the_last_lapse_pauses_and_a_return_resumes(make_user: MakeUser) -> None:
     user_id = await make_user(new_object_id())
-    workflow_id = await _workflow(user_id)
+    task_id = await _task(user_id)
     await _deliver(user_id, "subscription.active", 5)
     await _deliver(user_id, "subscription.active", 6, SECOND)
     await _deliver(user_id, "subscription.expired", 7)
 
     await _deliver(user_id, "subscription.on_hold", 8, SECOND)
-    assert not await _is_on(workflow_id)
+    assert not await _is_on(user_id, task_id)
 
     await _deliver(user_id, "subscription.renewed", 9, SECOND)
-    assert await _is_on(workflow_id)
+    assert await _is_on(user_id, task_id)
 
 
 @pytest.mark.regression

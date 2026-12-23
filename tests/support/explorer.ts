@@ -12,12 +12,12 @@ const explorerHeaders = {
   "content-type": "application/json",
 };
 
-const seedTodos = defineTool(
+const seedTasks = defineTool(
   tool({
     description:
-      "Create todos for the signed-in explorer account through the API, to explore the todo views with data in them. Reload the page afterwards to see them.",
+      "Create to-dos for the signed-in explorer account through the API, to explore the Tasks page with data in it. Reload the page afterwards to see them.",
     inputSchema: z.object({
-      todos: z
+      tasks: z
         .array(
           z.object({
             title: z.string().min(1).max(200),
@@ -32,27 +32,31 @@ const seedTodos = defineTool(
         .min(1)
         .max(20),
     }),
-    execute: async ({ todos }) => {
-      for (const { title, dueInDays, priority } of todos) {
+    execute: async ({ tasks }) => {
+      for (const { title, dueInDays, priority } of tasks) {
         const due =
           dueInDays === undefined
             ? undefined
-            : new Date(Date.now() + dueInDays * 86_400_000).toISOString();
-        const response = await fetch(apiUrl("/api/v1/todos"), {
+            : {
+                on: new Date(Date.now() + dueInDays * 86_400_000)
+                  .toISOString()
+                  .slice(0, 10),
+              };
+        const response = await fetch(apiUrl("/api/v1/tasks"), {
           method: "POST",
           headers: explorerHeaders,
-          body: JSON.stringify({ title, due_date: due, priority }),
+          body: JSON.stringify({ title, due, priority }),
         });
         if (response.status !== 201) {
           throw new Error(
-            `POST /todos for "${title}": ${response.status} ${await response.text()}`,
+            `POST /tasks for "${title}": ${response.status} ${await response.text()}`,
           );
         }
       }
-      return `created ${todos.length} todos`;
+      return `created ${tasks.length} to-dos`;
     },
   }),
   { mutates: true },
 );
 
-export const explorerTools = { seedTodos };
+export const explorerTools = { seedTasks };

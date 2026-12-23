@@ -349,7 +349,7 @@ class TestMcpVerdictsAreScopedToTheirServer:
             )
 
         assert (
-            classification_repo.upsert_classification.await_args.args[0].tool_name
+            last_await(classification_repo.upsert_classification).args[0].tool_name
             == "mcp:srv_a:delete_item"
         )
         # The LLM classifies the tool by its real name, not the storage key.
@@ -368,7 +368,7 @@ class TestMcpVerdictsAreScopedToTheirServer:
             )
 
         assert (
-            classification_repo.upsert_classification.await_args.args[0].tool_name
+            last_await(classification_repo.upsert_classification).args[0].tool_name
             == "mcp:srv_a:delete_item"
         )
 

@@ -26,7 +26,6 @@ from app.models.conversation_log_models import (
     Transition,
     WithdrawApprovals,
     WorkFinished,
-    WorkflowFired,
     WorkOutcome,
     WorkStarted,
 )
@@ -216,25 +215,6 @@ def test_barge_in_on_a_settled_reply_kicks_the_step_to_cut_it_without_preempting
     assert result.effects == (KickStep(),)
 
 
-def test_workflow_fired_wakes_and_kicks_without_an_ack() -> None:
-    state, _ = fold([user("u1")])
-    result = _accept(state, 2, fired("f"))
-    assert result.state.unsettled_waking == (1, 2)
-    assert result.effects == (KickStep(),)
-
-
-def test_a_fire_while_the_previous_fire_is_unanswered_is_refused() -> None:
-    state, _ = fold([fired("f1", "ex_1")])
-    assert _reason(state, 2, fired("f2", "ex_2")) is RejectReason.FIRE_OVERLAPS
-
-
-def test_a_fire_while_work_still_runs_in_its_conversation_is_refused() -> None:
-    state, _ = fold(
-        [fired("f1", "ex_1"), started("w", "t1", 1), opened("o"), settled("s", ("f1",), 1)]
-    )
-    assert _reason(state, 5, fired("f2", "ex_2")) is RejectReason.FIRE_OVERLAPS
-
-
 def _replay(entry_id: str, task_id: str, cause_through: int) -> WorkStarted:
     return WorkStarted(
         id=entry_id, task_id=task_id, cause_through=cause_through, detached=True, exclusive=True
@@ -244,29 +224,6 @@ def _replay(entry_id: str, task_id: str, cause_through: int) -> WorkStarted:
 def test_a_replay_is_refused_while_other_work_runs_in_its_conversation() -> None:
     state, _ = fold([user("u1"), started("w", "t1", 1)])
     assert _reason(state, 3, _replay("p", "playbook_1", 2)) is RejectReason.FIRE_OVERLAPS
-
-
-def test_a_replay_is_refused_while_a_fire_is_unanswered() -> None:
-    state, _ = fold([fired("f1", "ex_1")])
-    assert _reason(state, 2, _replay("p", "playbook_1", 1)) is RejectReason.FIRE_OVERLAPS
-
-
-def _replay_fired(entry_id: str) -> WorkflowFired:
-    return fired(entry_id).model_copy(update={"replayed": True})
-
-
-@pytest.mark.regression
-def test_a_replayed_fire_wakes_no_step_and_its_replay_still_starts() -> None:
-    state, _ = fold([])
-    fire = _accept(state, 1, _replay_fired("f"))
-    assert (fire.state.unsettled_waking, fire.state.unsettled_fires, fire.effects) == ((), (), ())
-    replay = _accept(fire.state, 2, _replay("p", "playbook_1", 1))
-    assert [w.task_id for w in replay.state.work] == ["playbook_1"]
-
-
-def test_a_replayed_fire_is_refused_like_any_fire_while_another_is_unanswered() -> None:
-    state, _ = fold([fired("f1", "ex_1")])
-    assert _reason(state, 2, _replay_fired("f2")) is RejectReason.FIRE_OVERLAPS
 
 
 def test_no_work_starts_while_a_replay_runs_in_its_conversation() -> None:
@@ -288,26 +245,8 @@ def test_a_replay_starts_as_exclusive_detached_work_and_its_end_wakes_nothing() 
     assert (ended.state.work, ended.state.unsettled_waking, ended.effects) == ((), (), ())
 
 
-def test_a_fire_after_the_previous_one_was_answered_and_its_work_ended_wakes() -> None:
-    state, _ = fold(
-        [
-            fired("f1", "ex_1"),
-            started("w", "t1", 1),
-            opened("o"),
-            settled("s", ("f1",), 1),
-            finished("d", "t1", WorkOutcome.CANCELLED),
-        ]
-    )
-    assert _accept(state, 6, fired("f2", "ex_2")).state.unsettled_waking == (6,)
-
-
-def test_a_stop_covering_a_fire_lets_the_next_fire_in() -> None:
-    state, _ = fold([fired("f1", "ex_1"), stop("s")])
-    assert _accept(state, 3, fired("f2", "ex_2")).state.unsettled_waking == (3,)
-
-
-@pytest.mark.parametrize("entry", [todo_woke("t"), notice("n")])
-def test_todo_woke_and_notice_move_only_the_head(entry: Entry) -> None:
+@pytest.mark.parametrize("entry", [todo_woke("t"), notice("n"), fired("f")])
+def test_what_only_stands_in_the_chat_moves_only_the_head(entry: Entry) -> None:
     state, _ = fold([user("u1"), started("w", "t1", 1)])
     result = _accept(state, 3, entry)
     assert result.state == state.model_copy(update={"head": 3})
@@ -745,21 +684,6 @@ def test_ten_user_messages_then_one_reply() -> None:
     assert effects == [
         effect for entry_id in ids for effect in (KickStep(), StartAck(message_id=entry_id))
     ]
-
-
-def test_workflow_fire_between_two_user_messages_settles_in_order() -> None:
-    log: list[Entry] = [user("u1"), fired("f"), user("u3")]
-    state, effects = fold(log)
-    assert state.unsettled_waking == (1, 2, 3)
-    assert effects == [
-        KickStep(),
-        StartAck(message_id="u1"),
-        KickStep(),
-        KickStep(),
-        StartAck(message_id="u3"),
-    ]
-    after_first, _ = fold([*log, *replied("r", ["u1"], 1)])
-    assert after_first.unsettled_waking == (2, 3)
 
 
 def test_wake_up_entry_in_the_middle_of_work_changes_nothing_until_the_work_finishes() -> None:
