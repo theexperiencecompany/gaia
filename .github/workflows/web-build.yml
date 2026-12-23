@@ -30,6 +30,8 @@ jobs:
         run: echo "epoch=$(date +%s)" >> "$GITHUB_OUTPUT"
 
       - uses: ./.github/actions/setup-node-pnpm
+        with:
+          filter: "{./apps/web}..."
 
       - uses: ./.github/actions/restore-nextjs-cache
 

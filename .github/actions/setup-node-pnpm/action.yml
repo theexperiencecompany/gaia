@@ -75,6 +75,18 @@ runs:
         package-manager-cache: false
         registry-url: ${{ inputs.registry-url }}
 
+    # A hosted runner's disk writes 250 MB/s, and an install is 4 GB in 200,000 files: the
+    # whole workspace took 53 s on it and 20 s in memory (lab run 51360110092). pnpm links
+    # packages out of its store, so the store sits on the same mount.
+    - name: Keep node_modules in memory
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        set -euo pipefail
+        mkdir -p node_modules
+        sudo mount -t tmpfs -o "size=8g,mode=0755,uid=$(id -u),gid=$(id -g)" tmpfs node_modules
+        echo "npm_config_store_dir=$PWD/node_modules/.pnpm-store" >> "$GITHUB_ENV"
+
     - name: Install dependencies
       shell: bash
       env:

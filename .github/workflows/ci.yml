@@ -883,6 +883,8 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/task-files
       - uses: ./.github/actions/setup-node-pnpm
+        with:
+          filter: "{./apps/web}..."
       - name: Run this job's checks through nx
         continue-on-error: true
         env:
