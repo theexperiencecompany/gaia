@@ -65,7 +65,7 @@ export default function IntegrationsSidebar() {
         <GaiaButton
           variant="accent-soft"
           tone="accent"
-          className="w-full justify-start text-sm"
+          className="on-media icon-tile w-full justify-start text-sm"
           size="sm"
           onPress={openIntegrationModal}
           data-keyboard-shortcut="create-integration"

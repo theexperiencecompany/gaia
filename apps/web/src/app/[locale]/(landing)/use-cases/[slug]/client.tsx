@@ -92,11 +92,13 @@ function renderHeroIcon(
   if (!iconElement) return undefined;
   const color = iconColor ?? DEFAULT_WORKFLOW_ICON_COLOR;
   return (
-    <div
-      className="flex size-12 shrink-0 items-center justify-center rounded-xl"
-      style={{ backgroundColor: `${color}${WORKFLOW_ICON_BG_ALPHA}` }}
-    >
-      {iconElement}
+    <div className="on-media icon-tile-base size-12 shrink-0 rounded-xl">
+      <div
+        className="flex size-full items-center justify-center rounded-xl"
+        style={{ backgroundColor: `${color}${WORKFLOW_ICON_BG_ALPHA}` }}
+      >
+        {iconElement}
+      </div>
     </div>
   );
 }

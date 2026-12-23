@@ -106,8 +106,8 @@ export function OnboardingShell({
   }, [fingerprint, composerHeight, isMobile]);
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-primary-bg backdrop-blur-2xl">
-      <GlowBackdrop glow="bandsLow" className="opacity-40">
+    <div className="fixed inset-0 z-50 flex flex-col bg-primary-bg backdrop-blur-2xl light:bg-(--glow-sky) light:[--chat-bubble:var(--color-white)]">
+      <GlowBackdrop glow="bandsLow" className="opacity-50">
         <div
           aria-hidden
           className="pointer-events-none absolute inset-0 z-0 bg-center bg-cover opacity-40"

@@ -885,7 +885,7 @@ function UpgradeBanner({
 }) {
   return (
     <div className={cn(CARD, "flex items-center gap-3.5 px-4 py-3.5")}>
-      <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent/10">
+      <div className="on-media icon-tile text-accent flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent/10">
         <SparklesIcon className="text-accent" size={18} />
       </div>
       <div className="min-w-0 flex-1">

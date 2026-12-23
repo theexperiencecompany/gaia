@@ -60,7 +60,7 @@ import type { ComponentType, SVGProps } from "react";
 import type { OptionValue } from "./options.types";
 
 export interface OptionTint {
-  /** Resting look: translucent pastel fill, tinted text and icon. */
+  /** Resting look: translucent pastel fill, tinted text and icon; white in light, where a pastel is mud on the blue. */
   idle: string;
   /** Picked look: solid pastel fill, dark text and icon. */
   active: string;
@@ -68,43 +68,43 @@ export interface OptionTint {
 
 const TINTS = {
   rose: {
-    idle: "bg-rose-400/15 text-rose-200",
+    idle: "bg-rose-400/15 text-rose-200 light:bg-(--color-white)/80",
     active: "bg-rose-300 text-rose-950",
   },
   amber: {
-    idle: "bg-amber-400/15 text-amber-200",
+    idle: "bg-amber-400/15 text-amber-200 light:bg-(--color-white)/80",
     active: "bg-amber-300 text-amber-950",
   },
   emerald: {
-    idle: "bg-emerald-400/15 text-emerald-200",
+    idle: "bg-emerald-400/15 text-emerald-200 light:bg-(--color-white)/80",
     active: "bg-emerald-300 text-emerald-950",
   },
   violet: {
-    idle: "bg-violet-400/15 text-violet-200",
+    idle: "bg-violet-400/15 text-violet-200 light:bg-(--color-white)/80",
     active: "bg-violet-300 text-violet-950",
   },
   pink: {
-    idle: "bg-pink-400/15 text-pink-200",
+    idle: "bg-pink-400/15 text-pink-200 light:bg-(--color-white)/80",
     active: "bg-pink-300 text-pink-950",
   },
   sky: {
-    idle: "bg-sky-400/15 text-sky-200",
+    idle: "bg-sky-400/15 text-sky-200 light:bg-(--color-white)/80",
     active: "bg-sky-300 text-sky-950",
   },
   orange: {
-    idle: "bg-orange-400/15 text-orange-200",
+    idle: "bg-orange-400/15 text-orange-200 light:bg-(--color-white)/80",
     active: "bg-orange-300 text-orange-950",
   },
   teal: {
-    idle: "bg-teal-400/15 text-teal-200",
+    idle: "bg-teal-400/15 text-teal-200 light:bg-(--color-white)/80",
     active: "bg-teal-300 text-teal-950",
   },
   indigo: {
-    idle: "bg-indigo-400/15 text-indigo-200",
+    idle: "bg-indigo-400/15 text-indigo-200 light:bg-(--color-white)/80",
     active: "bg-indigo-300 text-indigo-950",
   },
   fuchsia: {
-    idle: "bg-fuchsia-400/15 text-fuchsia-200",
+    idle: "bg-fuchsia-400/15 text-fuchsia-200 light:bg-(--color-white)/80",
     active: "bg-fuchsia-300 text-fuchsia-950",
   },
 } satisfies Record<string, OptionTint>;

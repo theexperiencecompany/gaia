@@ -34,7 +34,7 @@ export function FileDropModal({
           >
             <div className="flex flex-col items-center text-center">
               <m.div
-                className="mb-5 flex h-20 w-20 items-center justify-center rounded-full bg-accent/10 text-accent"
+                className="on-media icon-tile text-accent mb-5 flex h-20 w-20 items-center justify-center rounded-full bg-accent/10"
                 animate={{
                   y: [0, -10, 0],
                   scale: [1, 1.05, 1],

@@ -35,7 +35,7 @@ export default function WorkflowsSidebar() {
             tone="accent"
             size="sm"
             fullWidth
-            className="mb-2 flex justify-start text-sm font-medium"
+            className="on-media icon-tile mb-2 flex justify-start text-sm font-medium"
             onPress={open}
             data-keyboard-shortcut="create-workflow"
           >

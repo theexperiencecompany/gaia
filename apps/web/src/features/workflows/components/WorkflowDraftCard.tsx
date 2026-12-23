@@ -94,7 +94,7 @@ export default function WorkflowDraftCard({
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent/15">
+                <div className="on-media icon-tile text-accent flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent/15">
                   <FlowIcon className="size-5 text-accent" />
                 </div>
                 <div className="flex flex-col">

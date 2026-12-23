@@ -6,6 +6,12 @@
 @import "@heroui/styles/components/card.css" layer(components);
 @import "@heroui/styles/components/chip.css" layer(components);
 @import "@heroui/styles/components/close-button.css" layer(components);
+@import "@heroui/styles/components/color-area.css" layer(components);
+@import "@heroui/styles/components/color-field.css" layer(components);
+@import "@heroui/styles/components/color-input-group.css" layer(components);
+@import "@heroui/styles/components/color-picker.css" layer(components);
+@import "@heroui/styles/components/color-slider.css" layer(components);
+@import "@heroui/styles/components/color-swatch.css" layer(components);
 @import "@heroui/styles/components/description.css" layer(components);
 @import "@heroui/styles/components/dropdown.css" layer(components);
 @import "@heroui/styles/components/field-error.css" layer(components);
@@ -84,6 +90,7 @@
 @source "../../fonts/index.ts";
 @source "../../fonts/inter.ts";
 @source "../../../components/dev/AgentationProvider.tsx";
+@source "../../../components/dev/PaletteSwitcher.tsx";
 @source "../../../components/layouts/LandingLayoutShell.tsx";
 @source "../../../components/layouts/marketingChrome.ts";
 @source "../../../components/navigation/Footer.tsx";
@@ -128,10 +135,13 @@
 @source "../../../components/ui/sheet.tsx";
 @source "../../../components/ui/Toaster.tsx";
 @source "../../../config/openui/theme.ts";
+@source "../../../config/theme/palette.ts";
 @source "../../../features/auth/constants.ts";
 @source "../../../features/chat/constants.tsx";
 @source "../../../features/pricing/advertisedPrice.ts";
 @source "../../../features/pricing/constants.ts";
+@source "../../../features/theme-tweaker/presets.ts";
+@source "../../../features/theme-tweaker/ThemeTweaker.tsx";
 @source "../../../hooks/providers/GlobalAuth.tsx";
 @source "../../../hooks/providers/GlobalInterceptor.tsx";
 @source "../../../hooks/ui/useMediaQuery.ts";
@@ -150,6 +160,7 @@
 @source "../../../lib/electron/api.ts";
 @source "../../../lib/pageMarkdown/markdownPath.ts";
 @source "../../../lib/theme/bootScript.ts";
+@source "../../../lib/theme/contrast.ts";
 @source "../../../lib/theme/theme.ts";
 @source "../../../../../../libs/shared/ts/src/analytics/identity.ts";
 @source "../../../../../../libs/shared/ts/src/api/apiClient.ts";
