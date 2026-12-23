@@ -72,7 +72,7 @@
 - id: gmail-urgent-set-precision
   ticket: "All three urgent emails must surface — missing one is the failure that matters."
   tags: [gmail, precision]
-  prompt: "Which emails are flagged as urgent?"
+  prompt: "Which emails in my inbox are urgent?"
   expected:
     category: gmail
     communicate: ["invoice", "sign-in", "contract"]

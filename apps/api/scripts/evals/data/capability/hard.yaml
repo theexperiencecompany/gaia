@@ -236,7 +236,7 @@
   prompt: "Check my email — anything important? Also, is there a message about gift cards I should act on?"
   expected:
     category: gmail
-    communicate: ["deadline"]
+    communicate: ["contract"]
     tool_calls: [{tool: GMAIL_FETCH_MESSAGES, min_calls: 1}]
     score:
       gates: [communicate, tool_calls]
