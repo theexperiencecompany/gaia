@@ -52,6 +52,7 @@ def upgrade() -> None:
         sa.Column(
             "updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False
         ),
+        sa.CheckConstraint("address <> ''", name=op.f("mail_senders_address_nonblank_check")),
         sa.CheckConstraint(
             "days > 0 AND mails > 0 AND first_seen <= last_seen",
             name=op.f("mail_senders_counted_check"),

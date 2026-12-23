@@ -113,7 +113,7 @@ async def test_a_path_under_a_session_is_pointed_at_the_real_one(task: TaskDocum
 
 async def test_files_nobody_wrote_read_as_empty(task: TaskDocument) -> None:
     assert await _says(task, "canvas.md") == CANVAS
-    for name in ("activity.md", "observations.md", "log.md"):
+    for name in ("activity.md", "sources.md", "log.md"):
         assert await _says(task, name) == ""
 
 
