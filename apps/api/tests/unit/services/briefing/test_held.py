@@ -9,7 +9,7 @@ from pydantic import ValidationError
 import pytest
 from tests.briefing_factories import make_briefing_payload
 from tests.factories import make_user_id, stable_object_id
-from tests.helpers import value_error_match
+from tests.helpers import last_await, value_error_match
 import time_machine
 
 from app.constants.briefing import (
@@ -221,7 +221,7 @@ class TestReleaseAfterDailyRun:
     async def test_a_silent_day_releases_what_it_left_held(self, seams: _Seams) -> None:
         await held.release_after_daily_run(seams.user.id, BriefingRunOutcome.SILENT)
 
-        request = seams.notify.await_args.args[0]
+        request = last_await(seams.notify).args[0]
         assert (request.user_id, request.facts) == (
             seams.user.id,
             (HeldResults(results=("Digest: Three new leads\nThe longest is from Acme.",)),),
@@ -276,7 +276,7 @@ class TestReleaseHeldItems:
         await held.release_held_items(seams.user.id)
 
         stored.assert_awaited_once_with(seams.user.id, sort=[("created_at", 1)])
-        request = seams.notify.await_args.args[0]
+        request = last_await(seams.notify).args[0]
         assert request.id == notification_id(
             seams.user.id, "held_release", "33112ee14ee469c3eb52fe90,f998fe06afa0cfbe73e0449d"
         )
@@ -307,7 +307,7 @@ class TestReleaseHeldItems:
 
         await held.release_held_items(seams.user.id)
 
-        request = seams.notify.await_args.args[0]
+        request = last_await(seams.notify).args[0]
         assert request.facts == (
             QuestionAsk(question="Which photo should I use?", answered=AskedWhere.IN_GAIA),
         )
@@ -385,7 +385,7 @@ async def test_a_held_ask_names_the_todo_or_workflow_that_asked_so_tell_me_now_r
             ["Which city?"],
         )
 
-    item = create.await_args.args[0]
+    item = last_await(create).args[0]
     assert (item.workflow_id, item.todo_id) == (workflow_id, todo_id)
     assert item.source_id == "owner-1"
 
@@ -399,5 +399,5 @@ async def test_a_held_todo_result_names_the_todo_and_no_workflow() -> None:
             ["Booked"],
         )
 
-    item = create.await_args.args[0]
+    item = last_await(create).args[0]
     assert (item.workflow_id, item.todo_id) == (None, "todo-9")

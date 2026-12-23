@@ -56,6 +56,7 @@ from app.models.memory_models import (
     MemoryEpisodesResponse,
     MemorySearchResult,
 )
+from tests.helpers import last_await
 from tests.tool_helpers import tool_coroutine
 
 # ---------------------------------------------------------------------------
@@ -485,7 +486,7 @@ class TestAddMemory:
             config=_make_config(), content="c", folder="work/gaia"
         )
 
-        assert mock_engine.retain_single.await_args.kwargs["category_path"] == "work/gaia"
+        assert last_await(mock_engine.retain_single).kwargs["category_path"] == "work/gaia"
 
     @pytest.mark.parametrize(
         ("outcome", "expected_label", "expected_phrase"),
@@ -642,7 +643,7 @@ class TestSearchMemory:
 
         await tool_coroutine(search_memory, str)(config=_make_config(), query="q", limit=0)
 
-        assert mock_engine.recall.await_args.kwargs["limit"] == DEFAULT_RECALL_LIMIT
+        assert last_await(mock_engine.recall).kwargs["limit"] == DEFAULT_RECALL_LIMIT
 
     @patch(f"{MODULE}.memory_engine")
     async def test_no_results(
@@ -670,7 +671,7 @@ class TestSearchMemory:
         )
 
         assert "in 'relationships'" in result
-        assert mock_engine.recall.await_args.kwargs["category_prefix"] == "relationships"
+        assert last_await(mock_engine.recall).kwargs["category_prefix"] == "relationships"
         assert _payloads(stream)[0]["folder"] == "relationships"
 
     @patch(f"{MODULE}.memory_engine")
@@ -1398,7 +1399,7 @@ class TestUpdateMemoryDocument:
         )
 
         assert "now v5" in result
-        assert mock_engine.update_document.await_args.args[2] == ""
+        assert last_await(mock_engine.update_document).args[2] == ""
 
     @patch(f"{MODULE}.memory_engine")
     async def test_unknown_doc_type_is_rejected_before_any_write(

@@ -15,7 +15,7 @@ import http.server
 import json
 import sys
 import threading
-from typing import Any
+from typing import Any, override
 
 import pytest
 
@@ -124,7 +124,8 @@ class _EchoHandler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def log_message(self, *_: Any) -> None:
+    @override
+    def log_message(self, format: str, *_: Any) -> None:
         return
 
 

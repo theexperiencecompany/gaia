@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from app.browser_host.cdp_mux import CdpFrame, cdp_attach, cdp_detach
@@ -16,7 +16,7 @@ def _discard(_frame: CdpFrame) -> None:
 @asynccontextmanager
 async def focused_page(
     host: BrowserHost, session: HostSession, *, timeout: float
-) -> AsyncIterator[str]:
+) -> AsyncGenerator[str]:
     """Yield a CDP session on the focused page: the session's own, else one attached for this use."""
     target = await host.focused_target_id(session) or session.target_id
     if target == session.target_id:

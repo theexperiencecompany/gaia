@@ -308,18 +308,33 @@ def pad_silence(audio: np.ndarray, pre_ms: int, post_ms: int, sr: int) -> np.nda
 # ---------------------------- Worker --------------------------------------
 
 
+@dataclass(frozen=True)
+class Speaker:
+    """A loaded voice and the lock serializing its .synthesize() calls."""
+
+    voice: PiperVoice
+    lock: threading.Lock
+
+
+@dataclass(frozen=True)
+class ClipPlan:
+    """What one clip says and how it is augmented."""
+
+    phrase: str
+    aug: Augmentation
+    noise: np.ndarray | None
+    rir: np.ndarray | None
+
+
 def synth_one(
     out_path: Path,
-    voice: PiperVoice,
-    voice_lock: threading.Lock,
-    phrase: str,
-    aug: Augmentation,
-    noise: np.ndarray | None,
-    rir: np.ndarray | None,
+    speaker: Speaker,
+    clip: ClipPlan,
     rng: np.random.Generator,
     min_total_ms: int = 2400,
 ) -> tuple[str, str]:
-    audio = piper_synthesize(voice, phrase, aug, voice_lock)
+    aug, noise, rir = clip.aug, clip.noise, clip.rir
+    audio = piper_synthesize(speaker.voice, clip.phrase, aug, speaker.lock)
     audio = apply_speed(audio, aug.speed)
     audio = apply_pitch(audio, aug.pitch_semitones, TARGET_SR)
     audio = apply_gain(audio, aug.gain_db)
@@ -338,7 +353,7 @@ def synth_one(
         lead = np.zeros(min_samples - len(audio), dtype=np.float32)
         audio = np.concatenate([lead, audio])
     sf.write(out_path, audio, TARGET_SR, subtype="PCM_16")
-    return phrase, out_path.name
+    return clip.phrase, out_path.name
 
 
 def _load_audio_pool(directory: Path | None) -> list[np.ndarray]:
@@ -362,17 +377,33 @@ def _load_audio_pool(directory: Path | None) -> list[np.ndarray]:
 # ---------------------------- Batch generation -----------------------------
 
 
+@dataclass(frozen=True)
+class BatchSpec:
+    """One labelled set of clips to synthesize."""
+
+    phrases: list[str]
+    n_samples: int
+    label: str
+    seed: int
+
+
+@dataclass(frozen=True)
+class AugmentationPools:
+    """Background noise and room impulses clips draw from."""
+
+    noise: list[np.ndarray]
+    rir: list[np.ndarray]
+
+
 def generate_batch(
     voices: dict[str, PiperVoice],
-    phrases: list[str],
-    n_samples: int,
+    spec: BatchSpec,
     out_dir: Path,
-    label: str,
-    seed: int,
-    noise_pool: list[np.ndarray],
-    rir_pool: list[np.ndarray],
+    pools: AugmentationPools,
     max_workers: int = 8,
 ) -> None:
+    phrases, n_samples, label, seed = spec.phrases, spec.n_samples, spec.label, spec.seed
+    noise_pool, rir_pool = pools.noise, pools.rir
     if n_samples <= 0:
         print(f"  skip {label}: n_samples=0")
         return
@@ -392,27 +423,18 @@ def generate_batch(
         aug = random_augmentation(rng)
         noise = noise_pool[int(rng.integers(0, len(noise_pool)))] if noise_pool else None
         rir = rir_pool[int(rng.integers(0, len(rir_pool)))] if rir_pool else None
-        plan.append((i, voice_name, phrase, aug, noise, rir))
+        plan.append((i, voice_name, ClipPlan(phrase, aug, noise, rir)))
 
     # IO-bound + numpy-bound — threads are fine (Piper holds the GIL only inside
     # native ORT inference, which releases for matmul kernels).
     with ThreadPoolExecutor(max_workers=max_workers) as pool:
         futures = {}
-        for i, voice_name, phrase, aug, noise, rir in plan:
+        for i, voice_name, clip in plan:
             out_path = out_dir / f"{label}_{i:06d}.wav"
             task_rng = np.random.default_rng(task_seeds[i])
-            fut = pool.submit(
-                synth_one,
-                out_path,
-                voices[voice_name],
-                voice_locks[voice_name],
-                phrase,
-                aug,
-                noise,
-                rir,
-                task_rng,
-            )
-            futures[fut] = (i, voice_name, phrase, aug, out_path.name)
+            speaker = Speaker(voices[voice_name], voice_locks[voice_name])
+            fut = pool.submit(synth_one, out_path, speaker, clip, task_rng)
+            futures[fut] = (i, voice_name, clip.phrase, clip.aug, out_path.name)
         for fut in tqdm(as_completed(futures), total=len(futures), desc=label):
             i, voice_name, phrase, aug, name = futures[fut]
             try:
@@ -456,38 +478,27 @@ def main() -> None:
     noise_pool = _load_audio_pool(args.noise_dir)
     rir_pool = _load_audio_pool(args.rir_dir)
     print(f"  noise samples: {len(noise_pool)}  RIR samples: {len(rir_pool)}")
+    pools = AugmentationPools(noise_pool, rir_pool)
 
     generate_batch(
         voices=voices,
-        phrases=POSITIVE_PHRASES,
-        n_samples=args.n_positive,
+        spec=BatchSpec(POSITIVE_PHRASES, args.n_positive, "pos", args.seed),
         out_dir=args.output / "positive",
-        label="pos",
-        seed=args.seed,
-        noise_pool=noise_pool,
-        rir_pool=rir_pool,
+        pools=pools,
         max_workers=args.workers,
     )
     generate_batch(
         voices=voices,
-        phrases=HARD_NEGATIVE_PHRASES,
-        n_samples=args.n_hard_negative,
+        spec=BatchSpec(HARD_NEGATIVE_PHRASES, args.n_hard_negative, "hn", args.seed + 1),
         out_dir=args.output / "hard_negative",
-        label="hn",
-        seed=args.seed + 1,
-        noise_pool=noise_pool,
-        rir_pool=rir_pool,
+        pools=pools,
         max_workers=args.workers,
     )
     generate_batch(
         voices=voices,
-        phrases=RANDOM_NEGATIVE_TEMPLATES,
-        n_samples=args.n_random_negative,
+        spec=BatchSpec(RANDOM_NEGATIVE_TEMPLATES, args.n_random_negative, "rn", args.seed + 2),
         out_dir=args.output / "random_negative",
-        label="rn",
-        seed=args.seed + 2,
-        noise_pool=noise_pool,
-        rir_pool=rir_pool,
+        pools=pools,
         max_workers=args.workers,
     )
 

@@ -12,6 +12,7 @@ not a disclosure).
 
 from collections.abc import Sequence
 import contextlib
+from dataclasses import dataclass
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolCall, ToolMessage
 from langchain_core.runnables import RunnableConfig
@@ -178,10 +179,22 @@ async def _messages_to_ingest(
         if messages[index].id == mark:
             cut = index + 1
             if cut >= len(messages):
-                return [], 0
+                return list[AnyMessage](), 0
             context_start = max(0, cut - MEMORY_DELTA_CONTEXT_MESSAGES)
             return messages[context_start:], cut - context_start
     return messages, 0
+
+
+@dataclass(frozen=True)
+class IngestTurn:
+    """Whose turn is being ingested, and how to extract from it."""
+
+    user_id: str
+    session_id: str | None
+    extraction_prompt: str | None
+    subagent_id: str | None
+    user_name: str | None
+    conversation_id: str | None = None
 
 
 async def _mark_ingested(
@@ -201,15 +214,7 @@ async def _mark_ingested(
     )
 
 
-async def _store_user_memory_background(
-    messages: Sequence[AnyMessage],
-    user_id: str,
-    session_id: str | None,
-    extraction_prompt: str | None,
-    subagent_id: str | None,
-    user_name: str | None,
-    conversation_id: str | None = None,
-) -> None:
+async def _store_user_memory_background(messages: Sequence[AnyMessage], turn: IngestTurn) -> None:
     """Background task — ingests the new part of the conversation.
 
     Integration-specific extraction hints (Slack, GitHub, ...) let the
@@ -220,16 +225,18 @@ async def _store_user_memory_background(
     # wide_task already records any failure; suppress the re-raise so this
     # fire-and-forget task doesn't surface an un-retrieved-exception warning.
     with contextlib.suppress(Exception):
-        async with wide_task("memory_retain", user=UserContext(id=user_id)):
-            log.set(subagent_id=subagent_id or "agent", session_id=session_id)
+        async with wide_task("memory_retain", user=UserContext(id=turn.user_id)):
+            log.set(subagent_id=turn.subagent_id or "agent", session_id=turn.session_id)
             # A workflow/email/reminder run is GAIA driving itself. Checked
             # here, not in the node, so it never sits on the turn's critical path.
-            if conversation_id and await conversation_repository.is_system_generated(
-                conversation_id
+            if turn.conversation_id and await conversation_repository.is_system_generated(
+                turn.conversation_id
             ):
                 log.set(memory_ingest={"skipped": "system_generated_conversation"})
                 return
-            to_ingest, context_count = await _messages_to_ingest(user_id, session_id, messages)
+            to_ingest, context_count = await _messages_to_ingest(
+                turn.user_id, turn.session_id, messages
+            )
             delta = to_ingest[context_count:]
             if delta and not _delta_worth_learning(delta):
                 # Not advancing the mark keeps the trivial turn in the next
@@ -254,14 +261,14 @@ async def _store_user_memory_background(
                 }
             )
             await memory_engine.retain(
-                user_id,
+                turn.user_id,
                 formatted,
                 source_type=MemorySourceType.CONVERSATION,
-                conversation_id=conversation_id,
-                extraction_hints=extraction_prompt,
-                user_name=user_name,
+                conversation_id=turn.conversation_id,
+                extraction_hints=turn.extraction_prompt,
+                user_name=turn.user_name,
             )
-            await _mark_ingested(user_id, session_id, messages)
+            await _mark_ingested(turn.user_id, turn.session_id, messages)
 
 
 async def _precompute_next_turn_background(
@@ -318,12 +325,14 @@ async def memory_node(
     task = spawn_background_task(
         _store_user_memory_background(
             messages=messages,
-            user_id=user_id,
-            session_id=session_id,
-            extraction_prompt=extraction_prompt,
-            subagent_id=subagent_id,
-            user_name=user_name,
-            conversation_id=conversation_id,
+            turn=IngestTurn(
+                user_id=user_id,
+                session_id=session_id,
+                extraction_prompt=extraction_prompt,
+                subagent_id=subagent_id,
+                user_name=user_name,
+                conversation_id=conversation_id,
+            ),
         ),
         name="user_memory",
     )

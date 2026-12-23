@@ -45,7 +45,8 @@ from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySur
 from shared.py.analytics.context import AnalyticsContext, analytics_context
 from tests.brief_schedule_helpers import NO_BRIEFS, WEEKLY_ONLY
 from tests.briefing_helpers import briefs_on
-from tests.helpers import drain_at_most_once_sends
+from tests.helpers import drain_at_most_once_sends, last_await
+from tests.tool_helpers import tool_coroutine
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -161,7 +162,7 @@ class TestCreateWorkflow:
             patch(f"{MODULE}.WorkflowSubagentRunner") as mock_runner,
         ):
             mock_runner.execute = AsyncMock(return_value="subagent output")
-            result = await create_workflow.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            result = await tool_coroutine(create_workflow)(
                 config=_make_config(), user_request="digest my PRs", delivery=WorkflowDelivery.NOW
             )
 
@@ -188,7 +189,7 @@ class TestCreateWorkflow:
         ):
             mock_runner.execute = AsyncMock()
 
-            result = await create_workflow.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            result = await tool_coroutine(create_workflow)(
                 config=_make_config(),
                 user_request="check my email every morning, put it in my brief",
                 delivery=WorkflowDelivery.BRIEF,
@@ -217,7 +218,7 @@ class TestCreateWorkflow:
             mock_writer_factory.return_value = _writer_mock()
             mock_runner.execute = AsyncMock(return_value="output")
 
-            result = await create_workflow.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            result = await tool_coroutine(create_workflow)(
                 config=_make_config(),
                 user_request="create a workflow",
                 delivery=WorkflowDelivery.NOW,
@@ -241,7 +242,7 @@ class TestCreateWorkflow:
             mock_writer_factory.return_value = _writer_mock()
             mock_runner.execute = AsyncMock(return_value="output")
 
-            result = await create_workflow.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            result = await tool_coroutine(create_workflow)(
                 config=_make_config(),
                 user_request="create workflow",
                 delivery=WorkflowDelivery.NOW,
@@ -257,7 +258,7 @@ class TestCreateWorkflow:
         with patch(f"{MODULE}.current_stream_writer") as mock_writer_factory:
             mock_writer_factory.return_value = _writer_mock()
 
-            result = await create_workflow.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            result = await tool_coroutine(create_workflow)(
                 config=_make_config(),
                 user_request="",
                 delivery=WorkflowDelivery.NOW,
@@ -277,7 +278,7 @@ class TestCreateWorkflow:
             mock_writer_factory.return_value = _writer_mock()
             mock_runner.execute = AsyncMock(side_effect=Exception("Runner crashed"))
 
-            result = await create_workflow.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            result = await tool_coroutine(create_workflow)(
                 config=_make_config(),
                 user_request="make a workflow",
                 delivery=WorkflowDelivery.NOW,
@@ -310,15 +311,15 @@ class TestCreateWorkflow:
 
             config = _make_config()
             config["configurable"]["conversation_id"] = "conv-from-chat"
-            result = await create_workflow.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            result = await tool_coroutine(create_workflow)(
                 config=config,
                 user_request="run daily at 9am",
                 delivery=WorkflowDelivery.NOW,
             )
 
         assert result == direct_result
-        assert mock_direct.await_args.kwargs["delivery"] is WorkflowDelivery.NOW
-        assert mock_direct.await_args.kwargs["source_conversation_id"] == "conv-from-chat"
+        assert last_await(mock_direct).kwargs["delivery"] is WorkflowDelivery.NOW
+        assert last_await(mock_direct).kwargs["source_conversation_id"] == "conv-from-chat"
 
     async def test_direct_creation_fallback_to_draft(self) -> None:
         """When direct creation fails, falls back to streaming draft."""
@@ -342,7 +343,7 @@ class TestCreateWorkflow:
             mock_writer_factory.return_value = writer
             mock_runner.execute = AsyncMock(return_value="output")
 
-            result = await create_workflow.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            result = await tool_coroutine(create_workflow)(
                 config=_make_config(),
                 user_request="run daily",
                 delivery=WorkflowDelivery.NOW,
@@ -373,7 +374,7 @@ class TestCreateDraftedWorkflow:
             patch(f"{MODULE}.current_stream_writer", return_value=writer),
             patch(f"{MODULE}.create_drafted", new_callable=AsyncMock, return_value=created) as make,
         ):
-            result = await create_drafted_workflow.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            result = await tool_coroutine(create_drafted_workflow)(
                 config=config,
                 title="Morning digest",
                 prompt="Summarize my unread email",
@@ -382,8 +383,8 @@ class TestCreateDraftedWorkflow:
             )
 
         assert result == created
-        drafted, user_id, wrote_to, user_timezone = make.await_args.args
-        assert make.await_args.kwargs == {"source_conversation_id": "conv-src"}
+        drafted, user_id, wrote_to, user_timezone = last_await(make).args
+        assert last_await(make).kwargs == {"source_conversation_id": "conv-src"}
         assert isinstance(drafted, DraftedWorkflow)
         assert (user_id, wrote_to) == (FAKE_USER_ID, writer)
         assert user_timezone == home_timezone_from_config(_make_config()).value
@@ -415,7 +416,7 @@ class TestGetWorkflow:
             mock_writer_factory.return_value = writer
             mock_service.get_workflow = AsyncMock(return_value=workflow)
 
-            result = await get_workflow.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            result = await tool_coroutine(get_workflow)(
                 config=_make_config(),
                 workflow_id="wf-1",
             )
@@ -433,7 +434,7 @@ class TestGetWorkflow:
             mock_writer_factory.return_value = _writer_mock()
             mock_service.get_workflow = AsyncMock(return_value=None)
 
-            result = await get_workflow.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            result = await tool_coroutine(get_workflow)(
                 config=_make_config(),
                 workflow_id="wf-nonexistent",
             )
@@ -452,7 +453,7 @@ class TestGetWorkflow:
             mock_writer_factory.return_value = _writer_mock()
             mock_service.get_workflow = AsyncMock(side_effect=Exception("DB timeout"))
 
-            result = await get_workflow.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            result = await tool_coroutine(get_workflow)(
                 config=_make_config(),
                 workflow_id="wf-1",
             )
@@ -485,7 +486,7 @@ class TestExecuteWorkflow:
             mock_writer_factory.return_value = writer
             mock_service.execute_workflow = AsyncMock(return_value=exec_result)
 
-            result = await execute_workflow.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            result = await tool_coroutine(execute_workflow)(
                 config=_make_config(),
                 workflow_id="wf-1",
             )
@@ -566,7 +567,7 @@ class TestExecuteWorkflow:
             mock_writer_factory.return_value = _writer_mock()
             mock_service.execute_workflow = AsyncMock(side_effect=Exception("Workflow disabled"))
 
-            result = await execute_workflow.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            result = await tool_coroutine(execute_workflow)(
                 config=_make_config(),
                 workflow_id="wf-1",
             )
@@ -607,7 +608,7 @@ class TestSearchTriggers:
         with patch(f"{SHARED_MODULE}.TriggerSearchService") as mock_trigger_svc:
             mock_trigger_svc.search = AsyncMock(return_value=triggers)
 
-            result = await search_triggers.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            result = await tool_coroutine(search_triggers)(
                 config=_make_config(),
                 query="when I get a calendar event",
             )
@@ -624,7 +625,7 @@ class TestSearchTriggers:
         with patch(f"{SHARED_MODULE}.TriggerSearchService") as mock_trigger_svc:
             mock_trigger_svc.search = AsyncMock(side_effect=Exception("vector store unavailable"))
 
-            result = await search_triggers.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            result = await tool_coroutine(search_triggers)(
                 config=_make_config(),
                 query="test",
             )
@@ -655,7 +656,7 @@ class TestListWorkflows:
             mock_writer_factory.return_value = writer
             mock_service.list_workflows = AsyncMock(return_value=([workflow], 1))
 
-            result = await list_workflows.coroutine(config=_make_config())  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            result = await tool_coroutine(list_workflows)(config=_make_config())
 
         assert result["success"] is True
         assert result["data"]["total"] == 1
@@ -672,7 +673,7 @@ class TestListWorkflows:
             mock_writer_factory.return_value = _writer_mock()
             mock_service.list_workflows = AsyncMock(side_effect=Exception("Connection refused"))
 
-            result = await list_workflows.coroutine(config=_make_config())  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            result = await tool_coroutine(list_workflows)(config=_make_config())
 
         assert result["success"] is False
         assert result["error"] == "fetch_failed"
@@ -728,7 +729,7 @@ class TestCreateWorkflowPins:
                 config=_make_config(), user_request="daily digest", delivery=WorkflowDelivery.NOW
             )
 
-        kwargs = mock_runner.execute.await_args.kwargs
+        kwargs = last_await(mock_runner.execute).kwargs
         assert kwargs["user_id"] == "507f1f77bcf86cd799439011"
         # The subagent receives the structured task prompt with the request embedded.
         assert '"daily digest"' in kwargs["task"]

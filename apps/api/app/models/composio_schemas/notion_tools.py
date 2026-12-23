@@ -38,7 +38,7 @@ class NotionFetchDataData(BaseModel):
 
     model_config = ConfigDict(from_attributes=True, extra="ignore")
 
-    values: list[dict] = Field(default_factory=list)
+    values: list[object] = Field(default_factory=list)
 
     def get_items(self) -> list[NotionItem]:
         """Get items as typed models."""

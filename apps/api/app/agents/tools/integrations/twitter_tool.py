@@ -13,8 +13,8 @@ Note: Errors are raised as exceptions - Composio wraps responses automatically.
 """
 
 from dataclasses import dataclass
+from typing import cast
 
-from composio import Composio
 from composio.types import ExecuteRequestFn
 
 from app.constants.log_tags import LogTag
@@ -36,6 +36,7 @@ from app.models.twitter_models import (
     CreateThreadInput,
     SearchUsersInput,
 )
+from app.services.composio.langchain_composio_service import ComposioClient
 from app.services.composio.proxy_client import ProxyRequest, proxy_request_sync
 from app.templates.docstrings.twitter_tool_docs import (
     CUSTOM_BATCH_FOLLOW_DOC,
@@ -63,7 +64,9 @@ def _user_id(auth_credentials: dict[str, object]) -> str:
 def _public_metrics(metrics: TwitterUserPublicMetrics | None) -> dict[str, int]:
     """A user's metrics for the stream; empty when X did not expand them."""
     # integer counts only: python and json dumps are identical
-    return metrics.model_dump(mode="json") if metrics else {}  # pragma: no mutate
+    return cast(
+        "dict[str, int]", metrics.model_dump(mode="json") if metrics else {}
+    )  # pragma: no mutate
 
 
 @dataclass(slots=True, frozen=True)
@@ -421,7 +424,7 @@ def CUSTOM_GATHER_CONTEXT(
     }
 
 
-def register_twitter_custom_tools(composio: Composio) -> list[str]:
+def register_twitter_custom_tools(composio: ComposioClient) -> list[str]:
     """Register Twitter custom tools with Composio."""
     for custom_tool in (
         CUSTOM_BATCH_FOLLOW,

@@ -18,7 +18,7 @@ import pytest
 from app.config.settings import settings
 from app.db.redis import redis_cache
 from app.services.browser import screenshots as shots, shot_store
-from tests.helpers import captured_wide_event
+from tests.helpers import at, captured_wide_event
 
 
 def _jpeg() -> bytes:
@@ -34,6 +34,7 @@ _R2_SETTINGS = {
     "CLOUDFLARE_ACCOUNT_ID": "acct",
     "R2_ACCESS_KEY_ID": "key",
     "R2_SECRET_ACCESS_KEY": "secret",
+    "R2_BUCKET": "shots",
     "R2_PUBLIC_BASE_URL": "https://cdn.example.com",
 }
 
@@ -62,7 +63,7 @@ def no_r2(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _frame_fields(event: dict[str, object]) -> dict[str, object]:
     """Return the publisher's own fields in the browser namespace; the Redis store adds its own beside them."""
-    browser = event["browser"]
+    browser: dict[str, object] = at(event, "browser")
     assert isinstance(browser, dict)
     return {k: v for k, v in browser.items() if k.startswith("screenshot_")}
 
@@ -295,3 +296,11 @@ class TestPublishedFrameOnTheWideEvent:
         assert result is None
         assert event["browser"]["screenshot_backend"] == "redis_fallback"
         assert event["browser"]["screenshot_published"] is False
+
+
+def test_a_frame_cannot_be_put_without_a_bucket(r2: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "R2_BUCKET", None)
+    monkeypatch.setattr(shots, "_r2_client", MagicMock())
+
+    with pytest.raises(RuntimeError, match=r"^R2_BUCKET is not set$"):
+        shots._put(b"jpeg", "browser_steps/c1/step_1.jpg")

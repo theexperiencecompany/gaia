@@ -7,6 +7,7 @@ from sqlalchemy import ColumnElement, SQLColumnExpression, func, literal, select
 
 from app.db.repositories.postgres_base import DESCENDING, UserScopedPostgresRepository
 from app.db.tables.connected_apps import ConnectedAppGrantRow
+from app.db.typed_sql import typed_sql
 from app.models.connected_app_models import (
     ConnectedAppGrantDocument,
     ConnectedAppGrantRevocation,
@@ -30,7 +31,7 @@ def _scope_union(
 ) -> ColumnElement[list[ConnectedAppScope]]:
     """Every scope of both arrays once, so a concurrent consent's scopes survive the conflict."""
     each = func.unnest(func.array_cat(held, consented)).table_valued("scope").render_derived()
-    return func.array(select(each.c.scope).distinct().scalar_subquery())
+    return typed_sql(func.array(select(each.c.scope).distinct().scalar_subquery()))
 
 
 class ConnectedAppGrantsRepository(

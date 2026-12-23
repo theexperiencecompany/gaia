@@ -1,13 +1,14 @@
 """MCPTokenStore against a real AsyncSession, which expires its rows on commit like prod's."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
+from typing import cast
 from unittest.mock import patch
 
 from cryptography.fernet import Fernet
 import pytest
-from sqlalchemy import select
+from sqlalchemy import Table, select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.db.tables.oauth import MCPCredential
@@ -22,10 +23,10 @@ from shared.py.wide_events import log
 async def session_factory():
     engine = create_async_engine("sqlite+aiosqlite://")
     async with engine.begin() as conn:
-        await conn.run_sync(MCPCredential.__table__.create)
+        await conn.run_sync(cast(Table, MCPCredential.__table__).create)
 
     @asynccontextmanager
-    async def factory() -> AsyncIterator[AsyncSession]:
+    async def factory() -> AsyncGenerator[AsyncSession]:
         async with AsyncSession(engine) as session:
             yield session
 

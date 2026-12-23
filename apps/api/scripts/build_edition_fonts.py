@@ -383,15 +383,24 @@ def file_name(family: str, weight: int, italic: bool) -> str:
     return f"{family.lower().replace(' ', '-')}-{weight}{'i' if italic else ''}.woff2"
 
 
+def _best_cmap(font: TTFont) -> dict[int, str]:
+    cmap = font.getBestCmap()
+    if cmap is None:
+        raise ValueError("the font has no Unicode character map")
+    return cmap
+
+
 def fix_vertical_metrics(font: TTFont) -> None:
     """Set OS/2 cap and x height from the H and x outlines: CSS cap and ex units read them."""
     glyphs = font.getGlyphSet()
-    cmap = font.getBestCmap()
+    cmap = _best_cmap(font)
     os2 = font["OS/2"]
     os2.version = max(os2.version, 2)
     for char, attr in (("H", "sCapHeight"), ("x", "sxHeight")):
         pen = BoundsPen(glyphs)
         glyphs[cmap[ord(char)]].draw(pen)
+        if pen.bounds is None:
+            raise ValueError(f"{char!r} has no outline to measure")
         setattr(os2, attr, round(pen.bounds[3]))
 
 
@@ -400,7 +409,7 @@ def unmark_spacing_glyphs(font: TTFont) -> None:
     if "GDEF" not in font or font["GDEF"].table.GlyphClassDef is None:
         return
     classes = font["GDEF"].table.GlyphClassDef.classDefs
-    for codepoint, glyph in font.getBestCmap().items():
+    for codepoint, glyph in _best_cmap(font).items():
         if classes.get(glyph) == MARK_CLASS and unicodedata.category(chr(codepoint)) not in (
             "Mn",
             "Me",
@@ -421,7 +430,7 @@ def build_cut(cut: Cut, cache: Path) -> tuple[bytes, str]:
     options = subset.Options()
     options.flavor = "woff2"
     options.layout_features = FEATURES
-    options.name_IDs = ["*"]
+    options.name_IDs = ["*"]  # ty: ignore[invalid-assignment]  # fontTools takes "*" for every name; its stub lists numbers only
     options.notdef_outline = True
     subsetter = subset.Subsetter(options)
     subsetter.populate(unicodes=sorted(TEXT))

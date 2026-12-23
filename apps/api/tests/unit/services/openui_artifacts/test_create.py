@@ -30,7 +30,7 @@ from shared.py.analytics.catalog.artifacts import (
     ArtifactFailureReasonName,
     ArtifactKindName,
 )
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 _SVC = "app.services.openui_artifacts.create"
 USER_ID = "6ad86cdfb9e7ae0b43a0efea"
@@ -102,7 +102,7 @@ async def test_one_repair_fixes_the_program_and_is_counted(
     ):
         await create_openui_artifact(REQUEST, "Atlas", AsyncMock())
 
-    assert repair.await_args.args[1:] == ("root = A", ["x is not in the source data"])
+    assert last_await(repair).args[1:] == ("root = A", ["x is not in the source data"])
     stored: OpenUIArtifact = repo.create.await_args.args[0]
     assert (stored.program, stored.repairs) == ("root = B", 1)
     assert capture.call_args.args[1].output_tokens == 100

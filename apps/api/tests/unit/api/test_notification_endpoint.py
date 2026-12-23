@@ -30,6 +30,7 @@ from shared.py.analytics import UserId
 from shared.py.analytics.catalog.settings import (
     SettingsNotificationsToggled,
 )
+from tests.helpers import last_await
 
 NOTIF_BASE = "/api/v1/notifications"
 ANALYTICS_PATCH = "app.api.v1.endpoints.notification.capture"
@@ -171,7 +172,7 @@ class TestGetNotifications:
         response = await client.get(f"{NOTIF_BASE}?status=read&channel_type=email&limit=7&offset=3")
         assert response.status_code == 200
 
-        call = mock_get.await_args
+        call = last_await(mock_get)
         assert call.args[0] == FAKE_USER_ID
         filters = call.kwargs["filters"]
         assert filters.status == NotificationStatus.READ

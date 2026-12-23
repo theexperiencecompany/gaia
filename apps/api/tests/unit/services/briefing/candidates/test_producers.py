@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from tests.factories import make_todo, make_user_id, run_outcome, stable_object_id
+from tests.helpers import last_await, present
 
 from app.config.settings import settings
 from app.constants.briefing import (
@@ -537,7 +538,7 @@ class TestHeldResults:
             ),
         ]
         assert found[1].detail is None
-        assert find_desk.await_args.args == (USER_ID, INBOX_DESK_REF)
+        assert last_await(find_desk).args == (USER_ID, INBOX_DESK_REF)
 
     async def test_a_held_question_links_the_run_that_asked_it(
         self, monkeypatch: pytest.MonkeyPatch
@@ -722,7 +723,7 @@ def test_a_row_from_an_apps_first_read_is_never_news() -> None:
     [found] = app_signal_candidates([RememberedSignal(signal=signal, baseline=True)], CLOCK, ())
 
     assert found.is_news is False
-    assert "already open when GAIA first read Slack" in found.detail
+    assert "already open when GAIA first read Slack" in present(found.detail)
 
 
 def _slack(external_id: str, *, created: datetime, thread: str | None = "C-ops") -> Signal:
@@ -986,7 +987,7 @@ class TestApprovals:
         assert [str(c.seen_as) for c in found] == ["approval:ap_1", "approval:ap_3"]
         assert {c.action for c in found} == {BriefAction.APPROVE}
         assert {c.detail for c in found} == {"waiting for your approval"}
-        assert ledger.await_args.args == (USER_ID,)
+        assert last_await(ledger).args == (USER_ID,)
 
     async def test_an_approval_opens_the_conversation_its_card_waits_in(
         self, monkeypatch: pytest.MonkeyPatch
@@ -1129,7 +1130,7 @@ class TestReminders:
             due.scheduled_at,
             BriefAction.ATTEND,
         )
-        assert read.await_args.args == (USER_ID, start, end)
+        assert last_await(read).args == (USER_ID, start, end)
         assert str(found.seen_as) == f"reminder:{due.id}"
 
 
@@ -1229,10 +1230,10 @@ class TestFailedRuns:
             ),
         ]
         assert [str(c.seen_as) for c in found] == ["workflow:wf-sync", "workflow:wf-digest"]
-        assert list_since.await_args.kwargs == {"exclude_workflow_ids": ["wf-brief"], "limit": 200}
-        assert list_since.await_args.args == (USER_ID, since)
-        assert find_system.await_args.args == (USER_ID, BRIEFING_RHYTHM_WORKFLOW_KEYS)
-        assert find_titles.await_args.args == (["wf-sync", "wf-digest"], USER_ID)
+        assert last_await(list_since).kwargs == {"exclude_workflow_ids": ["wf-brief"], "limit": 200}
+        assert last_await(list_since).args == (USER_ID, since)
+        assert last_await(find_system).args == (USER_ID, BRIEFING_RHYTHM_WORKFLOW_KEYS)
+        assert last_await(find_titles).args == (["wf-sync", "wf-digest"], USER_ID)
 
 
 def test_an_apps_figures_reach_the_line_the_brief_reads() -> None:
@@ -1248,7 +1249,7 @@ def test_an_apps_figures_reach_the_line_the_brief_reads() -> None:
 
     [found] = app_signal_candidates([RememberedSignal(signal=signal)], CLOCK, ())
 
-    assert "figures: remaining credits 480, used percent 4" in found.detail
+    assert "figures: remaining credits 480, used percent 4" in present(found.detail)
 
 
 def _record(external_id: str, app: str = "Linear", **fields: object) -> RememberedSignal:
@@ -1344,7 +1345,7 @@ def test_one_thing_in_two_apps_is_one_line_from_the_more_urgent() -> None:
 def test_each_record_says_which_question_it_answers() -> None:
     [found] = app_signal_candidates([_record("a", question=LearnQuestion.BROKEN)], CLOCK, ())
 
-    assert "answers: what is broken or at risk" in found.detail
+    assert "answers: what is broken or at risk" in present(found.detail)
 
 
 @pytest.mark.parametrize(

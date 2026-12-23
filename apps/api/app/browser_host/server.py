@@ -17,7 +17,7 @@ token, so a leaked URL reaches that one session and nothing else.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from functools import partial
 from operator import attrgetter
@@ -144,8 +144,9 @@ async def _within_deadline(request: Request, work: Callable[[], Awaitable[_T]]) 
     if header is None:
         return await work()
     budget = float(header) - _DEADLINE_MARGIN_SECONDS
+    scope = asyncio.timeout(budget)
     try:
-        async with asyncio.timeout(budget) as scope:
+        async with scope:
             return await work()
     except TimeoutError as exc:
         if scope.expired():
@@ -154,7 +155,7 @@ async def _within_deadline(request: Request, work: Callable[[], Awaitable[_T]]) 
 
 
 @asynccontextmanager
-async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+async def _lifespan(_app: FastAPI) -> AsyncGenerator[None]:
     await _host.start()
     try:
         yield

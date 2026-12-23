@@ -91,6 +91,14 @@ def known_gates(extra: ExtraGates | None = None) -> dict[str, _Scorer | None]:
     return {**GATES, **dict(extra or {})}
 
 
+def dispatched_gate(available: ExtraGates, name: str) -> _Scorer:
+    """Return the scorer behind a gate this dispatcher runs; a self-scored one is refused."""
+    scorer = available[name]
+    if scorer is None:
+        raise ValueError(f"gate {name!r} is scored by its suite, not by the dispatcher")
+    return scorer
+
+
 def validate_gates(
     suite: str, case_id: str, gates: list[str], extra: ExtraGates | None = None
 ) -> None:

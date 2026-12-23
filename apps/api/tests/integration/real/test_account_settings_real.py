@@ -27,6 +27,7 @@ from app.services.platform_link_service import (
     start_platform_connect,
 )
 from app.utils.errors import AppError
+from tests.helpers import present
 
 pytestmark = pytest.mark.service
 
@@ -120,7 +121,7 @@ class TestLinkedAccounts:
         response = await start_platform_connect(USER_ID, "telegram")
 
         assert response.auth_type == "manual"
-        assert "/auth" in response.instructions
+        assert "/auth" in present(response.instructions)
         assert not (await stored_user()).platform_links
 
     async def test_disconnect_removes_the_link_from_the_real_row(self):

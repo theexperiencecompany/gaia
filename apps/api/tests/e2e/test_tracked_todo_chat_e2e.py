@@ -13,7 +13,7 @@ real queue and run by the test), and the retry ladder (test_tracked_todo_tasks).
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Generator, Mapping, Sequence
 from contextlib import (
     AbstractContextManager,
     contextmanager,
@@ -734,7 +734,7 @@ def _paid() -> AbstractContextManager[AsyncMock]:
 
 
 @contextmanager
-def _signed_in_as(test_app: FastAPI, user: AuthenticatedUser) -> Iterator[None]:
+def _signed_in_as(test_app: FastAPI, user: AuthenticatedUser) -> Generator[None]:
     original = test_app.dependency_overrides[get_current_user]
     test_app.dependency_overrides[get_current_user] = lambda: user
     try:

@@ -34,7 +34,7 @@ async def _create(
     with (
         patch(f"{MODULE}._fetch_icon_safely", AsyncMock(return_value=None)),
         patch(f"{MODULE}.create_custom_integration", AsyncMock(return_value=_integration())),
-        patch(f"{MODULE}._get_integration", AsyncMock(return_value=_integration())),
+        patch(f"{MODULE}._reread", AsyncMock(return_value=_integration())),
         patch(f"{MODULE}.assert_may_carry_credentials", AsyncMock()),
         patch(f"{MODULE}.MCPTokenStore", MagicMock(return_value=AsyncMock())),
         patch(f"{MODULE}.update_user_integration_status", AsyncMock()),

@@ -34,6 +34,7 @@ from app.services.conversation.comms_input import (
     absorbed_messages,
     attempt_messages,
     entry_messages,
+    verbatim_message_ids,
     work_files_note,
 )
 from shared.py.conversation_wire import FailureReason, ReplyOutcome, ToolDataEntry
@@ -43,6 +44,7 @@ from tests.unit.services.conversation.log_helpers import (
     fired,
     logged,
     notice,
+    opened,
     replied,
     settled,
     stop,
@@ -401,3 +403,20 @@ def test_work_that_finishes_into_a_running_attempt_names_its_files_too() -> None
     messages, _ = absorbed_messages([logged(3, work)], AS_TYPED)
 
     assert HumanMessage(content=WORK_FILES_NOTE.format(paths="summary.md")) in messages
+
+
+def test_a_pinned_reply_keeps_only_the_words_of_its_own_turn() -> None:
+    def input_at(seq: int) -> HumanMessage:
+        return HumanMessage(content="q", id=f"h{seq}", additional_kwargs={LOG_SEQ: seq})
+
+    thread = [
+        input_at(1),
+        AIMessage(content="first turn", id="w1"),
+        input_at(5),
+        AIMessage(content="second turn", id="w2"),
+        input_at(8),
+        AIMessage(content="third turn", id="w3"),
+    ]
+    reply = logged(6, opened("r", "r1"))
+
+    assert verbatim_message_ids(thread, [], [reply]) == ["w2"]

@@ -7,8 +7,9 @@ projection, the counts, and the per-call degradation paths.
 """
 
 from typing import Any
-from unittest.mock import call, patch
+from unittest.mock import MagicMock, call, patch
 
+from composio import Composio
 import pytest
 
 from app.agents.tools.integrations.hubspot_tool import register_hubspot_custom_tools
@@ -54,8 +55,8 @@ _DEALS = {
 
 def _capture_tool() -> Any:
     tools: dict[str, Any] = {}
-    composio = type("Composio", (), {})()
-    composio.tools = type("Tools", (), {})()
+    composio = MagicMock(spec=Composio)
+    composio.tools = MagicMock()
 
     def custom_tool(**_kwargs: Any) -> Any:
         def decorator(fn: Any) -> Any:

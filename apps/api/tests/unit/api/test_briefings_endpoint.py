@@ -52,7 +52,7 @@ from shared.py.analytics import UserId
 from shared.py.analytics.catalog.briefings import BriefingOpened, BriefingPostmarksViewed
 from tests.brief_schedule_helpers import make_schedule
 from tests.conftest import FAKE_USER
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 BASE = "/api/v1/briefings"
 MODULE = "app.api.v1.endpoints.briefings"
@@ -238,7 +238,7 @@ async def test_the_archive_reads_thirty_briefs_a_page_unless_asked() -> None:
     ) as list_cards:
         await list_briefings(user=FAKE_USER)
 
-    assert list_cards.await_args.kwargs["limit"] == 31
+    assert last_await(list_cards).kwargs["limit"] == 31
 
 
 async def test_the_next_page_is_read_from_after_the_cursors_brief(client: AsyncClient) -> None:

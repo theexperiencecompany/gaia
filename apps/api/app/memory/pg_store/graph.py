@@ -1,5 +1,6 @@
 """CRUD for the entity graph: entities, memory links, and labeled edges."""
 
+from typing import cast
 import uuid
 
 from sqlalchemy import func, select
@@ -257,7 +258,10 @@ async def get_graph(
             .join(MemoryRecord, MemoryRecord.id == MemoryGraphEdge.memory_id)
             .where(MemoryGraphEdge.user_id == user_id, live)
         )
-        entities = [(entity, count) for entity, count in entity_result.all()]
+        entities = cast(
+            "list[tuple[MemoryEntity, int]]",
+            [(entity, count) for entity, count in entity_result.all()],
+        )
         raw_edges = list(edge_result.scalars().all())
         return entities, _dedupe_edges(raw_edges)
 

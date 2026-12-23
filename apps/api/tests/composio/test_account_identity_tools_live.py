@@ -10,6 +10,7 @@ import pytest
 
 from app.config.oauth_config import OAUTH_INTEGRATIONS
 from app.config.settings import settings
+from tests.helpers import present
 
 _IDENTITY_TOOLS = [
     pytest.param(integration.composio_config.toolkit_version, tool.tool, id=tool.tool)
@@ -19,12 +20,12 @@ _IDENTITY_TOOLS = [
 ]
 
 
-@pytest.mark.skipif(not settings.COMPOSIO_KEY, reason="COMPOSIO_KEY is not set")
+@pytest.mark.skipif(not present(settings.COMPOSIO_KEY), reason="COMPOSIO_KEY is not set")
 @pytest.mark.parametrize(("toolkit_version", "slug"), _IDENTITY_TOOLS)
 def test_an_identity_tool_runs_at_the_pinned_toolkit_version(
     toolkit_version: str | None, slug: str
 ) -> None:
-    client = Composio(api_key=settings.COMPOSIO_KEY).client
+    client = Composio(api_key=present(settings.COMPOSIO_KEY)).client
 
     tool = client.tools.retrieve(slug, toolkit_versions=toolkit_version or "latest")
 

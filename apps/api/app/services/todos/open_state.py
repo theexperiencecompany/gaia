@@ -125,6 +125,8 @@ def wake_reason(doc: TodoDocument) -> WakeReason:
             return WakeReason.SUB_TODO_CHECK
         case WaitingOn.UNPLANNED:
             return WakeReason.PLAN_IT
+        case WaitingOn.TIME | None:
+            pass
     return WakeReason.SCHEDULED_CHECK
 
 

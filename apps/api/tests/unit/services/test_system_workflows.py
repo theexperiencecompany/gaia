@@ -40,6 +40,7 @@ from app.services.system_workflows.provisioner import (
     reset_system_workflow_to_default,
 )
 from app.workers.brief_slots import slot_minute
+from tests.helpers import last_await
 
 MODULE = "app.services.system_workflows.provisioner"
 
@@ -328,7 +329,7 @@ class TestNotifyWorkflowsProvisioned:
                 ],
             )
 
-        (tell,) = told.await_args.args
+        (tell,) = last_await(told).args
         assert tell.facts == (
             WorkflowsSetUp(
                 integration="Gmail",
@@ -483,16 +484,16 @@ class TestResetSystemWorkflowToDefault:
         assert result is True
 
         # The workflow id and user id must flow through to both trigger calls.
-        assert mock_trigger_svc.register_triggers.await_args.kwargs["user_id"] == "user-1"
-        assert mock_trigger_svc.register_triggers.await_args.kwargs["owner_id"] == "wf-1"
-        assert mock_trigger_svc.unregister_triggers.await_args.kwargs["user_id"] == "user-1"
-        assert mock_trigger_svc.unregister_triggers.await_args.kwargs["workflow_id"] == "wf-1"
-        assert mock_trigger_svc.unregister_triggers.await_args.kwargs["trigger_ids"] == ["old-t1"]
+        assert last_await(mock_trigger_svc.register_triggers).kwargs["user_id"] == "user-1"
+        assert last_await(mock_trigger_svc.register_triggers).kwargs["owner_id"] == "wf-1"
+        assert last_await(mock_trigger_svc.unregister_triggers).kwargs["user_id"] == "user-1"
+        assert last_await(mock_trigger_svc.unregister_triggers).kwargs["workflow_id"] == "wf-1"
+        assert last_await(mock_trigger_svc.unregister_triggers).kwargs["trigger_ids"] == ["old-t1"]
 
         # The definition re-applied to the document is assembled from the factory
         # request plus the freshly registered trigger ids.
         mock_repo.reset_system_workflow.assert_awaited_once()
-        definition = mock_repo.reset_system_workflow.await_args.args[1]
+        definition = last_await(mock_repo.reset_system_workflow).args[1]
         assert definition.title == req.title
         assert definition.description == req.description
         assert definition.prompt == req.prompt
@@ -689,7 +690,7 @@ class TestResetSystemWorkflowToDefault:
             result = await reset_system_workflow_to_default("wf-1", "user-1")
 
         assert result is True
-        definition = mock_repo.reset_system_workflow.await_args.args[1]
+        definition = last_await(mock_repo.reset_system_workflow).args[1]
         assert definition.prompt == "the factory prompt"
 
     @pytest.mark.asyncio
@@ -726,7 +727,7 @@ class TestResetSystemWorkflowToDefault:
             result = await reset_system_workflow_to_default("wf-1", "user-1")
 
         assert result is True
-        definition = mock_repo.reset_system_workflow.await_args.args[1]
+        definition = last_await(mock_repo.reset_system_workflow).args[1]
         assert definition.title == "Refreshed Title"
         assert definition.description == "Refreshed description"
         assert definition.steps == [{"action": "noop"}]
@@ -768,7 +769,7 @@ class TestResetSystemWorkflowToDefault:
             result = await reset_system_workflow_to_default("wf-1", "user-1")
 
         assert result is True
-        definition = mock_repo.reset_system_workflow.await_args.args[1]
+        definition = last_await(mock_repo.reset_system_workflow).args[1]
         assert definition.description == ""
 
     @pytest.mark.asyncio
@@ -1252,7 +1253,7 @@ class TestResetDefinitionAssembly:
             result = await reset_system_workflow_to_default("wf-1", "user-1")
 
         assert result is True
-        definition = mock_repo.reset_system_workflow.await_args.args[1]
+        definition = last_await(mock_repo.reset_system_workflow).args[1]
         assert definition.description == ""
         assert definition.steps == []
 
@@ -1486,7 +1487,7 @@ class TestTheDailyBriefFollowsQuietHours:
 
         assert await reset_system_workflow_to_default("wf-1", "user-1") is True
 
-        definition = mock_repo.reset_system_workflow.await_args.args[1]
+        definition = last_await(mock_repo.reset_system_workflow).args[1]
         assert definition.trigger_config.cron_expression == f"{slot_minute(user.id)} 10 * * *"
 
     @pytest.mark.asyncio

@@ -132,7 +132,7 @@ def edit_prompt(ctx: Context) -> None:
 
 def mark_start(ctx: Context) -> None:
     """Mark the moment before the fire, in the database's own clock, so a count of what it created is not skewed by clock drift."""
-    ctx.marks["started"] = ctx.store.db.command("serverStatus")["localTime"]
+    ctx.marks["started"] = ctx.store.now()
 
 
 # --- expectations --------------------------------------------------------------

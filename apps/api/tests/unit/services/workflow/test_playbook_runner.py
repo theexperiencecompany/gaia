@@ -12,7 +12,7 @@ made immediately before that step so the slots are written from what has actuall
 run. The scripted model's turns are not model calls and never reach a provider.
 """
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -107,6 +107,7 @@ from app.services.workflow.playbook.scripted_model import (
 from app.services.workflow.playbook.tool_space import ToolSpace
 from app.utils.timezone import Timezone
 from tests.factories import make_user_id
+from tests.helpers import last_await, present
 
 #: A replay records every call it makes into its run record, which lives in Redis;
 #: a per-test fake keeps that hermetic and off the import-time client, whose loop
@@ -229,11 +230,11 @@ def _ask_prompt(llm: AsyncMock, index: int = 0) -> str:
 
 def _result_prompt(llm: AsyncMock) -> str:
     """Return the prompt the end-of-run call was given: always the LAST model call."""
-    return str(llm.await_args.args[1])
+    return str(last_await(llm).args[1])
 
 
 @contextmanager
-def _gate_policy(policy: str) -> Iterator[AsyncMock]:
+def _gate_policy(policy: str) -> Generator[AsyncMock]:
     """Run the REAL HIL gate with only its preference lookup replaced.
 
     resolve_policy is the gate's one I/O dependency (the user's HIL
@@ -447,9 +448,9 @@ async def test_a_ledger_gated_call_stops_the_replay_pending_without_invoking_the
     assert recorder.calls == []
     assert result.ok is False
     assert "refused by the approval gate: PENDING ap_ledger01" in (result.failure or "")
-    assert ledger.register.await_args.args[0].tool_name == "list_events"
+    assert last_await(ledger.register).args[0].tool_name == "list_events"
     # A background replay has no live watcher to hold the card for.
-    assert publish.await_args.kwargs["background"] is True
+    assert last_await(publish).kwargs["background"] is True
     assert result.trace == []
 
 
@@ -754,7 +755,7 @@ async def test_the_narration_sees_the_whole_result_not_a_snippet_of_it() -> None
     result, llm = await _run(playbook, registry)
 
     assert result.ok is True
-    prompt = str(llm.await_args.args[1])
+    prompt = str(last_await(llm).args[1])
     assert "Todo 29" in prompt, "the model must see the whole result, not the first 120 chars"
 
 
@@ -773,7 +774,7 @@ async def test_the_narration_sees_every_item_even_when_the_record_keeps_fewer() 
     result, llm = await _run(playbook, registry)
 
     assert result.ok is True
-    prompt = str(llm.await_args.args[1])
+    prompt = str(last_await(llm).args[1])
     assert "msg_4" in prompt, "the narration must see every item the tool returned"
     assert len(result.trace[0].result_digest) <= RESULT_DIGEST_MAX_CHARS
 
@@ -830,11 +831,11 @@ class TestNarrationCall:
         result, llm = await _run(_playbook(AGENDA_STEPS), registry)
 
         assert result.ok is True, result.failure
-        assert llm.await_args.args[0] is PlaybookNarration
+        assert last_await(llm).args[0] is PlaybookNarration
         # Attribution, not budget: a replay's narration is COGS and has to land
         # on the workflow's owner.
-        assert llm.await_args.kwargs["config"] == {"configurable": {"user_id": USER_ID}}
-        assert llm.await_args.kwargs["label"] == "playbook_narration"
+        assert last_await(llm).kwargs["config"] == {"configurable": {"user_id": USER_ID}}
+        assert last_await(llm).kwargs["label"] == "playbook_narration"
 
     async def test_the_prompt_carries_the_playbook_and_everything_that_ran(self) -> None:
         recorder = _Recorder()
@@ -843,7 +844,7 @@ class TestNarrationCall:
 
         result, llm = await _run(playbook, registry)
 
-        prompt = str(llm.await_args.args[1])
+        prompt = str(last_await(llm).args[1])
         assert result.completed == [
             'events (list_events {"calendar_id":"primary"}) -> {"count": 12}',
             'mail (send_email {"to":"team@example.com"}) -> sent',
@@ -1079,7 +1080,7 @@ async def test_a_run_that_stops_after_the_ask_fill_still_reports_the_call_it_mad
 
 
 @contextmanager
-def _spy_graph_build() -> Iterator[tuple[list[dict[str, Any]], list[dict[str, Any]]]]:
+def _spy_graph_build() -> Generator[tuple[list[dict[str, Any]], list[dict[str, Any]]]]:
     """Record how the step's graph was asked for, while still building the real one.
 
     The production functions still run, so every other assertion in the test is
@@ -1218,7 +1219,7 @@ class TestNarrationSections:
         result, llm = await _run(_playbook(AGENDA_STEPS), registry)
 
         assert result.ok is True, result.failure
-        assert _prompt_block(str(llm.await_args.args[1]), "asks") == "none"
+        assert _prompt_block(str(last_await(llm).args[1]), "asks") == "none"
 
     async def test_a_slot_is_listed_with_its_budget_and_nothing_it_cannot_have(self) -> None:
         """An inline slot is exactly two lines with no works-from steps list, since it has no way to name a subset of what already ran."""
@@ -1420,8 +1421,8 @@ class TestFailureReport:
         result, _ = await _run(playbook, registry)
 
         assert result.ok is False
-        assert result.failure.startswith("Playbook stopped at step 2 (send_email): ")
-        assert "$steps.gone.address" in result.failure
+        assert present(result.failure).startswith("Playbook stopped at step 2 (send_email): ")
+        assert "$steps.gone.address" in present(result.failure)
 
     async def test_a_gated_call_names_its_position_and_tool(self) -> None:
         recorder = _Recorder()
@@ -1430,7 +1431,7 @@ class TestFailureReport:
         result, _ = await _run(_playbook(AGENDA_STEPS), registry, policy="ask")
 
         assert result.ok is False
-        assert result.failure.startswith(
+        assert present(result.failure).startswith(
             "Playbook stopped at step 1 (list_events): refused by the approval gate: "
         )
 
@@ -1451,7 +1452,7 @@ class TestFailureReport:
         assert result.ok is False
         assert (
             'Completed: events (list_events {"calendar_id":"primary"}) -> {"count": 12}; mail (send_email {"to":"team@example.com"}) -> sent.'
-            in result.failure
+            in present(result.failure)
         )
 
 
@@ -2139,7 +2140,7 @@ class TestTheNarrationSeesTheArguments:
 
         result, llm = await _run(_playbook(AGENDA_STEPS), registry)
 
-        prompt = str(llm.await_args.args[1])
+        prompt = str(last_await(llm).args[1])
         assert '(list_events {"calendar_id":"primary"})' in prompt
         assert '(send_email {"to":"team@example.com"})' in prompt
         assert result.completed[0].startswith('events (list_events {"calendar_id":"primary"}) -> ')
@@ -2420,7 +2421,7 @@ async def test_a_refusal_carrying_content_blocks_is_quoted_rather_than_lost() ->
 
 
 @contextmanager
-def _spy_graph_invocations() -> Iterator[list[dict[str, Any]]]:
+def _spy_graph_invocations() -> Generator[list[dict[str, Any]]]:
     """Record the state and config each step's compiled graph was invoked with.
 
     The real graph is still built and still run, so everything else the test
@@ -2638,7 +2639,7 @@ class TestGuardsOnStatesTheModelsRuleOut:
         ):
             await _narrate(_playbook(AGENDA_STEPS), run)
 
-        assert _prompt_block(str(llm.await_args.args[1]), "ran") == "nothing"
+        assert _prompt_block(str(last_await(llm).args[1]), "ran") == "nothing"
 
 
 # --- for_each: bounded repetition -------------------------------------------
@@ -3687,7 +3688,7 @@ class TestCallStepDocGuard:
             )
 
         assert answered is message
-        ((key, effect), _kwargs) = keep.await_args
+        ((key, effect), _kwargs) = present(keep.await_args)
         assert key == doc_create_key(USER_ID, "wf_1", _DOC_TOOL_NAME, _DOC_STEP_ARGS)
         assert effect.output == {"document_id": "doc_9"}
         assert effect.resolved_name == _DOC_TOOL_NAME

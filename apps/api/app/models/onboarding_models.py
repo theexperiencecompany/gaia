@@ -206,7 +206,7 @@ class ClarifyAnswerRecord(TypedDict, total=False):
     A ``TypedDict``, not a model (Type Safety item 6): it is read straight off an
     already-persisted subdocument and only ever consumed in-process, so validating
     it would add a new failure mode on historical rows without adding safety, while
-    a ``TypedDict`` stays a plain dict at runtime and mypy checks every key.
+    a ``TypedDict`` stays a plain dict at runtime and ty checks every key.
     """
 
     id: str

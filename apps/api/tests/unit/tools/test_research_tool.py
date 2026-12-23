@@ -26,6 +26,7 @@ from app.constants.search import (
 )
 from app.models.web_search_models import ResearchSearchResult, SearchResultItem
 from app.utils.crawl4ai_utils import CrawlBatchParams
+from tests.helpers import last_await
 
 MODULE = "app.agents.tools.research_tool"
 
@@ -729,7 +730,7 @@ class TestDeepResearch:
             config=_make_config(),
         )
 
-        urls, params = mock_batch_crawl4ai.await_args.args
+        urls, params = last_await(mock_batch_crawl4ai).args
         assert urls == ["https://a.com"]
         assert params == CrawlBatchParams(
             page_timeout_ms=CRAWL4AI_PAGE_TIMEOUT_MS,

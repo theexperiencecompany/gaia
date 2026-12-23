@@ -37,7 +37,7 @@ class MCPClientPool:
     def __init__(
         self,
         max_clients: int = 5000,
-    ):
+    ) -> None:
         self._clients: OrderedDict[str, PooledClient] = OrderedDict()
         self._max_clients = max_clients
         self._lock = asyncio.Lock()

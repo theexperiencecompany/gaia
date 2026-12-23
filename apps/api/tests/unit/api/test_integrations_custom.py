@@ -15,6 +15,7 @@ from app.models.integration_models import (
 from app.schemas.integrations.responses import CustomIntegrationConnectionResult
 from app.services.integrations.publish_service import PublishError
 from app.utils.url_safety import CredentialsNeedHttpsError
+from tests.helpers import last_await
 
 # __init__.py: prefix="/integrations", custom.py router mounted at /custom
 BASE = "/api/v1/integrations/custom"
@@ -107,7 +108,7 @@ class TestCreateCustomIntegration:
 
         mock_mcp.assert_awaited_once_with(user_id=FAKE_USER_ID)
         assert mock_create.await_count == 1
-        user_id, request_model, mcp_client = mock_create.await_args.args
+        user_id, request_model, mcp_client = last_await(mock_create).args
         assert user_id == FAKE_USER_ID
         assert isinstance(request_model, CreateCustomIntegrationRequest)
         assert request_model.name == "My Tool"
@@ -240,7 +241,7 @@ class TestUpdateCustomIntegration:
         assert body["integrationId"] == "i1"
 
         assert mock_update.await_count == 1
-        user_id, integration_id, request_model = mock_update.await_args.args
+        user_id, integration_id, request_model = last_await(mock_update).args
         assert user_id == FAKE_USER_ID
         assert integration_id == "i1"
         assert isinstance(request_model, UpdateCustomIntegrationRequest)

@@ -21,6 +21,7 @@ from app.models.notification.notification_models import (
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.notifications import NotificationAgentSent
 from tests.factories import make_user_id
+from tests.helpers import last_await
 
 MODULE = "app.agents.tools.notification_tool"
 
@@ -83,7 +84,7 @@ async def test_a_named_channel_is_notified_once_per_tool_call(seams: Seams) -> N
         notification_type=NotificationType.ERROR,
     )
 
-    (request,) = seams.notify.await_args.args
+    (request,) = last_await(seams.notify).args
     assert request.id == notification_id(user_id, "agent_notification", "call-7")
     assert request.user_id == user_id
     assert request.source is NotificationSourceEnum.AI_AGENT

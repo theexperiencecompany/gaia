@@ -14,7 +14,7 @@ the e2b_sandboxes row as the source of truth for sandbox_id.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 import contextlib
 from dataclasses import dataclass, field
 import time
@@ -108,7 +108,7 @@ class SandboxPool:
         return dict(self._entries)
 
     @contextlib.asynccontextmanager
-    async def distributed_lock(self, user_id: str) -> AsyncIterator[None]:
+    async def distributed_lock(self, user_id: str) -> AsyncGenerator[None]:
         """Serialize sandbox acquisition for one user across every replica.
 
         Two locks answer different questions: the in-process asyncio.Lock
@@ -172,7 +172,7 @@ async def init_sandbox_pool() -> SandboxPool:
 
 
 @contextlib.asynccontextmanager
-async def _redis_user_lock(user_id: str) -> AsyncIterator[None]:
+async def _redis_user_lock(user_id: str) -> AsyncGenerator[None]:
     """Hold the cross-replica lease for user_id for the duration of the block.
 
     Correctness-critical: a failed acquire (another replica held it past the

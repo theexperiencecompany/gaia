@@ -95,7 +95,7 @@ def _get_bot_session_secret() -> str:
 
     Raises ValueError if unset or too short.
     """
-    secret: str | None = getattr(settings, "BOT_SESSION_TOKEN_SECRET", None)
+    secret = settings.BOT_SESSION_TOKEN_SECRET
 
     if not secret:
         raise ValueError(

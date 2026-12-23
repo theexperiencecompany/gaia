@@ -27,7 +27,7 @@ Required env (mirrors apps/api/app/config/settings.py):
 from __future__ import annotations
 
 import argparse
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager, suppress
 import os
 from pathlib import Path
@@ -56,7 +56,7 @@ def _mask_meta(url: str) -> str:
 
 
 @contextmanager
-def _encryption_key_file() -> Iterator[str | None]:
+def _encryption_key_file() -> Generator[str | None]:
     """Materialize JFS_ENCRYPTION_KEY (PEM content in env) to a temp file."""
     pem = os.environ.get("JFS_ENCRYPTION_KEY") or ""
     if not pem.strip():

@@ -8,25 +8,21 @@ key_patterns/key_generator/key clear related entries once a write succeeds.
 """
 
 import asyncio
-from collections.abc import Awaitable, Callable, Coroutine, Mapping
+from collections.abc import Callable, Coroutine, Mapping
 import functools
 import inspect
-from typing import ParamSpec, Protocol, TypeVar, cast, overload, runtime_checkable
+from typing import ParamSpec, Protocol, TypeVar, cast, runtime_checkable
 
 from app.constants.cache import ONE_YEAR_TTL
 from app.constants.log_tags import LogTag
 from app.db.redis import delete_cache, get_cache, set_cache
 from app.db.unit_of_work import AfterCommit, current_unit, unit_of_work
 from app.utils.cache_utils import create_cache_key_hash
+from app.utils.callables import callable_name
 from shared.py.wide_events import log
 
 P = ParamSpec("P")
 R = TypeVar("R")
-
-# A single Callable[P, R] would bind R to the *coroutine* for an already-async
-# callee (measured: 105 errors across 45 files), so the overload pair splits
-# sync/async cases to keep R the awaited value in both.
-_SyncOrAsync = Callable[P, Coroutine[object, object, R]] | Callable[P, R]
 
 # A key generator receives the function's name plus its call args/kwargs and
 # returns the cache key, sync or async — matching the two real key generators
@@ -67,7 +63,7 @@ class Cacheable:
         model: type[object] | None = None,
         smart_hash: bool = False,
         namespace: str = "api",
-    ):
+    ) -> None:
         """Initialize the cache decorator.
 
         key_pattern: a literal without placeholders acts as a static key.
@@ -96,29 +92,22 @@ class Cacheable:
             return f"{self.namespace}:{base_key}"
         if self.key_generator:
             # Handle both sync and async key generators
-            if asyncio.iscoroutinefunction(self.key_generator):
-                return cast(str, await self.key_generator(func_name, *args, **kwargs))
-            return cast(str, self.key_generator(func_name, *args, **kwargs))
+            key = self.key_generator(func_name, *args, **kwargs)
+            return key if isinstance(key, str) else await key
         if not self.key_pattern:
             raise ValueError("key_pattern must be provided if key_generator is not used.")
         bound_args = inspect.signature(func).bind(*args, **kwargs)
         bound_args.apply_defaults()
         return _pattern_to_key(self.key_pattern, arguments=bound_args.arguments)
 
-    @overload
     def __call__(
         self, func: Callable[P, Coroutine[object, object, R]]
-    ) -> Callable[P, Awaitable[R]]: ...
-
-    @overload
-    def __call__(self, func: Callable[P, R]) -> Callable[P, Awaitable[R]]: ...
-
-    def __call__(self, func: _SyncOrAsync[P, R]) -> Callable[P, Awaitable[R]]:
-        """Wrap func with caching, always returning an async callable."""
+    ) -> Callable[P, Coroutine[object, object, R]]:
+        """Wrap func with caching."""
 
         @functools.wraps(func)
         async def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
-            cache_key = await self._cache_key(func.__name__, func, args, kwargs)
+            cache_key = await self._cache_key(callable_name(func), func, args, kwargs)
 
             cached_value = await get_cache(cache_key, self.model)
             if cached_value is not None:
@@ -126,11 +115,7 @@ class Cacheable:
                 # What went into the cache came out of this same `func`.
                 return cast(R, cached_value)
 
-            result: R
-            if asyncio.iscoroutinefunction(func):
-                result = await func(*args, **kwargs)
-            else:
-                result = cast(R, func(*args, **kwargs))
+            result = await func(*args, **kwargs)
 
             log.debug(f"{LogTag.API} Cache miss for key", cache_key=cache_key)
             if isinstance(result, DegradableResult) and result.degraded:
@@ -158,7 +143,7 @@ class ServeStale:
         errors: tuple[type[Exception], ...],
         model: type[object],
         ttl: int = ONE_YEAR_TTL,
-    ):
+    ) -> None:
         self.key = key
         self.errors = errors
         self.model = model
@@ -208,7 +193,7 @@ class CacheInvalidator:
         key: str | None = None,
         *,
         clear_first: bool = False,
-    ):
+    ) -> None:
         """Initialize the cache invalidator.
 
         key_generator may return one key or several to invalidate.
@@ -220,16 +205,10 @@ class CacheInvalidator:
         if not key and not key_patterns and not key_generator:
             raise ValueError("Either key, key_patterns, or key_generator must be provided.")
 
-    @overload
     def __call__(
         self, func: Callable[P, Coroutine[object, object, R]]
-    ) -> Callable[P, Awaitable[R]]: ...
-
-    @overload
-    def __call__(self, func: Callable[P, R]) -> Callable[P, Awaitable[R]]: ...
-
-    def __call__(self, func: _SyncOrAsync[P, R]) -> Callable[P, Awaitable[R]]:
-        """Wrap func with cache invalidation, always returning an async callable."""
+    ) -> Callable[P, Coroutine[object, object, R]]:
+        """Wrap func with cache invalidation."""
 
         @functools.wraps(func)
         async def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
@@ -237,11 +216,12 @@ class CacheInvalidator:
             if self.key:
                 cache_keys = [self.key]
             elif self.key_generator:
-                if asyncio.iscoroutinefunction(self.key_generator):
-                    generated = await self.key_generator(func.__name__, *args, **kwargs)
-                else:
-                    generated = self.key_generator(func.__name__, *args, **kwargs)
-                cache_keys = generated if isinstance(generated, list) else [generated]
+                generated = self.key_generator(callable_name(func), *args, **kwargs)
+                resolved = cast(
+                    "str | list[str]",
+                    await generated if inspect.isawaitable(generated) else generated,
+                )
+                cache_keys = [resolved] if isinstance(resolved, str) else resolved
             else:
                 if not self.key_patterns:
                     raise ValueError("key_pattern must be provided if key_generator is not used.")
@@ -261,11 +241,7 @@ class CacheInvalidator:
 
             if self.clear_first:
                 await clear()
-            result: R
-            if asyncio.iscoroutinefunction(func):
-                result = await func(*args, **kwargs)
-            else:
-                result = cast(R, func(*args, **kwargs))
+            result = await func(*args, **kwargs)
             if not self.clear_first:
                 # Inside an open unit the write is not committed yet: a read between a clear
                 # here and the commit would re-cache the old value.

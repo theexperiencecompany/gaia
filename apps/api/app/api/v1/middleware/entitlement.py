@@ -16,6 +16,7 @@ the world which paths exist.
 from collections.abc import Awaitable, Callable
 from functools import cache
 import re
+from typing import override
 
 from fastapi import Request, Response
 from fastapi.responses import JSONResponse
@@ -55,6 +56,7 @@ def _route_patterns(
     return tuple(
         (compile_path(ctx.path)[0], ctx.path, frozenset(ctx.methods) if ctx.methods else None)
         for ctx in iter_route_contexts(app.routes)
+        if ctx.path is not None
     )
 
 
@@ -82,6 +84,7 @@ class EntitlementMiddleware(BaseHTTPMiddleware):
     except branch in dispatch.
     """
 
+    @override
     async def dispatch(
         self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:

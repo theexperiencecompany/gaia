@@ -9,7 +9,7 @@ call fails the test loudly. Everything downstream — degradation paths,
 index normalization, hallucinated-target guards — runs for real.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 import re
 from typing import Any
@@ -102,6 +102,14 @@ class FakeMemoryLLM:
         return response
 
 
+@dataclass(frozen=True)
+class FactGraph:
+    """A fact's entities as (name, type) and edges as (source, relationship, target)."""
+
+    entities: Sequence[tuple[str, str]] = ()
+    edges: Sequence[tuple[str, str, str]] = ()
+
+
 def make_fact(
     content: str,
     *,
@@ -109,11 +117,11 @@ def make_fact(
     kind: MemoryKind = MemoryKind.FACT,
     shelf_life: MemoryShelfLife = MemoryShelfLife.DURABLE,
     importance: float = 0.6,
-    entities: list[tuple[str, str]] | None = None,
-    edges: list[tuple[str, str, str]] | None = None,
+    graph: FactGraph | None = None,
     **kwargs: Any,
 ) -> ExtractedFact:
     """Build an ExtractedFact the way the extraction LLM would emit it."""
+    graph = graph or FactGraph()
     return ExtractedFact(
         content=content,
         kind=kind,
@@ -122,11 +130,11 @@ def make_fact(
         importance=importance,
         entities=[
             ExtractedEntity(name=name, entity_type=MemoryEntityType(entity_type))
-            for name, entity_type in (entities or [])
+            for name, entity_type in graph.entities
         ],
         edges=[
             ExtractedEdge(source=source, relationship=relationship, target=target)
-            for source, relationship, target in (edges or [])
+            for source, relationship, target in graph.edges
         ],
         **kwargs,
     )

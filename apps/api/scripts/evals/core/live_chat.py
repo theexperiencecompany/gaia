@@ -45,6 +45,7 @@ from shared.py.conversation_wire import (
     ReplyDeltaFrame,
     ReplyItem,
     ReplyOutcome,
+    TimelineDelta,
     ToolDataEntry,
 )
 
@@ -260,6 +261,8 @@ class TurnReader:
                     self._delta_cards.setdefault(_card_key(card), card)
             case FollowUpsDelta(follow_up_actions=actions):
                 self._turn.follow_up_actions = list(actions)
+            case TimelineDelta():
+                pass
 
     def _work_approvals(self, item: WorkItem) -> None:
         for asked in item.asking:

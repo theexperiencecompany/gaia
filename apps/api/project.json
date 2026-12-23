@@ -46,10 +46,12 @@
       "{projectRoot}/app/services/workflow/playbook/__init__.py",
       "{projectRoot}/app/services/workflow/playbook/placeholders.py",
       "{projectRoot}/app/utils/__init__.py",
+      "{projectRoot}/app/utils/callables.py",
       "{projectRoot}/app/utils/cron_utils.py",
       "{projectRoot}/app/utils/email_utils.py",
       "{projectRoot}/app/utils/errors.py",
       "{projectRoot}/app/utils/exceptions.py",
+      "{projectRoot}/app/utils/narrowing.py",
       "{projectRoot}/app/utils/prometheus_registry.py",
       "{projectRoot}/app/utils/schedule.py",
       "{projectRoot}/app/utils/timezone.py",
@@ -212,7 +214,7 @@
     "type-check": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "uv run --project apps/api --frozen --group backend --group dev mypy apps/api/app --ignore-missing-imports"
+        "command": "uv run --project apps/api --frozen --group backend --group dev ty check --output-format concise apps/api"
       },
       "cache": true,
       "inputs": [
@@ -228,7 +230,7 @@
       "metadata": {
         "ci": {
           "job": "lint-python",
-          "check": "mypy-api",
+          "check": "types-api",
           "area": "python"
         }
       }

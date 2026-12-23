@@ -1,3 +1,6 @@
+from typing import override
+
+
 class FetchError(Exception):
     """Exception raised for errors during web fetching operations."""
 
@@ -9,6 +12,7 @@ class FetchError(Exception):
         self.url = url
         super().__init__(self.message)
 
+    @override
     def __str__(self) -> str:
         """Enhanced string representation with additional context if available."""
         base_message = self.message
@@ -39,7 +43,9 @@ class ProviderNotConfiguredError(ConfigurationError):
 class TriggerRegistrationError(Exception):
     """Raised when trigger registration fails."""
 
-    def __init__(self, message: str, trigger_name: str, partial_ids: list[str] | None = None):
+    def __init__(
+        self, message: str, trigger_name: str, partial_ids: list[str] | None = None
+    ) -> None:
         super().__init__(message)
         self.trigger_name = trigger_name
         self.partial_ids = partial_ids or []

@@ -23,7 +23,7 @@ from app.services.image_utils import (
     ImageGenerationNotConfiguredError,
 )
 from shared.py.conversation_wire import ImageData
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 # ---------------------------------------------------------------------------
 # generate_public_id
@@ -260,7 +260,7 @@ class TestImageToTextEndpoint:
 
         assert result.response == "A photo of a cat"
         # The vision call is billed to whoever uploaded the image.
-        assert convert.await_args.args == (mock_file, "Describe this image", "user-1")
+        assert last_await(convert).args == (mock_file, "Describe this image", "user-1")
 
     async def test_no_vision_provider_is_a_503_naming_the_fix(self):
         with patch(

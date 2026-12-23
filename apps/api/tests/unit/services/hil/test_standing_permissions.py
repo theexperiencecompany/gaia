@@ -10,6 +10,7 @@ from app.constants import hil as hil_constants
 from app.models import hil_models
 from app.services.hil import standing_permissions
 from app.utils.errors import AppError
+from tests.helpers import last_await
 
 pytestmark = pytest.mark.unit
 
@@ -142,8 +143,8 @@ class TestGranting:
                 active_todo_id="todo-outreach",
             )
 
-        stored = add.await_args.args[1]
-        assert add.await_args.args[0] == USER
+        stored = last_await(add).args[1]
+        assert last_await(add).args[0] == USER
         assert (stored.scope, stored.todo_id, stored.integration) == (
             TASK,
             "todo-outreach",
@@ -181,7 +182,7 @@ class TestGranting:
                 active_todo_id="todo-outreach",
             )
 
-        assert add.await_args.args[1].todo_id is None
+        assert last_await(add).args[1].todo_id is None
 
     async def test_a_grant_for_a_tool_that_always_asks_is_refused(self) -> None:
         with (

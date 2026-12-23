@@ -81,7 +81,12 @@ from app.workers.tasks.workflow_tasks import execute_workflow_by_id
 from shared.py.conversation_wire import ReplyOutcome
 from tests.e2e._harness.graph_run import asked
 from tests.e2e.conftest import build_gaia_test_graph
-from tests.helpers import BindableToolsFakeModel, ensure_postgres_conversation, users_get
+from tests.helpers import (
+    BindableToolsFakeModel,
+    ensure_postgres_conversation,
+    last_await,
+    users_get,
+)
 from tests.unit.services.conversation.log_helpers import EMPTY
 
 
@@ -474,7 +479,7 @@ class TestWorkflowExecution:
             f"reject_unbound_tools rejected it: {spawn_results[0].text!r}"
         )
         assert "Inbox summarized." in spawn_results[0].text
-        assert delegated.await_args.args[0].task == "summarize the inbox"
+        assert last_await(delegated).args[0].task == "summarize the inbox"
 
 
 class _StoredRuns:

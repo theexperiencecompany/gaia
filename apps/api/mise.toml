@@ -43,12 +43,8 @@ run = "nx format api"
 description = "Check code formatting (via Nx with caching)"
 run = "nx format:check api"
 
-[tasks.mypy]
-description = "Run mypy type checker (via Nx with caching)"
-run = "nx type-check api"
-
 [tasks."type-check"]
-description = "Run mypy type checker (via Nx with caching)"
+description = "Run ty, the type checker (via Nx with caching)"
 run = "nx type-check api"
 
 [tasks.schema]
@@ -72,7 +68,7 @@ description = "Detect secrets in codebase"
 run = "uvx detect-secrets scan --all-files"
 
 [tasks.precommit]
-description = "Run all prek checks (ruff, mypy, bandit, pip-audit, detect-secrets)"
+description = "Run all prek checks (ruff, ty, bandit, pip-audit, detect-secrets)"
 run = "prek run --all-files"
 
 [tasks."precommit:ruff"]
@@ -107,9 +103,9 @@ run = "prek run check-ast"
 description = "Run bandit security scanner (prek hook)"
 run = "prek run bandit"
 
-[tasks."precommit:mypy"]
-description = "Run mypy type checker (prek hook)"
-run = "prek run mypy"
+[tasks."precommit:types"]
+description = "Run ty, the type checker (prek hook)"
+run = "prek run gaia-types"
 
 [tasks."precommit:pip-audit"]
 description = "Audit pip packages (prek hook)"

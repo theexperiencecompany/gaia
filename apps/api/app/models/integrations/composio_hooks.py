@@ -7,6 +7,7 @@ every hook reads attributes instead of guessing keys.
 """
 
 from collections.abc import Callable
+from typing import cast, override
 
 from pydantic import (
     BaseModel,
@@ -109,6 +110,7 @@ class JsonSchemaNode(BaseModel):
             node._key_order = [str(key) for key in value]
         return node
 
+    @override
     def __setattr__(self, name: str, value: object) -> None:
         super().__setattr__(name, value)
         if not name.startswith("_") and name not in self._key_order:
@@ -116,7 +118,7 @@ class JsonSchemaNode(BaseModel):
 
     @model_serializer(mode="wrap")
     def _dump_in_key_order(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
-        dumped: dict[str, object] = handler(self)
+        dumped = cast("dict[str, object]", handler(self))
         ordered = {key: dumped[key] for key in self._key_order if key in dumped}
         return {**ordered, **dumped}
 
@@ -133,4 +135,4 @@ class JsonSchemaNode(BaseModel):
 
     def as_schema(self) -> dict[str, object]:
         """Return the node as the JSON-schema dict Composio's Tool.input_parameters holds."""
-        return self.model_dump(exclude_unset=True)
+        return cast("dict[str, object]", self.model_dump(exclude_unset=True))

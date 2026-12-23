@@ -22,6 +22,7 @@ from app.services.integrations.marketplace import (
     get_all_integrations,
     get_integration_details,
 )
+from tests.helpers import present
 
 MODULE = "app.services.integrations.marketplace"
 
@@ -327,7 +328,7 @@ class TestGetIntegrationDetails:
 
             result = await get_integration_details("gmail")
 
-        assert result.creator == {"name": "Creator", "picture": "https://pic.com"}
+        assert present(result).creator == {"name": "Creator", "picture": "https://pic.com"}
 
     @pytest.mark.asyncio
     @patch(f"{MODULE}.user_repository")

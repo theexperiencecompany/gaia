@@ -1375,3 +1375,9 @@ def test_a_work_item_reads_the_messages_it_answers_beside_it_for_its_retry_targe
     work = WorkStarted(id="work:t2", task_id="t2", cause_through=1, answers=("u1",), joins="t1")
 
     assert needed_beside([logged(2, work)]) == (["u1", "work:t1"], [])
+
+
+def test_a_continuation_of_a_task_that_never_started_is_its_own_root() -> None:
+    started = {"b": WorkStarted(id="work:b", task_id="b", cause_through=1, continues="a")}
+
+    assert work_root(started, "b") == "b"

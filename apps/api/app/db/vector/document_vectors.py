@@ -77,7 +77,7 @@ async def search_documents(
 
 
 @unit_of_work
-async def _hits(statement: Select[tuple[str, int]]) -> list[DocumentHit]:
+async def _hits(statement: Select[tuple[str, int | None]]) -> list[DocumentHit]:
     """Run the nearest-chunks read as a transaction of its own, after the slow query embedding."""
     rows = (await current_unit().execute(statement)).all()
     return [DocumentHit(file_id, page_number) for file_id, page_number in rows]

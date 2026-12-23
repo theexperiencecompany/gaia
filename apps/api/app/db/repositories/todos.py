@@ -10,7 +10,7 @@ repair (replace_note_fields with touch=False). SQL builders live in todo_sql.py.
 
 from collections.abc import Collection, Mapping, Sequence
 from datetime import date, datetime, timedelta
-from typing import ClassVar, Literal
+from typing import ClassVar, Literal, override
 
 from pydantic import BaseModel, TypeAdapter
 from sqlalchemy import (
@@ -201,6 +201,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
 
     # ------------------------------------------------------------- row <-> document mapping
 
+    @override
     def _document_columns(self) -> list[ColumnElement[object]]:
         return [
             *super()._document_columns(),
@@ -219,6 +220,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             ),
         ]
 
+    @override
     def _to_model(self, row: RowMapping) -> TodoDocument:
         fields: dict[str, object] = {
             name: row[name]
@@ -232,6 +234,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         fields[_INBOX_DESK] = _inbox_desk(row)
         return TodoDocument.model_validate(fields)
 
+    @override
     def _row_values(self, doc: TodoDocument) -> dict[str, object]:
         values = super()._row_values(doc)
         ref = doc.external_ref
@@ -241,6 +244,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             values["external_ref_account"] = ref.account
         return values
 
+    @override
     def _insert_values(self, doc: TodoDocument) -> dict[str, object]:
         values = super()._insert_values(doc)
         if values.get(_ACTIVITY_AT) is None:
@@ -253,15 +257,18 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             values["paused_at"] = func.now()
         return values
 
+    @override
     def _set_values(self, update: BaseModel) -> dict[str, object]:
         return _facts_in_step(super()._set_values(update))
 
+    @override
     def _update_statement(self, update: BaseModel, *where: ColumnElement[bool]) -> Update:
         return super()._update_statement(update, *where).values(activity_at=func.now())
 
     # ------------------------------------------------------------- write primitives
 
     @unit_of_work
+    @override
     async def create(self, doc: TodoDocument) -> TodoDocument:
         """Insert the todo, then its subtasks, watches and desk progress, in one unit."""
         desk = doc.inbox_desk
@@ -396,6 +403,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         await self._after_write(refreshed, [])
         return refreshed
 
+    @override
     async def _update_one(
         self, update: BaseModel, *where: ColumnElement[bool]
     ) -> TodoDocument | None:
@@ -641,7 +649,9 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
     ) -> ThreadActivity:
         """Return how many of the user's todos about one kind of outside object opened and closed on each day."""
 
-        async def per_day_of(moment: SQLColumnExpression[datetime]) -> list[int]:
+        async def per_day_of(
+            moment: SQLColumnExpression[datetime] | SQLColumnExpression[datetime | None],
+        ) -> list[int]:
             # no mutate: a label name; rows are read by the label object
             day = day_of(moment, day_starts).label("day")  # pragma: no mutate
             # no mutate: a label name; rows are read by the label object

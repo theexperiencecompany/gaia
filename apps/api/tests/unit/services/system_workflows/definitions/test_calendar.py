@@ -12,6 +12,7 @@ import pytest
 from app.models.workflow_models import CreateWorkflowRequest, TriggerType
 from app.services.system_workflows.definitions import SYSTEM_WORKFLOWS_BY_INTEGRATION
 from app.services.system_workflows.definitions.calendar import CALENDAR_SYSTEM_WORKFLOWS
+from tests.helpers import present
 
 
 def _built(key: str) -> CreateWorkflowRequest:
@@ -49,7 +50,7 @@ class TestCalendarSystemWorkflows:
         )
 
     def test_a_fresh_build_mints_new_step_ids_so_two_users_never_share_one(self) -> None:
-        first = [step.id for step in _built("calendar:meeting_prep").steps]
-        second = [step.id for step in _built("calendar:meeting_prep").steps]
+        first = [step.id for step in present(_built("calendar:meeting_prep").steps)]
+        second = [step.id for step in present(_built("calendar:meeting_prep").steps)]
 
         assert set(first).isdisjoint(second)

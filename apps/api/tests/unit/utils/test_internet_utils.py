@@ -12,6 +12,7 @@ from app.utils.internet_utils import (
     fetch_url_metadata,
     scrape_url_metadata,
 )
+from tests.helpers import last_await, unchecked
 
 _SCRAPED = URLResponse(
     title="Scraped Title",
@@ -471,7 +472,7 @@ class TestFetchUrlMetadata:
         result = await fetch_url_metadata("https://example.com")
 
         mock_scrape.assert_awaited_once_with("https://example.com", hop_allowed=None)
-        stored = mock_repo.store_if_absent.await_args.args[0]
+        stored = last_await(mock_repo.store_if_absent).args[0]
         assert isinstance(stored, SearchUrlDocument)
         assert stored.url == "https://example.com" and stored.title == "Scraped Title"
         # The cached value stays the plain dict the frontend contract expects.
@@ -503,7 +504,7 @@ class TestFetchUrlMetadata:
     async def test_none_url_raises_http_exception(self) -> None:
         """None URL raises HTTPException."""
         with pytest.raises(Exception) as exc_info:
-            await fetch_url_metadata(None)
+            await fetch_url_metadata(unchecked(None))
 
         from fastapi import HTTPException
 

@@ -8,7 +8,7 @@ instead of silently making them lie.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -47,6 +47,7 @@ from app.models.execute_models import ToolEffect
 from app.override.langgraph_bigtool.utils import State
 from app.services.hil.utils import GatedCall
 from shared.py.wide_events import log
+from tests.helpers import unchecked
 
 
 def _warnings(message: str) -> list[dict[str, Any]]:
@@ -57,7 +58,12 @@ def _warnings(message: str) -> list[dict[str, Any]]:
 
 def _runtime(config: Any) -> ToolRuntime:
     return ToolRuntime(
-        state={}, context=None, config=config, stream_writer=None, tool_call_id=None, store=None
+        state={},
+        context=None,
+        config=config,
+        stream_writer=lambda _chunk: None,
+        tool_call_id=None,
+        store=None,
     )
 
 
@@ -109,7 +115,7 @@ async def _run(mw: LoopGuardMiddleware, times: int, **kwargs: Any) -> list[ToolM
 
 
 @contextmanager
-def _captured_warnings() -> Iterator[list[tuple[str, dict[str, Any]]]]:
+def _captured_warnings() -> Generator[list[tuple[str, dict[str, Any]]]]:
     """Capture the guard's wide-event warnings as (message, kwargs) pairs."""
     warnings: list[tuple[str, dict[str, Any]]] = []
 
@@ -391,7 +397,7 @@ async def test_run_key_survives_a_request_without_a_runtime() -> None:
         tool_call={"name": "search", "args": {}, "id": "call-1"},
         tool=None,
         state={},
-        runtime=None,
+        runtime=unchecked(None),  # the case under test
     )
     assert LoopGuardMiddleware._run_key(runtime_configurable(request)) == (
         _UNKNOWN_RUN,
@@ -1220,9 +1226,7 @@ async def test_read_fingerprint_needs_a_string_path() -> None:
         patch("app.agents.middleware.loop_guard.resolve_user_file") as resolve,
         patch("app.agents.middleware.loop_guard.log") as mock_log,
     ):
-        result = await LoopGuardMiddleware._read_fingerprint(
-            cast(AgentConfigurable, {"user_id": "u1"}), {"path": 123}
-        )
+        result = await LoopGuardMiddleware._read_fingerprint({"user_id": "u1"}, {"path": 123})
     assert result is None
     resolve.assert_not_awaited()
     mock_log.warning.assert_not_called()
@@ -1230,9 +1234,7 @@ async def test_read_fingerprint_needs_a_string_path() -> None:
 
 async def test_read_fingerprint_needs_a_user() -> None:
     with patch("app.agents.middleware.loop_guard.resolve_user_file") as resolve:
-        result = await LoopGuardMiddleware._read_fingerprint(
-            cast(AgentConfigurable, {}), {"path": "/workspace/x/canvas.md"}
-        )
+        result = await LoopGuardMiddleware._read_fingerprint({}, {"path": "/workspace/x/canvas.md"})
     assert result is None
     resolve.assert_not_awaited()
 
@@ -1392,7 +1394,7 @@ async def test_a_retrieval_whose_latest_run_failed_runs_again(
 
 
 def _retrieval_state(*messages: Any) -> State:
-    return cast(State, {"messages": list(messages)})
+    return {"messages": list(messages)}
 
 
 def _retrieve_call(call_id: str, query: str) -> AIMessage:

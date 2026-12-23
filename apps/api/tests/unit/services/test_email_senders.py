@@ -24,7 +24,7 @@ from app.services.email.senders import (
     send_workflows_paused_email,
 )
 from app.services.providers.provider_credentials_service import ProviderConfig
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 SENDER_USER_ID = "507f1f77bcf86cd799439011"
 
@@ -397,8 +397,8 @@ class TestTheWeeklyWindowIsClaimedNotJustRead:
             before = datetime.now(UTC)
             await send_limit_reached_email("user-1", "chat_messages")
 
-        assert claim.await_args.args == ("user-1",)
-        stale_before = claim.await_args.kwargs["stale_before"]
+        assert last_await(claim).args == ("user-1",)
+        stale_before = last_await(claim).kwargs["stale_before"]
         # Exactly one window in the PAST, not the future.
         assert before - LIMIT_EMAIL_WINDOW - timedelta(seconds=5) <= stale_before
         assert stale_before <= datetime.now(UTC) - LIMIT_EMAIL_WINDOW

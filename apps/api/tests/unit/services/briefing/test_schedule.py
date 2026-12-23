@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, call
 import pytest
 from tests.brief_schedule_helpers import NO_BRIEFS, WEEKLY_ONLY, daily_brief, weekly_brief
 from tests.factories import make_user_id
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 import time_machine
 
 from app.constants.briefing import (
@@ -202,7 +202,7 @@ class TestResyncBriefingSchedules:
             USER_ID, (DAILY_BRIEFING_WORKFLOW_KEY, WEEKLY_DIGEST_WORKFLOW_KEY)
         )
         assert _moves(seams.update) == {"wf-daily_briefing": (_slot("10 * * *"), _TZ, _TODAY_START)}
-        assert seams.update.await_args.args[2] == USER_ID
+        assert last_await(seams.update).args[2] == USER_ID
 
     async def test_a_new_timezone_moves_both_briefs_onto_it(self, seams: Seams) -> None:
         await schedule.resync_briefing_schedules(
@@ -301,7 +301,7 @@ class TestTheScheduleSwitchesTheBriefs:
         )
 
         assert _switched(seams.deactivate) == ["wf-daily_briefing"]
-        assert seams.deactivate.await_args.args[1] == USER_ID
+        assert last_await(seams.deactivate).args[1] == USER_ID
         seams.activate.assert_not_awaited()
 
     async def test_off_switches_off_both_briefs(self, seams: Seams) -> None:

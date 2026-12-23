@@ -119,7 +119,7 @@ class LLMCallDocument(StoredDocument):
     #: no-op; present only on rebuilt rows, so analysis can exclude them.
     backfill_key: str | None = None
 
-    @computed_field  # type: ignore[prop-decorator]  # pydantic’s computed_field over @property trips mypy’s prop-decorator check
+    @computed_field
     @property
     def status(self) -> CallStatus:
         """How the call ended: an error exactly when it carries an error family."""

@@ -14,8 +14,10 @@ leaves its stamp absent, which is what the recovery sweep selects on.
 
 import asyncio
 from datetime import UTC, datetime, timedelta
+from typing import cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from arq.connections import ArqRedis
 import pytest
 
 from app.constants.email import WELCOME_EMAIL_RESEND_WINDOW, SignupDelivery
@@ -109,9 +111,10 @@ class TestEnqueueSignupEmails:
     async def test_a_second_enqueue_for_the_same_user_is_a_no_op(self):
         """The deterministic job id must stop a later sweep or retried callback from producing a second job."""
         pool = _DedupingPool()
+        queue = cast(ArqRedis, pool)  # only enqueue_job is used
 
-        first = await enqueue_signup_emails(pool, USER_ID)
-        second = await enqueue_signup_emails(pool, USER_ID)
+        first = await enqueue_signup_emails(queue, USER_ID)
+        second = await enqueue_signup_emails(queue, USER_ID)
 
         assert first is not None
         assert second is None
@@ -119,9 +122,10 @@ class TestEnqueueSignupEmails:
 
     async def test_a_different_user_gets_its_own_job(self):
         pool = _DedupingPool()
+        queue = cast(ArqRedis, pool)  # only enqueue_job is used
 
-        await enqueue_signup_emails(pool, USER_ID)
-        await enqueue_signup_emails(pool, OTHER_USER_ID)
+        await enqueue_signup_emails(queue, USER_ID)
+        await enqueue_signup_emails(queue, OTHER_USER_ID)
 
         assert pool.job_ids == [
             signup_email_job_id(USER_ID),

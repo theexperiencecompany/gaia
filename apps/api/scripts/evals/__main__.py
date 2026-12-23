@@ -7,6 +7,7 @@ import asyncio
 from collections.abc import Callable, Mapping
 from enum import StrEnum
 from importlib import import_module
+from io import TextIOWrapper
 import os
 import sys
 from typing import Final
@@ -29,6 +30,7 @@ from .core.runner import SUITE_REGISTRY
 from .core.seed import seed
 from .core.sweep import plan, render
 
+assert isinstance(sys.stdout, TextIOWrapper)
 sys.stdout.reconfigure(line_buffering=True)
 
 

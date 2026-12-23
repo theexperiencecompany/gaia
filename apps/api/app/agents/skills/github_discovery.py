@@ -11,6 +11,7 @@ Based on Vercel skills CLI patterns (https://github.com/vercel-labs/skills)
 
 import asyncio
 from dataclasses import dataclass
+from typing import cast
 
 import httpx
 
@@ -69,7 +70,7 @@ async def _fetch_git_tree(
             return [], branch
 
         resp.raise_for_status()
-        data: GitHubTree = resp.json()
+        data: GitHubTree = cast("GitHubTree", resp.json())
 
         # Handle truncated trees (very large repos)
         check_tree_truncated(data, owner, repo)

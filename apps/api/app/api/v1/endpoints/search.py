@@ -7,6 +7,7 @@ This module contains routes related to search functionality and URL metadata fet
 import asyncio
 from collections.abc import Awaitable
 import re
+from typing import cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
@@ -87,7 +88,7 @@ async def search_messages_endpoint(
 def extract_emails(text: str) -> list[str]:
     """Extract every email address appearing in ``text``."""
     email_pattern = r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}"
-    return re.findall(email_pattern, text)
+    return cast("list[str]", re.findall(email_pattern, text))
 
 
 @router.get("/search/email", response_model=EmailSearchResponse)
@@ -133,8 +134,8 @@ async def search_email_endpoint(
     response_model=MultiURLResponse,
     status_code=status.HTTP_200_OK,
 )
-@limiter.limit("100/minute")
-@limiter.limit("500/hour")
+@limiter.route("100/minute")
+@limiter.route("500/hour")
 async def fetch_url_metadata_endpoint(
     request: Request,  # noqa: ARG001 -- slowapi requires request in the handler signature
     data: URLRequest,

@@ -14,7 +14,7 @@ from collections.abc import Collection, Mapping, Sequence
 import copy
 from dataclasses import dataclass, field
 import re
-from typing import Annotated
+from typing import Annotated, cast
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError
 
@@ -44,6 +44,7 @@ from app.services.workflow.playbook.time_layouts import (
     time_slot_layout,
 )
 from app.utils.json_args import decode_json_container
+from app.utils.narrowing import is_json_array, is_json_object, is_str_mapping
 
 #: Most keys a result shape lists per object, and how deep it goes.
 _SHAPE_MAX_KEYS = 15
@@ -127,7 +128,7 @@ def render_record(entries: Sequence[RecordEntry]) -> list[dict[str, object]]:
 
 def result_shape(value: object, depth: int = 0) -> object:
     """Return a result's structure: keys, list lengths and value types, without the values."""
-    if isinstance(value, Mapping):
+    if is_str_mapping(value):
         if depth >= _SHAPE_MAX_DEPTH:
             return f"object with {len(value)} keys"
         keys = list(value)
@@ -539,7 +540,10 @@ def _time_slot(
 
 
 def _time_slot_value(placeholder: str, layout: str) -> dict[str, object]:
-    return TimeSlot.model_validate({TIME_KEY: placeholder, "format": layout}).model_dump()
+    return cast(
+        "dict[str, object]",
+        TimeSlot.model_validate({TIME_KEY: placeholder, "format": layout}).model_dump(),
+    )
 
 
 _INDEX = re.compile(r"\d+")
@@ -578,9 +582,9 @@ def _locate(args: dict[str, object], path: str) -> _ArgSlot | None:
 
 def _slot_in(node: object, part: str) -> _ArgSlot | None:
     """Return the slot part names in node: a key of a mapping, or an index within a list."""
-    if isinstance(node, dict):
+    if is_json_object(node):
         return _ArgSlot(container=node, key=part) if part in node else None
-    if isinstance(node, list) and _INDEX.fullmatch(part) and int(part) < len(node):
+    if is_json_array(node) and _INDEX.fullmatch(part) and int(part) < len(node):
         return _ArgSlot(container=node, key=part)
     return None
 

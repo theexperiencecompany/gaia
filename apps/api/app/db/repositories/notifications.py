@@ -8,6 +8,7 @@ back into the document in the statement that reads it.
 """
 
 from datetime import UTC, datetime
+from typing import cast, override
 
 from pydantic_core import to_jsonable_python
 from sqlalchemy import (
@@ -29,6 +30,7 @@ from app.constants.notifications import DeliveryChannelType
 from app.db.repositories.errors import RepositoryError
 from app.db.repositories.postgres_base import DESCENDING, PostgresRepository
 from app.db.tables.notifications import NotificationChannelRow, NotificationRow
+from app.db.typed_sql import typed_sql
 from app.db.unit_of_work import unit_of_work
 from app.models.notification.details_models import NotificationDetails
 from app.models.notification.notification_models import (
@@ -91,7 +93,7 @@ def _channels_subquery() -> ColumnElement[object]:
         "skipped",
         _Channel.skipped,
     )
-    return (
+    return typed_sql(
         select(func.jsonb_agg(channel))
         .where(_Channel.notification_id == _OUTER_NOTIFICATION_ID)
         .scalar_subquery()
@@ -103,7 +105,7 @@ def _details_values(details: NotificationDetails | None) -> dict[str, object]:
     """Return the details JSON and the keyed column each id it names is stored in."""
     if details is None:
         return {"request_details": null()}
-    stored: dict[str, object] = to_jsonable_python(details)
+    stored = cast("dict[str, object]", to_jsonable_python(details))
     named = {field: stored[field] for field in _DETAIL_REFERENCE_COLUMNS if field in stored}
     return {
         "request_details": {**stored, **dict.fromkeys(named)},
@@ -113,7 +115,7 @@ def _details_values(details: NotificationDetails | None) -> dict[str, object]:
 
 def _details_of(row: RowMapping) -> dict[str, object] | None:
     """Return the stored details with each id read back from its keyed column."""
-    stored: dict[str, object] | None = row[_COLUMNS.request_details]
+    stored = cast("dict[str, object] | None", row[_COLUMNS.request_details])
     if stored is None:
         return None
     return {
@@ -175,6 +177,7 @@ class NotificationRepository(PostgresRepository[NotificationRecord, Notification
     identity_field = "notification_id"
     composed_fields = frozenset({_ID, _CHANNELS, _REQUEST})
 
+    @override
     def _document_columns(self) -> list[ColumnElement[object]]:
         return [
             *super()._document_columns(),
@@ -184,6 +187,7 @@ class NotificationRepository(PostgresRepository[NotificationRecord, Notification
             _channels_subquery(),
         ]
 
+    @override
     def _to_model(self, row: RowMapping) -> NotificationRecord:
         fields: dict[str, object] = {
             name: row[name]
@@ -206,6 +210,7 @@ class NotificationRepository(PostgresRepository[NotificationRecord, Notification
         )
         return NotificationRecord.model_validate(fields)
 
+    @override
     def _row_values(self, doc: NotificationRecord) -> dict[str, object]:
         return {
             **self._dump(doc),
@@ -232,6 +237,7 @@ class NotificationRepository(PostgresRepository[NotificationRecord, Notification
             )
 
     @unit_of_work
+    @override
     async def _insert(self, doc: NotificationRecord) -> NotificationRecord:
         await super()._insert(doc)
         await self._insert_channels(doc.id, doc.channels)

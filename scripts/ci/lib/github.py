@@ -22,7 +22,7 @@ import shutil
 import subprocess
 import sys
 import time
-from typing import TypeVar
+from typing import TypeVar, cast
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -82,7 +82,7 @@ def _objects(items: list[object], where: str) -> list[Json]:
     for item in items:
         if not isinstance(item, dict):
             raise GitHubError(f"{where} holds a {type(item).__name__}, not an object")
-        out.append(item)
+        out.append(cast("Json", item))
     return out
 
 
@@ -174,7 +174,7 @@ class GitHub:
             try:
                 req = self._request(method, url, body)
                 with urllib.request.urlopen(req, timeout=self.timeout) as resp:  # noqa: S310 — scheme checked in _url
-                    return resp.read(), resp.headers.get("Link", "")
+                    return cast("bytes", resp.read()), cast("str", resp.headers.get("Link", ""))
             except urllib.error.HTTPError as err:
                 detail = err.read().decode(errors="replace")[:ERROR_BODY_CHARS]
                 failure = f"HTTP {err.code}: {detail}"
@@ -219,7 +219,7 @@ class GitHub:
         doc = _decode(raw, path)
         if not isinstance(doc, list):
             raise GitHubError(f"GET {path} returned a {type(doc).__name__}, not an array")
-        return _objects(doc, f"GET {path}")
+        return _objects(cast("list[object]", doc), f"GET {path}")
 
     def get_bytes(self, path: str) -> bytes:
         return self.send("GET", path)[0]
@@ -242,7 +242,7 @@ class GitHub:
             raw, link = self.send("GET", url)
             yield from records(_decode_object(raw, url), key)
             match = LINK_NEXT.search(link)
-            url = match.group(1) if match else None
+            url = cast("str", match.group(1)) if match else None
 
     def collect(self, path: str, key: str) -> list[Json]:
         """Collect every record under key across all pages."""
@@ -261,4 +261,4 @@ def _decode_object(raw: bytes, path: str) -> Json:
     doc = _decode(raw, path)
     if not isinstance(doc, dict):
         raise GitHubError(f"GET {path} returned a {type(doc).__name__}, not an object")
-    return doc
+    return cast("Json", doc)

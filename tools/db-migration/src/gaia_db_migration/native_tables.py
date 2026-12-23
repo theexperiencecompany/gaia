@@ -7,6 +7,7 @@ key column, cast to the column's own type, so the primary key's index serves eve
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import LiteralString, cast
 
 from psycopg import AsyncConnection, sql
 from psycopg.rows import TupleRow
@@ -47,7 +48,8 @@ class Shape:
 
     table: str
     key: tuple[str, ...]
-    key_types: tuple[str, ...]
+    #: Type names as format_type prints them, so they are safe to splice into SQL.
+    key_types: tuple[LiteralString, ...]
     columns: tuple[str, ...]
     identity: frozenset[str]
 
@@ -80,7 +82,7 @@ async def shape_of(connection: Connection, table: str) -> Shape:
     return Shape(
         table=table,
         key=tuple(str(name) for name, _ in keys),
-        key_types=tuple(str(type_) for _, type_ in keys),
+        key_types=tuple(cast("LiteralString", type_) for _, type_ in keys),
         columns=tuple(str(name) for name, _ in columns),
         identity=frozenset(str(name) for name, is_identity in columns if is_identity),
     )

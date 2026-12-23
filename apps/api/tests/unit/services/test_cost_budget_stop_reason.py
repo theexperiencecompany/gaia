@@ -47,6 +47,7 @@ from app.services.cost_budget import (
 )
 from app.services.payments.payment_service import payment_service
 from shared.py.wide_events import log
+from tests.helpers import disconnect_pool
 
 USER = "u-wall"
 REQUEST = "root-req-wall"
@@ -58,7 +59,7 @@ async def fake_redis() -> AsyncIterator[fakeredis.aioredis.FakeRedis]:
     with patch.object(redis_cache, "redis", client):
         yield client
     await client.flushall()
-    await client.connection_pool.disconnect()
+    await disconnect_pool(client)
 
 
 async def _spend(amount: float) -> None:

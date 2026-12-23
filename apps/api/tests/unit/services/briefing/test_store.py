@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock
 import pytest
 from tests.briefing_factories import make_briefing_payload
 from tests.factories import make_user_id
+from tests.helpers import last_await
 
 from app.config.settings import settings
 from app.constants.briefing import BriefingKind
@@ -68,9 +69,9 @@ class TestStoreBrief:
         seams["attach_link"].assert_awaited_once_with(
             USER_ID, RecordTarget(type=ShortLinkTargetType.BRIEFING, id=_BRIEF_ID)
         )
-        assert seams["render_edition_png"].await_args.args == (payload, _LINK_URL)
+        assert last_await(seams["render_edition_png"]).args == (payload, _LINK_URL)
         seams["store_edition"].assert_awaited_once_with(USER_ID, _BRIEF_ID, b"png")
-        [brief] = seams["upsert_briefing"].await_args.args
+        [brief] = last_await(seams["upsert_briefing"]).args
         assert (brief.id, brief.user_id, brief.date, brief.kind) == (
             _BRIEF_ID,
             USER_ID,
@@ -129,7 +130,7 @@ class TestStoreBrief:
             USER_ID, _DATE, BriefingKind.WEEKLY, make_briefing_payload(date=_DATE), _PLAN
         )
 
-        assert seams["upsert_briefing"].await_args.args[0].edition == EditionRender(
+        assert last_await(seams["upsert_briefing"]).args[0].edition == EditionRender(
             key="edition-key"
         )
 
@@ -145,7 +146,7 @@ class TestStoreNote:
 
         stored = await store.store_note(USER_ID, _DATE, BriefingKind.WEEKLY, payload, _PLAN)
 
-        [brief] = seams["upsert_briefing"].await_args.args
+        [brief] = last_await(seams["upsert_briefing"]).args
         assert (brief.id, brief.kind, brief.payload) == (_BRIEF_ID, "weekly", payload)
         assert (brief.edition, brief.delivery) == (None, _PLAN)
         seams["attach_link"].assert_not_awaited()

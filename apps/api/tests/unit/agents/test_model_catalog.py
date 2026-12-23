@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.agents.llm.model_catalog import OpenRouterModelCatalog
 from app.constants.llm import OPENROUTER_MODEL_CATALOG_TTL_SECONDS
+from tests.helpers import present
 
 CATALOG = "app.agents.llm.model_catalog"
 
@@ -107,7 +108,7 @@ class TestAcceptsImages:
         catalog._fetched_at = time.monotonic() - OPENROUTER_MODEL_CATALOG_TTL_SECONDS - 10
         with patch(f"{CATALOG}.httpx.AsyncClient", _httpx_client(error=RuntimeError("down"))):
             assert await catalog.accepts_images(MODEL_VISION) is True
-        assert catalog._models[MODEL_VISION] is True
+        assert present(catalog._models)[MODEL_VISION] is True
 
     async def test_catalog_with_no_models_is_treated_as_a_failure(self) -> None:
         catalog = OpenRouterModelCatalog()

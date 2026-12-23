@@ -5,6 +5,12 @@ description = "One-time MongoDB to Postgres migration tooling: inventory, anonym
 requires-python = ">=3.12"
 dependencies = [
   "gaia",
+  "alembic>=1.20.1",
+  "asyncpg>=0.30.0",
+  "gaia-shared",
+  "psycopg[binary,pool]>=3.3.4",
+  "pydantic>=2.12.3",
+  "sqlalchemy[asyncio]>=2.0.45",
   "pymongo==4.18.3",
   "pyyaml>=6.0.3",
 ]
@@ -19,6 +25,7 @@ anonymise = [
 
 [tool.uv.sources]
 gaia = { workspace = true }
+gaia-shared = { workspace = true }
 
 [project.scripts]
 db-inventory = "gaia_db_migration.inventory:main"

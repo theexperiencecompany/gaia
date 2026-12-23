@@ -10,9 +10,11 @@ step stops the cell until the user approves it, and a user-only step stops it fo
 from __future__ import annotations
 
 import ast
+from collections.abc import Callable
 import json
 import os
 import socket
+from typing import TypedDict, TypeVar, cast
 
 from browser_harness import helpers as _harness
 
@@ -31,6 +33,20 @@ _SHIFT = 8
 #: The holds one page-JavaScript call can meet: a read on a page holding a secret, then its change to the page.
 _HOLDS_PER_CALL = 2
 
+_T = TypeVar("_T")
+
+
+class _Dialog(TypedDict):
+    type: str
+    message: str
+
+
+class _Reply(TypedDict, total=False):
+    """One command's reply in a Gaia.batch."""
+
+    dialog: _Dialog
+    error: dict[str, object]
+
 
 class GaiaRefusal(RuntimeError):
     """A step the browser host stopped: the cell ends here; its message says what happens next."""
@@ -42,7 +58,9 @@ class GaiaRefusal(RuntimeError):
         self.summary = summary
 
 
-def _ask(question: _wire.CheckQuestion | _wire.TypeSecretQuestion | _wire.RefusedQuestion):
+def _ask(
+    question: _wire.CheckQuestion | _wire.TypeSecretQuestion | _wire.RefusedQuestion,
+) -> object:
     """Ask GAIA through the runner and return its answer."""
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
         conn.settimeout(_ANSWER_TIMEOUT_SECONDS)
@@ -54,7 +72,7 @@ def _ask(question: _wire.CheckQuestion | _wire.TypeSecretQuestion | _wire.Refuse
     return json.loads(line)
 
 
-def _refusal(error: BaseException | dict) -> tuple[_wire.RefusalNote, str] | None:
+def _refusal(error: BaseException | dict[str, object]) -> tuple[_wire.RefusalNote, str] | None:
     """The gate's refusal a CDP error carries, with the error's message; None for any other error."""
     if isinstance(error, dict):
         payload = error
@@ -67,7 +85,8 @@ def _refusal(error: BaseException | dict) -> tuple[_wire.RefusalNote, str] | Non
     data = payload.get("data") if isinstance(payload, dict) else None
     if not isinstance(data, str) or _wire.REFUSAL_KEY not in data:
         return None
-    return json.loads(data)[_wire.REFUSAL_KEY], payload.get("message", "")
+    note = cast("dict[str, _wire.RefusalNote]", json.loads(data))[_wire.REFUSAL_KEY]
+    return note, cast("str", payload.get("message", ""))
 
 
 def _stop(note: _wire.RefusalNote, message: str) -> GaiaRefusal:
@@ -76,7 +95,7 @@ def _stop(note: _wire.RefusalNote, message: str) -> GaiaRefusal:
     return GaiaRefusal(note["kind"], note["refusal_id"], note["summary"], message)
 
 
-def _checked(run):
+def _checked(run: Callable[[], _T]) -> _T:
     """Run a page-JavaScript call; each hold the gate puts on it is checked by GAIA and the call sent again once allowed."""
     checks = 0
     while True:
@@ -89,15 +108,18 @@ def _checked(run):
         note, message = refused
         if note["kind"] != _wire.RefusalKind.NEEDS_CHECK or checks == _HOLDS_PER_CALL:
             raise _stop(note, message)
-        answer = _ask(_wire.CheckQuestion(type=_wire.Question.CHECK, refusal_id=note["refusal_id"]))
+        question = _wire.CheckQuestion(type=_wire.Question.CHECK, refusal_id=note["refusal_id"])
+        answer = cast("_wire.CheckAnswer | _wire.AnswerError", _ask(question))
+        if "error" in answer:
+            raise _stop(note, answer["error"])
         if not answer["permitted"]:
             raise _stop(note, message)
         checks += 1
 
 
-def _batch(commands: list[dict]) -> list[dict]:
+def _batch(commands: list[dict[str, object]]) -> list[_Reply]:
     """Send commands as one Gaia.batch on the attached page; raise at the first one stopped or held by a dialog."""
-    replies = _harness.cdp(_wire.BATCH_METHOD, commands=commands)["replies"]
+    replies = cast("list[_Reply]", _harness.cdp(_wire.BATCH_METHOD, commands=commands)["replies"])
     for reply in replies:
         if "dialog" in reply:
             dialog = reply["dialog"]
@@ -114,7 +136,7 @@ def _batch(commands: list[dict]) -> list[dict]:
     return replies
 
 
-def _key(key: str, modifiers: int = 0) -> list[dict]:
+def _key(key: str, modifiers: int = 0) -> list[dict[str, object]]:
     """The key events browser-harness's press_key sends for one key, as batch commands."""
     if key in _harness._KEYS:
         vk, code, text = _harness._KEYS[key]
@@ -139,8 +161,12 @@ def _key(key: str, modifiers: int = 0) -> list[dict]:
     return [{"method": _wire.KEY_METHOD, "params": params} for params in events]
 
 
-def _select_all() -> list[dict]:
-    keys = {"key": "a", "code": "KeyA", "modifiers": _harness._select_all_modifier()}
+def _select_all() -> list[dict[str, object]]:
+    keys: dict[str, object] = {
+        "key": "a",
+        "code": "KeyA",
+        "modifiers": _harness._select_all_modifier(),
+    }
     keys["windowsVirtualKeyCode"] = 65
     return [
         {
@@ -156,19 +182,19 @@ def _object_id(selector: str) -> str | None:
     found = _harness.cdp(
         _wire.EVALUATE_METHOD, expression=f"document.querySelector({json.dumps(selector)})"
     )["result"]
-    return found.get("objectId")
+    return cast("str | None", found.get("objectId"))
 
 
-def cdp(method, session_id=None, **params):
+def cdp(method: str, session_id: str | None = None, **params: object) -> object:
     """Raw CDP; page JavaScript the gate holds is checked by GAIA and sent once more if allowed."""
 
-    def send():
+    def send() -> object:
         return _stock_cdp(method, session_id=session_id, **params)
 
     return _checked(send) if method in _wire.PAGE_JS_METHODS else send()
 
 
-def fill_input(selector, text, clear_first=True, timeout=0.0):
+def fill_input(selector: str, text: str, clear_first: bool = True, timeout: float = 0.0) -> None:
     """Focus the field, clear it and type text as real key events, in one round trip."""
     if timeout > 0 and not _harness.wait_for_element(selector, timeout=timeout):
         raise RuntimeError(f"fill_input: element not found: {selector!r}")
@@ -183,12 +209,12 @@ def fill_input(selector, text, clear_first=True, timeout=0.0):
     _batch(commands)
 
 
-def press_key(key, modifiers=0):
+def press_key(key: str, modifiers: int = 0) -> None:
     """Press one key (Enter, Tab, a character), its events in one round trip."""
     _batch(_key(key, modifiers))
 
 
-def click_at_xy(x, y, button="left", clicks=1):
+def click_at_xy(x: float, y: float, button: str = "left", clicks: int = 1) -> None:
     """Press and release the mouse at (x, y), in one round trip."""
     mouse = {"x": x, "y": y, "button": button, "clickCount": clicks}
     _batch(
@@ -199,19 +225,20 @@ def click_at_xy(x, y, button="left", clicks=1):
     )
 
 
-def type_text(text):
+def type_text(text: str) -> None:
     """Insert text into the focused field."""
     _batch([{"method": _wire.INSERT_TEXT_METHOD, "params": {"text": text}}])
 
 
-def gaia_type_secret(name, selector=None):
+def gaia_type_secret(name: str, selector: str | None = None) -> str:
     """Type the user's secret name into the field (selector) or the focused one; GAIA types it, never this cell."""
     if selector is not None:
         object_id = _object_id(selector)
         if object_id is None:
             raise RuntimeError(f"type_secret: element not found: {selector!r}")
         _batch([{"method": _wire.FOCUS_METHOD, "params": {"objectId": object_id}}])
-    answer = _ask(_wire.TypeSecretQuestion(type=_wire.Question.TYPE_SECRET, name=name))
+    question = _wire.TypeSecretQuestion(type=_wire.Question.TYPE_SECRET, name=name)
+    answer = cast("dict[str, str]", _ask(question))
     if "error" in answer:
         raise RuntimeError(f"type_secret({name!r}): {answer['error']}")
     return f"typed {name} on {answer['typed']}"

@@ -8,7 +8,7 @@ proxy. With no scope — trigger option lookups, background jobs — the primary
 account is resolved, so no call ever lets Composio pick an account itself.
 """
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
 
@@ -27,7 +27,7 @@ _selected_account: ContextVar[ComposioAccountSelection | None] = ContextVar(
 
 
 @contextmanager
-def account_scope(selection: ComposioAccountSelection | None) -> Iterator[None]:
+def account_scope(selection: ComposioAccountSelection | None) -> Generator[None]:
     token = _selected_account.set(selection)
     try:
         yield

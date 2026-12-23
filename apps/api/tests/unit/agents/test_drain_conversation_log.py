@@ -13,7 +13,6 @@ from app.agents.core.nodes.drain_conversation_log import (
     feed,
     open_feed,
 )
-from app.models.agent_models import AgentConfigurable
 from app.override.langgraph_bigtool.utils import INJECTED_MESSAGES_KEY, State
 
 ASKED = HumanMessage(content="first", id="log:u1")
@@ -21,7 +20,7 @@ JOINED = HumanMessage(content="later", id="log:u2")
 
 
 def state() -> State:
-    return cast(State, {"messages": [ASKED]})
+    return {"messages": [ASKED]}
 
 
 def config(run: str | None) -> RunnableConfig:
@@ -72,5 +71,5 @@ async def test_a_state_with_no_messages_yet_takes_the_fed_ones() -> None:
 
 
 def test_a_queued_run_never_carries_the_attempt_feed() -> None:
-    queued = safe_configurable(cast(AgentConfigurable, {"thread_id": "t", "comms_run": "r1"}))
+    queued = safe_configurable({"thread_id": "t", "comms_run": "r1"})
     assert queued == {"thread_id": "t"}

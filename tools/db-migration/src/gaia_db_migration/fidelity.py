@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from enum import Enum
 from fnmatch import fnmatchcase
-from typing import TypeVar
+from typing import TypeVar, cast
 
 from bson import ObjectId
 from pydantic import BaseModel, ValidationError
@@ -140,16 +140,19 @@ def _compare_as_set(
 
 def _compare(stored: object, kept: object, path: str) -> Iterator[Finding]:
     if isinstance(stored, Mapping) and isinstance(kept, Mapping):
-        for key, child in stored.items():
+        kept_map = cast("Mapping[object, object]", kept)
+        for key, child in cast("Mapping[object, object]", stored).items():
             child_path = f"{path}.{key}" if path else str(key)
-            if key not in kept:
+            if key not in kept_map:
                 if carries_data(child):
                     yield Finding(child_path, "dropped by the model")
                 continue
-            yield from _compare(child, kept[key], child_path)
+            yield from _compare(child, kept_map[key], child_path)
         return
     if isinstance(stored, list) and isinstance(kept, set | frozenset):
-        yield from _compare_as_set(stored, kept, path)
+        yield from _compare_as_set(
+            cast("list[object]", stored), cast("set[object] | frozenset[object]", kept), path
+        )
         return
     if isinstance(stored, list) and isinstance(kept, list | tuple):
         if len(stored) != len(kept):

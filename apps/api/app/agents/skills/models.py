@@ -205,7 +205,7 @@ class Skill(StoredDocument, ResponseModel):
         integration_target(v)
         return v
 
-    @computed_field(  # type: ignore[prop-decorator]  # pydantic’s computed_field over @property trips mypy’s prop-decorator check
+    @computed_field(
         description="Target agent: 'executor', or an integration agent_name (gmail_agent, github_agent, etc.)"
     )
     @property

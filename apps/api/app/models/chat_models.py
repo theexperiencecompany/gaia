@@ -100,7 +100,7 @@ class SystemPurposed(BaseModel):
 
     system_purpose: SystemPurpose | None = None
 
-    @computed_field  # type: ignore[prop-decorator]  # pydantic's computed_field over @property trips mypy's prop-decorator check
+    @computed_field
     @property
     def is_system_generated(self) -> bool:
         """Whether GAIA created this conversation itself: exactly when it has a system purpose."""

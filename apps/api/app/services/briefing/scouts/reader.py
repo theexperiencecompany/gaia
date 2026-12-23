@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 import math
 import re
+from typing import cast
 from urllib.parse import urlsplit
 
 from pydantic import TypeAdapter, ValidationError
@@ -44,6 +45,7 @@ from app.services.workflow.playbook.evaluator import (
     resolve_step,
     walk_path,
 )
+from app.utils.narrowing import is_json_array, is_str_mapping
 from shared.py.wide_events import log
 
 _DATETIME = TypeAdapter(datetime)
@@ -78,7 +80,9 @@ def _shape_error(what: str, value: object) -> PlaceholderError:
 
 def _key(text: str) -> str:
     """Name a text key the way a JSON one reads: "Due date" is due_date."""
-    return "_".join(word.lower() for word in _KEY_WORD.findall(text))
+    # cast: the pattern has no groups, so findall returns the matched strings.
+    words = cast("list[str]", _KEY_WORD.findall(text))
+    return "_".join(word.lower() for word in words)
 
 
 def _pairs(line: str) -> dict[str, object] | None:
@@ -454,7 +458,7 @@ def source_items(source: SignalSource, values: Mapping[str, object]) -> list[obj
     """Return the list of items a source points at in the replay's results."""
     path = f"{source.step_id}.{source.items_path}" if source.items_path else source.step_id
     items = resolve_step(f"$steps.{path}", path, _answers(values))
-    if not isinstance(items, list):
+    if not is_json_array(items):
         raise _shape_error(f"{source.step_id}'s items", items)
     return items
 
@@ -485,7 +489,7 @@ def _any_key(item: Mapping[str, object], keys: tuple[str, ...]) -> str | None:
 
 def _readable_keys(item: object) -> bool:
     """Whether an item holds a title, so a record of it reads (its id falls back to the title)."""
-    return isinstance(item, Mapping) and _first_key(item, READER_TITLE_KEYS) is not None
+    return is_str_mapping(item) and _first_key(item, READER_TITLE_KEYS) is not None
 
 
 def _with_ids(items: list[dict[str, object]]) -> list[dict[str, object]]:
@@ -531,9 +535,9 @@ def _readable_lists(value: object, path: str = "") -> list[tuple[int, str, Signa
     A key holding a dot, or an empty one, is passed over: a path reads dots as nesting.
     """
     found: list[tuple[int, str, SignalFields]] = []
-    if isinstance(value, list) and value and all(isinstance(item, Mapping) for item in value):
+    if is_json_array(value) and value and all(isinstance(item, Mapping) for item in value):
         first = next(
-            (f for item in value if isinstance(item, Mapping) and (f := _fields_of(item))), None
+            (f for item in value if is_str_mapping(item) and (f := _fields_of(item))), None
         )
         if first is not None:
             found.append((_readable(value, first), path, first))
@@ -588,8 +592,8 @@ def list_path(
     organization: organizations.0.servers). None when the answer has no such list.
     """
     found: list[tuple[int, str]] = []
-    if isinstance(answer, list) and answer and all(isinstance(i, Mapping) for i in answer):
-        if fields <= set(answer[0]):
+    if is_json_array(answer) and answer and all(isinstance(i, Mapping) for i in answer):
+        if is_str_mapping(answer[0]) and fields <= set(answer[0]):
             found.append((len(answer), path))
         deeper = list_path(answer[0], fields, f"{path}.0" if path else "0")
         if deeper is not None:

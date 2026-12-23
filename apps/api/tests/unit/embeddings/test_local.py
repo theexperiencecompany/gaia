@@ -15,6 +15,7 @@ from app.constants.memory import (
     MODEL_CACHE_DIR,
     ONNX_ENABLE_CPU_MEM_ARENA,
     ONNX_INTRA_OP_THREADS,
+    RERANKER_MODEL_NAME,
 )
 from app.embeddings import local as local_models
 
@@ -134,3 +135,34 @@ def test_a_pasted_query_reaches_the_reranker_bounded(monkeypatch: pytest.MonkeyP
     assert len(query) == memory_constants.RERANK_MAX_CHARS
     assert [len(doc) for doc in documents] == [memory_constants.RERANK_MAX_CHARS, len("short fact")]
     assert batch_size == memory_constants.RERANK_BATCH_TEXTS
+
+
+@pytest.mark.unit
+def test_the_reranker_loads_once_from_the_baked_image_with_the_onnx_limits(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    calls: list[dict[str, Any]] = []
+    model = MagicMock()
+
+    def record_load(**kwargs: Any) -> MagicMock:
+        calls.append(kwargs)
+        return model
+
+    (tmp_path / RERANKER_MODEL_NAME).mkdir(parents=True)
+    monkeypatch.setattr(local_models, "_reranker", None)
+    monkeypatch.setattr(local_models, "TextCrossEncoder", record_load)
+    monkeypatch.setattr(local_models, "BAKED_MODELS_DIR", str(tmp_path))
+    monkeypatch.setattr(local_models, "MODEL_CACHE_DIR", "/models/cache")
+
+    assert local_models._get_reranker() is model
+    assert local_models._get_reranker() is model
+
+    assert calls == [
+        {
+            "model_name": RERANKER_MODEL_NAME,
+            "cache_dir": "/models/cache",
+            "specific_model_path": str(tmp_path / RERANKER_MODEL_NAME),
+            "threads": ONNX_INTRA_OP_THREADS,
+            "enable_cpu_mem_arena": ONNX_ENABLE_CPU_MEM_ARENA,
+        }
+    ]

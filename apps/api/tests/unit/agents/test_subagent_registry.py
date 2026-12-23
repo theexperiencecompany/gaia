@@ -77,7 +77,7 @@ def _make_real_oauth_integration(
 
 def _make_integration(
     integration_id: str = "github",
-    short_name: str = "gh",
+    short_name: str | None = "gh",
     has_subagent: bool = True,
     agent_name: str = "github_agent",
     provider: str = "github",

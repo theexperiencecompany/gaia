@@ -15,6 +15,7 @@ from langchain_core.tools import tool
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from langgraph.graph import END, StateGraph
 from langgraph.prebuilt import ToolNode
+from psycopg import AsyncConnection
 from psycopg_pool import AsyncConnectionPool
 import pytest
 
@@ -22,7 +23,11 @@ from app.agents.llm import client as llm_client
 from app.agents.llm.client import _build_default_llm, _sim_llm, with_llm_retry
 from app.config.settings import settings
 from app.db import redis as redis_module
-from tests.helpers import create_fake_llm, create_fake_llm_with_tool_calls, pg_advisory_lock
+from tests.helpers import (
+    create_fake_llm,
+    create_fake_llm_with_tool_calls,
+    pg_advisory_lock,
+)
 from tests.integration.conftest import SimpleState
 
 POSTGRES_TEST_URL = os.environ.get(
@@ -64,7 +69,8 @@ def single_llm_attempt(monkeypatch: pytest.MonkeyPatch):
 
     def _single_attempt(runnable: Runnable, **policy: Any) -> Runnable:
         # The caller's attempt budget is what this fixture removes; the rest of its policy stands.
-        return with_llm_retry(runnable, **{**policy, "max_attempts": 1})
+        policy["max_attempts"] = 1
+        return with_llm_retry(runnable, **policy)
 
     monkeypatch.setattr(llm_client, "with_llm_retry", _single_attempt)
 
@@ -205,7 +211,7 @@ async def pg_checkpointer():
         "autocommit": True,
         "prepare_threshold": 0,
     }
-    pool = AsyncConnectionPool(
+    pool = AsyncConnectionPool[AsyncConnection[dict[str, Any]]](
         conninfo=POSTGRES_TEST_URL,
         max_size=5,
         kwargs=connection_kwargs,

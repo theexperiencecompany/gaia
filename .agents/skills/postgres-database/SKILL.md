@@ -94,7 +94,7 @@ Run once, one at a time, before pushing a schema or repository change:
 | `mise db:lint` | squawk finds a locking or safety hazard in the migration SQL |
 | `mise db:schema-lint` | tbls lint fails, a table has no primary key, a JSONB column no comment, a Mongo-born table no rollback trigger |
 | `mise test:one:services apps/api/tests/contracts/postgres/<file>` | a finder misbehaves or reads a table no index serves |
-| `mise ci:local --only mypy-api,custom-lints` | `app/db/**` breaks the strict mypy island or a table lint |
+| `mise ci:local --only types-api,custom-lints` | `app/db/**` breaks a type or a table lint |
 
 ## Pitfalls
 
@@ -102,5 +102,3 @@ Run once, one at a time, before pushing a schema or repository change:
 - An unquoted reserved-word column in raw SQL: the CHECK fails at `create_all` or upgrade.
 - A model index with no migration (or the reverse): `mise db:check` fails; change both.
 - A JSONB `None` is stored as SQL NULL, never JSON `null`.
-- `strict_optional` is off repo-wide, so mypy does not catch a missing `None` check; read the
-  column's nullability, not the annotation alone.

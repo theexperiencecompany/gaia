@@ -7,7 +7,7 @@ type per tool.
 """
 
 from collections.abc import Mapping
-from typing import Annotated, Final
+from typing import Annotated, Final, cast
 
 from pydantic import Field, JsonValue, TypeAdapter
 
@@ -102,8 +102,8 @@ _ADAPTERS: Final[Mapping[str, TypeAdapter[object]]] = {
 def tool_card_data(tool_name: str, data: object) -> JsonValue:
     """Return a card's data as the JSON its published schema names; refuses data of another tool's shape."""
     adapter = _ADAPTERS[tool_name]
-    dumped: JsonValue = adapter.dump_python(
-        adapter.validate_python(data), mode="json", by_alias=True
+    dumped = cast(
+        "JsonValue", adapter.dump_python(adapter.validate_python(data), mode="json", by_alias=True)
     )
     return dumped
 

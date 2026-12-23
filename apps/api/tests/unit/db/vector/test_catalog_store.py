@@ -33,7 +33,7 @@ from app.db.vector.catalog_store import (
     namespace_of,
 )
 from tests._harness.pg_session import compiled, executed, new_session, patched_session, rows
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, last_await
 
 _SESSION = "app.db.vector.catalog_store.get_db_session"
 
@@ -114,13 +114,13 @@ class TestPuts:
     async def test_the_last_put_of_a_key_wins(self, seams: _Seams) -> None:
         await seams.store.abatch([_doc("send", "first"), _doc("send", "second")])
 
-        upserts = seams.apply.await_args.kwargs["upserts"]
+        upserts = last_await(seams.apply).kwargs["upserts"]
         assert [op.value for op in upserts] == [{"description": "second"}]
 
     async def test_a_put_of_none_deletes_the_key(self, seams: _Seams) -> None:
         await seams.store.abatch([PutOp(namespace=("gmail",), key="send", value=None)])
 
-        kwargs = seams.apply.await_args.kwargs
+        kwargs = last_await(seams.apply).kwargs
         assert kwargs["deletes"] == [("gmail", "send")]
         assert kwargs["upserts"] == []
 
@@ -143,7 +143,7 @@ class TestSync:
         result = await seams.store.sync([changed, new], namespaces=["gmail"])
 
         assert result.upserted == 2
-        assert seams.apply.await_args.kwargs["upserts"] == [changed, new]
+        assert last_await(seams.apply).kwargs["upserts"] == [changed, new]
 
     async def test_a_stored_document_gone_from_the_source_is_deleted(self, seams: _Seams) -> None:
         seams.stored_hashes.return_value = {("gmail", "gone"): "h"}
@@ -151,7 +151,7 @@ class TestSync:
         result = await seams.store.sync([], namespaces=["gmail"])
 
         assert result.deleted == 1
-        assert seams.apply.await_args.kwargs["deletes"] == [("gmail", "gone")]
+        assert last_await(seams.apply).kwargs["deletes"] == [("gmail", "gone")]
 
     async def test_a_document_another_owner_manages_is_kept(self, seams: _Seams) -> None:
         seams.stored_hashes.return_value = {("subagents", "custom1"): "h"}

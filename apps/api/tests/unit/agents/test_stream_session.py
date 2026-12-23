@@ -24,6 +24,7 @@ from app.agents.core.background.session import (
 )
 from app.constants.workflows import WorkflowDelivery
 from app.models.user_models import AuthenticatedUser
+from tests.helpers import unchecked
 
 
 @pytest.fixture(autouse=True)
@@ -246,6 +247,8 @@ class TestRunUserFromConfigurable:
         assert (user.user_id, user.email, user.name, user.timezone) == ("", "", "", None)
 
     def test_an_identity_carried_as_none_stays_none(self) -> None:
-        user = run_user_from_configurable({"user_id": None, "email": None, "user_name": None})
+        user = run_user_from_configurable(
+            unchecked({"user_id": None, "email": None, "user_name": None})
+        )
 
         assert (user.user_id, user.email, user.name) == ("", None, None)

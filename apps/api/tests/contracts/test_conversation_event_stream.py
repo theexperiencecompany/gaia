@@ -44,7 +44,7 @@ from app.services.conversation.event_stream import (
     read_frames,
 )
 from shared.py.conversation_wire import BubbleTextDelta, ReplyDeltaFrame
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, present
 from tests.unit.services.conversation.log_helpers import at, opened, settled, started, user
 from tests.unit.services.conversation.runtime_doubles import (
     FakeClock,
@@ -321,7 +321,9 @@ async def test_a_draft_whose_reply_settled_is_not_replayed(redis: Redis) -> None
     )
 
     follower = follow(log, CID, UID, 1)
-    assert isinstance((await anext(follower)).frame, type(state_frame(await log.state(CID, UID))))
+    assert isinstance(
+        (present(await anext(follower))).frame, type(state_frame(await log.state(CID, UID)))
+    )
     await publish_frames(_frame(3, user("u3")))
 
     after = await anext(follower)
@@ -371,7 +373,9 @@ async def test_a_retracted_draft_is_not_replayed(redis: Redis) -> None:
     await publish(CID, _frame(1, user("u1")), _delta("a1", "r9", 0), RetractFrame(attempt_id="a1"))
 
     follower = follow(log, CID, UID, 1)
-    assert isinstance((await anext(follower)).frame, type(state_frame(await log.state(CID, UID))))
+    assert isinstance(
+        (present(await anext(follower))).frame, type(state_frame(await log.state(CID, UID)))
+    )
     await publish(CID, _frame(2, user("u2")))
 
     after = await anext(follower)

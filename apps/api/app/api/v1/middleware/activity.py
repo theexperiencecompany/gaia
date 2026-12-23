@@ -1,6 +1,7 @@
 """Record that the request's user used GAIA, on the surface the request came from."""
 
 from collections.abc import Awaitable, Callable
+from typing import override
 
 from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -17,6 +18,7 @@ class ActivityRecordingMiddleware(BaseHTTPMiddleware):
     Runs inside PostHogRequestContextMiddleware, which binds the request's attribution.
     """
 
+    @override
     async def dispatch(
         self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:

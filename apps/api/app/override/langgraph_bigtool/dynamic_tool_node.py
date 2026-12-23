@@ -10,7 +10,7 @@ This module provides a ToolNode subclass that:
 
 import asyncio
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from typing import Any, Literal
+from typing import Any, Literal, cast, override
 
 from langchain_core.messages import AnyMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
@@ -47,7 +47,7 @@ from app.models.agent_models import (
 )
 from shared.py.analytics.context import analytics_context
 
-ToolCallExecutor = Callable[[ToolCallRequest], Awaitable[ToolMessage | Command]]
+ToolCallExecutor = Callable[[ToolCallRequest], Awaitable[ToolMessage | Command[str]]]
 
 
 def returned_to_model(exc: BaseException) -> bool:
@@ -106,7 +106,7 @@ def _node_timeout_seconds(tool_call: Mapping[str, Any]) -> float | None:
 
 async def timeout_guarded_tool_call(
     request: ToolCallRequest, execute: ToolCallExecutor
-) -> ToolMessage | Command:
+) -> ToolMessage | Command[str]:
     """Bound one tool run, so a hung integration call cannot hang the whole run.
 
     Long-running orchestration tools manage their own lifecycles and are exempt.
@@ -159,12 +159,13 @@ class DynamicToolNode(ToolNode):
                 self.tools_by_name[name] = tool
                 self._injected_args[name] = _get_all_injected_args(tool)
 
+    @override
     def _func(
         self,
-        tool_input: list[AnyMessage] | dict[str, Any] | BaseModel,
+        input: list[AnyMessage] | dict[str, Any] | BaseModel,
         config: RunnableConfig,
         runtime: "Runtime",
-    ) -> Any:  # noqa: ANN401 -- mirrors LangGraph ToolNode methods typed Any upstream
+    ) -> Any:
         """Override to inject dynamically added tools before execution.
 
         Return type mirrors ToolNode._func, which is itself typed Any
@@ -173,14 +174,15 @@ class DynamicToolNode(ToolNode):
         """
         self._sync_registry()
         with analytics_context(run_analytics_context(agent_configurable(config))):
-            return super()._func(tool_input, config, runtime)
+            return super()._func(input, config, runtime)
 
+    @override
     async def _afunc(
         self,
-        tool_input: list[AnyMessage] | dict[str, Any] | BaseModel,
+        input: list[AnyMessage] | dict[str, Any] | BaseModel,
         config: RunnableConfig,
         runtime: "Runtime",
-    ) -> Any:  # noqa: ANN401 -- mirrors LangGraph ToolNode methods typed Any upstream
+    ) -> Any:
         """Override to inject dynamically added tools before execution.
 
         Return type mirrors ToolNode._afunc, which is itself typed Any
@@ -189,37 +191,47 @@ class DynamicToolNode(ToolNode):
         self._sync_registry()
         # Every tool call is the agent's action, whoever started the run.
         with analytics_context(run_analytics_context(agent_configurable(config))):
-            return await super()._afunc(tool_input, config, runtime)
+            return await super()._afunc(input, config, runtime)
 
+    @override
     async def _execute_tool_async(
         self,
         request: ToolCallRequest,
         input_type: Literal["list", "dict", "tool_calls"],
         config: RunnableConfig,
-    ) -> ToolMessage | Command | list[Command | ToolMessage]:
+    ) -> ToolMessage | Command[str] | list[Command[str] | ToolMessage]:
         """Run the parent ToolNode's own invocation, with the tool recording its call."""
         returned = tool_error_returned_to_model.set(returned_to_model)
         try:
-            return await super()._execute_tool_async(_recording(request), input_type, config)
+            # cast: the parent's Command is unparametrized.
+            return cast(
+                "ToolMessage | Command[str] | list[Command[str] | ToolMessage]",
+                await super()._execute_tool_async(_recording(request), input_type, config),
+            )
         finally:
             tool_error_returned_to_model.reset(returned)
 
+    @override
     def _execute_tool_sync(
         self,
         request: ToolCallRequest,
         input_type: Literal["list", "dict", "tool_calls"],
         config: RunnableConfig,
-    ) -> ToolMessage | Command | list[Command | ToolMessage]:
+    ) -> ToolMessage | Command[str] | list[Command[str] | ToolMessage]:
         """Sync twin of _execute_tool_async."""
         returned = tool_error_returned_to_model.set(returned_to_model)
         try:
-            return super()._execute_tool_sync(_recording(request), input_type, config)
+            # cast: the parent's Command is unparametrized.
+            return cast(
+                "ToolMessage | Command[str] | list[Command[str] | ToolMessage]",
+                super()._execute_tool_sync(_recording(request), input_type, config),
+            )
         finally:
             tool_error_returned_to_model.reset(returned)
 
     async def _run_tool_call(
         self, request: ToolCallRequest, execute: ToolCallExecutor
-    ) -> ToolMessage | Command:
+    ) -> ToolMessage | Command[str]:
         """Run one call through the middleware chain; its innermost link checks arguments, then runs bounded.
 
         A connected app's ask may run only the tools exposed to apps, so any other is refused
@@ -229,7 +241,7 @@ class DynamicToolNode(ToolNode):
         if refused is not None:
             return refused
 
-        async def run_checked(checked: ToolCallRequest) -> ToolMessage | Command:
+        async def run_checked(checked: ToolCallRequest) -> ToolMessage | Command[str]:
             invalid = self._reject_invalid_arguments(checked)
             if invalid is not None:
                 return invalid

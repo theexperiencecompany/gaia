@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from abc import abstractmethod
 from dataclasses import dataclass
+from typing import override
 from urllib.parse import urlsplit
 
 from app.agents.core.background.platform_chat import ProactiveMessage, post_to_platform_chat
@@ -79,15 +80,18 @@ class ExternalPlatformAdapter(ChannelAdapter[ExternalPayload]):
         ...
 
     @property
+    @override
     def channel_type(self) -> DeliveryChannelType:
         # NotificationChannel.X and ConversationSource.X.value are the same string, so
         # derive the channel type from the platform instead of restating it.
         return NotificationChannel(self.platform.value)
 
-    def can_handle(self, notification: NotificationRequest) -> bool:  # noqa: ARG002 -- polymorphic interface; implementations keep the full signature
+    @override
+    def can_handle(self, notification: NotificationRequest) -> bool:
         """Return True: an unlinked platform is a skip, decided when sending."""
         return True
 
+    @override
     async def transform(self, notification: NotificationRequest) -> ExternalPayload:
         """Render the text once; the bot's follower converts it to the platform's formatting."""
         return ExternalPayload(
@@ -98,6 +102,7 @@ class ExternalPlatformAdapter(ChannelAdapter[ExternalPayload]):
             links=notification_links(notification),
         )
 
+    @override
     async def deliver(self, content: ExternalPayload, user_id: str) -> ChannelDeliveryStatus:
         """Post the text into the user's DM on this platform, keyed by the notification so a retry posts it once.
 

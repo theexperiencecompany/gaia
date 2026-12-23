@@ -7,6 +7,7 @@ from app.models.composio_schemas.google_sheets import (
     GoogleSheetsNewRowPayload,
     GoogleSheetsNewSheetAddedPayload,
 )
+from tests.helpers import unchecked
 
 
 class TestGoogleSheetsNewRowPayload:
@@ -29,7 +30,7 @@ class TestGoogleSheetsNewRowPayload:
 
     def test_wrong_type_row_data(self):
         with pytest.raises(ValidationError):
-            GoogleSheetsNewRowPayload(row_data=[1, 2])
+            unchecked(GoogleSheetsNewRowPayload)(row_data=[1, 2])
 
     def test_wrong_type_row_number(self):
         with pytest.raises(ValidationError):

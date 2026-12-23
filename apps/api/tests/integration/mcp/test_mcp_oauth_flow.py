@@ -26,6 +26,7 @@ from app.services.mcp.mcp_client_pool import MCPClientPool, PooledClient
 from app.services.mcp.mcp_oauth import build_oauth_auth_url, handle_oauth_callback
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from app.services.mcp.mcp_tools_service import (
+    RawToolMetadata,
     _format_tools,
     get_integration_tools,
     store_mcp_tools,
@@ -44,6 +45,7 @@ from app.utils.mcp_oauth_utils import (
     validate_oauth_endpoints,
     validate_pkce_support,
 )
+from tests.helpers import last_await
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -937,7 +939,7 @@ class TestToolDiscovery:
 
     async def test_store_tools_writes_to_repository(self):
         """store_mcp_tools formats the tools and hands them to the repository."""
-        raw_tools = [
+        raw_tools: list[RawToolMetadata] = [
             {"name": "get_data", "description": "Gets data from API"},
             {"name": "post_data", "description": "Posts data to API"},
         ]
@@ -958,14 +960,14 @@ class TestToolDiscovery:
             await store_mcp_tools("tool-int", raw_tools)
 
         mock_store.assert_awaited_once()
-        integration_id, stored_tools = mock_store.await_args.args
+        integration_id, stored_tools = last_await(mock_store).args
         assert integration_id == "tool-int"
         assert [t.name for t in stored_tools] == ["get_data", "post_data"]
         assert all(isinstance(t, StoredIntegrationTool) for t in stored_tools)
 
     def test_format_tools_strips_whitespace_and_filters_empty(self):
         """_format_tools strips whitespace and drops tools without names."""
-        tools = [
+        tools: list[RawToolMetadata] = [
             {"name": "  valid_tool  ", "description": "  desc  "},
             {"name": "", "description": "empty name"},
             {"name": "   ", "description": "whitespace name"},

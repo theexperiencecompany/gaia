@@ -18,6 +18,8 @@ from collections.abc import Mapping, Sequence
 
 from scripts.evals.core.scorers import ToolCallCorrectness
 
+from tests.helpers import present
+
 REMINDER = "create_reminder_tool"
 
 
@@ -146,5 +148,7 @@ def test_reason_distinguishes_wrong_args_from_never_called() -> None:
         tool_calls=[{"name": REMINDER, "args": {"scheduled_at": "18:45"}}],
         expected={"tool_calls": [{"tool": REMINDER, "args": {"scheduled_at": "06:45"}}]},
     ).reason
-    assert "scheduled_at" in wrong, f"wrong-args failure did not name the argument: {wrong!r}"
+    assert "scheduled_at" in present(wrong), (
+        f"wrong-args failure did not name the argument: {wrong!r}"
+    )
     assert wrong != never

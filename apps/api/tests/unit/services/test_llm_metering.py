@@ -22,6 +22,7 @@ from app.services.llm_metering import (
     extract_message_usage,
     record_llm_call,
 )
+from tests.helpers import last_await
 
 
 def _ai(
@@ -236,8 +237,8 @@ async def test_an_unreported_reasoning_count_is_booked_as_none_of_it(
         context=_UNCHARGED,
     )
 
-    assert usage.await_args.args[1].reasoning_tokens == 0
-    assert usage.await_args.args[1].cached_tokens == 0
+    assert last_await(usage).args[1].reasoning_tokens == 0
+    assert last_await(usage).args[1].cached_tokens == 0
 
 
 # --- extract_generation_id ------------------------------------------------------ #

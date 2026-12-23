@@ -129,7 +129,7 @@ class ModelLane:
         the custom dev endpoint pins no model, and a non-reasoning model must
         not carry a reasoning pin.
         """
-        # Literal keys, not the *_FIELD_ID constants: mypy only checks TypedDict
+        # Literal keys, not the *_FIELD_ID constants: ty only checks TypedDict
         # keys when they are literals (`literal-required`).
         keys: AgentConfigurable = {"provider": self.provider}
         if self.model is not None:
