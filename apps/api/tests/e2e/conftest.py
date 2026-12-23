@@ -381,6 +381,8 @@ def open_stack(
             finally:
                 # Inside the patches: nothing a run left going may reach the real services.
                 await drain_background_runs()
+            assert built.executor_model.unscripted == []
+            assert built.comms_model.unscripted == []
 
     return opened
 
