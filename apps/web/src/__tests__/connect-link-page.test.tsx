@@ -28,6 +28,11 @@ vi.mock("@/lib/observability/reportToSentry", () => ({
   reportToSentry: vi.fn(),
 }));
 
+const push = vi.fn();
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push }),
+}));
+
 const logout = vi.fn();
 vi.mock("@/features/auth/hooks/useLogout", () => ({
   useLogout: () => ({ logout }),
@@ -111,14 +116,31 @@ describe("ConnectLinkPage", () => {
     post.mockResolvedValue({ ...PREVIEW, signed_in_as: "b@example.com" });
     render(await ConnectLinkPage());
 
-    const stop = await screen.findByRole("link", { name: "Don't connect" });
-    expect(stop.getAttribute("href")).toBe("/");
+    const stop = await screen.findByRole("button", { name: "Don't connect" });
+    fireEvent.click(stop);
+    expect(push).toHaveBeenCalledWith("/");
     expect(screen.getByText("ar***@heygaia.io")).toBeTruthy();
     expect(screen.getByText("b@example.com")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Continue/ })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Switch account" }));
     await waitFor(() => expect(logout).toHaveBeenCalledWith("/connect"));
+  });
+
+  it("names no address when the link's account has none", async () => {
+    cookieValue = "c0de";
+    post.mockResolvedValue({
+      ...PREVIEW,
+      account_email: null,
+      signed_in_as: "b@example.com",
+    });
+    render(await ConnectLinkPage());
+
+    await screen.findByRole("button", { name: "Don't connect" });
+    expect(screen.getByText(/to a different account/)).toBeTruthy();
+    expect(
+      screen.getByText("If you didn't ask for this link, don't connect."),
+    ).toBeTruthy();
   });
 
   it("says the link expired, with no form, when no code arrived", async () => {
