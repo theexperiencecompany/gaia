@@ -166,6 +166,9 @@ class AgentConfigurable(TypedDict, total=False):
     #: True for a run (and every agent under it) that may only read from the user's apps: the HIL
     #: gate refuses every app tool not classified read-only; GAIA's own tools still run.
     apps_read_only: bool
+    #: What the user typed when a question of this run's was answered: theirs for this run, over
+    #: its pauses and approvals, and for no later one.
+    answered: str
     subagent_id: str | None
     #: Shared VFS session, held constant across the executor and the
     #: subagents it spawns so all resolve paths against one workspace.
@@ -283,6 +286,7 @@ class AgentConfigurableView(BaseModel):
     task_run_id: str | None = None
     apps_read_only: bool = False
     reports_automation: bool = False
+    answered: str | None = None
     langfuse_trace_id: str | None = None
     langfuse_tags: list[str] | None = None
 

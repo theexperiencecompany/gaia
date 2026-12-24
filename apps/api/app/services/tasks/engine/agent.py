@@ -129,9 +129,8 @@ async def _go_on_with_answer(
     triggers: Sequence[TaskTriggerDocument],
 ) -> RunResult | None:
     """Hand the user's answer to the run that asked, or to a new one when none did."""
-    answer = _answer(run, events)
-    if answer is None:
-        raise ValueError(f"run {run.id} goes on from no answer")
+    [answered] = events
+    answer = TaskAnswer.model_validate(answered.payload)
     chat_id = answer.conversation_id
     return await _run(
         task,
@@ -145,27 +144,18 @@ async def _go_on_with_answer(
             or await get_or_create_task_conversation(task.user_id, task.id, task.title),
             is_repeating=is_repeating(triggers),
             goes_on=chat_id is not None,
-            said=answer.said,
+            answered=answer.answered,
         ),
     )
-
-
-def _answer(run: TaskRunDocument, events: Sequence[TaskEventDocument]) -> TaskAnswer | None:
-    """Return the answer a run goes on from; None for a run anything else started."""
-    if run.cause is not RunCause.RESUME:
-        return None
-    [answered] = events
-    return TaskAnswer.model_validate(answered.payload)
 
 
 async def go_on_with_agent(
     paused: PausedTodoRun,
     task: TaskDocument,
     run: TaskRunDocument,
-    events: Sequence[TaskEventDocument],
+    _events: object,
 ) -> RunResult | None:
     """Go on with a run that went past its time slot, from the step it stopped at."""
-    answered = _answer(run, events)
     return await _run(
         task,
         run,
@@ -175,7 +165,7 @@ async def go_on_with_agent(
             chat_id=paused.conversation_id,
             is_repeating=is_repeating(await _triggers(task)),
             paused=paused,
-            said=answered.said if answered is not None else None,
+            answered=paused.answered,
         ),
     )
 
@@ -192,8 +182,8 @@ class _Brief:
     paused: PausedTodoRun | None = None
     #: Keep what the chat's last run had in mind.
     goes_on: bool = False
-    #: What the user answered, when their answer started the run.
-    said: str | None = None
+    #: What the user typed to this run.
+    answered: str | None = None
 
 
 async def _run(
@@ -221,7 +211,8 @@ async def _run(
                 apps_read_only=task.reads_only_from_apps,
                 integration_ids=_apps_of(task, await _triggers(task)),
                 task_run_id=run.id,
-                their_words=await words_for_task(task, brief.said),
+                their_words=await words_for_task(task),
+                answered=brief.answered,
                 on_paused=_hand_on,
             )
         )

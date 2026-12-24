@@ -49,18 +49,18 @@ async def _words(
     made: int | None = MADE,
     source: ConversationSource | None = ConversationSource.WEB,
     chat: str | None = CHAT,
-    answer: str | None = None,
+    title: str = " Email office@harbour.example ",
 ) -> tuple[str, ...]:
     task = TaskDocument(
         id="6a86d47d4d42eebf6a5670b3",
         user_id=ME,
         assignee=TaskAssignee.GAIA,
-        title=" Email office@harbour.example ",
+        title=title,
         source_conversation_id=chat,
         worded_through_seq=made,
     )
     with patch.object(module, "conversation_repository", _Chat(source)):
-        return await words_for_task(task, answer)
+        return await words_for_task(task)
 
 
 @pytest.mark.parametrize("source", list(ConversationSource))
@@ -78,11 +78,7 @@ async def test_one_from_no_known_chat_stands_on_nothing(chat: str | None) -> Non
 async def test_one_the_user_worded_stands_on_its_title() -> None:
     assert await _words(made=None) == ("Task: Email office@harbour.example",)
     assert await _words(made=None, chat=None) == ("Task: Email office@harbour.example",)
-
-
-async def test_their_answer_comes_after_what_they_asked_for() -> None:
-    assert await _words(answer="Yes") == (*TYPED, "Yes")
-    assert await _words(chat=None, answer="Yes") == ("Yes",)
+    assert await _words(made=None, title="  ") == ()
 
 
 async def test_what_they_type_for_new_work_ends_at_the_chats_last_entry() -> None:
