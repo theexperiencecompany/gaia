@@ -2,14 +2,14 @@
  * An API amount is minor units in its own currency. Dividing every amount by
  * 100 shows ¥1000 as ¥10 and 1.500 KWD as 15.00; the exponent is the currency's.
  */
-import { describe, expect, it } from "vitest";
 
 import {
   currencyExponent,
   formatMoney,
   formatWholeOrCents,
   toMajorUnits,
-} from "@/features/pricing/utils/money";
+} from "@shared/utils/money";
+import { describe, expect, it } from "vitest";
 import { getPriceDisplay } from "@/features/pricing/utils/priceDisplay";
 import { getSubscriptionSummary } from "@/features/settings/utils/subscriptionSummary";
 

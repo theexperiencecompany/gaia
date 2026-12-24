@@ -229,3 +229,12 @@ export function addPendingSend(
     view.items.some((item) => item.id === send.id);
   return known ? view : { ...view, pending: [...view.pending, send] };
 }
+
+/** Take back a send the server refused; the view is unchanged when it is not pending. */
+export function removePendingSend(
+  view: ConversationView,
+  id: string,
+): ConversationView {
+  const pending = view.pending.filter((send) => send.id !== id);
+  return pending.length === view.pending.length ? view : { ...view, pending };
+}

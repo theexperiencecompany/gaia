@@ -11,7 +11,11 @@ import {
   conversationActions,
   useOpenedConversationSync,
 } from "@/features/chat/conversation-sync";
-import { useDraft, useDraftStore } from "@/features/chat/draft-store";
+import {
+  useDraft,
+  useDraftStore,
+  useWritten,
+} from "@/features/chat/draft-store";
 import {
   retryMessage,
   sendMessage,
@@ -44,6 +48,7 @@ export function ChatScreen() {
   );
   const [drawerOpen, setDrawerOpen] = useState(false);
   const draft = useDraft();
+  const { attachments, tool } = useWritten();
   const setDraft = useDraftStore((state) => state.setDraft);
   const inputRef = useRef<TextInputRef>(null);
 
@@ -79,16 +84,9 @@ export function ChatScreen() {
   );
 
   const handleSend = () => {
-    const text = draft.trim();
-    const { replyTo, setReplyTo, attachments, setAttachments, tool, setTool } =
-      useDraftStore.getState();
-    const files = attachments.flatMap(({ uploaded }) => uploaded ?? []);
-    if (!text && files.length === 0 && !tool) return;
-    setDraft("");
-    setReplyTo(null);
-    setAttachments(() => []);
-    setTool(null);
-    sendMessage(activeId, { text, replyTo, files, tool });
+    const hasFile = attachments.some(({ uploaded }) => uploaded !== null);
+    if (!draft.trim() && !hasFile && !tool) return;
+    sendMessage(activeId, useDraftStore.getState().take());
   };
 
   const handleStop = () => {

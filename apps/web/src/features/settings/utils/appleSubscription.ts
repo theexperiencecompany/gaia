@@ -1,18 +1,14 @@
+import { formatWholeOrCents } from "@shared/utils/money";
 import type {
   Plan,
   UserSubscriptionStatus,
 } from "@/features/pricing/api/pricingApi";
-import { formatWholeOrCents } from "@/features/pricing/utils/money";
 import {
   type ChipColor,
   formatDate,
   getStatusColor,
   getStatusText,
 } from "@/features/settings/utils/subscriptionSummary";
-
-/** Where a buyer manages what they bought through Apple; on an Apple device it opens Settings. */
-export const APPLE_SUBSCRIPTIONS_URL =
-  "https://apps.apple.com/account/subscriptions";
 
 const CYCLE_NOUN = { monthly: "month", yearly: "year" } as const;
 

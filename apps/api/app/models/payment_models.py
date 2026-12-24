@@ -229,7 +229,7 @@ class UserSubscriptionStatus(ResponseModel):
         default=None, description="The cycle a pending plan change moves to at the renewal"
     )
     also_paying: Seller | None = Field(
-        default=None, description="A second seller this person is paying at the same time"
+        default=None, description="A second seller that will also charge this person again"
     )
 
     has_subscription: bool | None = Field(

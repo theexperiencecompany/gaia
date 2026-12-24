@@ -1,5 +1,5 @@
+import { APPLE_SUBSCRIPTIONS_URL } from "@shared/constants/billing";
 import { LinkButton } from "@/components/shared/LinkButton";
-import { APPLE_SUBSCRIPTIONS_URL } from "@/features/settings/utils/appleSubscription";
 
 /** Opens the page where Apple lets a buyer change or cancel. */
 export function OpenAppleSubscriptions() {
