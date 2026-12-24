@@ -21,7 +21,7 @@ export function ChatItemBoundary({
   item,
   resetKey,
   messageId,
-}: ChatItemBoundaryProps) {
+}: Readonly<ChatItemBoundaryProps>) {
   return (
     <ErrorBoundary
       scope={`chat:${item}`}
@@ -33,7 +33,7 @@ export function ChatItemBoundary({
       }
       fallback={
         <div
-          className="flex items-center gap-2 py-1 text-zinc-400"
+          className="flex items-center gap-2 py-1 text-ink-muted"
           role="alert"
         >
           <Alert01Icon className="shrink-0" height={15} width={15} />

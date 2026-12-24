@@ -97,9 +97,9 @@ describe("NotificationSettings", () => {
     vi.clearAllMocks();
     mockLinked("telegram");
     getChannels.mockResolvedValue(ALL_ON);
-    fetchPriority.mockResolvedValue({ priority: [] });
+    fetchPriority.mockResolvedValue({ priority: [], phone_reachable: false });
     updatePriority.mockImplementation((priority: string[]) =>
-      Promise.resolve({ priority }),
+      Promise.resolve({ priority, phone_reachable: false }),
     );
   });
 
@@ -139,7 +139,7 @@ describe("NotificationSettings", () => {
     expect(
       await screen.findByRole("button", { name: "Try again" }),
     ).toBeTruthy();
-    expect(screen.queryByText("Text me first on")).toBeNull();
+    expect(screen.queryByText("Message me on")).toBeNull();
   });
 
   it("renders the stored preferences after a successful retry", async () => {
@@ -227,19 +227,20 @@ describe("NotificationSettings", () => {
     await (await findChannels()).findByRole("switch", {
       name: "Enable Telegram notifications",
     });
-    expect(screen.queryByText("Text me first on")).toBeNull();
+    expect(screen.queryByText("Message me on")).toBeNull();
   });
 
   it("puts the chosen platform first and keeps the rest of the order", async () => {
     mockLinked("telegram", "whatsapp", "slack");
     fetchPriority.mockResolvedValue({
       priority: ["discord", "telegram", "whatsapp", "slack"],
+      phone_reachable: false,
     });
 
     render(<NotificationSettings />);
     const channels = await findChannels();
-    expect(await channels.findByText("Text me first on")).toBeTruthy();
-    const trigger = channels.getByRole("button", { name: /Text me first on/ });
+    expect(await channels.findByText("Message me on")).toBeTruthy();
+    const trigger = channels.getByRole("button", { name: /Message me on/ });
     await waitFor(() => expect(trigger.textContent).toContain("Telegram"));
 
     fireEvent.click(trigger);
@@ -254,5 +255,29 @@ describe("NotificationSettings", () => {
       ]),
     );
     await waitFor(() => expect(trigger.textContent).toContain("Slack"));
+  });
+
+  it("offers a phone with notifications on as a place, and leaves its switch to the phone", async () => {
+    fetchPriority.mockResolvedValue({
+      priority: ["mobile", "telegram"],
+      phone_reachable: true,
+    });
+
+    render(<NotificationSettings />);
+    const channels = await findChannels();
+    expect(
+      await channels.findByText(/Each phone has its own switch/),
+    ).toBeTruthy();
+    // Email and Telegram: the phone's own switch is on the phone.
+    expect(channels.getAllByRole("switch")).toHaveLength(2);
+
+    const trigger = channels.getByRole("button", { name: /Message me on/ });
+    await waitFor(() => expect(trigger.textContent).toContain("Phone"));
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole("option", { name: "Telegram" }));
+
+    await waitFor(() =>
+      expect(updatePriority).toHaveBeenCalledWith(["telegram", "mobile"]),
+    );
   });
 });

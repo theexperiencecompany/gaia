@@ -42,12 +42,12 @@ function parseDisplayKeys(keys: string): string[] {
 export function ShortcutKeysDisplay({
   keys,
   size = "sm",
-}: {
+}: Readonly<{
   keys: string;
   size?: "sm" | "md";
-}) {
+}>) {
   const displayKeys = parseDisplayKeys(keys);
-  const kbdClass = `${size === "sm" ? "text-[10px]" : ""} rounded-sm`;
+  const kbdClass = `${size === "sm" ? "text-3xs" : ""} rounded-sm`;
 
   if (displayKeys.length === 1)
     return <Kbd className={kbdClass}>{displayKeys[0]}</Kbd>;
@@ -59,7 +59,7 @@ export function ShortcutKeysDisplay({
           <Kbd className={kbdClass}>{key}</Kbd>
           {i < displayKeys.length - 1 && (
             <span
-              className={`text-zinc-400 ${size === "sm" ? "text-xs" : "text-sm"}`}
+              className={`text-ink-muted ${size === "sm" ? "text-xs" : "text-sm"}`}
             >
               then
             </span>

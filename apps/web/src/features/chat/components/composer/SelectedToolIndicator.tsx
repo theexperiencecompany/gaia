@@ -78,7 +78,7 @@ const SelectedToolIndicator: React.FC<SelectedToolIndicatorProps> = ({
             damping: 20,
             stiffness: 300,
           }}
-          className="mx-3 mt-2 mb-1 flex w-fit items-center gap-2 rounded-xl bg-zinc-700 px-2 py-1 pl-1"
+          className="mx-3 mt-2 mb-1 flex w-fit items-center gap-2 rounded-xl bg-control px-2 py-1 pl-1"
         >
           <div>
             <IntegrationIcon
@@ -88,7 +88,7 @@ const SelectedToolIndicator: React.FC<SelectedToolIndicatorProps> = ({
               showBackground
             />
           </div>
-          <span className="text-sm font-light text-zinc-200">
+          <span className="text-sm font-light text-ink">
             {formatToolName(toolName)}
           </span>
           {onRemove && (
@@ -96,7 +96,7 @@ const SelectedToolIndicator: React.FC<SelectedToolIndicatorProps> = ({
               onClick={onRemove}
               whileHover={{ scale: 1.1 }}
               whileTap={{ scale: 0.9 }}
-              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-zinc-600 hover:text-zinc-200"
+              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-control-hover hover:text-ink"
             >
               <Cancel01Icon size={15} />
             </m.button>

@@ -1,5 +1,7 @@
 """Custom MCP integration routes."""
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.api.v1.dependencies.oauth_dependencies import get_user_id
@@ -8,6 +10,7 @@ from app.models.integration_models import (
     CreateCustomIntegrationRequest as RequestModel,
     UpdateCustomIntegrationRequest as UpdateCustomIntegrationRequestModel,
 )
+from app.schemas.errors import error_responses
 from app.schemas.integrations.requests import (
     CreateCustomIntegrationRequest,
     UpdateCustomIntegrationRequest,
@@ -42,10 +45,12 @@ from shared.py.wide_events import log
 router = APIRouter()
 
 
-@router.post("", response_model=CreateCustomIntegrationResponse)
+@router.post(
+    "", responses=error_responses({400: "Bad Request", 500: "Failed to create integration"})
+)
 async def create_custom_mcp_integration(
     request: CreateCustomIntegrationRequest,
-    user_id: str = Depends(get_user_id),
+    user_id: Annotated[str, Depends(get_user_id)],
 ) -> CreateCustomIntegrationResponse:
     try:
         log.set(
@@ -89,11 +94,20 @@ async def create_custom_mcp_integration(
         raise HTTPException(status_code=500, detail="Failed to create integration") from e
 
 
-@router.patch("/{integration_id}", response_model=IntegrationSuccessResponse)
+@router.patch(
+    "/{integration_id}",
+    responses=error_responses(
+        {
+            400: "Bad Request",
+            404: "Integration not found or you are not the owner",
+            500: "Failed to update integration",
+        }
+    ),
+)
 async def update_custom_mcp_integration(
     integration_id: str,
     request: UpdateCustomIntegrationRequest,
-    user_id: str = Depends(get_user_id),
+    user_id: Annotated[str, Depends(get_user_id)],
 ) -> IntegrationSuccessResponse:
     try:
         log.set(
@@ -140,10 +154,15 @@ async def update_custom_mcp_integration(
         raise HTTPException(status_code=500, detail="Failed to update integration") from e
 
 
-@router.delete("/{integration_id}", response_model=IntegrationSuccessResponse)
+@router.delete(
+    "/{integration_id}",
+    responses=error_responses(
+        {404: "Integration not found or you are not the owner", 500: "Failed to delete integration"}
+    ),
+)
 async def delete_custom_mcp_integration(
     integration_id: str,
-    user_id: str = Depends(get_user_id),
+    user_id: Annotated[str, Depends(get_user_id)],
 ) -> IntegrationSuccessResponse:
     try:
         log.set(
@@ -176,10 +195,12 @@ async def delete_custom_mcp_integration(
         raise HTTPException(status_code=500, detail="Failed to delete integration") from e
 
 
-@router.post("/{integration_id}/publish", response_model=PublishIntegrationResponse)
+@router.post(
+    "/{integration_id}/publish", responses=error_responses({500: "Failed to publish integration"})
+)
 async def publish_integration(
     integration_id: str,
-    user_id: str = Depends(get_user_id),
+    user_id: Annotated[str, Depends(get_user_id)],
 ) -> PublishIntegrationResponse:
     try:
         log.set(
@@ -209,10 +230,13 @@ async def publish_integration(
         raise HTTPException(status_code=500, detail="Failed to publish integration") from e
 
 
-@router.post("/{integration_id}/unpublish", response_model=UnpublishIntegrationResponse)
+@router.post(
+    "/{integration_id}/unpublish",
+    responses=error_responses({500: "Failed to unpublish integration"}),
+)
 async def unpublish_integration(
     integration_id: str,
-    user_id: str = Depends(get_user_id),
+    user_id: Annotated[str, Depends(get_user_id)],
 ) -> UnpublishIntegrationResponse:
     try:
         log.set(

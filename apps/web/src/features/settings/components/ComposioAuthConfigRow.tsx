@@ -25,7 +25,7 @@ export function ComposioAuthConfigRow({
   value,
   onChange,
   onSetUp,
-}: ComposioAuthConfigRowProps) {
+}: Readonly<ComposioAuthConfigRowProps>) {
   const isSetUp = row.auth_config_id !== null || value.trim() !== "";
   const inherited =
     row.source === "env" || row.source === "catalog"
@@ -83,7 +83,7 @@ export function ComposioAuthConfigRow({
                   >
                     <span className="flex flex-col items-start">
                       <span>{candidate.name}</span>
-                      <span className="text-xs text-zinc-500">
+                      <span className="text-xs text-ink-faint">
                         {candidate.id}
                       </span>
                     </span>

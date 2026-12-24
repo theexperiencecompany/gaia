@@ -31,16 +31,12 @@ export default function UseCasesSectionLanding() {
         </div>
         <div className="mt-2 flex flex-col gap-3 sm:flex-row">
           <SiteLink href={"/use-cases"}>
-            <RaisedButton
-              className="rounded-xl before:rounded-xl hover:scale-105 gap-1"
-              color="#00bbff"
-            >
+            <RaisedButton className="hover:scale-105 gap-1">
               AI workflow use cases
             </RaisedButton>
           </SiteLink>
           <GetStartedButton
-            btnColor="#ffffff"
-            classname="px-1 hover:scale-105"
+            tone="contrast"
             text="AI assistant by role"
             href="/for"
           />

@@ -140,7 +140,7 @@ beforeEach(() => {
   store = answeringStore();
   startServices.mockResolvedValue({ startedServices: 1 });
   findInstallRoot.mockReturnValue(repo);
-  detectSetupMode.mockResolvedValue("selfhost");
+  detectSetupMode.mockReturnValue("selfhost");
   isInteractive.mockReturnValue(true);
   vi.spyOn(process.stdout, "write").mockReturnValue(true);
   platformAnswers({ ok: true, result: { username: "my_gaia_bot" } });
@@ -245,7 +245,7 @@ describe("gaia bots add", () => {
   });
 
   it("refuses a machine without a self-host install before asking for anything", async () => {
-    detectSetupMode.mockResolvedValue("developer");
+    detectSetupMode.mockReturnValue("developer");
 
     await expect(runBotsAdd(store, "telegram", {})).rejects.toThrow(
       "No self-host GAIA install found",

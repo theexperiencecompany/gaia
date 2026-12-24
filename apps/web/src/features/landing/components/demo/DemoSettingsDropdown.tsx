@@ -31,7 +31,7 @@ import { ChevronRight } from "@/components/shared/icons";
 import { NestedMenuTooltip } from "@/features/settings/components/NestedMenuTooltip";
 import { useNestedMenu } from "@/features/settings/hooks/useNestedMenu";
 
-const ic = "h-[18px] w-[18px]";
+const ic = "h-4.5 w-4.5";
 
 const noopAction = () => {
   /* demo menu items are non-functional on the landing page */
@@ -45,7 +45,7 @@ interface DemoSettingsDropdownProps {
 export default function DemoSettingsDropdown({
   children,
   onOpenChange,
-}: DemoSettingsDropdownProps) {
+}: Readonly<DemoSettingsDropdownProps>) {
   const resourcesMenu = useNestedMenu();
   const supportMenu = useNestedMenu();
   const downloadMenu = useNestedMenu();
@@ -95,15 +95,15 @@ export default function DemoSettingsDropdown({
         <Dropdown.Popover
           placement="right bottom"
           offset={21}
-          className={overlayVariants({
-            surface: "secondary",
-            className: "dark shadow-xl",
-          })}
+          className={overlayVariants()}
         >
           <Dropdown.Menu aria-label="Settings">
             <Dropdown.Section>
               <Dropdown.Item id="upgrade" textValue="Subscribe to GAIA Pro">
-                <CircleArrowUp02Icon className={ic} color="#00bbff" />
+                <CircleArrowUp02Icon
+                  className={ic}
+                  color="var(--color-accent)"
+                />
                 <span className="text-accent font-medium">
                   Subscribe to GAIA Pro
                 </span>
@@ -167,8 +167,10 @@ export default function DemoSettingsDropdown({
               <Dropdown.Item
                 id="twitter"
                 textValue="Follow Us"
-                style={{ color: "#1da1f2" }}
-                className="transition"
+                className={toneVariants({
+                  brand: "x",
+                  className: "transition",
+                })}
               >
                 <TwitterIcon className={ic} />
                 Follow Us
@@ -176,8 +178,10 @@ export default function DemoSettingsDropdown({
               <Dropdown.Item
                 id="discord"
                 textValue="Join Discord"
-                style={{ color: "#5865F2" }}
-                className="transition"
+                className={toneVariants({
+                  brand: "discord",
+                  className: "transition",
+                })}
               >
                 <DiscordIcon className={ic} />
                 Join Discord
@@ -185,8 +189,10 @@ export default function DemoSettingsDropdown({
               <Dropdown.Item
                 id="whatsapp"
                 textValue="Join WhatsApp"
-                style={{ color: "#25d366" }}
-                className="transition"
+                className={toneVariants({
+                  brand: "whatsapp",
+                  className: "transition",
+                })}
               >
                 <WhatsappIcon className={ic} />
                 Join WhatsApp
@@ -203,7 +209,7 @@ export default function DemoSettingsDropdown({
               >
                 <CloudDownloadIcon className={ic} />
                 Download for Desktop
-                <ChevronRight className="ml-auto h-4 w-4 text-zinc-500" />
+                <ChevronRight className="ml-auto h-4 w-4 text-ink-faint" />
               </Dropdown.Item>
               <Dropdown.Item
                 id="resources"
@@ -214,7 +220,7 @@ export default function DemoSettingsDropdown({
               >
                 <BookOpen02Icon className={ic} />
                 Resources
-                <ChevronRight className="ml-auto h-4 w-4 text-zinc-500" />
+                <ChevronRight className="ml-auto h-4 w-4 text-ink-faint" />
               </Dropdown.Item>
               <Dropdown.Item
                 id="support"
@@ -225,7 +231,7 @@ export default function DemoSettingsDropdown({
               >
                 <CustomerService01Icon className={ic} />
                 Support
-                <ChevronRight className="ml-auto h-4 w-4 text-zinc-500" />
+                <ChevronRight className="ml-auto h-4 w-4 text-ink-faint" />
               </Dropdown.Item>
               <Dropdown.Item
                 id="settings"

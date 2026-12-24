@@ -10,7 +10,7 @@ export default function CreateWorkflowModal({
   isOpen,
   onOpenChange,
   onWorkflowCreated,
-}: CreateWorkflowModalProps) {
+}: Readonly<CreateWorkflowModalProps>) {
   return (
     <WorkflowModal
       isOpen={isOpen}

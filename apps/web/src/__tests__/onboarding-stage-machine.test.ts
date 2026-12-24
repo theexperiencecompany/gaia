@@ -1,3 +1,4 @@
+import { OPTION_STYLE } from "@shared/cards/option-style";
 import {
   FIELD_NAMES,
   needOptions,
@@ -13,7 +14,6 @@ import { reducer } from "@shared/onboarding/state/reducer";
 import type { Action, OnboardingState } from "@shared/onboarding/state/types";
 import type { Message } from "@shared/onboarding/types";
 import { describe, expect, it } from "vitest";
-import { OPTION_STYLE } from "@/features/onboarding/constants/optionStyle";
 
 function apply(state: OnboardingState, ...actions: Action[]): OnboardingState {
   return actions.reduce(reducer, state);

@@ -19,7 +19,7 @@ export function FunnelView(props: z.infer<typeof funnelSchema>) {
               <span className="flex gap-3 text-muted tabular-nums">
                 <span>{value.toLocaleString("en")}</span>
                 {carried ? (
-                  <span className="text-zinc-500">{carried}</span>
+                  <span className="text-ink-faint">{carried}</span>
                 ) : null}
               </span>
             </div>

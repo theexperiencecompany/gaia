@@ -8,6 +8,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+EVENT_TYPE_DESCRIPTION = "Type of event that occurred"
+
 
 class GoogleDocsDocument(BaseModel):
     """Google Doc document details."""
@@ -28,18 +30,18 @@ class GoogleDocsPageAddedPayload(BaseModel):
     """
 
     document: GoogleDocsDocument | None = Field(None, description="The newly added Google document")
-    event_type: str | None = Field(None, description="Type of event that occurred")
+    event_type: str | None = Field(None, description=EVENT_TYPE_DESCRIPTION)
 
 
 class GoogleDocsDocumentDeletedPayload(BaseModel):
     """Payload for GOOGLEDOCS_DOCUMENT_DELETED_TRIGGER."""
 
     document: GoogleDocsDocument | None = Field(None, description="The deleted Google document")
-    event_type: str | None = Field(None, description="Type of event that occurred")
+    event_type: str | None = Field(None, description=EVENT_TYPE_DESCRIPTION)
 
 
 class GoogleDocsDocumentUpdatedPayload(BaseModel):
     """Payload for GOOGLEDOCS_DOCUMENT_UPDATED_TRIGGER."""
 
     document: GoogleDocsDocument | None = Field(None, description="The updated Google document")
-    event_type: str | None = Field(None, description="Type of event that occurred")
+    event_type: str | None = Field(None, description=EVENT_TYPE_DESCRIPTION)

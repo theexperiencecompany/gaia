@@ -34,7 +34,7 @@ export interface NotionConfig extends TriggerConfigDraft {
 export function NotionSettings({
   triggerConfig,
   onConfigChange,
-}: TriggerSettingsProps) {
+}: Readonly<TriggerSettingsProps>) {
   const { integrations } = useIntegrations();
   const config = triggerConfig as NotionConfig;
   const triggerData = config.trigger_data;

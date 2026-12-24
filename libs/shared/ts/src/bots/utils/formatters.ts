@@ -120,9 +120,9 @@ function applyOutsideCodeBlocks(
  */
 export function escapeHtml(text: string): string {
   return text
-    .replaceAll(/&/g, "&amp;")
-    .replaceAll(/</g, "&lt;")
-    .replaceAll(/>/g, "&gt;");
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
 }
 
 /**
@@ -131,7 +131,7 @@ export function escapeHtml(text: string): string {
  * attribute.
  */
 export function escapeHtmlAttr(text: string): string {
-  return escapeHtml(text).replaceAll(/"/g, "&quot;");
+  return escapeHtml(text).replaceAll('"', "&quot;");
 }
 
 /**
@@ -144,11 +144,11 @@ export function escapeHtmlAttr(text: string): string {
  */
 export function htmlToPlainText(html: string): string {
   return html
-    .replaceAll(/<[^>]+>/g, "")
-    .replaceAll(/&lt;/g, "<")
-    .replaceAll(/&gt;/g, ">")
-    .replaceAll(/&quot;/g, '"')
-    .replaceAll(/&amp;/g, "&");
+    .replaceAll(/<[^<>]+>/g, "")
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&amp;", "&");
 }
 
 /** Renders a GFM table as a column-aligned monospace `<pre>` block. */
@@ -291,8 +291,8 @@ export function convertToTelegramHtml(text: string): string {
 
   out = escapeHtml(out)
     // Block structure (line-anchored). `>` is `&gt;` now, after escaping.
-    .replaceAll(/^(\s*)[-*+][ \t]+/gm, "$1• ") // bullets → •
-    .replaceAll(/^#{1,6}[ \t]+(.+)$/gm, "<b>$1</b>") // headings → bold
+    .replaceAll(/^([ \t]*)[-*+][ \t]+/gm, "$1• ") // bullets → •
+    .replaceAll(/^#{1,6}[ \t]+(\S.*)$/gm, "<b>$1</b>") // headings → bold
     .replaceAll(/^[-_]{3,}$/gm, ""); // horizontal rule → remove
 
   // Blockquotes → <blockquote>/<blockquote expandable> (Telegram rich

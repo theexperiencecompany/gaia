@@ -1,6 +1,7 @@
 "use client";
 
 import { Chip, Tooltip } from "@heroui/react";
+import { surfaceVariants } from "@shared/cards/surface";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { COMPOSIO_SETUP_PATH } from "@/features/settings/api/composioSetupApi";
@@ -39,15 +40,15 @@ export function InstanceSetupNotice() {
 }
 
 /** The integration panel's version: why Connect is missing, and the fix, in place of a toast. */
-export function InstanceSetupCallout({ name }: { name: string }) {
+export function InstanceSetupCallout({ name }: Readonly<{ name: string }>) {
   const role = useCurrentUser()?.role;
   return (
-    <div className="flex flex-col gap-3 rounded-2xl bg-zinc-800 p-4">
+    <div className={surfaceVariants({ className: "flex flex-col gap-3" })}>
       <div>
-        <p className="text-sm font-medium text-zinc-100">
+        <p className="text-sm font-medium text-ink">
           {name} isn&apos;t set up on this instance
         </p>
-        <p className="mt-1 text-xs text-zinc-400">
+        <p className="mt-1 text-xs text-ink-muted">
           {role === "admin"
             ? "Enable it in Integrations setup, then anyone here can connect it."
             : ASK_ADMIN}

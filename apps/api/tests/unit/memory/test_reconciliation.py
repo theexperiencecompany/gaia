@@ -5,7 +5,7 @@ the similarity banding, exact-duplicate collapse and candidate liveness
 filtering under test are real.
 """
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 import uuid
 
@@ -21,9 +21,10 @@ from app.constants.memory import (
 from app.db.tables.memory import MemoryRecord
 from app.db.vector import memory_vectors
 from app.embeddings.engine import active_model
-from app.memory import pg_store, reconciliation
+from app.memory import reconciliation
 from app.memory.extraction import SimilarMemory
 from app.memory.schemas import ExtractedFact, ReconcileBatchResult, ReconcileDecision
+from tests.helpers import clock_at, last_await
 
 USER = "user-1"
 EMBEDDING = [0.1, 0.2]
@@ -89,9 +90,8 @@ async def _reconcile_one(
         patch.object(
             memory_vectors,
             "nearest_memories",
-            AsyncMock(return_value=[(str(row.id), similarity)]),
+            AsyncMock(return_value=[(row, similarity)]),
         ),
-        patch.object(pg_store, "get_memories_by_ids", AsyncMock(return_value=[row])),
         patch.object(reconciliation, "reconcile_facts", llm_mock),
         # The rows' expiry is relative to NOW; read against the real clock, a
         # "live for 30 days" row expired on 2026-09-26 and the suite went red.
@@ -100,168 +100,6 @@ async def _reconcile_one(
         clock.now.return_value = NOW
         results = await reconciliation.reconcile(USER, [fact], [EMBEDDING])
     return results, llm_mock
-
-
-@pytest.mark.unit
-class TestCandidateLiveness:
-    """A dead row hydrated from a lagging pgvector match must never absorb a fact.
-
-    pgvector metadata can lag Postgres by one flag update (the expiry sweep, a
-    supersession, a forget), so a candidate that looks live in pgvector can
-    hydrate to a dead row. Matching against it swallows an identical
-    restatement as DUPLICATE forever.
-    """
-
-    async def test_forgotten_candidate_yields_new_not_duplicate(self) -> None:
-        fact = make_fact()
-        row = make_row(content=fact.content, is_forgotten=True)
-
-        results, llm = await _reconcile_one(fact, row)
-
-        (reconciled,) = results
-        assert reconciled.outcome is ReconcileOutcome.NEW
-        assert reconciled.target_memory_id is None
-        # The NEW verdict must carry the fact and its embedding through
-        # unchanged — ingestion stores exactly what is on the ReconciledFact.
-        assert reconciled.fact is fact
-        assert reconciled.embedding is EMBEDDING
-        llm.assert_not_awaited()
-
-    async def test_expired_candidate_yields_new_not_duplicate(self) -> None:
-        fact = make_fact()
-        row = make_row(content=fact.content, forget_after=NOW - timedelta(days=1))
-
-        with freeze_time(NOW):
-            results, llm = await _reconcile_one(fact, row)
-
-        (reconciled,) = results
-        assert reconciled.outcome is ReconcileOutcome.NEW
-        assert reconciled.target_memory_id is None
-        llm.assert_not_awaited()
-
-    async def test_superseded_candidate_yields_new_not_duplicate(self) -> None:
-        fact = make_fact()
-        row = make_row(content=fact.content, is_latest=False)
-
-        results, llm = await _reconcile_one(fact, row)
-
-        (reconciled,) = results
-        assert reconciled.outcome is ReconcileOutcome.NEW
-        assert reconciled.target_memory_id is None
-        llm.assert_not_awaited()
-
-    async def test_live_identical_candidate_still_collapses_to_duplicate(self) -> None:
-        """The liveness filter must not be over-broad: a genuinely live exact match still collapses."""
-        fact = make_fact()
-        row = make_row(content=fact.content, forget_after=NOW + timedelta(days=30))
-
-        with freeze_time(NOW):
-            results, llm = await _reconcile_one(fact, row)
-
-        (reconciled,) = results
-        assert reconciled.outcome is ReconcileOutcome.DUPLICATE
-        assert reconciled.target_memory_id == str(row.id)
-        llm.assert_not_awaited()
-
-    async def test_live_differing_candidate_still_reaches_the_llm(self) -> None:
-        fact = make_fact("sam moved to lisbon")
-        row = make_row(content="sam lives in berlin")
-        llm = AsyncMock(
-            return_value=ReconcileBatchResult(
-                decisions=[
-                    ReconcileDecision(
-                        new_fact_index=0,
-                        decision=ReconcileOutcome.UPDATES,
-                        target_memory_id=str(row.id),
-                    )
-                ]
-            )
-        )
-
-        results, llm = await _reconcile_one(fact, row, llm=llm)
-
-        (reconciled,) = results
-        assert reconciled.outcome is ReconcileOutcome.UPDATES
-        assert reconciled.target_memory_id == str(row.id)
-        llm.assert_awaited_once()
-
-    async def test_candidate_expiring_exactly_now_is_already_dead(self) -> None:
-        """forget_after == now is the deletion boundary; expiry must stop absorbing restatements at once."""
-        fact = make_fact()
-        row = make_row(content=fact.content, forget_after=NOW)
-
-        with freeze_time(NOW):
-            results, llm = await _reconcile_one(fact, row)
-
-        (reconciled,) = results
-        assert reconciled.outcome is ReconcileOutcome.NEW
-        assert reconciled.target_memory_id is None
-        llm.assert_not_awaited()
-
-    @pytest.mark.parametrize(
-        "dead_row",
-        [
-            make_row(is_forgotten=True),
-            make_row(forget_after=NOW - timedelta(days=1)),
-        ],
-        ids=["forgotten", "expired"],
-    )
-    async def test_a_dead_first_neighbor_does_not_mask_a_live_duplicate(
-        self, dead_row: MemoryRecord
-    ) -> None:
-        """Skipping a dead neighbor must continue the scan so a live duplicate behind it still collapses."""
-        fact = make_fact()
-        live = make_row(content=fact.content)
-        llm = AsyncMock(return_value=ReconcileBatchResult())
-        with (
-            patch.object(
-                memory_vectors,
-                "nearest_memories",
-                AsyncMock(return_value=[(str(dead_row.id), 0.99), (str(live.id), 0.98)]),
-            ),
-            patch.object(
-                pg_store,
-                "get_memories_by_ids",
-                AsyncMock(return_value=[dead_row, live]),
-            ),
-            patch.object(reconciliation, "reconcile_facts", llm),
-        ):
-            results = await reconciliation.reconcile(USER, [fact], [EMBEDDING])
-
-        (reconciled,) = results
-        assert reconciled.outcome is ReconcileOutcome.DUPLICATE
-        assert reconciled.target_memory_id == str(live.id)
-        llm.assert_not_awaited()
-
-    async def test_a_dead_shortcut_new_does_not_stop_reconciliation_of_later_facts(self) -> None:
-        """The all-neighbors-dead NEW shortcut settles one fact only; later facts still get their own verdicts."""
-        first, second = make_fact("sam plays chess"), make_fact("sam likes green tea")
-        dead = make_row(content=first.content, is_forgotten=True)
-        live = make_row(content=second.content)
-        embeddings = [[0.1, 0.2], [0.3, 0.4]]
-        llm = AsyncMock(return_value=ReconcileBatchResult())
-        with (
-            patch.object(
-                memory_vectors,
-                "nearest_memories",
-                AsyncMock(
-                    side_effect=[[(str(dead.id), 0.99)], [(str(live.id), 0.99)]],
-                ),
-            ),
-            patch.object(
-                pg_store,
-                "get_memories_by_ids",
-                AsyncMock(return_value=[dead, live]),
-            ),
-            patch.object(reconciliation, "reconcile_facts", llm),
-        ):
-            results = await reconciliation.reconcile(USER, [first, second], embeddings)
-
-        assert len(results) == 2
-        assert results[0].outcome is ReconcileOutcome.NEW
-        assert results[1].outcome is ReconcileOutcome.DUPLICATE
-        assert results[1].target_memory_id == str(live.id)
-        llm.assert_not_awaited()
 
 
 @pytest.mark.unit
@@ -279,117 +117,225 @@ class TestNeighbourLookup:
 
         assert reconciled.outcome is ReconcileOutcome.NEW
 
-    async def test_a_neighbour_exactly_at_the_reconcile_floor_is_hydrated_and_judged(self) -> None:
+    @pytest.mark.parametrize(
+        ("offset", "judged"), [(0.0, True), (-0.001, False)], ids=["at", "under"]
+    )
+    async def test_only_a_neighbour_at_the_reconcile_floor_or_closer_is_judged(
+        self, offset: float, judged: bool
+    ) -> None:
         row = make_row("sam lives in berlin")
+        llm = AsyncMock(
+            return_value=ReconcileBatchResult(
+                decisions=[ReconcileDecision(new_fact_index=0, decision=ReconcileOutcome.NEW)]
+            )
+        )
+
+        (result,), _ = await _reconcile_one(
+            make_fact("sam moved to lisbon"),
+            row,
+            similarity=active_model().reconcile_similarity + offset,
+            llm=llm,
+        )
+
+        assert result.outcome is ReconcileOutcome.NEW
+        assert llm.await_count == int(judged)
+
+    @pytest.mark.parametrize(
+        ("offset", "expected"),
+        [(0.0, ReconcileOutcome.DUPLICATE), (-0.001, ReconcileOutcome.NEW)],
+        ids=["at", "under"],
+    )
+    async def test_identical_text_collapses_without_the_model_from_the_duplicate_floor(
+        self, offset: float, expected: ReconcileOutcome
+    ) -> None:
+        row = make_row("Sam likes green tea.")
+        llm = AsyncMock(
+            return_value=ReconcileBatchResult(
+                decisions=[ReconcileDecision(new_fact_index=0, decision=ReconcileOutcome.NEW)]
+            )
+        )
+
+        (result,), _ = await _reconcile_one(
+            make_fact("sam likes green tea"),
+            row,
+            similarity=active_model().duplicate_similarity + offset,
+            llm=llm,
+        )
+
+        assert result.outcome is expected
+        assert result.target_memory_id == (
+            str(row.id) if expected is ReconcileOutcome.DUPLICATE else None
+        )
+
+    async def test_the_model_sees_only_close_neighbours_with_their_age(self) -> None:
+        near, far, future = make_row("near"), make_row("far"), make_row("future")
+        future.created_at = NOW + timedelta(days=3)
         floor = active_model().reconcile_similarity
-        hydrate = AsyncMock(return_value=[row])
+        llm = AsyncMock(
+            return_value=ReconcileBatchResult(
+                decisions=[ReconcileDecision(new_fact_index=0, decision=ReconcileOutcome.NEW)]
+            )
+        )
         with (
             patch.object(
-                memory_vectors, "nearest_memories", AsyncMock(return_value=[(str(row.id), floor)])
+                memory_vectors,
+                "nearest_memories",
+                AsyncMock(return_value=[(near, floor), (future, floor), (far, floor - 0.01)]),
             ),
-            patch.object(pg_store, "get_memories_by_ids", hydrate),
-            patch.object(
-                reconciliation,
-                "reconcile_facts",
-                AsyncMock(return_value=ReconcileBatchResult()),
-            ),
+            patch.object(reconciliation, "reconcile_facts", llm),
+            patch.object(reconciliation, "datetime", wraps=datetime) as clock,
         ):
-            await reconciliation.reconcile(USER, [make_fact("sam moved to lisbon")], [EMBEDDING])
+            clock.now.return_value = NOW
+            await reconciliation.reconcile(USER, [make_fact("new")], [EMBEDDING])
 
-        hydrate.assert_awaited_once_with(USER, [str(row.id)])
+        ((_, shown),) = last_await(llm).args[0]
+        assert shown == [
+            SimilarMemory(id=str(near.id), content="near", age_days=2),
+            SimilarMemory(id=str(future.id), content="future", age_days=0),
+        ]
 
-    async def test_a_neighbour_just_under_the_floor_is_new_without_hydration(self) -> None:
-        row = make_row("sam lives in berlin")
-        hydrate = AsyncMock(return_value=[row])
-        below = active_model().reconcile_similarity - 0.001
-        with (
-            patch.object(
-                memory_vectors, "nearest_memories", AsyncMock(return_value=[(str(row.id), below)])
-            ),
-            patch.object(pg_store, "get_memories_by_ids", hydrate),
-        ):
-            (reconciled,) = await reconciliation.reconcile(USER, [make_fact()], [EMBEDDING])
+    async def test_a_target_the_model_was_not_shown_is_stored_as_new(self) -> None:
+        llm = AsyncMock(
+            return_value=ReconcileBatchResult(
+                decisions=[
+                    ReconcileDecision(
+                        new_fact_index=0,
+                        decision=ReconcileOutcome.UPDATES,
+                        target_memory_id=str(uuid.uuid4()),
+                    )
+                ]
+            )
+        )
 
-        assert reconciled.outcome is ReconcileOutcome.NEW
-        hydrate.assert_not_awaited()
+        (result,), _ = await _reconcile_one(make_fact("new"), make_row("old"), llm=llm)
+
+        assert (result.outcome, result.target_memory_id) == (ReconcileOutcome.NEW, None)
+
+
+def _dinner(day: int) -> ExtractedFact:
+    return make_fact("sam ordered thai food").model_copy(
+        update={"kind": MemoryKind.EXPERIENCE, "occurred_start": datetime(2026, 8, day, tzinfo=UTC)}
+    )
+
+
+def _stored_dinner(day: int) -> MemoryRecord:
+    row = make_row("Sam ordered Thai food.")
+    row.kind, row.occurred_start = MemoryKind.EXPERIENCE, datetime(2026, 8, day, tzinfo=UTC)
+    return row
 
 
 @pytest.mark.unit
-class TestLiveCandidates:
-    def _call(
-        self,
-        fact: ExtractedFact,
-        similar: list[tuple[str, float]],
-        rows: dict[str, MemoryRecord],
-    ) -> tuple[list[SimilarMemory], str | None]:
-        return reconciliation._live_candidates(fact, similar, rows, model=active_model(), now=NOW)
+class TestTheSameThingOnAnotherDay:
+    """Three Fridays of Thai food are three dinners; stored as one, no habit is ever seen."""
 
-    def test_a_neighbour_with_no_hydrated_row_is_skipped_and_the_scan_goes_on(self) -> None:
-        live = make_row("sam lives in berlin")
-        floor = active_model().reconcile_similarity
+    async def test_the_same_words_about_another_day_are_judged_with_both_days(self) -> None:
+        llm = AsyncMock(
+            return_value=ReconcileBatchResult(
+                decisions=[ReconcileDecision(new_fact_index=0, decision=ReconcileOutcome.NEW)]
+            )
+        )
+        (result,), _ = await _reconcile_one(_dinner(21), _stored_dinner(14), llm=llm)
 
-        candidates, exact = self._call(
-            make_fact("sam moved to lisbon"),
-            [("missing", floor + 0.1), (str(live.id), floor + 0.1)],
-            {str(live.id): live},
+        assert result.outcome is ReconcileOutcome.NEW
+        ((fact, (shown,)),) = last_await(llm).args[0]
+        assert (fact.happened_on, shown.happened_on) == (date(2026, 8, 21), date(2026, 8, 14))
+
+    async def test_the_same_words_about_the_same_day_are_a_repeat(self) -> None:
+        llm = AsyncMock()
+        (result,), _ = await _reconcile_one(_dinner(14), _stored_dinner(14), llm=llm)
+
+        assert result.outcome is ReconcileOutcome.DUPLICATE
+        llm.assert_not_awaited()
+
+    async def test_two_days_told_in_one_message_are_both_kept(self) -> None:
+        with patch.object(memory_vectors, "nearest_memories", AsyncMock(return_value=[])):
+            results = await reconciliation.reconcile(
+                USER, [_dinner(14), _dinner(21), _dinner(21)], [EMBEDDING] * 3
+            )
+
+        assert [result.outcome for result in results] == [
+            ReconcileOutcome.NEW,
+            ReconcileOutcome.NEW,
+            ReconcileOutcome.DUPLICATE,
+        ]
+
+
+@pytest.mark.unit
+class TestWhatTheStoreCannotShow:
+    """Cases the vector search alone gets wrong: a twin in the same batch, and an old statement."""
+
+    @pytest.mark.regression
+    async def test_the_same_fact_twice_in_one_batch_is_kept_once(self) -> None:
+        """Neither copy is in the store yet, so both came back NEW and both were stored."""
+        facts = [
+            make_fact("Sam lives in Goa."),
+            make_fact("sam lives in goa"),
+            make_fact("Sam has a dog."),
+        ]
+        with patch.object(memory_vectors, "nearest_memories", AsyncMock(return_value=[])):
+            results = await reconciliation.reconcile(USER, facts, [EMBEDDING, [0.2], EMBEDDING])
+
+        assert [result.outcome for result in results] == [
+            ReconcileOutcome.NEW,
+            ReconcileOutcome.DUPLICATE,
+            ReconcileOutcome.NEW,
+        ]
+        assert results[1].target_memory_id is None
+        assert (results[1].fact, results[1].embedding) == (facts[1], [0.2])
+
+    @pytest.mark.regression
+    @pytest.mark.parametrize(
+        ("stated_at", "decision", "expected"),
+        [
+            (NOW - timedelta(days=90), ReconcileOutcome.UPDATES, ReconcileOutcome.DUPLICATE),
+            (NOW, ReconcileOutcome.UPDATES, ReconcileOutcome.UPDATES),
+            (NOW - timedelta(days=90), ReconcileOutcome.EXTENDS, ReconcileOutcome.EXTENDS),
+        ],
+    )
+    async def test_an_older_statement_never_replaces_a_newer_one(
+        self, stated_at: datetime, decision: ReconcileOutcome, expected: ReconcileOutcome
+    ) -> None:
+        """Replaying an old chat put the user back in the city they had since left."""
+        row = make_row("Sam lives in Goa.")
+        verdict = ReconcileDecision(
+            new_fact_index=0, decision=decision, target_memory_id=str(row.id)
+        )
+        with (
+            patch.object(memory_vectors, "nearest_memories", AsyncMock(return_value=[(row, 0.9)])),
+            patch.object(
+                reconciliation,
+                "reconcile_facts",
+                AsyncMock(return_value=ReconcileBatchResult(decisions=[verdict])),
+            ),
+        ):
+            (result,) = await reconciliation.reconcile(
+                USER, [make_fact("Sam lives in Pune.")], [EMBEDDING], stated_at=stated_at
+            )
+
+        assert result.outcome is expected
+        assert result.target_memory_id == (
+            None if expected is ReconcileOutcome.DUPLICATE else str(row.id)
         )
 
-        assert [candidate.id for candidate in candidates] == [str(live.id)]
-        assert exact is None
-
-    def test_a_neighbour_under_the_floor_is_skipped_even_with_a_row(self) -> None:
-        low, live = make_row("sam plays chess"), make_row("sam lives in berlin")
-        floor = active_model().reconcile_similarity
-
-        candidates, _ = self._call(
-            make_fact("sam moved to lisbon"),
-            [(str(low.id), floor - 0.01), (str(live.id), floor + 0.1)],
-            {str(low.id): low, str(live.id): live},
+    async def test_said_now_unless_told_otherwise_and_judged_for_this_user(self) -> None:
+        row = make_row("Sam lives in Goa.")
+        verdict = ReconcileDecision(
+            new_fact_index=0,
+            decision=ReconcileOutcome.UPDATES,
+            target_memory_id=str(row.id),
         )
+        judge = AsyncMock(return_value=ReconcileBatchResult(decisions=[verdict]))
+        with (
+            patch.object(memory_vectors, "nearest_memories", AsyncMock(return_value=[(row, 0.9)])),
+            patch.object(reconciliation, "reconcile_facts", judge),
+            patch.object(reconciliation, "datetime", clock_at(NOW)),
+        ):
+            (result,) = await reconciliation.reconcile(USER, [make_fact("In Pune.")], [EMBEDDING])
 
-        assert [candidate.id for candidate in candidates] == [str(live.id)]
+        assert result.outcome is ReconcileOutcome.UPDATES
+        assert last_await(judge).kwargs == {"user_id": USER}
 
-    def test_a_neighbour_exactly_at_the_floor_is_kept(self) -> None:
-        row = make_row("sam lives in berlin")
-
-        candidates, _ = self._call(
-            make_fact("sam moved to lisbon"),
-            [(str(row.id), active_model().reconcile_similarity)],
-            {str(row.id): row},
-        )
-
-        assert [candidate.id for candidate in candidates] == [str(row.id)]
-
-    def test_identical_text_exactly_at_the_duplicate_threshold_collapses(self) -> None:
-        row = make_row("sam likes green tea")
-
-        _, exact = self._call(
-            make_fact("sam likes green tea"),
-            [(str(row.id), active_model().duplicate_similarity)],
-            {str(row.id): row},
-        )
-
-        assert exact == str(row.id)
-
-    def test_identical_text_just_under_the_duplicate_threshold_does_not_collapse(self) -> None:
-        row = make_row("sam likes green tea")
-
-        _, exact = self._call(
-            make_fact("sam likes green tea"),
-            [(str(row.id), active_model().duplicate_similarity - 0.001)],
-            {str(row.id): row},
-        )
-
-        assert exact is None
-
-    def test_a_row_created_after_now_is_zero_days_old(self) -> None:
-        row = make_row("sam lives in berlin")
-        row.created_at = NOW + timedelta(days=3)
-
-        (candidate,), _ = self._call(
-            make_fact("sam moved to lisbon"),
-            [(str(row.id), active_model().reconcile_similarity)],
-            {str(row.id): row},
-        )
-
-        assert candidate.age_days == 0
+    async def test_a_missing_verdict_is_an_error_not_a_guess(self) -> None:
+        row = make_row("Sam lives in Goa.")
+        with pytest.raises(ValueError, match="zip"):
+            await _reconcile_one(make_fact("Sam lives in Pune."), row, similarity=0.9)

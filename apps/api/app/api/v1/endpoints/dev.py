@@ -6,6 +6,8 @@ is mounted by ``create_app`` only when ``ENV == development`` and
 ``DEV_AUTH_BYPASS_EMAIL`` is set, so every route here 404s in production.
 """
 
+from typing import Annotated
+
 from fastapi import APIRouter, File, Form, Header, UploadFile, status
 
 from app.constants.briefing import (
@@ -77,10 +79,10 @@ async def remove_dev_user(email: str) -> DeleteDevUserResponse:
 
 @router.post("/attachments", status_code=status.HTTP_201_CREATED)
 async def attach_dev_conversation_file(
-    file: UploadFile = File(...),
-    email: str = Form(min_length=3, max_length=320),
-    conversation_id: str = Form(pattern=SAFE_PATH_ID_PATTERN),
-    content_length: int | None = Header(default=None, alias="content-length"),
+    file: Annotated[UploadFile, File()],
+    email: Annotated[str, Form(min_length=3, max_length=320)],
+    conversation_id: Annotated[str, Form(pattern=SAFE_PATH_ID_PATTERN)],
+    content_length: Annotated[int | None, Header(alias="content-length")] = None,
 ) -> FileDocument:
     """Ingest a file for a dev user's conversation via the real upload service.
 

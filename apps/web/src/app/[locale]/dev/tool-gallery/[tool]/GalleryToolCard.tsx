@@ -8,16 +8,16 @@ import { GalleryToolCalls } from "./GalleryToolCalls";
 /** A fixture's card as the chat draws it, or a notice naming the tool when the web has no card for it. */
 export default function GalleryToolCard({
   fixture: { toolName, data },
-}: {
+}: Readonly<{
   fixture: ToolFixture;
-}): JSX.Element {
+}>): JSX.Element {
   if (toolName === "tool_calls_data")
     return <GalleryToolCalls calls={Array.isArray(data) ? data : [data]} />;
   if (!hasToolRenderer(toolName))
     return (
-      <div className="rounded-2xl bg-zinc-900 p-3 text-sm text-zinc-500">
+      <div className="rounded-2xl bg-panel p-3 text-sm text-ink-faint">
         No web renderer for{" "}
-        <span className="font-mono text-zinc-400">{toolName}</span>
+        <span className="font-mono text-ink-muted">{toolName}</span>
       </div>
     );
   // A fixture is one call's payload; the timeline hands a grouped card a list of them.

@@ -18,7 +18,7 @@ export function IntegrationAccountRenameModal({
   account,
   onSave,
   onClose,
-}: IntegrationAccountRenameModalProps) {
+}: Readonly<IntegrationAccountRenameModalProps>) {
   // Keyed by account in the parent, so this starts fresh for each account.
   const [name, setName] = useState(account?.nickname ?? "");
 
@@ -36,7 +36,7 @@ export function IntegrationAccountRenameModal({
         }}
       >
         <Modal.Container>
-          <Modal.Dialog className="dark">
+          <Modal.Dialog>
             <Modal.CloseTrigger aria-label="Close" />
             <Modal.Header className="pb-0">Rename account</Modal.Header>
             <Modal.Body>

@@ -69,5 +69,8 @@ ACCESS_NOT_OFFERED = "access_not_offered"
 # 404 — the grant is not one of the user's live connected apps.
 CONNECTED_APP_NOT_FOUND = "connected_app_not_found"
 
+# Notifications cannot be turned on for one more phone: the account is at its limit.
+TOO_MANY_PHONES = "too_many_phones"
+
 # The reminder to snooze never fired for this user, or its notification is no longer kept.
 REMINDER_NOT_FIRED = "reminder_not_fired"

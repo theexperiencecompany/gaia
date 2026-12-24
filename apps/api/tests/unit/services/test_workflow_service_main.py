@@ -15,7 +15,7 @@ from app.constants.error_codes import BRIEFS_OFF
 from app.constants.notifications import NotificationChannel
 from app.constants.public_pages import PUBLIC_LIST_CACHE_PREFIXES, PublicPageDomain
 from app.constants.trigger_gates import GateAuthor
-from app.constants.waits import WaitCondition
+from app.constants.waits import ANSWERED_CONTEXT_KEY, WaitCondition
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.errors import AlreadyExistsError
@@ -1483,7 +1483,12 @@ class TestUpdateWorkflowGate:
             WORKFLOW_ID, _make_update_request(title="Renamed"), USER_ID
         )
 
-        assert self._written(repo) == {"title": "Renamed"}
+        # Renamed by the user, so it is worded by them.
+        assert self._written(repo) == {
+            "title": "Renamed",
+            "worded_through_seq": None,
+            "titled_by_gaia": False,
+        }
 
     async def test_a_trigger_rebuilt_from_the_editor_keeps_the_gate(self, repo: AsyncMock) -> None:
         request = _make_update_request(
@@ -1787,13 +1792,16 @@ class TestExecuteWorkflow:
         mock_get.return_value = wf
         mock_touch.return_value = _make_workflow_doc(wf)
 
-        request = WorkflowExecutionRequest(context={"key": "value"})
+        request = WorkflowExecutionRequest(context={"key": "value", ANSWERED_CONTEXT_KEY: "yes"})
         result = await WorkflowService.execute_workflow(WORKFLOW_ID, request, USER_ID)
 
         assert isinstance(result, WorkflowExecutionResponse)
         assert result.execution_id.startswith("exec_")
         assert result.message == "Workflow execution started"
-        mock_queue.assert_awaited_once()
+        context = last_await(mock_queue).args[2]
+        assert context["key"] == "value"
+        # Only an answer to a question this workflow asked may say the user typed it.
+        assert ANSWERED_CONTEXT_KEY not in context
 
     @patch(
         "app.services.workflow.service.WorkflowService.get_workflow",

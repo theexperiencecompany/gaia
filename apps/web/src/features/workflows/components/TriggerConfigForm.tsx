@@ -24,7 +24,7 @@ export function TriggerConfigForm({
   triggerConfig,
   onTriggerChange,
   onConfigChange,
-}: TriggerConfigFormProps) {
+}: Readonly<TriggerConfigFormProps>) {
   const { data: triggerSchemas, isLoading: schemasLoading } =
     useTriggerSchemas();
   const { integrations } = useIntegrations();

@@ -10,7 +10,9 @@
  */
 import type {
   CommunityIntegrationCreator,
+  CommunityIntegrationItem,
   IntegrationTool,
+  PublicIntegrationDetailResponse,
 } from "../api/generated";
 
 export type {
@@ -77,58 +79,7 @@ export interface Integration {
   creator?: IntegrationCreator | null;
 }
 
-/**
- * Represents the connection status record for a user's integration.
- * Note: status excludes "not_connected" because this represents the database
- * record state. That value is derived at the API layer based on whether a
- * UserIntegration record exists.
- */
-export interface UserIntegration {
-  integrationId: string;
-  status: "created" | "connected" | "expired";
-  createdAt: string;
-  connectedAt?: string;
-  integration: MarketplaceIntegration;
-}
-
-/**
- * Marketplace API type - matches backend IntegrationResponse with camelCase aliases
- */
-export interface MarketplaceIntegration {
-  integrationId: string;
-  name: string;
-  description: string;
-  category: string;
-  managedBy: IntegrationManagedBy;
-  source: "platform" | "custom";
-  isFeatured: boolean;
-  displayPriority: number;
-  requiresAuth: boolean;
-  authType?: IntegrationAuthType;
-  tools?: IntegrationTool[];
-  iconUrl?: string;
-  isPublic?: boolean;
-  createdBy?: string;
-  publishedAt?: string;
-  cloneCount?: number;
-  slug: string;
-  creator?: IntegrationCreator | null;
-}
-
-export interface CommunityIntegration {
-  integrationId: string;
-  slug: string;
-  name: string;
-  description: string;
-  category: string;
-  iconUrl: string | null;
-  cloneCount: number;
-  toolCount: number;
-  tools: Array<{ name: string; description: string | null }>;
-  publishedAt: string | null;
-  creator: IntegrationCreator | null;
-  source?: "platform" | "custom";
-}
+export type CommunityIntegration = CommunityIntegrationItem;
 
 /**
  * Per-user connection status for one integration, derived from the personalized
@@ -167,25 +118,4 @@ export interface IntegrationStatusRecord {
  * `GET /integrations/{id}/tools`. Mirrors the backend `IntegrationToolsResponse`.
  */
 
-export interface CommunityIntegrationsResponse {
-  integrations: CommunityIntegration[];
-  total: number;
-  hasMore: boolean;
-}
-
-export interface CommunitySearchParams {
-  search?: string;
-  category?: string;
-  limit?: number;
-  offset?: number;
-  sort?: "popular" | "recent" | "name";
-}
-
-export interface PublicIntegrationResponse extends CommunityIntegration {
-  mcpConfig?: {
-    serverUrl: string;
-    requiresAuth: boolean;
-    authType: string | null;
-  } | null;
-  authType?: IntegrationAuthType | null;
-}
+export type PublicIntegrationResponse = PublicIntegrationDetailResponse;

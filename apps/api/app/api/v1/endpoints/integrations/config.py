@@ -23,6 +23,7 @@ from app.constants.platform_links import platform_callback_path
 from app.db.repositories.users import user_repository
 from app.models.oauth_models import ConnectStart
 from app.models.user_models import AuthenticatedUser
+from app.schemas.errors import error_responses
 from app.schemas.integrations.requests import (
     ConnectHandbackRequest,
     ConnectIntegrationRequest,
@@ -72,7 +73,7 @@ from shared.py.wide_events import log
 router = APIRouter()
 
 
-@router.get("/config", response_model=IntegrationsConfigResponse)
+@router.get("/config")
 async def get_integrations_config() -> IntegrationsConfigResponse:
     """Return the static integrations catalog used to render the integrations UI."""
     log.set(operation="get_integrations_config")
@@ -83,7 +84,7 @@ async def get_integrations_config() -> IntegrationsConfigResponse:
 
 @router.get("/me")
 async def get_my_integrations_endpoint(
-    user_id: str = Depends(get_user_id),
+    user_id: Annotated[str, Depends(get_user_id)],
 ) -> MyIntegrationsResponse:
     """The current user's full integration catalog (platform + their custom), each with its one connection status."""
     log.set(operation="get_my_integrations", user={"id": user_id})
@@ -95,7 +96,7 @@ async def get_my_integrations_endpoint(
 @router.get("/{integration_id}/tools")
 async def get_integration_tools_endpoint(
     integration_id: str,
-    user_id: str = Depends(get_user_id),
+    user_id: Annotated[str, Depends(get_user_id)],
 ) -> IntegrationToolsResponse:
     """Full tool list for one integration, fetched on demand (sidebar, mentions).
 
@@ -108,10 +109,15 @@ async def get_integration_tools_endpoint(
     return result
 
 
-@router.delete("/{integration_id}", response_model=IntegrationSuccessResponse)
+@router.delete(
+    "/{integration_id}",
+    responses=error_responses(
+        {400: "Bad Request", 404: "Not Found", 500: "Failed to disconnect integration"}
+    ),
+)
 async def disconnect_integration_endpoint(
     integration_id: str,
-    user_id: str = Depends(get_user_id),
+    user_id: Annotated[str, Depends(get_user_id)],
 ) -> IntegrationSuccessResponse:
     """Disconnect an integration from the current user's account."""
     try:
@@ -143,17 +149,18 @@ async def disconnect_integration_endpoint(
         raise HTTPException(status_code=500, detail="Failed to disconnect integration") from e
 
 
-@router.post("/connect/{integration_id}", response_model=ConnectIntegrationResponse)
+@router.post(
+    "/connect/{integration_id}",
+    responses=error_responses({400: "User ID not found", 404: "Not Found"}),
+)
 async def connect_integration_endpoint(
     integration_id: str,
     request: ConnectIntegrationRequest,
     http_request: Request,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> ConnectIntegrationResponse:
     """Connect an integration for the current user, returning the next-step action."""
     user_id = user.user_id
-    if not user_id:
-        raise HTTPException(status_code=400, detail="User ID not found")
 
     log.set(
         operation="connect_integration",
@@ -219,7 +226,7 @@ async def connect_integration_endpoint(
 async def connect_handback_endpoint(
     body: ConnectHandbackRequest,
     background_tasks: BackgroundTasks,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
 ) -> ConnectHandbackResponse:
     """Finish a sign-in the phone app started, with the one-time code its callback handed the app."""
     log.set(operation="connect_handback", user={"id": user.user_id})
@@ -286,7 +293,7 @@ async def _open_chat_app_sign_in(request: Request, binding: ConnectLinkBinding) 
     return response
 
 
-@router.post("/connect-link/preview")
+@router.post("/connect-link/preview", responses=error_responses({404: "invalid_or_expired_link"}))
 @limiter.route("10/minute")
 async def connect_link_preview_endpoint(
     request: Request,  # noqa: ARG001 -- slowapi's limit requires request in the handler signature

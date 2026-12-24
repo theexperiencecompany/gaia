@@ -11,14 +11,18 @@ Not exercised: a real LLM, Composio, Gmail, Google Calendar.
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Awaitable, Callable
+from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
 import pytest
 
 from app.db.repositories.approval_ledger import approval_ledger_repository
+from app.db.repositories.conversation_log import ConversationLogRepository
 from app.models.chat_models import ConversationModel, ConversationSource
+from app.models.conversation_log_models import UserMessage
 from app.models.user_models import AuthenticatedUser
+from app.services.conversation.log_store import ConversationLogStore
 from app.services.conversation_service import create_conversation_service
 from tests.e2e._harness.gated_apps import judged, offered, run_a_todo_that_calls
 from tests.e2e._harness.step_stack import OpenStack
@@ -43,6 +47,11 @@ async def does(
     await create_conversation_service(
         ConversationModel(conversation_id=chat, source=ConversationSource.WEB), owner
     )
+    log = ConversationLogStore(ConversationLogRepository(), lambda: datetime.now(UTC))
+    typed = UserMessage(
+        id=str(uuid4()), text="keep my week in order", surface=ConversationSource.WEB
+    )
+    await log.append(chat, owner.user_id, typed)
     async with offered(SEND, DRAFT, LABEL, EVENT, CHANGE, COMMENT, DELETE_DOC) as calls:
         with judged("unclear", contained=1.0):
 

@@ -64,6 +64,8 @@ from shared.py.analytics.catalog.properties import Identifier
 from shared.py.analytics.context import AnalyticsContext, analytics_context, worker_context
 from shared.py.wide_events import log
 
+BEARER_PREFIX = "Bearer "
+
 
 def get_current_user(request: Request) -> AuthenticatedUser | None:
     """Return the authenticated user on request.state, or None."""
@@ -227,11 +229,9 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
         # Only AUTH_MODE="workos" has a WorkOS client: local (self-host) mode
         # runs with no WorkOS credentials configured, so constructing the
         # client there would either raise or carry a useless None-keyed client.
-        self.workos: AsyncWorkOSClient | None = (
-            workos_client
-            if workos_client is not None
-            else (None if settings.deployment.local_auth else get_async_workos_client())
-        )
+        if workos_client is None and not settings.deployment.local_auth:
+            workos_client = get_async_workos_client()
+        self.workos: AsyncWorkOSClient | None = workos_client
         self.exclude_paths = exclude_paths or [
             # The connected-apps OAuth endpoints authenticate the app themselves (client auth, PKCE).
             *sorted(AUTHORIZATION_SERVER_PATHS),
@@ -363,7 +363,7 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
         wos_session = request.cookies.get(WOS_SESSION_COOKIE)
         if not wos_session:
             auth_header = request.headers.get("Authorization")
-            if auth_header and auth_header.startswith("Bearer "):
+            if auth_header and auth_header.startswith(BEARER_PREFIX):
                 wos_session = auth_header.split(" ", 1)[1]
 
         request.state.user = None
@@ -457,7 +457,7 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
         if request.state.authenticated or not AGENT_TOKEN_PATHS.fullmatch(request.url.path):
             return
         auth_header = request.headers.get("Authorization")
-        if not auth_header or not auth_header.startswith("Bearer "):
+        if not auth_header or not auth_header.startswith(BEARER_PREFIX):
             return
         agent_info = verify_agent_token(auth_header.split(" ", 1)[1])
         if not agent_info:
@@ -577,7 +577,7 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
         token: str | None = request.cookies.get(LOCAL_SESSION_COOKIE)
         if not token:
             auth_header = request.headers.get("Authorization")
-            if auth_header and auth_header.startswith("Bearer "):
+            if auth_header and auth_header.startswith(BEARER_PREFIX):
                 token = auth_header.split(" ", 1)[1]
 
         if token:

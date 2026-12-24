@@ -201,7 +201,7 @@ def _event_matches(
     """Whether a live subscription wants this event: trigger, instance, account and conditions."""
     # A resource-scoped subscription must only fire for one of the instances it
     # registered — without this gate, an event from one resource would fire a
-    # todo subscribed to a different one. Account-level subscriptions register no instance.
+    # subscriber of a different one. Account-level subscriptions register no instance.
     return (
         subscription.trigger_name == trigger_name
         and (

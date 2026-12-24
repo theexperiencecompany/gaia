@@ -20,7 +20,9 @@ export const metadata: Metadata = {
   referrer: "no-referrer",
 };
 
-export default function LiveLayout({ children }: { children: ReactNode }) {
+export default function LiveLayout({
+  children,
+}: Readonly<{ children: ReactNode }>) {
   return (
     <>
       <LazyMotionProvider>{children}</LazyMotionProvider>

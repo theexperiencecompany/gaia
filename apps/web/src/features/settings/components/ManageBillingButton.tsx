@@ -15,7 +15,7 @@ interface ManageBillingButtonProps {
 export function ManageBillingButton({
   fullWidth,
   label = "Manage billing",
-}: ManageBillingButtonProps) {
+}: Readonly<ManageBillingButtonProps>) {
   const [isOpening, setIsOpening] = useState(false);
 
   const openPortal = async () => {

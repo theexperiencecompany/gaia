@@ -69,7 +69,7 @@ export async function generateMetadata({
 // Public capability-link page: lives OUTSIDE the (main) route group on purpose,
 // so a signed-out viewer (tapping a link inside Telegram or an email) never
 // mounts the authed app shell or its onboarding/auth guards.
-export default async function ShortLinkPage({ params }: PageProps) {
+export default async function ShortLinkPage({ params }: Readonly<PageProps>) {
   const { slug } = await params;
   // A chat-preview bot reads only the metadata; it never resolves the link.
   if (isUnfurlBot((await headers()).get("user-agent"))) return null;

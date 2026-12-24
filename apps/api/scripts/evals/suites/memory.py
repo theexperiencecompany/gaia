@@ -2,7 +2,7 @@
 
 Reuses scripts.memory_benchmark wholesale instead of reimplementing it:
 - dataset.SCENARIOS   — the 45 scenarios / 52 probes (10 weakness categories)
-- runner.run_scenario — fresh UUID user per case, ingestion at injected day
+- runner.run_scenario — its own user per case, ingestion at injected day
   offsets (_retain_at), probes via memory_engine.recall, teardown
 - runner._score_probe — the benchmark's own substring verdicts, re-applied in
   score() so the stored run is independently re-judged
@@ -132,10 +132,13 @@ async def _ensure_ready(tracker: EvalCostTracker) -> None:
 
         register_llm_providers()
         _force_the_pinned_lane()
-        _LLM_PATCHED = True
-    from scripts.memory_benchmark.extraction_meter import meter_extraction
+        from scripts.memory_benchmark.extraction_meter import meter_extraction
+        from scripts.memory_benchmark.replay import benchmark_clock
 
-    meter_extraction(tracker)
+        meter_extraction(tracker)
+        # Open for the process: every scenario sets its own date.
+        benchmark_clock()
+        _LLM_PATCHED = True
 
 
 @register_suite("memory")

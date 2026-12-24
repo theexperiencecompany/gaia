@@ -307,7 +307,10 @@ class TestGeocodeLocation:
         mock_client.get = AsyncMock(return_value=mock_resp)
 
         with patch("app.utils.weather_utils.http_async_client", mock_client):
-            with pytest.raises(Exception, match="Failed to geocode location"):
+            with pytest.raises(
+                RuntimeError,
+                match=r"^Failed to geocode location: Location 'NonexistentPlace12345' not found$",
+            ):
                 await geocode_location("NonexistentPlace12345")
 
     async def test_missing_address_fields(self) -> None:
@@ -507,7 +510,7 @@ class TestGetLocationData:
         mock_client.get = AsyncMock(return_value=_mock_httpx_response(ip_response))
 
         with patch("app.utils.weather_utils.http_async_client", mock_client):
-            with pytest.raises(Exception, match="Failed to get location from IP address"):
+            with pytest.raises(RuntimeError, match=r"^Failed to get location from IP address$"):
                 await get_location_data(ip_address="8.8.8.8")
 
     async def test_with_ip_address_failed_status(self) -> None:
@@ -587,12 +590,11 @@ class TestFetchWeatherData:
         with patch("app.utils.weather_utils.http_async_client", mock_client):
             await fetch_weather_data(10.0, 20.0, "MY_KEY")
 
-        calls = [str(c) for c in mock_client.get.call_args_list]
-        joined = " ".join(calls)
-        assert "lat=10.0" in joined
-        assert "lon=20.0" in joined
-        assert "appid=MY_KEY" in joined
-        assert "units=metric" in joined
+        query = "lat=10.0&lon=20.0&appid=MY_KEY&units=metric"
+        assert [c.args[0] for c in mock_client.get.call_args_list] == [
+            f"https://api.openweathermap.org/data/2.5/weather?{query}",
+            f"https://api.openweathermap.org/data/2.5/forecast?{query}",
+        ]
 
 
 # ---------------------------------------------------------------------------

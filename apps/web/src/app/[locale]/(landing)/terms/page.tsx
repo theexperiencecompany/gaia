@@ -692,7 +692,7 @@ function TermsClosing() {
         The Experience Company, Inc.
         <br />
         Email:{" "}
-        <a className="text-blue-500 underline" href="mailto:support@heygaia.io">
+        <a className="text-accent underline" href="mailto:support@heygaia.io">
           support@heygaia.io
         </a>
       </p>
@@ -719,7 +719,7 @@ const TermsOfService = () => {
     <>
       <JsonLd data={[termsSchema, breadcrumbSchema]} />
       <div className="flex w-full flex-col items-center justify-center">
-        <div className="privacy-policy w-full max-w-(--breakpoint-xl) px-4 pb-6 pt-24 sm:px-6 lg:px-8">
+        <div className="w-full max-w-(--breakpoint-xl) px-4 pb-6 pt-24 sm:px-6 lg:px-8">
           <TermsIntro />
           <TermsAccounts />
           <TermsPayments />

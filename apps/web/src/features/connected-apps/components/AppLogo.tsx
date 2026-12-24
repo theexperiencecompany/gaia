@@ -8,7 +8,11 @@ interface AppLogoProps {
   size?: "sm" | "md" | "lg";
 }
 
-export function AppLogo({ name, logoUri, size = "md" }: AppLogoProps) {
+export function AppLogo({
+  name,
+  logoUri,
+  size = "md",
+}: Readonly<AppLogoProps>) {
   return (
     <Avatar
       size={size}

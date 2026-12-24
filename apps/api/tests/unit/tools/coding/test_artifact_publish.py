@@ -209,3 +209,12 @@ async def test_bash_links_only_the_files_its_command_wrote(mint: AsyncMock) -> N
     )
     assert links == {"new.html": link_placeholder(new_file)}
     mint.assert_awaited_once()
+
+
+async def test_a_failed_listing_shows_no_files_and_says_why() -> None:
+    sandbox = MagicMock()
+    sandbox.commands.run = AsyncMock(side_effect=TimeoutError("sandbox gone"))
+    with patch.object(bash_tool, "log") as log:
+        links = await bash_tool._publish_artifacts(sandbox, "u1", "c1", changed_since=MTIME)
+    assert links == {}
+    assert log.warning.call_args.kwargs["error"] == "sandbox gone"

@@ -16,6 +16,9 @@ from app.constants.browser import (
 )
 from app.constants.workflows import CREATE_DRAFTED_WORKFLOW_TOOL
 
+_TO_RECIPIENTS = " to {recipients}"
+_TITLE = " {title}"
+
 
 class DetailRole(StrEnum):
     """What an argument is to the action, which decides where the sentence places it."""
@@ -75,12 +78,12 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
     ),
     "GMAIL_REPLY_TO_THREAD": ToolDescription(
         "Reply to an email",
-        ("reply", " to {recipients}"),
+        ("reply", _TO_RECIPIENTS),
         (_EMAIL_TO, DetailField("Message", ("message_body", "body"), DetailRole.CONTENT)),
     ),
     "GMAIL_FORWARD_MESSAGE": ToolDescription(
         "Forward an email",
-        ("forward the email", " to {recipients}"),
+        ("forward the email", _TO_RECIPIENTS),
         (
             DetailField("To", ("recipient_email",), DetailRole.RECIPIENTS),
             DetailField("Note", ("additional_text",), DetailRole.CONTENT),
@@ -89,7 +92,7 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
     # The gate reads the draft, so these fields are the email it holds (hil/draft_send.py).
     "GMAIL_SEND_DRAFT": ToolDescription(
         "Send a saved email draft",
-        ("send your saved draft", " to {recipients}", " about {title}"),
+        ("send your saved draft", _TO_RECIPIENTS, " about {title}"),
         (
             DetailField("To", ("to",), DetailRole.RECIPIENTS),
             _EMAIL_CC,
@@ -125,7 +128,7 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
     ),
     "connect_integration": ToolDescription(
         "Connect an integration",
-        ("connect", " {title}"),
+        ("connect", _TITLE),
         (
             DetailField("Name", ("integration_ids",), DetailRole.TITLE),
             DetailField("Server URL", ("server_url",)),
@@ -136,18 +139,18 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
     ),
     "publish_integration": ToolDescription(
         "Publish an integration",
-        ("publish", " {title}"),
+        ("publish", _TITLE),
         (DetailField("Integration", ("integration_id",), DetailRole.TITLE),),
     ),
     "unpublish_integration": ToolDescription(
         "Unpublish an integration",
-        ("unpublish", " {title}"),
+        ("unpublish", _TITLE),
         (DetailField("Integration", ("integration_id",), DetailRole.TITLE),),
     ),
     "execute_workflow": ToolDescription("Run a workflow", ("run a workflow",)),
     BrowserTool.SUBMIT: ToolDescription(
         "Finish a step in the browser",
-        ("finish", " {title}", " on {place}"),
+        ("finish", _TITLE, " on {place}"),
         (
             DetailField("Step", (SUBMIT_STEP_ARGUMENT,), DetailRole.TITLE),
             DetailField("Site", (SUBMIT_SITE_ARGUMENT,), DetailRole.PLACE),
@@ -165,7 +168,7 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
     ),
     "GOOGLECALENDAR_CUSTOM_CREATE_EVENT": ToolDescription(
         "Add a calendar event",
-        ("add", " {title}", " to your calendar", " for {when}"),
+        ("add", _TITLE, " to your calendar", " for {when}"),
         (
             DetailField("Event", (f"{_EVENTS}summary",), DetailRole.TITLE),
             DetailField("When", (f"{_EVENTS}start_datetime",), DetailRole.WHEN),
@@ -208,7 +211,7 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
     ),
     "create_todo": ToolDescription(
         "Add a todo",
-        ("add", " {title}", " to your todos", " for {when}"),
+        ("add", _TITLE, " to your todos", " for {when}"),
         (
             DetailField("Title", ("title",), DetailRole.TITLE),
             _TODO_DUE,
@@ -251,12 +254,12 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
     ),
     "revoke_standing_permission": ToolDescription(
         "Ask again before an action",
-        ("ask again before the actions of permission", " {title}"),
+        ("ask again before the actions of permission", _TITLE),
         (DetailField("Permission", ("permission_id",), DetailRole.TITLE),),
     ),
     CREATE_DRAFTED_WORKFLOW_TOOL: ToolDescription(
         "Create a workflow",
-        ("create the workflow", " {title}"),
+        ("create the workflow", _TITLE),
         (
             DetailField("Workflow", ("title",), DetailRole.TITLE),
             DetailField("What it does", ("description",)),

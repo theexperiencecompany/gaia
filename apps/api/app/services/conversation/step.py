@@ -116,9 +116,10 @@ async def _hold(ports: RuntimePorts, claim: StepClaim) -> None:
             if await ports.log.release_if_caught_up(claim):
                 if served_any:
                     await ports.effects.fold_history(claim.conversation_id, claim.user_id)
+                    await ports.effects.remember(claim.conversation_id, claim.user_id)
                 return
             beating = _keep_claim_alive(ports, claim)
-    except asyncio.CancelledError:
+    except asyncio.CancelledError:  # NOSONAR python:S7497
         if not beating.done() or beating.cancelled():
             raise
         # The beat cancelled this step: it could not prove its claim, so another may hold it now.

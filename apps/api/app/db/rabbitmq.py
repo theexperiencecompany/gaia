@@ -61,17 +61,14 @@ class RabbitMQPublisher:
             log.set(db={"connection_status": "connected", "backend": "rabbitmq"})
             log.info(f"{LogTag.STARTUP} RabbitMQ connection established")
 
-    async def is_connected(self) -> bool:
+    def is_connected(self) -> bool:
         """Check if the RabbitMQ connection is still active."""
-        try:
-            return (
-                self.connection is not None
-                and not self.connection.is_closed
-                and self.channel is not None
-                and not self.channel.is_closed
-            )
-        except Exception:
-            return False
+        return (
+            self.connection is not None
+            and not self.connection.is_closed
+            and self.channel is not None
+            and not self.channel.is_closed
+        )
 
     async def ensure_connected(self) -> None:
         """Ensure connection is active, reconnect if necessary.
@@ -80,12 +77,12 @@ class RabbitMQPublisher:
         during long-running tasks. FastAPI main app stays connected via
         the WebSocket consumer, but ARQ workers only publish sporadically.
         """
-        if await self.is_connected():
+        if self.is_connected():
             return
         async with self._connect_lock:
             # Double-checked: another waiter may have reconnected while we
             # queued on the lock.
-            if await self.is_connected():
+            if self.is_connected():
                 return
             log.info(f"{LogTag.STARTUP} RabbitMQ connection not active, reconnecting...")
             # A connection can be open with no channel (connect() timed out

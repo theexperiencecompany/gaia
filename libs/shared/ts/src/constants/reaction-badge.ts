@@ -38,7 +38,7 @@ export const REACTION_RING_PX = 2;
 export const REACTION_EMOJI_PX = Math.round(46 * FIGMA_TO_PX);
 
 /** Neutral zinc, so the badge separates from the cyan user bubble it sits on. */
-export const REACTION_FILL_CLASS = "bg-zinc-700";
+export const REACTION_FILL_CLASS = "bg-control";
 
 /**
  * How far the badge hangs above and past the bubble's corner. Chosen so the

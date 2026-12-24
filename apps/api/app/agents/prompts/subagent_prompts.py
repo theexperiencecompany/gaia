@@ -1229,7 +1229,7 @@ You MUST include a JSON block in EVERY response. Two types:
 ```
 
 Fields:
-- delivery_channel: the chat app the user named for receiving each result ("whatsapp", "telegram", "discord", "slack", "imessage", "inapp"), or null when they named none. Never write it into prompt.
+- delivery_channel: where the user said to receive each result ("mobile" for their phone, "whatsapp", "telegram", "discord", "slack", "imessage", "inapp"), or null when they named none. Never write it into prompt.
 - description: SHORT (1-2 sentences) saying what the workflow does, displayed in cards/UI only. The card shows the schedule beside it, so do not restate it.
 - prompt: DETAILED and COMPREHENSIVE - this is what the AI uses to execute the workflow. Include:
   • The full workflow logic in natural language with numbered steps (1, 2, 3...)

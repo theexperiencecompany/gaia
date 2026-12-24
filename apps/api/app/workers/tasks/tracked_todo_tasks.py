@@ -85,6 +85,7 @@ from app.services.conversation.tell_queue import tell_user
 from app.services.conversation.work_log import logged_decision
 from app.services.conversation_service import get_or_create_todo_conversation
 from app.services.hil.errors import ApprovalRequestNotFoundError
+from app.services.hil.their_words import words_for_todo
 from app.services.hil.ticket import approval_ticket
 from app.services.integrations.user_integrations import get_connected_integration_ids
 from app.services.question_service import open_question_of
@@ -96,7 +97,6 @@ from app.services.todos.open_state import (
     parked_check_at,
     spread_offset,
 )
-from app.services.todos.their_words import their_words
 from app.services.todos.thread_expiry import has_expired
 from app.services.todos.todo_notifications import todo_link
 from app.services.todos.tracked_lifecycle import schedule_execution
@@ -997,7 +997,10 @@ async def _execute_on_executor(
                 task=task,
                 conversation_id=conversation_id,
                 fresh_thread=answered is None,
-                their_words=await their_words(doc, answered),
+                their_words=await words_for_todo(doc),
+                answered=answered.answer
+                if answered is not None and answered.in_their_words
+                else None,
                 apps_read_only=doc.reads_only_from_apps,
                 on_started=partial(
                     record_todo_activity,
@@ -1090,21 +1093,26 @@ async def resume_tracked_todo(
     if not acquired:
         return await _defer_resume(pool, job, attempt, reason="lock held")
 
+    has_ended = True
     try:
         return await _resume_holding_lock(todo_id, conversation_id, approval_id, receipt)
     except ExecutorBusyError as busy:
         # Another run holds the todo's chat (a follow-up turn, a denial's verdict
         # run): the resume waits its turn, as for the todo's lock.
+        has_ended = False
         log.set_ns("tracked_todo", resume_deferred_by=type(busy).__name__)
         return await _defer_resume(pool, job, attempt, reason="executor busy")
     finally:
         await _release_run_lock(pool, todo_id)
+        if has_ended:
+            await approval_ledger_repository.forget_answer(approval_id)
 
 
 async def _defer_resume(pool: ArqRedis, job: _ResumeJob, attempt: int, *, reason: str) -> str:
     """Re-enqueue the resume one backoff step later, or drop it loudly past the last step."""
     if attempt >= len(LOCK_DEFER_BACKOFF):
         log.warning("tracked_todo.resume_dropped", todo_id=job.todo_id, reason=reason)
+        await approval_ledger_repository.forget_answer(job.approval_id)
         # The grant entry said the run continues; the todo's log must say it did not.
         if doc := await todo_repository.get_by_id(job.todo_id):
             await record_todo_activity(
@@ -1166,7 +1174,8 @@ async def _resume_holding_lock(
                 task=approval_ticket(row, decision),
                 conversation_id=conversation_id,
                 fresh_thread=False,
-                their_words=await their_words(doc),
+                their_words=await words_for_todo(doc),
+                answered=row.answered,
                 apps_read_only=doc.reads_only_from_apps,
             )
         )
@@ -1218,7 +1227,8 @@ async def continue_tracked_todo(
                 task=paused.task,
                 conversation_id=paused.conversation_id,
                 fresh_thread=False,
-                their_words=await their_words(doc),
+                their_words=await words_for_todo(doc),
+                answered=paused.answered,
                 continues=paused,
             )
         )

@@ -1,7 +1,8 @@
 import { Avatar, AvatarGroup } from "@heroui/react";
+import { surfaceVariants } from "@shared/cards/surface";
 import Image from "next/image";
 import Link from "next/link";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
 import { avatarVariants } from "@/components/shared/controlVariants";
 import { ChevronRight, StarFilledIcon } from "@/components/shared/icons";
 import { RaisedButton } from "@/components/ui/raised-button";
@@ -97,12 +98,56 @@ export default function OpenSource() {
 
     return () => observer.disconnect();
   }, []);
+  let contributorsBody: ReactNode;
+  if (isLoading) {
+    contributorsBody = (
+      <div className="flex items-center gap-2">
+        <div className="h-6 w-6 animate-spin rounded-full border-2 border-line-strong border-t-ink-strong sm:h-8 sm:w-8"></div>
+        <span className="text-sm text-ink-muted sm:text-base">
+          Loading contributors...
+        </span>
+      </div>
+    );
+  } else if (isError) {
+    contributorsBody = (
+      <div className="flex items-center gap-2">
+        <span className="text-sm text-ink-muted sm:text-base">
+          Failed to load contributors
+        </span>
+      </div>
+    );
+  } else if (isVisible) {
+    contributorsBody = (
+      <Suspense
+        fallback={
+          <div className="flex items-center gap-2">
+            <Spinner />
+            <span className="text-sm text-ink-muted sm:text-base">
+              Loading contributors...
+            </span>
+          </div>
+        }
+      >
+        <LazyContributors contributors={contributors} totalCount={totalCount} />
+      </Suspense>
+    );
+  } else {
+    contributorsBody = <div className="h-8 w-full sm:h-12" />;
+  }
+
   return (
     <div
       id="opensource-section"
       className="flex flex-col items-center justify-center gap-10 px-4 sm:px-6 lg:px-8"
     >
-      <div className="flex w-full max-w-7xl flex-col items-center justify-center rounded-2xl bg-gradient-to-b from-zinc-900 to-zinc-950 px-4 py-6 outline-1 outline-zinc-900 sm:rounded-3xl sm:p-8 lg:rounded-4xl lg:p-10">
+      <div
+        className={surfaceVariants({
+          tone: "panel",
+          size: "lg",
+          className:
+            "flex w-full max-w-7xl flex-col items-center justify-center lg:p-10",
+        })}
+      >
         <LargeHeader
           headingText="Your data stays yours"
           subHeadingText="GAIA is fully open source. Run it on your own server, audit every line of code, and never worry about your data being sold or misused."
@@ -115,7 +160,7 @@ export default function OpenSource() {
             width={200}
             height={200}
             loading="lazy"
-            className="relative z-[1] h-24 w-24 -rotate-10 sm:h-32 sm:w-32 lg:h-48 lg:w-48 xl:h-[200px] xl:w-[200px]"
+            className="relative z-1 h-24 w-24 -rotate-10 sm:h-32 sm:w-32 lg:h-48 lg:w-48 xl:h-50 xl:w-50"
           />
           <Image
             src={"/images/icons/github3d.webp"}
@@ -123,53 +168,22 @@ export default function OpenSource() {
             width={200}
             height={200}
             loading="lazy"
-            className="relative z-[2] h-24 w-24 rotate-3 sm:h-32 sm:w-32 lg:h-48 lg:w-48 xl:h-[200px] xl:w-[200px]"
+            className="relative z-2 h-24 w-24 rotate-3 sm:h-32 sm:w-32 lg:h-48 lg:w-48 xl:h-50 xl:w-50"
           />
         </div>
 
         {/* Contributors Section */}
         <div className="flex w-full flex-col items-center gap-3 pt-4 sm:gap-4 sm:pt-6">
-          <h3 className="w-full text-center text-base font-medium text-zinc-300 sm:text-lg">
+          <h3 className="w-full text-center text-base font-medium text-ink-body sm:text-lg">
             Built by engineers who use it every day
           </h3>
-          {isLoading ? (
-            <div className="flex items-center gap-2">
-              <div className="h-6 w-6 animate-spin rounded-full border-2 border-zinc-600 border-t-white sm:h-8 sm:w-8"></div>
-              <span className="text-sm text-zinc-400 sm:text-base">
-                Loading contributors...
-              </span>
-            </div>
-          ) : isError ? (
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-zinc-400 sm:text-base">
-                Failed to load contributors
-              </span>
-            </div>
-          ) : isVisible ? (
-            <Suspense
-              fallback={
-                <div className="flex items-center gap-2">
-                  <Spinner />
-                  <span className="text-sm text-zinc-400 sm:text-base">
-                    Loading contributors...
-                  </span>
-                </div>
-              }
-            >
-              <LazyContributors
-                contributors={contributors}
-                totalCount={totalCount}
-              />
-            </Suspense>
-          ) : (
-            <div className="h-8 w-full sm:h-12" />
-          )}
+          {contributorsBody}
         </div>
         <div className="flex w-full flex-col gap-3 pt-6 sm:w-auto sm:flex-row sm:pt-8 lg:pt-10">
           <Link href={"https://docs.heygaia.io"} className="w-full sm:w-auto">
             <RaisedButton
-              className="w-full justify-center rounded-xl before:rounded-xl hover:scale-110 sm:w-auto"
-              color="#292929"
+              className="w-full justify-center hover:scale-110 sm:w-auto"
+              tone="neutral"
             >
               Read Docs
               <ChevronRight width={15} />
@@ -179,19 +193,16 @@ export default function OpenSource() {
             href={"https://github.com/theexperiencecompany/gaia"}
             className="w-full sm:w-auto"
           >
-            <RaisedButton
-              className="w-full justify-center rounded-xl before:rounded-xl hover:scale-110 sm:w-auto"
-              color="#00bbff"
-            >
+            <RaisedButton className="w-full justify-center hover:scale-110 sm:w-auto">
               Star on GitHub <StarFilledIcon width={17} height={17} />
             </RaisedButton>
           </Link>
         </div>
-        <p className="text-sm text-zinc-500 text-center pt-4">
+        <p className="text-sm text-ink-faint text-center pt-4">
           Considering self-hosted alternatives?{" "}
           <Link
             href="/compare/openclaw"
-            className="text-zinc-400 underline underline-offset-2 hover:text-zinc-200 transition-colors"
+            className="text-ink-muted underline underline-offset-2 hover:text-ink transition-colors"
           >
             GAIA vs OpenClaw.
           </Link>
