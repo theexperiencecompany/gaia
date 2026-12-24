@@ -257,15 +257,19 @@ def _result_prompt(llm: AsyncMock) -> str:
 
 @contextmanager
 def _gate_policy(policy: str) -> Generator[AsyncMock]:
-    """Run the REAL HIL gate with only its preference lookup replaced.
+    """Run the REAL HIL gate with only its two lookups replaced.
 
-    resolve_policy is the gate's one I/O dependency (the user's HIL
-    preferences and the tool's destructive classification). Everything after it
+    resolve_policy reads the user's HIL preferences and the tool's destructive
+    classification, resolve_tool the name a tool runs under. Everything after them
     — the pausability check, the refusal message, the fail-closed behaviour of a
     background run — is the production gate.
     """
     resolve = AsyncMock(return_value=policy)
-    with patch(f"{GATE}.resolve_policy", resolve):
+    with (
+        patch(f"{GATE}.resolve_policy", resolve),
+        # Every tool here goes by one name, so the lookup of another finds none.
+        patch("app.services.hil.stamps.resolve_tool", AsyncMock(return_value=None)),
+    ):
         yield resolve
 
 
