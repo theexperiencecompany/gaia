@@ -765,15 +765,32 @@ async def test_deleting_a_workspace_that_was_never_created_is_a_no_op(mount: Pat
     assert not (mount / "users" / USER).exists()
 
 
-async def test_without_a_mount_deletion_is_skipped_rather_than_hitting_local_disk(
+async def test_with_the_mount_away_deletion_fails_and_leaves_the_local_disk_alone(
     mount_root: Path,
 ) -> None:
-    # An unmounted root means the container's own disk is sitting at that path.
-    # rmtree-ing it would delete whatever else lives there.
+    # An unmounted root means the container's own disk is sitting at that path: the
+    # user's files are still on the volume, so reporting them deleted would be a lie.
     (mount_root / "users" / USER).mkdir(parents=True)
     (mount_root / "users" / USER / "notes.md").write_text("local")
-    await delete_user_workspace(USER)
+
+    with pytest.raises(JuiceFSUnavailable):
+        await delete_user_workspace(USER)
+
     assert (mount_root / "users" / USER / "notes.md").read_text() == "local"
+
+
+async def test_a_file_that_will_not_go_fails_the_deletion(
+    mount: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _workspace_file(mount, "notes.md", "mine")
+
+    def refuse(_path: Path) -> None:
+        raise PermissionError("busy")
+
+    monkeypatch.setattr("app.services.storage.juicefs.shutil.rmtree", refuse)
+
+    with pytest.raises(PermissionError):
+        await delete_user_workspace(USER)
 
 
 async def test_uninstalling_a_skill_removes_only_that_skill(mount: Path) -> None:

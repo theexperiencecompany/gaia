@@ -1,5 +1,6 @@
 """Provider-agnostic sending and Jinja2 template rendering for platform email."""
 
+from collections.abc import Collection
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
@@ -9,7 +10,7 @@ from app.constants.email import UNMAILABLE_TLDS
 from app.db.repositories.outbox import outbox_repository
 from app.models.email_models import EmailMessage
 from app.models.outbox_models import OutboundEmail, Owed
-from app.services.email.providers import get_email_provider
+from app.services.email.providers import every_email_provider, get_email_provider
 from shared.py.wide_events import log
 
 TEMPLATES_DIR = Path(__file__).resolve().parents[2] / "templates"
@@ -48,3 +49,10 @@ async def send_email(message: EmailMessage, *, user_id: str | None) -> None:
         await outbox_repository.add(
             [Owed(payload=payload, key=message.idempotency_key)], user_id=user_id
         )
+
+
+async def forget_recipient(address: str, sent_keys: Collection[str]) -> None:
+    """Have every provider set up here forget an address and the emails sent to it under these keys."""
+    for provider in every_email_provider():
+        if await provider.is_configured():
+            await provider.forget(address, sent_keys)

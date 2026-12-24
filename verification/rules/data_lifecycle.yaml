@@ -192,3 +192,12 @@
   tool: tla-py real-code
   harm: 'medium - personal notification text kept after erasure'
   status: 'covered-by:apps/api/tests/contracts/postgres/test_notifications_repository.py'
+
+- id: 'lifecycle.erasure_covers_email'
+  rule: 'Erasure deletes every outbox email to the person or naming them (the support team''s copy included), the claims on those emails, their marketing contact and their entry on each configured provider''s suppression list, whichever provider sends now.'
+  source: 'apps/api/app/services/account_deletion/erase.py'
+  code: 'apps/api/app/db/repositories/outbox.py'
+  kind: data-lifecycle
+  tool: tla-py real-code
+  harm: 'high - the address and mail of someone who left, kept where no cascade reaches'
+  status: 'covered-by:apps/api/tests/contracts/postgres/test_account_erasure_stores.py'

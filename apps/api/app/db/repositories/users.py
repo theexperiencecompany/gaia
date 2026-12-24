@@ -442,12 +442,6 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             await self._after_write([stored])
         return stored
 
-    async def _lock_user(self, user_id: str) -> None:
-        """Lock the user's row for this unit, so child writes take turns and each caches the whole user."""
-        # pragma: no mutate start — the row lock is the point; the selected column is not read
-        await self._scalars(select(UserRow.id).where(UserRow.id == user_id).with_for_update())
-        # pragma: no mutate end
-
     async def _ensure_onboarding(self, user_id: str) -> bool:
         """Create the user's onboarding row unless it exists; False when there is no such user."""
         ensure = (
@@ -544,6 +538,15 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
                         str(counted[0])
                     )  # pragma: no mutate — no table has two cascading keys to users yet
         return counts
+
+    async def lock(self, user_id: str) -> bool:
+        """Hold the user's row until the caller's unit of work ends; False when there is no such user."""
+        # pragma: no mutate start — the row lock is the point; which column is selected is not read
+        held = await self._scalars(
+            select(UserRow.id).where(UserRow.id == user_id).with_for_update()
+        )
+        # pragma: no mutate end
+        return bool(held)
 
     async def get_hours(self, user_id: str) -> UserHours | None:
         """Read only the user's timezone and quiet hours, as a migration may: never the whole user."""
@@ -895,7 +898,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             columns["hil_mode"] = mode
         if never_auto_tools is not None:
             columns["hil_never_auto_tools"] = never_auto_tools
-        await self._lock_user(user_id)
+        await self.lock(user_id)
         if columns:
             await self._set(user_id, columns)
         if tool_overrides is not None:
@@ -952,7 +955,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         statement = grant.on_conflict_do_update(
             constraint=_STANDING_PERMISSION_REACH, set_={"grant": grant.excluded.grant}
         ).returning(*(_PERMISSION_COLUMNS[name] for name in StandingPermission.model_fields))
-        await self._lock_user(user_id)
+        await self.lock(user_id)
         rows = await self._rows(statement)
         if not rows:
             raise LookupError(f"no user {user_id} to hold a standing permission")
@@ -972,7 +975,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             )
             .returning(*(_PERMISSION_COLUMNS[name] for name in StandingPermission.model_fields))
         )
-        await self._lock_user(user_id)
+        await self.lock(user_id)
         rows = await self._rows(revoke)
         if rows:
             await self._refresh(user_id)
@@ -981,7 +984,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
     @unit_of_work
     async def set_hil_tool_override(self, user_id: str, tool_name: str, ask: bool | None) -> None:
         """Set (ask = True/False) or clear (ask = None) one HIL tool override, touching only its row."""
-        await self._lock_user(user_id)
+        await self.lock(user_id)
         if ask is None:
             await self._rowcount(
                 delete(UserHilToolOverrideRow).where(
@@ -1079,7 +1082,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
                 UserRow.id == user_id
             ),
         )
-        await self._lock_user(user_id)
+        await self.lock(user_id)
         await self._rowcount(event)
         await self._refresh(user_id)
 

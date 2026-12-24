@@ -41,6 +41,7 @@ from app.db.tables.connected_apps import (
     ConnectedAppCredentialRow,
     ConnectedAppGrantRow,
 )
+from app.db.tables.deleted_accounts import DeletedAccountSummaryRow
 from app.db.tables.outbox import OutboxRow
 from app.db.tables.release import UpgradeStepRow
 
@@ -77,6 +78,7 @@ NATIVE_TABLES = frozenset(
         "memory_forgotten_exchanges",
         "memory_passages",
         "mobile_devices",
+        DeletedAccountSummaryRow.__tablename__,
         "todo_embeddings",
         "canvas_embeddings",
         "document_embeddings",
@@ -113,6 +115,8 @@ GLOBAL_TABLES = frozenset(
         "provider_credentials",
         # Provider webhook deliveries, claimed before the user is known.
         "processed_webhooks",
+        # What outlives an erased account, naming nobody: its anonymous row.
+        DeletedAccountSummaryRow.__tablename__,
     }
 )
 #: Float columns, each holding a value that is approximate by nature.

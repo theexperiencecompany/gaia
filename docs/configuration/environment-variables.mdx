@@ -208,7 +208,7 @@ OpenAI-compatible gateways (OpenCode, Nous Research, or any custom endpoint) are
 | `E2B_API_KEY`             | E2B code sandbox API key         |
 | `LOCAL_CODE_SANDBOX`      | Self-host only: run code in local Docker containers when no E2B key is set. Set by the `docker-compose.sandbox.yml` override (`gaia up --code-sandbox`), which also mounts the Docker socket; never set it by hand |
 | `LOCAL_SANDBOX_LAB_EVENTS_CALLBACK_URL` | Self-host only: where coding-agent runs in a local sandbox report back (the proxy on the host gateway). Set by the same `docker-compose.sandbox.yml` override |
-| `RESEND_API_KEY`          | Resend email API key             |
+| `RESEND_API_KEY`          | Resend email API key; full access, so an erased account leaves its lists |
 | `RESEND_AUDIENCE_ID`      | Resend audience ID               |
 | `EMAIL_PROVIDER`          | Who sends email: `resend` (default) or `cloudflare` |
 | `CLOUDFLARE_EMAIL_ACCOUNT_ID` | With `EMAIL_PROVIDER=cloudflare`: the account your sending domain is on |
