@@ -36,7 +36,7 @@ export function LoadingIndicator({
   progress,
   noPadding = false,
   spinner,
-}: LoadingIndicatorProps) {
+}: Readonly<LoadingIndicatorProps>) {
   const prefix =
     progress?.show_category && progress.tool_category
       ? `${progress.integration_name || formatCategoryName(progress.tool_category)}: `

@@ -21,7 +21,7 @@ const isExpired = (error: Error): boolean =>
  * the caption GAIA wrote for it. The code in the link is the authority, so
  * there is no web session and no app chrome, like the live view.
  */
-export function RecapPage({ code }: { code: string }) {
+export function RecapPage({ code }: Readonly<{ code: string }>) {
   const recap = useQuery({
     queryKey: ["browser-recap", code],
     queryFn: () => browserApi.getRecap(code),

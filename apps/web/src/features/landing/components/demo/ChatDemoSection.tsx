@@ -186,7 +186,7 @@ function DemoLoadingIndicator({
   icon,
   text,
   textKey,
-}: DemoLoadingIndicatorProps) {
+}: Readonly<DemoLoadingIndicatorProps>) {
   return (
     <AnimatePresence mode="wait">
       {visible && (

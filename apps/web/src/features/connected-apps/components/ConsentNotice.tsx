@@ -7,7 +7,11 @@ interface ConsentNoticeProps {
   body: string;
 }
 
-export function ConsentNotice({ icon, title, body }: ConsentNoticeProps) {
+export function ConsentNotice({
+  icon,
+  title,
+  body,
+}: Readonly<ConsentNoticeProps>) {
   return (
     <div
       className={surfaceVariants({

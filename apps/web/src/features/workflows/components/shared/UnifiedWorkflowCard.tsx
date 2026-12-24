@@ -437,7 +437,7 @@ function WorkflowActionButton({
   onPress,
   variant = "primary",
   size = "sm",
-}: WorkflowActionButtonProps) {
+}: Readonly<WorkflowActionButtonProps>) {
   return (
     <GaiaButton
       size={size}

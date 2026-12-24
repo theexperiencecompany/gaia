@@ -143,7 +143,7 @@ const VirtualizedItem: React.FC<VirtualizedItemProps> = ({
 
   // Locked category header
   if (item.type === "locked-category-header") {
-    const { category, tools, requiredIntegration } = item;
+    const { tools, requiredIntegration } = item;
 
     return (
       <div
@@ -154,7 +154,6 @@ const VirtualizedItem: React.FC<VirtualizedItemProps> = ({
       >
         <div className="mt-2">
           <LockedCategorySection
-            category={category}
             tools={tools}
             requiredIntegration={requiredIntegration}
             onConnect={onClose}

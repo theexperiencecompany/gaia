@@ -34,11 +34,11 @@ const BLUR_CONFIG: BlurLayer[] = [
 export default function LandingLayoutShell({
   children,
   selfhost,
-}: {
+}: Readonly<{
   children: ReactNode;
   /** Whether this web server fronts a self-hosted instance. */
   selfhost: boolean;
-}) {
+}>) {
   const pathname = usePathname();
   const chrome = showsMarketingChrome(pathname, selfhost);
 

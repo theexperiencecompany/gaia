@@ -26,7 +26,7 @@ export function IntegrationToolsHeading({
   isSettling,
   setupFailed,
   onOpenPermissions,
-}: IntegrationToolsHeadingProps) {
+}: Readonly<IntegrationToolsHeadingProps>) {
   if (showToolsSkeleton) {
     return (
       <h2 className="mt-3 text-sm font-medium text-ink-body relative right-1">

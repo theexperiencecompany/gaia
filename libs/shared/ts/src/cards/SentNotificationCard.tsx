@@ -14,7 +14,7 @@ interface SentNotificationCardProps {
 
 export function SentNotificationCard({
   send_notification_data,
-}: SentNotificationCardProps) {
+}: Readonly<SentNotificationCardProps>) {
   const { title, message, delivered_channels } = send_notification_data;
   const isDelivered = delivered_channels.length > 0;
   const shownChannels = delivered_channels.filter(isNotificationChannel);

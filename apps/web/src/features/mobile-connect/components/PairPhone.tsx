@@ -18,7 +18,13 @@ interface StepProps {
   footer?: ReactNode;
 }
 
-function Step({ mark, title, description, children, footer }: StepProps) {
+function Step({
+  mark,
+  title,
+  description,
+  children,
+  footer,
+}: Readonly<StepProps>) {
   return (
     <div className="overflow-hidden rounded-3xl bg-card">
       <div className="flex flex-col items-center gap-6 px-6 py-8 text-center">
@@ -54,11 +60,11 @@ function GetAppStep({
   installUrl,
   onContinue,
   onCancel,
-}: {
+}: Readonly<{
   installUrl: string;
   onContinue: () => void;
   onCancel?: () => void;
-}) {
+}>) {
   return (
     <Step
       mark={gaiaMark(56)}
@@ -95,10 +101,10 @@ function GetAppStep({
 function PairStep({
   onBack,
   backLabel,
-}: {
+}: Readonly<{
   onBack?: () => void;
   backLabel: string;
-}) {
+}>) {
   const { code, isError, retry } = usePairingCode();
   return (
     <Step
@@ -161,7 +167,7 @@ function PairStep({
 }
 
 /** Get the app, then pair it. The first step waits for a public download link. */
-export function PairPhone({ onCancel }: { onCancel?: () => void }) {
+export function PairPhone({ onCancel }: Readonly<{ onCancel?: () => void }>) {
   const [hasApp, setHasApp] = useState(MOBILE_INSTALL_URL === null);
 
   if (MOBILE_INSTALL_URL && !hasApp) {

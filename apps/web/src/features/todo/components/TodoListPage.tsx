@@ -77,7 +77,7 @@ function SelectedTodoSidebarPanel({
   );
 }
 
-export default function TodoListPage({ filters }: TodoListPageProps) {
+export default function TodoListPage({ filters }: Readonly<TodoListPageProps>) {
   const { selectedTodoId, selectTodo, clearSelection } = useUrlTodoSelection();
   // State, not a ref: attaching the element must re-render TodoList so its
   // virtualizer subscribes; a ref attaches after the child's layout effect.
@@ -228,7 +228,6 @@ export default function TodoListPage({ filters }: TodoListPageProps) {
           projects={projects}
           selectedTodoId={selectedTodoId ?? undefined}
           onTodoClick={handleTodoClick}
-          onRefresh={refresh}
           onPrefetchWorkflow={handlePrefetchWorkflow}
           scrollElement={scrollElement}
           timezone={user?.timezone ?? undefined}

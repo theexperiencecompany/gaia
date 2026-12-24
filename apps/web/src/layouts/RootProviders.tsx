@@ -25,7 +25,7 @@ const LoginModal = dynamic(
  * The modal must stay outside any LazyMotionProvider (HeroUI's Modal throws
  * under LazyMotion strict) — root layout has none, so this is safe.
  */
-export default function RootProviders({ children }: { children: ReactNode }) {
+export default function RootProviders({ children }: Readonly<{ children: ReactNode }>) {
   useThemeSync();
 
   return (

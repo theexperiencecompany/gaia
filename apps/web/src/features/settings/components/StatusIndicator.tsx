@@ -8,7 +8,7 @@ export function StatusIndicator({
   isUpdating,
   hasUnsavedChanges,
   className = "",
-}: StatusIndicatorProps) {
+}: Readonly<StatusIndicatorProps>) {
   const getStatusMessage = () => {
     if (isUpdating) return "Saving preferences...";
     if (hasUnsavedChanges && !isUpdating) return "Unsaved changes";

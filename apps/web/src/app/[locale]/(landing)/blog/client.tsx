@@ -32,7 +32,7 @@ export default function BlogPostClient({
   suggestedPosts,
   structuredData,
   breadcrumbSchema,
-}: BlogPostClientProps) {
+}: Readonly<BlogPostClientProps>) {
   useEffect(() => {
     if (!blog) return;
     track("blog:article_viewed", {

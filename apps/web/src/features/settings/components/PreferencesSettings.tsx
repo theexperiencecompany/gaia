@@ -49,12 +49,12 @@ function IdentitySettingsSection({
   preferences,
   onUpdate,
   isUpdating,
-}: {
+}: Readonly<{
   preferences: PreferenceValues;
   /** Replaces the whole preference object and schedules the debounced save. */
   onUpdate: (next: PreferenceValues) => void;
   isUpdating: boolean;
-}) {
+}>) {
   const timezoneOptions = getTimezoneList().map((tz) => ({
     value: tz.value,
     label: tz.formattedLabel,
@@ -180,9 +180,9 @@ function IdentitySettingsSection({
 
 export default function PreferencesSettings({
   setModalAction,
-}: {
+}: Readonly<{
   setModalAction: React.Dispatch<React.SetStateAction<ModalAction | null>>;
-}) {
+}>) {
   const user = useCurrentUser();
   const queryClient = useQueryClient();
   const [isUpdating, setIsUpdating] = useState(false);

@@ -159,8 +159,8 @@ const ColorSwatch = ({ color }: { color: string }) => {
   }
 
   const isLinear = color.startsWith("linear-gradient");
-  const angleMatch = isLinear ? color.match(/linear-gradient\((\d+)deg/) : null;
-  const angle = angleMatch ? parseInt(angleMatch[1], 10) : 0;
+  const angleMatch = isLinear ? /linear-gradient\((\d+)deg/.exec(color) : null;
+  const angle = angleMatch ? Number.parseInt(angleMatch[1], 10) : 0;
 
   return (
     <span

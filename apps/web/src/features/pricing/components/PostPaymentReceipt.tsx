@@ -98,7 +98,7 @@ export function PostPaymentReceipt({
   purchasedAt,
   customerEmail,
   quantity = 1,
-}: PostPaymentReceiptProps) {
+}: Readonly<PostPaymentReceiptProps>) {
   const displayName = planName ?? "GAIA Pro";
   const nextBilling = formatBillingDate(nextBillingDate);
   const purchased = formatBillingDate(purchasedAt);

@@ -27,7 +27,7 @@ export default function WorkflowStepsPanel({
   onRegenerateWithReason,
   onInitialGeneration,
   onClearError,
-}: WorkflowStepsPanelProps) {
+}: Readonly<WorkflowStepsPanelProps>) {
   if (regenerationError) {
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-10 text-center">

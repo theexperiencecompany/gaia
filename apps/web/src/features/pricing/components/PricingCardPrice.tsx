@@ -36,7 +36,7 @@ export function PricingCardPrice({
   list,
   offer,
   currency,
-}: PricingCardPriceProps) {
+}: Readonly<PricingCardPriceProps>) {
   const { perMonthDollars, yearlyTotalDollars, priceSubLine, showSavings } =
     list;
   const offerPerMonthDollars = offer?.perMonthDollars ?? null;
@@ -108,7 +108,7 @@ function YearlyTotal({
   yearlyTotalDollars,
   offerYearlyTotalDollars,
   currency,
-}: YearlyTotalProps) {
+}: Readonly<YearlyTotalProps>) {
   if (offerYearlyTotalDollars === null)
     return (
       <span className="text-sm font-normal text-ink-muted">
@@ -132,7 +132,10 @@ interface MonthsFreeProps {
   offerMonthsFree: number | null;
 }
 
-function MonthsFree({ monthsFree, offerMonthsFree }: MonthsFreeProps) {
+function MonthsFree({
+  monthsFree,
+  offerMonthsFree,
+}: Readonly<MonthsFreeProps>) {
   if (offerMonthsFree === null) return `${monthsFree} months free`;
   return (
     <span className="flex items-center gap-1">

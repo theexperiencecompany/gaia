@@ -12,7 +12,10 @@ interface WhatsNewSlideProps {
   isFirst: boolean;
 }
 
-export function WhatsNewSlide({ release, isFirst }: WhatsNewSlideProps) {
+export function WhatsNewSlide({
+  release,
+  isFirst,
+}: Readonly<WhatsNewSlideProps>) {
   const heroImage = release.imageUrl ?? FALLBACK_IMAGE;
 
   return (

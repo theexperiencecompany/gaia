@@ -46,7 +46,7 @@ export default function BaseFieldChip({
   variant = "default",
   onOpenChange,
   children,
-}: BaseFieldChipProps) {
+}: Readonly<BaseFieldChipProps>) {
   const [isOpen, setIsOpen] = useState(false);
 
   const hasValue = value !== undefined && value !== null && value !== "";

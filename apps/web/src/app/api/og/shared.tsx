@@ -1,6 +1,6 @@
 import { colors, fonts, OG_HEIGHT, OG_WIDTH } from "./lib";
 
-export function CategoryBadge({ label }: { label: string }) {
+export function CategoryBadge({ label }: Readonly<{ label: string }>) {
   return (
     <div
       style={{
@@ -24,11 +24,11 @@ export function HeroLayout({
   title,
   subtitle,
   backgroundImage,
-}: {
+}: Readonly<{
   title: string;
   subtitle: string;
   backgroundImage: string;
-}) {
+}>) {
   return (
     <div
       style={{

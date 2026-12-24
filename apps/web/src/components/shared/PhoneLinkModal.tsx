@@ -23,7 +23,10 @@ interface PhoneLinkModalProps {
   onClose: () => void;
 }
 
-function CopyableValue({ label, value }: { label: string; value: string }) {
+function CopyableValue({
+  label,
+  value,
+}: Readonly<{ label: string; value: string }>) {
   return (
     <div
       className={surfaceVariants({
@@ -51,9 +54,11 @@ function PhoneNumberForm({
   isSubmitting,
   onSubmit,
   onClose,
-}: Pick<
-  PhoneLinkModalProps,
-  "platformName" | "isSubmitting" | "onSubmit" | "onClose"
+}: Readonly<
+  Pick<
+    PhoneLinkModalProps,
+    "platformName" | "isSubmitting" | "onSubmit" | "onClose"
+  >
 >) {
   const [phone, setPhone] = useState("");
   const isInvalid = phone.length > 0 && !E164_PHONE_PATTERN.test(phone);
@@ -102,7 +107,7 @@ export function PhoneLinkModal({
   target,
   onSubmit,
   onClose,
-}: PhoneLinkModalProps) {
+}: Readonly<PhoneLinkModalProps>) {
   return (
     <Modal
       isOpen={isOpen}

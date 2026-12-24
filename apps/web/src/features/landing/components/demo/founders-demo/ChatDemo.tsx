@@ -12,10 +12,10 @@ const ease = [0.22, 1, 0.36, 1] as const;
 function LandingUserBubble({
   content,
   compact,
-}: {
+}: Readonly<{
   content: string;
   compact?: boolean;
-}) {
+}>) {
   return (
     <div className="mb-3 flex items-end justify-end gap-3">
       <div className="imessage-bubble imessage-from-me select-none text-sm">
@@ -26,7 +26,7 @@ function LandingUserBubble({
   );
 }
 
-function ThinkingIndicator({ compact }: { compact?: boolean }) {
+function ThinkingIndicator({ compact }: Readonly<{ compact?: boolean }>) {
   return (
     <div className="mb-3 flex items-end gap-3">
       <div
@@ -46,13 +46,13 @@ export default function ChatDemo({
   messages,
   minHeight = 220,
   compact = false,
-}: {
+}: Readonly<{
   messages: ChatMessage[];
   minHeight?: number;
   // Avatar-less variant for tight surfaces (bento cards): no profile photos,
   // no avatar gutters on either side.
   compact?: boolean;
-}) {
+}>) {
   const ref = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inView = useInView(ref, { once: true, amount: 0.25 });

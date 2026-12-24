@@ -36,7 +36,9 @@ function headingId(children: React.ReactNode): string {
   return slugifyHeading(extractText(children));
 }
 
-export default function MarkdownWrapper({ content }: { content: string }) {
+export default function MarkdownWrapper({
+  content,
+}: Readonly<{ content: string }>) {
   const { openDialog } = useImageDialog();
 
   useEffect(() => {

@@ -18,7 +18,10 @@ interface DemoChatTabProps {
 }
 
 // Mirrors real ChatTab — always-rendered 3-dot button that fades in on hover
-export default function DemoChatTab({ label, active }: DemoChatTabProps) {
+export default function DemoChatTab({
+  label,
+  active,
+}: Readonly<DemoChatTabProps>) {
   const [buttonHovered, setButtonHovered] = useState(false);
 
   return (

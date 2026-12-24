@@ -53,7 +53,7 @@ const LowPriorityIcon = () => (
 
 const LabelTagIcon = () => <Tag01Icon width={18} height={18} />;
 
-function ProjectIcon({ color }: { color?: string }) {
+function ProjectIcon({ color }: Readonly<{ color?: string }>) {
   return (
     <div className="flex items-center">
       <Folder02Icon className="w-5 text-picked" style={{ "--picked": color }} />
@@ -112,7 +112,7 @@ function SidebarSection({
   onItemClick,
   action,
   emptyState,
-}: SidebarSectionProps) {
+}: Readonly<SidebarSectionProps>) {
   return (
     <div className="pb-1">
       {title && (
@@ -184,7 +184,7 @@ export default function TodoSidebar() {
       if (!cancelled) setIsInitialLoad(false);
     };
 
-    loadData();
+    void loadData();
     return () => {
       cancelled = true;
     };

@@ -10,10 +10,10 @@ import type { StepCallbacks } from "./thread.types";
 function ThinkingStepRow({
   reasoning,
   isLast,
-}: {
+}: Readonly<{
   reasoning: string;
   isLast: boolean;
-}) {
+}>) {
   const [expanded, setExpanded] = useState(false);
 
   return (

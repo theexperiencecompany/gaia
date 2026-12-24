@@ -17,7 +17,7 @@ const NAVBAR_ITEMS = [
 ] as const;
 
 // Desktop nav links — one pass over the config, skipping the Home link.
-export function NavbarNavLinks({ pathname }: { pathname: string }) {
+export function NavbarNavLinks({ pathname }: Readonly<{ pathname: string }>) {
   const navLinks: ReactNode[] = [];
   for (const link of appConfig.links.main) {
     if (link.href === "/") continue;
@@ -60,7 +60,7 @@ export function NavbarItems({
   hoveredItem,
   onDropdownMouseEnter,
   onLinkMouseEnter,
-}: NavbarItemsProps) {
+}: Readonly<NavbarItemsProps>) {
   return (
     <div className="flex items-center gap-1 rounded-lg px-1 py-1">
       {NAVBAR_ITEMS.map((item) =>

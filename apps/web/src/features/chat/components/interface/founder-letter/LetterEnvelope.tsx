@@ -29,7 +29,7 @@ export function LetterEnvelope({
   reduceMotion,
   onOpen,
   onDismiss,
-}: LetterEnvelopeProps) {
+}: Readonly<LetterEnvelopeProps>) {
   const still = reduceMotion || hasOpened;
 
   return (

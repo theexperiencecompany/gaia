@@ -32,7 +32,7 @@ export default function WorkflowRightPanel({
   onInitialGeneration,
   onClearError,
   isPreview = false,
-}: WorkflowRightPanelProps) {
+}: Readonly<WorkflowRightPanelProps>) {
   if (isPreview) {
     return <WorkflowStepsPreviewCard steps={workflow?.steps ?? []} />;
   }

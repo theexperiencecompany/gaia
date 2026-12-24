@@ -20,12 +20,12 @@ export function RecapSlideshow({
   shots,
   title,
   enableKeyboard = false,
-}: {
+}: Readonly<{
   shots: RecapShot[];
   title?: string;
   /** When true (e.g. the full-screen modal), left/right arrow keys navigate. */
   enableKeyboard?: boolean;
-}) {
+}>) {
   const openImage = useOpenImage();
   const [idx, setIdx] = useState(0);
   const count = shots.length;

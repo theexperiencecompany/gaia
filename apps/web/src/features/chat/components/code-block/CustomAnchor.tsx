@@ -57,12 +57,12 @@ function EmailPreview({
   name,
   avatar,
   onAvatarError,
-}: {
+}: Readonly<{
   email: string;
   name: string | null;
   avatar: string | null;
   onAvatarError: (url: string) => void;
-}) {
+}>) {
   return (
     <div className="flex w-full items-center gap-3">
       {avatar ? (
@@ -174,7 +174,7 @@ function WebsitePreview({
   onImageLoad,
   onImageError,
   target,
-}: WebsitePreviewProps) {
+}: Readonly<WebsitePreviewProps>) {
   return (
     <div className="flex w-full flex-col gap-2">
       {/* Website Image */}

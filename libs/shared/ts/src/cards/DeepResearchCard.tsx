@@ -11,7 +11,7 @@ interface DeepResearchCardProps {
 
 export function DeepResearchCard({
   deep_research_results: { original_search, enhanced_results = [], metadata },
-}: DeepResearchCardProps) {
+}: Readonly<DeepResearchCardProps>) {
   const sources = (
     <Box className="space-y-2">
       <LinkRows links={enhanced_results} />

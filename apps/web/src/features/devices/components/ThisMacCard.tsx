@@ -20,10 +20,10 @@ import { FileAccessSection } from "./FileAccessSection";
 function StatusChip({
   paired,
   running,
-}: {
+}: Readonly<{
   paired: boolean;
   running: boolean;
-}) {
+}>) {
   if (!paired)
     return (
       <Chip size="sm" variant="soft" color="default">
@@ -45,12 +45,12 @@ function ServerStateIndicator({
   error,
   onRetry,
   disabled,
-}: {
+}: Readonly<{
   state: DeviceServerView["state"];
   error?: string;
   onRetry: () => void;
   disabled: boolean;
-}) {
+}>) {
   if (state === "connecting")
     return <Spinner size="sm" aria-label="Connecting" />;
   if (state === "error")
@@ -84,12 +84,12 @@ function ServerRow({
   onRemove,
   onRetry,
   disabled,
-}: {
+}: Readonly<{
   server: DeviceServerView;
   onRemove: (key: string) => void;
   onRetry: (key: string) => void;
   disabled: boolean;
-}) {
+}>) {
   return (
     <div
       className={surfaceVariants({
@@ -135,10 +135,10 @@ function ServerRow({
 export function ThisMacCard({
   bridge,
   platform,
-}: {
+}: Readonly<{
   bridge: UseBridge;
   platform: NodeJS.Platform | null;
-}) {
+}>) {
   const {
     status,
     servers,

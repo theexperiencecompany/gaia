@@ -60,7 +60,9 @@ function ExpiryDescription({ expiresAt }: { readonly expiresAt: string }) {
 }
 
 /** Who an artifact's heygaia.link opens for and until when, plus its URL and a way to replace it. */
-export function ShareLinkSettingsModal({ share }: { share: ShareLink }) {
+export function ShareLinkSettingsModal({
+  share,
+}: Readonly<{ share: ShareLink }>) {
   return (
     <Modal
       isOpen={share.isSettingsOpen}
@@ -99,10 +101,10 @@ export function ShareLinkSettingsModal({ share }: { share: ShareLink }) {
 function ShareSettingsForm({
   share,
   link,
-}: {
+}: Readonly<{
   share: ShareLink;
   link: ShortLinkResponse | null;
-}) {
+}>) {
   const [access, setAccess] = useState<LinkAccess>(link?.access ?? "unlisted");
   const [expiry, setExpiry] = useState<ExpiryChoice>(
     link?.expires_at ? "keep" : "never",

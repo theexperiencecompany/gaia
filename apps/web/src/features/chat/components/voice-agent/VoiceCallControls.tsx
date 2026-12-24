@@ -5,7 +5,9 @@ import type { ReactNode } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 
 /** The floating iOS-call style pill that holds every voice control. */
-export function VoiceControlPill({ children }: { children: ReactNode }) {
+export function VoiceControlPill({
+  children,
+}: Readonly<{ children: ReactNode }>) {
   return (
     <div className="flex items-center gap-1.5 rounded-full bg-card p-1.5">
       {children}
@@ -16,10 +18,10 @@ export function VoiceControlPill({ children }: { children: ReactNode }) {
 export function EndCallButton({
   onPress,
   isDisabled,
-}: {
+}: Readonly<{
   onPress: () => void;
   isDisabled?: boolean;
-}) {
+}>) {
   return (
     <GaiaButton
       shape="pill"

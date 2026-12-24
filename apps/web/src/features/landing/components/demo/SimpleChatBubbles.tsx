@@ -7,12 +7,12 @@ export function SimpleChatBubbleBot({
   children,
   parentClassName,
   hideAvatar = false,
-}: {
+}: Readonly<{
   children: ReactNode;
   className?: string;
   parentClassName?: string;
   hideAvatar?: boolean;
-}) {
+}>) {
   return (
     <div className={`relative mb-3 flex items-end gap-3 ${parentClassName}`}>
       {!hideAvatar && (

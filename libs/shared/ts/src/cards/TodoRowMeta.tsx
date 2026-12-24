@@ -57,7 +57,7 @@ function MetaChip({
   className,
   tint,
   children,
-}: MetaChipProps) {
+}: Readonly<MetaChipProps>) {
   return (
     <Chip
       size="sm"
@@ -101,7 +101,7 @@ export function TodoRowMeta({
   scheduledLabel,
   isToday,
   isOverdue,
-}: TodoRowMetaProps) {
+}: Readonly<TodoRowMetaProps>) {
   const isTracked = isTrackedTodo(todo);
   const priority = todo.priority as Priority;
   const hasPriority = priority && priority !== Priority.NONE;

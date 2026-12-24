@@ -40,7 +40,7 @@ interface GrainOverlayProps {
 export function GrainOverlay({
   variant = "photo",
   className,
-}: GrainOverlayProps) {
+}: Readonly<GrainOverlayProps>) {
   return (
     <div
       aria-hidden

@@ -69,7 +69,7 @@ function weekRange(start: Date, now: Date): string {
 }
 
 /** Pinned while its week scrolls by, so the reader always knows which week they are in. */
-function WeekHeader({ start }: { start: Date }) {
+function WeekHeader({ start }: Readonly<{ start: Date }>) {
   const now = new Date();
   const range = weekRange(start, now);
   const title = weekTitle(start, now);
@@ -114,7 +114,7 @@ function ArchiveEmpty() {
  * Every brief as the same folded card, titled only, grouped by week, newest first, the
  * weekly recap leading its week; each unfolds above the page.
  */
-export function BriefingArchive({ className }: BriefingArchiveProps) {
+export function BriefingArchive({ className }: Readonly<BriefingArchiveProps>) {
   const {
     data,
     isLoading,

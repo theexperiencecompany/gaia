@@ -8,7 +8,6 @@ import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
 import type { SlashCommandMatch } from "../../hooks/useSlashCommands";
 
 interface LockedCategorySectionProps {
-  category: string;
   tools: SlashCommandMatch[];
   requiredIntegration: {
     id: string;

@@ -16,7 +16,7 @@ interface ThanksProps {
   toolsMetadata: Record<string, URLResponse>;
 }
 
-export default function Thanks({ toolsMetadata }: ThanksProps) {
+export default function Thanks({ toolsMetadata }: Readonly<ThanksProps>) {
   useEffect(() => {
     track("thanks:page_viewed", {});
   }, []);

@@ -41,7 +41,7 @@ const PANEL_TABS = tabsVariants({
 
 export function NotificationCenter({
   className = "",
-}: NotificationCenterProps) {
+}: Readonly<NotificationCenterProps>) {
   const [activeTab, setActiveTab] = useState<"unread" | "all">("unread");
   const [isMarkingAllRead, setIsMarkingAllRead] = useState(false);
 

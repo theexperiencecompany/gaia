@@ -206,7 +206,11 @@ const DRAW_START_S = 0.65;
 const DRAW_PER_LETTER_S = 0.6;
 const DRAW_STAGGER_S = 0.09;
 
-export function Signature({ active, scale = 1.6, className }: SignatureProps) {
+export function Signature({
+  active,
+  scale = 1.6,
+  className,
+}: Readonly<SignatureProps>) {
   const containerRef = useRef<HTMLDivElement>(null);
   const reduceMotion = useReducedMotion();
   // Paths start hidden (offset = dasharray) and flip to 0 inside an rAF, so

@@ -11,7 +11,7 @@ export default function MetaInfoCard({
   icon,
   label,
   value,
-}: MetaInfoCardProps) {
+}: Readonly<MetaInfoCardProps>) {
   return (
     <div
       className={surfaceVariants({

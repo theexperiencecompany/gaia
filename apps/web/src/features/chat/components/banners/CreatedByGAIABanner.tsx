@@ -9,7 +9,7 @@ interface CreatedByGAIABannerProps {
 export default function CreatedByGAIABanner({
   reason,
   show,
-}: CreatedByGAIABannerProps) {
+}: Readonly<CreatedByGAIABannerProps>) {
   if (!show) return null;
 
   const defaultReason =

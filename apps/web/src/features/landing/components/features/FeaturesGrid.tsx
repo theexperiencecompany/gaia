@@ -44,7 +44,7 @@ const cardVariants: Variants = {
 };
 
 /** The searchable feature catalogue; children render after it, above the closing CTA. */
-export function FeaturesGrid({ children }: { children?: ReactNode }) {
+export function FeaturesGrid({ children }: Readonly<{ children?: ReactNode }>) {
   const [search, setSearch] = useState("");
   const query = search.toLowerCase().trim();
   const inputRef = useRef<HTMLInputElement>(null);

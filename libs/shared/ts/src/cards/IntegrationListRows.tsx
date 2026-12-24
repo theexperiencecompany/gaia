@@ -27,7 +27,7 @@ interface IntegrationRowProps {
 export function IntegrationRow({
   integration,
   onConnect,
-}: IntegrationRowProps) {
+}: Readonly<IntegrationRowProps>) {
   const { openIntegration } = useIntegrationPages();
   const isConnected = integration.status === "connected";
   // Use backend's 'available' field for platform integrations
@@ -90,7 +90,7 @@ interface SuggestedIntegrationRowProps {
 /** A community integration the user can add: opens its marketplace page, with Add. */
 export function SuggestedIntegrationRow({
   suggestion,
-}: SuggestedIntegrationRowProps) {
+}: Readonly<SuggestedIntegrationRowProps>) {
   const { openMarketplace } = useIntegrationPages();
   const { isAdding, add } = useAddCommunityIntegration(suggestion);
 

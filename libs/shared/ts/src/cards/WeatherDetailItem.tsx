@@ -13,7 +13,7 @@ export function WeatherDetailItem({
   label,
   value,
   tooltipText,
-}: WeatherDetailItemProps) {
+}: Readonly<WeatherDetailItemProps>) {
   return (
     <Box className="flex flex-col items-start rounded-xl bg-scrim/15 p-2 px-3">
       <Hint

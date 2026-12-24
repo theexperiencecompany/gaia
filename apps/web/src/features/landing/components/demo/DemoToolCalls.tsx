@@ -18,7 +18,7 @@ export default function DemoToolCalls({
   expanded,
   onToggle,
   colorScheme = "dark",
-}: DemoToolCallsProps) {
+}: Readonly<DemoToolCallsProps>) {
   const light = colorScheme === "light";
 
   return (

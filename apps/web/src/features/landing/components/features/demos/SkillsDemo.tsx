@@ -60,7 +60,10 @@ interface AnimatingBadgeProps {
   onComplete: () => void;
 }
 
-function AnimatingBadge({ started, onComplete }: AnimatingBadgeProps) {
+function AnimatingBadge({
+  started,
+  onComplete,
+}: Readonly<AnimatingBadgeProps>) {
   return (
     <div className="shrink-0 w-24 h-4 rounded-full bg-control overflow-hidden">
       {started && (
@@ -92,7 +95,7 @@ function SkillRow({
   animationStarted,
   onBarComplete,
   showDone,
-}: SkillRowProps) {
+}: Readonly<SkillRowProps>) {
   return (
     <div
       className={`flex items-center gap-3 py-3 ${!isLast ? "border-b border-line" : ""}`}

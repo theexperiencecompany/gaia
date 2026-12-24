@@ -42,10 +42,10 @@ function parseDisplayKeys(keys: string): string[] {
 export function ShortcutKeysDisplay({
   keys,
   size = "sm",
-}: {
+}: Readonly<{
   keys: string;
   size?: "sm" | "md";
-}) {
+}>) {
   const displayKeys = parseDisplayKeys(keys);
   const kbdClass = `${size === "sm" ? "text-3xs" : ""} rounded-sm`;
 

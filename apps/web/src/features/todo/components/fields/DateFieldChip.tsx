@@ -25,7 +25,7 @@ export default function DateFieldChip({
   value,
   onChange,
   timezone,
-}: DateFieldChipProps) {
+}: Readonly<DateFieldChipProps>) {
   // Use user's preferred timezone or fallback to browser timezone
   // Handle empty string as "auto-detect"
   const userTimezone =

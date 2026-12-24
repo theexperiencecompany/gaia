@@ -32,7 +32,7 @@ export function ApprovalReviewSheet({
   items,
   open,
   onClose,
-}: ApprovalReviewSheetProps) {
+}: Readonly<ApprovalReviewSheetProps>) {
   const [decisions, setDecisions] = useState<Record<string, SheetDecision>>({});
   const [submitting, setSubmitting] = useState(false);
   const [openedAt] = useState(() => Date.now());

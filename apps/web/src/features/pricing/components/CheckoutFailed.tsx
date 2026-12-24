@@ -13,7 +13,10 @@ interface CheckoutFailedProps {
 
 /** What replaces the confirming spinner when a checkout ends without a
  *  subscription: the card was declined, or nothing landed inside the budget. */
-export function CheckoutFailed({ declined, onRetry }: CheckoutFailedProps) {
+export function CheckoutFailed({
+  declined,
+  onRetry,
+}: Readonly<CheckoutFailedProps>) {
   return (
     <div
       className={surfaceVariants({

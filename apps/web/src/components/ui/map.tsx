@@ -584,7 +584,7 @@ function DefaultMarkerIcon() {
   );
 }
 
-function PopupCloseButton({ onClick }: { onClick: () => void }) {
+function PopupCloseButton({ onClick }: Readonly<{ onClick: () => void }>) {
   return (
     <button
       type="button"
@@ -770,7 +770,7 @@ function MarkerLabel({
   children,
   className,
   position = "top",
-}: MarkerLabelProps) {
+}: Readonly<MarkerLabelProps>) {
   return (
     <div
       className={cn(

@@ -41,7 +41,7 @@ export function useComposerPaste({
           const file = items[i].getAsFile();
           if (file) {
             e.preventDefault();
-            attachFiles([file]);
+            void attachFiles([file]);
             return;
           }
         }
@@ -52,7 +52,7 @@ export function useComposerPaste({
       const text = e.clipboardData?.getData("text/plain");
       if (text && text.length > LARGE_PASTE_THRESHOLD_CHARS) {
         e.preventDefault();
-        attachFiles([
+        void attachFiles([
           new File([text], PASTED_TEXT_FILENAME, { type: "text/plain" }),
         ]);
       }

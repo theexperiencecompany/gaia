@@ -122,7 +122,7 @@ function isPrivateIpv6Literal(ip: string): boolean {
     }
   }
   // IPv4-mapped (::ffff:a.b.c.d) — classify the embedded IPv4 with the v4 table.
-  const mapped = ip.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i);
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
   if (mapped) {
     return isNonPublicIpv4Literal(mapped[1]);
   }

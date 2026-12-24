@@ -241,7 +241,7 @@ export function FeatureIcon({
   name,
   size = 18,
   className = "text-accent",
-}: FeatureIconProps) {
+}: Readonly<FeatureIconProps>) {
   const Icon = ICON_MAP[name] ?? ZapIcon;
   return (
     <span className={`flex items-center ${className}`}>

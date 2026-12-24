@@ -32,7 +32,7 @@ interface IconGridProps {
   onPick: (def: WorkflowIconDef) => void;
 }
 
-function IconGrid({ icons, selectedName, onPick }: IconGridProps) {
+function IconGrid({ icons, selectedName, onPick }: Readonly<IconGridProps>) {
   return (
     <div className="grid grid-cols-8 gap-1">
       {icons.map((def) => (
@@ -57,7 +57,7 @@ function IconGrid({ icons, selectedName, onPick }: IconGridProps) {
 export default function WorkflowIconPicker({
   control,
   isReadOnly = false,
-}: WorkflowIconPickerProps) {
+}: Readonly<WorkflowIconPickerProps>) {
   const { field: iconField } = useController({ control, name: "icon" });
   const { field: colorField } = useController({ control, name: "icon_color" });
   const [isOpen, setIsOpen] = useState(false);

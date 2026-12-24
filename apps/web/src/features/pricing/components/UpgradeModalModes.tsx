@@ -27,7 +27,7 @@ export function UpgradeModalPlanPicker({
   offerMessage,
   discountBanner,
   plans,
-}: UpgradeModalPlanPickerProps) {
+}: Readonly<UpgradeModalPlanPickerProps>) {
   return (
     <div className="flex flex-col items-center gap-5 py-8 overflow-y-auto">
       <div className="flex flex-col items-center gap-1.5 text-center">
@@ -100,7 +100,7 @@ export function UpgradeModalOffer({
   checkoutPhase,
   onSubscribe,
   onLogout,
-}: UpgradeModalOfferProps) {
+}: Readonly<UpgradeModalOfferProps>) {
   return (
     <ModalBody>
       <div className="mb-2 flex flex-col items-center gap-1.5 text-center">

@@ -56,7 +56,7 @@ function displayUrl(url: string | null): string {
  * The smooth "lip" where the tab meets the toolbar: an inverted-radius curve
  * on each side, drawn as a small SVG in the tab's own color.
  */
-function TabCove({ side }: { side: "left" | "right" }) {
+function TabCove({ side }: Readonly<{ side: "left" | "right" }>) {
   return (
     <svg
       aria-hidden="true"
@@ -91,7 +91,7 @@ export function BrowserLivePanel({
   currentTask,
   pendingHandoff,
   onClose,
-}: BrowserLivePanelProps) {
+}: Readonly<BrowserLivePanelProps>) {
   // A finished run has nothing left to watch (the socket is gone, the card has
   // the recap), so hand the width back to the conversation — after a beat, so
   // the final frame and status are seen rather than vanishing on completion.
@@ -137,13 +137,13 @@ function TabStrip({
   favicon,
   phase,
   onClose,
-}: {
+}: Readonly<{
   title: string | null;
   host: string | null;
   favicon: string | null;
   phase: BrowserCardPhase;
   onClose: () => void;
-}) {
+}>) {
   const [faviconFailed, setFaviconFailed] = useState(false);
   // The icon the PAGE declares (what the user's own browser tab shows).
   // The icon service is only the fallback for a page that declares none.
@@ -192,10 +192,10 @@ function TabStrip({
 function Omnibox({
   url,
   pageUrl,
-}: {
+}: Readonly<{
   url: string | null;
   pageUrl: string | null;
-}) {
+}>) {
   return (
     <div className="flex items-center gap-2 bg-card px-4 py-2">
       <div className="flex min-w-0 flex-1 items-center gap-2 rounded-full bg-inset px-3.5 py-1.5">

@@ -17,7 +17,10 @@ interface ArtifactViewerProps {
 }
 
 /** A stored artifact in the right-sidebar viewer. */
-export function ArtifactViewer({ artifactId, title }: ArtifactViewerProps) {
+export function ArtifactViewer({
+  artifactId,
+  title,
+}: Readonly<ArtifactViewerProps>) {
   const { data, isPending, error } = useArtifact(artifactId);
   const closeSidebar = useCloseRightSidebar();
   const drawsClose = usePanelDrawsClose();

@@ -12,7 +12,7 @@ interface DeviceApprovalCardProps {
 
 export function DeviceApprovalCard({
   device_approval_required,
-}: DeviceApprovalCardProps) {
+}: Readonly<DeviceApprovalCardProps>) {
   const { code, message } = device_approval_required;
   const [isApproving, setIsApproving] = useState(false);
   const [approvedName, setApprovedName] = useState<string | null>(null);

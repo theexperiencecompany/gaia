@@ -7,7 +7,9 @@ import type { PublicWorkflowRun } from "@/types/features/shortLinkTypes";
 
 import { useReaderDateLabel } from "../hooks/useReaderDateLabel";
 
-export function PublicWorkflowRunView({ view }: { view: PublicWorkflowRun }) {
+export function PublicWorkflowRunView({
+  view,
+}: Readonly<{ view: PublicWorkflowRun }>) {
   const startedLabel = useReaderDateLabel(view.started_at);
 
   return (

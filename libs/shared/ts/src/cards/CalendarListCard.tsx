@@ -18,7 +18,7 @@ interface CalendarListProps {
 export function CalendarListCard({
   events,
   isCollapsible = true,
-}: CalendarListProps) {
+}: Readonly<CalendarListProps>) {
   if (events && events.length > 0) {
     const content = (
       <Box

@@ -102,10 +102,10 @@ const DEMO_CTA: Record<
 function DemoCtaIcon({
   platform,
   color,
-}: {
+}: Readonly<{
   platform: ChatPlatform;
   color: string;
-}) {
+}>) {
   const size = { width: 16, height: 16, color };
   switch (platform) {
     case "whatsapp":
@@ -134,7 +134,7 @@ function DemoCtaIcon({
 }
 
 /** Rendered OUTSIDE the message bubble, like a platform inline-keyboard button. */
-function DemoCta({ platform }: { platform: ChatPlatform }) {
+function DemoCta({ platform }: Readonly<{ platform: ChatPlatform }>) {
   const { label, href, accent } = DEMO_CTA[platform];
   return (
     <SiteLink href={href} className="chat-bubble-pop mt-1 w-fit">
@@ -148,7 +148,7 @@ function DemoCta({ platform }: { platform: ChatPlatform }) {
 
 /** Scroll a chat pane to the bottom whenever the thread changes (not on mount). */
 function useAutoScroll(messages: ChatMessageItem[]) {
-  const last = messages[messages.length - 1];
+  const last = messages.at(-1);
   // The reply swap removes the typing bubble and appends in one update, so
   // length alone doesn't change — key on the last message identity too.
   const threadKey = `${messages.length}:${last?.id ?? ""}`;
@@ -324,7 +324,7 @@ export function ChatDemo({
   composerPlaceholder,
   play,
   className,
-}: ChatDemoProps) {
+}: Readonly<ChatDemoProps>) {
   const revealed = useSequencedThread(baseMessages, play);
   const { messages, draft, setDraft, send } = useDemoChat(revealed);
   const composer: DemoComposerProps = {
@@ -438,7 +438,7 @@ function CurvedBubble({
   meta,
   maxWidthPct = 78,
   className,
-}: CurvedBubbleProps) {
+}: Readonly<CurvedBubbleProps>) {
   const isMe = from === "me";
   return (
     <div
@@ -512,7 +512,7 @@ function curvedThread(messages: ChatMessageItem[]): CurvedThread[] {
       continue;
     }
     const from = m.from ?? "them";
-    const last = out[out.length - 1];
+    const last = out.at(-1);
     if (last && !last.divider && last.from === from) last.items.push(m);
     else out.push({ from, items: [m] });
   }
@@ -524,11 +524,11 @@ function DividerChip({
   label,
   background,
   color,
-}: {
+}: Readonly<{
   label: string;
   background: string;
   color: string;
-}) {
+}>) {
   return (
     <div
       className="chat-bubble-pop self-center"
@@ -1054,7 +1054,9 @@ function WhatsAppDemo({
   );
 }
 
-function WhatsAppTicks({ status }: { status: "sent" | "delivered" | "read" }) {
+function WhatsAppTicks({
+  status,
+}: Readonly<{ status: "sent" | "delivered" | "read" }>) {
   const color = status === "read" ? "#3497F9" : "rgba(0,0,0,0.4)";
   if (status === "sent") {
     return (
@@ -1117,7 +1119,7 @@ function TelegramBubble({
   textColor,
   metaColor,
   myMeta,
-}: TelegramBubbleProps) {
+}: Readonly<TelegramBubbleProps>) {
   const showMeta = !m.typing && (m.time || (isMe && m.status));
   return (
     <CurvedBubble
@@ -1394,10 +1396,10 @@ function TelegramDemo({
 function TelegramTicks({
   status,
   color,
-}: {
+}: Readonly<{
   status: "sent" | "delivered" | "read";
   color: string;
-}) {
+}>) {
   if (status === "sent") {
     return (
       <svg width="14" height="11" viewBox="0 0 14 11" aria-hidden fill="none">
@@ -1516,11 +1518,11 @@ function SlackHeader({
   title,
   subtitle,
   colors,
-}: {
+}: Readonly<{
   title?: string;
   subtitle?: string;
   colors: SlackThemeColors;
-}) {
+}>) {
   const { fg, muted, headerBorder } = colors;
   return (
     <div
@@ -1599,10 +1601,10 @@ function SlackHeader({
 function SlackMessageGroup({
   group,
   colors,
-}: {
+}: Readonly<{
   group: AuthorGroup;
   colors: SlackThemeColors;
-}) {
+}>) {
   const { fg, muted, isDark } = colors;
   return (
     <div
@@ -1934,10 +1936,10 @@ function SlackComposer({
 function SlackToolbarButton({
   label,
   children,
-}: {
+}: Readonly<{
   label: string;
   children: React.ReactNode;
-}) {
+}>) {
   return (
     <button
       type="button"
@@ -1951,7 +1953,7 @@ function SlackToolbarButton({
   );
 }
 
-function SlackToolbarSeparator({ dark }: { dark: boolean }) {
+function SlackToolbarSeparator({ dark }: Readonly<{ dark: boolean }>) {
   return (
     <span
       aria-hidden
@@ -2312,12 +2314,12 @@ function DiscordCircleButton({
   fg,
   label,
   children,
-}: {
+}: Readonly<{
   bg: string;
   fg: string;
   label: string;
   children: React.ReactNode;
-}) {
+}>) {
   return (
     <button
       type="button"
@@ -2382,7 +2384,7 @@ function renderDiscordText(text: string) {
  * Shared helpers
  * ========================================================================= */
 
-function TypingDots({ color }: { color: string }) {
+function TypingDots({ color }: Readonly<{ color: string }>) {
   return (
     <span
       aria-label="typing"
@@ -2413,7 +2415,7 @@ function TypingDots({ color }: { color: string }) {
 
 /* ----- Shared composer icons (user-provided paths) ----- */
 
-function MicIcon({ size = 22 }: { size?: number }) {
+function MicIcon({ size = 22 }: Readonly<{ size?: number }>) {
   return (
     <svg
       width={size}
@@ -2431,7 +2433,7 @@ function MicIcon({ size = 22 }: { size?: number }) {
   );
 }
 
-function AttachmentIcon({ size = 22 }: { size?: number }) {
+function AttachmentIcon({ size = 22 }: Readonly<{ size?: number }>) {
   return (
     <svg
       width={size}
@@ -2449,7 +2451,7 @@ function AttachmentIcon({ size = 22 }: { size?: number }) {
   );
 }
 
-function CameraIcon({ size = 22 }: { size?: number }) {
+function CameraIcon({ size = 22 }: Readonly<{ size?: number }>) {
   return (
     <svg
       width={size}
@@ -2468,7 +2470,7 @@ function CameraIcon({ size = 22 }: { size?: number }) {
   );
 }
 
-function DiscordStickerIcon({ size = 20 }: { size?: number }) {
+function DiscordStickerIcon({ size = 20 }: Readonly<{ size?: number }>) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -2515,7 +2517,7 @@ function DiscordStickerIcon({ size = 20 }: { size?: number }) {
   );
 }
 
-function DiscordGiftIcon({ size = 20 }: { size?: number }) {
+function DiscordGiftIcon({ size = 20 }: Readonly<{ size?: number }>) {
   // Verbatim Lottie SVG provided by the user — transforms preserved as-is.
   return (
     <svg
@@ -2561,7 +2563,7 @@ function DiscordGiftIcon({ size = 20 }: { size?: number }) {
   );
 }
 
-function EmojiIcon({ size = 22 }: { size?: number }) {
+function EmojiIcon({ size = 22 }: Readonly<{ size?: number }>) {
   return (
     <svg
       width={size}
@@ -2588,7 +2590,7 @@ function groupByAuthor(messages: ChatMessageItem[]): AuthorGroup[] {
   const out: AuthorGroup[] = [];
   for (const m of messages) {
     if (m.divider) continue; // date chips are a bubble-platform concept
-    const last = out[out.length - 1];
+    const last = out.at(-1);
     if (last && last.author?.name === m.author) {
       last.items.push(m);
     } else {

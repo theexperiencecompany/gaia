@@ -29,7 +29,7 @@ export function ConsentCard({
   onAllowWriteChange,
   onDecide,
   pendingDecision,
-}: ConsentCardProps) {
+}: Readonly<ConsentCardProps>) {
   const isDeciding = Boolean(pendingDecision);
   const { app } = prompt;
 

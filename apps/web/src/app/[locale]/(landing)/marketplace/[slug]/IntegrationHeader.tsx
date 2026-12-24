@@ -20,7 +20,7 @@ interface IntegrationHeaderProps extends AddButtonProps {
 function AddButtonLabel({
   isAdding,
   isAdded,
-}: Pick<AddButtonProps, "isAdding" | "isAdded">) {
+}: Readonly<Pick<AddButtonProps, "isAdding" | "isAdded">>) {
   if (isAdding) {
     return (
       <>
@@ -38,7 +38,7 @@ function AddButton({
   alreadyHasIntegration,
   onAdd,
   onView,
-}: AddButtonProps) {
+}: Readonly<AddButtonProps>) {
   if (alreadyHasIntegration) {
     return (
       <RaisedButton className="shrink-0" onClick={onView}>
@@ -60,7 +60,7 @@ function AddButton({
 export function IntegrationHeader({
   integration,
   ...addButtonProps
-}: IntegrationHeaderProps) {
+}: Readonly<IntegrationHeaderProps>) {
   return (
     <div className="flex w-full flex-col items-start justify-between gap-4 sm:flex-row sm:gap-2">
       <div className="flex-1 space-y-2">

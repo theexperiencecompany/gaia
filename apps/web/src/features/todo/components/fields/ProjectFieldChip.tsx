@@ -15,7 +15,7 @@ export default function ProjectFieldChip({
   value,
   projects,
   onChange,
-}: ProjectFieldChipProps) {
+}: Readonly<ProjectFieldChipProps>) {
   const selectedProject = projects.find((project) => project.id === value);
   const displayValue = selectedProject?.name;
 

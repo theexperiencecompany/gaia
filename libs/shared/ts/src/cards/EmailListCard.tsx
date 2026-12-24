@@ -17,19 +17,19 @@ interface EmailListProps {
 
 function extractSenderName(from: string): string {
   // Extract name before email or use email if no name
-  const match = from.match(/^"?([^"<]+)"?\s*</);
+  const match = /^"?([^"<]+)"?\s*</.exec(from);
   if (match) {
     return match[1].trim();
   }
 
   // If no angle brackets, check for name before space
-  const spaceMatch = from.match(/^([^<]+)\s+</);
+  const spaceMatch = /^([^<]+)\s+</.exec(from);
   if (spaceMatch) {
     return spaceMatch[1].trim();
   }
 
   // Extract just the email part if no name
-  const emailMatch = from.match(/<([^>]+)>/);
+  const emailMatch = /<([^>]+)>/.exec(from);
   if (emailMatch) {
     return emailMatch[1].split("@")[0];
   }
@@ -45,7 +45,7 @@ function formatTime(time: string | null): string {
  * Relative time label for one email row. Locale-dependent formatting runs
  * after mount so the server-rendered markup matches (no hydration mismatch).
  */
-function EmailTime({ time }: { time: string | null }) {
+function EmailTime({ time }: Readonly<{ time: string | null }>) {
   const [label, setLabel] = useState("");
 
   useEffect(() => {
@@ -61,7 +61,7 @@ export function EmailListCard({
   maxHeight = "max-h-[300px]",
   isCollapsible = true,
   footer,
-}: EmailListProps) {
+}: Readonly<EmailListProps>) {
   const appendToInput = useAppendToInput();
 
   const handleEmailClick = (email: EmailFetchData) => {

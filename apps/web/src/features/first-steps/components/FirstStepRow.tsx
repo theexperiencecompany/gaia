@@ -25,7 +25,7 @@ export function FirstStepRow({
   step,
   onActivate,
   className,
-}: FirstStepRowProps) {
+}: Readonly<FirstStepRowProps>) {
   const {
     label,
     description,

@@ -21,7 +21,7 @@ export default function WorkflowStep({
   step,
   index,
   size = "small",
-}: WorkflowStepProps) {
+}: Readonly<WorkflowStepProps>) {
   const isLarge = size === "large";
   const { getIntegrationName, getIntegrationIconUrl } = useIntegrationLookup();
 

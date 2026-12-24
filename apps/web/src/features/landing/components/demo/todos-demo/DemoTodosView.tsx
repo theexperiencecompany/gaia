@@ -66,11 +66,11 @@ function DemoTodoItem({
   todo,
   isSelected,
   onClick,
-}: {
+}: Readonly<{
   todo: DemoTodo;
   isSelected: boolean;
   onClick: () => void;
-}) {
+}>) {
   const project = DEMO_PROJECTS.find((p) => p.id === todo.project_id);
 
   return (
@@ -242,11 +242,11 @@ function DemoFieldChip({
   icon,
   label,
   color,
-}: {
+}: Readonly<{
   icon: React.ReactNode;
   label?: string;
   color?: string;
-}) {
+}>) {
   return (
     <button
       type="button"
@@ -260,7 +260,7 @@ function DemoFieldChip({
   );
 }
 
-function DemoWorkflowSteps({ steps }: { steps: DemoWorkflowStep[] }) {
+function DemoWorkflowSteps({ steps }: Readonly<{ steps: DemoWorkflowStep[] }>) {
   return (
     <div className="relative">
       {/* Gradient connector line */}
@@ -306,7 +306,7 @@ function DemoWorkflowSteps({ steps }: { steps: DemoWorkflowStep[] }) {
 }
 
 /** Field chips row, dropdown style like the real TodoFieldsRow. */
-function DemoTodoFieldChips({ todo }: { todo: DemoTodo }) {
+function DemoTodoFieldChips({ todo }: Readonly<{ todo: DemoTodo }>) {
   const project = DEMO_PROJECTS.find((p) => p.id === todo.project_id);
 
   const priorityColor = {
@@ -375,10 +375,10 @@ function DemoTodoFieldChips({ todo }: { todo: DemoTodo }) {
 function DemoTodoSidebar({
   todo,
   onClose,
-}: {
+}: Readonly<{
   todo: DemoTodo;
   onClose: () => void;
-}) {
+}>) {
   return (
     <div className="flex h-full w-75 shrink-0 flex-col border-l border-line bg-page">
       <div className="flex shrink-0 items-center justify-end px-3 pt-2">

@@ -19,7 +19,7 @@ export function SubscriptionGateLine({
   subscriptionId,
   triggerName,
   gate,
-}: SubscriptionGateLineProps) {
+}: Readonly<SubscriptionGateLineProps>) {
   const { saveCondition, setEnabled } = useSubscriptionGate(
     todoId,
     subscriptionId,

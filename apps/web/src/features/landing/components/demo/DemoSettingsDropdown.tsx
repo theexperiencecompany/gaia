@@ -45,7 +45,7 @@ interface DemoSettingsDropdownProps {
 export default function DemoSettingsDropdown({
   children,
   onOpenChange,
-}: DemoSettingsDropdownProps) {
+}: Readonly<DemoSettingsDropdownProps>) {
   const resourcesMenu = useNestedMenu();
   const supportMenu = useNestedMenu();
   const downloadMenu = useNestedMenu();

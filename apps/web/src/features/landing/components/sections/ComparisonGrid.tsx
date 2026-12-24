@@ -174,10 +174,10 @@ const GRID_ROWS: GridRow[] = [
 function BrandLogo({
   competitor,
   alt,
-}: {
+}: Readonly<{
   competitor: CompetitorInfo;
   alt: string;
-}) {
+}>) {
   if (competitor.logo.type === "image") {
     const { width, height } = getImageDimensions(competitor.logo.src);
 
@@ -202,7 +202,7 @@ function BrandLogo({
   );
 }
 
-function Cell({ value }: { value: CellValue }) {
+function Cell({ value }: Readonly<{ value: CellValue }>) {
   if (value.type === "yes") {
     return <Tick02Icon width={18} className="mx-auto text-success" />;
   }

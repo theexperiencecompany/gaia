@@ -13,7 +13,10 @@ interface WorkflowDraftCardProps {
   approval?: DraftApproval;
 }
 
-export function WorkflowDraftCard({ draft, approval }: WorkflowDraftCardProps) {
+export function WorkflowDraftCard({
+  draft,
+  approval,
+}: Readonly<WorkflowDraftCardProps>) {
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const trigger = draft.trigger_config;
 
