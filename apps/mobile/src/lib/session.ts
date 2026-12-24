@@ -27,6 +27,10 @@ export const isPhoneToken = (token: string): boolean =>
 export const isSamePerson = (a: Session | null, b: Session | null): boolean =>
   a?.origin === b?.origin && a?.user.id === b?.user.id;
 
+/** Names the person a session is of, for telling whose something saved on this phone is. */
+export const personOf = ({ origin, user }: Session): string =>
+  `${origin} ${user.id}`;
+
 /** Call back in the same tick another person, or no one, takes the session's place; returns the stop. */
 export const onPersonChange = (changed: () => void): (() => void) =>
   useSessionStore.subscribe(({ session }, previous) => {
