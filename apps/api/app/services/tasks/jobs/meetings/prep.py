@@ -1,11 +1,13 @@
 """A briefing before a meeting: code gathers what is known of the people in it, a model writes it up."""
 
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 import re
+from typing import TypeVar
 
 from app.agents.prompts.meeting_prompts import (
+    EVENT_BRIEF_PROMPT,
     MEETING_BRIEF_PROMPT,
     MEETING_BRIEF_REJECTED,
     MEETING_BRIEF_UNREADABLE,
@@ -17,6 +19,7 @@ from app.constants.meetings import (
     MEETING_BRIEF_LABEL,
     MEETING_BRIEF_MAX_WORDS,
     MEETING_DESCRIPTION_MAX_CHARS,
+    MEETING_EVENT_MAIL_EACH,
     MEETING_MAIL_BACK,
     MEETING_MAIL_MAX_CHARS,
     MEETING_MAIL_READ,
@@ -25,12 +28,13 @@ from app.constants.meetings import (
     MEETING_PREP_BODY,
     MEETING_RESEARCHED,
     MEETING_TASKS_READ,
+    MEETING_TITLE_WORDS,
 )
 from app.db.repositories.task_events import task_event_repository
 from app.db.repositories.tasks import task_repository
 from app.db.unit_of_work import unit_of_work
 from app.memory.retrieval import recall
-from app.models.meeting_models import MeetingBrief
+from app.models.meeting_models import EventBrief, MeetingBrief
 from app.models.task_models import TaskAnswer
 from app.services.checked_call import CheckedCall, Rejected, checked_structured_call
 from app.services.composio.custom_tools.gmail_constants import GMAIL_FORMAT_FULL
@@ -45,9 +49,12 @@ from app.services.tasks.jobs.shape import Job, JobRun, Nothing, Writer
 from app.utils.general_utils import clip_text
 from app.utils.search import perform_search
 
+Answer = TypeVar("Answer", MeetingBrief, EventBrief)
+
 SOLO = "Nobody else is in it"
 _ATTEMPTS = 3
 _LINK = re.compile(r"https?://[^\s)>\]]+")
+_WORD = re.compile(r"\w+")
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,16 +63,21 @@ class MeetingFacts:
 
     meeting: Meeting
     known: str
+    #: How many mails may be about an event with nobody on the invite; None when others are in it.
+    may_be_about_it: int | None = None
 
 
 async def _gather(wake: JobRun) -> list[MeetingFacts] | Nothing:
     meetings = await meetings_of(wake)
     if not meetings:
         return Nothing(NOTHING_STARTS)
-    shared = [meeting for meeting in meetings if meeting.others]
-    if not shared:
-        return Nothing(SOLO)
-    return list(await asyncio.gather(*(_facts_of(wake, meeting) for meeting in shared)))
+    found = await asyncio.gather(
+        *(
+            _facts_of(wake, meeting) if meeting.others else _facts_from_mail(wake, meeting)
+            for meeting in meetings
+        )
+    )
+    return [facts for facts in found if facts is not None] or Nothing(SOLO)
 
 
 async def _facts_of(wake: JobRun, meeting: Meeting) -> MeetingFacts:
@@ -92,6 +104,37 @@ async def _facts_of(wake: JobRun, meeting: Meeting) -> MeetingFacts:
     return MeetingFacts(meeting, known)
 
 
+async def _facts_from_mail(wake: JobRun, meeting: Meeting) -> MeetingFacts | None:
+    """Return an event with nobody on the invite beside mail that may be about it; None when there is none."""
+    if not meeting.where:
+        return None
+    mail = await _mail_found(
+        wake, about_the_event(meeting.title, meeting.place), limit=MEETING_EVENT_MAIL_EACH
+    )
+    if not mail:
+        return None
+    invite = clip_text(meeting.description, MEETING_DESCRIPTION_MAX_CHARS)
+    sections = {
+        "WHERE": meeting.where,
+        "WHAT THE INVITE SAYS": invite,
+        "MAIL THAT MAY BE ABOUT IT": "\n\n".join(
+            f"{number}. {words}" for number, words in enumerate(mail, start=1)
+        ),
+    }
+    known = "\n\n".join(f"{name}\n{words}" for name, words in sections.items() if words)
+    return MeetingFacts(meeting, known, may_be_about_it=len(mail))
+
+
+def about_the_event(title: str, place: str) -> list[str]:
+    """Return Gmail searches for mail about an event: its venue and street, its title, the title's longest words."""
+    lines = [_WORD.findall(line) for line in place.split(",")]
+    named = [f'"{" ".join(words)}"' for words in lines if len(words) > 1][:2]
+    words = list(dict.fromkeys(_WORD.findall(title.casefold())))
+    longest = sorted(words, key=len, reverse=True)[:MEETING_TITLE_WORDS]
+    whole = [" ".join(words)] if words else []
+    return list(dict.fromkeys([*named, *whole, *([" OR ".join(longest)] if longest else [])]))
+
+
 def outsiders(people: Sequence[Guest], *, own_email: str) -> list[Guest]:
     """Return who is not at the user's own company; a freemail address says nothing of a company."""
     own = _domain(own_email)
@@ -104,18 +147,29 @@ def _domain(address: str) -> str:
 
 
 async def _mail_with(wake: JobRun, people: Sequence[Guest]) -> str:
-    """Return the newest mail between the user and these people; empty without Gmail."""
+    """Return the newest mail between the user and these people."""
+    anyone = " OR ".join(f"from:{person.email} OR to:{person.email}" for person in people)
+    return "\n\n".join(await _mail_found(wake, [anyone], limit=MEETING_MAIL_READ))
+
+
+async def _mail_found(wake: JobRun, searches: Sequence[str], *, limit: int) -> list[str]:
+    """Return each recent mail the searches find, limit of the newest for each; none without Gmail."""
     user_id = wake.task.user_id
     if GMAIL_INTEGRATION_ID not in await get_connected_integration_ids(user_id):
-        return ""
+        return []
     since = int((wake.now - MEETING_MAIL_BACK).timestamp())
-    anyone = " OR ".join(f"from:{person.email} OR to:{person.email}" for person in people)
-    found = await find_messages(user_id, None, f"after:{since} ({anyone})", limit=MEETING_MAIL_READ)
-    return "\n\n".join(
+    each = await asyncio.gather(
+        *(
+            find_messages(user_id, None, f"after:{since} ({search})", limit=limit)
+            for search in searches
+        )
+    )
+    found = list(dict.fromkeys(message_id for ids in each for message_id in ids))
+    return [
         f"[{message.time}] {message.sender} to {message.to}: {message.subject}\n"
         f"{clip_text(message.body or message.snippet, MEETING_MAIL_MAX_CHARS)}"
         for message in await read_messages(user_id, None, found, GMAIL_FORMAT_FULL)
-    )
+    ]
 
 
 async def _remembered(user_id: str, meeting: Meeting) -> str:
@@ -148,10 +202,12 @@ async def _looked_up(person: Guest) -> str:
 async def _decide(
     wake: JobRun, facts: list[MeetingFacts]
 ) -> list[tuple[MeetingFacts, MeetingBrief]]:
-    return list(await asyncio.gather(*(_brief(wake, each) for each in facts)))
+    briefs = await asyncio.gather(*(_brief(wake, each) for each in facts))
+    return [(each, brief) for each, brief in zip(facts, briefs, strict=True) if brief is not None]
 
 
-async def _brief(wake: JobRun, facts: MeetingFacts) -> tuple[MeetingFacts, MeetingBrief]:
+async def _brief(wake: JobRun, facts: MeetingFacts) -> MeetingBrief | None:
+    """Write the briefing; None when no mail is about an event nobody else is in."""
     fence, meeting = untrusted_fence(), facts.meeting
     own_words = wake.task.body if wake.task.body and wake.task.body != MEETING_PREP_BODY else ""
     here = meeting.starts_at.astimezone(wake.zone)
@@ -161,22 +217,44 @@ async def _brief(wake: JobRun, facts: MeetingFacts) -> tuple[MeetingFacts, Meeti
         f"THE MEETING\n{fence}\n{meeting.title}, {here:%A %d %B, %H:%M} for the user\n\n"
         f"{facts.known}\n{fence}",
     ]
-    prompt = MEETING_BRIEF_PROMPT + "\n\n".join(part for part in parts if part)
+    asked = "\n\n".join(part for part in parts if part)
 
-    async def _held(answer: MeetingBrief) -> MeetingBrief | Rejected[MeetingBrief]:
-        problems = brief_problems(answer, facts.known, has_own_words=bool(own_words))
+    def _problems(brief: MeetingBrief) -> list[str]:
+        return brief_problems(brief, facts.known, has_own_words=bool(own_words))
+
+    if facts.may_be_about_it is None:
+        return await _written(wake, MEETING_BRIEF_PROMPT + asked, MeetingBrief, _problems)
+    among = range(1, facts.may_be_about_it + 1)
+
+    def _event_problems(answer: EventBrief) -> list[str]:
+        problems = [f"there is no mail {number}" for number in answer.mail if number not in among]
+        if bool(answer.mail) is not (answer.brief is not None):
+            problems.append("brief is null exactly when mail is empty")
+        return problems + (_problems(answer.brief) if answer.brief is not None else [])
+
+    answer = await _written(wake, EVENT_BRIEF_PROMPT + asked, EventBrief, _event_problems)
+    return answer.brief
+
+
+async def _written(
+    wake: JobRun, prompt: str, schema: type[Answer], problems_in: Callable[[Answer], list[str]]
+) -> Answer:
+    """Have the model write it, again when what it wrote does not hold."""
+
+    async def _held(answer: Answer) -> Answer | Rejected[Answer]:
+        problems = problems_in(answer)
         if not problems:
             return answer
         listed = "\n".join(f"- {problem}" for problem in problems)
         return Rejected(problems, MEETING_BRIEF_REJECTED.format(problems=listed))
 
-    brief: MeetingBrief = await checked_structured_call(
+    return await checked_structured_call(
         wake.task.user_id,
         prompt,
         CheckedCall(
             area="meeting_prep",
             name="brief",
-            schema=MeetingBrief,
+            schema=schema,
             label=MEETING_BRIEF_LABEL,
             attempts=_ATTEMPTS,
             check=_held,
@@ -186,7 +264,6 @@ async def _brief(wake: JobRun, facts: MeetingFacts) -> tuple[MeetingFacts, Meeti
             salvage=None,
         ),
     )
-    return facts, brief
 
 
 def brief_problems(answer: MeetingBrief, known: str, *, has_own_words: bool) -> list[str]:
@@ -231,7 +308,7 @@ async def _act(
                 TaskAnswer(note=left, is_left_over=True),
                 wake.now,
             )
-    return "\n\n".join(said)
+    return "\n\n".join(said) or SOLO
 
 
 MEETING_PREP_JOB: Job[list[MeetingFacts], list[tuple[MeetingFacts, MeetingBrief]]] = Job(
