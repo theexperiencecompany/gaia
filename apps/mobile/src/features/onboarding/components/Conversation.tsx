@@ -127,6 +127,8 @@ export function Conversation({
           // Else a tap is lost whenever the thread moves under it: React Native gives the touch
           // to a scroll view that scrolls, also when the app scrolls it.
           disableScrollViewPanResponder
+          // Else the end of a finger's own drag is a tap on what it started on.
+          onMoveShouldSetResponder={thread.isBeingDragged}
           keyboardDismissMode="interactive"
           showsVerticalScrollIndicator={false}
           scrollEventThrottle={1}
@@ -135,6 +137,7 @@ export function Conversation({
           }
           onScrollBeginDrag={thread.onDragStart}
           onScrollEndDrag={({ nativeEvent: { velocity } }) => {
+            thread.onLetGo();
             if (Math.abs(velocity?.y ?? 0) < 0.1) thread.onDragEnd();
           }}
           onMomentumScrollEnd={thread.onDragEnd}
