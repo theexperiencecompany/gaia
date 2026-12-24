@@ -88,10 +88,10 @@ to route through and no runner-kind branch in any lane.
   took 62% of all machine time on 2026-12-23 while merges waited. `-f all=true` is the way to every
   check, for the rare change to the pipeline itself; a second one on a branch skips what its earlier
   manual runs proved (`verdict.py passed-jobs`).
-- **A batch spreads over ~34 machines, not 44**: setup is 41% of a batch's machine time, and its
+- **A batch spreads over ~38 machines, not 44**: setup is 41% of a batch's machine time, and its
   end is set by the longest job (selfhost-e2e, 5-6 min). So a matrix takes the fewest machines that
-  still end before that job: 8 for the backend slices (longest first in `test-slices.json`), 3 for
-  each e2e suite. Do not add a shard to a lane that is not the last to end.
+  still end before that job: 10 for the 13 backend slices (longest first in `test-slices.json`), 3
+  for the web screens, 4 for the bots. Do not add a shard to a lane that is not the last to end.
 - **The merge queue's own limited runs** (branches `gitea-mq-alone/`) skip the lines and the limits:
   when a batch fails, it repeats the failed checks on each PR by itself to find the one that broke it. A name no job answers to fails the run: running
   nothing would read as a pass. A pooled slice brings its whole pool, whose files are packed anew.
