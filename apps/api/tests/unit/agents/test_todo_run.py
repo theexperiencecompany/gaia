@@ -32,7 +32,6 @@ from app.agents.core.background.todo_run import (
 from app.agents.core.background.todo_run_delivery import FinishedTodoRun
 from app.agents.llm.lane import AgentRole
 from app.constants.cache import BACKGROUND_EXECUTOR_WAIT_TIMEOUT
-from app.constants.hil import HIL_JUDGE_MAX_TURN_CHARS
 from app.constants.log_tags import LogTag
 from app.constants.notifications import ProactiveMessageClass
 from app.constants.todos import CONTINUE_TRACKED_TODO_TASK
@@ -66,6 +65,7 @@ REQUEST = TodoRunRequest(
     conversation_id="run-conv",
     fresh_thread=False,
     their_words=("Tracked todo: Watch the Acme thread",),
+    answered="The one on Hill Road",
 )
 WOKE = LoggedEntry(seq=3, at=datetime.now(UTC), entry=TodoWoke(id="todo:run_1", run=RUN))
 
@@ -255,6 +255,8 @@ class TestARunPastItsTimeSlot:
             REQUEST.todo_run,
         )
         assert paused.root_request_id == "root-run"
+        # What the user answered it stands for the rest of the run, however many slots it takes.
+        assert paused.answered == "The one on Hill Road"
         seams.finish.assert_not_awaited()
 
     async def test_its_continuation_runs_nothing_for_work_a_stop_ended(self, seams: _Seams) -> None:
@@ -577,21 +579,21 @@ class TestTheExecutorThreadReset:
         assert last_await(seams.release).args[0] == "run-conv"
 
 
-async def test_a_run_nobody_asked_for_in_words_claims_none_and_long_ones_are_cut() -> None:
+async def test_a_run_nobody_asked_for_in_words_claims_none_and_long_ones_stay_whole() -> None:
     built = AsyncMock(return_value={"configurable": {"thread_id": "run-conv"}})
     with patch.object(todo_run, "build_agent_config", built):
-        await _todo_run_configurable(replace(REQUEST, their_words=()), "stream-1")
+        await _todo_run_configurable(replace(REQUEST, their_words=(), answered=None), "stream-1")
         nobody = last_await(built).kwargs["turn"]
         await _todo_run_configurable(
-            replace(REQUEST, their_words=("Tracked todo: Pay rent", "y" * 9_000)), "stream-1"
+            replace(REQUEST, their_words=("pay the rent",), answered="y" * 9_000), "stream-1"
         )
         answered = last_await(built).kwargs["turn"]
 
     # Memory still searches by the todo's name; only what may let a call run is left out.
+    # A long message is as likely to end on "but send nothing yet" as to start on it.
     assert (nobody.user_messages, nobody.user_request) == ([], "Watch the Acme thread")
-    todo, answer = answered.user_messages
-    assert todo == "Tracked todo: Pay rent"
-    assert len(answer) < 2 * HIL_JUDGE_MAX_TURN_CHARS
+    assert answered.user_messages == ["pay the rent", "y" * 9_000]
+    assert (nobody.answered, answered.answered) == (None, "y" * 9_000)
 
 
 async def test_the_executor_config_is_a_background_run_bound_to_the_todo() -> None:
@@ -619,7 +621,7 @@ async def test_the_executor_config_is_a_background_run_bound_to_the_todo() -> No
     assert kwargs["lane"].role is AgentRole.EXECUTOR
     turn = kwargs["turn"]
     assert (turn.active_todo_id, turn.execution_mode) == ("todo_1", "background")
-    assert turn.user_messages == ["Tracked todo: Watch the Acme thread"]
+    assert turn.user_messages == ["Tracked todo: Watch the Acme thread", "The one on Hill Road"]
     assert turn.user_preferences == {"profession": "engineer"}
     assert turn.writing_style == {"summary": "terse"}
 

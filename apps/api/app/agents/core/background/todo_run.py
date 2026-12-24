@@ -53,7 +53,6 @@ from app.constants.cache import (
     TODO_RUN_STOP_FINALIZE_SECONDS,
     TODO_RUN_STOP_REQUEST_SECONDS,
 )
-from app.constants.hil import HIL_JUDGE_MAX_TURN_CHARS
 from app.constants.log_tags import LogTag
 from app.constants.todos import CONTINUE_TRACKED_TODO_TASK
 from app.helpers.agent_helpers import (
@@ -73,7 +72,6 @@ from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.work_log import record_work_carried
 from app.utils.background_tasks import spawn_background_task
 from app.utils.errors import ConversationNotFoundError
-from app.utils.general_utils import clip_text
 from app.utils.redis_utils import RedisPoolManager
 from app.utils.user_preferences_utils import onboarding_preferences
 from app.workers.queue import enqueue_worker_job
@@ -111,6 +109,8 @@ class PausedTodoRun(BaseModel):
     paused_stream_id: str
     #: The run's request id: every slot spends one per-request token ceiling.
     root_request_id: str | None
+    #: What the user answered the run; a job queued before this was kept has none.
+    answered: str | None = None
 
 
 @dataclass(frozen=True)
@@ -124,13 +124,15 @@ class TodoRunRequest:
     #: A new run starts from an empty executor thread; an approval resume
     #: continues the thread the parked run left.
     fresh_thread: bool
-    #: What the user said for this work, oldest first, which may let a call run unasked; empty when they said nothing.
+    #: What the user typed for this work, oldest first, which may let a call run unasked; empty when they typed nothing.
     their_words: tuple[str, ...]
     #: Awaited once the chat's executor lock is this run's, so a run that finds
     #: the chat busy never reads as started.
     on_started: Callable[[], Awaitable[object]] | None = None
     #: The paused run this request continues, on its thread and under its work.
     continues: PausedTodoRun | None = None
+    #: What they typed to answer this run's question, theirs for as long as this run goes on.
+    answered: str | None = None
     #: The todo only reads from the user's apps, so its whole run tree does.
     apps_read_only: bool = False
 
@@ -205,6 +207,7 @@ async def run_todo_on_executor(request: TodoRunRequest) -> FinishedTodoRun | Non
                     root_request_id=AgentConfigurableView.model_validate(
                         configurable
                     ).root_request_id,
+                    answered=request.answered,
                 )
             )
         except Exception as e:
@@ -380,9 +383,8 @@ async def _todo_run_configurable(request: TodoRunRequest, stream_id: str) -> Age
             apps_read_only=request.apps_read_only,
             # These authorize gated calls the way a live turn's words would; the brief is
             # generated and never does.
-            user_messages=[
-                clip_text(words, HIL_JUDGE_MAX_TURN_CHARS) for words in request.their_words
-            ],
+            user_messages=[*request.their_words, *([request.answered] if request.answered else [])],
+            answered=request.answered,
             # Memory recall's query: the generated brief runs 8-20k chars, and recalling on it
             # cost a median 5.2s in prod (an 8K-context reranker) against ~0.6s on a title.
             user_request=request.todo_run.title,

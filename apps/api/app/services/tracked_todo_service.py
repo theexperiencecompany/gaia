@@ -61,6 +61,7 @@ from app.services.canvas_markdown import (
     with_section_appended,
 )
 from app.services.gaia_tasks_fs import schedule_gaia_tasks_sync
+from app.services.hil.their_words import words_end_at
 from app.services.question_service import open_todo_questions
 from app.services.storage._vfs_common import folder_name
 from app.services.todo_activity import (
@@ -452,6 +453,7 @@ class TrackedTodoService:
                 activity_content=activity_content,
                 log_content=log_content,
                 source_conversation_id=source_conversation_id,
+                worded_through_seq=await words_end_at(source_conversation_id, user_id),
                 waiting_on=schedule.waiting_on,
             ),
         )

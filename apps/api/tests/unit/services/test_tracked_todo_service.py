@@ -141,6 +141,8 @@ def mock_deps():
         # Most tests pin what a create writes, not the next-step rule; the class that
         # pins the rule points this at the real check.
         patch(f"{_MOD}.require_open_state") as m_open_state,
+        # create=True for the same reason: base has no such name.
+        patch(f"{_MOD}.words_end_at", AsyncMock(return_value=4), create=True),
     ):
         yield SimpleNamespace(
             open_state=m_open_state,
