@@ -9,13 +9,13 @@ import { escapeXml } from "@/lib/sitemapXml";
  * search. Lives outside `[locale]` and is excluded from the i18n middleware by
  * the dotted-path matcher rule.
  */
-export async function GET() {
+export function GET() {
   const baseUrl = SITE_URL;
 
   const images = BRAND_IMAGE_ASSETS.map((asset) =>
     [
       `    <image:image>`,
-      `      <image:loc>${escapeXml(`${baseUrl}${asset.path}`)}</image:loc>`,
+      `      <image:loc>${escapeXml(baseUrl + asset.path)}</image:loc>`,
       `      <image:title>${escapeXml(asset.title)}</image:title>`,
       `      <image:caption>${escapeXml(asset.caption)}</image:caption>`,
       `    </image:image>`,

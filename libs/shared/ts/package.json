@@ -46,7 +46,8 @@
     "./utils/connectReturn": "./src/utils/connectReturn.ts",
     "./utils/firstName": "./src/utils/firstName.ts",
     "./utils/auth": "./src/utils/auth.ts",
-    "./utils/sessionCookies": "./src/utils/sessionCookies.ts"
+    "./utils/sessionCookies": "./src/utils/sessionCookies.ts",
+    "./utils/trailingSlashes": "./src/utils/trailingSlashes.ts"
   },
   "scripts": {
     "build": "node ../../../scripts/ts/type-check.mjs",

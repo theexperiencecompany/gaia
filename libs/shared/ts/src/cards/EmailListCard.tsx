@@ -5,6 +5,7 @@ import type { EmailFetchData } from "../chat";
 import { FIXED_LOCALE, formatInboxTime, YESTERDAY } from "../utils/dateUtils";
 import { Gmail } from "./brand-icons";
 import { CollapsibleList } from "./CollapsibleList";
+import { parseEmail } from "./parseEmail";
 
 interface EmailListProps {
   emails?: EmailFetchData[] | null;
@@ -16,25 +17,11 @@ interface EmailListProps {
 }
 
 function extractSenderName(from: string): string {
-  // Extract name before email or use email if no name
-  const match = /^"?([^"<]+)"?\s*</.exec(from);
-  if (match) {
-    return match[1].trim();
-  }
-
-  // If no angle brackets, check for name before space
-  const spaceMatch = /^([^<]+)\s+</.exec(from);
-  if (spaceMatch) {
-    return spaceMatch[1].trim();
-  }
-
-  // Extract just the email part if no name
-  const emailMatch = /<([^>]+)>/.exec(from);
-  if (emailMatch) {
-    return emailMatch[1].split("@")[0];
-  }
-
-  return from.split("@")[0] || from;
+  const beforeAddress = from.includes("<") ? from.split("<", 1)[0] : "";
+  const sender = parseEmail(beforeAddress).name;
+  if (sender) return sender;
+  const { name, email } = parseEmail(from.trim());
+  return (email || name).split("@")[0] || from;
 }
 
 function formatTime(time: string | null): string {
@@ -83,36 +70,34 @@ export function EmailListCard({
       >
         {/* Email List */}
         <ScrollShadow className={`${maxHeight} divide-y divide-line`}>
-          {!!emails &&
-            emails.length > 0 &&
-            emails.map((email) => (
-              <Hint
-                key={email.id}
-                text={`Ask about this email from ${extractSenderName(email.from || "Unknown Sender")}`}
+          {emails.map((email) => (
+            <Hint
+              key={email.id}
+              text={`Ask about this email from ${extractSenderName(email.from || "Unknown Sender")}`}
+            >
+              <Press
+                className="group flex w-full cursor-pointer items-center gap-3 p-3 text-left sm:gap-4 transition-colors hover:bg-tint"
+                onPress={() => handleEmailClick(email)}
               >
-                <Press
-                  className="group flex w-full cursor-pointer items-center gap-3 p-3 text-left sm:gap-4 transition-colors hover:bg-tint"
-                  onPress={() => handleEmailClick(email)}
-                >
-                  <Box className="w-20 flex-shrink-0 sm:w-40">
-                    <Text className="block truncate text-sm font-medium text-ink-body">
-                      {extractSenderName(email.from || "Unknown Sender")}
-                    </Text>
-                  </Box>
+                <Box className="w-20 flex-shrink-0 sm:w-40">
+                  <Text className="block truncate text-sm font-medium text-ink-body">
+                    {extractSenderName(email.from || "Unknown Sender")}
+                  </Text>
+                </Box>
 
-                  <Box className="min-w-0 flex-1">
-                    <Text className="block truncate text-sm text-ink-strong group-hover:text-ink">
-                      {email.subject || "Unknown Subject"}
-                    </Text>
-                  </Box>
+                <Box className="min-w-0 flex-1">
+                  <Text className="block truncate text-sm text-ink-strong group-hover:text-ink">
+                    {email.subject || "Unknown Subject"}
+                  </Text>
+                </Box>
 
-                  {/* Time */}
-                  <Box className="w-14 flex-shrink-0 text-right sm:w-20">
-                    <EmailTime time={email.time || null} />
-                  </Box>
-                </Press>
-              </Hint>
-            ))}
+                {/* Time */}
+                <Box className="w-14 flex-shrink-0 text-right sm:w-20">
+                  <EmailTime time={email.time || null} />
+                </Box>
+              </Press>
+            </Hint>
+          ))}
 
           {footer}
         </ScrollShadow>

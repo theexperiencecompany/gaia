@@ -218,7 +218,7 @@ function useBriefChat() {
   );
   const { placeOrder } = chatChannel;
   let target: BriefChatTarget = null;
-  if (placeOrder && placeOrder.length === 1) target = placeOrder[0];
+  if (placeOrder?.length === 1) target = placeOrder[0];
   else if (placeOrder && placeOrder.length > 1) target = "several";
   return { target, ...chatChannel };
 }

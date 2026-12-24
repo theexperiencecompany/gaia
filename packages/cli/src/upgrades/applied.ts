@@ -18,9 +18,9 @@ import type { UpgradeInstall } from "./upgrades.types.js";
 /** The restore that takes the data back to before a step applied, or null when no backup from then is left. */
 function restoreBefore(repoPath: string, appliedAt: string): string | null {
   const dir = resolveBackupOutputDir(repoPath);
-  const stamp = backupStamps(dir)
-    .filter((s) => backupTakenAt(s) <= new Date(appliedAt))
-    .at(-1);
+  const stamp = backupStamps(dir).findLast(
+    (s) => backupTakenAt(s) <= new Date(appliedAt),
+  );
   if (!stamp) return null;
   const files = backupFileSet(dir, stamp);
   return `gaia restore --postgres ${homeRelative(files.postgresFile)} --env ${homeRelative(files.apiEnvFile)}`;

@@ -68,7 +68,7 @@ export async function guardedFetch(
     const location = response.headers.get("location");
     const next = location ? new URL(location, current.href) : null;
     await response.body?.cancel();
-    if (!next || next.origin !== current.origin) {
+    if (next?.origin !== current.origin) {
       throw new Error(
         `refusing ${response.status} redirect to ${location ?? "(no location)"} — ` +
           "an MCP server must be addressed directly, not via a redirect",

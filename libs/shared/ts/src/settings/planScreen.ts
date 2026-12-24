@@ -91,10 +91,10 @@ function activeWithApple(
   const renewal = [applePrice(status), day && `Renews ${day}.`]
     .filter(Boolean)
     .join(" ");
+  const nextCycle =
+    status.next_billing_cycle === "yearly" ? "Yearly" : "Monthly";
   const change =
-    status.next_billing_cycle && day
-      ? `${status.next_billing_cycle === "yearly" ? "Yearly" : "Monthly"} starts on ${day}.`
-      : null;
+    status.next_billing_cycle && day ? `${nextCycle} starts on ${day}.` : null;
   return {
     summary: PRO,
     title: PRO,

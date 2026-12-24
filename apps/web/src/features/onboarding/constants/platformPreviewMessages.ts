@@ -675,14 +675,14 @@ const PROFESSION_SCRIPTS: Record<ProfessionScriptKey, PlatformScripts> = {
 export function getPlatformScript(
   profession: string | undefined,
   platform: PlatformPreviewPlatform,
-  user: UserIdentity = { firstName: undefined },
+  user?: UserIdentity,
 ): PlatformScript {
   const raw = PROFESSION_SCRIPTS[toScriptKey(profession)][platform];
   return {
     ...raw,
     messages: raw.messages.map((m) =>
       m.from === "them" && m.text
-        ? { ...m, text: personalize(m.text, user.firstName) }
+        ? { ...m, text: personalize(m.text, user?.firstName) }
         : m,
     ),
   };

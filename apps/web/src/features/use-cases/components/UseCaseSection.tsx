@@ -16,15 +16,8 @@ import { useScrollContainer } from "../hooks/useScrollContainer";
 import { useUseCaseCategories } from "../hooks/useUseCaseCategories";
 
 // Smoothly scroll the given scroll region (or window) back to the top.
-function scrollToTop(
-  scrollContainer: HTMLElement | null,
-  useWindowScroll: boolean,
-): void {
-  if (useWindowScroll) {
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  } else if (scrollContainer) {
-    scrollContainer.scrollTo({ top: 0, behavior: "smooth" });
-  }
+function scrollToTop(scrollContainer: HTMLElement | null): void {
+  (scrollContainer ?? window).scrollTo({ top: 0, behavior: "smooth" });
 }
 
 // Scroll just enough to bring `section` fully into view within its scroll
@@ -32,18 +25,14 @@ function scrollToTop(
 function scrollSectionIntoView(
   section: HTMLElement,
   scrollContainer: HTMLElement | null,
-  useWindowScroll: boolean,
   category: string,
 ): void {
   const sectionRect = section.getBoundingClientRect();
-  const containerRect = useWindowScroll
-    ? { top: 0, bottom: window.innerHeight }
-    : scrollContainer?.getBoundingClientRect();
-  if (!containerRect) return;
-
-  const currentScrollTop = useWindowScroll
-    ? window.scrollY
-    : (scrollContainer?.scrollTop ?? 0);
+  const containerRect = scrollContainer?.getBoundingClientRect() ?? {
+    top: 0,
+    bottom: window.innerHeight,
+  };
+  const currentScrollTop = scrollContainer?.scrollTop ?? window.scrollY;
 
   const isSectionFullyVisible =
     sectionRect.top >= containerRect.top &&
@@ -60,11 +49,7 @@ function scrollSectionIntoView(
     currentScrollTop + (sectionRect.bottom - containerRect.bottom) + 100,
   );
 
-  if (useWindowScroll) {
-    window.scrollTo({ top, behavior: "smooth" });
-  } else if (scrollContainer) {
-    scrollContainer.scrollTo({ top, behavior: "smooth" });
-  }
+  (scrollContainer ?? window).scrollTo({ top, behavior: "smooth" });
 }
 
 // Filter the explore workflows down to the selected category (null = featured
@@ -229,7 +214,6 @@ export default function UseCaseSection({
 
   const handleCategoryClick = (category: string) => {
     const scrollContainer = getScrollContainer();
-    const useWindowScroll = scrollContainer === null;
 
     if (selectedCategory !== category) {
       setSelectedCategory(category);
@@ -239,7 +223,6 @@ export default function UseCaseSection({
         scrollSectionIntoView(
           dummySectionRef.current,
           scrollContainer,
-          useWindowScroll,
           category,
         );
       }, 50);
@@ -253,7 +236,7 @@ export default function UseCaseSection({
     }
     // Any other category unselects back to featured, at the top
     setSelectedCategory("featured");
-    scrollToTop(scrollContainer, useWindowScroll);
+    scrollToTop(scrollContainer);
   };
 
   return (
