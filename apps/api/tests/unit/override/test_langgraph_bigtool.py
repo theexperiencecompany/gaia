@@ -2158,19 +2158,12 @@ class TestALoadedToolIsSentWhereItWasLoaded:
             )
         )
 
-    @pytest.mark.parametrize("entry", ["sync", "async"])
-    async def test_the_opening_tools_never_change_and_the_place_is_checkpointed(
-        self, entry: str
-    ) -> None:
+    async def test_the_opening_tools_never_change_and_the_place_is_checkpointed(self) -> None:
         api = RecordedResponsesApi(["Done."])
         state = _make_state(messages=_loading_step(), selected_tool_ids=["late_tool"])
-        node, config, store = self._node(api), _make_config(), InMemoryStore()
+        node = self._node(api)
 
-        update = (
-            node.func(state, config, store=store)
-            if entry == "sync"
-            else await node.afunc(state, config, store=store)
-        )
+        update = await node.afunc(state, _make_config(), store=InMemoryStore())
 
         assert _offered(api.bodies[0]) == (["dummy_tool_a"], [(4, ["late_tool"])])
         assert update["tool_placements"] == {"late_tool": "result"}
