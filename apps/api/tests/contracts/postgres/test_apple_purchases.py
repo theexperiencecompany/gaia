@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 from fastapi import HTTPException
 import pytest
@@ -20,7 +20,7 @@ from tests.contracts.postgres.test_payment_webhook_claim import _delivery, _rows
 
 from app.config.deployment import DeploymentKind, baseline_profile
 from app.models.apple_purchase_models import ApplePurchaseOutcome
-from app.models.payment_models import PlanDuration, PlanTier, Seller, SubscriptionPrice
+from app.models.payment_models import PlanDuration, PlanTier, PlanType, Seller, SubscriptionPrice
 from app.models.webhook_models import WebhookProcessingStatus
 from app.services.payments.apple import products, purchases
 from app.services.payments.apple.account_token import account_token
@@ -208,6 +208,25 @@ async def test_restoring_on_another_account_names_the_one_that_has_it(
     assert recorded.outcome is ApplePurchaseOutcome.BELONGS_TO_OTHER_ACCOUNT
     assert recorded.other_account is not None and "***@" in recorded.other_account
     assert await _rows(pg_engine, "SELECT user_id FROM subscriptions") == [(buyer,)]
+
+
+async def test_a_purchase_gaia_never_heard_of_reaches_its_buyer_from_another_accounts_phone(
+    pg_engine: AsyncEngine, make_user: MakeUser, apple: FakeApple, captured: MagicMock
+) -> None:
+    """The phone then finishes it with Apple, so this call is the last time it is handed over."""
+    buyer, signed_in = await make_user(new_object_id()), await make_user(new_object_id())
+
+    recorded = await purchases.record_purchase(signed_in, apple.sign(_bought(buyer)))
+
+    assert recorded.outcome is ApplePurchaseOutcome.BELONGS_TO_OTHER_ACCOUNT
+    assert await _rows(pg_engine, "SELECT user_id, status FROM subscriptions") == [
+        (buyer, "active")
+    ]
+    billing = DodoPaymentService()
+    with patch.object(billing, "get_plans", AsyncMock(return_value=[])):
+        assert (await billing.get_user_subscription_status(buyer)).plan_type is PlanType.PRO
+        assert (await billing.get_user_subscription_status(signed_in)).plan_type is PlanType.FREE
+    assert captured.written.await_args_list == [call(buyer)]
 
 
 @pytest.mark.parametrize("token", [None, str(account_token("6812f0b3c9a14e2b7d5a9fff"))])

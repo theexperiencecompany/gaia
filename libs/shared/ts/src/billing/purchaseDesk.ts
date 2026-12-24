@@ -21,6 +21,10 @@ const WATCHED = new Set<PurchasePhase["name"]>([
   "waiting",
 ]);
 
+/** A failed purchase is not being worked on, but one that comes through after all is news. */
+const isShown = ({ name }: PurchasePhase) =>
+  WATCHED.has(name) || name === "failed";
+
 /**
  * Buying Pro from the phone's store, from the tap to GAIA's own yes.
  *
@@ -67,20 +71,21 @@ export function createPurchaseDesk({
 
   /** Say what GAIA made of a purchase, to a person who is watching for it. */
   function showAnswer({ outcome, other_account }: ApplePurchaseResponse): void {
-    if (!WATCHED.has(phase().name)) return;
+    if (!isShown(phase())) return;
     if (outcome === "active") show({ name: "done" });
     else if (outcome === "belongs_to_other_account")
       show({ name: "other-account", account: other_account ?? null });
-    else show({ name: "failed", reason: "store" });
+    else show({ name: "failed", reason: "unsure" });
   }
 
   /** The store sold something, now or while the app was closed. */
   async function purchased(purchase: StorePurchase): Promise<void> {
     if (purchase.isPending) {
-      if (phase().name === "opening") show({ name: "waiting" });
+      if (phase().name === "opening" || phase().name === "failed")
+        show({ name: "waiting" });
       return;
     }
-    if (WATCHED.has(phase().name)) show({ name: "confirming" });
+    if (isShown(phase())) show({ name: "confirming" });
     try {
       showAnswer(await check(purchase));
     } catch (error) {
@@ -121,12 +126,6 @@ export function createPurchaseDesk({
     let prepared: Awaited<ReturnType<typeof server.prepare>>;
     try {
       prepared = await server.prepare(cycle, source);
-      // The store would refuse a second purchase with no reason, so look before its sheet opens.
-      const owned = await acceptOwned();
-      if (owned) {
-        showAnswer(owned);
-        return;
-      }
     } catch (error) {
       if (alreadyPays(error)) {
         onPro();
@@ -137,15 +136,31 @@ export function createPurchaseDesk({
       show({ name: "failed", reason: "server" });
       return;
     }
+    try {
+      // The store would refuse a second purchase with no reason, so look before its sheet opens.
+      const owned = await acceptOwned();
+      if (owned) {
+        showAnswer(owned);
+        return;
+      }
+    } catch (error) {
+      onError("could not check what is already paid for", error);
+      show({ name: "failed", reason: "unsure" });
+      return;
+    }
     let sale: StoreSale;
     try {
       sale = await store.buy(prepared.product_id, prepared.account_token);
     } catch (error) {
-      onError("the store did not open", error);
-      sale = { refused: "failed" };
+      onError("the store did not say whether it sold", error);
+      if (phase().name === "opening")
+        show({ name: "failed", reason: "unsure" });
+      return;
     }
-    if ("refused" in sale) refused(sale.refused);
-    else for (const purchase of sale.sold) await purchased(purchase);
+    if ("refused" in sale) {
+      if (sale.error) onError("the store did not sell", sale.error);
+      refused(sale.refused);
+    } else for (const purchase of sale.sold) await purchased(purchase);
   }
 
   /** Confirm what was paid for and never accepted; the store keeps it until then. */

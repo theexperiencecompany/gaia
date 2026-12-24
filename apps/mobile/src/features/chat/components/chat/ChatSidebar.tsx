@@ -103,13 +103,19 @@ export function ChatSidebar({
           )
         }
         ListEmptyComponent={
-          <ListNote
-            isLoading={sync.isLoading}
-            hasFailed={sync.hasFailed}
-            isRefused={sync.isRefused}
-            isSearching={!!query}
-            onRetry={sync.refresh}
-          />
+          // Their plan does not open the chats: not a failure, and trying again changes nothing.
+          sync.isRefused ? (
+            <View style={styles.plan}>
+              <PlanNotice />
+            </View>
+          ) : (
+            <ListNote
+              isLoading={sync.isLoading}
+              hasFailed={sync.hasFailed}
+              isSearching={!!query}
+              onRetry={sync.refresh}
+            />
+          )
         }
         onRefresh={sync.refresh}
         refreshing={sync.isRefreshing}
@@ -145,8 +151,6 @@ export function ChatSidebar({
 interface ListNoteProps {
   isLoading: boolean;
   hasFailed: boolean;
-  /** Their plan does not open the chats: not a failure, and trying again changes nothing. */
-  isRefused: boolean;
   isSearching: boolean;
   onRetry: () => void;
 }
@@ -155,16 +159,9 @@ interface ListNoteProps {
 function ListNote({
   isLoading,
   hasFailed,
-  isRefused,
   isSearching,
   onRetry,
 }: ListNoteProps) {
-  if (isRefused)
-    return (
-      <View style={styles.plan}>
-        <PlanNotice />
-      </View>
-    );
   if (isSearching) return <Text style={styles.note}>No chats found</Text>;
   if (isLoading)
     return <ActivityIndicator style={styles.note} color={colors.textMuted} />;

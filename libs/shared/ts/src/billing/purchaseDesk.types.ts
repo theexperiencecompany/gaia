@@ -22,11 +22,12 @@ export type StoreSale =
       /** Empty while an earlier purchase still has the sheet, which answers for both. */
       sold: StorePurchase[];
     }
-  | { refused: StoreRefusal };
+  /** Nothing was charged. */
+  | { refused: StoreRefusal; error?: unknown };
 
 /** The phone's store, one adapter per platform. */
 export interface StorePorts {
-  /** Open the store's own sheet and wait for its answer; rejects when it did not open. */
+  /** Open the store's own sheet and wait for its answer; rejects when it may have charged. */
   buy: (productId: string, accountToken: string) => Promise<StoreSale>;
   /** Purchases the store is still waiting for the app to accept. */
   unfinished: () => Promise<StorePurchase[]>;
@@ -72,7 +73,11 @@ export type PurchasePhase =
   | { name: "already-pro" }
   /** This phone's store account pays for GAIA on another account. */
   | { name: "other-account"; account: string | null }
-  | { name: "failed"; reason: "blocked" | "store" | "server" };
+  | {
+      name: "failed";
+      /** Only "unsure" may have been charged. */
+      reason: "blocked" | "store" | "server" | "unsure";
+    };
 
 export type RestoreOutcome =
   | { name: "restored" }

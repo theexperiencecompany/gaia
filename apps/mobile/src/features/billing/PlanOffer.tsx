@@ -1,4 +1,5 @@
 import type { CheckoutSource, PlanDuration } from "@gaia/shared/api/generated";
+import type { PurchasePhase } from "@gaia/shared/billing";
 import { useState } from "react";
 import { Linking, StyleSheet, Text, View } from "react-native";
 import { RaisedButton } from "@/components/card-kit/raised-button";
@@ -7,11 +8,11 @@ import { QuietLinks } from "@/features/onboarding/components/QuietLinks";
 import { webUrl } from "@/lib/constants";
 import { colors, fonts } from "@/ui/theme";
 import { OfferSheet, TITLE_GROWTH } from "./OfferSheet";
-import { CYCLES, PlanCard, PlanCardPlaceholder } from "./PlanCard";
+import { PlanCard, PlanCardPlaceholder } from "./PlanCard";
 import { PurchaseProgress } from "./PurchaseProgress";
 import { purchaseDesk } from "./purchases";
 import { usePlan } from "./usePlan";
-import { type PlanOption, usePlanOptions } from "./usePlanOptions";
+import { CYCLES, type PlanOption, usePlanOptions } from "./usePlanOptions";
 import { useRestore } from "./useRestore";
 
 const REASONS = {
@@ -19,7 +20,12 @@ const REASONS = {
     "Purchases are turned off on this iPhone. You can allow them in Screen Time.",
   store: "That payment didn't go through. You haven't been charged.",
   server: "We couldn't reach GAIA. You haven't been charged. Try again.",
-} as const;
+  unsure:
+    "We couldn't finish that purchase. If Apple charged you, GAIA Pro turns on by itself.",
+} as const satisfies Record<
+  Extract<PurchasePhase, { name: "failed" }>["reason"],
+  string
+>;
 
 const visit = (path: string) => () => void Linking.openURL(webUrl(path));
 

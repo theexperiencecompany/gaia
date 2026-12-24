@@ -7,6 +7,11 @@ import { HAS_STORE, readProducts, type StoreProduct } from "./store";
 
 const MONTHS_A_YEAR = 12;
 
+export const CYCLES: Record<PlanDuration, { label: string; period: string }> = {
+  monthly: { label: "Monthly", period: "month" },
+  yearly: { label: "Yearly", period: "year" },
+};
+
 /** Where the server's plans and the store's prices for them are kept. */
 export const storePlansKey = () => ["plans", getApiOrigin()];
 export const storeProductsKey = (ids: string[]) => ["store", "products", ids];

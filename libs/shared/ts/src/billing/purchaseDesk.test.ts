@@ -124,7 +124,7 @@ describe("buying Pro on the phone", () => {
 
   // The store's listener reports a purchase once, so buying again after a refund heard nothing.
   it.each([
-    ["not_active", { name: "failed", reason: "store" }],
+    ["not_active", { name: "failed", reason: "unsure" }],
     ["active", { name: "done" }],
   ] as const)(
     "answers when the store hands back a purchase it had already reported: %s",
@@ -163,6 +163,42 @@ describe("buying Pro on the phone", () => {
       expect(shop.phase()).toEqual({ name: "failed", reason });
     },
   );
+
+  // "You haven't been charged" was said about errors that come after Apple took the money.
+  it("does not say what was charged when the store cannot tell", async () => {
+    shop.store.buy.mockRejectedValueOnce(new Error("network-error"));
+    await shop.desk.buy("monthly", "mobile_paywall");
+    expect(shop.phase()).toEqual({ name: "failed", reason: "unsure" });
+  });
+
+  it("does not say what was charged when GAIA cannot check what is already paid for", async () => {
+    shop.owned.push(BOUGHT);
+    shop.server.record.mockRejectedValueOnce(new Error("offline"));
+    await shop.desk.buy("monthly", "mobile_paywall");
+    expect(shop.phase()).toEqual({ name: "failed", reason: "unsure" });
+    expect(shop.store.buy).not.toHaveBeenCalled();
+  });
+
+  it("replaces a failure with the purchase that came through after it", async () => {
+    shop.store.buy.mockRejectedValueOnce(new Error("network-error"));
+    await shop.desk.buy("monthly", "mobile_paywall");
+
+    await shop.desk.purchased({ ...BOUGHT, isPending: true });
+    expect(shop.phase()).toEqual({ name: "waiting" });
+
+    shop.desk.reset();
+    shop.store.buy.mockRejectedValueOnce(new Error("network-error"));
+    await shop.desk.buy("monthly", "mobile_paywall");
+    await shop.desk.purchased(BOUGHT);
+    expect(shop.phase()).toEqual({ name: "done" });
+  });
+
+  it("lets the person try again after a failure", async () => {
+    shop.store.buy.mockResolvedValueOnce({ refused: "failed" });
+    await shop.desk.buy("monthly", "mobile_paywall");
+    await shop.desk.buy("monthly", "mobile_paywall");
+    expect(shop.store.buy).toHaveBeenCalledTimes(2);
+  });
 
   it("waits for an approval, and turns Pro on when it comes", async () => {
     shop.store.buy.mockResolvedValueOnce({ refused: "waiting" });

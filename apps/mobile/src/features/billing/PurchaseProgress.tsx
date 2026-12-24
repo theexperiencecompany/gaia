@@ -1,4 +1,4 @@
-import type { UserSubscriptionStatus } from "@gaia/shared/api/generated";
+import type { Seller } from "@gaia/shared/api/generated";
 import type { PurchasePhase } from "@gaia/shared/billing";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
@@ -15,8 +15,6 @@ import { OfferSheet, TITLE_GROWTH } from "./OfferSheet";
 import { sayOtherAccount } from "./other-account";
 import { purchaseDesk } from "./purchases";
 import { usePlan } from "./usePlan";
-
-type Seller = NonNullable<UserSubscriptionStatus["seller"]>;
 
 type ShownPhase = Exclude<
   PurchasePhase,
