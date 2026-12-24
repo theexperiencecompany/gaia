@@ -171,7 +171,12 @@ export function Paywall({ titleTop, scale, store }: PaywallProps) {
           </>
         }
       >
-        <View accessibilityRole="radiogroup" style={styles.plans}>
+        <Text style={styles.name}>{paywall.name}</Text>
+        <View
+          accessibilityRole="radiogroup"
+          accessibilityLabel={paywall.name}
+          style={styles.plans}
+        >
           {store.offers.map((offer) => (
             <PlanBox
               key={offer.length}
@@ -195,7 +200,15 @@ export function Paywall({ titleTop, scale, store }: PaywallProps) {
 }
 
 const useStyles = themedStyles((colors) => ({
-  plans: { flexDirection: "row", gap: 10, marginTop: 10, marginHorizontal: 4 },
+  name: {
+    color: colors.textSecondary,
+    fontFamily: fonts.medium,
+    fontSize: 14,
+    lineHeight: 18,
+    textAlign: "center",
+  },
+  // The saving stands out above its box, and must stay clear of the name.
+  plans: { flexDirection: "row", gap: 10, marginTop: 16, marginHorizontal: 4 },
   plan: {
     flex: 1,
     minHeight: 92,

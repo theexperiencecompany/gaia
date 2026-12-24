@@ -55,6 +55,8 @@ export const WORDS = {
   paywall: {
     /** The one line to change or test. */
     headline: "Your day, handled by your own assistant",
+    /** What the two lengths are of. */
+    name: "GAIA Pro",
     monthly: "Monthly",
     yearly: "Yearly",
     aMonth: "a month",
