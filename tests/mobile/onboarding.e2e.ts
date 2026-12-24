@@ -48,7 +48,7 @@ test.beforeEach(async ({ app, device, screen }) => {
   await device.clearKeychain();
   await app.clearState();
   await app.open();
-  await screen.getByTestId("login-wordmark").waitFor();
+  await screen.getByTestId("apple-sign-in-button").waitFor();
 });
 
 describe("onboarding", () => {
@@ -126,7 +126,7 @@ describe("onboarding", () => {
       await answerTheFirstTwo(screen);
       await screen.getByLabel("More").tap();
       await screen.getByText("Sign out").tap();
-      await screen.getByTestId("login-wordmark").waitFor();
+      await screen.getByTestId("apple-sign-in-button").waitFor();
 
       await scanCode(device, screen, await createQrCode(request, next));
       await expect(screen.getByText("Hi Grace, I'm GAIA")).toBeVisible();

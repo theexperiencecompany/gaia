@@ -21,6 +21,7 @@ interface HostProps {
   pointerEvents?: string;
   collapsable?: boolean;
   disabled?: boolean;
+  onTouchStart?: (event: unknown) => void;
   onPress?: (event: { nativeEvent: { pageX: number; pageY: number } }) => void;
   onLayout?: (event: unknown) => void;
   placeholder?: string;
@@ -49,7 +50,8 @@ const holdsChildren = ({
 const LAYOUT = { x: 0, y: 0, width: 390, height: 100 };
 
 function Host({ tag, ...props }: HostProps & { tag: string }) {
-  const { disabled, onPress, onLayout, onChangeText, children } = props;
+  const { disabled, onPress, onTouchStart, onLayout, onChangeText, children } =
+    props;
   const holds = holdsChildren(props);
   const held = useRef(holds);
   useLayoutEffect(() => {
@@ -78,6 +80,10 @@ function Host({ tag, ...props }: HostProps & { tag: string }) {
             event.stopPropagation();
             if (!disabled) onPress({ nativeEvent: { pageX: 0, pageY: 0 } });
           }
+        : undefined,
+      // A finger going down is felt by everything it is in.
+      onPointerDown: onTouchStart
+        ? () => onTouchStart({ nativeEvent: { pageX: 0, pageY: 0 } })
         : undefined,
       ...(tag === "textarea" && {
         value: props.value,
@@ -111,8 +117,17 @@ export const Modal = ({
 export const BackHandler = {
   addEventListener: () => ({ remove: () => undefined }),
 };
+export const PixelRatio = { getFontScale: () => 1 };
+const appListeners = new Set<(state: string) => void>();
 export const AppState = {
-  addEventListener: () => ({ remove: () => undefined }),
+  addEventListener: (_event: string, listener: (state: string) => void) => {
+    appListeners.add(listener);
+    return { remove: () => appListeners.delete(listener) };
+  },
+};
+/** The person leaves the app, or comes back to it. */
+export const sendAppTo = (state: "active" | "background") => {
+  for (const tell of appListeners) tell(state);
 };
 export const AccessibilityInfo = {
   announceForAccessibility: () => undefined,

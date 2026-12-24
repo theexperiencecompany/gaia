@@ -2,7 +2,7 @@ import type { MascotLook } from "@gaia/shared/mascot/options";
 import type { MascotActivity } from "@gaia/shared/mascot/state";
 import { useEffect, useState } from "react";
 import { type StyleProp, View, type ViewStyle } from "react-native";
-import { useReducedMotion } from "react-native-reanimated";
+import { type SharedValue, useReducedMotion } from "react-native-reanimated";
 import { type Gaze, MascotCanvas } from "./MascotCanvas";
 import { MascotStill } from "./MascotStill";
 
@@ -21,6 +21,8 @@ interface MascotProps {
   activity?: MascotActivity;
   /** Where it looks; left out, it glances around by itself. */
   gaze?: Gaze;
+  /** Its eyes moved by an animation, frame by frame, instead of `gaze`. */
+  eyes?: SharedValue<Gaze>;
   isTouchable?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
@@ -34,6 +36,7 @@ export function Mascot({
   isAlive = false,
   activity = RESTING,
   gaze,
+  eyes,
   isTouchable = false,
   style,
   testID,
@@ -73,6 +76,7 @@ export function Mascot({
           look={look}
           activity={activity}
           gaze={gaze}
+          eyes={eyes}
           size={size}
           isTouchable={isTouchable}
           onReady={() => setIsReady(true)}

@@ -415,9 +415,6 @@ const config: KnipConfig = {
         // Expo plugins (consumed in app.json/app.config.js, not imported)
         "expo-auth-session",
         "expo-blur",
-        // In the native build ahead of the first launch that uses them; drop once it lands.
-        "@shopify/react-native-skia",
-        "expo-audio",
         // Workspace package + UI deps resolved via pnpm workspace hoisting.
         "@gaia/shared",
         "class-variance-authority",
