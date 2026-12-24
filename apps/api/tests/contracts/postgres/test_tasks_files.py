@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from unittest.mock import patch
+import asyncio
+from unittest.mock import AsyncMock, patch
 
 from langchain_core.runnables import RunnableConfig
 import pytest
@@ -13,7 +14,7 @@ from app.agents.tools.coding import edit_tool, read_tool, write_tool
 from app.constants.tasks import TaskAssignee, TaskDocumentKind
 from app.db.repositories.tasks import task_repository
 from app.models.task_models import TaskDocument, TaskExtras
-from app.schemas.tasks import TaskCreateRequest
+from app.schemas.tasks import ScheduleTriggerInput, TaskCreateRequest, TaskUpdateRequest
 from app.services.gaia_task_files import (
     GaiaTaskPathError,
     NoteConflictError,
@@ -23,8 +24,10 @@ from app.services.gaia_task_files import (
     resolve,
     write_file,
 )
-from app.services.tasks import writing
+from app.services.tasks import keeping_up, writing
 from app.services.tasks.making import make_task
+from app.services.tasks.notes import add_to_activity
+from shared.py.wide_events import _spawned_tasks
 
 ME = "6812f0b3c9a14e2b7d5a9b01"
 SOMEONE_ELSE = "6812f0b3c9a14e2b7d5a9b02"
@@ -81,7 +84,10 @@ async def test_two_tasks_with_one_short_id_are_both_named(task: TaskDocument) ->
         )
     with pytest.raises(GaiaTaskPathError) as refused:
         await resolve("gaia-tasks/twin-7d5a9b99/canvas.md", ME)
-    assert f"matches 2 tasks ({', '.join(SAME_TAIL)})" in str(refused.value)
+    assert str(refused.value) == (
+        f"folder 'twin-7d5a9b99' matches 2 tasks ({', '.join(SAME_TAIL)}); "
+        "use the full task id as the folder name instead"
+    )
 
 
 @pytest.mark.parametrize(
@@ -116,6 +122,8 @@ async def test_the_index_and_meta_show_the_task_as_it_stands(task: TaskDocument)
     meta = await _says(task, "meta.json")
     assert '"title": "Fix the thing"' in meta
     assert '"assignee": "gaia"' in meta
+    await writing.add_trigger(ME, task.id, ScheduleTriggerInput(cron="0 9 * * *"), "UTC")
+    assert "0 9 * * *" in await _says(task, "meta.json")
 
 
 async def test_a_document_the_task_is_about_is_edited_in_a_section_of_its_own(
@@ -168,6 +176,21 @@ async def test_a_canvas_out_of_shape_is_refused_and_nothing_is_lost(
     assert refused is not None
     assert problem in refused
     assert await _says(task, "canvas.md") == CANVAS
+
+
+async def test_what_gaia_writes_down_is_searched_and_shown_at_once(task: TaskDocument) -> None:
+    with (
+        patch.object(keeping_up, "index_task", AsyncMock()) as indexed,
+        patch.object(keeping_up.websocket_manager, "announce", AsyncMock()) as announced,
+    ):
+        await add_to_activity(ME, task.id, "- triaged 10 threads\n")
+        await add_to_activity(ME, task.id, "- result sent")
+        assert await write_file(await _open(task, "canvas.md"), ME, PLAN) is None
+        await asyncio.gather(*_spawned_tasks)
+    assert (await _open(task, "activity.md")).body == "- triaged 10 threads\n- result sent"
+    assert [call.args for call in indexed.await_args_list] == [(ME, task.id)] * 3
+    assert {call.args[0] for call in announced.await_args_list} == {ME}
+    assert announced.await_count == 3
 
 
 @pytest.mark.parametrize("name", ["activity.md", "log.md", "meta.json"])
@@ -230,3 +253,24 @@ async def test_the_file_tools_read_write_and_edit_a_canvas_without_a_sandbox(
         for nowhere in (f"{folder}/plans.md", f"{folder}/activity.md"):
             refused = await write_tool.write.ainvoke({"path": nowhere, "content": "x"}, config)
             assert refused.startswith("Error:") and "cannot be written" in refused
+
+
+@pytest.mark.parametrize("name", ["canvas.md", "activity.md"])
+async def test_a_file_about_the_users_own_task_points_to_where_its_note_is(
+    task: TaskDocument, name: str
+) -> None:
+    own = await make_task(ME, TaskCreateRequest(title="Thesis defence"), "UTC")
+    with pytest.raises(GaiaTaskPathError, match="keeps its note in its details"):
+        await resolve(f"gaia-tasks/{own.id}/{name}", ME)
+    assert await resolve(f"gaia-tasks/{own.id}/meta.json", ME) is not None
+
+
+async def test_what_gaia_wrote_on_a_task_it_handed_over_can_be_read_and_not_changed(
+    task: TaskDocument,
+) -> None:
+    await writing.update_task(ME, task.id, TaskUpdateRequest(assignee=TaskAssignee.USER), "UTC")
+    ref = await _open(task, "canvas.md")
+    assert await read_file(ref, ME) == CANVAS
+    refused = await write_file(ref, ME, PLAN)
+    assert refused is not None and "keeps its note in its details" in refused
+    assert await read_file(await _open(task, "canvas.md"), ME) == CANVAS

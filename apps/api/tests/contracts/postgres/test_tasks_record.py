@@ -242,21 +242,12 @@ async def test_a_run_nobody_is_in_changes_no_rule(world: World, asked: dict[str,
     assert await _section(task_id, "Standing rules") is None
 
 
-async def test_a_note_on_the_users_own_task_is_kept_and_changed(world: World) -> None:
+async def test_the_users_own_task_keeps_no_notes(world: World) -> None:
     task_id = await world.make(assignee="user")
-    for room in ("B14", "C2"):
-        said = await update_task.ainvoke(
-            {"task_id": task_id, "record": {"log": f"It is in {room}", "details": {"room": room}}},
-            CHAT,
-        )
-        assert said["result"] == "Saved."
-    assert await _section(task_id, "Key Details") == "- room: C2"
-
-
-async def test_the_users_own_task_has_no_standing_rules(world: World) -> None:
-    task_id = await world.make(assignee="user")
-    said = await update_task.ainvoke({"task_id": task_id, "add_rule": "x"}, CHAT)
-    assert "Only a task GAIA does has Standing rules" in str(said["error"])
+    for asked in ({"record": {"log": "x"}}, {"add_rule": "x"}):
+        said = await update_task.ainvoke({"task_id": task_id, **asked}, CHAT)
+        assert "Only a task GAIA does has notes" in str(said["error"])
+        assert "use details" in str(said["error"])
 
 
 async def test_finishing_from_a_chat_keeps_what_was_achieved_and_learned(world: World) -> None:
