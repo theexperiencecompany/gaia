@@ -10,6 +10,7 @@ import type {
   RestoreOutcome,
   StorePurchase,
   StoreRefusal,
+  StoreSale,
 } from "./purchaseDesk.types";
 
 /** The phases in which the person is watching, so an answer is shown and not only kept. */
@@ -70,7 +71,7 @@ export function createPurchaseDesk({
     if (outcome === "active") show({ name: "done" });
     else if (outcome === "belongs_to_other_account")
       show({ name: "other-account", account: other_account ?? null });
-    else show({ name: "failed", reason: "server" });
+    else show({ name: "failed", reason: "store" });
   }
 
   /** The store sold something, now or while the app was closed. */
@@ -136,12 +137,15 @@ export function createPurchaseDesk({
       show({ name: "failed", reason: "server" });
       return;
     }
+    let sale: StoreSale;
     try {
-      await store.buy(prepared.product_id, prepared.account_token);
+      sale = await store.buy(prepared.product_id, prepared.account_token);
     } catch (error) {
       onError("the store did not open", error);
-      refused("failed");
+      sale = { refused: "failed" };
     }
+    if ("refused" in sale) refused(sale.refused);
+    else for (const purchase of sale.sold) await purchased(purchase);
   }
 
   /** Confirm what was paid for and never accepted; the store keeps it until then. */
@@ -171,7 +175,6 @@ export function createPurchaseDesk({
     usePurchase,
     buy,
     purchased,
-    refused,
     settleUnfinished,
     restore,
     /** Forget an answer that was read. A purchase still with the store is not forgotten by it. */

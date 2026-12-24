@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApplePurchaseResponse } from "../api/generated";
 import { createPurchaseDesk } from "./purchaseDesk";
-import type { StorePurchase } from "./purchaseDesk.types";
+import type { StorePurchase, StoreSale } from "./purchaseDesk.types";
 
 const BOUGHT: StorePurchase = { id: "t1", signed: "jws-1", isPending: false };
 const ALREADY = new Error("409");
@@ -17,7 +17,11 @@ function counter() {
   const finished: string[] = [];
   const owned: StorePurchase[] = [];
   const store = {
-    buy: vi.fn(async (_product: string, _token: string) => undefined),
+    buy: vi.fn(
+      async (_product: string, _token: string): Promise<StoreSale> => ({
+        sold: [],
+      }),
+    ),
     unfinished: async () => held.filter(({ id }) => !finished.includes(id)),
     owned: async () => [...owned],
     sync: vi.fn(async () => undefined),
@@ -118,9 +122,33 @@ describe("buying Pro on the phone", () => {
     expect(shop.phase()).toEqual({ name: "done" });
   });
 
-  it("goes back to the offer when the person closes the store's sheet", async () => {
+  // The store's listener reports a purchase once, so buying again after a refund heard nothing.
+  it.each([
+    ["not_active", { name: "failed", reason: "store" }],
+    ["active", { name: "done" }],
+  ] as const)(
+    "answers when the store hands back a purchase it had already reported: %s",
+    async (outcome, phase) => {
+      shop.server.record.mockResolvedValue({ outcome });
+      shop.store.buy.mockResolvedValueOnce({ sold: [BOUGHT] });
+      await shop.desk.buy("yearly", "mobile_settings");
+      expect(shop.phase()).toEqual(phase);
+    },
+  );
+
+  it("checks a new purchase once when the listener and the sheet both report it", async () => {
+    shop.store.buy.mockImplementationOnce(async () => {
+      void shop.desk.purchased(BOUGHT);
+      return { sold: [BOUGHT] };
+    });
     await shop.desk.buy("monthly", "mobile_paywall");
-    shop.desk.refused("closed");
+    expect(shop.phase()).toEqual({ name: "done" });
+    expect(shop.server.record).toHaveBeenCalledOnce();
+  });
+
+  it("goes back to the offer when the person closes the store's sheet", async () => {
+    shop.store.buy.mockResolvedValueOnce({ refused: "closed" });
+    await shop.desk.buy("monthly", "mobile_paywall");
     expect(shop.phase()).toEqual({ name: "idle" });
   });
 
@@ -130,15 +158,15 @@ describe("buying Pro on the phone", () => {
   ] as const)(
     "says why a %s purchase did not happen",
     async (refusal, reason) => {
+      shop.store.buy.mockResolvedValueOnce({ refused: refusal });
       await shop.desk.buy("monthly", "mobile_paywall");
-      shop.desk.refused(refusal);
       expect(shop.phase()).toEqual({ name: "failed", reason });
     },
   );
 
   it("waits for an approval, and turns Pro on when it comes", async () => {
+    shop.store.buy.mockResolvedValueOnce({ refused: "waiting" });
     await shop.desk.buy("monthly", "mobile_paywall");
-    await shop.desk.purchased({ ...BOUGHT, isPending: true });
     expect(shop.phase()).toEqual({ name: "waiting" });
     expect(shop.server.record).not.toHaveBeenCalled();
 
@@ -182,8 +210,12 @@ describe("buying Pro on the phone", () => {
     expect(shop.server.prepare).toHaveBeenCalledOnce();
   });
 
-  it("ignores a refusal that belongs to no purchase here", () => {
-    shop.desk.refused("failed");
+  it("says nothing about a refusal once the offer was closed", async () => {
+    shop.store.buy.mockImplementationOnce(async () => {
+      shop.desk.reset();
+      return { refused: "failed" };
+    });
+    await shop.desk.buy("monthly", "mobile_paywall");
     expect(shop.phase()).toEqual({ name: "idle" });
   });
 });

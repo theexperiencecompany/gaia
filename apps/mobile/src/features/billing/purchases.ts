@@ -8,7 +8,7 @@ import { AppState } from "react-native";
 import { subscriptionStatusQuery } from "@/features/settings/settings-api";
 import { ApiError, api } from "@/lib/api";
 import { queryClient } from "@/lib/query-client";
-import { canBuy, listenToStore, store } from "./store";
+import { listenToStore, store } from "./store";
 
 const HTTP_CONFLICT = 409;
 
@@ -17,13 +17,7 @@ const report = (what: string, error: unknown) =>
 
 /** The one place this phone buys Pro. */
 export const purchaseDesk = createPurchaseDesk({
-  store: {
-    ...store,
-    buy: async (productId, accountToken) => {
-      if (await canBuy()) await store.buy(productId, accountToken);
-      else purchaseDesk.refused("blocked");
-    },
-  },
+  store,
   server: {
     prepare: (billing_cycle, source) =>
       api.post<PreparedApplePurchase>("/payments/apple/prepare", {
@@ -58,7 +52,6 @@ export function usePurchaseUpdates(isSelling: boolean): void {
     if (!isSelling) return;
     const stopListening = listenToStore(
       (purchase) => void purchaseDesk.purchased(purchase),
-      purchaseDesk.refused,
       (error) => report("could not listen to the store", error),
     );
     settle();

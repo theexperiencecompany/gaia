@@ -16,10 +16,18 @@ export interface StorePurchase {
 /** Why the store did not sell. */
 export type StoreRefusal = "closed" | "waiting" | "blocked" | "failed";
 
+/** What came of opening the store's sheet. */
+export type StoreSale =
+  | {
+      /** Empty while an earlier purchase still has the sheet, which answers for both. */
+      sold: StorePurchase[];
+    }
+  | { refused: StoreRefusal };
+
 /** The phone's store, one adapter per platform. */
 export interface StorePorts {
-  /** Open the store's own sheet; the purchase arrives through purchased, a refusal through refused. */
-  buy: (productId: string, accountToken: string) => Promise<void>;
+  /** Open the store's own sheet and wait for its answer; rejects when it did not open. */
+  buy: (productId: string, accountToken: string) => Promise<StoreSale>;
   /** Purchases the store is still waiting for the app to accept. */
   unfinished: () => Promise<StorePurchase[]>;
   /** The active purchases of the store account on this phone. */

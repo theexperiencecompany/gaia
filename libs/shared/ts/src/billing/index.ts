@@ -5,4 +5,5 @@ export type {
   RestoreOutcome,
   StorePurchase,
   StoreRefusal,
+  StoreSale,
 } from "./purchaseDesk.types";

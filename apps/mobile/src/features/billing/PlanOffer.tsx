@@ -118,6 +118,16 @@ export function PlanOffer({ source, onClose }: PlanOfferProps) {
           </Text>
         </View>
 
+        {/* The choice comes first, so both plans are whole before anyone scrolls. */}
+        <View style={styles.choice}>
+          {renderPlans()}
+          {chosen ? (
+            <Text style={styles.small}>
+              {`Renews every ${CYCLES[chosen.cycle].period} until you cancel. You can cancel any time in your Apple Account.`}
+            </Text>
+          ) : null}
+        </View>
+
         {features.length > 0 ? (
           <View style={styles.features}>
             {features.map((feature) => (
@@ -129,13 +139,6 @@ export function PlanOffer({ source, onClose }: PlanOfferProps) {
           </View>
         ) : null}
 
-        {renderPlans()}
-
-        {chosen ? (
-          <Text style={styles.small}>
-            {`Renews every ${CYCLES[chosen.cycle].period} until you cancel. You can cancel any time in your Apple Account.`}
-          </Text>
-        ) : null}
         <View style={styles.links}>
           <QuietLinks
             links={[
@@ -172,6 +175,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 21,
   },
+  choice: { gap: 14 },
   plans: { gap: 12 },
   small: {
     color: colors.textSecondary,
@@ -184,10 +188,14 @@ const styles = StyleSheet.create({
   footer: { gap: 12 },
   failure: {
     color: colors.danger,
+    backgroundColor: colors.bgElevated,
     fontFamily: fonts.medium,
     fontSize: 15,
     lineHeight: 21,
     textAlign: "center",
-    paddingHorizontal: 12,
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    borderRadius: 24,
+    overflow: "hidden",
   },
 });
