@@ -1178,6 +1178,7 @@ class TestGetUserOnboardingStatus:
 
         assert result.has_used_gaia is has_used
         conversations.has_used_gaia.assert_awaited_once_with(sample_user_id)
+        mock_repo.get.assert_awaited_once_with(sample_user_id)
 
     async def test_returns_status(self, mock_repo: MagicMock, sample_user_id: str) -> None:
         mock_repo.get.return_value = UserDocument.model_validate(
