@@ -15,6 +15,7 @@ import {
   View,
   type ViewStyle,
 } from "react-native";
+import { ScopedTheme } from "uniwind";
 import { cn } from "@/lib/utils";
 import { InheritedTextStyle, useInheritedTextStyle } from "./text-style";
 
@@ -149,7 +150,20 @@ export interface BoxProps {
   children?: ReactNode;
 }
 
-export function Box({
+/** Web's on-media: a box over a picture or a gradient is dark in both themes, all the way down. */
+const ON_MEDIA = /(?:^|\s)on-media(?=\s|$)/;
+
+export function Box({ className = "", ...props }: BoxProps) {
+  if (!ON_MEDIA.test(className))
+    return <PlainBox className={className} {...props} />;
+  return (
+    <ScopedTheme theme="dark">
+      <PlainBox className={className.replace(ON_MEDIA, "")} {...props} />
+    </ScopedTheme>
+  );
+}
+
+function PlainBox({
   className,
   style,
   role,

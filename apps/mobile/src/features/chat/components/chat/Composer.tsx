@@ -12,7 +12,7 @@ import { useDraftStore } from "@/features/chat/draft-store";
 import { GlassSurface } from "@/ui/glass";
 import { haptics } from "@/ui/haptics";
 import { SystemMenu } from "@/ui/SystemMenu";
-import { fonts, themedStyles, useColors } from "@/ui/theme";
+import { fonts, themedStyles, useColors, useThemeName } from "@/ui/theme";
 import { AttachmentStrip } from "./AttachmentStrip";
 import { ReplyStrip } from "./ReplyStrip";
 import { ToolChip } from "./ToolChip";
@@ -60,6 +60,7 @@ export function Composer({
 }: ComposerProps) {
   const colors = useColors();
   const styles = useStyles();
+  const theme = useThemeName();
   const [inputHeight, setInputHeight] = useState(MIN_INPUT);
   const replyTo = useDraftStore((state) => state.replyTo);
   const setReplyTo = useDraftStore((state) => state.setReplyTo);
@@ -75,7 +76,12 @@ export function Composer({
 
   return (
     <>
-      <GlassSurface style={styles.glass}>
+      <GlassSurface
+        style={styles.glass}
+        // Clear glass over a white page is white: light tints it the card grey.
+        tintColor={theme === "light" ? colors.bubble : undefined}
+        fallbackColor={theme === "light" ? colors.bubble : undefined}
+      >
         {replyTo && (
           <ReplyStrip replyTo={replyTo} onClear={() => setReplyTo(null)} />
         )}
