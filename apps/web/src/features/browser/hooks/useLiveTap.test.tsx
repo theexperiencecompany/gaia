@@ -7,6 +7,13 @@ import { useLiveBrowser } from "./useLiveBrowser";
 
 class SilentSocket {
   static readonly OPEN = 1;
+  static last: SilentSocket;
+  readyState = 1;
+  onopen: (() => void) | null = null;
+  onmessage: ((event: { data: string }) => void) | null = null;
+  constructor() {
+    SilentSocket.last = this;
+  }
   readonly send = vi.fn();
   readonly close = vi.fn();
 }
@@ -61,5 +68,31 @@ describe("a tap on the live page", () => {
     touchCanvas([{ clientX: 80, clientY: 90 }]);
 
     expect(screen.queryByTestId("live-press")).toBeNull();
+  });
+
+  it("keeps the password keyboard a tap opened while the screen redraws around it", () => {
+    render(<Screen />);
+    const password = {
+      x: 280,
+      y: 560,
+      width: 100,
+      height: 80,
+      type: "password",
+      inputmode: "",
+      autocomplete: "",
+    };
+    act(() => SilentSocket.last.onopen?.());
+    act(() =>
+      SilentSocket.last.onmessage?.({
+        data: JSON.stringify({ type: "fields", fields: [password] }),
+      }),
+    );
+
+    touchCanvas();
+    act(() => vi.advanceTimersByTime(LIVE_CLICK_RING_MS));
+
+    const keyboard = screen.getByLabelText("Type into the live browser");
+    expect(document.activeElement).toBe(keyboard);
+    expect((keyboard as HTMLInputElement).type).toBe("password");
   });
 });

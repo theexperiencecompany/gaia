@@ -28,11 +28,7 @@ def _as_one(earlier: ViewerMessage, later: ViewerMessage) -> ViewerMessage | Non
     if later.get("event") == "mouseMoved" and share(_SAME_MOVE):
         return later
     if later.get("event") == "mouseWheel" and share(_SAME_WHEEL):
-        turned = {
-            name: earlier.get(name, 0) + later.get(name, 0)
-            for name in _WHEEL_DELTAS
-            if name in earlier or name in later
-        }
+        turned = {name: earlier.get(name, 0) + later.get(name, 0) for name in _WHEEL_DELTAS}
         return {**later, **turned}
     return None
 

@@ -146,6 +146,31 @@ describe("useLiveBrowser", () => {
     expect(result.current.cursor).not.toBeNull();
   });
 
+  it("asks for the page at the screen's own size and sharpness, again after a redial", () => {
+    vi.stubGlobal("devicePixelRatio", 2.625);
+    const { result } = renderHook(() =>
+      useLiveBrowser("wss://api/live/s1?t=a", true),
+    );
+    const open = (socket: FakeSocket) => {
+      socket.readyState = 1;
+      act(() => socket.onopen?.());
+    };
+    const sizes = (socket: FakeSocket) =>
+      socket.send.mock.calls
+        .map(([raw]) => JSON.parse(raw as string))
+        .filter((message) => message.type === "viewport");
+    const size = { type: "viewport", width: 390, height: 700, scale: 2.625 };
+
+    open(FakeSocket.opened[0]);
+    act(() => result.current.fitTo(390, 700));
+    expect(sizes(FakeSocket.opened[0])).toEqual([size]);
+
+    act(() => FakeSocket.opened[0].closeFromServer(1006));
+    act(() => vi.runAllTimers());
+    open(FakeSocket.opened[1]);
+    expect(sizes(FakeSocket.opened[1])).toEqual([size]);
+  });
+
   describe("telling the host what it drew", () => {
     // jsdom decodes no pictures: the test says when each one loads or fails.
     let picture: { onload: (() => void) | null; onerror: (() => void) | null };

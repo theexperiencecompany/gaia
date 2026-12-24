@@ -12,7 +12,7 @@ from typing import Annotated
 from pydantic import AfterValidator, BaseModel, ConfigDict
 
 from app.browser_host.cdp_mux import CdpMux, cdp_call
-from app.constants.browser import BROWSER_FIT_MAX_PX, BROWSER_FIT_MIN_PX
+from app.constants.browser import BROWSER_FIT_MAX_PX, BROWSER_FIT_MAX_SCALE, BROWSER_FIT_MIN_PX
 
 
 def _within_bounds(px: int) -> int:
@@ -23,13 +23,22 @@ def _within_bounds(px: int) -> int:
 ScreenSide = Annotated[int, AfterValidator(_within_bounds)]
 
 
+def _drawable_scale(scale: float) -> float:
+    return min(max(scale, 1.0), BROWSER_FIT_MAX_SCALE)
+
+
+#: A viewer's device pixels per CSS pixel, held to what the host will draw a page at.
+ScreenScale = Annotated[float, AfterValidator(_drawable_scale)]
+
+
 class Viewport(BaseModel):
-    """The size, in CSS pixels, of the area a viewer shows the page in."""
+    """The size, in CSS pixels, of the area a viewer shows the page in, and how finely its screen draws one."""
 
     model_config = ConfigDict(frozen=True)
 
     width: ScreenSide
     height: ScreenSide
+    scale: ScreenScale = 1.0
 
 
 class PageFit:
@@ -40,7 +49,8 @@ class PageFit:
         self._user_holds = False
         #: The size each viewer asked for, by the page session it streams on.
         self._asked: dict[str, Viewport] = {}
-        self._fitted: set[str] = set()
+        #: The size each page is held at right now.
+        self._fitted: dict[str, Viewport] = {}
 
     async def give_to_user(self) -> None:
         """Let the user hold the browser: every size already asked for is applied."""
@@ -60,6 +70,10 @@ class PageFit:
         if self._user_holds:
             await self._apply(page_session, viewport)
 
+    def applied(self, page_session: str) -> Viewport | None:
+        """Return the size a page is held at for its viewer; None while it has its own."""
+        return self._fitted.get(page_session)
+
     async def leave(self, page_session: str) -> None:
         """Forget a viewer, returning the page it had sized to its own size."""
         self._asked.pop(page_session, None)
@@ -69,10 +83,12 @@ class PageFit:
     def forget(self, page_session: str) -> None:
         """Forget a viewer whose page is already gone, so there is nothing to undo."""
         self._asked.pop(page_session, None)
-        self._fitted.discard(page_session)
+        self._fitted.pop(page_session, None)
 
     async def _apply(self, page_session: str, viewport: Viewport) -> None:
-        self._fitted.add(page_session)
+        self._fitted[page_session] = viewport
+        # First, so the page is laid out once at the full width: hidden after, the engine may stream no picture of it.
+        await self._hide_scrollbars(page_session, hidden=True)
         await cdp_call(
             self._mux,
             "Emulation.setDeviceMetricsOverride",
@@ -80,15 +96,14 @@ class PageFit:
             {
                 "width": viewport.width,
                 "height": viewport.height,
-                "deviceScaleFactor": 0,
+                "deviceScaleFactor": viewport.scale,
                 "mobile": False,
             },
             session_id=page_session,
         )
-        await self._hide_scrollbars(page_session, hidden=True)
 
     async def _clear(self, page_session: str) -> None:
-        self._fitted.discard(page_session)
+        del self._fitted[page_session]
         await cdp_call(self._mux, "Emulation.clearDeviceMetricsOverride", session_id=page_session)
         await self._hide_scrollbars(page_session, hidden=False)
 

@@ -113,7 +113,12 @@ export function useLiveBrowser(
   /** Show the page at this size, for as long as the user is the one driving it. */
   const fitTo = useCallback(
     (width: number, height: number) => {
-      viewportRef.current = { type: "viewport", width, height };
+      viewportRef.current = {
+        type: "viewport",
+        width,
+        height,
+        scale: window.devicePixelRatio,
+      };
       send(viewportRef.current);
     },
     [send],

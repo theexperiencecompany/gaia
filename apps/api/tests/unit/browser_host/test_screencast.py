@@ -782,7 +782,7 @@ async def test_a_tab_change_does_not_send_a_delivered_press_again() -> None:
     await run.finish()
 
 
-_PHONE = {"width": 390, "height": 700, "deviceScaleFactor": 0, "mobile": False}
+_PHONE = {"width": 390, "height": 700, "deviceScaleFactor": 1, "mobile": False}
 _FIT = "Emulation.setDeviceMetricsOverride"
 _UNFIT = "Emulation.clearDeviceMetricsOverride"
 _EMAIL = {
@@ -843,8 +843,9 @@ async def test_a_phone_leaving_undoes_its_size_before_letting_go_of_the_page() -
     run.viewer.leave()
     await run.finish()
 
-    leaving = run.mux.methods[run.mux.methods.index(_FIT) :]
-    assert leaving.index(_UNFIT) < leaving.index("Page.stopScreencast")
+    assert run.mux.methods[-1] == "Target.detachFromTarget"
+    steps = [m for m in run.mux.methods if m in (_UNFIT, "Page.stopScreencast")]
+    assert steps[-2:] == [_UNFIT, "Page.stopScreencast"]
 
 
 async def test_the_page_the_phone_follows_to_takes_its_size_too() -> None:
@@ -1077,5 +1078,120 @@ async def test_a_new_screen_size_stops_the_running_screencast_before_starting_on
 
     casts = [m for m in run.mux.methods if m in ("Page.startScreencast", "Page.stopScreencast")]
     assert casts == ["Page.startScreencast", "Page.stopScreencast", "Page.startScreencast"]
+    run.viewer.leave()
+    await run.finish()
+
+
+@pytest.mark.regression
+async def test_the_scrollbar_is_gone_before_the_page_is_laid_out_to_the_phone() -> None:
+    """Hidden after it, Chrome laid the page out narrower and at times streamed no picture of the new size."""
+    run = _Run()
+    await run.session.fit.give_to_user()
+    await run.start()
+    run.viewer.say(type="viewport", width=390, height=700)
+    await _settle()
+
+    emulated = [method for method in run.mux.methods if method.startswith("Emulation.")]
+    assert emulated == ["Emulation.setScrollbarsHidden", _FIT]
+    run.viewer.leave()
+    await run.finish()
+
+
+@pytest.mark.regression
+async def test_the_stream_starts_over_after_the_page_took_its_new_size_never_before() -> None:
+    """A size changed right after a start lost its picture in over half of real Chrome's runs."""
+    run = _Run()
+    await run.session.fit.give_to_user()
+    await run.start()
+    run.viewer.say(type="viewport", width=390, height=700)
+    await _settle()
+
+    steps = (_FIT, "Page.stopScreencast", "Page.startScreencast")
+    sized = run.mux.methods[run.mux.methods.index(_FIT) :]
+    assert [method for method in sized if method in steps] == list(steps)
+    run.viewer.leave()
+    await run.finish()
+
+
+async def _phone_on_a_form() -> _Run:
+    run = _Run()
+    run.mux.evaluations[typing_fields._TYPING_FIELDS_SCRIPT] = {"result": {"value": [_EMAIL]}}
+    await run.start()
+    run.viewer.say(type="viewport", width=390, height=700)
+    await _settle()
+    return run
+
+
+def _field_messages(run: _Run) -> list[dict[str, Any]]:
+    return [message for message in run.viewer.sent if message["type"] == "fields"]
+
+
+async def test_a_phone_is_told_of_the_fields_again_only_once_they_change(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(screencast, "_FIELDS_READ_INTERVAL_SECONDS", 0)
+    run = await _phone_on_a_form()
+
+    for index in range(3):
+        run.frame(f"f{index}")
+        await _settle()
+
+    assert len(_field_messages(run)) == 1
+    run.viewer.leave()
+    await run.finish()
+
+
+async def test_a_field_read_the_page_refused_is_tried_again_at_its_next_frame(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(screencast, "_FIELDS_READ_INTERVAL_SECONDS", 0)
+    read = screencast.read_typing_fields
+    refusals = iter([CdpCommandError({"message": "Execution context was destroyed."})])
+
+    async def _refuses_once(*args: Any) -> list[typing_fields.TypingField]:
+        for refusal in refusals:
+            raise refusal
+        return await read(*args)
+
+    monkeypatch.setattr(screencast, "read_typing_fields", _refuses_once)
+    run = await _phone_on_a_form()
+    assert _field_messages(run) == []
+
+    run.frame("<loaded>")
+    await _settle()
+
+    assert len(_field_messages(run)) == 1
+    run.viewer.leave()
+    await run.finish()
+
+
+async def test_a_page_that_closed_under_a_phone_is_no_longer_held_at_its_size() -> None:
+    run = _Run()
+    await run.session.fit.give_to_user()
+    await run.start()
+    run.viewer.say(type="viewport", width=390, height=700)
+    await _settle()
+    closed = run.page_session
+    assert run.session.fit.applied(closed) is not None
+
+    run.host.pages.clear()
+    run.mux.emit({"method": "Target.detachedFromTarget", "params": {"sessionId": closed}})
+    await run.finish()
+
+    assert run.session.fit.applied(closed) is None
+
+
+async def test_a_page_given_back_to_gaia_is_no_longer_held_and_shows_its_scrollbar() -> None:
+    run = _Run()
+    await run.session.fit.give_to_user()
+    await run.start()
+    run.viewer.say(type="viewport", width=390, height=700)
+    await _settle()
+    assert run.mux.params_for("Emulation.setScrollbarsHidden") == [{"hidden": True}]
+
+    await run.session.fit.give_to_agent()
+
+    assert run.session.fit.applied(run.page_session) is None
+    assert run.mux.params_for("Emulation.setScrollbarsHidden")[-1] == {"hidden": False}
     run.viewer.leave()
     await run.finish()

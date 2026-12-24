@@ -106,6 +106,8 @@ export interface BrowserViewportMessage {
   type: "viewport";
   width: number;
   height: number;
+  /** The screen's device pixels per CSS pixel: a page at rest is shown this sharp. */
+  scale: number;
 }
 
 /** The last frame this viewer drew: the host sends the next ones only as fast as they are drawn. */

@@ -179,6 +179,8 @@ BROWSER_VIEWPORT_HEIGHT = 800
 #: The narrowest and widest side a viewer may size the page to while the user drives it (page_fit.py).
 BROWSER_FIT_MIN_PX = 240
 BROWSER_FIT_MAX_PX = 1600
+#: The most device pixels a CSS pixel is drawn with for a viewer: past 2 a phone shows no more, for twice the bytes.
+BROWSER_FIT_MAX_SCALE = 2.0
 
 
 # Stands in for a value typed into a password field wherever the run's text reaches a person.

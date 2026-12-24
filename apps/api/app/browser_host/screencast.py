@@ -19,6 +19,7 @@ import asyncio
 from collections.abc import Coroutine
 from dataclasses import dataclass, field
 import json
+import time
 from typing import TYPE_CHECKING, Any
 
 from app.browser_host.cdp_mux import (
@@ -54,6 +55,16 @@ _SCREENCAST_FORMAT = "jpeg"
 _SCREENCAST_QUALITY = 72
 # Frames sent and not yet drawn: more only wait in the network's buffers, making the picture older.
 _FRAMES_IN_FLIGHT = 2
+# The engine streams a page at one pixel per CSS pixel, soft on a phone's screen. A page that has
+# not painted for this long is shown as a still at the screen's own scale instead.
+_SETTLE_SECONDS = 0.25
+# At twice the scale a still this compressed reads better than a stream frame, for about its bytes.
+_STILL_QUALITY = 35
+# A page too busy to give a still in this time is shown as it streamed.
+_STILL_TIMEOUT_SECONDS = 0.5
+# How many times longer than its last still took a page must rest before the next: on a busy host
+# frames come slowly too, and stills taken between them would freeze the page they make look at rest.
+_REST_PER_STILL = 5
 # The least time between two reads of where the page takes typing.
 _FIELDS_READ_INTERVAL_SECONDS = 0.2
 
@@ -92,15 +103,15 @@ class _PageMeta:
     favicon: str | None = None
 
 
+@dataclass(slots=True, frozen=True)
 class _Frame:
-    """One screencast frame plus the page-CSS size it was captured at."""
+    """One picture of the page, plus the page-CSS size it was captured at."""
 
-    __slots__ = ("css_height", "css_width", "data")
-
-    def __init__(self, data: str, css_width: int | None, css_height: int | None) -> None:
-        self.data = data
-        self.css_width = css_width
-        self.css_height = css_height
+    data: str
+    css_width: int | None
+    css_height: int | None
+    #: The page had been at rest until this one.
+    after_rest: bool = False
 
 
 @dataclass(slots=True)
@@ -118,6 +129,10 @@ class _Stream:
     page_visit: object = field(default_factory=object)
     # Set on each frame, so the page's fields are reread only when it may have changed.
     painted: asyncio.Event = field(default_factory=asyncio.Event)
+    #: When its last frame came, on the monotonic clock; its opening until then, so the first is streamed at once.
+    painted_at: float = field(default_factory=time.monotonic)
+    #: How long without a frame makes it at rest.
+    rests_after: float = field(default_factory=lambda: _SETTLE_SECONDS)
 
 
 @dataclass(slots=True)
@@ -156,7 +171,7 @@ async def run_live_view(host: BrowserHost, session: HostSession, client_ws: WebS
             target_id = await host.focused_target_id(session)
             if target_id is None:
                 break
-            stream = await _open_stream(mux, target_id, frames, background)
+            stream = await _open_stream(session, target_id, frames, background)
             try:
                 await _serve_stream(client_ws, session, stream, frames, focus_moved, viewer)
             finally:
@@ -174,18 +189,19 @@ async def run_live_view(host: BrowserHost, session: HostSession, client_ws: WebS
 
 
 async def _open_stream(
-    mux: CdpMux,
+    session: HostSession,
     target_id: str,
     frames: asyncio.Queue[_Frame],
     background: set[asyncio.Task[Any]],
 ) -> _Stream:
     """Attach to one page, owning its session, and start its screencast."""
+    mux = session.mux
     holder: list[_Stream] = []
 
     def sink(frame: CdpFrame) -> None:
         # Events can arrive before the attach returns; none of them are frames yet.
         if holder:
-            _route_event(mux, holder[0], frames, background, frame)
+            _route_event(session, holder[0], frames, background, frame)
 
     page_session = await cdp_attach(
         mux, target_id, sink, timeout=BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS
@@ -211,7 +227,7 @@ async def _serve_stream(
     if viewer.viewport is not None:
         await _fit_screen(session, stream, viewer.viewport)
     await pump_until_first_close(
-        _send_frames(client_ws, frames, stream.meta, viewer),
+        _send_frames(client_ws, session, stream, frames, viewer),
         _take_input(session, client_ws, stream, viewer),
         mux.wait_closed(),
         _follow_focus(stream, focus_moved),
@@ -307,17 +323,18 @@ async def _close_stream(session: HostSession, stream: _Stream) -> None:
 
 
 def _route_event(
-    mux: CdpMux,
+    session: HostSession,
     stream: _Stream,
     frames: asyncio.Queue[_Frame],
     background: set[asyncio.Task[Any]],
     frame: CdpFrame,
 ) -> None:
     """Handle one event on the viewer's own page session, never blocking the read loop."""
+    mux = session.mux
     method = frame.get("method")
     params: dict[str, Any] = frame.get("params") or {}
     if method == _SCREENCAST_FRAME_EVENT:
-        _on_screencast_frame(mux, stream, frames, background, params)
+        _on_screencast_frame(session, stream, frames, background, params)
     elif method == _FRAME_NAVIGATED_EVENT and params.get("frame", {}).get("parentId") is None:
         # The new page's frames can arrive before its title is parsed; they must not name the old page.
         stream.page_visit = object()
@@ -331,7 +348,7 @@ def _route_event(
 
 
 def _on_screencast_frame(
-    mux: CdpMux,
+    session: HostSession,
     stream: _Stream,
     frames: asyncio.Queue[_Frame],
     background: set[asyncio.Task[Any]],
@@ -340,7 +357,7 @@ def _on_screencast_frame(
     _spawn(
         background,
         cdp_call(
-            mux,
+            session.mux,
             "Page.screencastFrameAck",
             {"sessionId": params["sessionId"]},
             session_id=stream.page_session,
@@ -349,8 +366,16 @@ def _on_screencast_frame(
     # deviceWidth/Height are the page's CSS size, the space Input.dispatchMouseEvent
     # expects; the bitmap may be downscaled, so viewers scale their pointer math by them.
     frame_meta: dict[str, Any] = params.get("metadata") or {}
+    css_width = frame_meta.get("deviceWidth")
+    finer = _finer_screen(session, stream)
+    if finer and css_width == round(finer.width * finer.scale):
+        # A still's own surface, which the engine sometimes streams: its width is not the page's.
+        return
     stream.painted.set()
-    frame = _Frame(params["data"], frame_meta.get("deviceWidth"), frame_meta.get("deviceHeight"))
+    now = time.monotonic()
+    after_rest = now - stream.painted_at >= stream.rests_after
+    stream.painted_at = now
+    frame = _Frame(params["data"], css_width, frame_meta.get("deviceHeight"), after_rest)
     # Only the newest waits: a page that then goes still sends no other to correct an old one.
     if frames.full():
         frames.get_nowait()
@@ -425,12 +450,30 @@ async def _start_screencast(
 
 
 async def _send_frames(
-    client_ws: WebSocket, frames: asyncio.Queue[_Frame], meta: _PageMeta, viewer: _Viewer
+    client_ws: WebSocket,
+    session: HostSession,
+    stream: _Stream,
+    frames: asyncio.Queue[_Frame],
+    viewer: _Viewer,
 ) -> None:
+    """Show the page: fast frames while it moves, a sharp still when it rests on a finer screen."""
+    meta = stream.meta
+    moving = False
     while True:
         # Before the frame is taken, so the one sent is the newest there is by then.
         await viewer.ready()
-        frame = await frames.get()
+        settles_in = stream.rests_after if moving and _finer_screen(session, stream) else None
+        try:
+            frame: _Frame | None = await asyncio.wait_for(frames.get(), settles_in)
+        except TimeoutError:
+            frame = None
+        moving = frame is not None and not frame.after_rest
+        # Read after the wait: the page may have been sized to the phone, or given back, meanwhile.
+        finer = _finer_screen(session, stream)
+        if finer and not moving:
+            frame = await _still(session.mux, stream, finer) or frame
+        if frame is None:
+            continue
         viewer.sent += 1
         await client_ws.send_text(
             json.dumps(
@@ -449,8 +492,39 @@ async def _send_frames(
         )
 
 
+def _finer_screen(session: HostSession, stream: _Stream) -> Viewport | None:
+    """Return the size the page is held at when its viewer's screen draws finer than the stream."""
+    fitted = session.fit.applied(stream.page_session)
+    return fitted if fitted is not None and fitted.scale > 1 else None
+
+
+async def _still(mux: CdpMux, stream: _Stream, fitted: Viewport) -> _Frame | None:
+    """Take the page as it is now, at its viewer's own scale; None when it gives none in time."""
+    asked_at = time.monotonic()
+    try:
+        still = await cdp_call(
+            mux,
+            "Page.captureScreenshot",
+            {"format": _SCREENCAST_FORMAT, "quality": _STILL_QUALITY},
+            session_id=stream.page_session,
+            timeout=_STILL_TIMEOUT_SECONDS,
+        )
+    except (CDPTimeoutError, CdpCommandError) as exc:
+        # Busy or between documents: what it streamed stands, and its next frame tries again.
+        log.warning(
+            f"{LogTag.BROWSER} Could not sharpen the live page", error_type=type(exc).__name__
+        )
+        return None
+    finally:
+        took = time.monotonic() - asked_at
+        stream.rests_after = max(_SETTLE_SECONDS, _REST_PER_STILL * took)
+    return _Frame(still["data"], fitted.width, fitted.height)
+
+
 async def _fit_screen(session: HostSession, stream: _Stream, viewport: Viewport) -> None:
     """Size the page to the viewer's screen while the user holds the browser, streaming it whole."""
+    # Before the stream starts over: a size changed right after a start can lose its only picture.
+    await session.fit.ask(stream.page_session, viewport)
     # Newer Chromes refuse to start a screencast that is running, to change its size included.
     await cdp_call(session.mux, "Page.stopScreencast", session_id=stream.page_session)
     await _start_screencast(
@@ -459,7 +533,6 @@ async def _fit_screen(session: HostSession, stream: _Stream, viewport: Viewport)
         max(viewport.width, BROWSER_VIEWPORT_WIDTH),
         max(viewport.height, BROWSER_VIEWPORT_HEIGHT),
     )
-    await session.fit.ask(stream.page_session, viewport)
     stream.painted.set()
 
 
@@ -486,7 +559,6 @@ async def _take_input(
     finally:
         applying.cancel()
         reading.cancel()
-        await asyncio.gather(applying, reading, return_exceptions=True)
 
 
 async def _read_viewer(client_ws: WebSocket, viewer: _Viewer, pending: PendingInput) -> None:

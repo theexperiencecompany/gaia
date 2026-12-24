@@ -1,6 +1,7 @@
 "use client";
 
 import { Spinner } from "@heroui/react";
+import { memo } from "react";
 import { AgentCursor } from "@/features/browser/components/AgentCursor";
 import { PressRing } from "@/features/browser/components/PressRing";
 import type { LiveBrowser } from "@/features/browser/hooks/useLiveBrowser";
@@ -34,19 +35,7 @@ export function LiveScreen({ live, interactive }: Readonly<LiveScreenProps>) {
           }`}
         />
         {interactive && live.status === "live" && (
-          // A raw input on purpose: it is never seen, only focused, and HeroUI's Input
-          // wraps it in visible chrome. 16px stops iOS zooming on focus.
-          <input
-            ref={live.keyboardRef}
-            type="text"
-            autoComplete="off"
-            autoCapitalize="off"
-            autoCorrect="off"
-            spellCheck={false}
-            tabIndex={-1}
-            aria-label="Type into the live browser"
-            className="pointer-events-none absolute top-0 left-0 size-px text-[16px] opacity-0"
-          />
+          <KeyboardInput inputRef={live.keyboardRef} />
         )}
         <PressRing press={live.press} />
         {!interactive && <AgentCursor cursor={live.cursor} />}
@@ -64,3 +53,27 @@ export function LiveScreen({ live, interactive }: Readonly<LiveScreenProps>) {
     </>
   );
 }
+
+/**
+ * The input a phone's keyboard types into: never seen, only focused, so it is raw, without
+ * HeroUI's visible chrome. useLiveKeyboard owns its type and place, and React puts an
+ * input's type back on every render, so this one renders once.
+ */
+const KeyboardInput = memo(function KeyboardInput({
+  inputRef,
+}: Readonly<{ inputRef: LiveBrowser["keyboardRef"] }>) {
+  return (
+    <input
+      ref={inputRef}
+      type="text"
+      autoComplete="off"
+      autoCapitalize="off"
+      autoCorrect="off"
+      spellCheck={false}
+      tabIndex={-1}
+      aria-label="Type into the live browser"
+      // 16px stops iOS zooming on focus.
+      className="pointer-events-none absolute top-0 left-0 size-px text-[16px] opacity-0"
+    />
+  );
+});

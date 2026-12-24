@@ -1,0 +1,267 @@
+"""A phone's page at rest is shown sharp, a moving one fast: when run_live_view takes a still."""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Any
+
+import pytest
+
+from app.browser_host import screencast
+from app.browser_host.cdp_mux import CdpCommandError
+from app.constants.browser import BROWSER_FIT_MAX_SCALE
+from tests.unit.browser_host.test_screencast import _Run, _settle
+
+pytestmark = pytest.mark.unit
+
+_STILL = "Page.captureScreenshot"
+_SETTLE_SECONDS = 0.03
+
+
+@pytest.fixture(autouse=True)
+def _short_settle(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(screencast, "_SETTLE_SECONDS", _SETTLE_SECONDS)
+
+
+async def _phone(*, scale: float = 2, held: bool = True) -> _Run:
+    run = _Run()
+    run.mux.responses[_STILL] = {"data": "<sharp>"}
+    if held:
+        await run.session.fit.give_to_user()
+    await run.start()
+    run.viewer.say(type="viewport", width=390, height=700, scale=scale)
+    await _rest()
+    return run
+
+
+def _shown(run: _Run) -> list[str]:
+    return [message["data"] for message in run.viewer.sent if message["type"] == "frame"]
+
+
+async def _rest() -> None:
+    await asyncio.sleep(_SETTLE_SECONDS * 3)
+    await _settle()
+
+
+async def _leave(run: _Run) -> None:
+    run.viewer.leave()
+    await run.finish()
+
+
+async def test_a_change_on_a_page_at_rest_is_shown_sharp_and_only_once() -> None:
+    run = await _phone()
+
+    run.frame("<soft>")
+    await _rest()
+
+    assert _shown(run) == ["<sharp>"]
+    still = next(m for m in run.viewer.sent if m["type"] == "frame")
+    # The space a tap is measured in is the page's, whatever the picture's own size.
+    assert (still["cssWidth"], still["cssHeight"], still["seq"]) == (390, 700, 1)
+    await _leave(run)
+
+
+async def test_a_moving_page_streams_fast_and_sharpens_once_it_settles() -> None:
+    run = await _phone()
+
+    for index in range(4):
+        run.frame(f"<soft{index}>")
+        await _settle()
+    await _rest()
+
+    assert _shown(run) == ["<sharp>", "<soft1>", "<soft2>", "<soft3>", "<sharp>"]
+    await _leave(run)
+
+
+async def test_a_blinking_cursor_never_drops_the_page_back_to_soft() -> None:
+    run = await _phone()
+
+    for index in range(3):
+        run.frame(f"<blink{index}>")
+        await _rest()
+
+    assert _shown(run) == ["<sharp>"] * 3
+    await _leave(run)
+
+
+@pytest.mark.parametrize(("scale", "held"), [(1, True), (2, False)])
+async def test_no_still_is_taken_for_a_plain_screen_or_while_gaia_drives(
+    scale: float, held: bool
+) -> None:
+    run = await _phone(scale=scale, held=held)
+
+    run.frame("<soft>")
+    await _rest()
+
+    assert _shown(run) == ["<soft>"]
+    assert _STILL not in run.mux.methods
+    await _leave(run)
+
+
+async def test_a_page_that_gives_no_still_is_shown_as_it_streamed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run = await _phone()
+    answer = run.mux.send_raw
+
+    async def _no_still(method: str, params: Any = None, session_id: Any = None) -> dict[str, Any]:
+        if method == _STILL:
+            raise CdpCommandError({"message": "Unable to capture screenshot"})
+        return await answer(method, params, session_id)
+
+    monkeypatch.setattr(run.mux, "send_raw", _no_still)
+    run.frame("<soft>")
+    await _rest()
+
+    assert _shown(run) == ["<soft>"]
+    await _leave(run)
+
+
+async def test_a_stills_own_echo_in_the_stream_is_not_shown() -> None:
+    """Chrome sometimes streams a still's doubled surface, whose width would misplace every tap."""
+    run = await _phone()
+
+    run.mux.emit(
+        {
+            "method": "Page.screencastFrame",
+            "sessionId": run.page_session,
+            "params": {
+                "data": "<doubled>",
+                "sessionId": 8,
+                "metadata": {"deviceWidth": 780, "deviceHeight": 1400},
+            },
+        }
+    )
+    await _rest()
+
+    assert _shown(run) == []
+    assert ("Page.screencastFrameAck", {"sessionId": 8}, run.page_session) in run.mux.calls
+    await _leave(run)
+
+
+async def test_a_screens_scale_is_held_to_what_the_host_will_draw() -> None:
+    run = await _phone(scale=9)
+
+    fitted = run.mux.params_for("Emulation.setDeviceMetricsOverride")[-1]
+    assert fitted is not None and fitted["deviceScaleFactor"] == BROWSER_FIT_MAX_SCALE
+    await _leave(run)
+
+
+async def test_a_still_is_compressed_to_about_the_bytes_of_the_frame_it_replaces() -> None:
+    run = await _phone()
+
+    run.frame("<soft>")
+    await _rest()
+
+    assert run.mux.params_for(_STILL) == [{"format": "jpeg", "quality": 35}]
+    await _leave(run)
+
+
+async def test_a_page_too_busy_for_a_still_is_shown_as_it_streamed_without_a_long_wait(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(screencast, "_STILL_TIMEOUT_SECONDS", 0.005)
+    run = await _phone()
+    run.mux.hang_on = _STILL
+
+    run.frame("<soft>")
+    await _rest()
+
+    assert _shown(run) == ["<soft>"]
+    await _leave(run)
+
+
+async def test_a_still_missed_as_the_page_settles_leaves_the_stream_running(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run = await _phone()
+    answer = run.mux.send_raw
+    refuses = True
+
+    async def _at_times(method: str, params: Any = None, session_id: Any = None) -> dict[str, Any]:
+        if method == _STILL and refuses:
+            raise CdpCommandError({"message": "Unable to capture screenshot"})
+        return await answer(method, params, session_id)
+
+    monkeypatch.setattr(run.mux, "send_raw", _at_times)
+    run.frame("<soft0>")
+    await _settle()
+    run.frame("<soft1>")
+    await _rest()
+    refuses = False
+    run.frame("<later>")
+    await _rest()
+
+    assert _shown(run) == ["<soft0>", "<soft1>", "<sharp>"]
+    await _leave(run)
+
+
+async def test_a_tab_just_switched_to_is_not_taken_a_still_of_before_it_paints() -> None:
+    run = _Run(pages=["t1", "t2"])
+    run.mux.responses[_STILL] = {"data": "<sharp>"}
+    await run.session.fit.give_to_user()
+    await run.start()
+    run.viewer.say(type="viewport", width=390, height=700, scale=2)
+    await _settle()
+
+    run.host.move_focus("t2")
+    await run.attached(2)
+    await _rest()
+
+    assert _STILL not in run.mux.methods
+    await _leave(run)
+
+
+async def test_a_page_counts_as_at_rest_from_the_settle_time_on(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock = {"now": 100.0}
+    monkeypatch.setattr(screencast.time, "monotonic", lambda: clock["now"])
+    run = _Run()
+    stream = screencast._Stream(target_id="t1", page_session="s1", painted_at=100.0)
+    frames: asyncio.Queue[screencast._Frame] = asyncio.Queue(maxsize=1)
+    rested = []
+    for later in (_SETTLE_SECONDS / 2, _SETTLE_SECONDS):
+        stream.painted_at = 0.0
+        clock["now"] = later
+        screencast._on_screencast_frame(
+            run.session, stream, frames, set(), {"data": "", "sessionId": 1}
+        )
+        rested.append(frames.get_nowait().after_rest)
+
+    assert rested == [False, True]
+
+
+async def test_the_first_picture_is_streamed_at_once_and_sharpened_after() -> None:
+    run = _Run()
+    run.mux.responses[_STILL] = {"data": "<sharp>"}
+    await run.session.fit.give_to_user()
+    await run.start()
+    run.viewer.say(type="viewport", width=390, height=700, scale=2)
+    await _settle()
+
+    run.frame("<first>")
+    await _rest()
+
+    assert _shown(run) == ["<first>", "<sharp>"]
+    await _leave(run)
+
+
+@pytest.mark.regression
+async def test_a_page_whose_stills_come_slowly_is_streamed_until_it_rests_far_longer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """On a busy host slow stills made a moving page look at rest, which took more of them and froze it."""
+    monkeypatch.setattr(screencast, "_STILL_TIMEOUT_SECONDS", _SETTLE_SECONDS)
+    run = await _phone()
+    run.mux.hang_on = _STILL
+    run.frame("<tried>")
+    await _rest()
+
+    for index in range(3):
+        run.frame(f"<slow{index}>")
+        await _rest()
+
+    assert run.mux.methods.count(_STILL) == 1
+    assert _shown(run) == ["<tried>", "<slow0>", "<slow1>", "<slow2>"]
+    await _leave(run)
