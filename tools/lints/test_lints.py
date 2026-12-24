@@ -25,7 +25,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from unittest.mock import MagicMock, patch
 
-from _common import parse_module
+import _common
+from _common import forget_modules
 import check_plr_complexity
 import comment_slop
 import comms_graph_owner
@@ -562,6 +563,17 @@ def test_rule_crash_reports_rule_and_file_and_remaining_rules_still_run(
     assert "rule(s) crashed" in err  # the crash is in the failure summary
 
 
+def test_a_run_keeps_no_test_file_parsed(tmp_path: Path) -> None:
+    """Regression: every worker held the whole parsed test tree, 3.8 GB across a full run."""
+    app = _write(tmp_path, "app/services/a.py", "A = 1\n")
+    _write(tmp_path, "tests/unit/test_a.py", "def test_a() -> None:\n    assert True\n")
+
+    assert lint_runner.main([str(tmp_path)]) == 0
+
+    kept = {path for path in _common._TREES if path.is_relative_to(tmp_path)}
+    assert kept == {app}
+
+
 # --------------------------------------------------------------------------- #
 # tool-dump-boundary
 # --------------------------------------------------------------------------- #
@@ -1013,7 +1025,7 @@ def test_an_edited_base_is_rescanned_not_read_from_the_index_cache(tmp_path: Pat
 
     base.write_text("class CamelModel:\n    pass\n", encoding="utf-8")
     docstring_slop._app_index.cache_clear()  # a new run: only the on-disk cache survives
-    parse_module.cache_clear()
+    forget_modules()
 
     assert docstring_slop.check([model]) != [], "a stale cache entry kept the old base"
 

@@ -29,6 +29,7 @@ Env contract:
   rescope             GITHUB_REPOSITORY, HEAD_SHA (the PR head), CANCEL_WAIT_SECS
                       (180), POLL_SECS (10).
   parallel            PYTEST_WORKER_GB (1.5) — per-xdist-worker RAM budget.
+                      CHECK_GB (2) — RAM budget per check run at once.
   run-job             JOB_TASKS (detect's job_tasks), REUSED (detect's reused),
                       RESULTS_FILE (where the task results land; required).
 """
@@ -350,6 +351,7 @@ def cmd_rescope(args: list[str]) -> int:
 
 GIB_KB = 1024 * 1024
 PER_WORKER_GB_DEFAULT = "1.5"  # measured peak 1.04-1.05 GB/worker
+CHECK_GB_DEFAULT = "2"  # measured peaks: ty 1.5, biome 1.6, jscpd 1.4, tsrs 1.1
 HEADROOM_GB = 4  # OS, docker, the runner agent, the coordinating pytest process
 MIN_CPU_WORKERS = 4
 BIG_HOST_THREADS = 14
@@ -367,6 +369,21 @@ def _nproc() -> int:
     return os.cpu_count() or 2
 
 
+def macos_used_bytes(vm_stat: str) -> int:
+    """Return what Activity Monitor calls Memory Used: app, wired and compressed, not the file cache."""
+    page = re.search(r"page size of (\d+) bytes", vm_stat)
+    if page is None:
+        raise Die(f"vm_stat printed no page size: {vm_stat[:200]}")
+    pages = {name: int(n) for name, n in re.findall(r"^([^:\n]+):\s+(\d+)\.$", vm_stat, re.M)}
+    used = (
+        pages["Anonymous pages"]
+        - pages["Pages purgeable"]
+        + pages["Pages wired down"]
+        + pages["Pages occupied by compressor"]
+    )
+    return used * int(page.group(1))
+
+
 def _memory_gb() -> tuple[int, int]:
     """Total and currently-available GiB: available, because several runners share the box."""
     meminfo = Path("/proc/meminfo")
@@ -376,9 +393,9 @@ def _memory_gb() -> tuple[int, int]:
         )
         total = int(fields["MemTotal"].split()[0]) // GIB_KB
         return total, int(fields["MemAvailable"].split()[0]) // GIB_KB
-    total = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") // (1024**3)
-    log("detect-parallel: no /proc/meminfo — treating total memory as available")
-    return total, total
+    total = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    vm_stat = subprocess.run(["vm_stat"], capture_output=True, text=True, check=True).stdout
+    return total // 1024**3, max(total - macos_used_bytes(vm_stat), 0) // 1024**3
 
 
 def _running_xdist_workers() -> int:
@@ -446,6 +463,14 @@ def measure_parallelism() -> Parallelism:
         nx, pytest_n, docker = nproc, nproc, nproc
     else:
         nx, pytest_n, docker = SMALL_HOST_NX, nproc, SMALL_HOST_DOCKER
+    per_check = float(os.environ.get("CHECK_GB") or CHECK_GB_DEFAULT)
+    mem_checks = max(int(mem_avail_gb / per_check), 1)
+    if mem_checks < nx:
+        log(
+            f"detect-parallel: memory-capped checks {nx} -> {mem_checks} "
+            f"({mem_avail_gb}G available, {per_check:g}G/check)"
+        )
+        nx = mem_checks
     capped = False
     # Lanes landing together share the cores instead of fighting for them.
     running = _running_xdist_workers()

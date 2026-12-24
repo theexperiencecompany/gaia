@@ -12,7 +12,6 @@ from __future__ import annotations
 import ast
 from collections.abc import Sequence
 from dataclasses import dataclass
-from functools import cache
 import os
 from pathlib import Path
 import re
@@ -50,10 +49,21 @@ def iter_python_files(paths: list[Path], *, include_tests: bool = False) -> list
     return sorted(out)
 
 
-@cache
+_TREES: dict[Path, ast.Module] = {}
+
+
 def parse_module(path: Path) -> ast.Module:
     """Parse a file once per process; every rule shares the tree, so none may mutate it."""
-    return ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    tree = _TREES.get(path)
+    if tree is None:
+        tree = _TREES[path] = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    return tree
+
+
+def forget_modules(keep: frozenset[Path] = frozenset()) -> None:
+    """Drop every parsed tree but those in ``keep``: the test tree's alone take 1 GB."""
+    for path in _TREES.keys() - keep:
+        del _TREES[path]
 
 
 def find_repo_root(files: Sequence[Path]) -> Path | None:
