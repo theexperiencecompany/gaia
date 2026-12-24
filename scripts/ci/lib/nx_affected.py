@@ -24,6 +24,8 @@ import tempfile
 import threading
 from typing import TypedDict, cast
 
+# Started as a file (changes.sh), which leaves scripts/ci off sys.path.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from lib import only_checks
 
 REPO_ROOT = Path(__file__).resolve().parents[3]

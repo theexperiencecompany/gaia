@@ -36,9 +36,10 @@ def _parsed(names: list[str]) -> list[tuple[str, str | None]]:
 
 def requested() -> list[str]:
     """Return the check names this run is limited to; empty means every check."""
-    names = json.loads(os.environ.get(ONLY_ENV) or "[]")
-    if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
-        raise UnknownCheckError(f"{ONLY_ENV} is not a JSON list of check names: {names!r}")
+    raw: object = json.loads(os.environ.get(ONLY_ENV) or "[]")
+    names = [name for name in raw if isinstance(name, str)] if isinstance(raw, list) else None
+    if names is None or names != raw:
+        raise UnknownCheckError(f"{ONLY_ENV} is not a JSON list of check names: {raw!r}")
     return names
 
 
