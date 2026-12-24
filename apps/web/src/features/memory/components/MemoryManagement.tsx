@@ -53,7 +53,7 @@ interface OverviewStat {
 export default function MemoryManagement({
   className = "",
   autoFetch = true,
-}: MemoryManagementProps) {
+}: Readonly<MemoryManagementProps>) {
   const [selectedTab, setSelectedTab] = useState("folders");
   const [overview, setOverview] = useState<MemoryOverviewResponse | null>(null);
   const [overviewLoading, setOverviewLoading] = useState(true);
@@ -177,7 +177,7 @@ interface TabTitleProps {
   label: string;
 }
 
-function TabTitle({ icon: Icon, label }: TabTitleProps) {
+function TabTitle({ icon: Icon, label }: Readonly<TabTitleProps>) {
   return (
     <div className="flex items-center gap-2">
       <Icon className="size-4" />

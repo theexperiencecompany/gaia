@@ -23,7 +23,11 @@ interface FeatureStepProps {
   catalog: ProviderCatalog;
 }
 
-export function FeatureStep({ feature, status, catalog }: FeatureStepProps) {
+export function FeatureStep({
+  feature,
+  status,
+  catalog,
+}: Readonly<FeatureStepProps>) {
   return (
     <m.div className="w-full rounded-2xl bg-zinc-900 p-4" {...MOTION_FADE_UP}>
       <FeatureProviderPicker

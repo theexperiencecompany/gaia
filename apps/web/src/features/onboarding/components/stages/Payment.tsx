@@ -14,7 +14,7 @@ import { Spinner } from "@heroui/react";
 import { paymentIntroLines } from "@shared/onboarding/copy";
 import { firstNameOf } from "@shared/utils/firstName";
 import * as m from "motion/react-m";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { BillingPeriodTabs } from "@/features/pricing/components/BillingPeriodTabs";
 import { CheckoutConfirming } from "@/features/pricing/components/CheckoutConfirming";
@@ -39,6 +39,45 @@ export function Payment() {
     [user],
   );
 
+  let paymentStep: ReactNode = null;
+  if (isUnknown) {
+    paymentStep = <Spinner size="lg" aria-label="Checking your subscription" />;
+  } else if (returned && (failed || timedOut)) {
+    // Declined, or nothing landed inside the confirmation budget: say so and hand the
+    // plans back rather than spinning until the user gives up.
+    paymentStep = (
+      <div className="w-full max-w-sm">
+        <CheckoutFailed declined={failed} onRetry={retry} />
+      </div>
+    );
+  } else if (returned) {
+    // Back from Dodo: the webhook makes the subscription real, and the
+    // stage advances on its own the moment the poll sees it.
+    paymentStep = (
+      <div className="w-full max-w-sm">
+        <CheckoutConfirming isLate={isLate} />
+      </div>
+    );
+  } else if (gaiaDone) {
+    // Scaled on laptop screens so the whole card fits without scrolling;
+    // `zoom` shrinks the layout box too. Phones scroll, and keep full-size tap targets.
+    paymentStep = (
+      <m.div
+        className="flex w-full flex-col items-center gap-4 lg:[zoom:0.85]"
+        {...MOTION_FADE_UP}
+      >
+        <BillingPeriodTabs isYearly={isYearly} onChange={setIsYearly}>
+          <PricingCards
+            durationIsMonth={!isYearly}
+            hideEnterprise
+            checkoutSource="onboarding"
+            hideHeader
+          />
+        </BillingPeriodTabs>
+      </m.div>
+    );
+  }
+
   return (
     <m.div className="flex flex-col items-center gap-4" {...MOTION_FADE_UP}>
       <div className="w-full">
@@ -50,37 +89,7 @@ export function Payment() {
 
       {/* Never render the cards off an unresolved plan status: a paying user
           would be shown an upgrade prompt they already bought. */}
-      {isUnknown ? (
-        <Spinner size="lg" aria-label="Checking your subscription" />
-      ) : returned && (failed || timedOut) ? (
-        // Declined, or nothing landed inside the confirmation budget: say so and hand the
-        // plans back rather than spinning until the user gives up.
-        <div className="w-full max-w-sm">
-          <CheckoutFailed declined={failed} onRetry={retry} />
-        </div>
-      ) : returned ? (
-        // Back from Dodo: the webhook makes the subscription real, and the
-        // stage advances on its own the moment the poll sees it.
-        <div className="w-full max-w-sm">
-          <CheckoutConfirming isLate={isLate} />
-        </div>
-      ) : gaiaDone ? (
-        // Scaled on laptop screens so the whole card fits without scrolling;
-        // `zoom` shrinks the layout box too. Phones scroll, and keep full-size tap targets.
-        <m.div
-          className="flex w-full flex-col items-center gap-4 lg:[zoom:0.85]"
-          {...MOTION_FADE_UP}
-        >
-          <BillingPeriodTabs isYearly={isYearly} onChange={setIsYearly}>
-            <PricingCards
-              durationIsMonth={!isYearly}
-              hideEnterprise
-              checkoutSource="onboarding"
-              hideHeader
-            />
-          </BillingPeriodTabs>
-        </m.div>
-      ) : null}
+      {paymentStep}
     </m.div>
   );
 }

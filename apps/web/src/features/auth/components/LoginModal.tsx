@@ -24,7 +24,6 @@ const NON_DISMISSABLE_ROUTE_PREFIXES = [
   "/settings",
   "/pins",
   "/redirect",
-  "/calendar",
   "/dashboard",
 ];
 
@@ -86,7 +85,9 @@ export default function LoginModal() {
  * no WorkOS routes, so Sign in goes to /login. Read only while the modal is
  * open; an unreadable status offers a retry, never a WorkOS button.
  */
-function InstanceSignIn({ onInAppSignIn }: { onInAppSignIn: () => void }) {
+function InstanceSignIn({
+  onInAppSignIn,
+}: Readonly<{ onInAppSignIn: () => void }>) {
   const { data, isError, isFetching, refetch } = useSetupStatus();
 
   if (data) {
@@ -122,9 +123,18 @@ interface SignInButtonProps {
   onInAppSignIn?: () => void;
 }
 
-function SignInButton({ isLocalAuth, onInAppSignIn }: SignInButtonProps) {
+function SignInButton({
+  isLocalAuth,
+  onInAppSignIn,
+}: Readonly<SignInButtonProps>) {
   const router = useRouter();
   const { isElectron } = useElectron();
+
+  let destination: "/desktop-login" | "/login" | "workos_oauth" =
+    "workos_oauth";
+  if (isElectron) destination = "/desktop-login";
+  else if (isLocalAuth) destination = "/login";
+
   return (
     <RaisedButton
       color="#00bbff"
@@ -132,11 +142,7 @@ function SignInButton({ isLocalAuth, onInAppSignIn }: SignInButtonProps) {
       onClick={() => {
         track("navigation:cta_clicked", {
           location: "login_modal",
-          destination: isElectron
-            ? "/desktop-login"
-            : isLocalAuth
-              ? "/login"
-              : "workos_oauth",
+          destination,
         });
         // The desktop app signs in through the browser and its gaia:// callback.
         if (isElectron) {

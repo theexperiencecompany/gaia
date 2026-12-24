@@ -1,5 +1,7 @@
 """The connected accounts of one Composio integration: list, make primary, rename, remove."""
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends
 
 from app.api.v1.dependencies.oauth_dependencies import get_user_id
@@ -21,7 +23,7 @@ router = APIRouter()
 @router.get("/{integration_id}/accounts")
 async def list_integration_accounts(
     integration_id: str,
-    user_id: str = Depends(get_user_id),
+    user_id: Annotated[str, Depends(get_user_id)],
 ) -> IntegrationAccountsResponse:
     log.set(user={"id": user_id}, integration={"id": integration_id, "action": "list_accounts"})
     record = await list_accounts(user_id, integration_id)
@@ -35,7 +37,7 @@ async def update_integration_account(
     integration_id: str,
     account_id: str,
     payload: UpdateIntegrationAccountRequest,
-    user_id: str = Depends(get_user_id),
+    user_id: Annotated[str, Depends(get_user_id)],
 ) -> IntegrationAccountsResponse:
     log.set(
         user={"id": user_id},
@@ -58,7 +60,7 @@ async def update_integration_account(
 async def remove_integration_account(
     integration_id: str,
     account_id: str,
-    user_id: str = Depends(get_user_id),
+    user_id: Annotated[str, Depends(get_user_id)],
 ) -> IntegrationAccountsResponse:
     log.set(
         user={"id": user_id},

@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime, tzinfo
 
+from app.agents.prompts.task_prompts import BOUND_TASK_BANNER
 from app.constants.task_work import ACTIVE_TRACKED_SUMMARY_LIMIT
 from app.constants.tasks import TaskDocumentKind, TaskNeed, TaskState
 from app.db.repositories.tasks import task_repository
@@ -50,22 +51,7 @@ async def bound_task_banner(user_id: str, task_id: str) -> str:
         f"{folder}/{file_name(kind)}"
         for kind in (TaskDocumentKind.CANVAS, TaskDocumentKind.ACTIVITY)
     )
-    return (
-        "THE TASK THIS IS ABOUT\n"
-        f"   id: {task.id}\n"
-        f"   title: {task.title}\n"
-        f"   files: {files}\n"
-        "\n"
-        "   - canvas.md holds what is true now, activity.md what happened. A run's brief carries "
-        "both already; in a chat, read canvas.md before you act.\n"
-        "   - Its Standing rules are the user's instructions for this task: obey every one over "
-        "your own defaults.\n"
-        "   - GAIA writes both files from what you record: a run of this task ends with "
-        "finish_task's record; a chat uses update_task's record, add_rule and drop_rule.\n"
-        "   - Use `add_memory(...)` ONLY for durable facts that have nothing to do with this "
-        "task (rare).\n"
-        "   - To work on another task, name it by its id."
-    )
+    return BOUND_TASK_BANNER.format(id=task.id, title=task.title, files=files)
 
 
 def _line(task: TaskResponse, bound_id: str | None, zone: tzinfo) -> str:

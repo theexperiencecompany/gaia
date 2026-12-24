@@ -11,7 +11,7 @@ from enum import Enum, StrEnum
 import types
 from typing import Literal, TypedDict, TypeVar, Union, Unpack, cast, get_args, get_origin, override
 
-from pgvector.sqlalchemy import Vector
+from pgvector.sqlalchemy import HALFVEC, Vector
 from pydantic import BaseModel
 from sqlalchemy import (
     CheckConstraint,
@@ -131,6 +131,11 @@ def array_of(element: type[TypeEngine[T]] | TypeEngine[T]) -> TypeEngine[list[T]
 def vector() -> TypeEngine[list[float]]:
     """Return a pgvector type of any dimension."""
     return cast(TypeEngine[list[float]], Vector())
+
+
+def half_vector() -> TypeEngine[list[float]]:
+    """Return a half-precision pgvector type of any dimension."""
+    return cast(TypeEngine[list[float]], HALFVEC())
 
 
 class OnDelete(StrEnum):

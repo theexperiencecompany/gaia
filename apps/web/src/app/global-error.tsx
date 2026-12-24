@@ -18,14 +18,14 @@ interface GlobalErrorProps {
   error: Error & { digest?: string };
 }
 
-export default function GlobalError({ error }: GlobalErrorProps) {
+export default function GlobalError({ error }: Readonly<GlobalErrorProps>) {
   // Keyed by the error instance: each new error remounts the view, so its
   // recovery state is initialized from that error instead of being synced in
   // an adjustment effect after the prop changes.
   return <GlobalErrorView key={error.digest ?? error.message} error={error} />;
 }
 
-function GlobalErrorView({ error }: GlobalErrorProps) {
+function GlobalErrorView({ error }: Readonly<GlobalErrorProps>) {
   const isChunk = isChunkLoadError(error);
   // Blank while a stale-chunk recovery reload may be pending; flips to the
   // error page below if recovery declines to reload.

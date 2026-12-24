@@ -1,5 +1,5 @@
+import { formatWholeOrCents } from "@shared/utils/money";
 import type { UserSubscriptionStatus } from "@/features/pricing/api/pricingApi";
-import { formatWholeOrCents } from "@/features/pricing/utils/money";
 
 // Module-scope formatter: hoisting keeps locale resolution out of the render
 // path (js-hoist-intl); explicit locale+timeZone gives deterministic

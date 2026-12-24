@@ -34,7 +34,11 @@ export const APPROVAL_REQUEST_TOOL_NAME = "approval_request";
 export const DEFAULT_HIL_MODE: HilMode = "auto";
 
 /** Approve taps on cards older than this re-confirm in place first. */
-export const RECONFIRM_AGE_SECONDS = 86400;
+const RECONFIRM_AGE_SECONDS = 86400;
+
+/** Whether an approval was asked so long ago that approving it takes a second look. */
+export const needsReconfirm = (ageSeconds: number | null): boolean =>
+  (ageSeconds ?? 0) >= RECONFIRM_AGE_SECONDS;
 
 /** Seconds since the card was asked, as of now (epoch ms); null when the card carries no time. */
 export function approvalAgeSeconds(

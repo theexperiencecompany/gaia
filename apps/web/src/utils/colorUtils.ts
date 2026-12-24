@@ -37,17 +37,26 @@ function hexToRgb(hex: string): { r: number; g: number; b: number } | null {
 
   // Handle shorthand hex (#rgb)
   if (normalizedHex.length === 3) {
-    const r = parseInt(normalizedHex.charAt(0) + normalizedHex.charAt(0), 16);
-    const g = parseInt(normalizedHex.charAt(1) + normalizedHex.charAt(1), 16);
-    const b = parseInt(normalizedHex.charAt(2) + normalizedHex.charAt(2), 16);
+    const r = Number.parseInt(
+      normalizedHex.charAt(0) + normalizedHex.charAt(0),
+      16,
+    );
+    const g = Number.parseInt(
+      normalizedHex.charAt(1) + normalizedHex.charAt(1),
+      16,
+    );
+    const b = Number.parseInt(
+      normalizedHex.charAt(2) + normalizedHex.charAt(2),
+      16,
+    );
     return { r, g, b };
   }
 
   // Handle standard hex (#rrggbb)
   if (normalizedHex.length === 6) {
-    const r = parseInt(normalizedHex.substring(0, 2), 16);
-    const g = parseInt(normalizedHex.substring(2, 4), 16);
-    const b = parseInt(normalizedHex.substring(4, 6), 16);
+    const r = Number.parseInt(normalizedHex.substring(0, 2), 16);
+    const g = Number.parseInt(normalizedHex.substring(2, 4), 16);
+    const b = Number.parseInt(normalizedHex.substring(4, 6), 16);
     return { r, g, b };
   }
 
@@ -61,17 +70,17 @@ function hexToRgb(hex: string): { r: number; g: number; b: number } | null {
 
       // Get computed style
       const computedColor = window.getComputedStyle(tempElement).color;
-      document.body.removeChild(tempElement);
+      tempElement.remove();
 
       // Parse rgb/rgba format
-      const rgbMatch = computedColor.match(
-        /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*[\d.]+)?\)/,
+      const rgbMatch = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*[\d.]+)?\)/.exec(
+        computedColor,
       );
       if (rgbMatch) {
         return {
-          r: parseInt(rgbMatch[1], 10),
-          g: parseInt(rgbMatch[2], 10),
-          b: parseInt(rgbMatch[3], 10),
+          r: Number.parseInt(rgbMatch[1], 10),
+          g: Number.parseInt(rgbMatch[2], 10),
+          b: Number.parseInt(rgbMatch[3], 10),
         };
       }
     } catch (e) {
@@ -145,17 +154,17 @@ export function parseColor(
 
       // Get computed style
       const computedColor = window.getComputedStyle(tempElement).color;
-      document.body.removeChild(tempElement);
+      tempElement.remove();
 
       // Parse rgb/rgba format
-      const rgbMatch = computedColor.match(
-        /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*[\d.]+)?\)/,
+      const rgbMatch = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*[\d.]+)?\)/.exec(
+        computedColor,
       );
       if (rgbMatch) {
         return {
-          r: parseInt(rgbMatch[1], 10),
-          g: parseInt(rgbMatch[2], 10),
-          b: parseInt(rgbMatch[3], 10),
+          r: Number.parseInt(rgbMatch[1], 10),
+          g: Number.parseInt(rgbMatch[2], 10),
+          b: Number.parseInt(rgbMatch[3], 10),
         };
       }
     } else {
@@ -174,25 +183,24 @@ export function parseColor(
     }
 
     // Try to parse rgb/rgba directly
-    const rgbDirectMatch = color.match(
-      /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*[\d.]+)?\)/,
-    );
+    const rgbDirectMatch =
+      /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*[\d.]+)?\)/.exec(color);
     if (rgbDirectMatch) {
       return {
-        r: parseInt(rgbDirectMatch[1], 10),
-        g: parseInt(rgbDirectMatch[2], 10),
-        b: parseInt(rgbDirectMatch[3], 10),
+        r: Number.parseInt(rgbDirectMatch[1], 10),
+        g: Number.parseInt(rgbDirectMatch[2], 10),
+        b: Number.parseInt(rgbDirectMatch[3], 10),
       };
     }
 
     // Try to parse hsl/hsla format
-    const hslMatch = color.match(
-      /hsla?\((\d+),\s*(\d+)%,\s*(\d+)%(?:,\s*[\d.]+)?\)/,
+    const hslMatch = /hsla?\((\d+),\s*(\d+)%,\s*(\d+)%(?:,\s*[\d.]+)?\)/.exec(
+      color,
     );
     if (hslMatch) {
-      const h = parseInt(hslMatch[1], 10) / 360;
-      const s = parseInt(hslMatch[2], 10) / 100;
-      const l = parseInt(hslMatch[3], 10) / 100;
+      const h = Number.parseInt(hslMatch[1], 10) / 360;
+      const s = Number.parseInt(hslMatch[2], 10) / 100;
+      const l = Number.parseInt(hslMatch[3], 10) / 100;
 
       // Convert HSL to RGB
       return hslToRgb(h, s, l);

@@ -25,7 +25,7 @@ interface LoginFormProps {
   safeReturnUrl?: string;
 }
 
-export function LoginForm({ safeReturnUrl }: LoginFormProps) {
+export function LoginForm({ safeReturnUrl }: Readonly<LoginFormProps>) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");

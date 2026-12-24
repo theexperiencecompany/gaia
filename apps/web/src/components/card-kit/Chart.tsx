@@ -30,7 +30,7 @@ const transformChartData = (
   }));
 
 /** A chart drawn from its numbers. recharts is heavy and rarely needed, so it loads on demand. */
-export function Chart({ data: chart_data }: { data: ChartData }) {
+export function Chart({ data: chart_data }: Readonly<{ data: ChartData }>) {
   const [Recharts, setRecharts] = useState<RechartsModule | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);

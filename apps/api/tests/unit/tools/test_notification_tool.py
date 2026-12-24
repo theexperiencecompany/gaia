@@ -23,12 +23,17 @@ from app.agents.tools.notification_tool import (
     search_notifications,
     send_notification,
 )
-from app.constants.notifications import NOTIFICATION_CHANNEL_TYPES, NotificationChannel
+from app.constants.notifications import (
+    NOTIFICATION_CHANNEL_TYPES,
+    NotificationChannel,
+    NotificationKind,
+)
 from app.constants.tasks import TASK_RESULT_ROUTED_BY_DELIVERY
 from app.helpers.agent_helpers import AgentIdentity, AgentThread, AgentTurn, build_agent_config
 from app.models.agent_config import agent_configurable, read_agent_configurable
 from app.models.agent_models import AgentUserContext, RunUserMissingError
 from app.models.chat_models import ConversationSource
+from app.models.notification.details_models import AgentMessageNotification
 from app.models.notification.notification_models import (
     ChannelDeliveryStatus,
     NotificationContentView,
@@ -891,11 +896,26 @@ class TestSendNotificationNeverDuplicatesTheReply:
 
         assert "folded_into_reply" not in event.get("tool", {})
 
-    @pytest.mark.parametrize("source", ["web", "mobile", "desktop"])
+    @pytest.mark.parametrize(
+        ("source", "channels", "reply_channel"),
+        [
+            ("web", ["inapp"], "inapp"),
+            ("desktop", ["inapp"], "inapp"),
+            # A chat on the phone is in the app and on the phone at once.
+            ("mobile", ["inapp"], "mobile"),
+            ("mobile", ["mobile"], "mobile"),
+            ("mobile", ["mobile", "inapp"], "mobile"),
+        ],
+    )
     @patch(f"{MODULE}.current_stream_writer")
     @patch(f"{MODULE}.notification_service")
-    async def test_an_in_app_notification_from_an_app_chat_folds_into_the_reply(
-        self, mock_service: MagicMock, mock_writer_factory: MagicMock, source: str
+    async def test_a_notification_for_the_app_the_user_is_chatting_in_folds_into_the_reply(
+        self,
+        mock_service: MagicMock,
+        mock_writer_factory: MagicMock,
+        source: str,
+        channels: list[str],
+        reply_channel: str,
     ) -> None:
         mock_writer_factory.return_value = _writer_mock()
 
@@ -904,12 +924,32 @@ class TestSendNotificationNeverDuplicatesTheReply:
             config=_chat_run_config(source),
             message="Your flight is booked",
             title="Flight",
-            channels=["inapp"],
+            channels=channels,
         )
 
         mock_service.notify.assert_not_called()
-        assert result["delivered_via_conversation"] == "inapp"
+        assert result["delivered_via_conversation"] == reply_channel
         assert result["note"].startswith("Your result is delivered in the GAIA app")
+
+    @patch(f"{MODULE}.current_stream_writer")
+    @patch(f"{MODULE}.notification_service")
+    async def test_a_web_chat_run_notifies_the_phone_as_asked(
+        self, mock_service: MagicMock, mock_writer_factory: MagicMock
+    ) -> None:
+        mock_writer_factory.return_value = _writer_mock()
+        mock_service.notify = AsyncMock(side_effect=_delivered_on_every_channel)
+
+        await tool_coroutine(send_notification, object)(
+            tool_call_id="call-1",
+            config=_chat_run_config("web"),
+            message="Your flight is booked",
+            title="Flight",
+            channels=["mobile"],
+        )
+
+        assert _requested_channels(mock_service) == ["mobile"]
+        details = last_await(mock_service.notify).args[0].details
+        assert details == AgentMessageNotification(kind=NotificationKind.AGENT_MESSAGE)
 
     @patch(f"{MODULE}.current_stream_writer")
     @patch(f"{MODULE}.notification_service")
@@ -1041,7 +1081,22 @@ class TestReplyChannelOfRun:
     def test_a_bot_chat_is_answered_in_that_chat(self, source: str) -> None:
         configurable = read_agent_configurable(_chat_run_config(source))
 
-        assert reply_channel_of_run(configurable) is ConversationSource(source)
+        assert reply_channel_of_run(configurable) is NotificationChannel(source)
+
+    @pytest.mark.parametrize(
+        ("source", "channel"),
+        [
+            ("mobile", NotificationChannel.MOBILE),
+            ("web", NotificationChannel.INAPP),
+            ("desktop", NotificationChannel.INAPP),
+        ],
+    )
+    def test_a_chat_in_the_app_is_answered_in_the_app(
+        self, source: str, channel: NotificationChannel
+    ) -> None:
+        configurable = read_agent_configurable(_chat_run_config(source))
+
+        assert reply_channel_of_run(configurable) is channel
 
     def test_an_outside_app_over_mcp_reaches_no_chat(self) -> None:
         configurable = read_agent_configurable(_chat_run_config("mcp"))

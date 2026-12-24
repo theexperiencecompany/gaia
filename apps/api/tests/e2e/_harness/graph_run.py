@@ -29,6 +29,7 @@ from langchain_core.messages import (
     ToolMessage,
 )
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
+from langchain_core.runnables.config import ensure_config
 from langchain_core.tools import BaseTool
 from langgraph.store.base import Op, Result, SearchOp
 from langgraph.store.memory import InMemoryStore
@@ -583,7 +584,33 @@ class StreamingScriptedModel(RecordingFakeModel):
     (the executor/subagent driver) accepts AIMessageChunk alone, so a non-streaming
     double would collapse every answer to the no-answer notice instead of
     the real text.
+
+    With replays off, a call past the end of the script fails instead of starting it again, and is
+    kept in unscripted: a run may handle the error, so the stack fails the test for it on the way out.
     """
+
+    replays: bool = True
+    _unscripted: list[str] = PrivateAttr(default_factory=list)
+
+    @property
+    def unscripted(self) -> list[str]:
+        """Every call the script had no answer for, by where it came from and what it was shown last."""
+        return list(self._unscripted)
+
+    def _generate(self, messages: list[BaseMessage], *args: Any, **kwargs: Any) -> Any:
+        number = len(self.prompts) + 1
+        if not self.replays and number > len(self.responses):
+            origin = ensure_config().get("metadata", {})
+            last = messages[-1] if messages else None
+            asked = (
+                f"model call {number} of a script of {len(self.responses)},"
+                f" from node {origin.get('langgraph_node')} of thread {origin.get('thread_id')},"
+                f" last shown {type(last).__name__}: {str(last.content if last else None)[:300]!r}"
+            )
+            self._prompts.append(list(messages))
+            self._unscripted.append(asked)
+            raise AssertionError(asked)
+        return super()._generate(messages, *args, **kwargs)
 
     async def _astream(
         self,

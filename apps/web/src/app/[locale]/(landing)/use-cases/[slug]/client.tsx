@@ -37,7 +37,7 @@ export default function UseCaseDetailClient({
   template,
   relatedUseCases,
   heroIconElement,
-}: UseCaseDetailClientProps) {
+}: Readonly<UseCaseDetailClientProps>) {
   const { isCopying, copy } = useCopyTemplate();
   const { slug, body, apps, categories, icon_color } = template;
   const author = authorOf(template);

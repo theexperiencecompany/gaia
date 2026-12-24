@@ -66,30 +66,26 @@ const modeOf = (when: TaskWhen) =>
 
 const calendar = calendarVariants();
 
+/** The mark of what starts it: the watched source, the app, a webhook, or its kind. */
+function WhenMark({ when }: { when: TaskWhen }) {
+  if (when.watch) return <WatchIcon source={when.watch.source} size={15} />;
+  if (when.app) return <AppIcon id={when.app} size={15} />;
+  const Icon = when.webhook ? WebhookIcon : WHEN_ICONS[when.kind];
+  return <Icon className="size-4 shrink-0 opacity-70" />;
+}
+
 /** When a task is due or runs, on one line. The detail is one click away. */
 function WhenValue({ when }: { when: TaskWhen }) {
   if (!when.label) return <span className="text-zinc-500">No date</span>;
-  const Icon = WHEN_ICONS[when.kind];
   return (
     <span
       className={cn(
-        "flex min-w-0 items-center gap-1.5",
-        when.overdue
-          ? "text-red-400"
-          : when.isToday
-            ? "text-emerald-400"
-            : "text-zinc-200",
+        "flex min-w-0 items-center gap-1.5 text-zinc-200",
+        when.isToday && "text-emerald-400",
+        when.overdue && "text-red-400",
       )}
     >
-      {when.watch ? (
-        <WatchIcon source={when.watch.source} size={15} />
-      ) : when.app ? (
-        <AppIcon id={when.app} size={15} />
-      ) : when.webhook ? (
-        <WebhookIcon className="size-4 shrink-0 opacity-70" />
-      ) : (
-        <Icon className="size-4 shrink-0 opacity-70" />
-      )}
+      <WhenMark when={when} />
       <span className="truncate">
         {when.overdue ? `Overdue, ${when.label}` : when.label}
       </span>
@@ -118,10 +114,11 @@ function DayPick({
   isSunken?: boolean;
   children: ReactNode;
 }) {
+  const unpicked = isSunken ? "sunken" : "raised-ghost";
   return (
     <GaiaButton
       size="sm"
-      variant={isSelected ? "primary" : isSunken ? "sunken" : "raised-ghost"}
+      variant={isSelected ? "primary" : unpicked}
       tone={isSelected ? "default" : "dim"}
       shape="pill"
       inset="none"
@@ -620,11 +617,10 @@ export default function WhenField({
   forGaia: boolean;
 }) {
   const [isOpen, setIsOpen] = useState(false);
-  const ends = when.watch
-    ? watchEndsLabel(when)
-    : forGaia && isRepeating(when) && when.ends
-      ? endsLabel(when.ends)
-      : undefined;
+  let ends: string | undefined;
+  if (when.watch) ends = watchEndsLabel(when);
+  else if (forGaia && isRepeating(when) && when.ends)
+    ends = endsLabel(when.ends);
   return (
     <>
       <PropertyRow label="When">

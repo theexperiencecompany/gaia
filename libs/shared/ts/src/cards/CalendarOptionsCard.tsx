@@ -27,7 +27,7 @@ function eventTimeDisplay(option: CalendarOptions): string {
  */
 export function CalendarOptionsCard({
   calendar_options,
-}: CalendarOptionsCardProps) {
+}: Readonly<CalendarOptionsCardProps>) {
   const events = calendar_options.filter((option) => option.summary);
   if (events.length === 0) return null;
 

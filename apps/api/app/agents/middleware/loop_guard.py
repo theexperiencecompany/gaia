@@ -228,9 +228,8 @@ class LoopGuardMiddleware(AgentMiddleware):
             message = matched[1] if matched is not None else result
             if isinstance(message, ToolMessage):
                 self._note_result(counters, tool_name, message, first_call=repeat == 1)
-                if tool_name == "read":
-                    if fingerprint_before is not None:
-                        counters.read_fingerprints[args_key] = fingerprint_before
+                if fingerprint_before is not None:
+                    counters.read_fingerprints[args_key] = fingerprint_before
             # A successful call that repeats identical arguments is still a loop —
             # warn in-band so the model reuses the earlier result instead of
             # re-issuing the same handoff/search.

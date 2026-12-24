@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
-from tests.contracts.postgres.conftest import MakeUser
+from tests.contracts.postgres.conftest import MakeIntegration, MakeUser
+from tests.helpers import connect_postgres_app
 
 from app.agents.context.fetchers import build_bound_task_banner, build_open_tasks_block
 from app.agents.context.section_context import SectionContext
@@ -17,16 +19,26 @@ from app.constants.task_work import WaitingOn, WakeReason
 from app.constants.tasks import (
     TaskAssignee,
     TaskDocumentKind,
+    TaskFlag,
     TriggerKind,
     TriggerSetter,
     TriggerStatus,
 )
+from app.db.repositories.task_runs import task_run_repository
 from app.db.repositories.tasks import task_repository
-from app.models.task_models import TaskDocument, TaskEventDocument, TaskTriggerDocument
+from app.models.agent_config import AgentConfigurableView
+from app.models.task_models import (
+    TaskDocument,
+    TaskEventDocument,
+    TaskExtras,
+    TaskTriggerDocument,
+)
 from app.schemas.tasks import TaskCreateRequest, TaskUpdateRequest
-from app.services.tasks import writing
+from app.services.question_service import ask_question
+from app.services.tasks import talking, writing
 from app.services.tasks.engine import prompt
-from app.services.tasks.engine.starting import run_now
+from app.services.tasks.engine.finishing import begin
+from app.services.tasks.engine.starting import run_now, start_due
 from app.services.tasks.making import make_task
 
 ME = "6812f0b3c9a14e2b7d5a9b01"
@@ -63,12 +75,88 @@ async def test_every_open_task_of_gaias_is_named_with_where_it_stands() -> None:
     assert await _told(user_id=SOMEONE_ELSE) == ""
 
 
-async def test_the_task_a_chat_is_about_comes_first() -> None:
+async def test_the_task_a_chat_is_about_comes_first_and_only_once() -> None:
     about = await _gaias("The one we talk about")
-    await _gaias("Made later")
-    first = (await _told(about.id)).splitlines()[1]
-    assert "THIS ONE" in first
-    assert "The one we talk about" in first
+    other = await _gaias("Made later")
+    assert (await _told(about.id)).splitlines()[1:] == [
+        '  THIS ONE: "The one we talk about" | on_demand' + _named(about, "the-one-we-talk-about"),
+        '  "Made later" | on_demand' + _named(other, "made-later"),
+    ]
+    # Another user's chat about it is told nothing of it.
+    assert await _told(about.id, user_id=SOMEONE_ELSE) == ""
+
+
+def _named(task: TaskDocument, slug: str) -> str:
+    return f" | id: {task.id} | files: /workspace/gaia-tasks/{slug}-{task.id[-8:]}/"
+
+
+async def test_a_task_says_what_starts_it_and_when_on_the_users_clock(
+    pg_engine: AsyncEngine, make_integration: MakeIntegration
+) -> None:
+    await make_integration("gmail")
+    await connect_postgres_app(pg_engine, ME, "gmail")
+    async with pg_engine.begin() as connection:
+        await connection.execute(text("UPDATE users SET timezone = 'Asia/Kolkata'"))
+    at = (datetime.now(UTC) + timedelta(days=2)).replace(microsecond=0)
+    clock = f"{at + timedelta(hours=5, minutes=30):%a %d %b %H:%M}"
+    first, new_mail, hook = (
+        {"kind": "at", "run_at": at.isoformat()},
+        {"kind": "event", "trigger_name": "gmail_new_message"},
+        {"kind": "webhook"},
+    )
+    for title, triggers, says in (
+        ("One time", [first], f"scheduled, next {clock}"),
+        ("Events", [hook, new_mail], "starts on gmail_new_message, webhook"),
+        ("Both", [new_mail, first], f"starts on gmail_new_message, next {clock}"),
+    ):
+        task = await _gaias(title, triggers=triggers)
+        assert await _line_of(task) == f'  "{title}" | {says}'
+
+
+async def _line_of(task: TaskDocument) -> str:
+    """Return a task's line without its id and folder."""
+    lines = (await _told()).splitlines()
+    return next(line for line in lines if task.id in line).partition(" | id: ")[0]
+
+
+async def test_a_task_says_what_holds_it_up() -> None:
+    soon = datetime.now(UTC) + timedelta(minutes=1)
+    asks = await _gaias("Asks", due={"on": "2027-01-04"})
+    await ask_question(
+        AgentConfigurableView(
+            execution_mode="background",
+            task_run_id="run",
+            active_task_id=asks.id,
+            conversation_id=await talking.open_chat(ME, asks.id),
+            user_id=ME,
+        ),
+        ME,
+        "Window or aisle?",
+        about="the seat",
+        choices=("Window", "Aisle"),
+    )
+    assert (
+        await _line_of(asks)
+        == '  "Asks" | waits for the user\'s answer to your question | due 2027-01-04'
+    )
+    runs = await _gaias("Runs", triggers=[{"kind": "at", "run_at": soon.isoformat()}])
+    assert await start_due(soon) == 1
+    (run,) = await task_run_repository.page(ME, runs.id, limit=5, before=None)
+    assert await begin(run.id, soon) is not None
+    assert await _line_of(runs) == '  "Runs" | running now'
+    off = await _gaias("Off")
+    await writing.update_task(ME, off.id, TaskUpdateRequest(is_paused=True), "UTC")
+    assert await _line_of(off) == '  "Off" | paused'
+
+
+async def test_what_gaia_read_of_a_mail_thread_is_on_its_tasks_line() -> None:
+    thread = await make_task(
+        ME,
+        TaskCreateRequest(title="Flat viewing", assignee=TaskAssignee.GAIA),
+        "UTC",
+        TaskExtras(flags=[TaskFlag.ACTION_NEEDED, TaskFlag.NEEDS_REPLY]),
+    )
+    assert await _line_of(thread) == '  "Flat viewing" | on_demand | action_needed, needs_reply'
 
 
 async def test_a_finished_task_is_told_no_more() -> None:

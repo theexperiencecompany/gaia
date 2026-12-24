@@ -3,6 +3,7 @@
 from fastapi import APIRouter, HTTPException
 
 from app.constants.log_tags import LogTag
+from app.schemas.errors import error_responses
 from app.schemas.integrations.responses import CommunityListResponse
 from app.services.integrations.community_service import (
     list_community_integrations as list_community,
@@ -12,7 +13,7 @@ from shared.py.wide_events import log
 router = APIRouter()
 
 
-@router.get("", response_model=CommunityListResponse)
+@router.get("", responses=error_responses({500: "Failed to fetch community integrations"}))
 async def list_community_integrations(
     sort: str = "popular",
     category: str = "all",

@@ -307,6 +307,7 @@ async def test_a_settled_turn_asks_for_a_history_fold_and_never_plans_one_itself
     await send(rt, user("u0"))
     await run(rt)
     assert rt.effects.folds == [(CONVERSATION, USER)]
+    assert rt.effects.remembered == [(CONVERSATION, USER)]
     assert rt.runner.fold_plans == [_FOLD]
 
 
@@ -349,6 +350,7 @@ async def test_a_history_fold_with_nothing_arrived_asks_for_no_further_fold() ->
     await step.fold_history(rt.ports, CONVERSATION, USER)
     assert [plan for _, plan in rt.runner.applied] == [_FOLD]
     assert rt.effects.folds == []
+    assert rt.effects.remembered == []
 
 
 async def test_a_history_fold_whose_step_is_taken_over_ends_quietly() -> None:
