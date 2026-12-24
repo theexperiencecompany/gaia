@@ -55,6 +55,11 @@ class PageFit:
         #: The size each page is held at right now.
         self._fitted: dict[str, Viewport] = {}
 
+    @property
+    def user_holds(self) -> bool:
+        """Whether the user, not GAIA, holds the browser now."""
+        return self._user_holds
+
     async def give_to_user(self) -> None:
         """Let the user hold the browser: every size already asked for is applied."""
         async with self._changing:

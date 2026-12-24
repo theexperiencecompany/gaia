@@ -122,6 +122,8 @@ class PendingInput:
         #: None once the viewer has left: what it did before it left comes first.
         self._steps: deque[ViewerInput | None] = deque()
         self._added = asyncio.Event()
+        #: The viewer has gone; nothing is added after.
+        self.left = False
 
     def __len__(self) -> int:
         return len(self._steps)
@@ -137,6 +139,7 @@ class PendingInput:
 
     def leave(self) -> None:
         """Mark the end of the viewer's input."""
+        self.left = True
         self._steps.append(None)
         self._added.set()
 

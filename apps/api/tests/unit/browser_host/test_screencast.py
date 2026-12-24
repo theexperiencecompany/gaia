@@ -1260,3 +1260,35 @@ async def test_a_page_given_back_to_gaia_is_no_longer_held_and_shows_its_scrollb
     assert run.mux.params_for("Emulation.setScrollbarsHidden")[-1] == {"hidden": False}
     run.viewer.leave()
     await run.finish()
+
+
+@pytest.mark.parametrize("taken_back", [True, False])
+async def test_input_a_viewer_left_queued_is_dropped_only_once_gaia_has_the_browser_back(
+    monkeypatch: pytest.MonkeyPatch, taken_back: bool
+) -> None:
+    """A busy page's backlog could land on the page after the hand-off settled and GAIA resumed."""
+    run = _Run()
+    page_free = asyncio.Event()
+    answer = run.mux.send_raw
+
+    async def _busy(method: str, params: Any = None, session_id: Any = None) -> dict[str, Any]:
+        reply = await answer(method, params, session_id)
+        if method == "Input.dispatchMouseEvent":
+            await page_free.wait()
+        return reply
+
+    monkeypatch.setattr(run.mux, "send_raw", _busy)
+    await run.session.fit.give_to_user()
+    await run.start()
+    run.viewer.say(type="mouse", event="mousePressed", x=5, y=6)
+    run.viewer.say(type="text", text="late")
+    await _settle()
+
+    run.viewer.leave()
+    await _settle()
+    if taken_back:
+        await run.session.fit.give_to_agent()
+    page_free.set()
+    await run.finish()
+
+    assert ("Input.insertText" in run.mux.methods) is not taken_back

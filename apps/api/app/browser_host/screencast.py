@@ -488,6 +488,14 @@ async def _start_screencast(
     await cdp_call(mux, "Page.startScreencast", params, session_id=page_session)
 
 
+async def _next_frame(frames: asyncio.Queue[_Frame], within: float | None) -> _Frame | None:
+    """Return the next frame, or None when none comes in time; within None waits for good."""
+    try:
+        return await asyncio.wait_for(frames.get(), within)
+    except TimeoutError:
+        return None
+
+
 async def _send_frames(
     client_ws: WebSocket,
     session: HostSession,
@@ -507,12 +515,7 @@ async def _send_frames(
         # Before the frame is taken, so the one sent is the newest there is by then.
         await viewer.ready()
         settling = doubted is not None or (moving and _finer_screen(session, stream) is not None)
-        try:
-            frame: _Frame | None = await asyncio.wait_for(
-                frames.get(), stream.rests_after if settling else None
-            )
-        except TimeoutError:
-            frame = None
+        frame = await _next_frame(frames, stream.rests_after if settling else None)
         if frame is not None and frame.in_doubt:
             doubted = frame
             continue
@@ -629,7 +632,7 @@ async def _take_input(
     try:
         await asyncio.wait((applying, reading), return_when=asyncio.FIRST_COMPLETED)
         if not applying.done():
-            # What the viewer did before leaving still reaches the page.
+            # What the viewer did before leaving still reaches the page, unless GAIA has it back.
             pending.leave()
         await applying
         await reading
@@ -660,8 +663,13 @@ async def _read_viewer(client_ws: WebSocket, viewer: _Viewer, pending: PendingIn
 async def _apply_input(
     session: HostSession, stream: _Stream, viewer: _Viewer, pending: PendingInput
 ) -> None:
+    was_held = False
     while (message := await pending.take()) is not None:
         async with stream.page_free:
+            held = session.fit.user_holds
+            if pending.left and was_held and not held:
+                return
+            was_held = held
             await _apply(session, stream, viewer, message)
 
 
