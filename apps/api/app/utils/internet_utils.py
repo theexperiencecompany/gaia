@@ -216,6 +216,7 @@ async def _fetch_following_redirects(
         transport=checked_transport(), timeout=_REQUEST_TIMEOUT, follow_redirects=False
     ) as client:
         for _ in range(_MAX_REDIRECTS + 1):
+            # checked_transport dials only public addresses.
             response = await client.get(current_url)  # NOSONAR pythonsecurity:S5144
             if not response.is_redirect:
                 return response
