@@ -13,11 +13,13 @@ import { Text } from "@/components/card-kit/elements";
 import { Sheet } from "@/components/card-kit/sheet";
 import { GaiaNote } from "@/features/mascot/notes/GaiaNote";
 import { useConnectInPlace } from "../hooks/useConnectInPlace";
-import { useIntegrations } from "../hooks/useIntegrations";
+import { type ConnectOptions, useIntegrations } from "../hooks/useIntegrations";
 import { canConnect, problemOf } from "../integration-state";
+import { IntegrationAccounts } from "./IntegrationAccounts";
 import { IntegrationIcon } from "./IntegrationIcon";
 import { IntegrationTools } from "./IntegrationTools";
 import { KeyField } from "./KeyField";
+import { RemoveIntegration } from "./RemoveIntegration";
 
 interface IntegrationSheetProps {
   /** The one asked for; undefined when the user's list does not hold it. */
@@ -35,7 +37,11 @@ export function IntegrationSheet({
   return (
     <Sheet title={integration?.name ?? ""} isOpen={isOpen} onClose={onClose}>
       {integration ? (
-        <Details key={integration.id} integration={integration} />
+        <Details
+          key={integration.id}
+          integration={integration}
+          onRemoved={onClose}
+        />
       ) : (
         <GaiaNote
           testID="integration-missing"
@@ -64,17 +70,25 @@ function StatusChip({ integration }: { integration: MyIntegrationItem }) {
   );
 }
 
-function Details({ integration }: { integration: MyIntegrationItem }) {
+interface DetailsProps {
+  integration: MyIntegrationItem;
+  onRemoved: () => void;
+}
+
+function Details({ integration, onRemoved }: DetailsProps) {
   const { id, name, description, category, iconUrl, creator } = integration;
   const state = integrationConnectionState(integration.status);
   const { connectIntegration } = useIntegrations();
   const { connect, isConnecting, needsKey, failure } = useConnectInPlace(
     name,
-    (bearerToken: string | undefined) =>
-      connectIntegration(id, { bearerToken }),
+    (options: ConnectOptions) => connectIntegration(id, options),
   );
   const [asksForKey, setAsksForKey] = useState(usesBearerAuth(integration));
   if (needsKey && !asksForKey) setAsksForKey(true);
+  const isStarted = state !== "disconnected";
+  const hasAccounts =
+    integration.managedBy === "composio" &&
+    (state === "connected" || state === "expired");
   return (
     <View testID="integration-details" className="gap-6">
       <View className="gap-3">
@@ -106,20 +120,29 @@ function Details({ integration }: { integration: MyIntegrationItem }) {
             label={CONNECT_ACTION_LABEL[state]}
             isConnecting={isConnecting}
             failure={failure}
-            onSubmit={connect}
+            onSubmit={(bearerToken) => connect({ bearerToken })}
           />
         ) : (
-          <View className="gap-3">
-            <Button isPending={isConnecting} onPress={() => connect(undefined)}>
-              <Text>{CONNECT_ACTION_LABEL[state]}</Text>
-            </Button>
-            {failure ? (
-              <Text className="text-sm text-danger">{failure}</Text>
-            ) : null}
-          </View>
+          <Button isPending={isConnecting} onPress={() => connect({})}>
+            <Text>{CONNECT_ACTION_LABEL[state]}</Text>
+          </Button>
         )
       ) : null}
+      {failure && !asksForKey ? (
+        <Text className="text-sm text-danger">{failure}</Text>
+      ) : null}
+      {hasAccounts ? (
+        <IntegrationAccounts
+          integrationId={id}
+          name={name}
+          isConnecting={isConnecting}
+          onConnect={(accountId) => connect({ accountId })}
+        />
+      ) : null}
       <IntegrationTools integration={integration} />
+      {isStarted && integration.managedBy !== "internal" ? (
+        <RemoveIntegration integration={integration} onRemoved={onRemoved} />
+      ) : null}
     </View>
   );
 }

@@ -129,6 +129,8 @@ export const AppState = {
 export const sendAppTo = (state: "active" | "background") => {
   for (const tell of appListeners) tell(state);
 };
+/** Asks nothing by itself; a test answers by spying on it. */
+export const Alert = { alert: () => undefined };
 export const AccessibilityInfo = {
   announceForAccessibility: () => undefined,
   isReduceTransparencyEnabled: async () => false,

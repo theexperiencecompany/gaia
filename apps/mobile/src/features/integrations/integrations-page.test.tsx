@@ -8,14 +8,21 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { Alert } from "react-native";
 import { beforeEach, expect, it, vi } from "vitest";
 import IntegrationsRoute from "@/app/integrations";
+import { ActionSheetHost } from "@/components/card-kit/show-actions";
 import { SidebarLinks } from "@/features/chat/components/chat/SidebarLinks";
 import { ApiError } from "@/lib/api";
 import { useSessionStore } from "@/lib/session";
 import { useParams, useRoute } from "../../../test/router";
 
-const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+const api = vi.hoisted(() => ({
+  get: vi.fn(),
+  post: vi.fn(),
+  patch: vi.fn(),
+  delete: vi.fn(),
+}));
 vi.mock("@/lib/api", async (actual) => ({
   ...(await actual<object>()),
   api,
@@ -49,12 +56,39 @@ const CATALOG = [
   item("Slack", { category: "communication", isFeatured: true }),
 ];
 
+const account = (id: string, over = {}) => ({
+  id,
+  displayName: `${id}@example.test`,
+  label: `${id}@example.test`,
+  nickname: null,
+  isPrimary: false,
+  status: "connected",
+  ...over,
+});
+const ACCOUNTS = [
+  account("work", { isPrimary: true }),
+  account("home"),
+  account("old", { status: "expired" }),
+];
+
+/** The person's answer to the system's question; returns what it asked. */
+function answerConfirm(answer: "Cancel" | "Disconnect" | "Remove") {
+  const asked: string[] = [];
+  vi.spyOn(Alert, "alert").mockImplementation((_title, message, buttons) => {
+    asked.push(message ?? "");
+    buttons?.find(({ text }) => text === answer)?.onPress?.();
+  });
+  return asked;
+}
+
 /** The server: the list, and the tools of whichever one is opened. */
 const serve = (integrations: MyIntegrationItem[]) =>
   api.get.mockImplementation(async (path: string) =>
     path.endsWith("/tools")
       ? { tools: [{ name: "ASANA_ADD_TASK", approval_key: "add" }] }
-      : { integrations },
+      : path.endsWith("/accounts")
+        ? { accounts: ACCOUNTS, maxAccounts: 5 }
+        : { integrations },
   );
 
 const connectRequests = () =>
@@ -70,6 +104,7 @@ function openPage() {
   return render(
     <QueryClientProvider client={client}>
       <IntegrationsRoute />
+      <ActionSheetHost />
     </QueryClientProvider>,
   );
 }
@@ -78,6 +113,8 @@ beforeEach(() => {
   useParams.setState({ id: undefined });
   api.get.mockReset();
   serve(CATALOG);
+  api.patch.mockReset().mockResolvedValue({ accounts: ACCOUNTS });
+  api.delete.mockReset().mockResolvedValue({});
   api.post.mockReset().mockResolvedValue({
     status: "connected",
     redirectUrl: null,
@@ -206,4 +243,95 @@ it("asks for a key the server only turned out to need on connecting", async () =
   fireEvent.click(within(details).getByText("Connect"));
   expect(await screen.findByLabelText("API key or token")).toBeTruthy();
   expect(screen.queryByText("bearer_required")).toBeNull();
+});
+
+it("disconnects only after a yes, then closes and reads the list again", async () => {
+  useParams.setState({ id: "gmail" });
+  openPage();
+  const details = await screen.findByTestId("integration-details");
+  const press = () => fireEvent.click(within(details).getByText("Disconnect"));
+
+  const asked = answerConfirm("Cancel");
+  press();
+  await waitFor(() => expect(asked[0]).toContain("disconnect Gmail"));
+  expect(api.delete).not.toHaveBeenCalled();
+
+  answerConfirm("Disconnect");
+  serve([item("Gmail")]);
+  press();
+  await waitFor(() =>
+    expect(screen.queryByTestId("integration-details")).toBeNull(),
+  );
+  expect(api.delete).toHaveBeenCalledWith("/integrations/gmail");
+  expect(await screen.findByLabelText("Connect Gmail")).toBeTruthy();
+});
+
+it("keeps the sheet open and says so when disconnecting fails", async () => {
+  useParams.setState({ id: "gmail" });
+  api.delete.mockRejectedValue(new ApiError("offline", 0));
+  openPage();
+  const details = await screen.findByTestId("integration-details");
+  answerConfirm("Disconnect");
+  fireEvent.click(within(details).getByText("Disconnect"));
+  expect(
+    await screen.findByText("Couldn't disconnect Gmail. Try again."),
+  ).toBeTruthy();
+});
+
+it("warns that removing an integration the person made deletes it", async () => {
+  serve([
+    item("Docs", {
+      source: "custom",
+      managedBy: "mcp",
+      createdBy: "ada",
+      status: "connected",
+    }),
+  ]);
+  useParams.setState({ id: "docs" });
+  openPage();
+  const details = await screen.findByTestId("integration-details");
+  const asked = answerConfirm("Cancel");
+  fireEvent.click(within(details).getByText("Remove"));
+  await waitFor(() => expect(asked[0]).toContain("permanently deletes"));
+});
+
+it("signs an expired account back in, not a new one", async () => {
+  useParams.setState({ id: "gmail" });
+  openPage();
+  fireEvent.click(await screen.findByTestId("account-old"));
+  const menu = within(screen.getByLabelText("Close menu"));
+  fireEvent.click(menu.getByText("Reconnect"));
+  await waitFor(() =>
+    expect(api.post).toHaveBeenCalledWith(
+      "/integrations/connect/gmail",
+      expect.objectContaining({ account_id: "old" }),
+    ),
+  );
+});
+
+it("renames an account, and disconnects just that one", async () => {
+  useParams.setState({ id: "gmail" });
+  openPage();
+  fireEvent.click(await screen.findByTestId("account-home"));
+  fireEvent.click(screen.getByText("Rename"));
+  fireEvent.change(screen.getByLabelText("Account name"), {
+    target: { value: "Home " },
+  });
+  fireEvent.click(screen.getByText("Save"));
+  await waitFor(() =>
+    expect(api.patch).toHaveBeenCalledWith(
+      "/integrations/gmail/accounts/home",
+      { nickname: "Home" },
+    ),
+  );
+
+  api.delete.mockResolvedValue({ accounts: ACCOUNTS.slice(0, 1) });
+  const asked = answerConfirm("Disconnect");
+  fireEvent.click(await screen.findByTestId("account-home"));
+  fireEvent.click(
+    within(screen.getByLabelText("Close menu")).getByText("Disconnect"),
+  );
+  await waitFor(() => expect(screen.queryByTestId("account-home")).toBeNull());
+  expect(asked[0]).toContain("home@example.test");
+  expect(api.delete).toHaveBeenCalledWith("/integrations/gmail/accounts/home");
 });
