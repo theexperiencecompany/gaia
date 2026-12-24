@@ -2,6 +2,7 @@
 
 import pytest
 
+from app.constants.triggers import GMAIL_EMAIL_SENT_TRIGGER_NAME, GMAIL_NEW_MESSAGE_TRIGGER_NAME
 from app.models.external_ref_models import ExternalRef, ExternalRefSource
 from app.models.trigger_subscription_models import ConditionOperator, SubscriptionCondition
 from app.services.tasks.ref_watch_spec import RefWatch, ref_watch
@@ -16,10 +17,12 @@ ON_THREAD = SubscriptionCondition(
 )
 
 
-def _watch() -> RefWatch:
-    watch = ref_watch(THREAD)
-    assert watch is not None
-    return watch
+def test_a_mail_thread_is_watched_both_ways_on_the_account_it_lives_in() -> None:
+    assert ref_watch(THREAD) == RefWatch(
+        conditions=(ON_THREAD,),
+        trigger_names=(GMAIL_NEW_MESSAGE_TRIGGER_NAME, GMAIL_EMAIL_SENT_TRIGGER_NAME),
+        account_id="acct_d5",
+    )
 
 
 @pytest.mark.parametrize(
