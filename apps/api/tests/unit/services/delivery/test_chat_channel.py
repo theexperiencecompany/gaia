@@ -304,3 +304,10 @@ class TestResolveProactiveTarget:
             assert await resolve_proactive_target(USER_ID) == Phone()
 
         phone.assert_awaited_once_with(USER_ID, datetime.now(UTC) - timedelta(days=30))
+
+    async def test_passing_over_the_phone_finds_the_first_chat_app(self, phone: AsyncMock) -> None:
+        phone.return_value = True
+        with patch.object(user_repository, "get", AsyncMock(return_value=_two_linked_user())):
+            picked = await resolve_proactive_target(USER_ID, skip_phone=True)
+
+        assert picked == ChatChannel(source=ConversationSource.SLACK, platform_user_id="sl-1")

@@ -251,6 +251,7 @@ async def test_a_send_is_tried_again_later_while_expo_is_away(
         await send_push({"job_try": job_try}, MESSAGE)
 
     assert retried.value.defer_score == wait * 1000
+    world.next_place.assert_not_awaited()
 
 
 async def test_the_last_failed_send_is_given_up_on_loudly(world: World) -> None:
@@ -266,6 +267,8 @@ async def test_the_last_failed_send_is_given_up_on_loudly(world: World) -> None:
         "[NOTIFICATION] push given up on", tries=5, error="Expo answered 503"
     )
     world.enqueue.assert_not_awaited()
+    # The phone is still in reach, but Expo is not: a reminder must not end in the inbox alone.
+    world.next_place.assert_awaited_once_with("n1", "u1", skip_phone=True)
 
 
 async def test_a_send_that_never_connected_says_what_stopped_it(world: World) -> None:

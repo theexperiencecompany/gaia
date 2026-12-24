@@ -23355,6 +23355,7 @@
         "type": "object"
       },
       "QrClaimResponse": {
+        "description": "The phone's own token and the account it is signed in to.",
         "properties": {
           "token": {
             "title": "Token",
@@ -23372,6 +23373,7 @@
         "type": "object"
       },
       "QrCreateResponse": {
+        "description": "A fresh sign-in code for the web to show, and how many seconds it lives.",
         "properties": {
           "code": {
             "title": "Code",
@@ -23390,6 +23392,7 @@
         "type": "object"
       },
       "QrDevice": {
+        "description": "One linked phone, as Settings lists it.",
         "properties": {
           "id": {
             "title": "Id",
@@ -23453,6 +23456,7 @@
         "type": "object"
       },
       "QrDevicesResponse": {
+        "description": "The user's linked phones.",
         "properties": {
           "devices": {
             "items": {
@@ -23469,6 +23473,7 @@
         "type": "object"
       },
       "QrUnlinkResponse": {
+        "description": "Whether the phone was unlinked.",
         "properties": {
           "ok": {
             "title": "Ok",
@@ -23482,6 +23487,7 @@
         "type": "object"
       },
       "QrUser": {
+        "description": "The account a code signs in to, as kept in Redis and returned to the phone.",
         "properties": {
           "email": {
             "title": "Email",

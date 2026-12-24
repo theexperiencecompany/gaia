@@ -10,7 +10,6 @@ from app.agents.core.graph_builder.checkpointer_manager import get_checkpointer_
 from app.constants.chat import ConversationSource
 from app.constants.error_codes import CONVERSATION_NOT_FOUND
 from app.constants.log_tags import LogTag
-from app.constants.notifications import PUSH_BADGE_TASK
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
 from app.db.unit_of_work import current_unit, unit_of_work
@@ -39,14 +38,13 @@ from app.models.conversation_models import (
 from app.models.user_models import AuthenticatedUser
 from app.services.analytics_service import capture
 from app.services.conversation.log import Accepted, accept, deliver_appended
+from app.services.conversation.phone_ring import refresh_badge
 from app.services.conversation.ports import Appended, RuntimePorts
 from app.services.conversation.screen_patches import ScreenTracker
 from app.services.conversation.shown_links import shown_items
 from app.services.links.service import revoke_conversation_links
 from app.services.storage import JuiceFSUnavailable, delete_session_dir
 from app.utils.errors import AppError
-from app.utils.redis_utils import RedisPoolManager
-from app.workers.queue import enqueue_worker_job
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.chat import (
     ChatConversationCreated,
@@ -473,7 +471,7 @@ async def mark_conversation_as_read(
     if not user_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authenticated")
     if await conversation_repository.mark_read(conversation_id, user_id=user_id):
-        await enqueue_worker_job(await RedisPoolManager.get_pool(), PUSH_BADGE_TASK, user_id)
+        await refresh_badge(user_id)
     return ConversationActionResponse(
         message="Conversation marked as read",
         conversation_id=conversation_id,

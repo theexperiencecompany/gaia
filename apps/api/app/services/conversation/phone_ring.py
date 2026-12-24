@@ -1,4 +1,4 @@
-"""Ring the user's phone for news in a chat of GAIA's own apps, unless they read it first.
+"""Ring the user's phone for news in a chat of GAIA's own apps, unless they read it first, and count what is unread.
 
 The chat is where the news is, so a phone rings only for what is still unread a few seconds
 later: someone looking at the chat on any device has read it by then.
@@ -9,6 +9,7 @@ from redis.exceptions import RedisError
 from app.constants.log_tags import LogTag
 from app.constants.notifications import (
     PHONE_RING_DELAY,
+    PUSH_BADGE_TASK,
     RING_FOR_APPROVAL_TASK,
     RING_FOR_REPLY_TASK,
 )
@@ -48,6 +49,18 @@ async def ring_for_approval(conversation_id: str, approval_id: str, tell: Tell) 
         RING_FOR_APPROVAL_TASK,
         ApprovalRing(approval_id=approval_id, conversation_id=conversation_id, tell=tell),
     )
+
+
+async def refresh_badge(user_id: str) -> None:
+    """Queue the app icon's new count; a queue that is away leaves an old count, never an unread chat."""
+    try:
+        await enqueue_worker_job(await RedisPoolManager.get_pool(), PUSH_BADGE_TASK, user_id)
+    except (RedisError, OSError) as error:
+        log.error(
+            f"{LogTag.NOTIFICATION} the app icon keeps an old count",
+            user_id=user_id,
+            error=str(error),
+        )
 
 
 async def _schedule(task: str, ring: ReplyRing | ApprovalRing) -> None:

@@ -17184,20 +17184,29 @@ export interface components {
             os_version?: string | null;
             platform: components["schemas"]["PlatformType"];
         };
-        /** QrClaimResponse */
+        /**
+         * QrClaimResponse
+         * @description The phone's own token and the account it is signed in to.
+         */
         QrClaimResponse: {
             /** Token */
             token: string;
             user: components["schemas"]["QrUser"];
         };
-        /** QrCreateResponse */
+        /**
+         * QrCreateResponse
+         * @description A fresh sign-in code for the web to show, and how many seconds it lives.
+         */
         QrCreateResponse: {
             /** Code */
             code: string;
             /** Expires In */
             expires_in: number;
         };
-        /** QrDevice */
+        /**
+         * QrDevice
+         * @description One linked phone, as Settings lists it.
+         */
         QrDevice: {
             /** Id */
             id: string;
@@ -17217,17 +17226,26 @@ export interface components {
             /** Platform */
             platform: string;
         };
-        /** QrDevicesResponse */
+        /**
+         * QrDevicesResponse
+         * @description The user's linked phones.
+         */
         QrDevicesResponse: {
             /** Devices */
             devices: components["schemas"]["QrDevice"][];
         };
-        /** QrUnlinkResponse */
+        /**
+         * QrUnlinkResponse
+         * @description Whether the phone was unlinked.
+         */
         QrUnlinkResponse: {
             /** Ok */
             ok: boolean;
         };
-        /** QrUser */
+        /**
+         * QrUser
+         * @description The account a code signs in to, as kept in Redis and returned to the phone.
+         */
         QrUser: {
             /** Email */
             email: string;
