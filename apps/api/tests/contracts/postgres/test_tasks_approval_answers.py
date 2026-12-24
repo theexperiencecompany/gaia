@@ -75,7 +75,7 @@ async def test_a_yes_is_kept_once_with_its_ticket_for_the_chat_that_asked(
     world: World, counted: MagicMock
 ) -> None:
     task = await world.make()
-    card = _card(task)
+    card = _card(task, answered="Aisle please")
 
     for _ in range(2):
         await resume_task_after_approval(card, YES)
@@ -84,6 +84,7 @@ async def test_a_yes_is_kept_once_with_its_ticket_for_the_chat_that_asked(
         "note": approval_ticket(card, YES),
         "conversation_id": CHAT,
         "approved": "Send Sam the quote",
+        "answered": "Aisle please",
     }
     assert await _kept(world, task) == [("approval:ap_1", said)]
     counted.assert_called_once_with(
@@ -113,7 +114,7 @@ async def test_a_no_is_kept_in_the_users_words_for_the_chat_that_asked(
 
     await tell_task_no(_card(task, feedback=feedback), outcome)
 
-    said = {"note": note, "conversation_id": CHAT, "approved": None}
+    said = {"note": note, "conversation_id": CHAT, "approved": None, "answered": None}
     assert await _kept(world, task) == [("approval:ap_1", said)]
 
 
