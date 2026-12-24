@@ -27,9 +27,13 @@ from app.agents.tools.task_tools import (
     start_task_when,
     update_task,
 )
+from app.constants.tasks import TaskAssignee, TaskDocumentKind
 from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.repositories.tasks import TaskRepository, task_repository
+from app.models.task_models import TaskExtras
+from app.schemas.tasks import TaskCreateRequest
 from app.services.tasks import threads
+from app.services.tasks.making import make_task
 from app.services.tasks.reading import get_task as get_task_on_page
 
 CHAT = "6812f0b3c9a14e2b7d5a9c01"
@@ -165,32 +169,67 @@ async def test_a_tick_a_removal_and_a_new_line_in_one_step_do_not_undo_each_othe
     assert kept == {"Tick me": True, "Leave me": False, "Add me": False}
 
 
-async def _notes_of(task_id: object) -> dict[str, str]:
+async def _seen_on_the_page(task_id: object) -> tuple[str | None, list[str]]:
+    """Return a task's own line of text and GAIA's files about it, as the page gets them."""
     task = await get_task_on_page(ME, str(task_id))
-    return {note.kind.value: note.body for note in task.notes}
+    return task.body, [note.kind.value for note in task.notes]
 
 
 @pytest.mark.usefixtures("world")
 @pytest.mark.parametrize(
     ("said", "kept"),
     [
-        ({"notes": "Room B14-Ost, 40 slides at most"}, "Room B14-Ost, 40 slides at most"),
-        ({"done_when": ["The slides are sent"]}, "- The slides are sent"),
-        ({"evidence": "Priya says so"}, "Priya says so"),
+        ({"notes": "Room B14, 40 slides at most"}, "Room B14, 40 slides at most"),
+        (
+            {"details": "Bring the laptop", "notes": " Room B14 "},
+            "Bring the laptop\n\nRoom B14",
+        ),
+        (
+            {"done_when": ["The slides are sent", " "], "evidence": "Priya says so"},
+            "Done when: The slides are sent\n\nEvidence: Priya says so",
+        ),
+        ({}, None),
+        ({"details": "Thesis defence.", "notes": " "}, None),
     ],
+    ids=["a note", "beside its details", "what makes it done", "nothing", "only its title again"],
 )
-async def test_what_they_ask_to_keep_with_their_own_to_do_is_kept(
-    said: dict[str, object], kept: str
+async def test_what_they_ask_to_keep_with_their_own_to_do_is_where_they_see_it(
+    said: dict[str, object], kept: str | None
 ) -> None:
-    """Regression: the tool threw it away and answered "Created.", so GAIA said the note was saved."""
+    """Regression: the note was dropped, then kept in a file the page never shows on their own to-do."""
     made = await _says(create_task, who="user", title="Thesis defence", **said)
-    notes = await _notes_of(at(made, "task", "id"))
-    assert kept in notes["canvas"]
-    # GAIA can find it again too: what it reads back names the file.
-    assert "canvas.md" in json.dumps(await _says(get_task, task_id=at(made, "task", "id")))
+    assert await _seen_on_the_page(at(made, "task", "id")) == (kept, [])
+    # The answer shows it where it is, and names no file to go looking in.
+    shown = at(made, "task")
+    assert isinstance(shown, dict)
+    assert shown.get("details") == kept
+    assert not {"notes", "folder"} & shown.keys()
 
 
 @pytest.mark.usefixtures("world")
-async def test_a_to_do_of_theirs_with_nothing_to_keep_has_no_notes() -> None:
-    made = await _says(create_task, who="user", title="Buy milk")
-    assert await _notes_of(at(made, "task", "id")) == {}
+async def test_a_note_for_a_to_do_they_already_have_is_not_lost_without_a_word() -> None:
+    first = await _says(create_task, who="user", title="Thesis defence", details="Room B14")
+    again = await _says(create_task, who="user", title="thesis defence", notes="Room B14")
+    assert again["result"] == "They already have this one; nothing was added."
+    more = await _says(create_task, who="user", title="Thesis defence", notes="40 slides at most")
+    assert "Its note was not kept: add it to its details with update_task" in str(more["result"])
+    assert at(first, "task", "id") == at(again, "task", "id") == at(more, "task", "id")
+
+
+async def test_a_task_gaia_hands_over_keeps_its_notes_in_sight(world: World) -> None:
+    notes = {TaskDocumentKind.CANVAS: "Case number 4411"}
+    task = await make_task(
+        ME,
+        TaskCreateRequest(title="Visa", assignee=TaskAssignee.GAIA),
+        world.zone,
+        TaskExtras(notes=notes),
+    )
+    before = at(await _says(get_task, task_id=task.id), "task")
+    await _says(update_task, task_id=task.id, who="user")
+    assert await _seen_on_the_page(task.id) == (None, ["canvas"])
+    after = at(await _says(get_task, task_id=task.id), "task")
+    assert isinstance(before, dict) and isinstance(after, dict)
+    assert after["assignee"] == "user"
+    assert (after["notes"], after["folder"]) == (before["notes"], before["folder"])
+    assert after["notes"] == ["canvas.md"]
+    assert str(after["folder"]).startswith("/workspace/gaia-tasks/visa-")

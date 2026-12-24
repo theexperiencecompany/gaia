@@ -14,7 +14,7 @@ from enum import StrEnum
 import re
 
 from app.constants.task_work import CANVAS_SECTIONS, OBSERVATIONS_MAX_CHARS
-from app.constants.tasks import TaskDocumentKind
+from app.constants.tasks import TaskAssignee, TaskDocumentKind
 from app.db.repositories.tasks import task_repository
 from app.models.task_models import TaskDocument, TaskNote
 from app.services.canvas_markdown import (
@@ -62,6 +62,12 @@ WRITABLE_FILES = (
 NOT_A_NOTES_FILE = (
     "Error: {rel} is not an editable notes file. Only "
     f"{', '.join(WRITABLE_FILES)} under /workspace/{GAIA_TASKS_DIRNAME}/<task>/ can be edited."
+)
+
+
+OWN_TASKS_NOTE = (
+    "the user's own task keeps its note in its details, where they see it: read those with "
+    "get_task and change them with update_task"
 )
 
 
@@ -127,6 +133,8 @@ async def resolve(rel: str, user_id: str) -> GaiaTaskPath | None:
     filename = GaiaTaskFile(parts[2])
     notes = {note.kind: note for note in await task_repository.notes(task.id)}
     kind = _KINDS.get(filename)
+    if kind is not None and kind not in notes and task.assignee is TaskAssignee.USER:
+        raise GaiaTaskPathError(OWN_TASKS_NOTE)
     return TaskFile(task=task, filename=filename, note=notes.get(kind) if kind else None)
 
 
@@ -184,6 +192,8 @@ def write_refusal(ref: GaiaTaskPath) -> str | None:
             f"Error: {ref.filename.value} is system-written. Only "
             f"{', '.join(WRITABLE_FILES)} are editable under {GAIA_TASKS_DIRNAME}/."
         )
+    if ref.task.assignee is TaskAssignee.USER:
+        return f"Error: {OWN_TASKS_NOTE}"
     return None
 
 
@@ -276,7 +286,9 @@ async def write_file(ref: GaiaTaskPath, writer: NoteWriter, content: str) -> str
     kind = _KINDS[ref.filename]
     if await replace_note(writer.user_id, ref.task.id, ref.note, kind, content):
         return None
+    # pragma: no mutate start — the path was resolved for this user, so the id alone finds the same task
     if await task_repository.get(ref.task.id, user_id=writer.user_id) is None:
+        # pragma: no mutate end
         return f"Error: the task {ref.task.id} no longer exists."
     raise NoteConflictError(ref.task.id)
 
