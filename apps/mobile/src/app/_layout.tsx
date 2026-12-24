@@ -26,6 +26,7 @@ import { Toaster } from "sonner-native";
 import { ActionSheetHost } from "@/components/card-kit/show-actions";
 import { restoreSession, verifySession } from "@/features/auth/auth-store";
 import { settleSignOuts } from "@/features/auth/owed-sign-outs";
+import { noteTouch, SelfUpdate } from "@/features/updates/SelfUpdate";
 import { queryClient } from "@/lib/query-client";
 import { useSessionStore } from "@/lib/session";
 import { colors } from "@/ui/theme";
@@ -86,7 +87,10 @@ export default function RootLayout() {
   if (!fontsLoaded) return null;
 
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
+    <GestureHandlerRootView
+      style={{ flex: 1, backgroundColor: colors.bg }}
+      onStartShouldSetResponderCapture={noteTouch}
+    >
       <SafeAreaProvider>
         <QueryClientProvider client={queryClient}>
           <HeroUINativeProviderRaw config={HEROUI}>
@@ -120,6 +124,7 @@ export default function RootLayout() {
             <StatusBar style="light" />
             <ActionSheetHost />
             <Toaster theme="dark" position="top-center" />
+            <SelfUpdate />
           </HeroUINativeProviderRaw>
         </QueryClientProvider>
       </SafeAreaProvider>
