@@ -6,8 +6,8 @@ from app.models.task_models import TaskWatch
 from app.services.tasks.watching.judging import Verdict, judge
 from app.services.tasks.watching.sources import Item, Seen
 
-UNDER_100 = {"direction": "below", "value": 100}
-OVER_100 = {"direction": "above", "value": 100}
+UNDER_100: dict[str, object] = {"direction": "below", "value": 100}
+OVER_100: dict[str, object] = {"direction": "above", "value": 100}
 
 
 def _watch(template: str, condition: dict[str, object] | None = None, **more: object) -> TaskWatch:
@@ -93,7 +93,7 @@ def test_a_page_has_to_say_it_twice(watch: TaskWatch, now: str, sure: bool) -> N
 
 @pytest.mark.parametrize(("now", "is_final"), [("LANDED ", True), ("Boarding", False)])
 def test_the_last_state_there_is_is_told_and_ends_it(now: str, is_final: bool) -> None:
-    ends = {"target": "Boarding", "final_states": ["cancelled", "landed"]}
+    ends: dict[str, object] = {"target": "Boarding", "final_states": ["cancelled", "landed"]}
     said = judge(_watch("state", ends, last_value="Open"), Seen(value=now), ())
     assert (said.told, said.is_final) == (f"Desk: {now} (was Open)", is_final)
 
