@@ -1,10 +1,10 @@
 import bundleAnalyzer from "@next/bundle-analyzer";
 import createMDX from "@next/mdx";
 import { withSentryConfig } from "@sentry/nextjs";
-import fs from "fs";
+import fs from "node:fs";
 import createNextIntlPlugin from "next-intl/plugin";
-import path from "path";
-import { fileURLToPath } from "url";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   expandCanonicalRedirects,
   RETIRED_PAGE_PAIRS,

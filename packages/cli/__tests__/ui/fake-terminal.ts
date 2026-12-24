@@ -17,8 +17,9 @@ export function fakeTerminal(columns: number, rows: number) {
   return { stream, written: (): string => written };
 }
 
-/** A keyboard that never types: enough for components that listen for keys (raw mode). */
+/** A keyboard the test types on: enough for components that listen for keys (raw mode). */
 function fakeKeyboard() {
+  const typed: string[] = [];
   const keyboard = Object.assign(new EventEmitter(), {
     isTTY: true,
     setRawMode: () => keyboard,
@@ -27,9 +28,13 @@ function fakeKeyboard() {
     unref: () => keyboard,
     resume: () => keyboard,
     pause: () => keyboard,
-    read: (): null => null,
+    read: (): string | null => typed.shift() ?? null,
   });
-  return keyboard;
+  const type = (keys: string): void => {
+    typed.push(keys);
+    keyboard.emit("readable");
+  };
+  return { keyboard, type };
 }
 
 /** Render to a fake terminal of this size. */
@@ -40,13 +45,14 @@ export function renderOn(
   options: { debug?: boolean } = {},
 ) {
   const terminal = fakeTerminal(columns, rows);
+  const { keyboard, type } = fakeKeyboard();
   const app = render(element, {
     stdout: terminal.stream as unknown as NodeJS.WriteStream,
-    stdin: fakeKeyboard() as unknown as NodeJS.ReadStream,
+    stdin: keyboard as unknown as NodeJS.ReadStream,
     patchConsole: false,
     debug: options.debug,
   });
-  return { ...terminal, app };
+  return { ...terminal, app, type };
 }
 
 /** Let React commit and Ink draw. */
