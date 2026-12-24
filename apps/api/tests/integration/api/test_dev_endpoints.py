@@ -1,5 +1,6 @@
 """Integration tests for the dev-only identity + seeding layer."""
 
+from collections.abc import Iterator
 from contextlib import asynccontextmanager, contextmanager
 from datetime import timedelta
 import io
@@ -17,13 +18,16 @@ import pytest
 from app.api.v1.endpoints.dev import run_briefing_now, seed_dev_user_data
 from app.constants.auth import DEV_USER_MISSING_HINT
 from app.constants.briefing import BriefingKind, BriefingRunOutcome
+from app.constants.mascot import MascotEyeStyle, MascotSkin
 from app.constants.payments import DEV_PRO_PRODUCT_ID, DEV_PRO_TERM_DAYS
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.projects import project_repository
 from app.db.repositories.subscriptions import subscription_repository
 from app.db.repositories.todos import todo_repository
+from app.db.repositories.user_mascots import user_mascot_repository
 from app.db.repositories.users import user_repository
 from app.models.files_models import FileDocument
+from app.models.mascot_models import Mascot
 from app.models.payment_models import SubscriptionStatus
 from app.models.user_models import AuthenticatedUser, UserDocument
 from app.schemas.dev_schemas import (
@@ -376,6 +380,32 @@ class TestDevRouterMounting:
 
 @pytest.mark.integration
 class TestDevServiceLogic:
+    @pytest.fixture(autouse=True)
+    def saved_mascot(self) -> Iterator[AsyncMock]:
+        """Stand in for the user_mascots table, empty; yields what the seed saves."""
+        with (
+            patch.object(user_mascot_repository, "get", AsyncMock(return_value=None)),
+            patch.object(user_mascot_repository, "save", AsyncMock()) as save,
+        ):
+            yield save
+
+    async def test_a_seeded_user_has_met_their_gaia(self, saved_mascot: AsyncMock):
+        user = UserDocument.model_validate({"id": str(new_object_id()), "email": DEV_EMAIL})
+        with (
+            patch.object(user_repository, "get_by_email", AsyncMock(return_value=user)),
+            patch.object(user_repository, "complete_onboarding", AsyncMock()),
+            patch.object(dev_service, "seed_dev_postmarks", AsyncMock()),
+            patch.object(dev_service, "seed_dev_editions", AsyncMock()),
+        ):
+            await dev_service.seed_dev_data(
+                SeedDevDataRequest(email=DEV_EMAIL, todos=0, conversations=0)
+            )
+
+        saved_mascot.assert_awaited_once_with(
+            user.id,
+            Mascot(name="GAIA", skin=MascotSkin.GAIA, eye_style=MascotEyeStyle.SMOOTH),
+        )
+
     async def test_mint_is_idempotent(self):
         """Repeated mints return the same user id (find-or-create delegated)."""
         from app.services import dev_service

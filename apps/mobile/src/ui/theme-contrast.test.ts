@@ -66,6 +66,12 @@ const WORDS: [string, string[]][] = [
 ];
 
 describe.each(THEMES)("words on the phone are readable in %s", (theme) => {
+  it("under the light that passes over them while GAIA works", () => {
+    const page = seen("color-page", theme);
+    const words = seen("color-sweep", theme, seen("color-ink-strong", theme));
+    expect(contrastRatio(words, page)).toBeGreaterThanOrEqual(4.5);
+  });
+
   it.each(WORDS)("%s on %j reaches 4.5:1", (words, layers) => {
     const ground = layers.reduce<string | undefined>(
       (under, layer) => seen(layer, theme, under),

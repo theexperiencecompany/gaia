@@ -43,6 +43,9 @@ export { notificationsApi, openUrl, useConfirm } from "./notifications";
 export { DraftEditor, useWorkflowEditor } from "./workflows";
 export { toast, useIntegrations };
 
+/** The message box asks for approvals, one at a time; their cards only say more about them. */
+export const isAskedAtMessageBox: boolean = true;
+
 export const calendarApi = {
   deleteEventByAgent: async (
     event: EventDeleteRequest,

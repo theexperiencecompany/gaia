@@ -2,7 +2,11 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
-import { SafeAreaInsetsContext } from "react-native-safe-area-context";
+import {
+  SafeAreaFrameContext,
+  SafeAreaInsetsContext,
+  useSafeAreaFrame,
+} from "react-native-safe-area-context";
 import { SafeAreaView } from "@/components/safe-area-view";
 import { answering } from "@/features/billing/dev/preview-client";
 import { PLAN_STATES } from "@/features/billing/dev/states";
@@ -19,6 +23,7 @@ import {
   type Rehearsal,
   RehearsalContext,
 } from "@/features/onboarding/rehearsal";
+import { DEV_SCREENS } from "@/lib/constants";
 import { fonts, themedStyles } from "@/ui/theme";
 
 /** Lets the screen finish arriving before anything asks for the keyboard. */
@@ -62,9 +67,10 @@ function Preview({ preview, onLeave }: PreviewProps) {
   const rehearsal = useRehearsal(preview);
   const ports = useFakePorts(preview, onLeave);
   const [selling] = useState(() => answering(PLAN_STATES.offer));
+  const frame = useSafeAreaFrame();
   const flow = (
     <RehearsalContext.Provider value={rehearsal}>
-      <OnboardingFlow ports={ports} />
+      <OnboardingFlow ports={ports} startsDressing={preview.isDressing} />
     </RehearsalContext.Provider>
   );
   if (preview.sells)
@@ -73,7 +79,11 @@ function Preview({ preview, onLeave }: PreviewProps) {
   return (
     <View style={styles.shorter}>
       <SafeAreaInsetsContext.Provider value={SHORT_PHONE_INSETS}>
-        <View style={{ height: preview.height }}>{flow}</View>
+        <SafeAreaFrameContext.Provider
+          value={{ ...frame, height: preview.height }}
+        >
+          <View style={{ height: preview.height }}>{flow}</View>
+        </SafeAreaFrameContext.Provider>
       </SafeAreaInsetsContext.Provider>
     </View>
   );
@@ -90,24 +100,24 @@ function ArrivedPreview(props: PreviewProps) {
 
 /**
  * Every onboarding screen on made-up data, with no server and no account.
- * `?screen=` opens one, and `&frames=1` counts its frames; without it, the list. Sign out in its menu leaves a preview.
+ * `?step=` opens one, and `&frames=1` counts its frames; without it, the list. Sign out in its menu leaves a preview.
  */
 export default function OnboardingPreviews() {
   const styles = useStyles();
   const router = useRouter();
-  const { screen, frames } = useLocalSearchParams<{
-    screen?: string;
+  const { step, frames } = useLocalSearchParams<{
+    step?: string;
     frames?: string;
   }>();
-  if (!__DEV__) return <Redirect href="/" />;
-  const preview = ONBOARDING_PREVIEWS.find(({ id }) => id === screen);
+  if (!DEV_SCREENS) return <Redirect href="/" />;
+  const preview = ONBOARDING_PREVIEWS.find(({ id }) => id === step);
   if (preview)
     return (
       <>
         <ArrivedPreview
           key={preview.id}
           preview={preview}
-          onLeave={() => router.replace("/dev/onboarding")}
+          onLeave={() => router.replace("/dev/chat?state=first")}
         />
         {frames ? <FrameMeter /> : null}
       </>
@@ -121,7 +131,7 @@ export default function OnboardingPreviews() {
         renderItem={({ item: { id, title } }) => (
           <Pressable
             accessibilityRole="link"
-            onPress={() => router.replace(`/dev/onboarding?screen=${id}`)}
+            onPress={() => router.replace(`/dev/onboarding?step=${id}`)}
             style={styles.row}
           >
             <Text style={styles.title}>{title}</Text>

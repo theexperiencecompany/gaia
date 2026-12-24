@@ -4,14 +4,13 @@ import type { ReachPort } from "../onboarding-ports";
 const report = (error: unknown) =>
   console.warn("[onboarding] notifications:", error);
 
-/** The last question. Whatever is answered, and whatever goes wrong with it, `onSettled` follows. */
-export function useReach(
-  isDue: boolean,
-  port: ReachPort,
-  onSettled: () => void,
-) {
-  /** Null while the phone is still finding out. */
-  const [canAsk, setCanAsk] = useState<boolean | null>(null);
+/**
+ * Asking about notifications. Whatever is answered, whatever goes wrong with it, and when there
+ * is nothing left to ask, `onSettled` follows once.
+ */
+export function useReach(port: ReachPort, onSettled: () => void) {
+  /** Null while the phone is still finding out, and when it need not ask. */
+  const [canAsk, setCanAsk] = useState<true | null>(null);
   /** They are looking at the system's prompt. */
   const [isAsking, setIsAsking] = useState(false);
   const look = useEffectEvent(() =>
@@ -20,27 +19,23 @@ export function useReach(
       return false;
     }),
   );
+  const settled = useEffectEvent(onSettled);
   useEffect(() => {
-    if (!isDue) return;
     let isGone = false;
     void look().then((answer) => {
-      if (!isGone) setCanAsk(answer);
+      if (isGone) return;
+      if (answer) setCanAsk(true);
+      else settled();
     });
     return () => {
       isGone = true;
     };
-  }, [isDue]);
+  }, []);
 
   const settle = (answer: () => Promise<void>) => {
     if (isAsking) return;
     setIsAsking(true);
-    void answer()
-      .catch(report)
-      .then(() => {
-        setIsAsking(false);
-        setCanAsk(false);
-        onSettled();
-      });
+    void answer().catch(report).then(onSettled);
   };
   return {
     canAsk,

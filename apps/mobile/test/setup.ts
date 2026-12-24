@@ -14,6 +14,7 @@ Object.assign(HTMLElement.prototype, {
     _relativeTo: unknown,
     onSuccess: (x: number, y: number, width: number, height: number) => void,
   ) => onSuccess(0, 0, 390, 100),
+  scrollTo: () => undefined,
   isFocused(this: HTMLElement) {
     return document.activeElement === this;
   },
@@ -32,6 +33,7 @@ vi.mock("react-native-keyboard-controller", () => ({
 }));
 vi.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 59, bottom: 34, left: 0, right: 0 }),
+  useSafeAreaFrame: () => ({ x: 0, y: 0, width: 390, height: 844 }),
 }));
 vi.mock("react-native-gesture-handler", () => {
   const pan: object = new Proxy({}, { get: () => () => pan });
@@ -41,6 +43,9 @@ vi.mock("react-native-gesture-handler", () => {
   };
 });
 vi.mock("react-native-svg", () => ({ default: () => null, Path: () => null }));
+vi.mock("sonner-native", () => ({
+  toast: { error: () => undefined, success: () => undefined },
+}));
 vi.mock("expo-linear-gradient", () => ({ LinearGradient: () => null }));
 vi.mock("expo-image", () => ({ Image: () => null }));
 vi.mock("uniwind", () => ({
@@ -103,6 +108,11 @@ vi.mock("expo-notifications", () => ({
 vi.mock("sonner-native", () => ({
   toast: { success: () => undefined, error: () => undefined },
 }));
+// The animation is native; here GAIA is a name, and what it does is tested by its actor.
+vi.mock("@/features/mascot/components/Mascot", () => ({
+  Mascot: ({ label }: { label: string }) => label,
+}));
+vi.mock("@/features/mascot/lib/art", () => ({ artSource: () => 1 }));
 vi.mock("react-native-sse", () => ({ default: class {} }));
 vi.mock("@/components/BootScreen", () => ({ BootScreen: () => null }));
 // The chat has its own tests; here it only matters that it opened, and on which chat.

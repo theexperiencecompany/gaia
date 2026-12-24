@@ -23,6 +23,7 @@ from app.models.document_models import StoredDocument
 from app.models.field_types import Int32, StoredEmail
 from app.models.first_steps_models import FirstStepsState
 from app.models.hil_models import HILPreferences
+from app.models.mascot_models import Mascot
 from app.models.nurture_models import NurtureState
 from app.models.quiet_hours_models import HoldsQuietHours, QuietHours
 from app.schemas.common import ResponseModel
@@ -691,6 +692,8 @@ class AuthenticatedUserResponse(BaseModel):
     deletion: AccountDeletionState | None = Field(
         default=None, description="Set while the account waits to be erased; only restore is open"
     )
+    #: The user's own GAIA; absent until they have met it.
+    mascot: Mascot | None = None
 
 
 class PersonalizationBundle(BaseModel):

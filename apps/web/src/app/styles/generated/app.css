@@ -391,6 +391,7 @@
 @source "../../../../../../libs/shared/ts/src/cards/safeUrl.ts";
 @source "../../../../../../libs/shared/ts/src/cards/ScreenshotCard.tsx";
 @source "../../../../../../libs/shared/ts/src/cards/SearchResultsCard.tsx";
+@source "../../../../../../libs/shared/ts/src/cards/sendDecision.ts";
 @source "../../../../../../libs/shared/ts/src/cards/SentNotificationCard.tsx";
 @source "../../../../../../libs/shared/ts/src/cards/SupportTicketCard.tsx";
 @source "../../../../../../libs/shared/ts/src/cards/surface.ts";

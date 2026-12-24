@@ -7622,6 +7622,62 @@
       }
     },
     {
+      "event": "settings:mascot_updated",
+      "class": "SettingsMascotUpdated",
+      "owner": "server",
+      "domain": "settings",
+      "description": "A user saved their own GAIA: the look they gave it, never the name.",
+      "previous_names": [],
+      "budget_per_user_day": 50,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A user saved their own GAIA: the look they gave it, never the name.",
+        "properties": {
+          "is_first": {
+            "title": "Is First",
+            "type": "boolean"
+          },
+          "is_renamed": {
+            "title": "Is Renamed",
+            "type": "boolean"
+          },
+          "skin": {
+            "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+            "title": "Skin",
+            "type": "string"
+          },
+          "accessory_count": {
+            "title": "Accessory Count",
+            "type": "integer"
+          },
+          "eye_style": {
+            "enum": [
+              "smooth",
+              "pixel"
+            ],
+            "title": "Eye Style",
+            "type": "string"
+          },
+          "has_eye_colour": {
+            "title": "Has Eye Colour",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "is_first",
+          "is_renamed",
+          "skin",
+          "accessory_count",
+          "eye_style",
+          "has_eye_colour"
+        ],
+        "title": "SettingsMascotUpdated",
+        "type": "object"
+      }
+    },
+    {
       "event": "settings:notifications_toggled",
       "class": "SettingsNotificationsToggled",
       "owner": "server",

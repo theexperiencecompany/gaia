@@ -10,6 +10,8 @@ const ROLES = {
   /** The page colour at 94% and at none: the ends of a fade into the page. */
   bgVeil: "--color-page-veil",
   bgClear: "--color-page-clear",
+  /** The page colour over words that something is still going on in. */
+  sweep: "--color-sweep",
   bgElevated: "--color-panel",
   control: "--color-control",
   /** Inline code in a message. */
@@ -39,6 +41,7 @@ const ROLES = {
   danger: "--color-danger",
   dangerText: "--text-color-danger",
   warning: "--color-warning",
+  success: "--color-success",
   glassFallback: "--color-glass-fallback",
   scrim: "--color-dim",
   onDark: "--color-on-dark",
@@ -80,6 +83,8 @@ export const useThemeName = (): "light" | "dark" =>
   useUniwind().theme === "light" ? "light" : "dark";
 
 export const fonts = {
+  /** Large titles. One name, so another face can take its place. */
+  title: "Inter_600SemiBold",
   regular: "Inter_400Regular",
   medium: "Inter_500Medium",
   semibold: "Inter_600SemiBold",
@@ -98,6 +103,6 @@ export const radii = {
 
 export const layout = {
   gutter: 16,
-  headerHeight: 52,
+  headerHeight: 76,
   sidebarWidth: 340,
 } as const;

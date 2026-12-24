@@ -25,6 +25,8 @@ export const useSharedValue = <T,>(first: T) =>
   useState(() => createValue(first))[0];
 export const useDerivedValue = <T,>(get: () => T) => ({ get });
 export const useAnimatedStyle = () => ({});
+export const useFrameCallback = () => undefined;
+export const measure = () => null;
 export const useAnimatedReaction = () => undefined;
 export const useAnimatedRef = () => useRef(null);
 export const useScrollOffset = () => useSharedValue(0);
@@ -38,7 +40,14 @@ export const cancelAnimation = () => undefined;
 export const scrollTo = () => undefined;
 export const interpolate = () => 1;
 export const interpolateColor = () => "#000000";
-export const Easing = { bezier: () => undefined };
+/** How a thing enters is never seen here. */
+export const FadeIn = undefined;
+export const Easing = {
+  bezier: () => undefined,
+  inOut: () => undefined,
+  sin: undefined,
+  linear: undefined,
+};
 export const LayoutAnimationConfig = ({ children }: { children: ReactNode }) =>
   children;
 /** An animated view is never flattened away. */
@@ -48,5 +57,6 @@ const AnimatedView = (props: ComponentProps<typeof ReactNative.View>) => (
 export default {
   View: AnimatedView,
   ScrollView: ReactNative.ScrollView,
+  Text: ReactNative.Text,
   createAnimatedComponent: <T,>(component: T) => component,
 };

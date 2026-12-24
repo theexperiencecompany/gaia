@@ -21,7 +21,7 @@ interface HostProps {
   pointerEvents?: string;
   collapsable?: boolean;
   disabled?: boolean;
-  onPress?: () => void;
+  onPress?: (event: { nativeEvent: { pageX: number; pageY: number } }) => void;
   onLayout?: (event: unknown) => void;
   placeholder?: string;
   value?: string;
@@ -76,7 +76,7 @@ function Host({ tag, ...props }: HostProps & { tag: string }) {
       onClick: onPress
         ? (event: { stopPropagation: () => void }) => {
             event.stopPropagation();
-            if (!disabled) onPress();
+            if (!disabled) onPress({ nativeEvent: { pageX: 0, pageY: 0 } });
           }
         : undefined,
       ...(tag === "textarea" && {
@@ -98,6 +98,7 @@ export const Text = (props: HostProps) => <Host tag="span" {...props} />;
 export const TextInput = (props: HostProps) => (
   <Host tag="textarea" {...props} />
 );
+export const ActivityIndicator = () => null;
 export const Keyboard = keyboard;
 export const Platform = { OS: "ios", Version: "26.0" };
 export const BackHandler = {

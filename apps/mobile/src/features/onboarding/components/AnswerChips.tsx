@@ -1,29 +1,22 @@
 import { nativeClasses } from "@gaia/shared/cards/native-classes";
 import { OPTION_STYLE, type OptionHue } from "@gaia/shared/cards/option-style";
 import type { OptionValue } from "@gaia/shared/onboarding/options.types";
-import { useRef } from "react";
 import {
-  type LayoutRectangle,
+  type GestureResponderEvent,
   Pressable,
   StyleSheet,
   Text,
   View,
 } from "react-native";
-import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
+import Animated from "react-native-reanimated";
 import { useResolveClassNames } from "uniwind";
 import { InheritedTextStyle } from "@/components/card-kit/text-style";
 import { SparklesIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { haptics } from "@/ui/haptics";
 import { fonts } from "@/ui/theme";
-import { appears, fadesOut, reshapes, useMotion } from "../motion";
+import { arrives, fadesOut, reshapes, useMotion } from "../motion";
 import { useCue } from "../rehearsal";
-import type { Takeoff } from "./AnswerBubble";
-import { ThreadRow } from "./ThreadRow";
-
-const PADDING_ABOVE = 12;
-/** Where the message will be, from the top of the answers: UserBubble sits 8 under the question. */
-const BUBBLE = { height: 40, top: 8 - PADDING_ABOVE };
 
 /** The strong colour under white words: the resting look, soft with deep words, is the web's too. */
 export const PICKED: Record<OptionHue, string> = {
@@ -46,24 +39,28 @@ export interface AnswerOption {
   note?: string;
 }
 
+/** Where they touched; absent when a preview or a screen reader did it. */
+export type Touch = Pick<
+  GestureResponderEvent["nativeEvent"],
+  "pageX" | "pageY"
+>;
+
 interface ChipProps {
   option: AnswerOption;
+  nth: number;
   role: "radio" | "checkbox";
   isPicked: boolean;
+  /** Why it cannot be picked now. It still takes the tap, so GAIA can say so. */
   blockedReason?: string;
-  /** Goes without fading: the answers come back as one, over where it was. */
-  goesAtOnce: boolean;
-  onFrame: (frame: LayoutRectangle) => void;
-  onPress: () => void;
+  onPress: (touch: Touch) => void;
 }
 
 function Chip({
   option: { value, label, note },
+  nth,
   role,
   isPicked,
   blockedReason,
-  goesAtOnce,
-  onFrame,
   onPress,
 }: ChipProps) {
   const motion = useMotion();
@@ -72,10 +69,9 @@ function Chip({
   const { color } = useResolveClassNames(text);
   return (
     <Animated.View
-      onLayout={({ nativeEvent }) => onFrame(nativeEvent.layout)}
       style={styles.cell}
-      entering={appears(motion)}
-      exiting={goesAtOnce ? undefined : fadesOut(motion)}
+      entering={arrives(motion, nth)}
+      exiting={fadesOut(motion)}
       layout={reshapes(motion)}
     >
       <InheritedTextStyle.Provider value={text}>
@@ -85,8 +81,7 @@ function Chip({
           accessibilityLabel={label}
           accessibilityHint={blockedReason ?? note}
           accessibilityState={{ checked: isPicked, disabled: !!blockedReason }}
-          disabled={!!blockedReason}
-          onPress={onPress}
+          onPress={({ nativeEvent }) => onPress(nativeEvent)}
           className={cn(
             "min-h-11 flex-row items-center rounded-full px-4 py-2",
             box,
@@ -94,10 +89,11 @@ function Chip({
           )}
           style={({ pressed }) => [
             styles.chip,
-            pressed && { transform: [{ scale: 0.97 }] },
+            isPicked && styles.picked,
+            pressed && styles.pressed,
           ]}
         >
-          <Icon className="size-4" />
+          <Icon className="size-[18px]" />
           <Text style={[styles.label, { color }]}>{label}</Text>
           {note ? <SparklesIcon className="size-3.5" /> : null}
         </Pressable>
@@ -113,88 +109,58 @@ interface AnswerChipsProps {
   picked: ReadonlySet<string>;
   /** Why no more can be picked; the rest are dimmed. */
   blockedReason?: string;
-  /** Only what is picked is here, beside the message box. */
-  isAside?: boolean;
-  /** `from` is how far the answer was from the place its message takes. */
-  onPick: (value: string, from?: Takeoff) => void;
+  onPick: (value: string, touch?: Touch) => void;
 }
 
-/** The person's side of a question: every answer, one tap away. */
+/** Every answer to a question, one tap away. */
 export function AnswerChips({
   label,
   options,
   isMultiple = false,
   picked,
   blockedReason,
-  isAside = false,
   onPick,
 }: AnswerChipsProps) {
-  const motion = useMotion();
-  const rowWidth = useRef(0);
-  const frames = useRef(new Map<string, LayoutRectangle>());
-  const pick = (value: string) => {
-    const frame = frames.current.get(value);
-    onPick(
-      value,
-      frame && {
-        x: frame.x + frame.width - rowWidth.current,
-        y: frame.y + frame.height / 2 - (BUBBLE.top + BUBBLE.height / 2),
-      },
-    );
-  };
-  useCue("pick", pick);
-  if (options.length === 0) return null;
+  useCue("pick", onPick);
   return (
-    <ThreadRow canStart={false}>
-      <Animated.View style={styles.side} entering={appears(motion)}>
-        <View
-          accessibilityLabel={label}
-          accessibilityRole={isMultiple ? undefined : "radiogroup"}
-          onLayout={({ nativeEvent }) => {
-            rowWidth.current = nativeEvent.layout.width;
+    <View
+      accessibilityLabel={label}
+      accessibilityRole={isMultiple ? undefined : "radiogroup"}
+      style={styles.answers}
+    >
+      {options.map((option, nth) => (
+        <Chip
+          key={option.value}
+          option={option}
+          nth={nth}
+          role={isMultiple ? "checkbox" : "radio"}
+          isPicked={picked.has(option.value)}
+          blockedReason={picked.has(option.value) ? undefined : blockedReason}
+          onPress={(touch) => {
+            haptics.selection();
+            onPick(option.value, touch);
           }}
-          style={styles.answers}
-        >
-          {/* They arrive as one; later each comes and goes by itself. */}
-          <LayoutAnimationConfig skipEntering>
-            {options.map((option) => (
-              <Chip
-                key={option.value}
-                option={option}
-                role={isMultiple ? "checkbox" : "radio"}
-                isPicked={picked.has(option.value)}
-                blockedReason={
-                  picked.has(option.value) ? undefined : blockedReason
-                }
-                goesAtOnce={isAside}
-                onFrame={(frame) => frames.current.set(option.value, frame)}
-                onPress={() => {
-                  haptics.selection();
-                  pick(option.value);
-                }}
-              />
-            ))}
-          </LayoutAnimationConfig>
-        </View>
-      </Animated.View>
-    </ThreadRow>
+        />
+      ))}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  side: { paddingHorizontal: 16, paddingTop: PADDING_ABOVE },
   answers: {
     flexDirection: "row",
     flexWrap: "wrap",
-    justifyContent: "flex-end",
-    gap: 10,
+    justifyContent: "center",
+    gap: 8,
   },
   cell: { maxWidth: "100%" },
   chip: { gap: 8 },
+  picked: { transform: [{ scale: 1.045 }] },
+  pressed: { transform: [{ scale: 0.95 }] },
   label: {
     flexShrink: 1,
-    fontFamily: fonts.medium,
-    fontSize: 16,
-    lineHeight: 24,
+    fontFamily: fonts.semibold,
+    fontSize: 15,
+    lineHeight: 22,
   },
 });

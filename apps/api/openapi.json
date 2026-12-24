@@ -1943,6 +1943,16 @@
             ],
             "title": "Last Inactive Email Sent"
           },
+          "mascot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Mascot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "memory_backfilled": {
             "anyOf": [
               {
@@ -16660,6 +16670,317 @@
         },
         "title": "MarketplaceResponse",
         "type": "object"
+      },
+      "Mascot": {
+        "additionalProperties": false,
+        "description": "A user's own GAIA, saved whole: an accessory left out is not worn.",
+        "properties": {
+          "companion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MascotCompanion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "earwear": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MascotEarwear"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "eye_colour": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MascotEyeColour"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Left out, its eyes take the colour of its skin"
+          },
+          "eye_style": {
+            "$ref": "#/components/schemas/MascotEyeStyle"
+          },
+          "eyewear": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MascotEyewear"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gag": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MascotGag"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "headwear": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MascotHeadwear"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "description": "What the user calls their GAIA",
+            "maxLength": 24,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "title": "Name",
+            "type": "string"
+          },
+          "neckwear": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MascotNeckwear"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "skin": {
+            "$ref": "#/components/schemas/MascotSkin"
+          }
+        },
+        "required": [
+          "name",
+          "skin",
+          "eye_style"
+        ],
+        "title": "Mascot",
+        "type": "object"
+      },
+      "MascotCompanion": {
+        "description": "What it carries on its back or keeps beside it.",
+        "enum": [
+          "napping-cat",
+          "mini-gaia",
+          "origami-crane",
+          "little-bird",
+          "butterflies",
+          "koi-orbit",
+          "satellite",
+          "halo",
+          "wings",
+          "cape",
+          "katana",
+          "thrusters",
+          "fireflies"
+        ],
+        "title": "MascotCompanion",
+        "type": "string"
+      },
+      "MascotEarwear": {
+        "description": "What sits on its ears.",
+        "enum": [
+          "studio-headphones",
+          "retro-foam",
+          "earbuds",
+          "ram-horns",
+          "fox-ears"
+        ],
+        "title": "MascotEarwear",
+        "type": "string"
+      },
+      "MascotEyeColour": {
+        "description": "What its eyes glow, in place of the colour its skin gives them.",
+        "enum": [
+          "white",
+          "blue",
+          "green",
+          "amber",
+          "red",
+          "pink",
+          "violet"
+        ],
+        "title": "MascotEyeColour",
+        "type": "string"
+      },
+      "MascotEyeStyle": {
+        "description": "How its eyes are drawn.",
+        "enum": [
+          "smooth",
+          "pixel"
+        ],
+        "title": "MascotEyeStyle",
+        "type": "string"
+      },
+      "MascotEyewear": {
+        "description": "What sits over its eyes.",
+        "enum": [
+          "wire-rounds",
+          "thick-frames",
+          "aviators",
+          "cat-eye",
+          "slim-shades",
+          "heart-shades",
+          "ski-goggles",
+          "cyber-visor",
+          "pixel-shades",
+          "monocle",
+          "shades"
+        ],
+        "title": "MascotEyewear",
+        "type": "string"
+      },
+      "MascotGag": {
+        "description": "Something silly, worn on top of everything else.",
+        "enum": [
+          "traffic-cone",
+          "rubber-duck",
+          "fried-egg",
+          "tinfoil-hat",
+          "cooking-pot",
+          "pigeon",
+          "octopus",
+          "silly-disguise",
+          "spa-day",
+          "sleep-mask",
+          "snorkel",
+          "3d-glasses",
+          "googly-eyes",
+          "cone-of-shame",
+          "flamingo-float",
+          "travel-pillow",
+          "lobster-bib",
+          "rain-cloud",
+          "ufo",
+          "out-of-office",
+          "price-tag",
+          "raccoon",
+          "sticky-notes",
+          "coffee-drip",
+          "name-badge"
+        ],
+        "title": "MascotGag",
+        "type": "string"
+      },
+      "MascotHeadwear": {
+        "description": "What sits on its head.",
+        "enum": [
+          "fisherman-beanie",
+          "bucket-hat",
+          "dad-cap",
+          "beret",
+          "straw-hat",
+          "western-hat",
+          "laurel",
+          "crown",
+          "hoodie",
+          "bear-hood",
+          "cat-hood",
+          "grad-cap",
+          "santa",
+          "wizard",
+          "flower-crown",
+          "antlers",
+          "party-hat",
+          "bow",
+          "flower"
+        ],
+        "title": "MascotHeadwear",
+        "type": "string"
+      },
+      "MascotNeckwear": {
+        "description": "What hangs round its neck.",
+        "enum": [
+          "chunky-scarf",
+          "bow-tie",
+          "bandana",
+          "pearls",
+          "gold-chain"
+        ],
+        "title": "MascotNeckwear",
+        "type": "string"
+      },
+      "MascotSkin": {
+        "description": "The shell GAIA wears.",
+        "enum": [
+          "gaia",
+          "snow",
+          "graphite",
+          "black-gold",
+          "violet",
+          "coral",
+          "sunshine",
+          "mint",
+          "rose",
+          "titanium",
+          "burgundy",
+          "lime",
+          "sage",
+          "emerald",
+          "midnight",
+          "ultraviolet",
+          "lavender",
+          "cherry",
+          "teal",
+          "sky",
+          "orchid",
+          "bubblegum",
+          "sun",
+          "mercury",
+          "venus",
+          "earth",
+          "moon",
+          "mars",
+          "jupiter",
+          "saturn",
+          "uranus",
+          "neptune",
+          "event-horizon",
+          "nebula",
+          "magma",
+          "agate",
+          "dragon-scale",
+          "samurai",
+          "deep-sea",
+          "neon-city",
+          "thermal",
+          "stealth",
+          "race-day",
+          "astronaut",
+          "comic-print",
+          "guilloche",
+          "dunes",
+          "kintsugi",
+          "porcelain",
+          "koi-pond",
+          "aurora",
+          "golden-hour",
+          "great-wave",
+          "clear-shell",
+          "disco",
+          "pearl",
+          "terrazzo",
+          "contour-map",
+          "knit",
+          "stained-glass",
+          "chrome",
+          "moss-garden",
+          "blueprint"
+        ],
+        "title": "MascotSkin",
+        "type": "string"
       },
       "MaskedProvider": {
         "description": "One row of ``GET /setup/providers`` \u2014 a credential with the key masked.",
@@ -61314,6 +61635,68 @@
           }
         },
         "summary": "Logout",
+        "tags": [
+          "User"
+        ]
+      }
+    },
+    "/api/v1/user/mascot": {
+      "put": {
+        "description": "Store the user's own GAIA (its name and look) and echo what was saved.",
+        "operationId": "user_update_mascot",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Mascot"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mascot"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Client Error"
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Server Error"
+          }
+        },
+        "summary": "Update Mascot",
         "tags": [
           "User"
         ]
