@@ -111,7 +111,7 @@ def workflow_origin(document: RawDocument) -> RawDocument:
 
 
 def workflow_wording(document: RawDocument) -> RawDocument:
-    """Say who wrote a workflow's title and description, as migration 0025 does: the user or our code, else GAIA."""
+    """Say who wrote a workflow's title and description, as migration 0033 does: the user or our code, else GAIA."""
     is_codes = bool(document.get("system_workflow_key") or document.get("is_explore"))
     is_gaias = document.get("created_via") in (None, WorkflowOrigin.CHAT_AGENT.value)
     return {**document, "worded_through_seq": 0 if is_gaias and not is_codes else None}

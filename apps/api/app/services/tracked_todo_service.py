@@ -388,6 +388,9 @@ class TrackedTodoService:
                     "delivery": delivery,
                     "reads_only_from_apps": reads_only_from_apps,
                     "parent_todo_id": parent_todo_id,
+                    # What they typed for the finished work lets nothing of the new work run unasked.
+                    "source_conversation_id": source_conversation_id,
+                    "worded_through_seq": await words_end_at(source_conversation_id, user_id),
                     **{field: value for field, value in given.items() if value is not None},
                 }
             )

@@ -242,7 +242,8 @@ class TestLedgerBranch:
 
         assert ledger.register.await_args.args[0].owner_run_type == "workflow"
         assert ledger.register.await_args.args[0].owner_id == "wf-1"
-        assert ledger.register.await_args.args[0].answered is None
+        # The run its approval resumes goes on with what the user had answered this one.
+        assert ledger.register.await_args.args[0].answered == "Yes"
 
     async def test_background_todo_run_tags_the_ledger_owner(self) -> None:
         ledger = _ledger()

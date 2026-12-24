@@ -3,16 +3,21 @@
 Only what they typed counts, never what GAIA wrote about it: it may just have read a mail or a page.
 """
 
+from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Final
 
-from app.constants.hil import HIL_JUDGE_MAX_TURN_CHARS, HIL_JUDGE_MAX_USER_TURNS
+from app.constants.conversation import RECENT_TURNS_LOOKBACK_SEQS
+from app.constants.hil import HIL_JUDGE_MAX_TURN_CHARS
 from app.constants.todos import APP_LEARNER_TITLE, INBOX_DESK_TITLE
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.workflows import workflow_repository
+from app.helpers.agent_helpers import recent_conversation, recent_user_messages
+from app.models.agent_config import ConversationLine
 from app.models.chat_models import ConversationSource
 from app.models.todo_models import ExternalRefSource, TodoDocument
 from app.models.workflow_models import WorkflowDocument
+from app.services.conversation.turns_before import shown_turns
 from app.utils.general_utils import clip_text
 
 #: Chats the user does not write in: GAIA's own work runs there, or another app does.
@@ -32,31 +37,39 @@ _NAMED_BY_CODE: Final = MappingProxyType(
 )
 
 
-async def words_for_todo(todo: TodoDocument) -> tuple[str, ...]:
+@dataclass(frozen=True)
+class TheirWords:
+    """What may let later work act unasked: what the user typed for it, and the chat they typed it in."""
+
+    typed: tuple[str, ...] = ()
+    #: That chat's last lines, both speakers', which say what a bare "yes, do that" answers.
+    chat: tuple[ConversationLine, ...] = ()
+
+
+async def words_for_todo(todo: TodoDocument) -> TheirWords:
     """Return what they typed before the to-do was made; read each time, so a chat they delete says nothing."""
     if todo.external_ref is not None and (name := _NAMED_BY_CODE.get(todo.external_ref.source)):
-        return (f"Tracked todo: {name}",)
+        return TheirWords((f"Tracked todo: {name}",))
     return await _said_in(
         todo.source_conversation_id, todo.user_id, through=todo.worded_through_seq
     )
 
 
-async def words_for_workflow(workflow_id: str, user_id: str) -> tuple[str, ...]:
-    """Return the workflow's title and description while they are the user's, else what they said before GAIA wrote them."""
+async def words_for_workflow(workflow_id: str, user_id: str) -> TheirWords:
+    """Return what the workflow says in the user's own words, else what they said before GAIA wrote it."""
     workflow = await workflow_repository.get_for_user(workflow_id, user_id)
     if workflow is None:
-        return ()
+        return TheirWords()
     if workflow.worded_through_seq is None:
-        return _title_and_description(workflow)
+        return TheirWords(_as_they_wrote_it(workflow))
     return await _said_in(
         workflow.source_conversation_id, user_id, through=workflow.worded_through_seq
     )
 
 
-def _title_and_description(workflow: WorkflowDocument) -> tuple[str, ...]:
-    written = ". ".join(
-        part for part in (workflow.title.strip(), workflow.description.strip()) if part
-    )
+def _as_they_wrote_it(workflow: WorkflowDocument) -> tuple[str, ...]:
+    title = "" if workflow.titled_by_gaia else workflow.title.strip()
+    written = ". ".join(part for part in (title, workflow.description.strip()) if part)
     if not written:
         return ()
     return (clip_text(f"Scheduled workflow: {written}", HIL_JUDGE_MAX_TURN_CHARS),)
@@ -69,14 +82,16 @@ async def words_end_at(chat_id: str | None, user_id: str) -> int:
     )
 
 
-async def _said_in(chat_id: str | None, user_id: str, *, through: int | None) -> tuple[str, ...]:
-    """Return the last few messages they sent in a chat up to an entry, whole; none in one they do not write in."""
+async def _said_in(chat_id: str | None, user_id: str, *, through: int | None) -> TheirWords:
+    """Return the last of a chat up to an entry, whole; nothing of one they do not write in."""
     if chat_id is None or through is None:
-        return ()
+        return TheirWords()
     source = await conversation_repository.get_source(chat_id, user_id=user_id)
     if source is None or source in _THEY_DO_NOT_WRITE_IN:
-        return ()
-    said = await conversation_repository.said_by_user(
-        user_id, chat_id, through=through, limit=HIL_JUDGE_MAX_USER_TURNS
+        return TheirWords()
+    turns = shown_turns(
+        await conversation_repository.turns_through(
+            user_id, chat_id, through=through, limit=RECENT_TURNS_LOOKBACK_SEQS
+        )
     )
-    return tuple(text for each in said if (text := each.strip()))
+    return TheirWords(tuple(recent_user_messages(turns, [])), tuple(recent_conversation(turns, [])))

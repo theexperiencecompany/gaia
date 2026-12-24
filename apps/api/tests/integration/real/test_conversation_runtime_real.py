@@ -264,6 +264,7 @@ from app.services.hil.open_items import (
     open_items,
 )
 from app.services.hil.prompts import INSTANT_DENY_FACT
+from app.services.hil.their_words import TheirWords
 from app.services.notification.orchestrator import Notified
 from app.services.notification_service import notification_service
 from app.services.providers.provider_credentials_service import ProviderConfig
@@ -2294,7 +2295,7 @@ def _todo_request(rig: Rig, todo: TodoDocument) -> TodoRunRequest:
         task="Check the Acme thread for a reply",
         conversation_id=rig.conversation_id,
         fresh_thread=False,
-        their_words=(f"Tracked todo: {todo.title}",),
+        their_words=TheirWords((f"Tracked todo: {todo.title}",)),
     )
 
 

@@ -886,6 +886,8 @@ class WorkflowDocument(Workflow, StoredDocument):
     source_conversation_id: str | None = None
     #: That chat's last log entry then; None while they are as the user or our code wrote them.
     worded_through_seq: Int32 | None = None
+    #: GAIA has since reworded the title of a description that is the user's.
+    titled_by_gaia: bool = False
     #: When an event last matched its integration trigger, to within the write throttle.
     trigger_last_event_at: datetime | None = None
 
@@ -966,6 +968,7 @@ class WorkflowUpdate(BaseModel):
     last_playbook_discard: PlaybookDiscard | None = None
     source_conversation_id: str | None = None
     worded_through_seq: Int32 | None = None
+    titled_by_gaia: bool | None = None
 
 
 @dataclass(slots=True, frozen=True)

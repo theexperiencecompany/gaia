@@ -17,6 +17,8 @@ cannot be enqueued raises, and the decision's hand-off is retried by the sweeper
 
 from app.constants.hil import APPROVAL_TICKET_CONTEXT_KEY
 from app.constants.todos import TodoActivityEvent
+from app.constants.waits import ANSWERED_CONTEXT_KEY
+from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.models.conversation_log_models import ApprovalDecided
 from app.models.hil_models import ApprovalLedgerDocument
 from app.services.analytics_service import capture
@@ -95,10 +97,16 @@ async def _resume_workflow(
     queued = await WorkflowQueueService.queue_workflow_execution(
         workflow_id,
         row.user_id,
-        {APPROVAL_TICKET_CONTEXT_KEY: f"{RESUMED_WORKFLOW_LEAD}\n{approval_ticket(row, decision)}"},
+        {
+            APPROVAL_TICKET_CONTEXT_KEY: f"{RESUMED_WORKFLOW_LEAD}\n{approval_ticket(row, decision)}",
+            **({ANSWERED_CONTEXT_KEY: row.answered} if row.answered else {}),
+        },
     )
     if not queued:
         raise ResumeNotQueuedError(row.approval_id, row.owner_run_type)
+    if row.answered:
+        # The queued run holds it now.
+        await approval_ledger_repository.forget_answer(row.approval_id)
     capture(
         UserId(row.user_id),
         HilResumed(approval_id=row.approval_id, owner_run_type="workflow"),

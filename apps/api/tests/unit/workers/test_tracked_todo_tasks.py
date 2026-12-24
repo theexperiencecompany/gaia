@@ -155,6 +155,7 @@ from app.models.workflow_models import TriggerType
 from app.services import usage_heads_up
 from app.services.briefing.run_times import inbox_desk_recurrence
 from app.services.hil.jev_client import decisions_url
+from app.services.hil.their_words import TheirWords
 from app.services.providers.provider_credentials_service import ProviderConfig
 from app.services.todo_activity import activity_facts
 from app.services.todos import open_state
@@ -1803,7 +1804,7 @@ class TestAnAnswerContinuesTheRunThatAsked:
         assert request.fresh_thread is False
         assert request.task == question_answered_brief(QUESTION_TEXT, "Use Tasks.")
         # Nobody is known to have asked for the todo, so the answer is all they said.
-        assert (request.their_words, request.answered) == ((), "Use Tasks.")
+        assert (request.their_words, request.answered) == (TheirWords(), "Use Tasks.")
 
     async def test_any_other_wake_starts_a_new_run(self):
         met = TriggerOrigin(
@@ -1816,7 +1817,7 @@ class TestAnAnswerContinuesTheRunThatAsked:
 
         request: TodoRunRequest = last_await(run).args[0]
         assert (request.fresh_thread, request.task) == (True, "the todo's full brief")
-        assert (request.their_words, request.answered) == ((), None)
+        assert (request.their_words, request.answered) == (TheirWords(), None)
 
 
 class TestExecuteTodoWithRetryEarlyExits:
@@ -5124,7 +5125,7 @@ class TestResumeTrackedTodo:
         assert request.fresh_thread is False
         assert request.user is run.user
         # What they had typed for the todo is read again; what they answered came with the approval.
-        assert request.their_words == ("Tracked todo: Learn from your connected apps",)
+        assert request.their_words == TheirWords(("Tracked todo: Learn from your connected apps",))
         assert request.answered == "Use Tasks."
         # Its run is over, so the answer it was carried for goes.
         run.forgotten.assert_awaited_once_with("ap_1")
@@ -5788,7 +5789,7 @@ class TestContinueTrackedTodo:
             False,
         )
         assert request.user.user_id == "user-7"
-        assert request.their_words == ("Tracked todo: Learn from your connected apps",)
+        assert request.their_words == TheirWords(("Tracked todo: Learn from your connected apps",))
         assert request.answered == paused.answered == "Use Tasks."
         assert pool.set.await_args.args[0] == RUN_LOCK_KEY.format(todo_id=_paused_run().todo_id)
         pool.delete.assert_awaited_once_with(RUN_LOCK_KEY.format(todo_id=_paused_run().todo_id))

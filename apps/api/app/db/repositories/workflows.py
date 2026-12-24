@@ -906,6 +906,7 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
                 "title": definition.title,
                 "description": definition.description,
                 "worded_through_seq": None,
+                "titled_by_gaia": False,
                 "prompt": definition.prompt,
                 **_trigger_values(trigger),
             },

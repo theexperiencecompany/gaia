@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.constants.agents import PLAYBOOK_FALLBACK_CONTEXT_KEY
 from app.constants.hil import APPROVAL_TICKET_CONTEXT_KEY
-from app.constants.waits import WAIT_MET_CONTEXT_KEY
+from app.constants.waits import ANSWERED_CONTEXT_KEY, WAIT_MET_CONTEXT_KEY
 from app.constants.workflows import WorkflowDelivery
 from app.models.legacy_delivery import LEGACY_RUN_NOTIFY_KEY, delivery_from_legacy_flag
 from app.models.trigger_gate_models import QuietHoursStamp
@@ -43,6 +43,7 @@ class WorkflowTriggerContext(BaseModel):
     trigger_data: dict[str, object] = Field(default_factory=dict)
     quiet_hours: QuietHoursStamp | None = None
     wait_met: str | None = Field(default=None, validation_alias=WAIT_MET_CONTEXT_KEY)
+    answered: str | None = Field(default=None, validation_alias=ANSWERED_CONTEXT_KEY)
     # A run resumed after the user approved its step: the step to redeem instead of asking again.
     approval_ticket: str | None = Field(default=None, validation_alias=APPROVAL_TICKET_CONTEXT_KEY)
 

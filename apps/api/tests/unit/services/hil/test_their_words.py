@@ -4,20 +4,51 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from app.constants.hil import HIL_JUDGE_MAX_TURN_CHARS, HIL_JUDGE_MAX_USER_TURNS
+from app.constants.conversation import RECENT_TURNS_LOOKBACK_SEQS
+from app.constants.hil import HIL_JUDGE_MAX_TURN_CHARS
 from app.constants.workflows import WorkflowDelivery
+from app.models.agent_config import ConversationLine
 from app.models.chat_models import ConversationSource
+from app.models.conversation_log_models import LoggedEntry, Reply, UserMessage
 from app.models.todo_models import ExternalRef, ExternalRefSource, TodoDocument
 from app.models.workflow_models import TriggerConfig, TriggerType, WorkflowDocument
 from app.services.hil import their_words as module
-from app.services.hil.their_words import words_end_at, words_for_todo, words_for_workflow
+from app.services.hil.their_words import (
+    TheirWords,
+    words_end_at,
+    words_for_todo,
+    words_for_workflow,
+)
+from tests.unit.services.conversation.log_helpers import logged, settled
 
 pytestmark = pytest.mark.unit
 
 ME, CHAT = "user-1", "chat-1"
+
+
+def _said(id_: str, text: str) -> UserMessage:
+    return UserMessage(id=id_, text=text, surface=ConversationSource.WEB)
+
+
 #: The chat's last entry when GAIA wrote what this is about.
 MADE = 7
-TYPED = ("any news on the key?", "ask the office for it")
+TYPED = ("any news on the key?", "yes, do that")
+GAIA_SAID = "Not yet. Shall I ask the office for it?"
+CHAT_LINES: tuple[ConversationLine, ...] = (
+    {"speaker": "user", "text": TYPED[0]},
+    {"speaker": "assistant", "text": GAIA_SAID},
+    {"speaker": "user", "text": TYPED[1]},
+)
+IN_THE_CHAT = TheirWords(TYPED, CHAT_LINES)
+ENTRIES = [
+    logged(1, _said("u1", f"{TYPED[0]} ")),
+    logged(2, Reply(id="r1", reply_id="r1", attempt_id="a1", text=GAIA_SAID)),
+    logged(3, settled("s1", ["u1"], 1)),
+    logged(4, _said("u2", "  ")),
+    logged(5, _said("u3", TYPED[1])),
+    # Still being written: they had not read it.
+    logged(6, Reply(id="r2", reply_id="r2", attempt_id="a2", text="On it, and I'll")),
+]
 #: Chats GAIA works in by itself, and those another app opens.
 NOT_THEIRS = {
     ConversationSource.BACKGROUND,
@@ -36,12 +67,11 @@ class _Chat:
         assert chat_id is not None
         return self._source if (chat_id, user_id) == (CHAT, ME) else None
 
-    async def said_by_user(
+    async def turns_through(
         self, user_id: str, chat_id: str, *, through: int, limit: int
-    ) -> list[str]:
-        assert through is not None
-        assert (user_id, chat_id, limit) == (ME, CHAT, HIL_JUDGE_MAX_USER_TURNS)
-        return [f"{TYPED[0]} ", "  ", TYPED[1]] if through == MADE else []
+    ) -> list[LoggedEntry]:
+        assert (user_id, chat_id, limit) == (ME, CHAT, RECENT_TURNS_LOOKBACK_SEQS)
+        return ENTRIES if through == MADE else []
 
     async def log_head(self, chat_id: str, *, user_id: str) -> int:
         return MADE if (chat_id, user_id) == (CHAT, ME) else 0
@@ -61,7 +91,7 @@ def _todo(
 
 async def _for_todo(
     todo: TodoDocument, source: ConversationSource | None = ConversationSource.WEB
-) -> tuple[str, ...]:
+) -> TheirWords:
     with patch.object(module, "conversation_repository", _Chat(source)):
         return await words_for_todo(todo)
 
@@ -71,16 +101,18 @@ async def _for_todo(
 async def test_a_todo_stands_on_what_they_typed_before_it_was_made(
     source: ConversationSource, about: ExternalRefSource | None
 ) -> None:
-    assert await _for_todo(_todo(about), source) == (() if source in NOT_THEIRS else TYPED)
+    assert await _for_todo(_todo(about), source) == (
+        TheirWords() if source in NOT_THEIRS else IN_THE_CHAT
+    )
 
 
 @pytest.mark.parametrize("chat", [None, "chat-gone"])
 async def test_a_todo_from_no_known_chat_stands_on_nothing(chat: str | None) -> None:
-    assert await _for_todo(_todo(chat=chat)) == ()
+    assert await _for_todo(_todo(chat=chat)) == TheirWords()
 
 
 async def test_a_todo_whose_place_in_the_chat_is_not_known_stands_on_nothing() -> None:
-    assert await _for_todo(_todo(made=None)) == ()
+    assert await _for_todo(_todo(made=None)) == TheirWords()
 
 
 async def test_what_they_type_for_new_work_ends_at_the_chats_last_entry() -> None:
@@ -99,12 +131,12 @@ async def test_what_they_type_for_new_work_ends_at_the_chats_last_entry() -> Non
 async def test_a_todo_code_keeps_goes_by_the_name_code_gave_it(
     about: ExternalRefSource, name: str
 ) -> None:
-    assert await _for_todo(_todo(about, chat=None)) == (f"Tracked todo: {name}",)
+    assert await _for_todo(_todo(about, chat=None)) == TheirWords((f"Tracked todo: {name}",))
 
 
 async def _for_workflow(
     source: ConversationSource | None = ConversationSource.WEB, **fields: object
-) -> tuple[str, ...]:
+) -> TheirWords:
     workflow = WorkflowDocument.model_validate(
         {
             "id": "wf_1",
@@ -126,22 +158,34 @@ async def _for_workflow(
         patch.object(module, "conversation_repository", _Chat(source)),
         patch.object(module.workflow_repository, "get_for_user", AsyncMock(side_effect=_get)),
     ):
-        assert await words_for_workflow("wf_gone", ME) == ()
+        assert await words_for_workflow("wf_gone", ME) == TheirWords()
         return await words_for_workflow("wf_1", ME)
 
 
 async def test_a_workflow_the_user_worded_stands_on_its_title_and_description() -> None:
-    assert await _for_workflow() == ("Scheduled workflow: Morning digest. Email me the top news",)
-    assert await _for_workflow(description="") == ("Scheduled workflow: Morning digest",)
-    assert await _for_workflow(title=" ", description="") == ()
-    (long,) = await _for_workflow(description="y" * 9_000)
+    assert await _for_workflow() == TheirWords(
+        ("Scheduled workflow: Morning digest. Email me the top news",)
+    )
+    assert await _for_workflow(description="") == TheirWords(
+        ("Scheduled workflow: Morning digest",)
+    )
+    assert await _for_workflow(title=" ", description="") == TheirWords()
+    (long,) = (await _for_workflow(description="y" * 9_000)).typed
     assert len(long) < 2 * HIL_JUDGE_MAX_TURN_CHARS
+
+
+async def test_a_title_gaia_reworded_leaves_the_users_description_standing_alone() -> None:
+    assert await _for_workflow(titled_by_gaia=True) == TheirWords(
+        ("Scheduled workflow: Email me the top news",)
+    )
+    assert await _for_workflow(titled_by_gaia=True, description=" ") == TheirWords()
 
 
 async def test_one_gaia_worded_stands_on_what_they_typed_before() -> None:
     background = ConversationSource.BACKGROUND
-    assert await _for_workflow(worded_through_seq=MADE, source_conversation_id=CHAT) == TYPED
+    assert await _for_workflow(worded_through_seq=MADE, source_conversation_id=CHAT) == IN_THE_CHAT
     assert (
-        await _for_workflow(background, worded_through_seq=MADE, source_conversation_id=CHAT) == ()
+        await _for_workflow(background, worded_through_seq=MADE, source_conversation_id=CHAT)
+        == TheirWords()
     )
-    assert await _for_workflow(worded_through_seq=MADE) == ()
+    assert await _for_workflow(worded_through_seq=MADE) == TheirWords()

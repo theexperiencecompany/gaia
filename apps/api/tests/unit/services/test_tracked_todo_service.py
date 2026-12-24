@@ -505,7 +505,11 @@ class TestACreateForACompletedRefReopensIt:
             "delivery",
             "reads_only_from_apps",
             "parent_todo_id",
+            "source_conversation_id",
+            "worded_through_seq",
         }
+        # What they typed for the finished work says nothing for this one.
+        assert (update.source_conversation_id, update.worded_through_seq) == ("abcdef1234567890", 4)
         assert update.title == "Sam wrote back"
         assert update.labels == ["needs-reply", GAIA_TRACKED_LABEL]
         assert update.delivery is WorkflowDelivery.SILENT
