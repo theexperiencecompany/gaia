@@ -572,10 +572,15 @@ async def test_a_long_run_shows_life_and_stops_once_it_was_closed_without_it(
 
     async def _slow(task: TaskDocument, run: TaskRunDocument, _events: object) -> RunResult:
         first = (await _live(task.id)).lease_expires_at
-        await asyncio.sleep(0.2)
-        assert (await _live(task.id)).lease_expires_at != first
-        await finish(run, HARMLESS, NOW)
+        for _ in range(200):
+            await asyncio.sleep(0.02)
+            if (await _live(task.id)).lease_expires_at != first:
+                break
+        else:
+            pytest.fail("the run never showed life")
         try:
+            # It may be stopped as soon as this is saved.
+            await finish(run, HARMLESS, NOW)
             await asyncio.Event().wait()
         finally:
             was_stopped.set()
