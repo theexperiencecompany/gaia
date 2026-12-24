@@ -40,6 +40,8 @@ interface OnboardingHeaderProps {
   email: string;
   /** The step they are on, counted from one; none on hello. */
   progress: number;
+  /** Only how far along: the step has buttons of its own up here. */
+  isBare: boolean;
   onBack?: () => void;
   onContactSupport: () => void;
   onSignOut: () => void;
@@ -49,6 +51,7 @@ interface OnboardingHeaderProps {
 export function OnboardingHeader({
   email,
   progress,
+  isBare,
   onBack,
   onContactSupport,
   onSignOut,
@@ -72,49 +75,51 @@ export function OnboardingHeader({
           <Bar key={step} isFilled={index < progress} />
         ))}
       </View>
-      <View style={styles.row} pointerEvents="box-none">
-        <View style={styles.side}>
-          {onBack ? (
-            <BackButton testID="onboarding-back" onPress={onBack} />
-          ) : null}
+      {isBare ? null : (
+        <View style={styles.row} pointerEvents="box-none">
+          <View style={styles.side}>
+            {onBack ? (
+              <BackButton testID="onboarding-back" onPress={onBack} />
+            ) : null}
+          </View>
+          <SystemMenu
+            accessibilityLabel="More"
+            trigger={
+              <GlassSurface interactive style={shapes.more}>
+                <MoreHorizontalIcon size={20} color={colors.text} />
+              </GlassSurface>
+            }
+            header={{
+              title: "Signed in as",
+              subtitle: email,
+              onPress: () => undefined,
+            }}
+            sections={[
+              {
+                id: "help",
+                items: [
+                  {
+                    label: "Contact support",
+                    icon: "CustomerService01Icon",
+                    onPress: onContactSupport,
+                  },
+                ],
+              },
+              {
+                id: "account",
+                items: [
+                  {
+                    label: "Sign out",
+                    icon: "Logout02Icon",
+                    isDanger: true,
+                    onPress: onSignOut,
+                  },
+                ],
+              },
+            ]}
+          />
         </View>
-        <SystemMenu
-          accessibilityLabel="More"
-          trigger={
-            <GlassSurface interactive style={shapes.more}>
-              <MoreHorizontalIcon size={20} color={colors.text} />
-            </GlassSurface>
-          }
-          header={{
-            title: "Signed in as",
-            subtitle: email,
-            onPress: () => undefined,
-          }}
-          sections={[
-            {
-              id: "help",
-              items: [
-                {
-                  label: "Contact support",
-                  icon: "CustomerService01Icon",
-                  onPress: onContactSupport,
-                },
-              ],
-            },
-            {
-              id: "account",
-              items: [
-                {
-                  label: "Sign out",
-                  icon: "Logout02Icon",
-                  isDanger: true,
-                  onPress: onSignOut,
-                },
-              ],
-            },
-          ]}
-        />
-      </View>
+      )}
     </View>
   );
 }

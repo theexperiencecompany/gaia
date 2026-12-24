@@ -39,6 +39,8 @@ export interface OnboardingPorts {
   firstName: string | undefined;
   /** Their own GAIA, when they already have one. */
   mascot: Mascot | undefined;
+  /** Keeps their GAIA. It is worn here at once, whatever the server answers. */
+  saveMascot: (mascot: Mascot) => Promise<unknown>;
   serverDraft: Partial<OnboardingState> | null;
   progress: OnboardingProgress;
   passedSteps: PassedSteps;

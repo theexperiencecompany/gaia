@@ -65,7 +65,7 @@ function Preview({ preview, onLeave }: PreviewProps) {
   const frame = useSafeAreaFrame();
   const flow = (
     <RehearsalContext.Provider value={rehearsal}>
-      <OnboardingFlow ports={ports} />
+      <OnboardingFlow ports={ports} startsDressing={preview.isDressing} />
     </RehearsalContext.Provider>
   );
   if (!preview.height) return flow;

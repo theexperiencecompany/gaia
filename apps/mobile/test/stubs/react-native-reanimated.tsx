@@ -38,7 +38,11 @@ export const cancelAnimation = () => undefined;
 export const scrollTo = () => undefined;
 export const interpolate = () => 1;
 export const interpolateColor = () => "#000000";
-export const Easing = { bezier: () => undefined };
+export const Easing = {
+  bezier: () => undefined,
+  inOut: () => undefined,
+  sin: undefined,
+};
 export const LayoutAnimationConfig = ({ children }: { children: ReactNode }) =>
   children;
 /** An animated view is never flattened away. */

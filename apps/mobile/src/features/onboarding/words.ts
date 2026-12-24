@@ -24,6 +24,13 @@ export const WORDS = {
     later: "Do this later",
     failed: "Gmail didn't connect. Try once more?",
   },
+  customise: {
+    title: "Customise me",
+    line: "Colours, hats, glasses, eyes.",
+    go: "Customise GAIA",
+    keep: "Keep the default",
+    failed: "Your GAIA wasn't saved. You can change it any time in Settings.",
+  },
   reach: {
     title: "Let me keep you posted",
     line: "Only when something is done, due, or needs you.",

@@ -15,23 +15,42 @@ export interface Layout {
   gaia: Place;
   /** Where the title starts, from the top of the screen. */
   titleTop: number;
+  sheetTop: number;
+  /** How much smaller than drawn everything is on a short phone. */
+  scale: number;
 }
 
-const DRAWN: Record<
-  "hello" | "top",
-  { y: number; size: number; title: number }
-> = {
-  hello: { y: 281, size: 230, title: 437 },
-  top: { y: 145, size: 138, title: 241 },
-};
+/** Measured from under the notch. */
+interface Drawn {
+  y: number;
+  size: number;
+  title: number;
+}
 
-/** Where GAIA stands on a step: the same place throughout, but for hello. */
-export function layoutOf(
-  step: Step,
-  screen: { width: number; height: number; insetTop: number },
-): Layout {
-  const { y, size, title } = step === "hello" ? DRAWN.hello : DRAWN.top;
-  const scale = Math.min(1, screen.height / DRAWN_HEIGHT);
+const TOP: Drawn = { y: 145, size: 138, title: 241 };
+const DRAWN: Partial<Record<Scene, Drawn>> = {
+  hello: { y: 281, size: 230, title: 437 },
+  customise: { y: 279, size: 142, title: 507 },
+  wardrobe: { y: 177, size: 186, title: 293 },
+};
+/** Where the wardrobe's sheet starts, under its name and what is picked. */
+const SHEET_TOP = 367;
+
+/** A step, or the wardrobe over one. */
+export type Scene = Step | "wardrobe";
+
+export interface Screen {
+  width: number;
+  height: number;
+  insetTop: number;
+}
+
+const scaleOf = ({ height }: Screen) => Math.min(1, height / DRAWN_HEIGHT);
+
+/** Where GAIA stands: the same place throughout, but for hello and its own two steps. */
+export function layoutOf(scene: Scene, screen: Screen): Layout {
+  const { y, size, title } = DRAWN[scene] ?? TOP;
+  const scale = scaleOf(screen);
   return {
     gaia: {
       x: screen.width / 2,
@@ -39,5 +58,7 @@ export function layoutOf(
       size: size * scale,
     },
     titleTop: screen.insetTop + title * scale,
+    sheetTop: screen.insetTop + SHEET_TOP * scale,
+    scale,
   };
 }

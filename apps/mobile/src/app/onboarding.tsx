@@ -7,6 +7,7 @@ import { BootScreen } from "@/components/BootScreen";
 import { signOut } from "@/features/auth/auth-store";
 import { conversationActions } from "@/features/chat/conversation-sync";
 import { useIntegrations } from "@/features/integrations/hooks/useIntegrations";
+import { useSaveMascot } from "@/features/mascot/hooks/useMyMascot";
 import { OnboardingFlow } from "@/features/onboarding/components/OnboardingFlow";
 import { useSignedInHome } from "@/features/onboarding/hooks/useSignedInHome";
 import { markOnboarded } from "@/features/onboarding/mark-onboarded";
@@ -62,6 +63,7 @@ function Onboarding({ user, account }: OnboardingProps) {
   const cache = useQueryClient();
   const plan = usePlan();
   const inbox = useInbox();
+  const saveMascot = useSaveMascot();
   const openChat = async () => {
     await markOnboarded();
     router.replace("/");
@@ -72,6 +74,7 @@ function Onboarding({ user, account }: OnboardingProps) {
         user,
         firstName: firstNameOf(account),
         mascot: account.mascot ?? undefined,
+        saveMascot,
         serverDraft: draftFromServerPreferences(
           account.onboarding ?? undefined,
         ),

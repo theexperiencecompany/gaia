@@ -1,4 +1,4 @@
-import { DEFAULT_MASCOT, type MascotLook } from "@gaia/shared/mascot/options";
+import type { MascotLook } from "@gaia/shared/mascot/options";
 import type { MascotActivity } from "@gaia/shared/mascot/state";
 import { FIELD_NAMES } from "@gaia/shared/onboarding/questions";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -8,32 +8,24 @@ import {
   useSafeAreaFrame,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
-import { PaymentStep } from "@/features/billing/PaymentStep";
 import { createActor } from "@/features/mascot/lib/actor";
 import { useFooterSpace } from "@/ui/FloatingFooter";
 import { haptics } from "@/ui/haptics";
-import { MainButton } from "@/ui/MainButton";
 import type { TextInputRef } from "@/ui/SearchField";
 import { themedStyles } from "@/ui/theme";
-import { examplesFor } from "../example-notifications";
 import { type Layout, layoutOf } from "../gaia-places";
-import { useAsking } from "../hooks/useAsking";
+import { useDressing } from "../hooks/useDressing";
 import { useOnboardingFlow } from "../hooks/useOnboardingFlow";
 import type { OnboardingPorts } from "../onboarding-ports";
 import { ownWordsPromptAt } from "../own-words-prompt";
-import { dressedForWork, REACTIONS } from "../reactions";
+import { dressedForWork } from "../reactions";
 import { RehearsalContext, useCue } from "../rehearsal";
 import { type Stage, StageContext } from "../stage";
 import { progressAt, type Step, stepBefore } from "../steps";
-import { WORDS } from "../words";
 import type { Writing } from "../writing";
-import { InboxStep } from "./InboxStep";
+import { CurrentStep } from "./CurrentStep";
 import { OnboardingGaia } from "./OnboardingGaia";
 import { OnboardingHeader } from "./OnboardingHeader";
-import { JobStep, NeedsStep, SourceStep } from "./QuestionSteps";
-import { ReachStep } from "./ReachStep";
-import { StepFrame } from "./StepFrame";
-import { WaitingStep } from "./WaitingStep";
 import { WritingBox } from "./WritingBox";
 
 const EDGE_WIDTH = 28;
@@ -76,154 +68,6 @@ function useGaia(step: Step, isReady: boolean, layout: Layout) {
   return { actor, react };
 }
 
-interface StepProps {
-  flow: Flow;
-  ports: OnboardingPorts;
-  titleTop: number;
-  react: Stage["react"];
-}
-
-/** Saving the answers and knowing the plan, both behind them on a normal connection. */
-function PlanStep({
-  flow: { state, answersSave },
-  ports,
-  titleTop,
-}: StepProps) {
-  const planCheck = useAsking(ports.plan.check);
-  if (!state.preferencesPersisted) {
-    const hasFailed = answersSave.status === "error";
-    return (
-      <WaitingStep
-        titleTop={titleTop}
-        title={hasFailed ? WORDS.saving.failed : WORDS.saving.title}
-        line={hasFailed ? WORDS.saving.failedLine : WORDS.saving.line}
-        retry={
-          hasFailed
-            ? {
-                label: WORDS.saving.retry,
-                testID: "onboarding-save-retry",
-                onPress: answersSave.retry,
-              }
-            : undefined
-        }
-      />
-    );
-  }
-  if (ports.plan.state === "none")
-    return (
-      <PaymentStep
-        titleTop={titleTop}
-        planCheck={planCheck}
-        onSignOut={ports.onSignOut}
-        onContactSupport={ports.onContactSupport}
-      />
-    );
-  const hasFailed = ports.plan.state === "failed" && !planCheck.isWaiting;
-  return (
-    <WaitingStep
-      titleTop={titleTop}
-      title={hasFailed ? WORDS.plan.failed : WORDS.plan.checking}
-      line={hasFailed ? WORDS.plan.failedLine : WORDS.plan.checkingLine}
-      retry={
-        hasFailed
-          ? {
-              label: WORDS.plan.retry,
-              testID: "onboarding-check-plan",
-              onPress: planCheck.ask,
-            }
-          : undefined
-      }
-    />
-  );
-}
-
-/** The first chat being set up: once by itself, and again only when they ask. */
-function ChatStep({ flow: { submission }, titleTop }: StepProps) {
-  const hasAsked = useRef(false);
-  const { submit, status } = submission;
-  useEffect(() => {
-    if (hasAsked.current) return;
-    hasAsked.current = true;
-    submit();
-  }, [submit]);
-  const hasFailed = status === "error";
-  return (
-    <WaitingStep
-      titleTop={titleTop}
-      title={hasFailed ? WORDS.chat.failed : WORDS.chat.title}
-      line={hasFailed ? WORDS.chat.failedLine : WORDS.chat.line}
-      slowLine={WORDS.chat.slow}
-      retry={
-        hasFailed
-          ? {
-              label: WORDS.chat.retry,
-              testID: "onboarding-finish",
-              onPress: submit,
-            }
-          : undefined
-      }
-    />
-  );
-}
-
-/** What stands under GAIA on each step. */
-function CurrentStep(props: StepProps) {
-  const { flow, ports, titleTop, react } = props;
-  const { state, dispatch } = flow;
-  const question = { titleTop, state, dispatch };
-  switch (flow.step) {
-    case "hello":
-      return (
-        <StepFrame
-          titleTop={titleTop}
-          title={WORDS.hello.title(ports.firstName)}
-          line={WORDS.hello.line}
-          footer={
-            <MainButton
-              testID="onboarding-hello"
-              label={WORDS.hello.go}
-              onPress={() => {
-                react(REACTIONS.met);
-                flow.meet();
-              }}
-            />
-          }
-        />
-      );
-    case "job":
-      return <JobStep {...question} />;
-    case "needs":
-      return <NeedsStep {...question} />;
-    case "source":
-      return <SourceStep {...question} />;
-    case "inbox":
-      return (
-        <InboxStep
-          titleTop={titleTop}
-          inbox={ports.inbox}
-          onDone={() => flow.pass("inbox")}
-        />
-      );
-    case "plan":
-      return <PlanStep {...props} />;
-    case "reach":
-      return (
-        <ReachStep
-          titleTop={titleTop}
-          reach={ports.reach}
-          name={ports.mascot?.name ?? DEFAULT_MASCOT.name}
-          examples={examplesFor(
-            state.selectedNeeds,
-            state.otherNeed.trim() !== "",
-          )}
-          onDone={() => flow.pass("reach")}
-        />
-      );
-    case "chat":
-      return <ChatStep {...props} />;
-  }
-}
-
 /** The job GAIA is dressed for: only while they talk about work. */
 function workOn({ step, state }: Flow): string | null {
   if (step === "job") return state.draftChoice;
@@ -231,23 +75,36 @@ function workOn({ step, state }: Flow): string | null {
   return null;
 }
 
+interface OnboardingFlowProps {
+  ports: OnboardingPorts;
+  /** For a preview: the wardrobe is open already. */
+  startsDressing?: boolean;
+}
+
 /** The whole of onboarding: GAIA in one place, one question at a time under it, to the first chat. */
-export function OnboardingFlow({ ports }: { ports: OnboardingPorts }) {
+export function OnboardingFlow({
+  ports,
+  startsDressing = false,
+}: OnboardingFlowProps) {
   const styles = useStyles();
   const { width, height } = useSafeAreaFrame();
   const { top } = useSafeAreaInsets();
   const flow = useOnboardingFlow(ports);
   const { state, step, dispatch, unpass, answersSave, submission } = flow;
+  const dressing = useDressing(ports, startsDressing);
+  const isDressing = step === "customise" && dressing.draft !== null;
+  const scene = isDressing ? "wardrobe" : step;
   const layout = useMemo(
-    () => layoutOf(step, { width, height, insetTop: top }),
-    [step, width, height, top],
+    () => layoutOf(scene, { width, height, insetTop: top }),
+    [scene, width, height, top],
   );
   const { actor, react } = useGaia(step, flow.isReady, layout);
-  const own = ports.mascot ?? DEFAULT_MASCOT;
+  const { own } = dressing;
+  const worn = dressing.draft ?? own;
   const work = workOn(flow);
   const look = useMemo<MascotLook>(
-    () => dressedForWork(own, work),
-    [own, work],
+    () => dressedForWork(isDressing ? worn : own, work),
+    [isDressing, worn, own, work],
   );
 
   const input = useRef<TextInputRef>(null);
@@ -275,10 +132,10 @@ export function OnboardingFlow({ ports }: { ports: OnboardingPorts }) {
     if (hasFailed) haptics.error();
   }, [hasFailed]);
 
-  const before = stepBefore(step);
+  const before = isDressing ? undefined : stepBefore(step);
   const canGoBack = before !== undefined;
   const goBack = () => {
-    if (before === "inbox") unpass("inbox");
+    if (before === "inbox" || before === "customise") unpass(before);
     else if (before) dispatch({ type: "back" });
   };
   useCue("back", goBack);
@@ -311,14 +168,15 @@ export function OnboardingFlow({ ports }: { ports: OnboardingPorts }) {
             key={step}
             flow={flow}
             ports={ports}
-            titleTop={layout.titleTop}
-            react={react}
+            dressing={dressing}
+            layout={layout}
           />
         </StageContext.Provider>
         <OnboardingGaia look={look} actor={actor} place={layout.gaia} />
         <OnboardingHeader
           email={ports.user.email}
           progress={progressAt(step)}
+          isBare={isDressing}
           onBack={canGoBack ? goBack : undefined}
           onContactSupport={ports.onContactSupport}
           onSignOut={ports.onSignOut}

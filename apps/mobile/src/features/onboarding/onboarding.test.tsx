@@ -12,7 +12,12 @@ function Flow({ id, ports }: { id: string; ports: Partial<OnboardingPorts> }) {
   const preview = ONBOARDING_PREVIEWS.find((each) => each.id === id);
   if (!preview) throw new Error(`the ${id} preview is gone`);
   const made = useFakePorts(preview, () => undefined);
-  return <OnboardingFlow ports={{ ...made, onFinished, ...ports }} />;
+  return (
+    <OnboardingFlow
+      ports={{ ...made, onFinished, ...ports }}
+      startsDressing={preview.isDressing}
+    />
+  );
 }
 
 /** Lets time go by in steps, so what each moment shows is drawn before the next. */
@@ -66,6 +71,7 @@ describe("the way through", () => {
       }),
     );
     await tap("onboarding-inbox-later");
+    await tap("onboarding-keep-default");
     await tap("onboarding-reach-no", 3_000);
     expect(onFinished).toHaveBeenCalledOnce();
   });
@@ -113,6 +119,63 @@ describe("the inbox", () => {
     await tap("onboarding-connect-gmail", 2_000);
     expect(screen.getByText(/Gmail didn't connect/)).toBeTruthy();
     expect(isThere("onboarding-inbox-later")).toBe(true);
+  });
+});
+
+describe("their own GAIA", () => {
+  it("keeps the plain one in one tap", async () => {
+    const saveMascot = vi.fn(async () => undefined);
+    await open("customise", { saveMascot });
+    await tap("onboarding-keep-default");
+    expect(saveMascot).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ name: "GAIA", skin: "gaia" }),
+    );
+    expect(isThere("onboarding-check-plan")).toBe(true);
+  });
+
+  it("wears each pick at once, says what it is, and keeps it all with its name", async () => {
+    const saveMascot = vi.fn(async () => undefined);
+    await open("customise", { saveMascot });
+    await tap("onboarding-customise");
+    const picked = () => screen.getByTestId("wardrobe-picked").textContent;
+    await tap("skin-koi-pond");
+    expect(picked()).toBe("Koi pond");
+    await tap("wardrobe-accessories");
+    expect(picked()).toBe("No hat");
+    await tap("headwear-straw-hat");
+    expect(picked()).toBe("Straw hat");
+    fireEvent.change(screen.getByTestId("wardrobe-name"), {
+      target: { value: " Moss " },
+    });
+    await tap("wardrobe-done");
+    expect(saveMascot).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        name: "Moss",
+        skin: "koi-pond",
+        headwear: "straw-hat",
+      }),
+    );
+  });
+
+  it("leaves it as it was when they close the wardrobe", async () => {
+    const saveMascot = vi.fn(async () => undefined);
+    await open("wardrobe", { saveMascot });
+    await tap("skin-violet");
+    await tap("wardrobe-close");
+    await tap("onboarding-keep-default");
+    expect(saveMascot).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ skin: "gaia" }),
+    );
+  });
+
+  it("cannot be kept without a name", async () => {
+    const saveMascot = vi.fn(async () => undefined);
+    await open("wardrobe", { saveMascot });
+    fireEvent.change(screen.getByTestId("wardrobe-name"), {
+      target: { value: "  " },
+    });
+    await tap("wardrobe-done");
+    expect(saveMascot).not.toHaveBeenCalled();
   });
 });
 

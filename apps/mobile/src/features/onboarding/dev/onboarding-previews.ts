@@ -30,6 +30,8 @@ export interface OnboardingPreview {
   /** How many times slower than real. The keyboard is the system's and keeps its own pace. */
   slowness?: number;
   isStill?: boolean;
+  /** Opens with the wardrobe already open. */
+  isDressing?: boolean;
   moves?: readonly Move[];
   /** Drawn in a phone this tall, standing on the bottom of the screen. */
   height?: number;
@@ -59,6 +61,7 @@ const picked = (
   ...selectedNeeds: OnboardingState["selectedNeeds"]
 ): Partial<OnboardingState> => ({ ...NEEDS, selectedNeeds });
 const PAST_INBOX: readonly PhoneStep[] = ["inbox"];
+const DRESSED: readonly PhoneStep[] = ["inbox", "customise"];
 
 const LONG =
   "I run a small bakery and do its books, orders, rota and socials all by myself";
@@ -78,12 +81,25 @@ export const ONBOARDING_PREVIEWS: readonly OnboardingPreview[] = [
   { id: "needs", title: "What's on your plate?", draft: NEEDS },
   { id: "source", title: "How did you find me?", draft: SOURCE },
   { id: "inbox", title: "First, your inbox", draft: SAVED },
-  { id: "plan", title: "The plan", draft: SAVED, passed: PAST_INBOX },
+  {
+    id: "customise",
+    title: "Customise me",
+    draft: SAVED,
+    passed: PAST_INBOX,
+  },
+  {
+    id: "wardrobe",
+    title: "The wardrobe",
+    draft: SAVED,
+    passed: PAST_INBOX,
+    isDressing: true,
+  },
+  { id: "plan", title: "The plan", draft: SAVED, passed: DRESSED },
   {
     id: "reach",
     title: "Notifications",
     draft: SAVED,
-    passed: PAST_INBOX,
+    passed: DRESSED,
     plan: "active",
     canReach: true,
   },
@@ -91,7 +107,7 @@ export const ONBOARDING_PREVIEWS: readonly OnboardingPreview[] = [
     id: "chat",
     title: "Setting up the first chat, slow server",
     draft: SAVED,
-    passed: PAST_INBOX,
+    passed: DRESSED,
     plan: "active",
     finishing: "never",
   },
@@ -133,21 +149,21 @@ export const ONBOARDING_PREVIEWS: readonly OnboardingPreview[] = [
     id: "save-failed",
     title: "Saving refused, then Try again works",
     draft: ANSWERED,
-    passed: PAST_INBOX,
+    passed: DRESSED,
     saving: "failing",
   },
   {
     id: "plan-loading",
     title: "Checking the plan, slow server",
     draft: SAVED,
-    passed: PAST_INBOX,
+    passed: DRESSED,
     plan: "loading",
   },
   {
     id: "plan-failed",
     title: "Checking the plan failed or offline",
     draft: SAVED,
-    passed: PAST_INBOX,
+    passed: DRESSED,
     plan: "failed",
     planOnCheck: "none",
   },
@@ -155,7 +171,7 @@ export const ONBOARDING_PREVIEWS: readonly OnboardingPreview[] = [
     id: "chat-failed",
     title: "The first chat fails, then works",
     draft: SAVED,
-    passed: PAST_INBOX,
+    passed: DRESSED,
     plan: "active",
     finishing: "offline",
   },

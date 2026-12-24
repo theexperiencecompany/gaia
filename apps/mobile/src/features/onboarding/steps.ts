@@ -7,6 +7,7 @@ export const ORDER = [
   "needs",
   "source",
   "inbox",
+  "customise",
   "plan",
   "reach",
 ] as const;
@@ -22,7 +23,7 @@ const QUESTION_INDEX: Partial<Record<Step, number>> = {
   source: 2,
 };
 /** Steps only the phone has: it remembers itself that they are done. */
-const PHONE_STEPS = ["inbox", "reach"] as const;
+const PHONE_STEPS = ["inbox", "customise", "reach"] as const;
 export type PhoneStep = (typeof PHONE_STEPS)[number];
 
 export interface Standing {

@@ -59,6 +59,8 @@ export function Mascot({
 
   return (
     <View
+      // Beside the ball a touch belongs to what is under it.
+      pointerEvents="box-none"
       accessible
       accessibilityRole="image"
       accessibilityLabel={label}

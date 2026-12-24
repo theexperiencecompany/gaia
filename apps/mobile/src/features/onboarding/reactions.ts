@@ -92,6 +92,8 @@ export const REACTIONS = {
   }),
   writing: { state: "listening", ms: 1200 },
   later: { mood: "wink", ms: 500 },
+  /** It likes how it is, and how it turned out. */
+  keptAsIs: { mood: "beam", ms: 700 },
   kept: { state: "done", ms: 1400 },
   /** Rings its bell, and is pleased. */
   notified: [

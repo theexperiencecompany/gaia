@@ -14,6 +14,7 @@ Object.assign(HTMLElement.prototype, {
     _relativeTo: unknown,
     onSuccess: (x: number, y: number, width: number, height: number) => void,
   ) => onSuccess(0, 0, 390, 100),
+  scrollTo: () => undefined,
   isFocused(this: HTMLElement) {
     return document.activeElement === this;
   },
@@ -42,6 +43,9 @@ vi.mock("react-native-gesture-handler", () => {
   };
 });
 vi.mock("react-native-svg", () => ({ default: () => null, Path: () => null }));
+vi.mock("sonner-native", () => ({
+  toast: { error: () => undefined, success: () => undefined },
+}));
 vi.mock("expo-linear-gradient", () => ({ LinearGradient: () => null }));
 vi.mock("expo-image", () => ({ Image: () => null }));
 vi.mock("uniwind", () => ({

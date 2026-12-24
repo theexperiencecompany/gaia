@@ -100,6 +100,7 @@ export function useFakePorts(
     },
     firstName: name.split(" ")[0] || undefined,
     mascot: undefined,
+    saveMascot: async () => undefined,
     serverDraft: draft,
     ...world,
     onSaved: () => undefined,

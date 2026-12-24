@@ -22,14 +22,16 @@ it("goes through every step in order", () => {
   expect(stepAt({ ...NEW, hasMet: true })).toBe("job");
   expect(stepAt({ ...NEW, hasMet: true, questionIndex: 2 })).toBe("source");
   expect(stepAt(ANSWERED)).toBe("inbox");
-  expect(stepAt({ ...ANSWERED, passed: ["inbox"] })).toBe("plan");
+  expect(stepAt({ ...ANSWERED, passed: ["inbox"] })).toBe("customise");
+  expect(stepAt({ ...ANSWERED, passed: ["inbox", "customise"] })).toBe("plan");
 });
 
 it("never leaves the plan before the answers are saved, also for someone who paid", () => {
-  const paid: Standing = { ...ANSWERED, isPaid: true, passed: ["inbox"] };
+  const passed: Standing["passed"] = ["inbox", "customise"];
+  const paid: Standing = { ...ANSWERED, isPaid: true, passed };
   expect(stepAt(paid)).toBe("plan");
   expect(stepAt({ ...paid, isSaved: true })).toBe("reach");
-  expect(stepAt({ ...paid, isSaved: true, passed: ["inbox", "reach"] })).toBe(
+  expect(stepAt({ ...paid, isSaved: true, passed: [...passed, "reach"] })).toBe(
     "chat",
   );
 });
@@ -51,6 +53,7 @@ it("goes back only where that undoes something", () => {
     "needs",
     undefined,
     "inbox",
+    "customise",
     undefined,
   ]);
 });
