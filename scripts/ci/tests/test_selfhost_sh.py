@@ -325,10 +325,10 @@ def test_prebuild_builds_the_images_gaia_up_builds(env: dict[str, str]) -> None:
     deadline = time.monotonic() + 10
     while not (calls.exists() and calls.read_text()) and time.monotonic() < deadline:
         time.sleep(0.05)
-    build_file = f"{env['CHECKOUT']}/packages/cli/selfhost/docker-compose.build.yml"
     assert calls.read_text().split() == [
-        *("compose", "-p", "gaia-prebuild", "-f", build_file),
-        *("--progress", "plain", "build"),
+        *("buildx", "bake", "-f", "docker-compose.build.yml"),
+        *("--allow", f"fs.read={env['CHECKOUT']}"),
+        *("--set", "*.output=type=docker,compression=uncompressed", "--progress", "plain"),
     ]
 
 
@@ -348,3 +348,16 @@ def test_no_service_waits_a_whole_interval_for_its_first_check() -> None:
     assert [
         name for name, c in checks.items() if not {"start_interval", "start_period"} <= c.keys()
     ] == []
+
+
+def test_a_source_build_builds_each_image_once() -> None:
+    """Run 51422260201: two services exported one tag at once, and Docker refused the second."""
+    selfhost = Path(__file__).parents[3] / "packages" / "cli" / "selfhost"
+    base, built = (
+        yaml.safe_load((selfhost / f"docker-compose.{name}.yml").read_text())["services"]
+        for name in ("selfhost", "build")
+    )
+
+    tags = [base[name]["image"] for name, service in built.items() if "build" in service]
+
+    assert len(tags) == len(set(tags)) > 0

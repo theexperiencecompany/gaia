@@ -7,21 +7,24 @@
  * already on the account (`PATCH /onboarding/preferences` on Q2 confirm).
  * Answering again overwrote the stored profession and needs.
  */
-import { renderHook } from "@testing-library/react";
-import { useReducer } from "react";
-import { beforeEach, describe, expect, it } from "vitest";
 
-import type { OnboardingData } from "@/features/auth/api/authApi";
 import {
   FIELD_NAMES,
   type OnboardingNeed,
   questions,
-} from "@/features/onboarding/constants";
+} from "@shared/onboarding/questions";
+import {
+  draftFromServerPreferences,
+  getStage,
+} from "@shared/onboarding/state/derive";
+import { initialState } from "@shared/onboarding/state/initial";
+import { reducer } from "@shared/onboarding/state/reducer";
+import { renderHook } from "@testing-library/react";
+import { useReducer } from "react";
+import { beforeEach, describe, expect, it } from "vitest";
+import type { OnboardingData } from "@/features/auth/api/authApi";
 import { useOnboardingPersistence } from "@/features/onboarding/effects/useOnboardingPersistence";
-import { draftFromServerPreferences } from "@/features/onboarding/state/derive";
-import { initialState } from "@/features/onboarding/state/initial";
 import { savePersisted } from "@/features/onboarding/state/persist";
-import { reducer } from "@/features/onboarding/state/reducer";
 
 const USER = "user_alice";
 
@@ -64,6 +67,19 @@ describe("a device with no draft resumes from the account's answers", () => {
     expect(result.current.responses[FIELD_NAMES.PROFESSION]).toBe("founder");
     expect(result.current.selectedNeeds).toEqual(["inbox", "reminders"]);
     expect(result.current.preferencesPersisted).toBe(true);
+  });
+
+  it.each([
+    [["started", "paid_reveal_seen"], "platformPick"],
+    [["started", "paywall_reached"], "paidReveal"],
+    [undefined, "paidReveal"],
+  ] as const)("after steps %j a paying user is at %s", (steps, stage) => {
+    const { result } = renderWizard({
+      ...answeredOnServer,
+      steps_reached: steps && [...steps],
+    });
+
+    expect(getStage(result.current, true)).toBe(stage);
   });
 
   it("still starts at question one for an account that has answered nothing", () => {

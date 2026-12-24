@@ -13,12 +13,13 @@ from tests.contracts.postgres.conftest import MakeUser
 from tests.contracts.postgres.task_world import DAY, HARMLESS, HOUR, ME, MINUTE, World
 from tests.helpers import at
 
-from app.constants.tasks import TaskNeed, TriggerStatus
+from app.constants.tasks import TASK_TRIGGERS_MAX, TaskNeed, TriggerStatus
+from app.db.repositories.task_triggers import task_trigger_repository
 from app.db.repositories.tasks import task_repository
-from app.models.task_models import RunResult
+from app.models.task_models import RunResult, TaskTriggerDocument
 from app.models.workflow_execution_models import RunEndReason
-from app.schemas.tasks import TaskCreateRequest
-from app.services.tasks import making
+from app.schemas.tasks import ScheduleTriggerInput, TaskCreateRequest
+from app.services.tasks import making, writing
 from app.services.tasks.reading import get_task
 from app.utils.errors import AppError
 
@@ -438,6 +439,28 @@ async def test_one_broken_watch_does_not_hold_up_the_others(world: World) -> Non
     await world.live_through(3 * HOUR)
     assert world.told(fine) == ["Blog: Post 2"]
     assert world.told(broken) == []
+
+
+@pytest.mark.parametrize(("free", "kept"), [(2, 2), (1, 1)], ids=["room for both", "for one"])
+async def test_two_triggers_added_at_once_are_both_kept_up_to_the_limit(
+    world: World, free: int, kept: int
+) -> None:
+    """Regression for the to-dos tasks replaced: the second of two watches overwrote the first."""
+    daily = ({"kind": "schedule", "cron": f"0 {n} * * *"} for n in range(TASK_TRIGGERS_MAX - free))
+    task = await world.make(*daily)
+    more = [ScheduleTriggerInput(cron=f"30 {hour} * * *") for hour in (22, 23)]
+
+    ended = await asyncio.gather(
+        *(writing.add_trigger(ME, task, each, "UTC") for each in more),
+        return_exceptions=True,
+    )
+
+    added = {each.id for each in ended if isinstance(each, TaskTriggerDocument)}
+    refused = [each for each in ended if isinstance(each, AppError)]
+    assert (len(added), len(refused)) == (kept, 2 - kept)
+    stored = (await task_trigger_repository.for_tasks(ME, [task]))[task]
+    assert len(stored) == TASK_TRIGGERS_MAX - free + kept
+    assert added <= {trigger.id for trigger in stored}
 
 
 @pytest.mark.parametrize(

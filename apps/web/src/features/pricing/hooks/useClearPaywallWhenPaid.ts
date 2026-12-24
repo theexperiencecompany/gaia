@@ -10,17 +10,16 @@ import { PAYWALL_STATUS_POLL_MS } from "../constants";
 import { useIsPaid } from "./useIsPaid";
 
 /**
- * Takes the paid-only wall down the moment the subscription is real — the
- * wall refuses ordinary closes, so this is the only caller of `closeModal`.
- * Needed both for a cold-cache render that raised the wall on an unknown
- * status, and when checkout finishes elsewhere (e.g. the desktop popup). It
- * also polls, since `["subscription-status"]` is stale with no refetch-on-focus,
- * or the popup's wall would survive a paid subscription until app restart.
+ * Takes the paid-only wall down the moment the subscription is real: the wall
+ * refuses ordinary closes. Polls while a wall is up or a payment has failed,
+ * because either can be settled in another window and the status query does not
+ * refetch on focus.
  */
 export function useClearPaywallWhenPaid(): void {
   const open = useUpgradeModalStore((state) => state.open);
   const closeModal = useUpgradeModalStore((state) => state.closeModal);
-  const { isPaid, isUnknown } = useIsPaid();
+  const { isPaid, isUnknown, paymentFailed } = useIsPaid();
+  const isWaiting = !isPaid && (open || paymentFailed);
   const queryClient = useQueryClient();
 
   useEffect(() => {
@@ -28,7 +27,7 @@ export function useClearPaywallWhenPaid(): void {
   }, [open, isUnknown, isPaid, closeModal]);
 
   useEffect(() => {
-    if (!open || isPaid) return;
+    if (!isWaiting) return;
     // A poll from an idle tab, so it must not count the user as active.
     const poll = () =>
       void queryClient.prefetchQuery({
@@ -37,5 +36,5 @@ export function useClearPaywallWhenPaid(): void {
       });
     const interval = setInterval(poll, PAYWALL_STATUS_POLL_MS);
     return () => clearInterval(interval);
-  }, [open, isPaid, queryClient]);
+  }, [isWaiting, queryClient]);
 }

@@ -903,7 +903,7 @@ def test_a_step_that_got_slower_is_shown_with_what_landed_then(
         ci_speed.Run("https://ci/1", str(n), {"merge queue: lint / Run": seconds})
         for n, seconds in enumerate([100.0] * 10 + [160.0] * 3)
     ]
-    [slow] = ci_speed.slowdowns(ci_speed.QUEUE, runs, {})
+    [slow] = ci_speed.slowdowns(runs, {})
     fake = FakeGh(checks=[PASSED_CHECK])
     fake.slower = [
         {

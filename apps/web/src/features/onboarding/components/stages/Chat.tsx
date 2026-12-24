@@ -8,16 +8,16 @@
 "use client";
 
 import { Spinner } from "@heroui/react";
-import type { MutationStatus } from "@tanstack/react-query";
-import * as m from "motion/react-m";
 import {
   FINISH_CTA_LABEL,
   FINISH_FAILED_MESSAGE,
   FINISH_RETRY_LABEL,
   FINISHING_MESSAGE,
-} from "../../constants/messages";
+} from "@shared/onboarding/copy";
+import type { OnboardingSubmission } from "@shared/onboarding/hooks/useSubmission";
+import type { MutationStatus } from "@tanstack/react-query";
+import * as m from "motion/react-m";
 import { MOTION_FADE_UP } from "../../constants/motion";
-import type { OnboardingSubmission } from "../../hooks/useOnboardingSubmission";
 import { ComposerCTA } from "../ComposerCTA";
 import { OnboardingBotBubble } from "../OnboardingBotBubble";
 import { OnboardingCTAButton } from "../OnboardingCTAButton";

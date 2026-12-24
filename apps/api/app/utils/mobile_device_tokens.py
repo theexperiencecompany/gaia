@@ -19,6 +19,14 @@ def hash_mobile_device_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def mobile_device_bearer(authorization: str | None) -> str | None:
+    """Return the device token an Authorization header carries; None for any other credential."""
+    if not authorization or not authorization.startswith("Bearer "):
+        return None
+    token = authorization.removeprefix("Bearer ").strip()
+    return token if is_mobile_device_token(token) else None
+
+
 def is_mobile_device_token(token: str) -> bool:
     """Whether a bearer token is a mobile device token (never a WorkOS session)."""
     return token.startswith(MOBILE_DEVICE_TOKEN_PREFIX)

@@ -3,8 +3,17 @@ import { useCallback, useState } from "react";
 
 /** How a connect ended, on whichever app ran it. */
 interface ConnectResult {
-  /** Web leaves for the service's sign-in; the phone shows it over the chat, where it can be closed. */
-  status: "connected" | "redirecting" | "redirect" | "dismissed" | "error";
+  /**
+   * Web leaves for the service's sign-in; the desktop app opens it in a browser and stays;
+   * the phone shows it over the chat, where it can be closed.
+   */
+  status:
+    | "connected"
+    | "redirecting"
+    | "redirect"
+    | "opened"
+    | "dismissed"
+    | "error";
   toolsCount: number | null;
 }
 
@@ -38,7 +47,10 @@ export function useInlineConnect(integrationId: string, accountId?: string) {
           setPhase("connected");
         } else if (result.status === "redirecting") {
           // OAuth: the browser is navigating away; leave the button spinning.
-        } else if (result.status === "dismissed") {
+        } else if (
+          result.status === "opened" ||
+          result.status === "dismissed"
+        ) {
           setPhase("idle");
         } else {
           setPhase("failed");

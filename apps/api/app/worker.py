@@ -20,6 +20,10 @@ from app.constants.notifications import (
     ASK_BATCH_MAX_TRIES,
     ASK_BATCH_TASK,
     DEFERRED_CHAT_MESSAGE_TASK,
+    PUSH_RECEIPTS_MAX_TRIES,
+    PUSH_RECEIPTS_TASK,
+    PUSH_SEND_MAX_TRIES,
+    PUSH_SEND_TASK,
     TELL_TASK,
     TELL_WORKER_MAX_TRIES,
 )
@@ -86,6 +90,7 @@ from app.workers.tasks.proactive_delivery_tasks import (
     deliver_deferred_chat_message,
 )
 from app.workers.tasks.purge_tasks import purge_expired_rows
+from app.workers.tasks.push_tasks import check_push_receipts, send_push
 from app.workers.tasks.scout_tasks import forget_scout_task, learn_scout_task
 from app.workers.tasks.support_email_tasks import send_support_team_email, send_support_user_email
 from app.workers.tasks.task_clock_tasks import task_clock_crons
@@ -191,6 +196,10 @@ _deliver_deferred_chat_message = func(
     arq_task(deliver_deferred_chat_message), name=DEFERRED_CHAT_MESSAGE_TASK
 )
 # Named from the constants their producers enqueue by.
+_send_push = func(arq_task(send_push), name=PUSH_SEND_TASK, max_tries=PUSH_SEND_MAX_TRIES)
+_check_push_receipts = func(
+    arq_task(check_push_receipts), name=PUSH_RECEIPTS_TASK, max_tries=PUSH_RECEIPTS_MAX_TRIES
+)
 _record_delivery_failure = func(
     arq_task(record_delivery_failure), name=RECORD_DELIVERY_FAILURE_TASK
 )
@@ -224,6 +233,8 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _continue_executor_run,
     _tell_user,
     _deliver_deferred_chat_message,
+    _send_push,
+    _check_push_receipts,
     _backfill_active_users,
     _backfill_user_memories,
     _send_day_zero_hello,

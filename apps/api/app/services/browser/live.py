@@ -204,7 +204,7 @@ async def _connect(owner: BrowserOwner, record: BrowserRecord, secrets: RunSecre
     """Take the host context as this process's live browser and start holding its lease."""
     browser = LiveBrowser(owner=owner, record=record, secrets=secrets)
     _LIVE[owner.conversation_id] = browser
-    spawn_background_task(_hold(browser), name="browser_lease")
+    spawn_background_task(_hold(browser), name="browser_lease", endless=True)
     return browser
 
 

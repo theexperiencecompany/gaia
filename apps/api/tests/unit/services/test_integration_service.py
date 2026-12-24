@@ -34,6 +34,7 @@ from app.constants.cache import MCP_TOOLS_CACHE_KEY
 from app.constants.integrations import (
     INTEGRATION_STATUS_UPDATE_EVENT,
     MAX_ACCOUNTS_PER_INTEGRATION,
+    ConnectEntry,
     IntegrationStatus,
 )
 from app.constants.public_pages import PublicPageDomain
@@ -64,6 +65,7 @@ from app.models.mcp_config import (
     McpProbeResult,
     SubAgentConfig,
 )
+from app.models.oauth_models import ConnectStart
 from app.schemas.integrations.responses import (
     CommunityIntegrationItem,
     ConnectIntegrationResponse,
@@ -2968,21 +2970,29 @@ class TestConnectComposioIntegration:
         }
         with (
             patch(f"{module}.get_composio_service", return_value=service),
-            patch(f"{module}.create_oauth_state", AsyncMock(return_value="state-token")),
+            patch(f"{module}.create_oauth_state", AsyncMock(return_value="state-token")) as state,
             patch(f"{module}.attach_connected_account", AsyncMock()) as attach,
             patch(f"{module}.update_user_integration_status", AsyncMock()) as status,
             patch(f"{module}.get_account_record", AsyncMock(return_value=None)) as record,
         ):
-            yield {"service": service, "attach": attach, "status": status, "record": record}
+            yield {
+                "service": service,
+                "state": state,
+                "attach": attach,
+                "status": status,
+                "record": record,
+            }
 
-    async def _connect(self, reconnect_account_id: str | None = None) -> ConnectIntegrationResponse:
+    async def _connect(
+        self, reconnect_account_id: str = "", *, through_link: bool = False
+    ) -> ConnectIntegrationResponse:
         return await connect_composio_integration(
             user_id=USER_ID,
             integration_id="slack",
             integration_name="Slack",
             provider="slack",
             redirect_path="/integrations",
-            reconnect_account_id=reconnect_account_id,
+            start=ConnectStart(replaces_account_id=reconnect_account_id, through_link=through_link),
         )
 
     async def test_a_first_account_redirects_and_records_the_pending_id_on_its_state(
@@ -3084,6 +3094,51 @@ class TestConnectComposioIntegration:
         seams["service"].connect_account.assert_not_awaited()
         seams["attach"].assert_awaited_once_with("state-token", f"ca_{last}")
         seams["status"].assert_not_awaited()
+
+    @pytest.mark.parametrize("account_id", ["", "acct_1"], ids=["new", "reconnect"])
+    async def test_through_a_link_answers_with_gaias_page_and_starts_nothing_yet(
+        self, seams: dict[str, MagicMock], account_id: str
+    ) -> None:
+        seams["record"].return_value = _slack_accounts(
+            IntegrationStatus.CONNECTED, IntegrationStatus.EXPIRED
+        )
+        module = "app.services.integrations.integration_connection_service"
+        link = "https://heygaia.io/connect/abc"
+        with patch(f"{module}.build_connect_link_url", AsyncMock(return_value=link)) as build:
+            result = await self._connect(account_id, through_link=True)
+
+        assert (result.status, result.redirect_url) == ("redirect", link)
+        build.assert_awaited_once_with(USER_ID, "slack", account_id or None)
+        seams["state"].assert_not_awaited()
+        seams["service"].connect_account.assert_not_awaited()
+
+    async def test_a_link_that_cannot_be_stored_fails_the_connect(
+        self, seams: dict[str, MagicMock]
+    ) -> None:
+        module = "app.services.integrations.integration_connection_service"
+        with patch(f"{module}.build_connect_link_url", AsyncMock(return_value=None)):
+            result = await self._connect(through_link=True)
+
+        assert (result.status, result.redirect_url) == ("error", None)
+        assert result.error == "Couldn't connect Slack. Please try again."
+
+    async def test_with_the_starter_check_a_reconnect_opens_a_new_sign_in_naming_the_account(
+        self, seams: dict[str, MagicMock], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(settings, "CONNECT_STARTER_CHECK", True)
+        seams["record"].return_value = _slack_accounts(
+            IntegrationStatus.CONNECTED, IntegrationStatus.EXPIRED
+        )
+
+        result = await self._connect(reconnect_account_id="acct_1")
+
+        assert result.redirect_url == "https://composio.dev/auth"
+        seams["service"].reauthorize_account.assert_not_awaited()
+        seams["attach"].assert_awaited_once_with("state-token", "ca_initiated")
+        seams["status"].assert_not_awaited()
+        assert seams["state"].await_args.kwargs["start"] == ConnectStart(
+            entry=ConnectEntry.WEB, replaces_account_id="acct_1"
+        )
 
     @pytest.mark.parametrize(
         ("account_id", "error"),

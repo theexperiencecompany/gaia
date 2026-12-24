@@ -20,10 +20,7 @@ import fakeredis.aioredis
 import pytest
 
 from app.constants.log_tags import LogTag
-from app.constants.websocket import (
-    WEBSOCKET_BROADCAST_CHANNEL,
-    WEBSOCKET_LISTENER_RESUBSCRIBE_SECONDS,
-)
+from app.constants.websocket import WEBSOCKET_BROADCAST_CHANNEL
 from app.core import websocket_broadcast_listener as listener
 from app.core.websocket_manager import WebSocketBroadcastError, WebSocketManager, websocket_manager
 from app.db.redis import AsyncRedisCommands, redis_cache
@@ -298,35 +295,6 @@ class TestBroadcastDispatch:
 
 
 # ---------------------------------------------------------------------------
-# Broadcast listener — lifecycle
-# ---------------------------------------------------------------------------
-
-
-class TestBroadcastListenerLifecycle:
-    async def test_start_is_idempotent_and_stop_cancels(self, fake_redis) -> None:
-        listener.start_websocket_broadcast_listener()
-        first = listener._listener_task
-        listener.start_websocket_broadcast_listener()
-        assert listener._listener_task is first
-
-        await listener.stop_websocket_broadcast_listener()
-        assert listener._listener_task is None
-        assert first is not None and first.cancelled()
-
-    async def test_stop_without_start_is_a_noop(self) -> None:
-        await listener.stop_websocket_broadcast_listener()
-        assert listener._listener_task is None
-
-    async def test_listener_exits_when_redis_is_unavailable(self) -> None:
-        original = redis_cache.redis
-        redis_cache.redis = None
-        try:
-            await asyncio.wait_for(listener._listener_loop(), timeout=1.0)
-        finally:
-            redis_cache.redis = original
-
-
-# ---------------------------------------------------------------------------
 # Multi-instance regressions — real publish/subscribe round trip
 # ---------------------------------------------------------------------------
 
@@ -362,13 +330,13 @@ class TestMultiInstanceFanout:
         """The publisher must not write locally AND redeliver off its own subscription."""
         ws = AsyncMock()
         websocket_manager.add_connection("u1", ws)
-        listener.start_websocket_broadcast_listener()
+        listener.websocket_broadcast_listener.start()
         await asyncio.sleep(0.3)
         try:
             await websocket_manager.broadcast_to_user("u1", {"type": "ping"})
             await self._await_delivery(ws, 1)
         finally:
-            await listener.stop_websocket_broadcast_listener()
+            await listener.websocket_broadcast_listener.stop()
 
         assert ws.send_json.await_count == 1
 
@@ -376,7 +344,7 @@ class TestMultiInstanceFanout:
         """The old RabbitMQ queue was competing-consumers, so only one replica got each broadcast and other replicas' sockets were stranded."""
         ws = AsyncMock()
         websocket_manager.add_connection("u2", ws)
-        listener.start_websocket_broadcast_listener()
+        listener.websocket_broadcast_listener.start()
         await asyncio.sleep(0.3)
         try:
             await fake_redis.publish(
@@ -385,7 +353,7 @@ class TestMultiInstanceFanout:
             )
             await self._await_delivery(ws, 1)
         finally:
-            await listener.stop_websocket_broadcast_listener()
+            await listener.websocket_broadcast_listener.stop()
 
         ws.send_json.assert_awaited_once_with({"type": "from_worker"})
 
@@ -435,7 +403,7 @@ async def test_workers_publish_without_needing_to_be_the_main_app(fake_redis) ->
 
 
 # ---------------------------------------------------------------------------
-# broadcast listener: _dispatch and _listener_loop
+# broadcast listener: _dispatch
 # ---------------------------------------------------------------------------
 
 _MOD = "app.core.websocket_broadcast_listener"
@@ -501,80 +469,3 @@ class TestBroadcastDispatchLogging:
             f"{LogTag.STARTUP} Dropped WebSocket broadcast missing user_id or message",
             reason="invalid_payload",
         )
-
-
-class TestBroadcastListenerLoop:
-    async def test_logs_and_returns_when_redis_is_absent(self):
-        fake_log = MagicMock()
-        with (
-            patch(f"{_MOD}.log", fake_log),
-            patch(f"{_MOD}.log_context", side_effect=_noop_log_context) as ctx,
-            patch(f"{_MOD}.redis_cache") as rc,
-        ):
-            rc.redis = None
-            await listener._listener_loop()
-        fake_log.error.assert_called_once_with(
-            f"{LogTag.STARTUP} WebSocket broadcast listener disabled (no Redis)"
-        )
-        ctx.assert_called_once_with("websocket_broadcast_subscription")
-
-    async def test_resubscribes_and_logs_when_the_subscription_drops(self):
-        fake_log = MagicMock()
-        consume = AsyncMock(side_effect=RuntimeError("dropped"))
-        # Break the otherwise-infinite loop on the first resubscribe sleep.
-        sleep = AsyncMock(side_effect=asyncio.CancelledError)
-        with (
-            patch(f"{_MOD}.log", fake_log),
-            patch(f"{_MOD}.log_context", side_effect=_noop_log_context) as ctx,
-            patch(f"{_MOD}.redis_cache") as rc,
-            patch(f"{_MOD}._consume", consume),
-            patch(f"{_MOD}.asyncio.sleep", sleep),
-        ):
-            rc.redis = MagicMock()
-            with pytest.raises(asyncio.CancelledError):
-                await listener._listener_loop()
-
-        fake_log.warning.assert_called_once_with(
-            f"{LogTag.STARTUP} WebSocket broadcast listener dropped, resubscribing",
-            error="dropped",
-            error_type="RuntimeError",
-        )
-        sleep.assert_awaited_once_with(WEBSOCKET_LISTENER_RESUBSCRIBE_SECONDS)
-        ctx.assert_any_call("websocket_broadcast_subscription")
-
-
-class TestBroadcastConsume:
-    @staticmethod
-    def _client_with(pubsub):
-        client = MagicMock()
-        client.pubsub = MagicMock(return_value=pubsub)
-        return client
-
-    async def test_subscribes_decodes_dispatches_and_cleans_up(self):
-        pubsub = AsyncMock()
-        pubsub.get_message = AsyncMock(
-            side_effect=[{"type": "message", "data": b'{"x":1}'}, asyncio.CancelledError()]
-        )
-        dispatch = AsyncMock()
-        with (
-            patch(f"{_MOD}.redis_cache") as rc,
-            patch(f"{_MOD}._dispatch", dispatch),
-        ):
-            rc.redis = self._client_with(pubsub)
-            with pytest.raises(asyncio.CancelledError):
-                await listener._consume()
-
-        pubsub.subscribe.assert_awaited_once_with(WEBSOCKET_BROADCAST_CHANNEL)
-        pubsub.get_message.assert_awaited_with(ignore_subscribe_messages=True, timeout=1.0)
-        dispatch.assert_awaited_once_with('{"x":1}')  # bytes decoded to str
-        pubsub.unsubscribe.assert_awaited_once_with(WEBSOCKET_BROADCAST_CHANNEL)
-        pubsub.aclose.assert_awaited_once()
-
-    async def test_teardown_errors_do_not_mask_the_loop_exit(self):
-        pubsub = AsyncMock()
-        pubsub.get_message = AsyncMock(side_effect=asyncio.CancelledError())
-        pubsub.unsubscribe = AsyncMock(side_effect=RuntimeError("redis gone"))
-        with patch(f"{_MOD}.redis_cache") as rc:
-            rc.redis = self._client_with(pubsub)
-            with pytest.raises(asyncio.CancelledError):
-                await listener._consume()

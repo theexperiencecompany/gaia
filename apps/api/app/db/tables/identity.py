@@ -22,7 +22,7 @@ from app.constants.auth import InstanceRole
 from app.constants.hil import PermissionScope
 from app.constants.platform_links import Platform
 from app.db.postgresql import Base
-from app.db.tables.column_kinds import IdIssuer, external_id
+from app.db.tables.column_kinds import IdIssuer, external_id, leaving
 from app.db.tables.columns import (
     INTEGRATIONS_ID,
     USERS_ID,
@@ -99,7 +99,7 @@ class UserRow(Base):
     memory_backfilled: Mapped[datetime | None] = mapped_column(AwareDateTime())
     last_inactive_email_sent: Mapped[datetime | None] = mapped_column(AwareDateTime())
     inactive_email_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    last_limit_email_sent: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    last_limit_email_sent: Mapped[datetime | None] = mapped_column(AwareDateTime(), **leaving())
     highest_activity_tier: Mapped[str | None] = mapped_column(Text)
     highest_activity_tier_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     first_steps_collapsed: Mapped[bool | None] = mapped_column(Boolean)

@@ -110,12 +110,14 @@ on:
       docker_release_result:
         value: ${{ jobs.docker-release.result }}
 
-# Deploys queue one behind another and never cancel. A build phase takes a group
-# of its own: a group keeps one pending entry, so an older run's deploy phase
-# joining it cancelled the newer run's waiting build (run 45297800153).
+# Deploys queue one behind another and never cancel. queue: max, because a group
+# otherwise keeps one pending entry: an older run's deploy phase that joins late
+# takes the newest run's place, then skips itself as superseded, and nothing ships.
+# A build phase takes a group of its own (run 45297800153).
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}${{ inputs.phase == 'build' && format('-build-{0}', github.run_id) || '' }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   # The one affected check every image lane gates on. GitHub-hosted only (org
