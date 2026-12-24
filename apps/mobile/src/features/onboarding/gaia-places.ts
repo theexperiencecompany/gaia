@@ -1,15 +1,6 @@
+import type { Place } from "@/features/mascot/place";
+import { DRAWN_HEIGHT, WARDROBE } from "@/features/mascot/wardrobe/layout";
 import type { Step } from "./steps";
-
-/** Drawn for a phone this tall, under a notch; a shorter one keeps the proportions. */
-const DRAWN_HEIGHT = 844;
-
-export interface Place {
-  /** The middle of the ball, in points from the top left of the screen. */
-  x: number;
-  y: number;
-  /** The ball's width. */
-  size: number;
-}
 
 export interface Layout {
   gaia: Place;
@@ -31,11 +22,9 @@ const TOP: Drawn = { y: 145, size: 138, title: 241 };
 const DRAWN: Partial<Record<Scene, Drawn>> = {
   hello: { y: 281, size: 230, title: 437 },
   customise: { y: 279, size: 142, title: 507 },
-  wardrobe: { y: 177, size: 186, title: 293 },
+  wardrobe: WARDROBE,
   paywall: { y: 131, size: 158, title: 231 },
 };
-/** Where the wardrobe's sheet starts, under its name and what is picked. */
-const SHEET_TOP = 367;
 
 /** A step, or what a step opened: the wardrobe, or the plans. */
 export type Scene = Step | "wardrobe" | "paywall";
@@ -59,7 +48,7 @@ export function layoutOf(scene: Scene, screen: Screen): Layout {
       size: size * scale,
     },
     titleTop: screen.insetTop + title * scale,
-    sheetTop: screen.insetTop + SHEET_TOP * scale,
+    sheetTop: screen.insetTop + WARDROBE.sheet * scale,
     scale,
   };
 }

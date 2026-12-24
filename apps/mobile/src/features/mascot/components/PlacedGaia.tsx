@@ -4,25 +4,33 @@ import { StyleSheet } from "react-native";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
+  type WithSpringConfig,
   withSpring,
 } from "react-native-reanimated";
-import { Mascot } from "@/features/mascot/components/Mascot";
-import type { Actor } from "@/features/mascot/lib/actor";
-import type { Place } from "../gaia-places";
-import { useMotion } from "../motion";
+import type { Actor } from "../lib/actor";
+import type { Place } from "../place";
+import { Mascot } from "./Mascot";
 
-/** Drawn as large as it ever gets here and scaled from there, so it is sharp and never drawn again. */
+/** Drawn as large as it ever gets and scaled from there, so it is sharp and never drawn again. */
 const DRAWN_PT = 240;
 
-interface OnboardingGaiaProps {
+interface PlacedGaiaProps {
+  testID?: string;
   look: MascotLook;
   actor: Actor;
   place: Place;
+  /** How it goes to another place. */
+  travel: WithSpringConfig;
 }
 
-/** The one GAIA of onboarding: it stays while the steps change under it, and only moves. */
-export function OnboardingGaia({ look, actor, place }: OnboardingGaiaProps) {
-  const { travel } = useMotion();
+/** One GAIA for a whole screen: it stays while what is under it changes, and only moves. */
+export function PlacedGaia({
+  testID,
+  look,
+  actor,
+  place,
+  travel,
+}: PlacedGaiaProps) {
   const { activity, gaze } = useSyncExternalStore(
     actor.subscribe,
     actor.current,
@@ -45,7 +53,7 @@ export function OnboardingGaia({ look, actor, place }: OnboardingGaiaProps) {
   return (
     <Animated.View pointerEvents="box-none" style={[styles.gaia, style]}>
       <Mascot
-        testID="onboarding-gaia"
+        testID={testID}
         label="GAIA"
         look={look}
         size={DRAWN_PT}

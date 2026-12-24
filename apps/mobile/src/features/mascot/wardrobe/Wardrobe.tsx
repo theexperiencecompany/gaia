@@ -19,6 +19,7 @@ import { GlassIconButton } from "@/ui/GlassIconButton";
 import { MainButton } from "@/ui/MainButton";
 import { NameField } from "@/ui/NameField";
 import { fonts, themedStyles } from "@/ui/theme";
+import type { Reacts } from "../hooks/useActing";
 import type { Reaction } from "../lib/actor";
 import { firstPageOf, PAGES } from "./pages";
 import type { Touch } from "./Tile";
@@ -40,7 +41,7 @@ interface WardrobeProps {
   /** What it has on now; every pick is a new one, worn at once. */
   mascot: Mascot;
   onChange: (mascot: Mascot) => void;
-  react: (reaction: Reaction | readonly Reaction[], touch?: Touch) => void;
+  react: Reacts;
   /** Where the name goes under GAIA, and where the sheet starts, from the top of the screen. */
   nameTop: number;
   sheetTop: number;

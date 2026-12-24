@@ -123,6 +123,10 @@ export default function RootLayout() {
                     options={{ animation: "default" }}
                   />
                   <Stack.Screen
+                    name="wardrobe"
+                    options={{ presentation: "fullScreenModal" }}
+                  />
+                  <Stack.Screen
                     name="image"
                     options={{ presentation: "fullScreenModal" }}
                   />

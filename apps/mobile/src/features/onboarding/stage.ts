@@ -1,14 +1,11 @@
 import { createContext, useContext } from "react";
-import type { Reaction } from "@/features/mascot/lib/actor";
+import type { Reacts } from "@/features/mascot/hooks/useActing";
 import type { Writing } from "./writing";
 
 /** What a step can ask of what stands around it. */
 export interface Stage {
   /** GAIA answers what the person did, looking first at where they touched. */
-  react: (
-    reaction: Reaction | readonly Reaction[],
-    touch?: { pageX: number; pageY: number },
-  ) => void;
+  react: Reacts;
   /** Opens the message box, or tells it what changed. */
   write: (writing: Writing) => void;
   stopWriting: () => void;

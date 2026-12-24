@@ -8,7 +8,8 @@ import {
   useSafeAreaFrame,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
-import { createActor } from "@/features/mascot/lib/actor";
+import { PlacedGaia } from "@/features/mascot/components/PlacedGaia";
+import { useActing } from "@/features/mascot/hooks/useActing";
 import { useFooterSpace } from "@/ui/FloatingFooter";
 import { haptics } from "@/ui/haptics";
 import type { TextInputRef } from "@/ui/SearchField";
@@ -16,6 +17,7 @@ import { themedStyles } from "@/ui/theme";
 import { type Layout, layoutOf } from "../gaia-places";
 import { useDressing } from "../hooks/useDressing";
 import { useOnboardingFlow } from "../hooks/useOnboardingFlow";
+import { useMotion } from "../motion";
 import type { OnboardingPorts } from "../onboarding-ports";
 import { ownWordsPromptAt } from "../own-words-prompt";
 import { dressedForWork } from "../reactions";
@@ -24,14 +26,11 @@ import { type Stage, StageContext } from "../stage";
 import { progressAt, type Step, stepBefore } from "../steps";
 import type { Writing } from "../writing";
 import { CurrentStep } from "./CurrentStep";
-import { OnboardingGaia } from "./OnboardingGaia";
 import { OnboardingHeader } from "./OnboardingHeader";
 import { WritingBox } from "./WritingBox";
 
 const EDGE_WIDTH = 28;
 const SWIPE_DISTANCE = 60;
-/** How far from GAIA a touch has it looking as far as it can. */
-const FULL_LOOK = { x: 150, y: 220 };
 
 type Flow = ReturnType<typeof useOnboardingFlow>;
 
@@ -43,29 +42,18 @@ const RESTING: Partial<Record<Step, MascotActivity>> = {
   chat: { state: "thinking" },
 };
 
-const clamp = (value: number) => Math.max(-1, Math.min(1, value));
-
 /** The one GAIA's part: it rests in what the step asks of it, and answers what the person does. */
 function useGaia(step: Step, isReady: boolean, layout: Layout) {
   const { slowness } = useContext(RehearsalContext);
-  const [actor] = useState(() => createActor(slowness));
-  useEffect(() => actor.stop, [actor]);
+  const acting = useActing(layout.gaia, slowness);
+  const { actor } = acting;
   useEffect(() => {
     if (!isReady) return;
     if (step === "hello")
       actor.react({ mood: "surprised", ms: 420 }, { mood: "happy", ms: 1080 });
     else actor.settleInto(RESTING[step] ?? { state: "idle" });
   }, [actor, step, isReady]);
-  const { gaia } = layout;
-  const react: Stage["react"] = (reaction, touch) => {
-    actor.react(...(Array.isArray(reaction) ? reaction : [reaction]));
-    if (touch)
-      actor.lookAt({
-        x: clamp((touch.pageX - gaia.x) / FULL_LOOK.x),
-        y: clamp((touch.pageY - gaia.y) / FULL_LOOK.y),
-      });
-  };
-  return { actor, react };
+  return acting;
 }
 
 /** The job GAIA is dressed for: only while they talk about work. */
@@ -103,6 +91,7 @@ export function OnboardingFlow({
     () => layoutOf(scene, { width, height, insetTop: top }),
     [scene, width, height, top],
   );
+  const { travel } = useMotion();
   const { actor, react } = useGaia(step, flow.isReady, layout);
   const { own } = dressing;
   const worn = dressing.draft ?? own;
@@ -177,7 +166,13 @@ export function OnboardingFlow({
             layout={layout}
           />
         </StageContext.Provider>
-        <OnboardingGaia look={look} actor={actor} place={layout.gaia} />
+        <PlacedGaia
+          testID="onboarding-gaia"
+          look={look}
+          actor={actor}
+          place={layout.gaia}
+          travel={travel}
+        />
         <OnboardingHeader
           email={ports.user.email}
           progress={progressAt(step)}
