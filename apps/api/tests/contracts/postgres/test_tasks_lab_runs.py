@@ -162,7 +162,12 @@ async def test_a_report_after_the_task_ended_is_turned_away(world: World) -> Non
     await world.change(task, is_done=True)
     with pytest.raises(AppError) as turned_away:
         await record_lab_event(run.run_id, user_id=ME, body=STOP)
-    assert turned_away.value.status_code == 404
+    refused = turned_away.value
+    assert (refused.status_code, refused.message, refused.fix) == (
+        404,
+        "no open task is listening to this sandbox run",
+        "launch the run with bash task_id so its task listens to it",
+    )
     assert await _heard(world, task) == []
 
 

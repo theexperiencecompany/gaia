@@ -9,7 +9,7 @@ import {
 } from "react-native";
 import { AttachmentIcon, Cancel01Icon } from "@/components/icons";
 import { removeAttachment } from "@/features/chat/attachments";
-import { type Attachment, useDraftStore } from "@/features/chat/draft-store";
+import { type Attachment, useWritten } from "@/features/chat/draft-store";
 import { colors, fonts } from "@/ui/theme";
 
 const TILE = 64;
@@ -55,7 +55,7 @@ function AttachmentTile({ file }: { file: Attachment }) {
 
 /** The files on the message being written. */
 export function AttachmentStrip() {
-  const attachments = useDraftStore((state) => state.attachments);
+  const { attachments } = useWritten();
   if (attachments.length === 0) return null;
   return (
     <ScrollView

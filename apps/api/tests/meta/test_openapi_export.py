@@ -18,6 +18,7 @@ import pytest
 from scripts.openapi_contract import assert_refs_resolve, with_identifier_component_names
 
 from app.constants.chat import GROUPED_TOOL_CARDS
+from app.models.push_schema import with_push_schema
 from app.models.tool_card_registry import TOOL_CARDS
 from app.models.tool_card_schema import with_tool_card_schemas
 from app.schemas.errors import NON_JSON_ROUTE_ERROR_RESPONSES
@@ -160,7 +161,9 @@ _REF_PREFIX = "#/components/schemas/"
 
 
 def _published(app: FastAPI) -> dict[str, Any]:
-    published = with_identifier_component_names(with_tool_card_schemas(app.openapi()))
+    published = with_identifier_component_names(
+        with_push_schema(with_tool_card_schemas(app.openapi()))
+    )
     schemas: dict[str, Any] = at(published, "components", "schemas")
     return schemas
 

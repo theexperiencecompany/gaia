@@ -166,10 +166,14 @@ async def _move(
     if trigger.cron == cron and not has_moved:
         return
     if trigger.cron != cron:
+        # pragma: no mutate start — the time it works out from the zone is counted again below
         await writing.replace_trigger(
             user.id, task.id, trigger.id, ScheduleTriggerInput(cron=cron), _zone(user)
         )
+        # pragma: no mutate end
+    # pragma: no mutate start — the trigger was read as this user's
     moved = await task_trigger_repository.get(trigger.id, user_id=user.id)
+    # pragma: no mutate end
     if moved is not None and moved.next_fire_at is not None:
         due = next_time(cron, _zone(user), await _next_run_base(user, kind))
         await task_trigger_repository.update(

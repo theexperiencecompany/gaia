@@ -5,7 +5,7 @@ import { Delete02Icon, PencilEdit02Icon } from "@icons";
 import type { MemoryEntry } from "@shared/api/generated";
 import { toneVariants } from "@shared/cards/tone";
 import { formatDistanceToNow } from "date-fns";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { memoryApi } from "@/features/memory/api/memoryApi";
 import { cn } from "@/lib/utils";
@@ -54,6 +54,41 @@ export function MemoryRow({
       setLoadingHistory(false);
     }
   };
+
+  let versionHistory: ReactNode;
+  if (loadingHistory) {
+    versionHistory = <Spinner size="sm" />;
+  } else if (history && history.length > 0) {
+    versionHistory = (
+      <div className="relative ml-1.5">
+        <div className="absolute left-0 top-0 h-full w-px bg-zinc-700" />
+        {history.map((older, i) => (
+          <div key={older.id} className="relative mb-3 pl-4 last:mb-0">
+            <span
+              className={`absolute left-[-3px] top-1.5 size-[7px] rounded-full border border-zinc-600 ${i === 0 ? "bg-zinc-500" : "bg-zinc-800"}`}
+            />
+            <div className="flex items-baseline gap-2">
+              <span className="shrink-0 text-xs font-medium text-zinc-500">
+                v{older.version}
+              </span>
+              {older.relation_type && (
+                <span className="shrink-0 rounded bg-zinc-800 px-1 py-0.5 text-[10px] text-zinc-600">
+                  {older.relation_type}
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 text-xs leading-relaxed text-zinc-500">
+              {older.content}
+            </p>
+          </div>
+        ))}
+      </div>
+    );
+  } else {
+    versionHistory = (
+      <p className="text-xs text-zinc-600">No earlier versions.</p>
+    );
+  }
 
   return (
     <div className="group flex items-start gap-3 px-4 py-3 transition-colors hover:bg-white/5">
@@ -113,39 +148,7 @@ export function MemoryRow({
           )}
         </div>
 
-        {expanded && (
-          <div className="mt-3 pl-1">
-            {loadingHistory ? (
-              <Spinner size="sm" />
-            ) : history && history.length > 0 ? (
-              <div className="relative ml-1.5">
-                <div className="absolute left-0 top-0 h-full w-px bg-zinc-700" />
-                {history.map((older, i) => (
-                  <div key={older.id} className="relative mb-3 pl-4 last:mb-0">
-                    <span
-                      className={`absolute left-[-3px] top-1.5 size-[7px] rounded-full border border-zinc-600 ${i === 0 ? "bg-zinc-500" : "bg-zinc-800"}`}
-                    />
-                    <div className="flex items-baseline gap-2">
-                      <span className="shrink-0 text-xs font-medium text-zinc-500">
-                        v{older.version}
-                      </span>
-                      {older.relation_type && (
-                        <span className="shrink-0 rounded bg-zinc-800 px-1 py-0.5 text-[10px] text-zinc-600">
-                          {older.relation_type}
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-0.5 text-xs leading-relaxed text-zinc-500">
-                      {older.content}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-xs text-zinc-600">No earlier versions.</p>
-            )}
-          </div>
-        )}
+        {expanded && <div className="mt-3 pl-1">{versionHistory}</div>}
       </div>
 
       <div className="flex shrink-0 gap-1 opacity-0 transition-opacity group-hover:opacity-100">

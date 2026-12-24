@@ -1,6 +1,5 @@
+import { toMajorUnits } from "@shared/utils/money";
 import advertised from "@shared-assets/pricing/pro-monthly-price.json";
-
-import { toMajorUnits } from "./utils/money";
 
 /**
  * The Pro monthly price the static marketing pages quote, in major units.

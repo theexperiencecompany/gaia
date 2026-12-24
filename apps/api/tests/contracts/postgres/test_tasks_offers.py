@@ -7,16 +7,15 @@ from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from sqlalchemy import insert, text
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.contracts.postgres.task_world import ME, World
-from tests.helpers import last_await
+from tests.helpers import connect_postgres_app, last_await
 
 from app.agents.prompts.task_prompts import TASK_OFFER_PROMPT
 from app.constants.tasks import TASK_OFFER_MAX_CHARS, TaskOrigin
 from app.db.repositories.tasks import task_repository
-from app.db.tables.integrations import UserIntegrationRow
 from app.models.agent_models import get_user_id
 from app.models.outbox_models import TaskOffer
 from app.models.task_models import TaskExtras
@@ -39,14 +38,6 @@ async def _owed(world: World) -> list[str]:
             text("SELECT payload ->> 'task_id' FROM outbox WHERE effect = 'task_offer'")
         )
         return [str(task_id) for (task_id,) in rows]
-
-
-async def _connect(world: World, **apps: str) -> None:
-    async with world.db.begin() as connection:
-        for app, status in apps.items():
-            await connection.execute(
-                insert(UserIntegrationRow).values(user_id=ME, integration_id=app, status=status)
-            )
 
 
 async def _offer(
@@ -79,7 +70,9 @@ async def test_a_to_do_you_write_is_read_once_and_gets_its_offer(world: World) -
 async def test_the_model_reads_the_to_do_and_which_apps_could_help_and_the_user_pays(
     world: World,
 ) -> None:
-    await _connect(world, slack="connected", gmail="connected", notion="created")
+    await connect_postgres_app(world.db, ME, "slack", "connected")
+    await connect_postgres_app(world.db, ME, "gmail", "connected")
+    await connect_postgres_app(world.db, ME, "notion", "created")
     todo = await world.make(title="Find a dentist", body="d" * 2001, assignee="user")
 
     with patch.object(offering, "untrusted_fence", lambda: "FENCE"):

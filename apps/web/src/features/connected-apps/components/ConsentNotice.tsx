@@ -6,7 +6,11 @@ interface ConsentNoticeProps {
   line: string;
 }
 
-export function ConsentNotice({ icon, title, line }: ConsentNoticeProps) {
+export function ConsentNotice({
+  icon,
+  title,
+  line,
+}: Readonly<ConsentNoticeProps>) {
   return (
     <div className="flex flex-col items-center gap-3 rounded-2xl bg-zinc-800 p-8 text-center">
       {icon}

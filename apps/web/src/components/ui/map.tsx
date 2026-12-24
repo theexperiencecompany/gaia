@@ -638,7 +638,7 @@ function DefaultMarkerIcon() {
   );
 }
 
-function PopupCloseButton({ onClick }: { onClick: () => void }) {
+function PopupCloseButton({ onClick }: Readonly<{ onClick: () => void }>) {
   return (
     <button
       type="button"
@@ -824,7 +824,7 @@ function MarkerLabel({
   children,
   className,
   position = "top",
-}: MarkerLabelProps) {
+}: Readonly<MarkerLabelProps>) {
   return (
     <div
       className={cn(
@@ -1515,7 +1515,9 @@ function buildArcCoordinates(
   // arcs (e.g. Tokyo -> SF) bow the short way. Result may fall outside
   // [-180, 180]; MapLibre renders that correctly on globe/mercator-with-world-copies.
   const rawDx = xTo - x0;
-  const x2 = rawDx > 180 ? xTo - 360 : rawDx < -180 ? xTo + 360 : xTo;
+  let x2 = xTo;
+  if (rawDx > 180) x2 = xTo - 360;
+  else if (rawDx < -180) x2 = xTo + 360;
   const dx = x2 - x0;
   const dy = y2 - y0;
   const distance = Math.hypot(dx, dy);

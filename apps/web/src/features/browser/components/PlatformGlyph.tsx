@@ -5,10 +5,10 @@ import { PLATFORM_GLYPHS } from "./platformGlyphs";
 export function PlatformGlyph({
   platform,
   className,
-}: {
+}: Readonly<{
   platform: BotPlatform;
   className?: string;
-}) {
+}>) {
   const art = PLATFORM_GLYPHS[platform];
   return (
     <svg viewBox={art.viewBox} className={className} fill={art.fill} role="img">

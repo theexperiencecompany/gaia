@@ -1,5 +1,3 @@
-from typing import Union
-
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.conversation_models import ConversationDescriptionHit, ConversationMessageHit
@@ -42,11 +40,11 @@ class SearchResultsResponse(BaseModel):
 
 
 class URLResponse(BaseModel):
-    title: Union[str, None] = None
-    description: Union[str, None] = None
-    favicon: Union[str, None] = None
-    website_name: Union[str, None] = None
-    website_image: Union[str, None] = None
+    title: str | None = None
+    description: str | None = None
+    favicon: str | None = None
+    website_name: str | None = None
+    website_image: str | None = None
     # str, not HttpUrl: email previews use bare addresses / mailto: targets
     url: str
 

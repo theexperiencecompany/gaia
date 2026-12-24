@@ -13,7 +13,7 @@ import { RecapSlideshow } from "@shared/cards/RecapSlideshow";
 import { formatRelativeDate } from "@shared/utils";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { modalVariants } from "@/components/shared/controlVariants";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { BOT_PLATFORM_LABELS, isBotPlatform } from "@/config/botPlatforms";
@@ -31,10 +31,10 @@ function MetaDot() {
 function TaskThumb({
   thumb,
   hasRecap,
-}: {
+}: Readonly<{
   thumb: string | undefined;
   hasRecap: boolean;
-}) {
+}>) {
   const [failed, setFailed] = useState(false);
   return (
     <div className="relative size-11 shrink-0 overflow-hidden rounded-lg bg-zinc-900 ring-1 ring-white/5">
@@ -66,7 +66,7 @@ function TaskThumb({
   );
 }
 
-function TaskMeta({ task }: { task: BrowserTask }) {
+function TaskMeta({ task }: Readonly<{ task: BrowserTask }>) {
   const meta = BROWSER_STATUS_META[task.status];
   const platform =
     task.source !== null && isBotPlatform(task.source) ? task.source : null;
@@ -111,11 +111,11 @@ function TaskActions({
   task,
   onDelete,
   isDeleting,
-}: {
+}: Readonly<{
   task: BrowserTask;
   onDelete: (id: string) => void;
   isDeleting: boolean;
-}) {
+}>) {
   const router = useRouter();
   const canOpenChat =
     task.source !== null &&
@@ -155,11 +155,11 @@ function TaskRow({
   task,
   onDelete,
   isDeleting,
-}: {
+}: Readonly<{
   task: BrowserTask;
   onDelete: (id: string) => void;
   isDeleting: boolean;
-}) {
+}>) {
   const [recapOpen, setRecapOpen] = useState(false);
   const hasRecap = task.frames.length > 0;
   const openRecap = hasRecap ? () => setRecapOpen(true) : undefined;
@@ -217,52 +217,63 @@ export function BrowserTaskHistory() {
   const { tasks, isLoading, error, refetch, deleteTask, deletingId } =
     useBrowserTasks();
 
+  let body: ReactNode;
+  if (isLoading) {
+    body = (
+      <div className="flex flex-col gap-2">
+        <Skeleton className="h-16 w-full rounded-2xl" />
+        <Skeleton className="h-16 w-full rounded-2xl" />
+        <Skeleton className="h-16 w-full rounded-2xl" />
+      </div>
+    );
+  } else if (error) {
+    body = (
+      <div className="flex flex-col items-center gap-3 rounded-2xl bg-zinc-800/40 p-6 text-center text-sm text-zinc-400">
+        <span>Couldn&apos;t load your browser tasks.</span>
+        <GaiaButton
+          size="sm"
+          variant="default-soft"
+          onPress={() => void refetch()}
+        >
+          Retry
+        </GaiaButton>
+      </div>
+    );
+  } else if (tasks.length === 0) {
+    body = (
+      <div className="flex flex-col items-center justify-center gap-3 rounded-2xl bg-zinc-800/40 p-8 text-center">
+        <div className="rounded-full bg-zinc-900 p-3">
+          <AiWebBrowsingIcon className="size-5 text-zinc-500" />
+        </div>
+        <p className="text-sm text-zinc-400">No browser tasks yet</p>
+        <p className="max-w-xs text-xs text-zinc-500">
+          Ask GAIA to do something on the web and it will show up here with a
+          replayable recap.
+        </p>
+      </div>
+    );
+  } else {
+    body = (
+      <ScrollShadow className="max-h-[540px]">
+        <div className="flex flex-col gap-2 pr-1">
+          {tasks.map((task) => (
+            <TaskRow
+              key={task.id}
+              task={task}
+              onDelete={deleteTask}
+              isDeleting={deletingId === task.id}
+            />
+          ))}
+        </div>
+      </ScrollShadow>
+    );
+  }
+
   return (
     <section>
       <h3 className="mb-3 text-sm font-semibold text-zinc-200">Task history</h3>
 
-      {isLoading ? (
-        <div className="flex flex-col gap-2">
-          <Skeleton className="h-16 w-full rounded-2xl" />
-          <Skeleton className="h-16 w-full rounded-2xl" />
-          <Skeleton className="h-16 w-full rounded-2xl" />
-        </div>
-      ) : error ? (
-        <div className="flex flex-col items-center gap-3 rounded-2xl bg-zinc-800/40 p-6 text-center text-sm text-zinc-400">
-          <span>Couldn&apos;t load your browser tasks.</span>
-          <GaiaButton
-            size="sm"
-            variant="default-soft"
-            onPress={() => void refetch()}
-          >
-            Retry
-          </GaiaButton>
-        </div>
-      ) : tasks.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-3 rounded-2xl bg-zinc-800/40 p-8 text-center">
-          <div className="rounded-full bg-zinc-900 p-3">
-            <AiWebBrowsingIcon className="size-5 text-zinc-500" />
-          </div>
-          <p className="text-sm text-zinc-400">No browser tasks yet</p>
-          <p className="max-w-xs text-xs text-zinc-500">
-            Ask GAIA to do something on the web and it will show up here with a
-            replayable recap.
-          </p>
-        </div>
-      ) : (
-        <ScrollShadow className="max-h-[540px]">
-          <div className="flex flex-col gap-2 pr-1">
-            {tasks.map((task) => (
-              <TaskRow
-                key={task.id}
-                task={task}
-                onDelete={deleteTask}
-                isDeleting={deletingId === task.id}
-              />
-            ))}
-          </div>
-        </ScrollShadow>
-      )}
+      {body}
     </section>
   );
 }

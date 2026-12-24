@@ -84,12 +84,12 @@ class MemoryStores:
         yield patch.object(
             memory_vectors,
             "nearest_memories",
-            new=AsyncMock(return_value=[(str(self.row.id), WEAK_COSINE)]),
+            new=AsyncMock(return_value=[(self.row, WEAK_COSINE)]),
         )
         yield patch.object(pg_store, "fts_search", new=AsyncMock(return_value=[]))
-        yield patch.object(pg_store, "get_memories_by_ids", new=AsyncMock(return_value=[self.row]))
+        yield patch.object(pg_store, "get_memories_by_ids", new=AsyncMock(return_value=[]))
         yield patch.object(pg_store, "get_entities_for_memories", new=AsyncMock(return_value={}))
-        yield patch.object(pg_store, "get_memories_for_entities", new=AsyncMock(return_value=[]))
+        yield patch.object(pg_store, "get_sibling_memories", new=AsyncMock(return_value=[]))
         yield patch.object(retrieval, "rerank", new=self.rerank)
 
 

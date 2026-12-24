@@ -167,10 +167,10 @@ def _load_records(target: Path) -> tuple[list[JSONRecord], int, bool]:
     truncated = len(raw) > MAX_QUERY_INPUT_BYTES
     text = raw[:MAX_QUERY_INPUT_BYTES].decode("utf-8", "replace")
 
-    if text.lstrip()[:1] == "[":
+    if text.lstrip().startswith("["):
         try:
             data = cast("JSONValue", json.loads(text))
-        except (json.JSONDecodeError, RecursionError, ValueError):
+        except (RecursionError, ValueError):
             # Array-shaped but unparseable — almost always the byte cap cut it off.
             # Signal truncation instead of re-parsing as JSONL (which would drop
             # every pretty-printed line and hide the real cause).
@@ -189,7 +189,7 @@ def _load_records(target: Path) -> tuple[list[JSONRecord], int, bool]:
             continue
         try:
             obj = cast("JSONValue", json.loads(line))
-        except (json.JSONDecodeError, RecursionError, ValueError):
+        except (RecursionError, ValueError):
             dropped += 1
             continue
         if isinstance(obj, dict):

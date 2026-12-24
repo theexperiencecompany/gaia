@@ -9,7 +9,7 @@ interface HintProps {
 }
 
 /** Explains its content on hover; a phone, which cannot hover, shows the content alone. */
-export function Hint({ text, className, children }: HintProps) {
+export function Hint({ text, className, children }: Readonly<HintProps>) {
   return (
     <Tooltip delay={0} closeDelay={0}>
       <Tooltip.Trigger className={className}>{children}</Tooltip.Trigger>

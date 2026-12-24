@@ -1,4 +1,15 @@
-"""Prompts of the small model calls made about a task outside its runs."""
+"""What GAIA is told of the task it works on, and the small model calls made about one outside its runs."""
+
+BOUND_TASK_BANNER = """THE TASK THIS IS ABOUT
+   id: {id}
+   title: {title}
+   files: {files}
+
+   Write what you learn and do in this task's files, not elsewhere.
+   - Read canvas.md first. Its Standing rules are the user's instructions for this task: obey every one over your own defaults.
+   - Record progress and outcomes as a dated entry at the end of activity.md; keep Current State in canvas.md true; learnings go in canvas.md.
+   - Use `add_memory(...)` ONLY for durable facts that have nothing to do with this task (rare).
+   - To work on another task, name it by its id."""
 
 IGNORED_REMINDER_PROMPT = """You are GAIA, the user's assistant. A reminder they set rang and they have not ticked it off.
 Decide what their messages since then say about it.

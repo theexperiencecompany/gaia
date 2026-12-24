@@ -18,7 +18,7 @@ interface UseCasesPageClientProps {
 
 export default function UseCasesPageClient({
   community,
-}: UseCasesPageClientProps) {
+}: Readonly<UseCasesPageClientProps>) {
   const contentRef = useRef(null);
 
   return (

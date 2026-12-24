@@ -42,7 +42,7 @@ export default function TemplateIcons({
   spacing = "-space-x-1.5 ",
   showBackground = true,
   loading,
-}: TemplateIconsProps) {
+}: Readonly<TemplateIconsProps>) {
   const serverIcon = useTemplateIconElement(icon, iconColor, iconSize);
   const categoryProps = {
     steps,

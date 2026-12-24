@@ -173,7 +173,7 @@ def create_model_request(
 
     # ModelRequest.state follows LangChain's AgentState schema.
     agent_state = to_agent_state(state)
-    tools_for_request: list[BaseTool | dict[str, Any]] = [tool for tool in tools]
+    tools_for_request: list[BaseTool | dict[str, Any]] = list(tools)
 
     return ModelRequest(
         model=model,

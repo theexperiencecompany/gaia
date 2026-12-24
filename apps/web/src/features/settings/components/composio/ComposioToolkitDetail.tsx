@@ -28,7 +28,9 @@ interface ComposioToolkitDetailProps {
 }
 
 /** What enabling one toolkit takes, and the button that does it. */
-export function ComposioToolkitDetail({ slug }: ComposioToolkitDetailProps) {
+export function ComposioToolkitDetail({
+  slug,
+}: Readonly<ComposioToolkitDetailProps>) {
   const { data: detail, isLoading, error } = useComposioToolkit(slug);
   const [values, setValues] = useState<Record<string, string>>({});
 
@@ -67,8 +69,8 @@ export function ComposioToolkitDetail({ slug }: ComposioToolkitDetailProps) {
         {authSetupNote(detail)}
         {toolkit.status !== "built_in" && detail.auth_scheme !== null && (
           <span className="mt-2 block text-zinc-500">
-            Added from the Composio catalog, so it has no triggers; workflows
-            can still use its tools.
+            Added from the Composio catalog, so its events can&apos;t start a
+            task; tasks can still use its tools.
           </span>
         )}
       </div>
@@ -116,7 +118,9 @@ function authSetupNote(detail: ComposioToolkitDetailResponse): string {
   return `Composio has no shared app for ${name}. Create one with ${name} and paste its details below.`;
 }
 
-function ToolkitHeader({ toolkit }: { toolkit: ComposioCatalogEntry }) {
+function ToolkitHeader({
+  toolkit,
+}: Readonly<{ toolkit: ComposioCatalogEntry }>) {
   return (
     <div className="flex items-center gap-3">
       <IntegrationIcon
@@ -150,7 +154,7 @@ function ToolkitActions({
   toolkit,
   credentials,
   canSubmit,
-}: ToolkitActionsProps) {
+}: Readonly<ToolkitActionsProps>) {
   const { enable, disable } = useComposioToolkitActions();
   const { name } = toolkit;
 

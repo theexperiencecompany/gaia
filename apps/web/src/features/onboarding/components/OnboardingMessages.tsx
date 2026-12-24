@@ -12,7 +12,7 @@ import { USER_BUBBLE_DEFAULTS } from "../constants/bubbleDefaults";
 import { EASE_OUT_QUART } from "../constants/motion";
 import { OnboardingBotBubbles } from "./OnboardingBotBubbles";
 
-function OnboardingUserBubble({ text }: { text: string }) {
+function OnboardingUserBubble({ text }: Readonly<{ text: string }>) {
   return <ChatBubbleUser {...USER_BUBBLE_DEFAULTS} text={text} />;
 }
 
@@ -20,7 +20,9 @@ interface OnboardingMessagesProps {
   messages: Message[];
 }
 
-function OnboardingMessagesImpl({ messages }: OnboardingMessagesProps) {
+function OnboardingMessagesImpl({
+  messages,
+}: Readonly<OnboardingMessagesProps>) {
   return (
     <>
       {messages.map((message, index) => (

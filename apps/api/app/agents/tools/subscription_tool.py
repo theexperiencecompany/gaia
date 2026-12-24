@@ -12,11 +12,14 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 
 from app.config.settings import settings
+from app.constants.apple_purchases import APPLE_SUBSCRIPTIONS_URL
+from app.constants.chat import ConversationSource
 from app.constants.log_tags import LogTag
-from app.constants.payments import NO_PLANS_HERE_MESSAGE, NO_USER_MESSAGE
+from app.constants.payments import NO_PLANS_HERE_MESSAGE, NO_USER_MESSAGE, PHONE_PURCHASE_RULE
 from app.decorators import with_doc
 from app.models.agent_models import AgentConfigurable, agent_configurable
-from app.models.payment_models import PlanDuration, SubscriptionDetails
+from app.models.payment_models import PlanDuration, Seller, SubscriptionDetails
+from app.services.payments.apple.products import is_sold_through_apple
 from app.services.payments.payment_service import payment_service
 from app.templates.docstrings.subscription_tool_docs import (
     CREATE_UPGRADE_LINK,
@@ -26,7 +29,12 @@ from app.utils.money import format_money
 from shared.py.wide_events import log
 
 
-def _format_details(details: SubscriptionDetails) -> str:
+def _in_phone_app(configurable: AgentConfigurable) -> bool:
+    source = ConversationSource.coerce(configurable.get("conversation_source"))
+    return source is ConversationSource.MOBILE
+
+
+def _format_details(details: SubscriptionDetails, *, in_phone_app: bool) -> str:
     if not details.is_subscribed:
         return "Plan: none\nSubscribed: no. There is no free plan: GAIA needs Pro to chat or start new work."
 
@@ -34,7 +42,15 @@ def _format_details(details: SubscriptionDetails) -> str:
         f"Plan: {details.plan_name or details.plan_type.value.capitalize()}",
         f"Subscribed: yes (status: {details.status.value if details.status else 'unknown'})",
     ]
-    if details.amount is not None and details.currency:
+    if details.seller is Seller.APPLE:
+        lines.append(
+            "Sold by: Apple. Only Apple can change, cancel or refund it, or show its invoices: "
+            f"{APPLE_SUBSCRIPTIONS_URL}"
+        )
+    elif in_phone_app:
+        lines.append("Bought on the web, and changed or cancelled there.")
+    shows_money = details.seller is Seller.APPLE or not in_phone_app
+    if shows_money and details.amount is not None and details.currency:
         cycle = (
             f" per {details.billing_cycle.value.removesuffix('ly')}"
             if details.billing_cycle
@@ -50,7 +66,9 @@ def _format_details(details: SubscriptionDetails) -> str:
             "then GAIA stops until they subscribe again."
         )
 
-    if details.payments:
+    if not shows_money:
+        lines.append(PHONE_PURCHASE_RULE)
+    elif details.payments:
         lines.append(f"Recent charges ({len(details.payments)}):")
         lines.extend(
             f"  - {payment.created_at.date()} "
@@ -58,7 +76,7 @@ def _format_details(details: SubscriptionDetails) -> str:
             f"({payment.status or 'unknown'})"
             for payment in details.payments
         )
-    else:
+    elif details.seller is not Seller.APPLE:
         lines.append("Recent charges: none recorded yet.")
 
     return "\n".join(lines)
@@ -83,7 +101,7 @@ async def get_subscription_details(config: RunnableConfig) -> str:
             "payment_count": len(details.payments),
         },
     )
-    return _format_details(details)
+    return _format_details(details, in_phone_app=_in_phone_app(configurable))
 
 
 @tool
@@ -109,6 +127,14 @@ async def create_upgrade_link(
             "This user is already on GAIA Pro, no checkout needed. "
             "Tell them that instead of sending a payment link."
         )
+
+    if _in_phone_app(configurable):
+        how = (
+            "Tell them to open Settings, then Plan, to get GAIA Pro."
+            if is_sold_through_apple()
+            else "GAIA Pro can't be bought inside the phone app yet."
+        )
+        return f"{how} {PHONE_PURCHASE_RULE}"
 
     pro = await payment_service.create_pro_checkout(user_id, billing_cycle)
     checkout = pro.checkout
