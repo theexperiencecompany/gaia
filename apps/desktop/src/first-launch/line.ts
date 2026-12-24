@@ -25,7 +25,10 @@ export function relax(points: Point[], reach: number): Point[] {
   if (reach < 1) return points;
   return points.map((_, i) => {
     const near = points.slice(Math.max(0, i - reach), i + reach + 1);
-    const sum = near.reduce((a, b) => ({ x: a.x + b.x, y: a.y + b.y }));
+    const sum = near.reduce((a, b) => ({ x: a.x + b.x, y: a.y + b.y }), {
+      x: 0,
+      y: 0,
+    });
     return { x: sum.x / near.length, y: sum.y / near.length };
   });
 }

@@ -3,24 +3,24 @@
 import type { Activity } from "./mascot";
 import { EASE, gaia } from "./stage";
 
-const today = new Date();
-const month = today.toLocaleString("en-US", { month: "short" }).toUpperCase();
-
 const ASK = "Hand me";
 const LAST = "anything";
-/** Each is something GAIA can do, and it holds it while it says so. */
-const THINGS: { say: string; activity: Activity }[] = [
-  { say: "your email", activity: { state: "email" } },
-  {
-    say: "your calendar",
-    activity: { state: "scheduling", date: { day: today.getDate(), month } },
-  },
-  { say: "your to-dos", activity: { state: "checklist" } },
-  { say: "the Q3 deck", activity: { state: "creating" } },
-  { say: "dinner on Friday", activity: { state: "places" } },
-];
 const HELLO_MS = 2300;
 const THING_MS = 1650;
+
+/** Each is something GAIA can do, and it holds it while it says so. */
+function thingsToHand(): { say: string; activity: Activity }[] {
+  const today = new Date();
+  const month = today.toLocaleString("en-US", { month: "short" });
+  const date = { day: today.getDate(), month: month.toUpperCase() };
+  return [
+    { say: "your email", activity: { state: "email" } },
+    { say: "your calendar", activity: { state: "scheduling", date } },
+    { say: "your to-dos", activity: { state: "checklist" } },
+    { say: "the Q3 deck", activity: { state: "creating" } },
+    { say: "dinner on Friday", activity: { state: "places" } },
+  ];
+}
 
 /** Our display face has no apostrophe, so its comma is lifted into the place of one. */
 function letters(text: string): (string | HTMLElement)[] {
@@ -99,7 +99,8 @@ export function introduce(title: HTMLElement): Introduction {
     gaia.rest({ mood: "neutral" });
     gaia.act({ mood: "beam" }, 1300);
   };
-  THINGS.forEach(({ say, activity }, i) => {
+  const things = thingsToHand();
+  things.forEach(({ say, activity }, i) => {
     timers.push(
       window.setTimeout(
         () => {
@@ -111,7 +112,7 @@ export function introduce(title: HTMLElement): Introduction {
       ),
     );
   });
-  timers.push(window.setTimeout(settle, HELLO_MS + THINGS.length * THING_MS));
+  timers.push(window.setTimeout(settle, HELLO_MS + things.length * THING_MS));
   return { settle, stop };
 }
 

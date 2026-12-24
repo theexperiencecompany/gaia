@@ -37,6 +37,7 @@ export class Sound {
     await Promise.all(
       names.map(async (name) => {
         const file = await fetch(FILES[name]);
+        if (!file.ok) throw new Error(`${name} did not load: ${file.status}`);
         const bytes = await file.arrayBuffer();
         this.buffers.set(name, await this.context.decodeAudioData(bytes));
       }),

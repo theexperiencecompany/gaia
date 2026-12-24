@@ -4,7 +4,11 @@
  * @module first-launch/email-sign-in
  */
 
-import type { components, paths } from "@gaia/shared/api/generated";
+import type {
+  DesktopSignInResponse,
+  ErrorEnvelope,
+  paths,
+} from "@gaia/shared/api/generated";
 import { net } from "electron";
 import type { CodeChecked, CodeSent } from "../../first-launch-api";
 import { getApiOrigin } from "../api-origin";
@@ -13,9 +17,6 @@ import { storeSession } from "../deep-link";
 const SEND_PATH = "/api/v1/oauth/login/email/desktop" satisfies keyof paths;
 const VERIFY_PATH =
   "/api/v1/oauth/login/email/desktop/verify" satisfies keyof paths;
-
-type SignIn = components["schemas"]["DesktopSignInResponse"];
-type ErrorEnvelope = components["schemas"]["ErrorEnvelope"];
 
 const OFFLINE = "I can’t reach GAIA. Check your internet and try again.";
 const BROKEN = "Something went wrong on my side. Try again, or use Google.";
@@ -58,7 +59,7 @@ export async function checkCode(
   try {
     const response = await post(VERIFY_PATH, { email, code });
     if (!response.ok) return { ok: false, message: await explain(response) };
-    const signIn = (await response.json()) as SignIn;
+    const signIn = (await response.json()) as DesktopSignInResponse;
     await storeSession(signIn.token);
     return { ok: true, isNewUser: signIn.is_new_user };
   } catch (error) {

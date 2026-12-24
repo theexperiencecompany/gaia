@@ -42,8 +42,14 @@ export async function readWallpaper(displayId: number): Promise<string | null> {
     if (!picture || picture.endsWith(STAND_IN)) return null;
     const copy = join(folder, "wallpaper.jpg");
     await run("/usr/bin/sips", [
-      ...["-s", "format", "jpeg", "-Z", LONGEST_SIDE_PX],
-      ...[picture, "--out", copy],
+      "-s",
+      "format",
+      "jpeg",
+      "-Z",
+      LONGEST_SIDE_PX,
+      picture,
+      "--out",
+      copy,
     ]);
     const bytes = await readFile(copy);
     return `data:image/jpeg;base64,${bytes.toString("base64")}`;

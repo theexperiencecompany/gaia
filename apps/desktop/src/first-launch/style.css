@@ -2,7 +2,7 @@
   font-family: Aeonik;
   src: url("../../../web/src/app/fonts/aeonik/AeonikExtendedProTRIAL-SemiBold.woff2");
   font-weight: 600;
-  font-display: block;
+  font-display: swap;
 }
 
 * {
@@ -160,7 +160,9 @@ form button {
   border-radius: 50%;
   display: grid;
   place-items: center;
-  transition: 0.25s;
+  transition:
+    background 0.25s,
+    color 0.25s;
 }
 
 form.ok button {
@@ -234,7 +236,10 @@ form button:disabled {
   background: #ffffff2e;
   box-shadow: inset 0 0 0 0.5px #ffffff59;
   font: 600 23px Aeonik, sans-serif;
-  transition: 0.2s;
+  transition:
+    background 0.2s,
+    box-shadow 0.2s,
+    color 0.2s;
 }
 
 .code i:nth-of-type(3) {
@@ -287,4 +292,14 @@ form button:disabled {
 .leaving :is(#later, #hush) {
   opacity: 0;
   pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .main,
+  form button,
+  .code i,
+  #later,
+  #hush {
+    transition: none;
+  }
 }
