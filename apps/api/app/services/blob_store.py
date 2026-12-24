@@ -9,7 +9,7 @@ Local and S3 blobs stay private and are served by the authenticated blob route.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from functools import lru_cache
 import io
@@ -18,6 +18,7 @@ from pathlib import Path
 import re
 import shutil
 from typing import Protocol, TypedDict, assert_never, cast
+from urllib.parse import unquote, urlsplit
 
 import boto3
 from botocore.config import Config
@@ -33,6 +34,8 @@ from app.constants.files import (
     BLOB_AUDIENCE,
     BLOB_DOWNLOAD_TIMEOUT_SECONDS,
     BLOB_ROUTE_URL_PREFIX,
+    CLOUDINARY_DELIVERY_HOST,
+    CLOUDINARY_RAW,
     LOCAL_BLOB_DATA_FILENAME,
     LOCAL_BLOB_META_FILENAME,
     S3_BAD_CREDENTIAL_CODES,
@@ -53,6 +56,11 @@ from shared.py.wide_events import log
 
 _SAFE_ID_RE = re.compile(SAFE_PATH_ID_PATTERN)
 _UNSAFE_KEY_CHARS = re.compile(r"[^A-Za-z0-9._-]+")
+_CLOUDINARY_PATH = re.compile(
+    r"/(?P<cloud>[^/]+)/(?P<resource_type>[^/]+)/upload/(?:v\d+/)?(?P<public_id>.+)"
+)
+#: What Cloudinary answers a destroy with once the asset is not there.
+_CLOUDINARY_GONE = frozenset({"ok", "not found"})
 
 
 class BlobStore(Protocol):
@@ -133,6 +141,49 @@ class CloudinaryBlobStore:
                 error_type=type(e).__name__,
             )
 
+    async def delete_urls(self, urls: Collection[str]) -> int:
+        """Delete the assets of this Cloudinary account the URLs name, CDN copies included; return how many.
+
+        Raises when Cloudinary keeps one. A URL of any other host is not ours and is left alone.
+        """
+        assets = [asset for url in urls if (asset := _cloudinary_asset(url)) is not None]
+        if assets:
+            require_cloudinary()
+        for asset in assets:
+            response = await asyncio.to_thread(
+                cloudinary.uploader.destroy,
+                asset.public_id,
+                resource_type=asset.resource_type,
+                invalidate=True,
+            )
+            result = CloudinaryDestroyResult.model_validate(response).result
+            if result not in _CLOUDINARY_GONE:
+                raise RuntimeError(f"Cloudinary kept an asset it was asked to delete: {result}")
+        return len(assets)
+
+
+@dataclass(frozen=True, slots=True)
+class _CloudinaryAsset:
+    resource_type: str
+    public_id: str
+
+
+def _cloudinary_asset(url: str) -> _CloudinaryAsset | None:
+    """Return the asset a delivery URL of our own Cloudinary account names; None for any other URL."""
+    parts = urlsplit(url)
+    # /<cloud>/<resource_type>/upload/v<version>/<public id>, the extension dropped unless raw
+    match = _CLOUDINARY_PATH.fullmatch(unquote(parts.path))
+    if (
+        parts.hostname != CLOUDINARY_DELIVERY_HOST
+        or match is None
+        or match["cloud"] != cloudinary.config().cloud_name
+    ):
+        return None
+    public_id, resource_type = match["public_id"], match["resource_type"]
+    if resource_type != CLOUDINARY_RAW:
+        public_id = public_id.rpartition(".")[0] or public_id
+    return _CloudinaryAsset(resource_type, public_id)
+
 
 class LocalBlobMeta(BaseModel):
     """What the blob route needs to serve a local blob back."""
@@ -167,6 +218,10 @@ class ServedBlobStore(BlobStore, Protocol):
 
     async def open(self, owner_id: str, key: str) -> ServedBlob | None:
         """Resolve a stored blob, or None when it does not exist."""
+        ...
+
+    async def delete_owner(self, owner_id: str) -> None:
+        """Delete everything stored under an owner; raises when any of it stays."""
         ...
 
 
@@ -269,6 +324,14 @@ class LocalVolumeBlobStore:
             return
         await asyncio.to_thread(shutil.rmtree, blob_dir)
 
+    async def delete_owner(self, owner_id: str) -> None:
+        """Delete everything stored under an owner; raises when any of it stays."""
+        self.ensure_ready()
+        _require_safe_owner(owner_id)
+        owned = self.root / owner_id
+        if owned.is_dir():
+            await asyncio.to_thread(shutil.rmtree, owned)
+
     async def open(self, owner_id: str, key: str) -> LocalBlob | None:
         """Resolve a stored blob, or None when it does not exist."""
         if not _is_safe_key(key):
@@ -306,6 +369,18 @@ class S3Object(TypedDict):
     Metadata: S3BlobMetadata
 
 
+class S3ListedObject(TypedDict):
+    """One object of a listing."""
+
+    Key: str
+
+
+class S3Listing(TypedDict, total=False):
+    """One page of a listing; Contents is absent when nothing matches."""
+
+    Contents: list[S3ListedObject]
+
+
 class S3Client(Protocol):
     """The boto3 S3 methods the store calls (boto3 clients are generated at runtime and untyped)."""
 
@@ -316,6 +391,8 @@ class S3Client(Protocol):
     def get_object(self, *, Bucket: str, Key: str) -> S3Object: ...
 
     def delete_object(self, *, Bucket: str, Key: str) -> object: ...
+
+    def list_objects_v2(self, *, Bucket: str, Prefix: str) -> S3Listing: ...
 
 
 class _S3ErrorDetail(BaseModel):
@@ -454,6 +531,19 @@ class S3BlobStore:
                 error_type=type(e).__name__,
             )
 
+    async def delete_owner(self, owner_id: str) -> None:
+        """Delete everything stored under an owner; raises when any of it stays."""
+        prefix = self._object_key(owner_id, "")
+
+        def _delete_all() -> None:
+            while listed := self.client.list_objects_v2(Bucket=self.bucket, Prefix=prefix).get(
+                "Contents"
+            ):
+                for stored in listed:
+                    self.client.delete_object(Bucket=self.bucket, Key=stored["Key"])
+
+        await asyncio.to_thread(_delete_all)
+
     async def open(self, owner_id: str, key: str) -> S3Blob | None:
         """Read a stored blob in full, or None when it does not exist."""
         if not _is_safe_key(key):
@@ -574,6 +664,20 @@ def _served_blob_store() -> ServedBlobStore | None:
 def blob_store() -> BlobStore:
     """Return the deployment's blob store."""
     return _served_blob_store() or CloudinaryBlobStore()
+
+
+async def delete_owner_blobs(owner_id: str, urls: Collection[str]) -> None:
+    """Delete every file kept for an owner, shared-link content included; raises when any of it stays.
+
+    urls are the owner's stored file URLs: Cloudinary keeps no owner, so it is told each one.
+    """
+    served = _served_blob_store()
+    if served is not None:
+        await served.delete_owner(owner_id)
+        return
+    await CloudinaryBlobStore().delete_urls(urls)
+    if settings.LINK_CONTENT_BUCKET:
+        await _r2_link_content_store().delete_owner(owner_id)
 
 
 async def ensure_blob_store_ready() -> None:

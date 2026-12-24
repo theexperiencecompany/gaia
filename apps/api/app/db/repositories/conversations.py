@@ -52,7 +52,7 @@ from app.db.repositories.conversation_entries import (
 )
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.postgres_base import UserScopedPostgresRepository
-from app.db.tables.conversations import ConversationRow
+from app.db.tables.conversations import SWEEP_DUE, ConversationEntryRow, ConversationRow
 from app.db.unit_of_work import AfterCommit, current_unit, unit_of_work
 from app.models.artifact_models import ArtifactRegistryEntry
 from app.models.chat_models import (
@@ -201,6 +201,24 @@ class ConversationRepository(
     async def ids_for_user(self, user_id: str) -> list[str]:
         """Every conversation id the user owns."""
         return await self._distinct("conversation_id", _Head.user_id == user_id)
+
+    async def working_ids_for_user(self, user_id: str) -> list[str]:
+        """Every conversation of the user's with an unanswered message or work still running."""
+        return await self._distinct("conversation_id", _Head.user_id == user_id, SWEEP_DUE)
+
+    async def image_urls_for_user(self, user_id: str) -> list[str]:
+        """Return where every image GAIA made in the user's conversations is stored."""
+        url = ConversationEntryRow.body["image"]["url"].astext
+        rows = await self._scalars(
+            select(url)
+            .where(
+                ConversationEntryRow.user_id == user_id,
+                ConversationEntryRow.kind.in_((EntryKind.REPLY, EntryKind.WORK_FINISHED)),
+                url.is_not(None),
+            )
+            .distinct()
+        )
+        return [str(found) for found in rows]
 
     async def chat_ids_for_user(self, user_id: str) -> list[str]:
         """Every conversation id the user owns that is not a tracked todo's own chat."""

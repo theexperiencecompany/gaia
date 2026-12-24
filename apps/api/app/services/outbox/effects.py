@@ -13,6 +13,7 @@ from app.constants.email import PRO_SUBSCRIPTION_EMAIL_IDEMPOTENCY_KEY_TEMPLATE
 from app.constants.outbox import OutboxEffect
 from app.db.repositories.users import user_repository
 from app.models.outbox_models import (
+    AccountDeletionWork,
     InboxDeskProvision,
     OutboxPayload,
     PaidPersonSync,
@@ -21,6 +22,7 @@ from app.models.outbox_models import (
     SubscriptionWelcomeEmail,
     SupportEmails,
 )
+from app.services.account_deletion.effects import run_deletion_work
 from app.services.composio.composio_service import get_composio_service
 from app.services.email import send_pro_subscription_email
 from app.services.email.support_delivery import enqueue_support_emails
@@ -82,6 +84,7 @@ EFFECTS: dict[OutboxEffect, RunEffect] = dict(
         _effect(PaidPersonSync, sync_paid_person_properties),
         _effect(SupportEmails, enqueue_support_emails),
         _effect(ProviderAccountRevoke, _revoke_provider_account),
+        _effect(AccountDeletionWork, run_deletion_work),
     )
 )
 _UNHANDLED = set(OutboxEffect) - EFFECTS.keys()

@@ -55,6 +55,10 @@ class DeviceTokensRepository(UserScopedPostgresRepository[DeviceTokenDocument, D
             DeviceTokenRow.user_id == user_id, DeviceTokenRow.device_id == device_id
         )
 
+    async def delete_for_user(self, user_id: str) -> int:
+        """Delete every token this user holds, so nothing is pushed to any phone for them; return how many."""
+        return await self._delete_where(DeviceTokenRow.user_id == user_id)
+
     async def deactivate(self, tokens: Sequence[str]) -> None:
         """Mark tokens inactive, whoever holds them, so list_active_tokens stops returning them."""
         await self._rowcount(

@@ -1,4 +1,5 @@
 import asyncio
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import NamedTuple, cast
 from uuid import uuid4
@@ -71,15 +72,15 @@ def _like_escape(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
-async def _delete_checkpoint_threads(conversation_id: str) -> None:
-    """Delete the LangGraph Postgres checkpoint threads for a conversation.
+async def delete_checkpoint_threads(conversation_ids: Sequence[str]) -> int:
+    """Delete the LangGraph checkpoint threads the conversations own; return how many there were.
 
-    A conversation owns its base thread plus derived ones that embed the id
-    (executor_<conv>, workflow_<conv>, etc.); rather than enumerate the
-    dynamic prefixes, this matches every thread whose id contains
-    conversation_id. Best-effort: the nightly prune_checkpoint_versions sweep is the backstop.
+    A conversation owns its base thread plus derived ones that embed its id
+    (executor_<conv>, workflow_<conv>, etc.); rather than enumerate the dynamic prefixes,
+    this matches every thread whose id contains a conversation id, in one scan for them all.
     """
-
+    if not conversation_ids:
+        return 0
     manager = await get_checkpointer_manager()
     checkpointer = manager.get_checkpointer()
     # `CheckpointerManager.pool` is populated by `setup()` before the provider
@@ -87,23 +88,24 @@ async def _delete_checkpoint_threads(conversation_id: str) -> None:
     pool = cast(AsyncConnectionPool, manager.pool)
     async with pool.connection() as conn, conn.cursor() as cur:
         await cur.execute(
-            "SELECT DISTINCT thread_id FROM checkpoints WHERE thread_id LIKE %s ESCAPE '\\'",
-            (f"%{_like_escape(conversation_id)}%",),
+            "SELECT DISTINCT thread_id FROM checkpoints WHERE thread_id LIKE ANY(%s)",
+            ([f"%{_like_escape(conversation_id)}%" for conversation_id in conversation_ids],),
         )
         thread_ids = [row[0] for row in await cur.fetchall()]
     for thread_id in thread_ids:
         await checkpointer.adelete_thread(thread_id)
+    return len(thread_ids)
 
 
 async def _cleanup_checkpoint_threads(conversation_id: str) -> None:
-    """Best-effort wrapper around _delete_checkpoint_threads for delete paths.
+    """Best-effort wrapper around delete_checkpoint_threads for delete paths.
 
     Mirrors the session-dir cleanup contract: a failure is logged and swallowed
     so a Postgres hiccup never fails an already-committed conversation delete;
     the nightly orphan sweep cleans up anything left behind.
     """
     try:
-        await _delete_checkpoint_threads(conversation_id)
+        await delete_checkpoint_threads([conversation_id])
     except Exception as e:
         log.warning(
             f"{LogTag.AGENT} checkpoint thread cleanup failed", conv=conversation_id, error=str(e)
