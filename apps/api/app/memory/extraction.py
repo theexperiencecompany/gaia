@@ -6,7 +6,7 @@ learned; a failed reconcile degrades to all-NEW decisions, which loses nothing.
 """
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import TypeVar
 
 from langchain_core.exceptions import OutputParserException
@@ -28,6 +28,8 @@ from app.memory.prompts import (
     EPISODE_SUMMARY_SYSTEM_PROMPT,
     EXTRACTION_FOLDER_TREE_BLOCK,
     EXTRACTION_SYSTEM_PROMPT,
+    PATTERN_CHECK_PROMPT,
+    PATTERN_SYSTEM_PROMPT,
     RECONCILE_SYSTEM_PROMPT,
 )
 from app.memory.schemas import (
@@ -36,6 +38,9 @@ from app.memory.schemas import (
     ExtractedFact,
     ExtractedMemoryBatch,
     FactCategorization,
+    LearnedPattern,
+    LearnedPatterns,
+    PatternChecks,
     ReconcileBatchResult,
     ReconcileDecision,
     VerifiedDocument,
@@ -85,6 +90,9 @@ class SimilarMemory(BaseModel):
     id: str = Field(description="Memory ID in the canonical store")
     content: str = Field(description="The stored fact content")
     age_days: int = Field(description="How many days ago this memory was stored")
+    happened_on: date | None = Field(
+        default=None, description="The day, for something that happened"
+    )
 
 
 def format_transcript(messages: list[dict[str, str]]) -> str:
@@ -292,15 +300,62 @@ async def verify_core_document(
     )
 
 
+async def propose_patterns(
+    memories: list[str], *, user_id: str, user_name: str
+) -> list[LearnedPattern]:
+    """Ask what the numbered memories show the user keeps doing; empty when the model failed."""
+    numbered = "\n".join(f"{number}. {memory}" for number, memory in enumerate(memories, 1))
+    result = await _invoke_structured(
+        LearnedPatterns,
+        [
+            SystemMessage(content=PATTERN_SYSTEM_PROMPT),
+            HumanMessage(content=f"The user is {user_name}.\n\n{numbered}"),
+        ],
+        operation="patterns",
+        user_id=user_id,
+    )
+    return result.patterns if result else []
+
+
+async def check_patterns(patterns: list[tuple[str, list[str]]], *, user_id: str) -> list[bool]:
+    """Judge each (statement, examples) apart from the call that proposed it; False unless it passes.
+
+    The proposer was told to leave out private things and still wrote "experiences low mood
+    on Fridays": asked one narrow question about one sentence, the same model does not.
+    """
+    result = await _invoke_structured(
+        PatternChecks,
+        [
+            SystemMessage(content=PATTERN_CHECK_PROMPT),
+            HumanMessage(
+                content="\n\n".join(
+                    f"PATTERN {number}: {statement}\n"
+                    + "\n".join(f"- {example}" for example in examples)
+                    for number, (statement, examples) in enumerate(patterns, 1)
+                )
+            ),
+        ],
+        operation="pattern_check",
+        user_id=user_id,
+    )
+    if result is None or len(result.checks) != len(patterns):
+        return [False] * len(patterns)
+    return [check.same_thing and check.useful and not check.private for check in result.checks]
+
+
+def _happened(day: date | None) -> str:
+    return f" (happened {day})" if day else ""
+
+
 def _format_reconcile_input(pairs: list[tuple[ExtractedFact, list[SimilarMemory]]]) -> str:
     """Render (new fact, similar existing memories) pairs for the reconcile LLM."""
     blocks: list[str] = []
     for index, (fact, candidates) in enumerate(pairs):
-        lines = [f"NEW FACT {index}: {fact.content}"]
+        lines = [f"NEW FACT {index}{_happened(fact.happened_on)}: {fact.content}"]
         if candidates:
             lines.append("SIMILAR EXISTING MEMORIES:")
             lines.extend(
-                f"- id={candidate.id} (age {candidate.age_days}d): {candidate.content}"
+                f"- id={candidate.id} (age {candidate.age_days}d){_happened(candidate.happened_on)}: {candidate.content}"
                 for candidate in candidates
             )
         else:

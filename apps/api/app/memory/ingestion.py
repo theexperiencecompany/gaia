@@ -21,7 +21,6 @@ from app.constants.memory import (
     AGENDA_INJECTED_ITEM_CAP,
     AGENDA_ITEM_TTL_DAYS,
     AGENDA_OVERDUE_GRACE_DAYS,
-    CATEGORY_PATH_MAX_DEPTH,
     DEFAULT_MEMORY_IMPORTANCE,
     EPISODE_ENTRY_DEDUPE_RATIO,
     EPISODE_ENTRY_TIME_FORMAT,
@@ -46,6 +45,7 @@ from app.db.vector import memory_vectors
 from app.db.vector.memory_vectors import ConversationChunk
 from app.embeddings.engine import active_model, embed_batch, embed_query
 from app.memory import cap_counter, pg_store, vector_index
+from app.memory.categories import FALLBACK_CATEGORY_PATH, clamp_category_path
 from app.memory.consolidation import infer_doc_types, render_agenda_document, schedule_consolidation
 from app.memory.context import invalidate_user_memory_caches
 from app.memory.extraction import (
@@ -69,7 +69,6 @@ from app.services.payments.payment_service import payment_service
 from shared.py.wide_events import MemoryContext, UserContext, log
 
 _DEFAULT_USER_NAME = "the user"
-_FALLBACK_CATEGORY_PATH = "general"
 #: The transcript role that opens an exchange.
 USER_ROLE = "user"
 
@@ -601,7 +600,7 @@ async def _build_single_fact(
             content=content,
             kind=MemoryKind.FACT,
             shelf_life=MemoryShelfLife.DURABLE,
-            category_path=_clamp_category_path(category_path),
+            category_path=clamp_category_path(category_path),
             importance=DEFAULT_MEMORY_IMPORTANCE,
         )
 
@@ -617,7 +616,7 @@ async def _build_single_fact(
             content=content,
             kind=MemoryKind.FACT,
             shelf_life=MemoryShelfLife.DURABLE,
-            category_path=_FALLBACK_CATEGORY_PATH,
+            category_path=FALLBACK_CATEGORY_PATH,
             importance=DEFAULT_MEMORY_IMPORTANCE,
         )
     return ExtractedFact(
@@ -930,21 +929,6 @@ def _format_folder_tree(folders: list[tuple[str, int]]) -> str:
     return "\n".join(f"- {path} ({count})" for path, count in folders)
 
 
-def _clamp_category_path(path: str | None) -> str:
-    """Normalize an LLM-chosen folder path to the maximum tree depth."""
-    if not path:
-        return _FALLBACK_CATEGORY_PATH
-    segments = [
-        stripped
-        for segment in path.split("/")
-        if (stripped := segment.strip())
-        and stripped not in {".", ".."}
-        and "\\" not in stripped
-        and "\x00" not in stripped
-    ]
-    return "/".join(segments[:CATEGORY_PATH_MAX_DEPTH]) or _FALLBACK_CATEGORY_PATH
-
-
 def _build_record(
     fact: ExtractedFact,
     *,
@@ -963,7 +947,7 @@ def _build_record(
         "kind": fact.kind.value,
         "shelf_life": fact.shelf_life.value,
         "content": fact.content,
-        "category_path": _clamp_category_path(fact.category_path),
+        "category_path": clamp_category_path(fact.category_path),
         "occurred_start": fact.occurred_start,
         "occurred_end": fact.occurred_end,
         "forget_after": _forget_after(fact.shelf_life, mentioned_at, fact.occurred_start),

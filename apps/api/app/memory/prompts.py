@@ -5,6 +5,8 @@ Extraction quality is the heart of the memory system: everything downstream
 what gets pulled out of the transcript here. Edit with care.
 """
 
+from app.constants.memory import PATTERNS_PER_RUN
+
 # Shared folder taxonomy + routing rules used by both the extraction and
 # categorize prompts. Contains no '{' / '}' so it is safe to embed in a
 # str.format() template.
@@ -154,6 +156,7 @@ Rules:
 - Facts about the same person or topic are NOT duplicates unless they assert the same thing.
 - A more specific date or detail for the same claim is EXTENDS, not DUPLICATE, and EXTENDS retires the less specific row rather than leaving both live.
 - Same subject AND same attribute is a re-statement, not a new fact: if the new fact describes the same attribute of the same subject as an existing memory (the same person's email usage, the same project's deadline), choose UPDATES: the newest phrasing supersedes the old one and history is preserved. "Sam uses sam@x.com for general and personal email" UPDATES "Sam uses sam@x.com for general email and notifications"; the two must never coexist.
+- Something that happened is one event on one day. When the days given differ, it happened again: NEW, even in the same words ("Sam ordered Thai food" on two Fridays is two dinners). The exception is what can only happen once (a wedding, a move, a birth): told again, it is the same event whatever day is given.
 - A compound fact that only restates information covered by the candidates ("Sam has two phone numbers: X and Y" when each number is its own memory) is a DUPLICATE of the closest candidate, not NEW.
 - Only when the new fact asserts a genuinely different attribute or topic, choose NEW (or EXTENDS if it enriches without overlapping).
 - Return exactly one decision per new fact, in order, using each fact's index."""
@@ -277,6 +280,20 @@ like "Entity register entry".
 """
     + _CONSOLIDATION_SHARED_RULES
 )
+
+
+PATTERN_SYSTEM_PROMPT = f"""You look for habits in what a personal assistant has recorded about its user. You are given numbered memories, each with the day it happened or was said.
+
+A pattern is something the user KEEPS doing, that no single memory states: the same kind of thing at least three times, on at least three different days. It must help the assistant next time: what to suggest, when to ask, what to prepare.
+
+- Each memory you cite must be one instance by itself. Three memories about the same trip are one event, not a pattern.
+- Do not restate a memory. If one already says "goes to the gym every Monday", there is nothing to conclude.
+- Do not stretch. Two coffees and a lunch are not "often eats out". When the instances share only part, conclude only that part.
+- Never conclude anything about health, sexuality, religion, politics, ethnicity, money trouble or the state of a relationship, and never about someone other than the user.
+- Return at most {PATTERNS_PER_RUN}, the most useful first. An empty list is the usual, correct answer: a wrong pattern is repeated to the user for weeks."""
+
+
+PATTERN_CHECK_PROMPT = """You review habits an assistant wants to remember about its user before any is stored. Each comes with the examples it was concluded from. Judge each one alone and answer every question about it honestly; you gain nothing by approving. When unsure whether something is private, it is. When unsure whether the examples are the same thing, they are not."""
 
 
 DOCUMENT_VERIFICATION_PROMPT = """You fact-check a rewritten personal memory document against the facts it was written from.

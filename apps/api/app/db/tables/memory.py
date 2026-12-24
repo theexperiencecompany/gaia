@@ -54,6 +54,7 @@ from app.db.tables.columns import (
     owned_reference,
     owner_key,
     updated_at_column,
+    user_id_column,
     vector,
 )
 
@@ -143,6 +144,12 @@ class MemoryRecord(Base):
             "ix_memories_forget_after",
             "forget_after",
             postgresql_where=text("is_forgotten IS FALSE AND forget_after IS NOT NULL"),
+        ),
+        # The nightly check of learned patterns, a sliver of every user's memories.
+        Index(
+            "ix_memories_live_patterns",
+            "user_id",
+            postgresql_where=text("is_forgotten IS FALSE AND relation_type = 'derives'"),
         ),
         # A memory is superseded once: a second writer's child would fork its chain.
         Index(
@@ -236,6 +243,25 @@ class MemoryEntityLink(Base):
         # Entity lookups (recall by entity, mention counts) filter on entity_id alone,
         # which the (memory_id, entity_id) key cannot serve.
         index=True,
+    )
+
+
+class MemoryEvidence(Base):
+    """The memories a learned pattern was concluded from."""
+
+    __tablename__ = "memory_evidence"
+
+    pattern_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    source_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    user_id: Mapped[str] = user_id_column()
+
+    __table_args__ = (
+        owned_reference("pattern_id", "memories", OnDelete.CASCADE),
+        owned_reference("source_id", "memories", OnDelete.CASCADE),
+        Index("ix_memory_evidence_pattern_id_user_id", "pattern_id", "user_id"),
+        Index("ix_memory_evidence_source_id_user_id", "source_id", "user_id"),
+        Index("ix_memory_evidence_user_id", "user_id"),
+        {"comment": "The memories a learned pattern was concluded from."},
     )
 
 

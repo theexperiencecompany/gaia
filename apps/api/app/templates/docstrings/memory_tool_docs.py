@@ -120,13 +120,12 @@ Read one of the core memory documents maintained about the user.
 
 Documents: 'user' (identity & life context), 'memory' (how to assist them:
 tone, conventions, preferences), 'agenda' (open loops: projects, commitments,
-deadlines), 'people' (relationship register incl. key dates), 'insights'
-(observed patterns and routines). user/memory/agenda are already injected
-into your context every turn; read 'people' and 'insights' when you need
+deadlines), 'people' (relationship register incl. key dates). user/memory/agenda
+are already injected into your context every turn; read 'people' when you need
 depth.
 
 Args:
-    doc_type: Which document: 'user', 'memory', 'agenda', 'people', or 'insights'
+    doc_type: Which document: 'user', 'memory', 'agenda' or 'people'
     config: Runtime configuration containing user context
 
 Returns:
@@ -134,16 +133,16 @@ Returns:
 """
 
 UPDATE_MEMORY_DOCUMENT = """
-Rewrite one of the core memory documents (full replace, versioned).
+Rewrite one of the core memory documents (full replace).
 
-Replaces the entire document with the provided markdown and bumps its
-version (prior versions are kept as history). Read the current document
+Replaces the entire document with the provided markdown; what it said before
+is not kept. Read the current document
 first and carry over everything still true; this is a rewrite, not an
 append. The documents are also maintained automatically in the background;
 use this only when the user asks for a change or a document is clearly wrong.
 
 Args:
-    doc_type: Which document: 'user', 'memory', 'agenda', 'people', or 'insights'
+    doc_type: Which document: 'user', 'memory', 'agenda' or 'people'
     content: The complete new markdown content for the document
     config: Runtime configuration containing user context
 

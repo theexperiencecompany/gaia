@@ -37,8 +37,8 @@ from app.memory.pg_store._session import (
     rowcount,
 )
 
-_EXPIRY_FORGET_REASON = "expired"
-_DUPLICATE_FORGET_REASON = "duplicate"
+EXPIRY_FORGET_REASON = "expired"
+DUPLICATE_FORGET_REASON = "duplicate"
 
 
 def _not_expired_clause() -> ColumnElement[bool]:
@@ -526,7 +526,7 @@ async def merge_identical_memories() -> list[SweptMemory]:
         result = await session.execute(
             update(MemoryRecord)
             .where(MemoryRecord.id.in_(select(ranked.c.id).where(ranked.c.copy > 1)))
-            .values(is_forgotten=True, forget_reason=_DUPLICATE_FORGET_REASON)
+            .values(is_forgotten=True, forget_reason=DUPLICATE_FORGET_REASON)
             .returning(MemoryRecord.user_id, MemoryRecord.id)
         )
         await session.commit()
@@ -563,7 +563,7 @@ async def sweep_expired_memories(user_id: str | None = None) -> list[SweptMemory
             result = await session.execute(
                 update(MemoryRecord)
                 .where(MemoryRecord.id.in_(batch.scalar_subquery()))
-                .values(is_forgotten=True, forget_reason=_EXPIRY_FORGET_REASON)
+                .values(is_forgotten=True, forget_reason=EXPIRY_FORGET_REASON)
                 .returning(MemoryRecord.user_id, MemoryRecord.id)
             )
             await session.commit()
