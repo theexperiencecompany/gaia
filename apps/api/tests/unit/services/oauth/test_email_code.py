@@ -25,6 +25,7 @@ from app.utils.errors import AppError
 EMAIL = "ana@example.com"
 OTHER = "ben@example.com"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
+PICTURE = "https://pictures.example.com/ana.png"
 COOKIE_PASSWORD = Fernet.generate_key().decode()
 SESSION = {"access_token": "access", "refresh_token": "refresh", "user": {"email": EMAIL}}
 
@@ -40,10 +41,11 @@ def workos() -> Iterator[AsyncMock]:
     user_management = AsyncMock()
     user_management.authenticate_with_magic_auth.return_value = SimpleNamespace(
         user=SimpleNamespace(
-            first_name="Ana", last_name=None, email=EMAIL, profile_picture_url=None
+            first_name="Ana", last_name=None, email=EMAIL, profile_picture_url=PICTURE
         ),
         authentication_method="MagicAuth",
-        model_dump=lambda mode: SESSION,
+        # Only the JSON form of a session can be sealed.
+        model_dump=lambda mode: {"json": SESSION}[mode],
     )
     with (
         patch.object(
@@ -73,6 +75,9 @@ class TestSendCode:
             await email_code.send_code(EMAIL)
 
         assert (refused.value.status_code, refused.value.code) == (429, EMAIL_CODE_LIMIT)
+        assert refused.value.message == (
+            "Too many codes sent to this email. Try again in an hour, or use Google."
+        )
         assert workos.create_magic_auth.await_count == EMAIL_CODE_MAX_SENDS
         # Another address is not held to it.
         await email_code.send_code(OTHER)
@@ -105,7 +110,22 @@ class TestSignIn:
         assert (signed_in.user_id, signed_in.is_new_user) == (USER_ID, True)
         assert Session.unseal_data(signed_in.token, COOKIE_PASSWORD) == SESSION
         workos.authenticate_with_magic_auth.assert_awaited_once_with(code="123456", email=EMAIL)
-        store.assert_awaited_once_with("Ana", EMAIL, None, auth_method="MagicAuth")
+        store.assert_awaited_once_with("Ana", EMAIL, PICTURE, auth_method="MagicAuth")
+
+    async def test_an_address_with_no_name_gets_an_account_with_none(
+        self, workos: AsyncMock, store: AsyncMock
+    ) -> None:
+        workos.authenticate_with_magic_auth.return_value.user.first_name = None
+        await email_code.sign_in(EMAIL, "123456")
+        store.assert_awaited_once_with("", EMAIL, PICTURE, auth_method="MagicAuth")
+
+    @pytest.mark.usefixtures("workos", "store")
+    async def test_a_missing_cookie_password_is_named(self) -> None:
+        with (
+            patch.object(settings, "WORKOS_COOKIE_PASSWORD", None),
+            pytest.raises(RuntimeError, match=r"^WORKOS_COOKIE_PASSWORD\b"),
+        ):
+            await email_code.sign_in(EMAIL, "123456")
 
     async def test_a_wrong_code_is_refused_without_an_account(
         self, workos: AsyncMock, store: AsyncMock
@@ -115,6 +135,7 @@ class TestSignIn:
             await email_code.sign_in(EMAIL, "000000")
 
         assert (refused.value.status_code, refused.value.code) == (400, EMAIL_CODE_INVALID)
+        assert refused.value.message == "That code did not work. Check it, or ask for a new one."
         assert refused.value.meta == {"workos_code": "invalid_one_time_code"}
         assert refused.value.__cause__ is None
         store.assert_not_awaited()
